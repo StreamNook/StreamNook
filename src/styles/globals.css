@@ -6305,14 +6305,6 @@ html[data-fs-chat-available] .video-player-container .plyr--fullscreen-fallback 
   color: var(--color-accent);
 }
 
-/* Docked chat away or back, in the window only. */
-.video-player-container .plyr__control[data-streamnook-dockchat] {
-  display: none;
-}
-html[data-chat-dockable] .video-player-container .plyr__control[data-streamnook-dockchat] {
-  display: inline-flex;
-}
-
 /* Time display */
 .video-player-container .plyr__time {
   color: var(--color-text-primary);

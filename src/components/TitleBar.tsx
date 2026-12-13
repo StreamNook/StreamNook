@@ -8,12 +8,10 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../stores/AppStore';
-import { usemultiNookStore } from '../stores/multiNookStore';
 import PenroseLogo from './PenroseLogo';
 import PlatformSwitcher from './PlatformSwitcher';
 import NavFlipper from './NavFlipper';
 import { MultiNookToggle, MultiChatButton, StreamQueueButton } from './titlebar/WindowActions';
-import WatchTools from './titlebar/WatchTools';
 import AccountStack from './titlebar/AccountStack';
 import TitleBarSearch from './titlebar/TitleBarSearch';
 import { useT } from '../i18n';
@@ -61,7 +59,7 @@ const TitleBar = () => {
   // Actions are stable for the store's lifetime, so take them without
   // subscribing; state goes through a shallow-compared selector.
   const { openSettings, setShowDropsOverlay, setShowBadgesOverlay, toggleTheaterMode, toggleWindowFullscreen, toggleKeepOnTop } = useAppStore.getState();
-  const { dropProgressActive, dropProgressComplete, dropsDoneKey, dropsOpen, isCommandPaletteOpen, isTheaterMode, streamUrl, currentMediaType, settings, updateInfo, isHomeActive } = useAppStore(
+  const { dropProgressActive, dropProgressComplete, dropsDoneKey, dropsOpen, isCommandPaletteOpen, isTheaterMode, streamUrl, currentMediaType, settings, updateInfo } = useAppStore(
     useShallow((s) => ({
       dropProgressActive: s.dropProgressActive,
       dropProgressComplete: s.dropProgressComplete,
@@ -75,16 +73,8 @@ const TitleBar = () => {
       currentMediaType: s.currentMediaType,
       settings: s.settings,
       updateInfo: s.updateInfo,
-      isHomeActive: s.isHomeActive,
     })),
   );
-  // Watching one stream, the bar folds its icons into Tools. Compact View keeps its own way
-  // out on the bar, and MultiNook the icons that act on the grid.
-  const inGrid = usemultiNookStore((s) => s.isMultiNookActive);
-  const watching = !!streamUrl && !isHomeActive && !inGrid;
-  const [toolsOpen, setToolsOpen] = useState(false);
-  const canImmerse = settings?.media_glow !== false && settings?.performance_mode !== 'always';
-  const compactName = getSelectedCompactViewPreset(settings?.compact_view?.selectedPresetId, settings?.compact_view?.customPresets).name;
   // The pin only renders inside Compact View, so this is the whole story.
   const keepOnTop = settings?.keep_on_top_in_compact === true;
   const pluginUpdates = usePluginUpdates((s) => s.updates);
@@ -891,24 +881,6 @@ const TitleBar = () => {
               group opens something inside it. They used to live in Home's tab
               strip, which meant they vanished on a category drill-down and
               while watching — this bar is mounted in every view. */}
-          {watching ? (
-            <div
-              ref={dropsButtonRef}
-              onMouseEnter={handleDropsMouseEnter}
-              onMouseLeave={handleDropsMouseLeave}
-            >
-              <WatchTools
-                dropPercent={dropProgressActive ? progressPercent : null}
-                dropsDone={dropProgressComplete && !dropProgressActive && dropsDoneSeen !== dropsDoneKey}
-                compactName={compactName}
-                immersive={canImmerse ? settings?.immersive_glow === true : null}
-                onOpenChange={(open) => {
-                  setToolsOpen(open);
-                  if (open) handleDropsMouseLeave();
-                }}
-              />
-            </div>
-          ) : (
           <div className="chrome-glaze titlebar-icon-group">
           <MultiNookToggle />
           <MultiChatButton />
@@ -986,6 +958,41 @@ const TitleBar = () => {
               );
             })()}
 
+            {createPortal(
+              <AnimatePresence>
+                {showDropsPreview && dropProgressActive && dropProgress?.current_drop && (
+                  // The card says "All drops" (SN-286), so a click on any of it
+                  // opens them, as the button under it does. The glaze flyout,
+                  // like the platform switcher's menu: the same material, the
+                  // same spring, so every title bar menu is one family.
+                  <motion.div
+                    key="drops-preview"
+                    className="glass-flyout group w-[268px] cursor-pointer !p-3"
+                    style={{ position: 'fixed', top: previewPos.top, left: previewPos.left, zIndex: 'var(--sn-z-titlebar-menu)', transformOrigin: 'top left' }}
+                    initial={{ opacity: 0, scale: 0.96, y: -5 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.97, y: -4, transition: { duration: 0.12, ease: 'easeIn' } }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.9, opacity: { duration: 0.15, ease: 'easeOut' } }}
+                    onMouseEnter={() => {
+                      if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
+                    }}
+                    onMouseLeave={handleDropsMouseLeave}
+                    onClick={() => {
+                      if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
+                      setShowDropsPreview(false);
+                      setShowDropsOverlay(true);
+                    }}
+                  >
+                    <DropsPreviewCard
+                      drop={dropProgress.current_drop}
+                      channelName={dropProgress.current_channel?.display_name}
+                      percent={progressPercent}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>,
+              document.body
+            )}
           </div>
 
           <Tooltip
@@ -1065,42 +1072,6 @@ const TitleBar = () => {
             </button>
           </Tooltip>
           </div>
-          )}
-            {createPortal(
-              <AnimatePresence>
-                {showDropsPreview && !toolsOpen && dropProgressActive && dropProgress?.current_drop && (
-                  // The card says "All drops" (SN-286), so a click on any of it
-                  // opens them, as the button under it does. The glaze flyout,
-                  // like the platform switcher's menu: the same material, the
-                  // same spring, so every title bar menu is one family.
-                  <motion.div
-                    key="drops-preview"
-                    className="glass-flyout group w-[268px] cursor-pointer !p-3"
-                    style={{ position: 'fixed', top: previewPos.top, left: previewPos.left, zIndex: 'var(--sn-z-titlebar-menu)', transformOrigin: 'top left' }}
-                    initial={{ opacity: 0, scale: 0.96, y: -5 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.97, y: -4, transition: { duration: 0.12, ease: 'easeIn' } }}
-                    transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.9, opacity: { duration: 0.15, ease: 'easeOut' } }}
-                    onMouseEnter={() => {
-                      if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
-                    }}
-                    onMouseLeave={handleDropsMouseLeave}
-                    onClick={() => {
-                      if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
-                      setShowDropsPreview(false);
-                      setShowDropsOverlay(true);
-                    }}
-                  >
-                    <DropsPreviewCard
-                      drop={dropProgress.current_drop}
-                      channelName={dropProgress.current_channel?.display_name}
-                      percent={progressPercent}
-                    />
-                  </motion.div>
-                )}
-              </AnimatePresence>,
-              document.body
-            )}
           </div>
 
           {/* Compact View stats. Lives at the end of the LEFT cluster, not next
@@ -1167,8 +1138,8 @@ const TitleBar = () => {
             <AccountStack />
           </div>
 
-          {streamUrl && (!watching || isTheaterMode) && (
-            <Tooltip content={isTheaterMode ? 'Exit Compact View' : `Compact View (${compactName})`} delay={200}>
+          {streamUrl && (
+            <Tooltip content={isTheaterMode ? 'Exit Compact View' : `Compact View (${getSelectedCompactViewPreset(settings?.compact_view?.selectedPresetId, settings?.compact_view?.customPresets).name})`} delay={200}>
               <button
                 onClick={toggleTheaterMode}
                 className={`titlebar-icon-btn ${isTheaterMode ? '!text-accent !bg-accent/15' : ''}`}
@@ -1185,7 +1156,7 @@ const TitleBar = () => {
               there is no colour for it to pour. Performance mode set to Always
               never samples, so it hides then; In the background keeps it, so
               the bar never shifts when the app comes back to the front. */}
-          {streamUrl && canImmerse && (!watching || isTheaterMode) && (
+          {streamUrl && settings?.media_glow !== false && settings?.performance_mode !== 'always' && (
             <Tooltip content={settings?.immersive_glow ? 'Turn off immersive' : 'Immersive'} delay={200}>
               <button
                 onClick={() => {

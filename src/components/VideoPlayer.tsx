@@ -27,7 +27,6 @@ import { ARMED_DANGER_CLASS } from '../hooks/useConfirmPress';
 import { PlayerTogether } from './PlayerTogether';
 import StreamTitleWithEmojis from './StreamTitleWithEmojis';
 import PlayerTagLine from './PlayerTagLine';
-import { mountDockedChatButton } from '../utils/dockedChatButton';
 import PlayerStatsOverlay from './PlayerStatsOverlay';
 import OfflineRoomScreen, { OfflineRoomLivePill } from './OfflineRoomScreen';
 import { useVodProgressReporter } from '../hooks/useVodProgressReporter';
@@ -444,14 +443,13 @@ const VideoPlayer = () => {
     };
   }, [playerReady]);
 
-  // The chat buttons, just before the full screen button: one puts docked chat away in the
-  // window, the other brings chat up over the player's full screen (globals.css shows one).
+  // The chat button, just before the full screen button. Shown only in the
+  // player's full screen (globals.css); brings chat up over the video.
   useEffect(() => {
     if (!playerReady) return;
     const container = containerRef.current;
     if (!container) return;
-    const unmounts = [mountFullscreenChatButton(container), mountDockedChatButton(container)];
-    return () => unmounts.forEach((unmount) => unmount());
+    return mountFullscreenChatButton(container);
   }, [playerReady]);
 
   useEffect(() => {
