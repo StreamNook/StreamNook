@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useLayoutEffect, useState } from 'react';
 import { Check, Clock, Package, Square, Heart, DollarSign } from 'lucide-react';
 import type { UnifiedGame, DropProgress, DropProgressStatus } from '../../types';
 import { Tooltip } from '../ui/Tooltip';
@@ -28,6 +28,68 @@ function formatTimeRemaining(minutes: number): string {
     return `${mins}m`;
 }
 
+interface DropReward {
+    benefitImage: string;
+    benefitName: string;
+    gameName: string;
+}
+
+/** A list every card reads is indexed once, when one first needs it. */
+function indexOnce<K extends object, V>(build: (list: K) => V): (list: K) => V {
+    const built = new WeakMap<K, V>();
+    return (list) => {
+        let index = built.get(list);
+        if (index === undefined) {
+            index = build(list);
+            built.set(list, index);
+        }
+        return index;
+    };
+}
+
+const dropRewardsOf = indexOnce((games: UnifiedGame[]) => {
+    const rewards = new Map<string, DropReward>();
+    for (const game of games) {
+        const campaigns = [...game.active_campaigns, ...game.inventory_items.map((item) => item.campaign)];
+        for (const campaign of campaigns) {
+            for (const drop of campaign.time_based_drops) {
+                rewards.set(drop.id, {
+                    benefitImage: drop.benefit_edges?.[0]?.image_url || '',
+                    benefitName: drop.benefit_edges?.[0]?.name || drop.name,
+                    gameName: game.name,
+                });
+            }
+        }
+    }
+    return rewards;
+});
+
+const progressByDrop = indexOnce((progress: DropProgress[]) => {
+    const byDrop = new Map<string, DropProgress>();
+    for (const p of progress) if (!byDrop.has(p.drop_id)) byDrop.set(p.drop_id, p);
+    return byDrop;
+});
+
+const BOX_ART_SIZE = '600x800';
+
+/** Twitch's box art at the size a card draws. A larger picture costs four times the memory on
+ *  every card. GQL links carry fixed dimensions, Helix links carry placeholders. */
+export function cardBoxArt(url: string | undefined): string {
+    if (!url) return `https://static-cdn.jtvnw.net/ttv-static/404_boxart-${BOX_ART_SIZE}.jpg`;
+    return url
+        .replace('{width}x{height}', BOX_ART_SIZE)
+        .replace(/-\d+x\d+\.(jpg|png|jpeg|webp)/i, `-${BOX_ART_SIZE}.$1`);
+}
+
+const TITLE_PX = 14;
+const TITLE_MIN_PX = 9;
+
+/** The largest half-pixel size at which a title measured at full size fits its box. */
+export function fittedTitleSize(boxWidth: number, textWidth: number): number {
+    if (textWidth <= boxWidth || textWidth === 0) return TITLE_PX;
+    return Math.max(TITLE_MIN_PX, Math.floor((TITLE_PX * boxWidth * 2) / textWidth) / 2);
+}
+
 export default function GameCard({
     game,
     allGames,
@@ -52,28 +114,6 @@ export default function GameCard({
         dropProgress.current_channel?.game_name?.toLowerCase() === game.name?.toLowerCase()
     );
 
-    const globalDropMap = new Map<string, { benefitImage: string; benefitName: string; gameName: string }>();
-    allGames.forEach(g => {
-        g.active_campaigns.forEach(campaign => {
-            campaign.time_based_drops.forEach(drop => {
-                globalDropMap.set(drop.id, {
-                    benefitImage: drop.benefit_edges?.[0]?.image_url || '',
-                    benefitName: drop.benefit_edges?.[0]?.name || drop.name,
-                    gameName: g.name
-                });
-            });
-        });
-        g.inventory_items.forEach(item => {
-            item.campaign.time_based_drops.forEach(drop => {
-                globalDropMap.set(drop.id, {
-                    benefitImage: drop.benefit_edges?.[0]?.image_url || '',
-                    benefitName: drop.benefit_edges?.[0]?.name || drop.name,
-                    gameName: g.name
-                });
-            });
-        });
-    });
-
     // Derive the automation drop to display through the shared rule so this card,
     // the title-bar badge, and the detail panel never disagree: the backend
     // picks WHICH drop (current_drop), but the minutes always come from the
@@ -84,7 +124,7 @@ export default function GameCard({
         if (!isDropProgressing) return null;
         const display = deriveDropProgressDisplay(dropProgress, progress);
         if (!display) return null;
-        const metadata = globalDropMap.get(display.dropId);
+        const metadata = dropRewardsOf(allGames).get(display.dropId);
         return {
             dropId: display.dropId,
             current: display.currentMinutes,
@@ -104,28 +144,7 @@ export default function GameCard({
     const collectDropBenefitImage = bestDrop?.benefitImage;
     const collectDropBenefitName = bestDrop?.benefitName || dropProgress?.current_drop?.drop_name || 'Drop';
 
-    // Transform box art URL to high resolution (1200x1600)
-    // GQL API returns URLs with fixed dimensions (e.g., "52x72"), not placeholders
-    // Helix API returns URLs with {width}x{height} placeholders
-    // We need to handle both cases
-    const getHighResBoxArt = (url: string | undefined): string => {
-        if (!url) return 'https://static-cdn.jtvnw.net/ttv-static/404_boxart-1200x1600.jpg';
-
-        if (url.includes('{width}') && url.includes('{height}')) {
-            return url.replace('{width}', '1200').replace('{height}', '1600');
-        }
-
-        // If URL has fixed dimensions (GQL style), replace them with high res
-        // Pattern: -WIDTHxHEIGHT.jpg or -WIDTHxHEIGHT.png
-        const fixedDimensionPattern = /-\d+x\d+\.(jpg|png|jpeg|webp)/i;
-        if (fixedDimensionPattern.test(url)) {
-            return url.replace(fixedDimensionPattern, '-1200x1600.$1');
-        }
-
-        return url;
-    };
-
-    const boxArtUrl = getHighResBoxArt(game.box_art_url);
+    const boxArtUrl = cardBoxArt(game.box_art_url);
 
     // IMPORTANT: Prefer per-drop embedded progress (drop.progress) because it comes directly
     // from the CampaignDetails GQL `timeBasedDrops.self` and is accurate even when the
@@ -136,7 +155,7 @@ export default function GameCard({
     let totalMinutesRequired = 0;
 
     const getProgressForDrop = (dropId: string, embedded?: DropProgress) => {
-        return progress.find(p => p.drop_id === dropId) || embedded || null;
+        return progressByDrop(progress).get(dropId) || embedded || null;
     };
 
     game.active_campaigns.forEach(campaign => {
@@ -200,20 +219,14 @@ export default function GameCard({
 
     // Measures the title's own (flex) box, which already excludes the favorite
     // heart beside it, so the name only shrinks when it genuinely overflows.
-    useEffect(() => {
+    useLayoutEffect(() => {
         const titleEl = titleRef.current;
         if (!titleEl) return;
-
-        let currentSize = 14;
-        titleEl.style.fontSize = `${currentSize}px`;
-
-        const minSize = 9;
-        while (titleEl.scrollWidth > titleEl.clientWidth && currentSize > minSize) {
-            currentSize -= 0.5;
-            titleEl.style.fontSize = `${currentSize}px`;
-        }
-
-        setFontSize(currentSize);
+        const full = `${TITLE_PX}px`;
+        if (titleEl.style.fontSize !== full) titleEl.style.fontSize = full;
+        const size = fittedTitleSize(titleEl.clientWidth, titleEl.scrollWidth);
+        if (size !== TITLE_PX) titleEl.style.fontSize = `${size}px`;
+        setFontSize(size);
     }, [game.name]);
 
     return (
