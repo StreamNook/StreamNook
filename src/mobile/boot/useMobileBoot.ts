@@ -246,9 +246,9 @@ export function useMobileBoot(): void {
 
       // Ad auto-pivot: backend re-resolved a clean player URL; applying it
       // changes streamUrl, which the mobile hls engine reloads from.
-      await addListener<{ url: string; region?: string; channel?: string }>('ad-pivot', (event) => {
-        const { url, region } = event.payload;
-        if (url) useAppStore.getState().applyAdPivot(url, region);
+      await addListener<{ url: string; region?: string; channel?: string; mode?: string; entitled?: boolean }>('ad-pivot', (event) => {
+        const { url, region, mode, entitled } = event.payload;
+        if (url) useAppStore.getState().applyAdPivot(url, region, { mode, entitled });
       });
 
       // The core's link governor moved the rendition or the cushion (a phone
