@@ -52,7 +52,7 @@ describe('the main chat holds exactly the channel it shows', () => {
     resolveAll();
     await connecting;
 
-    expect(store.releaseChannel).toHaveBeenCalledWith('xqc');
+    expect(store.releaseChannel).toHaveBeenCalledWith('xqc', 'twitch', { linger: true });
     expect(held('xqc')).toBe(0);
     expect(owner.current()).toBeNull();
   });

@@ -90,7 +90,7 @@ export function createChannelOwner() {
       if (!channel) return;
       parked = { channel, roomId: currentRoomId };
       Logger.debug(`[useTwitchChat] Unmount: releasing ${channel}`);
-      void releaseChannel(channel);
+      void releaseChannel(channel, 'twitch', { linger: true });
     },
     resume(): Promise<void> | null {
       const held = parked;

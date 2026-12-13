@@ -2070,7 +2070,8 @@ async function connectBridgeForFirstChannel(
       // what some window claims, so claim this channel here; a repeat claim is
       // a no-op.
       const ok = await connectChannel(channel, provider, bareChannel ?? channel, 'start');
-      if (ok && provider === 'twitch' && inflightChannel !== channel) void preloadChannel(channel, channelId);
+      const historyUnclaimed = inflightChannel !== channel || historyInFlight.has(channel);
+      if (ok && provider === 'twitch' && historyUnclaimed) void preloadChannel(channel, channelId);
       return;
     }
   }
@@ -3961,9 +3962,9 @@ export async function acquireChannel(
       // channel within seconds, which is churn worth knowing about.
       clearTimeout(held.timer);
       pendingReleases.delete(key);
-      Logger.warn(
-        `[ChatStore] ${key} re-acquired ${Date.now() - held.at}ms after its last release; kept the live connection`,
-      );
+      const note = `[ChatStore] ${key} re-acquired ${Date.now() - held.at}ms after its last release; kept the live connection`;
+      if (provider === 'twitch') Logger.debug(note);
+      else Logger.warn(note);
     }
     existing.refCount += 1;
     if (opts?.background) existing.backgroundRefs += 1;
@@ -4074,7 +4075,9 @@ export async function acquireChannel(
 export async function releaseChannel(
   channel: string,
   provider: ProviderId = 'twitch',
-  opts?: { background?: boolean },
+  /** `linger`: the chat may be put straight back (its panel moved or was hidden),
+   *  so a Twitch channel waits out the grace too, rows and connection kept. */
+  opts?: { background?: boolean; linger?: boolean },
 ): Promise<void> {
   // Same fold as acquire: a mixed-case YouTube id would miss here and hit the
   // early return below, so the channel is never PARTed and its slice never freed.
@@ -4089,15 +4092,15 @@ export async function releaseChannel(
     bumpRevision();
     return;
   }
-  if (provider !== 'twitch') {
+  if (provider !== 'twitch' || opts?.linger) {
     // Hold the last release of a non-Twitch source for a grace period. Tearing
     // it down at once and re-taking it a moment later (a consumer that re-renders
     // through an empty channel list, a remount) rebuilt the slice and the Rust
     // connection from nothing, and YouTube answers every fresh connection with
     // its recent-chat backlog: dozens of rows landing at once as if new, and the
-    // old rows leaving the combined feed under the reader. Twitch is excluded:
-    // its history is a deliberate backfill the store dedupes, and callers rely
-    // on its PART being immediate.
+    // old rows leaving the combined feed under the reader. Twitch waits only
+    // when the caller asks (`linger`): its other callers rely on an immediate PART.
+    if (slice.isPausedForBuffer) setChannelPaused(key, false);
     if (!pendingReleases.has(key)) {
       const timer = setTimeout(() => {
         pendingReleases.delete(key);
@@ -4114,7 +4117,7 @@ export async function releaseChannel(
 }
 
 const RELEASE_GRACE_MS = 15_000;
-/** Non-Twitch channels whose last consumer let go, still inside the grace. */
+/** Channels whose last consumer let go, still inside the grace. */
 const pendingReleases = new Map<string, { timer: ReturnType<typeof setTimeout>; at: number }>();
 
 async function finishRelease(key: string, channel: string, provider: ProviderId): Promise<void> {
@@ -4136,6 +4139,7 @@ async function finishRelease(key: string, channel: string, provider: ProviderId)
   // the whole session after the last consumer left). A picker still mounted on
   // this channel keeps the set until it unsubscribes.
   pendingByChannel.delete(key);
+  historyInFlight.delete(key);
   dirtyRevisionChannels.delete(key);
   if (
     pendingByChannel.size === 0 &&

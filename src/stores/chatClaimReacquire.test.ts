@@ -188,6 +188,24 @@ describe("a window's Twitch claim survives a release and re-acquire", () => {
 });
 
 describe('recent history when a channel is opened before its id is known', () => {
+  it('loads history for a chat rebuilt twice while its old socket is still open', async () => {
+    const { acquireChannel, releaseChannel, useChatConnectionStore } = await import('./chatConnectionStore');
+    const historyLoaded = () =>
+      vi.waitFor(() => {
+        expect(useChatConnectionStore.getState().channels.get('xqc')?.historyLoaded).toBe(true);
+      });
+    await Promise.all([acquireChannel('xqc', '71092938', 'twitch'), settle()]);
+    await historyLoaded();
+
+    const work: Promise<unknown>[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      work.push(releaseChannel('xqc', 'twitch'), acquireChannel('xqc', '71092938', 'twitch'));
+    }
+    await settle();
+    await Promise.all(work);
+    await historyLoaded();
+  });
+
   it('loads history once the id arrives on a later open of the same channel', async () => {
     const { acquireChannel } = await import('./chatConnectionStore');
     const historyCalls = () => invokeMock.mock.calls.filter(([c]) => c === 'load_channel_history');

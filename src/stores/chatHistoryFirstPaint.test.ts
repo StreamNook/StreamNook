@@ -178,6 +178,36 @@ describe('chat open', () => {
   });
 });
 
+describe('chat taken down and put straight back', () => {
+  it('keeps its rows and its connection, and takes rows that arrive in between', async () => {
+    const { slice, messages } = await openWithLiveRows();
+    historyGate.resolve(historyRows(20));
+    await vi.advanceTimersByTimeAsync(50);
+    const before = slice();
+    const { acquireChannel, releaseChannel } = await import('./chatConnectionStore');
+
+    await releaseChannel('openroom', 'twitch', { linger: true });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await acquireChannel('openroom', '42', 'twitch');
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect(slice()).toBe(before);
+    expect(slice()?.refCount).toBe(1);
+    expect(messages()).toEqual([...range(1, 20), 'L1', 'L2']);
+  });
+
+  it('lets the channel go once nobody takes it back, and stops holding it for a reader', async () => {
+    const { slice } = await openWithLiveRows();
+    const { releaseChannel, setChannelPaused } = await import('./chatConnectionStore');
+    setChannelPaused('openroom', true);
+
+    await releaseChannel('openroom', 'twitch', { linger: true });
+    expect(slice()?.isPausedForBuffer).toBe(false);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(slice()).toBeUndefined();
+  });
+});
+
 describe('a backfill after an outage', () => {
   it('inserts its rows in one step', async () => {
     const { acquireChannel, useChatConnectionStore } = await import('./chatConnectionStore');
