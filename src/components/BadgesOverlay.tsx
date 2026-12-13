@@ -41,6 +41,7 @@ import { BreakableName } from './badge/BreakableName';
 import { SharpBadgeImg } from './badge/SharpBadgeImg';
 import { BadgeProgressBar, BadgeProgressLines } from './badge/BadgeProgressBar';
 import { useBadgeProgress } from '../services/badgeProgress';
+import { useFirstScreen } from '../hooks/useFirstScreen';
 import { compareNewest, latestOnly, seedStanding } from './badge/badgeAddedOrder';
 import type { ChatClientBadge } from './ChatClientsGallery';
 
@@ -82,6 +83,12 @@ interface BadgeWithMetadata extends BadgeVersion {
 }
 
 type SortOption = 'date-newest' | 'date-oldest' | 'usage-high' | 'usage-low' | 'available' | 'coming-soon';
+
+const FIRST_BADGES = 48;
+/** Badges whose details were already asked for since the app started. An answer that still lacks
+ *  something is the final one, so reopening the gallery never asks again. */
+const askedForDetails = new Set<string>();
+const FIRST_PAINTS = 24;
 
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
   { value: 'date-newest', label: 'Newest' },
@@ -994,7 +1001,9 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   const checkAndFetchMissingMetadata = async () => {
     try {
       Logger.debug('[BadgesOverlay] Checking for badges missing metadata...');
-      const missing = await invoke<[string, string][]>('get_badges_missing_metadata');
+      const missing = (await invoke<[string, string][]>('get_badges_missing_metadata')).filter(
+        ([setId, version]) => !askedForDetails.has(`${setId}/${version}`),
+      );
 
       if (missing.length > 0) {
         Logger.debug(`[BadgesOverlay] Found ${missing.length} badges missing metadata, fetching...`);
@@ -1005,12 +1014,10 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
           const batch = missing.slice(i, i + batchSize);
 
           await Promise.allSettled(
-            batch.map(([setId, version]) =>
-              invoke<BadgeMetadata>('fetch_badge_metadata', {
-                badgeSetId: setId,
-                badgeVersion: version,
-              })
-            )
+            batch.map(async ([setId, version]) => {
+              await invoke<BadgeMetadata>('fetch_badge_metadata', { badgeSetId: setId, badgeVersion: version });
+              askedForDetails.add(`${setId}/${version}`);
+            })
           );
 
           setNewBadgesCount(Math.max(0, missing.length - (i + batchSize)));
@@ -1243,6 +1250,10 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     return list;
   }, [sortedBadges, sortBy, searchQuery, orderStanding]);
 
+  const shownTwitchBadges = useFirstScreen(displayedTwitchBadges, FIRST_BADGES, activeTab);
+  const shownSeventvBadges = useFirstScreen(sortedSeventvBadges, FIRST_BADGES, activeTab);
+  const shownSeventvPaints = useFirstScreen(sortedSeventvPaints, FIRST_PAINTS, activeTab);
+
   // The date, Available and Coming Soon sorts all read Rust's order. Until the first
   // standing answers (and unless the read failed) show the grid's loading state, never a
   // key-order grid that would jump when the order arrives.
@@ -1426,7 +1437,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
               )}
 
               <div className="grid grid-cols-8 gap-6">
-                {displayedTwitchBadges.map((badge, index) => {
+                {shownTwitchBadges.map((badge, index) => {
                   const isAvailable = isBadgeAvailable(badge);
                   const isComingSoon = isBadgeComingSoon(badge);
                   const hasCollected = isAuthenticated && isCollected(badge);
@@ -1555,7 +1566,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                   </div>
 
                   <div className="grid grid-cols-8 gap-2">
-                    {sortedSeventvBadges.map((badge) => {
+                    {shownSeventvBadges.map((badge) => {
                     const isOwned = userOwned7TVBadgeIds.has(badge.id);
                     return (
                       <Tooltip key={badge.id} content={badge.description || badge.name}>
@@ -1721,7 +1732,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                   </div>
 
                   <div className="grid grid-cols-6 gap-4">
-                    {sortedSeventvPaints.map((paint) => {
+                    {shownSeventvPaints.map((paint) => {
                       const isOwned = userOwned7TVPaintIds.has(paint.id);
                     
                       return (

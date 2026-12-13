@@ -668,17 +668,7 @@ pub async fn get_badges_missing_metadata() -> Result<Vec<(String, String)>, Stri
                 .map_err(|e| format!("Failed to read manifest: {}", e))?;
             let needs_refetch = match entry.as_ref() {
                 None => true,
-                Some(e) => {
-                    // Stale entries scraped before the timezone-converter fix have a date
-                    // range in human form but no ISO timestamp, which the UI can't classify.
-                    let more_info = e.data.get("more_info").and_then(|v| v.as_str());
-                    // Entries scraped before the source served usage figures have a null
-                    // usage_stats, which leaves the most/least-used sort with nothing to
-                    // order by. Re-scrape those to populate the count.
-                    let usage_stats = e.data.get("usage_stats").and_then(|v| v.as_str());
-                    crate::commands::badge_metadata::is_more_info_stale(more_info)
-                        || crate::commands::badge_metadata::is_usage_stats_missing(usage_stats)
-                }
+                Some(e) => crate::commands::badge_metadata::needs_another_fetch(&e.metadata.source, &e.data),
             };
             if needs_refetch {
                 debug!(
