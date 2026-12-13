@@ -4,6 +4,7 @@
 // supports GraphQL variables. v4 shapes confirmed by introspecting https://7tv.io/v4/gql.
 import { invoke } from '@tauri-apps/api/core';
 import { Logger } from '../utils/logger';
+import { SEVENTV_FORMATS, sevenTvEmoteUrl, type SevenTvTier } from '../utils/staticEmoteUrl';
 
 /** The stored 7TV token is gone or rejected. UI should prompt a reconnect. */
 export class SevenTVSessionExpired extends Error {
@@ -718,7 +719,7 @@ export async function respondToInvite(
   );
 }
 
-/** Best-quality animated WebP/AVIF URL for an emote id, for grid rendering. */
-export function emoteCdnUrl(emoteId: string, scale: '1x' | '2x' | '3x' | '4x' = '3x'): string {
-  return `https://cdn.7tv.app/emote/${emoteId}/${scale}.avif`;
+/** An emote's image for the set editor; `fallback` asks for 7TV's other format. */
+export function emoteCdnUrl(emoteId: string, scale: SevenTvTier = '3x', fallback = false): string {
+  return sevenTvEmoteUrl(emoteId, scale, { format: SEVENTV_FORMATS[fallback ? 1 : 0] });
 }

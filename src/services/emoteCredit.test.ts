@@ -167,6 +167,6 @@ describe('emote card detail', () => {
     );
     expect(emoteLargeUrl('ffz', '246878', 'https://cdn.frankerfacez.com/emote/246878/1')).toBe('https://cdn.frankerfacez.com/emote/246878/4');
     expect(emoteLargeUrl('bttv', 'abc', 'u')).toBe('https://cdn.betterttv.net/emote/abc/3x');
-    expect(emoteLargeUrl('7tv', 'id', 'u')).toBe('https://cdn.7tv.app/emote/id/4x.avif');
+    expect(emoteLargeUrl('7tv', 'id', 'u')).toBe('https://cdn.7tv.app/emote/id/4x.webp');
   });
 });

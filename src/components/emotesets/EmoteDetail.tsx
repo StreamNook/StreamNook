@@ -530,7 +530,7 @@ function GlobalAddControl({
 
 function PreviewImg({ id, scale, px, alt }: { id: string; scale: '1x' | '2x' | '3x' | '4x'; px: number; alt: string }) {
   const [fallback, setFallback] = useState(false);
-  const src = fallback ? `https://cdn.7tv.app/emote/${id}/${scale}.webp` : emoteCdnUrl(id, scale);
+  const src = emoteCdnUrl(id, scale, fallback);
   return (
     <img
       src={src}

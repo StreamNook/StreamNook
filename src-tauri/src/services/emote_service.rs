@@ -696,12 +696,12 @@ fn seventv_original_name(data: &serde_json::Value, shown: &str) -> Option<String
         .map(str::to_string)
 }
 
-/// The CDN file a 7TV emote's URL points at, chosen from its `host.files`: the
-/// 1x tier when it is listed, else the nearest listed tier, avif before webp
-/// before any other format. An emote still processing lists no files, which
-/// keeps the default 1x avif.
+/// The CDN file a 7TV emote's URL points at, chosen from its `host.files`: webp
+/// before avif before any other format (an animated avif costs the page about
+/// 3.8 MB of decoder memory), then the tier nearest to 1x. An emote still
+/// processing lists no files, which keeps the default 1x webp.
 fn seventv_file_name(emote_data: &serde_json::Value) -> String {
-    const DEFAULT_FILE: &str = "1x.avif";
+    const DEFAULT_FILE: &str = "1x.webp";
     let Some(files) = emote_data.pointer("/host/files").and_then(|v| v.as_array()) else {
         return DEFAULT_FILE.to_string();
     };
@@ -712,11 +712,11 @@ fn seventv_file_name(emote_data: &serde_json::Value) -> String {
             let (stem, ext) = name.rsplit_once('.')?;
             let tier: u32 = stem.strip_suffix('x')?.parse().ok()?;
             let ext_rank = match ext {
-                "avif" => 0,
-                "webp" => 1,
+                "webp" => 0,
+                "avif" => 1,
                 _ => 2,
             };
-            Some(((tier.abs_diff(1), ext_rank, tier), name))
+            Some(((ext_rank, tier.abs_diff(1), tier), name))
         })
         .min_by_key(|(rank, _)| *rank)
         .map(|(_, name)| name.to_string())
@@ -2868,20 +2868,21 @@ mod tests {
             parse(serde_json::json!([{ "name": "1x.webp" }, { "name": "2x.webp" }])),
             "https://cdn.7tv.app/emote/e1/1x.webp"
         );
-        // Both formats listed: avif wins at the same tier.
         assert_eq!(
-            parse(serde_json::json!([{ "name": "1x.webp" }, { "name": "1x.avif" }])),
-            "https://cdn.7tv.app/emote/e1/1x.avif"
+            parse(serde_json::json!([{ "name": "1x.avif" }, { "name": "1x.webp" }])),
+            "https://cdn.7tv.app/emote/e1/1x.webp"
         );
-        // No 1x listed: the nearest tier is used.
         assert_eq!(
-            parse(serde_json::json!([{ "name": "3x.avif" }, { "name": "2x.webp" }])),
+            parse(serde_json::json!([{ "name": "1x.avif" }, { "name": "2x.webp" }])),
             "https://cdn.7tv.app/emote/e1/2x.webp"
         );
-        // Still processing: no files listed keeps the default.
+        assert_eq!(
+            parse(serde_json::json!([{ "name": "3x.avif" }, { "name": "2x.avif" }])),
+            "https://cdn.7tv.app/emote/e1/2x.avif"
+        );
         assert_eq!(
             parse(serde_json::json!([])),
-            "https://cdn.7tv.app/emote/e1/1x.avif"
+            "https://cdn.7tv.app/emote/e1/1x.webp"
         );
     }
 
@@ -2903,7 +2904,7 @@ mod tests {
         // Still processing: no files listed keeps the default.
         assert_eq!(
             parse(serde_json::json!([])),
-            "https://cdn.7tv.app/emote/p1/1x.avif"
+            "https://cdn.7tv.app/emote/p1/1x.webp"
         );
     }
 

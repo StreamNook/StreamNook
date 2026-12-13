@@ -69,7 +69,7 @@ import { features } from '../features';
 import { MAJOR_COLOGNE_THEME_ID } from '../services/cologneEvent';
 import type { HighlightMatch } from '../utils/chatHighlightMatcher';
 import { useStreamerMode } from '../utils/streamerMode';
-import { hasNoStillFrame, markNoStillFrame, sevenTvSrcSet, staticEmoteUrl, static7tvSrcSet } from '../utils/staticEmoteUrl';
+import { hasNoStillFrame, markNoStillFrame, sevenTvEmoteUrl, sevenTvLadder, sevenTvSrcSet, staticEmoteUrl, static7tvSrcSet } from '../utils/staticEmoteUrl';
 import { emoteImageRetry } from '../utils/emoteImageRetry';
 import { flashTitle } from '../utils/titleFlasher';
 import { useStillChat } from '../utils/lowPower';
@@ -1610,7 +1610,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       // srcSet would be meaningless and could re-pull from the network).
       let srcSet: string | undefined = undefined;
       if (!giant && !cachedEmoteUrl && is7TVEmote && segment.emoteId) {
-        srcSet = sevenTvSrcSet(segment.emoteId, 'avif');
+        srcSet = sevenTvSrcSet(segment.emoteId);
       }
 
       const displaySrc = wantStatic ? staticEmoteUrl(displayUrl) : cachedEmoteUrl || displayUrl;
@@ -1716,12 +1716,13 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         onContextMenu: isSegBlurred ? undefined : handleEmoteContextMenu,
         onError: (e) => {
           const t = e.currentTarget;
+          if (!t.isConnected) return;
           // No first frame: the emote does not animate. It draws its normal
           // file now, and every later row skips the still for it.
           if (wantStatic && !t.dataset.stillFallback) {
             t.dataset.stillFallback = '1';
             markNoStillFrame(emoteProvider, segment.emoteId);
-            if (is7TVEmote && segment.emoteId && !giant) t.srcset = sevenTvSrcSet(segment.emoteId, 'avif');
+            if (is7TVEmote && segment.emoteId && !giant) t.srcset = sevenTvSrcSet(segment.emoteId);
             else t.removeAttribute('srcset');
             t.src = displayUrl;
             return;
@@ -1739,21 +1740,19 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           if (cachedEmoteUrl && !t.dataset.cdnFallback) {
             t.dataset.cdnFallback = '1';
             if (is7TVEmote && segment.emoteId) {
-              t.srcset = sevenTvSrcSet(segment.emoteId, 'avif');
-              t.src = `https://cdn.7tv.app/emote/${segment.emoteId}/${emoteTier}.avif`;
+              t.srcset = sevenTvSrcSet(segment.emoteId);
+              t.src = sevenTvEmoteUrl(segment.emoteId, emoteTier);
             } else {
               t.src = emoteUrl;
             }
             return;
           }
-          // 7TV serves every emote as WebP too, and an older WebView (some
-          // Android phones) cannot decode AVIF at all.
-          if (is7TVEmote && segment.emoteId && !t.dataset.webpFallback) {
-            t.dataset.webpFallback = '1';
-            const drawStill = wantStatic && !t.dataset.stillFallback;
-            const still = drawStill ? '_static' : '';
-            t.srcset = sevenTvSrcSet(segment.emoteId, 'webp', drawStill);
-            t.src = `https://cdn.7tv.app/emote/${segment.emoteId}/${emoteTier}${still}.webp`;
+          // 7TV serves every emote as AVIF too.
+          if (is7TVEmote && segment.emoteId && !t.dataset.formatFallback) {
+            t.dataset.formatFallback = '1';
+            const fallback = { format: 'avif', still: wantStatic && !t.dataset.stillFallback } as const;
+            t.srcset = sevenTvSrcSet(segment.emoteId, fallback);
+            t.src = sevenTvEmoteUrl(segment.emoteId, emoteTier, fallback);
             return;
           }
           // Every file a 7TV emote has failed: the image slot hands the emote
@@ -1885,7 +1884,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         ? getCachedEmoteUrl(segment.emoteId, '7tv', '4x')
         : undefined;
       const previewUrl = cachedPreviewUrl ?? (is7TVEmote && segment.emoteId
-        ? `https://cdn.7tv.app/emote/${segment.emoteId}/4x.avif`
+        ? sevenTvEmoteUrl(segment.emoteId, '4x')
         : emoteUrl);
       // User-configurable hover-preview height. Defaults to 96px (one step up
       // from the original fixed 64px preview). maxWidth scales with it so wide
@@ -1910,15 +1909,12 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               }}
               onError={(e) => {
                 const t = e.currentTarget;
-                // Some emotes have no working 4x (or a flaky avif), which is why
-                // a Large preview sometimes blanked. Walk every size AND both
-                // formats, then fall back to the cached inline-tier copy as a
-                // last resort so the preview is never empty.
+                // Some emotes have no working 4x, which is why a Large preview
+                // sometimes blanked. Walk every size AND both formats, then
+                // fall back to the cached inline-tier copy as a last resort so
+                // the preview is never empty.
                 if (is7TVEmote && segment.emoteId) {
-                  const ladder = ['4x', '3x', '2x', '1x'].flatMap((s) => [
-                    `https://cdn.7tv.app/emote/${segment.emoteId}/${s}.avif`,
-                    `https://cdn.7tv.app/emote/${segment.emoteId}/${s}.webp`,
-                  ]);
+                  const ladder = sevenTvLadder(segment.emoteId);
                   let step = Number(t.dataset.fb || '0');
                   while (step < ladder.length && ladder[step] === t.src) step++;
                   if (step < ladder.length) {
@@ -2373,7 +2369,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                 const source = emoteRef(emoteUrl, seg.emoteId);
                 const is7TV = source === '7tv';
                 const cachedPreviewUrl = is7TV && seg.emoteId ? getCachedEmoteUrl(seg.emoteId, '7tv', '4x') : undefined;
-                const previewUrl = cachedPreviewUrl ?? (is7TV && seg.emoteId ? `https://cdn.7tv.app/emote/${seg.emoteId}/4x.avif` : emoteUrl);
+                const previewUrl = cachedPreviewUrl ?? (is7TV && seg.emoteId ? sevenTvEmoteUrl(seg.emoteId, '4x') : emoteUrl);
                 return { seg, isBlurred: memberBlurred, is7TV, provider: source ?? undefined, cachedPreviewUrl, previewUrl, inlineUrl: emoteUrl };
               });
               const anyCreditable = memberMeta.some((m) => m.seg.type === 'emote' && canCredit(m.is7TV ? '7tv' : (m.provider ?? '')));
@@ -2405,10 +2401,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                         onError={(e) => {
                           const t = e.currentTarget;
                           if (m.is7TV && m.seg.emoteId) {
-                            const ladder = ['4x', '3x', '2x', '1x'].flatMap((s) => [
-                              `https://cdn.7tv.app/emote/${m.seg.emoteId}/${s}.avif`,
-                              `https://cdn.7tv.app/emote/${m.seg.emoteId}/${s}.webp`,
-                            ]);
+                            const ladder = sevenTvLadder(m.seg.emoteId);
                             let step = Number(t.dataset.fb || '0');
                             while (step < ladder.length && ladder[step] === t.src) step++;
                             if (step < ladder.length) {

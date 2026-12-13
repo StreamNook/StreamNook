@@ -158,7 +158,7 @@ fn global_emote_id(set: &Value, name: &str) -> Option<String> {
 }
 
 fn seventv_4x(id: &str) -> String {
-    format!("https://cdn.7tv.app/emote/{id}/4x.avif")
+    format!("https://cdn.7tv.app/emote/{id}/4x.webp")
 }
 
 static CACHE: Mutex<Option<HashMap<String, (Instant, OfflineRoom)>>> = Mutex::new(None);
@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn the_sad_emote_is_the_largest_size() {
-        assert_eq!(seventv_4x("01GCS52CXG0004ZMF9GMF8X2AN"), "https://cdn.7tv.app/emote/01GCS52CXG0004ZMF9GMF8X2AN/4x.avif");
+        assert_eq!(seventv_4x("01GCS52CXG0004ZMF9GMF8X2AN"), "https://cdn.7tv.app/emote/01GCS52CXG0004ZMF9GMF8X2AN/4x.webp");
         assert!(FALLBACK_SAD_EMOTE.ends_with("/4") && FALLBACK_HAPPY_EMOTE.ends_with("/4"));
     }
 

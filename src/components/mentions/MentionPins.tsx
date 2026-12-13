@@ -12,7 +12,6 @@ import { Tooltip } from '../ui/Tooltip';
 import { useAppStore } from '../../stores/AppStore';
 import { useChatUserStore } from '../../stores/chatUserStore';
 import { NameColorToneContext } from '../../hooks/useNameColor';
-import { releaseRowImagesOnUnmount } from '../../utils/releaseImages';
 import { observeOffscreen } from '../../utils/offscreenPause';
 import { cosmeticsKey } from '../../utils/chatterIdentity';
 import { OVER_VIDEO_CLASS, useOverVideoStyle, useThemeDark } from '../../mobile/chat/overVideo';
@@ -87,12 +86,7 @@ const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onRep
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const stop = observeOffscreen(el);
-    const release = releaseRowImagesOnUnmount(el);
-    return () => {
-      stop();
-      release?.();
-    };
+    return observeOffscreen(el);
   }, []);
   const mark = pin.channel_mark;
   const showReply = !!onReply && !mark;

@@ -56,7 +56,6 @@ vi.mock('./chat/lineArt', () => ({
   useLineButtons: () => ({ buttons: null, nudge: () => {}, reset: () => {}, around: null }),
 }));
 vi.mock('../utils/offscreenPause', () => ({ observeOffscreen: () => () => {} }));
-vi.mock('../utils/releaseImages', () => ({ releaseRowImagesOnUnmount: () => () => {} }));
 
 class MockResizeObserver {
   observe() {}

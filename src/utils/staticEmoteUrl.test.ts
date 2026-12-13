@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { hasNoStillFrame, markNoStillFrame, sevenTvSrcSet, staticEmoteUrl, static7tvSrcSet } from './staticEmoteUrl';
+import {
+  hasNoStillFrame,
+  markNoStillFrame,
+  sevenTvEmoteUrl,
+  sevenTvLadder,
+  sevenTvSrcSet,
+  staticEmoteUrl,
+  static7tvSrcSet,
+} from './staticEmoteUrl';
 
 describe('staticEmoteUrl', () => {
   it('rewrites each provider to its static variant', () => {
@@ -36,14 +44,24 @@ describe('staticEmoteUrl', () => {
   });
 
   it('builds a static 7tv srcSet', () => {
-    expect(static7tvSrcSet('id')).toContain('https://cdn.7tv.app/emote/id/2x_static.avif 2x');
+    expect(static7tvSrcSet('id')).toContain('https://cdn.7tv.app/emote/id/2x_static.webp 2x');
   });
 
-  it('builds the WebP srcSet a WebView without AVIF falls back to', () => {
-    expect(sevenTvSrcSet('id', 'webp')).toBe(
+  it('asks 7TV for WebP first, with AVIF as the fallback', () => {
+    expect(sevenTvEmoteUrl('id', '2x')).toBe('https://cdn.7tv.app/emote/id/2x.webp');
+    expect(sevenTvSrcSet('id')).toBe(
       'https://cdn.7tv.app/emote/id/1x.webp 1x, https://cdn.7tv.app/emote/id/2x.webp 2x, https://cdn.7tv.app/emote/id/3x.webp 3x, https://cdn.7tv.app/emote/id/4x.webp 4x',
     );
-    expect(sevenTvSrcSet('id', 'webp', true)).toContain('https://cdn.7tv.app/emote/id/1x_static.webp 1x');
-    expect(sevenTvSrcSet('id', 'avif')).toContain('https://cdn.7tv.app/emote/id/4x.avif 4x');
+    expect(sevenTvSrcSet('id', {}, ['1x', '2x'])).toBe(
+      'https://cdn.7tv.app/emote/id/1x.webp 1x, https://cdn.7tv.app/emote/id/2x.webp 2x',
+    );
+    expect(sevenTvSrcSet('id', { still: true })).toContain('https://cdn.7tv.app/emote/id/1x_static.webp 1x');
+    expect(sevenTvSrcSet('id', { format: 'avif' })).toContain('https://cdn.7tv.app/emote/id/4x.avif 4x');
+    expect(sevenTvLadder('id', ['2x', '1x'])).toEqual([
+      'https://cdn.7tv.app/emote/id/2x.webp',
+      'https://cdn.7tv.app/emote/id/2x.avif',
+      'https://cdn.7tv.app/emote/id/1x.webp',
+      'https://cdn.7tv.app/emote/id/1x.avif',
+    ]);
   });
 });

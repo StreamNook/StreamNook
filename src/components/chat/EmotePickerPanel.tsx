@@ -76,7 +76,7 @@ import { useFitAbove } from '../../hooks/useFitAbove';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { MenuSwitcher, type MenuSwitcherTab } from './MenuSwitcher';
-import { hasNoStillFrame, markNoStillFrame, staticEmoteUrl } from '../../utils/staticEmoteUrl';
+import { hasNoStillFrame, markNoStillFrame, sevenTvLadder, sevenTvSrcSet, staticEmoteUrl } from '../../utils/staticEmoteUrl';
 import { useStillChat } from '../../utils/lowPower';
 import { fitAmount } from '../../utils/fitNumber';
 import { fitHeaderDensity } from './fitHeaderDensity';
@@ -157,7 +157,7 @@ function widthSpan(e: Emote): string {
 
 /** A bigger image for a hover card where the provider has one. */
 function hoverImageUrl(emote: Emote): string {
-  if (emote.provider === '7tv') return `https://cdn.7tv.app/emote/${emote.id}/4x.avif`;
+  if (emote.provider === '7tv') return sevenTvTierUrl(emote.id, '4x');
   if (emote.provider === 'twitch') return emote.url.replace(/\/1\.0$/, '/3.0');
   return emote.localUrl || emote.url;
 }
@@ -295,10 +295,7 @@ const EmoteGridItem = memo(
             return;
           }
           if (emote.provider === '7tv') {
-            const ladder = ['4x', '3x', '2x', '1x'].flatMap((s) => [
-              `https://cdn.7tv.app/emote/${emote.id}/${s}.avif`,
-              `https://cdn.7tv.app/emote/${emote.id}/${s}.webp`,
-            ]);
+            const ladder = sevenTvLadder(emote.id);
             let step = Number(t.dataset.fb || '0');
             while (step < ladder.length && ladder[step] === t.src) step++;
             if (step < ladder.length) {
@@ -315,7 +312,7 @@ const EmoteGridItem = memo(
     const tileImg = (
       <img
         src={gridSrc}
-        srcSet={is7tv && !emote.localUrl && !showStill ? `https://cdn.7tv.app/emote/${emote.id}/1x.avif 1x, https://cdn.7tv.app/emote/${emote.id}/2x.avif 2x` : undefined}
+        srcSet={is7tv && !emote.localUrl && !showStill ? sevenTvSrcSet(emote.id, {}, ['1x', '2x']) : undefined}
         alt={emote.name}
         loading="lazy"
         decoding={IMG_DECODING}
@@ -334,6 +331,7 @@ const EmoteGridItem = memo(
         }}
         onError={(e) => {
           const t = e.currentTarget;
+          if (!t.isConnected) return;
           if (showStill && t.src !== liveSrc) {
             markNoStillFrame(emote.provider, emote.id);
             t.src = liveSrc;
@@ -341,10 +339,7 @@ const EmoteGridItem = memo(
           }
           if (is7tv) {
             t.srcset = '';
-            const ladder = ['2x', '1x', '3x', '4x'].flatMap((s) => [
-              `https://cdn.7tv.app/emote/${emote.id}/${s}.avif`,
-              `https://cdn.7tv.app/emote/${emote.id}/${s}.webp`,
-            ]);
+            const ladder = sevenTvLadder(emote.id, ['2x', '1x', '3x', '4x']);
             let step = Number(t.dataset.fb || '0');
             while (step < ladder.length && ladder[step] === t.src) step++;
             if (step < ladder.length) {

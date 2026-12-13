@@ -261,9 +261,7 @@ function EmoteTile({
   const [draft, setDraft] = useState(emote.alias);
   const [fallback, setFallback] = useState(false);
 
-  const src = fallback
-    ? `https://cdn.7tv.app/emote/${emote.emoteId}/3x.webp`
-    : emoteCdnUrl(emote.emoteId, '3x');
+  const src = emoteCdnUrl(emote.emoteId, '3x', fallback);
 
   return (
     <div className="group relative glass-panel rounded-lg p-2 flex flex-col items-center">

@@ -25,7 +25,6 @@ import { bindLineStrips, bindLineWheel, useLineArt, useLineButtons } from './cha
 import { collectMarks, FALLBACK_MARK_KINDS } from './chat/scrollbarMarkLayout';
 import { spacerScrollTop, supportsOverflowAnchor } from './chat/stackSpacer';
 import { IS_MAC, IS_MOBILE } from '../utils/platform';
-import { releaseRowImagesOnUnmount } from '../utils/releaseImages';
 import { stripesFor, type StripeRow } from '../utils/chatStripes';
 import { createHoverPause, hoverBandPx, joinView, newerThan, type ThawCause } from '../utils/hoverPause';
 import { useHoverPauseConfig, useHoverPauseInput } from '../hooks/useHoverPause';
@@ -263,20 +262,10 @@ const MessageRow = memo(function MessageRow({
     if (!hasAtmosphere || !el) return;
     return observeOffscreen(el);
   }, [hasAtmosphere]);
-  // One ref for both jobs: the off-screen observer above reads the row, and a
-  // row that leaves the list releases its images.
-  const attachRow = useCallback((el: HTMLDivElement | null) => {
-    rowRef.current = el;
-    const release = releaseRowImagesOnUnmount(el);
-    return () => {
-      rowRef.current = null;
-      release?.();
-    };
-  }, []);
   const msgTs = tsOf(message);
   return (
     <div
-      ref={attachRow}
+      ref={rowRef}
       data-message-id={messageId || undefined}
       data-msg-ts={msgTs > 0 ? String(msgTs) : undefined}
       data-stripe={stripe ? '' : undefined}

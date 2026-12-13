@@ -7,6 +7,7 @@ import { onAssetsCached, requestAssetCaching, setAssetCacheBurst, forgetAssetReq
 import { IS_MOBILE } from '../utils/platform';
 import { listsByPrecedence } from '../utils/emotePrecedence';
 import { boundedSet } from '../utils/boundedMap';
+import { sevenTvEmoteUrl, type SevenTvTier } from '../utils/staticEmoteUrl';
 export interface Emote {
   id: string;
   name: string;
@@ -129,7 +130,7 @@ export function enhanceRustEmotes(emotes: any[], tier: EmoteTier = inlineEmoteTi
 // different-density monitor re-picks the right size and caches it fresh.
 // 7TV serves 1x=32px, 2x=64px, 3x=96px, 4x=128px (verified against
 // 7tv.io/v3/emote-sets/global).
-export type EmoteTier = '1x' | '2x' | '3x' | '4x';
+export type EmoteTier = SevenTvTier;
 
 const TIER_PX: Record<EmoteTier, number> = { '1x': 32, '2x': 64, '3x': 96, '4x': 128 };
 const TIER_ORDER: EmoteTier[] = ['1x', '2x', '3x', '4x'];
@@ -166,9 +167,9 @@ export function inlineEmoteTier(): EmoteTier {
     // Pick the smallest tier that actually covers the rendered glyph.
     //
     // A modern handset reports DPR 3 or 4, so a desktop-style `dpr > 2 -> 4x`
-    // rule would fetch EVERY 7TV emote as a 128px ANIMATED AVIF and scale it
-    // down to a ~28px glyph. Chromium decodes animated AVIF in software (dav1d),
-    // per frame, per visible instance, which runs the phone hot.
+    // rule would fetch EVERY 7TV emote as a 128px animation and scale it down
+    // to a ~28px glyph. Chromium decodes animated images in software, per
+    // frame, which runs the phone hot.
     //
     // Deriving from the real pixel need also self-corrects: at DPR 4 (this
     // panel's QHD+ mode) or a large emote_scale it picks 4x again, because at
@@ -195,7 +196,7 @@ try {
 }
 
 export function sevenTvTierUrl(id: string, tier: EmoteTier = inlineEmoteTier()): string {
-  return `https://cdn.7tv.app/emote/${id}/${tier}.avif`;
+  return sevenTvEmoteUrl(id, tier);
 }
 
 /**

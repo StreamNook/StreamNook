@@ -2,6 +2,7 @@
 // answers from the sets it already holds, then the provider's per-emote API,
 // and caches per emote; this is the typed bridge and nothing more.
 import { invoke } from '@tauri-apps/api/core';
+import { sevenTvEmoteUrl } from '../utils/staticEmoteUrl';
 
 export interface EmoteCredit {
   provider: 'twitch' | '7tv' | 'bttv' | 'ffz';
@@ -153,7 +154,7 @@ export function creditLines(provider: string, credit: EmoteCredit | null): [stri
 export function emoteLargeUrl(provider: string, id: string, url: string): string {
   switch (provider) {
     case '7tv':
-      return `https://cdn.7tv.app/emote/${id}/4x.avif`;
+      return sevenTvEmoteUrl(id, '4x');
     case 'twitch':
       return url.replace(/\/[123]\.0$/, '/3.0');
     case 'bttv':

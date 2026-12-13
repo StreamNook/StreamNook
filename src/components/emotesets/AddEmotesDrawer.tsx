@@ -311,7 +311,7 @@ function FilterChip({ label, on, onClick }: { label: string; on: boolean; onClic
 
 function DirImg({ id, alt }: { id: string; alt: string }) {
   const [fallback, setFallback] = useState(false);
-  const src = fallback ? `https://cdn.7tv.app/emote/${id}/3x.webp` : emoteCdnUrl(id, '3x');
+  const src = emoteCdnUrl(id, '3x', fallback);
   return (
     <img
       src={src}

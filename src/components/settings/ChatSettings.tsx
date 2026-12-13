@@ -71,6 +71,7 @@ import type {
   ChatFilterSettings,
 } from '../../types';
 import { filterChannelKey } from '../../utils/chatFilters';
+import { sevenTvEmoteUrl } from '../../utils/staticEmoteUrl';
 import { Logger } from '../../utils/logger';
 import { parseKey } from '../../utils/providerKey';
 import { CHAT_PROVIDERS, PROVIDERS, type ProviderId } from '../../types/providers';
@@ -311,7 +312,7 @@ const EmoteHoverDemo = ({ hoverSize, emoteScale }: { hoverSize: number; emoteSca
   const previewCard = (
     <div className="flex flex-col items-center gap-1.5 py-0.5">
       <img
-        src={`https://cdn.7tv.app/emote/${SAMPLE_EMOTE_ID}/4x.avif`}
+        src={sevenTvEmoteUrl(SAMPLE_EMOTE_ID, '4x')}
         alt={SAMPLE_EMOTE_NAME}
         className="w-auto object-contain mx-auto drop-shadow-md"
         style={{ height: hoverSize, maxWidth: hoverSize * 2 }}
@@ -327,7 +328,7 @@ const EmoteHoverDemo = ({ hoverSize, emoteScale }: { hoverSize: number; emoteSca
       <span className="select-none text-[12px] text-textMuted">&rarr;</span>
       <Tooltip content={previewCard} side="top">
         <img
-          src={`https://cdn.7tv.app/emote/${SAMPLE_EMOTE_ID}/2x.avif`}
+          src={sevenTvEmoteUrl(SAMPLE_EMOTE_ID, '2x')}
           alt={SAMPLE_EMOTE_NAME}
           className="inline-block w-auto cursor-pointer align-middle transition-transform hover:scale-110"
           style={{ height: `calc(1.75rem * ${emoteScale})` }}
@@ -1872,7 +1873,7 @@ const ChatSettings = ({
         <SettingsRow
           title="Padding style"
           onReset={resetFor(['chat_design.padding_style', 'cozy'])}
-          description="Density preset for chat rows: Cozy keeps the default rhythm, Compact fits more lines on screen, and Twitch uses wider side padding."
+          description="How much room each message gets. Cozy is the default, Compact fits more lines on screen, and Twitch has wider sides."
         >
           <SegmentedSelect<ChatPaddingStyle>
             fullWidth={IS_MOBILE}
@@ -3878,7 +3879,7 @@ const ChatSettings = ({
                 <SubControl
                   title="Stay paused while hovered"
                   onReset={resetFor(['chat_render.pause_hold_while_hovered', false]) && (() => hoverHoldDraft.write(false))}
-                  description="Keep chat paused for as long as your mouse stays over it, and only start the resume countdown once your pointer leaves."
+                  description="Keep chat paused for as long as your mouse stays over it, and start counting down only once it leaves."
                   control={<Toggle enabled={hoverHold} onChange={() => hoverHoldDraft.write(!hoverHold)} />}
                 />
                 <SubControl
