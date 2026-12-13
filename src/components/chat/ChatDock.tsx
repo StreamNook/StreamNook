@@ -51,6 +51,7 @@ import { itemSevenTvId, useChannelSearch, type ChannelItem } from '../multi-nook
 import { PROVIDERS, type ProviderId } from '../../types/providers';
 import { Logger } from '../../utils/logger';
 import { SevenTvAvatar } from '../SevenTvAvatar';
+import { LiveDot } from '../ui/LiveDot';
 import { sevenTvIdForStream } from '../../services/sevenTvPictures';
 import { isImeComposing } from '../../utils/imeComposing';
 
@@ -63,7 +64,7 @@ const dockSevenTvId = (chat: DockedChat): string | null =>
 // Shared bits
 // ---------------------------------------------------------------------------
 
-function Avatar({
+export function Avatar({
   src,
   name,
   live,
@@ -109,14 +110,7 @@ function Avatar({
           <ProviderLogo provider={provider} size={Math.max(10, Math.round(size * 0.42))} />
         </span>
       )}
-      {/* Live: the sidebar's dot, not a ring, so a long list stays quiet. */}
-      {live && (
-        <span
-          aria-hidden
-          className="absolute -bottom-px -right-px rounded-full border-2 border-background bg-live"
-          style={{ width: Math.max(8, Math.round(size * 0.36)), height: Math.max(8, Math.round(size * 0.36)) }}
-        />
-      )}
+      {live && <LiveDot className="absolute -bottom-px -right-px" />}
     </span>
   );
 }

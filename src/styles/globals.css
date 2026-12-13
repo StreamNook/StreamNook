@@ -1494,6 +1494,66 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
   background: rgba(255, 255, 255, 0.1);
 }
 
+/* MultiNook's chats as tabs: faces, the one on screen named and tinted. Past the floor
+   they scroll inside the capsule. */
+.chat-nook-tabs {
+  flex: 0 1 auto;
+  min-width: 88px;
+  padding: 0 2px;
+}
+.chat-nook-tab {
+  gap: 1px;
+  padding: 0;
+  color: var(--color-text-secondary);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.chat-nook-tab:hover {
+  color: var(--color-text-primary);
+  background: rgba(255, 255, 255, 0.1);
+}
+.chat-nook-tab.is-active,
+.chat-nook-tab.is-active:hover {
+  color: var(--color-text-primary);
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+.chat-nook-face {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 2px;
+  border-radius: 9999px;
+}
+.chat-nook-name {
+  max-width: 104px;
+  margin-right: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-nook-tab.is-active .chat-nook-name {
+  margin-right: 0;
+}
+.chat-nook-pin {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  color: var(--color-text-secondary);
+  transition: color 0.15s ease;
+}
+.chat-nook-pin:hover {
+  color: var(--color-text-primary);
+}
+.chat-nook-pin[aria-pressed='true'] {
+  color: var(--color-accent);
+}
+.chat-nook-face:focus-visible,
+.chat-nook-pin:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
+  outline-offset: -1.5px;
+}
+
 /* The moderator's Chat / Mods switch. Words at rest, icons when the header is
    at its narrowest. */
 .chat-header-seg {
@@ -1514,6 +1574,9 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
 }
 .chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-tools .chat-header-pill {
   padding: 0 6px;
+}
+.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-nook-tab:not(.is-active) .chat-nook-name {
+  display: none;
 }
 .chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-seg {
   padding-inline: 8px;
@@ -1552,8 +1615,12 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
 /* Last of all: the chat list capsule keeps its picture and count and drops the
    name, which its tooltip still gives, and the way into combining waits for room. */
 .chat-header-row[data-density='6'] .chat-dock-name,
+.chat-header-row[data-density='6'] .chat-nook-name,
 .chat-header-row[data-density='6'] .blend-trigger {
   display: none;
+}
+.chat-header-row[data-density='6'] .chat-nook-tabs {
+  min-width: 68px;
 }
 
 /* The pin toggle carries a caret, so it is wider than an icon button. */

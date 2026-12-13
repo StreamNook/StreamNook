@@ -95,6 +95,7 @@ import {
 } from '../utils/chatTriageHelpers';
 import { COMPOSER_STRIP, COMPOSER_STRIP_STYLE } from './ui/glazeButtons';
 import { ChatDockPanel, ChatDockSwitcher, ChatDockTabs } from './chat/ChatDock';
+import { NookChatTabs } from './multi-nook/NookChatTabs';
 import { useDockSwitcherFloor } from '../hooks/useChatDock';
 import ChatViewButton, { type LookPanel } from './chat/ChatViewButton';
 import type { PopoverControl } from './chat/usePopoverTrigger';
@@ -401,6 +402,8 @@ export interface ChatWidgetProps {
   /** The MultiChat tab above already names this chat: the header keeps its platform mark
    *  and name out, and leads with the stream instead. */
   namedAbove?: boolean;
+  /** MultiNook's one shared chat panel: the bar leads with a tab for every tile's chat. */
+  nookTabs?: boolean;
   profileId?: string | null;
   onProfileIdChange?: (id: string | null | undefined) => void;
   hideComposer?: boolean;
@@ -1196,6 +1199,7 @@ const ChatWidgetInner = ({
   onFilterIdChange,
   surfaceId: surfaceIdProp,
   namedAbove = false,
+  nookTabs = false,
   hideComposer = false,
   onExternalReply,
   onExternalInsertText,
@@ -1399,6 +1403,7 @@ const ChatWidgetInner = ({
   const currentHypeTrain = channelOverride ? (hypeTrainOverride ?? null) : globalHypeTrain;
   const hypeTrains = useMemo(() => (currentHypeTrain ? [currentHypeTrain] : []), [currentHypeTrain]);
   const isMultiNookActive = usemultiNookStore((s) => s.isMultiNookActive);
+  const nookTabsShown = usemultiNookStore((s) => nookTabs && s.isMultiNookActive && s.slots.length > 1);
   // The chat dock, main window only (MultiNook picks its chat among tiles).
   // While anything is docked the window keeps several chats, so nothing here
   // may treat a switch between them as leaving a channel.
@@ -2971,11 +2976,11 @@ const ChatWidgetInner = ({
   }, [channelStateLogin, currentStream?.user_id]);
   useEffect(() => {
     if (!isTwitch) {
-      setViewerCount(currentStream?.viewer_count ?? null);
+      setViewerCount((channelOverride ?? currentStream)?.viewer_count ?? null);
       return;
     }
     setViewerCount(channelState?.viewer_count ?? null);
-  }, [isTwitch, currentStream?.viewer_count, channelState?.viewer_count]);
+  }, [isTwitch, channelOverride, currentStream, channelState?.viewer_count]);
   // When the broadcast began. For Twitch, Rust's channel state (polled with the
   // viewer count) is the source, so a MultiNook chat switch, whose synthesized
   // stream has no start time, keeps the real uptime. The stream's own value is
@@ -6197,9 +6202,18 @@ const ChatWidgetInner = ({
     [browsableCommands, isModerator, isBroadcaster],
   );
 
+  const emptyChatTabs = nookTabsShown && (
+    <div className="absolute inset-x-0 top-0 border-b border-borderSubtle px-3 py-1.5">
+      <div className="chat-header-row flex items-center">
+        <NookChatTabs />
+      </div>
+    </div>
+  );
+
   if (!currentStream) {
     return (
-      <div className="h-full bg-glass-raised/0 backdrop-blur-md flex items-center justify-center p-4">
+      <div className="relative h-full bg-glass-raised/0 backdrop-blur-md flex items-center justify-center p-4">
+        {emptyChatTabs}
         <p className="text-textSecondary">No stream selected</p>
       </div>
     );
@@ -6666,13 +6680,15 @@ const ChatWidgetInner = ({
             ? t('chat-status-offline')
             : null;
   const dockSwitcherShown = dockHeld && !dockTabs;
-  const headerIsLed = Boolean(statusTitle) || dockSwitcherShown || activeView === 'modroom';
+  const headerNeedsDot = Boolean(statusTitle) || dockSwitcherShown || activeView === 'modroom';
+  const headerIsLed = headerNeedsDot || nookTabsShown;
   const headerIsEmpty =
     !headerIsLed && !automationDot && headerGroups.length === 0;
 
   if (showLoadingScreen) {
     return (
-      <div className="h-full bg-glass-raised/0 backdrop-blur-md flex items-center justify-center p-4">
+      <div className="relative h-full bg-glass-raised/0 backdrop-blur-md flex items-center justify-center p-4">
+        {emptyChatTabs}
         <p className="text-textSecondary">{t('chat-connecting')}</p>
       </div>
     );
@@ -7023,7 +7039,8 @@ const ChatWidgetInner = ({
                   setArrangingHeader(true);
                 }}
               >
-                {!headerTucked && headerIsLed && (
+                {nookTabsShown && <NookChatTabs />}
+                {!headerTucked && headerNeedsDot && (
                   <span className={`chat-header-dot ${isConnected ? '' : 'chat-header-dot--off'}`} aria-hidden />
                 )}
                 {/* MultiChat panes: show which platform this chat is from, so split

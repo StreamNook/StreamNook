@@ -3616,9 +3616,7 @@ interface TabContextMenuState {
   y: number;
 }
 
-// Tab strip mirrors `MultiNookChatSwitcher`'s chips so the popout's channel
-// switcher looks and feels identical to the in-app MultiNook switcher. Active
-// tab: the filled accent capsule; inactive: the flat chrome glaze (the title
+// Active tab: the filled accent capsule; inactive: the flat chrome glaze (the title
 // bar's material) with secondary text → primary on hover.
 
 function TabStrip({

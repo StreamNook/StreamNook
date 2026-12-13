@@ -125,7 +125,6 @@ const CommandPalette = lazy(overlayLoaders.commandPalette);
 const MultiNookView = lazy(() =>
   import('./components/multi-nook/MultiNookView').then((m) => ({ default: m.MultiNookView })),
 );
-const MultiNookChatSwitcher = lazy(() => import('./components/multi-nook/MultiNookChatSwitcher'));
 const SearchProfileModal = lazy(() =>
   import('./components/SearchProfileModal').then((m) => ({ default: m.SearchProfileModal })),
 );
@@ -2199,6 +2198,7 @@ function App() {
           game_name: activeTile.gameName,
           started_at: activeTile.offline || activeTile.loadError ? undefined : activeTile.startedAt,
         }}
+        nookTabs
       />
     ) : dockedChat ? (
       <ChatDockPane key={chatKey(dockedChat)} chat={dockedChat} />
@@ -2213,7 +2213,7 @@ function App() {
         channel={currentStream.user_login}
       />
     ) : (
-      <ChatWidget />
+      <ChatWidget nookTabs={isMultiNookActive} />
     );
 
   return (
@@ -2520,7 +2520,6 @@ function App() {
                                 />
                               </div>
                             )}
-                            {isMultiNookActive && <Suspense fallback={null}><MultiNookChatSwitcher /></Suspense>}
                             <div className="flex-1 overflow-hidden relative">
                               <ErrorBoundary componentName="Chat" reportToLogService resetKeys={[streamUrl, currentMediaType]}>
                                 {chatPane}
@@ -2593,7 +2592,6 @@ function App() {
                             />
                           </div>
                         )}
-                        {isMultiNookActive && <Suspense fallback={null}><MultiNookChatSwitcher /></Suspense>}
                         <div className="flex-1 overflow-hidden relative">
                           <ErrorBoundary componentName="Chat" reportToLogService resetKeys={[streamUrl, currentMediaType]}>
                             {chatPane}
