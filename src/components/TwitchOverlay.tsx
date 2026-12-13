@@ -214,9 +214,17 @@ export default function TwitchOverlay() {
   useEffect(() => {
     const w = getCurrentWindow();
     const uns: Array<() => void> = [];
-    w.onMoved(() => setTick((t) => t + 1)).then((u) => uns.push(u));
-    w.onResized(() => setTick((t) => t + 1)).then((u) => uns.push(u));
-    return () => uns.forEach((u) => u());
+    let closed = false;
+    const keep = (stop: () => void) => {
+      if (closed) stop();
+      else uns.push(stop);
+    };
+    w.onMoved(() => setTick((t) => t + 1)).then(keep);
+    w.onResized(() => setTick((t) => t + 1)).then(keep);
+    return () => {
+      closed = true;
+      uns.forEach((u) => u());
+    };
   }, []);
 
   // Hide the native webview while the window is minimized, show on restore. This is

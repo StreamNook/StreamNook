@@ -29,6 +29,11 @@ export default tseslint.config(
           selector: 'CallExpression[callee.name=/^use(App|multiNook)Store$/][arguments.length=0]',
           message: 'Redraws on every change in the store. Select the fields this component reads.',
         },
+        {
+          selector:
+            "CallExpression[callee.property.name='then'] > ArrowFunctionExpression > CallExpression.body[callee.property.name='push']",
+          message: 'Leaks the listener when the component closes first. Stop it on arrival if already closed.',
+        },
       ],
 
       ...reactHooks.configs.recommended.rules,

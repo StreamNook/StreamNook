@@ -648,18 +648,26 @@ export default function DropsCenter() {
     // than as the resolution of the call that started it.
     useEffect(() => {
         const uns: Array<() => void> = [];
+        let closed = false;
+        const keep = (stop: () => void) => {
+            if (closed) stop();
+            else uns.push(stop);
+        };
         listen('drops-login-complete', () => {
             setIsAuthenticating(false);
             setIsAuthenticated(true);
             setError(null);
             void loadDropsData();
-        }).then((u) => uns.push(u));
+        }).then(keep);
         listen<string>('drops-login-error', (e) => {
             setIsAuthenticating(false);
             Logger.error('Failed to complete drops login:', e.payload);
             setError(e.payload);
-        }).then((u) => uns.push(u));
-        return () => uns.forEach((u) => u());
+        }).then(keep);
+        return () => {
+            closed = true;
+            uns.forEach((u) => u());
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
