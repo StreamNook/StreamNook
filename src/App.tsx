@@ -501,6 +501,10 @@ function App() {
       setFsChatFocused(false);
     }
   }
+  // The player bar's own chat button, in the window: not where chat is elsewhere (a popout)
+  // or where the view keeps none (Compact View).
+  const chatDockable =
+    !isPlayerFullscreen && !isTheaterMode && !isMultiNookActive && (chatPanelShown || settings.chat_placement === 'hidden');
   // Page-level marks: data-player-fullscreen lifts the menus chat opens over
   // the video, data-fs-chat-available shows the chat button, and
   // data-fs-chat-push shifts the fullscreen video aside so chat sits beside it.
@@ -508,6 +512,7 @@ function App() {
     const root = document.documentElement;
     root.toggleAttribute('data-player-fullscreen', isPlayerFullscreen);
     root.toggleAttribute('data-fs-chat-available', fsChatAvailable);
+    root.toggleAttribute('data-chat-dockable', chatDockable);
     if (fsChatPush && !fsChatHidden) {
       root.setAttribute('data-fs-chat-push', fsChatSide);
       root.style.setProperty('--fs-chat-width', `${fsChatWidth}px`);
@@ -519,7 +524,7 @@ function App() {
       root.removeAttribute('data-fs-chat-push');
       root.style.removeProperty('--fs-chat-width');
     };
-  }, [isPlayerFullscreen, fsChatAvailable, fsChatPush, fsChatHidden, fsChatSide, fsChatWidth]);
+  }, [isPlayerFullscreen, fsChatAvailable, fsChatPush, fsChatHidden, fsChatSide, fsChatWidth, chatDockable]);
   // The column ends just above the player's control bar (--fs-chat-bottom),
   // so the bar keeps its full width and its buttons, the chat button among
   // them, never move when chat comes up or goes away. Measured, because the

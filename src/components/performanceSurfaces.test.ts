@@ -26,8 +26,10 @@ describe('the Immersive button', () => {
   it('hides only while Performance mode is Always', () => {
     const src = read('src/components/TitleBar.tsx');
     expect(src).toContain(
-      "{streamUrl && settings?.media_glow !== false && settings?.performance_mode !== 'always' && (",
+      "const canImmerse = settings?.media_glow !== false && settings?.performance_mode !== 'always';",
     );
+    expect(src).toContain('immersive={canImmerse ? settings?.immersive_glow === true : null}');
+    expect(src).toContain('{streamUrl && canImmerse && (!watching || isTheaterMode) && (');
     expect(src).not.toMatch(/useFlat\(\)/);
   });
 });
