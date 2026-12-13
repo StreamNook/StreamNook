@@ -12,7 +12,11 @@
 //!
 //! The poll is Twitch's GQL (no auth, any channel, unaffected by the EventSub
 //! hype-train withdrawal): 15 s idle, 3 s while a train runs, 1 s when the next
-//! level is close so the level-up lands when it happens.
+//! level is close so the level-up lands when it happens. It also looks again the moment a train's
+//! timer runs out, so the bar leaves with the train.
+//!
+//! `Rail` decides what one answer means: a train starts, moves, climbs a level or ends exactly
+//! once, and an answer from a Twitch server that is behind never takes it back.
 
 use serde_json::json;
 use std::collections::HashMap;
@@ -32,6 +36,12 @@ const IMMINENT_POLL: Duration = Duration::from_secs(1);
 /// A parked player or a backgrounded phone: nobody is watching the train.
 const QUIET_POLL: Duration = Duration::from_secs(60);
 const IMMINENT_RATIO: f64 = 0.85;
+/// How long after a train's timer ran out the poll looks again.
+const END_CHECK: Duration = Duration::from_millis(400);
+/// A train with this much time left does not end on one answer without it: the next one must agree.
+const EARLY_END_MS: i64 = 4_000;
+/// Twitch did not answer for this long past a train's end: it is over.
+const SILENT_END_MS: i64 = 5_000;
 
 struct Watch {
     login: String,
@@ -128,10 +138,98 @@ async fn resolve_id(login: &str) -> Option<String> {
         .map(|u| u.id)
 }
 
+/// What an answer did to the channel's train.
+#[derive(Debug, PartialEq, Eq)]
+enum Change {
+    /// Nothing to say: no train, or an answer older than what is shown.
+    Nothing,
+    Running { level_changed: bool },
+    Ended,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Car {
+    id: String,
+    level: i32,
+    total: i32,
+    /// Unix ms the timer runs out; 0 when Twitch gave none.
+    expires_ms: i64,
+}
+
+/// One channel's train from its first answer to its last.
+#[derive(Default)]
+struct Rail {
+    current: Option<Car>,
+    /// The train that ended last, as it was shown: a late answer about it is not a new train.
+    ended: Option<Car>,
+    missed: bool,
+}
+
+impl Rail {
+    fn answered(&mut self, seen: Option<Car>, now_ms: i64) -> Change {
+        let Some(seen) = seen else {
+            let Some(current) = &self.current else { return Change::Nothing };
+            if current.expires_ms > now_ms + EARLY_END_MS && !self.missed {
+                self.missed = true;
+                return Change::Nothing;
+            }
+            return self.end();
+        };
+        self.missed = false;
+        if self.ended.as_ref().is_some_and(|e| e.id == seen.id && seen.expires_ms <= e.expires_ms) {
+            return Change::Nothing;
+        }
+        let level_changed = match &self.current {
+            Some(shown) if shown.id == seen.id => {
+                if seen.level < shown.level || seen.total < shown.total {
+                    return Change::Nothing;
+                }
+                seen.level > shown.level
+            }
+            _ => true,
+        };
+        self.current = Some(seen);
+        Change::Running { level_changed }
+    }
+
+    /// Twitch did not answer. A train past its end does not wait for it.
+    fn unanswered(&mut self, now_ms: i64) -> Change {
+        match &self.current {
+            Some(c) if c.expires_ms > 0 && now_ms > c.expires_ms + SILENT_END_MS => self.end(),
+            _ => Change::Nothing,
+        }
+    }
+
+    fn end(&mut self) -> Change {
+        self.missed = false;
+        self.ended = self.current.take();
+        Change::Ended
+    }
+
+    /// The wait until the current train's timer has just run out, when that is still ahead.
+    fn until_end(&self, now_ms: i64) -> Option<Duration> {
+        let left = self.current.as_ref()?.expires_ms - now_ms;
+        (left > 0).then(|| Duration::from_millis(left as u64) + END_CHECK)
+    }
+}
+
+fn car_of(status: &crate::commands::hype_train::HypeTrainStatus) -> Option<Car> {
+    let expires_ms = status
+        .expires_at
+        .as_deref()
+        .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
+        .map_or(0, |at| at.timestamp_millis());
+    (status.is_active && status.level >= 1).then(|| Car {
+        id: status.id.clone().unwrap_or_default(),
+        level: status.level,
+        total: status.total,
+        expires_ms,
+    })
+}
+
 async fn poll(app: AppHandle, key: String, channel_id: Option<String>) {
     let mut channel_id = channel_id.filter(|id| !id.is_empty());
-    let mut previous_level = 0;
-    let mut had_train = false;
+    let mut rail = Rail::default();
     loop {
         if !still_watched(&app, &key) {
             return;
@@ -148,15 +246,21 @@ async fn poll(app: AppHandle, key: String, channel_id: Option<String>) {
             channel_id = resolve_id(&key).await;
         }
         if let Some(id) = channel_id.clone() {
-            if let Ok(status) = crate::commands::hype_train::get_hype_train_status(id.clone(), key.clone()).await {
-                let name = with_watches(|w| w.get(&key).map(|e| e.name.clone())).unwrap_or_else(|| key.clone());
-                if status.is_active && status.level >= 1 {
-                    let level_changed = status.level > previous_level || !had_train;
-                    previous_level = status.level;
-                    had_train = true;
-                    let imminent = status.goal > 0
-                        && f64::from(status.progress) / f64::from(status.goal) > IMMINENT_RATIO;
-                    next = if imminent { IMMINENT_POLL } else { ACTIVE_POLL };
+            let answer = crate::commands::hype_train::get_hype_train_status(id.clone(), key.clone()).await;
+            let now = chrono::Utc::now().timestamp_millis();
+            let change = match &answer {
+                Ok(status) => rail.answered(car_of(status), now),
+                Err(_) => rail.unanswered(now),
+            };
+            if rail.current.is_some() {
+                next = if rail.missed { IMMINENT_POLL } else { ACTIVE_POLL };
+            }
+            match (change, answer) {
+                (Change::Running { level_changed }, Ok(status)) => {
+                    let name = with_watches(|w| w.get(&key).map(|e| e.name.clone())).unwrap_or_else(|| key.clone());
+                    if f64::from(status.progress) / f64::from(status.goal.max(1)) > IMMINENT_RATIO {
+                        next = IMMINENT_POLL;
+                    }
                     let _ = app.emit(
                         UPDATE_EVENT,
                         json!({
@@ -183,15 +287,18 @@ async fn poll(app: AppHandle, key: String, channel_id: Option<String>) {
                             },
                         }),
                     );
-                } else if had_train {
-                    had_train = false;
-                    previous_level = 0;
+                }
+                (Change::Ended, _) => {
+                    next = ACTIVE_POLL;
                     let _ = app.emit(UPDATE_EVENT, json!({ "login": key, "level_changed": false, "train": null }));
                 }
+                _ => {}
             }
         }
         let presence = (crate::services::app_presence::main_parked(), crate::services::app_presence::low_power());
-        tokio::time::sleep(pace(next, presence.0, presence.1)).await;
+        let wait = pace(next, presence.0, presence.1);
+        let end = rail.until_end(chrono::Utc::now().timestamp_millis()).unwrap_or(wait);
+        tokio::time::sleep(wait.min(end)).await;
     }
 }
 
@@ -221,6 +328,64 @@ mod tests {
         assert_eq!(pace(IMMINENT_POLL, false, true), ACTIVE_POLL);
         assert_eq!(pace(ACTIVE_POLL, true, false), QUIET_POLL);
         assert_eq!(pace(IDLE_POLL, false, false), IDLE_POLL);
+    }
+
+    const NOW: i64 = 1_000_000;
+
+    fn car(level: i32, total: i32, left_ms: i64) -> Option<Car> {
+        Some(Car { id: "t1".into(), level, total, expires_ms: NOW + left_ms })
+    }
+
+    #[test]
+    fn a_train_ends_once_and_a_late_answer_never_brings_it_back() {
+        let mut rail = Rail::default();
+        assert_eq!(rail.answered(car(5, 9600, 2_000), NOW), Change::Running { level_changed: true });
+        assert_eq!(rail.answered(None, NOW + 2_400), Change::Ended);
+        assert_eq!(rail.answered(car(5, 9600, 2_000), NOW + 10_000), Change::Nothing, "the flicker 11 s after the end");
+        assert_eq!(rail.answered(None, NOW + 13_000), Change::Nothing);
+        let next = Some(Car { id: "t2".into(), level: 1, total: 500, expires_ms: NOW + 900_000 });
+        assert_eq!(rail.answered(next, NOW + 600_000), Change::Running { level_changed: true });
+    }
+
+    #[test]
+    fn a_train_saved_in_its_last_second_goes_on_with_its_new_end() {
+        let mut rail = Rail::default();
+        rail.answered(car(5, 9600, 1_000), NOW);
+        assert_eq!(rail.answered(None, NOW + 1_400), Change::Ended);
+        assert_eq!(rail.answered(car(6, 11_000, 300_000), NOW + 4_000), Change::Running { level_changed: true });
+    }
+
+    #[test]
+    fn a_level_counts_once_however_the_answers_bounce() {
+        let mut rail = Rail::default();
+        rail.answered(car(13, 76_120, 200_000), NOW);
+        assert_eq!(rail.answered(car(16, 126_260, 300_000), NOW), Change::Running { level_changed: true });
+        assert_eq!(rail.answered(car(13, 76_120, 200_000), NOW), Change::Nothing, "a server that is behind");
+        assert_eq!(rail.answered(car(16, 126_260, 299_000), NOW), Change::Running { level_changed: false });
+    }
+
+    #[test]
+    fn one_missing_answer_mid_train_does_not_end_it_and_silence_past_its_end_does() {
+        let mut rail = Rail::default();
+        rail.answered(car(3, 5_000, 100_000), NOW);
+        assert_eq!(rail.answered(None, NOW), Change::Nothing);
+        assert_eq!(rail.answered(car(3, 5_000, 100_000), NOW), Change::Running { level_changed: false });
+        assert_eq!(rail.answered(None, NOW), Change::Nothing);
+        assert_eq!(rail.answered(None, NOW), Change::Ended, "two in a row");
+
+        rail.answered(car(4, 6_000, 200_000), NOW);
+        assert_eq!(rail.unanswered(NOW + 203_000), Change::Nothing);
+        assert_eq!(rail.unanswered(NOW + 206_000), Change::Ended);
+        assert_eq!(rail.unanswered(NOW + 209_000), Change::Nothing);
+    }
+
+    #[test]
+    fn the_poll_looks_again_as_the_timer_runs_out() {
+        let mut rail = Rail::default();
+        assert_eq!(rail.until_end(NOW), None);
+        rail.answered(car(3, 5_000, 1_500), NOW);
+        assert_eq!(rail.until_end(NOW), Some(Duration::from_millis(1_900)));
+        assert_eq!(rail.until_end(NOW + 2_000), None);
     }
 
     fn owners(login: &str) -> Option<usize> {

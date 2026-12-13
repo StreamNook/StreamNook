@@ -16,7 +16,13 @@ const GQL_URL: &str = "https://gql.twitch.tv/gql";
 /// One request per watch poll: whether the channel runs a train and of what
 /// kind, and the train itself (progress, treasure discount, shared
 /// participants with their categories, the channel's color, its category).
-const LIVE_QUERY: &str = "query HypeTrainLive($channelIDs: [ID!]!, $login: String!) { allActiveHypeTrainStatuses(channelIDs: $channelIDs) { id level hypeTrainType isGoldenKappaTrain isAllTimeHighTrain isTreasureTrain isSharedTrain channel { id } } user(login: $login) { stream { game { id } } channel { hypeTrain { execution { id startedAt expiresAt isTreasureTrain treasureTrainDetails { discountPercentage discountLevelThreshold } sharedHypeTrainDetails { sharedProgress { user { id stream { game { id } } } } } config { primaryHexColor } progress { progression goal total } } } } } }";
+///
+/// The two halves disagree at both ends of a train and at every level (recorded on 25 live trains,
+/// 2026-12-12). `execution` is the train: it is gone the second the timer runs out and changes its
+/// level, goal and end time together. The status list trails it: it says "active" for about 8 s
+/// more, can flicker back after that, and its `level` arrives 3 to 13 s late and can bounce. So the
+/// execution says whether a train runs and how far it is, and the status list only what kind it is.
+const LIVE_QUERY: &str = "query HypeTrainLive($channelIDs: [ID!]!, $login: String!) { allActiveHypeTrainStatuses(channelIDs: $channelIDs) { id level hypeTrainType isGoldenKappaTrain isAllTimeHighTrain isTreasureTrain isSharedTrain channel { id } } user(login: $login) { stream { game { id } } channel { hypeTrain { execution { id startedAt expiresAt endedAt isGoldenKappaTrain isTreasureTrain treasureTrainDetails { discountPercentage discountLevelThreshold } sharedHypeTrainDetails { sharedProgress { user { id stream { game { id } } } } } config { primaryHexColor } progress { progression goal total level { value } } } } } } }";
 
 /// The stream cards' badges: which of many channels run a train, and its kind.
 const BADGES_QUERY: &str = "query HypeTrainBadges($channelIDs: [ID!]!) { allActiveHypeTrainStatuses(channelIDs: $channelIDs) { id level hypeTrainType isGoldenKappaTrain isAllTimeHighTrain isTreasureTrain isSharedTrain channel { id } } }";
@@ -139,6 +145,11 @@ struct HypeTrainContainer {
 
 #[derive(Debug, Deserialize)]
 struct HypeTrainExecution {
+    id: String,
+    #[serde(rename = "endedAt")]
+    ended_at: Option<String>,
+    #[serde(rename = "isGoldenKappaTrain")]
+    is_golden_kappa_train: Option<bool>,
     #[serde(rename = "startedAt")]
     started_at: Option<String>,
     #[serde(rename = "expiresAt")]
@@ -188,6 +199,12 @@ struct HypeTrainProgress {
     progression: Option<i32>, // current progress within level (this is the key field!)
     goal: Option<i32>,        // total points needed for current level
     total: Option<i32>,       // total contributions across all levels
+    level: Option<LevelValue>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LevelValue {
+    value: i32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -349,67 +366,76 @@ pub async fn get_hype_train_status(
     )
     .await?;
 
-    let Some(train_status) = data
-        .all_active_hype_train_statuses
-        .unwrap_or_default()
-        .into_iter()
-        .find(|s| s.channel.id == channel_id)
-    else {
-        return Ok(HypeTrainStatus::default());
-    };
+    Ok(status_of(data, &channel_id, &channel_login, now_ms()))
+}
 
+/// The train in one answer. No execution (or an ended one) is no train, whatever the status list
+/// still says.
+fn status_of(data: LiveData, channel_id: &str, channel_login: &str, now: i64) -> HypeTrainStatus {
+    let train_status =
+        data.all_active_hype_train_statuses.unwrap_or_default().into_iter().find(|s| s.channel.id == channel_id);
     let user = data.user;
     let channel_game = user.as_ref().and_then(|u| u.stream.as_ref()).and_then(|s| s.game.as_ref()).map(|g| g.id.clone());
-    let execution = user.and_then(|u| u.channel).and_then(|c| c.hype_train).and_then(|h| h.execution);
-
-    let (progress, goal, total) = execution
-        .as_ref()
-        .and_then(|e| e.progress.as_ref())
-        .map(|p| (p.progression.unwrap_or(0), p.goal.unwrap_or(0), p.total.unwrap_or(0)))
-        .unwrap_or((0, 0, 0));
-    if goal == 0 {
-        debug!("[HypeTrain] Level {} active on {} (no progress details available)", train_status.level, channel_login);
-    }
+    let Some(exec) = user
+        .and_then(|u| u.channel)
+        .and_then(|c| c.hype_train)
+        .and_then(|h| h.execution)
+        .filter(|e| e.ended_at.is_none())
+    else {
+        return HypeTrainStatus::default();
+    };
+    let Some(steps) = exec.progress.as_ref().filter(|p| p.goal.unwrap_or(0) > 0) else {
+        return HypeTrainStatus::default();
+    };
+    let (progress, goal, total) = (steps.progression.unwrap_or(0), steps.goal.unwrap_or(0), steps.total.unwrap_or(0));
+    let level =
+        steps.level.as_ref().map(|l| l.value).or(train_status.as_ref().map(|s| s.level)).unwrap_or(1).max(1);
+    let golden = exec.is_golden_kappa_train.unwrap_or(false)
+        || train_status.as_ref().and_then(|s| s.is_golden_kappa_train).unwrap_or(false);
 
     // Every category the train runs in: the channel's and each shared participant's.
     let mut games: Vec<String> = channel_game.into_iter().collect();
-    if let Some(shared) = execution.as_ref().and_then(|e| e.shared_hype_train_details.as_ref()) {
+    if let Some(shared) = exec.shared_hype_train_details.as_ref() {
         for part in shared.shared_progress.iter().flatten() {
             if let Some(game) = part.user.as_ref().and_then(|u| u.stream.as_ref()).and_then(|s| s.game.as_ref()) {
                 games.push(game.id.clone());
             }
         }
     }
-    let now = now_ms();
-    let mut facts = train_status.facts(games.iter().map(String::as_str).collect(), now);
-    if let Some(exec) = execution.as_ref() {
-        facts.treasure |= exec.is_treasure_train.unwrap_or(false);
-        facts.treasure_details = exec.treasure_train_details.as_ref().and_then(|d| {
-            Some((d.discount_percentage?, d.discount_level_threshold.unwrap_or(1)))
-        });
-        facts.channel_color = exec.config.as_ref().and_then(|c| c.primary_hex_color.as_deref());
-    }
+    let games: Vec<&str> = games.iter().map(String::as_str).collect();
+    let mut facts = match train_status.as_ref() {
+        Some(status) => status.facts(games, now),
+        None => Facts { games, now_ms: now, ..Facts::default() },
+    };
+    facts.golden_kappa = golden;
+    facts.treasure |= exec.is_treasure_train.unwrap_or(false);
+    facts.treasure_details = exec
+        .treasure_train_details
+        .as_ref()
+        .and_then(|d| Some((d.discount_percentage?, d.discount_level_threshold.unwrap_or(1))));
+    facts.channel_color = exec.config.as_ref().and_then(|c| c.primary_hex_color.as_deref());
     let look = train_look(&facts);
 
     debug!(
         "[HypeTrain] {} level {} ({}{}) {}/{} on {}",
-        look.name, train_status.level, look.kind, look.theme.as_deref().map(|t| format!(", {t}")).unwrap_or_default(),
+        look.name, level, look.kind, look.theme.as_deref().map(|t| format!(", {t}")).unwrap_or_default(),
         progress, goal, channel_login
     );
 
-    Ok(HypeTrainStatus {
+    HypeTrainStatus {
         is_active: true,
-        is_golden_kappa: train_status.is_golden_kappa_train.unwrap_or(false),
-        id: Some(train_status.id.clone()),
-        level: train_status.level,
+        is_golden_kappa: golden,
+        // The id the status list gives the same train, so a train keeps one id whichever half answers.
+        id: Some(format!("{channel_id}-{}", exec.id)),
+        level,
         progress,
         goal,
         total,
-        started_at: execution.as_ref().and_then(|e| e.started_at.clone()),
-        expires_at: execution.as_ref().and_then(|e| e.expires_at.clone()),
+        started_at: exec.started_at,
+        expires_at: exec.expires_at,
         is_level_up: false,
         look,
-    })
+    }
 }
 
 /// Show `login`'s hype train in this window. One poll per channel serves every
@@ -437,4 +463,52 @@ pub async fn hype_train_watch(
 pub async fn hype_train_unwatch(window: crate::rt::WebviewWindow, login: String) -> Result<(), String> {
     crate::services::hype_train_watch::unwatch(window.label(), &login);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{json, Value};
+
+    const CHANNEL: &str = "150731000";
+
+    fn answer(status: Value, execution: Value) -> HypeTrainStatus {
+        let data: LiveData = serde_json::from_value(json!({
+            "allActiveHypeTrainStatuses": status,
+            "user": { "stream": { "game": { "id": "1" } }, "channel": { "hypeTrain": { "execution": execution } } },
+        }))
+        .unwrap();
+        status_of(data, CHANNEL, "chan", 0)
+    }
+
+    fn listed(level: i32) -> Value {
+        json!([{ "id": format!("{CHANNEL}-59c40b"), "level": level, "channel": { "id": CHANNEL }, "hypeTrainType": "REGULAR" }])
+    }
+
+    fn running(level: i32, progression: i32, goal: i32) -> Value {
+        json!({ "id": "59c40b", "startedAt": "2026-12-12T23:00:00Z", "expiresAt": "2026-12-12T23:05:00Z", "endedAt": null,
+                "progress": { "progression": progression, "goal": goal, "total": 9600, "level": { "value": level } } })
+    }
+
+    #[test]
+    fn a_train_whose_details_are_gone_is_over_though_the_list_still_says_active() {
+        assert!(answer(listed(5), running(5, 1800, 3000)).is_active);
+        assert!(!answer(listed(5), Value::Null).is_active, "the 8 s after the timer ran out");
+        let mut ended = running(5, 1800, 3000);
+        ended["endedAt"] = json!("2026-12-12T23:05:00Z");
+        assert!(!answer(listed(5), ended).is_active);
+    }
+
+    #[test]
+    fn the_level_is_the_trains_own_and_never_the_late_one() {
+        let up = answer(listed(13), running(16, 10460, 22400));
+        assert_eq!((up.level, up.progress, up.goal), (16, 10460, 22400));
+    }
+
+    #[test]
+    fn a_train_shows_before_the_list_has_it_under_the_same_id() {
+        let early = answer(json!([]), running(2, 0, 2500));
+        assert!(early.is_active);
+        assert_eq!(early.id, answer(listed(2), running(2, 0, 2500)).id);
+    }
 }
