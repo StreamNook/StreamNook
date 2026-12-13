@@ -716,18 +716,16 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
   const [currencyPos, setCurrencyPos] = useState<{ right: number; bottom: number } | null>(null);
   const currencyBtnRef = useRef<HTMLButtonElement>(null);
   const toggleHidden = (provider: ProviderId, kind: ActivityKind) => {
-    setHidden((prev) => {
-      const next = new Set(prev);
-      const k = `${provider}:${kind}`;
-      if (next.has(k)) next.delete(k);
-      else next.add(k);
-      try {
-        localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify([...next]));
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
+    const k = `${provider}:${kind}`;
+    const next = loadHidden();
+    if (hidden.has(k)) next.delete(k);
+    else next.add(k);
+    setHidden(next);
+    try {
+      localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify([...next]));
+    } catch {
+      /* ignore */
+    }
   };
   const openProviders = useMemo(() => {
     const seen = new Set<ProviderId>();
@@ -739,11 +737,18 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
   }, [activeKeys]);
 
   // Reload the per-provider filter when a Go Live profile is applied (it writes the
-  // hidden set to localStorage from the title bar, another component).
+  // hidden set to localStorage from the title bar) or another window changes it.
   useEffect(() => {
     const reload = () => setHidden(loadHidden());
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === HIDDEN_STORAGE_KEY) reload();
+    };
     window.addEventListener('sn-activity-hidden-changed', reload);
-    return () => window.removeEventListener('sn-activity-hidden-changed', reload);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('sn-activity-hidden-changed', reload);
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
   // Optional target currency for Super Chats (persisted): convert every super chat
   // to this currency. '' = off (show the original). Rates load lazily on selection.

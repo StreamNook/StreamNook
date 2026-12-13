@@ -159,6 +159,7 @@ import { useCheerDraft } from '../stores/cheerPromptStore';
 import { channelToolSections } from '../utils/channelTools';
 import ResubNotificationBanner, { ResubNotification } from './ResubNotificationBanner';
 import { onOwnSubSettled } from '../utils/ownSubWatch';
+import { closeOffer, resubOffer, streakOffer, useOfferClosed } from '../utils/closedOffers';
 import WatchStreakBanner, { WatchStreakMilestone } from './WatchStreakBanner';
 import { EmoteSet, queueChannelEmotesForCaching, setEmoteCacheBurst, youTubeChannelEmojiRows, type YouTubeChannelEmoji } from '../services/emoteService';
 import { useEmotePalette, type PaletteChannel } from '../hooks/useEmotePalette';
@@ -2377,11 +2378,11 @@ const ChatWidgetInner = ({
   const [resubNotification, setResubNotification] = useState<ResubNotification | null>(null);
   const [isResubMode, setIsResubMode] = useState(false);
   const [includeStreak, setIncludeStreak] = useState(false);
-  const [resubDismissed, setResubDismissed] = useState(false);
+  const resubDismissed = useOfferClosed(resubNotification && resubOffer(resubNotification));
 
   const [watchStreak, setWatchStreak] = useState<WatchStreakMilestone | null>(null);
   const [isWatchStreakMode, setIsWatchStreakMode] = useState(false);
-  const [watchStreakDismissed, setWatchStreakDismissed] = useState(false);
+  const watchStreakDismissed = useOfferClosed(watchStreak && streakOffer(watchStreak));
   // Twitch's answer to the last share, shown in its banner: a brief "shared"
   // before the banner goes, or one line saying it did not go through.
   const [streakFeedback, setStreakFeedback] = useState<'shared' | 'failed' | null>(null);
@@ -3118,10 +3119,8 @@ const ChatWidgetInner = ({
       setResubNotification(null);
       setIsResubMode(false);
       setIncludeStreak(false);
-      setResubDismissed(false);
       setWatchStreak(null);
       setIsWatchStreakMode(false);
-      setWatchStreakDismissed(false);
       setPinnedMessages([]);
       setPinnedPicked(null);
       setActiveView('chat');
@@ -3313,7 +3312,7 @@ const ChatWidgetInner = ({
   useEffect(() => {
     if (!isTwitch) return; // resub prompts are Twitch-only
     const fetchResubNotification = async () => {
-      if (!currentStream?.user_login || resubDismissed) return;
+      if (!currentStream?.user_login) return;
       
       try {
         const notification = await invoke<ResubNotification | null>('get_resub_notification', {
@@ -3333,7 +3332,7 @@ const ChatWidgetInner = ({
     // Your sub here may have just changed (the subscribe page closed, or Twitch
     // confirmed it): a resub only reaches chat once shared, so offer it again.
     return onOwnSubSettled(currentStream?.user_login, () => void fetchResubNotification());
-  }, [isTwitch, currentStream?.user_login, resubDismissed]);
+  }, [isTwitch, currentStream?.user_login]);
 
   // Fetch watch streak milestone when entering a live Twitch channel. Skipped in
   // popout mode and on offline/VOD/clip views: Twitch only allows sharing a
@@ -3342,11 +3341,9 @@ const ChatWidgetInner = ({
   useEffect(() => {
     let cancelled = false;
     const isLiveTwitch = isTwitch && currentMediaType === 'live' && !channelOverride && !!currentStream?.user_id;
-    if (!isLiveTwitch || watchStreakDismissed) {
-      if (!isLiveTwitch) {
-        setWatchStreak(null);
-        setIsWatchStreakMode(false);
-      }
+    if (!isLiveTwitch) {
+      setWatchStreak(null);
+      setIsWatchStreakMode(false);
       return;
     }
 
@@ -3372,7 +3369,7 @@ const ChatWidgetInner = ({
     return () => {
       cancelled = true;
     };
-  }, [isTwitch, currentMediaType, currentStream?.user_id, watchStreakDismissed, channelOverride]);
+  }, [isTwitch, currentMediaType, currentStream?.user_id, channelOverride]);
 
   // While an unclaimed watch-streak banner is visible on a live Twitch channel,
   // quietly re-check every 2 minutes so a milestone that expires or rolls over
@@ -4618,8 +4615,8 @@ const ChatWidgetInner = ({
         if (success) {
           setResubFeedback('shared');
           setTimeout(() => {
+            closeOffer(resubOffer(resubNotification));
             setResubNotification(null);
-            setResubDismissed(true);
             setResubFeedback(null);
           }, SHARE_SHOWN_MS);
           return 'shared';
@@ -4657,8 +4654,8 @@ const ChatWidgetInner = ({
         if (success) {
           setStreakFeedback('shared');
           setTimeout(() => {
+            closeOffer(streakOffer(watchStreak));
             setWatchStreak(null);
-            setWatchStreakDismissed(true);
             setStreakFeedback(null);
           }, SHARE_SHOWN_MS);
           return 'shared';
@@ -6740,7 +6737,7 @@ const ChatWidgetInner = ({
             inputRef.current?.focus({ preventScroll: true });
           }}
           onDismiss={() => {
-            setResubDismissed(true);
+            closeOffer(resubOffer(resubNotification));
             setIsResubMode(false);
           }}
           onToggleStreak={() => setIncludeStreak(!includeStreak)}
@@ -6763,7 +6760,7 @@ const ChatWidgetInner = ({
             inputRef.current?.focus({ preventScroll: true });
           }}
           onDismiss={() => {
-            setWatchStreakDismissed(true);
+            closeOffer(streakOffer(watchStreak));
             setIsWatchStreakMode(false);
           }}
           onCancelShare={() => {

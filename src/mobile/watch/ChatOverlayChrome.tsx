@@ -47,7 +47,7 @@ export const ChatOverlayChrome: React.FC<Props> = ({
   const hasStrip = strip != null;
   const [stripOpen, setStripOpen] = useState(hasStrip);
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const commit = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const commit = useRef<{ timer: ReturnType<typeof setTimeout>; save: () => void } | null>(null);
   const drag = useRef<{ id: number; startX: number; startW: number; lastW: number; moved: boolean } | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLDivElement>(null);
@@ -69,7 +69,10 @@ export const ChatOverlayChrome: React.FC<Props> = ({
   useEffect(
     () => () => {
       if (idle.current) clearTimeout(idle.current);
-      if (commit.current) clearTimeout(commit.current);
+      if (commit.current) {
+        clearTimeout(commit.current.timer);
+        commit.current.save();
+      }
     },
     [],
   );
@@ -123,8 +126,12 @@ export const ChatOverlayChrome: React.FC<Props> = ({
     if (!strip) return;
     strip.onOpacityChange(v);
     armIdle();
-    if (commit.current) clearTimeout(commit.current);
-    commit.current = setTimeout(() => strip.onOpacityCommit(v), OPACITY_COMMIT_MS);
+    if (commit.current) clearTimeout(commit.current.timer);
+    const save = () => {
+      commit.current = null;
+      strip.onOpacityCommit(v);
+    };
+    commit.current = { timer: setTimeout(save, OPACITY_COMMIT_MS), save };
   };
 
   return (

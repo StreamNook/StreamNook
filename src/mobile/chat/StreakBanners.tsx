@@ -13,6 +13,7 @@ import { ACCENT_BUTTON, ACCENT_FILL, BANNER_STYLE, GLAZE_BANNER } from '../../co
 import { invoke } from '@tauri-apps/api/core';
 import { Logger } from '../../utils/logger';
 import { onOwnSubSettled } from '../../utils/ownSubWatch';
+import { closeOffer, resubOffer, streakOffer, useOfferClosed } from '../../utils/closedOffers';
 
 interface WatchStreakMilestone {
   milestone_id: string;
@@ -81,15 +82,11 @@ export const StreakBanners: React.FC<Props> = ({ channel, channelId, armedRef, o
   const mine = room && found?.room === room ? found : null;
   const streak = mine?.streak ?? null;
   const resub = mine?.resub ?? null;
-  // Dismissals are keyed by channel so leaving and returning does not resurrect
-  // something you already waved away, while switching rooms starts clean.
-  const [dismissed, setDismissed] = useState<{ channel: string; what: string }[]>([]);
+  const watchDismissed = useOfferClosed(streak && streakOffer(streak));
+  const resubDismissed = useOfferClosed(resub && resubOffer(resub));
   const [includeStreak, setIncludeStreak] = useState(true);
   const [step, setStep] = useState<Step | null>(null);
   const stepFor = (what: What) => (step && step.room === room && step.what === what ? step : null);
-
-  const isDismissed = (what: string) =>
-    !!channel && dismissed.some((d) => d.channel === channel && d.what === what);
 
   useEffect(() => {
     if (!room || !channelId) return;
@@ -131,14 +128,10 @@ export const StreakBanners: React.FC<Props> = ({ channel, channelId, armedRef, o
     };
   }, [room, channel, channelId]);
 
-  const dismiss = useCallback(
-    (what: string) => {
-      if (!channel) return;
-      setDismissed((prev) => [...prev, { channel, what }]);
-      setStep(null);
-    },
-    [channel],
-  );
+  const dismiss = (offer: string) => {
+    closeOffer(offer);
+    setStep(null);
+  };
 
   // A share consumes the token, so its banner goes; only for the room it was
   // shared from, in case the viewer switched rooms while it was in flight.
@@ -154,7 +147,6 @@ export const StreakBanners: React.FC<Props> = ({ channel, channelId, armedRef, o
   // Quietly re-check an unclaimed watch streak every 2 minutes so a milestone
   // that expires or rolls over after a watch tick disappears on its own.
   const streakMilestoneId = streak?.milestone_id ?? null;
-  const watchDismissed = isDismissed('watch');
   useEffect(() => {
     if (!room || !channelId || !streakMilestoneId || watchDismissed) return;
     let cancelled = false;
@@ -239,8 +231,8 @@ export const StreakBanners: React.FC<Props> = ({ channel, channelId, armedRef, o
     };
   }, [armed, send, armedRef, onArmedChange]);
 
-  const showStreak = !!streak && !isDismissed('watch');
-  const showResub = !!resub && !isDismissed('resub');
+  const showStreak = !!streak && !watchDismissed;
+  const showResub = !!resub && !resubDismissed;
 
   /** Armed or sending: what happens next, and a way out until it is sent. */
   const sharingRow = (icon: React.ReactNode, title: string, s: Step) => (
@@ -336,7 +328,7 @@ export const StreakBanners: React.FC<Props> = ({ channel, channelId, armedRef, o
               <button onClick={() => arm('resub')} className={share} style={ACCENT_FILL}>
                 Share
               </button>
-              <button onClick={() => dismiss('resub')} className={close} aria-label="Dismiss resub">
+              <button onClick={() => dismiss(resubOffer(resub))} className={close} aria-label="Dismiss resub">
                 <X size={11} />
               </button>
             </div>
@@ -374,7 +366,7 @@ export const StreakBanners: React.FC<Props> = ({ channel, channelId, armedRef, o
                   <button onClick={() => arm('watch')} className={share} style={ACCENT_FILL}>
                     Share
                   </button>
-                  <button onClick={() => dismiss('watch')} className={close} aria-label="Dismiss watch streak">
+                  <button onClick={() => dismiss(streakOffer(streak))} className={close} aria-label="Dismiss watch streak">
                     <X size={11} />
                   </button>
                 </div>
