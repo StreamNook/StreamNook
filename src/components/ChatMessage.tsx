@@ -456,6 +456,7 @@ import { ModLineButtons } from './chat/ModLineButtons';
 import type { LineButton } from './chat/modLine';
 import { INLINE_TIME_STYLE, OWN_LINE_TIME_STYLE, timestampOnOwnLine } from './chat/chatTimestamp';
 import { WatchStreakFlame } from './icons/WatchStreakFlame';
+import { formatWhen } from '../utils/formatWhen';
 
 /**
  * The pinned-mention variant of a row (SN-284, D14). A pin is the real row of
@@ -1006,7 +1007,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       if (withSeconds) {
         options.second = '2-digit';
       }
-      return date.toLocaleTimeString(locale, options);
+      return formatWhen(date, locale, options);
     } catch {
       return null;
     }

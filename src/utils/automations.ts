@@ -19,6 +19,7 @@ import type {
 } from '../types';
 import { makeKey, parseKey } from './providerKey';
 import { tOr } from '../i18n';
+import { formatWhen } from './formatWhen';
 
 /** Each Activity entry, sent to the windows watching the log (`emit_to`). */
 export const AUTOMATION_ACTIVITY_EVENT = 'automations://activity';
@@ -995,10 +996,10 @@ export function actedText(count: number, lastMs: number | null, now: number): st
 }
 
 export const clockText = (ms: number): string =>
-  new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  formatWhen(new Date(ms), [], { hour: 'numeric', minute: '2-digit' });
 
 export const dayText = (ms: number): string =>
-  new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  formatWhen(new Date(ms), [], { month: 'short', day: 'numeric' });
 
 const TIMEOUT_STEPS = [1, 10, 60, 300, 600, 1800, 3600, 21600, 86400, 259200, 604800, 1209600];
 

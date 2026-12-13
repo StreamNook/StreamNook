@@ -36,6 +36,7 @@ import { dedupeResolvedLinks } from '../utils/badgeLinks';
 import { resolveWatchPlaces, type PlaceCategory, type PlaceChannel } from '../services/watchPlaces';
 import { BADGE_LOAD_FAILED_TEXT, BADGE_NOT_FOUND_TEXT } from '../utils/badgeLinkOpen';
 import type { SelectedBadge } from './BadgeDetailSlot';
+import { formatWhen } from '../utils/formatWhen';
 
 // The sibling-list heading, from our enrichment or from badgebase. Everything
 // after it (up to the next blank line) is the list of related event badges.
@@ -75,7 +76,7 @@ function localizeUtcInText(text: string): string {
     if (mi < 0) return full;
     const d = new Date(Date.UTC(+year, mi, +day, +hh, +mm));
     if (Number.isNaN(d.getTime())) return full;
-    return d.toLocaleString(undefined, {
+    return formatWhen(d, undefined, {
       month: 'long',
       day: 'numeric',
       year: 'numeric',
@@ -697,12 +698,12 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
         const startDate = new Date(startYear, fullMonths[startMonthName], startDay, 0, 0, 0);
         const endDate = new Date(endYear, fullMonths[endMonthName], endDay, 23, 59, 59);
 
-        const formattedStartDate = startDate.toLocaleString(undefined, {
+        const formattedStartDate = formatWhen(startDate, undefined, {
           year: 'numeric',
           month: 'long',
           day: 'numeric'
         });
-        const formattedEndDate = endDate.toLocaleString(undefined, {
+        const formattedEndDate = formatWhen(endDate, undefined, {
           year: 'numeric',
           month: 'long',
           day: 'numeric'
@@ -750,9 +751,9 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
       return (
         <>
           {text.substring(0, fullNameRange.index)}
-          <span className={chip}>{startDate.toLocaleString(undefined, dayFormat)}</span>
+          <span className={chip}>{formatWhen(startDate, undefined, dayFormat)}</span>
           {' – '}
-          <span className={chip}>{endDate.toLocaleString(undefined, dayFormat)}</span>
+          <span className={chip}>{formatWhen(endDate, undefined, dayFormat)}</span>
           {text.substring(fullNameRange.index + fullNameRange.length)}
         </>
       );
@@ -774,8 +775,8 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
         const startDate = new Date(proseYear, startMonthNum, startDay, 0, 0, 0);
         const endDate = new Date(endYear, endMonthNum, endDay, 23, 59, 59);
 
-        const formattedStartDate = startDate.toLocaleString(undefined, dayFormat);
-        const formattedEndDate = endDate.toLocaleString(undefined, dayFormat);
+        const formattedStartDate = formatWhen(startDate, undefined, dayFormat);
+        const formattedEndDate = formatWhen(endDate, undefined, dayFormat);
 
         let startClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
         let endClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
@@ -818,8 +819,8 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
         const startDate = new Date(proseYear, monthNum, startDay, 0, 0, 0);
         const endDate = new Date(proseYear, monthNum, endDay, 23, 59, 59);
 
-        const formattedStartDate = startDate.toLocaleString(undefined, dayFormat);
-        const formattedEndDate = endDate.toLocaleString(undefined, dayFormat);
+        const formattedStartDate = formatWhen(startDate, undefined, dayFormat);
+        const formattedEndDate = formatWhen(endDate, undefined, dayFormat);
 
         let startClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
         let endClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
@@ -878,7 +879,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
             endDate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate(), 23, 59, 59);
           }
 
-          const formattedStartDate = startDate.toLocaleString(undefined, {
+          const formattedStartDate = formatWhen(startDate, undefined, {
             year: 'numeric',
             month: 'long',
             day: 'numeric',
@@ -887,7 +888,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
             hour12: true
           });
 
-          const formattedEndDate = endDate.toLocaleString(undefined, {
+          const formattedEndDate = formatWhen(endDate, undefined, {
             year: 'numeric',
             month: 'long',
             day: 'numeric',
@@ -942,7 +943,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
 
       try {
         const date = new Date(match[0]);
-        const formattedDate = date.toLocaleString(undefined, {
+        const formattedDate = formatWhen(date, undefined, {
           year: 'numeric',
           month: 'long',
           day: 'numeric',

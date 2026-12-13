@@ -7,6 +7,7 @@
 // rules (SNKit WhisperModels) in the same words.
 import type { StoredWhisperMessage, WhisperDelivery, WhisperPagePayload, WhisperRowMeta, WhisperUpdatePayload } from '../../types';
 import { DELIVERY_LABEL, cutLine, deliveryOf } from '../../utils/whisperDelivery';
+import { formatWhen } from '../../utils/formatWhen';
 
 /** Twitch's limit, counted in characters as Rust counts them (Unicode scalar
  *  values), for every recipient. */
@@ -69,15 +70,14 @@ export function dayLabel(atMs: number, nowMs: number): string {
   if (diff === 1) return 'Yesterday';
   const d = new Date(atMs);
   const sameYear = d.getFullYear() === new Date(nowMs).getFullYear();
-  return d.toLocaleDateString(
-    'en-US',
+  return formatWhen(d, 'en-US',
     sameYear ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' },
   );
 }
 
 /** A clock time under a run of messages: "3:05 PM". */
 export function clockTime(atMs: number): string {
-  return new Date(atMs).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return formatWhen(new Date(atMs), 'en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
 /** The reason under a refused send: Rust's sentence, or the plain fallback. */

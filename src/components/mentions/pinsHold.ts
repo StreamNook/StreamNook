@@ -4,6 +4,7 @@
 // inserted above the pointer waits. New pins at the newest end still appear.
 
 import type { MentionPin } from '../../types';
+import { formatWhen } from '../../utils/formatWhen';
 
 /** How long after the last pointer move the hold lasts. */
 export const HOLD_MS = 2000;
@@ -32,5 +33,5 @@ export function dayLabelFor(atMs: number, now: Date = new Date(), locale?: strin
   const at = new Date(atMs);
   if (at.toDateString() === now.toDateString()) return null;
   const sameWeek = now.getTime() - at.getTime() < 6 * 24 * 3600 * 1000;
-  return at.toLocaleDateString(locale, sameWeek ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
+  return formatWhen(at, locale, sameWeek ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
 }

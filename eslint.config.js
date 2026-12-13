@@ -18,6 +18,18 @@ export default tseslint.config(
     },
     rules: {
       'no-console': 'error',
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'CallExpression[callee.property.name=/^toLocale(Date|Time)String$/][arguments.length>1]',
+          message: 'Builds a formatter on every call. Use formatWhen from utils/formatWhen.',
+        },
+        {
+          selector: 'CallExpression[callee.name=/^use(App|multiNook)Store$/][arguments.length=0]',
+          message: 'Redraws on every change in the store. Select the fields this component reads.',
+        },
+      ],
 
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': [

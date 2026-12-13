@@ -25,6 +25,7 @@ import { sevenTvIdForStream } from '../../services/sevenTvPictures';
 import { useProfilePictureSource } from '../../hooks/useProfilePicture';
 import { useTwitchIdentity } from '../../utils/avatarCache';
 import { boundedSet } from '../../utils/boundedMap';
+import { formatWhen } from '../../utils/formatWhen';
 
 // "combined" = all open sources (each row labeled with its stream); "current" =
 // only the active tab. Blended mode forces combined.
@@ -343,7 +344,7 @@ const ActivityRow = memo(function ActivityRow({
   const color = provider?.color ?? colorForKind(e.kind);
   const time = useMemo(() => {
     try {
-      return new Date(e.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      return formatWhen(new Date(e.timestamp), [], { hour: 'numeric', minute: '2-digit' });
     } catch {
       return '';
     }

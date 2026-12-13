@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { ChangelogReply, PluginRelease, compareVersions } from '../../types/plugins';
 import { Logger } from '../../utils/logger';
 import MarkdownLite from './MarkdownLite';
+import { formatWhen } from '../../utils/formatWhen';
 
 interface Props {
   pluginId: string;
@@ -23,7 +24,7 @@ const formatDay = (value: string | null) => {
   const [y, m, d] = value.split('-').map(Number);
   const date = new Date(y, (m ?? 1) - 1, d ?? 1);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  return formatWhen(date, undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
 const Note = ({ children }: { children: React.ReactNode }) => (

@@ -11,6 +11,7 @@ import { releaseStats } from './changelog/releaseStats';
 import { Logger } from '../utils/logger';
 import { followAppLink } from '../utils/appLinks';
 import { useT } from '../i18n';
+import { formatWhen } from '../utils/formatWhen';
 
 const normalizeTag = (t: string) => t.replace(/^v/i, '').trim();
 
@@ -20,7 +21,7 @@ const formatShortDate = (iso: string | null): string => {
     // A bare date (the offline fallback reads it off CHANGELOG.md) is a
     // calendar day, not UTC midnight, or it shows as the day before in the Americas.
     const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : new Date(iso);
-    return d.toLocaleDateString('en-US', {
+    return formatWhen(d, 'en-US', {
       month: 'short',
       day: 'numeric',
       year: 'numeric',

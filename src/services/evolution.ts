@@ -5,6 +5,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../stores/AppStore';
 import { setSettingsFields } from '../utils/settingsFields';
+import { formatWhen } from '../utils/formatWhen';
 
 export interface EvolutionBadge {
   title: string;
@@ -126,4 +127,4 @@ export function shownLane(
 }
 
 export const endsLabel = (ms: number) =>
-  new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  formatWhen(new Date(ms), undefined, { month: 'short', day: 'numeric' });

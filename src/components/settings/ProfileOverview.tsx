@@ -48,6 +48,7 @@ import { useFlat, useLowPower } from '../../utils/lowPower';
 import { WatchSection } from '../profile/watch/WatchSection';
 import { useWatchSection } from '../profile/watch/useWatchSection';
 import '../profile/watch/WatchSection.css';
+import { formatWhen } from '../../utils/formatWhen';
 
 interface ProfileOverviewProps {
   userId: string;
@@ -258,7 +259,7 @@ const describeAccountAge = (createdAt: string | null) => {
       ? `${years} yr${years === 1 ? '' : 's'}${months > 0 ? `, ${months} mo${months === 1 ? '' : 's'}` : ''}`
       : `${months} mo${months === 1 ? '' : 's'}`;
 
-  const exact = created.toLocaleDateString('en-US', {
+  const exact = formatWhen(created, 'en-US', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',

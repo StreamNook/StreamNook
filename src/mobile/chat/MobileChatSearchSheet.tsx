@@ -9,6 +9,7 @@ import { useChatTabsStore } from './chatTabsStore';
 import { requestSearchJump } from '../../stores/chatSearchJumpStore';
 import type { ProviderId } from '../../types/providers';
 import { Logger } from '../../utils/logger';
+import { formatWhen } from '../../utils/formatWhen';
 
 interface Props {
   open: boolean;
@@ -31,7 +32,7 @@ const SCOPE_SEGMENTS: Segment<SearchScope>[] = [
 
 function formatTime(ts: number): string {
   if (!ts) return '';
-  return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return formatWhen(new Date(ts), [], { hour: 'numeric', minute: '2-digit' });
 }
 
 function providerFromKey(key: string): ProviderId {

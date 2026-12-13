@@ -157,6 +157,7 @@ import { useVolumeOsd } from '../hooks/useVolumeOsd';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { sevenTvIdForStream } from '../services/sevenTvPictures';
 import { recoverFromSequenceMismatch } from '../utils/hlsSequenceMismatch';
+import { formatWhen } from '../utils/formatWhen';
 
 /** Segments back from the live edge to sit on a non-Twitch stream, and the bounds
  *  that keeps it inside. hls.js's own default is 3, which is the right shape: it
@@ -3452,7 +3453,7 @@ const VideoPlayer = () => {
 
   const categoryLink = currentCategoryTarget(currentStream, currentMediaType);
   const fmtDate = (iso: string) =>
-    new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    formatWhen(new Date(iso), undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   // What follows the category: nothing live, the date for the offline room's
   // broadcast (it carries no view count), views and date for clips and VODs.
   const categorySuffix =

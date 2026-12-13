@@ -55,6 +55,7 @@ import { badgeOrderRank, badgeTierId } from '../../utils/badgeOrder';
 import { BADGE_PROVIDERS } from './badgeProviders';
 import { REORDER_SPRING } from './reorderState';
 import streamNookBadgeArt from '../../assets/streamnook-badge-gold.png';
+import { formatWhen } from '../../utils/formatWhen';
 
 // A few lines of sample chat for the settings page, drawn with the viewer's own
 // chat design (text size, spacing, dividers, stripes, timestamps, name style)
@@ -92,7 +93,7 @@ const QUIETSTORM: Chatter = { name: 'quietstorm', color: '#DA70D6' };
 const SAMPLE_TIME = new Date(2026, 0, 1, 19, 42, 30);
 
 const sampleTime = (design: PreviewDesign, minutesAgo: number) =>
-  new Date(SAMPLE_TIME.getTime() - minutesAgo * 60_000).toLocaleTimeString('en-US', {
+  formatWhen(new Date(SAMPLE_TIME.getTime() - minutesAgo * 60_000), 'en-US', {
     hour: 'numeric',
     minute: '2-digit',
     second: design.show_timestamp_seconds ? '2-digit' : undefined,

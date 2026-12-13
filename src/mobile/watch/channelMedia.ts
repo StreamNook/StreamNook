@@ -4,6 +4,7 @@
 // iPhone's SNKit `MediaShelf` / `MediaRow` do. Type imports only, so vitest can load it.
 
 import type { VodStoryboard } from '../../types';
+import { formatWhen } from '../../utils/formatWhen';
 
 /** One row of `channel_media`, every label worded by the core. */
 export interface MediaRow {
@@ -162,7 +163,7 @@ export function recordedLine(recordedAt: string | undefined, now = new Date()): 
   const date = recordedAt ? new Date(recordedAt) : null;
   if (!date || Number.isNaN(date.getTime())) return 'Recorded';
   const sameYear = date.getFullYear() === now.getFullYear();
-  return `Recorded ${date.toLocaleDateString('en-US', {
+  return `Recorded ${formatWhen(date, 'en-US', {
     month: 'short',
     day: 'numeric',
     ...(sameYear ? {} : { year: 'numeric' }),

@@ -27,6 +27,7 @@ import {
 import { getAppVersion } from '../updateCheck';
 import { Logger } from '../../utils/logger';
 import type { AndroidChangeTopic, AndroidRelease } from '../../types';
+import { formatWhen } from '../../utils/formatWhen';
 
 // Rust (`services::changelog`) fetches the manifest, splits each paragraph into
 // a headline and its detail, and picks the topic; this screen only draws it.
@@ -129,7 +130,7 @@ export const MobileWhatsNew: React.FC = () => {
   }
 
   const date = release.published_at
-    ? new Date(release.published_at).toLocaleDateString(undefined, {
+    ? formatWhen(new Date(release.published_at), undefined, {
         year: 'numeric',
         month: 'long',
         day: 'numeric',

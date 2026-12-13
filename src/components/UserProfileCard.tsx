@@ -76,6 +76,7 @@ import { TwitchCardModerate } from './profile/TwitchCardModerate';
 import { CardWatchSection } from './profile/CardWatchSection';
 import { initialProfileCardPosition } from './profile/cardPlacement';
 import { ARMED_DANGER_CLASS, useConfirmPress } from '../hooks/useConfirmPress';
+import { formatWhen } from '../utils/formatWhen';
 
 /** Messages kept from while the card is open: what Rust keeps per chatter. */
 const LIVE_MESSAGES_KEPT = 200;
@@ -296,7 +297,7 @@ interface SevenTVBadge {
   selected: boolean;
 }
 
-const formatDate = (ds: string) => new Date(ds).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+const formatDate = (ds: string) => formatWhen(new Date(ds), 'en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
 // Compact relative-time helper. Returns short forms like "3d ago" / "5w ago" /
 // "2mo ago" / "1y ago" that fit cleanly in the tight stats panel. Falls back to
@@ -2257,7 +2258,7 @@ const UserProfileCard = ({
                       const dayLabel = (ts: number, key: string): string => {
                         if (key === todayKey) return 'Today';
                         if (key === yesterdayKey) return 'Yesterday';
-                        return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                        return formatWhen(new Date(ts), 'en-US', { month: 'short', day: 'numeric', year: 'numeric' });
                       };
                       let currentKey = '';
                       for (const e of entries) {

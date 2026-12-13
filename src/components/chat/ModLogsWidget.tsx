@@ -19,6 +19,7 @@ import { moderateWithToast } from '../../services/moderation';
 import { isCachedModerator } from '../../services/modRoomService';
 import { badgesModerate, liftActions, nextLiftExpiry, type LiftKind } from './modLogLift';
 import { GLAZE_PILL } from '../ui/glazeButtons';
+import { formatWhen } from '../../utils/formatWhen';
 
 /** An entry's Unban or Lift timeout, when it offers one. */
 interface RowLift {
@@ -178,7 +179,7 @@ const ModLogRow: React.FC<{
   const modClickable = !!log.moderator_login;
   const targetClickable = !!log.target_user_login;
 
-  const time = new Date(log.timestamp).toLocaleTimeString([], {
+  const time = formatWhen(new Date(log.timestamp), [], {
     hour12: false,
     hour: '2-digit',
     minute: '2-digit',

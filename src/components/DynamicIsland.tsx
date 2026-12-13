@@ -8,6 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useAppStore, type SettingsTab } from '../stores/AppStore';
 import { useTitleBarLifted } from '../hooks/useTitleBarAutoHide';
 import { exitPlayerFullscreenForBarAction } from '../utils/windowFullscreen';
+import { dayLabeler } from '../utils/dayLabel';
 import { ISLAND_COLLAPSE_MS, islandCollapsesOn, islandOpenLayers, islandZIndex } from '../utils/overPlayerLayer';
 import { useBadgeSpotlightStore } from '../stores/badgeSpotlightStore';
 import { requestChangelog } from '../utils/changelogEvents';
@@ -2038,24 +2039,6 @@ const DynamicIsland = () => {
     );
 
 
-    // Day buckets for the list headers. Calendar days rather than rolling
-    // windows: "Today" has to mean today, or a header is worse than none.
-    const groupLabel = (timestamp: number) => {
-        const d = new Date(timestamp);
-        const now = new Date();
-        const sameDay = (a: Date, b: Date) =>
-            a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-        if (sameDay(d, now)) return 'Today';
-        const yesterday = new Date(now);
-        yesterday.setDate(now.getDate() - 1);
-        if (sameDay(d, yesterday)) return 'Yesterday';
-        // A month is kept now, so "Earlier" would be most of the list: the
-        // week by its day names, then the date.
-        const weekAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
-        if (d >= weekAgo) return d.toLocaleDateString('en-US', { weekday: 'long' });
-        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    };
-
     const formatTimeAgo = (timestamp: number) => {
         const seconds = Math.floor((now - timestamp) / 1000);
         if (seconds < 60) return 'Just now';
@@ -2159,6 +2142,7 @@ const DynamicIsland = () => {
     });
 
     const shown = items.slice(0, 3);
+    const groupLabel = dayLabeler();
     const dayCount = new Set(visibleItems.map((n) => groupLabel(n.timestamp))).size;
     const hasSeveralDays = dayCount > 1;
     // Each day header's height, so a short list with headers fits without a

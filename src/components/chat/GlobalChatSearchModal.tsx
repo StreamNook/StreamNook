@@ -10,6 +10,7 @@ import { isImeComposing } from '../../utils/imeComposing';
 import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { Logger } from '../../utils/logger';
 import { Tooltip } from '../ui/Tooltip';
+import { formatWhen } from '../../utils/formatWhen';
 
 export interface GlobalSearchChannel {
   key: string;
@@ -48,7 +49,7 @@ const HINTS: ReadonlyArray<{ label: string; insert: string; tip: string }> = [
 
 function formatTime(ts: number): string {
   if (!ts) return '';
-  return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return formatWhen(new Date(ts), [], { hour: 'numeric', minute: '2-digit' });
 }
 
 function providerFromKey(key: string): ProviderId {

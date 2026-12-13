@@ -9,6 +9,7 @@ import { CalendarDays } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
 import { SettingsRow, SettingsSection } from '../../components/settings/_primitives';
 import { Logger } from '../../utils/logger';
+import { formatWhen } from '../../utils/formatWhen';
 
 interface BackupInfo {
   /** The day it was saved, `YYYY-MM-DD`; also how it is restored. */
@@ -28,7 +29,7 @@ function dayLabel(id: string): string {
   const diff = Math.round((today.getTime() - day.getTime()) / 86_400_000);
   if (diff === 0) return 'Today';
   if (diff === 1) return 'Yesterday';
-  return day.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  return formatWhen(day, 'en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 }
 
 const sizeLabel = (bytes: number): string =>

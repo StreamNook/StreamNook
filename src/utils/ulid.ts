@@ -3,6 +3,8 @@
  * hold a 48-bit millisecond timestamp, so the creation date needs no API call.
  */
 
+import { formatWhen } from './formatWhen';
+
 const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 export function decodeUlidTimestamp(ulid: string): Date | null {
@@ -58,7 +60,7 @@ export function formatDateAdded(date: Date | null): string {
   }
 
   try {
-    const month = date.toLocaleDateString('en-US', { month: 'long' });
+    const month = formatWhen(date, 'en-US', { month: 'long' });
     const day = date.getDate();
     const year = date.getFullYear();
     const ordinal = getOrdinalSuffix(day);

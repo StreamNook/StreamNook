@@ -1,4 +1,5 @@
 import { Logger } from './logger';
+import { formatWhen } from './formatWhen';
 
 // Display helpers for account facts that come from IVR. The facts themselves are
 // fetched and cached in Rust (services/ivr.rs, get_ivr_*_summary).
@@ -8,7 +9,7 @@ export function formatIVRDate(dateString: string, includeRelative: boolean = tru
         const date = new Date(dateString);
         const now = new Date();
 
-        const absoluteDate = date.toLocaleDateString('en-US', {
+        const absoluteDate = formatWhen(date, 'en-US', {
             year: 'numeric',
             month: 'long',
             day: 'numeric'

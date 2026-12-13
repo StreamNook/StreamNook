@@ -4,6 +4,7 @@
 // prints is worked out there; the screen only lays it out.
 import { invoke } from '@tauri-apps/api/core';
 import type { BadgeArt } from '../../services/badgeStanding';
+import { formatWhen } from '../../utils/formatWhen';
 
 export interface CampaignChannel {
   id: string;
@@ -185,7 +186,7 @@ export function blurbText(parts: TextPart[], now: number = Date.now()): string {
     .map((part) => {
       if (part.ms == null) return part.text ?? '';
       const date = new Date(part.ms);
-      return date.toLocaleString(undefined, {
+      return formatWhen(date, undefined, {
         month: 'short',
         day: 'numeric',
         ...(date.getFullYear() === year ? {} : { year: 'numeric' }),

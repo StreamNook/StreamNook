@@ -9,6 +9,7 @@ import { Toggle } from '../ui/Toggle';
 import { claimLabel, dropRequirementText, twitchProgressLine } from '../../utils/dropRequirement';
 import { WATCHED_LINK_TO_CLAIM } from '../../stores/watchDropsStore';
 import { collectClaimableDrops, isDropCollectible } from './inventoryClaimable';
+import { formatWhen } from '../../utils/formatWhen';
 
 function connectLink(item: InventoryItem): string | undefined {
     return item.campaign.needs_link && item.campaign.account_link ? item.campaign.account_link : undefined;
@@ -575,7 +576,7 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
 
     const formatDate = (dateString: string | Date) => {
         const date = new Date(dateString);
-        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        return formatWhen(date, 'en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     };
 
     return (

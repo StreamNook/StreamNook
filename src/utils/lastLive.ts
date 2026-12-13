@@ -6,6 +6,7 @@
  */
 
 import { tOr } from '../i18n';
+import { formatWhen } from './formatWhen';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -51,7 +52,7 @@ export function lastLiveLabel(iso: string | null | undefined, now: number = Date
 }
 
 function clock(t: number): string {
-  return new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return formatWhen(new Date(t), undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
 function dayStart(t: number): number {
@@ -68,7 +69,7 @@ export function nextStreamLabel(iso: string | null | undefined, now: number = Da
   const days = Math.round((dayStart(t) - dayStart(now)) / DAY);
   if (days === 0) return `Today at ${clock(t)}`;
   if (days === 1) return `Tomorrow at ${clock(t)}`;
-  const weekday = new Date(t).toLocaleDateString(undefined, { weekday: 'short' });
+  const weekday = formatWhen(new Date(t), undefined, { weekday: 'short' });
   return `${weekday} at ${clock(t)}`;
 }
 
