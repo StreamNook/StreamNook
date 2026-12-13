@@ -27,6 +27,7 @@ import type { ProviderId } from './types/providers';
 import { ModLogsWidget } from './components/chat/ModLogsWidget';
 import Home from './components/Home';
 import { useCommandPaletteHotkey } from './hooks/useCommandPaletteHotkey';
+import { useChatPanelSlide } from './hooks/useChatPanelSlide';
 import { usePlatformSessionCheck } from './hooks/usePlatformSessionCheck';
 import { usePlatformAccountSync } from './hooks/usePlatformAccountSync';
 import { useRewardGrantedToast } from './hooks/useRewardGrantedToast';
@@ -463,6 +464,7 @@ function App() {
       ((currentMediaType === 'video' || currentMediaType === 'clip') && !!currentStream?.user_login) ||
       isMultiNookActive) &&
     !activeChatChannelInPopout;
+  const nookChatHidden = isMultiNookActive && isChatHidden;
   // Full-screen chat: the player's full screen opens as video only, and the
   // chat button (or C) brings the docked chat panel up over it as a
   // translucent fixed column (globals.css .chat-fullscreen-overlay). Same DOM
@@ -568,6 +570,13 @@ function App() {
       } as React.CSSProperties)
     : undefined;
   const [chatRevealed, setChatRevealed] = useState(false);
+  const chatHostRef = useRef<HTMLDivElement>(null);
+  useChatPanelSlide(chatHostRef, {
+    open: chatPanelShown && (autoHideActive ? chatRevealed : !nookChatHidden),
+    edge: chatPlacement === 'left' || chatPlacement === 'bottom' ? chatPlacement : 'right',
+    instant: panelSnap,
+    glideVideo: !isMultiNookActive,
+  });
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const globalSearchOpenRef = useRef(false);
   useEffect(() => {
@@ -2462,6 +2471,7 @@ function App() {
                       // room in real time. For the LEFT dock, order-first + reverse
                       // put the wrapper on the left with the handle on the video side.
                       <div
+                        key="chat-on-hover"
                         className={`relative flex h-full flex-shrink-0 ${chatPlacement === 'left' ? 'order-first flex-row-reverse' : 'flex-row'}`}
                         onMouseEnter={revealChat}
                         onMouseLeave={hideChatSoon}
@@ -2494,11 +2504,11 @@ function App() {
                             {chatPlacement === 'left' ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
                           </div>
                         )}
-                        <motion.div
+                        <div
+                          ref={chatHostRef}
                           data-chat-clip-host=""
-                          animate={{ width: chatRevealed ? chatSize : 0 }}
-                          transition={{ type: 'spring', stiffness: 350, damping: 30 }}
-                          className="h-full flex-shrink-0 overflow-hidden bg-background"
+                          style={{ width: chatRevealed ? chatSize : 0 }}
+                          className="relative h-full flex-shrink-0 overflow-hidden bg-background"
                         >
                           <div
                             {...fsPanelLift}
@@ -2526,30 +2536,22 @@ function App() {
                               </ErrorBoundary>
                             </div>
                           </div>
-                        </motion.div>
+                        </div>
                       </div>
                     ) : (
-                    <motion.div
+                    <div
+                      key="chat-docked"
+                      ref={chatHostRef}
                       data-chat-clip-host=""
-                      // The panel opens along ONE axis (width when docked left/right,
-                      // height when docked bottom) and must fill the other. Drive
-                      // BOTH axes: if the fill axis is left undefined, Framer keeps
-                      // the inline size it wrote while the panel was on the other
-                      // edge, so after a bottom→right switch the panel stays stuck
-                      // at its old height and never refills the column. Pinning the
-                      // fill axis to '100%' forces it back to the container size.
-                      initial={{ opacity: 0, width: isSideChat ? 0 : '100%', height: chatPlacement === 'bottom' ? 0 : '100%' }}
-                      animate={{
-                        opacity: (isMultiNookActive && isChatHidden) ? 0 : 1,
-                        width: isSideChat ? ((isMultiNookActive && isChatHidden) ? 0 : 'auto') : '100%',
-                        height: chatPlacement === 'bottom' ? ((isMultiNookActive && isChatHidden) ? 0 : 'auto') : '100%'
-                      }}
-                      transition={panelSnap ? { duration: 0 } : { type: "spring", stiffness: 350, damping: 25 }}
                       // Left dock reverses the children so the resize separator sits
                       // on the video-facing (right) side of the chat, and order-first
                       // moves the whole panel ahead of the video.
                       className={`flex flex-shrink-0 ${chatPlacement === 'bottom' ? 'flex-col' : chatPlacement === 'left' ? 'flex-row-reverse order-first' : 'flex-row'}`}
-                      style={{ overflow: 'hidden' }}
+                      style={{
+                        overflow: 'hidden',
+                        width: isSideChat ? (nookChatHidden ? 0 : 'auto') : '100%',
+                        height: chatPlacement === 'bottom' ? (nookChatHidden ? 0 : 'auto') : '100%',
+                      }}
                     >
                       <Tooltip content={isSideChat ? 'Drag to resize chat width' : 'Drag to resize chat height'} delay={100}>
                         {/* 4px invisible grab area keeps dragging easy; the
@@ -2598,7 +2600,7 @@ function App() {
                           </ErrorBoundary>
                         </div>
                       </div>
-                    </motion.div>
+                    </div>
                     )
                   )}
                 </div>
