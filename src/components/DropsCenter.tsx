@@ -1032,8 +1032,22 @@ export default function DropsCenter() {
                                         </div>
                                     )}
 
+                                    {/* Search matched only completed campaigns: show them directly
+                                        instead of leaving the first section blank above the bottom pill (SN-570). */}
+                                    {activeGames.length === 0 && completedGames.length > 0 && Boolean(searchTerm.trim()) && (
+                                        <div className="space-y-3">
+                                            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-textMuted">
+                                                <Check size={14} className="text-success" />
+                                                <span>Completed ({completedGames.length})</span>
+                                            </div>
+                                            <div className={gridClass}>
+                                                {completedGames.map(renderGameCard)}
+                                            </div>
+                                        </div>
+                                    )}
+
                                     {/* Everything collected: a calm caught-up note instead of an empty grid */}
-                                    {activeGames.length === 0 && !searchTerm && (
+                                    {activeGames.length === 0 && !searchTerm.trim() && (
                                         <div className="flex flex-col items-center justify-center text-center py-10">
                                             <div className="p-3 rounded-full bg-success/15 mb-3">
                                                 <Check size={28} className="text-success" />
@@ -1049,7 +1063,7 @@ export default function DropsCenter() {
                                         up from the bottom edge. The sticky wrapper spans the row
                                         but is pointer-transparent so cards behind it stay
                                         clickable. */}
-                                    {completedGames.length > 0 && (
+                                    {completedGames.length > 0 && !(activeGames.length === 0 && Boolean(searchTerm.trim())) && (
                                         <div className={`sticky bottom-0 z-20 pointer-events-none ${activeGames.length > 0 ? 'mt-4' : ''}`}>
                                             <AnimatePresence initial={false} mode="wait">
                                                 {!showCompletedGames ? (

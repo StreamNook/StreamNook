@@ -1157,6 +1157,13 @@ pub fn helix_refusal_text(status: u16, body: &str) -> String {
     }
 }
 
+/// Cached primary token decrypted from `.twitch_token`, guarded by the primary
+/// slot (`REFRESH_LOCK`) so `get_token()` does zero disk/DPAPI I/O on hot paths
+/// like sending chat messages (SN-637). Updated on `persist_primary_token` and
+/// cleared on `delete_token_file` / `bump_account_generation`.
+static PRIMARY_TOKEN_CACHE: std::sync::Mutex<Option<StorableToken>> =
+    std::sync::Mutex::new(None);
+
 pub struct TwitchService;
 
 impl TwitchService {
@@ -1176,6 +1183,9 @@ impl TwitchService {
     /// holding the slot.
     pub(crate) fn bump_account_generation() {
         ACCOUNT_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let Ok(mut cached) = PRIMARY_TOKEN_CACHE.lock() {
+            *cached = None;
+        }
         // The old account's smiley style is forgotten at once, on every door.
         crate::services::twitch_smiley_style::on_account_moved();
     }
@@ -1216,6 +1226,9 @@ impl TwitchService {
     /// account generation.
     fn delete_token_file(_slot: &SlotGuard) -> Result<()> {
         let result = token_vault::remove(&Self::get_token_file_path()?);
+        if let Ok(mut cached) = PRIMARY_TOKEN_CACHE.lock() {
+            *cached = None;
+        }
         // Bump first: whatever was read for the signed-out account is dropped
         // before the identity goes.
         Self::bump_account_generation();
@@ -1235,6 +1248,9 @@ impl TwitchService {
     /// move it themselves after this.
     pub(crate) async fn persist_primary_token(_slot: &SlotGuard, token: &StorableToken) -> Result<()> {
         Self::store_token_to_file(token)?;
+        if let Ok(mut cached) = PRIMARY_TOKEN_CACHE.lock() {
+            *cached = Some(token.clone());
+        }
         #[cfg(mobile)]
         crate::services::push_alerts::server::token_changed(Some(&token_hash(&token.access_token)));
         Ok(())
@@ -1782,6 +1798,11 @@ impl TwitchService {
     /// reason when there is none.
     fn load_slot_token(_slot: &SlotGuard) -> Result<StorableToken> {
         const SIGNED_OUT: &str = "Not authenticated. Please log in to Twitch first.";
+        if let Ok(cached) = PRIMARY_TOKEN_CACHE.lock() {
+            if let Some(token) = cached.clone() {
+                return Ok(token);
+            }
+        }
         let load = Self::load_token_from_file();
         if let Some(kind) = Self::token_error_for(&load) {
             match &load {
@@ -1791,7 +1812,12 @@ impl TwitchService {
             return Err(kind.into_error(SIGNED_OUT));
         }
         match load {
-            Ok(Some(token)) => Ok(token),
+            Ok(Some(token)) => {
+                if let Ok(mut cached) = PRIMARY_TOKEN_CACHE.lock() {
+                    *cached = Some(token.clone());
+                }
+                Ok(token)
+            }
             _ => Err(TokenError::NoToken.into_error(SIGNED_OUT)),
         }
     }

@@ -38,8 +38,25 @@ function timelineNow(): number | null {
 export function finishReplays(uncapAt: number | null): void {
   if (uncapAt === null || typeof document === 'undefined') return;
   if (typeof document.getAnimations !== 'function' || typeof CSSAnimation === 'undefined') return;
-  const first = document.getAnimations()[0];
-  if (first) void first.playState;
+  const animations = document.getAnimations();
+  if (animations.length === 0) return;
+  // Avoid forcing a synchronous style recalc (`void animations[0].playState`)
+  // unless there is actually a finite non-exempt CSS animation to finish (SN-826).
+  let hasCandidate = false;
+  for (const a of animations) {
+    try {
+      if (!(a instanceof CSSAnimation)) continue;
+      if (a.effect?.getComputedTiming().iterations === Infinity) continue;
+      const target = (a.effect as KeyframeEffect | null)?.target;
+      if (target?.matches?.(CHEAP_EXEMPT)) continue;
+      hasCandidate = true;
+      break;
+    } catch {
+      // ignore detached animation
+    }
+  }
+  if (!hasCandidate) return;
+  void animations[0].playState;
   for (const a of document.getAnimations()) {
     try {
       if (!(a instanceof CSSAnimation)) continue;

@@ -54,6 +54,10 @@ export function ignoresPlayerMouse(target: EventTarget | null): boolean {
     el.closest('.plyr__volume') ||
     el.closest('.plyr__menu') ||
     el.closest('.plyr__menu__container') ||
+    el.closest('.glass-flyout') ||
+    el.closest('[role="menu"]') ||
+    el.closest('[role="listbox"]') ||
+    el.closest('[role="dialog"]') ||
     el.closest('[data-no-wheel-volume]')
   );
 }

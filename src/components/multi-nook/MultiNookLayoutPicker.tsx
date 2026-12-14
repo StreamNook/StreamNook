@@ -247,7 +247,7 @@ export default function MultiNookLayoutPicker() {
           data-sn-owns-keys=""
           data-tuck-slide=""
           onPointerDownCapture={markInside}
-          className="glass-flyout w-[34.5rem] max-w-[calc(100vw-24px)] !p-3"
+          className="glass-flyout w-[34.5rem] max-w-[calc(100vw-24px)] max-h-[calc(100vh-80px)] overflow-y-auto custom-scrollbar !p-3"
           style={{
             position: 'fixed',
             top: menuPos.top,

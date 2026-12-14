@@ -246,12 +246,13 @@ export default function AccountStack() {
               ref={menuRef}
               role="menu"
               aria-label="Accounts"
-              className="glass-flyout overflow-hidden"
+              className="glass-flyout overflow-y-auto custom-scrollbar"
               style={{
                 position: 'fixed',
                 top: menuPos.top,
                 left: menuPos.left,
                 width: FLYOUT_WIDTH,
+                maxHeight: 'calc(100vh - 48px)',
                 zIndex: 'var(--sn-z-titlebar-menu)',
                 transformOrigin: 'top right',
               }}

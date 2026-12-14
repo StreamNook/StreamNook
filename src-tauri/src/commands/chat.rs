@@ -814,13 +814,15 @@ pub async fn send_chat_message(
         )
         .await,
     )?;
-    // The picker offers the emotes you just used first.
+    // The picker offers the emotes you just used first. Record off the
+    // return path so sending never waits on the emote-set lock before
+    // handing the Helix message_id back to the composer (SN-637).
     if sent.is_sent {
         crate::services::member_stats::count(crate::services::member_stats::Stat::MessagesSent, 1);
         if let Some(channel) = target_channel.as_deref() {
-            let _ = crate::services::recent_emotes::record(channel, &message).await;
             let (channel, text) = (channel.to_string(), message.clone());
             tauri::async_runtime::spawn(async move {
+                let _ = crate::services::recent_emotes::record(&channel, &text).await;
                 let uses = crate::services::recent_emotes::used_in(&channel, &text).await;
                 crate::services::member_stats::count_emotes(uses);
             });

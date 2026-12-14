@@ -203,6 +203,12 @@ import { useVolumeOsd } from '../hooks/useVolumeOsd';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { sevenTvIdForStream } from '../services/sevenTvPictures';
 import { recoverFromSequenceMismatch } from '../utils/hlsSequenceMismatch';
+import {
+  AUTO_RELOAD_CAP,
+  clampToBufferedRange,
+  recordAutoReloadAttempt,
+  resetAutoReloadTrack,
+} from '../utils/llPlaybackGuard';
 import { formatWhen } from '../utils/formatWhen';
 
 /** Segments back from the live edge to sit on a non-Twitch stream, and the bounds
@@ -1705,8 +1711,22 @@ const VideoPlayer = () => {
           stopFrozenWatch = null;
         },
         // `reason` marks an automatic reload, which Rust counts per channel.
+        // Also cap consecutive automatic reloads across `<VideoPlayer key={streamUrl}>`
+        // remounts so a looping stream surfaces `StreamStoppedCard` instead of
+        // refreshing endlessly (SN-607). Returning `undefined` (not a Promise)
+        // tells `createRecovery` to mark itself spent and stop scheduling follow-ups.
         restart: (why: string, quiet: boolean = true, reason?: AutoReloadReason) => {
           Logger.warn(why);
+          if (reason) {
+            const login = (useAppStore.getState().currentStream?.user_login ?? '').toLowerCase();
+            if (!recordAutoReloadAttempt(login)) {
+              Logger.warn(`[Player] ${login || 'stream'}: hit ${AUTO_RELOAD_CAP} automatic reloads within 60s; stopping reload loop`);
+              try { hls.stopLoad(); } catch { /* ignore */ }
+              try { video.pause(); } catch { /* ignore */ }
+              setStoppedUrl(useAppStore.getState().streamUrl ?? null);
+              return;
+            }
+          }
           return useAppStore.getState().restartStream({
             quiet,
             ifUrl: useAppStore.getState().streamUrl ?? undefined,
@@ -2039,9 +2059,21 @@ const VideoPlayer = () => {
               hls.liveSyncPosition ?? (Number.isFinite(edge) ? Math.max(0, edge - cushion) : null);
             const placeLL = () => {
               if (hlsRef.current !== hls) return;
-              const pos = hls.liveSyncPosition ?? loadedPos;
-              if (pos != null && Number.isFinite(pos) && pos > 0) {
-                video.currentTime = pos;
+              const rawPos = hls.liveSyncPosition ?? loadedPos;
+              if (rawPos != null && Number.isFinite(rawPos) && rawPos > 0) {
+                const buf = video.buffered;
+                const ranges: Array<[number, number]> = [];
+                if (buf && buf.length > 0) {
+                  for (let i = 0; i < buf.length; i += 1) {
+                    ranges.push([buf.start(i), buf.end(i)]);
+                  }
+                }
+                const { target, skip } = clampToBufferedRange(rawPos, video.currentTime, ranges);
+                if (skip) {
+                  Logger.debug(`[HLS] Level loaded (LL) — playhead already in buffer at ${video.currentTime.toFixed(2)}`);
+                  return;
+                }
+                video.currentTime = target;
               }
               Logger.debug(
                 `[HLS] Level loaded (LL) — starting playback at ${video.currentTime.toFixed(2)}`,
@@ -4097,6 +4129,7 @@ const VideoPlayer = () => {
       <StreamStoppedCard
         stoppedUrl={stoppedUrl}
         onReload={(url) => {
+          resetAutoReloadTrack();
           void useAppStore.getState().restartStream({ ifUrl: url });
         }}
       />
@@ -4640,6 +4673,7 @@ const VideoPlayer = () => {
             <Tooltip content="Reload stream & chat" side="bottom">
             <button
               onClick={async () => {
+                resetAutoReloadTrack();
                 setIsRestarting(true);
                 try {
                   await reloadStreamAndChat();
@@ -4744,7 +4778,7 @@ const VideoPlayer = () => {
 
       {/* Volume readout for wheel/middle-click changes. globals.css lifts it over
           Plyr's fullscreen element, which is fixed at z-index 10000000. */}
-      <PlayerVolumeOsd osd={osd} boost={audioBoostEnabled ? resolvedBoost.gain : 1} />
+      <PlayerVolumeOsd osd={osd} boost={audioBoostEnabled && AUDIO_GRAPH_SUPPORTED ? resolvedBoost.gain : 1} />
     </div>
   );
 };

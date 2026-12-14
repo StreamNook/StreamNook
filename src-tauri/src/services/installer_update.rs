@@ -186,6 +186,24 @@ fn judge(stamp: Option<&str>, current: &str) -> StampVerdict {
     }
 }
 
+fn clear_webview2_http_cache_on_upgrade() {
+    // Clearing only WebView2's HTTP Cache and V8 Code Cache on a version change
+    // ensures post-update hashed JS/CSS chunks from http://tauri.localhost are
+    // never served from stale pre-update cache (SN-740), while preserving
+    // cookies, IndexedDB, localStorage, and sessions.
+    let Some(local_data) = dirs::data_local_dir() else { return };
+    let default_profile = local_data
+        .join("com.streamnook.dev")
+        .join("EBWebView")
+        .join("Default");
+    for subdir in ["Cache", "Code Cache"] {
+        let dir = default_profile.join(subdir);
+        if dir.exists() {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+}
+
 fn guard_against_downgrade() {
     let Ok(root) = crate::services::cache_service::get_app_data_dir() else { return };
     let path = root.join(VERSION_STAMP);
@@ -194,6 +212,9 @@ fn guard_against_downgrade() {
     match judge(stamp.as_deref(), current) {
         StampVerdict::Run { write } => {
             if write {
+                if stamp.as_deref().is_some_and(|prev| prev.trim() != current) {
+                    clear_webview2_http_cache_on_upgrade();
+                }
                 let _ = std::fs::write(&path, current);
             }
         }
@@ -402,10 +423,11 @@ pub fn apply(app: &AppHandle) -> Result<bool, String> {
         return Ok(false);
     };
     // The installer, and the app it relaunches, inherit this environment. A
-    // remote-debugging port is a per-launch opt-in, and the relaunch starts
-    // while this process's WebView2 can still hold that port, which hangs the
-    // new instance before its first window.
+    // remote-debugging port or stale WebView2 browser flags from the exiting
+    // version can collide with the new version's WebView2 environment and hang
+    // the relaunched window on a blank white screen (SN-740).
     std::env::remove_var("SN_CDP_PORT");
+    std::env::remove_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS");
     if !first_install {
         crate::services::app_exit::record("update: running the new installer");
         // Runs `on_before_exit` (flush), starts the installer with

@@ -127,14 +127,18 @@ pub fn stabilize(sid: &str, playlist: &str, base_url: &str) -> String {
         if let Some(v) = trimmed.strip_prefix("#EXT-X-MEDIA-SEQUENCE:") {
             sn = v.trim().parse().unwrap_or(0);
             // A new broadcast restarts the media-sequence: if the window start
-            // moved BACKWARDS, the recorded URLs belong to a previous stream, so
-            // a synthetic path could resolve to dead content. Clear and reseed.
-            if proj.last_media_seq.is_some_and(|prev| sn < prev) {
+            // moved far backwards (> 20 segments), the recorded URLs belong to
+            // a previous stream, so clear and reseed. Minor 1-5 segment CDN
+            // edge rollbacks keep the existing map so already-seen segments do
+            // not lose their projection and replay (SN-607).
+            if proj.last_media_seq.is_some_and(|prev| prev.saturating_sub(sn) > 20) {
                 proj.map.clear();
                 proj.requested = None;
                 proj.switch_floor = None;
+                proj.last_media_seq = Some(sn);
+            } else {
+                proj.last_media_seq = Some(proj.last_media_seq.map_or(sn, |prev| prev.max(sn)));
             }
-            proj.last_media_seq = Some(sn);
             out.push_str(line);
             out.push('\n');
         } else if trimmed.starts_with("#EXTINF:") {
@@ -290,6 +294,25 @@ mod tests {
         assert!(redirect_target("rs", 900).is_none());
         assert_eq!(redirect_target("rs", 3).as_deref(), Some("https://cdn/y3.ts"));
         clear("rs");
+    }
+
+    #[test]
+    fn minor_edge_rollback_preserves_projected_entries() {
+        clear("rb");
+        stabilize(
+            "rb",
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:900\n#EXTINF:2.0,live\nhttps://cdn/x900.ts\n#EXTINF:2.0,live\nhttps://cdn/x901.ts\n",
+            "https://cdn/",
+        );
+        // A 2-segment CDN edge rollback must not wipe already-recorded entries.
+        stabilize(
+            "rb",
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:898\n#EXTINF:2.0,live\nhttps://cdn/x898.ts\n",
+            "https://cdn/",
+        );
+        assert_eq!(redirect_target("rb", 901).as_deref(), Some("https://cdn/x901.ts"));
+        assert_eq!(redirect_target("rb", 898).as_deref(), Some("https://cdn/x898.ts"));
+        clear("rb");
     }
 
     #[test]

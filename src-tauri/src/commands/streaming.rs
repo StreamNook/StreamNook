@@ -149,11 +149,17 @@ async fn ask_playback_plugin(
     quality: &str,
     core: &Result<tr::ResolvedLive, anyhow::Error>,
 ) -> Option<tr::ResolvedLive> {
-    if let Ok(resolved) = core {
-        if resolved.status.entitled {
+    match core {
+        Ok(resolved) if resolved.status.entitled => {
             tell_playback_entitled(state.plugin_host.clone(), stream_id, channel, &resolved.status.mode);
             return None;
         }
+        Err(e) if crate::services::auth_proxy::is_subscriber_only_error_msg(&e.to_string()) => {
+            // Respect subscriber-only playback gates: never ask ad-bypass to
+            // resolve anonymously over a subscriber-only broadcast (SN-538).
+            return None;
+        }
+        _ => {}
     }
     state.plugin_host.provides(PLAYBACK_RESOLVE_HOOK).await?;
     let args = plugin_resolve_args(stream_id, channel, quality, core);

@@ -231,27 +231,28 @@ const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
   );
 };
 
-export const MobileSheet: React.FC<MobileSheetProps> = ({ open, onClose, onBack, onExited, ...rest }) => {
+export const MobileSheet: React.FC<MobileSheetProps> = ({ open, onClose: onCloseProp, onBack, onExited, ...rest }) => {
   const sheetId = useId();
   const pushSheet = useMobileNavStore((s) => s.pushSheet);
   const popSheet = useMobileNavStore((s) => s.popSheet);
-  const onCloseRef = useRef(onClose);
-  const onBackRef = useRef(onBack ?? onClose);
+  const onCloseRef = useRef(onCloseProp);
+  const onBackRef = useRef(onBack ?? onCloseProp);
   useEffect(() => {
-    onCloseRef.current = onClose;
-    onBackRef.current = onBack ?? onClose;
+    onCloseRef.current = onCloseProp;
+    onBackRef.current = onBack ?? onCloseProp;
   });
 
   useEffect(() => {
     if (!open) return;
     pushSheet(sheetId);
+    const onClose = () => onCloseRef.current();
     const onBackClose = (e: Event) => {
       if ((e as CustomEvent<string>).detail === sheetId) onBackRef.current();
     };
     // A badge link closes every sheet whole (never one step back), so a sheet
     // with its own back step (the Inbox's whisper) goes out entirely.
     const onDismiss = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === sheetId) onCloseRef.current();
+      if ((e as CustomEvent<string>).detail === sheetId) onClose();
     };
     window.addEventListener('sn:close-sheet', onBackClose);
     window.addEventListener('sn:dismiss-sheet', onDismiss);
@@ -266,7 +267,7 @@ export const MobileSheet: React.FC<MobileSheetProps> = ({ open, onClose, onBack,
   // An empty portal container costs nothing.
   return createPortal(
     <AnimatePresence onExitComplete={onExited}>
-      {open && <SheetSurface key="sheet" onClose={onClose} {...rest} />}
+      {open && <SheetSurface key="sheet" onClose={onCloseProp} {...rest} />}
     </AnimatePresence>,
     document.body,
   );

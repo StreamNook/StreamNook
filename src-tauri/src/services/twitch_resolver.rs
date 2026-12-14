@@ -1203,6 +1203,11 @@ pub async fn resolve_live_resilient_with(
         match resolve_live_with(channel, oauth_token, quality, ask).await {
             Ok(r) => return Ok(r),
             Err(e) => {
+                // Subscriber-only refusal is terminal: never burn the retry
+                // budget waiting on a subscription gate (SN-538, SN-578).
+                if auth_proxy::is_subscriber_only_error_msg(&e.to_string()) {
+                    return Err(e);
+                }
                 // No playlist, and Twitch says no stream either: the channel
                 // is offline, so a short wait covers a stream that is starting
                 // instead of the whole budget. Asked once per start.
@@ -1422,88 +1427,122 @@ async fn fetch_vod_masters(
 ) -> Result<(String, Option<auth_proxy::DualFetch>)> {
     let client = auth_proxy::web_client();
 
-    let gql_body = json!({
-        "operationName": "PlaybackAccessToken",
-        "extensions": {
-            "persistedQuery": {
-                "version": 1,
-                "sha256Hash": auth_proxy::PLAYBACK_ACCESS_TOKEN_HASH,
+    let fetch_for_player = |player_type: &'static str, referer: &'static str| {
+        let client = client.clone();
+        async move {
+            let gql_body = json!({
+                "operationName": "PlaybackAccessToken",
+                "extensions": {
+                    "persistedQuery": {
+                        "version": 1,
+                        "sha256Hash": auth_proxy::PLAYBACK_ACCESS_TOKEN_HASH,
+                    }
+                },
+                "variables": {
+                    "isLive": false,
+                    "login": "",
+                    "isVod": true,
+                    "vodID": vod_id,
+                    "playerType": player_type,
+                    "platform": "web",
+                }
+            });
+
+            let mut req = client
+                .post("https://gql.twitch.tv/gql")
+                .header("Client-ID", auth_proxy::TWITCH_WEB_CLIENT_ID)
+                .json(&gql_body);
+            if let Some(t) = oauth_token {
+                req = req.header("Authorization", format!("OAuth {}", t));
             }
-        },
-        "variables": {
-            "isLive": false,
-            "login": "",
-            "isVod": true,
-            "vodID": vod_id,
-            "playerType": "embed",
-            "platform": "web",
+            let gql_resp: Value = req
+                .send()
+                .await
+                .context("VOD GQL request failed")?
+                .json()
+                .await
+                .context("VOD GQL response not JSON")?;
+
+            let pat = gql_resp
+                .pointer("/data/videoPlaybackAccessToken")
+                .ok_or_else(|| anyhow!("GQL missing videoPlaybackAccessToken: {}", gql_resp))?;
+            let sig = pat
+                .get("signature")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| anyhow!("no VOD sig"))?;
+            let value = pat
+                .get("value")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| anyhow!("no VOD token value"))?;
+
+            let (forbidden, forbidden_reason) = auth_proxy::parse_token_authorization(value);
+            if forbidden {
+                if auth_proxy::is_subscriber_only_reason(forbidden_reason.as_deref()) {
+                    return Err(anyhow!(
+                        "Subscriber-only VOD: a subscription to this channel is required to watch"
+                    ));
+                }
+                if player_type == "embed" {
+                    return Err(anyhow!("embed VOD playback forbidden by channel authorization"));
+                }
+                let detail = forbidden_reason.as_deref().unwrap_or("channel authorization");
+                return Err(anyhow!("VOD playback forbidden ({detail})"));
+            }
+
+            let query = vod_usher_query(sig, value, player_type);
+            let usher = format!("https://usher.ttvnw.net/vod/{}?{}", vod_id, query);
+            let dual = want_dual.then(|| {
+                auth_proxy::spawn_v2_with_referer(
+                    format!("https://usher.ttvnw.net/vod/v2/{}.m3u8?{}&multigroup_video=true", vod_id, query),
+                    format!("VOD {vod_id}"),
+                    referer,
+                )
+            });
+
+            let fetched = async {
+                let master = client
+                    .get(&usher)
+                    .header("Referer", referer)
+                    .header("Origin", referer)
+                    .send()
+                    .await
+                    .context("VOD usher request failed")?;
+                if !master.status().is_success() {
+                    return Err(anyhow!("VOD usher returned {}", master.status()));
+                }
+                Ok::<String, anyhow::Error>(master.text().await?)
+            };
+            match fetched.await {
+                Ok(master) => Ok((master, dual)),
+                Err(e) => {
+                    if let Some(dual) = &dual {
+                        dual.abort();
+                    }
+                    Err(e)
+                }
+            }
         }
-    });
-
-    let mut req = client
-        .post("https://gql.twitch.tv/gql")
-        .header("Client-ID", auth_proxy::TWITCH_WEB_CLIENT_ID)
-        .json(&gql_body);
-    if let Some(t) = oauth_token {
-        req = req.header("Authorization", format!("OAuth {}", t));
-    }
-    let gql_resp: Value = req
-        .send()
-        .await
-        .context("VOD GQL request failed")?
-        .json()
-        .await
-        .context("VOD GQL response not JSON")?;
-
-    let pat = gql_resp
-        .pointer("/data/videoPlaybackAccessToken")
-        .ok_or_else(|| anyhow!("GQL missing videoPlaybackAccessToken: {}", gql_resp))?;
-    let sig = pat
-        .get("signature")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| anyhow!("no VOD sig"))?;
-    let value = pat
-        .get("value")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| anyhow!("no VOD token value"))?;
-
-    let query = vod_usher_query(sig, value);
-    let usher = format!("https://usher.ttvnw.net/vod/{}?{}", vod_id, query);
-    let dual = want_dual.then(|| {
-        auth_proxy::spawn_v2(
-            format!("https://usher.ttvnw.net/vod/v2/{}.m3u8?{}&multigroup_video=true", vod_id, query),
-            format!("VOD {vod_id}"),
-        )
-    });
-
-    let fetched = async {
-        let master = client
-            .get(&usher)
-            .header("Referer", "https://player.twitch.tv")
-            .header("Origin", "https://player.twitch.tv")
-            .send()
-            .await
-            .context("VOD usher request failed")?;
-        if !master.status().is_success() {
-            return Err(anyhow!("VOD usher returned {}", master.status()));
-        }
-        Ok::<String, anyhow::Error>(master.text().await?)
     };
-    match fetched.await {
-        Ok(master) => Ok((master, dual)),
-        Err(e) => {
-            if let Some(dual) = &dual {
-                dual.abort();
+
+    match fetch_for_player("embed", "https://player.twitch.tv").await {
+        Ok(res) => Ok(res),
+        Err(embed_err) => {
+            let msg = embed_err.to_string();
+            let should_retry_site = !auth_proxy::is_subscriber_only_error_msg(&msg)
+                && (msg.contains("forbidden") || msg.contains("403") || msg.contains("400"));
+            if should_retry_site {
+                fetch_for_player("site", "https://www.twitch.tv").await
+            } else {
+                Err(embed_err)
             }
-            Err(e)
         }
     }
 }
 
 /// The VOD usher query with this playback token (v1 and v2 send the same).
-fn vod_usher_query(sig: &str, token: &str) -> String {
+fn vod_usher_query(sig: &str, token: &str, player_type: &str) -> String {
     format!(
-        "platform=web&player_type=embed&allow_source=true\
+        "platform=web&player_type={player_type}&allow_source=true\
          &allow_audio_only=true&playlist_include_framerate=true&supported_codecs=av1,h264,h265\
          &nauthsig={sig}&nauth={tok}",
         sig = sig,
@@ -2817,7 +2856,7 @@ https://x/audio.m3u8\n",
     #[test]
     fn the_vod_usher_query_is_unchanged() {
         assert_eq!(
-            format!("https://usher.ttvnw.net/vod/{}?{}", "123", vod_usher_query("SIG", "{\"a\":1}")),
+            format!("https://usher.ttvnw.net/vod/{}?{}", "123", vod_usher_query("SIG", "{\"a\":1}", "embed")),
             "https://usher.ttvnw.net/vod/123?platform=web&player_type=embed&allow_source=true\
              &allow_audio_only=true&playlist_include_framerate=true&supported_codecs=av1,h264,h265\
              &nauthsig=SIG&nauth=%7B%22a%22%3A1%7D"
@@ -3329,5 +3368,14 @@ mod media_category_tests {
             source_quality_label(&[variant("audio_only", "audio_only", None)]),
             None
         );
+    }
+
+    #[test]
+    fn vod_usher_query_propagates_player_type() {
+        let embed_q = vod_usher_query("sig1", "tok1", "embed");
+        assert!(embed_q.contains("player_type=embed"));
+        let site_q = vod_usher_query("sig1", "tok1", "site");
+        assert!(site_q.contains("player_type=site"));
+        assert!(!site_q.contains("player_type=embed"));
     }
 }

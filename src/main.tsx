@@ -193,23 +193,127 @@ if (import.meta.env.DEV) {
     (window as unknown as { __snStore?: unknown }).__snStore = m.useAppStore;
   });
 }
-const paint = () => root.render(
-  <React.StrictMode>
-    <MotionScope>
-      <Suspense fallback={null}>
-        {isEmotePalette ? <EmotePaletteWindow /> : isNookPopout ? <NookPopoutWindow /> : isChatOverlay ? <ChatOverlayWindow /> : isMultiChat ? <MultiChatWindow /> : isPluginWindow ? <PluginWindowHost /> : isProfileCard ? <ProfileCardPage /> : useNextMobileShell ? <MobileApp /> : <App />}
-        {/* Linux: the borderless windows' resize border, which the X11
-            window has none of (LinuxResizeEdges says why). Every window page
-            gets it; a window that cannot be resized renders nothing. */}
-        {IS_LINUX && <LinuxResizeEdges />}
-      </Suspense>
-      {/* The one tooltip layer for this window. Every window page is its own
-          React tree with its own TooltipStore, and a <Tooltip> with no
-          manager in its window draws nothing. Phones have no hover. */}
-      {!IS_MOBILE && <TooltipManager />}
-    </MotionScope>
-  </React.StrictMode>,
-);
+const CHUNK_RELOAD_KEY = 'sn_chunk_reload_once';
+
+function isChunkLoadError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('ChunkLoadError') ||
+    msg.includes('Loading chunk')
+  );
+}
+
+class RootChunkErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { failed: boolean; isChunk: boolean }
+> {
+  state = { failed: false, isChunk: false };
+
+  static getDerivedStateFromError(error: unknown): { failed: boolean; isChunk: boolean } {
+    return { failed: true, isChunk: isChunkLoadError(error) };
+  }
+
+  componentDidCatch(error: unknown): void {
+    Logger.error('[Boot] Root render failed:', error);
+    if (isChunkLoadError(error)) {
+      try {
+        if (!sessionStorage.getItem(CHUNK_RELOAD_KEY)) {
+          sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
+          window.location.reload();
+        }
+      } catch {
+        // Storage unavailable; show the fallback reload surface below.
+      }
+    }
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div
+        style={{
+          background: 'var(--color-background, #0c0c0d)',
+          color: 'var(--color-text-primary, #f2f2f5)',
+          minHeight: '100vh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '12px',
+          fontFamily: 'system-ui, -apple-system, sans-serif',
+          padding: '24px',
+          textAlign: 'center',
+        }}
+      >
+        <div style={{ fontSize: '15px', fontWeight: 600 }}>StreamNook could not finish loading</div>
+        <div style={{ fontSize: '13px', color: '#a1a1aa' }}>
+          {this.state.isChunk
+            ? 'Reload to pick up the updated files.'
+            : 'Something went wrong while loading. Reload to try again.'}
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            try {
+              sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+            } catch {
+              // ignore
+            }
+            window.location.reload();
+          }}
+          style={{
+            marginTop: '4px',
+            padding: '8px 16px',
+            borderRadius: '8px',
+            border: '1px solid rgba(255,255,255,0.14)',
+            background: '#1c1c1f',
+            color: '#f2f2f5',
+            fontSize: '13px',
+            cursor: 'pointer',
+          }}
+        >
+          Reload
+        </button>
+      </div>
+    );
+  }
+}
+
+function ClearChunkReloadFlag() {
+  React.useEffect(() => {
+    try {
+      sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
+  return null;
+}
+
+const paint = () => {
+  root.render(
+    <React.StrictMode>
+      <MotionScope>
+        <RootChunkErrorBoundary>
+          <Suspense fallback={null}>
+            {isEmotePalette ? <EmotePaletteWindow /> : isNookPopout ? <NookPopoutWindow /> : isChatOverlay ? <ChatOverlayWindow /> : isMultiChat ? <MultiChatWindow /> : isPluginWindow ? <PluginWindowHost /> : isProfileCard ? <ProfileCardPage /> : useNextMobileShell ? <MobileApp /> : <App />}
+            <ClearChunkReloadFlag />
+            {/* Linux: the borderless windows' resize border, which the X11
+                window has none of (LinuxResizeEdges says why). Every window page
+                gets it; a window that cannot be resized renders nothing. */}
+            {IS_LINUX && <LinuxResizeEdges />}
+          </Suspense>
+        </RootChunkErrorBoundary>
+        {/* The one tooltip layer for this window. Every window page is its own
+            React tree with its own TooltipStore, and a <Tooltip> with no
+            manager in its window draws nothing. Phones have no hover. */}
+        {!IS_MOBILE && <TooltipManager />}
+      </MotionScope>
+    </React.StrictMode>,
+  );
+};
 // Android learns the cached-art server first, so no row starts on the asset
 // protocol and switches. Every window also hydrates active localization before
 // first paint (at most 300 ms); desktop waits on Performance mode in parallel.

@@ -68,13 +68,17 @@ export function LanguagePicker({ languages, added, onPick, detail }: LanguagePic
         triggerRef.current?.focus();
       }
     };
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && panelRef.current?.contains(e.target)) return;
+      move();
+    };
     document.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', move);
-    window.addEventListener('scroll', move, true);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       document.removeEventListener('keydown', onKey, true);
       window.removeEventListener('resize', move);
-      window.removeEventListener('scroll', move, true);
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [open, close, move]);
 

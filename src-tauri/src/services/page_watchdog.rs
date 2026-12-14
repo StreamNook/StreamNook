@@ -27,19 +27,19 @@ use std::time::{Duration, Instant};
 const QUIET: Duration = Duration::from_secs(10);
 /// Sustained silence this long triggers automatic macOS WebContent recovery
 /// once the hang sample has finished.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows, test)), allow(dead_code))]
 const RECOVER_AFTER: Duration = Duration::from_secs(20);
 /// Hard cap on waiting for `/usr/bin/sample` before proceeding with recovery,
 /// so a stuck sampler can never block auto-recovery forever.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows, test)), allow(dead_code))]
 const SAMPLE_WAIT_CAP: Duration = Duration::from_secs(30);
 const CHECK: Duration = Duration::from_secs(1);
 
-/// Cap on automatic WebContent terminations within `RECOVERY_WINDOW` so a
-/// broken page cannot enter an infinite kill/reload loop.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+/// Cap on automatic WebContent/WebView2 recoveries within `RECOVERY_WINDOW` so a
+/// broken page cannot enter an infinite reload loop.
+#[cfg_attr(not(any(target_os = "macos", windows, test)), allow(dead_code))]
 const MAX_RECOVERIES_IN_WINDOW: usize = 2;
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows, test)), allow(dead_code))]
 const RECOVERY_WINDOW: Duration = Duration::from_secs(5 * 60);
 
 #[cfg(target_os = "macos")]
@@ -67,13 +67,13 @@ static STATE: Mutex<State> = Mutex::new(State {
 });
 
 /// Pure sliding-window budget for automatic hung-page recoveries.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows, test)), allow(dead_code))]
 #[derive(Default)]
 struct RecoveryBudget {
     recent: Vec<Instant>,
 }
 
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows, test)), allow(dead_code))]
 impl RecoveryBudget {
     /// Claim one recovery slot if under `MAX_RECOVERIES_IN_WINDOW` inside
     /// `RECOVERY_WINDOW`. Returns `Some(count_in_window)` when allowed.
@@ -107,6 +107,20 @@ pub fn beat(focused: bool) {
     s.last = Some((now, focused));
 }
 
+/// Whether a visible window that never sent its first heartbeat (e.g. a
+/// post-update white screen or wedged boot, SN-740) has waited past
+/// `RECOVER_AFTER` and should trigger a budgeted WebView2 reload.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn boot_hung(
+    boot_silent_since: Option<Instant>,
+    last: Option<(Instant, bool)>,
+    now: Instant,
+) -> bool {
+    last.is_none()
+        && boot_silent_since
+            .is_some_and(|since| now.saturating_duration_since(since) >= RECOVER_AFTER)
+}
+
 /// What one check decides, pure so it can be tested.
 fn is_hung(last: Option<(Instant, bool)>, now: Instant) -> bool {
     matches!(last, Some((at, true)) if now.duration_since(at) >= QUIET)
@@ -115,7 +129,7 @@ fn is_hung(last: Option<(Instant, bool)>, now: Instant) -> bool {
 /// Whether a sustained hang is ready for automatic recovery, pure so it can be
 /// tested. Waits until `RECOVER_AFTER` of silence AND until any in-flight
 /// `/usr/bin/sample` finishes (up to `SAMPLE_WAIT_CAP`).
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows, test)), allow(dead_code))]
 fn ready_to_recover(
     last: Option<(Instant, bool)>,
     hung_since: Option<Instant>,
@@ -296,8 +310,10 @@ pub fn start(app: crate::rt::AppHandle) {
         .name("page-watchdog".into())
         .spawn(move || {
             let mut tick = Instant::now();
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             let mut recovery_budget = RecoveryBudget::default();
+            #[cfg(windows)]
+            let mut boot_silent_since: Option<Instant> = None;
             loop {
                 std::thread::sleep(CHECK);
                 let now = Instant::now();
@@ -310,6 +326,10 @@ pub fn start(app: crate::rt::AppHandle) {
                     s.last = None;
                     s.hung_since = None;
                     s.recovery_attempted = false;
+                    #[cfg(windows)]
+                    {
+                        boot_silent_since = None;
+                    }
                     continue;
                 }
                 // This thread itself was paused (the Mac slept, App Nap): the
@@ -331,9 +351,12 @@ pub fn start(app: crate::rt::AppHandle) {
                     );
                 }
 
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", windows))]
                 let should_recover = {
+                    #[cfg(target_os = "macos")]
                     let sampling = SAMPLING_IN_FLIGHT.load(std::sync::atomic::Ordering::Acquire);
+                    #[cfg(not(target_os = "macos"))]
+                    let sampling = false;
                     if ready_to_recover(s.last, s.hung_since, s.recovery_attempted, sampling, now) {
                         s.recovery_attempted = true;
                         let silent_secs = s
@@ -344,6 +367,25 @@ pub fn start(app: crate::rt::AppHandle) {
                         Some(silent_secs)
                     } else {
                         None
+                    }
+                };
+                #[cfg(windows)]
+                let boot_should_recover = {
+                    let visible = main_win
+                        .as_ref()
+                        .and_then(|w| w.is_visible().ok())
+                        .unwrap_or(false);
+                    if s.last.is_some() || !visible {
+                        boot_silent_since = None;
+                        None
+                    } else {
+                        let since = *boot_silent_since.get_or_insert(now);
+                        if boot_hung(Some(since), s.last, now) {
+                            boot_silent_since = Some(now);
+                            Some(now.saturating_duration_since(since).as_secs())
+                        } else {
+                            None
+                        }
                     }
                 };
                 drop(s);
@@ -388,6 +430,49 @@ pub fn start(app: crate::rt::AppHandle) {
                         }
                     }
                 }
+
+                #[cfg(windows)]
+                if let Some(silent_secs) = should_recover.or(boot_should_recover) {
+                    if let Some(win) = main_win {
+                        let is_boot = should_recover.is_none();
+                        match recovery_budget.try_claim(now) {
+                            Some(n) => {
+                                let dispatched = win.with_webview(move |platform_webview| unsafe {
+                                    match platform_webview.controller().CoreWebView2() {
+                                        Ok(core) => {
+                                            if let Err(e) = core.Reload() {
+                                                log::warn!("[PageHang] WebView2 CoreWebView2.Reload failed: {e}");
+                                            }
+                                        }
+                                        Err(e) => log::warn!("[PageHang] WebView2 CoreWebView2 unavailable for reload: {e}"),
+                                    }
+                                });
+                                match dispatched {
+                                    Ok(()) => {
+                                        let kind = if is_boot { "never booted (white screen)" } else { "stayed silent" };
+                                        log::error!(
+                                            "[PageHang] main window page {kind} for ~{silent_secs}s; dispatched WebView2 Reload ({n}/{MAX_RECOVERIES_IN_WINDOW} in {} min)",
+                                            RECOVERY_WINDOW.as_secs() / 60
+                                        );
+                                        let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
+                                        s.last = None;
+                                        s.hung_since = None;
+                                        s.recovery_attempted = false;
+                                    }
+                                    Err(e) => {
+                                        log::warn!("[PageHang] could not dispatch WebView2 reload: {e}");
+                                    }
+                                }
+                            }
+                            None => {
+                                log::error!(
+                                    "[PageHang] automatic WebView2 reload limit reached ({MAX_RECOVERIES_IN_WINDOW} in {} min); leaving the page as-is",
+                                    RECOVERY_WINDOW.as_secs() / 60
+                                );
+                            }
+                        }
+                    }
+                }
                 let _ = declared_now;
             }
         });
@@ -405,6 +490,15 @@ mod tests {
         assert!(!is_hung(Some((t, false)), later), "a page behind other windows is throttled, not hung");
         assert!(!is_hung(Some((t, true)), t + Duration::from_secs(3)));
         assert!(!is_hung(None, later), "no page yet");
+    }
+
+    #[test]
+    fn boot_hang_fires_when_visible_window_never_beats() {
+        let t0 = Instant::now();
+        assert!(!boot_hung(None, None, t0 + RECOVER_AFTER));
+        assert!(!boot_hung(Some(t0), None, t0 + Duration::from_secs(19)));
+        assert!(boot_hung(Some(t0), None, t0 + RECOVER_AFTER));
+        assert!(!boot_hung(Some(t0), Some((t0, true)), t0 + RECOVER_AFTER));
     }
 
     #[test]

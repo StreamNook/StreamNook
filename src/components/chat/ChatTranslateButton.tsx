@@ -111,7 +111,7 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header', a
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -4, scale: 0.97 }}
               transition={{ duration: 0.14, ease: 'easeOut' }}
-              className="glass-flyout rounded-xl p-1.5"
+              className="glass-flyout rounded-xl p-1.5 max-h-[calc(100vh-24px)] overflow-y-auto custom-scrollbar"
             >
               <div className="flex items-center justify-between gap-3 px-2 py-1.5">
                 <div className="min-w-0">

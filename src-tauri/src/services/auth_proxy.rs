@@ -414,15 +414,25 @@ pub(crate) async fn fetch_auth_masters(
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow!("no token value"))?;
 
-        // Channels like `primevideo` (Amazon-hosted broadcasts) forbid
-        // `playerType: "embed"` via `authorization.isForbidden: true` in the
-        // token JSON (SN-628). Signal this so the caller retries with `"site"`.
-        let forbidden = serde_json::from_str::<serde_json::Value>(value)
-            .ok()
-            .and_then(|v| v.get("authorization")?.get("isForbidden")?.as_bool())
-            .unwrap_or(false);
-        if forbidden && player_type == "embed" {
-            return Err(anyhow!("embed playback forbidden by channel authorization"));
+        // Inspect Twitch's token `authorization` block:
+        // - Subscriber-only broadcasts return `isForbidden: true` with
+        //   `forbiddenReasonCode: "SUBSCRIBER_ONLY_LIVE"` (or `SUBSCRIBER_ONLY_*`);
+        //   fail fast with a clear message instead of retrying or bypassing (SN-538/SN-578).
+        // - Channels like `primevideo` (Amazon-hosted broadcasts) forbid
+        //   `playerType: "embed"` via `isForbidden: true` without a subscriber
+        //   reason; signal that so the caller retries with `"site"` (SN-628).
+        let (forbidden, forbidden_reason) = parse_token_authorization(value);
+        if forbidden {
+            if is_subscriber_only_reason(forbidden_reason.as_deref()) {
+                return Err(anyhow!(
+                    "Subscriber-only stream: a subscription to {channel} is required to watch"
+                ));
+            }
+            if player_type == "embed" {
+                return Err(anyhow!("embed playback forbidden by channel authorization"));
+            }
+            let detail = forbidden_reason.as_deref().unwrap_or("channel authorization");
+            return Err(anyhow!("Playback forbidden for {channel} ({detail})"));
         }
 
         let usher = v1_usher_url(channel, sig, value, player_type);
@@ -461,14 +471,16 @@ pub(crate) async fn fetch_auth_masters(
 
     // Try `embed` first (avoids mid-roll restrictions on ordinary channels),
     // falling back to `site`/`web` when a channel like `primevideo` disables
-    // embedded playback or usher returns 403/400 on `embed` (SN-628).
-    let (master, dual) = match fetch_for_player("embed", "site", "https://player.twitch.tv").await {
+    // embedded playback or usher returns 403/400 on `embed` (SN-628, SN-578).
+    // Subscriber-only refusals are terminal and never retried on `site`.
+    let (master, dual) = match fetch_for_player("embed", "web", "https://player.twitch.tv").await {
         Ok(res) => res,
         Err(embed_err) => {
             let msg = embed_err.to_string();
-            let should_retry_site = msg.contains("forbidden")
-                || msg.contains("403")
-                || msg.contains("400");
+            let should_retry_site = !is_subscriber_only_error_msg(&msg)
+                && (msg.contains("forbidden")
+                    || msg.contains("403")
+                    || msg.contains("400"));
             if should_retry_site {
                 log::info!(
                     "[auth_proxy] {channel}: embed master failed ({msg}); retrying with site player"
@@ -515,6 +527,40 @@ const QUALITY_MEDIA_URL: &str = "https://modroom.streamnook.app/quality-media";
 /// live reload) through the relay's region instead of directly from the viewer's
 /// blocked location. This is what makes an unlocked tier actually playable, not
 /// just present in the menu.
+/// Parse `authorization.isForbidden` and `authorization.forbiddenReasonCode` from
+/// a Twitch `streamPlaybackAccessToken` / `videoPlaybackAccessToken` JSON blob.
+pub(crate) fn parse_token_authorization(token_value: &str) -> (bool, Option<String>) {
+    let Some(auth) = serde_json::from_str::<serde_json::Value>(token_value)
+        .ok()
+        .and_then(|v| v.get("authorization").cloned())
+    else {
+        return (false, None);
+    };
+    let forbidden = auth
+        .get("isForbidden")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let reason = auth
+        .get("forbiddenReasonCode")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+    (forbidden, reason)
+}
+
+/// True when Twitch's `forbiddenReasonCode` indicates a subscriber-only gate.
+pub(crate) fn is_subscriber_only_reason(reason: Option<&str>) -> bool {
+    reason.is_some_and(|r| r.to_ascii_uppercase().contains("SUBSCRIBER_ONLY"))
+}
+
+/// True when an error returned by `fetch_auth_masters` or `fetch_vod_masters`
+/// represents a terminal subscriber-only gate (no retries, no ad-bypass).
+pub(crate) fn is_subscriber_only_error_msg(msg: &str) -> bool {
+    let lower = msg.to_ascii_lowercase();
+    lower.contains("subscriber-only") || lower.contains("subscriber_only")
+}
+
 fn relay_media_url(original: &str) -> String {
     format!(
         "{}?region=weur&u={}",
@@ -829,5 +875,22 @@ https://r/1080.m3u8\n";
         assert_eq!(verdict, Verdict::Unknown, "a verdict over 24 hours old no longer stands");
         let (verdict, _) = settle_aged(&cache, vec![Verdict::No], Duration::ZERO, Duration::ZERO).await;
         assert_eq!(verdict, Verdict::No);
+    }
+
+    #[test]
+    fn token_authorization_detects_subscriber_only_and_embed_blocks() {
+        let sub_only = r#"{"authorization":{"isForbidden":true,"forbiddenReasonCode":"SUBSCRIBER_ONLY_LIVE"}}"#;
+        let (forbidden, reason) = parse_token_authorization(sub_only);
+        assert!(forbidden);
+        assert_eq!(reason.as_deref(), Some("SUBSCRIBER_ONLY_LIVE"));
+        assert!(is_subscriber_only_reason(reason.as_deref()));
+
+        let embed_only = r#"{"authorization":{"isForbidden":true,"forbiddenReasonCode":"UNAUTHORIZED_ENTITLEMENTS"}}"#;
+        let (forbidden, reason) = parse_token_authorization(embed_only);
+        assert!(forbidden);
+        assert!(!is_subscriber_only_reason(reason.as_deref()));
+
+        assert!(is_subscriber_only_error_msg("Subscriber-only stream: a subscription to foo is required"));
+        assert!(!is_subscriber_only_error_msg("embed playback forbidden by channel authorization"));
     }
 }

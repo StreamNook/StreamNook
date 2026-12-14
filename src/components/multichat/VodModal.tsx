@@ -59,7 +59,7 @@ function VodModalInner({
 }) {
   const [src, setSrc] = useState<string | null>(null);
   const [vod, setVod] = useState<VodStartInfo | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   // Read by the hls.js construction effect (keyed on `src`) without making it
   // re-run: both land in the same start_stream response.
@@ -91,7 +91,7 @@ function VodModalInner({
     setSeenPlaybackKey(playbackKey);
     setSrc(null);
     setVod(null);
-    setError(false);
+    setError(null);
   }
 
   useEffect(() => {
@@ -106,7 +106,8 @@ function VodModalInner({
       .catch((e) => {
         if (cancelled) return;
         Logger.error('[VodModal] start_stream failed:', e);
-        setError(true);
+        const msg = e instanceof Error ? e.message : String(e);
+        setError(/subscriber[-_ ]only/i.test(msg) ? msg : "Couldn't load this video.");
       });
     return () => {
       cancelled = true;
@@ -140,17 +141,17 @@ function VodModalInner({
           hls.on(HlsCtor.Events.ERROR, (_evt, data) => {
             if (data?.fatal) {
               Logger.error('[VodModal] hls fatal error:', data);
-              setError(true);
+              setError("Couldn't load this video.");
             }
           });
         } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
           video.src = src;
         } else {
-          setError(true);
+          setError("Couldn't load this video.");
         }
       } catch (e) {
         Logger.error('[VodModal] hls load failed:', e);
-        setError(true);
+        setError("Couldn't load this video.");
       }
     })();
     return () => {
@@ -233,7 +234,7 @@ function VodModalInner({
         <div className="relative w-full bg-black" style={{ aspectRatio: '16 / 9' }}>
           {error ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
-              <p className="text-sm text-textSecondary">Couldn&apos;t load this video.</p>
+              <p className="text-sm text-textSecondary">{error}</p>
               <button
                 type="button"
                 onClick={openExternal}
@@ -244,7 +245,7 @@ function VodModalInner({
             </div>
           ) : (
             <>
-              <video ref={videoRef} autoPlay controls className="h-full w-full" onError={() => setError(true)} />
+              <video ref={videoRef} autoPlay controls className="h-full w-full" onError={() => setError("Couldn't load this video.")} />
               {!src && (
                 <div className="absolute inset-0 flex items-center justify-center">
                   <Loader2 size={28} className="animate-spin text-textSecondary" />

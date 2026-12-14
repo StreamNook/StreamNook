@@ -645,9 +645,9 @@ export const CosmeticsScreen: React.FC = () => {
           </>
         )}
 
-        <Header title="Atmosphere" brand="streamnook" />
-        {sn && (
+        {sn && sn.atmospheres.length > 0 && (
           <>
+            <Header title="Atmosphere" brand="streamnook" />
             <div className="flex gap-3 overflow-x-auto scrollbar-none mask-edges -mx-4 px-4 py-1.5">
               {sn.atmospheres.map((atm) => {
                 const chosen = atm.worn || (atm.id === 'tier' && noAtmosphereWorn);
@@ -707,9 +707,10 @@ export const CosmeticsScreen: React.FC = () => {
           </>
         )}
 
-        <Header title="Badge" brand="streamnook" detail={sn?.badge_hidden ? 'None' : snWornBadge?.name} />
-        {sn &&
-          (sn.badges.length === 0 ? (
+        {sn && (
+          <>
+            <Header title="Badge" brand="streamnook" detail={sn.badge_hidden ? 'None' : snWornBadge?.name} />
+            {sn.badges.length === 0 ? (
             <div className="glass-panel p-3.5 text-[14px] text-textSecondary">
               No badges yet. Earned and event badges land here.
             </div>
@@ -732,7 +733,9 @@ export const CosmeticsScreen: React.FC = () => {
               </TileGrid>
               <ShowAll count={sn.badges.length + 1} open={isOpen('snBadges')} onToggle={() => toggleSection('snBadges')} />
             </>
-          ))}
+          )}
+          </>
+        )}
         {sn && <WatchToEarn />}
 
         {ext && (ext.paints.length > 0 || ext.seventv_badges.length > 0 || !sevenTvSignedIn) && (

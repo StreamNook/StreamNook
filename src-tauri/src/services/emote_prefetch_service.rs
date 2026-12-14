@@ -366,7 +366,8 @@ async fn run_plan(
     let mut previews: HashMap<String, Discovered> = HashMap::new();
 
     let mut iter = channels.into_iter();
-    let mut join_set: JoinSet<(String, String, anyhow::Result<EmoteSet>)> = JoinSet::new();
+    let mut join_set: JoinSet<(String, String, anyhow::Result<(EmoteSet, bool)>)> = JoinSet::new();
+    let mut any_seventv_channel_failed = false;
 
     // Prime the scan pool.
     for _ in 0..SCAN_CONCURRENCY {
@@ -380,14 +381,15 @@ async fn run_plan(
     while let Some(joined) = join_set.join_next().await {
         if let Ok((login, id, result)) = joined {
             match result {
-                Ok(set) => {
-                    // Persist this channel's dictionary disk-first so chat can
-                    // recognize its emotes with no live fetch on join. Skip when
-                    // 7TV's circuit is open (the set is likely globals-only and
-                    // would be a deficient canonical copy); save()'s don't-shrink
-                    // guard is the backstop for everything else.
-                    if !seventv_circuit_open() {
+                Ok((set, seven_tv_ok)) => {
+                    // Persist this channel's dictionary disk-first only when
+                    // 7TV actually answered cleanly; a failed 7TV channel fetch
+                    // produces a globals-only set that would otherwise stick as
+                    // the first-written disk copy (SN-576).
+                    if seven_tv_ok && !seventv_circuit_open() {
                         crate::services::emote_set_cache::save(&id, &set);
+                    } else if !seven_tv_ok {
+                        any_seventv_channel_failed = true;
                     }
                     for emote in set_emotes(&set) {
                         let (key, url) = emote_cache_target(emote, &tier);
@@ -468,9 +470,9 @@ async fn run_plan(
     let to_download_count = to_download.len();
     *plan.write().await = to_download;
 
-    // 7TV counts as failed if the up-front probe failed OR the circuit opened
-    // mid-scan (i.e. it died partway through). Either way the count is incomplete.
-    let seventv_failed = !seventv_ok_at_start || seventv_circuit_open();
+    // 7TV counts as failed if the up-front probe failed, the circuit opened
+    // mid-scan, or any individual channel failed its 7TV fetch.
+    let seventv_failed = !seventv_ok_at_start || seventv_circuit_open() || any_seventv_channel_failed;
     {
         let mut p = progress.write().await;
         p.phase = "planned".to_string();
@@ -496,7 +498,7 @@ async fn run_plan(
 }
 
 fn spawn_scan(
-    join_set: &mut JoinSet<(String, String, anyhow::Result<EmoteSet>)>,
+    join_set: &mut JoinSet<(String, String, anyhow::Result<(EmoteSet, bool)>)>,
     emote_service: &Arc<RwLock<EmoteService>>,
     login: String,
     id: String,
@@ -507,7 +509,7 @@ fn spawn_scan(
         let guard = es.read().await;
         let result = guard
             // Prefetch runs over Twitch logins only.
-            .fetch_channel_emotes(Some(login.clone()), Some(id.clone()), token, None)
+            .fetch_channel_emotes_checked(Some(login.clone()), Some(id.clone()), token, None)
             .await;
         (login, id, result)
     });
@@ -537,9 +539,27 @@ async fn download_with_retry(item: PrefetchItem) -> anyhow::Result<UniversalCach
         Ok(entry) => Ok(entry),
         Err(first_err) => {
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-            download_file_to_disk(CacheType::Emote, item.key, item.url, EXPIRY_DAYS)
-                .await
-                .map_err(|_| first_err)
+            match download_file_to_disk(CacheType::Emote, item.key.clone(), item.url.clone(), EXPIRY_DAYS).await {
+                Ok(entry) => Ok(entry),
+                Err(_) => {
+                    // Some 7TV emotes only exist in .avif on cdn.7tv.app; try
+                    // .avif before giving up on the emote (SN-576).
+                    if let Some(avif_url) = item
+                        .url
+                        .starts_with("https://cdn.7tv.app/")
+                        .then(|| item.url.strip_suffix(".webp"))
+                        .flatten()
+                        .map(|stem| format!("{stem}.avif"))
+                    {
+                        if let Ok(entry) =
+                            download_file_to_disk(CacheType::Emote, item.key, avif_url, EXPIRY_DAYS).await
+                        {
+                            return Ok(entry);
+                        }
+                    }
+                    Err(first_err)
+                }
+            }
         }
     }
 }

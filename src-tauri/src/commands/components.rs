@@ -1722,6 +1722,11 @@ pub async fn restart_to_apply_update(app_handle: crate::rt::AppHandle) -> Result
     let vbs_path = temp_dir.join("update_launcher.vbs");
 
     if vbs_path.exists() {
+        // Strip launch-specific WebView2 env vars before spawning the updater
+        // script so the relaunched new version never inherits stale flags or a
+        // colliding CDP port (SN-740).
+        std::env::remove_var("SN_CDP_PORT");
+        std::env::remove_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS");
         std::process::Command::new("wscript")
             .arg(&vbs_path)
             .spawn()

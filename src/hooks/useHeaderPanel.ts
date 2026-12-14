@@ -6,7 +6,7 @@ import { useOutsidePress } from './useOutsidePress';
 
 export function useHeaderPanel(width: number) {
   const [open, setOpen] = useState(false);
-  const [place, setPlace] = useState({ top: 48, left: 8 });
+  const [place, setPlace] = useState({ top: 48, left: 8, maxHeight: 400 });
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -14,7 +14,9 @@ export function useHeaderPanel(width: number) {
     const at = triggerRef.current?.getBoundingClientRect();
     if (!at) return;
     const left = Math.max(8, Math.min(at.right - width, window.innerWidth - width - 8));
-    setPlace({ top: Math.round(at.bottom + 6), left: Math.round(left) });
+    const top = Math.round(at.bottom + 6);
+    const maxHeight = Math.max(120, window.innerHeight - top - 8);
+    setPlace({ top, left: Math.round(left), maxHeight });
   }, [width]);
   useLayoutEffect(() => {
     if (open) move();

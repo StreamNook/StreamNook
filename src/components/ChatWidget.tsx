@@ -397,6 +397,9 @@ export interface ExternalReplyTarget {
 
 export interface ChatWidgetProps {
   channelOverride?: ChatWidgetChannelOverride;
+  /** Lightweight focus flag for Sliced / MultiChat panes so toggling focus
+   *  does not recreate `channelOverride` and re-run channel effects (SN-826). */
+  isActive?: boolean;
   /** MultiChat only: the per-pane hype train (polled by MultiChatPane). The main
    *  app leaves this unset and uses the global store value instead. */
   hypeTrainOverride?: HypeTrainData | null;
@@ -1203,6 +1206,7 @@ const PausedNewCount = ({ sliceKeys, isPaused, carried }: { sliceKeys: string; i
 
 const ChatWidgetInner = ({
   channelOverride,
+  isActive: isActiveProp,
   hypeTrainOverride,
   filterId: filterIdProp,
   onFilterIdChange,
@@ -1985,6 +1989,19 @@ const ChatWidgetInner = ({
     // sideways), so the chat underneath must not scroll as well.
     if (e.defaultPrevented) return;
     const header = e.currentTarget;
+    // Never steal wheel scrolling from menus, popovers, or scrollable lists
+    // opened inside the chat header (SN-627).
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest?.('.glass-flyout, [role="menu"], [role="listbox"], [role="dialog"]')) {
+      return;
+    }
+    let inner: HTMLElement | null = targetEl;
+    while (inner && inner !== header) {
+      if (inner.scrollHeight > inner.clientHeight && /(auto|scroll)/.test(getComputedStyle(inner).overflowY)) {
+        return;
+      }
+      inner = inner.parentElement;
+    }
     const beneath = document
       .elementsFromPoint(e.clientX, e.clientY)
       .find((el) => !header.contains(el));
@@ -2494,10 +2511,11 @@ const ChatWidgetInner = ({
     : primaryRestriction;
   const restrictionNoticeId = useId();
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
-  const twitchSignedOut = isTwitch && !isAuthenticated;
+  const twitchSignedIn = isAuthenticated || !!currentUser;
+  const twitchSignedOut = isTwitch && !twitchSignedIn;
   const canSendHere =
     !isReplayReadOnly &&
-    ((isTwitch && isAuthenticated) ||
+    ((isTwitch && twitchSignedIn) ||
       (provider === 'kick' && kickConnected) ||
       (provider === 'youtube' && youtubeConnected) ||
       (provider === 'tiktok' && tiktokConnected));
@@ -3082,13 +3100,13 @@ const ChatWidgetInner = ({
   const usersClearedForRef = useRef<string | null>(null);
   useLayoutEffect(() => {
     const login = currentStream?.user_login;
-    // With chats docked the window shows several chats in turn; emptying the
-    // store on each switch would strip paints and badges off the others'
-    // backlogs. Its LRU cap bounds it instead.
-    if (!isMainSurface || dockHeld || !login || usersClearedForRef.current === login) return;
+    // With chats docked or MultiNook active, the window shows several chats
+    // (or slices) sharing one chatterStore; emptying it on each switch would
+    // strip paints and badges off the other mounted chats. Its LRU cap bounds it.
+    if (!isMainSurface || dockHeld || isMultiNookActive || !login || usersClearedForRef.current === login) return;
     usersClearedForRef.current = login;
     clearUsers();
-  }, [isMainSurface, dockHeld, currentStream?.user_login, clearUsers]);
+  }, [isMainSurface, dockHeld, isMultiNookActive, currentStream?.user_login, clearUsers]);
 
   useEffect(() => {
     // Late-arriving room id: same login, but user_id changed from empty to
@@ -4441,11 +4459,13 @@ const ChatWidgetInner = ({
   useEffect(() => { setModFocusId(null); }, [currentStream?.user_id]);
   useEffect(() => { if (!isPaused) setModFocusId(null); }, [isPaused]);
 
+  const isActiveOverride = isActiveProp ?? channelOverride?.is_active;
+
   useEffect(() => {
-    // The main app (no override) always owns the moderation keys; in MultiChat the
-    // ACTIVE pane owns them, so the popout's hotkeys act on the pane you're looking
-    // at rather than every pane registering and clobbering each other.
-    const ownsKeys = !channelOverride || channelOverride.is_active === true;
+    // The main app (no override) always owns the moderation keys; in MultiChat
+    // and Sliced MultiNook the ACTIVE pane owns them, so hotkeys act on the
+    // pane you're looking at without recreating `channelOverride` (SN-826).
+    const ownsKeys = !channelOverride || isActiveOverride === true;
     if (!ownsKeys) return;
 
     // `id` addresses the DOM row (matches data-message-id); `deleteId` is the
@@ -4558,8 +4578,8 @@ const ChatWidgetInner = ({
       if (getChatModController() === controller) registerChatModController(null);
     };
     // All other live data is read through refs, so re-registration only needs
-    // to track channelOverride (primary chat vs popout/MultiNook).
-  }, [channelOverride]);
+    // to track channelOverride and isActiveOverride (primary chat vs popout/MultiNook).
+  }, [channelOverride, isActiveOverride]);
 
   const loadEmotes = async (channelName: string, channelId?: string) => {
     setIsLoadingEmotes(true);
@@ -7000,7 +7020,7 @@ const ChatWidgetInner = ({
           <DesktopPins
             surfaceId={pinSurfaceId}
             rooms={pinRooms}
-            active={channelOverride ? channelOverride.is_active !== false : true}
+            active={channelOverride ? isActiveOverride !== false : true}
             chatViewActive={activeView === 'chat' && !(isVodReplay && chatMode === 'replay')}
             searchOpen={searchOpen}
             onOpenOwn={openPinnedMention}

@@ -439,6 +439,7 @@ function App() {
   const nookSlicesHaveChat = usemultiNookStore(
     (s) => s.slots.some(isGridVisible) && !s.slots.some((x) => x.id === s.maximizedSlotId && isGridVisible(x)),
   ) && settings.multi_nook_layout?.mode === 'sliced';
+  const slicesOwnChat = isMultiNookActive && nookSlicesHaveChat;
   const userChatHidden = usemultiNookStore((s) => s.isChatHidden);
   const isChatHidden = userChatHidden || nookSlicesHaveChat;
   // Entering or leaving Sliced moves the panel in one step, in the frame the
@@ -1121,15 +1122,30 @@ function App() {
       cleanupAtmospheres = subscribeToAtmospheresRegistry();
 
       // Returning from a purchase on streamnook.app re-pulls entitlements, in
-      // case the realtime channel missed the event. Throttled for alt-tabbing.
+      // case the realtime channel missed the event. Throttled for alt-tabbing
+      // and deferred off the synchronous focus frame so Sliced/multi-chat
+      // layout does not stall on window focus (SN-826).
       let lastResync = 0;
+      let focusResyncTimer: number | null = null;
       onFocus = () => {
         const now = Date.now();
         if (now - lastResync < 10_000) return;
         lastResync = now;
-        refreshEntitlementRegistries();
+        if (focusResyncTimer !== null) window.clearTimeout(focusResyncTimer);
+        focusResyncTimer = window.setTimeout(() => {
+          focusResyncTimer = null;
+          refreshEntitlementRegistries();
+        }, 150);
       };
       window.addEventListener('focus', onFocus);
+      const prevCleanup = cleanupAtmospheres;
+      cleanupAtmospheres = () => {
+        if (focusResyncTimer !== null) {
+          window.clearTimeout(focusResyncTimer);
+          focusResyncTimer = null;
+        }
+        prevCleanup?.();
+      };
     });
 
     return () => {
@@ -2464,7 +2480,7 @@ function App() {
                   </ChannelAboutReveal>
                   {/* Chat (see chatPanelShown for what puts it on screen). */}
                   {chatPanelShown && (
-                    autoHideActive ? (
+                    autoHideActive && !slicesOwnChat ? (
                       // Reveal-on-hover (side docks only): a thin edge handle is
                       // always visible; hovering the wrapper slides the chat out
                       // (width 0 -> chatSize) and the flex-1 video shrinks to make
@@ -2596,9 +2612,11 @@ function App() {
                           </div>
                         )}
                         <div className="flex-1 overflow-hidden relative">
-                          <ErrorBoundary componentName="Chat" reportToLogService resetKeys={[streamUrl, currentMediaType]}>
-                            {chatPane}
-                          </ErrorBoundary>
+                          {!slicesOwnChat && (
+                            <ErrorBoundary componentName="Chat" reportToLogService resetKeys={[streamUrl, currentMediaType]}>
+                              {chatPane}
+                            </ErrorBoundary>
+                          )}
                         </div>
                       </div>
                     </div>

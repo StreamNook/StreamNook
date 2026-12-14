@@ -227,7 +227,12 @@ pub fn watch(win: &crate::rt::WebviewWindow) {
                     reason_name(reason.0),
                     exit_code as u32
                 );
+                // Kind 1 = RENDER_PROCESS_EXITED (one-shot crash, reload in place).
+                // Kind 2 = RENDER_PROCESS_UNRESPONSIVE fires repeatedly while busy;
+                // leave sustained hangs to `page_watchdog`'s 20s wait + 2-in-5-min
+                // budget so transient spikes never trigger an infinite reload loop.
                 let recovering = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED;
+                let unresponsive = kind.0 == 2;
                 // Kind 6. The GPU process relaunches by itself, sometimes without
                 // the GPU (software drawing until restart); the page checks which.
                 let gpu = kind.0 == 6;
@@ -235,6 +240,8 @@ pub fn watch(win: &crate::rt::WebviewWindow) {
                     "reloading the page"
                 } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
                     relaunch_after_browser_failure(&app)
+                } else if unresponsive {
+                    "page watchdog will reload if unresponsive persists"
                 } else if gpu {
                     "the page checks whether drawing came back on the GPU"
                 } else {

@@ -541,14 +541,13 @@ const ProfileOverview = ({
   const twitchShown = !(statHidden('twitch_age') && statHidden('followers') && statHidden('account_type'));
   const lifetimeShown =
     isOwnProfile ||
-    !(
-      statHidden('messages') &&
-      statHidden('streams') &&
-      statHidden('cosmetics') &&
-      statHidden('favorite_channel') &&
-      statHidden('subs_gifted') &&
-      statHidden('member_rank')
-    );
+    !statHidden('messages') ||
+    !statHidden('streams') ||
+    !statHidden('cosmetics') ||
+    (subsGifted > 0 && !statHidden('subs_gifted')) ||
+    (Boolean(favoriteChannel) && !statHidden('favorite_channel') && !hasWatchChannels) ||
+    Boolean(topPointsChannel) ||
+    (streamNookUserNumber !== null && !statHidden('member_rank'));
   const sectionStyle = accentRgb ? { borderColor: `rgba(${accentRgb}, 0.3)` } : undefined;
   const cardCls = compact ? 'chrome-glaze sn-watch-card !p-3.5' : 'chrome-glaze sn-watch-card';
   const gridGap = compact ? 'gap-2' : 'gap-2.5';

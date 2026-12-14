@@ -736,7 +736,7 @@ export interface AppState {
   // but playback failed, where loading a past broadcast would contradict what
   // the user was told and swap chat to historical replay.
   // `playVod` opens the room and starts its latest broadcast (Home's "Watch VOD").
-  startOfflineChat: (channel: string, streamInfo?: TwitchStream, opts?: { chatOnly?: boolean; playVod?: boolean }) => Promise<void>;
+  startOfflineChat: (channel: string, streamInfo?: TwitchStream, opts?: { chatOnly?: boolean; playVod?: boolean; suppressLiveRetry?: boolean }) => Promise<void>;
   /** Play the room's latest broadcast inside the room: chat, the session and
    *  its go-live watch all stay. */
   playOfflineRoomVod: () => Promise<void>;
@@ -1714,7 +1714,7 @@ async function startProviderStream(
   // platform already called offline (a search hit) is offline, not a failure.
   // Only while this start still owns the screen: a newer start on either path
   // has already put its own channel up.
-  const keepChatOnFailure = async (signInOffered: boolean): Promise<boolean> => {
+  const keepChatOnFailure = async (signInOffered: boolean, specificReason?: string): Promise<boolean> => {
     if (!IS_MOBILE || superseded() || !isSameChannel(get().currentStream, provider, channel)) return false;
     // The same channel still playing (a repeat tap whose start failed) keeps
     // playing; only a start that dropped the old picture owes the band line.
@@ -1723,10 +1723,19 @@ async function startProviderStream(
     const shown = get().currentStream as TwitchStream;
     const name = shown.user_name || shown.user_login || channel;
     const offline = seed?.is_live === false;
-    if (!offline && !signInOffered) get().addToast("Couldn't play this stream, showing chat only", 'error');
+    if (!offline && !signInOffered) {
+      get().addToast(
+        specificReason ?? "Couldn't play this stream, showing chat only",
+        specificReason ? 'warning' : 'error',
+      );
+    }
     await keepProviderChat(
       shown,
-      offline ? `${name} is offline. Chat keeps running.` : "Couldn't play this stream. Chat keeps running.",
+      offline
+        ? `${name} is offline. Chat keeps running.`
+        : specificReason
+          ? `${specificReason} Chat keeps running.`
+          : "Couldn't play this stream. Chat keeps running.",
       set,
     );
     if (superseded()) return true;
@@ -1813,8 +1822,11 @@ async function startProviderStream(
     }
     const message = e instanceof Error ? e.message : String(e);
     Logger.error(`Failed to start ${provider} stream:`, message);
-    if (await keepChatOnFailure(false)) return;
-    get().addToast(`Failed to start stream: ${message}`, 'error');
+    const gatedReason = /members[-_ ]only|age[-_ ]restricted|subscriber[-_ ]only/i.test(message)
+      ? message
+      : undefined;
+    if (await keepChatOnFailure(false, gatedReason)) return;
+    get().addToast(gatedReason ?? `Failed to start stream: ${message}`, gatedReason ? 'warning' : 'error');
   } finally {
     // Only the winning start owns the spinner. A superseded call clearing it
     // here would blank the loading state while the real start is still running.
@@ -3691,17 +3703,29 @@ export const useAppStore = create<AppState>((set, get) => ({
       // Playback is gone, but chat is not. Rather than leaving a dead screen,
       // fall back to the chat-only view the app already has for offline
       // channels, and say which of the two actually happened.
-      let live = false;
-      try {
-        live = !!(await invoke<object | null>('check_stream_online', { userLogin: channel }));
-      } catch {
-        // Treat an unanswerable check as "live": the honest message is then
-        // about playback rather than claiming the channel is offline.
-        live = true;
+      const isSubOnly = /subscriber[-_ ]only/i.test(errorMessage);
+      let live = isSubOnly;
+      if (!isSubOnly) {
+        try {
+          live = !!(await invoke<object | null>('check_stream_online', { userLogin: channel }));
+        } catch {
+          // Treat an unanswerable check as "live": the honest message is then
+          // about playback rather than claiming the channel is offline.
+          live = true;
+        }
       }
-      if (live) get().addToast("Couldn't play this stream, showing chat only", 'error');
+      if (isSubOnly) {
+        get().addToast(errorMessage, 'warning');
+      } else if (live) {
+        get().addToast("Couldn't play this stream, showing chat only", 'error');
+      }
       try {
-        await keepAutomatic(automatic, () => get().startOfflineChat(channel, providedStreamInfo, { chatOnly: live }));
+        await keepAutomatic(automatic, () =>
+          get().startOfflineChat(channel, providedStreamInfo, {
+            chatOnly: live,
+            suppressLiveRetry: isSubOnly,
+          }),
+        );
       } catch (fallbackErr) {
         Logger.error('[Stream] Chat-only fallback failed:', fallbackErr);
       }
@@ -3775,8 +3799,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         liveLeftOffSecs: null,
         isHomeActive: false,
         offlineRoom: room,
-        // chatOnly: live, but playback failed. The room offers it again.
-        offlineRoomLive: opts?.chatOnly ? (room?.live ?? null) : null,
+        // chatOnly: live, but playback failed. The room offers it again unless
+        // playback failed on a terminal subscription gate (SN-538).
+        offlineRoomLive: opts?.chatOnly && !opts?.suppressLiveRetry ? (room?.live ?? null) : null,
         offlineRoomJoining: false,
         streamOpenSeq: get().streamOpenSeq + 1,
       });

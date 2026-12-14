@@ -848,11 +848,14 @@ const dirtyRevisionChannels = new Set<string>();
 let rafHandle: number | null = null;
 let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
 let batchTimerActive = false;
-/** When a row or in-place change last asked for a flush; batching starts only
- *  when the previous one came within the batch window. */
-let lastRowScheduledAt: number | null = null;
+/** When a row or in-place change last asked for a flush, per channel, so busy
+ *  background rooms cannot trip batching on the active main chat (SN-637). */
+const lastRowScheduledAtByChannel = new Map<string, number>();
 
 const FLUSH_MAX_LATENCY_MS = 250;
+// When rAF is available on a visible window (e.g. second monitor while gaming
+// or streaming in OBS), cap a GPU-stalled rAF at 50 ms instead of 250 ms.
+const FLUSH_VISIBLE_RAF_FALLBACK_MS = 50;
 const BATCH_DURATION_MAX_MS = 1000;
 
 function clampBatchDurationMs(raw: unknown): number {
@@ -942,7 +945,7 @@ function scheduleFlush(immediate = false, channelKey?: string): void {
     }
     if (rafHandle !== null || timeoutHandle !== null) return;
     if (typeof requestAnimationFrame === 'function' && !isWindowHidden()) {
-      timeoutHandle = setTimeout(runFlush, FLUSH_MAX_LATENCY_MS);
+      timeoutHandle = setTimeout(runFlush, FLUSH_VISIBLE_RAF_FALLBACK_MS);
       rafHandle = requestAnimationFrame(runFlush);
     } else {
       timeoutHandle = setTimeout(runFlush, 0);
@@ -951,9 +954,23 @@ function scheduleFlush(immediate = false, channelKey?: string): void {
   }
   const batchMs = getBatchDurationMs();
   const now = Date.now();
-  const rowsArrivedInWindow = lastRowScheduledAt !== null && now - lastRowScheduledAt < batchMs;
-  lastRowScheduledAt = now;
-  if (rafHandle !== null || timeoutHandle !== null) return;
+  const scopeKey = channelKey ?? '__global__';
+  const prevScheduledAt = lastRowScheduledAtByChannel.get(scopeKey) ?? null;
+  const rowsArrivedInWindow = prevScheduledAt !== null && now - prevScheduledAt < batchMs;
+  lastRowScheduledAtByChannel.set(scopeKey, now);
+  if (lastRowScheduledAtByChannel.size > 64) {
+    const oldestKey = lastRowScheduledAtByChannel.keys().next().value;
+    if (oldestKey !== undefined) lastRowScheduledAtByChannel.delete(oldestKey);
+  }
+  if (rafHandle !== null || timeoutHandle !== null) {
+    // A quiet/non-bursting room must never stall behind a batch timer armed by
+    // a different busy background room (SN-637).
+    if (batchTimerActive && !rowsArrivedInWindow) {
+      disarmFlushTimers();
+    } else {
+      return;
+    }
+  }
   lastBatchMs = batchMs;
   if (batchMs > 0 && rowsArrivedInWindow) {
     batchTimerActive = true;
@@ -961,8 +978,12 @@ function scheduleFlush(immediate = false, channelKey?: string): void {
     return;
   }
   batchTimerActive = false;
-  timeoutHandle = setTimeout(runFlush, FLUSH_MAX_LATENCY_MS);
-  if (typeof requestAnimationFrame === 'function' && !isWindowHidden()) {
+  const hasVisibleRaf = typeof requestAnimationFrame === 'function' && !isWindowHidden();
+  timeoutHandle = setTimeout(
+    runFlush,
+    hasVisibleRaf ? FLUSH_VISIBLE_RAF_FALLBACK_MS : FLUSH_MAX_LATENCY_MS,
+  );
+  if (hasVisibleRaf) {
     rafHandle = requestAnimationFrame(runFlush);
   }
 }
@@ -1127,7 +1148,7 @@ function queueMessage(channelKey: string, msg: any, immediate = false): void {
     pendingByChannel.set(channelKey, q);
   }
   q.push(msg);
-  scheduleFlush(immediate);
+  scheduleFlush(immediate, channelKey);
 }
 
 /**
@@ -1816,14 +1837,14 @@ function startHealthCheck() {
 
       const { handleStreamOffline, currentStream, isAutoSwitching } = useAppStore.getState();
       if (isAutoSwitching) return;
-      const openProviderSlices = Array.from(
+      const openKickSlices = Array.from(
         useChatConnectionStore.getState().channels.values(),
-      ).filter((s) => s.provider !== 'twitch');
-      if (openProviderSlices.length > 0) {
-        // Probe every open non-Twitch provider chat (e.g. Kick Pusher sockets
-        // in solo or MultiNook) using the bare channel slug so a silent/wedged
-        // upstream recycles cleanly without spawning bogus resolves (SN-741).
-        for (const slice of openProviderSlices) {
+      ).filter((s) => s.provider === 'kick');
+      if (openKickSlices.length > 0) {
+        // Probe every open Kick chat (solo or MultiNook) using the bare channel
+        // slug so a silent/wedged Kick Pusher socket recycles cleanly without
+        // spawning bogus resolves or re-connecting other providers (SN-741).
+        for (const slice of openKickSlices) {
           invoke('provider_chat_connect', {
             provider: slice.provider,
             channel: parseKey(slice.channel).channel,

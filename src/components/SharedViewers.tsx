@@ -377,8 +377,12 @@ export function TogetherChip({
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
-            className="glass-flyout rounded-xl fixed z-[300]"
-            style={{ ...placement, width: POPOVER_WIDTH }}
+            className="glass-flyout rounded-xl fixed z-[300] overflow-y-auto custom-scrollbar"
+            style={{
+              ...placement,
+              width: POPOVER_WIDTH,
+              maxHeight: Math.max(120, window.innerHeight - placement.top - 8),
+            }}
           >
             <TogetherPanel
               collab={collab}

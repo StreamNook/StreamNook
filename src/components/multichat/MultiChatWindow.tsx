@@ -2638,7 +2638,7 @@ export default function MultiChatWindow() {
                   <div
                     role="listbox"
                     aria-label="Moderated channels"
-                    className="glass-flyout absolute left-0 top-full z-50 mt-1 min-w-[180px] overflow-hidden !p-1"
+                    className="glass-flyout absolute left-0 top-full z-50 mt-1 min-w-[180px] max-h-[min(60vh,320px)] overflow-y-auto custom-scrollbar !p-1"
                   >
                     {moderatedTwitch.map((c) => {
                       const active = c.channel === modChannelEntry?.channel;
@@ -3116,8 +3116,8 @@ function GoLiveControl({
       </Tooltip>
       {open && pos && createPortal(
           <div
-            className="glass-flyout fixed z-[1001] w-56 rounded-xl"
-            style={{ top: pos.top, left: pos.left }}
+            className="glass-flyout fixed z-[1001] w-56 overflow-y-auto custom-scrollbar rounded-xl"
+            style={{ top: pos.top, left: pos.left, maxHeight: Math.max(120, window.innerHeight - pos.top - 8) }}
           >
             {view === 'edit' ? (
               <div>
@@ -4066,8 +4066,8 @@ function TabContextMenu({
       }}
     >
       <div
-        className="absolute w-48 glass-flyout rounded-xl flex flex-col animate-in fade-in zoom-in-95 duration-150"
-        style={{ top: y, left: x }}
+        className="absolute w-48 overflow-y-auto custom-scrollbar glass-flyout rounded-xl flex flex-col animate-in fade-in zoom-in-95 duration-150"
+        style={{ top: y, left: x, maxHeight: Math.max(120, window.innerHeight - y - 8) }}
         onPointerDown={(e) => e.stopPropagation()}
       >
         <div className="px-2 py-2 border-b border-white/[0.06] mb-1 text-[11px] font-semibold uppercase tracking-wider text-white/50">

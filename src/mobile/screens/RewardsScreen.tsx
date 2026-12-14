@@ -768,57 +768,65 @@ export const RewardsScreen: React.FC = () => {
                 <p className="mt-4 text-[12.5px] text-textMuted leading-snug">{drops.no_match}</p>
               ) : (
                 <>
-                  <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide mt-2 mb-1.5">
-                    In progress
-                  </div>
-                  {inProgressGroups.length === 0 ? (
-                    <div className="glass-panel p-4 text-[13px] text-textMuted">{drops.in_progress_empty}</div>
-                  ) : (
-                    inProgressGroups.map((group, gIdx) => (
-                      <SettleIn key={group.key} index={gIdx} settled={dropsSettled}>
-                        <GameGroupSection
-                          art={group.art}
-                          game={group.game}
-                          countLabel={group.count_label}
-                          expanded={isGroupOpen(group.key)}
-                          onToggle={() => toggleGroup(group.key)}
-                        >
-                          {group.campaigns.map((card) => (
-                            <div
-                              key={card.id}
-                              ref={(el) => {
-                                campaignRefs.current[card.id] = el;
-                              }}
-                              role="button"
-                              tabIndex={0}
-                              onClick={() => setCampaignDetailId(card.id)}
-                              className={`glass-panel p-2.5 flex gap-2.5 transition-shadow duration-500 active:opacity-80 ${
-                                flashedCampaign === card.id ? 'ring-2 ring-accent' : ''
-                              }`}
+                  {(inProgressGroups.length > 0 || (availableGroups.length === 0 && drops.earned.length === 0)) && (
+                    <>
+                      <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide mt-2 mb-1.5">
+                        In progress
+                      </div>
+                      {inProgressGroups.length === 0 ? (
+                        <div className="glass-panel p-4 text-[13px] text-textMuted">{drops.in_progress_empty}</div>
+                      ) : (
+                        inProgressGroups.map((group, gIdx) => (
+                          <SettleIn key={group.key} index={gIdx} settled={dropsSettled}>
+                            <GameGroupSection
+                              art={group.art}
+                              game={group.game}
+                              countLabel={group.count_label}
+                              expanded={isGroupOpen(group.key)}
+                              onToggle={() => toggleGroup(group.key)}
                             >
-                              <div className="flex-1 min-w-0 flex flex-col justify-center">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[13.5px] font-medium text-textPrimary truncate">{card.name}</span>
-                                  <span className="text-[12px] text-textMuted shrink-0">{card.claimed_label}</span>
+                              {group.campaigns.map((card) => (
+                                <div
+                                  key={card.id}
+                                  ref={(el) => {
+                                    campaignRefs.current[card.id] = el;
+                                  }}
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={() => setCampaignDetailId(card.id)}
+                                  className={`glass-panel p-2.5 flex gap-2.5 transition-shadow duration-500 active:opacity-80 ${
+                                    flashedCampaign === card.id ? 'ring-2 ring-accent' : ''
+                                  }`}
+                                >
+                                  <div className="flex-1 min-w-0 flex flex-col justify-center">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[13.5px] font-medium text-textPrimary truncate">{card.name}</span>
+                                      <span className="text-[12px] text-textMuted shrink-0">{card.claimed_label}</span>
+                                    </div>
+                                    <div className="h-1.5 rounded-full bg-surface overflow-hidden mt-1.5">
+                                      <div
+                                        className="h-full rounded-full bg-accent transition-[width]"
+                                        style={{ width: `${card.percent}%` }}
+                                      />
+                                    </div>
+                                    <CampaignLinkToClaim card={card} />
+                                  </div>
                                 </div>
-                                <div className="h-1.5 rounded-full bg-surface overflow-hidden mt-1.5">
-                                  <div
-                                    className="h-full rounded-full bg-accent transition-[width]"
-                                    style={{ width: `${card.percent}%` }}
-                                  />
-                                </div>
-                                <CampaignLinkToClaim card={card} />
-                              </div>
-                            </div>
-                          ))}
-                        </GameGroupSection>
-                      </SettleIn>
-                    ))
+                              ))}
+                            </GameGroupSection>
+                          </SettleIn>
+                        ))
+                      )}
+                    </>
                   )}
 
                   {availableGroups.length > 0 && (
                     <>
-                      <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide mt-4 mb-1.5">
+                      <div
+                        className={`text-[12px] font-semibold text-textMuted uppercase tracking-wide ${
+                          inProgressGroups.length > 0 ? 'mt-4' : 'mt-2'
+                        } mb-1.5`}
+                      >
                         Available now
                       </div>
                       {availableGroups.map((group, gIdx) => (
@@ -871,7 +879,11 @@ export const RewardsScreen: React.FC = () => {
 
                   {drops.earned.length > 0 && (
                     <>
-                      <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide mt-4 mb-1.5">
+                      <div
+                        className={`text-[12px] font-semibold text-textMuted uppercase tracking-wide ${
+                          inProgressGroups.length > 0 || availableGroups.length > 0 ? 'mt-4' : 'mt-2'
+                        } mb-1.5`}
+                      >
                         Recently earned
                       </div>
                       <div className="flex flex-col gap-2">

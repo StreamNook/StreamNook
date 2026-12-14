@@ -351,4 +351,27 @@ describe('chatConnectionStore message batching', () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(useChatConnectionStore.getState().revision).toBe(revAfterRelease);
   });
+
+  it('keeps per-channel batching isolated so a bursting background room does not stall a quiet active room (SN-637)', async () => {
+    const ws = await openRoom('busyroom');
+    await openRoom('quietroom');
+    const { useChatConnectionStore } = await import('./chatConnectionStore');
+    setBatchDuration(600);
+
+    // Burst two rows into busyroom so its batch timer arms for 600ms.
+    ws.onmessage?.({ data: chatFrame('busyroom', 'b0', 'warm') });
+    await vi.advanceTimersByTimeAsync(260);
+    ws.onmessage?.({ data: chatFrame('busyroom', 'b1', 'burst1') });
+    ws.onmessage?.({ data: chatFrame('busyroom', 'b2', 'burst2') });
+    expect(useChatConnectionStore.getState().channels.get('busyroom')?.messages ?? []).toHaveLength(1);
+
+    // First message into quietroom must disarm the background batch delay and flush
+    // on the normal latency cap rather than waiting 600ms.
+    ws.onmessage?.({ data: chatFrame('quietroom', 'q1', 'hello quiet') });
+    await vi.advanceTimersByTimeAsync(260);
+    const quietIds = (useChatConnectionStore.getState().channels.get('quietroom')?.messages ?? []).map(
+      (m) => (m as { id: string }).id,
+    );
+    expect(quietIds).toEqual(['q1']);
+  });
 });

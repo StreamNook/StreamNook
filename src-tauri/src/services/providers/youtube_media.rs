@@ -16,7 +16,7 @@ use crate::models::provider_stream::{CategoryPage, ProviderCategory, ProviderStr
 use crate::services::providers::hls_master;
 use crate::services::providers::key::make_key;
 use crate::services::providers::source::{
-    PlaybackKind, PlaybackQuality, ResolvedPlayback, SourceCaps, StreamSource,
+    PlaybackKind, PlaybackQuality, ResolvedPlayback, SignInRequired, SourceCaps, StreamSource,
 };
 use crate::services::providers::youtube;
 use anyhow::{anyhow, Result};
@@ -370,6 +370,16 @@ fn is_age_gate(reason: &str) -> bool {
         || r.contains("age_verification_required")
         || r.contains("age_check_required")
         || r.contains("content_check_required")
+}
+
+/// Whether a refusal is YouTube's channel-members-only gate (SN-538).
+fn is_members_only(reason: &str) -> bool {
+    let r = reason.to_lowercase();
+    r.contains("members-only")
+        || r.contains("members only")
+        || r.contains("channel's members")
+        || r.contains("join this channel")
+        || r.contains("members_only")
 }
 
 // ---------------------------------------------------------------------------
@@ -1421,6 +1431,7 @@ impl StreamSource for YouTubeSource {
 
         let mut last_error = None;
         let mut saw_age_gate = false;
+        let mut saw_members_only = false;
         for client in CLIENTS {
             let player = match player_response(&video_id, client).await {
                 Ok(p) => p,
@@ -1446,13 +1457,17 @@ impl StreamSource for YouTubeSource {
             if let Some(reason) = playability_error(&player) {
                 log::debug!("[YouTube] {} refused '{}': {}", client.name, video_id, reason);
                 let age = is_age_gate(&reason);
+                let members = is_members_only(&reason);
                 if age {
                     saw_age_gate = true;
                 }
+                if members {
+                    saw_members_only = true;
+                }
                 // Keep the first reason that sounds like a property of the VIDEO
                 // rather than of the client, and never let a generic embed error
-                // overwrite an age-gate refusal before resolve_authed runs (SN-718).
-                if age || last_error.is_none() || (!saw_age_gate && is_content_refusal(&reason)) {
+                // overwrite an age-gate or members-only refusal before resolve_authed runs.
+                if age || members || last_error.is_none() || (!saw_age_gate && !saw_members_only && is_content_refusal(&reason)) {
                     last_error = Some(reason);
                 }
                 continue;
@@ -1460,7 +1475,7 @@ impl StreamSource for YouTubeSource {
             match hls_playback(channel, &video_id, client.name, &player, quality).await {
                 Ok(resolved) => return Ok(resolved),
                 Err(e) => {
-                    if !saw_age_gate {
+                    if !saw_age_gate && !saw_members_only {
                         last_error = Some(e.to_string());
                     }
                     continue;
@@ -1469,25 +1484,46 @@ impl StreamSource for YouTubeSource {
         }
         let reason = last_error.unwrap_or_else(|| "no client returned a manifest".to_string());
 
-        // An age gate is the one refusal a signed-in account can clear. The
-        // anonymous table above never carries the session (and its first two
-        // clients would ignore it anyway), so this is a second, smaller table
-        // tried only when the video is gated and there is a session to send.
-        if saw_age_gate || is_age_gate(&reason) {
+        // Members-only streams require a signed-in YouTube member session (SN-538).
+        if saw_members_only || is_members_only(&reason) {
             if !crate::services::youtube_auth_service::is_connected() {
-                return Err(anyhow!(
-                    "'{}' is age-restricted. Connect YouTube in Settings → Profile → Accounts to watch it",
-                    channel
-                ));
+                return Err(SignInRequired {
+                    provider: "youtube",
+                    channel: channel.to_string(),
+                    message: format!("'{channel}' is members-only. Sign in to YouTube to watch it."),
+                }
+                .into());
             }
             return self
                 .resolve_authed(channel, &video_id, quality)
                 .await
                 .map_err(|e| {
+                    log::debug!("[YouTube] members-only authed resolve failed for '{}': {}", channel, e);
                     anyhow!(
-                        "'{}' is age-restricted and your YouTube account did not unlock it: {}",
-                        channel,
-                        e
+                        "'{}' is members-only and requires a channel membership on your YouTube account.",
+                        channel
+                    )
+                });
+        }
+
+        // An age gate is also cleared only by a signed-in, of-age account.
+        if saw_age_gate || is_age_gate(&reason) {
+            if !crate::services::youtube_auth_service::is_connected() {
+                return Err(SignInRequired {
+                    provider: "youtube",
+                    channel: channel.to_string(),
+                    message: format!("'{channel}' is age-restricted. Sign in to YouTube to watch it."),
+                }
+                .into());
+            }
+            return self
+                .resolve_authed(channel, &video_id, quality)
+                .await
+                .map_err(|e| {
+                    log::debug!("[YouTube] age-gate authed resolve failed for '{}': {}", channel, e);
+                    anyhow!(
+                        "'{}' is age-restricted and your YouTube account did not unlock it.",
+                        channel
                     )
                 });
         }
@@ -3538,6 +3574,13 @@ mod rendition_parsing_tests {
         // 1440p60 and 1440p30 are the same rung; the better encode wins it.
         assert_eq!(names, vec!["2160p60", "1440p60"]);
         assert!(out.iter().all(|r| r.audio_url.contains("itag=140")));
+    }
+
+    #[test]
+    fn detects_members_only_playability_reasons() {
+        assert!(is_members_only("Join this channel to get access to members-only content"));
+        assert!(is_members_only("This video is available to this channel's members on level Tier 1"));
+        assert!(!is_members_only("Sign in to confirm your age"));
     }
 
     #[test]

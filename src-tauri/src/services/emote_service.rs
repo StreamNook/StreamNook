@@ -2,7 +2,7 @@ use anyhow::Result;
 use log::{debug, error, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::RwLock;
@@ -16,7 +16,9 @@ const CLIENT_ID: &str = env!("TWITCH_APP_CLIENT_ID");
 // a bulk prefetch scan to a halt; a success closes it immediately. Shared by the
 // live picker and the AFK prefetch.
 static SEVENTV_CIRCUIT_OPEN_UNTIL: AtomicU64 = AtomicU64::new(0); // unix secs; 0 = closed
+static SEVENTV_CONSECUTIVE_FAILS: AtomicU32 = AtomicU32::new(0);
 const SEVENTV_CIRCUIT_COOLDOWN_SECS: u64 = 60;
+const SEVENTV_CIRCUIT_FAIL_THRESHOLD: u32 = 3;
 
 fn unix_now_secs() -> u64 {
     SystemTime::now()
@@ -31,15 +33,26 @@ pub fn seventv_circuit_open() -> bool {
     unix_now_secs() < SEVENTV_CIRCUIT_OPEN_UNTIL.load(Ordering::Relaxed)
 }
 
-/// Open the 7TV circuit for the cooldown. Only a real outage signal (connect
-/// failure, 5xx, or the small global fetch failing) may call this: a slow body
-/// on a large channel document is not an outage, and opening the circuit on one
-/// took every other 7TV fetch down for a minute each time (2026-09-07, kathi).
-fn open_seventv_circuit() {
-    SEVENTV_CIRCUIT_OPEN_UNTIL.store(
-        unix_now_secs() + SEVENTV_CIRCUIT_COOLDOWN_SECS,
-        Ordering::Relaxed,
-    );
+/// Record a successful 7TV response, clearing consecutive failure count and
+/// closing any open circuit breaker immediately (SN-576).
+fn record_seventv_success() {
+    SEVENTV_CONSECUTIVE_FAILS.store(0, Ordering::Relaxed);
+    SEVENTV_CIRCUIT_OPEN_UNTIL.store(0, Ordering::Relaxed);
+}
+
+/// Record a 7TV outage/failure across both `get_with_retry` and
+/// `get_seventv_document`. Opens the global 60s circuit only after
+/// `SEVENTV_CIRCUIT_FAIL_THRESHOLD` consecutive failures so a single transient
+/// blip never drops 7TV emotes across every channel (SN-576).
+fn record_seventv_failure() {
+    let fails = SEVENTV_CONSECUTIVE_FAILS.fetch_add(1, Ordering::Relaxed) + 1;
+    if fails >= SEVENTV_CIRCUIT_FAIL_THRESHOLD {
+        SEVENTV_CONSECUTIVE_FAILS.store(0, Ordering::Relaxed);
+        SEVENTV_CIRCUIT_OPEN_UNTIL.store(
+            unix_now_secs() + SEVENTV_CIRCUIT_COOLDOWN_SECS,
+            Ordering::Relaxed,
+        );
+    }
 }
 
 /// Budget for one channel document (a user's connection document or an emote
@@ -1511,12 +1524,12 @@ impl EmoteService {
         };
         match sent {
             Ok(resp) if resp.status().is_success() => {
-                SEVENTV_CIRCUIT_OPEN_UNTIL.store(0, Ordering::Relaxed);
+                record_seventv_success();
                 DocFetch::Ok(resp)
             }
             Ok(resp) => match classify_seventv_status(resp.status()) {
                 SeventvAnswer::Outage => {
-                    open_seventv_circuit();
+                    record_seventv_failure();
                     DocFetch::Failed
                 }
                 SeventvAnswer::Failed => {
@@ -1527,7 +1540,7 @@ impl EmoteService {
             },
             Err(e) => {
                 if e.is_connect() {
-                    open_seventv_circuit();
+                    record_seventv_failure();
                 }
                 warn!("[EmoteService] 7TV document fetch failed ({}): {}", url, e);
                 DocFetch::Failed
@@ -1610,28 +1623,21 @@ impl EmoteService {
         if is_seventv && seventv_circuit_open() {
             return None;
         }
-        // 7TV is the only provider prone to multi-second stalls, and it sits on the
-        // chat-load critical path: parse_historical_messages awaits the channel emote
-        // fetch, whose join waits for ALL providers. A down 7TV at the shared 10s
-        // client timeout x 3 attempts pinned that await ~31s (measured: a 41s
-        // parse_historical that left chat blank on join). Cap 7TV hard — a short
-        // per-request timeout and a SINGLE attempt — so a slow/down 7TV fails in ~4s
-        // and immediately trips the circuit breaker, which then fast-skips 7TV on
-        // every subsequent fetch for the cooldown (so only the first join after a 7TV
-        // outage pays anything). Healthy 7TV answers in ~1s, well under the 4s budget;
-        // the per-request retry resilience it gives up is covered by the circuit's
-        // cooldown re-probe. Other providers keep their full timeout + retry budget.
-        let attempts = if is_seventv { 1 } else { attempts.max(1) };
+        // 7TV can have brief latency spikes or transient 429/5xx blips; give
+        // small 7TV calls up to 2 attempts with an 8s timeout and require 3
+        // consecutive failures before tripping the global 60s circuit breaker
+        // so one slow answer does not drop 7TV emotes across every channel (SN-576).
+        let attempts = if is_seventv { attempts.clamp(1, 2) } else { attempts.max(1) };
         let mut backoff_ms = 300u64;
         for attempt in 0..attempts {
             let mut req = self.client.get(url);
             if is_seventv {
-                req = req.timeout(Duration::from_secs(4));
+                req = req.timeout(Duration::from_secs(8));
             }
             match req.send().await {
                 Ok(resp) if resp.status().is_success() => {
                     if is_seventv {
-                        SEVENTV_CIRCUIT_OPEN_UNTIL.store(0, Ordering::Relaxed);
+                        record_seventv_success();
                     }
                     return Some(resp);
                 }
@@ -1650,10 +1656,7 @@ impl EmoteService {
             }
         }
         if is_seventv {
-            SEVENTV_CIRCUIT_OPEN_UNTIL.store(
-                unix_now_secs() + SEVENTV_CIRCUIT_COOLDOWN_SECS,
-                Ordering::Relaxed,
-            );
+            record_seventv_failure();
         }
         None
     }
