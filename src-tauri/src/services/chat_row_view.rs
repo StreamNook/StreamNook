@@ -1721,18 +1721,67 @@ pub fn badge_order_frame(rank: &BadgeRank) -> String {
     rank.frame()
 }
 
+/// Whether a third-party badge `(provider, id)` is permitted by a member's
+/// curated PC/Supabase `IdentityLoadout` (SN-905). Uncustomized loadouts allow
+/// all badges; customized loadouts allow only keys matching `"provider:id"`.
+fn badge_allowed_by_loadout(
+    provider: &str,
+    badge_id: &str,
+    loadout: &crate::commands::identity::IdentityLoadout,
+) -> bool {
+    if !loadout.customized {
+        return true;
+    }
+    let want = format!("{provider}:{badge_id}");
+    loadout.badges.iter().any(|k| k.eq_ignore_ascii_case(&want))
+}
+
 /// The chat clients' badges a Twitch user wears (FFZ, BTTV, Chatterino and the
-/// rest), as row art, minus the services the viewer turned off. Each is keyed
+/// rest), as row art, minus the services the viewer turned off and filtered by
+/// a StreamNook member's curated PC loadout when set (SN-905). Each is keyed
 /// by its tier (`badge_order::tier_id`), so a Homies custom badge shows, hides
 /// and sorts apart from the Homies role badges, as on desktop.
 fn third_party_badges(twitch_id: &str, prefs: &Prefs) -> Vec<ViewBadge> {
     if !prefs.show_third_party_badges || twitch_id.is_empty() {
         return Vec::new();
     }
+    let loadout = if crate::services::cosmetics_registry::is_member(twitch_id) {
+        match crate::commands::identity::peek_loadout_fresh(twitch_id) {
+            Some((cached, true)) => Some(cached),
+            Some((cached, false)) => {
+                crate::commands::identity::warm_loadout_for_chat(twitch_id);
+                Some(cached)
+            }
+            None => {
+                // Withhold uncurated third-party badges on cold cache while a live
+                // runtime fetch is in flight so hidden PC badges never flash; once
+                // resolved, `flush_loadout_rows` patches their rows via `HISTORY_SEGMENTS` (SN-905).
+                if crate::commands::identity::warm_loadout_for_chat(twitch_id) {
+                    return Vec::new();
+                }
+                None
+            }
+        }
+    } else {
+        None
+    };
+    third_party_badges_with_loadout(twitch_id, prefs, loadout.as_ref())
+}
+
+fn third_party_badges_with_loadout(
+    twitch_id: &str,
+    prefs: &Prefs,
+    loadout: Option<&crate::commands::identity::IdentityLoadout>,
+) -> Vec<ViewBadge> {
     let mut out = Vec::new();
     for badge in crate::commands::badge_service::third_party_worn_now(twitch_id) {
         let provider = badge.provider.as_key();
         let info = badge.badge_info;
+        if let Some(l) = loadout {
+            if !badge_allowed_by_loadout(provider, &info.id, l) {
+                continue;
+            }
+        }
         let tier = crate::services::badge_order::tier_id(provider, &info.set_id);
         if prefs.hidden_badge_providers.iter().any(|p| *p == tier) {
             continue;
@@ -1760,6 +1809,81 @@ fn third_party_badges(twitch_id: &str, prefs: &Prefs) -> Vec<ViewBadge> {
         }
     }
     out
+}
+
+/// Bounded queue of cold-cache StreamNook member rows stamped while their PC
+/// identity loadout fetch was in flight (SN-905). Once the loadout resolves,
+/// `flush_loadout_rows` re-stamps them and patches via `HISTORY_SEGMENTS`.
+const MAX_PENDING_LOADOUT_ROWS: usize = 64;
+static PENDING_LOADOUT_ROWS: Mutex<VecDeque<(String, String, ChatMessage)>> = Mutex::new(VecDeque::new());
+
+fn record_pending_loadout_row(channel: &str, msg: &ChatMessage) {
+    if !enabled() || msg.id.is_empty() || msg.user_id.is_empty() {
+        return;
+    }
+    let twitch = msg.provider.is_empty() || msg.provider == "twitch";
+    if !twitch
+        || !crate::services::cosmetics_registry::is_member(&msg.user_id)
+        || crate::commands::identity::peek_loadout_fresh(&msg.user_id).is_some()
+        || tokio::runtime::Handle::try_current().is_err()
+    {
+        return;
+    }
+    if let Ok(mut pending) = PENDING_LOADOUT_ROWS.lock() {
+        if pending.len() >= MAX_PENDING_LOADOUT_ROWS {
+            pending.pop_front();
+        }
+        pending.push_back((msg.user_id.clone(), channel.to_string(), msg.clone()));
+    }
+}
+
+/// Re-stamps cold-cache rows for `member_id` now that their PC identity loadout
+/// is cached, and patches them on every open room using the existing
+/// `HISTORY_SEGMENTS` wire frame (matching `late_third_party::flush`) (SN-905).
+pub async fn flush_loadout_rows(member_id: &str) {
+    if !enabled() || member_id.is_empty() {
+        return;
+    }
+    let matched: Vec<(String, ChatMessage)> = match PENDING_LOADOUT_ROWS.lock() {
+        Ok(mut pending) => {
+            let mut kept = VecDeque::with_capacity(pending.len());
+            let mut out = Vec::new();
+            while let Some((uid, channel, msg)) = pending.pop_front() {
+                if uid == member_id {
+                    out.push((channel, msg));
+                } else {
+                    kept.push_back((uid, channel, msg));
+                }
+            }
+            *pending = kept;
+            out
+        }
+        Err(_) => return,
+    };
+    if matched.is_empty() {
+        return;
+    }
+    let mut by_channel: HashMap<String, Vec<Value>> = HashMap::new();
+    for (channel, mut msg) in matched {
+        stamp_view(&mut msg);
+        let mut row = serde_json::json!({
+            "id": msg.id,
+            "segments": msg.segments,
+            "parent_segments": msg.metadata.reply_info.as_ref().and_then(|r| r.parent_segments.as_ref()),
+        });
+        if let Some(view) = &msg.metadata.view {
+            row["view"] = serde_json::json!(view);
+        }
+        by_channel.entry(channel).or_default().push(row);
+    }
+    for (channel, rows) in by_channel {
+        let frame = serde_json::json!({
+            "type": "HISTORY_SEGMENTS",
+            "channel": channel,
+            "rows": rows,
+        });
+        crate::services::irc_service::post_channel_frame(&channel, frame.to_string()).await;
+    }
 }
 
 /// A member's StreamNook badge as row art, at the chat-size cut.
@@ -1901,6 +2025,7 @@ pub fn stamp_view_with(msg: &mut ChatMessage, ov: StampOverride) {
     } else {
         Vec::new()
     };
+    record_pending_loadout_row(&channel, msg);
     msg.metadata.view = Some(RowView {
         name_color,
         badges: badges(msg, &prefs, worn.as_ref()),
@@ -3072,5 +3197,26 @@ mod tests {
             }
             other => panic!("expected Emote span, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn badge_allowed_by_loadout_respects_customized_pc_choices() {
+        let make = |customized: bool, badges: Vec<&str>| crate::commands::identity::IdentityLoadout {
+            twitch_user_id: "123".to_string(),
+            customized,
+            badges: badges.into_iter().map(str::to_string).collect(),
+            paint: None,
+            updated_at: None,
+        };
+        let uncustomized = make(false, vec![]);
+        assert!(badge_allowed_by_loadout("ffz", "bot", &uncustomized));
+        assert!(badge_allowed_by_loadout("chatterino", "supporter", &uncustomized));
+
+        let customized = make(true, vec!["chatterino:Supporter"]);
+        assert!(badge_allowed_by_loadout("chatterino", "supporter", &customized));
+        assert!(!badge_allowed_by_loadout("ffz", "bot", &customized));
+
+        let customized_empty = make(true, vec![]);
+        assert!(!badge_allowed_by_loadout("chatterino", "supporter", &customized_empty));
     }
 }

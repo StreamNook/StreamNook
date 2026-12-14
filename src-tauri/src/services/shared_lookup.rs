@@ -254,6 +254,15 @@ impl<V: Clone + Send + Sync + 'static> SharedLookup<V> {
         lock(&self.inner).entries.get(key).map(|e| e.value.clone())
     }
 
+    /// The value held for `key` together with whether it is still within `ttl`.
+    /// Asks nothing.
+    pub fn peek_with_freshness(&self, key: &str, ttl: Duration) -> Option<(V, bool)> {
+        lock(&self.inner)
+            .entries
+            .get(key)
+            .map(|e| (e.value.clone(), e.at.elapsed() < ttl))
+    }
+
     /// The number of the write that holds `key` (0 when nothing does). A caller
     /// that read the value can tell later whether it was written over.
     pub fn stamp(&self, key: &str) -> u64 {

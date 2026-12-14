@@ -2465,92 +2465,99 @@ const DynamicIsland = () => {
 
                                     <span className="flex-1" />
 
-                                    {streaksTabActive && (
-                                        <Tooltip content="Refresh watch streaks" side="bottom">
-                                            <button
-                                                type="button"
-                                                disabled={watchStreaks.loading}
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    void watchStreaks.refresh();
-                                                }}
-                                                className="sn-notif-action disabled:opacity-40"
-                                                aria-label="Refresh watch streaks"
-                                                data-keeps-player-fullscreen
-                                            >
-                                                <RefreshCw size={14} className={watchStreaks.loading ? 'animate-spin' : ''} />
-                                            </button>
-                                        </Tooltip>
-                                    )}
-                                    {/* The Whispers window, for a conversation
-                                        not in the list yet or the full thread.
-                                        Its title bar button is gone: whispers
-                                        are read here, on the Whispers tab. */}
-                                    <Tooltip content="Open Whispers" side="bottom">
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                setIsExpanded(false);
-                                                useAppStore.getState().setShowWhispersOverlay(true);
-                                            }}
-                                            className="sn-notif-action"
-                                            aria-label="Open Whispers"
-                                        >
-                                            <ChatsCircle size={16} />
-                                        </button>
-                                    </Tooltip>
-                                    {/* Too many notifications of a kind you do
-                                        not want: one step to the switches that
-                                        turn each kind on or off. */}
-                                    <Tooltip content="Notification settings" side="bottom">
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                setIsExpanded(false);
-                                                useAppStore.getState().openSettings('Notifications');
-                                            }}
-                                            className="sn-notif-action"
-                                            aria-label="Notification settings"
-                                        >
-                                            <GearSix size={16} />
-                                        </button>
-                                    </Tooltip>
-                                    {!streaksTabActive && activeTabUnread > 0 && (
-                                        <Tooltip content={markTabReadLabel} side="bottom">
+                                    <div className="flex shrink-0 items-center gap-0.5">
+                                        {streaksTabActive && (
+                                            <Tooltip content="Refresh watch streaks" side="bottom">
+                                                <button
+                                                    type="button"
+                                                    disabled={watchStreaks.loading}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        void watchStreaks.refresh();
+                                                    }}
+                                                    className="sn-notif-action disabled:opacity-40"
+                                                    aria-label="Refresh watch streaks"
+                                                    data-keeps-player-fullscreen
+                                                >
+                                                    <RefreshCw size={14} className={watchStreaks.loading ? 'animate-spin' : ''} />
+                                                </button>
+                                            </Tooltip>
+                                        )}
+                                        {/* The Whispers window, for a conversation
+                                            not in the list yet or the full thread.
+                                            Its title bar button is gone: whispers
+                                            are read here, on the Whispers tab. */}
+                                        <Tooltip content="Open Whispers" side="bottom">
                                             <button
                                                 type="button"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
-                                                    markActiveTabAsRead();
+                                                    setIsExpanded(false);
+                                                    useAppStore.getState().setShowWhispersOverlay(true);
                                                 }}
                                                 className="sn-notif-action"
-                                                aria-label={markTabReadLabel}
-                                                // Changes nothing on screen behind the
-                                                // panel, so it keeps the player's full screen.
-                                                data-keeps-player-fullscreen
+                                                aria-label="Open Whispers"
                                             >
-                                                <CheckCheck size={15} />
+                                                <ChatsCircle size={16} />
                                             </button>
                                         </Tooltip>
-                                    )}
-                                    {onAllTab && items.length > 0 && (
-                                        <Tooltip content="Clear all" side="bottom">
+                                        {/* Too many notifications of a kind you do
+                                            not want: one step to the switches that
+                                            turn each kind on or off. */}
+                                        <Tooltip content="Notification settings" side="bottom">
                                             <button
                                                 type="button"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
-                                                    clearAllNotifications();
+                                                    setIsExpanded(false);
+                                                    useAppStore.getState().openSettings('Notifications');
                                                 }}
-                                                className="sn-notif-action sn-notif-action--danger"
-                                                aria-label="Clear all"
-                                                data-keeps-player-fullscreen
+                                                className="sn-notif-action"
+                                                aria-label="Notification settings"
                                             >
-                                                <Trash size={15} />
+                                                <GearSix size={16} />
                                             </button>
                                         </Tooltip>
-                                    )}
+                                        {!streaksTabActive && activeTabUnread > 0 && (
+                                            <Tooltip content={markTabReadLabel} side="bottom">
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        markActiveTabAsRead();
+                                                    }}
+                                                    className={
+                                                        surfaceWidth >= 360
+                                                            ? 'sn-notif-action !w-auto shrink-0 whitespace-nowrap gap-1 !px-2 text-[11.5px] font-medium'
+                                                            : 'sn-notif-action shrink-0'
+                                                    }
+                                                    aria-label={markTabReadLabel}
+                                                    // Changes nothing on screen behind the
+                                                    // panel, so it keeps the player's full screen.
+                                                    data-keeps-player-fullscreen
+                                                >
+                                                    <CheckCheck size={14} className="shrink-0" aria-hidden />
+                                                    {surfaceWidth >= 360 && <span>Mark read</span>}
+                                                </button>
+                                            </Tooltip>
+                                        )}
+                                        {onAllTab && items.length > 0 && (
+                                            <Tooltip content="Clear all" side="bottom">
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        clearAllNotifications();
+                                                    }}
+                                                    className="sn-notif-action sn-notif-action--danger shrink-0"
+                                                    aria-label="Clear all"
+                                                    data-keeps-player-fullscreen
+                                                >
+                                                    <Trash size={15} />
+                                                </button>
+                                            </Tooltip>
+                                        )}
+                                    </div>
                                 </div>
 
                                 {/* The tabs: Rust's chips, each with its unread

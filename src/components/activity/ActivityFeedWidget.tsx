@@ -240,8 +240,10 @@ function ActorIdentity({ e, badgeRank }: { e: ActivityEvent; badgeRank: BadgeOrd
     cosmeticsKey ? (s.users.get(cosmeticsKey)?.thirdPartyBadges as ThirdPartyBadge[] | undefined) ?? EMPTY_TP_BADGES : EMPTY_TP_BADGES,
   );
   const paintShadowMode = useAppStore((s) => s.settings.cosmetics?.paint_shadows) ?? 'all';
-  const chatDesign = useAppStore((s) => s.settings.chat_design);
-  const foldLimit = badgeFoldLimit(chatDesign?.badge_fold_limit);
+  const showBadges = useAppStore((s) => s.settings.chat_design?.show_badges);
+  const showThirdPartyBadges = useAppStore((s) => s.settings.chat_design?.show_third_party_badges);
+  const hiddenBadgeProviders = useAppStore((s) => s.settings.chat_design?.hidden_badge_providers);
+  const foldLimit = badgeFoldLimit(useAppStore((s) => s.settings.chat_design?.badge_fold_limit));
 
   const name = e.actor.display_name || e.actor.username || 'Someone';
   const nameStyle = useMemo<CSSProperties>(
@@ -252,7 +254,16 @@ function ActorIdentity({ e, badgeRank }: { e: ActivityEvent; badgeRank: BadgeOrd
     [paint, e.actor.color, paintShadowMode],
   );
   const rawTwitchBadges: ResolvedTwitchBadge[] = (e.actor.badges ?? []).map((b) => ({ key: b.key, info: b.info ?? null }));
-  const visibleBadges = visibleChatterBadges(chatDesign, rawTwitchBadges, seventvBadge, thirdPartyBadges);
+  const visibleBadges = visibleChatterBadges(
+    {
+      show_badges: showBadges,
+      show_third_party_badges: showThirdPartyBadges,
+      hidden_badge_providers: hiddenBadgeProviders,
+    },
+    rawTwitchBadges,
+    seventvBadge,
+    thirdPartyBadges,
+  );
   const hasBadges = visibleBadges.twitch.length > 0 || !!visibleBadges.seventv || visibleBadges.thirdParty.length > 0;
 
   return (

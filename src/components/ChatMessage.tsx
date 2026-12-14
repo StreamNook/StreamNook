@@ -1613,7 +1613,10 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         hasNoStillFrame(emoteProvider, segment.emoteId);
       const wantStatic =
         !knownStill &&
-        (stillEmotes || (!giant && (animateEmotes === 'never' || (animateEmotes === 'hover' && !rowHovering))));
+        (stillEmotes ||
+          (!giant &&
+            (animateEmotes === 'never' ||
+              (!IS_MOBILE && animateEmotes === 'hover' && !rowHovering))));
       const cachedEmoteUrl = !wantStatic && segment.emoteId && (!giant || emoteProvider === '7tv')
         ? getCachedEmoteUrl(segment.emoteId, emoteProvider, emoteTier)
         : undefined;
@@ -2090,7 +2093,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       const reveal =
         showChatGifs &&
         (revealedGifs.has(gifKey) ||
-          (!stillEmotes && (animateEmotes === 'always' || (animateEmotes === 'hover' && rowHovering))));
+          (!stillEmotes &&
+            (animateEmotes === 'always' ||
+              (animateEmotes === 'hover' && (IS_MOBILE || rowHovering)))));
       if (!reveal) {
         return (
           <Tooltip key={key} content={label} describe requirePointerMove>

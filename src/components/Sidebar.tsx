@@ -13,7 +13,7 @@ import { useContextMenuStore } from '../stores/contextMenuStore';
 import { usemultiNookStore } from '../stores/multiNookStore';
 import { Tooltip } from './ui/Tooltip';
 import { TogetherTag } from './SharedViewers';
-import { groupFor, type ChannelGroup } from '../utils/sharedViewers';
+import { combinedViewerNote, displayedViewerCount, groupFor, type ChannelGroup } from '../utils/sharedViewers';
 import StreamHoverCard, { STREAM_HOVER_CARD_CLASS } from './StreamHoverCard';
 import { ProviderLogo } from './ProviderLogo';
 import { PlatformStackPicker } from './PlatformStackPicker';
@@ -306,13 +306,19 @@ const StreamItem = memo(({
                 count sits flush right whether or not it has a heart. */}
             {showExpanded && (
                 <div className={`flex flex-col items-end flex-shrink-0 ${ROW_REVEAL}`}>
-                    <div
-                        className="flex h-5 items-center gap-1.5 text-xs tabular-nums text-textSecondary"
-                        aria-label={`Live, ${stream.viewer_count.toLocaleString()} viewers`}
-                    >
-                        <span className="blend-live-dot" aria-hidden />
-                        <span>{formatViewerCount(stream.viewer_count)}</span>
-                    </div>
+                    {(() => {
+                        const shownCount = displayedViewerCount(stream.viewer_count, collab) ?? stream.viewer_count;
+                        const note = combinedViewerNote(stream.viewer_count, collab);
+                        return (
+                            <div
+                                className="flex h-5 items-center gap-1.5 text-xs tabular-nums text-textSecondary"
+                                aria-label={note ?? `Live, ${shownCount.toLocaleString()} viewers`}
+                            >
+                                <span className="blend-live-dot" aria-hidden />
+                                <span>{formatViewerCount(shownCount)}</span>
+                            </div>
+                        );
+                    })()}
                     {showFavorite ? (
                         <Tooltip content={isFavorite ? 'Remove from favorites' : 'Add to favorites'} delay={200} side="top" suppressPointerFocus>
                             <button

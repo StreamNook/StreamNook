@@ -3744,22 +3744,46 @@ impl BadgeService {
 
     /// Fetch a user's display badges and channel-earned badges from Twitch GQL
     /// (anonymous, inline query). Used when we have no IRC badge data for a user
-    /// and for the profile overlay. Returns (display_badges, earned_badges) as
-    /// "set_id/version" strings.
+    /// and for the profile overlay. Returns `(display_badges, earned_badges,
+    /// resolved_login)` as `"set_id/version"` strings.
+    ///
+    /// When `username` is a localized/non-Latin display name or stale login,
+    /// `channelViewer(userLogin:)` returns `None` while `user(id:)` returns the
+    /// canonical `current_login`; retry once with `current_login` so earned
+    /// badges still load (SN-739).
     async fn fetch_badges_from_gql(
         &self,
         user_id: &str,
         username: &str,
         channel_id: &str,
         channel_name: &str,
-    ) -> Result<(Vec<String>, Vec<String>), String> {
+    ) -> Result<(Vec<String>, Vec<String>, String), String> {
         let found = self
             .lookup_badges(user_id, username, channel_id, channel_name)
             .await?;
-        Ok((
-            found.display.unwrap_or_default(),
-            found.earned.unwrap_or_default(),
-        ))
+        let display = found.display.unwrap_or_default();
+        if let Some(earned) = found.earned {
+            let resolved = found
+                .current_login
+                .filter(|l| !l.is_empty())
+                .unwrap_or_else(|| username.to_string());
+            return Ok((display, earned, resolved));
+        }
+        if let Some(current) = renamed_login(found.current_login.as_deref(), username) {
+            if let Ok(retried) = self
+                .lookup_badges(user_id, current, channel_id, channel_name)
+                .await
+            {
+                let retried_display = retried.display.unwrap_or(display);
+                return Ok((
+                    retried_display,
+                    retried.earned.unwrap_or_default(),
+                    current.to_string(),
+                ));
+            }
+            return Ok((display, Vec::new(), current.to_string()));
+        }
+        Ok((display, Vec::new(), username.to_string()))
     }
 
     /// A user's earned badges, read anonymously, as "set_id/version" strings.
@@ -4100,7 +4124,7 @@ impl BadgeService {
                 .fetch_badges_from_gql(user_id, username, channel_id, channel_name)
                 .await
             {
-                Ok((display_ids, _)) => {
+                Ok((display_ids, _, _)) => {
                     if !display_ids.is_empty() {
                         // Store display in cache for future use
                         let badge_str = display_ids.join(",");
@@ -4146,7 +4170,7 @@ impl BadgeService {
         }
 
         // Fetch display badges and channel-earned badges from GQL
-        let (display_ids, channel_earned_ids) = match self
+        let (display_ids, channel_earned_ids, resolved_login) = match self
             .fetch_badges_from_gql(user_id, username, channel_id, channel_name)
             .await
         {
@@ -4187,7 +4211,7 @@ impl BadgeService {
         // places the Badges wall sorts by: a profile lists the collection newest
         // released first.
         let (earned, places) = tokio::join!(
-            self.fetch_all_earned_badges(channel_earned_ids, user_id, username, channel_id),
+            self.fetch_all_earned_badges(channel_earned_ids, user_id, &resolved_login, channel_id),
             crate::services::badge_standing::release_places(),
         );
         let earned_badges = collection_newest_first(&display_badges, earned, &places);

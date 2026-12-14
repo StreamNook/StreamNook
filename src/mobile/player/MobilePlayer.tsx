@@ -36,7 +36,7 @@ import { noteViewerPause } from './viewerPause';
 import { QualitySheet } from './QualitySheet';
 import PenroseMarch from '../../components/PenroseMarch';
 import { CollabAvatarStack } from '../../components/SharedViewers';
-import { collabLabel, isTogether } from '../../utils/sharedViewers';
+import { collabLabel, displayedViewerCount, isTogether } from '../../utils/sharedViewers';
 import { TogetherSheet } from './TogetherSheet';
 import { CastSheet } from '../cast/CastSheet';
 import { isCastable, useCastState } from '../cast/castState';
@@ -276,7 +276,8 @@ export const MobilePlayer: React.FC<{
   // open into who else is on. Outside a group, the Twitch Shared Chat session
   // takes the same chip ("Shared chat" and the partners' faces).
   const collab = channelState?.collab ?? channelState?.shared_chat ?? null;
-  const viewerCount = channelState?.viewer_count ?? currentStream?.viewer_count ?? 0;
+  const rawViewerCount = channelState?.viewer_count ?? currentStream?.viewer_count ?? 0;
+  const viewerCount = displayedViewerCount(rawViewerCount, collab) ?? rawViewerCount;
 
   // Title, category and start time follow the same pushes, so a retitle or a
   // game change shows here without reopening the stream. A push that left a

@@ -2998,12 +2998,13 @@ const ChatSettings = ({
               : 'Play animated emotes always, only while you hover a message, or never (first frame). Never is the lightest on the GPU in a fast chat.'
           }
         >
-          {/* No hover on a touch screen: a saved "On hover" already behaves as
-              Never there (ChatMessage skips touch pointers), so the phone shows
-              it as Never and only writes when the viewer picks something. */}
+          {/* No hover on a touch screen: a saved "On hover" behaves as Always
+              on mobile (ChatMessage animates emotes and GIFs on touch unless the
+              viewer picks Never), so the phone shows it as Always and only writes
+              when the viewer picks something (SN-854). */}
           <SegmentedSelect<'always' | 'hover' | 'never'>
             fullWidth={IS_MOBILE}
-            value={IS_MOBILE && cd.animate_emotes === 'hover' ? 'never' : (cd.animate_emotes ?? 'always')}
+            value={IS_MOBILE && cd.animate_emotes === 'hover' ? 'always' : (cd.animate_emotes ?? 'always')}
             onChange={(animate_emotes) => setDesign({ animate_emotes })}
             options={
               IS_MOBILE

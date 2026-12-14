@@ -79,6 +79,7 @@ import BlendBar, { type BlendView } from './chat/BlendBar';
 import { BlendSourcesButton } from './chat/BlendSourcesButton';
 import { historyKey as chatterHistoryKey } from '../utils/chatterIdentity';
 import { streamProvider } from '../utils/streamProvider';
+import { combinedViewerNote, displayedViewerCount } from '../utils/sharedViewers';
 import type { ProviderId } from '../types/providers';
 import { useT } from '../i18n';
 import { chatConnectionStatus } from '../stores/chatConnectionStore';
@@ -330,12 +331,14 @@ function ViewersStat({
   open,
   onToggle,
   live,
+  detail,
 }: {
   count: number;
   open: boolean;
   /** Absent where there is no list to open. */
   onToggle?: () => void;
   live: boolean;
+  detail?: string | null;
 }) {
   const body = (
     <>
@@ -343,8 +346,13 @@ function ViewersStat({
       {count.toLocaleString()}
     </>
   );
+  const toggleTip = open
+    ? 'Back to chat'
+    : detail
+      ? `${detail} · See who is watching`
+      : 'See who is watching';
   return onToggle ? (
-    <Tooltip content={open ? 'Back to chat' : 'See who is watching'} side="bottom">
+    <Tooltip content={toggleTip} side="bottom">
       <button
         type="button"
         onClick={(e) => {
@@ -352,14 +360,14 @@ function ViewersStat({
           onToggle();
         }}
         className="chat-header-stat chat-header-stat--button pointer-events-auto"
-        aria-label="Viewers list"
+        aria-label={detail ? `Viewers list (${detail})` : 'Viewers list'}
         aria-pressed={open}
       >
         {body}
       </button>
     </Tooltip>
   ) : (
-    <Tooltip content="Watching now" side="bottom">
+    <Tooltip content={detail ?? 'Watching now'} side="bottom">
       <span className="chat-header-stat cursor-default pointer-events-auto">{body}</span>
     </Tooltip>
   );
@@ -2979,8 +2987,12 @@ const ChatWidgetInner = ({
       setViewerCount((channelOverride ?? currentStream)?.viewer_count ?? null);
       return;
     }
-    setViewerCount(channelState?.viewer_count ?? null);
-  }, [isTwitch, channelOverride, currentStream, channelState?.viewer_count]);
+    setViewerCount(displayedViewerCount(channelState?.viewer_count, channelState?.collab));
+  }, [isTwitch, channelOverride, currentStream, channelState?.viewer_count, channelState?.collab]);
+  const viewerCountDetail = useMemo(() => {
+    if (!isTwitch) return null;
+    return combinedViewerNote(channelState?.viewer_count, channelState?.collab);
+  }, [isTwitch, channelState?.collab, channelState?.viewer_count]);
   // When the broadcast began. For Twitch, Rust's channel state (polled with the
   // viewer count) is the source, so a MultiNook chat switch, whose synthesized
   // stream has no start time, keeps the real uptime. The stream's own value is
@@ -6577,7 +6589,7 @@ const ChatWidgetInner = ({
     viewers:
       !headerTucked &&
       (showViewerCount ? (
-        <ViewersStat count={viewerCount} open={activeView === 'viewers'} onToggle={viewersListButton} live={!knownOffline} />
+        <ViewersStat count={viewerCount} open={activeView === 'viewers'} onToggle={viewersListButton} live={!knownOffline} detail={viewerCountDetail} />
       ) : knownOffline && viewerCount === null && !liveStartedAt ? (
         <Tooltip
           content={lastLiveAt ? `Last live ${new Date(lastLiveAt).toLocaleString()}` : 'Not streaming right now'}
@@ -7040,7 +7052,7 @@ const ChatWidgetInner = ({
                 {(showViewerCount || (showUptime && !hasPlayerBesideIt)) && (
                   <div className="chrome-glaze chrome-glaze--flat chat-header-stats !h-4 !gap-1.5 !px-1.5 !text-[10.5px]">
                     {showViewerCount && (
-                      <ViewersStat count={viewerCount} open={activeView === 'viewers'} onToggle={viewersListButton} live={!knownOffline} />
+                      <ViewersStat count={viewerCount} open={activeView === 'viewers'} onToggle={viewersListButton} live={!knownOffline} detail={viewerCountDetail} />
                     )}
                     {showViewerCount && showUptime && !hasPlayerBesideIt && <span className="chat-header-rule" aria-hidden />}
                     {showUptime && !hasPlayerBesideIt && <UptimeStat textRef={holdUptimeSpan} iconSize={11} />}

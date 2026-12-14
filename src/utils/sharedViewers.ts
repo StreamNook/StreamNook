@@ -49,3 +49,28 @@ export function groupFor(
   if (!isTwitchStream(stream) || !stream.user_id) return undefined;
   return collabs[stream.user_id] ?? sharedChats[stream.user_id];
 }
+
+/** Primary viewer count shown on cards, sidebar, and headers: Twitch's combined
+ *  Stream Together count when active (matching twitch.tv), else the channel's own count (SN-912). */
+export function displayedViewerCount(
+  channelCount: number | null | undefined,
+  group: ChannelGroup | null | undefined,
+): number | null {
+  if (group && isTogether(group) && group.shared_viewers > 0) {
+    return group.shared_viewers;
+  }
+  return channelCount ?? null;
+}
+
+/** Combined/channel breakdown note when displaying Stream Together viewers (SN-912). */
+export function combinedViewerNote(
+  channelCount: number | null | undefined,
+  group: ChannelGroup | null | undefined,
+): string | null {
+  if (!group || !isTogether(group) || group.shared_viewers <= 0) return null;
+  const selfCount = group.members.find((m) => m.is_self)?.viewer_count ?? channelCount ?? null;
+  if (selfCount != null && selfCount > 0 && selfCount < group.shared_viewers) {
+    return `${group.shared_viewers.toLocaleString()} watching together (${selfCount.toLocaleString()} here)`;
+  }
+  return `${group.shared_viewers.toLocaleString()} watching together`;
+}

@@ -80,7 +80,7 @@ import { streakWording } from '../utils/streakWording';
 import { HypeTrainChip } from './ui/HypeTrainChip';
 import { AutomationPulse } from './ui/AutomationPulse';
 import { TogetherChip } from './SharedViewers';
-import { groupFor } from '../utils/sharedViewers';
+import { combinedViewerNote, displayedViewerCount, groupFor } from '../utils/sharedViewers';
 import { signInReasonText, useTwitchSignInReason } from '../utils/twitchSignIn';
 import { ARMED_DANGER_CLASS, useConfirmPress } from '../hooks/useConfirmPress';
 import { useFirstScreen } from '../hooks/useFirstScreen';
@@ -2140,14 +2140,21 @@ const Home = () => {
                                                                     )}
                                                                 </div>
                                                                 <div className="absolute bottom-1.5 left-1.5 flex items-center gap-1">
-                                                                    <CardChip
-                                                                        kind="neutral"
-                                                                        className="tabular-nums"
-                                                                        aria-label={`Live, ${stream.viewer_count.toLocaleString()} viewers`}
-                                                                    >
-                                                                        <span className="blend-live-dot" aria-hidden />
-                                                                        {stream.viewer_count.toLocaleString()}
-                                                                    </CardChip>
+                                                                    {(() => {
+                                                                        const rowCollab = groupFor(collaborations, sharedChats, stream);
+                                                                        const shownCount = displayedViewerCount(stream.viewer_count, rowCollab) ?? stream.viewer_count;
+                                                                        const note = combinedViewerNote(stream.viewer_count, rowCollab);
+                                                                        return (
+                                                                            <CardChip
+                                                                                kind="neutral"
+                                                                                className="tabular-nums"
+                                                                                aria-label={note ?? `Live, ${shownCount.toLocaleString()} viewers`}
+                                                                            >
+                                                                                <span className="blend-live-dot" aria-hidden />
+                                                                                {shownCount.toLocaleString()}
+                                                                            </CardChip>
+                                                                        );
+                                                                    })()}
                                                                 </div>
                                                                 <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1">
                                                                     {watchStreakFor(watchStreaks, stream) > 0 && (
@@ -3843,14 +3850,21 @@ const Home = () => {
                                                                             <HypeTrainChip info={activeHypeTrainChannels.get(stream.user_id)!} />
                                                                         )}
                                                                     </div>
-                                                                    <CardChip
-                                                                        kind="neutral"
-                                                                        className="absolute bottom-1.5 left-1.5 tabular-nums"
-                                                                        aria-label={`Live, ${stream.viewer_count.toLocaleString()} viewers`}
-                                                                    >
-                                                                        <span className="blend-live-dot" aria-hidden />
-                                                                        {stream.viewer_count.toLocaleString()}
-                                                                    </CardChip>
+                                                                    {(() => {
+                                                                        const rowCollab = groupFor(collaborations, sharedChats, stream);
+                                                                        const shownCount = displayedViewerCount(stream.viewer_count, rowCollab) ?? stream.viewer_count;
+                                                                        const note = combinedViewerNote(stream.viewer_count, rowCollab);
+                                                                        return (
+                                                                            <CardChip
+                                                                                kind="neutral"
+                                                                                className="absolute bottom-1.5 left-1.5 tabular-nums"
+                                                                                aria-label={note ?? `Live, ${shownCount.toLocaleString()} viewers`}
+                                                                            >
+                                                                                <span className="blend-live-dot" aria-hidden />
+                                                                                {shownCount.toLocaleString()}
+                                                                            </CardChip>
+                                                                        );
+                                                                    })()}
                                                                     {watchStreakFor(watchStreaks, stream) > 0 && (
                                                                         <div className="absolute bottom-1.5 right-1.5">
                                                                             <Tooltip content={streakWording(watchStreakFor(watchStreaks, stream))} side="top">

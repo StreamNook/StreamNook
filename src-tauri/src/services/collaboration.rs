@@ -163,7 +163,9 @@ fn parse(row: &serde_json::Value) -> Option<Collaboration> {
     let self_id = row.get("id").and_then(|v| v.as_str())?;
     let session = row.get("session").filter(|s| !s.is_null())?;
     let host_id = session.pointer("/host/id").and_then(|v| v.as_str());
+    let mut self_live = false;
     let mut shared_viewers = None;
+    let mut fallback_shared_viewers = None;
     let mut members: Vec<Collaborator> = session
         .get("guests")?
         .as_array()?
@@ -181,8 +183,15 @@ fn parse(row: &serde_json::Value) -> Option<Collaboration> {
                 .unwrap_or(&login)
                 .to_string();
             let is_self = user_id == self_id;
+            let guest_combined = stream
+                .get("collaborationViewersCount")
+                .and_then(|v| v.as_u64())
+                .filter(|&n| n > 0);
             if is_self {
-                shared_viewers = stream.get("collaborationViewersCount").and_then(|v| v.as_u64());
+                self_live = true;
+                shared_viewers = guest_combined;
+            } else if fallback_shared_viewers.is_none() {
+                fallback_shared_viewers = guest_combined;
             }
             Some(Collaborator {
                 is_self,
@@ -195,10 +204,10 @@ fn parse(row: &serde_json::Value) -> Option<Collaboration> {
             })
         })
         .collect();
-    let shared_viewers = shared_viewers?;
-    if members.len() < 2 {
+    if !self_live || members.len() < 2 {
         return None;
     }
+    let shared_viewers = shared_viewers.or(fallback_shared_viewers)?;
     members.sort_by(|a, b| {
         b.is_self
             .cmp(&a.is_self)
@@ -274,6 +283,17 @@ mod tests {
         // A session that does not have the channel in it is someone else's.
         let elsewhere = row("1", "2", vec![guest("2", "a", Some(5), 10), guest("3", "b", Some(5), 10)]);
         assert!(parse(&elsewhere).is_none());
+        // If self is live and its combined field is missing, fall back to a live peer's combined count (SN-912).
+        let self_missing_combined = row(
+            "1",
+            "2",
+            vec![
+                json!({"user": {"id": "1", "login": "me", "displayName": "me", "stream": {"viewersCount": 40, "collaborationViewersCount": null}}}),
+                guest("2", "a", Some(60), 100),
+            ],
+        );
+        let parsed = parse(&self_missing_combined).expect("fallback combined count");
+        assert_eq!(parsed.shared_viewers, 100);
     }
 
     /// Groups come and go, so the channels are passed in: `SN_COLLAB_IDS`,

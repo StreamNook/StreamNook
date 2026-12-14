@@ -15,7 +15,10 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
 import java.net.URL
 import kotlin.concurrent.thread
 
@@ -113,6 +116,18 @@ class MediaPlaybackService : Service() {
   }
 
   private var session: MediaSession? = null
+  private var wakeLock: PowerManager.WakeLock? = null
+  private val wakeHandler = Handler(Looper.getMainLooper())
+  private val wakeRenewTask = object : Runnable {
+    override fun run() {
+      if (isRunning && webWanted && playing) {
+        try {
+          wakeLock?.acquire(30L * 60L * 1000L)
+        } catch (_: Throwable) {}
+        wakeHandler.postDelayed(this, 20L * 60L * 1000L)
+      }
+    }
+  }
 
   private var title: String = "StreamNook"
   private var artist: String = ""
@@ -145,7 +160,13 @@ class MediaPlaybackService : Service() {
       ACTION_STOP -> {
         // One owner let go. The other may still hold the card (the page
         // stopping its player because the TV took the stream over, say).
-        if (!wanted) standDown()
+        if (!wanted) {
+          standDown()
+        } else {
+          // Local playback may have stopped while Cast took over: release the
+          // CPU wake lock immediately so TV casting never drains phone battery (SN-853).
+          syncWakeLock(webWanted && playing)
+        }
         return START_NOT_STICKY
       }
       ACTION_DISMISS -> {
@@ -188,6 +209,8 @@ class MediaPlaybackService : Service() {
           return START_NOT_STICKY
         }
         isRunning = true
+        // Only hold CPU wake lock while local phone playback is active (not during TV Cast).
+        syncWakeLock(webWanted && playing)
       }
     }
     // START_NOT_STICKY: if the OS kills us the WebView is gone too, so there is
@@ -196,9 +219,30 @@ class MediaPlaybackService : Service() {
     return START_NOT_STICKY
   }
 
+  /** Hold a bounded partial wake lock while local audio is actively playing so
+   *  aggressive OEM Doze (e.g. HyperOS) does not freeze the loopback HLS relay
+   *  on screen off, renewing every 20 min while active so multi-hour listening
+   *  never drops while still bounding crash lifetime (SN-853). */
+  private fun syncWakeLock(hold: Boolean) {
+    try {
+      wakeHandler.removeCallbacks(wakeRenewTask)
+      if (hold) {
+        val wl = wakeLock ?: (getSystemService(Context.POWER_SERVICE) as? PowerManager)
+          ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "StreamNook:MediaPlayback")
+          ?.apply { setReferenceCounted(false) }
+          ?.also { wakeLock = it }
+        wl?.acquire(30L * 60L * 1000L)
+        wakeHandler.postDelayed(wakeRenewTask, 20L * 60L * 1000L)
+      } else {
+        wakeLock?.let { if (it.isHeld) it.release() }
+      }
+    } catch (_: Throwable) {}
+  }
+
   /** Drop the notification and the foreground state together, then stop. */
   private fun standDown() {
     isRunning = false
+    syncWakeLock(false)
     stopForeground(STOP_FOREGROUND_REMOVE)
     stopSelf()
   }
@@ -238,6 +282,8 @@ class MediaPlaybackService : Service() {
     isRunning = false
     webWanted = false
     castWanted = false
+    syncWakeLock(false)
+    wakeLock = null
     session?.isActive = false
     session?.release()
     session = null

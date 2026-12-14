@@ -963,6 +963,56 @@ class MainActivity : TauriActivity() {
       intent.data != null
 
   /**
+   * Non-channel twitch.tv URLs (clips, VODs, directory, drops) or phone-unsupported
+   * streamnook.app/w/youtube|tiktok links cannot be watched in the Android app.
+   * Hand them directly to an external browser (excluding StreamNook to prevent a
+   * loop) instead of silently opening Home (SN-872).
+   */
+  private fun isUnsupportedWebLink(uri: Uri?): Boolean {
+    if (uri == null) return false
+    val scheme = uri.scheme?.lowercase() ?: return false
+    if (scheme != "http" && scheme != "https") return false
+    val host = uri.host?.lowercase() ?: return false
+    val segments = uri.pathSegments?.filter { it.isNotBlank() } ?: emptyList()
+    if (host == "twitch.tv" || host == "www.twitch.tv" || host == "m.twitch.tv") {
+      if (segments.size != 1) return true
+      val seg = segments[0].lowercase()
+      return seg in setOf(
+        "directory", "videos", "clips", "settings", "downloads", "login", "signup",
+        "subscriptions", "drops", "inventory", "u", "popout", "search", "following",
+        "jobs", "p", "turbo", "prime", "wallet", "team", "store", "friends",
+        "messages", "moderator", "broadcast", "embed", "activate", "products",
+        "bits", "subs",
+      )
+    }
+    if (host == "streamnook.app" || host == "www.streamnook.app") {
+      if (segments.size >= 2 && segments[0].equals("w", ignoreCase = true)) {
+        val provider = segments[1].lowercase()
+        if (provider == "youtube" || provider == "tiktok") return true
+      }
+    }
+    return false
+  }
+
+  private fun bounceToExternalBrowser(uri: Uri): Boolean {
+    try {
+      val probe = Intent(Intent.ACTION_VIEW, uri).apply { addCategory(Intent.CATEGORY_BROWSABLE) }
+      val candidates = packageManager.queryIntentActivities(probe, 0)
+        .filter { it.activityInfo?.packageName != packageName }
+      val target = candidates.firstOrNull()?.activityInfo ?: return false
+      val out = Intent(Intent.ACTION_VIEW, uri).apply {
+        addCategory(Intent.CATEGORY_BROWSABLE)
+        setClassName(target.packageName, target.name)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      startActivity(out)
+      return true
+    } catch (_: Throwable) {
+      return false
+    }
+  }
+
+  /**
    * A copy of a link intent whose URL carries the moment Android delivered it,
    * as a `#sn-at=<ms on the boot clock>` fragment. The deep-link plugin forwards
    * the URL it is handed, and Rust reads the time off and strips it before
@@ -991,6 +1041,10 @@ class MainActivity : TauriActivity() {
    */
   override fun onNewIntent(intent: Intent) {
     if (isForwardedLink(intent)) {
+      val data = intent.data
+      if (isUnsupportedWebLink(data) && data != null && bounceToExternalBrowser(data)) {
+        return
+      }
       val stamped = stampedLink(intent)
       setIntent(stamped)
       super.onNewIntent(stamped)
@@ -1077,8 +1131,14 @@ class MainActivity : TauriActivity() {
     if (restored) {
       setIntent(Intent(intent).apply { data = null; removeExtra(NotifyWorker.EXTRA_CHANNEL); removeExtra(MentionNotifier.EXTRA_MENTION); removeExtra(WhisperNotifier.EXTRA_WHISPER) })
     } else if (isForwardedLink(intent)) {
-      val stamped = stampedLink(intent)
-      setIntent(stamped)
+      val data = intent?.data
+      if (isUnsupportedWebLink(data) && data != null && bounceToExternalBrowser(data)) {
+        setIntent(Intent(intent).apply { data = null })
+        if (isTaskRoot) finish()
+      } else {
+        val stamped = stampedLink(intent)
+        setIntent(stamped)
+      }
     }
     super.onCreate(savedInstanceState)
 
@@ -1183,7 +1243,10 @@ class MainActivity : TauriActivity() {
     // is foregrounded we undo it, so the <video> keeps decoding audio with the
     // screen off. `WebView.onResume()` is idempotent, so overlapping with the
     // PiP case above is harmless.
-    if (MediaPlaybackService.isRunning) webView?.onResume()
+    // Check both isRunning and wanted: startForegroundService is asynchronous,
+    // so locking the phone right after playback starts can hit onPause before
+    // MediaPlaybackService.onStartCommand sets isRunning = true (SN-853).
+    if (MediaPlaybackService.isRunning || MediaPlaybackService.wanted) webView?.onResume()
   }
 
   override fun onPictureInPictureModeChanged(

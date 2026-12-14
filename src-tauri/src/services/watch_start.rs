@@ -330,7 +330,15 @@ async fn start_provider(
     quality: Option<String>,
     relay_ready: bool,
 ) -> Result<WatchStart, StartError> {
-    let channel = normalize_channel(&provider, channel.trim().trim_start_matches('@'));
+    // YouTube `@handle` channels need their leading `@` preserved so watch_url
+    // and share_link can tell handles apart from 11-char video IDs (SN-715).
+    let trimmed = channel.trim();
+    let cleaned = if provider.eq_ignore_ascii_case("youtube") {
+        trimmed
+    } else {
+        trimmed.trim_start_matches('@')
+    };
+    let channel = normalize_channel(&provider, cleaned);
     if channel.is_empty() {
         return Err(StartError::Message("No channel to watch".to_string()));
     }

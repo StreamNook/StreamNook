@@ -2589,6 +2589,11 @@ where
     };
     if let Err(e) = file.lock_shared() {
         log_join_failure(&format!("Could not lock the writers file ({e})"));
+        // Android/iOS run in a single-instance app sandbox; if the device's
+        // FUSE/scoped filesystem rejects flock(LOCK_SH), keep the open file
+        // handle so emote/badge cache writes still proceed instead of failing
+        // 100% of downloads (SN-854).
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         return None;
     }
     Some((file, swept))

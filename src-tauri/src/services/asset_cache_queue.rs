@@ -224,7 +224,12 @@ async fn download(app: &AppHandle, kind: AssetKind, item: &AssetRequest) -> Opti
             None
         }
         Err(e) => {
-            log::debug!("[AssetCache] could not cache {:?} {}: {e}", kind, item.id);
+            static ASSET_ERR_LOGGED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            if ASSET_ERR_LOGGED.fetch_add(1, Ordering::Relaxed) < 5 {
+                log::warn!("[AssetCache] could not cache {:?} {}: {e:#}", kind, item.id);
+            } else {
+                log::debug!("[AssetCache] could not cache {:?} {}: {e}", kind, item.id);
+            }
             None
         }
     }

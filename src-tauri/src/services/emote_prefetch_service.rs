@@ -31,8 +31,8 @@ use crate::services::emote_service::{
 use crate::services::asset_cache_queue::{announce_entries, AssetKind};
 use crate::services::twitch_service::TwitchService;
 use crate::services::universal_cache_service::{
-    cached_file_paths, download_file_to_disk, save_cached_items_batch, CacheType,
-    UniversalCacheEntry,
+    cached_file_paths, download_file_to_disk, flush_manifest_now, save_cached_items_batch,
+    CacheType, UniversalCacheEntry,
 };
 
 /// How many channels' emote lists to fetch at once during planning. Each fetch
@@ -40,9 +40,13 @@ use crate::services::universal_cache_service::{
 /// drew 429s from Twitch's user-emotes endpoint. The scan runs while the viewer
 /// is away, so finishing sooner buys nothing.
 const SCAN_CONCURRENCY: usize = 4;
-/// How many emote image downloads to keep in flight. AFK, so aggressive, but
-/// capped to stay a decent citizen to the provider CDNs.
-const DOWNLOAD_CONCURRENCY: usize = 16;
+/// How many emote image downloads to keep in flight. Lower on mobile so Android
+/// cellular/OEM stacks do not time out sockets in bursts (SN-854).
+const DOWNLOAD_CONCURRENCY: usize = if cfg!(target_os = "android") || cfg!(target_os = "ios") {
+    6
+} else {
+    16
+};
 /// Flush the manifest to memory once this many file entries have accumulated.
 const MANIFEST_FLUSH_EVERY: usize = 150;
 /// Emit a progress event at most every this many completed downloads.
@@ -528,6 +532,35 @@ async fn save_then_announce(app_handle: &AppHandle, entries: Vec<UniversalCacheE
     }
 }
 
+async fn download_with_retry(item: PrefetchItem) -> anyhow::Result<UniversalCacheEntry> {
+    match download_file_to_disk(CacheType::Emote, item.key.clone(), item.url.clone(), EXPIRY_DAYS).await {
+        Ok(entry) => Ok(entry),
+        Err(first_err) => {
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            download_file_to_disk(CacheType::Emote, item.key, item.url, EXPIRY_DAYS)
+                .await
+                .map_err(|_| first_err)
+        }
+    }
+}
+
+fn user_friendly_download_warning(err: &anyhow::Error) -> &'static str {
+    let msg = format!("{err:#}").to_ascii_lowercase();
+    if msg.contains("permission")
+        || msg.contains("read-only")
+        || msg.contains("no space")
+        || msg.contains("disk")
+        || msg.contains("lock")
+        || msg.contains("create")
+        || msg.contains("write")
+        || msg.contains("rename")
+    {
+        "Could not save emotes to device storage. Check free space and storage permissions."
+    } else {
+        "Could not reach the emote servers. Check your connection and try again."
+    }
+}
+
 async fn run_downloads(
     items: Vec<PrefetchItem>,
     progress: Arc<RwLock<PrefetchProgress>>,
@@ -538,28 +571,53 @@ async fn run_downloads(
     let mut join_set: JoinSet<anyhow::Result<UniversalCacheEntry>> = JoinSet::new();
     let mut buffer: Vec<UniversalCacheEntry> = Vec::new();
     let mut since_emit = 0usize;
+    let mut logged_failures = 0u32;
+    let mut consecutive_failed = 0u32;
 
     // Prime the download pool.
     for _ in 0..DOWNLOAD_CONCURRENCY {
         if let Some(item) = iter.next() {
-            join_set.spawn(download_file_to_disk(
-                CacheType::Emote,
-                item.key,
-                item.url,
-                EXPIRY_DAYS,
-            ));
+            join_set.spawn(download_with_retry(item));
         } else {
             break;
         }
     }
 
     while let Some(joined) = join_set.join_next().await {
+        let mut warning_changed = false;
         match joined {
             Ok(Ok(entry)) => {
                 buffer.push(entry);
-                progress.write().await.downloaded += 1;
+                consecutive_failed = 0;
+                let mut p = progress.write().await;
+                p.downloaded += 1;
+                if p.warning.is_some() {
+                    p.warning = None;
+                    warning_changed = true;
+                }
             }
-            Ok(Err(_)) | Err(_) => {
+            Ok(Err(err)) => {
+                if logged_failures < 5 {
+                    logged_failures += 1;
+                    warn!("[EmotePrefetch] emote download failed: {err:#}");
+                }
+                consecutive_failed += 1;
+                let mut p = progress.write().await;
+                p.failed += 1;
+                if consecutive_failed >= 5 {
+                    let next_warning = user_friendly_download_warning(&err).to_string();
+                    if p.warning.as_deref() != Some(next_warning.as_str()) {
+                        p.warning = Some(next_warning);
+                        warning_changed = true;
+                    }
+                }
+            }
+            Err(err) => {
+                if logged_failures < 5 {
+                    logged_failures += 1;
+                    warn!("[EmotePrefetch] download task panicked/cancelled: {err}");
+                }
+                consecutive_failed += 1;
                 progress.write().await.failed += 1;
             }
         }
@@ -567,10 +625,11 @@ async fn run_downloads(
         if buffer.len() >= MANIFEST_FLUSH_EVERY {
             let batch = std::mem::take(&mut buffer);
             save_then_announce(&app_handle, batch).await;
+            let _ = tokio::task::spawn_blocking(flush_manifest_now).await;
         }
 
         since_emit += 1;
-        if since_emit >= PROGRESS_EMIT_EVERY {
+        if warning_changed || since_emit >= PROGRESS_EMIT_EVERY {
             since_emit = 0;
             emit_progress(&progress, &app_handle).await;
         }
@@ -581,22 +640,19 @@ async fn run_downloads(
         }
 
         if let Some(item) = iter.next() {
-            join_set.spawn(download_file_to_disk(
-                CacheType::Emote,
-                item.key,
-                item.url,
-                EXPIRY_DAYS,
-            ));
+            join_set.spawn(download_with_retry(item));
         }
     }
 
     // Nothing more is fetched, so what a cancelled run left of the list goes now.
     drop(iter);
 
-    // Persist whatever is left.
+    // Persist whatever is left and flush the manifest to disk immediately so a
+    // mobile OS kill before the 5-minute debounce cannot discard cached emotes (SN-854).
     if !buffer.is_empty() {
         save_then_announce(&app_handle, buffer).await;
     }
+    let _ = tokio::task::spawn_blocking(flush_manifest_now).await;
 
     let cancelled = *cancel.read().await;
     {

@@ -13,7 +13,7 @@ import { CardChip } from '../../components/ui/CardChip';
 import { HypeTrainChip, type HypeTrainBadgeInfo } from '../../components/ui/HypeTrainChip';
 import { TogetherTag } from '../../components/SharedViewers';
 import { useAppStore } from '../../stores/AppStore';
-import { groupFor } from '../../utils/sharedViewers';
+import { combinedViewerNote, displayedViewerCount, groupFor } from '../../utils/sharedViewers';
 import { SevenTvAvatar } from '../../components/SevenTvAvatar';
 import { sevenTvIdForStream } from '../../services/sevenTvPictures';
 import { useChannelHold } from './ChannelHold';
@@ -59,6 +59,8 @@ export const MobileStreamCard: React.FC<{
   // Twitch's Shared Viewership or Shared Chat, from the Rust home snapshot.
   // Read here rather than passed in, so every screen's cards carry it.
   const collab = useAppStore((s) => groupFor(s.collaborations, s.sharedChats, stream));
+  const shownViewers = displayedViewerCount(stream.viewer_count, collab) ?? stream.viewer_count;
+  const viewerNote = combinedViewerNote(stream.viewer_count, collab);
   // Rust stamps it on every Twitch row it serves; a Kick stream in the same
   // category earns nothing.
   const hasDrops = isTwitch && !!stream.drops_earnable;
@@ -173,10 +175,10 @@ export const MobileStreamCard: React.FC<{
           <div className="flex items-center gap-2.5 text-[12px] leading-[15px]">
             <span
               className="inline-flex items-center gap-1 tabular-nums text-textMuted"
-              aria-label={`${stream.viewer_count.toLocaleString()} viewers`}
+              aria-label={viewerNote ?? `${shownViewers.toLocaleString()} viewers`}
             >
               <UsersThree size={12} weight="bold" className="shrink-0 opacity-80" aria-hidden />
-              {stream.viewer_count.toLocaleString()}
+              {shownViewers.toLocaleString()}
             </span>
             {!!watchStreak && watchStreak > 0 && (
               <span
@@ -220,10 +222,10 @@ export const MobileStreamCard: React.FC<{
         <CardChip
           kind="neutral"
           className="absolute bottom-1.5 left-1.5 tabular-nums"
-          aria-label={`Live, ${stream.viewer_count.toLocaleString()} viewers`}
+          aria-label={viewerNote ?? `Live, ${shownViewers.toLocaleString()} viewers`}
         >
           <span className="blend-live-dot" aria-hidden />
-          {stream.viewer_count.toLocaleString()}
+          {shownViewers.toLocaleString()}
         </CardChip>
         {!!watchStreak && watchStreak > 0 && (
           <div className="absolute bottom-1.5 right-1.5">

@@ -1,8 +1,27 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { ChevronLeft, ChevronRight, Gamepad2, Loader2, Plus, Search } from 'lucide-react';
+import {
+  DndContext,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  rectSortingStrategy,
+  sortableKeyboardCoordinates,
+  useSortable,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { ChevronLeft, ChevronRight, Gamepad2, GripVertical, Loader2, Plus, Search, Undo2, X } from 'lucide-react';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { Tooltip } from '../ui/Tooltip';
 
 /** A game as `suggest_drop_games` and `describe_games` return it. */
 interface Game {
@@ -69,9 +88,131 @@ function statusLine(game: Game | undefined): { text: string; tone: string } {
 /** The tiles' grid: as many columns as fit, each at least a box art's width. */
 const TILE_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-x-3 gap-y-4';
 
-/** The small capsule actions in a tile's chin. */
-const TILE_ACTION =
-  'inline-flex h-6 items-center justify-center rounded-full px-1.5 text-[11.5px] font-semibold text-textSecondary transition-colors hover:bg-[color-mix(in_srgb,var(--color-text-primary)_10%,transparent)] hover:text-textPrimary disabled:pointer-events-none disabled:opacity-30';
+/** Reorder arrow buttons in a numbered tile's chin (SN-889). */
+const TILE_ARROW =
+  'inline-flex h-7 min-w-7 items-center justify-center rounded-md text-textSecondary transition-colors hover:bg-[color-mix(in_srgb,var(--color-text-primary)_14%,transparent)] hover:text-textPrimary disabled:pointer-events-none disabled:opacity-30';
+
+function SortableGameTile({
+  item,
+  index,
+  total,
+  game,
+  numbered,
+  muted,
+  onMove,
+  onRemove,
+}: {
+  item: string;
+  index: number;
+  total: number;
+  game: Game | undefined;
+  numbered: boolean;
+  muted: boolean;
+  onMove: (from: number, to: number) => void;
+  onRemove: (index: number) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: item,
+    disabled: !numbered,
+  });
+  const status = statusLine(game);
+  const name = game?.name ?? item;
+  const style: CSSProperties | undefined = numbered
+    ? {
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.55 : undefined,
+        zIndex: isDragging ? 20 : undefined,
+      }
+    : undefined;
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="group relative min-w-0"
+      data-game-tile={name}
+    >
+      <div className="relative">
+        <div
+          {...(numbered ? attributes : {})}
+          {...(numbered ? listeners : {})}
+          aria-label={numbered ? `Reorder ${name}` : undefined}
+          className={
+            numbered
+              ? 'relative cursor-grab active:cursor-grabbing rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-text-primary)]'
+              : 'relative'
+          }
+        >
+          <BoxArt url={game?.box_art_url} muted={muted} />
+          {numbered && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute left-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded bg-glass-ink/80 text-textSecondary opacity-65 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+            >
+              <GripVertical size={12} />
+            </span>
+          )}
+        </div>
+        <Tooltip content={`Remove ${name}`} side="top">
+          <button
+            type="button"
+            aria-label={`Remove ${name}`}
+            onClick={() => onRemove(index)}
+            className="absolute right-1 top-1 z-10 inline-flex h-6 w-6 items-center justify-center rounded-md bg-glass-ink/85 text-textSecondary opacity-0 transition-all duration-150 hover:bg-glass-ink hover:text-error focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+          >
+            <X size={13} />
+          </button>
+        </Tooltip>
+      </div>
+      {/* Two lines kept for every name, so a row's status lines align. */}
+      <div className="mt-2 flex min-h-[2lh] min-w-0 items-start gap-1.5 text-[12.5px] leading-tight">
+        {numbered && (
+          <span className="shrink-0 text-[11.5px] font-semibold tabular-nums text-textMuted">{index + 1}</span>
+        )}
+        <span className="line-clamp-2 min-w-0 break-words text-[12.5px] font-semibold leading-tight text-textPrimary">
+          {name}
+        </span>
+      </div>
+      {/* The status and the reorder arrows share one line, cross-fading, so the
+          tile keeps its height whichever shows; Remove lives in the top-right
+          corner well away from the arrows and fits cleanly inside 92px tiles (SN-889). */}
+      <div className="mt-0.5 grid h-7 items-center">
+        <span
+          className={`truncate text-[11.5px] transition-opacity duration-150 [grid-area:1/1] ${
+            numbered
+              ? 'group-focus-within:opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-0'
+              : ''
+          } ${status.tone}`}
+        >
+          {status.text}
+        </span>
+        {numbered && (
+          <span className="-mx-1 flex items-center justify-start gap-1 opacity-0 transition-opacity duration-150 [grid-area:1/1] group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+            <button
+              type="button"
+              aria-label={`Move ${name} earlier`}
+              disabled={index === 0}
+              onClick={() => onMove(index, index - 1)}
+              className={TILE_ARROW}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              aria-label={`Move ${name} later`}
+              disabled={index === total - 1}
+              onClick={() => onMove(index, index + 1)}
+              className={TILE_ARROW}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /**
  * A list of games added from Twitch's own categories, never typed free-hand:
@@ -241,72 +382,82 @@ export function GamePicker({
     next.splice(to, 0, moved);
     onChange(next);
   };
+  const [removedUndo, setRemovedUndo] = useState<{ name: string; index: number } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+  const clearUndoTimer = () => {
+    if (undoTimerRef.current) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+  };
+  const armUndoTimer = () => {
+    clearUndoTimer();
+    undoTimerRef.current = window.setTimeout(() => setRemovedUndo(null), 5000);
+  };
+  useEffect(() => clearUndoTimer, []);
+
+  const removeAt = (idx: number) => {
+    const removed = items[idx];
+    if (removed === undefined) return;
+    onChange(items.filter((_, j) => j !== idx));
+    setRemovedUndo({ name: removed, index: idx });
+    armUndoTimer();
+  };
+
+  const restoreRemoved = () => {
+    if (!removedUndo) return;
+    clearUndoTimer();
+    const next = [...items];
+    if (!next.some((x) => key(x) === key(removedUndo.name))) {
+      next.splice(Math.min(removedUndo.index, next.length), 0, removedUndo.name);
+      onChange(next);
+    }
+    setRemovedUndo(null);
+  };
+
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = items.indexOf(String(active.id));
+    const newIndex = items.indexOf(String(over.id));
+    if (oldIndex < 0 || newIndex < 0) return;
+    onChange(arrayMove(items, oldIndex, newIndex));
+  };
   const step = (by: number) => setActive((a) => Math.max(0, Math.min(shown.length - 1, a + by)));
 
   const heading = query.trim() ? (searching ? 'Searching' : 'Matches') : 'Running drops now';
 
+  const tiles = items.map((item, i) => (
+    <SortableGameTile
+      key={item}
+      item={item}
+      index={i}
+      total={items.length}
+      game={known.get(key(item))}
+      numbered={numbered}
+      muted={muted}
+      onMove={move}
+      onRemove={removeAt}
+    />
+  ));
+
   return (
+    <>
     <div className={`mt-3 ${TILE_GRID}`}>
-      {items.map((item, i) => {
-        const game = known.get(key(item));
-        const status = statusLine(game);
-        const name = game?.name ?? item;
-        return (
-          <div key={item} className="group min-w-0" data-game-tile={name}>
-            <BoxArt url={game?.box_art_url} muted={muted} />
-            {/* Two lines kept for every name, so a row's status lines align. */}
-            <div className="mt-2 flex min-h-[2lh] min-w-0 items-start gap-1.5 text-[12.5px] leading-tight">
-              {numbered && (
-                <span className="shrink-0 text-[11.5px] font-semibold tabular-nums text-textMuted">{i + 1}</span>
-              )}
-              <span className="line-clamp-2 min-w-0 break-words text-[12.5px] font-semibold leading-tight text-textPrimary">
-                {name}
-              </span>
-            </div>
-            {/* The status and the actions share one line, cross-fading, so the
-                tile keeps its height whichever shows. */}
-            <div className="mt-0.5 grid h-6 items-center">
-              <span
-                className={`truncate text-[11.5px] transition-opacity duration-150 [grid-area:1/1] group-focus-within:opacity-0 group-hover:opacity-0 ${status.tone}`}
-              >
-                {status.text}
-              </span>
-              <span className="-ml-1.5 flex items-center opacity-0 transition-opacity duration-150 [grid-area:1/1] group-focus-within:opacity-100 group-hover:opacity-100">
-                {numbered && (
-                  <>
-                    <button
-                      type="button"
-                      aria-label={`Move ${name} earlier`}
-                      disabled={i === 0}
-                      onClick={() => move(i, i - 1)}
-                      className={TILE_ACTION}
-                    >
-                      <ChevronLeft size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Move ${name} later`}
-                      disabled={i === items.length - 1}
-                      onClick={() => move(i, i + 1)}
-                      className={TILE_ACTION}
-                    >
-                      <ChevronRight size={14} />
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  aria-label={`Remove ${name}`}
-                  onClick={() => onChange(items.filter((_, j) => j !== i))}
-                  className={`${TILE_ACTION} hover:!text-error`}
-                >
-                  Remove
-                </button>
-              </span>
-            </div>
-          </div>
-        );
-      })}
+      {numbered ? (
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <SortableContext items={items} strategy={rectSortingStrategy}>
+            {tiles}
+          </SortableContext>
+        </DndContext>
+      ) : (
+        tiles
+      )}
 
       <div className="min-w-0">
         <button
@@ -432,5 +583,24 @@ export function GamePicker({
           document.body,
         )}
     </div>
+    {removedUndo && (
+      <div
+        onMouseEnter={clearUndoTimer}
+        onMouseLeave={armUndoTimer}
+        className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-borderSubtle bg-surface/60 px-3 py-1.5 text-[12px] text-textSecondary"
+      >
+        <span className="truncate">
+          Removed <span className="font-medium text-textPrimary">{removedUndo.name}</span>
+        </span>
+        <button
+          type="button"
+          onClick={restoreRemoved}
+          className="inline-flex shrink-0 items-center gap-1 rounded px-2 py-0.5 text-[12px] font-semibold text-accent hover:bg-accent/15"
+        >
+          <Undo2 size={12} /> Undo
+        </button>
+      </div>
+    )}
+    </>
   );
 }

@@ -45,7 +45,7 @@ use crate::services::twitch_service::TwitchService;
 
 pub const EVENT: &str = "channel-state";
 
-const VIEWERS_PERIOD: Duration = Duration::from_secs(60);
+const VIEWERS_PERIOD: Duration = Duration::from_secs(30);
 const POINTS_PERIOD: Duration = Duration::from_secs(60);
 const PINNED_PERIOD: Duration = Duration::from_secs(30);
 /// Follows and subs change through this app (set at once) or rarely elsewhere.

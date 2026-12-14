@@ -16,6 +16,9 @@
          is a runtime permission, so there is no prompt to handle. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Keeps the loopback HLS relay and WebView audio decoder awake when
+         the screen locks on aggressive OEM Doze/HyperOS builds (SN-853). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Lets the WebView's navigator.connection say whether the phone is on
          cellular or Wi-Fi, so phone Auto starts at a quality cellular carries.
@@ -32,6 +35,18 @@
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- External browser handoff for non-channel Twitch URLs and phone-unsupported
+             share links on Android 11+ (targetSdk 36 package visibility) (SN-872). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="http" />
         </intent>
     </queries>
 

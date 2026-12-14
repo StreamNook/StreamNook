@@ -1586,6 +1586,12 @@ const UserProfileCard = ({
   // we prefer it for the handle and every Twitch-facing action (links, mod
   // commands, whisper). Falls back to the passed value while the profile loads.
   const login = twitchProfile?.login || username;
+  // YouTube channels address by @handle or UC... id; raw display names can have
+  // spaces or 11-char strings that collide with video IDs (SN-715).
+  const shareLogin =
+    provider === 'youtube'
+      ? (youtubeProfile?.handle || youtubeProfile?.channel_id || userId || login)
+      : login;
 
   // The platform's own profile image. A 7TV profile picture is drawn over it
   // by SevenTvAvatar below, and this stays its fallback.
@@ -1814,7 +1820,7 @@ const UserProfileCard = ({
       <button
         onClick={async () => {
           try {
-            await navigator.clipboard.writeText(await shareLinkFor({ user_login: login }));
+            await navigator.clipboard.writeText(await shareLinkFor({ provider, user_login: shareLogin }));
             setShareCopied(true);
             window.setTimeout(() => setShareCopied(false), 1400);
           } catch (err) {
@@ -2033,7 +2039,7 @@ const UserProfileCard = ({
               <button
                 onClick={async () => {
                   try {
-                    await navigator.clipboard.writeText(await shareLinkFor({ user_login: login }));
+                    await navigator.clipboard.writeText(await shareLinkFor({ provider, user_login: shareLogin }));
                     setShareCopied(true);
                     window.setTimeout(() => setShareCopied(false), 1400);
                   } catch (err) {

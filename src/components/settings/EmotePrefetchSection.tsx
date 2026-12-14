@@ -83,8 +83,10 @@ const EmotePrefetchSection = () => {
     ? Math.round((progress.channels_done / progress.channels_total) * 100)
     : 0;
   const dlPct = progress && progress.to_download > 0
-    ? Math.round((progress.downloaded / progress.to_download) * 100)
+    ? Math.min(100, Math.round(((progress.downloaded + progress.failed) / progress.to_download) * 100))
     : 0;
+  const finishedWithErrors =
+    phase === 'complete' && !!progress && progress.failed > 0 && (progress.downloaded === 0 || progress.failed > progress.downloaded);
 
   // The phone's action buttons run the row's width.
   const primaryBtn = `px-4 py-2 rounded-lg bg-accent/15 text-accent text-sm font-semibold hover:bg-accent/25 transition-all flex items-center justify-center gap-2${IS_MOBILE ? ' w-full' : ''}`;
@@ -172,9 +174,13 @@ const EmotePrefetchSection = () => {
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2 text-[13px] text-textPrimary">
               {phase === 'complete'
-                ? <Check size={15} className="text-emerald-400" />
+                ? finishedWithErrors
+                  ? <span aria-hidden className="text-amber-400">⚠</span>
+                  : <Check size={15} className="text-emerald-400" />
                 : <Square size={14} className="text-textSecondary" />}
-              {phase === 'complete' ? 'Prefetch complete.' : 'Stopped.'}
+              {phase === 'complete'
+                ? (finishedWithErrors ? 'Finished with errors.' : 'Prefetch complete.')
+                : 'Stopped.'}
               {' '}Downloaded {progress.downloaded} emote{progress.downloaded === 1 ? '' : 's'}
               {progress.already_cached > 0 ? `, ${progress.already_cached} already cached` : ''}
               {progress.failed > 0 ? ` · ${progress.failed} failed` : ''}.

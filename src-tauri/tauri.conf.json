@@ -103,6 +103,33 @@
         {
           "scheme": ["streamnook"],
           "appLink": false
+        },
+        {
+          "scheme": ["https"],
+          "host": "streamnook.app",
+          "pathPrefix": ["/w/"],
+          "appLink": false
+        },
+        {
+          "scheme": ["https"],
+          "host": "www.streamnook.app",
+          "pathPrefix": ["/w/"],
+          "appLink": false
+        },
+        {
+          "scheme": ["https", "http"],
+          "host": "twitch.tv",
+          "appLink": false
+        },
+        {
+          "scheme": ["https", "http"],
+          "host": "www.twitch.tv",
+          "appLink": false
+        },
+        {
+          "scheme": ["https", "http"],
+          "host": "m.twitch.tv",
+          "appLink": false
         }
       ]
     }

@@ -130,6 +130,39 @@ pub async fn identity_loadout_within(member_id: &str, budget: Duration) -> Resul
     }
 }
 
+/// Synchronous cache peek of a member's curated identity loadout for chat row
+/// stamping, paired with whether the entry is still within `LOADOUT_TTL` (60s).
+/// Never blocks on the network (SN-905).
+pub fn peek_loadout_fresh(member_id: &str) -> Option<(IdentityLoadout, bool)> {
+    if member_id.is_empty() {
+        return None;
+    }
+    LOADOUTS.peek_with_freshness(member_id, LOADOUT_TTL)
+}
+
+/// Kick off a single-flight background fetch of `member_id`'s identity loadout
+/// when missing or past `LOADOUT_TTL` so mobile chat rows apply and refresh
+/// curated PC third-party badge visibility (SN-905). Returns `true` when an
+/// async fetch was scheduled on the current Tokio runtime.
+pub fn warm_loadout_for_chat(member_id: &str) -> bool {
+    if member_id.is_empty() {
+        return false;
+    }
+    if LOADOUTS.peek_with_freshness(member_id, LOADOUT_TTL).is_some_and(|(_, fresh)| fresh) {
+        return false;
+    }
+    if tokio::runtime::Handle::try_current().is_err() {
+        return false;
+    }
+    let id = member_id.to_string();
+    tokio::spawn(async move {
+        if let Ok(Some(_)) = identity_loadout_within(&id, LOADOUT_BUDGET).await {
+            crate::services::chat_row_view::flush_loadout_rows(&id).await;
+        }
+    });
+    true
+}
+
 /// The number of the write that holds a member's cached loadout (0 when none
 /// does). A rebuild reads it after its loadout read and writes its result only
 /// while it is unchanged, so a save that landed meanwhile keeps the last word.
