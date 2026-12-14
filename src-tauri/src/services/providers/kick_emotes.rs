@@ -551,19 +551,14 @@ fn collect_emotes(v: &Value, pointer: &str, map: &mut HashMap<String, KickEmote>
         ) else {
             continue;
         };
-        // Zero-width flag (bit 256) lives on the emote data; fall back to the
-        // active-emote flags.
-        let flags = e
-            .pointer("/data/flags")
-            .and_then(|x| x.as_i64())
-            .or_else(|| e.get("flags").and_then(|x| x.as_i64()))
-            .unwrap_or(0);
+        let active_flags = e.get("flags").and_then(|x| x.as_i64()).unwrap_or(0);
+        let data_flags = e.pointer("/data/flags").and_then(|x| x.as_i64()).unwrap_or(0);
         map.insert(
             name.to_string(),
             KickEmote {
                 id: id.to_string(),
                 url: format!("https://cdn.7tv.app/emote/{id}/2x.webp"),
-                zero_width: (flags & 256) == 256,
+                zero_width: (active_flags & 1) == 1 || (data_flags & 256) == 256,
                 owner_name: e
                     .pointer("/data/owner/display_name")
                     .and_then(|x| x.as_str())

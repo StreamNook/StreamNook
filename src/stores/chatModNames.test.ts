@@ -297,3 +297,34 @@ describe('replaceSystemMessage', () => {
     expect(replaceSystemMessage(ROOM, 'missing', 'x')).toBe(false);
   });
 });
+
+describe('applyClearedContextsToRows (SN-878)', () => {
+  it('marks deferred/backfilled rows older than clearedAtMs and skips rows newer than clearedAtMs', async () => {
+    const { applyClearedContextsToRows, pruneDeletedMarks } = await import('./chatConnectionStore');
+    const clearedAt = 1_700_000_050_000;
+    const before = new Map([
+      [
+        '7',
+        {
+          context: { type: 'timeout' as const, duration: 600, username: 'gus' },
+          affectedMessageIds: new Set(['m-live']),
+          clearedAtMs: clearedAt,
+        },
+      ],
+    ]);
+    const rows = [
+      { id: 'm-old', user_id: '7', timestamp: String(clearedAt - 5000) },
+      { id: 'm-new', user_id: '7', timestamp: String(clearedAt + 5000) },
+      { id: 'm-other', user_id: '9', timestamp: String(clearedAt - 1000) },
+    ];
+    const after = applyClearedContextsToRows(before, rows);
+    expect(after).not.toBe(before);
+    expect([...after.get('7')!.affectedMessageIds].sort()).toEqual(['m-live', 'm-old']);
+
+    const marks = new Set(Array.from({ length: 850 }, (_, i) => `d-${i}`));
+    const kept = pruneDeletedMarks(marks, [], 800);
+    expect(kept.size).toBe(800);
+    expect(kept.has('d-849')).toBe(true);
+    expect(kept.has('d-49')).toBe(false);
+  });
+});

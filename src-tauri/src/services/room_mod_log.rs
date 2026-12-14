@@ -20,7 +20,7 @@ use std::sync::{Mutex, OnceLock};
 use crate::utils::capped::{capped_at, Capped};
 
 /// How many actions a channel keeps.
-const PER_CHANNEL: usize = 100;
+const PER_CHANNEL: usize = 500;
 
 /// Tells apart entries with no message id that share a millisecond.
 static ENTRY_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -404,14 +404,15 @@ mod tests {
     #[test]
     fn the_log_keeps_the_newest_hundred_newest_first() {
         let channel = "ring-test";
-        for i in 0..105 {
+        let total = (PER_CHANNEL + 5) as i64;
+        for i in 0..total {
             let ev = json!({ "broadcaster_user_login": channel, "moderator_user_name": "Kay", "action": "ban",
                              "ban": { "user_login": format!("u{i}"), "user_id": format!("{i}") } });
             record(entry_from(&ev, AT + i).unwrap());
         }
         let got = recent(channel);
-        assert_eq!(got.len(), 100);
-        assert_eq!(got[0].target.as_deref(), Some("u104"));
-        assert_eq!(got[99].target.as_deref(), Some("u5"));
+        assert_eq!(got.len(), PER_CHANNEL);
+        assert_eq!(got[0].target.as_deref(), Some(format!("u{}", total - 1).as_str()));
+        assert_eq!(got[PER_CHANNEL - 1].target.as_deref(), Some("u5"));
     }
 }

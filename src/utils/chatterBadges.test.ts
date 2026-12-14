@@ -190,6 +190,19 @@ describe('Homies custom badges toggle on their own', () => {
     const out = visibleChatterBadges({ hidden_badge_providers: ['homies', 'homies-custom'] }, twitch, seventv, list);
     expect(out.thirdParty.map((b) => b.title)).toEqual(['ffz']);
   });
+
+  it('hiding Limerino works case-insensitively across real member badge payloads (SN-923)', () => {
+    const spaceboy = [
+      tp('ffz'),
+      { ...tp('homies'), id: 'homies:homies-custom', title: 'Homies Custom' },
+      tp('limerino'),
+      tp('bchat'),
+      tp('badgehq'),
+      tp('chatlee'),
+    ];
+    const out = visibleChatterBadges({ hidden_badge_providers: ['Limerino'] }, twitch, seventv, spaceboy);
+    expect(out.thirdParty.map((b) => b.provider)).toEqual(['ffz', 'homies', 'bchat', 'badgehq', 'chatlee']);
+  });
 });
 
 describe('pickRoleBadge', () => {

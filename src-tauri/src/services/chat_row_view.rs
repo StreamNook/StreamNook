@@ -148,9 +148,13 @@ pub fn refresh(settings: &Settings) {
         link_preview_keep_link: d.link_preview_keep_link,
         link_preview_trusted: d.link_preview_trusted_domains.clone(),
     };
-    let own_badge_changed = prefs().show_own_sn_badge != next.show_own_sn_badge;
-    // The ids matter only while the badge is off; the registry's own saves keep them current.
-    if !next.show_own_sn_badge {
+    let prev = prefs();
+    let own_badge_changed = prev.show_own_sn_badge != next.show_own_sn_badge
+        || prev.show_third_party_badges != next.show_third_party_badges
+        || prev.hidden_badge_providers.iter().any(|p| p == "streamnook")
+            != next.hidden_badge_providers.iter().any(|p| p == "streamnook");
+    // The ids matter only while the badge is off or its visibility just flipped; the registry's own saves keep them current.
+    if !next.show_own_sn_badge || own_badge_changed {
         set_own_accounts(crate::services::account_store::AccountStore::list().into_iter().map(|a| a.user_id).collect());
     }
     if let Ok(mut guard) = PREFS.write() {
@@ -1129,7 +1133,7 @@ impl Item {
     }
     fn is_target(&self) -> bool {
         match self {
-            Item::Emote(e) => e.flags.is_none(),
+            Item::Emote(e) => e.flags.is_none() && !e.zero_width,
             Item::Emoji { .. } => true,
             _ => false,
         }

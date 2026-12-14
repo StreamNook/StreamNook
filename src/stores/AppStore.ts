@@ -892,7 +892,7 @@ export interface AppState {
 }
 
 /** Newest-first, in-memory ceiling across channels. */
-const MOD_LOG_CAP = 300;
+const MOD_LOG_CAP = 1000;
 
 /** Seconds to wait before each retry of a mod-log history load Rust rejected;
  *  the last wait repeats until the load succeeds or the channel closes. */

@@ -276,7 +276,7 @@ pub(crate) fn emote_cache_key(provider: &EmoteProvider, id: &str, tier: &str) ->
     match provider {
         EmoteProvider::SevenTV => format!("{}@{}", id, tier),
         EmoteProvider::Twitch => format!("twitch-{}", id),
-        EmoteProvider::BTTV => format!("bttv-{}", id),
+        EmoteProvider::BTTV => format!("bttv-{}@2x", id),
         EmoteProvider::FFZ => format!("ffz-{}", id),
         EmoteProvider::Kick => format!("kick-{}", id),
     }

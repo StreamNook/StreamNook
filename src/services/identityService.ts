@@ -269,6 +269,7 @@ export async function setIdentity(
   paint: string | null,
   customized: boolean,
   accountId?: string,
+  explicitCustom?: boolean,
 ): Promise<void> {
   // Do NOT clearResolvedIdentity here: chat would immediately re-read the
   // edge-cached resolve endpoint and re-cache the PRE-write bundle. The resolved
@@ -282,6 +283,7 @@ export async function setIdentity(
       paint,
       customized,
       accountId: accountId ?? null,
+      explicitCustom: explicitCustom ?? null,
     })) as IdentityLoadout & { resolved?: ResolvedIdentity | null };
     const { resolved, ...loadout } = saved;
     const id = loadout.twitch_user_id || userId;

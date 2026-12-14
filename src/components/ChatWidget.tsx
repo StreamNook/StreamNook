@@ -1959,7 +1959,7 @@ const ChatWidgetInner = ({
   // truncating it; the rest wait for a real overflow. Written straight
   // to the element, so a resize never re-renders the chat.
   const [headerRowEl, setHeaderRowEl] = useState<HTMLDivElement | null>(null);
-  useEffect(() => (headerRowEl ? fitHeaderDensity(headerRowEl, 6, 3) : undefined), [headerRowEl]);
+  useEffect(() => (headerRowEl ? fitHeaderDensity(headerRowEl, 6, 2) : undefined), [headerRowEl]);
   // Rows scroll beneath the floating header, so the header takes pointer input
   // itself: a click on it must never land on a name hidden underneath. The
   // wheel is the one input that should still reach what it covers, so it is
@@ -6985,16 +6985,16 @@ const ChatWidgetInner = ({
               ref={glanceRef}
               data-chat-glance=""
               {...headerReveal.triggerProps}
-              onClick={pinnedMessages.length > 0 ? togglePinned : headerReveal.click}
+              onClick={headerReveal.click}
               className="pointer-events-auto flex h-[18px] cursor-pointer items-center gap-1.5 border-b border-borderSubtle px-3 backdrop-blur-ultra"
               style={{ backgroundColor: 'color-mix(in srgb, var(--color-background) calc(100% - 10% * var(--glass-strength, 1)), transparent)' }}
             >
               <button
                 type="button"
-                aria-label={pinnedMessages.length > 0 ? 'Toggle pinned message' : 'Show chat header'}
+                aria-label="Show chat header"
                 onClick={(e) => {
                   e.stopPropagation();
-                  (pinnedMessages.length > 0 ? togglePinned : headerReveal.click)();
+                  headerReveal.click();
                 }}
                 className="flex flex-1 min-w-0 items-center gap-1.5 h-full text-left bg-transparent border-0 p-0 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/60 rounded-sm"
               >
@@ -7030,8 +7030,7 @@ const ChatWidgetInner = ({
           <div className="relative z-10">
               <div
                 ref={setHeaderRowEl}
-                className={`chat-header-row flex items-center gap-2 ${pinnedMessages.length > 0 ? 'pointer-events-auto cursor-pointer' : ''}`}
-                onClick={pinnedMessages.length > 0 ? togglePinned : undefined}
+                className="chat-header-row flex items-center gap-2"
                 onContextMenu={(e) => {
                   if (IS_MOBILE || activeView === 'modroom') return;
                   e.preventDefault();

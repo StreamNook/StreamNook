@@ -1184,7 +1184,7 @@ const ProfileSettings = () => {
     );
     const next = { customized: true, badges: nextBadges };
     setLoadout(next);
-    void setIdentity(currentUser.user_id, next.badges, null, true);
+    void setIdentity(currentUser.user_id, next.badges, null, true, undefined, true);
     updateProfilePreview({ bumpBadges: true }); // re-resolve the preview's badge row
   };
   const tier = streamNookUserNumber !== null ? getTier(streamNookUserNumber) : null;

@@ -1366,6 +1366,7 @@ struct ClearChat {
     target_user_id: Option<String>,
     target_user: Option<String>,
     ban_duration_secs: Option<u64>,
+    timestamp: Option<String>,
 }
 
 impl ClearChat {
@@ -1375,7 +1376,8 @@ impl ClearChat {
             "channel": self.channel,
             "target_user_id": self.target_user_id,
             "target_user": self.target_user,
-            "ban_duration": self.ban_duration_secs
+            "ban_duration": self.ban_duration_secs,
+            "timestamp": self.timestamp
         })
     }
 }
@@ -1405,6 +1407,7 @@ impl IrcService {
             target_user: line_trailing(line).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()),
             // An unreadable length is no length (a ban), never a 0 s timeout.
             ban_duration_secs: Self::extract_tag_value(line, "ban-duration").and_then(|d| d.parse::<u64>().ok()),
+            timestamp: Self::extract_tag_value(line, "tmi-sent-ts"),
         }
     }
 

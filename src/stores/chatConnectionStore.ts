@@ -114,6 +114,9 @@ export interface RoomModLogEntry {
 export interface ClearedUserEntry {
   context: ModerationContext;
   affectedMessageIds: Set<string>;
+  /** Epoch ms when the CLEARCHAT fired, so deferred/backfilled rows older than
+   *  the timeout still receive the cleared mark when they land. */
+  clearedAtMs?: number;
 }
 
 export interface RoomState {
@@ -927,7 +930,11 @@ function scheduleFlush(immediate = false, channelKey?: string): void {
 const MOD_MARK_KEEP_NEWEST = 500;
 const MOD_MARK_PRUNE_EVERY = 256;
 
-export function pruneDeletedMarks(marks: Set<string>, rows: readonly unknown[]): Set<string> {
+export function pruneDeletedMarks(
+  marks: Set<string>,
+  rows: readonly unknown[],
+  keepNewest: number = Math.max(MOD_MARK_KEEP_NEWEST, getActiveHistoryMax()),
+): Set<string> {
   const shown = new Set<string>();
   for (const row of rows) {
     if (typeof row === 'string') {
@@ -940,7 +947,7 @@ export function pruneDeletedMarks(marks: Set<string>, rows: readonly unknown[]):
     if (m?.tags?.id) shown.add(m.tags.id);
   }
   const kept = new Set<string>();
-  const firstNewest = marks.size - MOD_MARK_KEEP_NEWEST;
+  const firstNewest = marks.size - keepNewest;
   let i = 0;
   for (const id of marks) {
     if (i >= firstNewest || shown.has(id)) kept.add(id);
@@ -968,7 +975,7 @@ function markMessageDeleted(slice: ChannelSlice, id: string): void {
 // once per ~256 messages instead of per message.
 const SEEN_TRIM_SLACK = 256;
 function trimSeenIds(slice: ChannelSlice): void {
-  const cap = CHAT_MAX_WITH_BUFFER;
+  const cap = Math.max(CHAT_MAX_WITH_BUFFER, getActiveHistoryMax() + CHAT_BUFFER_SIZE);
   if (slice.seenMessageIds.size <= cap + SEEN_TRIM_SLACK) return;
   const keep = new Set(Array.from(slice.seenMessageIds).slice(-cap));
   for (const m of slice.messages) {
@@ -976,6 +983,38 @@ function trimSeenIds(slice: ChannelSlice): void {
     if (id) keep.add(id);
   }
   slice.seenMessageIds = keep;
+}
+
+/** Propagate existing CLEARCHAT watermarks onto deferred or backfilled rows
+ *  that arrived after the timeout/ban fired. Copy-on-write on the Map and Set
+ *  so React memoized lists detect the change. */
+export function applyClearedContextsToRows(
+  contexts: Map<string, ClearedUserEntry>,
+  rows: readonly unknown[],
+): Map<string, ClearedUserEntry> {
+  if (contexts.size === 0 || rows.length === 0) return contexts;
+  let next: Map<string, ClearedUserEntry> | null = null;
+  for (const row of rows) {
+    const uid =
+      typeof row === 'string'
+        ? row.match(/(?:^@|;)user-id=([^;]+)/)?.[1]
+        : (row as { user_id?: string } | null)?.user_id;
+    if (!uid) continue;
+    const entry = (next ?? contexts).get(uid);
+    if (!entry) continue;
+    const msgId =
+      typeof row === 'string'
+        ? row.match(/(?:^@?|;)id=([^;]+)/)?.[1]
+        : (row as { id?: string } | null)?.id;
+    if (!msgId || entry.affectedMessageIds.has(msgId)) continue;
+    const ts = messageTs(row);
+    if (entry.clearedAtMs !== undefined && ts !== null && ts > entry.clearedAtMs) continue;
+    if (!next) next = new Map(contexts);
+    const updatedIds = new Set(entry.affectedMessageIds);
+    updatedIds.add(msgId);
+    next.set(uid, { ...entry, affectedMessageIds: updatedIds });
+  }
+  return next ?? contexts;
 }
 
 function flushPending(): void {
@@ -1368,6 +1407,7 @@ function releaseHistoryHold(slice: ChannelSlice): boolean {
     liveAppendLimit(slice, getActiveHistoryMax()),
     slice.liveMessageCount,
   );
+  slice.clearedUserContexts = applyClearedContextsToRows(slice.clearedUserContexts, hold.held);
   return true;
 }
 
@@ -2413,11 +2453,13 @@ async function preloadChannel(
       // rows.
       if (mode === 'backfill') {
         insertChronological(slice, filtered);
+        slice.clearedUserContexts = applyClearedContextsToRows(slice.clearedUserContexts, filtered);
       } else {
         const newest = filtered.slice(-FIRST_PAINT_HISTORY_ROWS);
         deferred.rows = filtered.slice(0, filtered.length - newest.length);
         deferred.slice = slice;
         slice.messages = [...newest, ...slice.messages];
+        slice.clearedUserContexts = applyClearedContextsToRows(slice.clearedUserContexts, newest);
       }
       const limit = currentBufferLimit(slice, getActiveHistoryMax());
       if (slice.messages.length > limit) {
@@ -2435,6 +2477,7 @@ async function preloadChannel(
         if (getSlice(key) !== target) return;
         withSlice(key, (slice) => {
           slice.messages = [...older, ...slice.messages];
+          slice.clearedUserContexts = applyClearedContextsToRows(slice.clearedUserContexts, older);
           const stageLimit = currentBufferLimit(slice, getActiveHistoryMax());
           if (slice.messages.length > stageLimit) {
             slice.messages = slice.messages.slice(slice.messages.length - stageLimit);
@@ -2830,6 +2873,8 @@ function handleWsMessage(raw: string) {
             if (msgId) present.add(msgId);
             if (msgUserId === parsed.target_user_id && msgId) affected.add(msgId);
           }
+          const rawTs = parsed.timestamp !== undefined ? Number(parsed.timestamp) : NaN;
+          const clearedAtMs = Number.isFinite(rawTs) && rawTs > 0 ? rawTs : Date.now();
           slice.clearedUserContexts = withClearedEntry(slice.clearedUserContexts, present, parsed.target_user_id, {
             context: {
               type: modType,
@@ -2838,6 +2883,7 @@ function handleWsMessage(raw: string) {
               ...namedContext(named),
             },
             affectedMessageIds: affected,
+            clearedAtMs,
           });
         };
         if (ch) withSlice(ch, apply);

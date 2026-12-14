@@ -151,16 +151,32 @@ import { noteTranslatedByHand } from '../utils/translateWholeChat';
 // `pullBack` applies BetterTTV's zero-space modifier (z!), which eats the
 // space before the target rather than overlaying it. It is suppressed for the
 // first element of a message so the emote does not hang off the left edge.
+const bttvSrcSet = (id: string) =>
+  `https://cdn.betterttv.net/emote/${id}/2x 1x, https://cdn.betterttv.net/emote/${id}/3x 2x`;
+
 const wrapWithEmoteEffects = (
   node: React.ReactNode,
   flags: number,
   key: string,
   pullBack: boolean,
+  orderedTransformFlags?: readonly number[],
 ): React.ReactElement => {
   let out = node;
   const transforms: string[] = [];
-  for (const [bit, value] of MODIFIER_TRANSFORMS) {
-    if (flags & bit) transforms.push(value);
+  if (orderedTransformFlags && orderedTransformFlags.length > 0) {
+    const seen = new Set<number>();
+    for (const memberFlags of orderedTransformFlags) {
+      for (const [bit, value] of MODIFIER_TRANSFORMS) {
+        if ((memberFlags & bit) !== 0 && !seen.has(bit)) {
+          seen.add(bit);
+          transforms.push(value);
+        }
+      }
+    }
+  } else {
+    for (const [bit, value] of MODIFIER_TRANSFORMS) {
+      if (flags & bit) transforms.push(value);
+    }
   }
   if (transforms.length) {
     out = (
@@ -1563,6 +1579,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       // One rule with Rust's native rows (utils/emoteClick.ts `emoteRef`).
       const source = emoteRef(emoteUrl, segment.emoteId);
       const is7TVEmote = source === '7tv';
+      const isBTTVEmote = source === 'bttv';
       const emoteTier = giant ? ('4x' as const) : inlineEmoteTier();
 
       // Resolve the real provider so the cache key matches the provider-
@@ -1610,8 +1627,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       // NOT serving a fixed-size disk file (a local file is one resolution, so
       // srcSet would be meaningless and could re-pull from the network).
       let srcSet: string | undefined = undefined;
-      if (!giant && !cachedEmoteUrl && is7TVEmote && segment.emoteId) {
-        srcSet = sevenTvSrcSet(segment.emoteId);
+      if (!giant && !cachedEmoteUrl && segment.emoteId) {
+        if (is7TVEmote) srcSet = sevenTvSrcSet(segment.emoteId);
+        else if (isBTTVEmote) srcSet = bttvSrcSet(segment.emoteId);
       }
 
       const displaySrc = wantStatic ? staticEmoteUrl(displayUrl) : cachedEmoteUrl || displayUrl;
@@ -1886,7 +1904,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         : undefined;
       const previewUrl = cachedPreviewUrl ?? (is7TVEmote && segment.emoteId
         ? sevenTvEmoteUrl(segment.emoteId, '4x')
-        : emoteUrl);
+        : isBTTVEmote && segment.emoteId
+          ? `https://cdn.betterttv.net/emote/${segment.emoteId}/3x`
+          : emoteUrl);
       // User-configurable hover-preview height. Defaults to 96px (one step up
       // from the original fixed 64px preview). maxWidth scales with it so wide
       // 7TV emotes aren't clipped in the card.
@@ -2162,9 +2182,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     // BetterTTV modifiers attach across exactly one space; zero-width overlays
     // (below) attach across any run, as Chatterino and 7TV stack them.
     const isSingleSpace = (s: EmoteSegment) => s.type === 'text' && s.content === ' ';
-    // A modifier can never be another modifier's target.
+    // A modifier or zero-width overlay can never be another modifier's target.
     const isTarget = (s: EmoteSegment) =>
-      (s.type === 'emote' || s.type === 'emoji') && s.modifierFlags == null;
+      ((s.type === 'emote' && !s.isZeroWidth) || s.type === 'emoji') && s.modifierFlags == null;
 
     // Holds spacers as well as modifiers, so an unmatched run can be flushed
     // back verbatim and "w! hello" keeps its space.
@@ -2276,9 +2296,20 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     giant: boolean = false,
   ): React.ReactNode => {
     if (Array.isArray(group)) {
-      const aggFlags = group
-        .slice(1)
-        .reduce((acc, seg) => (memberContributes(seg) ? acc | (seg.modifierFlags ?? 0) : acc), 0);
+      const contributingMembers = group.slice(1).filter(memberContributes);
+      const aggFlags = contributingMembers.reduce((acc, seg) => acc | (seg.modifierFlags ?? 0), 0);
+      // Preserve typed orientation for CSS transforms (which evaluate right-to-left):
+      // prefix modifiers apply inner-to-outer (so outermost stays left), while suffix
+      // modifiers apply left-to-right (so the last typed sits outermost on the left).
+      const orderedTransformFlags = [
+        ...contributingMembers
+          .filter((s) => ((s.modifierFlags ?? 0) & MOD_PREFIX) !== 0)
+          .map((s) => s.modifierFlags ?? 0),
+        ...contributingMembers
+          .filter((s) => ((s.modifierFlags ?? 0) & MOD_PREFIX) === 0)
+          .reverse()
+          .map((s) => s.modifierFlags ?? 0),
+      ];
       // Effect bits only. Hidden alone (legacy overlay modifiers) needs no
       // wrapper, and MOD_PREFIX is a routing marker rather than an effect,
       // so neither may force the wrapper path.
@@ -2339,7 +2370,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           })}
         </span>
       );
-      const baseDrawn = effectBits ? wrapWithEmoteEffects(gridSpan, effectBits, hasComboTooltip ? `group-fx-${index}` : `group-${index}`, index > 0) : gridSpan;
+      const baseDrawn = effectBits ? wrapWithEmoteEffects(gridSpan, effectBits, hasComboTooltip ? `group-fx-${index}` : `group-${index}`, index > 0, orderedTransformFlags) : gridSpan;
       let drawn: React.ReactNode = baseDrawn;
       if (hasComboTooltip) {
         const isCompactTooltip = !!chatDesign?.compact_emote_tooltips;
@@ -2369,8 +2400,13 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                   (seg.emoteId ? `https://static-cdn.jtvnw.net/emoticons/v2/${seg.emoteId}/default/dark/2.0` : '');
                 const source = emoteRef(emoteUrl, seg.emoteId);
                 const is7TV = source === '7tv';
+                const isBTTV = source === 'bttv';
                 const cachedPreviewUrl = is7TV && seg.emoteId ? getCachedEmoteUrl(seg.emoteId, '7tv', '4x') : undefined;
-                const previewUrl = cachedPreviewUrl ?? (is7TV && seg.emoteId ? sevenTvEmoteUrl(seg.emoteId, '4x') : emoteUrl);
+                const previewUrl = cachedPreviewUrl ?? (is7TV && seg.emoteId
+                  ? sevenTvEmoteUrl(seg.emoteId, '4x')
+                  : isBTTV && seg.emoteId
+                    ? `https://cdn.betterttv.net/emote/${seg.emoteId}/3x`
+                    : emoteUrl);
                 return { seg, isBlurred: memberBlurred, is7TV, provider: source ?? undefined, cachedPreviewUrl, previewUrl, inlineUrl: emoteUrl };
               });
               const anyCreditable = memberMeta.some((m) => m.seg.type === 'emote' && canCredit(m.is7TV ? '7tv' : (m.provider ?? '')));
@@ -2420,7 +2456,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               ) : null;
               return (
                 <div className="flex flex-col items-center gap-1.5 py-0.5 max-w-[260px]">
-                  {previewStack && (effectBits ? wrapWithEmoteEffects(previewStack, effectBits, `combo-preview-${index}`, false) : previewStack)}
+                  {previewStack && (effectBits ? wrapWithEmoteEffects(previewStack, effectBits, `combo-preview-${index}`, false, orderedTransformFlags) : previewStack)}
                   <div className="text-center flex flex-col items-center gap-0.5">
                     <span className="font-bold text-[13px] leading-tight flex flex-wrap items-center justify-center gap-x-1">
                       {stackMembers.map((s, si) => (
@@ -3394,7 +3430,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           parts.push(
             <span
               key={`username-${keyIndex++}`}
-              className="inline-flex items-center align-middle"
+              className="inline-flex flex-wrap items-center align-middle"
               style={{ fontSize: `${chatDesign?.font_size ?? 14}px` }}
             >
               {renderBadges()}

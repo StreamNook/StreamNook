@@ -1510,20 +1510,32 @@ fn bchat_wearers(feed: &BChatBadgesResponse) -> Vec<(&str, &BChatBadge, (String,
 }
 
 fn bchat_gallery_tiles(feed: &BChatBadgesResponse, viewer_user_id: Option<&str>) -> Vec<ThirdPartyGalleryBadge> {
-    bchat_wearers(feed)
-        .into_iter()
-        .map(|(id, badge, (x1, x2, x4), wearers)| ThirdPartyGalleryBadge {
+    let mut budget = BCHAT_MAX_ASSIGNMENTS;
+    let mut out = Vec::new();
+    for (id, badge) in &feed.badges.0 {
+        let Some((x1, x2, x4)) = badge.image_urls() else { continue };
+        let mut holders: HashSet<&str> = HashSet::new();
+        for uid in badge.users.iter().map(|u| u.trim()) {
+            if budget == 0 {
+                break;
+            }
+            if is_valid_moltorino_user_id(uid) && holders.insert(uid) {
+                budget -= 1;
+            }
+        }
+        out.push(ThirdPartyGalleryBadge {
             id: format!("bchat-{}", id.trim()),
             provider: BadgeProvider::BChat,
             title: badge.title(id),
             image_1x: x1,
             image_2x: x2,
             image_4x: x4,
-            user_count: wearers.len(),
-            owned: viewer_user_id.is_some_and(|v| wearers.contains(&v)),
+            user_count: holders.len(),
+            owned: viewer_user_id.is_some_and(|v| holders.contains(v)),
             click_url: Some(BCHAT_CLICK_URL.to_string()),
-        })
-        .collect()
+        });
+    }
+    out
 }
 
 const BADGEHQ_BADGES_URL: &str = "https://badgehq.jessekettle.xyz/api/v1/badges";
@@ -1652,6 +1664,14 @@ fn badgehq_catalog(feed: &BadgeHQResponse) -> Vec<BadgeHQEntry<'_>> {
 }
 
 fn badgehq_holdings<'a>(feed: &'a BadgeHQResponse, catalog: &[BadgeHQEntry<'_>]) -> Vec<(&'a str, Vec<usize>)> {
+    badgehq_holdings_with_cap(feed, catalog, BADGEHQ_MAX_PER_USER)
+}
+
+fn badgehq_holdings_with_cap<'a>(
+    feed: &'a BadgeHQResponse,
+    catalog: &[BadgeHQEntry<'_>],
+    max_per_user: usize,
+) -> Vec<(&'a str, Vec<usize>)> {
     let by_raw_id: HashMap<&str, usize> = catalog
         .iter()
         .enumerate()
@@ -1674,7 +1694,7 @@ fn badgehq_holdings<'a>(feed: &'a BadgeHQResponse, catalog: &[BadgeHQEntry<'_>])
             .collect();
         owned.sort_unstable();
         owned.dedup();
-        owned.truncate(BADGEHQ_MAX_PER_USER.min(budget));
+        owned.truncate(max_per_user.min(budget));
         if owned.is_empty() {
             continue;
         }
@@ -1703,7 +1723,7 @@ fn badgehq_gallery_tiles(feed: &BadgeHQResponse, viewer_user_id: Option<&str>) -
     let catalog = badgehq_catalog(feed);
     let mut wearers = vec![0usize; catalog.len()];
     let mut viewer_owns = vec![false; catalog.len()];
-    for (uid, owned) in badgehq_holdings(feed, &catalog) {
+    for (uid, owned) in badgehq_holdings_with_cap(feed, &catalog, catalog.len()) {
         let is_viewer = viewer_user_id == Some(uid);
         for idx in owned {
             wearers[idx] += 1;
@@ -1713,7 +1733,7 @@ fn badgehq_gallery_tiles(feed: &BadgeHQResponse, viewer_user_id: Option<&str>) -
     catalog
         .into_iter()
         .enumerate()
-        .filter(|(_, entry)| entry.item.listed)
+        .filter(|(idx, entry)| entry.item.listed || viewer_owns[*idx])
         .map(|(idx, entry)| ThirdPartyGalleryBadge {
             id: entry.id,
             provider: BadgeProvider::BadgeHQ,
@@ -5759,16 +5779,18 @@ mod tests {
     }
 
     #[test]
-    fn bchat_gallery_counts_wearers() {
+    fn bchat_gallery_counts_all_owned_badges_while_wear_stays_first() {
         let tp = bchat_cache();
+        // 824594608 is listed in both admins and supporters: chat wears the first,
+        // while the gallery counts every bChat badge the viewer owns (SN-919).
         let tiles = bchat_gallery_tiles(tp.bchat.as_ref().unwrap(), Some("824594608"));
         let rows: Vec<(&str, usize, bool)> = tiles.iter().map(|t| (t.id.as_str(), t.user_count, t.owned)).collect();
-        assert_eq!(rows, [("bchat-admins", 2, true), ("bchat-supporters", 1, false), ("bchat-liptongod", 1, false)]);
+        assert_eq!(rows, [("bchat-admins", 2, true), ("bchat-supporters", 2, true), ("bchat-liptongod", 1, false)]);
         // The two "Supporter" groups share a title, so the gallery shows them as one tile.
         let merged = third_party_gallery_tiles(&tp, None);
         let bchat: Vec<(&str, usize)> =
             merged.iter().filter(|t| t.provider == BadgeProvider::BChat).map(|t| (t.title.as_str(), t.user_count)).collect();
-        assert_eq!(bchat, [("bChat Admin", 2), ("bChat Supporter", 2)]);
+        assert_eq!(bchat, [("bChat Admin", 2), ("bChat Supporter", 3)]);
     }
 
     #[test]
@@ -5919,6 +5941,9 @@ mod tests {
     #[test]
     fn badgehq_gallery_filters_unlisted_and_disambiguates_animated_tooltips() {
         let tp = badgehq_cache();
+        // Viewer 1001 owns an unlisted badge (secret_staff) and a 5th badge (extra_b):
+        // the gallery includes all owned badges for the viewer while keeping unlisted
+        // badges hidden for viewers who do not own them (SN-919).
         let tiles = badgehq_gallery_tiles(tp.badgehq.as_ref().unwrap(), Some("1001"));
         let rows: Vec<(&str, &str, usize, bool)> = tiles
             .iter()
@@ -5928,12 +5953,15 @@ mod tests {
             rows,
             [
                 ("badgehq-developer", "BadgeHQ Developer", 1, true),
+                ("badgehq-secret_staff", "BadgeHQ Secret", 1, true),
                 ("badgehq-supporter_animated", "BadgeHQ Supporter (Animated)", 1, false),
                 ("badgehq-supporter", "BadgeHQ Supporter", 1, true),
                 ("badgehq-extra_a", "BadgeHQ Extra A", 1, true),
-                ("badgehq-extra_b", "BadgeHQ Extra B", 0, false),
+                ("badgehq-extra_b", "BadgeHQ Extra B", 1, true),
             ]
         );
+        let anon_tiles = badgehq_gallery_tiles(tp.badgehq.as_ref().unwrap(), None);
+        assert!(anon_tiles.iter().all(|t| t.id != "badgehq-secret_staff"));
         let merged = third_party_gallery_tiles(&tp, None);
         let supporters: Vec<&str> = merged
             .iter()

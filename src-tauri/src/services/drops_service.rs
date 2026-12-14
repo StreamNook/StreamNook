@@ -1062,7 +1062,9 @@ impl DropsService {
 
                 for drop_json in drops {
                     let drop_id = drop_json["id"].as_str().unwrap_or("").to_string();
-                    let drop_name = drop_json["name"].as_str().unwrap_or("").to_string();
+                    let drop_name = crate::services::badge_window::decode_html_entities(
+                        drop_json["name"].as_str().unwrap_or(""),
+                    );
                     let required_minutes =
                         drop_json["requiredMinutesWatched"].as_i64().unwrap_or(0) as i32;
 
@@ -1073,7 +1075,9 @@ impl DropsService {
                             if let Some(benefit) = edge.get("benefit") {
                                 benefit_edges.push(DropBenefit {
                                     id: benefit["id"].as_str().unwrap_or("").to_string(),
-                                    name: benefit["name"].as_str().unwrap_or("").to_string(),
+                                    name: crate::services::badge_window::decode_html_entities(
+                                        benefit["name"].as_str().unwrap_or(""),
+                                    ),
                                     image_url: benefit["imageAssetURL"]
                                         .as_str()
                                         .unwrap_or("")
@@ -1178,13 +1182,14 @@ impl DropsService {
 
             let campaign = DropCampaign {
                 id: campaign_json["id"].as_str().unwrap_or("").to_string(),
-                name: campaign_json["name"].as_str().unwrap_or("").to_string(),
+                name: crate::services::badge_window::decode_html_entities(
+                    campaign_json["name"].as_str().unwrap_or(""),
+                ),
                 game_id,
                 game_name,
-                description: campaign_json["description"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_string(),
+                description: crate::services::badge_window::decode_html_entities(
+                    campaign_json["description"].as_str().unwrap_or(""),
+                ),
                 image_url,
                 start_at,
                 end_at,
@@ -1259,9 +1264,11 @@ impl DropsService {
                 if let Ok(dt) = DateTime::parse_from_rfc3339(last_awarded) {
                     completed_drops.push(CompletedDrop {
                         id: id.to_string(),
-                        name: name.to_string(),
+                        name: crate::services::badge_window::decode_html_entities(name),
                         image_url: image_url.to_string(),
-                        game_name: event["game"]["name"].as_str().map(|s| s.to_string()),
+                        game_name: event["game"]["name"]
+                            .as_str()
+                            .map(crate::services::badge_window::decode_html_entities),
                         is_connected: event["isConnected"].as_bool().unwrap_or(false),
                         required_account_link: event["requiredAccountLink"]
                             .as_str()
@@ -1639,7 +1646,9 @@ impl DropsService {
                 if let Some(drops) = campaign_json["timeBasedDrops"].as_array() {
                     for drop_json in drops {
                         let drop_id = drop_json["id"].as_str().unwrap_or("").to_string();
-                        let drop_name = drop_json["name"].as_str().unwrap_or("").to_string();
+                        let drop_name = crate::services::badge_window::decode_html_entities(
+                            drop_json["name"].as_str().unwrap_or(""),
+                        );
                         let required_minutes =
                             drop_json["requiredMinutesWatched"].as_i64().unwrap_or(0) as i32;
 
@@ -1650,7 +1659,9 @@ impl DropsService {
                                 if let Some(benefit) = edge.get("benefit") {
                                     benefit_edges.push(DropBenefit {
                                         id: benefit["id"].as_str().unwrap_or("").to_string(),
-                                        name: benefit["name"].as_str().unwrap_or("").to_string(),
+                                        name: crate::services::badge_window::decode_html_entities(
+                                            benefit["name"].as_str().unwrap_or(""),
+                                        ),
                                         image_url: benefit["imageAssetURL"]
                                             .as_str()
                                             .unwrap_or("")
@@ -1769,13 +1780,14 @@ impl DropsService {
 
                 let mut listed = DropCampaign {
                     id: campaign_json["id"].as_str().unwrap_or("").to_string(),
-                    name: campaign_json["name"].as_str().unwrap_or("").to_string(),
+                    name: crate::services::badge_window::decode_html_entities(
+                        campaign_json["name"].as_str().unwrap_or(""),
+                    ),
                     game_id,
                     game_name,
-                    description: campaign_json["description"]
-                        .as_str()
-                        .unwrap_or("")
-                        .to_string(),
+                    description: crate::services::badge_window::decode_html_entities(
+                        campaign_json["description"].as_str().unwrap_or(""),
+                    ),
                     image_url,
                     start_at,
                     end_at,
@@ -2920,14 +2932,16 @@ impl DropsService {
 
                     TimeBasedDrop {
                         id: drop.id.clone(),
-                        name: drop.name.clone(),
+                        name: crate::services::badge_window::decode_html_entities(&drop.name),
                         required_minutes_watched: drop.required_minutes_watched,
                         benefit_edges: drop
                             .benefit_edges
                             .iter()
                             .map(|edge| DropBenefit {
                                 id: edge.benefit.id.clone(),
-                                name: edge.benefit.name.clone(),
+                                name: crate::services::badge_window::decode_html_entities(
+                                    &edge.benefit.name,
+                                ),
                                 image_url: edge.benefit.image_asset_url.clone(),
                                 distribution_type: None, // GQL struct doesn't have this field
                             })
@@ -2950,10 +2964,12 @@ impl DropsService {
 
             result.push(DropCampaign {
                 id: campaign.id,
-                name: campaign.name,
+                name: crate::services::badge_window::decode_html_entities(&campaign.name),
                 game_id: campaign.game.id,
                 game_name: campaign.game.name,
-                description: campaign.description,
+                description: crate::services::badge_window::decode_html_entities(
+                    &campaign.description,
+                ),
                 image_url: campaign.image_url,
                 start_at: DateTime::parse_from_rfc3339(&campaign.start_at)
                     .unwrap_or_else(|_| {

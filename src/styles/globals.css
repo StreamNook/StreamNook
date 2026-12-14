@@ -1784,16 +1784,17 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
 .chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-profile .dropdown-label {
   display: none;
 }
-.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-uptime,
-.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-rule,
-.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-stats--uptime-only {
+/* First drop buttons whose action is also in More, with a capsule that held
+   nothing else, and the pin's caret, BEFORE hiding the stream uptime timer (SN-888). */
+.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-shortcut,
+.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-tools:not(:has(> :not(.chat-header-shortcut))),
+.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-btn--pin > svg:last-child {
   display: none;
 }
-/* Then the buttons whose action is also in More, with a capsule that held nothing
-   else, and the pin's caret. */
-.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-shortcut,
-.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-tools:not(:has(> :not(.chat-header-shortcut))),
-.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-btn--pin > svg:last-child {
+/* Then hide the uptime timer when the bar is still tight. */
+.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-uptime,
+.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-rule,
+.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-stats--uptime-only {
   display: none;
 }
 /* Then the count goes and a button for the same list takes its place. */
@@ -4509,6 +4510,8 @@ textarea:where(.glass-input)::placeholder {
 .sn-chat-badge {
   width: calc(1.4em * var(--sn-badge-scale, 1));
   height: calc(1.4em * var(--sn-badge-scale, 1));
+  flex-shrink: 0;
+  object-fit: contain;
 }
 
 /* The StreamNook mark is opaque to the edge of its canvas, where Twitch and
@@ -4747,6 +4750,7 @@ textarea:where(.glass-input)::placeholder {
    line; `middle` measured from the x-height drew them about 2px low. */
 .sn-badge-strip {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
   vertical-align: calc(0.38em - 0.7em * var(--sn-badge-scale, 1));

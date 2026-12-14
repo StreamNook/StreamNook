@@ -61,13 +61,13 @@ export function PlayerVolumeOsd({ osd, boost = 1 }: PlayerVolumeOsdProps) {
   // Its COLOUR is keyed to the effective level instead, so a boosted stream runs
   // hot earlier — which is the honest reading, since a 1.5x boost really is at
   // full loudness by 67%.
-  const barFill = Math.max(level * 100, 1);
+  const barFill = level > 0 ? Math.max(level * 100, 1) : 0;
   const barColor = muted ? 'var(--color-text-muted)' : levelColor(Math.min(1, effective));
   // Garnish, deliberately: the bar picks up a faint bloom as it gets loud, and
   // none at all when muted or quiet.
   const glow = muted ? 0 : Math.min(1, effective) * 0.55;
 
-  const Icon = muted ? VolumeX : effective <= 0.5 ? Volume1 : Volume2;
+  const Icon = muted || level === 0 ? VolumeX : effective <= 0.5 ? Volume1 : Volume2;
 
   return (
     <div className="player-volume-osd pointer-events-none absolute inset-0 z-[70] flex items-center justify-center">

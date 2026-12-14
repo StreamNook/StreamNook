@@ -225,9 +225,12 @@ fn parse_personal_emotes(arr: &[serde_json::Value]) -> Vec<Emote> {
             .and_then(|v| v.as_str());
         let name = active.get("name").and_then(|v| v.as_str());
         if let (Some(id), Some(name)) = (id, name) {
-            let flags = data
+            let active_flags = active
                 .get("flags")
-                .or_else(|| active.get("flags"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            let data_flags = data
+                .get("flags")
                 .and_then(|v| v.as_i64())
                 .unwrap_or(0);
             let width = data
@@ -254,7 +257,7 @@ fn parse_personal_emotes(arr: &[serde_json::Value]) -> Vec<Emote> {
                     seventv_file_name(data)
                 ),
                 provider: EmoteProvider::SevenTV,
-                is_zero_width: Some((flags & 256) == 256),
+                is_zero_width: Some((active_flags & 1) == 1 || (data_flags & 256) == 256),
                 local_url: None,
                 emote_type: None,
                 owner_id: None,
@@ -733,9 +736,12 @@ pub(crate) fn parse_seventv_active_emotes(items: &[serde_json::Value]) -> Vec<Em
             .and_then(|v| v.as_str());
         let name = active_emote.get("name").and_then(|v| v.as_str());
         if let (Some(id), Some(name)) = (emote_id, name) {
-            let flags = emote_data
+            let active_flags = active_emote
                 .get("flags")
-                .or_else(|| active_emote.get("flags"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            let data_flags = emote_data
+                .get("flags")
                 .and_then(|v| v.as_i64())
                 .unwrap_or(0);
             let width = emote_data
@@ -762,7 +768,7 @@ pub(crate) fn parse_seventv_active_emotes(items: &[serde_json::Value]) -> Vec<Em
                     seventv_file_name(emote_data)
                 ),
                 provider: EmoteProvider::SevenTV,
-                is_zero_width: Some((flags & 256) == 256),
+                is_zero_width: Some((active_flags & 1) == 1 || (data_flags & 256) == 256),
                 local_url: None,
                 emote_type: None,
                 owner_id: None,
@@ -1917,7 +1923,7 @@ impl EmoteService {
         Some(Emote {
             id: id.to_string(),
             name: code.to_string(),
-            url: format!("https://cdn.betterttv.net/emote/{}/1x", id),
+            url: format!("https://cdn.betterttv.net/emote/{}/2x", id),
             provider: EmoteProvider::BTTV,
             is_zero_width: if modifier_flags.is_some() || is_overlay {
                 Some(true)
@@ -3486,9 +3492,23 @@ mod tests {
     fn bttv_plain_emote_has_no_modifier_fields() {
         let item = serde_json::json!({ "id": "def", "code": "Kappa", "modifier": false });
         let e = EmoteService::parse_bttv_emote(&item).unwrap();
+        assert_eq!(e.url, "https://cdn.betterttv.net/emote/def/2x");
         assert_eq!(e.is_zero_width, None);
         assert_eq!(e.modifier_flags, None);
         assert_eq!(e.ffz_sub_only, None);
+    }
+
+    #[test]
+    fn seventv_active_flag_bit_1_marks_zero_width() {
+        let items = vec![serde_json::json!({
+            "id": "e1",
+            "name": "ChannelZW",
+            "flags": 1,
+            "data": { "id": "e1", "flags": 0 }
+        })];
+        let parsed = parse_seventv_active_emotes(&items);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].is_zero_width, Some(true));
     }
 }
 

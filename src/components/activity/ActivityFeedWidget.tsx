@@ -7,6 +7,7 @@ import { useAppStore } from '../../stores/AppStore';
 import { computePaintStyle } from '../../services/seventvService';
 import { ChatBadgeIcons, type ResolvedTwitchBadge } from '../chat/ChatBadgeIcons';
 import type { ThirdPartyBadge } from '../../services/badgeService';
+import { visibleChatterBadges } from '../../utils/chatterBadges';
 import { badgeFoldLimit } from '../../utils/badgeFold';
 import type { BadgeOrderRank } from '../../utils/badgeOrder';
 import { useBadgeOrder } from '../../hooks/useBadgeOrder';
@@ -239,7 +240,8 @@ function ActorIdentity({ e, badgeRank }: { e: ActivityEvent; badgeRank: BadgeOrd
     cosmeticsKey ? (s.users.get(cosmeticsKey)?.thirdPartyBadges as ThirdPartyBadge[] | undefined) ?? EMPTY_TP_BADGES : EMPTY_TP_BADGES,
   );
   const paintShadowMode = useAppStore((s) => s.settings.cosmetics?.paint_shadows) ?? 'all';
-  const foldLimit = badgeFoldLimit(useAppStore((s) => s.settings.chat_design?.badge_fold_limit));
+  const chatDesign = useAppStore((s) => s.settings.chat_design);
+  const foldLimit = badgeFoldLimit(chatDesign?.badge_fold_limit);
 
   const name = e.actor.display_name || e.actor.username || 'Someone';
   const nameStyle = useMemo<CSSProperties>(
@@ -249,8 +251,9 @@ function ActorIdentity({ e, badgeRank }: { e: ActivityEvent; badgeRank: BadgeOrd
         : { color: e.actor.color || undefined },
     [paint, e.actor.color, paintShadowMode],
   );
-  const twitchBadges: ResolvedTwitchBadge[] = (e.actor.badges ?? []).map((b) => ({ key: b.key, info: b.info ?? null }));
-  const hasBadges = twitchBadges.length > 0 || !!seventvBadge || thirdPartyBadges.length > 0;
+  const rawTwitchBadges: ResolvedTwitchBadge[] = (e.actor.badges ?? []).map((b) => ({ key: b.key, info: b.info ?? null }));
+  const visibleBadges = visibleChatterBadges(chatDesign, rawTwitchBadges, seventvBadge, thirdPartyBadges);
+  const hasBadges = visibleBadges.twitch.length > 0 || !!visibleBadges.seventv || visibleBadges.thirdParty.length > 0;
 
   return (
     <span className="flex min-w-0 items-center gap-1">
@@ -270,9 +273,9 @@ function ActorIdentity({ e, badgeRank }: { e: ActivityEvent; badgeRank: BadgeOrd
       {hasBadges && (
         <span className="inline-flex flex-shrink-0 items-center gap-0.5 [--sn-badge-scale:0.82]">
           <ChatBadgeIcons
-            twitchBadges={twitchBadges}
-            seventvBadge={seventvBadge}
-            thirdPartyBadges={thirdPartyBadges}
+            twitchBadges={visibleBadges.twitch}
+            seventvBadge={visibleBadges.seventv}
+            thirdPartyBadges={visibleBadges.thirdParty}
             streamNookMemberId={null}
             foldLimit={foldLimit}
             keyPrefix="act"

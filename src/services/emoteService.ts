@@ -207,8 +207,9 @@ export function sevenTvTierUrl(id: string, tier: EmoteTier = inlineEmoteTier()):
  */
 function emoteCacheKey(id: string, provider?: string, tier: EmoteTier = inlineEmoteTier()): string {
   if (provider === '7tv') return `${id}@${tier}`;
+  if (provider === 'bttv') return `bttv-${id}@2x`;
   // Provider-namespaced so a Twitch emote and an FFZ emote that share a numeric
-  // id can't collide in the flat cache map. Must match emote_cache_target() in
+  // id can't collide in the flat cache map. Must match emote_cache_key() in
   // src-tauri/src/services/emote_prefetch_service.rs. Falls back to the bare id
   // only when provider is unknown (callers should pass it).
   return provider ? `${provider}-${id}` : id;

@@ -103,13 +103,22 @@ export function stepVolume(target: VolumeTarget, steps: number, step = WHEEL_VOL
   const volume = Math.min(1, Math.max(0, Math.round(raw * 100) / 100));
   const muted = steps > 0 && volume > 0 ? false : target.muted;
 
-  target.volume = volume;
+  if (target.volume !== volume) target.volume = volume;
   if (target.muted !== muted) target.muted = muted;
 
   return { volume, muted };
 }
 
-export function toggleVolumeMute(target: VolumeTarget) {
-  target.muted = !target.muted;
-  return { volume: target.volume, muted: target.muted };
+export function toggleVolumeMute(target: VolumeTarget, restoreVolume = 0.5) {
+  const fallback = restoreVolume > 0 ? restoreVolume : 0.5;
+  // At 0% unmuted, a mute toggle means "bring sound back" (same as unmuting
+  // from muted at 0%), so one click or middle-click restores audible sound
+  // immediately and the OSD reports the true restored level (SN-787 / SN-920).
+  if (target.muted || target.volume === 0) {
+    if (target.volume === 0) target.volume = fallback;
+    if (target.muted) target.muted = false;
+    return { volume: target.volume, muted: false };
+  }
+  target.muted = true;
+  return { volume: target.volume, muted: true };
 }

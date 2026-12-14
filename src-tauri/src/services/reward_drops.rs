@@ -93,13 +93,14 @@ pub fn display_group(campaign: &Value) -> Option<DisplayGroup> {
     ) {
         return Some(DisplayGroup {
             game_id: id.to_string(),
-            game_name: name.to_string(),
+            game_name: crate::services::badge_window::decode_html_entities(name),
             image_url: text(game, "boxArtURL").unwrap_or_default().to_string(),
             has_category: true,
         });
     }
     let label = text(&campaign["owner"], "name").or_else(|| text(campaign, "name"))?;
-    Some(no_category_group(label))
+    let decoded = crate::services::badge_window::decode_html_entities(label);
+    Some(no_category_group(&decoded))
 }
 
 fn no_category_group(label: &str) -> DisplayGroup {
@@ -249,7 +250,9 @@ fn group_drop(
                 }
                 pool_rewards.push(PoolReward {
                     id: pid.to_string(),
-                    name: p["name"].as_str().unwrap_or_default().to_string(),
+                    name: crate::services::badge_window::decode_html_entities(
+                        p["name"].as_str().unwrap_or_default(),
+                    ),
                     image_url: p["thumbnailURL"].as_str().unwrap_or_default().to_string(),
                     kind: reward_kind(p["distributionType"].as_str()).to_string(),
                     held: viewer.claimed_items.contains(pid),
@@ -259,7 +262,9 @@ fn group_drop(
         pool_ids.extend(pool.iter().filter_map(|p| p["id"].as_str().map(str::to_string)));
         let benefit = |item: &Value, distribution_type: Option<&str>| DropBenefit {
             id: item["id"].as_str().unwrap_or_default().to_string(),
-            name: item["name"].as_str().unwrap_or_default().to_string(),
+            name: crate::services::badge_window::decode_html_entities(
+                item["name"].as_str().unwrap_or_default(),
+            ),
             image_url: item["thumbnailURL"].as_str().unwrap_or_default().to_string(),
             distribution_type: distribution_type.map(str::to_string),
         };
@@ -382,7 +387,7 @@ fn group_drop(
                         .and_then(|b| b.distribution_type.clone());
                     DropBenefit {
                         id,
-                        name: name.to_string(),
+                        name: crate::services::badge_window::decode_html_entities(name),
                         image_url: s["earnedReward"]["thumbnailURL"].as_str().unwrap_or_default().to_string(),
                         distribution_type,
                     }
@@ -431,7 +436,9 @@ fn group_drop(
     };
     let next_reward = next.map(|r| DropBenefit {
         id: r["id"].as_str().unwrap_or_default().to_string(),
-        name: r["name"].as_str().unwrap_or_default().to_string(),
+        name: crate::services::badge_window::decode_html_entities(
+            r["name"].as_str().unwrap_or_default(),
+        ),
         image_url: r["thumbnailURL"].as_str().unwrap_or_default().to_string(),
         distribution_type: None,
     });
@@ -447,7 +454,9 @@ fn group_drop(
 
     TimeBasedDrop {
         id,
-        name: group["name"].as_str().unwrap_or_default().to_string(),
+        name: crate::services::badge_window::decode_html_entities(
+            group["name"].as_str().unwrap_or_default(),
+        ),
         required_minutes_watched: required_minutes as i32,
         benefit_edges,
         progress,
@@ -609,10 +618,12 @@ pub fn build(
         }
         out.push(DropCampaign {
             id: id.to_string(),
-            name: name.to_string(),
+            name: crate::services::badge_window::decode_html_entities(name),
             game_id: group.game_id,
             game_name: group.game_name,
-            description: text(item, "summary").filter(|s| *s != name).unwrap_or_default().to_string(),
+            description: crate::services::badge_window::decode_html_entities(
+                text(item, "summary").filter(|s| *s != name).unwrap_or_default(),
+            ),
             image_url,
             start_at,
             end_at,
@@ -1567,6 +1578,23 @@ mod tests {
         assert_eq!(merged["c0"]["id"], "a");
         assert_eq!(merged["c2"]["id"], "c");
         assert_eq!(merged["currentUser"]["id"], "u1");
+    }
+
+    #[test]
+    fn decodes_html_entities_in_drop_and_benefit_names() {
+        let group = json!({
+            "id": "g1",
+            "name": "&#43;1 Renown Dec 26 &amp; Bonus",
+            "progressCriteria": { "requirementType": "WATCH_TIME", "requirements": { "minutesWatched": 30 } },
+            "rewards": [{
+                "id": "r1",
+                "name": "&#43;1 Renown Dec 26",
+                "thumbnailURL": "https://example.com/r1.png"
+            }]
+        });
+        let drop = group_drop("c1", &group, None, &Viewer::default(), &mut HashMap::new(), Utc::now());
+        assert_eq!(drop.name, "+1 Renown Dec 26 & Bonus");
+        assert_eq!(drop.benefit_edges[0].name, "+1 Renown Dec 26");
     }
 }
 

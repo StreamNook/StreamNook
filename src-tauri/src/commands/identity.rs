@@ -51,6 +51,8 @@ struct PutBody {
     badges: Vec<String>,
     paint: Option<String>,
     customized: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    explicit_custom: Option<bool>,
 }
 
 /// What the Identity API answers: the body, plus `fallback` when the server
@@ -204,6 +206,7 @@ pub async fn set_streamnook_identity(
     paint: Option<String>,
     customized: bool,
     account_id: Option<String>,
+    explicit_custom: Option<bool>,
 ) -> Result<SetIdentityResult, String> {
     // The member this save is for: the chosen account, else the primary.
     let acting = account_id.clone().or_else(crate::services::account_roster::twitch_user_id);
@@ -224,6 +227,7 @@ pub async fn set_streamnook_identity(
         badges,
         paint,
         customized,
+        explicit_custom,
     });
     let resp = crate::services::sn_transport::send(request)
         .await
@@ -265,6 +269,8 @@ pub struct ResolvedBadge {
     pub provider: String,
     pub title: String,
     pub image_url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

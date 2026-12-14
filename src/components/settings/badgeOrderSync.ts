@@ -98,7 +98,8 @@ export function drawnShown(snap: BadgeOrderSnapshot, storeHidden: readonly strin
   const pending = snap.pendingHidden[id];
   if (pending && (snap.resetSeq === null || pending.seq > snap.resetSeq)) return pending.desired;
   if (snap.resetSeq !== null) return true;
-  return !storeHidden.includes(id);
+  const target = id.toLowerCase();
+  return !storeHidden.some((h) => h.toLowerCase() === target);
 }
 
 function orderEdit(intent: OrderIntent, from: readonly string[]): Record<string, unknown> {

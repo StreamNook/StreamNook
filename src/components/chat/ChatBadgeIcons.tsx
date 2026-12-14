@@ -125,7 +125,7 @@ interface ChatBadgeIconsProps {
 // border or background (preflight), so a button is exactly its badge's box and
 // the row keeps its height; the focus ring is a box-shadow, outside the flow.
 const BADGE_BUTTON_CLASS =
-  'inline-flex items-center cursor-pointer rounded-[3px] hover:scale-110 transition-transform focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/70';
+  'inline-flex shrink-0 items-center cursor-pointer rounded-[3px] hover:scale-110 transition-transform focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/70';
 
 /** One drawable badge: its fold kind, its art url ('' for the StreamNook mark),
  *  Twitch's own copy of that art when one exists, and its finished element. */
@@ -183,7 +183,7 @@ export function ChatBadgeIcons({
       <img
         src={src}
         alt={info.title}
-        className="sn-chat-badge block"
+        className="sn-chat-badge block object-contain"
         loading="lazy"
         decoding={IMG_DECODING}
         onError={(e) => {
@@ -239,7 +239,7 @@ export function ChatBadgeIcons({
         src={url}
         fallbackUrls={getBadgeFallbackUrls(seventvBadge.id).slice(1)}
         alt={ref.title}
-        className="sn-chat-badge block"
+        className="sn-chat-badge block object-contain"
         onError={() => markBadgeArtFailed(url)}
       />
     );

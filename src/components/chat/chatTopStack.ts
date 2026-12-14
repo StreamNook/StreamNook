@@ -203,7 +203,7 @@ const RESIZE_SETTLE_MS = 150;
  * Opening one makes it the opened card, and the card it closes counts as
  * folded by the viewer, so it does not spring back open when this one folds.
  */
-export function toggleCard<S extends { kind: StackKind; open: boolean; form?: StackForm }>(
+export function toggleCard<S extends { kind: StackKind; open: boolean; form?: StackForm; height?: number }>(
   slots: S[],
   opened: StackKind | null,
   folded: StackKind[],
@@ -215,7 +215,15 @@ export function toggleCard<S extends { kind: StackKind; open: boolean; form?: St
   const isOpen = slots.some((s) => s.kind === kind && s.open && (s.form === undefined || s.form === 'open'));
   const withForm = (s: S, nextOpen: boolean): S => {
     if (s.form === 'strip' || s.form === 'open') {
-      return { ...s, open: nextOpen, form: nextOpen ? 'open' : 'strip' };
+      // Clear the collapsed strip's ~38px height on optimistic expand so frame 1
+      // never clamps the opening card until Rust answers with its real open height (SN-899).
+      const nextHeight = nextOpen && s.form === 'strip' && typeof s.height === 'number' ? 0 : s.height;
+      return {
+        ...s,
+        open: nextOpen,
+        form: nextOpen ? 'open' : 'strip',
+        ...(nextHeight !== undefined ? { height: nextHeight } : {}),
+      };
     }
     return { ...s, open: nextOpen };
   };

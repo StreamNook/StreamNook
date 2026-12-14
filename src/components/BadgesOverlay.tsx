@@ -596,14 +596,20 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     }
   };
 
+  const chatClientReqIdRef = useRef(0);
+  const chatClientInFlightViewerRef = useRef<string | null | undefined>(undefined);
+
   const loadChatClientBadges = async () => {
     const viewerId = currentUser?.user_id ?? null;
     const fresh =
       badgesOverlayCache.chatClientBadges.length > 0 &&
       badgesOverlayCache.chatClientViewerId === viewerId &&
       Date.now() - badgesOverlayCache.chatClientFetchedAt < BADGES_CACHE_TTL_MS;
-    if (fresh || loadingChatClientBadges) return;
+    if (fresh) return;
+    if (loadingChatClientBadges && chatClientInFlightViewerRef.current === viewerId) return;
 
+    const reqId = ++chatClientReqIdRef.current;
+    chatClientInFlightViewerRef.current = viewerId;
     if (chatClientBadges.length === 0) setLoadingChatClientBadges(true);
     setChatClientBadgesError(null);
     try {
@@ -611,18 +617,23 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
       const badges = await invoke<ChatClientBadge[]>('get_all_third_party_badges', {
         viewerUserId: viewerId,
       });
+      if (reqId !== chatClientReqIdRef.current) return;
       badgesOverlayCache.chatClientBadges = badges;
       badgesOverlayCache.chatClientViewerId = viewerId;
       badgesOverlayCache.chatClientFetchedAt = Date.now();
       setChatClientBadges(badges);
       Logger.debug(`[Attainables] Loaded ${badges.length} chat-client badges`);
     } catch (err) {
+      if (reqId !== chatClientReqIdRef.current) return;
       Logger.error('[Attainables] Failed to load chat-client badges:', err);
       if (badgesOverlayCache.chatClientBadges.length === 0) {
         setChatClientBadgesError('Failed to load chat-client badges');
       }
     } finally {
-      setLoadingChatClientBadges(false);
+      if (reqId === chatClientReqIdRef.current) {
+        chatClientInFlightViewerRef.current = undefined;
+        setLoadingChatClientBadges(false);
+      }
     }
   };
 
@@ -632,10 +643,10 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     } else if (activeTab === '7tv-paints') {
       loadSeventvPaints();
       loadSeventvPaintUsage();
-    } else if (activeTab === 'chat-clients') {
+    } else if (activeTab === 'chat-clients' || activeTab === 'bttv') {
       loadChatClientBadges();
     }
-  }, [activeTab]);
+  }, [activeTab, currentUser?.user_id]);
 
   const isAnimatedBadge = (badge: SevenTVGlobalBadge): boolean => {
     return badge.images?.some(img => (img.frameCount || 0) > 1) || false;

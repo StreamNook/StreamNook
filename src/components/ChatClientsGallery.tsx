@@ -136,14 +136,14 @@ const PROVIDERS: ProviderMeta[] = [
   {
     key: 'badgehq',
     label: 'BadgeHQ',
-    blurb: 'Supporter, seasonal and community badges from BadgeHQ.',
+    blurb: 'Supporter, seasonal and community badges from BadgeHQ. Their public feed lists the badges you currently have equipped.',
     homepage: 'https://www.badgehq.xyz',
     logo: badgehqLogo,
   },
   {
     key: 'chatlee',
     label: 'Chatlee',
-    blurb: 'Supporter and event badges from the Chatlee client.',
+    blurb: 'Supporter and event badges from the Chatlee client. Their public feed lists the badge you currently have equipped.',
     homepage: 'https://chatlee.lol',
     logo: chatleeLogo,
   },

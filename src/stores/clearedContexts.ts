@@ -4,21 +4,29 @@
  * whose rows have all scrolled out are dropped here; a still-visible user
  * keeps theirs. Returns a new Map (the store's copy-on-write signal).
  */
-export function withClearedEntry<E extends { affectedMessageIds: Set<string> }>(
+const PENDING_BACKFILL_WINDOW_MS = 60_000;
+
+export function withClearedEntry<E extends { affectedMessageIds: Set<string>; clearedAtMs?: number }>(
   contexts: Map<string, E>,
   presentIds: Set<string>,
   userId: string,
   entry: E,
+  now = Date.now(),
 ): Map<string, E> {
   const next = new Map<string, E>();
   for (const [uid, e] of contexts) {
     if (uid === userId) continue;
+    let keep = false;
     for (const id of e.affectedMessageIds) {
       if (presentIds.has(id)) {
-        next.set(uid, e);
+        keep = true;
         break;
       }
     }
+    if (!keep && e.clearedAtMs !== undefined && now - e.clearedAtMs <= PENDING_BACKFILL_WINDOW_MS) {
+      keep = true;
+    }
+    if (keep) next.set(uid, e);
   }
   next.set(userId, entry);
   return next;

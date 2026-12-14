@@ -42,6 +42,7 @@ import { useLineConfig, useModSliderSteps, useSliderConfig } from '../../service
 import { ChatBadgeIcons, type ResolvedTwitchBadge } from '../chat/ChatBadgeIcons';
 import { useBadgeOrder } from '../../hooks/useBadgeOrder';
 import type { ThirdPartyBadge } from '../../services/badgeService';
+import { visibleChatterBadges, type BadgeDisplaySettings } from '../../utils/chatterBadges';
 import moderatorArt from '../../assets/badge-preview/moderator.png';
 import subscriberArt from '../../assets/badge-preview/subscriber.png';
 import bitsArt from '../../assets/badge-preview/bits.png';
@@ -881,17 +882,18 @@ const SAMPLE_ADDONS: ThirdPartyBadge[] = [
 
 /** One sample row with seven badges at the chosen limit. The chip is the real
  *  one, so hovering it shows the real strip. */
-export const BadgeFoldPreview = ({ limit }: { limit: number }) => {
-  // The saved badge order (SN-296), so the sample folds as chat would.
+export const BadgeFoldPreview = ({ limit, design }: { limit: number; design?: BadgeDisplaySettings }) => {
+  // The saved badge order (SN-296) and visibility settings, so the sample folds as chat would.
   const badgeRank = useBadgeOrder();
+  const visible = visibleChatterBadges(design, SAMPLE_TWITCH, null, SAMPLE_ADDONS);
   return (
     <SettingPreview>
       <div className="glass-panel rounded-lg px-3 py-2 text-[14px] leading-relaxed">
         <span className="sn-badge-strip mr-1.5">
           <ChatBadgeIcons
-            twitchBadges={SAMPLE_TWITCH}
+            twitchBadges={visible.twitch}
             seventvBadge={null}
-            thirdPartyBadges={SAMPLE_ADDONS}
+            thirdPartyBadges={visible.thirdParty}
             streamNookMemberId={null}
             foldLimit={limit}
             interactive
@@ -972,7 +974,7 @@ export const BadgeOrderPreview = ({
           className={`flex h-9 items-center overflow-hidden whitespace-nowrap text-[14px] leading-none ${allOff ? 'opacity-40' : ''}`}
           style={ORDER_LINE_STYLE}
         >
-          <span className="sn-badge-strip mr-1.5 inline-flex items-center">
+          <span className="sn-badge-strip mr-1.5 inline-flex shrink-0 flex-nowrap items-center">
             <ChatBadgeIcons
               twitchBadges={twitch}
               seventvBadge={null}

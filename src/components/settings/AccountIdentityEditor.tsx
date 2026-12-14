@@ -186,7 +186,7 @@ export default function AccountIdentityEditor({
       : [...loadoutBadges, key];
     setLoadoutBadges(next);
     // Authenticated as THIS account (the server writes its row, not the main's).
-    void setIdentity(account.user_id, next, null, true, account.user_id).catch((e) => {
+    void setIdentity(account.user_id, next, null, true, account.user_id, true).catch((e) => {
       addToast(typeof e === 'string' ? e : 'Could not save badges', 'error');
     });
   };

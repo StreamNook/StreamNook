@@ -2253,7 +2253,7 @@ const ChatSettings = ({
                 { value: '5', label: '5' },
               ]}
             />
-            {!livePreview && <BadgeFoldPreview limit={foldPreview ?? badgeFoldLimit(cd.badge_fold_limit)} />}
+            {!livePreview && <BadgeFoldPreview limit={foldPreview ?? badgeFoldLimit(cd.badge_fold_limit)} design={cd} />}
           </div>
         </SettingsRow>
 

@@ -333,7 +333,12 @@ const VideoPlayer = () => {
     // Back to the viewer's own choice, as saved (a player rebuilt during the hold started muted
     // and is put back here too).
     const savedMuted = releaseSoloHoldMute();
-    if (savedMuted !== null) video.muted = savedMuted;
+    if (savedMuted !== null) {
+      // Sync ref before restoring mute so releasing a clip hold at 0% unmuted
+      // does not look like a user unmute transition (SN-920).
+      lastSyncedAudioRef.current = { volume: video.volume, muted: savedMuted };
+      video.muted = savedMuted;
+    }
     if (clipPausedRef.current) {
       clipPausedRef.current = false;
       void video.play().catch(() => {});
@@ -1098,15 +1103,22 @@ const VideoPlayer = () => {
       video.src = streamUrl;
       video.volume = currentSettings.volume;
       video.muted = soloStartMuted(currentSettings.muted);
+      lastSyncedAudioRef.current = { volume: video.volume, muted: video.muted };
       video.load();
 
       const onVolumeChange = () => {
-        if (!video.muted && video.volume === 0) {
-          video.volume = playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+        const wasMuted = (lastSyncedAudioRef.current?.muted ?? false) || autoplayMutedRef.current;
+        if (wasMuted && !video.muted && video.volume === 0) {
+          const restored = playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+          lastSyncedAudioRef.current = { volume: restored, muted: false };
+          video.volume = restored;
           return;
         }
         if (autoplayMutedRef.current) {
-          if (video.muted) return;
+          if (video.muted) {
+            lastSyncedAudioRef.current = { volume: video.volume, muted: true };
+            return;
+          }
           autoplayMutedRef.current = false;
         }
         const v = video.volume;
@@ -1825,6 +1837,7 @@ const VideoPlayer = () => {
           // Muted while a hold is on: a rebuild never plays over a clip.
           playerRef.current.volume = currentSettings.volume;
           playerRef.current.muted = soloStartMuted(currentSettings.muted);
+          lastSyncedAudioRef.current = { volume: playerRef.current.volume, muted: playerRef.current.muted };
 
           player.on('play', () => {
             userInitiatedPauseRef.current = false;
@@ -1857,14 +1870,21 @@ const VideoPlayer = () => {
             if (!playerRef.current) return;
             const newVolume = playerRef.current.volume;
             const newMuted = playerRef.current.muted;
+            const wasMuted = (lastSyncedAudioRef.current?.muted ?? false) || autoplayMutedRef.current;
             // Unmuting at 0 volume would leave Plyr's mute button visually stuck pressed (SN-787).
-            if (!newMuted && newVolume === 0) {
-              playerRef.current.volume =
+            // Only restore on a real muted -> unmuted transition so scrolling/dragging down to 0% stays at 0% (SN-920).
+            if (wasMuted && !newMuted && newVolume === 0) {
+              const restored =
                 playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+              lastSyncedAudioRef.current = { volume: restored, muted: false };
+              playerRef.current.volume = restored;
               return;
             }
             if (autoplayMutedRef.current) {
-              if (newMuted) return;
+              if (newMuted) {
+                lastSyncedAudioRef.current = { volume: newVolume, muted: true };
+                return;
+              }
               autoplayMutedRef.current = false;
             }
             lastSyncedAudioRef.current = { volume: newVolume, muted: newMuted };
@@ -2625,6 +2645,7 @@ const VideoPlayer = () => {
       setTimelineHost(containerRef.current?.querySelector<HTMLElement>('.plyr__progress') ?? null);
       playerRef.current.volume = currentSettings.volume;
       playerRef.current.muted = soloStartMuted(currentSettings.muted);
+      lastSyncedAudioRef.current = { volume: playerRef.current.volume, muted: playerRef.current.muted };
 
       player.on('enterfullscreen', () => syncTauriWindowFullscreen(true));
       player.on('exitfullscreen', () => syncTauriWindowFullscreen(false));
@@ -2634,13 +2655,19 @@ const VideoPlayer = () => {
         if (!playerRef.current) return;
         const newVolume = playerRef.current.volume;
         const newMuted = playerRef.current.muted;
-        if (!newMuted && newVolume === 0) {
-          playerRef.current.volume =
+        const wasMuted = (lastSyncedAudioRef.current?.muted ?? false) || autoplayMutedRef.current;
+        if (wasMuted && !newMuted && newVolume === 0) {
+          const restored =
             playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+          lastSyncedAudioRef.current = { volume: restored, muted: false };
+          playerRef.current.volume = restored;
           return;
         }
         if (autoplayMutedRef.current) {
-          if (newMuted) return;
+          if (newMuted) {
+            lastSyncedAudioRef.current = { volume: newVolume, muted: true };
+            return;
+          }
           autoplayMutedRef.current = false;
         }
         lastSyncedAudioRef.current = { volume: newVolume, muted: newMuted };
@@ -2920,7 +2947,10 @@ const VideoPlayer = () => {
       togglePlay: () => playerRef.current?.togglePlay(),
       toggleMute: () => {
         const p = playerRef.current;
-        if (p) p.muted = !p.muted;
+        if (!p) return;
+        const fallback = playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+        const next = toggleVolumeMute(p, fallback);
+        lastSyncedAudioRef.current = { volume: next.volume, muted: next.muted };
       },
       toggleFullscreen: () => playerRef.current?.fullscreen.toggle(),
       // Shares stepVolume with the wheel so the hotkey and the mouse can't drift
@@ -3048,17 +3078,37 @@ const VideoPlayer = () => {
       if (!target) return;
       e.preventDefault();
       e.stopPropagation();
-      const next = toggleVolumeMute(target);
+      const fallback = playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+      const next = toggleVolumeMute(target, fallback);
+      lastSyncedAudioRef.current = { volume: next.volume, muted: next.muted };
+      showOsd(next.volume, next.muted);
+    };
+
+    // Plyr shows the mute button as pressed when volume === 0 even if muted === false;
+    // clicking it once would otherwise flip muted false -> true (requiring a second click
+    // to restore audio). Handle the 0% unmuted case in one click (SN-920).
+    const onMuteButtonClick = (e: MouseEvent) => {
+      const btn = (e.target as HTMLElement | null)?.closest?.('button[data-plyr="mute"]');
+      if (!btn) return;
+      const target = volumeTarget();
+      if (!target || target.muted || target.volume > 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const fallback = playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+      const next = toggleVolumeMute(target, fallback);
+      lastSyncedAudioRef.current = { volume: next.volume, muted: next.muted };
       showOsd(next.volume, next.muted);
     };
 
     container.addEventListener('wheel', onWheel, { passive: false });
     container.addEventListener('mousedown', onMouseDown, { capture: true });
     container.addEventListener('auxclick', onAuxClick);
+    container.addEventListener('click', onMuteButtonClick, { capture: true });
     return () => {
       container.removeEventListener('wheel', onWheel);
       container.removeEventListener('mousedown', onMouseDown, { capture: true });
       container.removeEventListener('auxclick', onAuxClick);
+      container.removeEventListener('click', onMuteButtonClick, { capture: true });
     };
   }, [showOsd]);
 
