@@ -15,6 +15,7 @@ use std::collections::HashSet;
 
 const INNERTUBE: &str = "https://www.youtube.com/youtubei/v1";
 const INNERTUBE_KEY: &str = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8";
+const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 /// `youtube.com/feed/channels`: the full "all subscriptions" list. The
 /// subscriptions FEED (`FEsubscriptions`) carries videos; this carries channels.
 const BROWSE_ID: &str = "FEchannels";
@@ -33,8 +34,12 @@ pub struct YouTubeSubscription {
     pub avatar: Option<String>,
 }
 
-/// The signed-in account's subscribed channels.
-pub async fn subscriptions() -> Result<Vec<YouTubeSubscription>> {
+enum SubscriptionsAttempt {
+    Ok(Vec<YouTubeSubscription>),
+    StaleOrEmpty,
+}
+
+async fn fetch_subscriptions_once() -> Result<SubscriptionsAttempt> {
     let headers = crate::services::youtube_auth_service::auth_headers()
         .ok_or_else(|| anyhow!("not signed in to YouTube"))?;
 
@@ -44,11 +49,18 @@ pub async fn subscriptions() -> Result<Vec<YouTubeSubscription>> {
     });
     let mut req = crate::services::http::client_unbounded()
         .post(format!("{}/browse?key={}", INNERTUBE, INNERTUBE_KEY))
-        .header(reqwest::header::CONTENT_TYPE, "application/json");
+        .header(reqwest::header::USER_AGENT, UA)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .header("X-Youtube-Client-Name", "1")
+        .header("X-Youtube-Client-Version", "2.20240101.00.00")
+        .header("X-Youtube-Bootstrap-Logged-In", "true");
     for (k, v) in headers {
         req = req.header(k, v);
     }
     let resp = req.json(&body).send().await?;
+    if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
+        return Ok(SubscriptionsAttempt::StaleOrEmpty);
+    }
     if !resp.status().is_success() {
         return Err(anyhow!("YouTube subscriptions HTTP {}", resp.status()));
     }
@@ -56,16 +68,30 @@ pub async fn subscriptions() -> Result<Vec<YouTubeSubscription>> {
 
     let subs = channels_in(&json);
     if subs.is_empty() {
-        // Same story as the live feed: a stale cookie set reads as an empty list
-        // rather than an error, so try to recover before reporting.
-        crate::services::youtube_auth_service::recover_stale_session().await;
-        // Signed-out and empty look identical at the HTTP layer (both 200), so
-        // report the session problem rather than "you follow nobody".
-        return Err(anyhow!(
-            "YouTube returned no subscribed channels (the session may have expired)"
-        ));
+        return Ok(SubscriptionsAttempt::StaleOrEmpty);
     }
-    Ok(subs)
+    Ok(SubscriptionsAttempt::Ok(subs))
+}
+
+/// The signed-in account's subscribed channels.
+pub async fn subscriptions() -> Result<Vec<YouTubeSubscription>> {
+    match fetch_subscriptions_once().await? {
+        SubscriptionsAttempt::Ok(subs) => Ok(subs),
+        SubscriptionsAttempt::StaleOrEmpty => {
+            // Same story as the live feed: a stale cookie set reads as an empty list
+            // or 401, so re-harvest once and retry before reporting an expired session.
+            if crate::services::youtube_auth_service::recover_stale_session().await {
+                if let SubscriptionsAttempt::Ok(subs) = fetch_subscriptions_once().await? {
+                    return Ok(subs);
+                }
+            }
+            // Signed-out and empty look identical at the HTTP layer (both 200), so
+            // report the session problem rather than "you follow nobody".
+            Err(anyhow!(
+                "YouTube returned no subscribed channels (the session may have expired)"
+            ))
+        }
+    }
 }
 
 /// Every channel entry anywhere in an InnerTube response.

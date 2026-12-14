@@ -1803,21 +1803,32 @@ async function startProviderStream(
     if (signIn) {
       Logger.info(`[${provider}] ${channel} needs a ${signIn.provider} sign-in`);
       const watching = get().currentStream;
-      get().addToast(signIn.message, 'warning', {
-        label: 'Sign in',
-        onClick: () => {
-          void (async () => {
-            const { usePlatformAccountStore } = await import('./platformAccountStore');
-            await usePlatformAccountStore.getState().connect(signIn.provider);
-            // Replay the click only if the sign-in took and nothing else was
-            // started while the sign-in window was open.
-            if (!usePlatformAccountStore.getState()[signIn.provider].connected) return;
-            if (seq !== providerStartSeq || get().currentStream !== watching) return;
-            await get().startStream(makeKey(provider, channel), seed);
-          })();
-        },
-      });
-      await keepChatOnFailure(true);
+      const watchingKey = watching ? makeKey(streamProvider(watching), watching.user_login) : null;
+      const { usePlatformAccountStore } = await import('./platformAccountStore');
+      if (!usePlatformAccountStore.getState()[signIn.provider].canSignIn && !IS_MOBILE) {
+        await usePlatformAccountStore.getState().refresh();
+        if (superseded()) return;
+      }
+      const canSignIn = usePlatformAccountStore.getState()[signIn.provider].canSignIn;
+      const action = canSignIn
+        ? {
+            label: 'Sign in',
+            onClick: () => {
+              void (async () => {
+                await usePlatformAccountStore.getState().connect(signIn.provider);
+                // Replay the click only if the sign-in took and the user has not
+                // navigated to a different channel while the overlay was open.
+                if (!usePlatformAccountStore.getState()[signIn.provider].connected) return;
+                const current = get().currentStream;
+                const currentKey = current ? makeKey(streamProvider(current), current.user_login) : null;
+                if (seq !== providerStartSeq || currentKey !== watchingKey) return;
+                await get().startStream(makeKey(provider, channel), seed);
+              })();
+            },
+          }
+        : undefined;
+      get().addToast(signIn.message, 'warning', action);
+      await keepChatOnFailure(true, signIn.message);
       return;
     }
     const message = e instanceof Error ? e.message : String(e);

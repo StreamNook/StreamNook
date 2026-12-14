@@ -165,6 +165,10 @@ pub(crate) fn should_retry(failure: &SendFailure, params_fresh: bool) -> bool {
     !params_fresh && failure.status == Some(400)
 }
 
+pub(crate) fn is_auth_failure(failure: &SendFailure) -> bool {
+    failure.status == Some(401) || failure.body.contains("UNAUTHENTICATED")
+}
+
 /// A short, readable reason for a failed send. The raw body goes to the log.
 pub(crate) fn friendly_error(failure: &SendFailure) -> String {
     let body = failure.body.as_str();
@@ -614,6 +618,33 @@ pub(crate) async fn send_text(
         Err(f) => f,
     };
     log_failure(&first, &ctx, 1);
+    if is_auth_failure(&first) {
+        forget_context(video_id);
+        if youtube_auth_service::recover_stale_session().await {
+            log::info!("[YouTube] send: re-harvested stale session; retrying once");
+            let refreshed_identity = youtube_auth_service::identity_key();
+            let retry_ctx = match load_send_page(video_id).await {
+                SendPage::Ready(c) => {
+                    remember_context(video_id, &refreshed_identity, &c);
+                    c
+                }
+                SendPage::Blocked(reason) => return Err(reason),
+                SendPage::SignedOut => return Err(SIGNED_OUT_MESSAGE.to_string()),
+                SendPage::Unreadable => built_context(meta, channel_id, video_id),
+            };
+            return match post_send(&retry_ctx, text).await {
+                Ok(v) => Ok(v),
+                Err(second) => {
+                    log_failure(&second, &retry_ctx, 2);
+                    if second.status == Some(400) || is_auth_failure(&second) {
+                        forget_context(video_id);
+                    }
+                    Err(friendly_error(&second))
+                }
+            };
+        }
+        return Err(friendly_error(&first));
+    }
     if !should_retry(&first, fresh) {
         // A rejected request leaves nothing worth reusing: the viewer's next
         // try reads the chat page afresh.
@@ -801,6 +832,12 @@ mod tests {
             let f = SendFailure { status, body: String::new() };
             assert!(!should_retry(&f, false), "{:?} is not a params problem", status);
         }
+        assert!(is_auth_failure(&SendFailure { status: Some(401), body: String::new() }));
+        assert!(is_auth_failure(&SendFailure {
+            status: Some(200),
+            body: r#"{"error":{"status":"UNAUTHENTICATED"}}"#.to_string(),
+        }));
+        assert!(!is_auth_failure(&SendFailure { status: Some(403), body: "PERMISSION_DENIED".into() }));
     }
 
     #[test]

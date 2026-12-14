@@ -426,17 +426,18 @@ fn watch_unconfirmed_send(channel_key: &str, text: &str) {
 /// POST an authenticated InnerTube live-chat request (send_message / moderate). Adds
 /// the user's session auth headers; merges `extra` (params / richMessage) into the
 /// standard `{context:{client}}` body. Errors on non-2xx or an `error` payload.
-async fn post_innertube_authed(
+async fn post_innertube_authed_once(
     endpoint: &str,
     api_key: &str,
     meta: &YouTubeChannelMeta,
-    extra: Value,
-) -> Result<Value> {
+    extra: &Value,
+) -> std::result::Result<Value, (bool, anyhow::Error)> {
     let headers = youtube_auth_service::auth_headers()
-        .ok_or_else(|| anyhow!("Sign into YouTube to do that"))?;
+        .ok_or_else(|| (false, anyhow!("Sign into YouTube to do that")))?;
+    let client_version = meta.client_version.as_deref().unwrap_or("2.20240101.00.00");
     let mut client = json!({
         "clientName": "WEB",
-        "clientVersion": meta.client_version.as_deref().unwrap_or("2.20240101.00.00"),
+        "clientVersion": client_version,
         "hl": "en",
         "gl": "US",
     });
@@ -455,20 +456,48 @@ async fn post_innertube_authed(
     );
     let mut req = crate::services::http::client_unbounded()
         .post(url)
-        .header("User-Agent", USER_AGENT);
+        .header("User-Agent", USER_AGENT)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .header("X-Youtube-Client-Name", "1")
+        .header("X-Youtube-Client-Version", client_version)
+        .header("X-Youtube-Bootstrap-Logged-In", "true");
+    if let Some(vd) = meta.visitor_data.as_deref().filter(|s| !s.is_empty()) {
+        req = req.header("X-Goog-Visitor-Id", vd);
+    }
     for (k, v) in headers {
         req = req.header(k, v);
     }
-    let resp = req.json(&body).send().await?;
+    let resp = req.json(&body).send().await.map_err(|e| (false, e.into()))?;
     let status = resp.status();
     let v: Value = resp.json().await.unwrap_or(Value::Null);
     if !status.is_success() {
-        return Err(anyhow!("{} HTTP {}: {}", endpoint, status, v));
+        let is_unauth = status == reqwest::StatusCode::UNAUTHORIZED
+            || v.pointer("/error/status").and_then(|s| s.as_str()) == Some("UNAUTHENTICATED");
+        return Err((is_unauth, anyhow!("{} HTTP {}: {}", endpoint, status, v)));
     }
     if let Some(err) = v.get("error") {
-        return Err(anyhow!("{}: {}", endpoint, err));
+        let is_unauth = err.get("code").and_then(|c| c.as_u64()) == Some(401)
+            || err.get("status").and_then(|s| s.as_str()) == Some("UNAUTHENTICATED");
+        return Err((is_unauth, anyhow!("{}: {}", endpoint, err)));
     }
     Ok(v)
+}
+
+async fn post_innertube_authed(
+    endpoint: &str,
+    api_key: &str,
+    meta: &YouTubeChannelMeta,
+    extra: Value,
+) -> Result<Value> {
+    match post_innertube_authed_once(endpoint, api_key, meta, &extra).await {
+        Ok(v) => Ok(v),
+        Err((true, _)) if youtube_auth_service::recover_stale_session().await => {
+            post_innertube_authed_once(endpoint, api_key, meta, &extra)
+                .await
+                .map_err(|(_, e)| e)
+        }
+        Err((_, e)) => Err(e),
+    }
 }
 
 /// Pull the (channel id, video id, api key) a moderation call needs from the cached

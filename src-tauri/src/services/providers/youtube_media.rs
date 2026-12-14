@@ -344,7 +344,8 @@ async fn player_response_authed(
         .header(reqwest::header::USER_AGENT, client.user_agent)
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .header("X-Youtube-Client-Name", client.client_id)
-        .header("X-Youtube-Client-Version", client.client_version);
+        .header("X-Youtube-Client-Version", client.client_version)
+        .header("X-Youtube-Bootstrap-Logged-In", "true");
     if let Some(vd) = visitor_data {
         req = req.header("X-Goog-Visitor-Id", vd);
     }
@@ -380,6 +381,34 @@ fn is_members_only(reason: &str) -> bool {
         || r.contains("channel's members")
         || r.contains("join this channel")
         || r.contains("members_only")
+}
+
+/// Whether a refusal is YouTube asking for a signed-in account (bot check,
+/// IP/VPN sign-in gate, or generic LOGIN_REQUIRED). Kept separate from
+/// `is_age_gate` so age-gate messaging stays distinct.
+fn is_login_required(reason: &str) -> bool {
+    let r = reason.to_lowercase();
+    r.contains("login_required")
+        || r.contains("sign in to confirm")
+        || r.contains("not a bot")
+        || r.contains("sign in to watch")
+        || r.contains("please sign in")
+}
+
+fn is_login_required_response(player: &Value, reason: &str) -> bool {
+    player
+        .pointer("/playabilityStatus/status")
+        .and_then(|v| v.as_str())
+        == Some("LOGIN_REQUIRED")
+        || is_login_required(reason)
+}
+
+fn is_auth_rejection(err: &str) -> bool {
+    let r = err.to_lowercase();
+    r.contains("401")
+        || r.contains("unauthorized")
+        || r.contains("unauthenticated")
+        || is_login_required(err)
 }
 
 // ---------------------------------------------------------------------------
@@ -522,6 +551,19 @@ pub async fn high_renditions(video_id: &str, above: u32) -> Vec<HighRendition> {
     match visitor_identity(video_id).await {
         Ok(id) => match player_visionos(video_id, &id).await {
             Ok(player) => {
+                if let Some(reason) = playability_error(&player) {
+                    if is_login_required_response(&player, &reason) {
+                        // On VPN / bot-checked IPs, anonymous WEB potoken fallback
+                        // hits the same bot check and burns seconds on the critical
+                        // path before `resolve_authed` can run.
+                        log::info!(
+                            "[YouTube] '{}' visionos hit login gate ({}); skipping anonymous potoken fallback",
+                            video_id,
+                            reason
+                        );
+                        return Vec::new();
+                    }
+                }
                 let out = renditions_from_player(&player, above);
                 if !out.is_empty() {
                     report_renditions(video_id, above, "visionos", &out);
@@ -791,6 +833,49 @@ fn is_refusal(e: &anyhow::Error) -> bool {
 /// an EMPTY ladder on a cache miss, and a cache miss is precisely the case where
 /// the ordinary HLS path never ran to populate it. The picker then collapsed to
 /// the single relayed rendition, so choosing 1440p left no way to step back down.
+async fn hls_ladder_from_player(video_id: &str, player: &Value) -> Option<Vec<PlaybackQuality>> {
+    if playability_error(player).is_some() {
+        return None;
+    }
+    let manifest = player
+        .pointer("/streamingData/hlsManifestUrl")
+        .and_then(|v| v.as_str())?;
+    let resp = HTTP.get(manifest).send().await.ok()?;
+    let master = resp.text().await.ok()?;
+    let base = manifest.rsplit_once('/').map(|(b, _)| b).unwrap_or("");
+    let qualities = hls_master::parse(&master, base);
+    if !qualities.is_empty() {
+        store_master(video_id, &qualities);
+        return Some(qualities);
+    }
+    None
+}
+
+async fn hls_ladder_authed_once(video_id: &str) -> (Option<Vec<PlaybackQuality>>, bool) {
+    let mut saw_auth_error = false;
+    for client in AUTHED_CLIENTS {
+        match player_response_authed(video_id, client, None).await {
+            Ok(player) => {
+                if let Some(reason) = playability_error(&player) {
+                    if is_login_required_response(&player, &reason) {
+                        saw_auth_error = true;
+                    }
+                    continue;
+                }
+                if let Some(qualities) = hls_ladder_from_player(video_id, &player).await {
+                    return (Some(qualities), false);
+                }
+            }
+            Err(e) => {
+                if is_auth_rejection(&e.to_string()) {
+                    saw_auth_error = true;
+                }
+            }
+        }
+    }
+    (None, saw_auth_error)
+}
+
 async fn hls_ladder(video_id: &str) -> Vec<PlaybackQuality> {
     if let Some(cached) = cached_master(video_id) {
         return cached;
@@ -799,26 +884,20 @@ async fn hls_ladder(video_id: &str) -> Vec<PlaybackQuality> {
         let Ok(player) = player_response(video_id, client).await else {
             continue;
         };
-        if playability_error(&player).is_some() {
-            continue;
-        }
-        let Some(manifest) = player
-            .pointer("/streamingData/hlsManifestUrl")
-            .and_then(|v| v.as_str())
-        else {
-            continue;
-        };
-        let Ok(resp) = HTTP.get(manifest).send().await else {
-            continue;
-        };
-        let Ok(master) = resp.text().await else {
-            continue;
-        };
-        let base = manifest.rsplit_once('/').map(|(b, _)| b).unwrap_or("");
-        let qualities = hls_master::parse(&master, base);
-        if !qualities.is_empty() {
-            store_master(video_id, &qualities);
+        if let Some(qualities) = hls_ladder_from_player(video_id, &player).await {
             return qualities;
+        }
+    }
+    if crate::services::youtube_auth_service::is_connected() {
+        let (found, saw_auth_error) = hls_ladder_authed_once(video_id).await;
+        if let Some(qualities) = found {
+            return qualities;
+        }
+        if saw_auth_error && crate::services::youtube_auth_service::recover_stale_session().await {
+            let (retried, _) = hls_ladder_authed_once(video_id).await;
+            if let Some(qualities) = retried {
+                return qualities;
+            }
         }
     }
     // Genuinely nothing to add. The high rendition alone is still playable, so
@@ -915,8 +994,28 @@ impl YouTubeSource {
 
 }
 
+fn playability_subreason(player: &Value) -> Option<String> {
+    if let Some(s) = player
+        .pointer("/playabilityStatus/errorScreen/playerErrorMessageRenderer/subreason/simpleText")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(s.to_string());
+    }
+    let runs = player
+        .pointer("/playabilityStatus/errorScreen/playerErrorMessageRenderer/subreason/runs")
+        .and_then(|v| v.as_array())?;
+    let joined: String = runs
+        .iter()
+        .filter_map(|r| r.get("text").and_then(|t| t.as_str()))
+        .collect();
+    let trimmed = joined.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
 /// Turn a playability status into a message worth showing the user. YouTube puts
-/// the real reason here — members-only, geo-blocked, not started yet — and it is
+/// the real reason here - members-only, geo-blocked, not started yet - and it is
 /// far more useful than a generic failure.
 fn playability_error(player: &Value) -> Option<String> {
     let status = player
@@ -935,6 +1034,15 @@ fn playability_error(player: &Value) -> Option<String> {
                 .and_then(|v| v.as_str())
         })
         .unwrap_or(status);
+    // Geo-blocks and private videos often put generic "Video unavailable" in
+    // `reason` and the real explanation in `subreason`.
+    if reason.eq_ignore_ascii_case("video unavailable")
+        || reason.eq_ignore_ascii_case("this video is unavailable")
+    {
+        if let Some(sub) = playability_subreason(player) {
+            return Some(sub);
+        }
+    }
     Some(reason.to_string())
 }
 
@@ -1103,6 +1211,37 @@ fn read_broadcast(player: &Value) -> Broadcast {
     Broadcast::Refused
 }
 
+async fn broadcast_state_authed_once(video_id: &str) -> (Option<Broadcast>, bool) {
+    let mut saw_auth_error = false;
+    for client in AUTHED_CLIENTS {
+        match player_response_authed(video_id, client, None).await {
+            Ok(player) => match read_broadcast(&player) {
+                Broadcast::Refused => {
+                    if let Some(reason) = playability_error(&player) {
+                        if is_login_required_response(&player, &reason) {
+                            saw_auth_error = true;
+                        }
+                    }
+                    continue;
+                }
+                state => return (Some(state), false),
+            },
+            Err(e) => {
+                if is_auth_rejection(&e.to_string()) {
+                    saw_auth_error = true;
+                }
+                log::debug!(
+                    "[YouTube] {} broadcast check for '{}' failed: {}",
+                    client.name,
+                    video_id,
+                    e
+                );
+            }
+        }
+    }
+    (None, saw_auth_error)
+}
+
 /// Ask each client in turn where `video_id`'s broadcast stands; `None` when no
 /// client gave an answer about the broadcast itself.
 pub async fn broadcast_state(video_id: &str) -> Option<Broadcast> {
@@ -1113,6 +1252,16 @@ pub async fn broadcast_state(video_id: &str) -> Option<Broadcast> {
                 state => return Some(state),
             },
             Err(e) => log::debug!("[YouTube] {} broadcast check for '{}' failed: {}", client.name, video_id, e),
+        }
+    }
+    if crate::services::youtube_auth_service::is_connected() {
+        let (found, saw_auth_error) = broadcast_state_authed_once(video_id).await;
+        if found.is_some() {
+            return found;
+        }
+        if saw_auth_error && crate::services::youtube_auth_service::recover_stale_session().await {
+            let (retried, _) = broadcast_state_authed_once(video_id).await;
+            return retried;
         }
     }
     None
@@ -1257,11 +1406,79 @@ fn report_ladder(
 }
 
 fn is_content_refusal(reason: &str) -> bool {
-    let r = reason.to_lowercase();
-    !(r.contains("bot")
+    let r = reason.trim().to_lowercase();
+    !(r.is_empty()
+        || r == "error"
+        || r.contains("bot")
         || r.contains("sign in")
+        || r.contains("login_required")
         || r.contains("unavailable")
-        || r.contains("playback on other websites"))
+        || r.contains("playback on other websites")
+        || r.contains("watch this video on youtube")
+        || r.contains("player returned"))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RefusalKind {
+    AgeGate,
+    MembersOnly,
+    LoginRequired,
+    ContentRefusal,
+    ClientNoise,
+}
+
+fn classify_refusal(client_name: &str, player: &Value, reason: &str) -> RefusalKind {
+    if is_age_gate(reason) {
+        return RefusalKind::AgeGate;
+    }
+    if is_members_only(reason) {
+        return RefusalKind::MembersOnly;
+    }
+    if is_login_required_response(player, reason) {
+        // Bare anonymous `visionos` (without visitorData) always answers
+        // LOGIN_REQUIRED, so never let it trigger a false login prompt on an
+        // unavailable or geo-blocked video.
+        if client_name == "visionos" {
+            return RefusalKind::ClientNoise;
+        }
+        return RefusalKind::LoginRequired;
+    }
+    if is_content_refusal(reason) {
+        RefusalKind::ContentRefusal
+    } else {
+        RefusalKind::ClientNoise
+    }
+}
+
+fn friendly_channel_name(channel: &str, observed_author: Option<&str>) -> String {
+    if let Some(author) = observed_author.map(str::trim).filter(|s| !s.is_empty()) {
+        return author.to_string();
+    }
+    if let Some(name) = youtube::channel_meta(channel)
+        .and_then(|m| m.username)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    {
+        return name;
+    }
+    channel.to_string()
+}
+
+fn sign_in_or_desktop_only_error(
+    channel: &str,
+    desktop_message: String,
+    mobile_message: String,
+) -> anyhow::Error {
+    if crate::services::account_roster::can_sign_in("youtube") {
+        SignInRequired {
+            provider: "youtube",
+            channel: channel.to_string(),
+            message: desktop_message,
+        }
+        .into()
+    } else {
+        anyhow!(mobile_message)
+    }
 }
 
 /// Turn an `OK` player response into playback: fetch its HLS master, pick the
@@ -1298,29 +1515,41 @@ async fn hls_playback(
     })
 }
 
+struct AuthedFailure {
+    reason: String,
+    may_be_stale_session: bool,
+}
+
 impl YouTubeSource {
-    /// Resolve an age-gated broadcast with the user's session. Same loop shape
-    /// as the anonymous one; the reason it reports is the LAST client's, because
-    /// by now every reason is about the account, not the video.
-    async fn resolve_authed(
+    async fn try_authed_clients(
         &self,
         channel: &str,
         video_id: &str,
         quality: &str,
-    ) -> Result<ResolvedPlayback> {
-        let visitor_data = youtube::channel_meta(channel).and_then(|m| m.visitor_data);
+        visitor_data: Option<&str>,
+    ) -> std::result::Result<ResolvedPlayback, AuthedFailure> {
         let mut last_error = None;
+        let mut may_be_stale_session = false;
         for client in AUTHED_CLIENTS {
-            let player =
-                match player_response_authed(video_id, client, visitor_data.as_deref()).await {
-                    Ok(p) => p,
-                    Err(e) => {
-                        log::warn!("[YouTube] {} failed for '{}': {}", client.name, video_id, e);
-                        last_error = Some(e.to_string());
-                        continue;
+            let player = match player_response_authed(video_id, client, visitor_data).await {
+                Ok(p) => p,
+                Err(e) => {
+                    let msg = e.to_string();
+                    if is_auth_rejection(&msg) {
+                        may_be_stale_session = true;
                     }
-                };
+                    log::warn!("[YouTube] {} failed for '{}': {}", client.name, video_id, msg);
+                    last_error = Some(msg);
+                    continue;
+                }
+            };
             if let Some(reason) = playability_error(&player) {
+                if is_login_required_response(&player, &reason)
+                    || is_members_only(&reason)
+                    || is_age_gate(&reason)
+                {
+                    may_be_stale_session = true;
+                }
                 log::warn!(
                     "[YouTube] {} refused '{}': {}",
                     client.name,
@@ -1333,7 +1562,7 @@ impl YouTubeSource {
             match hls_playback(channel, video_id, client.name, &player, quality).await {
                 Ok(resolved) => {
                     log::info!(
-                        "[YouTube] {} unlocked age-gated '{}'",
+                        "[YouTube] {} resolved authed playback for '{}'",
                         client.name,
                         video_id
                     );
@@ -1350,9 +1579,109 @@ impl YouTubeSource {
                 }
             }
         }
-        Err(anyhow!(last_error.unwrap_or_else(|| {
-            "no signed-in client answered".to_string()
-        })))
+        Err(AuthedFailure {
+            reason: last_error.unwrap_or_else(|| "no signed-in client answered".to_string()),
+            may_be_stale_session,
+        })
+    }
+
+    /// Resolve a gated or login-challenged broadcast with the user's session.
+    /// Probes `account_menu` (~150ms, no webview) before spawning any hidden
+    /// re-harvest window so healthy signed-in accounts on members-only,
+    /// age-restricted, or VPN-blocked streams fail fast with zero cooldown burn.
+    /// If the session is confirmed dead, disconnects cleanly (suppressing the
+    /// duplicate generic toast) and returns `SignInRequired` on desktop.
+    async fn resolve_authed(
+        &self,
+        channel: &str,
+        display_name: &str,
+        video_id: &str,
+        quality: &str,
+    ) -> Result<ResolvedPlayback> {
+        use crate::services::youtube_auth_service::{
+            self, MenuProbe, RecoveryOutcome, SessionValidation,
+        };
+
+        let visitor_data = youtube::channel_meta(channel).and_then(|m| m.visitor_data);
+        let mut fail = match self
+            .try_authed_clients(channel, video_id, quality, visitor_data.as_deref())
+            .await
+        {
+            Ok(resolved) => return Ok(resolved),
+            Err(f) => f,
+        };
+
+        if fail.may_be_stale_session {
+            match youtube_auth_service::probe_session_quick().await {
+                MenuProbe::SignedIn => {
+                    // Cookies are verified healthy; do not spawn a hidden webview
+                    // or burn the recovery cooldown.
+                    if is_login_required(&fail.reason) {
+                        return Err(anyhow!(
+                            "YouTube blocked playback from this connection (VPN or shared IP) even while signed in. Try switching servers or turning off your VPN."
+                        ));
+                    }
+                    return Err(anyhow!(fail.reason));
+                }
+                MenuProbe::Inconclusive => {
+                    return Err(anyhow!(fail.reason));
+                }
+                MenuProbe::Rejected => {}
+            }
+
+            let recovery = youtube_auth_service::recover_stale_session_status().await;
+            if recovery == RecoveryOutcome::Recovered {
+                log::info!(
+                    "[YouTube] re-harvested session; retrying authed playback for '{}'",
+                    video_id
+                );
+                match self
+                    .try_authed_clients(channel, video_id, quality, visitor_data.as_deref())
+                    .await
+                {
+                    Ok(resolved) => return Ok(resolved),
+                    Err(second) => fail = second,
+                }
+            }
+
+            if fail.may_be_stale_session {
+                let allow_reharvest = recovery == RecoveryOutcome::Cooldown;
+                let verdict =
+                    youtube_auth_service::validate_session_detailed(allow_reharvest, false).await;
+                if verdict == SessionValidation::Recovered {
+                    match self
+                        .try_authed_clients(channel, video_id, quality, visitor_data.as_deref())
+                        .await
+                    {
+                        Ok(resolved) => return Ok(resolved),
+                        Err(second) => fail = second,
+                    }
+                }
+                match verdict {
+                    SessionValidation::Expired => {
+                        return Err(sign_in_or_desktop_only_error(
+                            channel,
+                            format!(
+                                "Your YouTube session expired. Sign in again to watch '{display_name}'."
+                            ),
+                            format!(
+                                "Your YouTube session expired. Sign in on desktop to watch '{display_name}'."
+                            ),
+                        ));
+                    }
+                    SessionValidation::Valid | SessionValidation::Recovered
+                        if is_login_required(&fail.reason) =>
+                    {
+                        return Err(anyhow!(
+                            "YouTube blocked playback from this connection (VPN or shared IP) even while signed in. Try switching servers or turning off your VPN."
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        Err(anyhow!(fail.reason))
     }
 }
 
@@ -1432,14 +1761,32 @@ impl StreamSource for YouTubeSource {
         let mut last_error = None;
         let mut saw_age_gate = false;
         let mut saw_members_only = false;
+        let mut saw_login_required = false;
+        let mut saw_content_refusal = false;
+        let mut observed_author: Option<String> = None;
         for client in CLIENTS {
             let player = match player_response(&video_id, client).await {
                 Ok(p) => p,
                 Err(e) => {
-                    last_error = Some(e.to_string());
+                    if last_error.is_none()
+                        || (!saw_age_gate
+                            && !saw_members_only
+                            && !saw_content_refusal
+                            && !saw_login_required)
+                    {
+                        last_error = Some(e.to_string());
+                    }
                     continue;
                 }
             };
+            if observed_author.is_none() {
+                observed_author = player
+                    .pointer("/videoDetails/author")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+            }
             // The broadcast itself is not running. Unlike a client refusal this
             // is the same answer from every client, so stop here rather than
             // exhausting the table and wrapping YouTube's "will begin in a few
@@ -1449,33 +1796,51 @@ impl StreamSource for YouTubeSource {
             if let Some(msg) = not_started_yet(&player, channel) {
                 return Err(anyhow!("{}", msg));
             }
-            // A refusal is NOT necessarily the same for every client — measured
-            // on one live stream: ANDROID returned OK while VISIONOS returned
+            // A refusal is NOT necessarily the same for every client: measured
+            // on one live stream, ANDROID returned OK while VISIONOS returned
             // LOGIN_REQUIRED ("Sign in to confirm you're not a bot") and
-            // WEB_EMBEDDED_PLAYER returned ERROR. So record the reason and keep
-            // going; only report one if the whole table is exhausted.
+            // WEB_EMBEDDED_PLAYER returned ERROR. Classify each refusal explicitly
+            // so client noise never overwrites a real video or login refusal.
             if let Some(reason) = playability_error(&player) {
                 log::debug!("[YouTube] {} refused '{}': {}", client.name, video_id, reason);
-                let age = is_age_gate(&reason);
-                let members = is_members_only(&reason);
-                if age {
-                    saw_age_gate = true;
-                }
-                if members {
-                    saw_members_only = true;
-                }
-                // Keep the first reason that sounds like a property of the VIDEO
-                // rather than of the client, and never let a generic embed error
-                // overwrite an age-gate or members-only refusal before resolve_authed runs.
-                if age || members || last_error.is_none() || (!saw_age_gate && !saw_members_only && is_content_refusal(&reason)) {
-                    last_error = Some(reason);
+                match classify_refusal(client.name, &player, &reason) {
+                    RefusalKind::AgeGate => {
+                        saw_age_gate = true;
+                        last_error = Some(reason);
+                    }
+                    RefusalKind::MembersOnly => {
+                        saw_members_only = true;
+                        last_error = Some(reason);
+                    }
+                    RefusalKind::ContentRefusal => {
+                        saw_content_refusal = true;
+                        if !saw_age_gate && !saw_members_only {
+                            last_error = Some(reason);
+                        }
+                    }
+                    RefusalKind::LoginRequired => {
+                        saw_login_required = true;
+                        if !saw_age_gate && !saw_members_only && !saw_content_refusal {
+                            last_error = Some(reason);
+                        }
+                    }
+                    RefusalKind::ClientNoise => {
+                        if last_error.is_none() {
+                            last_error = Some(reason);
+                        }
+                    }
                 }
                 continue;
             }
             match hls_playback(channel, &video_id, client.name, &player, quality).await {
                 Ok(resolved) => return Ok(resolved),
                 Err(e) => {
-                    if !saw_age_gate && !saw_members_only {
+                    if last_error.is_none()
+                        || (!saw_age_gate
+                            && !saw_members_only
+                            && !saw_content_refusal
+                            && !saw_login_required)
+                    {
                         last_error = Some(e.to_string());
                     }
                     continue;
@@ -1483,25 +1848,30 @@ impl StreamSource for YouTubeSource {
             }
         }
         let reason = last_error.unwrap_or_else(|| "no client returned a manifest".to_string());
+        let display = friendly_channel_name(channel, observed_author.as_deref());
 
         // Members-only streams require a signed-in YouTube member session (SN-538).
         if saw_members_only || is_members_only(&reason) {
             if !crate::services::youtube_auth_service::is_connected() {
-                return Err(SignInRequired {
-                    provider: "youtube",
-                    channel: channel.to_string(),
-                    message: format!("'{channel}' is members-only. Sign in to YouTube to watch it."),
-                }
-                .into());
+                return Err(sign_in_or_desktop_only_error(
+                    channel,
+                    format!("'{display}' is members-only. Sign in to YouTube to watch it."),
+                    format!(
+                        "'{display}' is members-only. YouTube sign-in is only available on desktop right now."
+                    ),
+                ));
             }
             return self
-                .resolve_authed(channel, &video_id, quality)
+                .resolve_authed(channel, &display, &video_id, quality)
                 .await
                 .map_err(|e| {
+                    if e.downcast_ref::<SignInRequired>().is_some() {
+                        return e;
+                    }
                     log::debug!("[YouTube] members-only authed resolve failed for '{}': {}", channel, e);
                     anyhow!(
                         "'{}' is members-only and requires a channel membership on your YouTube account.",
-                        channel
+                        display
                     )
                 });
         }
@@ -1509,27 +1879,59 @@ impl StreamSource for YouTubeSource {
         // An age gate is also cleared only by a signed-in, of-age account.
         if saw_age_gate || is_age_gate(&reason) {
             if !crate::services::youtube_auth_service::is_connected() {
-                return Err(SignInRequired {
-                    provider: "youtube",
-                    channel: channel.to_string(),
-                    message: format!("'{channel}' is age-restricted. Sign in to YouTube to watch it."),
-                }
-                .into());
+                return Err(sign_in_or_desktop_only_error(
+                    channel,
+                    format!("'{display}' is age-restricted. Sign in to YouTube to watch it."),
+                    format!(
+                        "'{display}' is age-restricted. YouTube sign-in is only available on desktop right now."
+                    ),
+                ));
             }
             return self
-                .resolve_authed(channel, &video_id, quality)
+                .resolve_authed(channel, &display, &video_id, quality)
                 .await
                 .map_err(|e| {
+                    if e.downcast_ref::<SignInRequired>().is_some() {
+                        return e;
+                    }
                     log::debug!("[YouTube] age-gate authed resolve failed for '{}': {}", channel, e);
                     anyhow!(
                         "'{}' is age-restricted and your YouTube account did not unlock it.",
-                        channel
+                        display
                     )
                 });
         }
+
+        // When anonymous clients hit YouTube's LOGIN_REQUIRED / bot-check gate
+        // (or non-content client refusals), fall back to the signed-in session if
+        // connected, or prompt to sign in when signed out (SN-935).
+        if !saw_content_refusal && (saw_login_required || !is_content_refusal(&reason)) {
+            if crate::services::youtube_auth_service::is_connected() {
+                return self
+                    .resolve_authed(channel, &display, &video_id, quality)
+                    .await
+                    .map_err(|e| {
+                        if e.downcast_ref::<SignInRequired>().is_some() {
+                            return e;
+                        }
+                        anyhow!("couldn't resolve a YouTube stream for '{}': {}", display, e)
+                    });
+            }
+            if saw_login_required {
+                return Err(sign_in_or_desktop_only_error(
+                    channel,
+                    format!(
+                        "YouTube asked you to sign in before watching '{display}'. Sign in to YouTube to continue."
+                    ),
+                    format!(
+                        "YouTube requires signing in to watch '{display}', which is only available on desktop right now."
+                    ),
+                ));
+            }
+        }
         Err(anyhow!(
             "couldn't resolve a YouTube stream for '{}': {}",
-            channel,
+            display,
             reason
         ))
     }
@@ -1611,48 +2013,7 @@ impl StreamSource for YouTubeSource {
     /// that has been live for days sits below today's uploads. That is why the
     /// scan reads deep into the feed rather than stopping at the first screenful.
     async fn followed_live(&self) -> Result<Vec<ProviderStream>> {
-        match self.subscriptions_feed().await {
-            Ok(rows) => Ok(rows),
-            Err(e) if e.to_string().contains("didn't accept the session") => {
-                // `subscriptions_feed` already re-harvested the cookies and told us
-                // it worked. Use them NOW: returning the error here made the caller
-                // fall back to a partial `live_check` and wait a full 120s cadence
-                // before trying the good session — so a recovery the user never saw
-                // still cost them two minutes of a wrong, empty Following list.
-                if crate::services::youtube_auth_service::is_connected() {
-                    log::info!("[YouTube] session recovered; re-reading subscriptions now");
-                    match self.subscriptions_feed().await {
-                        Ok(rows) => return Ok(rows),
-                        Err(again) if again.to_string().contains("didn't accept the session") => {
-                            // Second promo shell straight after a "successful"
-                            // re-harvest. The re-harvest only proves cookies were
-                            // FOUND, not that they work — and if the WebView2
-                            // profile is itself logged out, it faithfully copies
-                            // expired cookies forever.
-                            //
-                            // `is_connected()` cannot see this: it checks that
-                            // SAPISID and APISID exist, never that YouTube honours
-                            // them. YouTube never says 401 either; it answers 200
-                            // with signed-out content. So without this the app
-                            // shows an empty Following list indefinitely and never
-                            // tells the user their login expired.
-                            log::warn!(
-                                "[YouTube] the stored session is not accepted even after \
-                                 re-harvesting; marking YouTube disconnected so the account \
-                                 row prompts a reconnect"
-                            );
-                            crate::services::youtube_auth_service::disconnect().await;
-                            return Err(anyhow!(
-                                "Your YouTube sign-in has expired — reconnect YouTube in Settings → Profile → Accounts"
-                            ));
-                        }
-                        Err(again) => return Err(again),
-                    }
-                }
-                Err(e)
-            }
-            Err(e) => Err(e),
-        }
+        self.subscriptions_feed().await
     }
 
     /// YouTube's own games directory (`/gaming/games`), which is a REAL category
@@ -1733,9 +2094,13 @@ impl StreamSource for YouTubeSource {
     }
 }
 
+enum SubscriptionsFeedAttempt {
+    Ok(Vec<ProviderStream>),
+    SignedOut,
+}
+
 impl YouTubeSource {
-    /// One read of the signed-in account's subscriptions feed.
-    async fn subscriptions_feed(&self) -> Result<Vec<ProviderStream>> {
+    async fn fetch_subscriptions_feed_once(&self) -> Result<SubscriptionsFeedAttempt> {
         let headers = crate::services::youtube_auth_service::auth_headers()
             .ok_or_else(|| anyhow!("not signed in to YouTube"))?;
 
@@ -1745,11 +2110,21 @@ impl YouTubeSource {
         });
         let mut req = HTTP
             .post(format!("{}/browse?key={}", INNERTUBE, INNERTUBE_KEY))
-            .header(reqwest::header::CONTENT_TYPE, "application/json");
+            .header(
+                reqwest::header::USER_AGENT,
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            )
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .header("X-Youtube-Client-Name", "1")
+            .header("X-Youtube-Client-Version", "2.20240101.00.00")
+            .header("X-Youtube-Bootstrap-Logged-In", "true");
         for (k, v) in headers {
             req = req.header(k, v);
         }
         let resp = req.json(&body).send().await?;
+        if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
+            return Ok(SubscriptionsFeedAttempt::SignedOut);
+        }
         if !resp.status().is_success() {
             return Err(anyhow!("YouTube subscriptions HTTP {}", resp.status()));
         }
@@ -1768,12 +2143,6 @@ impl YouTubeSource {
         let mut rows = rows_from_renderers(&json);
         let bytes = body.len();
         drop(body);
-        // One walk of the tree per poll. The item count, the promo probe and
-        // the renderer histogram are diagnostics for the empty-feed case; the
-        // old code walked the whole tree four times every two minutes and
-        // logged a histogram at INFO each time. On 2026-09-06 the decoded feed
-        // was ~7.2 MB per poll (112 subscriptions), so that was the largest
-        // idle cost in the app for nothing anyone read.
         if rows.is_empty() {
             let content_items = count_feed_items(&json);
             let promo = contains_key(&json, "backgroundPromoRenderer");
@@ -1786,30 +2155,75 @@ impl YouTubeSource {
                 renderer_histogram(&json),
             );
             if content_items == 0 && promo {
-                let verdict = crate::services::youtube_auth_service::validate_session().await;
-                log::warn!(
-                    "[YouTube] empty subscriptions feed with a promo shell. Auth probe on \
-                     account_menu says: {}",
-                    match verdict {
-                        Some(true) => "AUTH OK — the session works, so this is the browse, not the login",
-                        Some(false) => "REJECTED — the session is genuinely dead; reconnect YouTube",
-                        None => "inconclusive",
-                    }
-                );
-                // Signed-out content behind a 200. The WebView2 profile is usually still
-                // logged in and only the harvested cookies went stale, so try to recover
-                // them; the next sweep then succeeds on its own.
-                crate::services::youtube_auth_service::recover_stale_session().await;
-                return Err(anyhow!(
-                    "YouTube didn't accept the session (sign in to YouTube again)"
-                ));
+                return Ok(SubscriptionsFeedAttempt::SignedOut);
             }
         } else {
             log::debug!("[YouTube] subscriptions feed: {} live, bytes~{}", rows.len(), bytes);
         }
         let mut seen = std::collections::HashSet::new();
         rows.retain(|r| seen.insert(r.id.clone()));
-        Ok(rows)
+        Ok(SubscriptionsFeedAttempt::Ok(rows))
+    }
+
+    /// One read of the signed-in account's subscriptions feed, recovering stale
+    /// cookies and retrying once before reporting an expired session.
+    async fn subscriptions_feed(&self) -> Result<Vec<ProviderStream>> {
+        use crate::services::youtube_auth_service::{
+            self, MenuProbe, RecoveryOutcome, SessionValidation,
+        };
+
+        match self.fetch_subscriptions_feed_once().await? {
+            SubscriptionsFeedAttempt::Ok(rows) => Ok(rows),
+            SubscriptionsFeedAttempt::SignedOut => {
+                match youtube_auth_service::probe_session_quick().await {
+                    MenuProbe::SignedIn => {
+                        log::info!(
+                            "[YouTube] subscriptions feed returned promo shell while account_menu is signed in; treating as empty feed"
+                        );
+                        return Ok(Vec::new());
+                    }
+                    MenuProbe::Inconclusive => {
+                        return Err(anyhow!("Couldn't verify your YouTube session right now"));
+                    }
+                    MenuProbe::Rejected => {}
+                }
+
+                let recovery = youtube_auth_service::recover_stale_session_status().await;
+                if recovery == RecoveryOutcome::Recovered {
+                    if let SubscriptionsFeedAttempt::Ok(rows) =
+                        self.fetch_subscriptions_feed_once().await?
+                    {
+                        return Ok(rows);
+                    }
+                }
+
+                let allow_reharvest = recovery == RecoveryOutcome::Cooldown;
+                let verdict =
+                    youtube_auth_service::validate_session_detailed(allow_reharvest, true).await;
+                if verdict == SessionValidation::Recovered {
+                    if let SubscriptionsFeedAttempt::Ok(rows) =
+                        self.fetch_subscriptions_feed_once().await?
+                    {
+                        return Ok(rows);
+                    }
+                }
+
+                match verdict {
+                    SessionValidation::Valid | SessionValidation::Recovered => {
+                        log::warn!(
+                            "[YouTube] empty subscriptions feed with promo shell while auth is verified healthy; treating as empty feed"
+                        );
+                        Ok(Vec::new())
+                    }
+                    SessionValidation::Expired => Err(anyhow!(
+                        "Your YouTube sign-in has expired. Reconnect YouTube in Settings."
+                    )),
+                    SessionValidation::Inconclusive => {
+                        Err(anyhow!("Couldn't verify your YouTube session right now"))
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -2644,6 +3058,96 @@ mod tests {
         assert!(!super::is_age_gate(
             "Join this channel to get access to members-only content"
         ));
+    }
+
+    #[test]
+    fn login_required_and_auth_rejections_are_recognised() {
+        assert!(super::is_login_required(
+            "Sign in to confirm you\u{2019}re not a bot"
+        ));
+        assert!(super::is_login_required("LOGIN_REQUIRED"));
+        assert!(super::is_login_required("Please sign in to watch this video"));
+        assert!(!super::is_login_required("This video is unavailable"));
+
+        let bot_player = json!({
+            "playabilityStatus": {
+                "status": "LOGIN_REQUIRED",
+                "reason": "Sign in to confirm you're not a bot"
+            }
+        });
+        assert!(super::is_login_required_response(
+            &bot_player,
+            "Sign in to confirm you're not a bot"
+        ));
+        let status_only_player = json!({
+            "playabilityStatus": {
+                "status": "LOGIN_REQUIRED",
+                "reason": "Some localized refusal text"
+            }
+        });
+        assert!(super::is_login_required_response(
+            &status_only_player,
+            "Some localized refusal text"
+        ));
+        let geo_player = json!({
+            "playabilityStatus": {
+                "status": "UNPLAYABLE",
+                "reason": "The uploader has not made this video available in your country"
+            }
+        });
+        assert!(!super::is_login_required_response(
+            &geo_player,
+            "The uploader has not made this video available in your country"
+        ));
+
+        assert!(super::is_auth_rejection("tv (authed) player returned 401 Unauthorized"));
+        assert!(super::is_auth_rejection("UNAUTHENTICATED"));
+        assert!(!super::is_auth_rejection("This video is unavailable"));
+
+        // Explicit refusal classification checks (SN-935):
+        // 1. Bare visionos LOGIN_REQUIRED is client noise, never a sign-in prompt.
+        assert_eq!(
+            super::classify_refusal("visionos", &bot_player, "Sign in to confirm you're not a bot"),
+            super::RefusalKind::ClientNoise
+        );
+        // 2. Android LOGIN_REQUIRED (bot check or status-only/localized) is LoginRequired.
+        assert_eq!(
+            super::classify_refusal("android", &bot_player, "Sign in to confirm you're not a bot"),
+            super::RefusalKind::LoginRequired
+        );
+        assert_eq!(
+            super::classify_refusal("android", &status_only_player, "Some localized refusal text"),
+            super::RefusalKind::LoginRequired
+        );
+        // 3. Generic web_embedded ERROR / watch-on-youtube is client noise, never ContentRefusal.
+        let embed_err = json!({ "playabilityStatus": { "status": "ERROR" } });
+        assert_eq!(
+            super::classify_refusal("web_embedded", &embed_err, "ERROR"),
+            super::RefusalKind::ClientNoise
+        );
+        assert_eq!(
+            super::classify_refusal("web_embedded", &embed_err, "Watch this video on YouTube."),
+            super::RefusalKind::ClientNoise
+        );
+        // 4. Geo-blocked video with "Video unavailable" + subreason extracts subreason as ContentRefusal.
+        let geo_subreason = json!({
+            "playabilityStatus": {
+                "status": "UNPLAYABLE",
+                "reason": "Video unavailable",
+                "errorScreen": {
+                    "playerErrorMessageRenderer": {
+                        "reason": { "simpleText": "Video unavailable" },
+                        "subreason": { "simpleText": "The uploader has not made this video available in your country" }
+                    }
+                }
+            }
+        });
+        let extracted = super::playability_error(&geo_subreason).expect("geo reason");
+        assert!(extracted.contains("available in your country"));
+        assert_eq!(
+            super::classify_refusal("android", &geo_subreason, &extracted),
+            super::RefusalKind::ContentRefusal
+        );
     }
 
     use super::*;

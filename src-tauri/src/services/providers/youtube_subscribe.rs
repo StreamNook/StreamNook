@@ -29,7 +29,28 @@ const UNSUBSCRIBE_API: &str = "https://www.youtube.com/youtubei/v1/subscription/
 /// header that carries neither `subscribeEndpoint` nor `unsubscribeEndpoint`
 /// (checked authed against both `@handle` and `/channel/UC…`), so the watch page is
 /// the reliable route to it.
+enum SubscribeAttempt {
+    Done,
+    SignedOut,
+}
+
 pub async fn set_subscribed(identifier: &str, subscribe: bool) -> Result<()> {
+    match set_subscribed_once(identifier, subscribe).await? {
+        SubscribeAttempt::Done => Ok(()),
+        SubscribeAttempt::SignedOut => {
+            if crate::services::youtube_auth_service::recover_stale_session().await {
+                if let SubscribeAttempt::Done = set_subscribed_once(identifier, subscribe).await? {
+                    return Ok(());
+                }
+            }
+            Err(anyhow!(
+                "YouTube didn't accept the change (the session may need reconnecting)"
+            ))
+        }
+    }
+}
+
+async fn set_subscribed_once(identifier: &str, subscribe: bool) -> Result<SubscribeAttempt> {
     let headers = crate::services::youtube_auth_service::auth_headers()
         .ok_or_else(|| anyhow!("Sign into YouTube to do that"))?;
 
@@ -46,6 +67,10 @@ pub async fn set_subscribed(identifier: &str, subscribe: bool) -> Result<()> {
         page_req = page_req.header(k, v);
     }
     let html = page_req.send().await?.text().await?;
+    if !html.contains("\"LOGGED_IN\":true") {
+        log::warn!("[YouTube] subscribe watch page for '{}' was served signed out", identifier);
+        return Ok(SubscribeAttempt::SignedOut);
+    }
     let client_version = json_after(&html, "\"INNERTUBE_CONTEXT_CLIENT_VERSION\":\"")
         .ok_or_else(|| anyhow!("couldn't read YouTube's client version"))?;
     let api_key = json_after(&html, "\"INNERTUBE_API_KEY\":\"")
@@ -117,6 +142,10 @@ pub async fn set_subscribed(identifier: &str, subscribe: bool) -> Result<()> {
         req = req.header(k, v);
     }
     let resp = req.json(&body).send().await?;
+    if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
+        log::warn!("[YouTube] subscribe rejected with HTTP 401 for '{}'", identifier);
+        return Ok(SubscribeAttempt::SignedOut);
+    }
     if !resp.status().is_success() {
         return Err(anyhow!("YouTube subscribe HTTP {}", resp.status()));
     }
@@ -136,16 +165,14 @@ pub async fn set_subscribed(identifier: &str, subscribe: bool) -> Result<()> {
             client_version,
             &raw.chars().take(400).collect::<String>(),
         );
-        return Err(anyhow!(
-            "YouTube didn't accept the change (the session may need reconnecting)"
-        ));
+        return Ok(SubscribeAttempt::SignedOut);
     }
     log::info!(
         "[YouTube] {} ok for '{}'",
         if subscribe { "subscribe" } else { "unsubscribe" },
         identifier
     );
-    Ok(())
+    Ok(SubscribeAttempt::Done)
 }
 
 /// The first value under `key` anywhere in a response tree.

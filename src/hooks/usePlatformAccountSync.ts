@@ -29,7 +29,17 @@ export function usePlatformAccountSync(): void {
       );
     }
 
-    const refresh = () => void usePlatformAccountStore.getState().refresh();
+    const refresh = () => {
+      const wasYoutubeConnected = usePlatformAccountStore.getState().youtube.connected;
+      void usePlatformAccountStore
+        .getState()
+        .refresh()
+        .then(() => {
+          if (wasYoutubeConnected && !usePlatformAccountStore.getState().youtube.connected) {
+            useFollowsStore.getState().clearProviderLive('youtube');
+          }
+        });
+    };
 
     refresh();
 
