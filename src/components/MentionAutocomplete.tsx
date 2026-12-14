@@ -37,7 +37,7 @@ const MentionUserItem: React.FC<{
   // Effective display label resolves to the user's nickname when one is set.
   // The @insertion still uses user.username, which Twitch IRC needs.
   const displayed = getDisplayedName(user.userId, user.displayName, overrides);
-  const showRealName = displayed.toLowerCase() !== user.username.toLowerCase();
+  const showRealName = displayed.replace(/^@+/, '').toLowerCase() !== user.username.replace(/^@+/, '').toLowerCase();
 
   return (
     <button
@@ -63,7 +63,7 @@ const MentionUserItem: React.FC<{
         </span>
         {showRealName && (
           <span className="text-textSecondary text-xs ml-1 opacity-70">
-            (@{user.username})
+            (@{user.username.replace(/^@+/, '')})
           </span>
         )}
       </span>

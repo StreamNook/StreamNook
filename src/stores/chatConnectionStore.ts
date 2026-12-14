@@ -1656,7 +1656,9 @@ function setAllChannelsConnected(connected: boolean) {
 
 function setAllChannelsError(error: string | null) {
   for (const slice of useChatConnectionStore.getState().channels.values()) {
-    slice.error = error;
+    if (slice.provider === 'twitch') {
+      slice.error = error;
+    }
   }
   bumpAllChannels();
 }
@@ -1999,12 +2001,28 @@ const JOIN_WAIT_ROUND_MS = BRIDGE_CONNECT_TIMEOUT_MS;
 async function cycleTwitchChat(reason: string, force: boolean): Promise<boolean> {
   const twitchSlices = () =>
     Array.from(useChatConnectionStore.getState().channels.values()).filter((s) => s.provider === 'twitch');
-  if (twitchSlices().length === 0) return false;
+  const openSlices = twitchSlices();
+  if (openSlices.length === 0) return false;
   let port: number | null = null;
   try {
-    port = (await invoke<number | null>('rebuild_chat', { force, reason })) ?? null;
+    const args: Record<string, unknown> = { force, reason };
+    if (force) {
+      args.channels = openSlices.map((s) => s.channel);
+    }
+    port = (await invoke<number | null>('rebuild_chat', args)) ?? null;
   } catch (err) {
     Logger.warn('[ChatStore] rebuild_chat failed:', err);
+    const raw = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err ?? '');
+    const friendly = /not authenticated|log in|sign[- ]in|expired|token|unauthorized/i.test(raw)
+      ? 'Your Twitch session expired. Sign in again to reconnect chat.'
+      : 'Could not reconnect to Twitch chat. Tap Reload to try again.';
+    for (const slice of useChatConnectionStore.getState().channels.values()) {
+      if (slice.provider === 'twitch') {
+        slice.isConnected = false;
+        slice.error = friendly;
+      }
+    }
+    bumpAllChannels();
     return false;
   }
   if (port === null) return false;

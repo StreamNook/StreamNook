@@ -627,6 +627,7 @@ export interface AppState {
   /** Open the streamer profile modal directly on its Clips/VODs view. */
   openStreamerMedia: (user: TwitchStream) => void;
   homeActiveTab: HomeTab;
+  homeTabUserPicked: boolean;
   /** Which platform the app is scoped to. `all` is the unified cross-platform
    *  view; a provider id makes the sidebar, Home and search that platform's.
    *  Persisted, so the app reopens where you left it. */
@@ -2107,6 +2108,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setProfileModalUser: (user) => set({ profileModalUser: user, profileModalInitialTab: 'about' }),
   openStreamerMedia: (user) => set({ profileModalUser: user, profileModalInitialTab: 'clips' }),
   homeActiveTab: 'following' as HomeTab,
+  homeTabUserPicked: false,
   activePlatform: 'all' as ProviderId | 'all',
   homeSelectedCategory: null,
   homeLastExitedCategory: null,
@@ -2928,6 +2930,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     import('./vodReplayStore')
       .then((m) => m.stopVodReplay())
       .catch(() => {});
+    import('../utils/soloPopout')
+      .then((m) => m.closeSoloPopout())
+      .catch(() => {});
     try {
       // Unmount the player (VideoPlayer is keyed on streamUrl) BEFORE the backend
       // kills the relay. The reverse order leaves hls.js live-polling the dead
@@ -3694,6 +3699,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     import('./vodReplayStore')
       .then((m) => m.stopVodReplay())
       .catch(() => {});
+    import('../utils/soloPopout')
+      .then((m) => m.closeSoloPopout())
+      .catch(() => {});
     try {
       // One Rust call (services/watch_start.rs `open_room`): the room's facts
       // (cached, public, works signed out; a failed lookup still opens the room
@@ -3815,6 +3823,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (get().currentMediaType !== 'offline_chat' || get().streamUrl === 'offline') return;
     import('./vodReplayStore')
       .then((m) => m.stopVodReplay())
+      .catch(() => {});
+    import('../utils/soloPopout')
+      .then((m) => m.closeSoloPopout())
       .catch(() => {});
     await invoke('stop_stream').catch((e) => Logger.warn('[Offline room] Error stopping the VOD:', e));
     resetViewSession(set);
@@ -4131,6 +4142,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
         await get().checkAuthStatus();
 
+        // Reconnect any open Twitch chat rooms now that a fresh token is stored
+        // so disconnected banners clear immediately on mobile and desktop (SN-742).
+        void import('./chatConnectionStore')
+          .then(({ rebuildTwitchChat }) => rebuildTwitchChat('signed in', true))
+          .catch(() => {});
+
         get().addToast('Login successful! You are now authenticated with Twitch.', 'success');
         await get().loadFollowedStreams();
 
@@ -4291,9 +4308,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       // row, and useTwitchSignInPrompt asks the viewer to sign in again from
       // that, so the prompt outlives this call and reaches every window.
       invoke<{ is_valid: boolean; needs_refresh: boolean; error?: string }>('verify_token_health')
-        .then((health) => {
+        .then(async (health) => {
           if (!health.is_valid && health.error && health.error.includes('Missing scopes')) {
             set({ isAuthenticated: false, currentUser: null, followedStreams: [] });
+          } else if (!health.is_valid && health.needs_refresh) {
+            try {
+              await invoke<string>('force_refresh_token');
+            } catch (refreshErr) {
+              Logger.warn('[Auth] Token refresh failed after invalid health check:', refreshErr);
+            }
           }
         })
         .catch(() => {});
@@ -4497,7 +4520,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setHomeActiveTab: (tab: HomeTab) => {
     // The Tag page exists only with tags: openTagPage is its door.
     if (tab === 'tag' && get().homeTagPage.length === 0) return;
-    set({ homeActiveTab: tab });
+    set({ homeActiveTab: tab, homeTabUserPicked: true });
   },
 
   autoSelectHomeTab: (tab: HomeTab) => {
@@ -4744,6 +4767,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     trackActivity(`Navigated to Home tab: ${tab}`);
     set({
       homeActiveTab: tab,
+      homeTabUserPicked: true,
       homeSelectedCategory: category || null,
       isHomeActive: true,
       showBadgesOverlay: false,

@@ -217,6 +217,33 @@ impl ChatHistory {
         newest_look(map.get(&key)?.iter(), user_id)
     }
 
+    /// Most recent non-empty Twitch chat color seen for `user_id` across ALL
+    /// open channel rings (Twitch chat color is account-wide), so a channel
+    /// point redemption row wears the user's real color even if they haven't
+    /// spoken in this specific room yet (SN-533).
+    pub fn last_color(user_id: &str) -> Option<String> {
+        if user_id.is_empty() {
+            return None;
+        }
+        let map = rings().lock().ok()?;
+        let mut best: Option<(i64, String)> = None;
+        for ring in map.values() {
+            for e in ring.iter().rev() {
+                if e.user_id == user_id {
+                    if let Some(ref c) = e.color {
+                        if !c.is_empty() {
+                            if best.as_ref().is_none_or(|(ts, _)| e.ts_ms > *ts) {
+                                best = Some((e.ts_ms, c.clone()));
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        best.map(|(_, c)| c)
+    }
+
     /// Mark a message deleted (CLEARMSG) so `is:deleted` can find it.
     pub fn mark_deleted(channel: &str, msg_id: &str) {
         let key = channel.trim_start_matches('#').to_lowercase();

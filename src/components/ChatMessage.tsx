@@ -581,7 +581,7 @@ const MentionSpan: React.FC<{
   label?: string;
   onUsernameClick?: ChatMessageProps['onUsernameClick'];
 }> = ({ username, provider, label, onUsernameClick }) => {
-  const shown = label ?? `@${username}`;
+  const shown = label ?? `@${username.replace(/^@+/, '')}`;
   // Battery Saver or Freeze emotes draws the paint's first frame (utils/lowPower).
   const stillPaints = useStillChat();
   const cachedUser = useChatUserStore((state) => state.getUserByUsername(username, provider));
@@ -1238,7 +1238,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   const replyMentionNode =
     replyStyle === 'mention' && parsed.replyInfo ? (
       <span className="font-semibold opacity-85">
-        @<bdi>{getDisplayedName(overrideKey(parsed.replyInfo.parentUserId, parsed.provider ?? 'twitch'), parsed.replyInfo.parentShownName || parsed.replyInfo.parentDisplayName, userOverrides)}</bdi>{' '}
+        @<bdi>{getDisplayedName(overrideKey(parsed.replyInfo.parentUserId, parsed.provider ?? 'twitch'), parsed.replyInfo.parentShownName || parsed.replyInfo.parentDisplayName, userOverrides).replace(/^@+/, '')}</bdi>{' '}
       </span>
     ) : null;
   const giantJustify =

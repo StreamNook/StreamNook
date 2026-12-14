@@ -140,7 +140,7 @@ export function MemberProfileHero({
                 dangling under the name. */}
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
               {info?.login && (
-                <span className="text-[13px] leading-none text-textMuted">@{info.login}</span>
+                <span className="text-[13px] leading-none text-textMuted">@{info.login.replace(/^@+/, '')}</span>
               )}
               {(() => {
                 const { seventv, twitch, thirdParty, bttvPro } = wornBadges;

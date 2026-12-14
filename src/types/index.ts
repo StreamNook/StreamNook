@@ -1649,6 +1649,9 @@ export interface NookPopoutSeed {
   offline?: boolean;
   loadError?: boolean;
   raid?: MultiNookRaid;
+  alwaysOnTop?: boolean;
+  mediaType?: 'live' | 'video' | 'clip';
+  startTimeSecs?: number;
 }
 
 export type NookPopoutAction =
@@ -1656,7 +1659,8 @@ export type NookPopoutAction =
   | { kind: 'retry' }
   | { kind: 'change_quality'; quality: string }
   | { kind: 'add_raid_target' }
-  | { kind: 'dismiss_raid' };
+  | { kind: 'dismiss_raid' }
+  | { kind: 'report_state'; current_time_ms: number | null; volume_pct: number; muted: boolean; paused: boolean };
 
 /** A raid out of a MultiNook tile, as Rust emits it on `multi-nook://raid`
  *  (services/multi_nook_raids.rs). `source_id` is the tile's channel. */

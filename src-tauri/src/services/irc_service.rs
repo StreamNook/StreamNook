@@ -2501,6 +2501,9 @@ impl IrcService {
                 Err(e) if sign_in_ended(&e) => {
                     consecutive_failures = consecutive_failures.saturating_add(1);
                     record_lifecycle(&format!("Twitch sign-in ended: {}", e));
+                    crate::services::twitch_signin::require(
+                        crate::services::twitch_signin::SignInReason::SessionExpired,
+                    );
                     send_to_bridge(SIGN_IN_ENDED_WARNING.to_string(), false).await;
                     tokio::time::sleep(reconnect_delay(consecutive_failures, true)).await;
                     continue;
@@ -2615,6 +2618,9 @@ impl IrcService {
                 Err(SessionError::Auth(e)) => {
                     consecutive_failures = consecutive_failures.saturating_add(1);
                     record_lifecycle(&format!("authentication rejected: {}", e));
+                    crate::services::twitch_signin::require(
+                        crate::services::twitch_signin::SignInReason::SessionExpired,
+                    );
                     send_to_bridge(
                         "CONNECTION_WARNING:Chat sign-in failed. Your Twitch session may have expired; try signing out and back in."
                             .to_string(),
@@ -7023,7 +7029,11 @@ fn redemption_message(r: &RedemptionRow, segments: Vec<MessageSegment>, timestam
         user_id: r.user_id.clone(),
         username: login.clone(),
         display_name: name.clone(),
-        color: Some(if r.color.is_empty() { "#9147ff".to_string() } else { r.color.clone() }),
+        color: Some(crate::services::default_name_color::resolve_name_color(
+            (!r.color.is_empty()).then_some(r.color.as_str()),
+            &r.user_id,
+            &login,
+        )),
         badges,
         timestamp,
         content: r.reward_title.clone(),
@@ -7212,16 +7222,72 @@ impl IrcService {
             return;
         }
         r.channel = key;
+        let is_primary = ChatRules::own_identity()
+            .map(|(_, id)| !id.is_empty() && id == r.user_id)
+            .unwrap_or(false);
         // Your own redemption before you have chatted here has no remembered
-        // look; wear the badges USERSTATE reported for the channel, which the
-        // page also takes from any row you author.
-        if r.badges.is_empty() {
-            let is_primary = ChatRules::own_identity()
-                .map(|(_, id)| !id.is_empty() && id == r.user_id)
-                .unwrap_or(false);
+        // look; wear the badges and color USERSTATE reported for the channel.
+        if r.badges.is_empty() && is_primary {
+            if let Some(cached) = get_user_badges_cache().lock().await.get(&r.channel) {
+                r.badges = cached.clone();
+            }
+        }
+        if r.color.is_empty() {
             if is_primary {
-                if let Some(cached) = get_user_badges_cache().lock().await.get(&r.channel) {
-                    r.badges = cached.clone();
+                let cached_color = {
+                    let cache = get_user_color_cache().lock().await;
+                    cache
+                        .get(&r.channel)
+                        .filter(|c| !c.is_empty())
+                        .or_else(|| cache.values().find(|c| !c.is_empty()))
+                        .cloned()
+                };
+                if let Some(c) = cached_color {
+                    r.color = c;
+                }
+            }
+            if r.color.is_empty() {
+                if let Some(seen_color) = crate::services::chat_history::ChatHistory::last_color(&r.user_id) {
+                    r.color = seen_color;
+                }
+            }
+            if r.color.is_empty() && !r.user_id.is_empty() {
+                static REDEEM_COLOR_CACHE: once_cell::sync::Lazy<
+                    std::sync::Mutex<std::collections::HashMap<String, (Option<String>, std::time::Instant)>>,
+                > = once_cell::sync::Lazy::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+                const COLOR_TTL: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+                let cached = REDEEM_COLOR_CACHE
+                    .lock()
+                    .ok()
+                    .and_then(|map| {
+                        map.get(&r.user_id)
+                            .filter(|(_, at)| at.elapsed() < COLOR_TTL)
+                            .map(|(col, _)| col.clone())
+                    });
+                match cached {
+                    Some(Some(c)) => r.color = c,
+                    Some(None) => {}
+                    None => {
+                        if let Ok(colors) = tokio::time::timeout(
+                            std::time::Duration::from_millis(800),
+                            crate::services::twitch_service::TwitchService::get_user_chat_colors(vec![
+                                r.user_id.clone(),
+                            ]),
+                        )
+                        .await
+                        {
+                            let fetched = colors.get(&r.user_id).filter(|c| !c.is_empty()).cloned();
+                            if let Ok(mut map) = REDEEM_COLOR_CACHE.lock() {
+                                if map.len() >= 512 {
+                                    map.clear();
+                                }
+                                map.insert(r.user_id.clone(), (fetched.clone(), std::time::Instant::now()));
+                            }
+                            if let Some(c) = fetched {
+                                r.color = c;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -7539,7 +7605,9 @@ mod own_message_tests {
         assert_eq!(msg.username, "viewer");
         assert_eq!(msg.display_name, "Viewer");
         assert_eq!(msg.content, "Hydrate");
-        assert_eq!(msg.color.as_deref(), Some("#9147ff"));
+        let expected_color =
+            crate::services::default_name_color::resolve_name_color(None, "42", "viewer");
+        assert_eq!(msg.color.as_deref(), Some(expected_color.as_str()));
         assert_eq!(msg.provider, "twitch");
         let badges: Vec<&str> = msg.badges.iter().map(|b| b.name.as_str()).collect();
         assert!(badges.contains(&"vip") && badges.contains(&"subscriber"));

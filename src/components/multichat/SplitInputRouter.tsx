@@ -988,7 +988,7 @@ export function SplitInputRouter({
         : `#${pillEntry.channelName}`;
 
   const placeholder = activeReply
-    ? `Reply to @${activeReply.username} in #${activeReply.channel.channelName}...`
+    ? `Reply to @${activeReply.username.replace(/^@+/, '')} in #${activeReply.channel.channelName}...`
     : armedShare
       ? t(armedShare === 'streak' ? 'chat-watch-streak' : 'chat-resub')
       : retryRooms && targets.length > 0
@@ -1047,7 +1047,7 @@ export function SplitInputRouter({
           <span className="flex min-w-0 items-center gap-1.5 truncate">
             <ArrowBendUpLeft size={13} weight="bold" className="shrink-0 text-accent" aria-hidden />
             <span className="truncate">
-              Replying to <strong className="font-semibold text-textPrimary">@{activeReply.username}</strong> in{' '}
+              Replying to <strong className="font-semibold text-textPrimary">@{activeReply.username.replace(/^@+/, '')}</strong> in{' '}
               <span className="font-medium text-textPrimary">#{activeReply.channel.channelName}</span>
             </span>
           </span>

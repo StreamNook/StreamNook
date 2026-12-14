@@ -407,11 +407,19 @@ pub async fn rebuild_chat(
     state: State<'_, AppState>,
     force: Option<bool>,
     reason: Option<String>,
+    channels: Option<Vec<String>>,
 ) -> Result<Option<u16>, String> {
     let reason = reason.unwrap_or_else(|| "manual reload".to_string());
-    let rebuilt = crate::services::chat_recovery::rebuild(&state, window.label(), force.unwrap_or(false), &reason)
-        .await
-        .map_err(|e| e.to_string())?;
+    let fallback = channels.unwrap_or_default();
+    let rebuilt = crate::services::chat_recovery::rebuild_with_fallback(
+        &state,
+        window.label(),
+        force.unwrap_or(false),
+        &reason,
+        &fallback,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     Ok(rebuilt.map(|r| {
         if let Err(e) = app.emit(crate::services::chat_recovery::EVENT, &r) {
             log::debug!("[ChatRecovery] emit failed: {e}");

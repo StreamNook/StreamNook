@@ -175,6 +175,27 @@ describe('playNotificationSound', () => {
       playTestNotificationSound(undefined);
       expect(tonesStarted).toBe(0);
     });
+
+    it('gates bursts of automation sounds so simultaneous go-lives do not stack (SN-714)', async () => {
+      const { playAutomationSound } = await import('./notificationSound');
+      for (let i = 0; i < 6; i++) playAutomationSound('boop', 100);
+      expect(tonesStarted).toBe(1);
+      vi.advanceTimersByTime(1500);
+      playAutomationSound('boop', 100);
+      expect(tonesStarted).toBe(2);
+    });
+
+    it('respects longer retro durations like granvals before allowing the next notification ping (SN-714)', async () => {
+      const { playNotificationSound } = await import('./notificationSound');
+      playNotificationSound('granvals');
+      const afterFirst = tonesStarted;
+      vi.advanceTimersByTime(2100);
+      playNotificationSound('boop');
+      expect(tonesStarted).toBe(afterFirst);
+      vi.advanceTimersByTime(1500);
+      playNotificationSound('boop');
+      expect(tonesStarted).toBe(afterFirst + 1);
+    });
   });
 });
 

@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { useAppStore } from '../stores/AppStore';
-import { playSound } from '../utils/notificationSound';
+import { playAutomationSound } from '../utils/notificationSound';
 import {
   AUTOMATION_NOTIFY_EVENT,
   AUTOMATION_SPEAK_EVENT,
@@ -17,7 +17,7 @@ import {
 import { speakText, speechAvailable } from '../utils/speech';
 
 function play(notice: AutomationNotice): void {
-  if (notice.sound) playSound(notice.sound, Math.round(notice.volume * 100));
+  if (notice.sound) playAutomationSound(notice.sound, Math.round(notice.volume * 100));
   if (!notice.toast) return;
   const title = notice.title.trim();
   const body = notice.body.trim();

@@ -293,7 +293,13 @@ pub fn fill_gate(profile: Option<&str>, word: &str, colon_only: bool) -> bool {
 /// login only by case, else the login (a localized display name mentions
 /// nobody), with `@` when the word had one.
 fn chatter_insert(login: &str, display: &str, at: bool) -> String {
-    let name = if !display.is_empty() && display.eq_ignore_ascii_case(login) { display } else { login };
+    let bare_login = login.trim_start_matches('@');
+    let bare_display = display.trim_start_matches('@');
+    let name = if !bare_display.is_empty() && bare_display.eq_ignore_ascii_case(bare_login) {
+        bare_display
+    } else {
+        bare_login
+    };
     format!("{}{name}", if at { "@" } else { "" })
 }
 
@@ -320,7 +326,7 @@ pub fn chatter_rows(
     }
     let nicks = nicknames().read().map(|g| g.clone()).unwrap_or_default();
     let hit = |s: &str| {
-        let s = s.to_lowercase();
+        let s = s.trim_start_matches('@').to_lowercase();
         if contains { s.contains(&needle) } else { s.starts_with(&needle) }
     };
     let mut taken: HashSet<String> = emotes.iter().map(|r| r.name.to_lowercase()).collect();
@@ -331,17 +337,18 @@ pub fn chatter_rows(
             break;
         }
         let shown = if display.is_empty() { login.as_str() } else { display.as_str() };
+        let bare_shown = shown.trim_start_matches('@');
         let nick = nicks.get(user_id).map(String::as_str);
         if !(hit(login) || hit(shown) || nick.is_some_and(hit)) {
             continue;
         }
-        if !taken.insert(shown.to_lowercase()) {
+        if !taken.insert(bare_shown.to_lowercase()) {
             continue;
         }
         out.push(Row {
             slot: Slot::Twitch,
             id: user_id.clone(),
-            name: format!("{}{shown}", if at { "@" } else { "" }),
+            name: format!("{}{bare_shown}", if at { "@" } else { "" }),
             insert_text: Some(chatter_insert(login, shown, at)),
             url: String::new(),
             local_path: None,
@@ -433,7 +440,7 @@ pub fn mention_rows(
 ) -> Vec<MentionRow> {
     let needle = query.trim_start_matches('@').to_lowercase();
     let nicks = nicknames().read().map(|g| g.clone()).unwrap_or_default();
-    let hit = |s: &str| s.to_lowercase().starts_with(&needle);
+    let hit = |s: &str| s.trim_start_matches('@').to_lowercase().starts_with(&needle);
     let nick_key = |id: &str| if provider == "twitch" { id.to_string() } else { format!("{provider}:{id}") };
     chatters
         .iter()
@@ -1969,6 +1976,14 @@ mod tests {
         let yt = vec![chatter("some one", "UCabc", "Some One")];
         assert!(find_owner("handle", Some("UCabc"), &yt).is_some());
         assert_eq!(owner_first(None, recent.clone()), recent);
+
+        // YouTube @handle chatters never double-prefix @ on match or insert (SN-704).
+        let yt_handles = vec![chatter("@lemithehater", "UClem", "@Lemithehater")];
+        let yt_rows = chatter_rows("@lem", &[], false, &yt_handles);
+        assert_eq!(yt_rows.len(), 1);
+        assert_eq!(yt_rows[0].name, "@Lemithehater");
+        assert_eq!(yt_rows[0].insert_text.as_deref(), Some("@Lemithehater"));
+        assert_eq!(mention_rows("youtube", "@lem", &yt_handles, MENTION_LIMIT).len(), 1);
     }
 
     #[test]

@@ -19,6 +19,16 @@ import type { PlaybackAdapt } from '../utils/linkAdapt';
  *  on every slots change, so this guards against re-invoking start_multi_nook for
  *  a tile that's already starting (which would otherwise re-attempt a slow/offline
  *  stream on each sibling that resolves). */
+/** Default initial quality for a MultiNook tile: honor an explicit user quality
+ *  cap (e.g. 1080p60 when >1080p is unsupported in their region) instead of
+ *  always forcing 'best' (SN-19). */
+export function defaultMultiNookQuality(slotQuality?: string): string {
+  if (slotQuality) return slotQuality;
+  const userQ = useAppStore.getState().settings.quality;
+  if (userQ && userQ !== 'auto' && userQ !== 'best') return userQ;
+  return 'best';
+}
+
 const inFlightStarts = new Map<string, string>();
 const inFlightPopouts = new Set<string>();
 const inFlightQueueAdvance = new Set<string>();
@@ -376,7 +386,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
           const url = await invoke<string>('start_multi_nook', {
             streamId: slot.id,
             url: buildProviderUrl(slotProvider, slot.channelLogin),
-            quality: slot.quality || 'best',
+            quality: defaultMultiNookQuality(slot.quality),
             provider: slotProvider,
             small: cap !== null,
           });
@@ -1429,7 +1439,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
           const outcome = await invoke<'swapped' | 'restart'>('retier_multi_nook_tile', {
             streamId: s.id,
             url: buildProviderUrl(provider, s.channelLogin),
-            quality: s.quality || 'best',
+            quality: defaultMultiNookQuality(s.quality),
             provider,
             small: cap !== null,
           });

@@ -17,7 +17,7 @@
 use crate::models::settings::AppState;
 use crate::services::chat_service::ChatService;
 use crate::services::irc_service::IrcService;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -102,6 +102,19 @@ pub fn is_cycling() -> bool {
 /// held. `None` when no cycle ran: one is already running, an automatic one
 /// ran within the minute, or the window holds no Twitch room.
 pub async fn rebuild(state: &AppState, window: &str, force: bool, reason: &str) -> anyhow::Result<Option<Rebuilt>> {
+    rebuild_with_fallback(state, window, force, reason, &[]).await
+}
+
+/// Like `rebuild`, but accepts `fallback_channels` from the caller so manual
+/// Reload can still recover when a previous failed auth start left
+/// `IrcService::channels_held_by(window)` empty (SN-742).
+pub async fn rebuild_with_fallback(
+    state: &AppState,
+    window: &str,
+    force: bool,
+    reason: &str,
+    fallback_channels: &[String],
+) -> anyhow::Result<Option<Rebuilt>> {
     if !force && !cooled(*LAST_CYCLE.lock().unwrap_or_else(|e| e.into_inner()), Instant::now()) {
         return Ok(None);
     }
@@ -113,6 +126,15 @@ pub async fn rebuild(state: &AppState, window: &str, force: bool, reason: &str) 
     // other.
     *during() = Some(Journal::new());
     let mut channels = IrcService::channels_held_by(window).await;
+    if channels.is_empty() && !fallback_channels.is_empty() {
+        let mut seen = HashSet::new();
+        for ch in fallback_channels {
+            let norm = ch.trim().trim_start_matches('#').to_lowercase();
+            if !norm.is_empty() && seen.insert(norm.clone()) {
+                channels.push(norm);
+            }
+        }
+    }
     if channels.is_empty() {
         return Ok(None);
     }

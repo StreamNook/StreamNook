@@ -77,6 +77,7 @@ function readSlotIdFromHash(): string {
 
 const NookPopoutWindow: React.FC = () => {
   const [slotId] = useState(readSlotIdFromHash);
+  const isSoloPip = slotId === 'solo-pip';
   const [seed, setSeed] = useState<NookPopoutSeed | null>(null);
   const [seedLoaded, setSeedLoaded] = useState(() => !readSlotIdFromHash());
   const [localVolume, setLocalVolume] = useState(1);
@@ -194,6 +195,9 @@ const NookPopoutWindow: React.FC = () => {
           setAllMuted(Boolean(initial.allMuted));
           setAllMutedBreakout(false);
           prevAllMutedRef.current = Boolean(initial.allMuted);
+          if (initial.alwaysOnTop) {
+            setAlwaysOnTop(true);
+          }
         }
         setSeedLoaded(true);
       })
@@ -231,6 +235,8 @@ const NookPopoutWindow: React.FC = () => {
           offline: incoming.offline,
           loadError: incoming.loadError,
           raid: incoming.raid,
+          mediaType: incoming.mediaType,
+          startTimeSecs: incoming.startTimeSecs,
         };
       });
     }).then((u) => {
@@ -259,7 +265,8 @@ const NookPopoutWindow: React.FC = () => {
 
   useEffect(() => {
     if (!seed) return;
-    document.title = `${displayName} - StreamNook`;
+    const title = seed.title?.trim();
+    document.title = title ? `${displayName}: ${title} - StreamNook` : `${displayName} - StreamNook`;
   }, [seed, displayName]);
 
   const sendAction = useCallback(
@@ -292,7 +299,7 @@ const NookPopoutWindow: React.FC = () => {
       localMutedRef.current = nextMuted;
       setLocalVolume(nextVol);
       setLocalMuted(nextMuted);
-      if (slotId) {
+      if (slotId && !isSoloPip) {
         void invoke('set_multi_nook_slot_audio', {
           slotId,
           volume: nextVol,
@@ -300,7 +307,7 @@ const NookPopoutWindow: React.FC = () => {
         }).catch((err) => Logger.warn('[NookPopout] Failed to persist audio:', err));
       }
     },
-    [slotId],
+    [slotId, isSoloPip],
   );
 
   const { videoRef, playerRef, isPlaying, isBuffering, error, showControls } = useMultiNookPlayer({
@@ -310,18 +317,24 @@ const NookPopoutWindow: React.FC = () => {
     muted: effectiveMuted,
     isMinimized: false,
     startedAt: seed?.offline || seed?.loadError ? undefined : seed?.startedAt,
-    hideUptime: false,
+    hideUptime: seed?.mediaType === 'video' || seed?.mediaType === 'clip',
     isAllMuted: effectiveAllMuted,
     onAudioChange: handleAudioChange,
     onRetry: handleRetry,
     disableKeyboard: true,
+    mediaType: seed?.mediaType,
+    startTimeSecs: seed?.startTimeSecs,
+    effectiveQuality: seed?.quality,
+    onStepDownQuality: isSoloPip
+      ? undefined
+      : (quality) => sendAction({ kind: 'change_quality', quality }),
   });
 
   useEffect(() => {
     const el = videoRef.current;
     if (!el || !seed?.streamUrl || !slotId) return;
     const report = (state: 'playing' | 'paused' | 'teardown') =>
-      invoke('report_player_state', { state, slot: slotId }).catch(() => {});
+      invoke('report_player_state', isSoloPip ? { state } : { state, slot: slotId }).catch(() => {});
     const onPlaying = () => report('playing');
     const onPause = () => report('paused');
     if (!el.paused && el.readyState > 2) onPlaying();
@@ -332,10 +345,10 @@ const NookPopoutWindow: React.FC = () => {
       el.removeEventListener('playing', onPlaying);
       el.removeEventListener('pause', onPause);
     };
-  }, [videoRef, seed?.streamUrl, slotId]);
+  }, [videoRef, seed?.streamUrl, slotId, isSoloPip]);
 
   useEffect(() => {
-    if (!seed?.streamUrl || !slotId) return;
+    if (!seed?.streamUrl || !slotId || isSoloPip) return;
     if (!canGridProvider(provider)) return;
     let cancelled = false;
     void invoke<string[]>('get_multi_nook_tile_qualities', {
@@ -350,7 +363,7 @@ const NookPopoutWindow: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [seed?.streamUrl, seed?.channelLogin, slotId, provider]);
+  }, [seed?.streamUrl, seed?.channelLogin, slotId, provider, isSoloPip]);
 
   useEffect(() => {
     if (availableQualities.length === 0) return;
@@ -453,8 +466,35 @@ const NookPopoutWindow: React.FC = () => {
       if (key === ' ') {
         if (target?.closest?.('button, a, input, textarea, select, [role^="menuitem"]')) return;
         e.preventDefault();
-        playerRef.current?.togglePlay();
+        if (playerRef.current) {
+          playerRef.current.togglePlay();
+        } else if (videoRef.current) {
+          if (videoRef.current.paused) void videoRef.current.play().catch(() => {});
+          else videoRef.current.pause();
+        }
         return;
+      }
+      if (seed?.mediaType === 'video' || seed?.mediaType === 'clip') {
+        const seekDelta =
+          key === 'ArrowLeft'
+            ? -5
+            : key === 'ArrowRight'
+              ? 5
+              : key === 'j' || key === 'J'
+                ? -10
+                : key === 'l' || key === 'L'
+                  ? 10
+                  : 0;
+        if (seekDelta !== 0) {
+          if (target?.closest?.('button, a, input, textarea, select, [role^="menuitem"]')) return;
+          const el = videoRef.current;
+          if (el && Number.isFinite(el.currentTime)) {
+            e.preventDefault();
+            const dur = Number.isFinite(el.duration) ? el.duration : Infinity;
+            el.currentTime = Math.max(0, Math.min(dur, el.currentTime + seekDelta));
+          }
+          return;
+        }
       }
       if (key === 'm' || key === 'M') {
         if (target?.closest?.('input, textarea, select')) return;
@@ -478,7 +518,7 @@ const NookPopoutWindow: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [playerRef, videoRef, showOsd]);
+  }, [playerRef, videoRef, showOsd, seed?.mediaType]);
 
   const offlineRoom = useOfflineRoom(
     seed?.loadError && provider === 'twitch' ? seed.channelLogin : null,
@@ -508,9 +548,69 @@ const NookPopoutWindow: React.FC = () => {
     }
   }, [seed, provider]);
 
+  const reportSoloState = useCallback(async () => {
+    if (!isSoloPip) return;
+    const el = videoRef.current;
+    const current_time_ms =
+      el && Number.isFinite(el.currentTime) && el.currentTime >= 0
+        ? Math.round(el.currentTime * 1000)
+        : null;
+    // Read volume/muted directly from the media element when available so a
+    // volumechange listener firing before handleAudioChange still reports the
+    // latest audio state cleanly.
+    const rawVol = el && Number.isFinite(el.volume) ? el.volume : localVolumeRef.current;
+    const volume_pct = Math.max(0, Math.min(100, Math.round(rawVol * 100)));
+    const mutedNow = el ? el.muted : localMutedRef.current;
+    try {
+      await invoke('nook_popout_action', {
+        slotId: 'solo-pip',
+        action: {
+          kind: 'report_state',
+          current_time_ms,
+          volume_pct,
+          muted: mutedNow,
+          paused: el ? el.paused : false,
+        },
+      });
+    } catch {
+      // ignore if window is tearing down
+    }
+  }, [isSoloPip, videoRef]);
+
+  useEffect(() => {
+    if (!isSoloPip) return;
+    const el = videoRef.current;
+    if (!el) return;
+    let lastSent = 0;
+    const onTimeUpdate = () => {
+      const now = performance.now();
+      if (now - lastSent < 1000) return;
+      lastSent = now;
+      void reportSoloState();
+    };
+    const onImmediate = () => {
+      lastSent = performance.now();
+      void reportSoloState();
+    };
+    el.addEventListener('timeupdate', onTimeUpdate);
+    el.addEventListener('play', onImmediate);
+    el.addEventListener('pause', onImmediate);
+    el.addEventListener('volumechange', onImmediate);
+    window.addEventListener('beforeunload', onImmediate);
+    return () => {
+      el.removeEventListener('timeupdate', onTimeUpdate);
+      el.removeEventListener('play', onImmediate);
+      el.removeEventListener('pause', onImmediate);
+      el.removeEventListener('volumechange', onImmediate);
+      window.removeEventListener('beforeunload', onImmediate);
+    };
+  }, [isSoloPip, videoRef, seed?.streamUrl, reportSoloState]);
+
   const handleCloseWindow = useCallback(() => {
-    void getCurrentWindow().close().catch(() => {});
-  }, []);
+    void reportSoloState().finally(() => {
+      void getCurrentWindow().close().catch(() => {});
+    });
+  }, [reportSoloState]);
 
   const handleMinimize = useCallback(() => {
     void getCurrentWindow().minimize().catch(() => {});
@@ -732,10 +832,10 @@ const NookPopoutWindow: React.FC = () => {
               </Tooltip>
             )}
 
-            <Tooltip content="Pop back into MultiNook" delay={200} side="bottom">
+            <Tooltip content={isSoloPip ? 'Return to player' : 'Pop back into MultiNook'} delay={200} side="bottom">
               <button
                 type="button"
-                aria-label="Pop back into MultiNook"
+                aria-label={isSoloPip ? 'Return to player' : 'Pop back into MultiNook'}
                 onClick={handleCloseWindow}
                 className={glassButton}
               >
@@ -743,22 +843,26 @@ const NookPopoutWindow: React.FC = () => {
               </button>
             </Tooltip>
 
-            <span className="mx-1 h-4 w-px bg-white/15" aria-hidden="true" />
+            {!isSoloPip && (
+              <>
+                <span className="mx-1 h-4 w-px bg-white/15" aria-hidden="true" />
 
-            <Tooltip content="Remove stream" delay={200} side="bottom">
-              <button
-                type="button"
-                aria-label="Remove stream"
-                onClick={() => sendAction({ kind: 'remove' })}
-                className={glassButton}
-                style={{
-                  backgroundImage:
-                    'linear-gradient(rgb(239 68 68 / 0.22), rgb(239 68 68 / 0.22))',
-                }}
-              >
-                <Trash size={14} weight="bold" className="text-red-400" />
-              </button>
-            </Tooltip>
+                <Tooltip content="Remove stream" delay={200} side="bottom">
+                  <button
+                    type="button"
+                    aria-label="Remove stream"
+                    onClick={() => sendAction({ kind: 'remove' })}
+                    className={glassButton}
+                    style={{
+                      backgroundImage:
+                        'linear-gradient(rgb(239 68 68 / 0.22), rgb(239 68 68 / 0.22))',
+                    }}
+                  >
+                    <Trash size={14} weight="bold" className="text-red-400" />
+                  </button>
+                </Tooltip>
+              </>
+            )}
 
             {!IS_MAC && (
               <div className="flex items-center titlebar-window-controls -mr-3 ml-1">

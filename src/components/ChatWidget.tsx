@@ -80,6 +80,7 @@ import { BlendSourcesButton } from './chat/BlendSourcesButton';
 import { historyKey as chatterHistoryKey } from '../utils/chatterIdentity';
 import { streamProvider } from '../utils/streamProvider';
 import { combinedViewerNote, displayedViewerCount } from '../utils/sharedViewers';
+import { asAtMention, stripAt } from '../utils/mentionMatch';
 import type { ProviderId } from '../types/providers';
 import { useT } from '../i18n';
 import { chatConnectionStatus } from '../stores/chatConnectionStore';
@@ -634,7 +635,7 @@ const providerSenderFor =
         (m) => typeof m !== 'string' && (m as BackendChatMessage).id === replyParentMsgId,
       ) as BackendChatMessage | undefined;
       const parentName = parent?.display_name || parent?.username;
-      if (parentName) text = `@${parentName} ${text}`;
+      if (parentName) text = `${asAtMention(parentName)} ${text}`;
       replyTo = null;
     }
     const outcome = await invoke<{
@@ -5750,8 +5751,9 @@ const ChatWidgetInner = ({
     // A YouTube "username" is a lowercased display name that can contain spaces,
     // so mentioning one needs the display name as YouTube itself writes it.
     // Twitch and Kick logins are the canonical mention token on their platforms.
-    const mentionText =
+    const rawMention =
       provider === 'youtube' ? user.displayName || user.username : user.username;
+    const mentionText = stripAt(rawMention);
     const newValue = `${beforeMention}${prefix}${mentionText} ${afterMention}`;
     setMessageInput(newValue);
 

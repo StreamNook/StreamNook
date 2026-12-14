@@ -9,6 +9,10 @@ const REASON_TEXT: Record<SignInReason, { sentence: string; short: string }> = {
     sentence: 'Twitch needs you to sign in again for new features.',
     short: 'Sign in again for new features',
   },
+  session_expired: {
+    sentence: 'Your Twitch session expired. Sign in again to reconnect chat.',
+    short: 'Session expired, sign in again',
+  },
 };
 
 export function twitchSignInReason(roster: AccountRoster | null | undefined): SignInReason | null {
@@ -20,7 +24,7 @@ export function twitchSignInReason(roster: AccountRoster | null | undefined): Si
 /** Spoken to the viewer: a full sentence, or the `short` line for a row that
  *  already says "Twitch". */
 export function signInReasonText(reason: SignInReason, form: 'sentence' | 'short' = 'sentence'): string {
-  return REASON_TEXT[reason][form];
+  return (REASON_TEXT[reason] ?? REASON_TEXT.session_expired)[form];
 }
 
 export function useTwitchSignInReason(): SignInReason | null {

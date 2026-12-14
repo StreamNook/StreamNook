@@ -28,6 +28,8 @@ import java.net.URL
 object NotifyRenderer {
   const val TAG = "SNNotify"
   const val EXTRA_CHANNEL = "sn_channel"
+  private const val BURST_SILENCE_MS = 2000L
+  private val lastAlertByChannel = HashMap<String, Long>()
 
   data class Item(
     /** Identity: hashed into the notification id. Prefixed for non-channels. */
@@ -47,6 +49,12 @@ object NotifyRenderer {
     // shell has never booted, so neither can assume the channels exist.
     NotifyChannels.ensure(nm)
 
+    // Alert at most once per channel within a 2-second burst window (covering
+    // both batch WorkManager polls and rapid back-to-back FCM pushes) while
+    // keeping rich streamer heads-up banners via GROUP_ALERT_CHILDREN (SN-714).
+    val nowMs = System.currentTimeMillis()
+    val alertedInBatch = HashSet<String>()
+
     for (item in items) {
       val intent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -64,14 +72,28 @@ object NotifyRenderer {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
       )
 
+      val shouldAlert = synchronized(lastAlertByChannel) {
+        val firstInBatch = alertedInBatch.add(item.channel)
+        val prev = lastAlertByChannel[item.channel] ?: 0L
+        if (firstInBatch && nowMs - prev >= BURST_SILENCE_MS) {
+          lastAlertByChannel[item.channel] = nowMs
+          true
+        } else {
+          false
+        }
+      }
+
       val builder = NotificationCompat.Builder(context, item.channel)
         .setSmallIcon(R.drawable.ic_stat_notify)
         .setContentTitle(item.title)
         .setContentText(item.body)
         .setAutoCancel(true)
         // Grouped per category, so a badge drop never collapses under "channels
-        // going live" and vice versa.
+        // going live" and vice versa; children own heads-up alerting and burst
+        // siblings after the first are silenced so 4-7 go-lives chime once.
         .setGroup(groupFor(item.channel))
+        .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+        .setSilent(!shouldAlert)
         .setContentIntent(pending)
       loadBitmap(item.avatar, twitchOnly = item.channel == NotifyChannels.LIVE)?.let { builder.setLargeIcon(it) }
 
@@ -87,6 +109,8 @@ object NotifyRenderer {
         .setSmallIcon(R.drawable.ic_stat_notify)
         .setGroup(groupFor(channel))
         .setGroupSummary(true)
+        .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+        .setSilent(true)
         .setAutoCancel(true)
         .build()
       nm.notify(groupFor(channel).hashCode(), summary)

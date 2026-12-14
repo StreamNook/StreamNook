@@ -2370,7 +2370,7 @@ const UserProfileCard = ({
                     {identityChips}
                   </div>
                   <p className="text-sm text-textSecondary mt-0.5">
-                    {provider === 'youtube' ? (youtubeProfile?.handle ?? `@${login}`) : `@${login}`}
+                    {provider === 'youtube' ? (youtubeProfile?.handle ?? `@${login.replace(/^@+/, '')}`) : `@${login.replace(/^@+/, '')}`}
                   </p>
                 </>
               )}

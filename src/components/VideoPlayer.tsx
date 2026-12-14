@@ -1,6 +1,16 @@
 import { useRef, useEffect, useCallback, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { invoke } from '@tauri-apps/api/core';
+import {
+  closeSoloPopout,
+  getSavedSoloPopoutAudio,
+  isSoloPoppedOut,
+  onSoloPopoutClosed,
+  onSoloPopoutRetry,
+  openSoloPopout,
+  syncSoloPopout,
+  useSoloPoppedOut,
+} from '../utils/soloPopout';
 import Hls from 'hls.js';
 import Plyr from 'plyr';
 // Plyr's CSS ships once, layered, via globals.css (@import ... layer(vendor));
@@ -672,6 +682,7 @@ const VideoPlayer = () => {
   const onFirstPlayingRef = useRef<(() => void) | null>(null);
   const onPlayingFlagRef = useRef<(() => void) | null>(null);
   const onTimeUpdateRef = useRef<(() => void) | null>(null);
+  const mp4CleanupRef = useRef<(() => void) | null>(null);
   const linkReportRef = useRef<{ stalls: ReturnType<typeof createStallReporter>; listeners: AbortController } | null>(null);
   const lastPlayheadRef = useRef<number>(0);
 
@@ -1088,6 +1099,8 @@ const VideoPlayer = () => {
     if (onLoadedMetadataRef.current) video.removeEventListener('loadedmetadata', onLoadedMetadataRef.current);
     if (onSeekingRef.current) video.removeEventListener('seeking', onSeekingRef.current);
     if (onTimeUpdateRef.current) video.removeEventListener('timeupdate', onTimeUpdateRef.current);
+    mp4CleanupRef.current?.();
+    mp4CleanupRef.current = null;
 
     if (bufferGateTimeoutRef.current) {
       clearTimeout(bufferGateTimeoutRef.current);
@@ -1177,11 +1190,15 @@ const VideoPlayer = () => {
       video.controls = true;
       video.src = streamUrl;
       video.volume = initialVolume;
-      video.muted = soloStartMuted(currentSettings.muted);
-      lastSyncedAudioRef.current = { volume: video.volume, muted: video.muted };
+      const poppedOutNow = isSoloPoppedOut();
+      video.muted = poppedOutNow ? true : soloStartMuted(currentSettings.muted);
+      if (!poppedOutNow) {
+        lastSyncedAudioRef.current = { volume: video.volume, muted: video.muted };
+      }
       video.load();
 
       const onVolumeChange = () => {
+        if (isSoloPoppedOut()) return;
         const wasMuted = (lastSyncedAudioRef.current?.muted ?? false) || autoplayMutedRef.current;
         if (wasMuted && !video.muted && video.volume === 0) {
           const restored = unmuteFallbackVolume();
@@ -1205,9 +1222,18 @@ const VideoPlayer = () => {
         if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
         volumeDebounceRef.current = setTimeout(() => persistPlayerVolume(v, m), 300);
       };
-      video.addEventListener('volumechange', onVolumeChange);
+      const onEnterNativePip = () => {
+        if (document.pictureInPictureElement === video) {
+          void document.exitPictureInPicture().catch(() => {});
+        }
+        void toggleSoloPipRef.current();
+      };
+      const mp4Abort = new AbortController();
+      video.addEventListener('volumechange', onVolumeChange, { signal: mp4Abort.signal });
+      video.addEventListener('enterpictureinpicture', onEnterNativePip, { signal: mp4Abort.signal });
+      mp4CleanupRef.current = () => mp4Abort.abort();
 
-      if (currentSettings.autoplay) {
+      if (currentSettings.autoplay && !poppedOutNow) {
         const playPromise = video.play();
         if (playPromise !== undefined) {
           playPromise.catch(e => {
@@ -1490,6 +1516,13 @@ const VideoPlayer = () => {
       // stay on the frame with loading stopped and say so to the earning gate.
       // True when it held.
       const holdHeldPause = (): boolean => {
+        if (isSoloPoppedOut()) {
+          if (playerRef.current) playerRef.current.muted = true;
+          else video.muted = true;
+          video.pause();
+          park?.paused();
+          return true;
+        }
         const held = isVodPlayback ? null : heldPause('main', liveKeyNow());
         if (!held) return false;
         invoke('report_player_state', { state: 'paused' }).catch(() => {});
@@ -1951,6 +1984,7 @@ const VideoPlayer = () => {
                   isLiveRef.current &&
                   key &&
                   !video.ended &&
+                  !isSoloPoppedOut() &&
                   !useAppStore.getState().isRestartingStream
                 ) {
                   notePauseIntent('main', key);
@@ -1960,7 +1994,7 @@ const VideoPlayer = () => {
           });
 
           player.on('volumechange', () => {
-            if (!playerRef.current) return;
+            if (!playerRef.current || isSoloPoppedOut()) return;
             const newVolume = playerRef.current.volume;
             const newMuted = playerRef.current.muted;
             const wasMuted = (lastSyncedAudioRef.current?.muted ?? false) || autoplayMutedRef.current;
@@ -2747,7 +2781,7 @@ const VideoPlayer = () => {
       claimPlayerFullscreen(player);
 
       player.on('volumechange', () => {
-        if (!playerRef.current) return;
+        if (!playerRef.current || isSoloPoppedOut()) return;
         const newVolume = playerRef.current.volume;
         const newMuted = playerRef.current.muted;
         const wasMuted = (lastSyncedAudioRef.current?.muted ?? false) || autoplayMutedRef.current;
@@ -2774,6 +2808,10 @@ const VideoPlayer = () => {
       });
 
       const onSafariLoadedMetadata = () => {
+        if (isSoloPoppedOut()) {
+          video.muted = true;
+          return;
+        }
         video.play().catch(e => Logger.debug('Initial play failed:', e));
       };
       
@@ -2895,6 +2933,8 @@ const VideoPlayer = () => {
     return () => {
       createSeqRef.current++;
       if (recreateTimeoutId) clearTimeout(recreateTimeoutId);
+      mp4CleanupRef.current?.();
+      mp4CleanupRef.current = null;
       stopLiveTick();
       stopLiveRepair?.();
       offLiveVisibility();
@@ -3175,13 +3215,7 @@ const VideoPlayer = () => {
         };
       },
       togglePip: () => {
-        const p = playerRef.current;
-        if (!p) return;
-        try {
-          p.pip = !p.pip;
-        } catch (err) {
-          Logger.debug('[Player] PiP toggle failed:', err);
-        }
+        void toggleSoloPipRef.current();
       },
       speedUp: () => {
         const p = playerRef.current;
@@ -3204,6 +3238,187 @@ const VideoPlayer = () => {
     return () => registerPlayerControls(null);
   }, []);
 
+  // Solo Picture-in-Picture via a dedicated always-on-top Tauri popout window
+  // instead of Chromium's native requestPictureInPicture (which hardcodes the
+  // window title to "tauri.localhost") (SN-933). State lives in utils/soloPopout
+  // so <VideoPlayer key={streamUrl} /> remounts never close the popout.
+  const soloPoppedOut = useSoloPoppedOut();
+  const toggleSoloPipRef = useRef<() => Promise<void>>(async () => {});
+
+  const buildSoloPopoutSeed = useCallback(() => {
+    const store = useAppStore.getState();
+    const s = store.currentStream;
+    if (!s || !store.streamUrl || store.streamUrl === 'offline') return null;
+    const prov = streamProvider(s);
+    const v = videoRef.current;
+    const p = playerRef.current;
+    const mt = store.currentMediaType;
+    const isRecordedMedia =
+      mt === 'video' ||
+      mt === 'clip' ||
+      Boolean(store.liveRewind) ||
+      (mt === 'offline_chat' && store.streamUrl !== 'offline');
+    const mediaType: 'live' | 'video' | 'clip' =
+      mt === 'clip' ? 'clip' : isRecordedMedia ? 'video' : 'live';
+    const startTimeSecs =
+      mediaType !== 'live' && v && Number.isFinite(v.currentTime) && v.currentTime > 0
+        ? v.currentTime
+        : undefined;
+    const saved = getSavedSoloPopoutAudio();
+    const volume = isSoloPoppedOut()
+      ? (saved?.volume ?? lastSyncedAudioRef.current.volume)
+      : (p?.volume ?? v?.volume ?? lastSyncedAudioRef.current.volume ?? 1);
+    const muted = isSoloPoppedOut()
+      ? (saved?.muted ?? lastSyncedAudioRef.current.muted)
+      : (p?.muted ?? v?.muted ?? lastSyncedAudioRef.current.muted ?? false);
+    return {
+      slotId: 'solo-pip',
+      provider: prov,
+      channelLogin: s.user_login,
+      channelId: s.user_id || undefined,
+      channelName: s.user_name || s.user_login,
+      profileImageUrl: s.profile_image_url || undefined,
+      title: s.title || undefined,
+      gameName: s.game_name || undefined,
+      broadcasterType: s.broadcaster_type || undefined,
+      streamUrl: store.streamUrl,
+      volume,
+      muted,
+      allMuted: false,
+      quality: store.settings.quality || undefined,
+      startedAt: s.started_at || undefined,
+      alwaysOnTop: true,
+      mediaType,
+      startTimeSecs,
+    };
+  }, []);
+
+  const toggleSoloPip = useCallback(async () => {
+    if (isSoloPoppedOut()) {
+      await closeSoloPopout();
+      return;
+    }
+    const seed = buildSoloPopoutSeed();
+    if (!seed) return;
+    const opened = await openSoloPopout(seed, { volume: seed.volume, muted: seed.muted });
+    if (opened) {
+      const v = videoRef.current;
+      if (v) {
+        if (playerRef.current) playerRef.current.muted = true;
+        else v.muted = true;
+        v.pause();
+        pauseParkRef.current?.paused();
+      }
+      return;
+    }
+    const p = playerRef.current;
+    if (p) {
+      try {
+        p.pip = !p.pip;
+      } catch {
+        // ignore
+      }
+    }
+  }, [buildSoloPopoutSeed]);
+
+  useEffect(() => {
+    toggleSoloPipRef.current = toggleSoloPip;
+  }, [toggleSoloPip]);
+
+  // Intercept Plyr's native PiP toolbar button click so it opens StreamNook's
+  // titled solo popout window instead of Chromium's "tauri.localhost" PiP (SN-933).
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onClickCapture = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (!target?.closest?.('[data-plyr="pip"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void toggleSoloPipRef.current();
+    };
+    el.addEventListener('click', onClickCapture, true);
+    return () => el.removeEventListener('click', onClickCapture, true);
+  }, []);
+
+  // Listen for Solo PiP close + retry so inline playback resumes at the right
+  // VOD timestamp, volume/mute, and pause state.
+  useEffect(() => {
+    const unClosed = onSoloPopoutClosed((ret) => {
+      const v = videoRef.current;
+      const p = playerRef.current;
+      const store = useAppStore.getState();
+      const mt = store.currentMediaType;
+      const isRecordedMedia =
+        mt === 'video' ||
+        mt === 'clip' ||
+        Boolean(store.liveRewind) ||
+        (mt === 'offline_chat' && store.streamUrl !== 'offline');
+      const saved = getSavedSoloPopoutAudio();
+      const restoreVol = ret
+        ? Math.max(0, Math.min(1, ret.volumePct / 100))
+        : (saved?.volume ?? lastSyncedAudioRef.current.volume);
+      const restoreMuted = ret
+        ? ret.muted
+        : (saved?.muted ?? lastSyncedAudioRef.current.muted);
+      lastSyncedAudioRef.current = { volume: restoreVol, muted: restoreMuted };
+      if (p) {
+        p.volume = restoreVol;
+        p.muted = restoreMuted;
+      } else if (v) {
+        v.volume = restoreVol;
+        v.muted = restoreMuted;
+      }
+      if (ret) {
+        persistPlayerVolume(restoreVol, restoreMuted);
+      }
+      if (v && isRecordedMedia && ret && ret.currentTimeMs !== null && Number.isFinite(ret.currentTimeMs)) {
+        try {
+          v.currentTime = ret.currentTimeMs / 1000;
+        } catch {
+          // ignore
+        }
+      }
+      if (v && !(ret?.paused)) {
+        // Leave pausePark.play() to the <video> 'play' listener so a live
+        // return past the resync window still runs followLiveAfterResync().
+        v.play().catch(() => {});
+      }
+    });
+    const unRetry = onSoloPopoutRetry(() => {
+      void useAppStore.getState().restartStream();
+    });
+    return () => {
+      unClosed();
+      unRetry();
+    };
+  }, []);
+
+  // Keep the open Solo PiP window synced when title, channel, or streamUrl updates,
+  // and close it automatically if the stream goes offline or closes.
+  useEffect(() => {
+    if (!soloPoppedOut) return;
+    if (!streamUrl || streamUrl === 'offline' || !currentStream) {
+      void closeSoloPopout();
+      return;
+    }
+    const seed = buildSoloPopoutSeed();
+    if (seed) {
+      void syncSoloPopout(seed);
+    }
+  }, [
+    soloPoppedOut,
+    streamUrl,
+    currentStream?.user_login,
+    currentStream?.user_name,
+    currentStream?.title,
+    currentStream?.game_name,
+    currentMediaType,
+    liveRewind,
+    buildSoloPopoutSeed,
+    currentStream,
+  ]);
+
   // The <video> element's own routes (utils/pauseRoutes.ts). Click vs
   // double-click on the video surface (live/VOD Plyr path only): a single click
   // toggles play/pause, a double click leaves fullscreen to Plyr and only
@@ -3223,6 +3438,7 @@ const VideoPlayer = () => {
       clickToPause: () => playerSettingsRef.current.click_to_pause === true,
       releaseFocus: releaseTypingFocus,
       reportPaused: () => {
+        if (isSoloPoppedOut()) return;
         invoke('report_player_state', { state: 'paused' }).catch(() => {});
       },
       parkPaused: () => parkOnPauseRef.current?.(),
@@ -3785,7 +4001,9 @@ const VideoPlayer = () => {
           const video = e.target as HTMLVideoElement;
           Logger.debug(`[Video] Metadata loaded: ${video.videoWidth}x${video.videoHeight}`);
           if (!Hls?.isSupported() && video.canPlayType('application/vnd.apple.mpegurl')) {
-            video.play().catch(err => Logger.debug('Initial play failed:', err));
+            if (!isSoloPoppedOut()) {
+              video.play().catch(err => Logger.debug('Initial play failed:', err));
+            }
           }
         }}
         onPlaying={(e) => {
@@ -3898,8 +4116,8 @@ const VideoPlayer = () => {
                       if (streamOriginCategory) {
                         setHomeActiveTab('category');
                         setHomeSelectedCategory(streamOriginCategory);
-                      } else {
-                        setHomeActiveTab(isAuthenticated ? 'following' : 'recommended');
+                      } else if (!isAuthenticated && useAppStore.getState().homeActiveTab === 'following') {
+                        useAppStore.getState().autoSelectHomeTab('recommended');
                       }
                       await exitStream();
                     }}
@@ -4437,6 +4655,36 @@ const VideoPlayer = () => {
                 </button>
               }
             />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Solo Picture-in-Picture placeholder while the stream/VOD plays in the
+          titled always-on-top popout window (SN-933). */}
+      <AnimatePresence>
+        {soloPoppedOut && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={(e) => e.stopPropagation()}
+            className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-black/80 p-6 text-center backdrop-blur-md"
+          >
+            <p className="text-sm font-semibold text-white">Playing in Picture-in-Picture</p>
+            {currentStream && (
+              <p className="max-w-md truncate text-xs text-white/70">
+                {currentStream.user_name || currentStream.user_login}
+                {currentStream.title ? `: ${currentStream.title}` : ''}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => void toggleSoloPip()}
+              className="glass-button flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium text-white hover:bg-white/15"
+            >
+              Return to player
+            </button>
           </motion.div>
         )}
       </AnimatePresence>

@@ -175,6 +175,12 @@ pub struct NookPopoutSeed {
     pub load_error: Option<bool>,
     #[serde(default)]
     pub raid: Option<serde_json::Value>,
+    #[serde(default)]
+    pub always_on_top: bool,
+    #[serde(default)]
+    pub media_type: Option<String>,
+    #[serde(default)]
+    pub start_time_secs: Option<f64>,
 }
 
 impl NookPopoutSeed {
@@ -194,6 +200,20 @@ impl NookPopoutSeed {
         self.offline = incoming.offline;
         self.load_error = incoming.load_error;
         self.raid = incoming.raid.clone();
+        self.media_type = incoming.media_type.clone();
+        self.start_time_secs = incoming.start_time_secs;
+    }
+}
+
+fn nook_popout_window_title(seed: &NookPopoutSeed) -> String {
+    let display_name = seed
+        .channel_name
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&seed.channel_login);
+    match seed.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => format!("{display_name}: {t} - StreamNook"),
+        None => format!("{display_name} - StreamNook"),
     }
 }
 
@@ -205,7 +225,25 @@ pub enum NookPopoutAction {
     ChangeQuality { quality: String },
     AddRaidTarget,
     DismissRaid,
+    ReportState {
+        #[serde(default)]
+        current_time_ms: Option<u64>,
+        volume_pct: u8,
+        muted: bool,
+        paused: bool,
+    },
 }
+
+#[derive(Serialize, Clone, Copy, Debug)]
+#[serde(rename_all = "camelCase")]
+struct SoloPopoutReturnState {
+    current_time_ms: Option<u64>,
+    volume_pct: u8,
+    muted: bool,
+    paused: bool,
+}
+
+static SOLO_POPOUT_STATE: Lazy<Mutex<Option<SoloPopoutReturnState>>> = Lazy::new(|| Mutex::new(None));
 
 struct NookPopoutEntry {
     slot_id: String,
@@ -216,6 +254,8 @@ struct NookPopoutEntry {
 #[serde(rename_all = "camelCase")]
 struct NookPopoutClosedPayload {
     slot_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    return_state: Option<SoloPopoutReturnState>,
 }
 
 #[derive(Serialize, Clone)]
@@ -313,14 +353,28 @@ pub async fn open_nook_popout_window(
         return Ok(PopoutOutcome::Focused);
     }
 
-    let open_count = count_open(&app, Kind::NookPopout);
+    let is_solo_pip = seed.slot_id == "solo-pip";
+    let open_count = app
+        .webview_windows()
+        .keys()
+        .filter(|l| l.starts_with(Kind::NookPopout.prefix()) && l.as_str() != "nook-popout-solo-pip")
+        .count();
     let geometry_key = {
         let mut labels = NOOK_POPOUT_LABELS.lock().map_err(|e| e.to_string())?;
-        if open_count.max(labels.len()) >= MAX_NOOK_POPOUTS {
+        let nook_label_count = labels
+            .keys()
+            .filter(|l| l.as_str() != "nook-popout-solo-pip")
+            .count();
+        if !is_solo_pip && open_count.max(nook_label_count) >= MAX_NOOK_POPOUTS {
             return Ok(PopoutOutcome::LimitReached);
         }
-        let Some(key) = next_nook_geometry_key(&labels) else {
-            return Ok(PopoutOutcome::LimitReached);
+        let key = if is_solo_pip {
+            "solo-pip".to_string()
+        } else {
+            let Some(k) = next_nook_geometry_key(&labels) else {
+                return Ok(PopoutOutcome::LimitReached);
+            };
+            k
         };
         labels.insert(
             label.clone(),
@@ -331,31 +385,33 @@ pub async fn open_nook_popout_window(
         );
         key
     };
+    if is_solo_pip {
+        if let Ok(mut st) = SOLO_POPOUT_STATE.lock() {
+            *st = None;
+        }
+    }
     {
         let mut seeds = NOOK_POPOUT_SEEDS.lock().map_err(|e| e.to_string())?;
         seeds.insert(seed.slot_id.clone(), seed.clone());
     }
 
+    let default_size = if is_solo_pip { (560.0, 315.0) } else { Kind::NookPopout.default_size() };
     let placement = placement(
         &app,
         &window,
         &geometry_key,
         Kind::NookPopout,
         open_count as u32,
-        Kind::NookPopout.default_size(),
+        default_size,
     );
-    let display_name = seed
-        .channel_name
-        .as_deref()
-        .filter(|s| !s.is_empty())
-        .unwrap_or(&seed.channel_login)
-        .to_string();
+    let win_title = nook_popout_window_title(&seed);
+    let pin_on_top = seed.always_on_top;
     let url = app_route(&app, &format!("/nook-popout?slotId={}", seed.slot_id));
     let (w, h) = placement.initial;
     let build_label = label.clone();
     let built = build_on_main(&app, move |app| {
-        without_writing_tools(WebviewWindowBuilder::new(app, &build_label, url))
-            .title(format!("{display_name} - StreamNook"))
+        let mut builder = without_writing_tools(WebviewWindowBuilder::new(app, &build_label, url))
+            .title(win_title)
             .decorations(false)
             .resizable(true)
             .minimizable(true)
@@ -363,8 +419,11 @@ pub async fn open_nook_popout_window(
             .min_inner_size(320.0, 180.0)
             .disable_drag_drop_handler()
             .inner_size(w, h)
-            .visible(false)
-            .build()
+            .visible(false);
+        if pin_on_top {
+            builder = builder.always_on_top(true);
+        }
+        builder.build()
     })
     .await;
 
@@ -394,23 +453,17 @@ pub fn sync_nook_popout_seed(app: AppHandle, seed: NookPopoutSeed) -> Result<(),
     if !is_nook_slot_id(&seed.slot_id) {
         return Err(format!("not a valid MultiNook slot id: {}", seed.slot_id));
     }
-    let (prev_display, updated) = {
+    let (prev_title, updated) = {
         let mut seeds = NOOK_POPOUT_SEEDS.lock().map_err(|e| e.to_string())?;
-        let prev = seeds
-            .get(&seed.slot_id)
-            .map(|s| s.channel_name.clone().unwrap_or_else(|| s.channel_login.clone()));
+        let prev = seeds.get(&seed.slot_id).map(nook_popout_window_title);
         (prev, sync_nook_popout_seed_in(&mut seeds, &seed))
     };
     if let Some(updated) = updated {
         let label = format!("{}{}", Kind::NookPopout.prefix(), seed.slot_id);
         if let Some(win) = app.get_webview_window(&label) {
-            let display_name = updated
-                .channel_name
-                .as_deref()
-                .filter(|s| !s.is_empty())
-                .unwrap_or(&updated.channel_login);
-            if prev_display.as_deref() != Some(display_name) {
-                let _ = win.set_title(&format!("{display_name} - StreamNook"));
+            let next_title = nook_popout_window_title(&updated);
+            if prev_title.as_deref() != Some(next_title.as_str()) {
+                let _ = win.set_title(&next_title);
             }
             let _ = app.emit_to(&label, "nook-popout-sync", &updated);
         }
@@ -451,6 +504,25 @@ pub fn nook_popout_action(
 ) -> Result<(), String> {
     if !is_nook_slot_id(&slot_id) {
         return Err(format!("not a valid MultiNook slot id: {slot_id}"));
+    }
+    if let NookPopoutAction::ReportState {
+        current_time_ms,
+        volume_pct,
+        muted,
+        paused,
+    } = action
+    {
+        if slot_id == "solo-pip" {
+            if let Ok(mut st) = SOLO_POPOUT_STATE.lock() {
+                *st = Some(SoloPopoutReturnState {
+                    current_time_ms,
+                    volume_pct,
+                    muted,
+                    paused,
+                });
+            }
+        }
+        return Ok(());
     }
     let label = format!("{}{}", Kind::NookPopout.prefix(), slot_id);
     let is_remove = matches!(action, NookPopoutAction::Remove);
@@ -502,12 +574,18 @@ pub fn on_nook_popout_destroyed(app: &AppHandle, label: &str) {
     if let Ok(mut seeds) = NOOK_POPOUT_SEEDS.lock() {
         seeds.remove(&entry.slot_id);
     }
+    let return_state = if entry.slot_id == "solo-pip" {
+        SOLO_POPOUT_STATE.lock().ok().and_then(|mut st| st.take())
+    } else {
+        None
+    };
     if app.get_webview_window("main").is_some() {
         let _ = app.emit_to(
             "main",
             "nook-popout-closed",
             NookPopoutClosedPayload {
                 slot_id: entry.slot_id,
+                return_state,
             },
         );
     }
@@ -1011,9 +1089,12 @@ fn saved_rect(label: &str) -> Option<Saved> {
 /// The saved rect of the window of this kind the viewer opened most recently,
 /// other than `label` itself.
 fn latest_of_kind(kind: Kind, label: &str) -> Option<Saved> {
+    if label == "solo-pip" {
+        return None;
+    }
     let map = SAVED.lock().ok()?;
     map.iter()
-        .filter(|(k, _)| k.starts_with(kind.prefix()) && k.as_str() != label)
+        .filter(|(k, _)| k.starts_with(kind.prefix()) && k.as_str() != label && k.as_str() != "solo-pip")
         .max_by_key(|(_, s)| s.used)
         .map(|(_, s)| *s)
 }
@@ -1673,6 +1754,9 @@ mod tests {
             offline: Some(false),
             load_error: Some(false),
             raid: None,
+            always_on_top: false,
+            media_type: None,
+            start_time_secs: None,
         }
     }
 

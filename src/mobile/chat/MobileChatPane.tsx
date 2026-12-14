@@ -254,7 +254,10 @@ const MobileChatPaneInner: React.FC<{
     userBadges,
     roomState,
     isConnected,
+    error: chatError,
   } = chat;
+  const isAuthChatError =
+    !!chatError && /sign[- ]in|session|expired|not authenticated|log in/i.test(chatError);
 
   const activeProvider = activeTab?.provider ?? 'twitch';
   const activeRoomKey = composerRoomKey(activeProvider, activeTab?.login);
@@ -1611,6 +1614,31 @@ const MobileChatPaneInner: React.FC<{
   return (
     <div ref={paneRef} data-stack-bottom={topInset} className="flex-1 min-h-0 flex flex-col">
       {strip && <ChatTabStrip />}
+      {!folded && !replayOn && chatError && (
+        <div
+          data-mobile-chat-error=""
+          className="shrink-0 flex items-center justify-between gap-2 border-b border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-textPrimary"
+        >
+          <span className="min-w-0 leading-snug">{chatError}</span>
+          {isAuthChatError && isTwitchRoom ? (
+            <button
+              type="button"
+              onClick={() => void useAppStore.getState().loginToTwitch()}
+              className="shrink-0 rounded-md bg-accent px-2.5 py-1 text-[11.5px] font-semibold text-white active:opacity-80"
+            >
+              Sign in again
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleReload}
+              className="shrink-0 rounded-md border border-borderSubtle bg-surfaceElevated px-2.5 py-1 text-[11.5px] font-semibold text-textPrimary active:opacity-80"
+            >
+              Reload
+            </button>
+          )}
+        </div>
+      )}
       {!folded &&
         !readOnly &&
         (hasActiveFilters || activeProfile !== null || autoTranslateActive) &&

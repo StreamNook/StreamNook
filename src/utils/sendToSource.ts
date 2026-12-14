@@ -4,6 +4,7 @@
 // write that does not deliver.
 
 import { invoke } from '@tauri-apps/api/core';
+import { asAtMention } from './mentionMatch';
 import { sendChannelMessage, injectSystemMessage, systemSourceFor, throwIfLineRefused, type SendAsAccount } from '../stores/chatConnectionStore';
 import { useAppStore } from '../stores/AppStore';
 import { throwIfSlowModeRefused } from '../stores/chatSlowModeStore';
@@ -61,7 +62,7 @@ export async function sendToSource(
       outcome = await invoke('provider_send_message', {
         provider: prov,
         channel: c.channel.toLowerCase(),
-        text: isMentionReply ? `@${reply!.parentUser} ${text}` : text,
+        text: isMentionReply ? `${asAtMention(reply!.parentUser)} ${text}` : text,
         replyTo: isMentionReply ? null : reply?.parentId ?? null,
       });
     } catch (err) {

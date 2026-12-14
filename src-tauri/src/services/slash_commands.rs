@@ -270,7 +270,7 @@ pub async fn followage(channel_login: &str, user_login: Option<&str>) -> Result<
     let channel_id = channel["id"].as_str().unwrap_or_default().to_string();
     let (my_id, my_login) = me().await?;
     let target = user_login.unwrap_or(&my_login).to_string();
-    if target == my_login {
+    if target.eq_ignore_ascii_case(&my_login) {
         if channel_id == my_id {
             return Ok("You can't follow your own channel.".into());
         }
@@ -303,7 +303,7 @@ pub async fn followage(channel_login: &str, user_login: Option<&str>) -> Result<
 /// When no source can say: Twitch shares a channel's followers only with the
 /// channel's broadcaster and moderators.
 pub fn followage_unknown_text(user: &str, channel: &str) -> String {
-    format!("StreamNook can't see whether {user} follows {channel}: Twitch only shares a channel's followers with its moderators.")
+    format!("StreamNook can't see whether {user} follows {channel}: Twitch only shares a channel's followers with its moderators. Run /followage with no username to check your own follow.")
 }
 
 pub fn follower_count_text(channel: &str, total: Option<i64>) -> String {
@@ -1976,7 +1976,7 @@ mod tests {
         assert_eq!(followage_text("bob", "Chan", None, t(2024, 1, 1)), "bob does not follow Chan.");
         assert_eq!(
             followage_unknown_text("bob", "Chan"),
-            "StreamNook can't see whether bob follows Chan: Twitch only shares a channel's followers with its moderators."
+            "StreamNook can't see whether bob follows Chan: Twitch only shares a channel's followers with its moderators. Run /followage with no username to check your own follow."
         );
     }
 

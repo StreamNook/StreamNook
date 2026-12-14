@@ -53,7 +53,7 @@ export const ProfileHeroRows: React.FC<{
           className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1"
           style={holdChips ? { minHeight: META_ROW } : undefined}
         >
-          {login && <span className="max-w-[60%] truncate text-[13px] leading-none text-textMuted">@{login}</span>}
+          {login && <span className="max-w-[60%] truncate text-[13px] leading-none text-textMuted">@{login.replace(/^@+/, '')}</span>}
           {worn.length > 0 && (
             <div className="flex items-center">
               {worn.map((b, i) => (

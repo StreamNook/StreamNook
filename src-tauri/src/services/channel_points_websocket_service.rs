@@ -1524,7 +1524,9 @@ impl ChannelPointsWebSocketService {
             .filter(|p| p.enabled)
             .and_then(|p| p.icon_url);
 
-        IrcService::publish_redemption_row(RedemptionRow {
+        // Spawn off the PubSub receive loop so an uncached Helix color lookup
+        // never stalls subsequent PubSub frames, PONGs, or redemptions (SN-533).
+        let row = RedemptionRow {
             channel: channel_login,
             room_id: cid,
             redemption_id: redemption_id.to_string(),
@@ -1539,8 +1541,10 @@ impl ChannelPointsWebSocketService {
             points_icon_url,
             badges,
             color,
-        })
-        .await;
+        };
+        tokio::spawn(async move {
+            IrcService::publish_redemption_row(row).await;
+        });
     }
 
     /// Start ping keeper to maintain connections. Idempotent — if a keeper is

@@ -47,10 +47,17 @@ describe('signInReasonText', () => {
     const sentence = signInReasonText('new_permissions');
     expect(sentence).toBe('Twitch needs you to sign in again for new features.');
     expect(signInReasonText('new_permissions', 'short')).toBe('Sign in again for new features');
-    for (const text of [sentence, signInReasonText('new_permissions', 'short')]) {
+    for (const text of [
+      sentence,
+      signInReasonText('new_permissions', 'short'),
+      signInReasonText('session_expired'),
+      signInReasonText('session_expired', 'short'),
+    ]) {
       // En and em dash, by code point so this file holds neither.
       for (const dash of [0x2013, 0x2014]) expect(text).not.toContain(String.fromCharCode(dash));
     }
+    expect(signInReasonText('session_expired')).toBe('Your Twitch session expired. Sign in again to reconnect chat.');
+    expect(signInReasonText('session_expired', 'short')).toBe('Session expired, sign in again');
   });
 });
 

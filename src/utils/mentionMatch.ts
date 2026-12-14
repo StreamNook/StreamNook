@@ -5,6 +5,17 @@ import type { ChatUser } from '../stores/chatUserStore';
 
 const MATCH_SCAN_CAP = 200;
 
+/** Strip one or more leading `@` prefixes (YouTube handles already start with `@`) (SN-704). */
+export function stripAt(name: string): string {
+  return name.replace(/^@+/, '');
+}
+
+/** Format a handle/username as a single `@name` mention without ever producing `@@` (SN-704). */
+export function asAtMention(name: string): string {
+  const bare = stripAt(name.trim());
+  return bare ? `@${bare}` : '';
+}
+
 // Lowercased name pairs, keyed by user-object identity. Identity changes
 // (rename, color) replace the ChatUser object via the identity coalescer, so a
 // stale entry can never be served; the in-place lastSeen bump never touches
@@ -14,7 +25,10 @@ const lowerNameCache = new WeakMap<ChatUser, { u: string; d: string }>();
 function lowerNames(user: ChatUser): { u: string; d: string } {
   let l = lowerNameCache.get(user);
   if (!l) {
-    l = { u: user.username.toLowerCase(), d: user.displayName.toLowerCase() };
+    l = {
+      u: stripAt(user.username).toLowerCase(),
+      d: stripAt(user.displayName).toLowerCase(),
+    };
     lowerNameCache.set(user, l);
   }
   return l;
@@ -27,7 +41,7 @@ export function matchingUsers(
   lead: ChatUser | null,
   overrides: Readonly<Record<string, { nickname?: string | null }>>,
 ): ChatUser[] {
-  const queryLower = query.toLowerCase();
+  const queryLower = stripAt(query).toLowerCase();
 
   // Inserting an @mention still uses user.username (the real Twitch login)
   // because Twitch IRC doesn't resolve nicknames.

@@ -80,6 +80,10 @@ interface UseMultiNookPlayerProps {
   onAudioChange?: (patch: { volume: number; muted?: boolean; liftAllMuted?: boolean }) => void;
   onRetry?: () => void;
   disableKeyboard?: boolean;
+  mediaType?: 'live' | 'video' | 'clip';
+  startTimeSecs?: number;
+  effectiveQuality?: string;
+  onStepDownQuality?: (quality: string) => void;
 }
 
 export const useMultiNookPlayer = ({
@@ -94,6 +98,10 @@ export const useMultiNookPlayer = ({
   onAudioChange,
   onRetry,
   disableKeyboard,
+  mediaType,
+  startTimeSecs,
+  effectiveQuality,
+  onStepDownQuality,
 }: UseMultiNookPlayerProps) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -137,13 +145,18 @@ export const useMultiNookPlayer = ({
   const disableKeyboardRef = useRef(Boolean(disableKeyboard));
   const startedAtRef = useRef(startedAt);
   const hideUptimeRef = useRef(Boolean(hideUptime));
+  const effectiveQualityRef = useRef(effectiveQuality);
+  const onStepDownQualityRef = useRef(onStepDownQuality);
+  const plyrRecordedModeRef = useRef<boolean | null>(null);
 
   useEffect(() => {
     onAudioChangeRef.current = onAudioChange;
     onRetryRef.current = onRetry;
     isAllMutedRef.current = Boolean(isAllMuted);
     disableKeyboardRef.current = Boolean(disableKeyboard);
-  }, [onAudioChange, onRetry, isAllMuted, disableKeyboard]);
+    effectiveQualityRef.current = effectiveQuality;
+    onStepDownQualityRef.current = onStepDownQuality;
+  }, [onAudioChange, onRetry, isAllMuted, disableKeyboard, effectiveQuality, onStepDownQuality]);
 
   // The player build below runs once per stream URL, when the manifest (or the native metadata)
   // arrives, and reads the mute and volume through these, so a mute or a hold that changed after
@@ -337,22 +350,55 @@ export const useMultiNookPlayer = ({
       hlsRef.current = null;
     }
 
+    const isRecorded = mediaType === 'video' || mediaType === 'clip';
+    const isDirectVideo =
+      mediaType === 'clip' && !streamUrl.includes('.m3u8');
+    const initialSeek =
+      isRecorded && typeof startTimeSecs === 'number' && Number.isFinite(startTimeSecs) && startTimeSecs > 0
+        ? startTimeSecs
+        : -1;
+
+    // Destroy an existing Plyr instance if we switch between live and recorded
+    // controls, or if we switch onto a direct MP4 clip (which must stay on
+    // native <video controls> to avoid WebView2 DirectComposition black frames).
+    if (
+      playerRef.current &&
+      (isDirectVideo || (plyrRecordedModeRef.current !== null && plyrRecordedModeRef.current !== isRecorded))
+    ) {
+      cancelLiveInjectRef.current?.();
+      cancelLiveInjectRef.current = null;
+      uptimeNodeRef.current?.remove();
+      uptimeNodeRef.current = null;
+      liveBtnRef.current = null;
+      handOffPlayerFullscreen(playerRef.current, { nextPlayerComing: !isDirectVideo });
+      playerRef.current.destroy();
+      playerRef.current = null;
+      plyrRecordedModeRef.current = null;
+    }
+    if (isRecorded || isDirectVideo) {
+      delete (video as unknown as { duration?: number }).duration;
+    }
+    if (!isDirectVideo) {
+      video.controls = false;
+    }
+
     const onNativeError = () => {
-      if (!Hls.isSupported() && video?.error) {
-          setError("Couldn't load this stream");
+      if ((isDirectVideo || !Hls.isSupported()) && video?.error) {
+        setIsBuffering(false);
+        setError("Couldn't load this stream");
       }
     };
 
     if (video) {
-        // Fallback for native Safari playback
-        video.addEventListener('error', onNativeError);
+      // Fallback for direct MP4 clips and native Safari playback
+      video.addEventListener('error', onNativeError);
     }
 
     // The tile's relay tags its proxy URL with `ll=1` when the per-tile LL-HLS
     // origin activated (low-latency broadcast). The mode must be chosen at hls.js
     // construction, and the flag rides the URL this effect already keys on, so a
     // refreshed URL always carries the matching mode with no extra round trip.
-    const isLowLatencyChannel = streamUrl.includes('&ll=1');
+    const isLowLatencyChannel = !isRecorded && streamUrl.includes('&ll=1');
     // The tile's own distance from live (see liveSyncDuration below). A tile
     // that starts while a Resync holds the others starts at their delay
     // instead, so it joins them without a jump.
@@ -361,11 +407,12 @@ export const useMultiNookPlayer = ({
     let unregisterSync: (() => void) | null = null;
     let stopLinkReports: (() => void) | null = null;
     let park: PausePark | null = null;
+    let onNativeVolumeChange: (() => void) | null = null;
 
-    // Both players' `volumechange` (hls.js below and the Safari fallback) save the tile's audio
+    // Both players' `volumechange` (hls.js below and native/direct fallback) save the tile's audio
     // here: nothing while the media is held (read now, when the event arrives), and the mute only
     // when it was the viewer's (utils/mediaHold.ts, syncTileVolume).
-    const saveTileVolume = (player: Plyr) => {
+    const saveTileVolume = (player: { volume: number; muted: boolean }) => {
       if (onAudioChangeRef.current) {
         const sync = syncTileVolume(
           { volume: player.volume, muted: player.muted },
@@ -404,12 +451,13 @@ export const useMultiNookPlayer = ({
       if (sync.patch) store.updateSlot(streamId, sync.patch);
     };
 
-    if (Hls.isSupported()) {
+    if (Hls.isSupported() && !isDirectVideo) {
       const hls = new Hls({
         debug: false,
         // Loading starts when the manifest is parsed (startLoadOnManifest) and
         // after a pause only when the page says so (see pausePark).
         ...HLS_START_CONFIG,
+        ...(initialSeek > 0 ? { startPosition: initialSeek } : {}),
         // Standard MSE on macOS too (see the solo player's config).
         preferManagedMediaSource: false,
         enableWorker: true,
@@ -453,26 +501,28 @@ export const useMultiNookPlayer = ({
       });
 
       hlsRef.current = hls;
-      park = createPausePark({
-        stopLoad: () => hls.stopLoad(),
-        startLoad: () => hls.startLoad(),
-        // Past the resync cut-off the tile's origin rebuilds its window at the
-        // live edge before loading starts again, so the play never meets the
-        // window held across the pause.
-        resyncLoad: isLowLatencyChannel
-          ? () => {
-              invoke<boolean>('relay_rebuild_live_edge', { tile: streamId })
-                .catch(() => false)
-                .finally(() => {
-                  if (hlsRef.current === hls && !video.paused) hls.startLoad();
-                });
-            }
-          : undefined,
-        stillPaused: () => hlsRef.current === hls && video.paused,
-        log: (m) => Logger.warn(`[MultiNook-${streamId}] ${m}`),
-        timings: () =>
-          windowedPauseTimings(hls, video, unpauseBehaviorOf(useAppStore.getState().settings.video_player)),
-      });
+      if (!isRecorded) {
+        park = createPausePark({
+          stopLoad: () => hls.stopLoad(),
+          startLoad: () => hls.startLoad(),
+          // Past the resync cut-off the tile's origin rebuilds its window at the
+          // live edge before loading starts again, so the play never meets the
+          // window held across the pause.
+          resyncLoad: isLowLatencyChannel
+            ? () => {
+                invoke<boolean>('relay_rebuild_live_edge', { tile: streamId })
+                  .catch(() => false)
+                  .finally(() => {
+                    if (hlsRef.current === hls && !video.paused) hls.startLoad();
+                  });
+              }
+            : undefined,
+          stillPaused: () => hlsRef.current === hls && video.paused,
+          log: (m) => Logger.warn(`[MultiNook-${streamId}] ${m}`),
+          timings: () =>
+            windowedPauseTimings(hls, video, unpauseBehaviorOf(useAppStore.getState().settings.video_player)),
+        });
+      }
 
       // Continuous live-latency maintenance, same forward-buffer governor as the solo
       // player with a slightly wider band for tiles (tiny per-tile buffers, and grid
@@ -484,46 +534,50 @@ export const useMultiNookPlayer = ({
         latencyGovernorStopRef.current();
         latencyGovernorStopRef.current = null;
       }
-      // While a Resync holds the tiles together (see tileSync), the governor
-      // holds the shared delay behind live instead of its own cushion; the
-      // getter returns null outside a sync, which is the cushion mode above.
-      const syncHold = {
-        getTarget: () => cushion,
-        latencyTarget: () => syncDelayFor(streamId),
-        getLatency: () => (Number.isFinite(hls.latency) && hls.latency > 0 ? hls.latency : null),
-      };
-      latencyGovernorStopRef.current = isLowLatencyChannel
-        ? startLatencyGovernor(hls, video, {
-            label: `tile-ll ${streamId}`,
-            ceiling: 1.03,
-            band: 1.0,
-            // Tiles run tiny buffers; the slow side rides out delivery wobbles
-            // that would otherwise stall the tile.
-            floor: 1.0,
-            slowRate: 0.97,
-            tickMs: 500,
-            rampStep: 0.01,
-            ...syncHold,
-            log: Logger.debug,
-          })
-        : startLatencyGovernor(hls, video, {
-            label: `tile ${streamId}`,
-            // A whole segment of slack holding the cushion; a tighter second
-            // holding a shared delay, where latency moves smoothly.
-            band: () => (isSynced() ? 1.0 : 2.0),
-            // Never overspeed a thin buffer: a playlist that stops refreshing
-            // inflates the measured delay while playback is fine.
-            floor: 1.5,
-            ...syncHold,
-            log: Logger.debug,
+      if (!isRecorded) {
+        // While a Resync holds the tiles together (see tileSync), the governor
+        // holds the shared delay behind live instead of its own cushion; the
+        // getter returns null outside a sync, which is the cushion mode above.
+        const syncHold = {
+          getTarget: () => cushion,
+          latencyTarget: () => syncDelayFor(streamId),
+          getLatency: () => (Number.isFinite(hls.latency) && hls.latency > 0 ? hls.latency : null),
+        };
+        latencyGovernorStopRef.current = isLowLatencyChannel
+          ? startLatencyGovernor(hls, video, {
+              label: `tile-ll ${streamId}`,
+              ceiling: 1.03,
+              band: 1.0,
+              // Tiles run tiny buffers; the slow side rides out delivery wobbles
+              // that would otherwise stall the tile.
+              floor: 1.0,
+              slowRate: 0.97,
+              tickMs: 500,
+              rampStep: 0.01,
+              ...syncHold,
+              log: Logger.debug,
+            })
+          : startLatencyGovernor(hls, video, {
+              label: `tile ${streamId}`,
+              // A whole segment of slack holding the cushion; a tighter second
+              // holding a shared delay, where latency moves smoothly.
+              band: () => (isSynced() ? 1.0 : 2.0),
+              // Never overspeed a thin buffer: a playlist that stops refreshing
+              // inflates the measured delay while playback is fine.
+              floor: 1.5,
+              ...syncHold,
+              log: Logger.debug,
+            });
+        if (streamId !== 'solo-pip') {
+          unregisterSync = registerSyncTile(streamId, {
+            hls,
+            video,
+            lowLatency: isLowLatencyChannel,
+            cushion,
+            onSeek: (delta) => liveEdgeRef.current.shift(delta),
           });
-      unregisterSync = registerSyncTile(streamId, {
-        hls,
-        video,
-        lowLatency: isLowLatencyChannel,
-        cushion,
-        onSeek: (delta) => liveEdgeRef.current.shift(delta),
-      });
+        }
+      }
 
       let playStarted = false;
       playStartedRef.current = false;
@@ -571,7 +625,9 @@ export const useMultiNookPlayer = ({
           // Built with the mute as it is now (a hold may have started since this effect ran).
           appliedMutedRef.current = mutedRef.current;
           playerRef.current = new Plyr(video, {
-            controls: ['play', 'volume', 'settings', 'fullscreen'],
+            controls: isRecorded
+              ? ['play', 'progress', 'current-time', 'mute', 'volume', 'settings', 'fullscreen']
+              : ['play', 'volume', 'settings', 'fullscreen'],
             settings: ['speed'], // Quality submenu is injected manually by MultiNookCell (every tile)
             autoplay: false, // Wait for buffer gate
             muted: mutedRef.current,
@@ -584,6 +640,7 @@ export const useMultiNookPlayer = ({
             i18n: PLYR_FULLSCREEN_I18N,
             storage: { enabled: false }
           });
+          plyrRecordedModeRef.current = isRecorded;
 
           playerRef.current.on('enterfullscreen', () => {
             syncTauriWindowFullscreen(true);
@@ -595,19 +652,20 @@ export const useMultiNookPlayer = ({
           });
           mirrorTileControls(playerRef.current);
           claimPlayerFullscreen(playerRef.current);
-          attachLiveButton();
-
-          // Override duration for live stream progress bar
-          Object.defineProperty(video, 'duration', {
-            get: function () {
-              const buffered = this.buffered;
-              if (buffered.length > 0) {
-                return buffered.end(buffered.length - 1);
-              }
-              return Infinity;
-            },
-            configurable: true,
-          });
+          if (!isRecorded) {
+            attachLiveButton();
+            // Override duration for live stream progress bar
+            Object.defineProperty(video, 'duration', {
+              get: function () {
+                const buffered = this.buffered;
+                if (buffered.length > 0) {
+                  return buffered.end(buffered.length - 1);
+                }
+                return Infinity;
+              },
+              configurable: true,
+            });
+          }
           
           if (typeof volumeRef.current === 'number') playerRef.current.volume = volumeRef.current;
           if (typeof mutedRef.current === 'boolean') playerRef.current.muted = mutedRef.current;
@@ -673,8 +731,17 @@ export const useMultiNookPlayer = ({
       // hls.js names the failed type only in the non-fatal add-codec error that
       // comes just before the fatal one. Asked once per start; Rust refuses a
       // second restart for the same codec, so this cannot loop.
+      const linkListeners = new AbortController();
+      const opts = { signal: linkListeners.signal };
       let failedCodecMime: string | null = null;
       let codecReported = false;
+      let hasPlayedFirstFrame = false;
+      let prePlayFatalCount = 0;
+      const markFirstFrame = () => {
+        hasPlayedFirstFrame = true;
+        prePlayFatalCount = 0;
+      };
+      video.addEventListener('playing', markFirstFrame, { once: true, signal: linkListeners.signal });
 
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (!data.fatal) {
@@ -705,7 +772,19 @@ export const useMultiNookPlayer = ({
 
         if (data.fatal) {
           Logger.error(`[MultiNook-${streamId}] Fatal error:`, data);
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !codecReported && isCodecFailure(data.details)) {
+          // Before the first frame renders, repeated fatal media/network errors
+          // often mean a region-blocked or hardware-incompatible >1080p tier (SN-19).
+          if (!hasPlayedFirstFrame) {
+            prePlayFatalCount += 1;
+          }
+          const prePlayStepDown =
+            !hasPlayedFirstFrame &&
+            prePlayFatalCount >= 2 &&
+            (data.type === Hls.ErrorTypes.MEDIA_ERROR || data.type === Hls.ErrorTypes.NETWORK_ERROR);
+          if (
+            !codecReported &&
+            ((data.type === Hls.ErrorTypes.MEDIA_ERROR && isCodecFailure(data.details)) || prePlayStepDown)
+          ) {
             codecReported = true;
             const unsupported = UNSUPPORTED_CODEC.has(data.details);
             invoke<boolean>('report_multi_nook_tile_codec_failure', { streamId, mimeType: failedCodecMime })
@@ -713,9 +792,30 @@ export const useMultiNookPlayer = ({
               .then((restart) => {
                 if (hlsRef.current !== hls) return; // the tile moved on meanwhile
                 if (restart) {
-                  Logger.warn(`[MultiNook-${streamId}] codec failed to decode; restarting on a tier this device plays`);
+                  Logger.warn(`[MultiNook-${streamId}] codec/tier failed before playback; restarting on a lower tier`);
                   if (onRetryRef.current) onRetryRef.current();
                   else usemultiNookStore.getState().retrySlot(streamId);
+                } else if (prePlayStepDown) {
+                  // Region-blocked >1080p tier on H.264/relay: step down explicitly to 1080p60
+                  // if the tile isn't already pinned to 1080p or lower (SN-19).
+                  const slot = usemultiNookStore.getState().slots.find((s) => s.id === streamId);
+                  const currentQ = effectiveQualityRef.current ?? slot?.quality;
+                  const canStepDown =
+                    !currentQ || currentQ === 'best' || currentQ === 'auto' || /^1440|^2160/.test(currentQ);
+                  if (canStepDown && (onStepDownQualityRef.current || slot)) {
+                    Logger.warn(`[MultiNook-${streamId}] pre-play fatal on ${currentQ || 'best'}; stepping down to 1080p60`);
+                    if (onStepDownQualityRef.current) onStepDownQualityRef.current('1080p60');
+                    else void usemultiNookStore.getState().changeSlotQuality(streamId, '1080p60');
+                    return;
+                  }
+                  if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                    setError('Video hiccup, recovering');
+                    hls.recoverMediaError();
+                    resumeLoadAfterRecover(hls, park);
+                  } else {
+                    setError('Reconnecting...');
+                    if (!park?.loadStopped) hls.startLoad();
+                  }
                 } else if (unsupported) {
                   setError(CODEC_UNPLAYABLE);
                 } else {
@@ -786,7 +886,7 @@ export const useMultiNookPlayer = ({
         setError(null);
         // A tile that starts during a Resync settles onto the shared delay
         // once, as it begins.
-        if (!joinedSync) {
+        if (!isRecorded && streamId !== 'solo-pip' && !joinedSync) {
           joinedSync = true;
           alignTile(streamId);
         }
@@ -815,8 +915,6 @@ export const useMultiNookPlayer = ({
         });
       }
       const stalls = createStallReporter(streamId);
-      const linkListeners = new AbortController();
-      const opts = { signal: linkListeners.signal };
       video.addEventListener('waiting', () => {
         if (!video.paused && !video.seeking && video.currentTime > 0) stalls.begin();
       }, opts);
@@ -892,15 +990,84 @@ export const useMultiNookPlayer = ({
         stopResync?.();
       };
 
-    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      // Safari fallback
+    } else if (isDirectVideo) {
+      // Direct MP4 clips use native <video controls> without Plyr so WebView2's
+      // DirectComposition hardware decoder surface is never destroyed by DOM
+      // re-parenting (matches VideoPlayer.tsx).
+      video.controls = true;
+      appliedMutedRef.current = mutedRef.current;
+      if (typeof volumeRef.current === 'number') video.volume = volumeRef.current;
+      if (typeof mutedRef.current === 'boolean') video.muted = mutedRef.current;
       video.src = streamUrl;
+
+      const onPlaying = () => {
+        setIsPlaying(true);
+        setIsBuffering(false);
+        setError(null);
+        setShowControls(true);
+      };
+      const onWaiting = () => setIsBuffering(true);
+      onPlayingRef.current = onPlaying;
+      onWaitingRef.current = onWaiting;
+      video.addEventListener('playing', onPlaying);
+      video.addEventListener('waiting', onWaiting);
+
+      onNativeVolumeChange = () => saveTileVolume(video);
+      video.addEventListener('volumechange', onNativeVolumeChange);
+
       const onNativeLoadedMetadata = () => {
+        if (initialSeek > 0) {
+          try {
+            video.currentTime = initialSeek;
+          } catch {
+            // ignore seek errors before range ready
+          }
+        }
+        setShowControls(true);
+        const held = heldPause(streamId, streamId);
+        if (held) {
+          setIsBuffering(false);
+          return;
+        }
+        video.play().catch((e) => {
+          Logger.debug(`[MultiNook-${streamId}] Direct video autoplay failed, trying muted:`, e);
+          appliedMutedRef.current = true;
+          video.muted = true;
+          video.play().catch(() => {});
+        });
+      };
+
+      onNativeLoadedMetadataRef.current = onNativeLoadedMetadata;
+      video.addEventListener('loadedmetadata', onNativeLoadedMetadata);
+    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      // Safari native HLS fallback
+      video.src = streamUrl;
+      const onPlaying = () => {
+        setIsPlaying(true);
+        setIsBuffering(false);
+        setError(null);
+      };
+      const onWaiting = () => setIsBuffering(true);
+      onPlayingRef.current = onPlaying;
+      onWaitingRef.current = onWaiting;
+      video.addEventListener('playing', onPlaying);
+      video.addEventListener('waiting', onWaiting);
+
+      const onNativeLoadedMetadata = () => {
+        if (initialSeek > 0) {
+          try {
+            video.currentTime = initialSeek;
+          } catch {
+            // ignore seek errors before range ready
+          }
+        }
         if (!playerRef.current) {
           // Built with the mute as it is now (a hold may have started since this effect ran).
           appliedMutedRef.current = mutedRef.current;
           playerRef.current = new Plyr(video, {
-            controls: ['play', 'volume', 'settings', 'fullscreen'],
+            controls: isRecorded
+              ? ['play', 'progress', 'current-time', 'mute', 'volume', 'settings', 'fullscreen']
+              : ['play', 'volume', 'settings', 'fullscreen'],
             settings: ['speed'], // Quality submenu is injected manually by MultiNookCell (every tile)
             autoplay: false,
             muted: mutedRef.current,
@@ -913,6 +1080,7 @@ export const useMultiNookPlayer = ({
             i18n: PLYR_FULLSCREEN_I18N,
             storage: { enabled: false }
           });
+          plyrRecordedModeRef.current = isRecorded;
 
           playerRef.current.on('enterfullscreen', () => {
             syncTauriWindowFullscreen(true);
@@ -924,18 +1092,19 @@ export const useMultiNookPlayer = ({
           });
           mirrorTileControls(playerRef.current);
           claimPlayerFullscreen(playerRef.current);
-          attachLiveButton();
-
-          Object.defineProperty(video, 'duration', {
-            get: function () {
-              const buffered = this.buffered;
-              if (buffered.length > 0) {
-                return buffered.end(buffered.length - 1);
-              }
-              return Infinity;
-            },
-            configurable: true,
-          });
+          if (!isRecorded) {
+            attachLiveButton();
+            Object.defineProperty(video, 'duration', {
+              get: function () {
+                const buffered = this.buffered;
+                if (buffered.length > 0) {
+                  return buffered.end(buffered.length - 1);
+                }
+                return Infinity;
+              },
+              configurable: true,
+            });
+          }
 
           if (typeof volumeRef.current === 'number') playerRef.current.volume = volumeRef.current;
           if (typeof mutedRef.current === 'boolean') playerRef.current.muted = mutedRef.current;
@@ -973,6 +1142,7 @@ export const useMultiNookPlayer = ({
       stopLinkReports?.();
       if (video) {
         video.removeEventListener('error', onNativeError);
+        if (onNativeVolumeChange) video.removeEventListener('volumechange', onNativeVolumeChange);
         if (onPlayingRef.current) video.removeEventListener('playing', onPlayingRef.current);
         if (onWaitingRef.current) video.removeEventListener('waiting', onWaitingRef.current);
         if (onNativeLoadedMetadataRef.current) video.removeEventListener('loadedmetadata', onNativeLoadedMetadataRef.current);
@@ -987,7 +1157,7 @@ export const useMultiNookPlayer = ({
         hlsRef.current = null;
       }
     };
-  }, [streamUrl, streamId, attachLiveButton, paintUptime]); // intentionally omitting volume/muted from deps
+  }, [streamUrl, streamId, mediaType, attachLiveButton, paintUptime]); // intentionally omitting volume/muted from deps
 
   return {
     videoRef,

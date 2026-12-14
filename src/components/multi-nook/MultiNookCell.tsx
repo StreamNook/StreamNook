@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { MultiNookSlot, type AudioBoostSettings } from '../../types';
 import { CODEC_UNPLAYABLE, useMultiNookPlayer } from './useMultiNookPlayer';
-import { usemultiNookStore } from '../../stores/multiNookStore';
+import { defaultMultiNookQuality, usemultiNookStore } from '../../stores/multiNookStore';
 import { useContextMenuStore } from '../../stores/contextMenuStore';
 import { useAppStore } from '../../stores/AppStore';
 import { useMediaHeld } from '../../utils/mediaHold';
@@ -165,6 +165,9 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
   // as the tile's own mute.
   const mediaHeld = useMediaHeld();
 
+  const configuredQuality = useAppStore((s) => s.settings.quality);
+  const effectiveQuality = defaultMultiNookQuality(slot.quality) || configuredQuality;
+
   const { videoRef, playerRef, isPlaying, isBuffering, error } = useMultiNookPlayer({
     streamUrl,
     streamId: id,
@@ -173,6 +176,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
     isMinimized,
     startedAt: slot.offline || slot.loadError ? undefined : slot.startedAt,
     hideUptime: resolvedHideUptime,
+    effectiveQuality,
   });
 
   // StreamNook watch time: Rust registers this tile as a source when its
@@ -360,18 +364,18 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
     attachPlyrQualityMenu({
       container,
       availableQualities,
-      currentQuality: slot.quality,
+      currentQuality: effectiveQuality,
       autoQuality: usemultiNookStore.getState().tileAutoQuality[id],
       startedCap: slot.startedCap,
       onSelectQuality: (selected) => changeSlotQuality(id, selected),
     });
-  }, [availableQualities, slot.quality, slot.startedCap, id, changeSlotQuality, playerRef]);
+  }, [availableQualities, effectiveQuality, slot.startedCap, id, changeSlotQuality, playerRef]);
 
   const tileAuto = usemultiNookStore((s) => s.tileAutoQuality[id]);
   useEffect(() => {
     const player = playerRef.current as unknown as { elements?: { container?: HTMLElement } } | null;
-    updatePlyrQualityLabel(player?.elements?.container, slot.quality, tileAuto, slot.startedCap);
-  }, [tileAuto, slot.quality, slot.startedCap, playerRef]);
+    updatePlyrQualityLabel(player?.elements?.container, effectiveQuality, tileAuto, slot.startedCap);
+  }, [tileAuto, effectiveQuality, slot.startedCap, playerRef]);
 
   // Add the quality submenu once this tile knows its qualities.
   useEffect(() => {

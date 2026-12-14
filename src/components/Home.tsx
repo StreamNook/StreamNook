@@ -748,9 +748,22 @@ const Home = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [followedStreams.length, recommendedStreams.length]);
 
-    // Auto-select the appropriate tab based on auth status on initial mount only
+    // Auto-select the appropriate tab based on auth status on initial boot
+    // until the user picks a tab themselves (e.g. Discover -> stream -> close
+    // returns to Discover, never snaps back to Following) (SN-6).
     useEffect(() => {
-        if (homeActiveTab === 'category' || homeActiveTab === 'search' || homeActiveTab === 'browse' || homeActiveTab === 'tag') {
+        const state = useAppStore.getState();
+        if (state.homeActiveTab === 'following' && !isAuthenticated) {
+            useAppStore.getState().autoSelectHomeTab('recommended');
+            return;
+        }
+        if (state.homeTabUserPicked) return;
+        if (
+            state.homeActiveTab === 'category' ||
+            state.homeActiveTab === 'search' ||
+            state.homeActiveTab === 'browse' ||
+            state.homeActiveTab === 'tag'
+        ) {
             return;
         }
         if (isAuthenticated && followedStreams.length > 0) {
@@ -758,8 +771,6 @@ const Home = () => {
         } else if (!isAuthenticated || followedStreams.length === 0) {
             useAppStore.getState().autoSelectHomeTab('recommended');
         }
-        // homeActiveTab is intentionally not in deps: a tab click must not re-run this.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isAuthenticated, followedStreams.length]);
 
     useEffect(() => {

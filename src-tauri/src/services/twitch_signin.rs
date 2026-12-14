@@ -31,6 +31,9 @@ pub enum SignInReason {
     /// StreamNook now asks Twitch for a permission the stored sign-in never
     /// granted, so that sign-in was cleared.
     NewPermissions,
+    /// Twitch rejected the stored token and refreshing it failed, so the user
+    /// needs to sign in again to reconnect chat and account actions (SN-742).
+    SessionExpired,
 }
 
 impl SignInReason {
@@ -39,6 +42,7 @@ impl SignInReason {
     pub fn sentence(self) -> &'static str {
         match self {
             SignInReason::NewPermissions => "Twitch needs you to sign in again for new features.",
+            SignInReason::SessionExpired => "Your Twitch session expired. Sign in again to reconnect chat.",
         }
     }
 
@@ -46,6 +50,7 @@ impl SignInReason {
     pub fn short(self) -> &'static str {
         match self {
             SignInReason::NewPermissions => "Sign in again for new features",
+            SignInReason::SessionExpired => "Session expired, sign in again",
         }
     }
 }
@@ -137,5 +142,8 @@ mod tests {
         let reason = SignInReason::NewPermissions;
         assert_eq!(reason.sentence(), "Twitch needs you to sign in again for new features.");
         assert_eq!(reason.short(), "Sign in again for new features");
+        let expired = SignInReason::SessionExpired;
+        assert_eq!(expired.sentence(), "Your Twitch session expired. Sign in again to reconnect chat.");
+        assert_eq!(expired.short(), "Session expired, sign in again");
     }
 }

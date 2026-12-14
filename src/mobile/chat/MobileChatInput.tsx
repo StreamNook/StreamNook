@@ -535,13 +535,19 @@ const MobileChatInputImpl: React.FC<Props> = ({
       try {
         // The platform can accept the request and still refuse the message
         // (slow mode, followers-only, a banned word).
+        // YouTube/TikTok live chat has no reply threads: prepend a single
+        // @mention (never @@) and clear replyTo, matching desktop (SN-704).
+        const isMentionReply = (provider === 'youtube' || provider === 'tiktok') && !!replyTo;
+        const sendText = isMentionReply
+          ? `@${replyTo.username.replace(/^@+/, '')} ${body}`
+          : body;
         const outcome = await invoke<{ is_sent: boolean; drop_reason: string | null }>(
           'provider_send_message',
           {
             provider,
             channel: channel.toLowerCase(),
-            text: body,
-            replyTo: replyTo?.messageId ?? null,
+            text: sendText,
+            replyTo: isMentionReply ? null : (replyTo?.messageId ?? null),
           },
         );
         if (outcome && outcome.is_sent === false) {
@@ -916,7 +922,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
       {replyTo && (
         <div className="flex items-center gap-1.5 px-3 pt-1.5 text-[12.5px] text-textSecondary">
           <span className="truncate">
-            Replying to <span className="font-semibold">@{replyTo.username}</span>
+            Replying to <span className="font-semibold">@{replyTo.username.replace(/^@+/, '')}</span>
           </span>
           <button
             onClick={onCancelReply}
