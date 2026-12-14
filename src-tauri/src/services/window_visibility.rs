@@ -62,6 +62,8 @@ fn set_on_screen(on_screen: bool) {
         debug!("[WindowVisibility] back on screen");
         crate::services::home_snapshot::note_ui_on_screen();
         crate::services::channel_state::note_ui_on_screen();
+        crate::services::watch_drops::note_ui_on_screen();
+        crate::services::channel_points_websocket_service::note_ui_on_screen();
     }
 }
 

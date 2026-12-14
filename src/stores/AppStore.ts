@@ -1293,6 +1293,18 @@ let stopInFlight: Promise<void> | null = null;
 async function settleStop(): Promise<void> {
   while (stopInFlight) await stopInFlight.catch(() => {});
 }
+/** Optional hook registered by `MobileApp` on mount so shared settings panels
+ *  calling `AppStore.openSettings/closeSettings` navigate MobileApp's drill-in
+ *  settings stack instead of mutating the unused desktop modal flags (SN-595). */
+type MobileSettingsDelegate = {
+  open: (initialTab?: SettingsTab, initialSection?: string, initialRow?: string) => void;
+  close: () => void;
+};
+let mobileSettingsDelegate: MobileSettingsDelegate | null = null;
+export function registerMobileSettingsDelegate(delegate: MobileSettingsDelegate | null): void {
+  mobileSettingsDelegate = delegate;
+}
+
 /** Optional hook registered by `multiNookStore` on load so solo starts can exit
  *  MultiNook synchronously when idle (zero extra microtasks) and await teardown
  *  only when MultiNook is actually open (SN-787). */
@@ -3871,6 +3883,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   openSettings: (initialTab?: SettingsTab, initialSection?: string, initialRow?: string) => {
     trackActivity('Opened Settings' + (initialTab ? ` (${initialTab})` : ''));
+    if (mobileSettingsDelegate) {
+      mobileSettingsDelegate.open(initialTab, initialSection, initialRow);
+      return;
+    }
     set((state) => ({
       isSettingsOpen: true,
       settingsInitialTab: initialTab || null,
@@ -3885,6 +3901,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   closeSettings: () => {
     trackActivity('Closed Settings');
+    if (mobileSettingsDelegate) {
+      mobileSettingsDelegate.close();
+      return;
+    }
     set({ isSettingsOpen: false, settingsInitialTab: null, settingsInitialSection: null, settingsInitialRow: null });
   },
   closeProfileViewer: () => {

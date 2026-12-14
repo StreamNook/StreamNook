@@ -37,9 +37,10 @@ export const MobileDropsLip: React.FC<Props> = ({ channelId, login }) => {
   return (
     <>
       {tucked ? (
-        // Tucked: the thin progress line on the composer's edge; a tap brings
-        // the lip back. Rust brings it back itself when something is new.
-        <div className="relative z-[1] -mb-px shrink-0">
+        // Tucked: the progress line above the composer's top edge; a tap brings
+        // the lip back. Keep out of `-mb-px` border overlap so the cyan/accent
+        // bar stays clearly visible on phones (SN-562).
+        <div className="relative z-[1] shrink-0">
           <DropsHairline line={line} onShow={() => tuckDropsLip(false)} touch />
         </div>
       ) : (

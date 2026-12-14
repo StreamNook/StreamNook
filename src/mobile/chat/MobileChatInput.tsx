@@ -202,7 +202,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const chatInput = useAppStore((s) => s.settings.chat_input);
   const isTwitch = provider === 'twitch';
-  const needsTwitchSignIn = isTwitch && !isAuthenticated;
+  const needsTwitchSignIn = isTwitch && !isAuthenticated && !currentUser;
   const notice = gating.restriction;
   const restriction = notice?.message;
   const detailsDescription = [
@@ -447,8 +447,9 @@ const MobileChatInputImpl: React.FC<Props> = ({
   const streamIsTwitch = useAppStore((s) => isTwitchStream(s.currentStream));
   const streamLogin = useAppStore((s) => s.currentStream?.user_login);
   const streamId = useAppStore((s) => s.currentStream?.user_id);
-  const points = useChannelPoints(isTwitch ? channel : null, isTwitch ? channelId : null);
-  const streamElsewhere = streamIsTwitch && !!streamLogin && streamLogin.toLowerCase() !== (isTwitch ? channel?.toLowerCase() : null);
+  const points = useChannelPoints(isTwitch && !paused ? channel : null, isTwitch && !paused ? channelId : null);
+  const streamElsewhere =
+    !paused && streamIsTwitch && !!streamLogin && streamLogin.toLowerCase() !== (isTwitch ? channel?.toLowerCase() : null);
   useChannelPoints(streamElsewhere ? streamLogin : null, streamElsewhere ? streamId : null);
   const walletBits = points.bits;
   const composerCheer = useCheerDraft(isTwitch ? channel : null, text);

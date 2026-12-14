@@ -48,6 +48,12 @@ import { initLogCapture } from './services/logService';
 import { DRAWS_OWN_FRAME, IS_LINUX, IS_MOBILE, isPortrait, onOrientationChange } from './utils/platform';
 import { installPerformanceMode, paintAfter } from './utils/performanceMode';
 
+// The dedicated mobile shell (src/mobile/: bottom tabs, sheets, touch player,
+// drill-in settings) is the mobile DEFAULT. The in-place adapted App
+// (data-mobile CSS + MobileNav) remains reachable as an escape hatch: set
+// localStorage['sn-legacy-shell'] = '1' on a device build to fall back.
+const useNextMobileShell = IS_MOBILE && localStorage.getItem('sn-legacy-shell') !== '1';
+
 // Drive the mobile CSS off the document element. Orientation is tracked here
 // rather than with a CSS media query because the layout branch also needs it in
 // JS (the player switches between a fixed 16:9 band and full-bleed).
@@ -59,9 +65,12 @@ if (IS_MOBILE) {
   };
   applyOrientation();
   onOrientationChange(applyOrientation);
-  // Android back-button chain for the in-place shell (MainActivity calls
-  // window.__SN_BACK__). MobileApp overrides this with navStore on mount.
-  void import('./mobile/inPlaceBack').then((m) => m.installInPlaceBackHandler());
+  // Android back-button chain for the legacy in-place shell ONLY. MobileApp
+  // owns window.__SN_BACK__ via navStore; running this import unconditionally
+  // raced MobileApp's lazy mount and clobbered settings Back handling (SN-595).
+  if (!useNextMobileShell) {
+    void import('./mobile/inPlaceBack').then((m) => m.installInPlaceBackHandler());
+  }
   // Pull the native WindowInsets into --sn-inset-* CSS vars. The push from
   // MainActivity fires on inset CHANGES, which a fresh page load missed, and
   // env(safe-area-inset-*) reads 0 in this WebView, so without this pull the
@@ -105,12 +114,6 @@ if (!IS_MOBILE && !isProfileCard && !isMultiChat && !isChatOverlay && !isPluginW
   void import('./utils/pageHeartbeat').then((m) => m.startPageHeartbeat());
   void import('./utils/songListening').then((m) => m.installSongIdentifyHost());
 }
-
-// The dedicated mobile shell (src/mobile/: bottom tabs, sheets, touch player,
-// drill-in settings) is the mobile DEFAULT. The in-place adapted App
-// (data-mobile CSS + MobileNav) remains reachable as an escape hatch: set
-// localStorage['sn-legacy-shell'] = '1' on a device build to fall back.
-const useNextMobileShell = IS_MOBILE && localStorage.getItem('sn-legacy-shell') !== '1';
 
 // Create the React root ONCE per container. The lazy route imports above can make
 // React Fast Refresh re-execute this module instead of full-reloading, and a second

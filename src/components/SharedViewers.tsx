@@ -28,9 +28,10 @@ function Avatar({ member, size }: { member: Collaborator; size: number }) {
       px={size}
       src={member.avatar_url}
       alt=""
+      width={size}
+      height={size}
       draggable={false}
       decoding={IMG_DECODING}
-      loading="lazy"
       className="shrink-0 rounded-full object-cover"
       style={{ width: size, height: size }}
     />

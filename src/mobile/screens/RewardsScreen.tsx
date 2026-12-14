@@ -6,7 +6,7 @@
 // services/badge_wall.rs). This file lays them out. Connecting drops uses the
 // redirect grant in the in-app login overlay; Twitch closed the device-code
 // grant on the drops client.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowSquareOut, CalendarBlank, CaretRight, CheckCircle, Gift, Warning } from 'phosphor-react';
 import { invoke } from '@tauri-apps/api/core';
@@ -250,8 +250,9 @@ export const RewardsScreen: React.FC = () => {
   const campaignRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [flashedCampaign, setFlashedCampaign] = useState<string | null>(null);
   // Tapping a campaign opens every reward in it, the way the desktop Drops
-  // Center does.
-  const [campaignDetail, setCampaignDetail] = useState<CampaignCard | null>(null);
+  // Center does. Store the campaign ID (not a copied snapshot) so live minute
+  // updates refresh the open detail sheet in place (SN-597).
+  const [campaignDetailId, setCampaignDetailId] = useState<string | null>(null);
   const [dropsQuery, setDropsQuery] = useState('');
   // Participating-channels list inside the campaign sheet. Stamped with the
   // campaign it was opened for and compared during render, so opening a
@@ -269,6 +270,15 @@ export const RewardsScreen: React.FC = () => {
   // How the open badge is earned and where, from Rust (badge_earn.rs).
   const [badgeGuide, setBadgeGuide] = useState<{ key: string; guide: EarnGuide } | null>(null);
   const [drops, setDrops] = useState<RewardsDrops | null>(null);
+  const campaignDetail = useMemo<CampaignCard | null>(
+    () =>
+      campaignDetailId
+        ? [...(drops?.in_progress ?? []), ...(drops?.available ?? [])]
+            .flatMap((g) => g.campaigns)
+            .find((c) => c.id === campaignDetailId) ?? null
+        : null,
+    [campaignDetailId, drops],
+  );
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
 
@@ -311,13 +321,13 @@ export const RewardsScreen: React.FC = () => {
   // stream when there is one, so the player starts with its metadata.
   const watchPlace = (place: PlaceChannel) => {
     setBadgeDetail(null);
-    setCampaignDetail(null);
+    setCampaignDetailId(null);
     setChannelsOpenFor(null);
     void startStream(place.login, place.live ?? undefined);
   };
   const browsePlace = (category: TwitchCategory) => {
     setBadgeDetail(null);
-    setCampaignDetail(null);
+    setCampaignDetailId(null);
     openBrowseCategory(category);
     setNavTab('browse');
   };
@@ -325,17 +335,26 @@ export const RewardsScreen: React.FC = () => {
   // A campaign's live channels as stream cards above its full list, the way
   // desktop's channel picker shows who is live (Rust's first 100).
   const [campaignLive, setCampaignLive] = useState<{ id: string; channels: PlaceChannel[] } | null>(null);
+  const campaignDetailRef = useRef<CampaignCard | null>(null);
+  campaignDetailRef.current = campaignDetail;
+  const campaignDetailIdLive = campaignDetail?.id ?? null;
   useEffect(() => {
-    if (!campaignDetail || campaignDetail.channels.length === 0) return;
+    if (campaignDetailId && drops && !campaignDetail) {
+      setCampaignDetailId(null);
+    }
+  }, [campaignDetailId, drops, campaignDetail]);
+  useEffect(() => {
+    const detail = campaignDetailRef.current;
+    if (!detail || detail.channels.length === 0) return;
     let live = true;
-    const id = campaignDetail.id;
-    resolveWatchPlaces([], campaignDetail.channels.map((c) => c.name), 100)
+    const id = detail.id;
+    resolveWatchPlaces([], detail.channels.map((c) => c.name), 100)
       .then((places) => {
         if (live) setCampaignLive({ id, channels: places.channels.filter((c) => c.live) });
       })
       .catch((e) => Logger.debug('[Rewards] campaign channels failed:', e));
     return () => { live = false; };
-  }, [campaignDetail]);
+  }, [campaignDetailIdLive]);
   const liveInCampaign = campaignDetail && campaignLive?.id === campaignDetail.id ? campaignLive.channels : [];
 
   // A reward opened inside the campaign sheet: a grid tile (by its id) or a
@@ -343,7 +362,7 @@ export const RewardsScreen: React.FC = () => {
   const [rewardPick, setRewardPick] = useState<{ campaign: string; tile: string | null; drop: string } | null>(null);
   const pick = rewardPick && campaignDetail && rewardPick.campaign === campaignDetail.id ? rewardPick : null;
   const closeCampaign = () => {
-    setCampaignDetail(null);
+    setCampaignDetailId(null);
     setRewardPick(null);
   };
   // Where the opened reward can be earned, each a tap away: the campaign's
@@ -351,15 +370,17 @@ export const RewardsScreen: React.FC = () => {
   // channels, or who is live across those categories. Rust resolves them.
   const [rewardPlaces, setRewardPlaces] = useState<{ id: string; places: WatchPlaces } | null>(null);
   const pickCampaign = pick ? campaignDetail : null;
+  const pickCampaignId = pickCampaign?.id ?? null;
   useEffect(() => {
-    if (!pickCampaign) return;
+    const detail = pickCampaignId ? campaignDetailRef.current : null;
+    if (!detail) return;
     let live = true;
-    const id = pickCampaign.id;
+    const id = detail.id;
     resolveWatchPlaces(
-      pickCampaign.find_stream ? [pickCampaign.find_stream.name] : [],
-      pickCampaign.channels.map((c) => c.name),
+      detail.find_stream ? [detail.find_stream.name] : [],
+      detail.channels.map((c) => c.name),
       10,
-      pickCampaign.category_ids ?? [],
+      detail.category_ids ?? [],
     )
       .then((places) => {
         if (live) setRewardPlaces({ id, places });
@@ -368,7 +389,7 @@ export const RewardsScreen: React.FC = () => {
     return () => {
       live = false;
     };
-  }, [pickCampaign]);
+  }, [pickCampaignId]);
   const pickPlaces = pickCampaign && rewardPlaces?.id === pickCampaign.id ? rewardPlaces.places : null;
 
   // A read on mount and on pull-to-refresh asks Twitch again; a new search
@@ -393,15 +414,19 @@ export const RewardsScreen: React.FC = () => {
     } catch (err) {
       Logger.warn('[Rewards] load failed:', err);
       if (query.trim() !== current()) return;
-      setDrops({
-        connected: false,
-        query: '',
-        in_progress: [],
-        available: [],
-        earned: [],
-        in_progress_empty: '',
-        no_match: '',
-      });
+      // Preserve previously loaded campaigns on transient refresh/network errors
+      // instead of wiping the screen back to "Approve on Twitch" (SN-585).
+      setDrops((prev) =>
+        prev ?? {
+          connected: false,
+          query: '',
+          in_progress: [],
+          available: [],
+          earned: [],
+          in_progress_empty: '',
+          no_match: '',
+        },
+      );
     }
   }, []);
 
@@ -409,12 +434,18 @@ export const RewardsScreen: React.FC = () => {
     void load('', true);
   }, [load]);
 
-  // Drops can be connected from elsewhere (a Follow tap, sign-in), so the
-  // screen catches up when the approval lands.
+  // Drops can be connected from elsewhere (a Follow tap, sign-in), and watch
+  // progress advances every minute while streaming: re-read the cached Rust
+  // view (which overlays live watch_drops minutes at zero network cost) on
+  // watch-drops://changed and do a fresh read when a drop is claimed (SN-597).
   useEffect(() => {
-    const unlisten = listen('drops-login-complete', () => void load(latestQuery.current, true));
+    const unlistenLogin = listen('drops-login-complete', () => void load(latestQuery.current, true));
+    const unlistenProgress = listen('watch-drops://changed', () => void load(latestQuery.current, false));
+    const unlistenClaimed = listen('drop-claimed', () => void load(latestQuery.current, true));
     return () => {
-      void unlisten.then((fn) => fn());
+      void unlistenLogin.then((fn) => fn());
+      void unlistenProgress.then((fn) => fn());
+      void unlistenClaimed.then((fn) => fn());
     };
   }, [load]);
 
@@ -609,8 +640,9 @@ export const RewardsScreen: React.FC = () => {
       <ScreenHeader title="Rewards">
         <TitleSegments<RewardsTab> label="Rewards" segments={REWARDS_TABS} value={tab} onChange={setTab} />
       </ScreenHeader>
-      <PullToRefresh onRefresh={tab === 'drops' ? () => load(dropsQuery, true) :() => loadBadgeGallery(badgeSort, true)}>
-        <div className={`px-4 sn-tabbar-clearance ${tab === 'badges' ? '' : 'hidden'}`}>
+      <PullToRefresh onRefresh={tab === 'drops' ? () => load(dropsQuery, true) : () => loadBadgeGallery(badgeSort, true)}>
+        {tab === 'badges' ? (
+        <div className="px-4 sn-tabbar-clearance">
           {tiles.length === 0 ? (
             <div className="py-10 text-center text-sm text-textMuted">
               {badgesLoading || !wall || wall.loading ? 'Loading badges…' : 'No badges available right now.'}
@@ -644,9 +676,9 @@ export const RewardsScreen: React.FC = () => {
               <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-7 gap-2">
                 {tiles.map((tile, bi) => {
                   const lit = tile.owned || tile.status === 'available';
-                  return (
-                    <SettleIn key={tile.key} index={bi} settled={badgesSettled} className="sn-badge-tile">
+                  const tileButton = (
                       <button
+                        type="button"
                         onClick={() => setBadgeDetail(tile)}
                         className={`glass-panel p-2 flex flex-col items-center gap-1.5 relative active:opacity-80 w-full h-full ${
                           tile.status === 'available' && !tile.owned ? 'ring-1 ring-success/70' : ''
@@ -673,14 +705,28 @@ export const RewardsScreen: React.FC = () => {
                         </span>
                         <span className={`text-[11px] font-semibold leading-none ${wordColor(tile)}`}>{tile.word}</span>
                       </button>
+                  );
+                  // Only animate the first screenful of tiles so mounting 400+
+                  // motion.div nodes never stalls Android WebView taps (SN-596/598).
+                  return bi < 18 ? (
+                    <SettleIn key={tile.key} index={bi} settled={badgesSettled} className="sn-badge-tile">
+                      {tileButton}
                     </SettleIn>
+                  ) : (
+                    <div key={tile.key} className="sn-badge-tile">
+                      {tileButton}
+                    </div>
                   );
                 })}
               </div>
             </>
           )}
         </div>
-        <div className={`px-4 sn-tabbar-clearance ${tab === 'drops' ? '' : 'hidden'}`}>
+        ) : (
+        <div className="px-4 sn-tabbar-clearance">
+          {drops === null && (
+            <div className="py-10 text-center text-sm text-textMuted">Loading drops…</div>
+          )}
           {drops?.connected === false && (
             <div className="glass-panel p-4 mt-2">
               <div className="flex items-center gap-2 mb-1.5">
@@ -745,7 +791,7 @@ export const RewardsScreen: React.FC = () => {
                               }}
                               role="button"
                               tabIndex={0}
-                              onClick={() => setCampaignDetail(card)}
+                              onClick={() => setCampaignDetailId(card.id)}
                               className={`glass-panel p-2.5 flex gap-2.5 transition-shadow duration-500 active:opacity-80 ${
                                 flashedCampaign === card.id ? 'ring-2 ring-accent' : ''
                               }`}
@@ -792,7 +838,7 @@ export const RewardsScreen: React.FC = () => {
                                 }}
                                 role="button"
                                 tabIndex={0}
-                                onClick={() => setCampaignDetail(card)}
+                                onClick={() => setCampaignDetailId(card.id)}
                                 className="glass-panel p-2.5 flex gap-2.5 active:opacity-80"
                               >
                                 {card.art ? (
@@ -851,6 +897,7 @@ export const RewardsScreen: React.FC = () => {
             </>
           )}
         </div>
+        )}
       </PullToRefresh>
 
       <MobileSheet open={!!badgeDetail} onClose={() => setBadgeDetail(null)} maxHeightFraction={0.8}>
@@ -1058,7 +1105,7 @@ export const RewardsScreen: React.FC = () => {
                               <button
                                 key={c.id || c.name}
                                 onClick={() => {
-                                  setCampaignDetail(null);
+                                  setCampaignDetailId(null);
                                   setChannelsOpenFor(null);
                                   // The broadcaster id rides along so drops
                                   // monitoring targets this channel even when it

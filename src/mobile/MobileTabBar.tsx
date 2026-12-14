@@ -124,6 +124,7 @@ export const MobileTabBar: React.FC<{
         style={{ visibility: hidden || !floor ? 'hidden' : undefined }}
       />
       <nav
+        data-taps-through-keyboard=""
         className="fixed z-30 mx-auto max-w-[520px] chrome-glaze chrome-glaze--dock px-1.5"
         style={{
           visibility: hidden ? 'hidden' : undefined,

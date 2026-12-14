@@ -1234,6 +1234,11 @@ class MainActivity : TauriActivity() {
    * ordered against each other across OEMs and API levels, so both sites do it;
    * `WebView.onResume()` is idempotent.
    */
+  override fun onResume() {
+    super.onResume()
+    LauncherActivity.syncRecentsVisibility(this, isInPictureInPictureMode)
+  }
+
   override fun onPause() {
     super.onPause()
     if (isInPictureInPictureMode) webView?.onResume()
@@ -1300,6 +1305,8 @@ class MainActivity : TauriActivity() {
         null,
       )
     }
+
+    LauncherActivity.syncRecentsVisibility(this, isInPictureInPictureMode)
   }
 
   /**
@@ -1696,6 +1703,7 @@ class MainActivity : TauriActivity() {
     //    pipeline rather than leaving it to the collector. The platform asks
     //    for the view to be out of the tree first.
     if (isFinishing) {
+      LauncherActivity.finishAnchor(this)
       webView?.let { wv ->
         try {
           (wv.parent as? android.view.ViewGroup)?.removeView(wv)
@@ -1744,6 +1752,40 @@ class MainActivity : TauriActivity() {
     // finishes, so an older instance finishing late cannot wipe a newer one's
     // taps.
     private var owner: MainActivity? = null
+
+    /** True while an active, non-finishing [MainActivity] instance is alive. */
+    fun hasLiveOwner(): Boolean = synchronized(tapLock) {
+      val act = owner
+      act != null && !act.isFinishing && !act.isDestroyed
+    }
+
+    /**
+     * When [MainActivity] was split into a separate PiP task (`act.taskId != callerTaskId`),
+     * move its existing task to front so Android expands PiP instead of spawning a second
+     * WebView instance (SN-540).
+     */
+    fun bringExistingToFront(context: Context, callerTaskId: Int): Boolean {
+      val targetTaskId = synchronized(tapLock) {
+        val act = owner
+        if (act == null || act.isFinishing || act.isDestroyed) return false
+        if (act.taskId == callerTaskId) return false
+        act.taskId
+      }
+      val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        ?: return false
+      for (task in am.appTasks) {
+        val id = LauncherActivity.taskIdOf(task)
+        if (id == targetTaskId) {
+          try {
+            task.moveToFront()
+            return true
+          } catch (_: Exception) {
+            return false
+          }
+        }
+      }
+      return false
+    }
 
     /** Forget every stashed tap. The caller holds the tap lock. */
     private fun clearTapsLocked() {

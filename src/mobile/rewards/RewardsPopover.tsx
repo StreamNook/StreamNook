@@ -80,8 +80,8 @@ const Surface: React.FC<SurfaceProps> = ({ onClose, anchor, width, align = 'star
   return (
     // A motion root so AnimatePresence holds the backdrop (still taking taps)
     // until the panel's exit has played.
-    <motion.div className="fixed inset-0 z-[9000]">
-      <div className="absolute inset-0" onClick={onClose} aria-hidden />
+    <motion.div className="fixed inset-0 z-[9000] touch-none" data-taps-through-keyboard="">
+      <div className="absolute inset-0 touch-none" data-taps-through-keyboard="" onClick={onClose} aria-hidden />
       <motion.div
         ref={panel}
         role={role}
@@ -106,16 +106,20 @@ export const RewardsPopover: React.FC<RewardsPopoverProps> = ({ open, onClose, .
   const popoverId = useId();
   const pushSheet = useMobileNavStore((s) => s.pushSheet);
   const popSheet = useMobileNavStore((s) => s.popSheet);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
 
   useEffect(() => {
     if (!open) return;
     pushSheet(popoverId);
     const onBackClose = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === popoverId) onClose();
+      if ((e as CustomEvent<string>).detail === popoverId) onCloseRef.current();
     };
     // A badge link closes sheets whole (`sn:dismiss-sheet`, navStore.openBadgeLink).
     const onDismiss = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === popoverId) onClose();
+      if ((e as CustomEvent<string>).detail === popoverId) onCloseRef.current();
     };
     window.addEventListener('sn:close-sheet', onBackClose);
     window.addEventListener('sn:dismiss-sheet', onDismiss);
@@ -124,7 +128,7 @@ export const RewardsPopover: React.FC<RewardsPopoverProps> = ({ open, onClose, .
       window.removeEventListener('sn:dismiss-sheet', onDismiss);
       popSheet(popoverId);
     };
-  }, [open, popoverId, pushSheet, popSheet, onClose]);
+  }, [open, popoverId, pushSheet, popSheet]);
 
   return createPortal(
     <AnimatePresence>{open && <Surface key="popover" onClose={onClose} {...rest} />}</AnimatePresence>,

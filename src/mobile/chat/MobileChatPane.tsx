@@ -364,9 +364,9 @@ const MobileChatPaneInner: React.FC<{
       blocked: gating.blocked,
       warning: !!gating.warning,
       kickSignedOut: activeProvider === 'kick' && !kickConnected,
-      twitchSignedOut: activeProvider === 'twitch' && !isAuthenticated,
+      twitchSignedOut: activeProvider === 'twitch' && !isAuthenticated && !currentUser,
     }),
-    [readOnlyComposer, gating.blocked, gating.warning, activeProvider, kickConnected, isAuthenticated],
+    [readOnlyComposer, gating.blocked, gating.warning, activeProvider, kickConnected, isAuthenticated, currentUser],
   );
   // The room's own platform threads replies (YouTube and TikTok send a reply as a plain line).
   // Never on the lower third's inert rows (SN-40).
@@ -516,18 +516,36 @@ const MobileChatPaneInner: React.FC<{
       processed.current = { channel: activeChannel, ids: new Set() };
     }
     const seen = processed.current.ids;
-    const currentIds = new Set<string>();
+    if (messages.length === 0) return;
 
-    for (const message of messages) {
-      let msgId: string | undefined;
-      if (typeof message === 'string') {
-        const m = message.match(/(?:^@|;)id=([^;\s]+)/);
-        msgId = m ? m[1] : undefined;
-      } else {
-        msgId = (message as BackendChatMessage).id;
+    const extractId = (m: string | BackendChatMessage): string | undefined => {
+      if (typeof m === 'string') {
+        const match = m.match(/(?:^@|;)id=([^;\s]+)/);
+        return match ? match[1] : undefined;
       }
+      return m.id;
+    };
+
+    // Walk only newly appended tail messages on ordinary live flushes (O(K)
+    // instead of scanning all 300 rows and allocating a Set every flush, SN-596).
+    // If history backfill prepended an unseen oldest row (or first flush), scan
+    // the full buffer once.
+    const oldestId = extractId(messages[0]);
+    const needsFullScan = seen.size === 0 || (oldestId !== undefined && !seen.has(oldestId));
+    let startIdx = 0;
+    if (!needsFullScan) {
+      startIdx = messages.length;
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const id = extractId(messages[i]);
+        if (id && seen.has(id)) break;
+        startIdx = i;
+      }
+    }
+
+    for (let i = startIdx; i < messages.length; i++) {
+      const message = messages[i];
+      const msgId = extractId(message);
       if (msgId) {
-        currentIds.add(msgId);
         if (seen.has(msgId)) continue;
         seen.add(msgId);
       }
@@ -553,7 +571,7 @@ const MobileChatPaneInner: React.FC<{
           // Namespaced the way the desktop keys this store: bare for Twitch,
           // `provider:id` otherwise. Only Twitch carries a `user-id` tag, so a
           // Kick or YouTube chatter falls through to the raw platform id, and a
-          // bare Kick id is indistinguishable from a Twitch one — same numeric
+          // bare Kick id is indistinguishable from a Twitch one - same numeric
           // range, so the two chatters would share a row, share cosmetics, and
           // overwrite each other in the mention index.
           const rawId = backend.tags['user-id'] || backend.user_id;
@@ -582,8 +600,17 @@ const MobileChatPaneInner: React.FC<{
       }
     }
 
-    for (const id of seen) {
-      if (!currentIds.has(id)) seen.delete(id);
+    // Cap `seen` strictly above the live buffer length (300 on mobile) so
+    // `messages[0]` is never evicted while still in the buffer, preventing
+    // repeated full-buffer rescans on long sessions (SN-596).
+    const maxSeen = Math.max(600, messages.length + 250);
+    const keepSeen = Math.max(400, messages.length + 50);
+    if (seen.size > maxSeen) {
+      let drop = seen.size - keepSeen;
+      for (const oldId of seen) {
+        seen.delete(oldId);
+        if (--drop <= 0) break;
+      }
     }
   }, [messages, renderToken, activeChannel, activeTab?.channelId, activeTab?.channel]);
 

@@ -6,7 +6,7 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRevealRise } from './ui/revealRise';
 import { AnimatePresence, motion } from 'framer-motion';
 import './mobile.css';
-import { useAppStore } from '../stores/AppStore';
+import { registerMobileSettingsDelegate, useAppStore } from '../stores/AppStore';
 import { applyNativeInsetsOnce } from './nativeInsets';
 import { useThemeBoot } from '../boot/useThemeBoot';
 import { useMobileBoot } from './boot/useMobileBoot';
@@ -190,6 +190,33 @@ const MobileApp: React.FC = () => {
   });
 
   useEffect(() => installBackHandler(), []);
+  useEffect(() => {
+    registerMobileSettingsDelegate({
+      open: (initialTab, initialSection, initialRow) => {
+        const nav = useMobileNavStore.getState();
+        const tabToMobileView: Record<string, string> = {
+          player: 'Player',
+          chat: 'Chat',
+          moderation: 'Moderation',
+          theme: 'Theme',
+          notifications: 'Notifications',
+          automations: 'Automations',
+          cache: 'Cache',
+          support: 'Support',
+          backup: 'Backup',
+          adfree: 'Ad-free',
+          'ad-free': 'Ad-free',
+          'whats-new': "What's New",
+        };
+        const view = (initialTab && tabToMobileView[initialTab.toLowerCase()]) || nav.settingsView || 'Player';
+        nav.openSettings(view, initialSection ? { section: initialSection, title: initialRow } : undefined);
+      },
+      close: () => {
+        useMobileNavStore.getState().closeSettings();
+      },
+    });
+    return () => registerMobileSettingsDelegate(null);
+  }, []);
   useEffect(() => installLifecycle(), []);
   useEffect(() => installMentionInbox(), []);
   useEffect(() => installWhisperInbox(), []);
@@ -246,8 +273,8 @@ const MobileApp: React.FC = () => {
                 key={activeTab}
                 className="flex-1 min-h-0 flex flex-col"
                 initial={{ opacity: 0, x: 28 * direction }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -28 * direction }}
+                animate={{ opacity: 1, x: 0, pointerEvents: 'auto' }}
+                exit={{ opacity: 0, x: -28 * direction, pointerEvents: 'none' }}
                 transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
               >
                 {activeTab === 'following' && <FollowingScreen />}

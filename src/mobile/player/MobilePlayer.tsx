@@ -36,7 +36,7 @@ import { noteViewerPause } from './viewerPause';
 import { QualitySheet } from './QualitySheet';
 import PenroseMarch from '../../components/PenroseMarch';
 import { CollabAvatarStack } from '../../components/SharedViewers';
-import { collabLabel, displayedViewerCount, isTogether } from '../../utils/sharedViewers';
+import { collabLabel, displayedViewerCount, groupFor, isTogether } from '../../utils/sharedViewers';
 import { TogetherSheet } from './TogetherSheet';
 import { CastSheet } from '../cast/CastSheet';
 import { isCastable, useCastState } from '../cast/castState';
@@ -274,8 +274,17 @@ export const MobilePlayer: React.FC<{
   }, [channelStateLogin, currentStream?.user_id]);
   // Shared Viewership: a Together chip beside the channel's own count, tapped
   // open into who else is on. Outside a group, the Twitch Shared Chat session
-  // takes the same chip ("Shared chat" and the partners' faces).
-  const collab = channelState?.collab ?? channelState?.shared_chat ?? null;
+  // takes the same chip ("Shared chat" and the partners' faces). Fall back to
+  // AppStore's cached collaborations/sharedChats immediately on stream open so
+  // the avatars do not wait for channel_state's first poll (SN-560).
+  const collabs = useAppStore((s) => s.collaborations);
+  const sharedChats = useAppStore((s) => s.sharedChats);
+  const storeGroup =
+    currentStream && collabs && sharedChats ? groupFor(collabs, sharedChats, currentStream) ?? null : null;
+  const collab =
+    channelState?.collab_at != null
+      ? (channelState.collab ?? channelState.shared_chat ?? null)
+      : (channelState?.collab ?? channelState?.shared_chat ?? storeGroup);
   const rawViewerCount = channelState?.viewer_count ?? currentStream?.viewer_count ?? 0;
   const viewerCount = displayedViewerCount(rawViewerCount, collab) ?? rawViewerCount;
 
@@ -676,29 +685,36 @@ export const MobilePlayer: React.FC<{
   const closeInHeader = !!onCloseVideo && !!currentStream;
   const uptimeText = formatUptime(liveStartedAt, nowMs);
   const subLabel = sub.isSubscribed ? subTerms.paidGift : sub.hasSubHistory ? subTerms.paidAgain : subTerms.paid;
+  const measureGiveWayRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
     const row = identityRowRef.current;
-    if (!row) return;
+    if (!row) {
+      measureGiveWayRef.current = () => {};
+      return;
+    }
     const width = (el: Element | null) => (el ? el.getBoundingClientRect().width : 0);
     const measure = () => {
+      const currentRow = identityRowRef.current;
+      if (!currentRow) return;
       // The view pill keeps its room; everything else gives way around it.
-      const available = row.clientWidth - (pillRef.current ? width(pillRef.current) + 8 : 0);
+      const available = currentRow.clientWidth - (pillRef.current ? width(pillRef.current) + 8 : 0);
       const name = width(measureNameRef.current);
       const subscribe = canSubscribe ? width(measureSubRef.current) + GAP_SUB : 0;
-      const metrics = [
+      const metricsWidths = [
         width(measureFullRef.current),
         width(measureFacesRef.current),
         width(measureNoUptimeRef.current),
       ];
       const needs = (level: number) =>
-        name + (level >= GIVE_WAY_SUBSCRIBE ? 0 : subscribe) + GAP_METRICS + metrics[Math.min(level, GIVE_WAY_UPTIME)];
+        name + (level >= GIVE_WAY_SUBSCRIBE ? 0 : subscribe) + GAP_METRICS + metricsWidths[Math.min(level, GIVE_WAY_UPTIME)];
       let level = 0;
       while (level < GIVE_WAY_SUBSCRIBE && needs(level) > available + 0.5) level += 1;
       setGiveWay(level);
     };
+    measureGiveWayRef.current = measure;
     measure();
-    // The row follows the viewport and the landscape chat inset; the copies
-    // follow late loads (a subscriber badge) and live numbers.
+    // Re-attach ResizeObserver only when element presence changes, never on
+    // every 30s uptime tick or viewer-count push (SN-596).
     const observer = new ResizeObserver(measure);
     for (const el of [
       row,
@@ -712,7 +728,11 @@ export const MobilePlayer: React.FC<{
       if (el) observer.observe(el);
     }
     return () => observer.disconnect();
-  }, [canSubscribe, currentStream?.user_name, currentStream?.broadcaster_type, streamIsTwitch, subLabel, collab, uptimeText, viewerCount, sleepOn, pillWords?.text]);
+  }, [!!currentStream, canSubscribe, !!(pillWords && streamView)]);
+
+  useLayoutEffect(() => {
+    measureGiveWayRef.current();
+  }, [currentStream?.user_name, currentStream?.broadcaster_type, streamIsTwitch, subLabel, collab, uptimeText, viewerCount, sleepOn, pillWords?.text]);
 
   const onSurfaceTap = () => {
     setControlsVisible((v) => {
@@ -833,9 +853,20 @@ export const MobilePlayer: React.FC<{
     const togetherClass = `flex items-center gap-1 rounded-full bg-white/15 py-0.5 pl-0.5 ${
       compactGroup ? 'pr-0.5' : 'pr-2'
     } text-[11.5px] font-semibold text-white/85 leading-none`;
+    // Hidden measurement copies (`interactive === false`) use a lightweight
+    // fixed-width placeholder instead of mounting 3 extra CollabAvatarStack /
+    // SevenTvAvatar image trees inside a w-0 h-0 container (SN-560, SN-596).
+    const peerCount = collab ? collab.members.filter((m) => !m.is_self).length : 0;
+    const shownFaces = Math.min(peerCount, 3);
+    const extraCount = Math.max(0, peerCount - 3);
+    const stackApproxWidth = shownFaces > 0 ? 16 + (shownFaces - 1) * 12 + (extraCount > 0 ? 18 : 0) : 0;
     const together = collab && (
       <>
-        <CollabAvatarStack collab={collab} size={16} ringClass="ring-black/60" />
+        {interactive ? (
+          <CollabAvatarStack collab={collab} size={16} ringClass="ring-black/60" />
+        ) : (
+          <span aria-hidden className="inline-block shrink-0" style={{ width: stackApproxWidth, height: 16 }} />
+        )}
         {!compactGroup && (isTogether(collab) ? 'Together' : 'Shared chat')}
       </>
     );

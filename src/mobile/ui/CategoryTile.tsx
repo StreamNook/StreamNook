@@ -67,6 +67,7 @@ export const CategoryTile: React.FC<{
     <button
       onClick={onPress}
       className="w-full text-left active:opacity-80 transition-opacity"
+      style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 180px' }}
       aria-label={[name, line].filter(Boolean).join(', ')}
     >
       <div ref={measure} className={`${TILE_ART_CLASS} bg-surface`}>

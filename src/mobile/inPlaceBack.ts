@@ -8,6 +8,8 @@ import { runBackClaim } from '../utils/backClaim';
 
 export function installInPlaceBackHandler(): void {
   const w = window as Window & { __SN_BACK__?: () => boolean };
+  // Never clobber navStore's handler if MobileApp already installed it (SN-595).
+  if (w.__SN_BACK__) return;
   w.__SN_BACK__ = () => {
     const s = useAppStore.getState();
     if (s.showDropsOverlay) {

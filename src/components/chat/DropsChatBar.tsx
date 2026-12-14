@@ -195,9 +195,12 @@ const heat = (line: BarLine, radius: string | number): CSSProperties =>
 const clamp = (n: number) => Math.max(0, Math.min(100, n));
 
 /** A drops track: an inset rounded fill, never an edge strip. */
-function Track({ line, className }: { line: BarLine; className: string }) {
+function Track({ line, className, touch }: { line: BarLine; className: string; touch?: boolean }) {
   return (
-    <span aria-hidden className={`block overflow-hidden rounded-full bg-textPrimary/[0.10] ${className}`}>
+    <span
+      aria-hidden
+      className={`block overflow-hidden rounded-full ${touch ? 'bg-textPrimary/[0.22]' : 'bg-textPrimary/[0.10]'} ${className}`}
+    >
       <span
         className={`drops-bar-fill block h-full rounded-full ${line.ready ? 'is-ready' : ''}`}
         style={{ width: `${clamp(line.percent)}%` }}
@@ -280,7 +283,7 @@ export function DropsChatBarView({
     >
       <DropArt image={line.image} size={touch ? 20 : 14} radius={touch ? 5 : 4} />
       <span className="min-w-0 flex-1 truncate font-medium text-textPrimary/90">{line.name}</span>
-      <Track line={line} className={`h-[3px] shrink-0 ${touch ? 'w-16' : 'w-12'}`} />
+      <Track line={line} touch={touch} className={`shrink-0 ${touch ? 'h-[5px] w-16' : 'h-[3px] w-12'}`} />
       {line.ready ? (
         <span className="shrink-0 whitespace-nowrap font-semibold text-success">Ready</span>
       ) : line.linkCue ? (
@@ -340,16 +343,21 @@ export function DropsHairline({
       onClick={onShow}
       onPointerEnter={onPreload}
       aria-label={`${line.spoken}. Show the drops bar`}
-      className={`drops-hairline group relative block w-full cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-accent/60 ${touch ? 'h-4' : 'h-2'}`}
+      className={`drops-hairline group relative block w-full cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-accent/60 ${touch ? 'h-5 -mt-2' : 'h-2'}`}
     >
-      {/* Over the message box's top border (the host overlaps it by a
-          pixel): the fill runs from the left edge and thickens a touch under
-          the pointer. */}
-      <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] transition-[height] duration-150 group-hover:h-[3px]">
+      {/* Over the message box's top border: the fill runs from the left edge.
+          On touch, keep a visible track and 4px height so the cyan/accent bar
+          stays unmistakable without hover (SN-562). */}
+      <span
+        aria-hidden
+        className={`absolute inset-x-0 bottom-0 ${
+          touch ? 'h-[4px] bg-textPrimary/[0.22]' : 'h-[2px] group-hover:h-[3px]'
+        } transition-[height] duration-150`}
+      >
         <span className="drops-bar-fill block h-full rounded-full" style={{ width: `${clamp(line.percent)}%` }} />
         {/* A soft glow on the leading tip, where the progress is now. */}
         <span
-          className="drops-hairline-tip absolute top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
+          className={`drops-hairline-tip absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full ${touch ? 'h-2 w-2' : 'h-1.5 w-1.5'}`}
           style={{ left: `${clamp(line.percent)}%`, ...HAIRLINE_TIP }}
         />
       </span>

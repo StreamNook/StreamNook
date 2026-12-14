@@ -1361,6 +1361,19 @@ pub fn drops_auth_changed() {
     poke();
 }
 
+/// The app returned to the screen (e.g. Android foreground wake): clear any
+/// accumulated read failure backoff and request an immediate inventory read
+/// whenever a channel is being watched (SN-555, SN-568).
+pub fn note_ui_on_screen() {
+    with_state(|s| {
+        s.failures = 0;
+        if s.place.is_some() {
+            want_read(s);
+        }
+    });
+    poke();
+}
+
 /// Resolves when a reward here turns ready to claim, for the monitoring loop.
 pub async fn ready_changed() {
     READY.notified().await

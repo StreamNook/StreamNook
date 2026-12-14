@@ -129,6 +129,10 @@ struct Session {
     /// An offline room already announced its channel going live.
     live_sent: bool,
     category_advancing: bool,
+    /// `Some(true)` = offline `channel_state::watch(..., true)` registered;
+    /// `Some(false)` = full live `channel_state::watch(..., false)` registered.
+    watching_channel_state: Option<bool>,
+    watching_hype_train: bool,
 }
 
 /// How long an offline room waits for a channel that announced `stream.online`
@@ -295,6 +299,8 @@ async fn begin(app: AppHandle, target: WatchTarget, ticket: Option<u64>) -> bool
             resolving: false,
             live_sent: false,
             category_advancing: false,
+            watching_channel_state: None,
+            watching_hype_train: false,
         }))
     });
     let Some(previous) = taken else { return false };
@@ -357,12 +363,24 @@ async fn begin(app: AppHandle, target: WatchTarget, ticket: Option<u64>) -> bool
     refresh_raid_fallback(&app);
 
     let mut tasks = Vec::new();
+    let mut watched_channel_state: Option<bool> = None;
+    let mut watched_hype_train = false;
+
+    // If a newer start() or stop() superseded this session during
+    // aim_watch_socket().await, skip registering channel_state / hype_train
+    // watches so we never leak INTERNAL refcounts (SN-588).
+    let still_current = with_session(|s| s.as_ref().is_some_and(|s| s.seq == seq));
+    if !still_current {
+        return false;
+    }
+
     if target.provider == "twitch" {
         if target.offline {
             // The batched viewer poll notices the go-live too, signed in or
             // not; a channel that is also docked costs no extra request.
             if !target.user_id.is_empty() {
                 let known = crate::services::channel_state::watch(&target.login, &target.user_id, true).await;
+                watched_channel_state = Some(true);
                 // Another surface already watches it and knows it is live: no
                 // edge will come, so look now.
                 if known.started_at.is_some() {
@@ -376,6 +394,13 @@ async fn begin(app: AppHandle, target: WatchTarget, ticket: Option<u64>) -> bool
             }
             tasks.push(tauri::async_runtime::spawn(poll_waiting(app.clone(), seq)));
         } else {
+            // Keep the live watched channel under full channel_state polling so
+            // the 60s points/chest fallback stays active even when chat input is
+            // unmounted (Android PiP, mini player, fullscreen landscape, audio) (SN-588).
+            if !target.user_id.is_empty() {
+                let _ = crate::services::channel_state::watch(&target.login, &target.user_id, false).await;
+                watched_channel_state = Some(false);
+            }
             hype_train_watch::watch(
                 &app,
                 hype_train_watch::INTERNAL_OWNER,
@@ -383,6 +408,7 @@ async fn begin(app: AppHandle, target: WatchTarget, ticket: Option<u64>) -> bool
                 Some(target.user_id.clone()),
                 &target.user_name,
             );
+            watched_hype_train = true;
         }
     } else if !target.offline {
         // Offline rooms are Twitch-only.
@@ -395,13 +421,28 @@ async fn begin(app: AppHandle, target: WatchTarget, ticket: Option<u64>) -> bool
     let orphaned = with_session(|s| match s.as_mut().filter(|s| s.seq == seq) {
         Some(session) => {
             session.tasks = tasks;
+            session.watching_channel_state = watched_channel_state;
+            session.watching_hype_train = watched_hype_train;
             None
         }
         None => Some(tasks),
     });
-    // A newer start won while this one was connecting: its tasks are not ours.
-    for task in orphaned.into_iter().flatten() {
-        task.abort();
+    // A newer start won while this one was connecting: abort its tasks and
+    // undo any channel_state / hype_train watches registered above so refcounts
+    // never leak.
+    if let Some(orphan_tasks) = orphaned {
+        for task in orphan_tasks {
+            task.abort();
+        }
+        if watched_hype_train {
+            hype_train_watch::unwatch(hype_train_watch::INTERNAL_OWNER, &target.login);
+        }
+        if let Some(offline) = watched_channel_state {
+            let login = target.login;
+            tauri::async_runtime::spawn(async move {
+                crate::services::channel_state::unwatch(&login, offline).await;
+            });
+        }
     }
     true
 }
@@ -462,12 +503,13 @@ fn release(session: Session) {
     if session.target.provider != "twitch" {
         return;
     }
-    if !session.target.offline {
+    if session.watching_hype_train {
         hype_train_watch::unwatch(hype_train_watch::INTERNAL_OWNER, &session.target.login);
-    } else if !session.target.user_id.is_empty() {
+    }
+    if let Some(offline) = session.watching_channel_state {
         let login = session.target.login;
         tauri::async_runtime::spawn(async move {
-            crate::services::channel_state::unwatch(&login, true).await;
+            crate::services::channel_state::unwatch(&login, offline).await;
         });
     }
 }
@@ -2118,6 +2160,8 @@ mod tests {
                 resolving: false,
                 live_sent: false,
                 category_advancing: false,
+                watching_channel_state: None,
+                watching_hype_train: false,
             })
         });
         assert_eq!(is_current_broadcaster("123", ""), Some(42));
@@ -2310,6 +2354,8 @@ mod tests {
                 resolving: false,
                 live_sent: false,
                 category_advancing: false,
+                watching_channel_state: None,
+                watching_hype_train: false,
             })
         });
         assert!(session_category_still_changed(77, "VALORANT", 100_000));
