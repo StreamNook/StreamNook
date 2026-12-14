@@ -386,6 +386,9 @@ export function useMediaGlow(
           host.style.setProperty('--sn-video-ar', ar);
           host.style.setProperty('--sn-video-arn', String(el.videoWidth / el.videoHeight));
         }
+        // Portrait streams in a wider pane have zero top/bottom letterbox
+        // height; skip 55ms canvas readback & CSS blur churn on them (SN-641).
+        if (el.videoHeight > el.videoWidth) return;
       }
 
       if (READS_STILL) {

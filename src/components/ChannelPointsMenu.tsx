@@ -389,7 +389,9 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
       setModifiableEmotes(emotes);
     } catch (err) {
       Logger.error('[ChannelPointsMenu] Failed to fetch modifiable emotes:', err);
-      useAppStore.getState().addToast('Failed to load emotes', 'error');
+      useAppStore
+        .getState()
+        .addToast(typeof err === 'string' && err.trim() ? err : 'Failed to load emotes', 'error');
     } finally {
       setIsLoadingEmotes(false);
     }
@@ -413,7 +415,9 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
       setUnlockableEmotes(emotes.map(e => ({ id: e.id, token: e.token })));
     } catch (err) {
       Logger.error('[ChannelPointsMenu] Failed to fetch unlockable emotes:', err);
-      useAppStore.getState().addToast('Failed to load emotes', 'error');
+      useAppStore
+        .getState()
+        .addToast(typeof err === 'string' && err.trim() ? err : 'Failed to load emotes', 'error');
     } finally {
       setIsLoadingUnlockable(false);
     }
@@ -466,6 +470,12 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
         onBalanceUpdate();
         void refreshRewards(); // A redeem can start a cooldown or use up stock
       } else {
+        Logger.warn('[ChannelPointsMenu] Redemption refused:', {
+          channel: channelLogin,
+          rewardId: reward.id,
+          title: reward.title,
+          message: result.message,
+        });
         useAppStore.getState().addToast(result.message, 'error');
       }
     } catch (err) {
@@ -512,6 +522,12 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
           onEmotesChange();
         }
       } else {
+        Logger.warn('[ChannelPointsMenu] Modify emote refused:', {
+          channel: channelLogin,
+          rewardId: modifyEmoteReward.id,
+          title: modifyEmoteReward.title,
+          message: result.message,
+        });
         useAppStore.getState().addToast(result.message, 'error');
       }
     } catch (err) {
@@ -559,6 +575,12 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
           onEmotesChange();
         }
       } else {
+        Logger.warn('[ChannelPointsMenu] Choose emote refused:', {
+          channel: channelLogin,
+          rewardId: chooseEmoteReward.id,
+          title: chooseEmoteReward.title,
+          message: result.message,
+        });
         useAppStore.getState().addToast(result.message, 'error');
       }
     } catch (err) {

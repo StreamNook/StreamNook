@@ -278,8 +278,12 @@ function DockRow({ chat, active, focused, showPlatform, draggable, onShow, onDra
         // Middle click closes, as on a tab.
         if (e.button === 1) void undockChat(chatKey(chat));
       }}
-      className={`group relative mx-1.5 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors ${
-        active ? 'bg-white/[0.08]' : focused ? 'bg-white/[0.05]' : 'hover:bg-white/[0.04]'
+      className={`group relative mx-1.5 flex cursor-pointer items-center gap-2.5 rounded-lg border-l-2 px-2 py-1.5 transition-colors ${
+        active
+          ? 'border-accent hover:bg-white/[0.04]'
+          : focused
+            ? 'border-transparent bg-white/[0.05]'
+            : 'border-transparent hover:bg-white/[0.04]'
       } ${offline ? 'opacity-60' : ''}`}
     >
       {over && <span aria-hidden className="absolute -top-px left-3 right-3 h-0.5 rounded-full bg-accent" />}
@@ -353,8 +357,12 @@ function WatchingRow({
       role="option"
       aria-selected={active}
       onClick={onShow}
-      className={`mx-1.5 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors ${
-        active ? 'bg-white/[0.08]' : focused ? 'bg-white/[0.05]' : 'hover:bg-white/[0.04]'
+      className={`mx-1.5 flex cursor-pointer items-center gap-2.5 rounded-lg border-l-2 px-2 py-1.5 transition-colors ${
+        active
+          ? 'border-accent hover:bg-white/[0.04]'
+          : focused
+            ? 'border-transparent bg-white/[0.05]'
+            : 'border-transparent hover:bg-white/[0.04]'
       }`}
     >
       <Avatar src={stream.profile_image_url} name={name} size={26} live provider={showPlatform ? provider : undefined} sevenTvId={sevenTvIdForStream(stream)} />

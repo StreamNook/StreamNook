@@ -314,17 +314,43 @@ async fn get_credential(
 /// channel object shape.
 pub async fn fetch_followed_live(host: &Arc<HostInner>) -> Result<Vec<Value>, String> {
     let state = host.app.state::<AppState>();
-    let streams = TwitchService::get_followed_streams(&state)
+    let mut streams = TwitchService::get_followed_streams(&state)
         .await
         .map_err(|e| e.to_string())?;
-    // Which of these live channels the user has favorited (hearted). Favorites
-    // are Twitch user ids, the same id as a stream's user_id. The plugin uses
-    // this to offer a favorites mode without shipping the list itself.
-    let favorites: std::collections::HashSet<String> = state
+    // Which of these live channels the user has favorited (hearted), plus any
+    // configured priority streamers the user might not follow (SN-521).
+    let (favorites, priority_logins): (std::collections::HashSet<String>, Vec<String>) = state
         .settings
         .lock()
-        .map(|s| s.favorite_streamers.iter().cloned().collect())
+        .map(|s| {
+            let favs = s.favorite_streamers.iter().cloned().collect();
+            let prios = s
+                .drops
+                .priority_channels
+                .iter()
+                .map(|c| c.channel_login.trim().to_lowercase())
+                .filter(|l| !l.is_empty())
+                .collect();
+            (favs, prios)
+        })
         .unwrap_or_default();
+    let seen_logins: std::collections::HashSet<String> = streams
+        .iter()
+        .map(|s| s.user_login.to_lowercase())
+        .collect();
+    let missing_priority: Vec<String> = priority_logins
+        .into_iter()
+        .filter(|l| !seen_logins.contains(l))
+        .collect();
+    if !missing_priority.is_empty() {
+        if let Ok(extra) = TwitchService::get_live_public(&[], &missing_priority).await {
+            for s in extra {
+                if !streams.iter().any(|cur| cur.user_id == s.user_id) {
+                    streams.push(s);
+                }
+            }
+        }
+    }
     Ok(streams
         .iter()
         .map(|s| {

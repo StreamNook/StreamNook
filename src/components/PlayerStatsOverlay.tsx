@@ -53,7 +53,11 @@ const EMPTY: Metrics = {
   playbackRate: null,
 };
 
-function readMetrics(hls: Hls | null, video: HTMLVideoElement | null): Metrics {
+function readMetrics(
+  hls: Hls | null,
+  video: HTMLVideoElement | null,
+  measuredFps: number | null = null,
+): Metrics {
   const m: Metrics = { ...EMPTY };
 
   if (video) {
@@ -93,6 +97,45 @@ function readMetrics(hls: Hls | null, video: HTMLVideoElement | null): Metrics {
       const fr = (lvl.attrs as Record<string, string> | undefined)?.['FRAME-RATE'];
       const frn = fr ? parseFloat(fr) : NaN;
       if (Number.isFinite(frn)) m.fps = Math.round(frn);
+    }
+    // Proxied single-variant playlists on Windows have no #EXT-X-STREAM-INF
+    // master header, so hls.levels[0] reports height=0 and bitrate=0. Fall back
+    // to decoded video dimensions and rolling observed fragment bitrate (SN-582).
+    if (!m.resolution && video && video.videoHeight > 0) {
+      m.resolution =
+        video.videoHeight > video.videoWidth
+          ? `${video.videoWidth}x${video.videoHeight}`
+          : `${video.videoHeight}p`;
+    }
+    if (m.bitrateMbps == null) {
+      const obsBps = (hls as unknown as { __snObservedBitrateBps?: number }).__snObservedBitrateBps;
+      if (typeof obsBps === 'number' && Number.isFinite(obsBps) && obsBps > 0) {
+        m.bitrateMbps = obsBps / 1_000_000;
+      }
+    }
+    if (m.fps == null && measuredFps != null && measuredFps > 0) {
+      m.fps = measuredFps;
+    }
+    if (m.fps == null) {
+      const { activeQuality, sourceQuality } = useAppStore.getState();
+      const aq = activeQuality?.trim().toLowerCase() ?? '';
+      const isSource = !aq || aq === 'best' || aq === 'source' || aq === 'chunked';
+      const effective = isSource ? sourceQuality : aq === 'auto' ? null : activeQuality;
+      const match = effective ? effective.match(/(\d{3,4})p(\d{2,3})\b/i) : null;
+      if (match) {
+        const expectedHeight = parseInt(match[1], 10);
+        const parsedFps = parseInt(match[2], 10);
+        const actualHeight = video ? Math.min(video.videoWidth || expectedHeight, video.videoHeight || expectedHeight) : expectedHeight;
+        // Only apply label FPS when its height matches the decoded stream so
+        // manual lower qualities (e.g. 480p30) never inherit 1080p60's FPS (SN-582).
+        if (
+          Number.isFinite(parsedFps) &&
+          parsedFps > 0 &&
+          Math.abs(actualHeight - expectedHeight) <= 16
+        ) {
+          m.fps = parsedFps;
+        }
+      }
     }
     if (typeof hls.bandwidthEstimate === 'number' && hls.bandwidthEstimate > 0) {
       m.bandwidthMbps = hls.bandwidthEstimate / 1_000_000;
@@ -246,7 +289,27 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
 
   useEffect(() => {
     if (!open) return;
-    const tick = () => setMetrics(readMetrics(hlsRef.current, videoRef.current));
+    let prevFrames: number | null = null;
+    let prevTimeMs = 0;
+    let measuredFps: number | null = null;
+    const tick = () => {
+      const video = videoRef.current;
+      const now = performance.now();
+      const q = video?.getVideoPlaybackQuality?.();
+      if (video && !video.paused && q && typeof q.totalVideoFrames === 'number') {
+        if (prevFrames !== null && now > prevTimeMs + 300 && q.totalVideoFrames >= prevFrames) {
+          const dt = (now - prevTimeMs) / 1000;
+          const df = q.totalVideoFrames - prevFrames;
+          const rate = Math.round(df / dt);
+          if (rate >= 10 && rate <= 240) measuredFps = rate;
+        }
+        prevFrames = q.totalVideoFrames;
+        prevTimeMs = now;
+      } else {
+        prevFrames = null;
+      }
+      setMetrics(readMetrics(hlsRef.current, video, measuredFps));
+    };
     tick();
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
@@ -331,7 +394,15 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
           )}
           <Row
             label="Resolution"
-            value={metrics.resolution ? `${metrics.resolution}${metrics.fps ? metrics.fps : ''}` : '-'}
+            value={
+              metrics.resolution
+                ? metrics.fps
+                  ? metrics.resolution.endsWith('p')
+                    ? `${metrics.resolution}${metrics.fps}`
+                    : `${metrics.resolution} @ ${metrics.fps}fps`
+                  : metrics.resolution
+                : '-'
+            }
           />
           <Row label="Dropped" value={`${metrics.dropped}${metrics.droppedPct != null ? ` (${metrics.droppedPct.toFixed(2)}%)` : ''}`} />
           <Row label="Video bitrate" value={metrics.bitrateMbps != null ? `${metrics.bitrateMbps.toFixed(1)} Mbps` : '-'} />

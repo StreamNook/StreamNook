@@ -172,14 +172,18 @@ pub async fn redeem(
 ) -> RedeemOutcome {
     let login = login.trim().to_lowercase();
     let Some(list) = channel_rewards::cached(&login).await else {
+        log::warn!("[RewardRedeem] {} reward={} refused: cache not loaded", login, reward_id);
         return failed("Rewards are still loading. Try again in a moment");
     };
     let Some(reward) = list.rewards.into_iter().find(|r| r.id == reward_id) else {
+        log::warn!("[RewardRedeem] {} reward={} refused: not in offered list", login, reward_id);
         return failed("This reward is no longer offered");
     };
     if !reward.availability.redeemable {
         let why = reward.availability.detail.clone().or_else(|| reward.availability.label.clone());
-        return failed(why.unwrap_or_else(|| "This reward can't be redeemed right now".to_string()));
+        let msg = why.unwrap_or_else(|| "This reward can't be redeemed right now".to_string());
+        log::warn!("[RewardRedeem] {} reward={} ({}) unavailable: {}", login, reward_id, reward.title, msg);
+        return failed(msg);
     }
     let kind = kind_of(reward.reward_type.as_deref(), reward.is_user_input_required);
     let text = text.map(|t| t.trim().to_string()).unwrap_or_default();
@@ -228,18 +232,48 @@ pub async fn redeem(
         id,
         name,
     });
+    let definite_answer = result.as_ref().is_ok_and(|r| {
+        !matches!(
+            r.error_code.as_deref(),
+            Some("NETWORK" | "TRANSACTION_IN_PROGRESS" | "UNKNOWN")
+        )
+    });
     if let Ok(r) = &result {
         channel_rewards::note_redeem_answer(&login, reward_id, r.success, r.error_code.as_deref());
     }
     let done = match result {
-        Ok(r) => outcome(kind, &reward, r, picked),
-        Err(e) => failed(if e.trim().is_empty() { "Redemption failed".to_string() } else { e }),
-    };
-    if done.success {
-        forget_transaction(&login, reward_id, &text);
-        if kind == RewardKind::Standard {
-            echo_own_redemption(&login, &room_id, &reward, &tx_id).await;
+        Ok(r) => {
+            if !r.success {
+                log::warn!(
+                    "[RewardRedeem] {} reward={} ({}) rejected by Twitch: code={:?} msg={:?}",
+                    login,
+                    reward_id,
+                    reward.title,
+                    r.error_code,
+                    r.error_message
+                );
+            }
+            outcome(kind, &reward, r, picked)
         }
+        Err(e) => {
+            log::warn!(
+                "[RewardRedeem] {} reward={} ({}) error: {}",
+                login,
+                reward_id,
+                reward.title,
+                e
+            );
+            failed(if e.trim().is_empty() { "Redemption failed".to_string() } else { e })
+        }
+    };
+    // Clear the retry transaction ID on success OR on definite server-side
+    // rejections, preserving it on transport / in-flight / ambiguous 5xx
+    // answers so retrying never double-charges points (SN-507).
+    if done.success || definite_answer {
+        forget_transaction(&login, reward_id, &text);
+    }
+    if done.success && kind == RewardKind::Standard {
+        echo_own_redemption(&login, &room_id, &reward, &tx_id).await;
     }
     done
 }

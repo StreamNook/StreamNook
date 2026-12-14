@@ -1354,9 +1354,30 @@ const ChatMessageList = memo(function ChatMessageList({
     const target = contentRef.current;
     const container = containerRef.current;
     if (!target) return;
+    let prevClientHeight = container?.clientHeight ?? 0;
     const ro = new ResizeObserver(() => {
-      if (!containerRef.current) return;
-      if (isPaused) return;
+      const c = containerRef.current;
+      if (!c) return;
+      const nextClientHeight = c.clientHeight;
+      const heightDelta = prevClientHeight > 0 ? prevClientHeight - nextClientHeight : 0;
+      prevClientHeight = nextClientHeight;
+      if (isPausedRef.current) {
+        // While paused (e.g. typing a multi-line message or opening a Reply
+        // card above the composer), preserve the bottom-visible row anchor when
+        // the scroll viewport shrinks/grows so rows are not covered and
+        // distanceToBottom does not spuriously trip auto-resume (SN-642).
+        if (Math.abs(heightDelta) >= 1) {
+          isAdjustingSpacerRef.current = true;
+          c.scrollTop = Math.max(0, c.scrollTop + heightDelta);
+          lastScrollTopRef.current = c.scrollTop;
+          if (spacerAdjustRafRef.current !== null) cancelAnimationFrame(spacerAdjustRafRef.current);
+          spacerAdjustRafRef.current = requestAnimationFrame(() => {
+            spacerAdjustRafRef.current = null;
+            isAdjustingSpacerRef.current = false;
+          });
+        }
+        return;
+      }
       // A resume glide is driving the scroll itself; an instant re-pin here
       // would jump past the animation and kill the smoothness.
       if (isResumeAnimatingRef.current) return;
@@ -1384,8 +1405,8 @@ const ChatMessageList = memo(function ChatMessageList({
       if (!wasAtBottomRef.current) return;
       isScrollingProgrammatically.current = true;
       programmaticScrollModeRef.current = 'bottom';
-      containerRef.current.scrollTop = containerRef.current.scrollHeight;
-      lastScrollTopRef.current = containerRef.current.scrollTop;
+      c.scrollTop = c.scrollHeight;
+      lastScrollTopRef.current = c.scrollTop;
       if (resizeClearTimerRef.current !== null) window.clearTimeout(resizeClearTimerRef.current);
       resizeClearTimerRef.current = window.setTimeout(() => {
         resizeClearTimerRef.current = null;
@@ -1398,7 +1419,7 @@ const ChatMessageList = memo(function ChatMessageList({
     ro.observe(target);
     if (container) ro.observe(container);
     return () => ro.disconnect();
-  }, [isPaused]);
+  }, []);
 
   const lastMessageId = messages.length > 0 ? getMessageId(messages[messages.length - 1]) : null;
 
@@ -1547,14 +1568,19 @@ const ChatMessageList = memo(function ChatMessageList({
     if (!isScrollingProgrammatically.current) pauseOnSelectDrag(containerRef.current);
 
     const { scrollTop, scrollHeight, clientHeight } = containerRef.current;
+    const prevScrollTop = lastScrollTopRef.current;
+    const scrollingUp = prevScrollTop !== null && scrollTop < prevScrollTop - 0.5;
     lastScrollTopRef.current = scrollTop;
     const distanceToBottom = scrollHeight - clientHeight - scrollTop;
     
     if (!isScrollingProgrammatically.current) {
-      const atBottom = distanceToBottom < 100;
-      wasAtBottomRef.current = atBottom;
+      // Never clear userScrolledUpRef on an upward scroll gesture (e.g. a small
+      // wheel notch up inside <100px while typing/looking for a reply); only
+      // clear once the viewer scrolls back down to the bottom (SN-642).
+      const atBottom = !scrollingUp && distanceToBottom < 30;
+      wasAtBottomRef.current = !scrollingUp && distanceToBottom < 100;
       
-      const isUserScroll = userScrolledUpRef.current && distanceToBottom > 50;
+      const isUserScroll = userScrolledUpRef.current && (distanceToBottom > 50 || scrollingUp);
       
       if (atBottom) {
         userScrolledUpRef.current = false;

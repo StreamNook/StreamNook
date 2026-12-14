@@ -388,6 +388,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
             favoriteVersion: s.favoriteVersion,
         })),
     );
+    const isMultiNookActive = usemultiNookStore((s) => s.isMultiNookActive);
 
 
     const [chosenSidebarMode, setSidebarMode] = useState<SidebarMode>(() => {
@@ -871,7 +872,11 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
             stream={stream}
             showFavorite={showFavorite}
             showExpanded={showExpanded}
-            isCurrentStream={currentStream?.user_login === stream.user_login}
+            isCurrentStream={
+                !isMultiNookActive &&
+                currentStream?.user_login === stream.user_login &&
+                streamProvider(currentStream) === streamProvider(stream)
+            }
             isFavorite={isFavoriteNow(favoriteRefOf(stream))}
             isSubscribed={subscribedKeys.has(streamKey(stream))}
             showPlatformBadge={onAll}

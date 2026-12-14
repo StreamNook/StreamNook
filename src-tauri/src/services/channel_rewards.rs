@@ -444,7 +444,10 @@ fn apply_state(r: &mut ChannelReward, feed: &serde_json::Value) {
         r.cost = cost as i32;
     }
     if let Some(prompt) = feed.get("prompt") {
-        r.prompt = prompt.as_str().map(str::trim).filter(|p| !p.is_empty()).map(String::from);
+        // Keep Twitch's exact prompt string (do not trim whitespace) because
+        // RedeemCustomReward checks prompt equality and returns
+        // PROPERTIES_MISMATCH if trimmed (SN-507).
+        r.prompt = prompt.as_str().filter(|p| !p.is_empty()).map(String::from);
     }
     for (key, field) in [
         ("is_enabled", &mut r.is_enabled),
@@ -790,7 +793,6 @@ fn group(n: i64) -> String {
 pub fn built_in_description(reward_type: &str) -> Option<&'static str> {
     Some(match reward_type {
         "CHOSEN_MODIFIED_SUB_EMOTE_UNLOCK" => "Effects include black and white, flipped and sunglasses",
-        "SINGLE_MESSAGE_BYPASS_SUB_MODE" => "Send a message even when subscriber-only chat is on",
         _ => return None,
     })
 }

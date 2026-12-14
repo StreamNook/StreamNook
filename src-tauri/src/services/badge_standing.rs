@@ -823,6 +823,34 @@ fn build_standing_with(
                     category = fill.category.clone();
                 }
             }
+            // Do not count unobtainable or non-viewer-only badges (in-person
+            // attendance, creator/partner-only applications, or copy explicitly
+            // marking the badge retired / no longer available) as "missing" (SN-633).
+            let non_viewer_only = !earn.steps.is_empty()
+                && earn.steps.iter().all(|s| {
+                    matches!(
+                        s,
+                        crate::services::badge_earn::EarnStep::Attend
+                            | crate::services::badge_earn::EarnStep::Create
+                    )
+                });
+            let own_enrichment = (!foreign).then_some(enrichment).flatten();
+            let copy_unobtainable = fills.get(&key).is_none() && {
+                let combined = format!(
+                    "{} {} {}",
+                    more_info.unwrap_or(""),
+                    own_enrichment.and_then(|e| string_field(e, "headline")).unwrap_or_default(),
+                    own_enrichment.and_then(|e| string_field(e, "description")).unwrap_or_default()
+                )
+                .to_lowercase();
+                combined.contains("no longer available")
+                    || combined.contains("no longer obtainable")
+                    || combined.contains("unobtainable")
+                    || combined.contains("has been retired")
+            };
+            if non_viewer_only || copy_unobtainable {
+                continue;
+            }
             missing_now.push(MissingBadge {
                 key: key.clone(),
                 set_id: badge.set_id.clone(),

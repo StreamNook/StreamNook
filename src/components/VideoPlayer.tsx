@@ -2134,6 +2134,7 @@ const VideoPlayer = () => {
       // second restart for the same codec on one channel, so this cannot loop.
       let failedCodecMime: string | null = null;
       let codecReported = false;
+      let portraitStallTimestamps: number[] = [];
 
       hls.on(Hls.Events.ERROR, (_event, data) => {
         Logger.error('[HLS] Error:', JSON.stringify({ type: data.type, details: data.details, fatal: data.fatal }));
@@ -2179,6 +2180,32 @@ const VideoPlayer = () => {
               Logger.debug(
                 `[HLS] seam: ${(seamSecs * 1000).toFixed(0)} ms hole at ${video.currentTime.toFixed(2)}; cushion unchanged`,
               );
+            }
+
+            // Portrait dual-format ladders ship 1080p60 as HEVC CMAF, which can
+            // hit mid-stream decoder stalls without emitting a fatal
+            // BUFFER_ADD_CODEC_ERROR. Escalate repeated buffered stalls (never
+            // seam holes) to report_solo_codec_failure passing `failedCodecMime`
+            // (null lets Rust check link_adapt::playing_family so already-H.264
+            // streams never falsely blacklist HEVC or loop restarts, SN-641).
+            const isPortraitVideo = video.videoHeight > video.videoWidth && video.videoHeight > 0;
+            const bufferedAhead =
+              info && typeof info.len === 'number' && Number.isFinite(info.len) ? info.len : 0;
+            if (!seam && (isPortraitVideo || failedCodecMime) && !codecReported && bufferedAhead > 0.5) {
+              portraitStallTimestamps = portraitStallTimestamps.filter((ts) => now - ts < 18_000);
+              portraitStallTimestamps.push(now);
+              if (portraitStallTimestamps.length >= 3) {
+                codecReported = true;
+                invoke<boolean>('report_solo_codec_failure', { mimeType: failedCodecMime })
+                  .catch(() => false)
+                  .then(async (restart) => {
+                    if (hlsRef.current !== hls || !restart) return;
+                    Logger.warn('[HLS] repeated portrait/codec stalls; restarting on a tier this device plays');
+                    await useAppStore.getState().restartStream({ quiet: true });
+                    useAppStore.getState().addToast('Switched to a quality this device can play', 'info');
+                  });
+                return;
+              }
             }
 
             // Stall-adaptive cushion (LL path): each real stall proves this
@@ -2401,9 +2428,26 @@ const VideoPlayer = () => {
         }
       });
 
+      // Track rolling observed video bitrate from loaded fragments/parts so
+      // Stream Stats displays live bitrate on proxied single-variant playlists
+      // where hls.levels[0].bitrate is 0 (SN-582).
+      const observedBitrateSamples: number[] = [];
       hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
         lastFragLoadedTimeRef.current = Date.now();
         nonFatalErrorCountRef.current = 0;
+        const src = data.part ?? data.frag;
+        const bytes = src?.stats?.loaded ?? 0;
+        const dur = src?.duration ?? 0;
+        if (bytes > 0 && Number.isFinite(dur) && dur > 0.05 && data.frag?.sn !== 'initSegment') {
+          const bps = (bytes * 8) / dur;
+          if (Number.isFinite(bps) && bps > 10_000 && bps < 100_000_000) {
+            observedBitrateSamples.push(bps);
+            if (observedBitrateSamples.length > 6) observedBitrateSamples.shift();
+            const avg =
+              observedBitrateSamples.reduce((acc, v) => acc + v, 0) / observedBitrateSamples.length;
+            (hls as unknown as { __snObservedBitrateBps?: number }).__snObservedBitrateBps = avg;
+          }
+        }
         if (Math.random() < 0.05) {
           Logger.debug(`[HLS] Fragment loaded: sn=${data.frag.sn} dur=${data.frag.duration.toFixed(1)}s`);
         }
@@ -2548,11 +2592,20 @@ const VideoPlayer = () => {
             video.removeEventListener('timeupdate', trySnap);
             onFirstPlayingRef.current = null;
           };
+          // Skip mid-start forward seek on portrait (HEVC CMAF) streams where
+          // flushing MSE coded-frame state can freeze playback a few seconds in (SN-641).
+          if (video.videoHeight > video.videoWidth && video.videoHeight > 0) {
+            done();
+            return;
+          }
           const latency =
-            typeof hls.latency === 'number' && Number.isFinite(hls.latency)
+            typeof hls.latency === 'number' && Number.isFinite(hls.latency) && hls.latency > 0
               ? behindLiveFromEdge(hls.latency)
               : null;
-          if (latency == null) return;
+          if (latency == null) {
+            if (performance.now() > snapDeadline) done();
+            return;
+          }
           const target = resolveLiveEdgeGap(playerSettingsRef.current.ll_target_latency, 'll');
           const over = latency - target;
           if (over < COLD_START_SNAP_MIN_SECS) {

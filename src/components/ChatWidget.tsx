@@ -6213,7 +6213,7 @@ const ChatWidgetInner = ({
     // User scrolled back to bottom while paused - auto-resume.
     // Guarded (no force): the settle window absorbs the rapid
     // toggles a fast chat would otherwise produce here.
-    else if (isPaused && distanceToBottom < 30) {
+    else if (isPaused && distanceToBottom < 30 && !isUserScroll) {
       setChatPaused(false, { scrollToBottom: true });
     }
   }, [isPaused, setChatPaused]);
@@ -7929,7 +7929,7 @@ const ChatWidgetInner = ({
                         data-composer-length-footer=""
                         onMouseDown={(e) => {
                           e.preventDefault();
-                          inputRef.current?.focus();
+                          inputRef.current?.focus({ preventScroll: true });
                         }}
                         className="flex shrink-0 select-none items-center justify-end px-3 pb-1.5 pt-0.5 text-[10px] leading-none tabular-nums text-textSecondary/70"
                       >
