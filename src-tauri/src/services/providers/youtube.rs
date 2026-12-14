@@ -27,7 +27,9 @@ use crate::models::chat_layout::{
     Badge, ChatMessage, LayoutResult, MessageMetadata, MessageSegment,
 };
 use crate::models::settings::YouTubeChatView;
+use crate::services::seventv_eventapi;
 use crate::services::youtube_auth_service;
+use crate::utils::capped::{capped, put_keeping, Capped};
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use base64::Engine;
@@ -201,16 +203,30 @@ impl ChatProvider for YouTubeProvider {
         // 7TV emotes for this channel, if its community uses them. Fetched at
         // connect (not on first message) so the set is ready before chat starts
         // flowing, and spawned so a slow 7TV can't delay the connection.
+        // Only while the chat is still open: marked under the connection lock, so
+        // one left during the resolve starts nothing.
         if let Some(uc) = resolved.meta.user_id.clone() {
-            let ident = id_lc.clone();
-            tokio::spawn(async move {
-                youtube_emotes::refresh(&ident, &uc).await;
-                // Live 7TV events for this channel (emote-set edits + present
-                // users' cosmetics). Skips itself if the channel isn't on 7TV,
-                // leaving the TTL refetch above as the only source, as before.
-                crate::services::seventv_eventapi::subscribe_channel_on(&ident, &uc, "youtube")
-                    .await;
-            });
+            let chat = {
+                let conns = self.conns.lock().await;
+                seventv_eventapi::want_channel_if(&id_lc, "youtube", || {
+                    let open = conns.contains_key(&id_lc);
+                    if open {
+                        youtube_emotes::open(&id_lc, &uc);
+                    }
+                    open
+                })
+            };
+            if let Some(chat) = chat {
+                let ident = id_lc.clone();
+                tokio::spawn(async move {
+                    youtube_emotes::refresh(&ident, &uc).await;
+                    // Live 7TV events for this channel (emote-set edits + present
+                    // users' cosmetics). Skips itself if the channel isn't on 7TV,
+                    // leaving the TTL refetch above as the only source, as before,
+                    // and when the chat was left while the emotes were fetched.
+                    seventv_eventapi::subscribe_wanted(&ident, &uc, "youtube", chat).await;
+                });
+            }
         }
 
         let task = {
@@ -248,10 +264,11 @@ impl ChatProvider for YouTubeProvider {
                     dec_bridge_users();
                 }
             }
+            crate::services::chat_history::ChatHistory::clear_channel(&key::make_key("youtube", &id_lc));
+            youtube_emotes::release(&id_lc);
             drop(conns);
             // Nothing reads this channel's 7TV set now, so its live feed goes too.
-            crate::services::seventv_eventapi::unsubscribe_channel_on(&id_lc, "youtube").await;
-            youtube_emotes::release(&id_lc);
+            seventv_eventapi::unsubscribe_channel_on(&id_lc, "youtube").await;
         }
         Ok(())
     }
@@ -270,14 +287,15 @@ impl ChatProvider for YouTubeProvider {
                 dec_bridge_users();
                 log::debug!("[youtube] released '{}' with window '{}'", id_lc, window);
             }
+            crate::services::chat_history::ChatHistory::clear_channel(&key::make_key("youtube", id_lc));
+            youtube_emotes::release(id_lc);
             dropped.push(id_lc.clone());
             false
         });
         // Outside the retain closure, which is synchronous.
         drop(conns);
         for id_lc in dropped {
-            crate::services::seventv_eventapi::unsubscribe_channel_on(&id_lc, "youtube").await;
-            youtube_emotes::release(&id_lc);
+            seventv_eventapi::unsubscribe_channel_on(&id_lc, "youtube").await;
             // The send cooldown cached as ROOMSTATE belongs to this connection.
             crate::services::irc_service::remove_provider_room_state(&key::make_key("youtube", &id_lc)).await;
         }
@@ -512,10 +530,9 @@ pub async fn unban_user(channel: &str, target_channel_id: &str) -> Result<()> {
 // direct-endpoint Delete on their own message, which reads exactly like a
 // moderator's Remove, so probing our own message made every viewer who had
 // chatted a "moderator".
-static CONTEXT_PARAMS: OnceLock<std::sync::Mutex<HashMap<String, (String, String)>>> =
-    OnceLock::new();
+static CONTEXT_PARAMS: OnceLock<std::sync::Mutex<Capped<(String, String)>>> = OnceLock::new();
 // Cached probe result per channel, so the gate doesn't re-probe every render.
-static CAN_MOD: OnceLock<std::sync::Mutex<HashMap<String, bool>>> = OnceLock::new();
+static CAN_MOD: OnceLock<std::sync::Mutex<Capped<bool>>> = OnceLock::new();
 
 /// When a moderation probe last FAILED, per channel.
 ///
@@ -524,7 +541,7 @@ static CAN_MOD: OnceLock<std::sync::Mutex<HashMap<String, bool>>> = OnceLock::ne
 /// at all is the opposite trap: the caller polls every 8s, so a session that
 /// reliably fails would re-probe forever. This is the middle: retry, but no more
 /// than once a minute.
-static CAN_MOD_FAILED_AT: OnceLock<std::sync::Mutex<HashMap<String, Instant>>> = OnceLock::new();
+static CAN_MOD_FAILED_AT: OnceLock<std::sync::Mutex<Capped<Instant>>> = OnceLock::new();
 const CAN_MOD_RETRY_AFTER: Duration = Duration::from_secs(60);
 
 /// Whether `author_id` is the signed-in account's own channel. Unknown (identity
@@ -540,10 +557,10 @@ fn store_context_params(channel_key: &str, params: &str, author_id: &str) {
     }
     let slug = key::parse_key(channel_key).channel;
     if let Ok(mut m) = CONTEXT_PARAMS
-        .get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+        .get_or_init(|| std::sync::Mutex::new(capped()))
         .lock()
     {
-        m.insert(slug, (params.to_string(), author_id.to_string()));
+        put_keeping(&mut m, slug, (params.to_string(), author_id.to_string()), youtube_emotes::is_shown);
     }
 }
 
@@ -552,10 +569,10 @@ fn store_context_params(channel_key: &str, params: &str, author_id: &str) {
 pub async fn can_moderate(channel: &str) -> bool {
     let slug = channel.to_lowercase();
     if let Some(b) = CAN_MOD
-        .get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+        .get_or_init(|| std::sync::Mutex::new(capped()))
         .lock()
         .ok()
-        .and_then(|m| m.get(&slug).copied())
+        .and_then(|mut m| m.get(&slug).copied())
     {
         return b;
     }
@@ -564,10 +581,10 @@ pub async fn can_moderate(channel: &str) -> bool {
     }
     // Recently failed: don't re-probe on every 8s tick from the composer.
     if let Some(true) = CAN_MOD_FAILED_AT
-        .get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+        .get_or_init(|| std::sync::Mutex::new(capped()))
         .lock()
         .ok()
-        .map(|m| {
+        .map(|mut m| {
             m.get(&slug)
                 .is_some_and(|at| at.elapsed() < CAN_MOD_RETRY_AFTER)
         })
@@ -581,10 +598,10 @@ pub async fn can_moderate(channel: &str) -> bool {
         return false;
     };
     let Some((params, author_id)) = CONTEXT_PARAMS
-        .get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+        .get_or_init(|| std::sync::Mutex::new(capped()))
         .lock()
         .ok()
-        .and_then(|m| m.get(&slug).cloned())
+        .and_then(|mut m| m.get(&slug).cloned())
     else {
         return false; // no message seen yet — can't probe
     };
@@ -608,19 +625,19 @@ pub async fn can_moderate(channel: &str) -> bool {
         Err(e) => {
             log::debug!("[youtube] moderation probe for '{}' failed: {}", slug, e);
             if let Ok(mut m) = CAN_MOD_FAILED_AT
-                .get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+                .get_or_init(|| std::sync::Mutex::new(capped()))
                 .lock()
             {
-                m.insert(slug, Instant::now());
+                m.put(slug, Instant::now());
             }
             return false;
         }
     };
     if let Ok(mut m) = CAN_MOD
-        .get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+        .get_or_init(|| std::sync::Mutex::new(capped()))
         .lock()
     {
-        m.insert(slug, is_mod);
+        m.put(slug, is_mod);
     }
     is_mod
 }
@@ -818,16 +835,15 @@ pub struct YouTubeChannelMeta {
     pub visitor_data: Option<String>,
 }
 
-static YT_META: OnceLock<std::sync::Mutex<HashMap<String, (YouTubeChannelMeta, Instant)>>> =
-    OnceLock::new();
+static YT_META: OnceLock<std::sync::Mutex<Capped<(YouTubeChannelMeta, Instant)>>> = OnceLock::new();
 
-fn yt_meta_cache() -> &'static std::sync::Mutex<HashMap<String, (YouTubeChannelMeta, Instant)>> {
-    YT_META.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+fn yt_meta_cache() -> &'static std::sync::Mutex<Capped<(YouTubeChannelMeta, Instant)>> {
+    YT_META.get_or_init(|| std::sync::Mutex::new(capped()))
 }
 
 fn store_meta(id_lc: &str, meta: YouTubeChannelMeta) {
     if let Ok(mut m) = yt_meta_cache().lock() {
-        m.insert(id_lc.to_string(), (meta, Instant::now()));
+        put_keeping(&mut m, id_lc.to_string(), (meta, Instant::now()), youtube_emotes::is_shown);
     }
 }
 
@@ -840,7 +856,7 @@ pub fn channel_meta(identifier: &str) -> Option<YouTubeChannelMeta> {
     yt_meta_cache()
         .lock()
         .ok()
-        .and_then(|m| m.get(&identifier.to_lowercase()).map(|(meta, _)| meta.clone()))
+        .and_then(|mut m| m.get(&identifier.to_lowercase()).map(|(meta, _)| meta.clone()))
 }
 
 /// The cached metadata only if it is younger than `max_age`.
@@ -850,7 +866,7 @@ pub fn channel_meta(identifier: &str) -> Option<YouTubeChannelMeta> {
 /// by the who's-live poller for the rest of the session. Callers that care about
 /// liveness use this and re-resolve on `None`.
 pub fn channel_meta_fresh(identifier: &str, max_age: Duration) -> Option<YouTubeChannelMeta> {
-    yt_meta_cache().lock().ok().and_then(|m| {
+    yt_meta_cache().lock().ok().and_then(|mut m| {
         m.get(&identifier.to_lowercase())
             .filter(|(_, stored)| stored.elapsed() < max_age)
             .map(|(meta, _)| meta.clone())
@@ -862,18 +878,18 @@ pub fn channel_meta_fresh(identifier: &str, max_age: Duration) -> Option<YouTube
 // reconnect that re-derives the channel from the lowercased composite key — still
 // resolves a case-sensitive video/channel id correctly. (@handles are
 // case-insensitive at YouTube, so they're unaffected either way.)
-static ORIG_CASE: OnceLock<std::sync::Mutex<HashMap<String, String>>> = OnceLock::new();
+static ORIG_CASE: OnceLock<std::sync::Mutex<Capped<String>>> = OnceLock::new();
 
 fn canonical_identifier(channel: &str) -> String {
     let lc = channel.to_lowercase();
     let Ok(mut map) = ORIG_CASE
-        .get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+        .get_or_init(|| std::sync::Mutex::new(capped()))
         .lock()
     else {
         return channel.to_string();
     };
-    if channel != lc {
-        map.entry(lc.clone()).or_insert_with(|| channel.to_string());
+    if channel != lc && !map.contains(&lc) {
+        put_keeping(&mut map, lc.clone(), channel.to_string(), youtube_emotes::is_shown);
     }
     map.get(&lc).cloned().unwrap_or_else(|| channel.to_string())
 }
@@ -2656,6 +2672,7 @@ fn bake_seventv(segments: Vec<MessageSegment>, channel_key: &str) -> Vec<Message
                         modifier_flags: None,
                         is_personal: None,
                         local_path: None,
+                        is_unlisted: e.is_unlisted,
                     });
                 }
                 None => buf.push_str(word),
@@ -2749,6 +2766,7 @@ fn parse_runs(message: Option<&Value>) -> (Vec<MessageSegment>, String) {
                     modifier_flags: None,
                     is_personal: None,
                     local_path: None,
+                    is_unlisted: false,
                 });
             }
         }
@@ -2884,6 +2902,28 @@ fn member_months(tooltip: &str) -> String {
 /// Read a JSON string value that immediately follows a `"key":"` marker, up to the
 /// next quote. Used for flat ytcfg values (API key, client version, visitorData)
 /// whose values contain no embedded quotes.
+#[cfg(test)]
+mod cache_bound_tests {
+    use super::*;
+    use crate::utils::capped::CAP;
+
+    #[test]
+    fn what_is_remembered_per_channel_is_bounded_and_an_open_chats_survives() {
+        assert_eq!(yt_meta_cache().lock().unwrap().cap().get(), CAP);
+
+        youtube_emotes::open("@yt-cap-open", "UCytcapopen");
+        assert_eq!(canonical_identifier("@YT-Cap-Open"), "@YT-Cap-Open");
+        for i in 0..CAP * 2 {
+            canonical_identifier(&format!("@YT-Cap-{i}"));
+        }
+        assert_eq!(canonical_identifier("@yt-cap-open"), "@YT-Cap-Open", "a reconnect still finds the case it was added with");
+        youtube_emotes::release("@yt-cap-open");
+        let known = ORIG_CASE.get().unwrap().lock().unwrap();
+        assert_eq!(known.len(), CAP);
+        assert!(!known.contains("@yt-cap-0"));
+    }
+}
+
 #[cfg(test)]
 mod absolutize_tests {
     use super::absolutize_url;

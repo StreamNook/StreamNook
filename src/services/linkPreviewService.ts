@@ -1,11 +1,11 @@
 // Inline link previews for chat.
 //
-// The Rust `fetch_link_preview` command does the actual network fetch + metadata
-// parse (so it sidesteps CORS and the webview never touches arbitrary pasted
-// URLs) and keeps the answers (one fetch per URL, bounded), so repeated links
-// and scroll-back re-renders don't refetch. This module decides WHICH urls are
-// allowed to auto-expand (a trusted-domain allowlist) on the web-rendered rows.
+// The Rust `fetch_link_preview` command does the network fetch (so the webview
+// never touches an arbitrary pasted URL, and CORS never applies) and keeps the
+// answers. This module decides WHICH urls are allowed to auto-expand (a
+// trusted-domain allowlist) on the web-rendered rows.
 
+import { boundedSet } from '../utils/boundedMap';
 import { Logger } from '../utils/logger';
 import type { LinkCardShape } from './twitchChat';
 
@@ -24,7 +24,6 @@ export type LinkPreviewKind =
   | 'instagram'
   | 'reddit';
 
-// Mirrors the Rust `LinkPreview` struct (serde keeps snake_case field names).
 export interface LinkPreview {
   url: string;
   kind: LinkPreviewKind;
@@ -50,10 +49,8 @@ export interface LinkPreview {
 
 // Registrable domains we auto-expand (the same list as TRUSTED_BASE_DOMAINS in
 // src-tauri/src/services/link_preview_cache.rs, which phone rows use; a parity
-// test holds them together). A host matches if it equals one of these
-// or is a subdomain of it (so www.youtube.com, m.twitch.tv, i.imgur.com all
-// resolve). Everything else stays a plain clickable link — no passive fetch,
-// which keeps IP-grabber / shock-image links from auto-loading.
+// test holds them together). Everything else stays a plain clickable link: no
+// passive fetch, which keeps IP-grabber / shock-image links from auto-loading.
 export const TRUSTED_BASE_DOMAINS: readonly string[] = [
   'youtube.com',
   'youtu.be',
@@ -86,16 +83,13 @@ export const TRUSTED_BASE_DOMAINS: readonly string[] = [
   'uguu.se',
   'kappa.lol',
   'imgdrip.com',
-  // Widened to auto-expand as a generic card (OG-friendly, well-known).
   'bsky.app',
   'vimeo.com',
   'bandcamp.com',
 ];
 
-// A host matches a base if it equals it or is a subdomain of it (so
-// www.youtube.com, m.twitch.tv, open.spotify.com all resolve). The optional
-// `userTrusted` list (registrable hosts the user opted into) is matched the
-// same way, so trusting `example.com` also covers `www.example.com`.
+// A host matches a base if it equals it or is a subdomain of it, so trusting
+// `example.com` also covers `www.example.com`.
 function hostMatches(host: string, bases: readonly string[]): boolean {
   const h = host.toLowerCase();
   return bases.some((base) => {
@@ -108,9 +102,6 @@ export function isTrustedHost(host: string, userTrusted: readonly string[] = [])
   return hostMatches(host, TRUSTED_BASE_DOMAINS) || hostMatches(host, userTrusted);
 }
 
-// The host we persist when the user opts to trust a source: lowercased and
-// stripped of a leading `www.` so the stored entry matches every subdomain
-// (and so the settings list reads cleanly). Returns null for an unparseable URL.
 export function trustableHost(rawUrl: string): string | null {
   try {
     const u = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`);
@@ -120,36 +111,27 @@ export function trustableHost(rawUrl: string): string | null {
   }
 }
 
-// True when a host is covered by the built-in allowlist (so the settings UI can
-// label a user entry as redundant, and "trust" affordances can hide for hosts
-// that are already trusted out of the box).
 export function isBuiltInTrusted(host: string): boolean {
   return hostMatches(host, TRUSTED_BASE_DOMAINS);
 }
 
 export interface PreviewUrl {
   url: string;
-  // Trusted (allowlisted) hosts auto-expand; untrusted ones are still surfaced
-  // but the UI offers click-to-load so an arbitrary pasted link is never fetched
-  // passively (which would reveal the user's IP to that host).
+  // Untrusted links get click-to-load so an arbitrary pasted link is never
+  // fetched passively (which would reveal the user's IP to that host).
   trusted: boolean;
 }
 
-/** One link Rust found in a row: its visible text and its href. */
 export interface RowLink {
   content: string;
   url: string;
 }
 
-// The previewable links of a row, each tagged trusted/untrusted, from the links
-// Rust already found in it (its `link` segments, in message order; the page
-// runs no URL pattern of its own). The trust split stays on the page because it
-// follows the trusted-domains setting live on rows already drawn. Trusted and
-// untrusted are capped independently (default 2 each) so neither a wall of
-// links nor a run of untrusted links can crowd out the other or spawn a wall of
-// cards. A bare domain ("main.rs", "test.fr") only expands when it is trusted:
-// offering a load chip under every word that happens to end in a TLD would be
-// noise.
+// The trust split stays on the page because it follows the trusted-domains
+// setting live on rows already drawn. Trusted and untrusted are capped
+// independently (default 2 each) so neither can crowd out the other. A bare
+// domain ("main.rs", "test.fr") only expands when it is trusted: offering a load
+// chip under every word that happens to end in a TLD would be noise.
 export function previewUrlsFromLinks(
   links: readonly RowLink[],
   max = 2,
@@ -182,11 +164,7 @@ export function previewUrlsFromLinks(
   return out;
 }
 
-/**
- * Compact, single-line display label for a URL: drop the scheme and `www.`,
- * keep the host fully visible (so it's never misleading about where the link
- * goes), and truncate a long path/query/hash with an ellipsis.
- */
+/** The host stays fully visible so the label is never misleading about where the link goes. */
 export function prettyUrlLabel(raw: string, maxLen = 40): string {
   try {
     const u = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
@@ -203,18 +181,11 @@ export function prettyUrlLabel(raw: string, maxLen = 40): string {
   }
 }
 
-// --- In-flight dedupe -------------------------------------------------------
-//
 // Rust keeps the answers. This page only coalesces truly-concurrent calls for
-// the same URL (the same link visible in two rows at once) into one invoke; the
-// map self-empties the instant a call settles and holds no resolved data.
+// the same URL into one invoke; the map holds no resolved data.
 const inflight = new Map<string, Promise<LinkPreview | null>>();
 
-/**
- * Resolve a preview, coalescing concurrent requests for the same URL. Returns
- * null when there's no usable preview (the UI then just leaves the link as-is).
- * Never throws.
- */
+/** Returns null when there's no usable preview. Never throws. */
 export function fetchLinkPreview(url: string): Promise<LinkPreview | null> {
   const existing = inflight.get(url);
   if (existing) return existing;
@@ -235,17 +206,14 @@ export function fetchLinkPreview(url: string): Promise<LinkPreview | null> {
   return promise;
 }
 
-/** Rust's answer to "which card does this link's shape get", kept per URL. */
+const EXPECTED_CARDS_MAX = 500;
 const expectedCards = new Map<string, LinkCardShape | null>();
 
-/** What is known already, so a card that was seen before draws its room at once. */
 export function linkPreviewExpectedNow(url: string): LinkCardShape | null | undefined {
   return expectedCards.get(url);
 }
 
 /**
- * The card this link's shape all but always gets ("media" for a video or clip,
- * else "card"), or null when it may have none (Rust's `link_preview_expected`).
  * Only a link with an expected card holds that room while loading, so one that
  * turns out to have no preview never flashes a placeholder and then vanishes.
  * The iPhone reserves room by the same rule. A chat link segment carries the
@@ -257,7 +225,7 @@ export async function linkPreviewExpected(url: string): Promise<LinkCardShape | 
   try {
     const { invoke } = await import('@tauri-apps/api/core');
     const shape = (await invoke<LinkCardShape | null>('link_preview_expected', { url })) ?? null;
-    expectedCards.set(url, shape);
+    boundedSet(expectedCards, url, shape, EXPECTED_CARDS_MAX);
     return shape;
   } catch {
     return null;

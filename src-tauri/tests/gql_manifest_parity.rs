@@ -1,32 +1,10 @@
 //! Every Twitch GQL operation the app sends is listed in the watchdog
 //! manifest, and every entry there still exists in source.
 //!
-//! Twitch changes its private GQL without notice: it rotates persisted-query
-//! hashes, reshapes types, and moves fields behind sign-in (`user.mods` went
-//! sign-in-only and `/mods` quietly showed an empty list). StreamNook's Discord
-//! bot checks every manifest operation anonymously once a day, so a break shows
-//! up the same day instead of in a user report. That only works while the
-//! manifest is complete, which is what this test holds.
-//!
 //! The manifest is private: it lives in the bot's repo, not this one. It is
 //! read from `STREAMNOOK_GQL_MANIFEST`, else from
 //! `../StreamNookBot/data/twitch-gql-manifest.json` beside this checkout. Where
 //! neither exists (a public clone) the tests say so and pass.
-//!
-//! What counts as an operation, read from string literals in `src/**/*.rs`
-//! outside `#[cfg(test)]` modules:
-//! - a persisted-query hash: a literal of exactly 64 lowercase hex characters;
-//! - an inline document: a literal that starts with `query` or `mutation` (or
-//!   a bare `{ field(` selection) and contains a `{`.
-//!
-//! Each hash must be some entry's `hash`, and each document must contain some
-//! entry's `match`, both in the same file. Another service's GraphQL (7TV,
-//! YouTube) is listed under `ignore`. Entries tagged with a `tree` other than
-//! `desktop` describe a build that sends GQL this tree no longer does (a phone
-//! release cut from an older branch) and are not looked for here.
-//!
-//! The frontend and the Android Kotlin shell must not call gql.twitch.tv at
-//! all: Twitch GQL lives in Rust.
 //!
 //! `src/twitch_gql_manifest.test.ts` is the vitest twin, for hosts where
 //! `cargo test` cannot run. Keep the two in step.
@@ -142,7 +120,6 @@ fn lex(src: &str) -> (Vec<Lit>, Vec<u8>) {
     (lits, code)
 }
 
-/// Byte ranges of `#[cfg(test)] mod name { ... }` blocks.
 fn test_modules(code: &[u8]) -> Vec<(usize, usize)> {
     let text = String::from_utf8_lossy(code);
     let mut out = Vec::new();
@@ -251,7 +228,6 @@ fn files_with_ext(dir: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The private manifest, or None (with a note) where this checkout has none.
 fn manifest() -> Option<Value> {
     let path = std::env::var_os("STREAMNOOK_GQL_MANIFEST").map(PathBuf::from).unwrap_or_else(|| {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../StreamNookBot/data/twitch-gql-manifest.json")
@@ -272,11 +248,8 @@ fn on_desktop(op: &Value) -> bool {
 }
 
 struct Source {
-    /// file -> its text
     text: BTreeMap<String, String>,
-    /// (file, hash, line)
     hashes: Vec<(String, String, usize)>,
-    /// (file, raw document, line)
     docs: Vec<(String, String, usize)>,
 }
 

@@ -3,13 +3,7 @@
 // 16/600 label (the iPhone's SNButtonStyle); row buttons, the small pills at the
 // end of a row (Sign out, Change, Connect), are 34px with a 14/600 label.
 //
-// - primary: the accent fill. One per screen at most: the way on.
-// - secondary: glass. Page actions beside a primary, row actions, or the only
-//   action where it should not shout.
-// - brand: a platform's own color, for its sign-in only ("Sign in with Kick").
-//
-// A status is not a button: "Connected" or "Notifications are on" is a mark and
-// words, never a disabled capsule.
+// Primary is the accent fill, one per screen at most.
 import React, { forwardRef } from 'react';
 import { PROVIDERS, type ProviderId } from '../../types/providers';
 

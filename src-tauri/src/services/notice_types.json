@@ -12,14 +12,14 @@
    "title": "Drop claimed",
    "detail": "When a drop reward is claimed, by you or for you",
    "setting": "live_notifications.notice_drop_claimed",
-   "platforms": ["desktop", "android"]
+   "platforms": ["desktop", "android", "ios"]
   },
   {
    "id": "copied",
    "title": "Copied",
    "detail": "When a link, emote or name is copied",
    "setting": "live_notifications.notice_copied",
-   "platforms": ["desktop", "android"]
+   "platforms": ["desktop", "android", "ios"]
   },
   {
    "id": "quality_changed",

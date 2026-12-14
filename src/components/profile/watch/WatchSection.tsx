@@ -24,9 +24,7 @@ export type WatchSkin = 'app' | 'mobile' | 'site';
 export interface WatchHeroProps {
   /** Total lifetime hours (tracked + Twitch Recap), unifying the profile hero. */
   totalHours: number;
-  /** Optional roast line shown beneath the hero hours figure. */
   roast?: string | null;
-  /** Optional click handler to cycle to another roast line. */
   onRerollRoast?: () => void;
 }
 
@@ -144,7 +142,6 @@ function possessive(name: string): string {
   return name.endsWith('s') || name.endsWith('S') ? `${name}'` : `${name}'s`;
 }
 
-// ---- shared primitives ------------------------------------------------------
 
 function Mono({ children, style }: { children: ReactNode; style?: CSSProperties }) {
   return (
@@ -558,15 +555,12 @@ function Veil({
           )}
         </defs>
 
-        {/* Deep obsidian velvet canvas */}
         <rect x="0" y="0" width={viewW} height={h} fill={`url(#${bgId})`} />
 
-        {/* Peak-anchored + atmospheric edge aurora blooms */}
         <rect x="0" y="0" width={viewW} height={h} fill={`url(#${leftBloomId})`} />
         <rect x="0" y="0" width={viewW} height={h} fill={`url(#${rightBloomId})`} />
         <rect x="0" y="0" width={viewW} height={h} fill={`url(#${peakBloomId})`} />
 
-        {/* Subtle architectural contour & hour hairlines */}
         {hLines.map((y, idx) => (
           <line key={idx} x1="0" y1={y} x2={viewW} y2={y} stroke="#ffffff" strokeOpacity="0.028" strokeWidth="1" />
         ))}
@@ -582,7 +576,6 @@ function Veil({
           />
         ))}
 
-        {/* Spectrum-tinted silky area veil beneath the curve */}
         <path d={areaD} fill={`url(#${gradId})`} mask={`url(#${veilMaskId})`} />
 
         {/* True smooth feathered OLED aurora glow (static SVG filter; skipped in cheap mode) */}
@@ -593,7 +586,6 @@ function Veil({
           </>
         )}
 
-        {/* Telemetry drop-line from the resting peak crest */}
         <line
           x1={beaconX}
           y1={peakY}
@@ -604,7 +596,6 @@ function Veil({
           opacity={activeHover && !activeHover.isPeak ? 0.35 : 1}
         />
 
-        {/* Crisp fiber-optic spectrum spine + specular white highlight */}
         <path d={mainD} fill="none" stroke={`url(#${gradId})`} strokeWidth="1.9" opacity="0.98" strokeLinecap="round" />
         <path d={mainD} fill="none" stroke="#ffffff" strokeWidth="0.75" opacity="0.56" strokeLinecap="round" />
 
@@ -615,7 +606,6 @@ function Veil({
           <circle cx={beaconX} cy={peakY} r="2.5" fill="#ffffff" opacity="0.96" />
         </g>
 
-        {/* Interactive hover crosshair & glowing curve orb */}
         {activeHover && (
           <g>
             <line x1={activeHover.dotX} y1={activeHover.y} x2={activeHover.dotX} y2={h - 10} stroke={`url(#${hoverDropId})`} strokeWidth="1.2" />
@@ -625,7 +615,6 @@ function Veil({
           </g>
         )}
 
-        {/* Quiet bottom hour reference ticks */}
         {ticks.map((tk) => (
           <text
             key={tk.label}
@@ -914,7 +903,6 @@ function StreakDots({
   );
 }
 
-// ---- cards ------------------------------------------------------------------
 
 function HoursCard({
   view,
@@ -1353,7 +1341,6 @@ function NextCard({ view, skin }: { view: WatchStatsView; skin: WatchSkin }) {
   );
 }
 
-// ---- section ----------------------------------------------------------------
 
 function publicSubLine(view: PublicWatchView): string {
   const parts: string[] = [];

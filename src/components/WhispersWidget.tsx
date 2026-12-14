@@ -124,13 +124,11 @@ function UnreadCapsule({ count }: { count: number }) {
     );
 }
 
-/** The open conversation's row: soft glass in the accent's tint. */
 const SELECTED_ROW_STYLE: CSSProperties = {
     background: 'color-mix(in srgb, var(--color-accent) 14%, transparent)',
     boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 22%, transparent)',
 };
 
-/** The composer bar: the glaze the strips above composers wear, rounder. */
 const COMPOSER_BAR_STYLE = { borderRadius: 16, '--glaze-frost': '24%' } as CSSProperties;
 
 const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
@@ -178,7 +176,6 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
     const sendingRef = useRef(false);
     const loadingOlderRef = useRef(false);
     const statusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    // Kept in step with state for the event handlers and async work below.
     const listRef = useRef<WhisperListPayload | null>(null);
     const pageRef = useRef<OpenPage | null>(null);
     const activeRef = useRef<string | null>(null);
@@ -221,7 +218,6 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
         }
     }, []);
 
-    // The newest page of a conversation, if it is still the one open.
     const loadLatest = useCallback(async (key: string, limit: number = PAGE) => {
         try {
             const p = await invoke<WhisperPagePayload>('whisper_page', { key, cursor: null, limit: Math.min(limit, PAGE_MAX) });
@@ -278,15 +274,12 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
         };
     }, [isOpen, reloadList, loadLatest]);
 
-    // The app's Twitch account changed while the window is open: read the list
-    // for the account now signed in.
     const currentUserId = useAppStore((s) => s.currentUser?.user_id ?? null);
     useEffect(() => {
         if (!isOpen) return;
         if (ownerChanged(listRef.current?.owner_id, currentUserId)) void reloadList();
     }, [isOpen, currentUserId, reloadList]);
 
-    // A different account (or signing out) drops what the old one had open.
     useEffect(() => {
         const owner = list?.owner_id ?? null;
         if (ownerRef.current !== null && owner !== ownerRef.current) {
@@ -305,7 +298,6 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
     }, [isOpen, activeKey]);
     useEffect(() => () => claimWhisper(null), []);
 
-    // Opening a conversation: its newest page, read on open.
     useEffect(() => {
         if (!isOpen || !activeKey) {
             setPage(null);
@@ -322,7 +314,6 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
         inputRef.current?.focus({ preventScroll: true });
     }, [isOpen, activeKey, loadLatest]);
 
-    // A draft lives only while it is the conversation on screen.
     useEffect(() => {
         setDraft((d) => (d && d.key !== activeKey ? null : d));
     }, [activeKey]);
@@ -344,8 +335,6 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
         clearWhisperTargetUser();
     }, [isOpen, whisperTargetUser, clearWhisperTargetUser]);
 
-    // Keep the reader's place: at the newest message when they were there, or
-    // where they were when an older page joined above.
     useLayoutEffect(() => {
         const el = scrollRef.current;
         if (!el || !page) return;
@@ -391,7 +380,6 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
         }
     }, [fetchOlder]);
 
-    // History older than this device has, from Twitch (one page a tap).
     const loadFromTwitch = useCallback(async () => {
         const current = pageRef.current;
         if (!current || loadingOlderRef.current) return;
@@ -431,7 +419,6 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
         void useAppStore.getState().loginToTwitch();
     };
 
-    // Close menus when clicking outside
     const markInsideMore = useOutsidePress(showMore, [moreRef], () => setShowMore(false));
     useEffect(() => {
         if (!showEmojiPicker || whisperEmotes) return;
@@ -450,7 +437,6 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
         onClose();
     }, [onClose]);
 
-    // Search for users
     const handleSearch = async () => {
         if (!searchQuery.trim()) { setSearchResults([]); return; }
         setIsSearching(true);
@@ -593,7 +579,6 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
         });
     };
 
-    // Watch: their live channel in the player, through the app's own open path.
     const watchLive = () => {
         if (!activeRow?.live) return;
         void useAppStore.getState().startStream(activeRow.user_login);
@@ -633,8 +618,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                 }}
                 onClick={(e) => e.stopPropagation()}
             >
-                {/* Header: the title, the sync line, search, New whisper, Close.
-                    Controls sit on the title's cap-height midpoint (items-center
+                {/* Controls sit on the title's cap-height midpoint (items-center
                     on one 60 px row) and read a step quieter than the title. */}
                 <div className="flex h-[60px] shrink-0 items-center gap-3.5 border-b border-borderSubtle pl-[22px] pr-[22px]">
                     <span className="text-[17px] font-bold leading-none text-textPrimary">Whispers</span>
@@ -700,7 +684,6 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                 )}
 
                 <div className="flex min-h-0 flex-1">
-                {/* The conversations: 330 px, rows of 64 px */}
                 <div className="flex w-[330px] shrink-0 flex-col border-r border-borderSubtle min-h-0">
                     <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2.5 pt-2.5 pb-7 scrollbar-thin" style={{ maskImage: 'linear-gradient(to bottom, black calc(100% - 28px), transparent)', WebkitMaskImage: 'linear-gradient(to bottom, black calc(100% - 28px), transparent)' }}>
                         {signedOut ? (
@@ -807,7 +790,6 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                     </div>
                 </div>
 
-                {/* The open conversation, a new one, or the empty pane */}
                 <div className="flex min-w-0 flex-1 flex-col">
                     {showNewConversation ? (
                         <div className="flex min-h-0 flex-1 flex-col">
@@ -948,7 +930,6 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                 </div>
                             </div>
 
-                            {/* Messages: glass bubbles, newest at the bottom */}
                             <div ref={scrollRef} onScroll={onMessagesScroll} className="min-h-0 flex-1 overflow-y-auto px-[22px] py-[18px] scrollbar-thin" style={{ maskImage: 'linear-gradient(to bottom, transparent, black 16px, black calc(100% - 12px), transparent)', WebkitMaskImage: 'linear-gradient(to bottom, transparent, black 16px, black calc(100% - 12px), transparent)' }}>
                                 <div className="flex min-h-full flex-col justify-end">
                                     {page && !page.hasMoreLocal && (page.olderOnTwitch || olderNote) && (
@@ -995,8 +976,8 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                 </div>
                             </div>
 
-                            {/* Composer: an error strip above it when a send was refused
-                                before Rust filed it, then the glazed bar. */}
+                            {/* An error strip sits above the bar when a send was refused
+                                before Rust filed it. */}
                             <div className="relative shrink-0 px-[22px] pb-[18px]">
                                 {error && (
                                     <div className={COMPOSER_STRIP} style={COMPOSER_STRIP_STYLE} role="alert">
@@ -1046,8 +1027,6 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                             />
                                         )}
                                     </button>
-                                    {/* Wrapper so the spell-check underlay can sit over the
-                                        textarea; the textarea keeps the `flex-1` sizing. */}
                                     <div className="relative flex min-w-0 flex-1">
                                         <textarea
                                             ref={inputRef}

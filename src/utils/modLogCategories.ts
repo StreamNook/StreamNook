@@ -61,7 +61,6 @@ export function categoryForAction(action: string): string {
   return ACTION_TO_CATEGORY[(action || '').toLowerCase()] ?? 'other';
 }
 
-/** Resolve the highlight color for an action: user override for its category, else the default. */
 export function colorForAction(action: string, overrides?: Record<string, string>): string {
   const key = categoryForAction(action);
   const cat =
@@ -78,7 +77,6 @@ export const MOD_LOG_STYLES: { key: HighlightStyleKey; label: string }[] = [
   { key: 'dot', label: 'Dot' },
 ];
 
-/** Container styling for a mod-log entry given the chosen highlight style + color. */
 export function highlightContainerStyle(style: HighlightStyleKey, color: string): CSSProperties {
   if (style === 'box') return { backgroundColor: `${color}14`, borderColor: `${color}66` }; // faint ~8% fill + clean ~40% border (calm crisp edge, not a saturated rim)
   if (style === 'bar') return { borderLeftWidth: '3px', borderLeftColor: color };

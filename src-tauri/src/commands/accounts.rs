@@ -131,6 +131,7 @@ pub async fn add_twitch_account(_app: AppHandle) -> Result<StoredAccount, String
 /// The primary cannot be removed here.
 #[tauri::command]
 pub async fn remove_twitch_account(user_id: String) -> Result<(), String> {
+    crate::services::member_stats::flush_members(std::slice::from_ref(&user_id)).await;
     // Rules sending as this account stop and stay held until the door returns,
     // unless a clean read shows it is the main (the door refuses that itself).
     let _leaving = if remove_hook_wanted(&user_id) {
@@ -167,6 +168,7 @@ pub async fn set_active_twitch_account(
         // GIF eligibility is per ACCOUNT (Twitch's server-side Tier 2/3 gate),
         // so a cached "allowlisted" would otherwise follow the old account.
         crate::commands::gifs::clear_config_cache().await;
+        crate::services::seventv_auth_service::clear_editor_cache();
         // The drops/points credential belongs to the previous account; clear it
         // so the heartbeat doesn't keep crediting the account you switched away
         // from. The new account re-authorizes drops separately when wanted.
@@ -186,7 +188,9 @@ pub async fn sign_out_active_twitch_account(
 ) -> Result<Option<StoredAccount>, String> {
     // Both the registry's main and the slot's account can leave; one guard
     // holds their rules until this door returns.
-    let _leaving = crate::services::account_automations::before_accounts_removed(&sign_out_hook_ids()).await;
+    let ids = sign_out_hook_ids();
+    crate::services::member_stats::flush_members(&ids).await;
+    let _leaving = crate::services::account_automations::before_accounts_removed(&ids).await;
     let result = AccountStore::sign_out_active()
         .await
         .map_err(|e| e.to_string());
@@ -200,6 +204,7 @@ pub async fn sign_out_active_twitch_account(
     if result.is_ok() {
         crate::services::auth_proxy::clear_entitlement_caches();
         crate::commands::gifs::clear_config_cache().await;
+        crate::services::seventv_auth_service::clear_editor_cache();
         // The outgoing account's drops/points credential is now wrong whether we
         // promoted another account or fully signed out; clear it.
         let _ = crate::services::drops_auth_service::DropsAuthService::logout().await;

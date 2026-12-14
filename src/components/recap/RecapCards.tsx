@@ -1,17 +1,7 @@
 // The Recap story's card views, shared by the desktop story and the phones'
-// sheet (B3). Rust words every title and number; these only lay them out. Text
-// never sits over pictures (chins under them), names truncate on their own
-// line, an emote image that fails shows its text, and only the top clip opens
-// anything (channels, categories and emotes are card space, D15).
-//
-// The story is a dark stage on every theme, like Twitch's own Recap: each page
-// has a pair of vivid colors (`PALETTE`) that paint its field (`RecapField`,
-// behind the whole column), its art, its marks and its big numbers. The
-// shells set the stage's text colors (`RECAP_STAGE_TEXT` in recapStoryLogic). Every card fills the
-// 9:16 column with what it shows (the orbit, the spotlight, the fanned covers,
-// the count, the dot stacks), its leading number counts up, and its parts rise
-// in one after another. Over that sits the texture of "How you watch" (see
-// Texture below).
+// sheet. Rust words every title and number; these only lay them out. Text
+// never sits over pictures (chins under them), and only the top clip opens
+// anything (channels, categories and emotes are card space).
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { AnimatePresence, animate, motion, useReducedMotion } from 'framer-motion';
@@ -39,7 +29,6 @@ import recapGrain from '../../assets/recap-grain.png';
 import { computePaintStyle } from '../../services/paintStyle';
 import { cardOf, decorEmote, recapStateButton, TWITCH_PURPLE, type RecapStateCopy } from './recapStoryLogic';
 
-// ---- Texture (the look of "How you watch") ----------------------------------
 // Grain, a light veil, halftone and holo foil, drawn so nothing repaints per
 // frame: the grain is one baked 128 px tile repeated (no feTurbulence), the
 // veil glows with stacked soft strokes (no blur filter), the halftone is a
@@ -48,7 +37,6 @@ import { cardOf, decorEmote, recapStateButton, TWITCH_PURPLE, type RecapStateCop
 // motion off). Performance mode and Battery Saver keep the static pieces and
 // drop most of the veil's specks.
 
-/** Monospace microtype: small uppercase captions and facts. */
 const MONO = "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace";
 function Micro({ children, className = '', size = 11, style }: { children: ReactNode; className?: string; size?: number; style?: CSSProperties }) {
   return (
@@ -58,8 +46,6 @@ function Micro({ children, className = '', size = 11, style }: { children: React
   );
 }
 
-// The veil's shape, the same every time: its ribbon's points, the ribbon and
-// its strands as paths, and its specks (the first 40 in the cheap look).
 const W = 400;
 const H = 170;
 const VEIL_PTS = Array.from({ length: 9 }, (_, i) => {
@@ -92,10 +78,6 @@ const VEIL_SPECKS = (() => {
   });
 })();
 
-/** The light veil: a ribbon of light in the page's colors rising across the
- *  column, glowing without a blur filter (stacked soft strokes and radial
- *  blooms), with specks of light along it. Static; the caller softens its top
- *  and bottom and lays grain over it. */
 function Veil({ a, b }: Colors) {
   const id = useId();
   const low = useLowPower();
@@ -115,7 +97,6 @@ function Veil({ a, b }: Colors) {
           <stop offset="0.6" stopColor={a} stopOpacity="0.1" />
           <stop offset="1" stopColor={a} stopOpacity="0" />
         </linearGradient>
-        {/* The veil's bloom: soft light without a blur filter. */}
         <radialGradient id={`${id}g`}>
           <stop offset="0" stopColor={b} stopOpacity="0.4" />
           <stop offset="0.5" stopColor={a} stopOpacity="0.16" />
@@ -129,7 +110,6 @@ function Veil({ a, b }: Colors) {
       <ellipse cx={W * 0.66} cy={H * 0.46} rx={W * 0.46} ry={H * 0.42} fill={`url(#${id}g)`} />
       <ellipse cx={W * 0.12} cy={H * 0.74} rx={W * 0.3} ry={H * 0.3} fill={`url(#${id}c)`} />
       <path d={`${main} L${W},${H} L0,${H} Z`} fill={`url(#${id}f)`} />
-      {/* The glow, as wide faint strokes instead of a blur. */}
       {[44, 28, 16, 8].map((w, i) => (
         <path key={w} d={main} fill="none" stroke={`url(#${id}l)`} strokeWidth={w} strokeLinecap="round" opacity={[0.07, 0.1, 0.14, 0.22][i]} />
       ))}
@@ -145,8 +125,6 @@ function Veil({ a, b }: Colors) {
   );
 }
 
-/** Film grain over a field or a band: one baked 128 px tile of white and
- *  black specks at low alpha (`recap-grain.png`), repeated, normal blending. */
 function Grain({ opacity = 1 }: { opacity?: number }) {
   return (
     <span
@@ -157,8 +135,7 @@ function Grain({ opacity = 1 }: { opacity?: number }) {
   );
 }
 
-/** A halftone screen: a grid of dots whose size follows `weight(x, y)` (0 to
- *  1 across the box). Static SVG. */
+/** `weight(x, y)` runs 0 to 1 across the box. */
 function Halftone({
   cols,
   rows,
@@ -191,13 +168,9 @@ function Halftone({
   );
 }
 
-/** Holo foil: the stops a foil ring and a foil edge are painted with, the
- *  page's two colors between the foil's own. */
 const foil = (a: string, b: string) => `conic-gradient(from 200deg, ${a}, #6bd5ff, #c9ff6b, #ffd86b, ${b}, #ff6bd6, ${a})`;
 
-/** The foil's sheen: a soft white band that crosses its box once when the
- *  card arrives. Its own layer, moved by transform only; globals.css hides it
- *  in the cheap look and with motion off. */
+/** Moved by transform only; globals.css hides it in the cheap look and with motion off. */
 function Sheen({ delay = 0.5 }: { delay?: number }) {
   return (
     <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
@@ -213,14 +186,9 @@ function Sheen({ delay = 0.5 }: { delay?: number }) {
   );
 }
 
-// ---- Colors and the field -------------------------------------------------
-
-/** A page of the story: a card (Twitch's or StreamNook's), or the share card
- *  drawn last. */
 export type RecapPageKind = RecapPage['kind'] | 'share';
 
-/** Each page's two colors: the lead and its partner. Fixed, not the theme's:
- *  the story is its own dark stage on every theme. */
+/** Fixed, not the theme's: the story is its own dark stage on every theme. */
 const PALETTE: Record<RecapPageKind, readonly [string, string]> = {
   intro: [TWITCH_PURPLE, '#FF6BD6'],
   channels: ['#FF4F8B', '#FF9A3D'],
@@ -237,15 +205,10 @@ const PALETTE: Record<RecapPageKind, readonly [string, string]> = {
   share: [TWITCH_PURPLE, '#38E1FF'],
 };
 
-/** The stage's own floor under every page's color. */
 const STAGE = '#0b0a12';
 
-/** `color` at `pct`% over `under` (clear by default). */
 const mix = (color: string, pct: number, under = 'transparent') => `color-mix(in srgb, ${color} ${pct}%, ${under})`;
 
-/** The page's field behind the whole column (header included), fading from
- *  one page's colors to the next. Pointer-transparent; the column's header
- *  and stage sit above it. */
 export function RecapField({ kind }: { kind: RecapPageKind | null }) {
   const page = kind ?? 'intro';
   const [a, b] = PALETTE[page];
@@ -275,8 +238,7 @@ export function RecapField({ kind }: { kind: RecapPageKind | null }) {
   );
 }
 
-/** Confetti on the community page: x, y, turn, size, which color, round. */
-// Only in the side margins and along the foot, clear of the header and the
+// Confetti sits only in the side margins and along the foot, clear of the header and the
 // tiles.
 const CONFETTI: readonly (readonly [number, number, number, number, 0 | 1, boolean])[] = [
   [2.4, 34, 20, 2.6, 0, false],
@@ -293,8 +255,6 @@ const CONFETTI: readonly (readonly [number, number, number, number, 0 | 1, boole
   [76, 158.4, -20, 2.2, 1, true],
 ];
 
-/** Chat bubbles drifting on the chat page, along the top, clear of the big
- *  count: x, y, width. */
 const BUBBLES: readonly (readonly [number, number, number])[] = [
   [8, 34, 26],
   [52, 27, 30],
@@ -302,15 +262,12 @@ const BUBBLES: readonly (readonly [number, number, number])[] = [
   [22, 47, 18],
 ];
 
-/** StreamNook's cube lattice: each cube's center, offset every other row. */
 const CUBES: readonly (readonly [number, number])[] = Array.from({ length: 9 * 10 }, (_, i) => {
   const row = Math.floor(i / 10);
   const col = i % 10;
   return [col * 10.4 + (row % 2 ? 5.2 : 0) - 4, row * 18 + 4] as const;
 });
 
-/** The meme page's sparkles: x, y, size, which color. In the margins and the
- *  foot, clear of the wall. */
 const STICKERS: readonly (readonly [number, number, number, 0 | 1])[] = [
   [4, 30, 2.2, 0],
   [86, 24, 1.6, 1],
@@ -323,7 +280,6 @@ const STICKERS: readonly (readonly [number, number, number, 0 | 1])[] = [
   [78, 151, 2.2, 1],
 ];
 
-/** Each page's own art over its field, drawn faint in white and its colors. */
 function FieldArt({ page, a, b }: { page: RecapPageKind; a: string; b: string }) {
   const line = { fill: 'none', stroke: 'white', strokeOpacity: 0.07, strokeWidth: 0.35 } as const;
   let art: ReactNode;
@@ -336,7 +292,6 @@ function FieldArt({ page, a, b }: { page: RecapPageKind; a: string; b: string })
       art = [16, 25, 35, 47, 62, 80, 100].map((r) => <circle key={r} cx={45} cy={110} r={r} {...line} />);
       break;
     case 'hours_math':
-      // A clock face's ticks, big, off the top right corner.
       art = Array.from({ length: 60 }, (_, i) => {
         const rad = (i * 6 * Math.PI) / 180;
         const long = i % 5 === 0;
@@ -392,8 +347,6 @@ function FieldArt({ page, a, b }: { page: RecapPageKind; a: string; b: string })
       break;
     case 'streamnook_hours':
     case 'streamnook_stats':
-      // A lattice of cubes, after StreamNook's own mark: each cube's top face
-      // a touch lighter than its sides.
       art = CUBES.map(([x, y], i) => (
         <g key={i} {...line} strokeOpacity={0.045}>
           <path d={`M${x} ${y - 6}l5.2 3v6l-5.2 3-5.2-3v-6z`} />
@@ -403,7 +356,6 @@ function FieldArt({ page, a, b }: { page: RecapPageKind; a: string; b: string })
       ));
       break;
     case 'collection':
-      // A display case's shelves, faint, down the page.
       art = Array.from({ length: 9 }, (_, i) => (
         <g key={i}>
           <line x1={0} x2={90} y1={22 + i * 17} y2={22 + i * 17} {...line} strokeOpacity={0.06} />
@@ -412,7 +364,6 @@ function FieldArt({ page, a, b }: { page: RecapPageKind; a: string; b: string })
       ));
       break;
     case 'streamnook_memes':
-      // A sticker sheet: little sparkles scattered in the page's colors.
       art = STICKERS.map(([x, y, s, which], i) => (
         <path
           key={i}
@@ -430,11 +381,9 @@ function FieldArt({ page, a, b }: { page: RecapPageKind; a: string; b: string })
   );
 }
 
-// ---- Marks ----------------------------------------------------------------
-
 type MarkKind = RecapCardKind | 'gift' | 'clip' | 'hype' | 'star' | 'days' | 'tv' | 'plane' | 'work' | 'gem';
 
-/** Filled marks (24-unit box unless noted), painted in the page's two colors. */
+/** 24-unit box unless noted. */
 const MARKS: Record<Exclude<MarkKind, 'intro' | 'star'>, { box: string; d: string }> = {
   channels: { box: '0 0 24 24', d: 'M2.5 7.5 7 11.2 12 4l5 7.2 4.5-3.7L19.6 18H4.4L2.5 7.5ZM4.5 19.5h15V22h-15z' },
   categories: {
@@ -466,7 +415,6 @@ const MARKS: Record<Exclude<MarkKind, 'intro' | 'star'>, { box: string; d: strin
     box: '0 0 24 24',
     d: 'M9 3h6a2 2 0 0 1 2 2v1h3.5A1.5 1.5 0 0 1 22 7.5V12H2V7.5A1.5 1.5 0 0 1 3.5 6H7V5a2 2 0 0 1 2-2Zm0 3h6V5H9v1ZM2 13.5h8V15h4v-1.5h8v5a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18.5v-5Z',
   },
-  // A cut gem, its facets cut out.
   gem: {
     box: '0 0 24 24',
     d: 'M6.6 2.5h10.8l5.1 6.4L12 21.5 1.5 8.9l5.1-6.4ZM7.5 4.5 4.6 8h3.6l1.4-3.5H7.5Zm4.5.5L10.6 8h2.8L12 5Zm2.4-.5L15.8 8h3.6l-2.9-3.5h-2.1ZM4.9 10l5 6-1.9-6H4.9Zm5.2 0 1.9 6.1 1.9-6.1h-3.8Zm6 0-1.9 6 5-6h-3.1Z',
@@ -478,7 +426,6 @@ const MARKS: Record<Exclude<MarkKind, 'intro' | 'star'>, { box: string; d: strin
   },
 };
 
-/** A mark filled with the page's two colors (the intro's is Twitch's own). */
 function Mark({ kind, a, b, size }: { kind: MarkKind; a: string; b: string; size: number | string }) {
   const id = useId();
   if (kind === 'intro') {
@@ -502,12 +449,9 @@ function Mark({ kind, a, b, size }: { kind: MarkKind; a: string; b: string; size
   );
 }
 
-// ---- Motion and type --------------------------------------------------------
-
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 
-/** A part of a card that rises in, `step` places after the first. Transform
- *  and opacity only; the app's motion setting turns the rise into a fade. */
+/** Transform and opacity only; the app's motion setting turns the rise into a fade. */
 function Rise({
   step,
   className,
@@ -532,7 +476,6 @@ function Rise({
   );
 }
 
-/** A card's title, big, with its mark in the page's colors. */
 function CardTitle({ kind, a, b, children }: { kind: MarkKind; a: string; b: string; children: ReactNode }) {
   return (
     <h2 className="flex items-center gap-3 text-balance text-[clamp(24px,7.4cqw,34px)] font-black leading-[1.05] tracking-tight text-textPrimary">
@@ -568,7 +511,6 @@ function CountUp({ text }: { text: string }) {
   );
 }
 
-/** Rust's "862 hours watched" as its number and the words after it. */
 function splitLead(text: string): { lead: string; rest: string } {
   const m = /^(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?[KMB]?)\s+(.+)$/.exec(text.trim());
   return m ? { lead: m[1], rest: m[2] } : { lead: text, rest: '' };
@@ -614,7 +556,6 @@ function FoilRinged({ url, a, b, className }: { url: string | null; a: string; b
       <span className="relative block h-full w-full rounded-full p-[3%]" style={{ background: STAGE }}>
         <span className="relative block h-full w-full overflow-hidden rounded-full">
           <Picture url={url} className="block h-full w-full rounded-full" />
-          {/* The foil's film over the picture: faint, so the face stays the face. */}
           <span aria-hidden className="absolute inset-0 rounded-full opacity-[0.14]" style={{ background: foil(a, b) }} />
           <Sheen />
         </span>
@@ -623,10 +564,7 @@ function FoilRinged({ url, a, b, className }: { url: string | null; a: string; b
   );
 }
 
-/** A raised group on the stage. */
 const TILE = 'glaze-inset rounded-2xl bg-white/[0.07]';
-
-// ---- Pictures -----------------------------------------------------------------
 
 /** A picture, or a quiet tile when there is none or it fails. Keyed by its
  *  url, so a refreshed url gets a fresh try. */
@@ -679,9 +617,6 @@ function EmoteImage({ emote, box }: { emote: RecapEmote; box: string }) {
   );
 }
 
-// ---- Story chrome ------------------------------------------------------------
-
-/** One thin segment per page; the pages seen so far are lit. */
 export function RecapProgress({ count, index }: { count: number; index: number }) {
   return (
     <div className="flex gap-1" aria-hidden>
@@ -790,8 +725,6 @@ export function RecapStateCard({ copy, onAction }: { copy: RecapStateCopy; onAct
   );
 }
 
-// ---- Cards -----------------------------------------------------------------
-
 export interface RecapCardViewProps {
   card: RecapPage;
   story: RecapStory;
@@ -849,8 +782,6 @@ export function RecapCardView({ card, story, hint, onMediaError, onOpenClip, onP
       return story.collection ? <CollectionCard col={story.collection} story={story} a={a} b={b} /> : null;
   }
 }
-
-// ---- Poking fun ----------------------------------------------------------------
 
 /** One of the story's poking-fun emotes, popping in with a tilt. Never over
  *  text: callers give it its own place in the layout. */
@@ -941,8 +872,6 @@ function HoursMathCard({ math, story, a, b }: { math: RecapHoursMath; story: Rec
                   className={`glaze-inset relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-3xl p-4 ${wide ? 'col-span-2' : ''}`}
                   style={{ background: `linear-gradient(155deg, ${mix(i % 2 ? b : a, 24)}, ${mix(i % 2 ? a : b, 6)})` }}
                 >
-                  {/* A halftone corner in the tile's color, top right, clear of
-                      the mark, the number and the label. */}
                   <Halftone
                     cols={14}
                     rows={10}
@@ -969,8 +898,6 @@ function HoursMathCard({ math, story, a, b }: { math: RecapHoursMath; story: Rec
   );
 }
 
-// ---- StreamNook's own pages ------------------------------------------------------
-
 /** StreamNook's mark: its cube logo, lifted so its steel cubes read on the
  *  dark stage. */
 export function StreamNookMark({ size }: { size: number | string }) {
@@ -986,7 +913,6 @@ export function StreamNookMark({ size }: { size: number | string }) {
   );
 }
 
-/** A small "All time" chip: StreamNook's counts are not one year's. */
 function AllTime({ a, b }: Colors) {
   return (
     <span
@@ -1137,7 +1063,6 @@ function CollectionCard({ col, story, a, b }: { col: RecapCollection; story: Rec
             Your {story.year} haul
           </CardTitle>
         </div>
-        {/* The rank's own emote ("EZ" for a big haul), not a laugh at it. */}
         <Decor emote={decorEmote(story, col.rank_emote || 'EZ')} className="h-[clamp(36px,11cqw,52px)]" turn={-8} step={1} />
       </Rise>
       <Rise step={1} className="flex items-end gap-3">
@@ -1192,7 +1117,6 @@ function CollectionCard({ col, story, a, b }: { col: RecapCollection; story: Rec
               <span className="shrink-0 text-xs font-semibold tabular-nums text-textSecondary">{tw.total_text}</span>
             </div>
             <ol className="grid grid-cols-6 gap-1.5" aria-label={tw.label}>
-              {/* One row when 7TV has its own section under it, two alone. */}
               {tw.badges.slice(0, sv ? 6 : 12).map((badge, i) => (
                 <Tooltip key={badge.id} content={badge.name}>
                   <motion.li
@@ -1207,7 +1131,6 @@ function CollectionCard({ col, story, a, b }: { col: RecapCollection; story: Rec
               ))}
             </ol>
             {tw.rarest && (
-              // The rarest pull is a foil card: a foil edge, the sheen across it.
               <div className="relative rounded-2xl p-[1.5px]" style={{ background: foil(a, b) }}>
               <div
                 className="relative flex min-w-0 items-center gap-3 overflow-hidden rounded-[14.5px] p-2.5"
@@ -1403,8 +1326,7 @@ interface Colors {
   b: string;
 }
 
-/** Where the top channels sit around you on the intro, in degrees (0 is
- *  right, 90 is down): over the top half, clear of your name below. */
+/** In degrees (0 is right, 90 is down). */
 const ORBIT = [-90, -145, -35, 168, 12];
 
 /** You at the center of your year: your top channels around you, then the
@@ -1420,8 +1342,6 @@ function IntroCard({ card, story, a, b, hint }: { card: CardOf<'intro'>; story: 
         </h2>
       </Rise>
       <Rise step={1} className="relative mx-auto mt-[13cqw] aspect-square w-[62%]">
-        {/* The veil: the column's full width, under the orbit's lower half,
-            soft at its top and bottom. */}
         <span
           aria-hidden
           className="pointer-events-none absolute left-1/2 top-[6%] h-[100%] w-[100cqw] -translate-x-1/2"
@@ -1487,7 +1407,6 @@ function ChannelsCard({ card, a, b }: { card: CardOf<'channels'> } & Colors) {
       {top && (
         <Rise step={1} className="flex flex-1 flex-col items-center justify-center gap-4">
           <span className="relative aspect-square w-[46%]">
-            {/* The spotlight's pool: a halftone halo, densest at the ring. */}
             <Halftone
               cols={30}
               rows={30}
@@ -1545,8 +1464,7 @@ function ChannelsCard({ card, a, b }: { card: CardOf<'channels'> } & Colors) {
   );
 }
 
-/** The covers fanned like a hand of cards, #1 in front, by place:
- *  sideways (cqw), turn (deg), scale. */
+/** Per place: sideways (cqw), turn (deg), scale. */
 const FAN: readonly (readonly [number, number, number])[] = [
   [0, 0, 1],
   [-20, -8, 0.82],
@@ -1567,8 +1485,6 @@ function CategoriesCard({ card, a, b }: { card: CardOf<'categories'> } & Colors)
       </Rise>
       <div className="flex flex-1 flex-col justify-center gap-5">
       <div className="relative flex items-center justify-center" style={{ height: '58cqw' }}>
-        {/* The hand is dealt over a halftone floor that thins upward and to
-            the sides. */}
         <Halftone
           cols={36}
           rows={20}
@@ -1683,7 +1599,6 @@ function ChatCard({ card, story, a, b }: { card: CardOf<'chat'>; story: RecapSto
   );
 }
 
-/** Each community stat's mark. */
 const STAT_MARKS: Record<string, MarkKind> = {
   hype_trains: 'hype',
   subs_gifted: 'gift',
@@ -1746,7 +1661,6 @@ function CommunityCard({
   );
 }
 
-/** Every year with hours as a column, this one lit in the page's colors. */
 function YearsCard({ card, story, a, b }: { card: CardOf<'years'>; story: RecapStory } & Colors) {
   return (
     <div className="flex flex-1 flex-col gap-5">
@@ -1755,8 +1669,6 @@ function YearsCard({ card, story, a, b }: { card: CardOf<'years'>; story: RecapS
           {card.title}
         </CardTitle>
       </Rise>
-      {/* Every year as a stack of halftone dots (grainrad), this one lit in
-          the page's colors from its foot up. */}
       <ol className="flex min-h-[220px] flex-1 items-stretch justify-center gap-3 pt-2">
         {card.bars.map((bar, i) => {
           const now = bar.year === story.year;
@@ -1788,7 +1700,6 @@ function YearsCard({ card, story, a, b }: { card: CardOf<'years'>; story: RecapS
                       }),
                     )}
                   </svg>
-                  {/* The hours ride the top of their stack. */}
                   <span
                     className="absolute inset-x-0 flex flex-col items-center leading-none"
                     style={{ bottom: `calc(${(lit / ROWS) * 100}% + 8px)` }}
@@ -1901,7 +1812,6 @@ function ThankYouVideo({
       onEnded={() => onPlayingChange(false)}
     >
       {webmUrl && <source src={webmUrl} type="video/webm" />}
-      {/* The last source: its error means neither played. */}
       <source src={mp4Url} type="video/mp4" onError={onMediaError} />
     </video>
   );

@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { formatWhen } from '../utils/formatWhen';
 
 // The member's own membership status line. streamnook.app computes it and Rust
 // (services/membership_status.rs) fetches and caches it; this file only turns
@@ -34,6 +35,12 @@ export interface MembershipStatus {
     billingResumesAt: string | null;
     renewsAt: string | null;
     paidEndsAt: string | null;
+    /** Lifetime credited/paid supporter months from `user_subscriber_state` (SN-817). */
+    totalMonths?: number | null;
+    firstSubscribedAt?: string | null;
+    lastPaidAt?: string | null;
+    canceledAt?: string | null;
+    endedAt?: string | null;
 }
 
 export interface MembershipStatusCopy {
@@ -54,8 +61,7 @@ export const onMembershipStatusChanged = (cb: (status: MembershipStatus) => void
 export const shortDate = (iso: string, now: Date = new Date(), locale?: string): string => {
     const d = new Date(iso);
     const sameYear = d.getFullYear() === now.getFullYear();
-    return d.toLocaleDateString(
-        locale,
+    return formatWhen(d, locale,
         sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' },
     );
 };

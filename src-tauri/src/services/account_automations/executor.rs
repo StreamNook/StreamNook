@@ -88,7 +88,6 @@ pub struct Job {
 }
 
 impl Job {
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         engine: &Engine,
         compiled: Arc<Compiled>,
@@ -1173,7 +1172,6 @@ fn lost_words(holder: &str, same_device: bool) -> String {
 /// Step 7: claim the class's event (and rails) in one call, with the owner's
 /// verified token; a lost exact event is claimed again at 1.5, 3, 6 and 12 s
 /// from the loss while its holder may still give it back.
-#[allow(clippy::too_many_arguments)]
 pub(crate) async fn claim_class(
     engine: &Arc<Engine>,
     job: &Job,

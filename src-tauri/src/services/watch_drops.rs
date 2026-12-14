@@ -62,6 +62,20 @@ pub const CLAIM_SETTLE_SECS: i64 = 30;
 const VERDICT_WAIT: Duration = Duration::from_secs(5);
 /// Channels whose last seen game is kept.
 const GAMES_CAP: usize = 8;
+/// A reward whose minutes are in that Twitch grants only once the game
+/// account is linked.
+pub(crate) const WATCHED_LINK_TO_CLAIM: &str = "Watched · link to claim";
+
+/// The line every surface shows beside Connect on a campaign whose rewards
+/// need a linked game account.
+pub(crate) fn link_prompt(game: &str) -> String {
+    let game = game.trim();
+    if game.is_empty() {
+        "Link your account to get these rewards".to_string()
+    } else {
+        format!("Link your {game} account to get these rewards")
+    }
+}
 
 // ---- The contract ------------------------------------------------------------
 
@@ -95,6 +109,7 @@ pub struct WatchDrops {
     /// message box instead. Cleared on its own by anything worth showing (see
     /// `tuck_holds`).
     pub lip_hidden: bool,
+    pub inventory_stale: bool,
 }
 
 /// The lip tucked away, and what it was showing then.
@@ -150,6 +165,12 @@ pub struct HereCampaign {
     pub started: bool,
     /// The game's page to link the account, for a tier's Connect.
     pub link_url: Option<String>,
+    /// The game account is not linked, `link_url` is set, and a reward here is
+    /// one Twitch grants only to a linked account: surfaces say so with
+    /// Connect before any minutes are in.
+    pub needs_link: bool,
+    /// `link_prompt` for the game when `needs_link`; None otherwise.
+    pub link_prompt: Option<String>,
     /// The campaign clock (a per-reward campaign: its furthest reward).
     pub cumulative_minutes: i32,
     /// Watch-time rewards, fewest required minutes first.
@@ -169,6 +190,10 @@ pub struct HereDrop {
     /// Inventory offers Connect here too): Connect opens the campaign's
     /// `link_url` in place of a Claim Twitch would not grant.
     pub connect: bool,
+    /// Twitch grants it only once the game account is linked (a reward that
+    /// is not a badge or emote in a campaign that `needs_link`). Its minutes
+    /// still count; once they are in it reads "Watched · link to claim".
+    pub needs_link: bool,
     /// Its minutes are in but Twitch has not granted the claim and there is
     /// no page to link an account (the auto-claim tries again later).
     pub watched: bool,
@@ -178,8 +203,9 @@ pub struct HereDrop {
     /// Never leads.
     pub locked: bool,
     pub lead: bool,
-    /// "Claimed", "Ready", "Claiming", "Connect", "Watched", "12m to watch"
-    /// or "Starts when you watch"; empty for a locked reward.
+    /// "Claimed", "Ready", "Claiming", "Connect", "Watched · link to claim",
+    /// "Watched", "12m to watch" or "Starts when you watch"; empty for a
+    /// locked reward.
     pub status: String,
     pub detail: Option<String>,
     pub bar: Option<f32>,
@@ -537,8 +563,18 @@ struct Row<'a> {
     pending: bool,
     connect: bool,
     watched: bool,
+    /// Twitch grants it only once the game account is linked.
+    link_first: bool,
     /// The badge it needs first, when watching cannot earn it yet.
     locked: Option<String>,
+}
+
+/// Twitch grants anything but a chat badge or emote only to a linked game
+/// account; a reward of unknown kind counts as a game item.
+pub(crate) fn needs_linked_account(d: &TimeBasedDrop) -> bool {
+    d.benefit_edges
+        .iter()
+        .any(|b| !matches!(b.distribution_type.as_deref(), Some("BADGE") | Some("EMOTE")))
 }
 
 /// A campaign's watch-time rewards, fewest minutes first, and its clock.
@@ -667,13 +703,18 @@ fn rows<'a>(
             // Twitch will not grant it until the game account is linked: one
             // whose minutes are in while Twitch says the account is not
             // linked, or one it already took but did not grant.
-            let connect = !own && !pending && locked.is_none() && link && (ungranted || (needs_link && earned));
+            let connect = !own
+                && !pending
+                && locked.is_none()
+                && link
+                && (ungranted || (needs_link && earned && needs_linked_account(d)));
             // Not granted, with no page to link anything; the auto-claim
             // tries it again later.
             let watched = !own && !pending && !connect && locked.is_none() && ungranted;
             // A claim already sent, or one Twitch will not grant, never
             // offers Claim.
             let ready = !own && !pending && !connect && !watched && earned;
+            let link_first = !own && needs_link && needs_linked_account(d);
             Row {
                 d,
                 need,
@@ -683,6 +724,7 @@ fn rows<'a>(
                 pending,
                 connect,
                 watched,
+                link_first,
                 locked,
             }
         })
@@ -700,12 +742,16 @@ impl Row<'_> {
     }
 
     /// The drawer's campaign order, then minutes left: one to claim, then one
-    /// still earning, then a claim in flight, one waiting on a link, or one
-    /// not granted. The lip reads it over rewards still earning only.
+    /// still earning, then one earning toward a reward that needs the game
+    /// account linked first, then a claim in flight, one waiting on a link,
+    /// or one not granted. The lip reads it over rewards still earning only,
+    /// so one that can be had always leads over one that needs a link.
     fn rank(&self) -> (u8, i32) {
         let kind = if self.ready {
             0
         } else if self.pending || self.connect || self.watched {
+            3
+        } else if self.link_first {
             2
         } else {
             1
@@ -733,6 +779,8 @@ fn here_drop(r: &Row, i: &Inputs, started: bool, lead: bool) -> HereDrop {
         "Claimed".to_string()
     } else if r.pending {
         "Claiming".to_string()
+    } else if r.connect && r.link_first {
+        WATCHED_LINK_TO_CLAIM.to_string()
     } else if r.connect {
         "Connect".to_string()
     } else if r.watched {
@@ -766,6 +814,7 @@ fn here_drop(r: &Row, i: &Inputs, started: bool, lead: bool) -> HereDrop {
         ready: r.ready,
         pending: r.pending,
         connect: r.connect,
+        needs_link: r.link_first,
         watched: r.watched,
         locked: r.locked.is_some(),
         lead,
@@ -807,6 +856,8 @@ fn lead_drop(c: &DropCampaign, rows: &[Row], at: usize, i: &Inputs) -> WatchDrop
     let left = r.need - r.shown;
     let status = if r.pending {
         "Claiming".to_string()
+    } else if r.connect && r.link_first {
+        WATCHED_LINK_TO_CLAIM.to_string()
     } else if r.connect {
         "Connect".to_string()
     } else if r.watched {
@@ -1006,6 +1057,7 @@ pub fn build(i: &Inputs) -> WatchDrops {
         .enumerate()
         .map(|(bi, b)| {
             let owned_count = b.rows.iter().filter(|r| r.owned).count();
+            let needs_link = b.rows.iter().any(|r| r.link_first);
             HereCampaign {
                 id: b.c.id.clone(),
                 name: b.c.name.clone(),
@@ -1034,6 +1086,8 @@ pub fn build(i: &Inputs) -> WatchDrops {
                 },
                 started: b.started,
                 link_url: b.link.clone(),
+                needs_link,
+                link_prompt: needs_link.then(|| link_prompt(&b.c.game_name)),
                 cumulative_minutes: b.clock,
                 drops: b
                     .rows
@@ -1242,6 +1296,7 @@ struct State {
     list: Vec<DropCampaign>,
     gate_open: bool,
     snapshot: Option<Arc<InvSnapshot>>,
+    inventory_stale: bool,
     /// Campaigns kept from the read before because the newest read left them out.
     carried: HashSet<String>,
     overlay: HashMap<String, (i32, DateTime<Utc>)>,
@@ -1393,6 +1448,7 @@ fn rebuild(s: &mut State) -> Option<WatchDropsSnapshot> {
     };
     view.stalled = s.stall.observe(&inputs, Instant::now());
     view.stall_episode = s.stall.episode;
+    view.inventory_stale = s.inventory_stale && s.snapshot.is_some();
     let ready: HashSet<String> = view
         .campaigns
         .iter()
@@ -1441,6 +1497,7 @@ fn set_place(s: &mut State, place: Option<Place>) -> Option<WatchDropsSnapshot> 
 fn clear_account(s: &mut State) {
     s.user_id = None;
     s.snapshot = None;
+    s.inventory_stale = false;
     s.carried.clear();
     s.overlay.clear();
     s.instances.clear();
@@ -1538,6 +1595,7 @@ fn store_snapshot(s: &mut State, snap: Arc<InvSnapshot>) -> Option<WatchDropsSna
         None => snap,
     };
     s.snapshot = Some(kept);
+    s.inventory_stale = false;
     s.overlay.retain(|_, (_, pushed)| *pushed > started);
     let settle = chrono::Duration::seconds(CLAIM_SETTLE_SECS);
     s.claims
@@ -1554,7 +1612,8 @@ fn store_snapshot(s: &mut State, snap: Arc<InvSnapshot>) -> Option<WatchDropsSna
 }
 
 fn fresh(t: DateTime<Utc>, epoch: u64) -> Option<Arc<InvSnapshot>> {
-    with_state(|s| s.snapshot.clone()).filter(|x| x.epoch == epoch && x.read_started_at >= t)
+    with_state(|s| (!s.inventory_stale).then(|| s.snapshot.clone()).flatten())
+        .filter(|x| x.epoch == epoch && x.read_started_at >= t)
 }
 
 /// An inventory read that started at or after `t`: the newest one when it
@@ -1589,6 +1648,8 @@ pub async fn inventory_newer_than(
     });
     let out = with_state(|s| store_snapshot(s, snap.clone()));
     send(out);
+    #[cfg(desktop)]
+    crate::services::drop_slot::model_rebuilt();
     Ok(snap)
 }
 
@@ -1750,6 +1811,51 @@ pub async fn answer_for(
     }
 }
 
+/// Pure: any reward row here, started or not, that watching can earn now: not
+/// claimed, not locked, and not ready, pending, waiting on a link or watched
+/// already. A reward that needs a linked account counts (its minutes bank
+/// toward the claim); the lead is never consulted.
+#[cfg(desktop)]
+pub fn earns_here(view: &WatchDrops) -> bool {
+    view.campaigns.iter().flat_map(|c| c.drops.iter()).any(|d| {
+        !d.claimed && !d.locked && !(d.ready || d.pending || d.connect || d.watched)
+    })
+}
+
+#[cfg(desktop)]
+fn answered_in(s: &State, channel_id: &str) -> Option<bool> {
+    let place = s.place.as_ref()?;
+    let has_game = !place.game_id.is_empty() || !place.game_name.is_empty();
+    (place.channel_id == channel_id
+        && has_game
+        && s.verdict_gen == s.place_gen
+        && s.view.channel_id == channel_id)
+        .then(|| earns_here(&s.view))
+}
+
+/// Whether the model says `channel_id` earns something now. `None` until the
+/// model has answered for it: its verdict is in and the place has a game.
+#[cfg(desktop)]
+pub fn answered_for(channel_id: &str) -> Option<bool> {
+    with_state(|s| answered_in(s, channel_id))
+}
+
+/// The channel the model follows and its answer for it, for the flip check.
+#[cfg(desktop)]
+pub fn place_answer() -> (String, Option<bool>) {
+    with_state(|s| {
+        let channel_id = s.place.as_ref().map(|p| p.channel_id.clone()).unwrap_or_default();
+        let answer = answered_in(s, &channel_id);
+        (channel_id, answer)
+    })
+}
+
+/// The channel id the view is drawn for.
+#[cfg(desktop)]
+pub fn view_channel_id() -> String {
+    with_state(|s| s.view.channel_id.clone())
+}
+
 // ---- The watcher -------------------------------------------------------------
 
 /// Whether the cached campaign list is read again before the watched place
@@ -1889,13 +1995,43 @@ async fn step(app: &AppHandle, h: &Handles) -> Option<Duration> {
         if let Err(e) =
             inventory_newer_than(Utc::now(), &h.client, &h.device_id, &h.session_id).await
         {
-            let first = with_state(|s| {
+            let needs_cold_fallback = with_state(|s| s.snapshot.is_none());
+            let fallback = if needs_cold_fallback {
+                match DropsAuthService::get_token().await {
+                    Ok(token) => {
+                        let account_key =
+                            crate::services::drops_service::inventory_account_key(&token);
+                        crate::services::drops_service::cached_inventory_snapshot_for(
+                            epoch,
+                            &account_key,
+                        )
+                    }
+                    Err(_) => None,
+                }
+            } else {
+                None
+            };
+            let (out, first) = with_state(|s| {
                 s.failures += 1;
-                // The phones get the view as it stands rather than wait on a retry.
                 s.read_wanted = false;
+                if s.snapshot.is_some() {
+                    s.inventory_stale = true;
+                } else if let Some((inventory, fetched_at)) = fallback {
+                    if s.epoch == Some(epoch) {
+                        s.snapshot = Some(Arc::new(InvSnapshot {
+                            read_started_at: fetched_at,
+                            epoch,
+                            inventory,
+                            progress_overlay: HashMap::new(),
+                        }));
+                        s.inventory_stale = true;
+                    }
+                }
+                let out = rebuild(s);
                 s.verdict_gen = s.place_gen;
-                s.failures == 1
+                (out, s.failures == 1)
             });
+            send(out);
             VERDICT.notify_waiters();
             if first {
                 log::warn!("[WatchDrops] inventory read failed: {e}");
@@ -1910,6 +2046,12 @@ async fn step(app: &AppHandle, h: &Handles) -> Option<Duration> {
         rebuild(s)
     });
     send(out);
+    #[cfg(desktop)]
+    crate::services::drop_slot::model_rebuilt();
+    if playing {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { crate::services::evolution::keep_swapping(&app).await });
+    }
     // While a stream plays here the stall clock needs a look each minute, and
     // with nothing to earn here yet, a campaign that just opened for it does.
     Some(with_state(|s| {
@@ -2090,6 +2232,129 @@ mod tests {
         Utc::now().timestamp_millis()
     }
 
+    fn row(id: &str, edit: impl FnOnce(&mut HereDrop)) -> HereDrop {
+        let mut d = HereDrop {
+            id: id.into(),
+            instance_id: None,
+            name: id.into(),
+            image: String::new(),
+            claimed: false,
+            ready: false,
+            pending: false,
+            connect: false,
+            needs_link: false,
+            watched: false,
+            locked: false,
+            lead: false,
+            status: String::new(),
+            detail: None,
+            bar: None,
+            current_minutes: 0,
+            required_minutes: 60,
+            claim_label: String::new(),
+        };
+        edit(&mut d);
+        d
+    }
+
+    fn here(drops: Vec<HereDrop>, started: bool) -> HereCampaign {
+        HereCampaign {
+            id: "c1".into(),
+            name: "c1".into(),
+            game_name: "Game".into(),
+            art: String::new(),
+            box_art: String::new(),
+            ends: String::new(),
+            claimed_label: String::new(),
+            started,
+            link_url: None,
+            needs_link: false,
+            link_prompt: None,
+            cumulative_minutes: 0,
+            drops,
+        }
+    }
+
+    fn view_of(campaigns: Vec<HereCampaign>) -> WatchDrops {
+        WatchDrops {
+            channel_id: "42".into(),
+            login: "streamer".into(),
+            game_name: "Game".into(),
+            campaigns,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn earning_here_is_any_row_watching_can_still_earn() {
+        let open = |edit: fn(&mut HereDrop)| view_of(vec![here(vec![row("d", edit)], true)]);
+        assert!(earns_here(&open(|_| {})));
+        assert!(!earns_here(&open(|d| d.claimed = true)));
+        assert!(!earns_here(&open(|d| d.locked = true)));
+        assert!(!earns_here(&open(|d| d.ready = true)));
+        assert!(!earns_here(&open(|d| d.pending = true)));
+        assert!(!earns_here(&open(|d| d.connect = true)));
+        assert!(!earns_here(&open(|d| d.watched = true)));
+        assert!(!earns_here(&view_of(vec![])));
+    }
+
+    #[test]
+    fn a_campaign_not_started_yet_opens_the_gate() {
+        let view = view_of(vec![here(vec![row("d", |_| {})], false)]);
+        assert!(view.lead.is_none());
+        assert!(earns_here(&view));
+    }
+
+    #[test]
+    fn a_needs_link_reward_still_counts_and_a_later_row_counts_past_a_blocked_one() {
+        let linked_only = view_of(vec![here(vec![row("d", |d| d.needs_link = true)], true)]);
+        assert!(earns_here(&linked_only));
+        let mixed = view_of(vec![here(
+            vec![row("a", |d| d.claimed = true), row("b", |d| d.ready = true), row("c", |_| {})],
+            true,
+        )]);
+        assert!(earns_here(&mixed));
+    }
+
+    fn state_for(channel: &str, game: &str, verdict_in: bool, view: WatchDrops) -> State {
+        State {
+            place: Some(Place {
+                channel_id: channel.into(),
+                login: "streamer".into(),
+                game_id: String::new(),
+                game_name: game.into(),
+            }),
+            place_gen: 3,
+            verdict_gen: if verdict_in { 3 } else { 2 },
+            view,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_model_has_answered_only_with_its_verdict_in_and_a_game_for_this_channel() {
+        let earning = || view_of(vec![here(vec![row("d", |_| {})], true)]);
+        assert_eq!(answered_in(&state_for("42", "Game", true, earning()), "42"), Some(true));
+        assert_eq!(answered_in(&state_for("42", "Game", true, view_of(vec![])), "42"), Some(false));
+        assert_eq!(answered_in(&state_for("42", "Game", false, earning()), "42"), None);
+        assert_eq!(answered_in(&state_for("42", "", true, earning()), "42"), None);
+        assert_eq!(answered_in(&state_for("42", "Game", true, earning()), "43"), None);
+        let mut other_view = earning();
+        other_view.channel_id = "7".into();
+        assert_eq!(answered_in(&state_for("42", "Game", true, other_view), "42"), None);
+        assert_eq!(answered_in(&State::default(), "42"), None);
+    }
+
+    #[test]
+    fn the_flip_check_runs_after_the_verdict_is_set() {
+        let src = include_str!("watch_drops.rs").replace("\r\n", "\n");
+        let step = &src[src.find("async fn step(").unwrap()..src.find("pub fn start(app").unwrap()];
+        let verdict = step.rfind("s.verdict_gen = s.place_gen;").unwrap();
+        let flip = step.rfind("drop_slot::model_rebuilt()").unwrap();
+        assert!(verdict < flip, "a rebuild must not wake on a stale verdict");
+        assert!(src.contains("drop_slot::model_rebuilt();\n    Ok(snap)"));
+    }
+
     #[test]
     fn every_golden_case_gives_the_intended_answer() {
         let place = golden::place();
@@ -2204,7 +2469,7 @@ mod tests {
         let view = build(&Inputs::bare(&place, &case.list, Some(&inv), now_ms()));
         let tier = &view.campaigns[0].drops[0];
         assert!(tier.connect && !tier.ready && !tier.watched, "Connect in place of Claim");
-        assert_eq!(tier.status, "Connect");
+        assert_eq!(tier.status, "Watched · link to claim");
         assert_eq!(view.campaigns[0].link_url.as_deref(), Some("https://example.test/link"));
         // Still earning: no Connect yet, just its time.
         let view = build(&Inputs::bare(&place, &case.list, Some(&case.inventory), now_ms()));
@@ -2222,6 +2487,125 @@ mod tests {
         let tier = &view.campaigns[0].drops[0];
         assert!(tier.ready && !tier.connect);
         assert_eq!(tier.status, "Ready");
+        assert!(!view.campaigns[0].needs_link && !tier.needs_link, "linked: nothing to link");
+    }
+
+    /// The unlinked case's list and inventory, with every tier's minutes set
+    /// and every reward given `kind`.
+    fn unlinked(have: Option<i32>, kind: Option<&str>) -> (Vec<DropCampaign>, InventoryResponse) {
+        let case = golden::cases()
+            .into_iter()
+            .find(|c| c.name == "a_campaign_reported_unlinked_still_leads")
+            .unwrap();
+        let (mut list, mut inv) = (case.list, case.inventory);
+        let set = |d: &mut TimeBasedDrop| {
+            for b in d.benefit_edges.iter_mut() {
+                b.distribution_type = kind.map(str::to_string);
+            }
+            if let (Some(p), Some(m)) = (d.progress.as_mut(), have) {
+                p.current_minutes_watched = m;
+            }
+        };
+        list.iter_mut().flat_map(|c| c.time_based_drops.iter_mut()).for_each(set);
+        inv.items
+            .iter_mut()
+            .flat_map(|it| it.campaign.time_based_drops.iter_mut())
+            .for_each(set);
+        (list, inv)
+    }
+
+    #[test]
+    fn a_campaign_needing_a_link_says_so_before_any_reward_is_earned() {
+        let place = golden::place();
+        let (list, inv) = unlinked(None, None);
+        let view = build(&Inputs::bare(&place, &list, Some(&inv), now_ms()));
+        let c = &view.campaigns[0];
+        assert!(c.needs_link, "said up front, with nothing earned yet");
+        assert_eq!(c.link_url.as_deref(), Some("https://example.test/link"));
+        assert_eq!(c.link_prompt, Some(link_prompt(&c.game_name)));
+        assert!(c.link_prompt.as_deref().is_some_and(|p| p.starts_with("Link your ") && p.ends_with(" account to get these rewards")));
+        let tier = &c.drops[0];
+        assert!(tier.needs_link && !tier.connect && !tier.ready);
+        // Twitch's own minutes stay, bar and all.
+        assert_eq!(tier.current_minutes, 20);
+        assert_eq!(tier.bar, Some(20.0 / 60.0 * 100.0));
+        // A game item is the same whatever Twitch calls it.
+        let (list, inv) = unlinked(None, Some("DIRECT_ENTITLEMENT"));
+        assert!(build(&Inputs::bare(&place, &list, Some(&inv), now_ms())).campaigns[0].needs_link);
+    }
+
+    #[test]
+    fn a_reward_needing_a_link_reads_watched_once_its_minutes_are_in_never_ready() {
+        let place = golden::place();
+        let (list, inv) = unlinked(Some(60), None);
+        let view = build(&Inputs::bare(&place, &list, Some(&inv), now_ms()));
+        let tier = &view.campaigns[0].drops[0];
+        assert_eq!(tier.status, "Watched · link to claim");
+        assert!(!tier.ready && !tier.claimed, "never ready or claimed-looking");
+        assert_eq!(tier.current_minutes, 60, "Twitch's minutes kept");
+        assert!(view.campaigns[0].needs_link);
+        assert!(!view.complete, "not complete until Twitch says it is earned");
+        assert!(view.lead.is_none(), "watching does nothing more for it");
+    }
+
+    #[test]
+    fn badge_and_emote_rewards_on_an_unlinked_campaign_are_as_before() {
+        let place = golden::place();
+        for kind in ["BADGE", "EMOTE"] {
+            let (list, inv) = unlinked(None, Some(kind));
+            let view = build(&Inputs::bare(&place, &list, Some(&inv), now_ms()));
+            assert!(!view.campaigns[0].needs_link, "{kind}: nothing to say up front");
+            assert!(!view.campaigns[0].drops[0].needs_link, "{kind}");
+            let (list, inv) = unlinked(Some(60), Some(kind));
+            let view = build(&Inputs::bare(&place, &list, Some(&inv), now_ms()));
+            let tier = &view.campaigns[0].drops[0];
+            assert!(tier.ready && !tier.connect, "{kind}: its minutes are in, so Claim");
+            assert_eq!(tier.status, "Ready", "{kind}");
+            assert_eq!(view.campaigns[0].link_prompt, None, "{kind}");
+        }
+    }
+
+    #[test]
+    fn an_unlinked_campaign_with_no_page_to_link_is_as_before() {
+        let place = golden::place();
+        let (mut list, mut inv) = unlinked(Some(60), None);
+        for c in list.iter_mut() {
+            c.account_link = None;
+        }
+        for it in inv.items.iter_mut() {
+            it.campaign.account_link = None;
+        }
+        let view = build(&Inputs::bare(&place, &list, Some(&inv), now_ms()));
+        let c = &view.campaigns[0];
+        assert!(!c.needs_link && c.link_url.is_none() && c.link_prompt.is_none());
+        let tier = &c.drops[0];
+        assert!(!tier.needs_link && !tier.connect && tier.ready);
+        assert_eq!(tier.status, "Ready");
+    }
+
+    #[test]
+    fn the_link_prompt_names_the_game_or_reads_plain_without_one() {
+        assert_eq!(link_prompt("Rust"), "Link your Rust account to get these rewards");
+        assert_eq!(link_prompt("  "), "Link your account to get these rewards");
+    }
+
+    #[test]
+    fn a_reward_needing_a_link_never_leads_over_one_that_can_be_earned() {
+        let place = golden::place();
+        let case = golden::cases()
+            .into_iter()
+            .find(|c| c.name == "a_campaign_needing_a_link_never_outranks_one_that_can_be_earned")
+            .unwrap();
+        let view = build(&Inputs::bare(&place, &case.list, Some(&case.inventory), now_ms()));
+        assert_eq!(view.lead.as_ref().map(|l| l.drop_id.as_str()), Some("tE"));
+        let ids: Vec<&str> = view.campaigns.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["cE", "cL"], "the one that can be had comes first");
+        // Alone, the one needing a link still shows its minutes on the lip.
+        let alone: Vec<DropCampaign> = case.list.iter().filter(|c| c.id == "cL").cloned().collect();
+        let mut inv = case.inventory.clone();
+        inv.items.retain(|it| it.campaign.id == "cL");
+        let view = build(&Inputs::bare(&place, &alone, Some(&inv), now_ms()));
+        assert_eq!(view.lead.as_ref().map(|l| l.drop_id.as_str()), Some("tL"));
     }
 
     #[test]
@@ -3036,7 +3420,7 @@ mod tests {
         let mut k = Inputs::bare(&place, &list, Some(&inv), now_ms());
         k.held_lead = Some("a");
         let view = build(&k);
-        assert_eq!(view.campaigns[0].drops[0].status, "Connect");
+        assert_eq!(view.campaigns[0].drops[0].status, "Watched · link to claim");
         assert!(view.campaigns[0].drops[0].connect);
         assert_eq!(view.lead.as_ref().unwrap().drop_id, "b", "Connect never parks the lip");
     }
@@ -3233,6 +3617,7 @@ mod tests {
                 "complete",
                 "game_id",
                 "game_name",
+                "inventory_stale",
                 "lead",
                 "lip_hidden",
                 "login",
@@ -3265,8 +3650,10 @@ mod tests {
                 "ends",
                 "game_name",
                 "id",
+                "link_prompt",
                 "link_url",
                 "name",
+                "needs_link",
                 "started"
             ]
         );
@@ -3285,6 +3672,7 @@ mod tests {
                 "lead",
                 "locked",
                 "name",
+                "needs_link",
                 "pending",
                 "ready",
                 "required_minutes",
@@ -3355,5 +3743,53 @@ mod tests {
         assert_eq!(view2.campaigns.len(), 1);
         assert_eq!(view2.campaigns[0].drops.len(), 1);
         assert_eq!(view2.campaigns[0].drops[0].id, "d_ready");
+    }
+
+    #[test]
+    fn stale_snapshot_is_never_reused_as_fresh_and_clears_on_store_or_account_switch() {
+        let now = Utc::now();
+        let epoch = 42;
+        let snap = Arc::new(InvSnapshot {
+            read_started_at: now,
+            epoch,
+            inventory: InventoryResponse {
+                items: vec![],
+                total_campaigns: 0,
+                active_campaigns: 0,
+                upcoming_campaigns: 0,
+                expired_campaigns: 0,
+                completed_drops: vec![],
+            },
+            progress_overlay: HashMap::new(),
+        });
+
+        with_state(|s| {
+            clear_account(s);
+            s.epoch = Some(epoch);
+            s.snapshot = Some(snap.clone());
+            s.inventory_stale = true;
+            let _ = rebuild(s);
+            assert!(s.view.inventory_stale);
+        });
+        assert!(fresh(now - chrono::Duration::seconds(1), epoch).is_none());
+
+        with_state(|s| {
+            let fresh_snap = Arc::new(InvSnapshot {
+                read_started_at: now + chrono::Duration::seconds(1),
+                epoch,
+                inventory: snap.inventory.clone(),
+                progress_overlay: HashMap::new(),
+            });
+            let _ = store_snapshot(s, fresh_snap);
+            assert!(!s.inventory_stale);
+            assert!(!s.view.inventory_stale);
+        });
+        assert!(fresh(now, epoch).is_some());
+
+        with_state(|s| {
+            s.inventory_stale = true;
+            clear_account(s);
+            assert!(!s.inventory_stale);
+        });
     }
 }

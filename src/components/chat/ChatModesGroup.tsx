@@ -23,7 +23,6 @@ import {
 import { GroupCard, MenuRow, RowButton, ValuePicker, type Layout } from './managerKit';
 
 const ICON: Record<ChatModeKind, ReactNode> = {
-  // Users, not UsersThree: the three-person mark is the viewer count's.
   followers: <Users size={16} />,
   // Slow mode is a wait between messages, drawn as the chat header's timer.
   slow: <Timer size={16} />,

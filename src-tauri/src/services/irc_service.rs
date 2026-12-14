@@ -13,6 +13,7 @@ use crate::services::emote_service::{Emote, EmoteService, EmoteSet};
 use crate::services::twitch_service::{TokenError, TwitchService};
 use crate::services::user_message_history_service::UserMessageHistoryService;
 use crate::services::irc_transport::{self, IrcTransport, IrcWriter};
+use crate::services::own_line_slot;
 use anyhow::Result;
 use futures_util::{SinkExt, StreamExt};
 use log::{debug, error, info, warn};
@@ -87,10 +88,7 @@ static OWN_IDENTITY: OnceLock<Mutex<Option<(String, String)>>> = OnceLock::new()
 // channel: they render in every channel. Value is (set id, name -> emote).
 // PERSONAL_EMOTES_PRESENT lets the per-message path skip the lock while
 // no user has any. LRU-bounded; entitlements are only revoked explicitly.
-#[allow(clippy::type_complexity)]
-static PERSONAL_EMOTES: OnceLock<
-    std::sync::RwLock<lru::LruCache<String, (String, Arc<HashMap<String, Emote>>)>>,
-> = OnceLock::new();
+static PERSONAL_EMOTES: OnceLock<std::sync::RwLock<PersonalSets>> = OnceLock::new();
 static PERSONAL_EMOTES_PRESENT: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 /// How far back a newly arrived personal set repaints its owner's rows, and
@@ -759,6 +757,12 @@ fn get_current_channels() -> &'static Mutex<HashSet<String>> {
     CURRENT_CHANNELS.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
+/// The Twitch chats joined right now, for a caller that cannot wait; None while
+/// the list is in use.
+pub(crate) fn joined_now() -> Option<HashSet<String>> {
+    get_current_channels().try_lock().ok().map(|joined| joined.clone())
+}
+
 fn get_message_broadcaster() -> &'static Mutex<Option<Arc<broadcast::Sender<BridgeFrame>>>> {
     MESSAGE_BROADCASTER.get_or_init(|| Mutex::new(None))
 }
@@ -821,6 +825,53 @@ async fn send_to_bridge(msg: impl Into<BridgeFrame>, queue_on_fail: bool) -> boo
     delivered
 }
 
+impl own_line_slot::LineSink for IrcWriter {
+    fn send_line(&mut self, line: &str) -> impl std::future::Future<Output = std::io::Result<()>> + Send {
+        IrcWriter::send_line(self, line)
+    }
+}
+
+/// Tells the window holding an own line's row what became of it.
+pub(crate) async fn send_own_line_frame(frame: &own_line_slot::OwnLineFrame) {
+    send_to_bridge(BridgeFrame::channel(frame.channel(), frame.to_json().to_string()), false).await;
+}
+
+/// Acts on what the own-line slot settled: frames to the windows, a line
+/// Twitch let stand into the records, a held line into the pending holds.
+async fn deliver_own_line(settled: Vec<own_line_slot::Settled>) {
+    for item in settled {
+        match item {
+            own_line_slot::Settled::Frame(frame) => send_own_line_frame(&frame).await,
+            own_line_slot::Settled::Record { channel, wire } => IrcService::record_own_sent_line(&channel, &wire).await,
+            own_line_slot::Settled::Held { channel, local_id, text, reply, wire } => {
+                let sender_id = get_own_identity().lock().await.as_ref().map(|(_, id)| id.clone()).unwrap_or_default();
+                let room_id = crate::services::chat_send_limiter::room_id_of(&channel).unwrap_or_default();
+                crate::services::own_line_holds::hold(crate::services::own_line_holds::HeldLine {
+                    room_id: &room_id,
+                    channel: &channel,
+                    sender_id: &sender_id,
+                    local_id: &local_id,
+                    text: &text,
+                    reply,
+                    wire: Some(&wire),
+                });
+            }
+        }
+    }
+}
+
+/// A moderator approved an own line written on this connection: it is in
+/// chat now, and gets no echo, so it goes into the records here.
+pub(crate) async fn record_approved_own_line(channel: &str, wire: &str) {
+    IrcService::record_own_sent_line(channel, wire).await;
+}
+
+/// The writer is gone: no own line still waiting can be answered now, so
+/// each reads "May not have posted".
+async fn retire_own_lines() {
+    deliver_own_line(own_line_slot::with_slots(|s| s.teardown())).await;
+}
+
 fn get_irc_writer() -> &'static Mutex<Option<Arc<Mutex<IrcWriter>>>> {
     IRC_WRITER.get_or_init(|| Mutex::new(None))
 }
@@ -849,7 +900,14 @@ pub(crate) async fn reship_room_state(channel: &str) {
     frame.insert("channel".into(), serde_json::json!(channel));
     frame.extend(fields);
     let frame = serde_json::Value::Object(frame).to_string();
-    get_room_state_cache().lock().await.insert(channel.to_string(), frame.clone());
+    {
+        // Held over the store: a leave drops the channel here first, then its cached room.
+        let joined = get_current_channels().lock().await;
+        if !joined.contains(channel) {
+            return;
+        }
+        get_room_state_cache().lock().await.insert(channel.to_string(), frame.clone());
+    }
     send_to_bridge(BridgeFrame::channel(channel, frame).as_state(), false).await;
 }
 
@@ -871,6 +929,10 @@ async fn learn_own_follow(channel: String, room_id: String) {
         FollowAnswer::NotFollowing => Some(None),
         FollowAnswer::Unknown => None,
     };
+    if !IrcService::is_joined(&channel).await {
+        crate::services::chat_send_limiter::forget_own_follow(&channel);
+        return;
+    }
     let gen = crate::services::chat_send_limiter::note_own_follow(&channel, answer);
     reship_room_state(&channel).await;
     run_follow_countdown(channel, gen).await;
@@ -878,9 +940,15 @@ async fn learn_own_follow(channel: String, room_id: String) {
 
 /// Word the room again each time the followers-only wait crosses a minute,
 /// until it ends. Stops as soon as a newer follow answer, a role change or the
-/// mode going off makes it moot. Nothing runs when there is no wait.
+/// mode going off makes it moot, or the chat is no longer joined (the follow is
+/// then looked up again when the room next says it is followers-only). Nothing
+/// runs when there is no wait.
 pub(crate) async fn run_follow_countdown(channel: String, gen: u64) {
     while let Some(wait) = crate::services::chat_send_limiter::own_follow_tick(&channel, gen) {
+        if !IrcService::is_joined(&channel).await {
+            crate::services::chat_send_limiter::forget_own_follow(&channel);
+            return;
+        }
         tokio::time::sleep(wait).await;
         reship_room_state(&channel).await;
     }
@@ -974,13 +1042,15 @@ async fn replay_channel_state(key: &str) {
     }
 }
 
-/// Drop a provider's cached ROOMSTATE when its channel is released, mirroring the
-/// Twitch PART cleanup so a parted channel can't leak a stale entry.
+/// Drop a provider's cached ROOMSTATE and close its chat log when its channel is
+/// released, mirroring the Twitch PART cleanup so a parted channel can't leak a
+/// stale entry.
 pub async fn remove_provider_room_state(channel_key: &str) {
     get_room_state_cache()
         .lock()
         .await
         .remove(&channel_key.to_lowercase());
+    ChatLoggerService::close_channel(channel_key);
 }
 
 fn get_channel_emotes() -> &'static Mutex<HashMap<String, EmoteSet>> {
@@ -1019,11 +1089,89 @@ pub(crate) async fn replace_own_smilies() {
 /// every channel. `None` until 7TV has reported that user's personal set; ours
 /// arrives through the presence we post on each channel we join.
 pub fn with_personal_emotes<R>(twitch_id: &str, f: impl FnOnce(&HashMap<String, Emote>) -> R) -> Option<R> {
-    let set = {
-        let cache = get_personal_emotes().read().ok()?;
-        cache.peek(twitch_id).map(|(_, map)| map.clone())?
+    personal_set_of(twitch_id).map(|set| f(&set))
+}
+
+type PersonalSets = lru::LruCache<String, (String, Arc<HashMap<String, Emote>>)>;
+
+/// How long no chat has been open before other people's personal sets are let
+/// go, so switching channels or a chat rebuild never drops one.
+const PERSONAL_RELEASE_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Stands in for a set that was let go. Its owner's set id stays known, since
+/// 7TV does not name a set again for a chatter it already announced.
+fn released_set() -> &'static Arc<HashMap<String, Emote>> {
+    static RELEASED: OnceLock<Arc<HashMap<String, Emote>>> = OnceLock::new();
+    RELEASED.get_or_init(Default::default)
+}
+
+fn is_released(set: &Arc<HashMap<String, Emote>>) -> bool {
+    Arc::ptr_eq(set, released_set())
+}
+
+/// Let every held set but `keep`'s go, leaving its id.
+fn release_personal_sets(sets: &mut PersonalSets, keep: &str) {
+    for (owner, (_, set)) in sets.iter_mut() {
+        if owner != keep && !set.is_empty() {
+            *set = released_set().clone();
+        }
+    }
+}
+
+/// Whether a message needs to look in `sets` at all.
+fn personal_sets_matter(sets: &PersonalSets) -> bool {
+    sets.iter().any(|(_, (_, set))| !set.is_empty() || is_released(set))
+}
+
+/// The set held for `twitch_id`. One that was let go is asked for again the
+/// first time its owner is seen, and their rows are repainted when it lands.
+fn personal_set_of(twitch_id: &str) -> Option<Arc<HashMap<String, Emote>>> {
+    let set = get_personal_emotes().read().ok()?.peek(twitch_id).map(|(_, set)| set.clone())?;
+    if !is_released(&set) {
+        return Some(set);
+    }
+    let set_id = {
+        let mut sets = get_personal_emotes().write().ok()?;
+        let still = sets.peek(twitch_id).is_some_and(|(_, set)| is_released(set));
+        if still { sets.pop(twitch_id).map(|(set_id, _)| set_id) } else { None }
     };
-    Some(f(&set))
+    if let Some(set_id) = set_id {
+        ask_for_personal_set(twitch_id, &set_id);
+    }
+    None
+}
+
+/// What a test saw asked for: (owner, set id).
+#[cfg(test)]
+static PERSONAL_ASKED: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
+fn ask_for_personal_set(twitch_id: &str, set_id: &str) {
+    #[cfg(test)]
+    PERSONAL_ASKED.lock().unwrap_or_else(|e| e.into_inner()).push((twitch_id.to_string(), set_id.to_string()));
+    #[cfg(not(test))]
+    crate::services::seventv_eventapi::personal_set_seen(twitch_id, set_id);
+}
+
+/// A chat closed: once none has been open for `PERSONAL_RELEASE_AFTER`, other
+/// people's personal sets go. The account's own stays, for the picker and
+/// whispers.
+fn release_personal_sets_once_closed() {
+    static WAITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if WAITING.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
+    tauri::async_runtime::spawn(async {
+        tokio::time::sleep(PERSONAL_RELEASE_AFTER).await;
+        WAITING.store(false, std::sync::atomic::Ordering::Release);
+        if !get_current_channels().lock().await.is_empty() {
+            return;
+        }
+        let own = get_own_identity().lock().await.as_ref().map(|(_, id)| id.clone()).unwrap_or_default();
+        if let Ok(mut sets) = get_personal_emotes().write() {
+            release_personal_sets(&mut sets, &own);
+            PERSONAL_EMOTES_PRESENT.store(personal_sets_matter(&sets), std::sync::atomic::Ordering::Relaxed);
+        }
+    });
 }
 
 /// Parse the `gifs` PRIVMSG tag (Twitch, 2026-07-17) into positions that ride
@@ -1416,7 +1564,7 @@ impl ParseSnapshots {
         let personal = if sender_id.is_empty() || !PERSONAL_EMOTES_PRESENT.load(std::sync::atomic::Ordering::Relaxed) {
             None
         } else {
-            get_personal_emotes().read().ok().and_then(|g| g.peek(sender_id).map(|(_, m)| m.clone()))
+            personal_set_of(sender_id)
         };
         Self { channel, personal, cheermotes }
     }
@@ -1719,9 +1867,7 @@ fn get_own_identity() -> &'static Mutex<Option<(String, String)>> {
     OWN_IDENTITY.get_or_init(|| Mutex::new(None))
 }
 
-#[allow(clippy::type_complexity)]
-fn get_personal_emotes(
-) -> &'static std::sync::RwLock<lru::LruCache<String, (String, Arc<HashMap<String, Emote>>)>> {
+fn get_personal_emotes() -> &'static std::sync::RwLock<PersonalSets> {
     PERSONAL_EMOTES.get_or_init(|| {
         std::sync::RwLock::new(lru::LruCache::new(
             std::num::NonZeroUsize::new(512).expect("nonzero"),
@@ -1953,6 +2099,55 @@ fn history_segment_updates(before: &HashMap<String, String>, again: &[ChatMessag
         .collect()
 }
 
+/// Who a channel's emote table or cheermotes are fetched for, which decides
+/// whether an answer that lands late may still be kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TableFor {
+    /// A joined chat. It goes with the chat, so an answer landing after the
+    /// leave is dropped.
+    JoinedChat,
+    /// Rows drawn without joining the channel (VOD replay, a backlog read
+    /// ahead of its JOIN, the wallet). Kept with the few newest such channels.
+    WithoutJoin,
+}
+
+impl TableFor {
+    /// For a caller that may run before, or without, its channel's JOIN.
+    async fn asked_now(key: &str) -> Self {
+        if get_current_channels().lock().await.contains(key) {
+            TableFor::JoinedChat
+        } else {
+            TableFor::WithoutJoin
+        }
+    }
+
+    /// Whether `key`'s table may be stored. Asked with the table locked: a
+    /// leave drops the channel from the joined set first and its table second,
+    /// so a table stored on a yes is either wanted or removed by that leave.
+    async fn may_store(self, key: &str) -> bool {
+        self == TableFor::WithoutJoin || get_current_channels().lock().await.contains(key)
+    }
+}
+
+/// Channels kept without joining them: at most this many, oldest let go first.
+const UNJOINED_MAX: usize = 8;
+/// A channel noted this recently is never let go: MultiChat reads many
+/// backlogs at once, each a moment before its own JOIN.
+const UNJOINED_GRACE: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Notes `key` as the newest channel kept without a JOIN; the ones to let go.
+fn note_unjoined(ring: &mut VecDeque<(String, std::time::Instant)>, key: &str, now: std::time::Instant) -> Vec<String> {
+    ring.retain(|(k, _)| k != key);
+    ring.push_back((key.to_string(), now));
+    let mut gone = Vec::new();
+    while ring.len() > UNJOINED_MAX
+        && ring.front().is_some_and(|(_, at)| now.saturating_duration_since(*at) >= UNJOINED_GRACE)
+    {
+        gone.extend(ring.pop_front().map(|(k, _)| k));
+    }
+    gone
+}
+
 /// Announces each channel whose emote table was put in place (the saved
 /// dictionary or a provider refresh), for work waiting on one.
 static EMOTE_TABLE_INSTALLED: OnceLock<broadcast::Sender<String>> = OnceLock::new();
@@ -2076,6 +2271,7 @@ impl IrcService {
             };
             if !irc_alive {
                 *get_irc_writer().lock().await = None;
+                retire_own_lines().await;
             }
             let ws_alive = matches!(
                 get_ws_server_handle().lock().await.as_ref(),
@@ -2346,6 +2542,7 @@ impl IrcService {
             // its JOIN-ack state — the next session re-JOINs and re-confirms
             // everything in CURRENT_CHANNELS from scratch.
             *get_irc_writer().lock().await = None;
+            retire_own_lines().await;
             abort_keepalive_tasks().await;
             tracker_clear().await;
 
@@ -2668,6 +2865,7 @@ impl IrcService {
                     // the channel.
                     crate::services::eventsub_moderation::subscribe_channel(&init_channel, &cid)
                         .await;
+                    Self::drop_live_updates_if_left(&init_channel).await;
                 } else {
                     record_lifecycle(&format!(
                         "post-connect init: emote/id fetch failed for #{} (next session or join retries it)",
@@ -2987,6 +3185,14 @@ impl IrcService {
                     let is_own = (!own_id.is_empty() && own_id == chat_msg.user_id)
                         || (!own_login.is_empty() && own_login.eq_ignore_ascii_case(&chat_msg.username));
                     if is_own {
+                        if let Some(room_id) = Self::extract_tag_value(enhanced_message, "room-id") {
+                            let settled = crate::services::own_line_holds::with_holds(|h| {
+                                h.on_echo(&room_id, &own_id, &chat_msg.content, &chat_msg.id, tokio::time::Instant::now())
+                            });
+                            if settled {
+                                crate::services::whisper_service::hold_rooms_changed();
+                            }
+                        }
                         if let Some(raw_badges) = Self::extract_tag_value(enhanced_message, "badges") {
                             let ordered = crate::models::chat_layout::order_twitch_badge_tag(&raw_badges);
                             if !ordered.is_empty() {
@@ -3003,8 +3209,14 @@ impl IrcService {
                 let rules = ChatRules::snapshot();
                 let verdict = ChatRules::evaluate(&mut chat_msg, &rules);
                 if !verdict.drop {
-                    // Inbox, mention sound and notification, all from one call.
+                    // Inbox, mention/highlight sound (single-winner across windows), and notification.
                     crate::services::mention_inbox::on_verdict_raw(&chat_msg, &verdict, Some(enhanced_message));
+                    crate::services::streamnook_alert::on_live_message(&chat_msg, &verdict);
+                    crate::services::mention_ping::on_live_verdict(
+                        &chat_msg,
+                        &verdict,
+                        crate::services::mention_inbox::is_room_muted(&chat_msg),
+                    );
                     crate::services::chat_row_view::stamp(&mut chat_msg);
                     crate::services::late_third_party::note_if_early(&chat_msg, &enhanced_message);
                 }
@@ -3186,6 +3398,11 @@ impl IrcService {
             // USERSTATE arrives on join (and after own sends) — a JOIN ack.
             if let Some(ref ch) = channel_name {
                 confirm_join(ch).await;
+                if command == "USERSTATE" {
+                    let id = Self::extract_tag_value(trimmed, "id");
+                    let settled = own_line_slot::with_slots(|s| s.on_userstate(ch, id.as_deref(), tokio::time::Instant::now()));
+                    deliver_own_line(settled).await;
+                }
             }
 
             // Extract badges from USERSTATE and cache them per channel
@@ -3207,6 +3424,10 @@ impl IrcService {
                     // A new role (or subscribing) changes what the room's
                     // modes mean for the account: resend the room in words.
                     if crate::services::chat_send_limiter::note_own_badges(ch, &badges) {
+                        use crate::services::chat_send_limiter::Role;
+                        if matches!(Role::from_badges(&badges), Role::Moderator | Role::Broadcaster) {
+                            crate::services::mod_log_storage_service::note_moderated(ch);
+                        }
                         reship_room_state(ch).await;
                     }
                     get_user_badges_cache()
@@ -3247,14 +3468,11 @@ impl IrcService {
                 }
             }
 
-            // Extract emote-sets to fetch user's subscribed emotes
             if let Some(emote_sets) = Self::extract_tag_value(trimmed, "emote-sets") {
                 debug!(
                     "[IRC Chat] User has {} emote sets available",
                     emote_sets.split(',').count()
                 );
-                // TODO: Fetch emotes from user's subscribed sets
-                // This would require additional API calls to get emotes from each set
             }
         } else if command == "CLEARMSG" {
             // Single message deleted by mod
@@ -3347,6 +3565,24 @@ impl IrcService {
             // The human-readable notice text: the trailing param after the command
             let notice_text = line_trailing(trimmed).map(|t| t.trim().to_string());
 
+            // A refusal answers the own line still waiting in that room.
+            if let (Some(id), Some(ch)) = (msg_id.as_deref(), extract_channel_from_irc_line(trimmed)) {
+                let words = notice_text.as_deref();
+                let settled = own_line_slot::with_slots(|s| {
+                    s.on_notice(
+                        &ch,
+                        id,
+                        || {
+                            crate::services::twitch_service::helix_slow_wait_ms(Some(id), words, || {
+                                crate::services::chat_send_limiter::room_slow_seconds(&ch)
+                            })
+                        },
+                        tokio::time::Instant::now(),
+                    )
+                });
+                deliver_own_line(settled).await;
+            }
+
             let notice_event = serde_json::json!({
                 "type": "NOTICE",
                 "channel": extract_channel_from_irc_line(trimmed),
@@ -3436,13 +3672,35 @@ impl IrcService {
     /// prefixes) from Helix and cache it. Session-cached: a hit is a no-op, a
     /// PART evicts, so a re-JOIN refreshes. On any failure nothing is cached
     /// and parse_cheermote falls back to its static global list.
+    ///
+    /// For callers outside the join (the wallet), which may ask about a channel
+    /// nobody joined.
     pub(crate) async fn fetch_and_store_cheermotes(key: String, broadcaster_id: String) {
+        let table_for = TableFor::asked_now(&key).await;
+        Self::fetch_cheermotes_for(key, broadcaster_id, table_for).await;
+    }
+
+    async fn fetch_cheermotes_for(key: String, broadcaster_id: String, table_for: TableFor) {
         if get_channel_cheermotes().read().is_ok_and(|g| g.contains_key(&key)) {
             return;
         }
         let Some(set) = Self::fetch_cheermote_set(&key, &broadcaster_id).await else { return };
-        debug!("[IRC Chat] Cached {} cheermote prefixes for {}", set.len(), key);
-        if let Ok(mut g) = get_channel_cheermotes().write() { g.insert(key, Arc::new(set)); }
+        Self::store_cheermotes(&key, set, table_for).await;
+    }
+
+    async fn store_cheermotes(key: &str, set: CheermoteSet, table_for: TableFor) {
+        {
+            // Held over the store: a leave drops the channel here first, then its cheermotes.
+            let joined = get_current_channels().lock().await;
+            if table_for == TableFor::JoinedChat && !joined.contains(key) {
+                return;
+            }
+            debug!("[IRC Chat] Cached {} cheermote prefixes for {}", set.len(), key);
+            if let Ok(mut g) = get_channel_cheermotes().write() { g.insert(key.to_string(), Arc::new(set)); }
+        }
+        if table_for == TableFor::WithoutJoin {
+            Self::keep_unjoined_channel(key).await;
+        }
     }
 
     /// A channel's cheermote set read from Helix, stored nowhere: a pinned
@@ -3711,6 +3969,7 @@ impl IrcService {
         message: &str,
         reply_parent_msg_id: Option<&str>,
         target_channel: Option<&str>,
+        local_id: Option<&str>,
     ) -> Result<()> {
         // Resolve the target channel without locking the channel set across the
         // send. Falls back to "the only currently-joined channel" when the caller
@@ -3756,78 +4015,65 @@ impl IrcService {
             }
         }
 
-        let writer_lock = get_irc_writer().lock().await;
-        let writer = writer_lock
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("IRC connection not established"))?
-            .clone();
-        drop(writer_lock);
-
-        let mut w = writer.lock().await;
-
-        // Format message with reply if needed
-        let formatted_message = if let Some(parent_id) = reply_parent_msg_id {
-            format!(
-                "@reply-parent-msg-id={} PRIVMSG #{} :{}\r\n",
-                parent_id, channel, message
-            )
-        } else {
-            format!("PRIVMSG #{} :{}\r\n", channel, message)
-        };
-
         debug!("[IRC Chat] Sending message: {}", message);
-        w.send_line(&formatted_message).await?;
-        drop(w);
+        let line = own_line_slot::OwnLine { channel: &channel, message, reply_parent_id: reply_parent_msg_id, local_id };
+        let seq = own_line_slot::write_own_line(line, async { get_irc_writer().lock().await.clone() }, deliver_own_line).await?;
 
-        // Messages sent over THIS connection get no IRC echo (Helix sends do,
-        // and reach the parsed-message path like anyone else's). Surface them
-        // to the chat logger and plugins from here, mirroring the chat UI's
-        // local echo. Slash-commands other than /me are not chat lines (their
-        // effects, like timeouts, are logged where the server reports them).
-        let is_command = message.starts_with('/') && !message.starts_with("/me ");
-        if !is_command {
-            let login = get_own_identity()
-                .lock()
-                .await
-                .as_ref()
-                .map(|(login, _)| login.clone())
-                .unwrap_or_default();
-            ChatLoggerService::log_own_message(&channel, &login, message);
-            Self::record_own_irc_line(&channel, message).await;
+        // A line written on this connection gets no IRC echo. It reaches the
+        // chat log, history and plugins once Twitch has not refused it.
+        if let Some(seq) = seq {
+            let channel = channel.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(own_line_slot::ANSWER_WAIT).await;
+                let settled = own_line_slot::with_slots(|s| s.expire(&channel, seq, tokio::time::Instant::now()));
+                deliver_own_line(settled).await;
+            });
         }
+        Ok(())
+    }
+
+    /// The user's own chat line, written on this connection, as Twitch let it
+    /// stand: into the chat log, history and plugins. Slash commands other
+    /// than /me are not chat lines (their effects, like timeouts, are logged
+    /// where the server reports them).
+    async fn record_own_sent_line(channel: &str, message: &str) {
+        let login = get_own_identity()
+            .lock()
+            .await
+            .as_ref()
+            .map(|(login, _)| login.clone())
+            .unwrap_or_default();
+        ChatLoggerService::log_own_message(channel, &login, message);
+        Self::record_own_irc_line(channel, message).await;
         // Plugin delivery uses an empty id (no server-assigned id exists).
-        if !is_command {
-            if let Some(host) = PLUGIN_HOST.get() {
-                if host.wants_chat_messages().await {
-                    let (login, user_id) =
-                        get_own_identity().lock().await.clone().unwrap_or_default();
-                    let (text, is_action) = match message.strip_prefix("/me ") {
-                        Some(rest) => (rest, true),
-                        None => (message, false),
-                    };
-                    host.emit_chat_message(json!({
-                        "channel": channel,
-                        "message": {
-                            "id": "",
-                            "user_id": user_id,
-                            "login": login,
-                            "display_name": login,
-                            "color": Value::Null,
-                            "badges": [],
-                            "text": text,
-                            "is_action": is_action,
-                            "msg_type": Value::Null,
-                            "system_message": Value::Null,
-                            "bits": Value::Null,
-                            "ts": chrono::Utc::now().to_rfc3339(),
-                        }
-                    }))
-                    .await;
-                }
+        if let Some(host) = PLUGIN_HOST.get() {
+            if host.wants_chat_messages().await {
+                let (login, user_id) =
+                    get_own_identity().lock().await.clone().unwrap_or_default();
+                let (text, is_action) = match message.strip_prefix("/me ") {
+                    Some(rest) => (rest, true),
+                    None => (message, false),
+                };
+                host.emit_chat_message(json!({
+                    "channel": channel,
+                    "message": {
+                        "id": "",
+                        "user_id": user_id,
+                        "login": login,
+                        "display_name": login,
+                        "color": Value::Null,
+                        "badges": [],
+                        "text": text,
+                        "is_action": is_action,
+                        "msg_type": Value::Null,
+                        "system_message": Value::Null,
+                        "bits": Value::Null,
+                        "ts": chrono::Utc::now().to_rfc3339(),
+                    }
+                }))
+                .await;
             }
         }
-
-        Ok(())
     }
 
     /// Wait up to `max_attempts` × 50ms for the IRC writer to be set. `start`
@@ -4003,6 +4249,7 @@ impl IrcService {
                     .await;
                 crate::services::eventsub_moderation::subscribe_channel(&key, &broadcaster_id)
                     .await;
+                Self::drop_live_updates_if_left(&key).await;
             });
         }
 
@@ -4222,11 +4469,16 @@ impl IrcService {
         ChatHistory::clear_channel(key);
         crate::services::automod_queue::AutomodQueue::clear_channel(key);
         crate::services::suspicious_users::SuspiciousUsers::clear_channel(key);
+        crate::services::own_line_holds::forget_channel(key);
+        crate::services::chat_send_limiter::forget_channel(key);
+        ChatLoggerService::close_channel(key);
 
         // Stop receiving 7TV EventAPI updates for this channel.
         crate::services::seventv_eventapi::unsubscribe_channel(key).await;
         // Stop the moderator-view subscription for this channel.
         crate::services::eventsub_moderation::unsubscribe_channel(key).await;
+        crate::services::seventv_cosmetics_resolver::chat_closed();
+        release_personal_sets_once_closed();
 
         Ok(())
     }
@@ -4270,7 +4522,19 @@ impl IrcService {
         defer_refresh: bool,
     ) -> Option<String> {
         debug!("[IRC Chat] Fetching emotes for channel: {}", channel_name);
+        // Asked before anything is awaited: a chat joined now that is left
+        // while its providers answer keeps nothing, and a backlog read ahead
+        // of its JOIN still gets its table.
+        let table_for = TableFor::asked_now(&channel_name.to_lowercase()).await;
+        Self::resolve_emotes_for(channel_name, emote_service, defer_refresh, table_for).await
+    }
 
+    async fn resolve_emotes_for(
+        channel_name: &str,
+        emote_service: Arc<tokio::sync::RwLock<EmoteService>>,
+        defer_refresh: bool,
+        table_for: TableFor,
+    ) -> Option<String> {
         // Pull the OAuth token so the cache write here matches what the
         // frontend's token-bearing fetch produces. Without this, an IRC-side
         // write can race ahead of the frontend's call and leave the shared
@@ -4285,10 +4549,10 @@ impl IrcService {
         // background search finishes the job as soon as IRC names the room.
         let Some(user_id) = crate::services::channel_ids::resolve(&key).await else {
             warn!("[IRC Chat] No id yet for {}; its emotes follow once the room is named", channel_name);
-            Self::spawn_late_emote_seed(channel_name.to_string(), emote_service);
+            Self::spawn_late_emote_seed(channel_name.to_string(), emote_service, table_for);
             return None;
         };
-        Self::seed_with_id(channel_name, &key, &user_id, access_token, emote_service, defer_refresh).await;
+        Self::seed_with_id(channel_name, &key, &user_id, access_token, emote_service, defer_refresh, table_for).await;
         Some(user_id)
     }
 
@@ -4300,14 +4564,31 @@ impl IrcService {
         get_channel_emotes().lock().await.remove(&login);
         let svc = Arc::new(tokio::sync::RwLock::new(EmoteService::new()));
         let access_token = TwitchService::get_token().await.ok();
-        Self::seed_with_id(&login, &login, &id, access_token, svc, true).await;
+        Self::seed_with_id(&login, &login, &id, access_token, svc, true, TableFor::JoinedChat).await;
         crate::services::seventv_eventapi::unsubscribe_channel(&login).await;
+        if !Self::is_joined(&login).await {
+            return;
+        }
         crate::services::seventv_eventapi::subscribe_channel(&login, &id).await;
+        Self::drop_live_updates_if_left(&login).await;
+    }
+
+    /// Subscribing looks ids up over the network, which can outlast the chat:
+    /// a channel left meanwhile has its live updates stopped again.
+    async fn drop_live_updates_if_left(key: &str) {
+        if !Self::is_joined(key).await {
+            crate::services::seventv_eventapi::unsubscribe_channel(key).await;
+            crate::services::eventsub_moderation::unsubscribe_channel(key).await;
+        }
     }
 
     /// Finds a room's id in the background when the join could not, then
     /// seeds and refreshes its emote table. One search per room.
-    fn spawn_late_emote_seed(channel_name: String, emote_service: Arc<tokio::sync::RwLock<EmoteService>>) {
+    fn spawn_late_emote_seed(
+        channel_name: String,
+        emote_service: Arc<tokio::sync::RwLock<EmoteService>>,
+        table_for: TableFor,
+    ) {
         let key = channel_name.to_lowercase();
         if !late_emote_seeds().lock().map(|mut s| s.insert(key.clone())).unwrap_or(false) {
             return;
@@ -4326,7 +4607,7 @@ impl IrcService {
                 return;
             };
             let access_token = TwitchService::get_token().await.ok();
-            Self::seed_with_id(&channel_name, &key, &id, access_token, emote_service, true).await;
+            Self::seed_with_id(&channel_name, &key, &id, access_token, emote_service, true, table_for).await;
         });
     }
 
@@ -4340,8 +4621,12 @@ impl IrcService {
         access_token: Option<String>,
         emote_service: Arc<tokio::sync::RwLock<EmoteService>>,
         defer_refresh: bool,
+        table_for: TableFor,
     ) {
         let key = key.to_string();
+        if !table_for.may_store(&key).await {
+            return; // left while its id was looked up
+        }
 
         // Cheermotes ride the same join: Helix `bits/cheermotes` with
         // this broadcaster id is the only source of the channel's own
@@ -4351,7 +4636,7 @@ impl IrcService {
             let cheer_key = key.clone();
             let broadcaster_id = user_id.to_string();
             tokio::spawn(async move {
-                Self::fetch_and_store_cheermotes(cheer_key, broadcaster_id).await;
+                Self::fetch_cheermotes_for(cheer_key, broadcaster_id, table_for).await;
             });
         }
 
@@ -4366,6 +4651,9 @@ impl IrcService {
             if let Some(mut disk_set) = crate::services::emote_set_cache::load(user_id) {
                 let mut map = get_channel_emotes().lock().await;
                 if !map.contains_key(&key) {
+                    if !table_for.may_store(&key).await {
+                        return;
+                    }
                     debug!(
                         "[IRC Chat] Seeded {} from disk dictionary (7TV: {})",
                         channel_name,
@@ -4379,6 +4667,9 @@ impl IrcService {
                 }
                 seeded = true;
             }
+        }
+        if seeded && table_for == TableFor::WithoutJoin {
+            Self::keep_unjoined_channel(&key).await;
         }
 
         // A caller that asked to wait still gets the seeded map back at once
@@ -4400,7 +4691,7 @@ impl IrcService {
                     let whole = {
                         let _gate = gate;
                         let _permit = emote_refresh_permits().acquire_owned().await.ok();
-                        Self::refresh_channel_emotes(name.clone(), k.clone(), uid.clone(), access_token, svc.clone()).await
+                        Self::refresh_channel_emotes(name.clone(), k.clone(), uid.clone(), access_token, svc.clone(), table_for).await
                     };
                     if !whole {
                         Self::spawn_emote_retry(name, k, uid, svc);
@@ -4414,6 +4705,7 @@ impl IrcService {
                 user_id.to_string(),
                 access_token,
                 emote_service.clone(),
+                table_for,
             )
             .await;
             if !whole {
@@ -4452,6 +4744,7 @@ impl IrcService {
                     user_id.clone(),
                     access_token,
                     emote_service.clone(),
+                    TableFor::JoinedChat,
                 )
                 .await
                 {
@@ -4480,7 +4773,13 @@ impl IrcService {
         user_id: String,
         access_token: Option<String>,
         emote_service: Arc<tokio::sync::RwLock<EmoteService>>,
+        table_for: TableFor,
     ) -> bool {
+        // A chat left while this waited for its turn needs no answer, so there
+        // is nothing to retry either.
+        if !table_for.may_store(&key).await {
+            return true;
+        }
         // Snapshot the service out of the RwLock (guard drops at end of
         // statement) so the lock is never held across the network fetch; a
         // future writer would otherwise convoy every reader behind an
@@ -4513,6 +4812,7 @@ impl IrcService {
                 let whole = seven_tv_ok && crate::services::emote_service::fetch_was_whole(&user_id);
                 let seven_tv_rows = emote_set.seven_tv.len();
                 if Self::install_fetched_set(
+                    table_for,
                     &key,
                     &user_id,
                     refresh_window.start(),
@@ -4531,7 +4831,7 @@ impl IrcService {
                     note_emote_table_installed(&key);
                 } else {
                     debug!(
-                        "[IRC Chat] Keeping held set for {}; 7TV channel fetch was deficient (7TV {})",
+                        "[IRC Chat] Fetched set for {} not installed: the chat was left, or its 7TV fetch was deficient (7TV {})",
                         channel_name, seven_tv_rows
                     );
                 }
@@ -4553,7 +4853,11 @@ impl IrcService {
     /// The deltas that landed up to the table's lock are replayed before the
     /// save; any that land while it is written are replayed under the lock, and
     /// the dictionary is written again for them.
+    ///
+    /// Nothing is installed for a joined chat that has since been left; its
+    /// dictionary is still saved, for the next visit.
     async fn install_fetched_set(
+        table_for: TableFor,
         key: &str,
         user_id: &str,
         started: u64,
@@ -4571,7 +4875,7 @@ impl IrcService {
         }
         let late = {
             let mut map = get_channel_emotes().lock().await;
-            if !seven_tv_ok && map.contains_key(key) {
+            if (!seven_tv_ok && map.contains_key(key)) || !table_for.may_store(key).await {
                 return false;
             }
             // Deltas are journaled under this lock, so none can be missed here.
@@ -4589,6 +4893,9 @@ impl IrcService {
         };
         if late > 0 {
             schedule_dictionary_write(key.to_string(), user_id.to_string());
+        }
+        if table_for == TableFor::WithoutJoin {
+            Self::keep_unjoined_channel(key).await;
         }
         true
     }
@@ -4649,6 +4956,7 @@ impl IrcService {
             user_id.to_string(),
             access_token,
             emote_service.clone(),
+            TableFor::JoinedChat,
         )
         .await;
         drop(_permit);
@@ -4667,41 +4975,28 @@ impl IrcService {
         emote_service: Arc<tokio::sync::RwLock<EmoteService>>,
     ) {
         let key = channel_name.to_lowercase();
-        {
-            let map = get_channel_emotes().lock().await;
-            if map.get(&key).map(|s| s.seven_tv.len()).unwrap_or(0) > 0 {
-                return;
-            }
+        let held = get_channel_emotes().lock().await.get(&key).is_some_and(|s| !s.seven_tv.is_empty());
+        if held {
+            Self::keep_unjoined_channel(&key).await;
+            return;
         }
-        let _ = Self::fetch_and_store_emotes(channel_name, emote_service).await;
-        Self::reap_parse_only_channels(&key).await;
+        let _ = Self::resolve_emotes_for(channel_name, emote_service, false, TableFor::WithoutJoin).await;
     }
 
-    /// Channels entered ONLY through the parse path (VOD replay) never JOIN, so
-    /// part_channel's eviction never runs for them and their emote sets would
-    /// accumulate for the session. A small ring reaps the oldest once more than
-    /// a handful are held; membership in CURRENT_CHANNELS is re-checked at
-    /// evict time so a channel that later genuinely JOINed is never touched.
-    async fn reap_parse_only_channels(key: &str) {
-        const PARSE_ONLY_MAX: usize = 8;
-        static PARSE_ONLY_KEYS: OnceLock<Mutex<VecDeque<String>>> = OnceLock::new();
-        let ring = PARSE_ONLY_KEYS.get_or_init(|| Mutex::new(VecDeque::new()));
+    /// A channel whose tables were stored without a JOIN is never PARTed, so it
+    /// is noted here instead, and the oldest such channels are let go once more
+    /// than a handful are held. Nothing happens for a joined channel.
+    async fn keep_unjoined_channel(key: &str) {
+        static UNJOINED: OnceLock<Mutex<VecDeque<(String, std::time::Instant)>>> = OnceLock::new();
 
         if get_current_channels().lock().await.contains(key) {
             return;
         }
-        let evict = {
-            let mut g = ring.lock().await;
-            if !g.iter().any(|k| k == key) {
-                g.push_back(key.to_string());
-            }
-            if g.len() > PARSE_ONLY_MAX {
-                g.pop_front()
-            } else {
-                None
-            }
+        let gone = {
+            let mut ring = UNJOINED.get_or_init(|| Mutex::new(VecDeque::new())).lock().await;
+            note_unjoined(&mut ring, key, std::time::Instant::now())
         };
-        if let Some(old_key) = evict {
+        for old_key in gone {
             Self::evict_parse_only_channel(&old_key).await;
         }
     }
@@ -4709,13 +5004,19 @@ impl IrcService {
     /// Drop a parse-only channel's tables and remembered lines, unless it has
     /// since genuinely joined.
     async fn evict_parse_only_channel(old_key: &str) {
-        if !get_current_channels().lock().await.contains(old_key) {
-            get_channel_emotes().lock().await.remove(old_key);
-            drop_parse_lookup(old_key);
-            crate::services::emote_restamp::forget(old_key);
-            if let Ok(mut g) = get_channel_cheermotes().write() {
-                g.remove(old_key);
+        {
+            // The joined set is read with the table held, so a JOIN landing now
+            // either keeps this table or finds none and seeds its own.
+            let mut map = get_channel_emotes().lock().await;
+            if get_current_channels().lock().await.contains(old_key) {
+                return;
             }
+            map.remove(old_key);
+            drop_parse_lookup(old_key);
+        }
+        crate::services::emote_restamp::forget(old_key);
+        if let Ok(mut g) = get_channel_cheermotes().write() {
+            g.remove(old_key);
         }
     }
 
@@ -4731,7 +5032,7 @@ impl IrcService {
     pub async fn has_personal_set(twitch_id: &str, set_id: &str) -> bool {
         get_personal_emotes()
             .read()
-            .map(|g| g.peek(twitch_id).map(|(s, _)| s == set_id).unwrap_or(false))
+            .map(|g| g.peek(twitch_id).is_some_and(|(s, set)| s == set_id && !is_released(set)))
             .unwrap_or(false)
     }
 
@@ -4855,6 +5156,7 @@ impl IrcService {
                                 modifier_flags: emote.modifier_flags,
                                 is_personal: Some(true),
                                 local_path: None,
+                                is_unlisted: emote.is_unlisted,
                             }
                         }
                         None => segment.clone(),
@@ -4887,10 +5189,7 @@ impl IrcService {
         // Recompute rather than leave the fast-path gate latched on: this was
         // the one path that never reset it, so a single personal set ever seen
         // taxed every message for the rest of the session.
-        PERSONAL_EMOTES_PRESENT.store(
-            g.iter().any(|(_, (_, m))| !m.is_empty()),
-            std::sync::atomic::Ordering::Relaxed,
-        );
+        PERSONAL_EMOTES_PRESENT.store(personal_sets_matter(&g), std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Everything per-message parsing reads, snapshotted once per message with
@@ -4907,10 +5206,7 @@ impl IrcService {
         {
             None
         } else {
-            get_personal_emotes()
-                .read()
-                .ok()
-                .and_then(|g| g.peek(sender_id).map(|(_, m)| m.clone()))
+            personal_set_of(sender_id)
         };
         let cheermotes = get_channel_cheermotes()
             .read()
@@ -5020,6 +5316,7 @@ impl IrcService {
                 modifier_flags: None,
                 is_personal: None,
                 local_path: None,
+                is_unlisted: false,
             });
 
             last_char_index = emote.end + 1;
@@ -5117,6 +5414,7 @@ impl IrcService {
                     modifier_flags: emote.modifier_flags,
                     is_personal: from_personal.then_some(true),
                     local_path: None,
+                    is_unlisted: emote.is_unlisted,
                 });
             } else {
                 // Convert emoji shortcodes first
@@ -6165,6 +6463,7 @@ impl IrcService {
 
         // Clear IRC writer
         *get_irc_writer().lock().await = None;
+        retire_own_lines().await;
 
         // Stop WS server. This stops it accepting; the page sockets it already
         // serves are closed at the end, once everything below is cleared.
@@ -6192,6 +6491,8 @@ impl IrcService {
         crate::services::seventv_eventapi::clear_all().await;
         // Same for the moderator-view subscriptions.
         crate::services::eventsub_moderation::clear_all().await;
+        crate::services::seventv_cosmetics_resolver::chat_closed();
+        release_personal_sets_once_closed();
 
         // Drop the WS port marker so the next start_chat does a full cold
         // bring-up rather than thinking a stale port is still serving.
@@ -6235,6 +6536,7 @@ impl IrcService {
         }
         abort_keepalive_tasks().await;
         *get_irc_writer().lock().await = None;
+        retire_own_lines().await;
         let held: HashSet<String> = std::mem::take(&mut *get_current_channels().lock().await);
         tracker_clear().await;
         Self::keep_emote_tables_for(&held).await;
@@ -6245,6 +6547,8 @@ impl IrcService {
         crate::services::account_automations::on_claims_reset();
         crate::services::seventv_eventapi::clear_all().await;
         crate::services::eventsub_moderation::clear_all().await;
+        crate::services::seventv_cosmetics_resolver::chat_closed();
+        release_personal_sets_once_closed();
     }
 
     /// The caches one IRC session fills about the signed-in account and its
@@ -7289,6 +7593,7 @@ mod personal_emote_tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         }
     }
 
@@ -7361,6 +7666,35 @@ mod personal_emote_tests {
         assert!(IrcService::apply_personal_emotes(owner, &[text("hello")]).is_none());
         assert!(IrcService::apply_personal_emotes("someone-else", &segments).is_none());
         get_personal_emotes().write().unwrap().pop(owner);
+    }
+
+    fn held(set_id: &str) -> (String, Arc<HashMap<String, Emote>>) {
+        (set_id.to_string(), Arc::new([("cuh".to_string(), emote("e1", "cuh"))].into_iter().collect()))
+    }
+
+    #[test]
+    fn closing_every_chat_lets_go_of_other_peoples_sets_but_not_whose_they_are() {
+        let mut sets = PersonalSets::new(std::num::NonZeroUsize::new(8).unwrap());
+        sets.put("me".into(), held("my-set"));
+        sets.put("chatter".into(), held("their-set"));
+        release_personal_sets(&mut sets, "me");
+        assert_eq!(sets.peek("me").map(|(_, set)| set.len()), Some(1));
+        let (set_id, set) = sets.peek("chatter").unwrap();
+        assert!(set.is_empty() && is_released(set));
+        assert_eq!(set_id, "their-set");
+        sets.pop("me");
+        assert!(personal_sets_matter(&sets), "a let-go set is still looked for, so it can come back");
+    }
+
+    #[tokio::test]
+    async fn a_let_go_set_is_asked_for_once_when_its_owner_is_seen_again() {
+        let owner = "personal-released-owner";
+        get_personal_emotes().write().unwrap().put(owner.to_string(), ("their-set".to_string(), released_set().clone()));
+        assert!(!IrcService::has_personal_set(owner, "their-set").await, "so the fetch is not skipped");
+        assert!(personal_set_of(owner).is_none());
+        assert!(personal_set_of(owner).is_none());
+        let asked: Vec<_> = PERSONAL_ASKED.lock().unwrap().iter().filter(|(id, _)| id == owner).cloned().collect();
+        assert_eq!(asked, [(owner.to_string(), "their-set".to_string())]);
     }
 }
 
@@ -7670,6 +8004,7 @@ mod tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         };
         let set = EmoteSet {
             twitch: Vec::new(),
@@ -8410,6 +8745,68 @@ mod history_notice_tests {
     }
 
     #[tokio::test]
+    async fn an_answer_landing_after_the_chat_was_left_is_not_kept() {
+        let (key, user_id) = ("left_before_answer_chan", "left-before-answer-id");
+        let install = |table_for| IrcService::install_fetched_set(table_for, key, user_id, 0, set_of(&[("A", "late")]), true, false);
+
+        assert!(!install(TableFor::JoinedChat).await);
+        assert!(held_names(key).await.is_empty());
+        assert!(parse_lookup_for(key).is_none());
+
+        assert!(install(TableFor::WithoutJoin).await, "a replay never joins and still gets its table");
+        assert_eq!(held_names(key).await, vec!["late"]);
+        forget_table(key).await;
+
+        get_current_channels().lock().await.insert(key.to_string());
+        assert!(install(TableFor::JoinedChat).await);
+        assert_eq!(held_names(key).await, vec!["late"]);
+        get_current_channels().lock().await.remove(key);
+        forget_table(key).await;
+    }
+
+    #[tokio::test]
+    async fn cheermotes_landing_after_the_chat_was_left_are_not_kept() {
+        let key = "left_before_cheermotes_chan";
+        let set = || CheermoteSet::from([("cheer".to_string(), Vec::new())]);
+        IrcService::store_cheermotes(key, set(), TableFor::JoinedChat).await;
+        assert!(channel_cheermote_set(key).is_none());
+        IrcService::store_cheermotes(key, set(), TableFor::WithoutJoin).await;
+        assert!(channel_cheermote_set(key).is_some(), "the wallet reads a channel nobody joined");
+        if let Ok(mut g) = get_channel_cheermotes().write() {
+            g.remove(key);
+        }
+    }
+
+    #[test]
+    fn channels_kept_without_joining_stay_few_and_newest() {
+        let start = std::time::Instant::now();
+        let mut ring = VecDeque::new();
+        for n in 0..30 {
+            assert!(note_unjoined(&mut ring, &format!("chan{n}"), start).is_empty(), "a burst of backlogs keeps them all");
+        }
+        let later = start + UNJOINED_GRACE;
+        let gone = note_unjoined(&mut ring, "chan0", later);
+        assert_eq!(ring.len(), UNJOINED_MAX);
+        assert_eq!(gone.len(), 30 - UNJOINED_MAX);
+        assert!(!gone.contains(&"chan0".to_string()), "the channel just used again stays");
+        assert_eq!(ring.back().map(|(k, _)| k.as_str()), Some("chan0"));
+    }
+
+    #[tokio::test]
+    async fn a_followers_only_countdown_stops_when_its_chat_is_not_joined() {
+        use crate::services::chat_send_limiter as limiter;
+        let chan = "countdown_left_chan";
+        limiter::note_room_state(chan, limiter::RoomModes { followers_only_minutes: Some(10), ..Default::default() });
+        let gen = limiter::note_own_follow(chan, Some(Some(chrono::Utc::now())));
+        tokio::time::timeout(std::time::Duration::from_secs(5), run_follow_countdown(chan.to_string(), gen))
+            .await
+            .expect("no countdown for a chat nobody has open");
+        reship_room_state(chan).await;
+        assert!(get_room_state_cache().lock().await.get(chan).is_none(), "its room is not cached again");
+        limiter::forget_channel(chan);
+    }
+
+    #[tokio::test]
     async fn an_edit_made_during_a_refresh_survives_the_older_answer() {
         let (key, user_id) = ("edit_during_refresh_chan", "edit-during-refresh-id");
         get_channel_emotes().lock().await.insert(key.to_string(), set_of(&[("A", "old")]));
@@ -8422,6 +8819,7 @@ mod history_notice_tests {
         IrcService::apply_seventv_delta(key, user_id, &delta, &[]).await;
         // The answer was produced before the edit and lacks it.
         let installed = IrcService::install_fetched_set(
+            TableFor::WithoutJoin,
             key,
             user_id,
             window.start(),
@@ -8452,6 +8850,7 @@ mod history_notice_tests {
         };
         IrcService::apply_seventv_delta(key, user_id, &delta, &[]).await;
         IrcService::install_fetched_set(
+            TableFor::WithoutJoin,
             key,
             user_id,
             window.start(),
@@ -8480,6 +8879,7 @@ mod history_notice_tests {
         // The answer began after the edit and does not show it: it is what the
         // providers say, and nothing is added to it.
         IrcService::install_fetched_set(
+            TableFor::WithoutJoin,
             key,
             user_id,
             window.start(),
@@ -8695,7 +9095,7 @@ mod chat_fixture_tests {
                 "chat_design": design,
                 "emotes": inputs["emotes"],
                 // What `command_catalog` answers a viewer on a phone.
-                "commands": crate::services::command_catalog::catalog(true, false, false, &[], ""),
+                "commands": crate::services::command_catalog::catalog(true, false, false, false, &[], ""),
                 "frames": frames,
             });
             std::fs::write(&path, serde_json::to_string_pretty(&fixture).unwrap() + "\n").expect("write fixtures");
@@ -8991,5 +9391,57 @@ mod command_by_token_tests {
             ),
             "moderator/1,subscriber/12"
         );
+    }
+}
+
+#[cfg(test)]
+mod own_line_wiring_tests {
+    const SRC: &str = include_str!("irc_service.rs");
+
+    /// The source above these tests, so their own string literals never match.
+    fn code() -> &'static str {
+        &SRC[..SRC.find("mod own_line_wiring_tests").expect("this module")]
+    }
+
+    fn body_of(start: &str) -> &'static str {
+        let code = code();
+        let rest = &code[code.find(start).expect(start) + start.len()..];
+        let end = rest
+            .match_indices("\n    }")
+            .find(|(at, close)| matches!(rest.as_bytes().get(at + close.len()), Some(b'\r' | b'\n')))
+            .expect("end of the function")
+            .0;
+        &rest[..end]
+    }
+
+    #[test]
+    fn the_read_loop_hands_userstate_and_notice_to_the_slot() {
+        let read = body_of("async fn handle_irc_message(");
+        let userstate = read.find("command == \"USERSTATE\" || command == \"GLOBALUSERSTATE\"").expect("the USERSTATE arm");
+        let notice = read.find("command == \"NOTICE\"").expect("the NOTICE arm");
+        let ack = read.find("s.on_userstate(ch, id.as_deref()").expect("USERSTATE reaches the slot");
+        let refusal = read.find("s.on_notice(").expect("NOTICE reaches the slot");
+        assert!(userstate < ack && ack < notice, "the ack hook sits in the USERSTATE arm");
+        assert!(notice < refusal, "the refusal hook sits in the NOTICE arm");
+        assert_eq!(read.matches("deliver_own_line(settled).await;").count(), 2);
+    }
+
+    #[test]
+    fn every_writer_teardown_retires_the_waiting_lines() {
+        let code = code();
+        let clears: Vec<usize> = code.match_indices("*get_irc_writer().lock().await = None;").map(|(at, _)| at).collect();
+        assert!(clears.len() >= 4, "the writer is torn down in {} places", clears.len());
+        for at in clears {
+            let next = code[at..].lines().nth(1).unwrap_or_default().trim();
+            assert_eq!(next, "retire_own_lines().await;", "a teardown at byte {at} leaves its lines waiting");
+        }
+    }
+
+    #[test]
+    fn send_message_writes_through_the_slot_and_arms_the_answer_timer() {
+        let send = body_of("pub async fn send_message(");
+        assert!(send.contains("own_line_slot::write_own_line(line, async { get_irc_writer().lock().await.clone() }, deliver_own_line)"));
+        assert!(send.contains("s.expire(&channel, seq,"));
+        assert!(!send.contains("send_line("), "no write bypasses the slot");
     }
 }

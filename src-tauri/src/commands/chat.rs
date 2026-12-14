@@ -107,25 +107,25 @@ pub async fn provider_chat_disconnect(
     Ok(())
 }
 
-/// Send a message to a non-Twitch source via its adapter.
-#[tauri::command]
-pub async fn provider_send_message(
+pub(crate) async fn send_provider_message(
     provider: String,
     channel: String,
     text: String,
     reply_to: Option<String>,
+    record_recent: bool,
 ) -> Result<SendOutcome, String> {
     match registry().await.get(&provider) {
         Some(p) => {
             let outcome = p.send(&channel, &text, reply_to.as_deref()).await.map_err(|e| e.to_string())?;
             if outcome.is_sent {
                 crate::services::member_stats::count(crate::services::member_stats::Stat::MessagesSent, 1);
-                // Only Kick has a channel emote set in Rust; YouTube and TikTok
-                // sends are not tallied for emote usage.
                 if provider == "kick" {
                     let (channel, text) = (channel.clone(), text.clone());
                     tauri::async_runtime::spawn(async move {
                         let set = crate::services::providers::kick_emotes::channel_emote_set(&channel).await;
+                        if record_recent {
+                            crate::services::recent_emotes::record_in_set(&set, &text);
+                        }
                         crate::services::member_stats::count_emotes(crate::services::recent_emotes::used_in_set(&set, &text));
                     });
                 }
@@ -138,6 +138,17 @@ pub async fn provider_send_message(
             drop_reason: Some("provider unavailable".into()),
         }),
     }
+}
+
+/// Send a message to a non-Twitch source via its adapter.
+#[tauri::command]
+pub async fn provider_send_message(
+    provider: String,
+    channel: String,
+    text: String,
+    reply_to: Option<String>,
+) -> Result<SendOutcome, String> {
+    send_provider_message(provider, channel, text, reply_to, true).await
 }
 
 /// Whether the user can currently send to a non-Twitch source (read-only,
@@ -752,6 +763,7 @@ pub async fn send_chat_message(
     sender_id: Option<String>,
     sender_account_id: Option<String>,
     pin_after_send: Option<bool>,
+    local_id: Option<String>,
 ) -> Result<SentMessage, String> {
     // A typed message that cheers is never sent as chat: that would spend
     // nothing and show as plain text. It comes back held, with the total and
@@ -773,27 +785,40 @@ pub async fn send_chat_message(
         .await
         {
             return Ok(SentMessage {
-                sent: SendResult { message_id: None, is_sent: false, drop_reason: None },
+                sent: SendResult::dropped(None),
                 pin_error: None,
                 cheer: Some(cheer),
             });
         }
     }
-    let sent = ChatService::send_message(
-        &message,
-        reply_parent_msg_id.as_deref(),
-        target_channel.as_deref(),
-        broadcaster_id.as_deref(),
-        sender_id.as_deref(),
-        sender_account_id.as_deref(),
-    )
-    .await
-    .map_err(|e| e.to_string())?;
+    // The manual composer never queues a line. A moderation command can
+    // still run during the wait; /me posts a chat line and obeys slow mode.
+    let chat_room = target_channel.as_deref().filter(|_| crate::services::chat_send_limiter::is_chat_line(&message));
+    let slow_wait = || chat_room.and_then(|room| {
+        crate::services::chat_send_limiter::manual_slow_wait_ms(room, sender_account_id.as_deref())
+    });
+    if let Some(ms) = slow_wait().filter(|ms| *ms > 0) {
+        let reason = format!("Slow mode: you can send again in {}s.", ms.div_ceil(1000));
+        let sent = SendResult { slow_mode_wait_ms: Some(ms), ..SendResult::dropped(Some(reason)) };
+        return Ok(SentMessage { sent, pin_error: None, cheer: None });
+    }
+    let mut sent = typed_send_outcome(
+        ChatService::send_message(
+            &message,
+            reply_parent_msg_id.as_deref(),
+            target_channel.as_deref(),
+            broadcaster_id.as_deref(),
+            sender_id.as_deref(),
+            sender_account_id.as_deref(),
+            local_id.as_deref(),
+        )
+        .await,
+    )?;
     // The picker offers the emotes you just used first.
     if sent.is_sent {
         crate::services::member_stats::count(crate::services::member_stats::Stat::MessagesSent, 1);
         if let Some(channel) = target_channel.as_deref() {
-            crate::services::recent_emotes::record(channel, &message).await;
+            let _ = crate::services::recent_emotes::record(channel, &message).await;
             let (channel, text) = (channel.to_string(), message.clone());
             tauri::async_runtime::spawn(async move {
                 let uses = crate::services::recent_emotes::used_in(&channel, &text).await;
@@ -806,7 +831,22 @@ pub async fn send_chat_message(
     } else {
         None
     };
+    if sent.is_sent {
+        sent.slow_mode_wait_ms = slow_wait();
+    }
     Ok(SentMessage { sent, pin_error, cheer: None })
+}
+
+/// A typed line's send as the page sees it: a send that may have posted is an
+/// `unconfirmed` result, never an error; every other failure keeps its text.
+fn typed_send_outcome(
+    sent: Result<SendResult, crate::services::chat_service::SendError>,
+) -> Result<SendResult, String> {
+    match sent {
+        Ok(sent) => Ok(sent),
+        Err(e) if e.may_have_left => Ok(SendResult::unconfirmed()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// A send's outcome, plus why the pin failed when one was asked for. Without a
@@ -1136,6 +1176,80 @@ pub async fn load_channel_history(
 }
 
 #[cfg(test)]
+mod typed_send_tests {
+    use super::*;
+    use crate::services::chat_service::SendError;
+
+    #[test]
+    fn a_send_that_may_have_posted_reaches_the_page_as_unconfirmed() {
+        let lost = SendError { source: anyhow::anyhow!("Helix send returned HTTP 503: null"), may_have_left: true };
+        let out = typed_send_outcome(Err(lost)).map(|r| serde_json::to_value(r).unwrap());
+        let json = out.expect("an unconfirmed result, not an error");
+        assert_eq!(json["unconfirmed"], true);
+        assert_eq!(json["is_sent"], false);
+        assert!(json["drop_reason"].is_null());
+
+        let down = SendError { source: anyhow::anyhow!("IRC connection not established"), may_have_left: false };
+        assert_eq!(typed_send_outcome(Err(down)).err().as_deref(), Some("IRC connection not established"));
+
+        let sent = typed_send_outcome(Ok(SendResult::sent(Some("m".into())))).map(|r| serde_json::to_value(r).unwrap());
+        assert_eq!(sent.unwrap()["unconfirmed"], false);
+    }
+
+    fn sorted_keys(json: &serde_json::Value) -> Vec<String> {
+        let mut keys: Vec<String> = json.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        keys
+    }
+
+    fn keys_of(sent: SentMessage) -> Vec<String> {
+        sorted_keys(&serde_json::to_value(sent).unwrap())
+    }
+
+    fn pinned_keys() -> std::collections::HashMap<String, Vec<String>> {
+        serde_json::from_str(include_str!("../../../src/test/fixtures/sendOutcomeKeys.json")).unwrap()
+    }
+
+    #[test]
+    fn every_send_outcome_keeps_the_keys_the_page_reads() {
+        let result = |is_sent: bool, drop_reason: Option<&str>, slow_mode_wait_ms: Option<u64>, unconfirmed: bool| SendResult {
+            message_id: None,
+            is_sent,
+            drop_reason: drop_reason.map(str::to_string),
+            slow_mode_wait_ms,
+            unconfirmed,
+            held: false,
+        };
+        let message = |sent: SendResult| SentMessage { sent, pin_error: None, cheer: None };
+        let cheer = crate::services::bits::CheerCheck {
+            channel: "room".into(),
+            channel_id: "40".into(),
+            text: "Cheer100 hi".into(),
+            total: 100,
+            balance: Some(500),
+            problems: vec![],
+            needs_bits: false,
+            icon_url: None,
+            plain_text: "hi".into(),
+        };
+        let pinned = pinned_keys();
+
+        assert_eq!(keys_of(message(result(true, None, Some(0), false))), pinned["sent"]);
+        assert_eq!(keys_of(message(result(false, Some("Twitch refused it"), None, false))), pinned["dropped"]);
+        assert_eq!(
+            keys_of(message(result(false, Some("Slow mode: you can send again in 3s."), Some(3000), false))),
+            pinned["slowed"]
+        );
+        assert_eq!(keys_of(message(result(false, None, None, true))), pinned["unconfirmed"]);
+        let held = SendResult { held: true, ..result(false, Some("AutoMod is holding the message for review"), None, false) };
+        assert_eq!(keys_of(message(held)), pinned["held"]);
+        let held = serde_json::to_value(SentMessage { sent: result(false, None, None, false), pin_error: None, cheer: Some(cheer) }).unwrap();
+        assert_eq!(sorted_keys(&held), pinned["cheer"]);
+        assert_eq!(sorted_keys(&held["cheer"]), pinned["cheerCheck"]);
+    }
+}
+
+#[cfg(test)]
 mod history_tests {
     use super::*;
 
@@ -1171,6 +1285,7 @@ mod history_tests {
                 modifier_flags: None,
                 is_personal: None,
                 local_path: None,
+                is_unlisted: false,
             }];
             let row = kick_history_row(m, &rules).expect("kept");
             assert!(row.metadata.from_backfill);
@@ -1248,7 +1363,7 @@ pub async fn build_own_chat_message(
 /// commands, filtered by `query`. `platform` "desktop" keeps the
 /// desktop-only commands a phone leaves out.
 #[tauri::command]
-pub fn command_catalog(
+pub async fn command_catalog(
     channel: String,
     platform: Option<String>,
     query: Option<String>,
@@ -1259,12 +1374,20 @@ pub fn command_catalog(
         let settings = state.settings.lock().map_err(|e| e.to_string())?;
         crate::services::command_catalog::user_commands(settings.extra.get("chat_commands"))
     };
-    let key = channel.trim().trim_start_matches('#').to_lowercase();
+    let trimmed = channel.trim().trim_start_matches('#');
+    let is_twitch = !trimmed.is_empty() && !trimmed.contains(':');
+    let key = trimmed.to_lowercase();
     let role = crate::services::chat_send_limiter::budget(&key).role;
+    let is_seventv_editor = if is_twitch {
+        crate::commands::seventv_cosmetics::seventv_editor_for_catalog(&key).await
+    } else {
+        false
+    };
     Ok(crate::services::command_catalog::catalog(
         platform.as_deref() != Some("desktop"),
         matches!(role, Role::Moderator | Role::Broadcaster),
         matches!(role, Role::Broadcaster),
+        is_seventv_editor,
         &own,
         query.as_deref().unwrap_or_default(),
     ))

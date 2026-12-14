@@ -1,12 +1,5 @@
 // Playing a Twitch clip on the phone, without losing the live stream.
 //
-// A clip link in chat used to be a DEAD TAP on mobile. LinkPreviewCard routes a
-// clip to `openClipModal`, which flips a store field - but <ClipModal /> is
-// mounted only in the desktop shell (App.tsx), and MobileApp never imported it.
-// The state changed and nothing rendered.
-//
-// This is the mobile consumer of that same store field.
-//
 // It plays the clip in ITS OWN <video>, deliberately NOT through the mobile HLS
 // engine. Two reasons, both load-bearing:
 //   1. `resolve_clip_media` returns a signed direct MP4, and useMobileHlsEngine
@@ -15,11 +8,6 @@
 //   2. The engine's own header documents that there is exactly one player
 //      instance and that its module state would have to move into the hook if a
 //      second surface appeared. A private <video> here avoids forcing that.
-//
-// The Rust side was already built for this shape: resolve_clip_media's docstring
-// says it resolves "WITHOUT touching any global live-stream state ... so the
-// main stream/chat keeps running underneath and the user lands back exactly
-// where they were when the modal closes."
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';

@@ -2,6 +2,8 @@
 /// Embedded in Rust binary using perfect hash function for O(1) lookups
 /// Eliminates ~92KB JavaScript heap allocation
 use phf::phf_map;
+use std::collections::HashSet;
+use std::sync::OnceLock;
 
 /// Perfect hash map for emoji shortcode to Unicode conversion
 /// This map is embedded at compile time and has zero runtime cost
@@ -3083,15 +3085,66 @@ fn collect_emoji_sequence(first: char, chars: &mut std::iter::Peekable<std::str:
     emoji
 }
 
-/// Converts an emoji to its codepoint representation for CDN URL
-/// This replicates the frontend's emojiToCodepoint logic exactly
-fn emoji_to_codepoint(emoji: &str) -> String {
+pub fn emoji_to_codepoint(emoji: &str) -> String {
     emoji
         .chars()
-        .filter(|&c| c != '\u{FE0F}') // Skip variation selector-16 (same as frontend)
+        .filter(|&c| c != '\u{FE0F}')
         .map(|c| format!("{:x}", c as u32))
         .collect::<Vec<_>>()
         .join("-")
+}
+
+pub fn emoji_datasource_codepoint(emoji: &str) -> String {
+    emoji
+        .chars()
+        .map(|c| format!("{:04x}", c as u32))
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+pub fn apple_emoji_url(emoji: &str) -> String {
+    format!(
+        "https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/{}.png",
+        emoji_datasource_codepoint(emoji)
+    )
+}
+
+pub struct UnicodeEmojiEntry {
+    pub id: String,
+    pub name: String,
+    pub unicode: &'static str,
+    pub codepoint: String,
+    pub url: String,
+}
+
+pub fn unicode_emoji_catalog() -> &'static [UnicodeEmojiEntry] {
+    static CATALOG: OnceLock<Vec<UnicodeEmojiEntry>> = OnceLock::new();
+    CATALOG.get_or_init(|| {
+        let mut seen = HashSet::new();
+        let mut entries = Vec::new();
+        for (&key, &unicode) in SHORTCODE_TO_UNICODE.entries() {
+            let inner = key.trim_matches(':').to_lowercase();
+            if inner.is_empty() || unicode.is_empty() {
+                continue;
+            }
+            let name = format!(":{inner}:");
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            let codepoint = emoji_to_codepoint(unicode);
+            let id = format!("emoji:{codepoint}");
+            let url = apple_emoji_url(unicode);
+            entries.push(UnicodeEmojiEntry {
+                id,
+                name,
+                unicode,
+                codepoint,
+                url,
+            });
+        }
+        entries.sort_by(|a, b| a.name.len().cmp(&b.name.len()).then_with(|| a.name.cmp(&b.name)));
+        entries
+    })
 }
 #[cfg(test)]
 mod tests {
@@ -3129,5 +3182,53 @@ mod tests {
     fn test_partial_shortcodes() {
         assert_eq!(convert_emoji_shortcodes("This is :joy"), "This is :joy");
         assert_eq!(convert_emoji_shortcodes("This is joy:"), "This is joy:");
+    }
+
+    #[test]
+    fn apple_emoji_url_preserves_fe0f_and_zero_pads() {
+        assert_eq!(
+            apple_emoji_url("❤️"),
+            "https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/2764-fe0f.png"
+        );
+        assert_eq!(
+            apple_emoji_url("❤️‍🔥"),
+            "https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/2764-fe0f-200d-1f525.png"
+        );
+        assert_eq!(
+            apple_emoji_url("©️"),
+            "https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/00a9-fe0f.png"
+        );
+        assert_eq!(
+            apple_emoji_url("0️⃣"),
+            "https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/0030-fe0f-20e3.png"
+        );
+    }
+
+    #[test]
+    fn unicode_emoji_catalog_is_canonical_unique_and_sorted() {
+        let catalog = unicode_emoji_catalog();
+        assert!(!catalog.is_empty());
+        let mut names = HashSet::new();
+        for (i, entry) in catalog.iter().enumerate() {
+            assert!(entry.name.starts_with(':') && entry.name.ends_with(':'), "{}", entry.name);
+            assert_eq!(entry.name, entry.name.to_lowercase(), "{}", entry.name);
+            assert!(names.insert(entry.name.as_str()), "duplicate {}", entry.name);
+            assert_eq!(entry.id, format!("emoji:{}", entry.codepoint));
+            assert!(!entry.unicode.is_empty());
+            if i > 0 {
+                let prev = &catalog[i - 1];
+                assert!(
+                    (prev.name.len(), prev.name.as_str()) < (entry.name.len(), entry.name.as_str()),
+                    "{} vs {}",
+                    prev.name,
+                    entry.name
+                );
+            }
+        }
+        let heart = catalog.iter().find(|e| e.name == ":heart:").expect(":heart:");
+        assert_eq!(heart.unicode, "❤️");
+        assert_eq!(heart.codepoint, "2764");
+        assert_eq!(heart.id, "emoji:2764");
+        assert!(heart.url.ends_with("/2764-fe0f.png"));
     }
 }

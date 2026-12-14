@@ -1,10 +1,7 @@
 // The poll and prediction cards meet Rust only through serialized field names,
-// event names and invoke argument names, so a rename on one side fails
-// silently: a missing field draws as blank, and an argument name that no
-// longer matches the Rust parameter is refused by Tauri at call time.
-//
+// event names and invoke argument names, so a rename on one side fails silently.
 // The cards are views by design (Rust decides, TypeScript presents), so these
-// checks also keep the old client-side decisions from creeping back in.
+// checks also keep client-side decisions out.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -142,8 +139,6 @@ describe('poll and prediction cards: only the Rust view API', () => {
   });
 
   it('the cards carry no decisions of their own', () => {
-    // Percent math, winner picking, totals, number formatting and close
-    // timers all belong to Rust now.
     const decisions = ['Math.round', '.reduce(', '.sort(', 'toLocaleString', 'winning_outcome', 'total_points', 'total_votes'];
     for (const file of [PREDICTION, POLL]) {
       const src = read(file);

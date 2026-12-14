@@ -63,7 +63,6 @@ function derive(): void {
   listeners.forEach((l) => l());
 }
 
-/** One source's look. Returns whether that source changed. */
 export function setLowPowerSource(source: LowPowerSource, look: LowPowerLook): boolean {
   const was = sources.get(source) ?? OFF;
   if (was.quiet === look.quiet && was.still === look.still && was.flat === look.flat) return false;
@@ -101,8 +100,7 @@ export function subscribeLowPower(l: () => void): () => void {
   };
 }
 
-// The getter doubles as the server snapshot, so a static render (the tests'
-// renderToStaticMarkup) sees the current state, as before.
+// The getter doubles as the server snapshot, so a static render (renderToStaticMarkup) sees the current state.
 export function useLowPower(): boolean {
   return useSyncExternalStore(subscribeLowPower, isLowPower, isLowPower);
 }

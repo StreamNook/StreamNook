@@ -60,7 +60,6 @@ describe('set_app_interactive', () => {
   it('sends the first report when the lifecycle starts, one at a time', async () => {
     teardown = life.installLifecycle();
     expect(sent()).toEqual([true]);
-    // Nothing else goes while it is in flight, whatever the events say.
     window.dispatchEvent(new Event('sn:pip'));
     expect(sent()).toEqual([true]);
     h.calls[0].ok();
@@ -89,7 +88,6 @@ describe('set_app_interactive', () => {
     expect(sent()).toEqual([true, true]);
     h.calls[1].ok();
     await settle();
-    // Told: nothing more to send for the same value.
     fire();
     await settle();
     expect(sent()).toEqual([true, true]);
@@ -97,7 +95,6 @@ describe('set_app_interactive', () => {
 
   it('sends a value that changed in flight once the first one lands', async () => {
     teardown = life.installLifecycle();
-    // The screen goes off while the first report is still on its way.
     window.dispatchEvent(new Event('sn:screen-off'));
     expect(sent()).toEqual([true]);
     h.calls[0].ok();
@@ -126,7 +123,6 @@ describe('set_app_interactive', () => {
     await settle();
     window.dispatchEvent(new Event('sn:screen-off'));
     expect(sent()).toEqual([true, false]);
-    // The screen is back on before the `false` lands.
     setVisibility('visible');
     window.dispatchEvent(new Event('sn:screen-on'));
     h.calls[1].ok();

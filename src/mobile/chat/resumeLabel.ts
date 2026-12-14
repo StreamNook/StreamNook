@@ -12,7 +12,6 @@ export function resumeCountText(count: number): string {
  *  starts in fast chat. */
 export const RESUME_COUNT_STEP_MS = 160;
 
-/** What VoiceOver and TalkBack read for a paused chat's resume button. */
 export function resumeLabel(count: number): string {
   if (count <= 0) return 'Scroll to the latest messages';
   return `${count} new ${count === 1 ? 'message' : 'messages'}, scrolls to the latest messages`;

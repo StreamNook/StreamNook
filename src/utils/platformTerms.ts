@@ -14,19 +14,12 @@
 import type { ProviderId } from '../types/providers';
 
 export interface PlatformTerms {
-    /** The free relationship, as a verb. */
     follow: string;
-    /** The free relationship, once you have it. */
     following: string;
-    /** Undoing the free relationship. */
     unfollow: string;
-    /** The paid relationship, as a verb. */
     paid: string;
-    /** Renewing a lapsed paid relationship. */
     paidAgain: string;
-    /** Giving the paid relationship to someone else. */
     paidGift: string;
-    /** Someone who holds the paid relationship. */
     paidHolder: string;
 }
 
@@ -44,7 +37,6 @@ const YOUTUBE: PlatformTerms = {
     follow: 'Subscribe',
     following: 'Subscribed',
     unfollow: 'Unsubscribe',
-    // YouTube's paid tier is a channel MEMBERSHIP, and its button says "Join".
     paid: 'Join',
     paidAgain: 'Rejoin',
     paidGift: 'Gift membership',

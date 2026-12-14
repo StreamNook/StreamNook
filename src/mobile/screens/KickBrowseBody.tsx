@@ -1,10 +1,7 @@
 // Browse, on Kick: the live directory, channel search, and categories.
-//
-// Its own component rather than branches through BrowseScreen, because every
-// Twitch piece there (Helix paging, hype trains, drops, watch streaks) has no
-// Kick counterpart, and a Kick id handed to any of them names an unrelated
-// Twitch channel. The invoke shapes are the desktop Home's, which already
-// drives these same commands.
+// Its own component, not branches through BrowseScreen: every Twitch piece there
+// (Helix paging, hype trains, drops, watch streaks) has no Kick counterpart, and
+// a Kick id handed to any of them names an unrelated Twitch channel.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { X } from 'phosphor-react';
@@ -89,7 +86,6 @@ export const KickBrowseBody: React.FC<{
     }
   }, []);
 
-  // Streams: immediately for the directory, debounced while typing a search.
   useEffect(() => {
     if (mode !== 'live') return;
     const t = setTimeout(() => void loadStreams(), trimmed ? 350 : 0);

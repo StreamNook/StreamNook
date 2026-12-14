@@ -43,9 +43,8 @@ import { createElement } from 'react';
 import ChatMessage from './ChatMessage';
 import { useAppStore } from '../stores/AppStore';
 
-// A localized chatter (もちパンダ / mochi_panda) with a saved nickname, rendered
-// by the real ChatMessage. The watch-streak notice carries the login in
-// `display-name` and opens its system-msg with the login, as Twitch sends it.
+// The watch-streak notice carries the login in `display-name` and opens its
+// system-msg with the login, as Twitch sends it.
 const ID = '700700';
 const LOCALIZED = 'もちパンダ';
 const SHOWN = `${LOCALIZED} (mochi_panda)`;
@@ -167,10 +166,8 @@ describe('a localized chatter with a nickname, on every row type', () => {
         it(`${kind}, ${style} events, ${label}: shows the nickname, never the login`, () => {
           const text = render(message, 'Cake', { event_style: style, event_templates: templates });
           expect(text).toContain('Cake');
-          // The raw login never stands in for the chatter's name.
           expect(text).not.toMatch(/mochi_panda watched|mochi_panda raided|mochi_panda subbed/);
           if (kind === 'watch streak') {
-            // Named once, in the header; the wording under it does not repeat it.
             expect(text.match(/Cake/g)).toHaveLength(1);
             expect(text).toContain('+350');
           }

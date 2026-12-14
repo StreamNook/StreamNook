@@ -1,33 +1,10 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * Confetti celebration for Hype Train level-ups (and the offline room's
- * corner hits).
- *
- * Renders a canvas over its host (the nearest parent): a burst of paper
- * confetti erupts upward near the top and then flutters down. The paper
- * "flip" is faked by oscillating each piece's vertical scale with a cosine
- * and swapping a front/back color, and the lazy side-to-side sway comes from
- * drag plus a per-frame random nudge.
- *
- * With `perchOn`, the direct children of the matching row (the chat
- * composer's wallet, tools, field and Send) catch some of it: a piece that
- * reaches one of their top edges settles there, lying flat along the edge
- * (round corners included) and piling a little on what landed before. It
- * stays until the pointer brushes past it (a mouse hovering, a finger or pen
- * dragging): pieces within BRUSH_RADIUS of it flick off the way it is moving,
- * and what lay on them slides off too, so a sweep follows its path. A tap, a
- * click or keyboard focus clears the whole control. A control
- * that goes away drops what sat on it. With `clearAfterMs`, each piece also
- * fades away on its own that long after it landed (its own clock, so a later
- * burst never holds an earlier one), and what lay on it eases down onto what
- * is left.
- *
- * One instance lives as long as anything is falling or resting. Bump `burst`
- * to throw another burst into the same canvas without losing what landed;
- * `onDone` fires once nothing is left, so the owner can unmount it. The frame
- * loop runs only while something moves: resting confetti is drawn once and
- * redrawn when the host or a perch resizes.
+ * Confetti celebration for Hype Train level-ups (and the offline room's corner hits).
+ * A canvas over its host: a burst of paper confetti erupts upward, flutters down, and
+ * with `perchOn` lands on the top edges of the matching row's children until brushed off.
+ * The frame loop runs only while something moves.
  */
 
 interface ColorPair {
@@ -35,7 +12,6 @@ interface ColorPair {
   back: string; // darker shade shown while a piece is flipped away from us
 }
 
-// Echoes the rainbow hype-train gradient.
 const RAINBOW: ColorPair[] = [
   { front: '#ff5b9e', back: '#d63d7d' }, // pink
   { front: '#9b6bff', back: '#7a4fe0' }, // purple
@@ -45,14 +21,12 @@ const RAINBOW: ColorPair[] = [
   { front: '#6bcb77', back: '#4ea85a' }, // green
 ];
 
-// Used for golden-kappa hype trains.
 const GOLD: ColorPair[] = [
   { front: '#FFD700', back: '#D4AF37' },
   { front: '#FFF1B8', back: '#E6C200' },
   { front: '#FFB300', back: '#CC8F00' },
 ];
 
-// "Physics" tuning for confetti and sequin fall.
 const GRAVITY_CONFETTI = 0.3;
 const GRAVITY_SEQUINS = 0.55;
 const DRAG_CONFETTI = 0.075;
@@ -77,13 +51,9 @@ const SETTLE_BOUNCE = 3;
 const SWEEP_PX_PER_FRAME = 9;
 const SWEEP_MAX_DELAY = 20;
 const SWEEP_GROW_FRAMES = 8;
-// How far above a control a tap still counts as touching its confetti.
 const REACH_ABOVE = 14;
-// How close the hovering pointer comes before it flicks a piece off.
 const BRUSH_RADIUS = 16;
-// How far a finger may move and still count as a tap.
 const TAP_SLOP = 6;
-// Remeasure the perches every this many frames while anything moves.
 const REMEASURE_EVERY = 12;
 // Clearing on its own: frames a piece takes to fade out, and how much of the
 // gap a piece left behind the pieces on it close each frame as they sink.
@@ -103,10 +73,9 @@ function initConfettoVelocity(xRange: [number, number], yRange: [number, number]
   if (y >= yRange[1] - 1) {
     y += Math.random() < 0.25 ? rand(1, 3) : 0;
   }
-  return { x, y: -y }; // negative y is upward
+  return { x, y: -y };
 }
 
-/** A control confetti can land on, in host coordinates. */
 interface Perch {
   el: Element;
   /** Lands on the control's icon (a bare icon button) rather than its box.
@@ -150,7 +119,7 @@ interface Piece {
   vx: number;
   vy: number;
   rot: number;
-  flip: number; // phase offset for the paper flip
+  flip: number;
   scaleY: number;
   lands: boolean;
   mode: Mode;

@@ -1,6 +1,5 @@
 // Highlight rules are evaluated in Rust (src-tauri/src/services/chat_rules.rs)
-// and stamped onto each message's metadata; the chat row reads the stamp. The
-// JS matcher that lived here is retired. Only the presentation shape remains.
+// and stamped onto each message's metadata; the chat row reads the stamp.
 
 import type { SoundRef } from './notificationSound';
 
@@ -9,6 +8,5 @@ export interface HighlightMatch {
   color: string;
   sound_id: SoundRef | null;
   cooldown_ms: number;
-  /** Keep tinted: the row holds the color while on screen. */
   hold: boolean;
 }

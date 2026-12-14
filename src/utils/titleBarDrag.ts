@@ -41,8 +41,6 @@ const beginDrag = () => {
 };
 
 /**
- * Title bar drag handler, replacing `data-tauri-drag-region` on the main window.
- *
  * Mirrors Tauri's own drag-region script (exact element match so child controls stay
  * clickable, left button only, maximize on the second mousedown) and adds the
  * restore-from-maximized step Windows does not perform for a borderless window.

@@ -15,7 +15,7 @@ export interface AlertChannelRef {
 
 let chain: Promise<unknown> = Promise.resolve();
 
-/** Turn one channel's live alerts on or off. Answers the stored state (`null`: no identity). */
+/** Answers the stored state (`null`: no identity). */
 export function setLiveAlert(channel: AlertChannelRef, on: boolean): Promise<boolean | null> {
   const run = chain.then(() =>
     invoke<boolean | null>('set_live_alert', {
@@ -29,7 +29,6 @@ export function setLiveAlert(channel: AlertChannelRef, on: boolean): Promise<boo
   return run;
 }
 
-/** Rust's answer to Copy from Twitch. */
 export interface CopyAnswer {
   copy_id: number;
   added: string[];
@@ -59,7 +58,6 @@ export function whichChannelsDetail(mutedCount: number | null | undefined, rawLe
   return mutedCount > 0 ? `Everything you follow except ${count(mutedCount)}` : 'Everything you follow';
 }
 
-/** The list's opening line, from the same numbers. */
 export function sheetIntro(mutedCount: number | null | undefined, rawLength: number): string {
   if (mutedCount === undefined || mutedCount === null) {
     if (rawLength === 0) return INTRO_ALL;
@@ -70,7 +68,6 @@ export function sheetIntro(mutedCount: number | null | undefined, rawLength: num
   return mutedCount > 0 ? `Alerting for every channel you follow except ${count(mutedCount)}.` : INTRO_ALL;
 }
 
-/** The result line after a copy. */
 export function copyResultText(answer: Partial<CopyAnswer> & Pick<CopyAnswer, 'added' | 'truncated'>): string {
   const n = answer.added.length;
   const head =
@@ -95,7 +92,6 @@ export function copyErrorText(err: unknown): string {
   return ERROR_TEXT[code] ?? ERROR_TEXT['twitch-error'];
 }
 
-/** The result line after an undo. */
 export function undoResultText(removed: number): string {
   return removed > 0
     ? `Alerts are back on for ${count(removed)} ${plural(removed, 'channel', 'channels')}.`

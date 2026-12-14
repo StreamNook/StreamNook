@@ -81,7 +81,6 @@ export const WatchTagLine: React.FC<WatchTagLineProps> = ({ tags, variant, categ
   const inline = variant === 'inline';
   const key = tagLineKey(tags);
 
-  // The line's own width, now and on every resize (rotation, a fold).
   useLayoutEffect(() => {
     const el = rootRef.current;
     if (!el) return;
@@ -94,7 +93,6 @@ export const WatchTagLine: React.FC<WatchTagLineProps> = ({ tags, variant, categ
     return () => ro.disconnect();
   }, []);
 
-  // Which chips fit, read from the hidden full-size copies, before paint.
   useLayoutEffect(() => {
     const box = measureRef.current;
     if (!box) return;

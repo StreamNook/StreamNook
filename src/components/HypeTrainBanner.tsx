@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -8,21 +8,23 @@ import ConfettiBurst from './ConfettiBurst';
 import { Logger } from '../utils/logger';
 import { formatShortCount } from '../utils/streamStats';
 import { fitHeaderDensity } from './chat/fitHeaderDensity';
+import { MARKS_ROOM } from './chat/StackMarks';
 import { GLAZE_BANNER } from './ui/glazeButtons';
 import { useAppStore } from '../stores/AppStore';
+import { useEffectiveChatSettings } from './chat/chatProfileContextStore';
 import { usePerformanceQuiet } from '../utils/lowPower';
 import { parseBadges } from '../services/twitchBadges';
 import { confettiColors, justStarted, lookName, namesTrain, paletteStyle, trainPalette } from '../utils/hypeTrainLook';
 
-// The decorated Twitch Hype Train bar, extracted from ChatWidget so every
-// surface (the main player chat, MultiChat split/tab panes, and the blended
-// feed) renders the exact same thing. Owns its own countdown, level-up
-// celebration, and confetti. The bar renders inline where it's placed; the
-// level-up confetti is portalled into `confettiTarget` so it can rain over the
-// whole chat/feed instead of just the bar's height.
+// The decorated Twitch Hype Train bar, shared by every chat surface (player chat,
+// MultiChat panes, blended feed). Owns its own countdown, level-up celebration
+// and confetti, which is portalled into `confettiTarget` to rain over the whole
+// chat/feed instead of just the bar's height.
+
+/** How far past its end a train may stand before its owner takes it down itself. */
+const OVERDUE_MS = 10_000;
 
 const HYPE_MESSAGES = [
-  // Classic hype
   'HYYYYPE! 🚂',
   'CHOO CHOO! ALL ABOARD! 🚂💨',
   'ALL ABOARD THE HYPE TRAIN LET\'S GOOO 🎉',
@@ -34,7 +36,6 @@ const HYPE_MESSAGES = [
   'THIS IS THE ENERGY WE CAME FOR 🙌',
   'TURN IT UP TO ELEVEN 🔊✨',
   'CHAT IS GLOWING RIGHT NOW 🌟',
-  // Pure good vibes
   'THE VIBES ARE IMMACULATE 🤩✨',
   'BIGGEST W OF THE NIGHT 🏆',
   'EVERYBODY IS SO BACK 🙌🔥',
@@ -45,7 +46,6 @@ const HYPE_MESSAGES = [
   'GREATEST TIMELINE CONFIRMED ✨',
   'CHAT IS UNSTOPPABLE TONIGHT 💪',
   'THIS IS WHAT DREAMS LOOK LIKE 🌈',
-  // Train-themed
   'FULL STEAM AHEAD! 🚂💨',
   'NEXT STOP: THE STRATOSPHERE 🚂🌌',
   'THIS TRAIN HAS NO BRAKES 🚂⚡',
@@ -53,7 +53,6 @@ const HYPE_MESSAGES = [
   'BUCKLE UP, WE\'RE GOING UP 🚂📈',
   'CONDUCTOR SAID ONE MORE LEVEL 🚂🎩',
   'RIDE THIS TRAIN TO THE MOON 🚂🌙',
-  // StreamNook-branded hype
   'ALL ABOARD THE STREAMNOOK HYPE TRAIN! 🎉',
   'STREAMNOOK FAM LET\'S GOOO 🔥',
   'POGGERS IN THE NOOK 🐸🏠',
@@ -78,9 +77,8 @@ interface HypeTrainBannerProps {
    *  on its composer outlives the bar), and `confettiTarget` is not used.
    *  `colors` is the train kind's palette for the confetti (empty: rainbow). */
   onLevelUp?: (golden: boolean, colors: string[]) => void;
-  /** Fired when the countdown reaches 0, so the owner can clear its own state.
-   *  The main player chat clears the global hype train here; pane/blended
-   *  pollers manage their own removal, so they can leave this unset. */
+  /** Rust ends the train the moment Twitch does (services/hype_train_watch.rs); this is
+   *  the owner's backstop for a train left standing OVERDUE_MS past its end. */
   onExpire?: () => void;
   /** The card floats over moving chat rows (the chat header), so it wears
    *  the full glaze with its blur. Unset, it sits on an opaque strip and the
@@ -93,9 +91,11 @@ interface HypeTrainBannerProps {
   /** The card is a card of the top-of-chat stack, which spaces its cards
    *  itself: no margin above. */
   inStack?: boolean;
+  /** The stack's other cards as icons, at the end of the card; its rows end before them. */
+  marks?: ReactNode;
 }
 
-export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onExpire, floating = false, compact = false, inStack = false }: HypeTrainBannerProps) {
+export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onExpire, floating = false, compact = false, inStack = false, marks }: HypeTrainBannerProps) {
   // The top row's height and line, in one place, so the chips, the level and
   // the words always share it.
   const rowH = compact ? 'h-4' : 'h-[18px]';
@@ -108,7 +108,6 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
   const expiresAtRef = useRef<string | null>(null);
   const [isLevelUpCelebration, setIsLevelUpCelebration] = useState(false);
   const previousLevelRef = useRef<number>(0);
-  const previousProgressRef = useRef<number>(0);
   const [displayedLevel, setDisplayedLevel] = useState<number>(0);
   const [celebrationMessage, setCelebrationMessage] = useState<string>('');
   // Bumped on each level-up so the confetti burst remounts and replays.
@@ -127,8 +126,7 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
   // "The Heist Is On!": a kind's kickoff words cross once as its train begins.
   const [kickoff, setKickoff] = useState<string | null>(null);
   const kickoffWords = trainLook?.kickoff ?? null;
-  // The level the celebration announces. A bar reset can fire it a beat
-  // before Twitch's level field moves, so it is worked out at the trigger.
+  // The level the celebration announces, kept while its words cross.
   const [celebrationLevel, setCelebrationLevel] = useState(0);
   // Motion Off and Performance mode: the level number swaps instead of
   // rolling, and the words stand still (reduced motion too).
@@ -147,8 +145,9 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
     return () => clearTimeout(t);
   }, [kickoff, stillWords]);
 
-  // Smooth countdown, updated every second locally. On hitting 0 it fires
-  // onExpire (the owner clears the train) rather than waiting for the next poll.
+  // Smooth countdown, updated every second locally. At 0 it holds: whether the train
+  // ended or a last gift kept it going is Twitch's to say, and Rust asks right then.
+  // Taking the bar down here made it come back when the train had gone on.
   // The ring measures what is left against the window the level had when its
   // timer last moved (a contribution or a level-up resets it), since Twitch
   // sends only the end time.
@@ -164,11 +163,12 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
     const windowMs = Math.max(1000, new Date(train.expires_at).getTime() - Date.now());
     const tick = () => {
       if (!expiresAtRef.current) return;
-      const diffMs = Math.max(0, new Date(expiresAtRef.current).getTime() - Date.now());
-      if (diffMs === 0) {
+      const leftMs = new Date(expiresAtRef.current).getTime() - Date.now();
+      if (leftMs < -OVERDUE_MS) {
         onExpireRef.current?.();
         return;
       }
+      const diffMs = Math.max(0, leftMs);
       const minutes = Math.floor(diffMs / 60000);
       const seconds = Math.floor((diffMs % 60000) / 1000);
       setTimeRemaining(`${minutes}:${seconds.toString().padStart(2, '0')}`);
@@ -180,30 +180,17 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
     return () => clearInterval(id);
   }, [train.expires_at]);
 
-  // Detect a level-up and START the celebration. Fire on EITHER the level field
-  // incrementing OR the progress bar resetting (a sharp progress drop). Twitch's
-  // status resets progress a beat BEFORE the level field updates, so keying only
-  // off `level` made the confetti lag the visible bar reset by a beat. Progress
-  // only ever climbs within a level, so a sharp drop is an unambiguous level-up.
+  // A level-up is the level going up, and nothing else. Rust reads it from the train
+  // itself, so it moves with the goal and the timer; progress falling back to nothing
+  // is also what an ending train looks like, and once counted as a level here.
   useEffect(() => {
     const prevLevel = previousLevelRef.current;
-    const prevProgress = previousProgressRef.current;
-    // The bar also empties when the train ENDS (it resets as it concludes), which
-    // must NOT fire a celebration that then gets cut off when the train clears.
-    // So the progress-reset path only counts while the train is genuinely still
-    // running (timer comfortably in the future). The level-increment path is
-    // inherently safe: an ending train never increments its level.
-    const stillRunning =
-      !train.expires_at || new Date(train.expires_at).getTime() - Date.now() > 3000;
     const leveledUp = train.level > prevLevel && prevLevel > 0;
-    const progressReset =
-      stillRunning && prevProgress > 0 && train.progress < prevProgress * 0.5;
     previousLevelRef.current = train.level;
-    previousProgressRef.current = train.progress;
-    if (!isLevelUpCelebration && (leveledUp || progressReset)) {
-      Logger.debug(`[HypeTrain] LEVEL UP (level ${prevLevel} -> ${train.level}, barReset=${progressReset})`);
+    if (!isLevelUpCelebration && leveledUp) {
+      Logger.debug(`[HypeTrain] LEVEL UP (level ${prevLevel} -> ${train.level})`);
       setCelebrationMessage(HYPE_MESSAGES[Math.floor(Math.random() * HYPE_MESSAGES.length)]);
-      setCelebrationLevel(leveledUp ? train.level : Math.max(train.level, prevLevel) + 1);
+      setCelebrationLevel(train.level);
       setIsLevelUpCelebration(true);
       setCelebrationId((id) => id + 1);
       onLevelUpRef.current?.(train.look ? train.look.kind === 'golden_kappa' : !!train.is_golden_kappa, confettiColors(trainPalette(train)));
@@ -214,7 +201,7 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
     // isLevelUpCelebration is read but intentionally omitted from deps: including
     // it would re-run this on celebration start/end and risk re-triggering.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [train.level, train.progress]);
+  }, [train.level]);
 
   // The celebration ends when the moving words have left the strip
   // (`endCelebration` from LevelUpWords), so the row never sits empty while
@@ -245,11 +232,10 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
   const isGolden = trainLook ? trainLook.kind === 'golden_kappa' : !!train.is_golden_kappa;
   const named = namesTrain(trainLook);
   const bitsGem = useBitsGem(train.broadcaster_user_login, bitsNeeded);
-  // The track fills to the brim while a level-up is celebrated.
   const shown = isLevelUpCelebration ? 100 : percentage;
   // The top row makes way for crossing words: a level-up's, or a kickoff's.
   const wordsUp = isLevelUpCelebration || !!kickoff;
-  const hypeConfettiEnabled = useAppStore((s) => s.settings.chat_design?.hype_confetti ?? true);
+  const { hypeConfettiEnabled } = useEffectiveChatSettings();
 
   return (
     <>
@@ -268,9 +254,12 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
         data-look={lookName(trainLook)}
         data-themed={palette ? '' : undefined}
       >
-        {/* A kind's own colors (Rust's palette) wash the card under its rows. */}
         {palette && <div className="hype-train-tint absolute inset-0" aria-hidden />}
-        <div className={`relative px-2.5 ${compact ? 'pt-[5px] pb-2' : 'pt-[7px] pb-2'}`}>
+        {marks}
+        <div
+          className={`relative pl-2.5 ${compact ? 'pt-[5px] pb-2' : 'pt-[7px] pb-2'}`}
+          style={{ paddingRight: marks ? `calc(10px + ${MARKS_ROOM})` : 10 }}
+        >
           <div className={`relative ${rowH}`}>
             <div
               className={`absolute inset-0 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 transition-opacity duration-200 ${
@@ -314,7 +303,7 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
                   // What the next level still needs, as marks: the bits gem and
                   // the sub star, each with its count, in one quiet chip. A
                   // tight row drops the bits first; the subs stay as long as the
-                  // level does (Brandon: bits are "the 2nd priority").
+                  // level does.
                   <span
                     className="hype-train-left flex items-center gap-1.5"
                     aria-label={`${formatShortCount(bitsNeeded)} bits or ${subsNeeded} ${subsNeeded === 1 ? 'sub' : 'subs'} to go`}
@@ -415,7 +404,6 @@ function HypeTrack({ shown, themed, sheenId }: { shown: number; themed: boolean;
           className={`hype-train-meter-fill absolute inset-0 ${themed ? 'hype-train-progress-themed' : 'hype-train-progress-rainbow'}`}
           style={{ clipPath: `inset(0 ${100 - shown}% 0 0 round 999px)` }}
         >
-          {/* Now and then a light runs along the fill. */}
           <span className="hype-train-shimmer" aria-hidden />
         </div>
         {sheenId !== null && <span key={sheenId} className="hype-train-sheen" aria-hidden />}

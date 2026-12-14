@@ -48,8 +48,6 @@ export async function openProfilePopup(opts: {
       mainWindow.scaleFactor(),
     ]);
 
-    // Logical card size. These MUST match the width/height we request for the
-    // window below, since the clamp converts them to physical via the scale.
     // A StreamNook member's card is their whole StreamNook profile plus the
     // chatter card, so it opens wider and taller (UserProfileCard's
     // MEMBER_CARD_WIDTH). Chat already knows who is a member, linked Kick and
@@ -60,20 +58,15 @@ export async function openProfilePopup(opts: {
     let cardHeight = isMember ? 960 : 760;
     const gap = 10;
 
-    // Cursor position in physical desktop pixels (falls back to this window's
-    // origin if no click coords were supplied).
     const cursorX = winPos.x + (opts.clientX ?? 0) * scale;
     const cursorY = winPos.y + (opts.clientY ?? 0) * scale;
 
-    // Card footprint and spacing in physical pixels, for clamping.
     const cardW = cardWidth * scale;
     let cardH = cardHeight * scale;
     const margin = 8 * scale;
     const gapPx = gap * scale;
 
-    // Find the monitor the cursor sits on so the popup stays on-screen even on a
-    // multi-monitor setup (a click on a secondary display should anchor there).
-    // Fall back to the window's monitor, then to no clamp if neither resolves.
+    // The monitor under the cursor, so a click on a secondary display anchors there.
     let monitor: Awaited<ReturnType<typeof currentMonitor>> = null;
     try {
       const monitors = await availableMonitors();
@@ -96,7 +89,6 @@ export async function openProfilePopup(opts: {
       }
     }
 
-    // A tall member card never outgrows the monitor it opens on.
     if (monitor) {
       const fit = Math.floor(monitor.size.height / scale) - 24;
       if (cardHeight > fit) {
@@ -115,9 +107,7 @@ export async function openProfilePopup(opts: {
       const top = monitor.position.y;
       const right = monitor.position.x + monitor.size.width;
       const bottom = monitor.position.y + monitor.size.height;
-      // Not enough room on the left? Flip to the right of the cursor.
       if (x < left + margin) x = cursorX + gapPx;
-      // Keep the full card within the monitor on both axes.
       x = Math.min(x, right - cardW - margin);
       x = Math.max(x, left + margin);
       y = Math.min(y, bottom - cardH - margin);

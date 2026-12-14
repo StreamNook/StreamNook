@@ -513,12 +513,154 @@ mod platform {
     use windows::core::{IInspectable, Interface, HSTRING};
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::Foundation::{IPropertyValue, TypedEventHandler};
-    use windows::UI::Notifications::{ToastActivatedEventArgs, ToastNotification, ToastNotificationManager};
+    use windows::UI::Notifications::{
+        ToastActivatedEventArgs, ToastDismissalReason, ToastDismissedEventArgs, ToastFailedEventArgs,
+        ToastNotification, ToastNotificationManager, ToastNotifier,
+    };
 
-    /// The last few toasts this process showed, kept so their in-process
-    /// handlers stay alive while they sit in Action Center.
-    static SHOWN: Mutex<VecDeque<ToastNotification>> = Mutex::new(VecDeque::new());
-    const SHOWN_KEPT: usize = 24;
+    /// Toasts with a reply box, newest last, kept so Send still reaches this
+    /// process while they sit in Action Center. Every other click is a link
+    /// Windows opens itself, so no other toast is kept.
+    static REPLIES: Mutex<Kept<ToastNotification>> = Mutex::new(Kept(VecDeque::new()));
+    const REPLIES_KEPT: usize = 24;
+
+    struct Kept<T>(VecDeque<(u64, T)>);
+
+    impl<T> Kept<T> {
+        fn keep(&mut self, key: u64, item: T) {
+            self.0.push_back((key, item));
+            while self.0.len() > REPLIES_KEPT {
+                self.0.pop_front();
+            }
+        }
+
+        fn forget(&mut self, key: u64) {
+            self.0.retain(|(k, _)| *k != key);
+        }
+    }
+
+    fn forget_reply(key: u64) {
+        REPLIES.lock().unwrap_or_else(|e| e.into_inner()).forget(key);
+    }
+
+    /// Shows `toast` through the one notifier this process holds. One that
+    /// Windows no longer honors (its notification service restarted) is
+    /// replaced once.
+    fn present(app: &AppHandle, toast: &ToastNotification) -> windows::core::Result<()> {
+        static NOTIFIER: Mutex<Option<ToastNotifier>> = Mutex::new(None);
+        let mut held = NOTIFIER.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(notifier) = held.as_ref() {
+            if notifier.Show(toast).is_ok() {
+                return Ok(());
+            }
+        }
+        let fresh = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id(app)))?;
+        fresh.Show(toast)?;
+        *held = Some(fresh);
+        Ok(())
+    }
+
+    /// Whether a dismissed toast may still be in Action Center, where its reply
+    /// box still works. One that only timed out on screen moved there.
+    fn moved_to_action_center(reason: Option<ToastDismissalReason>) -> bool {
+        reason == Some(ToastDismissalReason::TimedOut)
+    }
+
+    /// Whether Windows still lists the toast; an unanswered question counts as yes.
+    fn still_listed(app: &AppHandle, tag: &HSTRING, group: &HSTRING) -> bool {
+        let listed = || -> windows::core::Result<bool> {
+            let history = ToastNotificationManager::History()?.GetHistoryWithId(&HSTRING::from(app_id(app)))?;
+            for i in 0..history.Size()? {
+                let toast = history.GetAt(i)?;
+                if toast.Tag()? == *tag && toast.Group()? == *group {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        };
+        listed().unwrap_or(true)
+    }
+
+    /// Wires a toast with a reply box: Send answers here, and the toast is kept
+    /// until it was used or is gone from the screen and from Action Center.
+    fn keep_for_reply(app: &AppHandle, toast: &ToastNotification) -> windows::core::Result<u64> {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let key = NEXT.fetch_add(1, Ordering::Relaxed);
+        if toast.Tag()?.is_empty() {
+            toast.SetTag(&HSTRING::from(uuid::Uuid::new_v4().simple().to_string()))?;
+        }
+        let (tag, group) = (toast.Tag()?, toast.Group()?);
+        // Let go off the event's own thread, never from inside its handler.
+        let let_go = move || {
+            tauri::async_runtime::spawn_blocking(move || forget_reply(key));
+        };
+
+        // Only Send does anything here: a click is a link Windows opens, and
+        // its arguments do not decode as `ToastArgs`, so it is never run twice.
+        let sender = app.clone();
+        toast.Activated(&TypedEventHandler::new(move |_, insp| {
+            let insp: &Option<IInspectable> = &insp;
+            if let Some(args) = insp.as_ref().and_then(|i| i.cast::<ToastActivatedEventArgs>().ok()) {
+                let arguments = args.Arguments().map(|a| a.to_string()).unwrap_or_default();
+                crate::commands::notification_mirror::on_activated(&sender, &arguments, typed_reply(&args));
+            }
+            let_go();
+            Ok(())
+        }))?;
+
+        let asker = app.clone();
+        toast.Dismissed(&TypedEventHandler::<ToastNotification, ToastDismissedEventArgs>::new(move |_, args| {
+            let args: &Option<ToastDismissedEventArgs> = &args;
+            if moved_to_action_center(args.as_ref().and_then(|a| a.Reason().ok())) {
+                return Ok(());
+            }
+            let (app, tag, group) = (asker.clone(), tag.clone(), group.clone());
+            tauri::async_runtime::spawn(async move {
+                // Windows takes a moment to move a toast put aside by hand.
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                tauri::async_runtime::spawn_blocking(move || {
+                    if !still_listed(&app, &tag, &group) {
+                        forget_reply(key);
+                    }
+                });
+            });
+            Ok(())
+        }))?;
+
+        toast.Failed(&TypedEventHandler::<ToastNotification, ToastFailedEventArgs>::new(move |_, _| {
+            let_go();
+            Ok(())
+        }))?;
+        REPLIES.lock().unwrap_or_else(|e| e.into_inner()).keep(key, toast.clone());
+        Ok(key)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn kept_reply_toasts_are_bounded_and_let_go_one_by_one() {
+            let mut kept = Kept(VecDeque::new());
+            for key in 0..100 {
+                kept.keep(key, ());
+            }
+            assert_eq!(kept.0.len(), REPLIES_KEPT);
+            assert_eq!(kept.0.back(), Some(&(99, ())));
+            kept.forget(99);
+            kept.forget(99);
+            assert_eq!(kept.0.len(), REPLIES_KEPT - 1);
+            assert_eq!(kept.0.back(), Some(&(98, ())));
+        }
+
+        #[test]
+        fn a_toast_that_only_left_the_screen_keeps_its_reply_box() {
+            assert!(moved_to_action_center(Some(ToastDismissalReason::TimedOut)));
+            assert!(!moved_to_action_center(Some(ToastDismissalReason::UserCanceled)));
+            assert!(!moved_to_action_center(Some(ToastDismissalReason::ApplicationHidden)));
+            assert!(!moved_to_action_center(None));
+        }
+    }
 
     /// The identity a toast is shown under. Windows only attributes a toast
     /// from an unpackaged exe to an app it can name, and StreamNook ships as a
@@ -661,28 +803,17 @@ mod platform {
         if let Some(rich) = rich {
             apply(&toast, rich).map_err(|e| e.to_string())?;
         }
-        // Only Send arrives here: a click is a link Windows opens, and its
-        // arguments do not decode as `ToastArgs`, so it is never run twice.
-        let handler_app = app.clone();
-        toast
-            .Activated(&TypedEventHandler::new(move |_, insp| {
-                let insp: &Option<IInspectable> = &insp;
-                if let Some(args) = insp.as_ref().and_then(|i| i.cast::<ToastActivatedEventArgs>().ok()) {
-                    let arguments = args.Arguments().map(|a| a.to_string()).unwrap_or_default();
-                    crate::commands::notification_mirror::on_activated(&handler_app, &arguments, typed_reply(&args));
-                }
-                Ok(())
-            }))
-            .map_err(|e| e.to_string())?;
-        ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id(app)))
-            .and_then(|notifier| notifier.Show(&toast))
-            .map_err(|e| e.to_string())?;
-        let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
-        shown.push_back(toast);
-        while shown.len() > SHOWN_KEPT {
-            shown.pop_front();
-        }
-        Ok(())
+        let reply = if notice.reply.is_some() {
+            Some(keep_for_reply(app, &toast).map_err(|e| e.to_string())?)
+        } else {
+            None
+        };
+        present(app, &toast).map_err(|e| {
+            if let Some(key) = reply {
+                forget_reply(key);
+            }
+            e.to_string()
+        })
     }
 }
 
@@ -846,6 +977,24 @@ mod tests {
         let at = xml.find(quote).expect("the quote line, escaped");
         assert!(title < at && at < body, "title, quote, body: {xml}");
         assert!(!toast_xml(&notice(), None, None, &[]).contains("\u{201C}"), "no quote, no line");
+    }
+
+    /// Only toasts with a reply box are kept alive after they are shown, so
+    /// nothing else on any toast may need this process to answer a click.
+    #[test]
+    fn only_send_needs_this_process_to_answer() {
+        let rich = RichToast {
+            buttons: vec![("Rewards".into(), NoticeAction::Rewards { channel: "c".into() })],
+            menu: vec![("Notification settings".into(), NoticeAction::Settings { tab: "Notifications".into() })],
+            header: Some(("channel-points".into(), "Channel points".into())),
+            ..Default::default()
+        };
+        let no_reply = MirroredNotice { reply: None, ..notice() };
+        let xml = toast_xml(&no_reply, None, Some(&rich), &[]);
+        assert!(!xml.contains("activationType=\"foreground\""));
+        assert_eq!(xml.matches("arguments=\"").count() + 1, xml.matches("activationType=\"protocol\"").count());
+        let with_reply = toast_xml(&notice(), None, Some(&rich), &[]);
+        assert_eq!(with_reply.matches("activationType=\"foreground\"").count(), 1);
     }
 
     #[test]

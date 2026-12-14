@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { Logger } from './logger';
-import { isWindowHidden } from './windowVisibility';
+import { isWindowHidden, onWindowVisibility } from './windowVisibility';
 
 const TICK_MS = 250;
 const REPORT_MS = 60_000;
@@ -8,7 +8,7 @@ const REPORT_MS = 60_000;
  *  `[PageHang]` line when these stop while the window is on screen). */
 const BEAT_MS = 2000;
 
-const seen = () => document.visibilityState === 'visible' && document.hasFocus();
+const seen = () => !isWindowHidden() && document.hasFocus();
 
 function beat() {
   void invoke('page_heartbeat', { focused: seen() }).catch(() => {});
@@ -25,8 +25,8 @@ export function latenessSummary(samples: number[]): { p95: number; max: number }
 let started = false;
 
 /** Once a minute: how late the page's main thread ran a 250 ms timer (what
- *  chat waits on) and its long tasks. Skips a hidden window, whose timers the
- *  browser throttles. Warn level, so it reaches every report. */
+ *  chat waits on) and its long tasks. Warn level, so it reaches every report.
+ *  A hidden window says so once and then runs none of these timers. */
 export function startPageHeartbeat(): void {
   if (started || typeof window === 'undefined') return;
   started = true;
@@ -43,15 +43,15 @@ export function startPageHeartbeat(): void {
   } catch {
     /* no long-task timing in this engine */
   }
-  let expected = performance.now() + TICK_MS;
+  let expected = 0;
+  let timers: number[] = [];
   const tick = () => {
     const now = performance.now();
-    if (!isWindowHidden()) late.push(Math.max(0, now - expected));
+    late.push(Math.max(0, now - expected));
     expected = now + TICK_MS;
-    setTimeout(tick, TICK_MS);
+    timers[0] = window.setTimeout(tick, TICK_MS);
   };
-  setTimeout(tick, TICK_MS);
-  setInterval(() => {
+  const report = () => {
     if (late.length === 0) return;
     const { p95, max } = latenessSummary(late);
     Logger.warn(
@@ -60,12 +60,25 @@ export function startPageHeartbeat(): void {
     late = [];
     longTasks = 0;
     longest = 0;
-  }, REPORT_MS);
-  window.setInterval(beat, BEAT_MS);
+  };
+  const follow = () => {
+    beat();
+    if (isWindowHidden()) {
+      timers.forEach((id) => window.clearTimeout(id));
+      timers = [];
+    } else if (timers.length === 0) {
+      expected = performance.now() + TICK_MS;
+      timers = [
+        window.setTimeout(tick, TICK_MS),
+        window.setInterval(report, REPORT_MS),
+        window.setInterval(beat, BEAT_MS),
+      ];
+    }
+  };
   // A change of view is reported at once, so leaving the window is never
   // mistaken for a page that stopped answering.
-  document.addEventListener('visibilitychange', beat);
+  onWindowVisibility(follow);
   window.addEventListener('focus', beat);
   window.addEventListener('blur', beat);
-  beat();
+  follow();
 }

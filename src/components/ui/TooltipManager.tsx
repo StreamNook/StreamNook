@@ -1,14 +1,10 @@
 import { useTooltipStore } from "../../stores/TooltipStore";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { NameColorToneContext } from "../../hooks/useNameColor";
 import { useOverVideoStyle } from "../../mobile/chat/overVideo";
 
-// Default tooltip container chrome. Callers can override via the
-// containerClassName prop on <Tooltip>; when set, this default is replaced
-// entirely so e.g. StreamNookBadge can render a pill-shaped popover.
-//
 // Every tooltip skin is dark glass (this one, the stream hover card, the
 // member card), in every theme. In a light theme the bubble takes Frosted
 // Glass's color variables, the way chat over video does, so text written with
@@ -23,23 +19,69 @@ const DEFAULT_TOOLTIP_CONTAINER_CLASS =
 const PLAIN_LABEL_CLASS = `${DEFAULT_TOOLTIP_CONTAINER_CLASS} text-balance`;
 
 export const TooltipManager = () => {
-  const { isVisible, content, rect, side: initialSide, containerClassName } = useTooltipStore();
-  const [dimensions, setDimensions] = useState({ width: 0, height: 0, content: null as any });
+  const { isVisible, content, rect, side: initialSide, containerClassName, gap } = useTooltipStore();
+  const [dimensions, setDimensions] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
   const darkInk = useOverVideoStyle(true);
+  const measuredNodeRef = useRef<HTMLDivElement | null>(null);
+  const resizeObserverRef = useRef<ResizeObserver | null>(null);
 
-  // Reset dimensions during render if content changes (React 18 pattern)
-  if (isVisible && content !== dimensions.content) {
-    setDimensions({ width: 0, height: 0, content });
-  }
+  useEffect(() => {
+    return () => {
+      resizeObserverRef.current?.disconnect();
+      resizeObserverRef.current = null;
+    };
+  }, []);
 
-  const measureRef = useCallback((node: HTMLDivElement | null) => {
-    if (node !== null) {
-      const { offsetWidth, offsetHeight } = node;
-      if (offsetWidth !== dimensions.width || offsetHeight !== dimensions.height) {
-        setDimensions(prev => ({ ...prev, width: offsetWidth, height: offsetHeight }));
+  useEffect(() => {
+    if (!isVisible) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        useTooltipStore.getState().hideTooltip();
       }
-    }
-  }, [dimensions.width, dimensions.height]);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isVisible]);
+
+  const syncSize = useCallback((node: HTMLDivElement, entry?: ResizeObserverEntry) => {
+    const w = node.offsetWidth || Math.round(entry?.contentRect?.width ?? 0);
+    const h = node.offsetHeight || Math.round(entry?.contentRect?.height ?? 0);
+    setDimensions((prev) =>
+      prev.width === w && prev.height === h ? prev : { width: w, height: h },
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!isVisible || !measuredNodeRef.current) return;
+    syncSize(measuredNodeRef.current);
+  }, [isVisible, content, syncSize]);
+
+  const measureRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      resizeObserverRef.current?.disconnect();
+      resizeObserverRef.current = null;
+      measuredNodeRef.current = node;
+      if (node === null) {
+        setDimensions((prev) =>
+          prev.width === 0 && prev.height === 0 ? prev : { width: 0, height: 0 },
+        );
+        return;
+      }
+
+      syncSize(node);
+      if (typeof ResizeObserver !== "undefined") {
+        const observer = new ResizeObserver((entries) => {
+          syncSize(node, entries[0]);
+        });
+        observer.observe(node);
+        resizeObserverRef.current = observer;
+      }
+    },
+    [syncSize],
+  );
 
   if (typeof document === "undefined") {
     return null;
@@ -57,11 +99,10 @@ export const TooltipManager = () => {
   let driftY = 0;
 
   if (rect) {
-    const GAP = 8; // distance from rect
-    const DRIFT = 6; // px the tooltip moves while it fades in
+    const GAP = gap ?? 8;
+    const DRIFT = 6;
     let currentSide = initialSide;
 
-    // Apply baseline unconstrained constraints
     const applyTop = () => {
       x = rect.left + rect.width / 2;
       y = rect.top - GAP;
@@ -106,41 +147,46 @@ export const TooltipManager = () => {
       const padding = 12;
       const windowWidth = window.innerWidth;
       const windowHeight = window.innerHeight;
+      const spaceAbove = rect.top - GAP - padding;
+      const spaceBelow = windowHeight - rect.bottom - GAP - padding;
+      const spaceLeft = rect.left - GAP - padding;
+      const spaceRight = windowWidth - rect.right - GAP - padding;
 
-      // 1. Flip axis if overflowing viewport boundaries
-      if (currentSide === "top" && y - dimensions.height < padding) {
+      if (currentSide === "top" && y - dimensions.height < padding && spaceBelow > spaceAbove) {
         applyBottom();
         currentSide = "bottom";
-      } else if (currentSide === "bottom" && y + dimensions.height > windowHeight - padding) {
+      } else if (currentSide === "bottom" && y + dimensions.height > windowHeight - padding && spaceAbove > spaceBelow) {
         applyTop();
         currentSide = "top";
-      } else if (currentSide === "left" && x - dimensions.width < padding) {
+      } else if (currentSide === "left" && x - dimensions.width < padding && spaceRight > spaceLeft) {
         applyRight();
         currentSide = "right";
-      } else if (currentSide === "right" && x + dimensions.width > windowWidth - padding) {
+      } else if (currentSide === "right" && x + dimensions.width > windowWidth - padding && spaceLeft > spaceRight) {
         applyLeft();
         currentSide = "left";
       }
 
-      // 2. Clamp orthogonal axis (e.g. horizontal clamp for top/bottom tooltips)
+      const maxLeft = Math.max(padding, windowWidth - padding - dimensions.width);
+      const maxTop = Math.max(padding, windowHeight - padding - dimensions.height);
+
       if (currentSide === "top" || currentSide === "bottom") {
-        const leftEdge = x - dimensions.width / 2;
-        const rightEdge = x + dimensions.width / 2;
-        
-        if (leftEdge < padding) {
-          x += (padding - leftEdge);
-        } else if (rightEdge > windowWidth - padding) {
-          x -= (rightEdge - (windowWidth - padding));
-        }
-      } else { // left or right
-        const topEdge = y - dimensions.height / 2;
-        const bottomEdge = y + dimensions.height / 2;
-        
-        if (topEdge < padding) {
-          y += (padding - topEdge);
-        } else if (bottomEdge > windowHeight - padding) {
-          y -= (bottomEdge - (windowHeight - padding));
-        }
+        const clampedTop =
+          currentSide === "bottom"
+            ? Math.min(Math.max(y, padding), maxTop)
+            : Math.min(Math.max(y - dimensions.height, padding), maxTop);
+        y = currentSide === "bottom" ? clampedTop : clampedTop + dimensions.height;
+
+        const clampedLeft = Math.min(Math.max(x - dimensions.width / 2, padding), maxLeft);
+        x = clampedLeft + dimensions.width / 2;
+      } else {
+        const clampedLeft =
+          currentSide === "right"
+            ? Math.min(Math.max(x, padding), maxLeft)
+            : Math.min(Math.max(x - dimensions.width, padding), maxLeft);
+        x = currentSide === "right" ? clampedLeft : clampedLeft + dimensions.width;
+
+        const clampedTop = Math.min(Math.max(y - dimensions.height / 2, padding), maxTop);
+        y = clampedTop + dimensions.height / 2;
       }
     }
   }
@@ -190,8 +236,6 @@ export const TooltipManager = () => {
                 any emote, badge or username in the scrolling chat list. Same
                 split as MajorCologneChrome.css. */}
             <div
-              // Frosted glass styling by default; callers can override via the
-              // containerClassName prop on <Tooltip> for a different shape/skin.
               className={
                 containerClassName ??
                 (typeof content === "string" ? PLAIN_LABEL_CLASS : DEFAULT_TOOLTIP_CONTAINER_CLASS)

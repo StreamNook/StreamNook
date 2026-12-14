@@ -13,6 +13,7 @@ import type {
   PageId,
   PageRow,
   RaidTarget,
+  RaidView,
   QueueGroup,
   QueueRow,
   StreamInfoDraft,
@@ -245,6 +246,11 @@ export function forgetAccount(): void {
   epoch += 1;
   for (const t of timers.values()) clearTimeout(t);
   timers.clear();
+  for (const t of raidSettledTimers.values()) clearTimeout(t);
+  raidSettledTimers.clear();
+  lastRaid.clear();
+  raidSettledGen.clear();
+  for (const k of Object.keys(raidSettledByChannel)) delete raidSettledByChannel[k];
   entries.clear();
   lastPages.clear();
   notify();
@@ -591,6 +597,94 @@ export function moveChoice(choices: BuilderChoice[], i: number, delta: number): 
 export interface RaidDraft {
   query: string;
   target: RaidTarget | null;
+}
+
+export interface RaidSettled {
+  kind: 'raided' | 'canceled';
+  targetName: string;
+}
+
+export const RAID_SETTLED_MS = 4000;
+
+const raidSettledByChannel: Record<string, RaidSettled> = {};
+const lastRaid = new Map<string, { target_name: string; deadline_ms: number; deferredNull: boolean }>();
+const raidSettledGen = new Map<string, number>();
+const raidSettledTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function clearRaidSettledTimer(ch: string): void {
+  const old = raidSettledTimers.get(ch);
+  if (old) clearTimeout(old);
+  raidSettledTimers.delete(ch);
+}
+
+export function getRaidSettled(ch: string): RaidSettled | null {
+  return raidSettledByChannel[ch] ?? null;
+}
+
+export function readRaidSettled(storeVersion: number, ch: string): RaidSettled | null {
+  void storeVersion;
+  return raidSettledByChannel[ch] ?? null;
+}
+
+export function recordRaidSettled(ch: string, kind: 'raided' | 'canceled', targetName: string): void {
+  clearRaidSettledTimer(ch);
+  lastRaid.delete(ch);
+  const gen = nextStamp();
+  raidSettledGen.set(ch, gen);
+  raidSettledByChannel[ch] = { kind, targetName };
+  notify();
+  raidSettledTimers.set(
+    ch,
+    setTimeout(() => {
+      raidSettledTimers.delete(ch);
+      if (raidSettledGen.get(ch) !== gen) return;
+      delete raidSettledByChannel[ch];
+      raidSettledGen.delete(ch);
+      notify();
+    }, RAID_SETTLED_MS),
+  );
+}
+
+export function noteRaidSnapshot(ch: string, raid: RaidView | null): void {
+  if (raid) {
+    clearRaidSettledTimer(ch);
+    const hadSettled = ch in raidSettledByChannel;
+    delete raidSettledByChannel[ch];
+    raidSettledGen.delete(ch);
+    lastRaid.set(ch, {
+      target_name: raid.target_name,
+      deadline_ms: raid.deadline_ms,
+      deferredNull: false,
+    });
+    if (hadSettled) notify();
+    return;
+  }
+  const prev = lastRaid.get(ch);
+  if (!prev) return;
+  if (getTool(toolKey(ch, 'raid:now')).phase === 'working') {
+    prev.deferredNull = true;
+    return;
+  }
+  const kind = prev.deadline_ms > 0 && prev.deadline_ms <= Date.now() + 1000 ? 'raided' : 'canceled';
+  recordRaidSettled(ch, kind, prev.target_name);
+}
+
+export function finishRaidNow(ch: string, ok: boolean, targetName: string, epochAtStart: number): void {
+  if (epochAtStart !== storeEpoch()) return;
+  if (ok) {
+    recordRaidSettled(ch, 'raided', targetName);
+    return;
+  }
+  if (lastRaid.get(ch)?.deferredNull) {
+    noteRaidSnapshot(ch, null);
+  }
+}
+
+export function finishRaidCancel(ch: string, ok: boolean, targetName: string, epochAtStart: number): void {
+  if (epochAtStart !== storeEpoch()) return;
+  if (ok) {
+    recordRaidSettled(ch, 'canceled', targetName);
+  }
 }
 
 /** Start raid: the action to send, or nothing for a held key's repeat or

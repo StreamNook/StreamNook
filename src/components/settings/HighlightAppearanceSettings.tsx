@@ -10,6 +10,7 @@ import { InlineSlider, SubControl, SubControls } from '../plugins/settingsPageKi
 import type { ChatDesignSettings, HighlightDisplayStyle } from '../../types';
 import { useSettingReset } from './settingReset';
 import { ScrollbarMarksPreview, type PreviewDesign } from './ChatPreview';
+import { normalizePaddingStyle } from '../../utils/chatLayoutUtils';
 import { FALLBACK_MARK_KINDS, MARK_KIND_OPTIONS } from '../chat/scrollbarMarkLayout';
 
 const STYLE_HINTS: Record<HighlightDisplayStyle, string> = {
@@ -45,7 +46,6 @@ const Toggle = ({ enabled, onChange }: { enabled: boolean; onChange: () => void 
 const HighlightAppearanceSettings = ({ livePreview = false }: { livePreview?: boolean } = {}) => {
   const settings = useAppStore((s) => s.settings);
   const { updateSettings } = useAppStore.getState();
-  // Only a build that draws a chat scrollbar has marks to set (Rust client capabilities).
   const caps = useClientCapabilities();
   const appearance = settings.chat_highlights?.appearance ?? {};
   const displayStyle: HighlightDisplayStyle = appearance.display_style ?? 'standard';
@@ -70,6 +70,7 @@ const HighlightAppearanceSettings = ({ livePreview = false }: { livePreview?: bo
     show_dividers: design?.show_dividers ?? true,
     alternating_backgrounds: design?.alternating_backgrounds ?? false,
     message_spacing: design?.message_spacing ?? 8,
+    padding_style: normalizePaddingStyle(design?.padding_style),
     font_size: design?.font_size ?? 14,
     font_weight: design?.font_weight ?? 400,
     show_timestamps: design?.show_timestamps ?? false,

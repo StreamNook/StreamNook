@@ -50,25 +50,25 @@ describe('imageProbe', () => {
     FakeImage.last = null;
   });
 
-  it('resolves true on load and lets go of the file and both handlers', async () => {
+  it('resolves true on load, lets go of both handlers and leaves the source alone', async () => {
     vi.stubGlobal('Image', FakeImage);
     const pending = imageProbe('https://cdn.example/a.webp');
     const img = FakeImage.last!;
     expect(img.attrs.get('src')).toBe('https://cdn.example/a.webp');
     img.onload?.();
     await expect(pending).resolves.toBe(true);
-    expect(img.attrs.has('src')).toBe(false);
+    expect(img.attrs.has('src')).toBe(true);
     expect(img.onload).toBeNull();
     expect(img.onerror).toBeNull();
   });
 
-  it('resolves false on error and lets go of the file and both handlers', async () => {
+  it('resolves false on error, lets go of both handlers and leaves the source alone', async () => {
     vi.stubGlobal('Image', FakeImage);
     const pending = imageProbe('https://cdn.example/missing.webp');
     const img = FakeImage.last!;
     img.onerror?.();
     await expect(pending).resolves.toBe(false);
-    expect(img.attrs.has('src')).toBe(false);
+    expect(img.attrs.has('src')).toBe(true);
     expect(img.onload).toBeNull();
     expect(img.onerror).toBeNull();
   });
@@ -83,12 +83,12 @@ afterEach(() => {
 });
 
 describe('candidateUrls', () => {
-  it('tries the preferred tier first, avif before webp, then the rest', () => {
+  it('tries the preferred tier first, webp before avif, then the rest', () => {
     const urls = candidateUrls('E1', '2x');
     expect(urls.slice(0, 3)).toEqual([
-      'https://cdn.7tv.app/emote/E1/2x.avif',
       'https://cdn.7tv.app/emote/E1/2x.webp',
-      'https://cdn.7tv.app/emote/E1/1x.avif',
+      'https://cdn.7tv.app/emote/E1/2x.avif',
+      'https://cdn.7tv.app/emote/E1/1x.webp',
     ]);
     expect(urls).toHaveLength(8);
   });
@@ -142,14 +142,14 @@ describe('emoteImageRetry', () => {
 
   it('gives a row mounted after success the working URL at once', async () => {
     const { probe, live, calls } = fakeProbe();
-    live.add('https://cdn.7tv.app/emote/E1/1x.webp');
+    live.add('https://cdn.7tv.app/emote/E1/1x.avif');
     const retry = createEmoteImageRetry(probe);
     retry.subscribe('E1', { onResolved: vi.fn() });
     await vi.advanceTimersByTimeAsync(0);
 
     const late = vi.fn();
     retry.subscribe('E1', { onResolved: late });
-    expect(late).toHaveBeenCalledWith('https://cdn.7tv.app/emote/E1/1x.webp');
+    expect(late).toHaveBeenCalledWith('https://cdn.7tv.app/emote/E1/1x.avif');
     await vi.advanceTimersByTimeAsync(600_000);
     expect(calls).toHaveLength(2);
   });

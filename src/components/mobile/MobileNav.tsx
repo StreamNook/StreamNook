@@ -3,13 +3,10 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../stores/AppStore';
 
 /**
- * Bottom tab bar. Replaces the desktop Sidebar, which is built around edge-hover
- * reveal and drag-to-resize and so has no touch equivalent.
- *
- * Deliberately drives the EXISTING store fields rather than introducing routing:
- * `navigateToHomeTab` already sets isHomeActive + homeActiveTab together, and
- * `isHomeActive` is what swaps Home for the watch view. That means no store
- * changes, and the desktop keeps working untouched.
+ * Bottom tab bar, standing in for the desktop Sidebar (edge-hover, drag-to-resize).
+ * Deliberately drives the existing store fields rather than adding routing:
+ * `navigateToHomeTab` sets isHomeActive + homeActiveTab together, and
+ * `isHomeActive` swaps Home for the watch view.
  */
 
 type Tab = {
@@ -57,8 +54,6 @@ export default function MobileNav() {
         navigateToHomeTab('browse');
       },
     },
-    // Only offered once something is actually playing, so the tab can never be a
-    // dead end that drops you on a blank player.
     ...(streamUrl
       ? [
           {

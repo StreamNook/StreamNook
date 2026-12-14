@@ -63,14 +63,14 @@ enum Step {
     Apply(bool),
     ArmPause(u64),
     Nothing,
+    Ignored,
 }
 
 #[derive(Default)]
 struct Gate {
     generation: u64,
-    /// The generation of the pause waiting out its grace, per player.
     pending: HashMap<String, u64>,
-    /// The phones' main player only.
+    slot_owners: HashMap<String, String>,
     park: ParkGate,
 }
 
@@ -155,7 +155,21 @@ impl ParkGate {
 }
 
 impl Gate {
-    fn step(&mut self, player: &str, state: PlayerState) -> Step {
+    fn step(&mut self, player: &str, caller_label: &str, state: PlayerState) -> Step {
+        if !player.is_empty() {
+            if state == PlayerState::Playing {
+                self.slot_owners.insert(player.to_string(), caller_label.to_string());
+            } else {
+                if let Some(owner) = self.slot_owners.get(player) {
+                    if owner != caller_label {
+                        return Step::Ignored;
+                    }
+                }
+                if state == PlayerState::Teardown {
+                    self.slot_owners.remove(player);
+                }
+            }
+        }
         self.generation += 1;
         let pending = self.pending.remove(player).is_some();
         match state {
@@ -168,6 +182,20 @@ impl Gate {
             PlayerState::Hidden if pending => Step::Apply(false),
             PlayerState::Hidden | PlayerState::Teardown => Step::Nothing,
         }
+    }
+
+    fn release_window(&mut self, label: &str) -> Vec<String> {
+        let released: Vec<String> = self
+            .slot_owners
+            .iter()
+            .filter(|(_, owner)| owner.as_str() == label)
+            .map(|(slot_id, _)| slot_id.clone())
+            .collect();
+        for slot_id in &released {
+            self.slot_owners.remove(slot_id);
+            self.pending.remove(slot_id);
+        }
+        released
     }
 
     /// The grace ran out: the pause counts if nothing newer came in.
@@ -192,12 +220,10 @@ fn key(slot: &Option<String>) -> String {
     slot.clone().unwrap_or_default()
 }
 
-/// A player's state. `slot` names a MultiNook tile; none is the main player.
-pub fn report(app: &AppHandle, slot: Option<String>, state: PlayerState) {
+pub fn report(app: &AppHandle, caller_label: &str, slot: Option<String>, state: PlayerState) {
     let player = key(&slot);
     let (step, park) = with_gate(|g| {
-        let step = g.step(&player, state);
-        // Phones, main player only: desktop playback is unchanged.
+        let step = g.step(&player, caller_label, state);
         let park = if cfg!(mobile) && slot.is_none() { g.park.step(state) } else { ParkStep::Nothing };
         (step, park)
     });
@@ -222,6 +248,19 @@ pub fn report(app: &AppHandle, slot: Option<String>, state: PlayerState) {
                 }
             }
         }
+        Step::Ignored => {}
+    }
+}
+
+pub fn release_window(app: &AppHandle, label: &str) {
+    let released = with_gate(|g| g.release_window(label));
+    for slot_id in released {
+        crate::services::watch_minutes::set_playing(
+            &crate::services::watch_minutes::tile_key(&slot_id),
+            false,
+        );
+        #[cfg(desktop)]
+        crate::services::watch_session::set_tile_playing(app, &slot_id, false);
     }
 }
 
@@ -363,42 +402,72 @@ mod tests {
     #[test]
     fn playing_counts_at_once_and_a_pause_waits_out_the_grace() {
         let mut g = Gate::default();
-        assert_eq!(g.step("", PlayerState::Playing), Step::Apply(true));
-        let Step::ArmPause(generation) = g.step("", PlayerState::Paused) else { panic!("pause must arm") };
+        assert_eq!(g.step("", "main", PlayerState::Playing), Step::Apply(true));
+        let Step::ArmPause(generation) = g.step("", "main", PlayerState::Paused) else { panic!("pause must arm") };
         assert!(g.expire("", generation));
     }
 
     #[test]
     fn a_play_inside_the_grace_cancels_the_pause() {
         let mut g = Gate::default();
-        let Step::ArmPause(generation) = g.step("", PlayerState::Paused) else { panic!() };
-        assert_eq!(g.step("", PlayerState::Playing), Step::Apply(true));
+        let Step::ArmPause(generation) = g.step("", "main", PlayerState::Paused) else { panic!() };
+        assert_eq!(g.step("", "main", PlayerState::Playing), Step::Apply(true));
         assert!(!g.expire("", generation), "a source reload must not cost earning");
     }
 
     #[test]
     fn hiding_flushes_a_pending_pause_and_nothing_else() {
         let mut g = Gate::default();
-        assert_eq!(g.step("", PlayerState::Hidden), Step::Nothing);
-        let Step::ArmPause(generation) = g.step("", PlayerState::Paused) else { panic!() };
-        assert_eq!(g.step("", PlayerState::Hidden), Step::Apply(false));
+        assert_eq!(g.step("", "main", PlayerState::Hidden), Step::Nothing);
+        let Step::ArmPause(generation) = g.step("", "main", PlayerState::Paused) else { panic!() };
+        assert_eq!(g.step("", "main", PlayerState::Hidden), Step::Apply(false));
         assert!(!g.expire("", generation), "the flushed pause is not counted twice");
     }
 
     #[test]
     fn teardown_drops_a_pending_pause_without_reporting() {
         let mut g = Gate::default();
-        let Step::ArmPause(generation) = g.step("", PlayerState::Paused) else { panic!() };
-        assert_eq!(g.step("", PlayerState::Teardown), Step::Nothing);
+        let Step::ArmPause(generation) = g.step("", "main", PlayerState::Paused) else { panic!() };
+        assert_eq!(g.step("", "main", PlayerState::Teardown), Step::Nothing);
         assert!(!g.expire("", generation), "a late pause would gate the next stream off");
     }
 
     #[test]
     fn tiles_and_the_main_player_keep_their_own_pauses() {
         let mut g = Gate::default();
-        let Step::ArmPause(main) = g.step("", PlayerState::Paused) else { panic!() };
-        assert_eq!(g.step("tile-1", PlayerState::Playing), Step::Apply(true));
+        let Step::ArmPause(main) = g.step("", "main", PlayerState::Paused) else { panic!() };
+        assert_eq!(g.step("tile-1", "main", PlayerState::Playing), Step::Apply(true));
         assert!(g.expire("", main));
+    }
+
+    #[test]
+    fn non_owner_reports_for_a_slot_are_ignored() {
+        let mut g = Gate::default();
+        assert_eq!(g.step("cell-1", "nook-popout-cell-1", PlayerState::Playing), Step::Apply(true));
+        assert_eq!(g.step("cell-1", "main", PlayerState::Teardown), Step::Ignored);
+        assert_eq!(g.step("cell-1", "main", PlayerState::Paused), Step::Ignored);
+        assert_eq!(g.step("cell-1", "main", PlayerState::PausedNow), Step::Ignored);
+        assert_eq!(g.step("cell-1", "main", PlayerState::Hidden), Step::Ignored);
+        assert_eq!(g.slot_owners.get("cell-1").map(String::as_str), Some("nook-popout-cell-1"));
+        let Step::ArmPause(gen) = g.step("cell-1", "nook-popout-cell-1", PlayerState::Paused) else { panic!() };
+        assert_eq!(g.step("cell-1", "main", PlayerState::Teardown), Step::Ignored);
+        assert!(g.expire("cell-1", gen));
+        assert_eq!(g.step("cell-1", "nook-popout-cell-1", PlayerState::Teardown), Step::Nothing);
+        assert!(!g.slot_owners.contains_key("cell-1"));
+    }
+
+    #[test]
+    fn release_window_clears_only_slots_owned_by_that_window() {
+        let mut g = Gate::default();
+        assert_eq!(g.step("cell-1", "nook-popout-cell-1", PlayerState::Playing), Step::Apply(true));
+        let Step::ArmPause(gen) = g.step("cell-1", "nook-popout-cell-1", PlayerState::Paused) else { panic!() };
+        assert_eq!(g.step("cell-2", "nook-popout-cell-1", PlayerState::Playing), Step::Apply(true));
+        assert_eq!(g.step("cell-2", "main", PlayerState::Playing), Step::Apply(true));
+        let released = g.release_window("nook-popout-cell-1");
+        assert_eq!(released, vec!["cell-1".to_string()]);
+        assert!(!g.slot_owners.contains_key("cell-1"));
+        assert!(!g.expire("cell-1", gen));
+        assert_eq!(g.slot_owners.get("cell-2").map(String::as_str), Some("main"));
     }
 
     #[test]

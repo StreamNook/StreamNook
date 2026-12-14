@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // The uptime clock feeds both the chat header and the Compact View chips, so a
 // mistake at the hour boundary or in the zero-padding is visible every second.
 

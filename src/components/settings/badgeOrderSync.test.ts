@@ -47,7 +47,6 @@ function harness(label = 'main') {
   return { sync, calls, hidden, store, toasts, displays, event: (e: BadgeOrderChangedEvent) => onEvent(e) };
 }
 
-/** Lets the answers' `.then` callbacks run. */
 const settle = () => new Promise<void>((r) => setTimeout(r, 0));
 
 const answer = (outcome: 'applied' | 'unchanged' | 'stale', order: readonly string[], rev: number) => ({

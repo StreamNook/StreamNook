@@ -4,7 +4,7 @@ import { useAppStore, ensureHomeSnapshotSync, announceHome, clipSourceOf, HomeTa
 import { IS_LINUX, IS_MOBILE } from '../utils/platform';
 import { createPortal } from 'react-dom';
 import { glowThumbProps } from '../utils/mediaGlow';
-import { Search, Heart, X, Pickaxe, LayoutGrid, Flame, ArrowUpRight, Undo2, Users, User, Loader2, Clock, Play, Check, Plus, Compass, List, MessageSquare, Tag as TagIcon, Snowflake } from 'lucide-react';
+import { Search, Heart, X, Pickaxe, LayoutGrid, ArrowUpRight, Undo2, Users, User, Loader2, Clock, Play, Check, Plus, Compass, List, MessageSquare, Tag as TagIcon, Snowflake } from 'lucide-react';
 import { Package, ShareNetwork } from 'phosphor-react';
 import { MediaCard } from './MediaCard';
 import ContinueWatchingRow from './ContinueWatchingRow';
@@ -30,6 +30,7 @@ import { useFollowsStore } from '../stores/followsStore';
 import { favoriteIdOf } from '../utils/favorites';
 import { favoriteKeyOf, favoriteRefOf, isFavoriteNow, setFavoriteChannel } from '../utils/favoriteDoor';
 import { streamProvider, streamKey, followIdentifier, isTwitchStream } from '../utils/streamProvider';
+import { watchStreakFor } from '../utils/watchStreak';
 import {
     categoryFillOnly,
     categoryNeedsReload,
@@ -70,18 +71,20 @@ import { sevenTvIdForStream } from '../services/sevenTvPictures';
 import { useVisibleAvatarKeys } from '../hooks/useVisibleAvatarKeys';
 import { useTitleBarNavDensity } from '../hooks/useTitleBarNavDensity';
 import { Logger } from '../utils/logger';
-import { stopArgs, stopToast } from '../utils/dropsStop';
+import { stopArgs, stoppedCollectingToast, stopToast } from '../utils/dropsStop';
 import { useVisibleInterval } from '../utils/useVisibleInterval';
 import { gameBoxArt } from '../utils/boxArt';
 import { CardChip } from './ui/CardChip';
+import { StreakMark } from './ui/StreakMark';
+import { streakWording } from '../utils/streakWording';
 import { HypeTrainChip } from './ui/HypeTrainChip';
 import { AutomationPulse } from './ui/AutomationPulse';
 import { TogetherChip } from './SharedViewers';
 import { groupFor } from '../utils/sharedViewers';
 import { signInReasonText, useTwitchSignInReason } from '../utils/twitchSignIn';
 import { ARMED_DANGER_CLASS, useConfirmPress } from '../hooks/useConfirmPress';
+import { useFirstScreen } from '../hooks/useFirstScreen';
 import RecapFollowingCard from './recap/RecapFollowingCard';
-// Types for drops data
 interface DropCampaign {
     id: string;
     name: string;
@@ -92,25 +95,20 @@ interface DropCampaign {
 /**
  * Vertical falloff for the Favorites shelf's film grain.
  *
- * VERTICAL only, and that is the point. A pink wash used to share this shape and
- * it went through three attempts as a centred radial, all of which failed for
- * one structural reason: the shelf is a full-bleed row whose cards are
- * LEFT-ALIGNED, so a dome centred at 50% puts its peak in empty space and its
- * tail over the cards - the more screen you give it, the less it reads. Every
- * fix then oscillated between "bright enough to see in the middle" (still
- * non-zero where its box ends, so it clipped square into a hard line) and
- * "terminates inside the box" (invisible on a maximized window). Those were not
- * two bugs; they were one wrong shape. The wash was cut entirely afterwards
- * (Brandon: "not a fan of the pink wash, lets just keep the grain"), but the
- * band survives it and the reasoning is worth keeping for the next decoration.
+ * VERTICAL only: the shelf is a full-bleed row whose cards are LEFT-ALIGNED, so
+ * a dome centred at 50% puts its peak in empty space and its tail over the
+ * cards, and any fade that is non-zero where its box ends clips square into a
+ * hard line.
  *
- * A band has no horizontal falloff, so nothing can clip it and it can be
- * extended sideways freely; it is uniform at any monitor width; and it is zero
- * at both ends BY CONSTRUCTION, so it cannot grow an edge from a change in the
- * section's height or from the scroll container clipping the bleed above it.
+ * A band has no horizontal falloff, so nothing can clip it; it is uniform at
+ * any monitor width; and it is zero at both ends BY CONSTRUCTION, so it cannot
+ * grow an edge from a change in the section's height or from the scroll
+ * container clipping the bleed above it.
  */
 const FAVORITES_GRAIN_MASK =
   'linear-gradient(to bottom, transparent 0%, white 38%, white 62%, transparent 100%)';
+
+const FIRST_OFFLINE_CARDS = 12;
 
 const QuickAddButton = ({ stream }: { stream: TwitchStream }) => {
     const rowKey = makeKey(streamProvider(stream), stream.user_login);
@@ -193,7 +191,6 @@ const QuickAddButton = ({ stream }: { stream: TwitchStream }) => {
 // streams load and each load-more is told apart from its first page.
 type CategoryLoadKind = 'streams' | 'details' | 'clips' | 'videos' | 'moreStreams' | 'moreClips' | 'moreVideos';
 
-// The search dropdown's pill row (SN-298): what Enter searches.
 const SEARCH_PILLS: ReadonlyArray<{ mode: SearchMode; label: string }> = [
     { mode: 'streamers', label: 'Channels' },
     { mode: 'categories', label: 'Categories' },
@@ -236,16 +233,13 @@ const Home = () => {
         isAuthenticated,
         isLoading,
         streamUrl,
-        // Navigation state from AppStore
         homeActiveTab,
         homeSelectedCategory,
         searchReturnTab,
-        // Category cache
         cachedTopGames,
         cachedGamesCursor,
         cachedHasMoreGames,
         cachedTopGamesTimestamp,
-        // Hype Train status for stream badges
         activeHypeTrainChannels,
         watchStreaks,
         collaborations,
@@ -296,14 +290,12 @@ const Home = () => {
     const isLoadingOfflineChannels = isAuthenticated && offlineFollowsAt === null;
 
 
-    // MultiNook ghost card state
     const multiNookSlots = usemultiNookStore(s => s.slots);
     const isMultiNookActive = usemultiNookStore(s => s.isMultiNookActive);
     const suckUpKey = usemultiNookStore(s => s.suckUpKey);
     const materializingKey = usemultiNookStore(s => s.materializingKey);
     const triggerRecallAnimation = usemultiNookStore(s => s.triggerRecallAnimation);
-    
-    // Determine if Home is acting as an overlay over a playing stream/multinook
+
     const isOverlayMode = !!streamUrl || isMultiNookActive;
     // Compared on the composite key, so a Kick channel and a Twitch channel of
     // the same name are never mistaken for each other. Callers pass the row's
@@ -313,7 +305,6 @@ const Home = () => {
         return multiNookSlots.some((s) => makeKey(s.provider ?? 'twitch', s.channelLogin) === key);
     }, [multiNookSlots]);
 
-    // Use store state directly
     const activeTab = homeActiveTab;
     const selectedCategory = homeSelectedCategory;
     // A category opened from a link has its id but no name until Rust answers.
@@ -324,7 +315,6 @@ const Home = () => {
     // leave it; a search started from the category still counts as inside it.
     const storedCategoryTags = useAppStore((s) => s.homeCategoryTags);
     const setHomeCategoryTags = useAppStore((s) => s.setHomeCategoryTags);
-    // The Tag page (SN-298): its picks, and where Back leaves it for.
     const homeTagPage = useAppStore((s) => s.homeTagPage);
     const homeTagReturn = useAppStore((s) => s.homeTagReturn);
     const selectedCategoryKey = categoryKey(selectedCategory?.name);
@@ -340,7 +330,6 @@ const Home = () => {
         if (categoryTagState.clear) setHomeCategoryTags('', []);
     }, [categoryTagState.clear, setHomeCategoryTags]);
 
-    // Wrapper functions to update store state
     const setActiveTab = (tab: HomeTab) => setHomeActiveTab(tab);
     const setSelectedCategory = (category: TwitchCategory | null) => setHomeSelectedCategory(category);
 
@@ -349,11 +338,8 @@ const Home = () => {
     const [categorySearchResults, setCategorySearchResults] = useState<TwitchCategory[]>([]);
     const [searchMode, setSearchMode] = useState<'streamers' | 'categories'>('streamers');
     const [isSearching, setIsSearching] = useState(false);
-    // Recent searches shown under the search bar when it's focused and empty.
     const [recentSearches, setRecentSearches] = useState<RecentSearch[]>([]);
     const [historyOpen, setHistoryOpen] = useState(false);
-    // Search history is scoped to the view a search launches from, so Following,
-    // Discover, and Categories each keep their own separate list.
     const searchScope = useMemo(() => {
         const origin = activeTab === 'search' ? searchReturnTab : activeTab;
         switch (origin) {
@@ -407,11 +393,6 @@ const Home = () => {
     const gamesCursor = cachedGamesCursor;
     const hasMoreGames = cachedHasMoreGames;
     const [isLoadingMoreGames, setIsLoadingMoreGames] = useState(false);
-    // --- Platform filter ----------------------------------------------------
-    // Which platform the grid is showing. 'all' is Twitch's own tabs exactly as
-    // before; picking a platform swaps the grid to that platform's directory (or
-    // its followed channels on the Following tab). Only platforms whose watch
-    // adapter has shipped appear, so this row is invisible until one has.
     // Follows the app-wide platform context set by the sidebar's switcher, so
     // Home and the sidebar can never disagree about which platform you're on.
     const providerFilter = useAppStore((s) => s.activePlatform);
@@ -419,11 +400,8 @@ const Home = () => {
     const [isLoadingProvider, setIsLoadingProvider] = useState(false);
     const [providerError, setProviderError] = useState<string | null>(null);
     const providerFollowsLive = useFollowsStore((s) => s.liveByKey);
-    // The unified Discover list, built in Rust from Twitch's picks and every
-    // other platform's directory. Rendered as-is.
     const unifiedDiscover = useAppStore((s) => s.unifiedDiscover);
     const providerFollows = useFollowsStore((s) => s.follows);
-    // Scoped to one non-Twitch platform: the grid is entirely that platform's.
     const isProviderView = providerFilter !== 'all' && providerFilter !== 'twitch';
     // The scoped platform's directory shape. A platform with no category
     // taxonomy has nothing to show on a Categories tab, so it does not get one.
@@ -471,13 +449,9 @@ const Home = () => {
     // and plays signed out), so it is read separately, only to offer the sign-in.
     const tiktokSignedIn = usePlatformAccountStore((s) => s.tiktok.connected);
     const tiktokConnecting = usePlatformAccountStore((s) => s.tiktok.busy);
-    // The unified view. Twitch's own surfaces still render (they're the richest),
-    // and every other platform's live rows are folded in alongside them, ranked
-    // together by viewers. Anything with no cross-platform equivalent — drops,
-    // hype trains, watch streaks — simply stays absent from the provider rows.
+    // Anything with no cross-platform equivalent (drops, hype trains, watch
+    // streaks) simply stays absent from the provider rows.
     const isUnifiedView = providerFilter === 'all' && WATCHABLE_PROVIDERS.length > 1;
-    // Categories for the selected platform, and which one is drilled into. The
-    // Categories tab shows tiles like Twitch's; picking one lists its streams.
     const [providerCategories, setProviderCategories] = useState<ProviderCategory[]>([]);
     // In the store, so the player's category link can open one too.
     const providerCategory = useAppStore((s) => s.homeProviderCategory);
@@ -513,17 +487,14 @@ const Home = () => {
     const [tagList, setTagList] = useState<TagList>(() => newTagList(0, selectedCategoryTags.length > 0));
     const tagGenRef = useRef(0);
 
-    // The text in the live tab's search box; Rust suggests tags for it.
+    // Rust suggests tags for this text.
     const [categoryLiveDraft, setCategoryLiveDraft] = useState('');
 
-    // Category Tabs State
     const [categoryActiveTab, setCategoryActiveTabLocal] = useState<'live' | 'clips' | 'videos'>(homeCategoryTab);
-    // Wrapper that syncs local and store state
     const setCategoryActiveTab = useCallback((tab: 'live' | 'clips' | 'videos') => {
         setCategoryActiveTabLocal(tab);
         setHomeCategoryTab(tab);
     }, [setHomeCategoryTab]);
-    // Sync from store → local when navigating back from a clip/VOD
     useEffect(() => {
         setCategoryActiveTabLocal(homeCategoryTab);
     }, [homeCategoryTab]);
@@ -543,7 +514,6 @@ const Home = () => {
     const [isLoadingCategoryDetails, setIsLoadingCategoryDetails] = useState(false);
     const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
     const [isDescriptionClamped, setIsDescriptionClamped] = useState(true);
-    // The Share button's brief "Link copied!", and the timer that ends it.
     const [categoryShareCopied, setCategoryShareCopied] = useState(false);
     const categoryShareTimerRef = useRef<number | null>(null);
     // The id whose Try again is in flight, so the failed line keeps its button
@@ -568,20 +538,17 @@ const Home = () => {
         activeTab === 'browse' || (activeTab === 'search' && searchMode === 'categories') ? 'categories' : 'streamers';
     const shownSearchMode: SearchMode =
         searchPick === 'tags' && isProviderView ? derivedSearchMode : (searchPick ?? derivedSearchMode);
-    // Rust's tag names for the typed text, asked only while Tags mode shows them.
     const tagSearchView = useStreamTagSearch({
         query: searchQuery,
         limit: 8,
         enabled: isSearchExpanded && historyOpen && shownSearchMode === 'tags',
         debounceMs: 250,
     });
-    // A tag Enter that found nothing: its words in the pill row's hint slot.
     const [searchHint, setSearchHint] = useState<{ text: string; shown: boolean }>({ text: '', shown: false });
     const searchHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(() => () => {
         if (searchHintTimerRef.current) clearTimeout(searchHintTimerRef.current);
     }, []);
-    // The text a tag Enter is waiting on Rust's answer for.
     const pendingTagEnterRef = useRef<string | null>(null);
     // Bumped per search, so a platform answering an earlier search late never
     // lands on a newer one's results.
@@ -660,7 +627,6 @@ const Home = () => {
         setIsLoadingMoreVideos(false);
     }, [setCategoryActiveTab]);
 
-    // The Share button's "Link copied!" timer ends with the page.
     useEffect(() => {
         return () => {
             if (categoryShareTimerRef.current !== null) window.clearTimeout(categoryShareTimerRef.current);
@@ -688,8 +654,6 @@ const Home = () => {
     const refreshDrops = useCallback(() => {
         void invoke('refresh_home_section', { section: 'drops' }).catch(() => {});
     }, []);
-    // Drops-enabled categories (by game_id) and by lower-cased game name, both
-    // derived from the campaign list Rust keeps in the Home snapshot.
     const dropsCampaigns = useAppStore((s) => s.dropsCampaigns);
     const dropsGameIds = useMemo(() => {
         const map = new Map<string, DropCampaign>();
@@ -724,21 +688,18 @@ const Home = () => {
     }, []);
 
     const loadingRef = useRef(false);
-    
-    // Debounce ref for Hype Train status refresh
+
     const hypeTrainRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    // Track if the Home component has initialized (to avoid showing LoadingWidget on user-initiated login)
+    // Avoids showing LoadingWidget on a user-initiated login.
     const [hasInitialized, setHasInitialized] = useState(false);
 
     useEffect(() => {
-        // Mark as initialized immediately so we render cached store data if available
         setHasInitialized(true);
 
         // Rust owns the Home data (src-tauri/src/services/home_snapshot.rs).
         // Mounting hydrates the store from the current snapshot (no network on
         // the critical path); the effect below tells Rust a Home is on screen.
-        // The old 300 ms deferred refetch is gone: nothing here fetches.
         useAppStore.setState((state) => ({ homeOpenCount: state.homeOpenCount + 1 }));
         void ensureHomeSnapshotSync();
     }, []);
@@ -787,11 +748,8 @@ const Home = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [followedStreams.length, recommendedStreams.length]);
 
-    // Scroll-Collapse Header Observer has been completely replaced by native framer-motion useScroll progressive tracking!    // Auto-select the appropriate tab based on auth status on initial mount only
-    // This effect should NOT run when user clicks tabs - remove homeActiveTab from deps
+    // Auto-select the appropriate tab based on auth status on initial mount only
     useEffect(() => {
-        // Don't override if user has navigated to a specific tab
-        // Only auto-select on initial mount or when auth status truly changes
         if (homeActiveTab === 'category' || homeActiveTab === 'search' || homeActiveTab === 'browse' || homeActiveTab === 'tag') {
             return;
         }
@@ -800,11 +758,10 @@ const Home = () => {
         } else if (!isAuthenticated || followedStreams.length === 0) {
             useAppStore.getState().autoSelectHomeTab('recommended');
         }
-        // Note: homeActiveTab intentionally not in deps to prevent feedback loop
+        // homeActiveTab is intentionally not in deps: a tab click must not re-run this.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isAuthenticated, followedStreams.length]);
 
-    // Focus search input when expanded
     useEffect(() => {
         if (isSearchExpanded && searchInputRef.current) {
             searchInputRef.current.focus();
@@ -844,7 +801,6 @@ const Home = () => {
             }) as [TwitchCategory[], string | null];
             
             if (background && cachedTopGames.length > 40) {
-                // Preserve scroll-loaded pages: replace only page 1, keep pages 2+
                 const preservedPages = cachedTopGames.slice(40);
                 setCachedTopGames([...games, ...preservedPages], cachedGamesCursor, cachedHasMoreGames);
             } else {
@@ -880,16 +836,11 @@ const Home = () => {
         }
     }, [hasMoreGames, isLoadingMoreGames, gamesCursor, appendCachedTopGames]);
 
-    // Load active drops campaigns and build maps for both game_id and game_name lookup
-    // State for automation animation and tracking actively automation campaigns
     const [activeAutomationIds, setActiveAutomationIds] = useState<Set<string>>(new Set());
     const [flyingDroplet, setFlyingDroplet] = useState<{ visible: boolean; x: number; y: number } | null>(null);
 
-    // Create a map from campaign name to campaign ID for reverse lookup
     const campaignNameToIdRef = useRef<Map<string, string>>(new Map());
 
-    // Highlight the campaign a running automation is farming, from the
-    // bridge-cached progress and the Rust-kept campaign list.
     const liveDropProgressForHome = useAppStore((s) => s.liveDropProgress);
     useEffect(() => {
         if (!liveDropProgressForHome?.active || dropsCampaigns.length === 0) return;
@@ -921,17 +872,15 @@ const Home = () => {
         };
     }, [categoryStreams, searchResults]);
 
-    // Sync automation status with backend. Real-time updates arrive via the
-    // 'automation-status-changed' event listener below; the periodic call is a
-    // stale-protection net that runs at 60-min cadence (aligned with the
-    // TitleBar + ChatWidget backup polls) and only fires when the window is
-    // visible.
+    // Real-time updates arrive via the 'automation-status-changed' event
+    // listener below; the periodic call is a stale-protection net at 60-min
+    // cadence (aligned with the TitleBar + ChatWidget backup polls) that only
+    // fires when the window is visible.
     const syncAutomationStatus = useCallback(async () => {
         try {
             const dropProgress = useAppStore.getState().liveDropProgress;
 
             if (dropProgress?.active) {
-                // Find campaign ID by matching game_name from current_drop or current_channel
                 const progressGameName = dropProgress.current_drop?.game_name?.toLowerCase() ||
                     dropProgress.current_channel?.game_name?.toLowerCase();
 
@@ -961,7 +910,7 @@ const Home = () => {
                 });
             }
         } catch {
-            // Silently fail - might not be authenticated or backend not ready
+            // might not be authenticated or backend not ready
         }
     }, [dropsGameNames]);
 
@@ -993,7 +942,6 @@ const Home = () => {
 
     useVisibleInterval(syncAutomationStatus, 60 * 60 * 1000);
 
-    // Update campaign name-to-ID map when drops data loads
     useEffect(() => {
         const nameToId = new Map<string, string>();
         dropsGameIds.forEach((campaign) => {
@@ -1002,9 +950,8 @@ const Home = () => {
         campaignNameToIdRef.current = nameToId;
     }, [dropsGameIds]);
 
-    // Handler to toggle automation drops for a category (start or stop)
     const handleToggleAutomation = async (e: React.MouseEvent, campaign: DropCampaign) => {
-        e.stopPropagation(); // Don't trigger category click
+        e.stopPropagation();
 
         const isCurrentlyAutomating = activeAutomationIds.has(campaign.id);
 
@@ -1013,13 +960,12 @@ const Home = () => {
         if (!useAppStore.getState().externalDropsProvider) return;
 
         if (isCurrentlyAutomating) {
-            // Stop automation
             try {
                 await invoke('plugins_invoke_action', { action: 'drops.stop', args: stopArgs(campaign.id) });
                 Logger.debug(`[Home] Stopped automation drops for ${campaign.name}`);
-                setActiveAutomationIds(new Set()); // Clear all automation IDs
+                setActiveAutomationIds(new Set());
                 useAppStore.getState().addToast(
-                    stopToast(useAppStore.getState().settings?.drops, `Stopped automation drops for ${campaign.game_name}`),
+                    stopToast(useAppStore.getState().settings?.drops, stoppedCollectingToast(campaign.game_name)),
                     'info',
                 );
             } catch (error) {
@@ -1027,8 +973,6 @@ const Home = () => {
                 useAppStore.getState().addToast('Failed to stop automation drops', 'error');
             }
         } else {
-            // Start automation
-            // Get button position for flying animation
             const button = e.currentTarget as HTMLElement;
             const rect = button.getBoundingClientRect();
             const centerX = rect.left + rect.width / 2;
@@ -1038,13 +982,10 @@ const Home = () => {
                 await invoke('plugins_invoke_action', { action: 'drops.run', args: { campaign_id: campaign.id } });
                 Logger.debug(`[Home] Started automation drops for ${campaign.name}`);
 
-                // Add to active automation set
                 setActiveAutomationIds(new Set([campaign.id]));
 
-                // Start flying droplet animation
                 setFlyingDroplet({ visible: true, x: centerX, y: centerY });
 
-                // Clear flying animation after it completes
                 setTimeout(() => setFlyingDroplet(null), 1000);
 
                 useAppStore.getState().addToast(`Started automation drops for ${campaign.game_name}`, 'success');
@@ -1055,7 +996,7 @@ const Home = () => {
         }
     };
 
-    const CATEGORY_CACHE_TTL = 60_000; // 60 seconds
+    const CATEGORY_CACHE_TTL = 60_000;
 
     const handleBrowseClick = () => {
         useAppStore.getState().forgetTagForward();
@@ -1069,8 +1010,7 @@ const Home = () => {
         } else if (isCacheStale) {
             loadTopGames(true);
         }
-        
-        // Also load drops data
+
         if (dropsGameIds.size === 0) {
             refreshDrops();
         }
@@ -1115,7 +1055,6 @@ const Home = () => {
             .finally(() => { if (isCurrentLoad('details', key, detailsToken)) setIsLoadingCategoryDetails(false); });
     };
 
-    // Load streams by game name when navigating from badge overlay (category has no ID)
     const loadCategoryStreamsByName = async (gameName: string) => {
         // No id to key on, so the key is the lower-cased name, the same key the
         // reload effect computes for a selection like this.
@@ -1162,7 +1101,6 @@ const Home = () => {
         categoryShownRef.current = showing;
         if (showing && selectedCategory) {
             const prev = loadedCategoryKeyRef.current;
-            // A different category than the one on the page: start over and fetch it.
             const reload = categoryNeedsReload(prev?.key ?? null, selectedCategory);
             // The same category whose name just arrived: its details, which are
             // keyed by name, are owed. If the page was up all along its streams
@@ -1174,11 +1112,9 @@ const Home = () => {
             loadedCategoryKeyRef.current = { key, name: selectedCategory.name };
             if (selectedCategory.id) {
                 if (reload) resetCategoryLoads();
-                // Normal category — re-fetch if streams are empty (e.g., after remount from watching a stream)
                 if (!fillOnly && (reload || (categoryStreams.length === 0 && !isLoadingCategoryStreams))) {
-                    // Don't call handleCategoryClick here — it resets categoryActiveTab to 'live'.
-                    // When navigating back from a clip/VOD, we need to preserve the sub-tab.
-                    // Just reload the stream data without touching tab state.
+                    // Not handleCategoryClick: it resets categoryActiveTab to 'live',
+                    // and navigating back from a clip/VOD must preserve the sub-tab.
                     const streamsToken = startCategoryLoad('streams');
                     setIsLoadingCategoryStreams(true);
                     invoke('get_streams_by_game', { gameId: selectedCategory.id, cursor: null, limit: 40 })
@@ -1204,9 +1140,8 @@ const Home = () => {
                     // for the one frame between the name landing and its fetch.
                     setIsLoadingCategoryDetails(true);
                 } else if (reload || nameArrived || (categoryDetails?.id !== selectedCategory.id && !isLoadingCategoryDetails)) {
-                    // The header (description, followers, tags) comes back with it:
-                    // a remount starts with no details, and only a fresh click used
-                    // to fetch them.
+                    // A remount starts with no details, so the header (description,
+                    // followers, tags) is fetched here too.
                     const detailsToken = startCategoryLoad('details');
                     setIsLoadingCategoryDetails(true);
                     invoke('get_category_info', { gameName: selectedCategory.name })
@@ -1215,7 +1150,6 @@ const Home = () => {
                         .finally(() => { if (isCurrentLoad('details', key, detailsToken)) setIsLoadingCategoryDetails(false); });
                 }
             } else if (selectedCategory.name) {
-                // Badge overlay navigation — category has no ID, load by name
                 loadCategoryStreamsByName(selectedCategory.name);
             }
         }
@@ -1223,7 +1157,6 @@ const Home = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeTab, selectedCategory?.id, selectedCategory?.name]);
 
-    // Effect to auto-load categories when browse tab is active but topGames were lost (e.g., remount)
     useEffect(() => {
         const isCacheStale = Date.now() - cachedTopGamesTimestamp > CATEGORY_CACHE_TTL;
         if (activeTab === 'browse' && topGames.length === 0 && !isLoadingGames) {
@@ -1238,10 +1171,9 @@ const Home = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeTab]);
 
-    // Leaving category view drops what that category had loaded. It is an
-    // effect rather than part of a click handler because the click now happens
-    // in the title bar, which knows nothing about these lists. Browse's own
-    // refetch is already handled by the effect above.
+    // Leaving category view drops what that category had loaded. An effect, not
+    // a click handler: the click happens in the title bar, which knows nothing
+    // about these lists.
     useEffect(() => {
         if (activeTab === 'category') return;
         setCategoryStreams([]);
@@ -1288,10 +1220,6 @@ const Home = () => {
                 const [newStreams, newCursor] = res;
                 if (newStreams.length > 0) {
                     setCategoryStreams(prev => {
-                        // Twitch's category stream list is ordered by viewer count and
-                        // shifts between page fetches, so a stream near a page boundary
-                        // can come back on the next page. Drop already-present streams
-                        // to avoid duplicate React keys (and duplicate cards).
                         const seen = new Set(prev.map(s => s.id));
                         return [...prev, ...newStreams.filter(s => !seen.has(s.id))];
                     });
@@ -1411,8 +1339,7 @@ const Home = () => {
         }
     }, [selectedCategory, hasMoreCategoryVideos, isLoadingMoreVideos, categoryVideosCursor, videosSort, videosPeriod, startCategoryLoad, isCurrentLoad]);
 
-    // Effect to trigger fetching clips/videos on tab change. Keyed on the id, not
-    // the object: the name filling in makes a new object, and an object-keyed
+    // Keyed on the id, not the object: the name filling in makes a new object, and an object-keyed
     // effect would fetch an empty clips or videos list a second time.
     useEffect(() => {
         if (activeTab === 'category' && selectedCategory?.id) {
@@ -1434,7 +1361,6 @@ const Home = () => {
         setCategoryLiveDraft('');
     }, [categoryScreenKey]);
 
-    // Fetch tag-filtered streams server-side whenever the selected tags change.
     const selectedTagsKey = selectedCategoryTags.map(t => t.toLowerCase()).sort().join('\u0001');
     // Every change of picks, to none included, starts a new generation, so a
     // page still on its way for older picks never lands.
@@ -1482,7 +1408,6 @@ const Home = () => {
         }
     }, [selectedCategory?.name, selectedCategoryTags, tagList]);
 
-    // Refresh clips when period changes
     useEffect(() => {
         if (activeTab === 'category' && categoryActiveTab === 'clips' && selectedCategory?.id) {
             loadCategoryClips();
@@ -1490,7 +1415,6 @@ const Home = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [clipsPeriod]);
 
-    // Refresh videos when sort or period changes
     useEffect(() => {
         if (activeTab === 'category' && categoryActiveTab === 'videos' && selectedCategory?.id) {
             loadCategoryVideos();
@@ -1498,10 +1422,6 @@ const Home = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [videosSort, videosPeriod]);
 
-    // `opts` lets a recent-search entry replay itself: `query` overrides the box
-    // text and `mode` forces streamer- or category-search regardless of the tab
-    // it's launched from. Called with no args from the input (Enter), it keeps
-    // the original tab-driven behavior.
     // A press in the search bar's platform picker: a platform turned off leaves
     // the results on screen at once, one turned back on searches again.
     const onSuggestPlatformsChange = (off: ProviderId[], turnedOn: ProviderId | null) => {
@@ -1539,7 +1459,6 @@ const Home = () => {
         }, TAG_HINT_MS);
     };
 
-    // Enter in Tags mode: only Rust's answer for exactly this text decides.
     const tagEnter = () => {
         const pick = enterPick(tagSearchView, searchQuery);
         if (pick.kind === 'pick') openTagFromSearch(pick.tag);
@@ -1567,10 +1486,8 @@ const Home = () => {
     const handleSearch = async (opts?: { query?: string; mode?: SearchMode }) => {
         const q = (opts?.query ?? searchQuery).trim();
         if (!q) return;
-        // One mode, resolved first: a replayed recent's own, else the one the
-        // caller passed (the picked pill or the tab's), else the tab's.
         const mode: SearchMode = opts?.mode ?? derivedSearchMode;
-        // Tags first, before any search state is written (SN-298).
+        // Tags first, before any search state is written.
         if (mode === 'tags') {
             openTagFromSearch(q);
             return;
@@ -1686,9 +1603,8 @@ const Home = () => {
 
     const handleStreamClick = (e: React.MouseEvent, stream: TwitchStream) => {
         const provider = streamProvider(stream);
-        // Ctrl/Cmd+click adds the stream to multinook instead of switching to it.
-        // The flying-card animation originates from the click point so it visually
-        // matches the right-click context-menu "Add to MultiNook" action.
+        // The flying-card animation originates from the click point so it matches
+        // the right-click context-menu "Add to MultiNook" action.
         if (e.ctrlKey || e.metaKey) {
             e.preventDefault();
             // No refusal here: addSlot owns the grid gate and reports its own
@@ -1697,12 +1613,9 @@ const Home = () => {
             usemultiNookStore.getState().addSlot(stream.user_login, provider);
             return;
         }
-        // Track which category this stream was started from (if any)
         useAppStore.getState().setStreamOriginCategory(
             activeTab === 'category' && selectedCategory ? selectedCategory : null
         );
-        // `stream.provider` rides along, so startStream routes to the right
-        // platform without the caller having to know which one it is.
         startStream(stream.user_login, stream);
     };
 
@@ -1745,7 +1658,6 @@ const Home = () => {
                 ? stream.user_id
                 : null;
         if (follows.isFollowed(provider, target) || (legacyKickId && follows.isFollowed(provider, legacyKickId))) {
-            // A second press on this row unfollows (SN-264).
             if (!pressUnfollow(`${provider}:${target}`)) return;
             void follows.unfollow(provider, target);
             // Also remove the numeric-keyed legacy form, or the entry the old
@@ -1760,8 +1672,7 @@ const Home = () => {
     //
     // Un-favouriting is deferred a second so the break animation can play, and
     // without this a re-favourite inside that window left the old timer to fire
-    // and toggle the channel straight back off. Reachable before; now that the
-    // heart is on every card it is easy to hit.
+    // and toggle the channel straight back off.
     const heartBreakTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
     useEffect(() => {
         const timers = heartBreakTimers.current;
@@ -1781,8 +1692,6 @@ const Home = () => {
         const favoriteId = favoriteKeyOf(ref);
         const pending = heartBreakTimers.current.get(favoriteId);
         if (pending) {
-            // A break was already queued for this channel and the user has
-            // clicked again, so cancel it: the toggle below is the live intent.
             clearTimeout(pending);
             heartBreakTimers.current.delete(favoriteId);
             setAnimatingHearts(prev => {
@@ -1816,7 +1725,6 @@ const Home = () => {
         const { scrollTop, scrollHeight, clientHeight } = container;
         const scrollPercentage = (scrollTop + clientHeight) / scrollHeight;
 
-        // Handle recommended streams infinite scroll
         if (activeTab === 'recommended' && hasMoreRecommended && !isLoadingMore && !loadingRef.current) {
             if (scrollPercentage > 0.8) {
                 loadingRef.current = true;
@@ -1826,7 +1734,6 @@ const Home = () => {
             }
         }
 
-        // Handle categories (browse) infinite scroll
         if (activeTab === 'browse' && hasMoreGames && !isLoadingMoreGames && !loadingRef.current) {
             if (scrollPercentage > 0.8) {
                 loadingRef.current = true;
@@ -1836,10 +1743,7 @@ const Home = () => {
             }
         }
 
-        // Handle category content infinite scroll
         if (activeTab === 'category') {
-            // The live list is either the server-side tag-filtered set or the
-            // Helix category set, depending on whether tags are selected.
             const liveTagMode = selectedCategoryTags.length > 0;
             const liveHasMore = liveTagMode ? tagList.hasMore : hasMoreCategoryStreams;
             const liveLoadingMore = liveTagMode ? tagList.loadingMore : isLoadingMoreCategoryStreams;
@@ -1895,7 +1799,7 @@ const Home = () => {
         const container = scrollContainerRef.current;
         if (!container) return;
 
-        const fillThreshold = 64; // px slack so we don't loop on near-fills
+        const fillThreshold = 64; // px slack so a near-fill does not loop
         if (container.scrollHeight <= container.clientHeight + fillThreshold) {
             loadingRef.current = true;
             loadMoreRecommendedStreams().finally(() => {
@@ -1904,20 +1808,12 @@ const Home = () => {
         }
     }, [activeTab, recommendedStreams.length, hasMoreRecommended, isLoadingMore, loadMoreRecommendedStreams]);
 
-    // Every other platform's categories for the unified view, so the Categories
-    // tab isn't silently Twitch-only there. Built in Rust from each platform's
-    // cached categories, each landing on its own; the Discover list likewise
-    // arrives finished (`unifiedDiscover`).
     const unifiedCategories = useAppStore((s) => s.otherCategories);
-    // The favorites row above the Categories grid, built in Rust with live
-    // counts. It is also the answer to "is this one favorited": Rust updates
-    // it the moment a heart is clicked.
+    // Also the answer to "is this one favorited": Rust updates it the moment a
+    // heart is clicked.
     const favoriteCategories = useAppStore((s) => s.favoriteCategories);
     const favoriteCategoryIds = useMemo(() => new Set(favoriteCategories.map((c) => c.id)), [favoriteCategories]);
 
-    // The Categories tab shows category TILES until one is picked; every other
-    // tab (and a drilled-into category) shows a stream grid.
-    //
     // Gated on the platform's declared browse SHAPE, not just on being a
     // provider view: a platform with no category taxonomy answers the
     // categories call with an explicit error, and without this check its
@@ -1928,7 +1824,6 @@ const Home = () => {
         activeTab === 'browse' &&
         !providerCategory;
 
-    // Load the platform's categories for the tile grid.
     useEffect(() => {
         if (!showsProviderCategories) return;
         const provider = providerFilter as ProviderId;
@@ -1953,24 +1848,18 @@ const Home = () => {
         };
     }, [showsProviderCategories, providerFilter]);
 
-    // The provider category drill-down lives INSIDE the Categories tab: it is
-    // `providerCategory` being set while `activeTab === 'browse'`. Leaving that tab
-    // has to clear it.
-    //
-    // Without this, Discover kept fetching the drilled-in category, because the
-    // directory request passes `providerCategory?.id` and BOTH tabs render the same
-    // `providerStreams` list on a provider view. Discover and the category view
-    // showed an identical grid, and the "All categories" header that would have
-    // explained it is itself gated to the Categories tab, so nothing on screen
-    // hinted at why. Done as an effect rather than in the tab's onClick so every
-    // route out of the tab clears it, not just the one button.
+    // The provider category drill-down is `providerCategory` being set while
+    // `activeTab === 'browse'`. Without clearing it on leaving that tab, Discover
+    // kept fetching the drilled-in category: the directory request passes
+    // `providerCategory?.id` and BOTH tabs render the same `providerStreams`
+    // list on a provider view. An effect rather than the tab's onClick, so every
+    // route out of the tab clears it.
     useEffect(() => {
         if (activeTab !== 'browse' && providerCategory) setProviderCategory(null);
     }, [activeTab, providerCategory]);
 
-    // A platform with no category taxonomy has no Categories tab. Switching to
-    // one while standing on that tab would leave you on a tab with no button to
-    // leave by, so you are moved to Discover, which is where its directory lives.
+    // A platform with no category taxonomy has no Categories tab, so standing on
+    // it would leave no button to leave by: move to Discover, where its directory lives.
     useEffect(() => {
         if (!showsCategoriesTab && activeTab === 'browse') setActiveTab('recommended');
     }, [showsCategoriesTab, activeTab, setActiveTab]);
@@ -1981,8 +1870,7 @@ const Home = () => {
     // fire a request for it that is immediately thrown away.
     const activeProviderCategory = activeTab === 'browse' ? providerCategory : null;
 
-    // Fetch the selected platform's directory. Deliberately does NOT depend on
-    // the followed-live snapshot: that object changes identity on every poller
+    // Deliberately does NOT depend on the followed-live snapshot: that object changes identity on every poller
     // tick, which would re-request the directory every minute.
     const showsProviderDirectory =
         isProviderView
@@ -1993,9 +1881,8 @@ const Home = () => {
         if (!showsProviderDirectory) {
             setProviderStreams([]);
             setProviderError(null);
-            // Clear the spinner too. Leaving it set on this path is what made the
-            // Following tab load forever until you switched tabs and back — the
-            // flag was raised by a previous tab and nothing ever lowered it.
+            // Clear the spinner too: a flag raised by a previous tab would make
+            // the Following tab load forever.
             setIsLoadingProvider(false);
             return;
         }
@@ -2029,9 +1916,6 @@ const Home = () => {
         };
     }, [showsProviderDirectory, providerFilter, activeProviderCategory]);
 
-    // The platform's Following tab reads the poller's snapshot directly, so it
-    // needs no request of its own and stays in step with the sidebar. Scoped to
-    // one platform it filters to that one; unified, it takes them all.
     // Not gated on the active tab: the Following badge needs this count while
     // you're standing on Discover. It's a filter over an in-memory snapshot, so
     // computing it always is free.
@@ -2045,11 +1929,8 @@ const Home = () => {
         [isProviderView, isUnifiedView, providerFilter, providerFollowsLive],
     );
 
-    // Your channels, merged in Rust across every platform
-    // (services/unified_following.rs): live favourites from all three places a
-    // live row comes from, the other live follows ranked by viewers, and the
-    // offline roster, each channel once by its favourite id. This view only
-    // keeps the platform it shows.
+    // Merged in Rust across every platform (services/unified_following.rs), each
+    // channel once by its favourite id. This view only keeps the platform it shows.
     const following = useAppStore((s) => s.following);
     const inScope = useCallback(
         (s: TwitchStream) => providerFilter === 'all' || streamProvider(s) === providerFilter,
@@ -2066,18 +1947,12 @@ const Home = () => {
     const rawDisplayStreams = isProviderView
         ? (activeTab === 'following'
             ? followingLive
-            // Without this the search tab rendered the platform DIRECTORY, which is
-            // why searching a name appeared to return everything.
             : activeTab === 'search'
               ? searchResults
               : providerStreams)
         : activeTab === 'following'
-        // Your live follows on this platform, or on every one when unified,
-        // ranked by viewers. Favourites have their own section above.
         ? followingLive
         : activeTab === 'recommended'
-            // Unified Discover: Twitch's picks plus the other platforms' live
-            // streams, which Rust ranks together and hands over finished.
             ? (isUnifiedView ? unifiedDiscover : recommendedStreams)
             : activeTab === 'category'
                 ? categoryStreams
@@ -2111,23 +1986,16 @@ const Home = () => {
         });
     }, [rawDisplayStreams, activeTab, favoriteKeys, isUnifiedView]);
 
-    // Channel avatars for the cards on screen. A stream row does not reliably carry
-    // one: Twitch needs a Helix users lookup, and YouTube category rows need a
-    // per-channel resolve (search and the subscriptions feed already ship theirs).
 
 
     // ONE card renderer, used by both the main grid and the Favourites
     // section above it. Extracted rather than copied: the Categories tab
     // already has its own duplicate of this card, and a third copy would be
     // a third place for the two to drift apart.
-    // `tagRow`: the Tag page's own chip row under the name (SN-298); every
-    // other grid passes none.
     const renderStreamCard = (stream: TwitchStream, tagRow?: CardTagRow) => {
-                                        // The heart's key; Rust names the channel when it is saved.
                                         const favoriteRef = favoriteRefOf(stream);
                                         const favoriteId = favoriteKeyOf(favoriteRef);
                                         const isFavorite = isFavoriteNow(favoriteRef);
-                                        // Check if stream's game has active drops
                                         const streamDropsCampaign = stream.game_name ? dropsGameNames.get(stream.game_name.toLowerCase()) : undefined;
                                         const hasDrops = !!streamDropsCampaign;
                                         const fit = thumbFitFor(streamProvider(stream), portraitGrid);
@@ -2187,7 +2055,6 @@ const Home = () => {
                                                     onContextMenu={(e) => !isQueued && useContextMenuStore.getState().openMenu(e, stream)}
                                                 >
                                                     {isQueued && !isSuckingUp ? (
-                                                        /* Ghost state — recall button + label */
                                                         <>
                                                             <div className="invisible">
                                                                 <div className={`relative mb-2 ${fit === 'portrait' ? 'aspect-[9/16]' : 'aspect-video'}`} />
@@ -2221,7 +2088,6 @@ const Home = () => {
                                                             </div>
                                                         </>
                                                     ) : (
-                                                        /* Normal content, suck-up, or materialize animation */
                                                         <div className={isSuckingUp ? 'animate-multinook-suck-up' : isMaterializing ? 'animate-multinook-materialize' : undefined}>
                                                             {!isSuckingUp && <QuickAddButton stream={stream} />}
                                                             {/* A thin frame with corners that follow the card's. The
@@ -2283,14 +2149,11 @@ const Home = () => {
                                                                         {stream.viewer_count.toLocaleString()}
                                                                     </CardChip>
                                                                 </div>
-                                                                {/* Bottom-right corner: watch streak and platform mark share
-                                                                    one row so they can never overlap. */}
                                                                 <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1">
-                                                                    {watchStreaks[stream.user_id] > 0 && (
-                                                                        <Tooltip content={`${watchStreaks[stream.user_id]} Stream Watch Streak`} side="top">
+                                                                    {watchStreakFor(watchStreaks, stream) > 0 && (
+                                                                        <Tooltip content={streakWording(watchStreakFor(watchStreaks, stream))} side="top">
                                                                         <CardChip kind="streak">
-                                                                            <Flame size={10} className="stroke-[2.5]" />
-                                                                            <span>{watchStreaks[stream.user_id]}</span>
+                                                                            <StreakMark count={watchStreakFor(watchStreaks, stream)} ground="dark" />
                                                                         </CardChip>
                                                                         </Tooltip>
                                                                     )}
@@ -2321,9 +2184,6 @@ const Home = () => {
                                                                         }}
                                                                         className="flex items-center gap-1 text-textSecondary text-xs hover:text-textPrimary hover:bg-glass-hover px-1.5 py-0.5 -mx-1.5 -my-0.5 rounded transition-all cursor-pointer text-left focus:outline-none w-max max-w-full min-w-0"
                                                                     >
-                                                                        {/* Channel avatar. Resolved per platform; falls back to a
-                                                                            monogram rather than a broken image or a foreign
-                                                                            platform's default picture. */}
                                                                         {/* No placeholder when a platform ships no avatar: a row of
                                                                             identical grey monograms is noise, not information. */}
                                                                         {(stream.profile_image_url || cardAvatars[streamKey(stream)]) && (
@@ -2407,10 +2267,6 @@ const Home = () => {
                                                                                     className="flex items-center gap-1 text-textMuted text-xs hover:text-textPrimary hover:bg-glass-hover px-1.5 py-0.5 -mx-1.5 -my-0.5 rounded transition-all text-left cursor-pointer focus:outline-none overflow-hidden"
                                                                                 >
                                                                                     <span className="line-clamp-1">{stream.game_name}</span>
-    {/* No mark beside the category here. The card already carries the
-                                                                                        animated DROPS badge over its thumbnail, which is the
-                                                                                        same package glyph saying the same thing about the same
-                                                                                        card. One signal per card. */}
                                                                                 </button>
                                                                                 )}
                                                                             </CategoryHover>
@@ -2420,15 +2276,11 @@ const Home = () => {
                                                                             without making it taller. */}
                                                                         <div className="flex flex-shrink-0 items-center -my-1">
                                                                             {/* Follow toggle for platforms with no follow API of
-                                                                                their own — StreamNook keeps the list. Shown on every
-                                                                                tab, since the platform's directory is where you find
-                                                                                channels to follow in the first place. */}
-                                                                            {/* FOLLOW, and only where following is the question — a
-                                                                                platform's directory or search. On the Following tab every
-                                                                                row is already followed, so a filled heart on each would
-                                                                                say nothing; that tab gets the favourite toggle instead,
-                                                                                exactly like Twitch's. Plus (not a heart) so it never reads
-                                                                                as the favourite control. */}
+                                                                                their own: StreamNook keeps the list. Only where
+                                                                                following is the question: on the Following tab every
+                                                                                row is already followed, so a mark on each would say
+                                                                                nothing. Plus (not a heart) so it never reads as the
+                                                                                favourite control. */}
                                                                             {isProviderView && activeTab !== 'following' && (
                                                                                 <Tooltip content={unfollowArmedFor(stream) ? `Press again to unfollow on ${providerLabel(streamProvider(stream))}` : isProviderFollowed(stream) ? `Unfollow on ${providerLabel(streamProvider(stream))}` : `Follow on ${providerLabel(streamProvider(stream))}`} side="top">
                                                                                 <button
@@ -2447,12 +2299,9 @@ const Home = () => {
                                                                             )}
                                                                             {/* FAVOURITE, on every tab. A favourite is a personal
                                                                                 watchlist entry, not a re-ordering of your follows:
-                                                                                the whole point is hearting something you found in
-                                                                                Discover or a category and having it turn up when it
-                                                                                goes live, without following the channel. On a
-                                                                                provider directory row this sits beside the follow
-                                                                                control above, which is correct - they are different
-                                                                                actions - and the heart is always the rightmost. */}
+                                                                                hearting something found in Discover or a category
+                                                                                has it turn up when it goes live, without following
+                                                                                the channel. The heart is always the rightmost. */}
                                                                             <Tooltip content={isFavorite ? 'Remove from favorites' : 'Add to favorites'} side="top">
                                                                             <button
                                                                                 onClick={(e) => { void handleFavoriteClick(e, stream); }}
@@ -2498,8 +2347,6 @@ const Home = () => {
                                         })();
     };
 
-    // An offline Twitch channel opens its offline room: the chat, the channel's
-    // offline screen, and the stream itself the moment it goes live.
     const openOfflineRoom = (user: TwitchStream, playVod = false) => {
         const store = useAppStore.getState();
         if (store.isHomeActive) store.toggleHome();
@@ -2514,13 +2361,12 @@ const Home = () => {
                                                 const offlineFavoriteRef = favoriteRefOf(user);
                                                 const offlineFavoriteId = favoriteKeyOf(offlineFavoriteRef);
                                                 const offlineIsFavorite = isFavoriteNow(offlineFavoriteRef);
+                                                const offlineStreak = offlineIsFavorite ? watchStreakFor(watchStreaks, user) : 0;
                                                 return (
                                                     <div
                                                         // Composite key: this list now mixes platforms, and a bare
                                                         // platform id can collide across them.
                                                         key={streamKey(user)}
-                                                        // Tags this card for the visibility observer that drives
-                                                        // avatar resolution.
                                                         data-avatar-key={streamKey(user)}
                                                         // Drop per-card backdrop-filter (matches .media-card) so 50-300+ offline
                                                         // cards don't each allocate a GPU compositor blur layer.
@@ -2538,7 +2384,6 @@ const Home = () => {
                                                                 : undefined
                                                         }
                                                     >
-                                                        {/* Base Card Content */}
                                                         <div className="w-full flex items-center gap-3 px-3 py-2">
                                                             <div className="w-10 h-10 rounded-full bg-glass flex items-center justify-center overflow-hidden ring-1 ring-borderSubtle group-hover:ring-accent/40 flex-shrink-0 relative transition-all">
                                                                 {(() => {
@@ -2567,9 +2412,18 @@ const Home = () => {
                                                                 })()}
                                                             </div>
                                                             <div className="flex-1 min-w-0 transition-opacity duration-200">
-                                                                <h4 className="text-sm font-semibold text-textPrimary truncate transition-colors">
-                                                                    {user.user_name}
-                                                                </h4>
+                                                                {/* The streak sits on the name's line, so "Last live ..."
+                                                                    below keeps the whole width. */}
+                                                                <div className="flex items-center justify-between gap-1.5">
+                                                                    <h4 className="min-w-0 text-sm font-semibold text-textPrimary truncate transition-colors">
+                                                                        {user.user_name}
+                                                                    </h4>
+                                                                    {offlineStreak > 0 && (
+                                                                        <Tooltip content={streakWording(offlineStreak)} side="top">
+                                                                            <StreakMark count={offlineStreak} />
+                                                                        </Tooltip>
+                                                                    )}
+                                                                </div>
                                                                 {/* The platform, as the live cards show it: a bare mark at
                                                                     the end of the line, only while the list mixes platforms. */}
                                                                 <div className="flex items-center justify-between gap-1">
@@ -2587,12 +2441,9 @@ const Home = () => {
                                                             </div>
                                                         </div>
 
-                                                        {/* Favourite, on the offline card too. Unlike the actions
-                                                            below this is NOT Twitch-only: favouriting works on every
-                                                            platform, and a channel found while it is offline (a search
-                                                            result, or one already in this roster) is exactly the kind
-                                                            you want to be told about when it comes back. Sits above the
-                                                            hover overlay so it stays clickable. */}
+                                                        {/* Unlike the actions below this is NOT Twitch-only:
+                                                            favouriting works on every platform. Sits above the hover
+                                                            overlay so it stays clickable. */}
                                                         <Tooltip content={offlineIsFavorite ? 'Remove from favorites' : 'Add to favorites'} side="top">
                                                             <button
                                                                 onClick={(e) => { void handleFavoriteClick(e, user); }}
@@ -2609,17 +2460,14 @@ const Home = () => {
                                                             </button>
                                                         </Tooltip>
 
-                                                        {/* Action Overlay (Optimized - No blur on hidden elements).
-                                                            Twitch only: the offline room and the profile modal are
+                                                        {/* Twitch only: the offline room and the profile modal are
                                                             Twitch-shaped, so neither works for a provider channel.
-                                                            Better no action than a broken one. A click anywhere on
-                                                            the card opens the channel's offline room (its chat);
-                                                            "VOD" opens the room and plays the latest broadcast. */}
+                                                            Better no action than a broken one. */}
                                                         {streamProvider(user) === 'twitch' && (
                                                         <div
                                                             role="button"
                                                             tabIndex={0}
-                                                            aria-label={`Open ${user.user_name}'s chat`}
+                                                            aria-label={`Open ${user.user_name}'s chat${offlineStreak > 0 ? `, ${offlineStreak}-stream watch streak` : ''}`}
                                                             onClick={() => openOfflineRoom(user)}
                                                             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openOfflineRoom(user); } }}
                                                             className="absolute inset-0 bg-[#0c0c0d]/90 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 flex items-center justify-center gap-2 z-10 cursor-pointer"
@@ -2666,7 +2514,6 @@ const Home = () => {
                                                 );
     };
 
-    // How many live channels the Following tab holds for the CURRENT platform.
     const followingCount = isProviderView
         ? providerFollowedLive.length
         : isUnifiedView
@@ -2693,7 +2540,6 @@ const Home = () => {
     const offlineChannels = useMemo(() => following.offline.filter(inScope), [following, inScope]);
     const sortedOfflineChannels = useMemo(() => {
         void favoriteVersion;
-        // Precompute timestamps once instead of calling new Date() O(N log N) times per render.
         const tsById = new Map<string, number>();
         for (const u of offlineChannels) {
             const iso = offlineLastBroadcasts[u.id];
@@ -2706,23 +2552,18 @@ const Home = () => {
             return (tsById.get(b.id) ?? 0) - (tsById.get(a.id) ?? 0);
         });
     }, [offlineChannels, offlineLastBroadcasts, favoriteVersion]);
+    const [reopensScrolled] = useState(() => useAppStore.getState().homeScrollTop > 0);
+    const firstOfflineChannels = useFirstScreen(sortedOfflineChannels, FIRST_OFFLINE_CARDS, 'offline', reopensScrolled);
 
-    // Rows the Favourites section will draw. Load-bearing in the empty-state test
-    // further down, not just for rendering: favourites are SUBTRACTED from
-    // `displayStreams`, so without counting them there, favouriting every live
-    // channel emptied `displayStreams`, hit the "No Live Streams" branch, and
-    // took the whole Favourites section down with it.
-    // Scoped to the Following tab, or a live favourite would suppress the empty
-    // state on Discover, where the section does not render at all.
-    // Tabs that show the Favourites shelf. Following AND Discover: favouriting
-    // is a browsing action, and Discover is where you meet a channel in the
-    // first place. It is also the only one of the two a signed-out user can
-    // reach at all - Following is a login wall for Twitch and a "Not Connected"
-    // wall for every provider - which is exactly the case favourites exist for.
+    // Load-bearing in the empty-state test further down: favourites are
+    // SUBTRACTED from `displayStreams`, so without counting them there,
+    // favouriting every live channel emptied `displayStreams`, hit the "No Live
+    // Streams" branch, and took the whole Favourites section down with it.
+    // Following AND Discover show the shelf: favouriting is a browsing action,
+    // and Discover is the only one of the two a signed-out user can reach.
     const favoritesTab = activeTab === 'following' || activeTab === 'recommended';
     const favoritesSectionCount = favoritesTab ? liveFavorites.length : 0;
 
-    // Both grids: the main list and the category-detail list.
     const avatarCandidates = useMemo(
         () => [...displayStreams, ...liveFavorites, ...baseLiveStreams, ...offlineChannels],
         [displayStreams, liveFavorites, baseLiveStreams, offlineChannels],
@@ -2807,8 +2648,6 @@ const Home = () => {
                     <Tooltip content={game.name} side="bottom"><h3 className="text-textPrimary font-medium text-sm line-clamp-2 group-hover:text-accent transition-colors">
                         {game.name}
                     </h3></Tooltip>
-                    {/* Viewers, and the favorite heart at the row's end: on the
-                        card, never over the artwork, like the stream cards. */}
                     <div className="mt-0.5 flex items-center justify-between gap-1">
                         <span className="text-textSecondary text-xs truncate">
                             {game.viewer_count != null ? `${game.viewer_count.toLocaleString()} viewers` : ''}
@@ -3003,7 +2842,6 @@ const Home = () => {
         // `relative` so the nav below can position against Home rather than
         // against whatever ancestor happens to be positioned.
         <div className="relative flex flex-col h-full">
-            {/* Global SVG Definitions for Liquid Glass Heart */}
             <svg width="0" height="0" className="absolute pointer-events-none">
                 <defs>
                     <linearGradient id="glass-heart-fill" x1="0" y1="0" x2="0" y2="1">
@@ -3018,7 +2856,6 @@ const Home = () => {
                 </defs>
             </svg>
 
-            {/* Top Navigation Frame - Always Center Navigation */}
             {showTopNav && ((node: React.ReactNode) => (
                 // Portaled into the title bar when there is one. The strip owns
                 // Home's selection, search, counts and history, so moving the JSX
@@ -3028,14 +2865,11 @@ const Home = () => {
                 // the bar's flex row with no layout of its own.
                 navSlot ? createPortal(node, navSlot) : node
             ))(
-                /* Out of flow entirely. In flow it reserved a page-wide band of
-                   empty height above the grid, and removing that band's paint
-                   changed almost nothing because it was already the page colour
-                   — the band WAS the height.
-                   `pointer-events-none` with the panel re-enabling them is
-                   the standard trick for this: the bounds are
-                   full width and invisible, so without it they would swallow
-                   every click in the top of the grid. */
+                /* Out of flow entirely: in flow it reserved a page-wide band of
+                   empty height above the grid. `pointer-events-none` with the
+                   panel re-enabling them: the bounds are full width and
+                   invisible, so without it they would swallow every click in
+                   the top of the grid. */
                 <div className={navSlot ? 'contents' : 'pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-col box-border overflow-hidden'}>
                     {/* Mobile: pad past the status bar (targetSdk 36 forces edge-to-edge,
                         so without this the clock sits on top of the tabs), and let the
@@ -3043,31 +2877,21 @@ const Home = () => {
                         desktop row runs off the right edge and the last tab is
                         unreachable. justify-start on mobile so scrolling starts at the
                         first tab rather than mid-row. */}
-                    {/* The row paints nothing of its own any more: no edge-to-edge
-                        rule, no plate, no full-width backdrop filter. Only the
-                        `glass-panel` inside it is visible, so the navigation reads
-                        as an object floating on the page rather than a toolbar
-                        bolted across it — the same move a centred floating
-                        toolbar makes rather
-                        than a bar the width of the window.
-                        Still a row in normal flow, so it reserves its own height
-                        and nothing scrolls underneath it; only the paint is gone.
-                        Losing the full-width `backdrop-blur-md` is a real saving
-                        too — that was a window-wide compositing layer sampling a
-                        backdrop that barely varied. */}
+                    {/* The row paints nothing of its own: no full-width backdrop
+                        filter (a window-wide compositing layer sampling a backdrop
+                        that barely varied). Only the `glass-panel` inside it is
+                        visible. Still a row in normal flow, so it reserves its own
+                        height. */}
                     <div
                         className={navSlot ? 'contents' : `flex gap-3 relative z-30 px-4 py-3.5 min-h-[48px] items-center ${
                             IS_MOBILE ? 'justify-start overflow-x-auto' : 'justify-center'
                         }`}
                         style={IS_MOBILE ? { paddingTop: 'calc(0.625rem + var(--sn-safe-top))' } : undefined}
                     >
-                    <div ref={navStripRef} // The strip wears the glaze across its whole length, and
-                        // the selected tab is the darker pill set into it.
-                        // `--frosted`: this floats over the grid, and clear glass
+                    <div ref={navStripRef} // `--frosted`: this floats over the grid, and clear glass
                         // lets bright artwork wash straight through the labels.
                         // The glaze is a capsule, like everything else in this
-                        // row (both title-bar icon clusters, the platform pill),
-                        // which matters most when a notification fills the
+                        // row, which matters most when a notification fills the
                         // strip: two different corner radii on the same box
                         // leave the strip's corners peeking out from behind it.
                         // The notification finds this strip by `data-nav-strip`.
@@ -3077,35 +2901,18 @@ const Home = () => {
                             screen. A slot rather than the control itself, because the
                             notifications live in DynamicIsland and putting them here
                             would mean lifting all of that state somewhere both places
-                            could reach.
-
-                            Joined INTO the strip rather than floating beside it: with
-                            a nav present, a lone pill 8px to its left reads as a stray
-                            object, and this is the element the notification expands to
-                            fill. The same reason it sits at the left end, mirroring the
-                            search at the right, which expands the same way.
-
-                            Only when the strip is in the title bar. On a phone, and in
-                            any view where this strip is not rendered at all, the
-                            trigger goes back to being its own glazed pill. */}
+                            could reach. Joined INTO the strip: a lone pill beside it
+                            reads as a stray object, and this is the element the
+                            notification expands to fill. Only when the strip is in the
+                            title bar; otherwise the trigger is its own glazed pill. */}
                         {navSlot && (
                             <>
                                 <div id="sn-island-slot-inline" className="flex items-center" />
                                 <span className="mx-1.5 h-4 w-px bg-borderSubtle" aria-hidden />
                             </>
                         )}
-                        {/* Navigation buttons - fade out when search is expanded */}
                         <LayoutGroup>
                         <div className={`flex items-center gap-1 transition-opacity duration-300 ${isSearchExpanded ? 'opacity-0' : 'opacity-100'}`}>
-                            {/* Both are multi-window features. MultiNook tiles several
-                                players at once and MultiChat spawns a popout, and
-                                WebviewWindow.create() throws on mobile, so on a phone
-                                these are dead buttons taking scarce header width. */}
-                            {/* MultiNook and MultiChat used to sit here. They are window
-                                actions, not pages, and this strip unmounts on a category
-                                drill-down and is gone entirely while watching — so from
-                                here they were unreachable most of the time. They live in
-                                the title bar now, which is mounted in every view. */}
                             {/* Kept while Twitch is owed a new sign-in, so looking for
                                 your follows finds the wall that says why they went. */}
                             {(isAuthenticated || twitchSignInReason) && (
@@ -3201,7 +3008,6 @@ const Home = () => {
                                 </Tooltip>
                             )}
                             <div className="border-l border-borderSubtle h-6 ml-1" />
-                            {/* Search button - opens search */}
                             <Tooltip content="Search channels" side="top">
                             <button
                                 onClick={() => setIsSearchExpanded(true)}
@@ -3233,7 +3039,6 @@ const Home = () => {
                         </div>
                         </LayoutGroup>
 
-                        {/* Search overlay - expands from right to cover buttons */}
                         <motion.div
                             initial={false}
                             animate={{ 
@@ -3246,7 +3051,6 @@ const Home = () => {
                             className="absolute -inset-[1px] flex items-center glass-input !rounded-xl z-20"
                             style={{ pointerEvents: isSearchExpanded ? 'auto' : 'none' }}
                         >
-                            {/* Which platforms All searches and suggests from. */}
                             {isUnifiedView && (
                                 <div className="absolute inset-y-0 left-1.5 z-10 flex items-center">
                                     <PlatformStackPicker onChange={onSuggestPlatformsChange} />
@@ -3271,7 +3075,6 @@ const Home = () => {
                                 className={`flex-1 bg-transparent text-center text-white text-sm ${isUnifiedView ? 'px-24' : 'px-10'} py-1.5 focus:outline-none h-full w-full`}
                             />
 
-                            {/* Close button - ONLY visible when text exists */}
                             <AnimatePresence>
                             {searchQuery.trim() && (
                                 <motion.div
@@ -3303,11 +3106,9 @@ const Home = () => {
                             </AnimatePresence>
                         </motion.div>
 
-                        {/* Recent searches — shown under the bar while it's focused. Filters
-                            live as you type; each entry replays its own streamer/category mode.
-                            Portaled to <body> (the nav frame clips overflow). No AnimatePresence
+                        {/* Portaled to <body> (the nav frame clips overflow). No AnimatePresence
                             wrapper: it filters out portal nodes (not valid elements), so wrapping
-                            one renders nothing — the motion.div still animates in on its own. */}
+                            one renders nothing; the motion.div still animates in on its own. */}
                         {isSearchExpanded && historyOpen && historyRect && (() => {
                             const ql = searchQuery.trim().toLowerCase();
                             // Tags mode with text: Rust's tag matches. With an empty box:
@@ -3420,34 +3221,26 @@ const Home = () => {
                             );
                         })()}
                     </div>
-                {/* Returning to the stream is the title bar's Home/Return
-                    toggle now, so it stays in one place instead of jumping
-                    across the window depending on which view you are in. */}
             </div>
 
         </div>
         )}
 
-            {/* Content */}
             <div
                 ref={scrollContainerRef}
                 data-home-scroll=""
-                // pt-14 is the 16px the grid already had plus the title bar's
-                // 40px, which it stopped reserving for anyone when it came out of
-                // flow.
+                // pt-14 is the 16px the grid already had plus the title bar's 40px.
                 //
                 // Padding, deliberately, and on the SCROLLER rather than on the
                 // column above it. Padding a scroller moves its content but not
-                // its box, which is exactly what is wanted here: the box still
-                // starts at the top of the window, so the grid travels UNDER the
-                // floating chrome as you scroll, while the first section header
-                // starts clear of it instead of being cut in half. Moving this to
-                // the column was tried and reverted: it fixes the scrollbar but
-                // clips the grid at the bar, and the scroll-under is the effect.
+                // its box: the box still starts at the top of the window, so the
+                // grid travels UNDER the floating chrome as you scroll, while the
+                // first section header starts clear of it. Moving this to the
+                // column clips the grid at the bar, and the scroll-under is the effect.
                 //
                 // The scrollbar is handled separately, by `sn-scroll-under-chrome`
                 // in globals.css, because the bar and the content need different
-                // geometry and only one thing gives you that.
+                // geometry.
                 //
                 // Mobile has no title bar, only the status bar's own inset.
                 className={`flex-1 overflow-y-auto p-4 scrollbar-thin relative ${IS_MOBILE ? '' : 'pt-14 sn-scroll-under-chrome'}`}
@@ -3456,18 +3249,12 @@ const Home = () => {
                     : undefined}
             >
                 
-                {/* FLOATING GLASS PILL HEADER (Only in Category View) */}
                 {/* top-14, not top-4: sticky resolves against the scrollport, which
                     starts at the window edge, so a 16px offset would park this row
                     underneath the title bar's clusters. */}
                 {activeTab === 'category' && selectedCategory && (
                     <div className="sticky top-14 mt-2 z-30 h-0 overflow-visible flex items-center justify-between w-full pointer-events-none">
                         <div className="flex items-center gap-3 text-textPrimary">
-                            {/* No back arrow here any more. Navigation is the
-                                title bar's flipper, in one fixed place, rather
-                                than a control that moved around the window
-                                depending on which view you were in. */}
-                            {/* Tiny Category Pill - Dropping in playfully */}
                             <div
                                 style={{
                                     opacity: isScrolledPastHero && !categoryNameless ? 1 : 0,
@@ -3485,7 +3272,6 @@ const Home = () => {
                     </div>
                 )}
                 
-                {/* NATURAL SCROLLING HERO BANNER */}
                 {activeTab === 'category' && selectedCategory && (
                     <>
                     <div ref={heroSentinelRef} className="h-px w-full -mt-px pointer-events-none" aria-hidden="true" />
@@ -3493,7 +3279,6 @@ const Home = () => {
                         style={{ opacity: isScrolledPastHero ? 0 : 1, transition: 'opacity 0.15s ease' }}
                         className="flex gap-4 sm:gap-6 w-full max-w-[900px] items-start pb-6 mt-2 ml-[56px] relative z-10"
                     >
-                        {/* Hero Box Art */}
                         <div className="flex-shrink-0">
                             <div className={`w-[108px] h-[144px] sm:w-[144px] sm:h-[192px] bg-white/5 rounded-xl overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,0.6)] border border-white/10 flex items-center justify-center ${detailsPending && !categoryDetails?.boxArtUrl && !selectedCategory?.box_art_url ? 'animate-pulse' : ''}`}>
                                 {(categoryDetails?.boxArtUrl || selectedCategory?.box_art_url) ? (
@@ -3509,9 +3294,7 @@ const Home = () => {
                             </div>
                         </div>
                         
-                        {/* Category Metadata Column */}
                         <div className="flex flex-col flex-1 min-w-0 pr-16 mt-1 sm:mt-2 max-w-[600px]">
-                            {/* Title & Followers */}
                             {/* One row that never wraps: a long name truncates (the full
                                 name is in its tooltip) instead of sending the chips to a
                                 second line and pushing everything below down. */}
@@ -3597,7 +3380,6 @@ const Home = () => {
                                 )}
                             </div>
                             
-                            {/* Tags */}
                             <div className="flex flex-wrap gap-1.5 mb-3">
                                 {hasCategoryDrops && (
                                     <button 
@@ -3630,7 +3412,6 @@ const Home = () => {
                                 ) : null}
                             </div>
                             
-                            {/* Description Accordion */}
                             <div className="relative group">
                                 {detailsPending ? (
                                      <div className="space-y-2 mt-1 w-full max-w-[400px]">
@@ -3693,9 +3474,8 @@ const Home = () => {
                     <LoadingWidget useFunnyMessages={true} />
                 )}
 
-                {/* Platform categories — the same tile grid Twitch gets, so the
-                    Categories tab means the same thing on every platform.
-                    Picking one drills into its live streams below. */}
+                {/* The same tile grid Twitch gets, so the Categories tab means the
+                    same thing on every platform. */}
                 {showsProviderCategories && !isLoadingProvider && providerCategories.length > 0 && (
                     <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8 gap-3">
                         {providerCategories.map((cat) => (
@@ -3726,7 +3506,6 @@ const Home = () => {
                     </div>
                 )}
 
-                {/* Drill-down header: which category the stream grid below is showing. */}
                 {isProviderView && activeTab === 'browse' && providerCategory && (
                     <div className="mb-3 flex items-center gap-2">
                         <button
@@ -3745,14 +3524,11 @@ const Home = () => {
                     </div>
                 )}
 
-                {/* Progressive Scroll Category Profile is now perfectly enclosed within the Top Navigation Frame! */}
-                {/* Browse View - Game Categories. Twitch-only: the category grid
-                    is built from Helix top-games. With a platform filter active
-                    the platform's own category tiles render above instead. */}
+                {/* Twitch-only: the category grid is built from Helix top-games.
+                    With a platform filter active the platform's own category
+                    tiles render above instead. */}
                 {activeTab === 'browse' && !isProviderView && (
                     <>
-                        {/* Favorites first: the categories you hearted, in the
-                            order you hearted them, with live counts from Rust. */}
                         {favoriteCategories.length > 0 && (
                             <div className="mb-6 border-b border-borderSubtle/40 pb-4">
                                 <h3 className="mb-3 text-sm font-semibold text-textSecondary">Favorites</h3>
@@ -3794,7 +3570,6 @@ const Home = () => {
                                                     key={`${cat.provider}:${cat.id || cat.name}`}
                                                     className={`glass-panel media-card cursor-pointer hover:bg-glass-hover transition-all duration-200 group overflow-hidden relative ${isOverlayMode ? '!bg-black/40 !border-white/5' : ''}`}
                                                     onClick={() => {
-                                                        // Jump into that platform's context, then open the category.
                                                         useAppStore.getState().setActivePlatform(cat.provider);
                                                         setProviderCategory(cat);
                                                         setActiveTab('browse');
@@ -3825,13 +3600,11 @@ const Home = () => {
                                         </div>
                                     </div>
                                 )}
-                                {/* Loading indicator for infinite scroll */}
                                 {isLoadingMoreGames && (
                                     <div className="flex justify-center items-center py-6">
                                         <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-accent"></div>
                                     </div>
                                 )}
-                                {/* End of categories message */}
                                 {!hasMoreGames && topGames.length > 0 && (
                                     <div className="text-center py-6">
                                         <p className="text-textSecondary text-xs">No more categories</p>
@@ -3842,10 +3615,8 @@ const Home = () => {
                     </>
                 )}
 
-                {/* Category Streams View */}
                 {activeTab === 'category' && (
                     <div className="pt-2">
-                        {/* Category Sub-Navigation Tabs and Toolbar */}
                         <div className="flex items-center gap-4 mb-4 border-b border-white/5 pb-3 w-full mt-2">
                             <div className="flex gap-2">
                                 <button
@@ -3868,9 +3639,6 @@ const Home = () => {
                                 </button>
                             </div>
 
-                            {/* Filter/Search Toolbar for Live streams: one all-in-one box that
-                                filters streams by tag/title/streamer and drops down matching
-                                tag suggestions as you type. */}
                             {categoryActiveTab === 'live' && !categoryNameless && (
                                 <div className="flex-1 flex justify-center">
                                     <CategorySearchBox
@@ -3884,10 +3652,8 @@ const Home = () => {
                                 </div>
                             )}
 
-                            {/* Filter/Search Toolbar for Clips and Videos */}
                             {(categoryActiveTab === 'clips' || categoryActiveTab === 'videos') && (
                                 <div className="flex items-center gap-2 ml-auto">
-                                    {/* Search Box */}
                                     <div className="relative group">
                                         <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-textSecondary group-focus-within:text-accent transition-colors">
                                             <Search size={14} />
@@ -3909,7 +3675,6 @@ const Home = () => {
                                         )}
                                     </div>
                                     <div className="h-5 w-px bg-white/10 mx-1"></div>
-                                    {/* Dropdowns */}
                                     {categoryActiveTab === 'clips' && (
                                         <GlassSelect
                                             value={clipsPeriod}
@@ -3949,7 +3714,6 @@ const Home = () => {
                             )}
                         </div>
 
-                        {/* Active tag filter chips */}
                         {categoryActiveTab === 'live' && selectedCategoryTags.length > 0 && (
                             <div className="flex flex-wrap items-center gap-1.5 mb-4 -mt-1">
                                 {selectedCategoryTags.map(tag => (
@@ -3971,7 +3735,6 @@ const Home = () => {
                             </div>
                         )}
 
-                        {/* Rendering Logic based on categoryActiveTab */}
                         {categoryActiveTab === 'live' && (
                             <>
                                 {(tagMode ? tagList.loading : isLoadingCategoryStreams) ? (
@@ -3995,8 +3758,7 @@ const Home = () => {
                                 ) : (
                                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
                                         {baseLiveStreams.map(stream => {
-                                            // Drops indicator is elevated to the hero banner in Category view!
-                                            // We explicitly disable drops badging on individual stream cards here to reduce noise.
+                                            // Drops are shown on the hero banner in Category view, so the cards here carry no badge.
                                             const hasDrops = false;
                                             const favoriteRef = favoriteRefOf(stream);
                                             const favoriteId = favoriteKeyOf(favoriteRef);
@@ -4026,7 +3788,6 @@ const Home = () => {
                                                         onContextMenu={(e) => !isQueued && useContextMenuStore.getState().openMenu(e, stream)}
                                                     >
                                                         {isQueued && !isSuckingUp ? (
-                                                            /* Ghost state — recall button + label */
                                                             <>
                                                                 <div className="invisible">
                                                                     <div className="relative mb-2 aspect-video" />
@@ -4057,7 +3818,6 @@ const Home = () => {
                                                                 </div>
                                                             </>
                                                         ) : (
-                                                            /* Normal content, suck-up, or materialize animation */
                                                             <div className={isSuckingUp ? 'animate-multinook-suck-up' : isMaterializing ? 'animate-multinook-materialize' : undefined}>
                                                                 {!isSuckingUp && <QuickAddButton stream={stream} />}
                                                                 {/* Framed in 6px, like the main grid's card. */}
@@ -4091,12 +3851,11 @@ const Home = () => {
                                                                         <span className="blend-live-dot" aria-hidden />
                                                                         {stream.viewer_count.toLocaleString()}
                                                                     </CardChip>
-                                                                    {watchStreaks[stream.user_id] > 0 && (
+                                                                    {watchStreakFor(watchStreaks, stream) > 0 && (
                                                                         <div className="absolute bottom-1.5 right-1.5">
-                                                                            <Tooltip content={`${watchStreaks[stream.user_id]} Stream Watch Streak`} side="top">
+                                                                            <Tooltip content={streakWording(watchStreakFor(watchStreaks, stream))} side="top">
                                                                             <CardChip kind="streak">
-                                                                                <Flame size={10} className="stroke-[2.5]" />
-                                                                                <span>{watchStreaks[stream.user_id]}</span>
+                                                                                <StreakMark count={watchStreakFor(watchStreaks, stream)} ground="dark" />
                                                                             </CardChip>
                                                                             </Tooltip>
                                                                         </div>
@@ -4150,8 +3909,7 @@ const Home = () => {
                                                                         </div>
                                                                         {/* Browsing a category is one of the two places you
                                                                             actually FIND someone new, so it needs the same
-                                                                            heart the main grid has. This card is a separate
-                                                                            renderer, so it gets its own copy. */}
+                                                                            heart the main grid has. */}
                                                                         <Tooltip content={isFavorite ? 'Remove from favorites' : 'Add to favorites'} side="top">
                                                                         <button
                                                                             onClick={(e) => { void handleFavoriteClick(e, stream); }}
@@ -4183,13 +3941,11 @@ const Home = () => {
                                         })}
                                     </div>
                                 )}
-                                {/* Loading indicator for infinite scroll */}
                                 {(tagMode ? tagList.loadingMore : isLoadingMoreCategoryStreams) && (
                                     <div className="flex justify-center items-center py-6 w-full">
                                         <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-accent"></div>
                                     </div>
                                 )}
-                                {/* End of streams message */}
                                 {!(tagMode ? tagList.hasMore : hasMoreCategoryStreams) && baseLiveStreams.length > 0 && (
                                     <div className="text-center py-6 w-full">
                                         <p className="text-textSecondary text-xs">
@@ -4244,13 +4000,11 @@ const Home = () => {
                                          </div>
                                      );
                                  })()}
-                                {/* Loading indicator for infinite scroll */}
                                 {isLoadingMoreClips && (
                                     <div className="flex justify-center items-center py-6 w-full">
                                         <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-accent"></div>
                                     </div>
                                 )}
-                                {/* End of clips message */}
                                 {!hasMoreCategoryClips && categoryClips.length > 0 && (
                                     <div className="text-center py-6 w-full">
                                         <p className="text-textSecondary text-xs">End of clips</p>
@@ -4303,13 +4057,11 @@ const Home = () => {
                                          </div>
                                      );
                                  })()}
-                                {/* Loading indicator for infinite scroll */}
                                 {isLoadingMoreVideos && (
                                     <div className="flex justify-center items-center py-6 w-full">
                                         <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-accent"></div>
                                     </div>
                                 )}
-                                {/* End of videos message */}
                                 {!hasMoreCategoryVideos && categoryVideos.length > 0 && (
                                     <div className="text-center py-6 w-full">
                                         <p className="text-textSecondary text-xs">End of videos</p>
@@ -4323,8 +4075,6 @@ const Home = () => {
                 {/* Following/Recommended/Search Views. With a platform filter
                     active the Categories tab shows that platform's directory
                     here too, since it has no Twitch-style category grid. */}
-                {/* The Tag page (SN-298): live streams with every picked tag, across
-                    all categories, drawn with this page's own card renderer. */}
                 {activeTab === 'tag' && homeTagPage.length > 0 && (
                     <TagPage tags={homeTagPage} renderCard={renderStreamCard} />
                 )}
@@ -4366,9 +4116,8 @@ const Home = () => {
                                     </div>
                                 </div>
                             </div>
-                        ) : /* The same wall, for the platform you're actually looking at.
-                               Following is the one tab that is meaningless signed out —
-                               there is no list to show — so it asks for the account
+                        ) : /* The same wall, for the platform you're looking at: Following
+                               is meaningless signed out, so it asks for the account
                                instead of falling through to an anonymous grid. */
                         isProviderView && activeTab === 'following' && !providerConnected ? (
                             <div className="flex items-center justify-center h-full">
@@ -4402,9 +4151,8 @@ const Home = () => {
                                                 ? `${providerLabel(providerFilter as ProviderId)} could not be reached right now.`
                                                 : activeTab === 'following'
                                                     ? providerFollows.every((f) => f.provider !== providerFilter) && !(providerFilter === 'tiktok' && tiktokSignedIn)
-                                                        // Nothing here yet because the account isn't connected —
-                                                        // say that, rather than implying we checked and found
-                                                        // nobody live.
+                                                        // Say the account isn't connected, rather than
+                                                        // implying we checked and found nobody live.
                                                         ? connectImportsFollows
                                                             ? `Connect your ${providerLabel(providerFilter as ProviderId)} account in Settings to see the channels you follow.`
                                                             : providerFilter === 'tiktok'
@@ -4420,11 +4168,9 @@ const Home = () => {
                                                     ? `No categories found for "${searchQuery}".`
                                                     : `No channels found for "${searchQuery}".`}
                                     </p>
-                                    {/* Somewhere to go instead of a dead end: the platform's
-                                        directory works whether or not an account is connected.
-                                        Only shown once CONNECTED — otherwise it competed with
-                                        the login panel above, offering to browse away from the
-                                        thing the user was being asked to do. */}
+                                    {/* The browse button below is only shown once CONNECTED:
+                                        otherwise it competed with the login panel, offering to
+                                        browse away from what the user was asked to do. */}
                                     {/* TikTok signed out: the sign-in comes first, since it is
                                         what brings in who you follow. TikTok still browses and
                                         plays signed out, so Discover stays offered beneath it
@@ -4460,9 +4206,7 @@ const Home = () => {
                                             Browse {providerLabel(providerFilter as ProviderId)}
                                         </button>
                                     )}
-                                    {/* Connect prompt for the platform being VIEWED. Browse and
-                                        search do still load signed out — the catalog is real and
-                                        hiding it would remove working product — but they must not
+                                    {/* Browse and search do still load signed out, but must not
                                         be silent about the account, and must never offer Twitch's
                                         login on a Kick or YouTube surface. */}
                                     {isProviderView && !providerConnected && activeTab !== 'following' && (
@@ -4479,8 +4223,7 @@ const Home = () => {
                                             </div>
                                         </div>
                                     )}
-                                    {/* Twitch's own prompt, gated to Twitch surfaces. It used to
-                                        render on a Kick or YouTube empty state too. */}
+                                    {/* Twitch's own prompt, gated to Twitch surfaces. */}
                                     {!isAuthenticated && !isProviderView && activeTab === 'recommended' && (
                                         <div className="mt-4 pt-4 border-t border-borderSubtle">
                                             <p className="text-textSecondary text-xs mb-3">
@@ -4505,17 +4248,13 @@ const Home = () => {
                                         {categorySearchResults.map(game => renderCategoryCard(game))}
                                     </div>
                                 )}
-                                {/* FAVOURITES, pulled out above the rest.
-                                    Not a filter over your follows: a favourite may
-                                    be a channel you follow nowhere, which is exactly
-                                    why it lives on this tab rather than being lost
-                                    between Discover pages. The count sits on the
-                                    section rather than the tab badge, which still
-                                    means "live channels you follow". */}
-                                {/* Pick up where you left off, above everything
-                                    else on the tab. A rail, so an unfinished VOD
-                                    never pushes live channels down the page, and
-                                    self-hiding when there is nothing to resume. */}
+                                {/* Not a filter over your follows: a favourite may be a
+                                    channel you follow nowhere. The count sits on the
+                                    section rather than the tab badge, which still means
+                                    "live channels you follow". */}
+                                {/* A rail, so an unfinished VOD never pushes live channels
+                                    down the page, and self-hiding when there is nothing
+                                    to resume. */}
                                 {activeTab === 'following' && <ContinueWatchingRow />}
                                 {/* Keyed by the card epoch: constant everywhere but Linux,
                                     where it flips once when the boot veil lifts (see
@@ -4524,8 +4263,7 @@ const Home = () => {
                                 {favoritesTab && favoritesSectionCount > 0 && (
                                     <div className="mb-6 relative isolate rounded-2xl px-2 pt-2 -mx-2">
                                         {/* Film grain, and nothing else: the shelf is marked by
-                                            texture rather than colour. A pink wash was tried here
-                                            and cut - see the note on FAVORITES_GRAIN_MASK.
+                                            texture rather than colour.
                                             `-left-2 -right-2` on top of the section's own `-mx-2`
                                             reaches the scroll container's padding EDGE, so the
                                             band runs the full width of the app instead of
@@ -4543,10 +4281,6 @@ const Home = () => {
                                                 maskImage: FAVORITES_GRAIN_MASK,
                                             }}
                                         />
-                                        {/* Same identity as the sidebar shelf, same restraint:
-                                            the filled pink heart carries the section, the label
-                                            stays house-grey, and the count picks up a whisper of
-                                            the pink so it reads as part of the mark. */}
                                         <div className="pb-3 px-2 flex items-center gap-2">
                                             <Heart
                                                 size={14}
@@ -4575,12 +4309,9 @@ const Home = () => {
                                                 {liveFavorites.map((s) => renderStreamCard(s))}
                                             </AnimatePresence>
                                         </div>
-                                        {/* Feathered at both ends, not a full-bleed rule. The wash
-                                            above is a centred radial that fades out toward the
-                                            edges, so a hairline running edge to edge at flat
-                                            opacity terminated hard against nothing and read as a
-                                            cut. Masked rather than recoloured so it keeps the
-                                            house border token and stays 1px. */}
+                                        {/* Feathered at both ends, not a full-bleed rule: masked
+                                            rather than recoloured so it keeps the house border
+                                            token and stays 1px. */}
                                         {(displayStreams.length > 0 || offlineChannels.length > 0) && (
                                             <div
                                                 className="mt-6 h-px bg-borderSubtle/70"
@@ -4597,12 +4328,9 @@ const Home = () => {
                                 )}
                                 {displayStreams.length > 0 && !(activeTab === 'search' && searchMode === 'categories') && (
                                     <div className={streamGridClass}>
-                                    {/* Switching platforms replaces most of this grid, and
-                                        without exits the old set vanished on the same frame the
-                                        new one appeared. `popLayout` pulls a leaving card out of
-                                        flow immediately, so the cards that survive the switch
-                                        (every Twitch card when you go from All to Twitch) glide
-                                        into their new positions on the layout spring each card
+                                    {/* `popLayout` pulls a leaving card out of flow immediately,
+                                        so the cards that survive a platform switch glide into
+                                        their new positions on the layout spring each card
                                         already carries, instead of jumping.
 
                                         `initial={false}` so a cold start paints the first grid
@@ -4615,7 +4343,6 @@ const Home = () => {
                                 )}
                                 </LayoutGroup>
 
-                                {/* Offline Followed Channels Section */}
                                 {/* Twitch's offline follows. Hidden while scoped to another
                                     platform — they are Twitch channels, and listing them
                                     under a Kick Following tab is simply the wrong list. */}
@@ -4627,11 +4354,11 @@ const Home = () => {
                                         <div className="col-span-full pb-3 px-2 flex justify-between items-center">
                                             <h3 className="text-sm font-semibold text-textSecondary uppercase tracking-wide flex items-center gap-2">
                                                 <User size={14} className="text-textSecondary/70" />
-                                                Offline Channels
+                                                {t.or('home-offline-channels', 'Offline Channels')}
                                             </h3>
                                         </div>
                                         <div className="flex flex-wrap gap-3 px-2 pb-6 relative z-0 mt-2">
-                                            {sortedOfflineChannels.map(renderOfflineCard)}
+                                            {firstOfflineChannels.map(renderOfflineCard)}
                                             {isLoadingOfflineChannels && (
                                                 <div className="flex items-center justify-center p-2 w-[180px] sm:w-[200px]">
                                                     <Loader2 size={16} className="animate-spin text-accent" />
@@ -4641,13 +4368,12 @@ const Home = () => {
                                     </div>
                                 )}
 
-                                {/* Offline Users Search Section */}
                                 {activeTab === 'search' && offlineSearchResults.length > 0 && (
                                     <div className={displayStreams.length > 0 ? "mt-4 border-t border-borderSubtle/30 pt-4" : "pt-2"}>
                                         <div className="col-span-full pb-3 px-2">
                                             <h3 className="text-sm font-semibold text-textSecondary uppercase tracking-wide flex items-center gap-2">
                                                 <User size={14} className="text-textSecondary/70" />
-                                                Offline Channels
+                                                {t.or('home-offline-channels', 'Offline Channels')}
                                             </h3>
                                         </div>
                                         <div className="flex flex-wrap gap-3 px-2 pb-6 relative z-0">
@@ -4703,7 +4429,6 @@ const Home = () => {
                     </div>
                 )}
 
-                {/* Flying Gift Animation - flies up toward title bar */}
                 {flyingDroplet && (
                     <div
                         className="fixed pointer-events-none z-50"

@@ -131,6 +131,14 @@ import { invoke } from '@tauri-apps/api/core';
 import type { CustomTheme, CustomThemeColor, CustomThemePalette } from '../types';
 import { IS_MOBILE } from '../utils/platform';
 import { Logger } from '../utils/logger';
+import {
+    CHAT_BACKGROUND_PRESETS,
+    chatBackgroundFaint,
+    chatBackgroundStrengths,
+    type ChatBackgroundPalette,
+    type ChatBackgroundPreset,
+    type ChatBackgroundStrengths,
+} from './chatBackgroundStrength';
 
 // Resolve a CustomThemeColor to a CSS-compatible string
 const resolveColor = (c: CustomThemeColor): string => {
@@ -550,16 +558,40 @@ let floorSeq = 0;
 // for a frame on every repaint.
 let flooredThemeId: string | null = null;
 
+let paintedChatBackground: {
+    base: ChatBackgroundPalette;
+    palette: ChatBackgroundPalette;
+    strengths: ChatBackgroundStrengths;
+} | null = null;
+
+const paintChatBackgroundStrengths = (root: HTMLElement, base: ChatBackgroundPalette): void => {
+    const secondary = root.style.getPropertyValue('--color-text-secondary');
+    const palette = secondary ? { ...base, textSecondary: secondary } : base;
+    const strengths = chatBackgroundStrengths({ palette });
+    for (const preset of CHAT_BACKGROUND_PRESETS) {
+        root.style.setProperty(`--chat-bg-strength-${preset}`, String(strengths[preset]));
+    }
+    paintedChatBackground = { base, palette, strengths };
+};
+
+/** Whether a chat background style barely shows on the theme painted now. Changes with themeVersion. */
+export const isChatBackgroundFaint = (preset: ChatBackgroundPreset): boolean =>
+    paintedChatBackground !== null &&
+    chatBackgroundFaint(paintedChatBackground.palette, preset, paintedChatBackground.strengths[preset]);
+
 const paintFloors = (root: HTMLElement, values: Partial<Record<FlooredKey, unknown>>): void => {
     let changed = false;
+    let secondaryChanged = false;
     for (const [key, cssVar] of FLOORED_VARS) {
         const value = values[key];
         if (typeof value !== 'string' || !value) continue;
         if (root.style.getPropertyValue(cssVar) !== value) {
             root.style.setProperty(cssVar, value);
             changed = true;
+            if (key === 'textSecondary') secondaryChanged = true;
         }
     }
+    if (secondaryChanged && paintedChatBackground) paintChatBackgroundStrengths(root, paintedChatBackground.base);
     // Rust's answer lands after applyTheme returned: whatever read the muted
     // text or the accent before it reads again.
     if (changed) bumpThemeVersion();
@@ -642,6 +674,7 @@ export const applyTheme = (
     root.style.setProperty('--color-border', palette.border);
     root.style.setProperty('--color-border-light', palette.borderLight);
     root.style.setProperty('--color-border-subtle', palette.borderSubtle);
+    paintChatBackgroundStrengths(root, palette);
 
     // Semantic colors
     root.style.setProperty('--color-success', palette.success);

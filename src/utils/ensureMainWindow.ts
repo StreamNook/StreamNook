@@ -1,13 +1,7 @@
-// Bring the main app window back when a MultiChat popout needs it.
-//
-// Going live DESTROYS the main window to free its memory, so the popout-to-main
-// handoffs (badge/paint overlay, public profile viewer, whisper, watch-in-main,
-// clip/VOD playback, the "open main app" button) can no longer assume it exists.
-// `ensureMainAlive` get-or-creates it (Rust `ensure_main_window`) and, when it had
-// to be RECREATED, waits for the new window's listeners to register (`main-ready`)
-// before the caller emits — otherwise the event would fire into a window that isn't
-// listening yet and silently vanish. When main is merely hidden (or already open)
-// this is a fast show+focus with no wait.
+// Brings the main window back when a MultiChat popout needs it. Going live destroys main to
+// free memory, so `ensureMainAlive` recreates it and waits for `main-ready` before the caller
+// emits; otherwise the event would fire into a window that is not listening yet and vanish.
+// A hidden or already open main is just shown and focused with no wait.
 
 import { invoke } from '@tauri-apps/api/core';
 import { LogicalPosition } from '@tauri-apps/api/dpi';
@@ -32,7 +26,6 @@ async function mainWindowExists(): Promise<boolean> {
  *  recreated window emits `main-ready`. */
 export async function ensureMainAlive(): Promise<void> {
   if (await mainWindowExists()) {
-    // Already there — just bring it forward (Rust show); its listeners are live.
     await invoke('ensure_main_window').catch((e) => Logger.warn('[ensureMain] show failed:', e));
     return;
   }
@@ -115,7 +108,6 @@ export async function ensureMainAlive(): Promise<void> {
   });
 }
 
-/** Ensure main is alive + ready, then emit a popout->main event to it. */
 export async function ensureMainAndEmit(event: string, payload?: unknown): Promise<void> {
   await ensureMainAlive();
   const { emit } = await import('@tauri-apps/api/event');

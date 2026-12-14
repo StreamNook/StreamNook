@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Emote } from './emoteService';
 
 const saved = [
-  // Starred before the picker knew which emotes animate.
   { id: 'a1', name: 'Still', url: 'https://old/a1', provider: '7tv', addedAt: 2 },
   { id: 'b2', name: 'Gone', url: 'https://old/b2', provider: '7tv', addedAt: 1 },
   { id: 'c3', name: 'Moving', url: 'https://old/c3', provider: 'bttv', addedAt: 3 },

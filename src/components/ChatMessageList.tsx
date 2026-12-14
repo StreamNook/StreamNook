@@ -2,7 +2,10 @@ import React, { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useSta
 import ChatMessage from './ChatMessage';
 import type { ReplyClickContext } from '../utils/chatTriageHelpers';
 import HeldMessageRow from './chat/HeldMessageRow';
-import { isHiddenEvent } from '../utils/chatEvents';
+import OwnSendRow from './chat/OwnSendRow';
+import { isHiddenEvent, isModActionRow } from '../utils/chatEvents';
+import { calculateChatRowPadding } from '../utils/chatLayoutUtils';
+import { useEffectiveChatSettings } from './chat/chatProfileContextStore';
 import { observeOffscreen } from '../utils/offscreenPause';
 import { EmoteSet } from '../services/emoteService';
 import { BackendChatMessage } from '../services/twitchChat';
@@ -15,24 +18,38 @@ import type { ProviderId } from '../types/providers';
 import { ScrollbarMarks } from './chat/ScrollbarMarks';
 import type { EmoteCardTarget } from '../stores/emoteCardStore';
 import { holdChatRow, moderateWithToast, PICKER_EVENT, ROW_HOLD_EVENT, useLineConfig, useModSliderSteps, useSliderConfig, type ModStep } from '../services/moderation';
-import { edgesMoved, isStill, tapAgain, type Edges, type Tap } from './chat/modPress';
+import { edgesMoved, heldRowMoved, isStill, tapAgain, type Edges, type Tap } from './chat/modPress';
 import { armThaw, touchPauseIntent } from './chat/chatHold';
 import { lineButtons, type LineButton } from './chat/modLine';
 import { bindLineStrips, bindLineWheel, useLineArt, useLineButtons } from './chat/lineArt';
 import { collectMarks, FALLBACK_MARK_KINDS } from './chat/scrollbarMarkLayout';
 import { spacerScrollTop, supportsOverflowAnchor } from './chat/stackSpacer';
 import { IS_MAC, IS_MOBILE } from '../utils/platform';
-import { releaseRowImagesOnUnmount } from '../utils/releaseImages';
 import { stripesFor, type StripeRow } from '../utils/chatStripes';
 import { createHoverPause, hoverBandPx, joinView, newerThan, type ThawCause } from '../utils/hoverPause';
 import { useHoverPauseConfig, useHoverPauseInput } from '../hooks/useHoverPause';
 import { HoverPauseChip } from './chat/HoverPauseChip';
+import { useNewestFirst } from '../hooks/useFirstScreen';
+import { sameRepeatEntry, type RepeatEntry } from '../utils/messageRepeat';
+import { tsOf } from '../hooks/useBlendedChatSource';
+import { findNearestTimestampIndex } from './multichat/splitSyncScroll';
+
+export interface ChatListScrollSyncApi {
+  scrollToTimestamp: (targetMs: number) => void;
+  releaseHoverFreeze: () => void;
+  getAnchorTimestamp: () => number | null;
+  isAtBottom: () => boolean;
+}
 
 /**
  * How many of the newest rows always paint (see MessageRow). Enough to fill
  * a tall chat column at the smallest text size.
  */
 const NEWEST_ROWS_PAINTED = 40;
+
+const USER_SCROLL_INPUT_WINDOW_MS = 250;
+
+const FIRST_CHAT_ROWS = 30;
 
 /** On the phone the list meets the player band at its top edge: rows fade in
  *  over 24px there instead of being cut by a hard line. On the list's box, so
@@ -50,18 +67,15 @@ const NO_STEPS: ModStep[] = [];
  *  is a drag that shows its row before it acts, so it is not one. */
 const CONTROL_SELECTOR = '[data-row-dock] button, [data-mod-act] button, [data-mod-line]';
 
-/** The one-press mod button under `target`, or null. */
 function controlOf(target: EventTarget | null): Element | null {
   return target instanceof Element ? target.closest(CONTROL_SELECTOR) : null;
 }
 
-/** The chat row at a point inside `list`, or null. */
 function rowAt(list: Element, x: number, y: number): Element | null {
   const hit = document.elementFromPoint(x, y);
   return hit && list.contains(hit) ? hit.closest('.chat-message-row') : null;
 }
 
-/** A row's edges on screen. */
 function edgesOf(row: Element): Edges {
   const box = row.getBoundingClientRect();
   return { top: box.top, bottom: box.bottom };
@@ -141,6 +155,7 @@ interface MessageRowProps {
   homeProvider?: ProviderId;
   /** The line buttons, one shared array for every row (null when off). */
   modLine: LineButton[] | null;
+  repeat?: RepeatEntry;
   onUsernameClick: ChatMessageListProps['onUsernameClick'];
   onReplyClick: ChatMessageListProps['onReplyClick'];
   onMessageCopy?: ChatMessageListProps['onMessageCopy'];
@@ -173,6 +188,9 @@ const messageRowAreEqual = (prev: MessageRowProps, next: MessageRowProps): boole
     if (prev.message.segments !== next.message.segments) return false;
     // A held AutoMod row folds in place once decided.
     if (prev.message.automodHeld !== next.message.automodHeld) return false;
+    // An own line's send state (Sending, May not have posted, Not sent).
+    if (prev.message.own_send !== next.message.own_send) return false;
+    if (prev.message.timestamp !== next.message.timestamp) return false;
   }
   if (prev.isHighlighted !== next.isHighlighted) return false;
   if (!sameModerationContext(prev.moderationContext, next.moderationContext)) return false;
@@ -181,6 +199,7 @@ const messageRowAreEqual = (prev: MessageRowProps, next: MessageRowProps): boole
   if (prev.broadcasterId !== next.broadcasterId) return false;
   if (prev.homeProvider !== next.homeProvider) return false;
   if (prev.modLine !== next.modLine) return false;
+  if (!sameRepeatEntry(prev.repeat, next.repeat)) return false;
   return true;
 };
 
@@ -200,6 +219,7 @@ const MessageRow = memo(function MessageRow({
   broadcasterId,
   homeProvider,
   modLine,
+  repeat,
   onUsernameClick,
   onReplyClick,
   onMessageCopy,
@@ -245,20 +265,12 @@ const MessageRow = memo(function MessageRow({
     if (!hasAtmosphere || !el) return;
     return observeOffscreen(el);
   }, [hasAtmosphere]);
-  // One ref for both jobs: the off-screen observer above reads the row, and a
-  // row that leaves the list releases its images.
-  const attachRow = useCallback((el: HTMLDivElement | null) => {
-    rowRef.current = el;
-    const release = releaseRowImagesOnUnmount(el);
-    return () => {
-      rowRef.current = null;
-      release?.();
-    };
-  }, []);
+  const msgTs = tsOf(message);
   return (
     <div
-      ref={attachRow}
+      ref={rowRef}
       data-message-id={messageId || undefined}
+      data-msg-ts={msgTs > 0 ? String(msgTs) : undefined}
       data-stripe={stripe ? '' : undefined}
       // The row's own order (badges, name, body) is left to right whatever a
       // chatter types; their text is isolated inside it (ChatMessage).
@@ -288,8 +300,10 @@ const MessageRow = memo(function MessageRow({
         homeProvider={homeProvider}
         sourceMark={sourceProvider}
         modLine={modLine}
+        repeat={repeat}
       />
       )}
+      {typeof message !== 'string' && message.own_send && <OwnSendRow rowId={message.id} own={message.own_send} />}
     </div>
   );
 }, messageRowAreEqual);
@@ -325,6 +339,7 @@ interface ChatMessageListProps {
   /** Resume to live, as the Chat Paused button does. Called when a reason
    *  picker that paused chat closes and nobody paused it since. */
   onResumeIntent?: () => void;
+  onHeldRowMoved?: () => void;
   /** Phones whose rows take sideways swipes: the swipe's ratio while one could still start on
    *  the touch, so a sideways drag never pauses chat (`touchPauseIntent`). Absent everywhere else,
    *  where any downward move pauses. */
@@ -390,26 +405,23 @@ interface ChatMessageListProps {
   /** Filled with "is this message id drawn now", for an owner's jump to a row
    *  a long hover pause still shows after the store trimmed it. */
   drawnRef?: React.RefObject<((id: string) => boolean) | null>;
+  repeatMap?: ReadonlyMap<string, RepeatEntry>;
+  scrollSyncRef?: React.RefObject<ChatListScrollSyncApi | null>;
+  onUserScrollTimestamp?: (anchorTs: number | null, atBottom: boolean) => void;
 }
 
 /**
- * ChatMessageList - Scrollable chat message container
- * 
- * Uses CSS `content-visibility: auto` for browser-native virtualization.
- * No JavaScript height estimation or measurement - the browser handles everything.
- * 
- * Benefits:
- * - Zero jitter: Heights are never "estimated" or "corrected"
- * - Stable scrolling: No ResizeObserver callbacks causing layout shifts
- * - Simpler architecture: Just render messages, browser does the rest
+ * Scrollable chat message container. Virtualization is CSS `content-visibility: auto`,
+ * with no JavaScript height estimation or measurement.
  */
 const ChatMessageList = memo(function ChatMessageList({
-  messages: liveMessages,
+  messages: allMessages,
   emptyNote,
   isPaused,
   onScroll,
   onPauseIntent,
   onResumeIntent,
+  onHeldRowMoved,
   touchPauseRatio,
   onUsernameClick,
   onReplyClick,
@@ -437,7 +449,11 @@ const ChatMessageList = memo(function ChatMessageList({
   hoverPauseOff,
   viewKey,
   drawnRef,
+  repeatMap,
+  scrollSyncRef,
+  onUserScrollTimestamp,
 }: ChatMessageListProps) {
+  const liveMessages = useNewestFirst(allMessages, FIRST_CHAT_ROWS, 'chat', highlightedMessageId !== null);
   // The spacer at the top of the list: how much of it the floating chrome (the
   // header, the top-of-chat stack) covers. A host that measured it says so with
   // `headerInset`, even when something in flow already cleared the header.
@@ -552,10 +568,43 @@ const ChatMessageList = memo(function ChatMessageList({
   // when async content finished sizing.
   const contentRef = useRef<HTMLDivElement>(null);
   const isScrollingProgrammatically = useRef(false);
+  const programmaticScrollModeRef = useRef<'none' | 'bottom' | 'history'>('none');
+  const historyPostLayoutRafRef = useRef<number | null>(null);
+  const historyGuardRaf1Ref = useRef<number | null>(null);
+  const historyGuardRaf2Ref = useRef<number | null>(null);
+  const historyGuardTimerRef = useRef<number | null>(null);
+  const topSpaceRef = useRef(topSpace);
+  const lastUserScrollInputAtRef = useRef(0);
+  const scrollbarDragActiveRef = useRef(false);
+  const onUserScrollTimestampRef = useRef(onUserScrollTimestamp);
+  useLayoutEffect(() => {
+    topSpaceRef.current = topSpace;
+    onUserScrollTimestampRef.current = onUserScrollTimestamp;
+  });
   const autoScrollTimerRef = useRef<number | null>(null);
   const autoScrollClearTimerRef = useRef<number | null>(null);
   const channelLoadTimerRef = useRef<number | null>(null);
   const resizeClearTimerRef = useRef<number | null>(null);
+  const clearProgrammaticGuard = useCallback(() => {
+    if (historyPostLayoutRafRef.current !== null) {
+      cancelAnimationFrame(historyPostLayoutRafRef.current);
+      historyPostLayoutRafRef.current = null;
+    }
+    if (historyGuardRaf1Ref.current !== null) {
+      cancelAnimationFrame(historyGuardRaf1Ref.current);
+      historyGuardRaf1Ref.current = null;
+    }
+    if (historyGuardRaf2Ref.current !== null) {
+      cancelAnimationFrame(historyGuardRaf2Ref.current);
+      historyGuardRaf2Ref.current = null;
+    }
+    if (historyGuardTimerRef.current !== null) {
+      window.clearTimeout(historyGuardTimerRef.current);
+      historyGuardTimerRef.current = null;
+    }
+    isScrollingProgrammatically.current = false;
+    programmaticScrollModeRef.current = 'none';
+  }, []);
   const cancelAutoScrollTimers = useCallback(() => {
     if (autoScrollTimerRef.current !== null) {
       window.clearTimeout(autoScrollTimerRef.current);
@@ -574,9 +623,14 @@ const ChatMessageList = memo(function ChatMessageList({
       resizeClearTimerRef.current = null;
     }
   }, []);
-  useEffect(() => cancelAutoScrollTimers, [cancelAutoScrollTimers]);
-  const wasAtBottomRef = useRef(true); // Track if we were at bottom BEFORE new messages
-  const prevMessageCountRef = useRef(0); // Track previous message count for channel switch detection
+  useEffect(() => {
+    return () => {
+      cancelAutoScrollTimers();
+      clearProgrammaticGuard();
+    };
+  }, [cancelAutoScrollTimers, clearProgrammaticGuard]);
+  const wasAtBottomRef = useRef(true);
+  const prevMessageCountRef = useRef(0);
   // Resume-glide animation state (see scrollToBottom). While a glide is in
   // flight this is true, and the auto-scroll re-pin sites below stand down so
   // freshly-arriving messages don't instant-jump and stutter the smooth scroll
@@ -617,9 +671,13 @@ const ChatMessageList = memo(function ChatMessageList({
     const drift = held.row.getBoundingClientRect().top - held.top;
     if (Math.abs(drift) < 0.5) return;
     isScrollingProgrammatically.current = true;
+    programmaticScrollModeRef.current = 'bottom';
     el.scrollTop += drift;
     setTimeout(() => {
-      isScrollingProgrammatically.current = false;
+      if (programmaticScrollModeRef.current === 'bottom') {
+        isScrollingProgrammatically.current = false;
+        programmaticScrollModeRef.current = 'none';
+      }
     }, 60);
   };
   useEffect(() => {
@@ -652,10 +710,14 @@ const ChatMessageList = memo(function ChatMessageList({
         return;
       }
       isScrollingProgrammatically.current = true;
+      programmaticScrollModeRef.current = 'bottom';
       el!.scrollTop = el!.scrollHeight;
       wasAtBottomRef.current = true;
       setTimeout(() => {
-        isScrollingProgrammatically.current = false;
+        if (programmaticScrollModeRef.current === 'bottom') {
+          isScrollingProgrammatically.current = false;
+          programmaticScrollModeRef.current = 'none';
+        }
       }, 150);
     }
     // The pressed button's click comes after the button-up, so the thaw waits
@@ -703,19 +765,17 @@ const ChatMessageList = memo(function ChatMessageList({
   // single-line messages. The timestamp leads the message line, so it adds no height.
   // The `auto` keyword still lets the browser remember the actual size after
   // first render, so this is just the initial-paint guess.
-  const chatDesign = useAppStore((s) => s.settings.chat_design);
-  const hiddenEvents = useAppStore((s) => s.settings.chat_events?.hidden_provider_events);
+  const effectiveChat = useEffectiveChatSettings();
+  const chatDesign = effectiveChat.chatDesign;
+  const hiddenEvents = effectiveChat.hiddenProviderEvents;
   const intrinsicSizeCSS = useMemo(() => {
     const fontSize = chatDesign?.font_size ?? 14;
     const messageSpacing = chatDesign?.message_spacing ?? 8;
-    // One content line ≈ font_size * 1.5 (browser default leading) plus
-    // top + bottom padding (each = max(4, spacing / 2)) and the optional
-    // 1px divider border underneath.
-    const padding = Math.max(4, messageSpacing / 2) * 2;
+    const padding = calculateChatRowPadding(messageSpacing, chatDesign?.padding_style).padY * 2;
     const contentLine = Math.round(fontSize * 1.5);
-    const total = contentLine + padding + 1; // +1 for divider
+    const total = contentLine + padding + 1;
     return `auto ${total}px`;
-  }, [chatDesign?.font_size, chatDesign?.message_spacing]);
+  }, [chatDesign?.font_size, chatDesign?.message_spacing, chatDesign?.padding_style]);
 
   // Line buttons. Rust's steps for the viewer's line list are resolved here,
   // once for the whole list, and every row gets the same array: no per-row
@@ -781,9 +841,7 @@ const ChatMessageList = memo(function ChatMessageList({
   }, [lineActive]);
 
 
-  // Track if user explicitly scrolled UP via wheel (negative deltaY = scroll up)
-  // This is the ONLY reliable way to detect user scroll intent
-  // Flag persists until user scrolls DOWN or reaches bottom
+  // Set when the user scrolls UP by wheel; persists until they scroll DOWN or reach the bottom.
   const userScrolledUpRef = useRef(false);
   const lastTouchY = useRef(0);
   // Where the touch began, for a host's sideways-swipe rule (`touchPauseRatio`).
@@ -803,27 +861,23 @@ const ChatMessageList = memo(function ChatMessageList({
     return unseen;
   }, [controller]);
 
-  // Handle wheel events - detect scroll-up intent directly from deltaY.
-  // The wheel gesture is the single source of truth for "the user wants to
-  // scroll up" — it fires only on real input, so we act on it immediately
-  // instead of waiting for a scroll event + distance threshold that the
-  // auto-scroll would keep stomping on in a fast chat.
+  // The wheel fires only on real input, so scroll-up intent is read from it at once
+  // instead of from a scroll event + distance threshold that auto-scroll would
+  // keep stomping on in a fast chat.
   const handleWheel = useCallback((e: React.WheelEvent) => {
+    lastUserScrollInputAtRef.current = Date.now();
     if (e.deltaY < 0) {
       const unseen = endFreezeForScroll();
-      // Scrolling UP (away from bottom). Cancel any pending auto-scroll timers
-      // and release the programmatic guard immediately so stale re-pins can
-      // never swallow this scroll or yank chat back down (SN-789).
       cancelAutoScrollTimers();
-      isScrollingProgrammatically.current = false;
+      clearProgrammaticGuard();
       userScrolledUpRef.current = true;
       userPausesRef.current += 1;
       onPauseIntent?.(unseen > 0 ? { unseen } : undefined);
     } else if (e.deltaY > 0) {
-      // Scrolling DOWN (toward bottom) - clear the flag
+      if (programmaticScrollModeRef.current === 'history') clearProgrammaticGuard();
       userScrolledUpRef.current = false;
     }
-  }, [onPauseIntent, endFreezeForScroll, cancelAutoScrollTimers]);
+  }, [onPauseIntent, endFreezeForScroll, cancelAutoScrollTimers, clearProgrammaticGuard]);
 
   // Grabbing the scrollbar is a scroll-up like a wheel notch up: the list
   // stops following at once and chat pauses, so a message arriving mid-drag
@@ -844,38 +898,42 @@ const ChatMessageList = memo(function ChatMessageList({
       selectDragRef.current = { fromBottom: el.scrollHeight - el.clientHeight - el.scrollTop };
     }
     if (e.pointerType === 'touch' || e.button !== 0 || e.target !== e.currentTarget) return;
+    lastUserScrollInputAtRef.current = Date.now();
+    scrollbarDragActiveRef.current = true;
     cancelAutoScrollTimers();
-    isScrollingProgrammatically.current = false;
+    clearProgrammaticGuard();
     const unseen = endFreezeForScroll();
     userPausesRef.current += 1;
     onPauseIntent?.(unseen > 0 ? { deliberate: true, unseen } : { deliberate: true });
     userScrolledUpRef.current = true;
-  }, [onPauseIntent, endFreezeForScroll, cancelAutoScrollTimers]);
+  }, [onPauseIntent, endFreezeForScroll, cancelAutoScrollTimers, clearProgrammaticGuard]);
 
-  // The keyboard scrolls the list too once it has focus (it is focusable, see
-  // the scroller below): PageUp, Home and ArrowUp read back like a wheel notch
-  // up, so chat pauses before the scroll instead of the re-pin pulling the
-  // view straight back down. End (or Ctrl+End) goes back to live.
   const handleScrollKey = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    lastUserScrollInputAtRef.current = Date.now();
     if (e.target !== e.currentTarget || e.altKey || e.metaKey) return;
     if (e.key === 'PageUp' || e.key === 'Home' || e.key === 'ArrowUp') {
+      clearProgrammaticGuard();
       const unseen = endFreezeForScroll();
       userScrolledUpRef.current = true;
       userPausesRef.current += 1;
       onPauseIntent?.(unseen > 0 ? { deliberate: true, unseen } : { deliberate: true });
+    } else if (e.key === 'PageDown' || e.key === 'ArrowDown') {
+      clearProgrammaticGuard();
     } else if (e.key === 'End') {
+      clearProgrammaticGuard();
       userScrolledUpRef.current = false;
       if (onResumeIntent) {
         e.preventDefault();
         onResumeIntent();
       }
     }
-  }, [onPauseIntent, onResumeIntent, endFreezeForScroll]);
+  }, [onPauseIntent, onResumeIntent, endFreezeForScroll, clearProgrammaticGuard]);
 
   // The select drag (handleScrollbarPress records its start) ends with the button.
   useEffect(() => {
     const end = () => {
       selectDragRef.current = null;
+      scrollbarDragActiveRef.current = false;
     };
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
@@ -899,7 +957,6 @@ const ChatMessageList = memo(function ChatMessageList({
     }
   }, [onPauseIntent, endFreezeForScroll]);
 
-  // Handle touch scrolling - track direction via Y position change
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     lastTouchY.current = e.touches[0].clientY;
     touchStartAt.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
@@ -912,6 +969,7 @@ const ChatMessageList = memo(function ChatMessageList({
   // the return-to-live direction. Inverted, every "let me read back" gesture
   // cleared the pause and the auto-scroll yanked the view straight back down.
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    lastUserScrollInputAtRef.current = Date.now();
     const currentY = e.touches[0].clientY;
     const fingerDelta = currentY - lastTouchY.current; // positive = finger moved down
     lastTouchY.current = currentY;
@@ -923,24 +981,26 @@ const ChatMessageList = memo(function ChatMessageList({
     );
 
     if (intent === 'pause') {
+      clearProgrammaticGuard();
       const unseen = endFreezeForScroll();
-      // Finger down: revealing older messages (away from the live bottom).
       userScrolledUpRef.current = true;
       userPausesRef.current += 1;
       onPauseIntent?.(unseen > 0 ? { unseen } : undefined);
     } else if (intent === 'clear') {
-      // Finger up: heading back toward the live bottom - clear the flag.
+      clearProgrammaticGuard();
       userScrolledUpRef.current = false;
     }
-  }, [onPauseIntent, touchPauseRatio, endFreezeForScroll]);
+  }, [onPauseIntent, touchPauseRatio, endFreezeForScroll, clearProgrammaticGuard]);
 
   // The latest pause and resume callbacks, so a new one never restarts the
   // moderator effect below.
   const onPauseIntentRef = useRef(onPauseIntent);
   const onResumeIntentRef = useRef(onResumeIntent);
+  const onHeldRowMovedRef = useRef(onHeldRowMoved);
   useLayoutEffect(() => {
     onPauseIntentRef.current = onPauseIntent;
     onResumeIntentRef.current = onResumeIntent;
+    onHeldRowMovedRef.current = onHeldRowMoved;
   });
 
   // A moderator's one-press buttons act only on rows that hold still. Chat
@@ -1183,6 +1243,108 @@ const ChatMessageList = memo(function ChatMessageList({
     };
   }, [isModerator, endFreezeForScroll]);
 
+  const hasOpenHeldRows = messages.some((m) => typeof m !== 'string' && !!m.automodHeld && !m.automodHeld.line);
+  const touchHeldGuardOn = !isModerator && hasOpenHeldRows;
+  const heldTouchStateRef = useRef<{
+    tracked: WeakMap<Element, { anchorTop: number; movedAt: number | null }>;
+    blockedControl: Element | null;
+    blockedUntil: number;
+  }>({
+    tracked: new WeakMap(),
+    blockedControl: null,
+    blockedUntil: 0,
+  });
+
+  const sampleHeldRows = useCallback((now: number, settle: boolean) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const { tracked } = heldTouchStateRef.current;
+    const nodes = el.querySelectorAll('[data-mod-act]');
+    for (let i = 0; i < nodes.length; i += 1) {
+      const node = nodes[i];
+      const top = node.getBoundingClientRect().top;
+      const entry = tracked.get(node);
+      if (!entry) {
+        tracked.set(node, { anchorTop: top, movedAt: isPausedRef.current || settle ? null : now });
+      } else if (settle) {
+        entry.anchorTop = top;
+        entry.movedAt = null;
+      } else if (heldRowMoved(entry.anchorTop, top)) {
+        entry.anchorTop = top;
+        entry.movedAt = now;
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !touchHeldGuardOn) return;
+    const touchState = heldTouchStateRef.current;
+    const onHeldPointerDown = (e: PointerEvent) => {
+      touchState.blockedControl = null;
+      if (e.pointerType === 'mouse') return;
+      const button = e.target instanceof Element ? e.target.closest('[data-mod-act] button') : null;
+      if (!button) return;
+      const box = button.closest('[data-mod-act]');
+      if (!box) return;
+      const now = performance.now();
+      const nowTop = box.getBoundingClientRect().top;
+      let entry = touchState.tracked.get(box);
+      if (!entry) {
+        entry = { anchorTop: nowTop, movedAt: isPausedRef.current ? null : now };
+        touchState.tracked.set(box, entry);
+      }
+      if (heldRowMoved(entry.anchorTop, nowTop) || !isStill(entry.movedAt, now)) {
+        touchState.blockedControl = button;
+        touchState.blockedUntil = now + 800;
+        cancelAutoScrollTimers();
+        clearProgrammaticGuard();
+        userScrolledUpRef.current = true;
+        entry.anchorTop = nowTop;
+        entry.movedAt = null;
+        onPauseIntentRef.current?.({ deliberate: true });
+        onHeldRowMovedRef.current?.();
+      }
+    };
+    const onHeldPointerCancel = () => {
+      touchState.blockedControl = null;
+    };
+    const onHeldScroll = () => {
+      sampleHeldRows(performance.now(), false);
+    };
+    const onHeldClick = (e: MouseEvent) => {
+      if (!touchState.blockedControl) return;
+      const button = e.target instanceof Element ? e.target.closest('[data-mod-act] button') : null;
+      if (button === touchState.blockedControl && performance.now() <= touchState.blockedUntil) {
+        touchState.blockedControl = null;
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    el.addEventListener('pointerdown', onHeldPointerDown, true);
+    el.addEventListener('click', onHeldClick, true);
+    el.addEventListener('pointercancel', onHeldPointerCancel, true);
+    el.addEventListener('scroll', onHeldScroll, { passive: true });
+    return () => {
+      el.removeEventListener('pointerdown', onHeldPointerDown, true);
+      el.removeEventListener('click', onHeldClick, true);
+      el.removeEventListener('pointercancel', onHeldPointerCancel, true);
+      el.removeEventListener('scroll', onHeldScroll);
+      touchState.blockedControl = null;
+    };
+  }, [touchHeldGuardOn, cancelAutoScrollTimers, clearProgrammaticGuard, sampleHeldRows]);
+
+  useEffect(() => {
+    if (!touchHeldGuardOn) return;
+    sampleHeldRows(performance.now(), false);
+  }, [touchHeldGuardOn, messages, sampleHeldRows]);
+
+  useEffect(() => {
+    if (!touchHeldGuardOn || !isPaused) return;
+    sampleHeldRows(performance.now(), true);
+  }, [touchHeldGuardOn, isPaused, sampleHeldRows]);
+
   // ResizeObserver: re-pin to bottom whenever the inner messages-wrapper
   // grows (badge/emote images settling, paint shaders sizing, etc.) OR the
   // outer scroll container shrinks (e.g. a multi-line message growing the
@@ -1221,14 +1383,16 @@ const ChatMessageList = memo(function ChatMessageList({
       // down if they've scrolled up to read history.
       if (!wasAtBottomRef.current) return;
       isScrollingProgrammatically.current = true;
+      programmaticScrollModeRef.current = 'bottom';
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
       lastScrollTopRef.current = containerRef.current.scrollTop;
-      // Brief lock so the synthetic scroll event the browser emits doesn't
-      // get interpreted as a "user scrolled away" event.
       if (resizeClearTimerRef.current !== null) window.clearTimeout(resizeClearTimerRef.current);
       resizeClearTimerRef.current = window.setTimeout(() => {
         resizeClearTimerRef.current = null;
-        isScrollingProgrammatically.current = false;
+        if (programmaticScrollModeRef.current === 'bottom') {
+          isScrollingProgrammatically.current = false;
+          programmaticScrollModeRef.current = 'none';
+        }
       }, 60);
     });
     ro.observe(target);
@@ -1236,8 +1400,6 @@ const ChatMessageList = memo(function ChatMessageList({
     return () => ro.disconnect();
   }, [isPaused]);
 
-  // Auto-scroll to bottom when new messages arrive
-  // SIMPLE RULE: If not paused, always scroll to bottom
   const lastMessageId = messages.length > 0 ? getMessageId(messages[messages.length - 1]) : null;
 
   // A layout effect, so the pin lands before the new row is painted: pinned
@@ -1252,7 +1414,6 @@ const ChatMessageList = memo(function ChatMessageList({
     // Detect channel switch: messages went from 0 to N (bulk load from IVR history)
     const isChannelLoad = prevCount === 0 && currentCount > 0;
     
-    // Update ref for next render
     prevMessageCountRef.current = currentCount;
     
     // If paused (and not a channel load), don't auto-scroll
@@ -1283,53 +1444,100 @@ const ChatMessageList = memo(function ChatMessageList({
     // earlier pending timers so rapid bursts never stack overlapping unlocks.
     cancelAutoScrollTimers();
     isScrollingProgrammatically.current = true;
+    programmaticScrollModeRef.current = 'bottom';
     containerRef.current.scrollTop = containerRef.current.scrollHeight;
     lastScrollTopRef.current = containerRef.current.scrollTop;
     wasAtBottomRef.current = true;
 
-    // Second scroll: short delay to catch content-visibility final height calculation
-    // This fixes the issue where new messages appear partially behind the input box
     autoScrollTimerRef.current = window.setTimeout(() => {
       autoScrollTimerRef.current = null;
       if (!containerRef.current || isPaused) return;
       if (!isChannelLoad && userScrolledUpRef.current) return;
       if (isResumeAnimatingRef.current) return;
       if (isRowHeld()) return;
-      // A hover pause holds or settles the view itself.
       if (hoverFrozenRef.current || joinedRef.current) return;
       isScrollingProgrammatically.current = true;
+      programmaticScrollModeRef.current = 'bottom';
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
       lastScrollTopRef.current = containerRef.current.scrollTop;
       wasAtBottomRef.current = true;
       
-      // Extend lock to 150ms to swallow any layout-shift scroll events
       if (autoScrollClearTimerRef.current !== null) window.clearTimeout(autoScrollClearTimerRef.current);
       autoScrollClearTimerRef.current = window.setTimeout(() => {
         autoScrollClearTimerRef.current = null;
-        isScrollingProgrammatically.current = false;
+        if (programmaticScrollModeRef.current === 'bottom') {
+          isScrollingProgrammatically.current = false;
+          programmaticScrollModeRef.current = 'none';
+        }
       }, 150);
     }, 50);
     
-    // For channel loads, do a third scroll after longer delay
     if (isChannelLoad) {
       channelLoadTimerRef.current = window.setTimeout(() => {
         channelLoadTimerRef.current = null;
-        // A hover pause holds or settles the view itself.
         if (containerRef.current && !hoverFrozenRef.current && !joinedRef.current) {
           isScrollingProgrammatically.current = true;
+          programmaticScrollModeRef.current = 'bottom';
           containerRef.current.scrollTop = containerRef.current.scrollHeight;
           lastScrollTopRef.current = containerRef.current.scrollTop;
           if (autoScrollClearTimerRef.current !== null) window.clearTimeout(autoScrollClearTimerRef.current);
           autoScrollClearTimerRef.current = window.setTimeout(() => {
             autoScrollClearTimerRef.current = null;
-            isScrollingProgrammatically.current = false;
+            if (programmaticScrollModeRef.current === 'bottom') {
+              isScrollingProgrammatically.current = false;
+              programmaticScrollModeRef.current = 'none';
+            }
           }, 150);
         }
       }, 150);
     }
-  }, [lastMessageId, isPaused, messages.length, cancelAutoScrollTimers]); // Track lastMessageId to handle buffer trimming updates
+  }, [lastMessageId, isPaused, messages.length, cancelAutoScrollTimers]);
 
-  // Handle scroll events - this updates wasAtBottomRef for the NEXT message arrival
+  const getRenderedTimestampRows = useCallback((): Array<{ el: HTMLElement; ts: number }> => {
+    const root = contentRef.current ?? containerRef.current;
+    if (!root) return [];
+    const nodes = root.querySelectorAll<HTMLElement>('[data-msg-ts]');
+    const rows: Array<{ el: HTMLElement; ts: number }> = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      const raw = el.getAttribute('data-msg-ts');
+      if (!raw) continue;
+      const ts = Number(raw);
+      if (Number.isFinite(ts) && ts > 0) {
+        rows.push({ el, ts });
+      }
+    }
+    return rows;
+  }, []);
+
+  const getAnchorTimestamp = useCallback((): number | null => {
+    const container = containerRef.current;
+    if (!container) return null;
+    const root = contentRef.current ?? container;
+    const nodes = root.querySelectorAll<HTMLElement>('[data-msg-ts]');
+    if (nodes.length === 0) return null;
+    const anchorY = container.scrollTop + container.clientHeight * 0.35;
+    let lo = 0;
+    let hi = nodes.length - 1;
+    let at = 0;
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1;
+      if (nodes[mid].offsetTop <= anchorY) {
+        at = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    const distanceTo = (el: HTMLElement) => Math.abs(el.offsetTop + el.offsetHeight * 0.5 - anchorY);
+    let pick = nodes[at];
+    const next = nodes[at + 1];
+    const coversAnchor = pick.offsetTop <= anchorY && pick.offsetTop + pick.offsetHeight >= anchorY;
+    if (!coversAnchor && next && distanceTo(next) < distanceTo(pick)) pick = next;
+    const ts = Number(pick.getAttribute('data-msg-ts'));
+    return Number.isFinite(ts) && ts > 0 ? ts : null;
+  }, []);
+
   const handleScroll = useCallback(() => {
     if (!containerRef.current) return;
     if (isAdjustingSpacerRef.current) {
@@ -1342,36 +1550,30 @@ const ChatMessageList = memo(function ChatMessageList({
     lastScrollTopRef.current = scrollTop;
     const distanceToBottom = scrollHeight - clientHeight - scrollTop;
     
-    // Update "was at bottom" state (used by the NEXT render's auto-scroll check)
-    // Only update if this wasn't a programmatic scroll
     if (!isScrollingProgrammatically.current) {
       const atBottom = distanceToBottom < 100;
       wasAtBottomRef.current = atBottom;
       
-      // Only report as user scroll if:
-      // 1. User explicitly scrolled UP via wheel/touch (userScrolledUpRef is true)
-      // 2. AND we're actually away from bottom now
       const isUserScroll = userScrolledUpRef.current && distanceToBottom > 50;
       
-      // Clear flag only when reaching bottom (user scrolled back down)
       if (atBottom) {
         userScrolledUpRef.current = false;
       }
       
       onScroll(distanceToBottom, isUserScroll);
+
+      const fromUserInput =
+        scrollbarDragActiveRef.current || Date.now() - lastUserScrollInputAtRef.current < USER_SCROLL_INPUT_WINDOW_MS;
+      if (onUserScrollTimestampRef.current && fromUserInput) {
+        const syncAtBottom = distanceToBottom < 30;
+        const anchorTs = syncAtBottom ? null : getAnchorTimestamp();
+        onUserScrollTimestampRef.current(anchorTs, syncAtBottom);
+      }
     } else {
-      // For programmatic scrolls, we ARE at bottom.
-      wasAtBottomRef.current = true;
-      // Do NOT clear userScrolledUpRef here. The auto-scroll fires a synthetic
-      // scroll event on every new message, and in a fast chat that ran almost
-      // continuously — wiping the flag here is what erased the user's scroll-up
-      // intent before it could ever pause. Intent is only cleared by a genuine
-      // downward gesture or by actually reaching the bottom (handled above).
+      wasAtBottomRef.current = programmaticScrollModeRef.current !== 'history';
     }
-    // A hover pause's joined view draws live again once a scroll leaves it at
-    // the bottom.
     settleJoinRef.current('scroll');
-  }, [onScroll, pauseOnSelectDrag]);
+  }, [onScroll, pauseOnSelectDrag, getAnchorTimestamp]);
 
   // Scroll to bottom (for the Resume button + auto-resume). Smooth by default:
   // a brisk eased glide back to the live bottom rather than an abrupt snap.
@@ -1392,32 +1594,29 @@ const ChatMessageList = memo(function ChatMessageList({
   const scrollToBottom = useCallback(() => {
     const el = containerRef.current;
     if (!el) return;
-    // A new resume supersedes any glide already running.
     cancelResumeAnimation();
+    clearProgrammaticGuard();
     isScrollingProgrammatically.current = true;
+    programmaticScrollModeRef.current = 'bottom';
     wasAtBottomRef.current = true;
-    // Resuming is a deliberate return to live — clear up-intent so the
-    // auto-scroll guards re-engage cleanly on the next message.
     userScrolledUpRef.current = false;
 
     const liveBottom = () => el.scrollHeight - el.clientHeight;
     const start = el.scrollTop;
     const distance = liveBottom() - start;
 
-    // Snap instantly for tiny gaps (e.g. the auto-resume that fires when you've
-    // manually scrolled almost to the bottom) — a 20px floaty glide reads worse
-    // than just being there. Also the fallback when smooth is toggled off.
     if (!smoothScrollOnResume || distance < 40) {
       el.scrollTop = el.scrollHeight;
       requestAnimationFrame(() => {
-        isScrollingProgrammatically.current = false;
+        if (programmaticScrollModeRef.current === 'bottom') {
+          isScrollingProgrammatically.current = false;
+          programmaticScrollModeRef.current = 'none';
+        }
         settleJoinRef.current('landing');
       });
       return;
     }
 
-    // Brisk, distance-proportional duration (200–420ms) with an ease-out
-    // landing — fast off the line, decelerating gently into the bottom.
     const duration = Math.min(420, Math.max(200, distance * 0.4));
     const startTime = performance.now();
     const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -1425,40 +1624,38 @@ const ChatMessageList = memo(function ChatMessageList({
     isResumeAnimatingRef.current = true;
     const step = (now: number) => {
       const node = containerRef.current;
-      // Container gone, or the user grabbed the wheel mid-glide — abort and let
-      // the (re)pause path take over cleanly. A hover freeze holds the view
-      // still, so a frame already queued stops too.
       if (!node || userScrolledUpRef.current || hoverFrozenRef.current) {
         cancelResumeAnimation();
-        isScrollingProgrammatically.current = false;
+        if (programmaticScrollModeRef.current === 'bottom') {
+          isScrollingProgrammatically.current = false;
+          programmaticScrollModeRef.current = 'none';
+        }
         return;
       }
       const t = Math.min(1, (now - startTime) / duration);
-      // Re-read the target every frame so the glide tracks messages that arrive
-      // mid-animation and still lands exactly on the newest one.
       const target = node.scrollHeight - node.clientHeight;
       node.scrollTop = start + (target - start) * easeOutCubic(t);
       if (t < 1) {
         resumeRafRef.current = requestAnimationFrame(step);
         return;
       }
-      // Landed: pin to the true live bottom and hand control back.
       node.scrollTop = node.scrollHeight;
       resumeRafRef.current = null;
       isResumeAnimatingRef.current = false;
-      // Landed at the bottom: a hover pause's joined view draws live now.
       settleJoinRef.current('landing');
       requestAnimationFrame(() => {
-        isScrollingProgrammatically.current = false;
+        if (programmaticScrollModeRef.current === 'bottom') {
+          isScrollingProgrammatically.current = false;
+          programmaticScrollModeRef.current = 'none';
+        }
       });
     };
     resumeRafRef.current = requestAnimationFrame(step);
-  }, [smoothScrollOnResume, cancelResumeAnimation]);
+  }, [smoothScrollOnResume, cancelResumeAnimation, clearProgrammaticGuard]);
 
   // Cancel a glide in flight if the list unmounts.
   useEffect(() => () => cancelResumeAnimation(), [cancelResumeAnimation]);
 
-  // ---- Hover pause (SN-299) ----------------------------------------------------
   // Off unless the viewer turned it on and this list's owner offers it (the
   // desktop chats; never a phone or clip chat). Nothing here runs per mouse
   // move: the controller decides, and the list only draws a held view.
@@ -1476,14 +1673,14 @@ const ChatMessageList = memo(function ChatMessageList({
     }
     hoverFrozenRef.current = true;
     cancelResumeAnimation();
-    isScrollingProgrammatically.current = false;
+    clearProgrammaticGuard();
     const el = containerRef.current;
     freezeAnchorRef.current =
       el && contentRef.current && !supportsOverflowAnchor() ? lastRowInView(el, contentRef.current) : null;
     freezeRef.current.hover = true;
     syncFreeze();
     return true;
-  }, [cancelResumeAnimation, syncFreeze]);
+  }, [cancelResumeAnimation, clearProgrammaticGuard, syncFreeze]);
 
   // The controller's thaw. `detach` (a new view key, or the list going) goes
   // straight back to live, refs only. Every other cause joins the rows that
@@ -1554,8 +1751,12 @@ const ChatMessageList = memo(function ChatMessageList({
   // Hover pause turned off (or click-through on) ends a freeze with a join
   // before paint; the input listeners go after it.
   useLayoutEffect(() => {
-    controller.configure({ mode: freezeActive ? hoverCfg.mode : 'scroll', resumeMs: hoverCfg.resumeMs });
-  }, [controller, freezeActive, hoverCfg.mode, hoverCfg.resumeMs]);
+    controller.configure({
+      mode: freezeActive ? hoverCfg.mode : 'scroll',
+      resumeMs: hoverCfg.resumeMs,
+      holdWhileHovered: hoverCfg.holdWhileHovered,
+    });
+  }, [controller, freezeActive, hoverCfg.mode, hoverCfg.resumeMs, hoverCfg.holdWhileHovered]);
 
   // A new join glides once its rows are on the page (measured after this
   // commit, never before it, or the glide has nowhere to go and snaps).
@@ -1585,10 +1786,14 @@ const ChatMessageList = memo(function ChatMessageList({
     if (hoverFrozenRef.current || joinedRef.current || isPausedRef.current || userScrolledUpRef.current) return;
     if (rowHoldRef.current !== null || isResumeAnimatingRef.current) return;
     isScrollingProgrammatically.current = true;
+    programmaticScrollModeRef.current = 'bottom';
     el.scrollTop = el.scrollHeight;
     wasAtBottomRef.current = true;
     requestAnimationFrame(() => {
-      isScrollingProgrammatically.current = false;
+      if (programmaticScrollModeRef.current === 'bottom') {
+        isScrollingProgrammatically.current = false;
+        programmaticScrollModeRef.current = 'none';
+      }
     });
   }, [band]);
 
@@ -1603,10 +1808,99 @@ const ChatMessageList = memo(function ChatMessageList({
     };
   }, [drawnRef, getMessageId]);
 
-  // Hand this list's own glide to its parent. One window-wide slot used to
-  // serve every list, so in a window with several (MultiChat tabs and splits,
-  // docked chats) Resume glided whichever list mounted last while the visible
-  // one snapped to the bottom.
+  // Hand this list's own glide to its parent: one window-wide slot would make Resume
+  // glide whichever list mounted last (MultiChat tabs and splits, docked chats)
+  // while the visible one snapped to the bottom.
+  const scrollToTimestamp = useCallback(
+    (targetMs: number) => {
+      const container = containerRef.current;
+      if (!container) return;
+      endFreezeForScroll();
+      cancelAutoScrollTimers();
+      cancelResumeAnimation();
+      clearProgrammaticGuard();
+      const rows = getRenderedTimestampRows();
+      if (rows.length === 0) return;
+      const idx = findNearestTimestampIndex(
+        rows.map((r) => r.ts),
+        targetMs,
+      );
+      if (idx < 0) return;
+      const targetRow = rows[idx].el;
+      isScrollingProgrammatically.current = true;
+      programmaticScrollModeRef.current = 'history';
+      wasAtBottomRef.current = false;
+      userScrolledUpRef.current = true;
+
+      const anchorOffset = Math.max(topSpaceRef.current, container.clientHeight * 0.35);
+      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+      const desiredTop = Math.max(0, Math.min(maxScroll, targetRow.offsetTop - anchorOffset));
+      container.scrollTop = desiredTop;
+      lastScrollTopRef.current = container.scrollTop;
+
+      historyPostLayoutRafRef.current = requestAnimationFrame(() => {
+        historyPostLayoutRafRef.current = null;
+        const c = containerRef.current;
+        if (
+          !c ||
+          !isScrollingProgrammatically.current ||
+          programmaticScrollModeRef.current !== 'history' ||
+          !targetRow.isConnected
+        ) {
+          return;
+        }
+        const settledAnchor = Math.max(topSpaceRef.current, c.clientHeight * 0.35);
+        const settledMax = Math.max(0, c.scrollHeight - c.clientHeight);
+        const settledTop = Math.max(0, Math.min(settledMax, targetRow.offsetTop - settledAnchor));
+        if (Math.abs(c.scrollTop - settledTop) > 1) {
+          c.scrollTop = settledTop;
+          lastScrollTopRef.current = c.scrollTop;
+        }
+      });
+
+      historyGuardRaf1Ref.current = requestAnimationFrame(() => {
+        historyGuardRaf1Ref.current = null;
+        historyGuardRaf2Ref.current = requestAnimationFrame(() => {
+          historyGuardRaf2Ref.current = null;
+          historyGuardTimerRef.current = window.setTimeout(() => {
+            historyGuardTimerRef.current = null;
+            if (programmaticScrollModeRef.current === 'history') {
+              isScrollingProgrammatically.current = false;
+              programmaticScrollModeRef.current = 'none';
+            }
+          }, 80);
+        });
+      });
+    },
+    [
+      endFreezeForScroll,
+      cancelAutoScrollTimers,
+      cancelResumeAnimation,
+      clearProgrammaticGuard,
+      getRenderedTimestampRows,
+    ],
+  );
+
+  useEffect(() => {
+    if (!scrollSyncRef) return;
+    const api: ChatListScrollSyncApi = {
+      scrollToTimestamp,
+      releaseHoverFreeze: () => {
+        endFreezeForScroll();
+      },
+      getAnchorTimestamp,
+      isAtBottom: () => {
+        const el = containerRef.current;
+        if (!el) return true;
+        return el.scrollHeight - el.clientHeight - el.scrollTop < 30;
+      },
+    };
+    scrollSyncRef.current = api;
+    return () => {
+      if (scrollSyncRef.current === api) scrollSyncRef.current = null;
+    };
+  }, [scrollSyncRef, scrollToTimestamp, endFreezeForScroll, getAnchorTimestamp]);
+
   useEffect(() => {
     if (!scrollToBottomRef) return;
     scrollToBottomRef.current = scrollToBottom;
@@ -1623,16 +1917,9 @@ const ChatMessageList = memo(function ChatMessageList({
   const streamerModeActive = useStreamerMode((st) => st.active);
   const hideSharedChat = chatDesign?.hide_shared_chat ?? false;
 
-  // Tracks ids already rendered THIS pass so a duplicate id in the message
-  // array can never produce two children with the same React key. Duplicate
-  // keys break reconciliation: React duplicates/omits the colliding rows and
-  // orphans their DOM on every subsequent render (each new message), which is
-  // both the visual "my message stacked many times" symptom and a steadily
-  // growing memory leak. The store tries hard to dedupe (seenMessageIds), but
-  // own-message reconciliation leaves a gap (a sent message's real id is never
-  // added to seenMessageIds, so a backfill/echo can re-add it). This is the
-  // last-line guarantee that the render layer is always key-safe regardless.
-  // Fresh per render.
+  // Ids already rendered THIS pass, so a duplicate id can never give two children the
+  // same React key (that orphans DOM and leaks memory). The store dedupes, but a sent
+  // message's real id is never added to seenMessageIds, so a backfill/echo can re-add it.
   const renderedIds = new Set<string>();
   // Alternating backgrounds: each drawn row's stripe, fixed per message
   // (utils/chatStripes), so trimming the oldest row re-styles nothing. The
@@ -1722,36 +2009,30 @@ const ChatMessageList = memo(function ChatMessageList({
         >
           {withStripes(messages.map((message, index) => {
             const messageId = getMessageId(message);
-            // Event categories the viewer turned off for this platform.
-            if (typeof message !== 'string' && isHiddenEvent(message, hiddenEvents)) return null;
+            if (
+              typeof message !== 'string' &&
+              (isHiddenEvent(message, hiddenEvents) ||
+                (!effectiveChat.showModMessages && isModActionRow(message)))
+            ) {
+              return null;
+            }
 
-            // Render each id at most once. If the array somehow holds a duplicate
-            // (e.g. an own message present both as the stamped optimistic copy and
-            // a backfilled/echoed copy), drop the later one so React never sees a
-            // duplicate key. See renderedIds note above.
             if (messageId) {
               if (renderedIds.has(messageId)) return null;
               renderedIds.add(messageId);
             }
 
-            // /clearmessages — skip rendering entirely for messages snapshotted
-            // into the locally-hidden set. Distinct from the deleted/moderated
-            // path below, which renders strikethrough chrome.
             if (messageId && hiddenMessageIds?.has(messageId)) {
               return null;
             }
 
-            // Sender user-id — used both for cleared-user moderation context and
-            // for the per-row Atmosphere lookup in MessageRow below.
             const userId = typeof message !== 'string'
               ? message.user_id
               : message.match(/(?:^@|;)user-id=([^;]+)/)?.[1];
 
-            // Check if message is deleted/moderated
             let moderationContext: ModerationContext | null = null;
 
             if (messageId && deletedMessageIds.has(messageId)) {
-              // Single message deleted by mod
               moderationContext = { type: 'deleted' };
             } else if (messageId) {
               if (userId && clearedUserContexts.has(userId)) {
@@ -1762,8 +2043,6 @@ const ChatMessageList = memo(function ChatMessageList({
               }
             }
 
-            // Deleted message style: 'hidden' suppresses the row entirely.
-            // Other styles (strikethrough/dimmed/keep) fall through to ChatMessage.
             if (moderationContext && deletedStyle === 'hidden') {
               return null;
             }
@@ -1774,7 +2053,6 @@ const ChatMessageList = memo(function ChatMessageList({
             ) {
               return null;
             }
-            // Hide shared-chat-flagged messages if the user opted in.
             if (hideSharedChat && typeof message !== 'string') {
               const srcRoom = message.tags?.['source-room-id'] as string | undefined;
               const curRoom = message.tags?.['room-id'] as string | undefined;
@@ -1782,16 +2060,10 @@ const ChatMessageList = memo(function ChatMessageList({
                 return null;
               }
             }
-            // 'keep' style nukes the moderation context so ChatMessage renders
-            // as if nothing happened.
             if (moderationContext && deletedStyle === 'keep') {
               moderationContext = null;
             }
 
-            // Blended feed: each message leads its name line with its source
-            // platform's logo so a merged multi-source feed is readable at a
-            // glance. Only when showSource is on (and the row is a structured
-            // message carrying a provider); otherwise render unchanged.
             const sourceProvider =
               showSource && typeof message !== 'string'
                 ? ((message as BackendChatMessage).provider as ProviderId | undefined)
@@ -1816,6 +2088,7 @@ const ChatMessageList = memo(function ChatMessageList({
                 broadcasterId={broadcasterId}
                 homeProvider={homeProvider}
                 modLine={modLine}
+                repeat={messageId ? repeatMap?.get(messageId) : undefined}
                 onUsernameClick={onUsernameClick}
                 onReplyClick={onReplyClick}
                 onMessageCopy={onMessageCopy}

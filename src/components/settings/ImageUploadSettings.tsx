@@ -1,8 +1,7 @@
-// Image Uploads: the emote menu's Images section, paste upload (desktop) and
-// where both send pictures. Own section (it is a feature, not a composer
-// detail), with host tiles like ShareX's destinations and a one-click test so
-// nobody has to discover a broken host mid-conversation. The host list and
-// the test come from Rust (services/image_upload.rs), which owns the request.
+// Image Uploads: where the emote menu's Images section and paste upload (desktop)
+// send pictures, with host tiles and a one-click test so nobody finds a broken
+// host mid-conversation. The host list and the test come from Rust
+// (services/image_upload.rs), which owns the request.
 
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';

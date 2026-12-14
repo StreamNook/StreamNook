@@ -908,7 +908,6 @@ impl ClipSessions {
         };
     }
 
-    #[allow(clippy::too_many_arguments)]
     async fn run_finish(
         self: Arc<Self>,
         id: u64,

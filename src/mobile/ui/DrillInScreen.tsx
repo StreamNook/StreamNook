@@ -1,14 +1,6 @@
 // A full-screen layer that pushes in from the right and slides back out.
-//
-// The drill-in screens (settings panels, cosmetics, a category's streams) used
-// to appear and vanish instantly, which reads as a cut rather than navigation:
-// nothing tells you whether you went deeper or sideways, and coming back feels
-// like the app blinked. Sliding in from the trailing edge is the standard
-// push-navigation grammar on both platforms, and it makes back unmistakably
-// "out" because the layer leaves the way it arrived.
-//
-// Shared rather than three copies of the same framer config, so the screens
-// cannot drift apart, and so the timing is tuned in one place.
+// Shared by the drill-in screens (settings panels, cosmetics, a category's
+// streams) so they cannot drift apart and the timing is tuned in one place.
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 

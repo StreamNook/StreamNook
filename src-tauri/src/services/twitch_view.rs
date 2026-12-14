@@ -263,6 +263,12 @@ pub fn mint_start_ticket() -> u64 {
     START_TICKET.fetch_add(1, Ordering::AcqRel) + 1
 }
 
+/// The ticket of the latest solo start, for work that must act only while no
+/// newer start has superseded it.
+pub fn current_start_ticket() -> u64 {
+    START_TICKET.load(Ordering::Acquire)
+}
+
 /// Whether `ticket` is still the latest solo start. 0 is never issued.
 pub fn start_ticket_is_current(ticket: u64) -> bool {
     ticket != 0 && START_TICKET.load(Ordering::Acquire) == ticket

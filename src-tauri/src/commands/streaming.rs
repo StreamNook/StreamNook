@@ -16,6 +16,105 @@ use tauri::State;
 /// answers with a master playlist for the relay to serve.
 pub(crate) const PLAYBACK_RESOLVE_HOOK: &str = "playback.resolve";
 
+const PLAYBACK_ENDED_HOOK: &str = "playback.ended";
+const PLAYBACK_ENTITLED_HOOK: &str = "playback.entitled";
+
+/// How long the host waits for a plugin's resolve; the plugin is told a shorter
+/// deadline (`PLAYBACK_RESOLVE_DEADLINE_MS`) so it answers before this.
+const PLAYBACK_RESOLVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(14);
+const PLAYBACK_RESOLVE_DEADLINE_MS: u64 = 12_000;
+
+/// The arguments of a `playback.resolve` call. `entitlement` is "unknown" when
+/// Twitch gave no usable answer about Turbo or a sub (or the core resolve
+/// failed outright) and "no" when it said neither applies; the plugin decides
+/// what an unknown answer means.
+pub(crate) fn plugin_resolve_args(
+    stream_id: &str,
+    channel: &str,
+    quality: &str,
+    core: &Result<tr::ResolvedLive, anyhow::Error>,
+) -> serde_json::Value {
+    let auth_master = core.as_ref().ok().map(|r| r.master.clone());
+    let unknown = core.as_ref().map(|r| r.status.entitlement_unknown).unwrap_or(true);
+    json!({
+        "stream_id": stream_id,
+        "channel": channel,
+        "quality": quality,
+        "auth_master": auth_master,
+        "entitlement": if unknown { "unknown" } else { "no" },
+        "deadline_ms": PLAYBACK_RESOLVE_DEADLINE_MS,
+        "lifecycle": true,
+    })
+}
+
+/// The arguments of a `playback.ended` call: the stream, and the session id the
+/// plugin returned with its last resolve for it (so a stale end is ignored).
+pub(crate) fn playback_ended_args(stream_id: &str, sid: Option<&str>) -> serde_json::Value {
+    json!({ "stream_id": stream_id, "sid": sid })
+}
+
+/// Tells a playback plugin a stream stopped. Never blocks the stop: the call
+/// runs on its own task and only when some plugin handles the action.
+pub(crate) fn tell_playback_ended(host: std::sync::Arc<crate::plugin_host::PluginHost>, stream_id: &str) {
+    let (stream_id, sid) = host.hand_back().plugin_side(stream_id);
+    tell_session_ended(host, stream_id, sid);
+}
+
+fn tell_session_ended(
+    host: std::sync::Arc<crate::plugin_host::PluginHost>,
+    stream_id: String,
+    sid: Option<String>,
+) {
+    tokio::spawn(async move {
+        if !host.handles_action(PLAYBACK_ENDED_HOOK).await {
+            return;
+        }
+        let args = playback_ended_args(&stream_id, sid.as_deref());
+        if let Err(e) = host.invoke_action(PLAYBACK_ENDED_HOOK, args).await {
+            debug!("[Streaming] playback.ended for '{}' not delivered: {}", stream_id, e);
+        }
+    });
+}
+
+/// `tell_playback_ended` for a caller that holds only the app handle.
+pub(crate) fn tell_playback_ended_from_app(app: &crate::rt::AppHandle, stream_id: &str) {
+    use tauri::Manager as _;
+    if let Some(state) = app.try_state::<AppState>() {
+        tell_playback_ended(state.plugin_host.clone(), stream_id);
+    }
+}
+
+fn entitled_reason(mode: &str) -> &'static str {
+    if mode == "subscribed" {
+        "subscribed"
+    } else {
+        "turbo"
+    }
+}
+
+/// Tells a playback plugin a stream plays on the viewer's own Turbo or
+/// subscription, so it has nothing to do for it.
+fn tell_playback_entitled(
+    host: std::sync::Arc<crate::plugin_host::PluginHost>,
+    stream_id: &str,
+    channel: &str,
+    mode: &str,
+) {
+    let args = json!({
+        "stream_id": stream_id,
+        "channel": channel,
+        "reason": entitled_reason(mode),
+    });
+    tokio::spawn(async move {
+        if !host.handles_action(PLAYBACK_ENTITLED_HOOK).await {
+            return;
+        }
+        if let Err(e) = host.invoke_action(PLAYBACK_ENTITLED_HOOK, args).await {
+            debug!("[Streaming] playback.entitled not delivered: {}", e);
+        }
+    });
+}
+
 /// Hand a non-entitled live resolution to an installed playback plugin, when
 /// one provides the `playback.resolve` hook.
 ///
@@ -25,6 +124,9 @@ pub(crate) const PLAYBACK_RESOLVE_HOOK: &str = "playback.resolve";
 /// above-1080p tiers the viewer's login unlocks onto whatever master it
 /// resolves. Returns `None` whenever the plugin path does not produce a
 /// playable result, so the caller falls back to the core resolution.
+///
+/// A promoted tile's session that this start replaces is ended only after the
+/// plugin answered, so the picture on screen keeps its feed until then.
 pub(crate) async fn resolve_via_plugin(
     state: &State<'_, AppState>,
     stream_id: &str,
@@ -32,28 +134,46 @@ pub(crate) async fn resolve_via_plugin(
     quality: &str,
     core: &Result<tr::ResolvedLive, anyhow::Error>,
 ) -> Option<tr::ResolvedLive> {
-    if core.as_ref().map(|r| r.status.entitled).unwrap_or(false) {
-        return None;
+    let replaced = state.plugin_host.hand_back().take_promoted(stream_id);
+    let resolved = ask_playback_plugin(state, stream_id, channel, quality, core).await;
+    if let Some((plugin_stream_id, sid)) = replaced {
+        tell_session_ended(state.plugin_host.clone(), plugin_stream_id, sid);
+    }
+    resolved
+}
+
+async fn ask_playback_plugin(
+    state: &State<'_, AppState>,
+    stream_id: &str,
+    channel: &str,
+    quality: &str,
+    core: &Result<tr::ResolvedLive, anyhow::Error>,
+) -> Option<tr::ResolvedLive> {
+    if let Ok(resolved) = core {
+        if resolved.status.entitled {
+            tell_playback_entitled(state.plugin_host.clone(), stream_id, channel, &resolved.status.mode);
+            return None;
+        }
     }
     state.plugin_host.provides(PLAYBACK_RESOLVE_HOOK).await?;
-    let auth_master = core.as_ref().ok().map(|r| r.master.clone());
-    let args = json!({
-        "stream_id": stream_id,
-        "channel": channel,
-        "quality": quality,
-        "auth_master": auth_master,
-    });
-    let answer = match state
-        .plugin_host
-        .invoke_action(PLAYBACK_RESOLVE_HOOK, args)
-        .await
-    {
-        Ok(v) => v,
-        Err(e) => {
+    let args = plugin_resolve_args(stream_id, channel, quality, core);
+    let invoked = tokio::time::timeout(
+        PLAYBACK_RESOLVE_TIMEOUT,
+        state.plugin_host.invoke_action_from(PLAYBACK_RESOLVE_HOOK, args),
+    )
+    .await;
+    let answered = match invoked {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => {
             debug!("[Streaming] {} plugin resolve failed: {}", channel, e);
             return None;
         }
+        Err(_) => {
+            debug!("[Streaming] {} plugin resolve timed out", channel);
+            return None;
+        }
     };
+    let answer = answered.value.clone();
     if answer
         .get("declined")
         .and_then(|d| d.as_bool())
@@ -70,11 +190,21 @@ pub(crate) async fn resolve_via_plugin(
         .get("region")
         .and_then(|r| r.as_str())
         .map(String::from);
+    let sid = answer.get("sid").and_then(|s| s.as_str()).map(String::from);
     match tr::resolve_from_master(channel, master, quality, base, region) {
         Ok(r) => {
             debug!(
                 "[Streaming] {} resolved by a playback plugin (region={:?})",
                 channel, r.status.proxy_region
+            );
+            state.plugin_host.hand_back().note_served(
+                &answered.plugin_id,
+                answered.generation,
+                stream_id,
+                channel,
+                quality,
+                &r.url,
+                sid.as_deref(),
             );
             Some(r)
         }
@@ -1265,8 +1395,8 @@ pub fn rewind_locked(restricted: bool, subscribed: Option<bool>) -> bool {
 /// take a little while to get its recording, so a negative answer expires
 /// sooner than a positive one.
 static LIVE_REWIND_CACHE: std::sync::LazyLock<
-    std::sync::Mutex<std::collections::HashMap<String, (LiveRewindInfo, std::time::Instant)>>,
-> = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    std::sync::Mutex<crate::utils::capped::Capped<(LiveRewindInfo, std::time::Instant)>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(crate::utils::capped::capped()));
 const LIVE_REWIND_CACHE_POSITIVE: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 const LIVE_REWIND_CACHE_NEGATIVE: std::time::Duration = std::time::Duration::from_secs(2 * 60);
 
@@ -1319,7 +1449,7 @@ async fn left_off_secs(channel: &str, video_id: &str, recorded_at: Option<&str>)
 }
 
 async fn live_rewind_lookup(channel: &str) -> LiveRewindInfo {
-    if let Ok(cache) = LIVE_REWIND_CACHE.lock() {
+    if let Ok(mut cache) = LIVE_REWIND_CACHE.lock() {
         if let Some((info, at)) = cache.get(channel) {
             let ttl = if info.available {
                 LIVE_REWIND_CACHE_POSITIVE
@@ -1361,7 +1491,7 @@ async fn live_rewind_lookup(channel: &str) -> LiveRewindInfo {
         }
     };
     if let Ok(mut cache) = LIVE_REWIND_CACHE.lock() {
-        cache.insert(channel.to_string(), (info.clone(), std::time::Instant::now()));
+        cache.put(channel.to_string(), (info.clone(), std::time::Instant::now()));
     }
     info
 }
@@ -1465,6 +1595,9 @@ pub async fn stop_stream_if(still_current: &(impl Fn() -> bool + Sync)) -> Resul
     // stopped stream acts on nothing (SN-40).
     twitch_view::mint_start_ticket();
     park_late_v2(0, None);
+    if let Some(app) = crate::services::stream_server::app_handle() {
+        tell_playback_ended_from_app(&app, crate::services::stream_server::SOLO_STREAM_ID);
+    }
     #[cfg(target_os = "android")]
     crate::services::tv_screen::on_local_stream(None);
     // Tear down the YouTube DASH relay for this stream too. Unconditional: it is
@@ -1639,7 +1772,6 @@ pub fn set_max_video_height(height: u32) {
 ///
 /// Decisions come back as the `playback-adapt` event.
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub fn report_playback_health(
     event: String,
     bytes: Option<u64>,
@@ -2052,7 +2184,12 @@ mod liveness_tests {
 
 #[cfg(test)]
 mod rewind_lock_tests {
-    use super::rewind_locked;
+    use super::{rewind_locked, LIVE_REWIND_CACHE};
+
+    #[test]
+    fn the_rewind_answers_remembered_are_bounded() {
+        assert_eq!(LIVE_REWIND_CACHE.lock().unwrap().cap().get(), crate::utils::capped::CAP);
+    }
 
     #[test]
     fn only_a_restricted_recording_and_a_known_non_subscriber_lock_rewind() {
@@ -2253,5 +2390,67 @@ mod vertical_view_pins {
         // An explicit view is honored on every phone whatever is remembered.
         assert_eq!(twitch_view::wanted(Some("vertical"), false, true, false), View::Vertical);
         assert_eq!(twitch_view::wanted(Some("landscape"), true, true, false), View::Landscape);
+    }
+}
+
+#[cfg(test)]
+mod plugin_lifecycle_tests {
+    use super::*;
+
+    const MASTER: &str = "#EXTM3U\n\
+#EXT-X-MEDIA:TYPE=VIDEO,GROUP-ID=\"chunked\",NAME=\"1080p60\",AUTOSELECT=YES,DEFAULT=YES\n\
+#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080,CODECS=\"avc1.4D402A,mp4a.40.2\",VIDEO=\"chunked\",FRAME-RATE=60.000\n\
+https://video-weaver.example/chunked.m3u8\n";
+
+    fn resolved(unknown: bool) -> Result<tr::ResolvedLive, anyhow::Error> {
+        let mut r = tr::resolve_from_master("somechannel", MASTER.to_string(), "best", Some("https://relay.example".into()), None)?;
+        r.status.entitlement_unknown = unknown;
+        Ok(r)
+    }
+
+    #[test]
+    fn the_resolve_args_carry_entitlement_deadline_and_lifecycle() {
+        let args = plugin_resolve_args("solo", "somechannel", "best", &resolved(false));
+        assert_eq!(args["entitlement"], "no");
+        assert_eq!(args["deadline_ms"], 12_000);
+        assert_eq!(args["lifecycle"], true);
+        assert!(args["auth_master"].is_string());
+        assert_eq!(args["stream_id"], "solo");
+    }
+
+    #[test]
+    fn an_unconfirmed_entitlement_is_sent_as_unknown() {
+        let unknown = plugin_resolve_args("solo", "somechannel", "best", &resolved(true));
+        assert_eq!(unknown["entitlement"], "unknown");
+        let failed = plugin_resolve_args("solo", "somechannel", "best", &Err(anyhow::anyhow!("no answer")));
+        assert_eq!(failed["entitlement"], "unknown");
+        assert!(failed["auth_master"].is_null());
+    }
+
+    #[test]
+    fn the_ended_args_carry_the_resolve_sid() {
+        assert_eq!(playback_ended_args("tile-1", Some("abc"))["sid"], "abc");
+        assert!(playback_ended_args("tile-1", None)["sid"].is_null());
+        assert_eq!(playback_ended_args("tile-1", None)["stream_id"], "tile-1");
+    }
+
+    #[test]
+    fn an_entitled_start_names_turbo_or_the_subscription() {
+        assert_eq!(entitled_reason("turbo"), "turbo");
+        assert_eq!(entitled_reason("subscribed"), "subscribed");
+    }
+
+    #[test]
+    fn every_stop_path_tells_the_plugin_without_waiting() {
+        let streaming = include_str!("streaming.rs").replace("\r\n", "\n");
+        let stop = &streaming[streaming.find("pub async fn stop_stream_if(").unwrap()..];
+        let stop = &stop[..stop.find("StreamServer::stop().await").unwrap()];
+        assert!(stop.contains("tell_playback_ended_from_app("));
+        let multi = include_str!("multi_nook.rs").replace("\r\n", "\n");
+        let one = &multi[multi.find("pub async fn stop_multi_nook(").unwrap()..];
+        assert!(one[..one.find("MultiNookServer::stop_instance").unwrap()].contains("tell_playback_ended_from_app("));
+        let all = &multi[multi.find("pub async fn stop_all_multi_nooks(").unwrap()..];
+        assert!(all[..all.find("MultiNookServer::stop_all()").unwrap()].contains("tell_tiles_ended_except(None).await"));
+        assert!(streaming.contains("tokio::spawn(async move {\n        if !host.handles_action(PLAYBACK_ENDED_HOOK).await"));
     }
 }

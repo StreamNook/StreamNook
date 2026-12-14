@@ -4,6 +4,7 @@
 // iPhone's SNKit `MediaShelf` / `MediaRow` do. Type imports only, so vitest can load it.
 
 import type { VodStoryboard } from '../../types';
+import { formatWhen } from '../../utils/formatWhen';
 
 /** One row of `channel_media`, every label worded by the core. */
 export interface MediaRow {
@@ -67,14 +68,12 @@ export function shelfKey(shelf: MediaShelf): string {
   return shelf.tab === 'videos' ? `videos:${shelf.kind}:${shelf.sort}` : `clips:${shelf.period}`;
 }
 
-/** The `channel_media` arguments for a shelf. */
 export function shelfArgs(shelf: MediaShelf, channelId: string, cursor: string | null): Record<string, unknown> {
   return shelf.tab === 'videos'
     ? { channelId, kind: 'videos', filter: shelf.kind, sort: shelf.sort, cursor }
     : { channelId, kind: 'clips', filter: shelf.period, cursor };
 }
 
-/** What an empty shelf says. */
 export function emptyLine(shelf: MediaShelf): string {
   if (shelf.tab === 'clips') return 'No clips in this period';
   const kind = VIDEO_KINDS.find((k) => k.value === shelf.kind)?.label ?? 'Videos';
@@ -114,7 +113,6 @@ export function seekTarget(seconds: number, length: number): number {
   return Math.max(0, length > 0 ? Math.min(seconds, length - 1) : seconds);
 }
 
-/** Where a skip of `by` seconds lands. */
 export function skipTarget(position: number, by: number, length: number): number {
   return seekTarget(position + by, length);
 }
@@ -165,7 +163,7 @@ export function recordedLine(recordedAt: string | undefined, now = new Date()): 
   const date = recordedAt ? new Date(recordedAt) : null;
   if (!date || Number.isNaN(date.getTime())) return 'Recorded';
   const sameYear = date.getFullYear() === now.getFullYear();
-  return `Recorded ${date.toLocaleDateString('en-US', {
+  return `Recorded ${formatWhen(date, 'en-US', {
     month: 'short',
     day: 'numeric',
     ...(sameYear ? {} : { year: 'numeric' }),

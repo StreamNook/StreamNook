@@ -3,18 +3,18 @@ import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { BarChart3, Users, CheckCircle2, Trophy } from 'lucide-react';
 import { useAppStore } from '../stores/AppStore';
+import { useVoteCardWaits } from '../utils/voteCards';
 import { BannerStatus, OverlayBanner, StackCardPresence, ShareRow } from './chat/OverlayBanner';
-import { useStackPresence, type StackCardControl } from './chat/chatTopStack';
+import { drawsCard, givesItsPlace, iconNote, useCardNote, useStackPresence, type StackCardControl } from './chat/chatTopStack';
 import { useDeadlineClock } from '../utils/deadlineClock';
 import { Logger } from '../utils/logger';
 import type { PollPush, PollView } from '../types';
 import { useT } from '../i18n';
 
 /**
- * The poll card. Rust (services/poll_view.rs) decides everything on it:
- * phase, percents, the winner, the viewer's vote and every line of copy. This
+ * The poll card. Rust (services/poll_view.rs) decides everything on it; this
  * view draws the latest `PollView` and keeps only the viewer's own UI state:
- * folded or open, and a vote it is still waiting on Rust to confirm.
+ * folded or open, and a vote still waiting on Rust to confirm.
  */
 
 interface PollOverlayProps {
@@ -29,23 +29,17 @@ interface PollOverlayProps {
 
 const PollOverlay = ({ channelId, stack, previewView }: PollOverlayProps) => {
   const t = useT();
-  const { addToast, currentStream } = useAppStore();
-  // A preview follows no channel, so nothing below reaches Twitch.
+  const addToast = useAppStore((s) => s.addToast);
+  const currentStream = useAppStore((s) => s.currentStream);
   const currentChannelId = previewView ? undefined : channelId || currentStream?.user_id;
 
-  // Mirrors the pinned banner's `pinned_start_collapsed`: some people want polls
-  // out of the way by default rather than eating the top of chat.
-  const pollsStartCollapsed = useAppStore(
-    (s) => s.settings.chat_design?.polls_start_collapsed ?? false,
-  );
+  const pollsStartCollapsed = useVoteCardWaits('polls');
 
   // Rust's card, tagged with the channel it belongs to so a channel switch
   // shows nothing until the new channel's card arrives.
   const [card, setCard] = useState<{ channelId: string; view: PollView | null } | null>(null);
   const view = previewView ?? (card && card.channelId === currentChannelId ? card.view : null);
   const [expandedHere, setExpandedHere] = useState(!pollsStartCollapsed);
-  // A tap marks its choice at once; Rust's next push confirms it, and a
-  // refusal takes the mark back.
   const [pending, setPending] = useState<{ pollId: string; choiceId: string } | null>(null);
 
   // Follow Rust's card for this channel: the getter covers a poll already
@@ -90,12 +84,15 @@ const PollOverlay = ({ channelId, stack, previewView }: PollOverlayProps) => {
   // In a stack Rust decides which card is open, and this one reports itself so
   // it gets a slot; on its own it keeps its own fold.
   const released = useStackPresence(stack, pollId);
+  useCardNote(stack, view ? iconNote(view.title, view.badge) : null, view?.can_vote ?? false);
   const isExpanded = stack ? stack.open : expandedHere;
   const toggle = stack ? stack.onToggle : () => setExpandedHere(!expandedHere);
 
   // Folded into "N more cards" (or no slot yet): nothing is drawn, so the stack never
   // runs past the height Rust gave it, but the poll stays mounted and keeps its slot.
-  if (!view || (stack && (!stack.placed || stack.form === 'folded'))) return <StackCardPresence onLeft={released} />;
+  if (!view || (stack && (!stack.placed || !drawsCard(stack.form)))) {
+    return <StackCardPresence onLeft={released} atOnce={givesItsPlace(stack)} />;
+  }
 
   const pendingChoice = pending?.pollId === view.poll_id ? pending.choiceId : null;
   const canTap = view.can_vote && !pendingChoice;
@@ -130,6 +127,7 @@ const PollOverlay = ({ channelId, stack, previewView }: PollOverlayProps) => {
       onToggleExpanded={toggle}
       badges={status}
       order={stack?.order}
+      marks={stack?.marks}
     >
       <div className="px-1.5 space-y-0.5">
         {view.choices.map((choice) => {

@@ -29,7 +29,6 @@
 //! doubled media, FREEZE lines with a cause, RELOAD-MODEL lines for where a
 //! reloading player would land after a relay restart, and a CONTINUITY summary.
 
-#![allow(clippy::print_stdout)]
 
 use std::time::{Duration, Instant};
 

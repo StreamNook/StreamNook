@@ -15,10 +15,6 @@
 // events the desktop flushes on, so the debounced settings / cache / log
 // stores are flushed here.
 //
-// The badge-drop feed used to be paused here too. It is owned by Rust now
-// (services::badge_feed) and keeps its socket up while backgrounded; a
-// backgrounded pause for it is a follow-up on the Rust side.
-//
 // Playback is deliberately NOT touched here. Pausing on surface loss is
 // lockScreenAudio's job and follows Background play: on, the audio keeps going
 // behind the media notification; off, locking or leaving pauses the stream.

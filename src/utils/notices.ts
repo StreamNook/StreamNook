@@ -28,7 +28,6 @@ export interface NoticeType {
   setting: string;
 }
 
-/** The `live_notifications` key a notice's switch writes. */
 export const noticeKey = (id: NoticeId): keyof LiveNotificationSettings =>
   `notice_${id}` as keyof LiveNotificationSettings;
 

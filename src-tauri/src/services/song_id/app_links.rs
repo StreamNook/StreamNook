@@ -695,7 +695,6 @@ fn launch_app(
                 Err(format!("open exited with {status}"))
             }
         }
-        #[allow(unreachable_patterns)]
         _ => Err("that app is not launched this way here".to_string()),
     }
 }
@@ -1287,7 +1286,7 @@ mod tests {
         }
     }
 
-    /// Cider from the Store, as it is filed on Brandon's PC.
+    /// Cider from the Store, as a Store install files it.
     fn cider(reg: FakeRegistry) -> FakeRegistry {
         reg.packaged(
             Hive::CurrentUser,

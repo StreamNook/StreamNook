@@ -915,8 +915,10 @@ pub fn forget_master(video_id: &str) {
 
 /// What the last resolve served, per channel identifier (lowercased): the video
 /// id it led to and that video's `broadcastId`.
-static SERVED: Lazy<std::sync::Mutex<std::collections::HashMap<String, (String, String)>>> =
-    Lazy::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+/// A watched channel's is read again on every broadcast check, so the one
+/// forgotten is never one that is playing.
+static SERVED: Lazy<std::sync::Mutex<crate::utils::capped::Capped<(String, String)>>> =
+    Lazy::new(|| std::sync::Mutex::new(crate::utils::capped::capped()));
 
 fn broadcast_id_of(player: &Value) -> Option<String> {
     player
@@ -934,14 +936,14 @@ fn note_video(channel: &str, video_id: &str) {
         if map.get(&key).is_some_and(|(v, _)| v == video_id) {
             return;
         }
-        map.insert(key, (video_id.to_string(), String::new()));
+        map.put(key, (video_id.to_string(), String::new()));
     }
 }
 
 fn remember_served(channel: &str, video_id: &str, player: &Value) {
     let broadcast = broadcast_id_of(player).unwrap_or_default();
     if let Ok(mut map) = SERVED.lock() {
-        map.insert(channel.to_lowercase(), (video_id.to_string(), broadcast));
+        map.put(channel.to_lowercase(), (video_id.to_string(), broadcast));
     }
 }
 
@@ -3113,6 +3115,23 @@ fn channel_id_from_resolve(answer: &Value) -> Option<String> {
         .and_then(|v| v.as_str())
         .filter(|id| is_channel_id_str(id))
         .map(str::to_string)
+}
+
+#[cfg(test)]
+mod served_tests {
+    use super::*;
+
+    #[test]
+    fn a_playing_channel_is_remembered_past_any_number_of_others() {
+        let cap = crate::utils::capped::CAP;
+        note_video("UCserved-playing", "video-playing");
+        for i in 0..cap * 2 {
+            note_video(&format!("UCserved-{i}"), "video");
+            assert!(served_broadcast("ucserved-playing").is_some(), "its broadcast checks keep it recent");
+        }
+        assert!(SERVED.lock().unwrap().len() <= cap);
+        assert!(served_broadcast("UCserved-0").is_none());
+    }
 }
 
 #[cfg(test)]

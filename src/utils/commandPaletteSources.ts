@@ -25,16 +25,29 @@ import { invoke } from '@tauri-apps/api/core';
 import { helixGet } from '../services/helix';
 import { useAppStore, clipSourceOf, type SettingsTab } from '../stores/AppStore';
 import { sectionIdFromLabel } from '../components/settings/sectionId';
-import { settingsPaletteSubtitle } from '../components/settings/settingsTree';
+import {
+  pageMeta,
+  resolveSettingsTarget,
+  settingsPaletteSubtitle,
+  type SettingsPageId,
+} from '../components/settings/settingsTree';
 import { useChatUserStore } from '../stores/chatUserStore';
 import { useFollowsStore } from '../stores/followsStore';
+import { useStreamQueueStore } from '../stores/streamQueueStore';
 import { favoriteRefOf, isFavoriteNow, setFavoriteChannel } from './favoriteDoor';
 import { currentCategoryTarget } from './streamCategory';
-import { sevenTvIdForStream } from '../services/sevenTvPictures';
+import { isSevenTvCosmeticsId, sevenTvIdForStream } from '../services/sevenTvPictures';
 import { useSnippetStore } from '../stores/snippetStore';
 import { AUDIO_GRAPH_SUPPORTED } from './audioBoost';
 import { openSongs } from './songHistory';
-import { WATCHABLE_PROVIDERS, providerLabel, type ProviderId } from '../types/providers';
+import {
+  PROVIDERS,
+  PROVIDER_WATCH,
+  WATCHABLE_PROVIDERS,
+  canGridProvider,
+  providerLabel,
+  type ProviderId,
+} from '../types/providers';
 import { usePluginUiRegistry } from '../plugins-ui/registry';
 import { Logger } from './logger';
 import { isApprovalClosed } from './twitchApproval';
@@ -42,14 +55,28 @@ import { requestChangelog } from './changelogEvents';
 import { automationsApi, errorText, resumeAutomations, setAwayNow } from './automations';
 import { getBuiltInSnippets, type Snippet } from './commandPaletteCopypastas';
 import type { TwitchStream, TwitchVideo, TwitchClip } from '../types';
-import type { ChannelAboutData, SocialMediaLink } from '../types/panels';
+import type { ChannelAboutData } from '../types/panels';
 import { getShortcutDisplayMap } from '../keybindings/registry';
 import { clearAllRecentSearches } from './searchHistory';
 import type { TagSuggestions } from './tagFilter';
 import { getPlayerControls } from '../keybindings/playerControls';
 import { getBindableCommand } from '../keybindings/commands';
+import { getGlobalChatSearchController } from '../keybindings/globalChatSearchController';
 import { getLocaleSnapshot, t } from '../i18n';
 import { setAppLanguage } from '../i18n/setAppLanguage';
+import { isTwitchStream, streamProvider, streamThumbnail } from './streamProvider';
+import { makeKey } from './providerKey';
+import { currentPluginHits, openPluginTarget, pluginUpdateCount } from './pluginSearch';
+import { isMainWindow } from './platform';
+import { openStreamInMultiNook } from './openInMultiNook';
+import { mergeSearchBatches, searchPlatforms, type SearchBatch } from '../services/platformSearch';
+import { currentSuggestOff, suggestOn } from './suggestPlatforms';
+import { isYouTubeChannelId, parseChannelInput, parseTikTokLink } from './parseChannelInput';
+import { lookupError, resolveKickSlug, resolveYouTubeIdentifier } from '../services/channelLookup';
+import { switchActiveChatProfile } from '../stores/chatProfileStore';
+import { getProfilesList, summarizeChatProfile } from './chatProfiles';
+import { ensureCosmeticsClosetStarted, useCosmeticsClosetStore } from '../stores/cosmeticsClosetStore';
+import { wearLook } from './closetActions';
 
 const LANGUAGE_KEYWORDS = 'language langue idioma sprache português portugues 言語 locale';
 const LOCALE_ALIASES: Record<string, string> = {
@@ -61,6 +88,47 @@ const LOCALE_ALIASES: Record<string, string> = {
   ja: 'japanese nihongo',
 };
 
+function buildChatProfileQuickActions(): PaletteItem[] {
+  const chatProfiles = useAppStore.getState().settings.chat_profiles;
+  const profiles = getProfilesList(chatProfiles);
+  const items: PaletteItem[] = [
+    {
+      id: 'qa.chatProfile.default',
+      section: 'Quick Actions',
+      title: 'Switch chat profile: Default',
+      subtitle: 'Your normal chat settings, unchanged',
+      keywords: 'chat profile preset switch default base settings reset',
+      icon: { kind: 'lucide', name: 'sliders-horizontal' },
+      run: () => void switchActiveChatProfile(null),
+    },
+  ];
+  for (const profile of profiles) {
+    items.push({
+      id: `qa.chatProfile.${profile.id}`,
+      section: 'Quick Actions',
+      title: `Switch chat profile: ${profile.name}`,
+      subtitle: summarizeChatProfile(profile),
+      keywords: `chat profile preset switch ${profile.name.toLowerCase()} ${profile.id.toLowerCase()}`,
+      icon: { kind: 'lucide', name: 'sliders-horizontal' },
+      run: () => void switchActiveChatProfile(profile.id),
+    });
+  }
+  return items;
+}
+
+function buildClosetQuickActions(): PaletteItem[] {
+  ensureCosmeticsClosetStarted();
+  return useCosmeticsClosetStore.getState().looks.map((look) => ({
+    id: `qa.closet.${look.id}`,
+    section: 'Quick Actions',
+    title: `Wear look: ${look.name}`,
+    subtitle: 'Badges, paint and name color from your Closet',
+    keywords: `closet look outfit badge paint color wear switch ${look.name.toLowerCase()}`,
+    icon: { kind: 'lucide', name: 'sparkles' },
+    run: () => void wearLook(look),
+  }));
+}
+
 function buildLanguageQuickActions(): PaletteItem[] {
   const { available, detected } = getLocaleSnapshot();
   const detectedName = available.find((l) => l.code === detected)?.native_name ?? detected;
@@ -71,6 +139,7 @@ function buildLanguageQuickActions(): PaletteItem[] {
       title: t('settings-palette-change-language', { language: t('lang-follow-device-short') }),
       subtitle: t('lang-follow-device', { language: detectedName }),
       keywords: `${LANGUAGE_KEYWORDS} auto default system device ${detected} ${detectedName} ${LOCALE_ALIASES[detected] ?? ''}`.toLowerCase(),
+      icon: { kind: 'lucide', name: 'languages' },
       run: () => void setAppLanguage(null),
     },
   ];
@@ -81,6 +150,7 @@ function buildLanguageQuickActions(): PaletteItem[] {
       title: t('settings-palette-change-language', { language: loc.native_name }),
       subtitle: t('settings-palette-app-language'),
       keywords: `${LANGUAGE_KEYWORDS} ${loc.code} ${loc.short_code} ${loc.native_name} ${LOCALE_ALIASES[loc.code] ?? ''}`.toLowerCase(),
+      icon: { kind: 'lucide', name: 'languages' },
       run: () => void setAppLanguage(loc.code),
     });
   }
@@ -112,80 +182,144 @@ export type PaletteSection =
   | 'Recent Chatters'
   | 'Streamers';
 
+export type PaletteLucideName =
+  | 'activity'
+  | 'alarm-clock-off'
+  | 'award'
+  | 'bell'
+  | 'book-open'
+  | 'calendar'
+  | 'clapperboard'
+  | 'clipboard'
+  | 'code'
+  | 'columns-2'
+  | 'external-link'
+  | 'file-code'
+  | 'film'
+  | 'filter'
+  | 'flame'
+  | 'gamepad-2'
+  | 'gift'
+  | 'globe'
+  | 'hard-drive'
+  | 'hash'
+  | 'heart'
+  | 'heart-off'
+  | 'help-circle'
+  | 'home'
+  | 'keyboard'
+  | 'languages'
+  | 'layout'
+  | 'lightbulb'
+  | 'link-2'
+  | 'list'
+  | 'maximize'
+  | 'maximize-2'
+  | 'message-circle'
+  | 'minimize-2'
+  | 'monitor-play'
+  | 'moon'
+  | 'music'
+  | 'palette'
+  | 'pause'
+  | 'picture-in-picture-2'
+  | 'pin'
+  | 'play'
+  | 'play-circle'
+  | 'plug'
+  | 'puzzle'
+  | 'refresh-cw'
+  | 'rotate-cw'
+  | 'scissors'
+  | 'search'
+  | 'settings'
+  | 'share-2'
+  | 'shield'
+  | 'shuffle'
+  | 'skip-back'
+  | 'skip-forward'
+  | 'sliders-horizontal'
+  | 'smile'
+  | 'sparkles'
+  | 'square'
+  | 'star'
+  | 'terminal'
+  | 'tv'
+  | 'user'
+  | 'volume-1'
+  | 'volume-2'
+  | 'volume-x'
+  | 'workflow'
+  | 'x';
+
+export type PaletteIcon =
+  | { kind: 'social'; platform: string }
+  | { kind: 'provider'; provider: ProviderId }
+  | { kind: 'streamnook' }
+  | { kind: 'category'; boxArtUrl?: string; badge?: 'drops' }
+  | {
+      kind: 'person';
+      avatarUrl?: string;
+      sevenTvId?: string | null;
+      twitchLogin?: string;
+      color?: string;
+      fallbackInitial: string;
+    }
+  | { kind: 'lucide'; name: PaletteLucideName; tint?: string };
+
 export interface PaletteItem {
-  /** Stable id used for keyboard nav + recent-commands persistence. */
   id: string;
   section: PaletteSection;
   title: string;
-  /** Short secondary line (e.g. "Settings · Player", game name + viewer count). */
   subtitle?: string;
-  /** Third line — only rendered when the row is active. Used for streamer
-   *  bio enrichment so the description is shown only on demand, not for
-   *  every visible row. */
   details?: string;
-  /** Optional avatar URL (streamer thumbnails). */
   avatarUrl?: string;
-  /** The person's cosmetics id when `avatarUrl` is their picture, so the row
-   *  draws their 7TV picture; never set on a category's box art. */
   sevenTvId?: string | null;
-  /** Optional fallback letter for items without avatars. */
   initial?: string;
-  /** Searchable text beyond title/subtitle. */
+  icon?: PaletteIcon;
   keywords?: string;
-  /** Names that are this row exactly (a channel's login and display name).
-   *  A query equal to one ranks the row with an exact title match, and its
-   *  section first. */
+  /** Matches only on its name or keywords, never by loose letter order. */
+  strict?: boolean;
   exactNames?: string[];
-  /** Action to fire when this item is chosen. */
   run: () => void | Promise<void>;
-  /** Computed at query time; renderer uses it for ordering within sections. */
   score?: number;
-  /** Used by the streamer enrichment path: when the row becomes active, fetch
-   *  description and re-render with `details` populated. */
   twitchUserId?: string;
-  /** User-assigned shortcut (case-insensitive, single token). Matching this
-   *  in the query gets a heavy score boost (above title-exact) so the user's
-   *  aliases reliably trump fuzzy noise. */
   alias?: string;
-  /** Marked true for snippets the user has favorited — surfaces a star icon
-   *  and sorts the row to the top of its section. */
   favorite?: boolean;
-  /** Current keyboard shortcut (display form, e.g. "Ctrl+Shift+D"), shown as a
-   *  trailing chip. Populated for rows whose id matches a bindable command. */
   shortcut?: string;
-  /** A Twitch channel (a followed or searched one): drawn as a channel row,
-   *  with its live picture, title and stats (SN-758). */
   channel?: PaletteChannel;
+  keepOpen?: boolean;
+  skipRecent?: boolean;
+  external?: boolean;
 }
 
-/** What a channel row shows beyond its name and picture. */
 export interface PaletteChannel {
   login: string;
+  provider: ProviderId;
+  channelId?: string;
   live: boolean;
-  /** 0 when unknown or offline. */
   viewers: number;
-  /** The live game, or the last one streamed when offline. */
   game: string;
-  /** The live title, or the last one when offline. */
   streamTitle: string;
-  /** When the live stream started (ISO); '' offline. */
   startedAt: string;
   verified: boolean;
+  thumbnailUrl?: string;
+  onAddToMultiNook?: () => void;
 }
 
-/**
- * One row per thing. A channel can come from both the followed list and the
- * Twitch search (summit1g showed twice, SN-758): channel rows share a key by
- * Twitch user id, and the first in `pool` wins, so the followed row (listed
- * first) stays. The old check keyed only the search row by name and the
- * followed row by its id, so the two never met. Chatter rows are not channel
- * rows (they whisper), so they are kept apart.
- */
+export function channelDedupeKey(item: Pick<PaletteItem, 'id' | 'channel' | 'twitchUserId'>): string {
+  if (!item.channel) return item.id;
+  const provider = item.channel.provider ?? 'twitch';
+  return provider === 'twitch' && item.twitchUserId
+    ? `channel:twitch:${item.twitchUserId}`
+    : `channel:${makeKey(provider, item.channel.login)}`;
+}
+
 export function dedupePaletteItems(pool: readonly PaletteItem[]): PaletteItem[] {
   const seen = new Set<string>();
   const unique: PaletteItem[] = [];
   for (const item of pool) {
-    const key = item.channel && item.twitchUserId ? `channel:${item.twitchUserId}` : item.id;
+    const key = channelDedupeKey(item);
     if (seen.has(key)) continue;
     seen.add(key);
     unique.push(item);
@@ -194,15 +328,30 @@ export function dedupePaletteItems(pool: readonly PaletteItem[]): PaletteItem[] 
 }
 
 function channelOf(stream: TwitchStream, live: boolean): PaletteChannel {
-  return {
+  const provider = streamProvider(stream);
+  const channel: PaletteChannel = {
     login: stream.user_login,
+    provider,
     live,
     viewers: live && typeof stream.viewer_count === 'number' ? stream.viewer_count : 0,
     game: stream.game_name || '',
     streamTitle: (stream.title || '').trim(),
     startedAt: live ? stream.started_at || '' : '',
-    verified: stream.broadcaster_type === 'partner',
+    verified: provider === 'twitch' && stream.broadcaster_type === 'partner',
   };
+  if (provider === 'youtube' && stream.user_id) {
+    channel.channelId = stream.user_id;
+  }
+  if (live) {
+    const thumb = streamThumbnail(stream, 320, 180) || undefined;
+    if (thumb) channel.thumbnailUrl = thumb;
+  }
+  if (live && isMainWindow() && canGridProvider(provider)) {
+    channel.onAddToMultiNook = () => {
+      void openStreamInMultiNook({ ...stream, provider });
+    };
+  }
+  return channel;
 }
 
 // ---------- Clipboard helper ------------------------------------------------
@@ -218,6 +367,15 @@ export async function copyToClipboard(text: string, successMessage?: string): Pr
   } catch (err) {
     Logger.warn('[CommandPalette] clipboard write failed:', err);
     useAppStore.getState().addToast('Copy failed', 'error');
+  }
+}
+
+async function openExternalBrowserUrl(url: string): Promise<void> {
+  try {
+    await invoke('open_browser_url', { url });
+  } catch (e) {
+    Logger.warn('[CommandPalette] open_browser_url failed:', e);
+    useAppStore.getState().addToast("Couldn't open link in your browser", 'error');
   }
 }
 
@@ -300,19 +458,19 @@ function buildPlatformItems(): PaletteItem[] {
       title: `Switch to ${label}`,
       subtitle: `${countOf(p)} followed live`,
       keywords: `platform provider switch scope ${label.toLowerCase()} ${p}`,
+      icon: p === 'all' ? { kind: 'lucide', name: 'globe' } : { kind: 'provider', provider: p },
       run: () => useAppStore.getState().setActivePlatform(p),
     };
   });
 }
 
-// Offered where song identification runs (not macOS, whose video engine
-// keeps stream audio from the app).
 const YOUR_SONGS_ITEM: PaletteItem = {
   id: 'qa.openSongs',
   section: 'Quick Actions',
   title: 'Open Your songs',
   subtitle: 'Every song you identified, with its links',
   keywords: 'songs your songs song history identified music shazam what song track name remember',
+  icon: { kind: 'lucide', name: 'music' },
   run: () => openSongs(),
 };
 
@@ -326,25 +484,69 @@ function automationAction(work: Promise<unknown>, done: string): void {
     });
 }
 
-function buildQuickActions(): PaletteItem[] {
+function buildQuickActions(queueCount: number): PaletteItem[] {
   const items: PaletteItem[] = [];
 
-  // ---- Verb-style global actions
   items.push(
+    {
+      id: 'chat.searchAll',
+      section: 'Quick Actions',
+      title: 'Search all open chats',
+      subtitle: 'Find messages across every open chat in this window',
+      keywords: 'search all open chats global find messages history ctrl shift f',
+      icon: { kind: 'lucide', name: 'search' },
+      run: () => getGlobalChatSearchController()?.open(),
+    },
     {
       id: 'qa.openMultiChat',
       section: 'Quick Actions',
       title: 'Open MultiChat',
       subtitle: 'Spawn a new chat-only popout window',
       keywords: 'multichat popout chat window new',
+      icon: { kind: 'lucide', name: 'columns-2' },
       run: () => spawnMultiChat({}).catch((err) => Logger.error('[CommandPalette] openMultiChat failed:', err)),
     },
     {
+      id: 'qa.openStreamQueue',
+      section: 'Quick Actions',
+      title: 'Open Stream Queue',
+      subtitle: 'View and reorder channels queued to play next',
+      keywords: 'stream queue up next playlist auto advance',
+      icon: { kind: 'lucide', name: 'list' },
+      run: () => useStreamQueueStore.getState().setOpen(true),
+    },
+    ...(queueCount > 0
+      ? [
+          {
+            id: 'qa.playNextInQueue',
+            section: 'Quick Actions' as const,
+            title: 'Play next in Stream Queue',
+            subtitle: 'Switch immediately to the next live queued channel',
+            keywords: 'stream queue play next advance skip up next',
+            icon: { kind: 'lucide' as const, name: 'skip-forward' as const },
+            run: () => void useStreamQueueStore.getState().playNext(),
+          },
+          {
+            id: 'qa.clearStreamQueue',
+            section: 'Quick Actions' as const,
+            title: 'Clear Stream Queue',
+            subtitle: 'Remove all queued channels',
+            keywords: 'stream queue clear empty remove all',
+            icon: { kind: 'lucide' as const, name: 'x' as const },
+            run: () => {
+              void useStreamQueueStore.getState().clear();
+              useAppStore.getState().addToast('Stream Queue cleared', 'info');
+            },
+          },
+        ]
+      : []),
+    {
       id: 'qa.openDrops',
       section: 'Quick Actions',
-      title: 'Open Drops center',
+      title: 'Open Drops',
       subtitle: 'Active campaigns, claimed rewards, automation status',
       keywords: 'drops campaigns rewards automation inventory',
+      icon: { kind: 'lucide', name: 'gift' },
       run: () => useAppStore.getState().setShowDropsOverlay(true),
     },
     {
@@ -353,6 +555,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Open Badges & Paints',
       subtitle: 'Browse Twitch + 7TV cosmetics catalog',
       keywords: 'badges paints cosmetics 7tv twitch',
+      icon: { kind: 'lucide', name: 'award' },
       run: () => useAppStore.getState().setShowBadgesOverlay(true),
     },
     {
@@ -361,6 +564,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Open 7TV Emotes',
       subtitle: 'Manage 7TV emotes, sets, and editors for channels you edit',
       keywords: 'emotes 7tv emote sets manage add remove rename editor channel',
+      icon: { kind: 'lucide', name: 'smile' },
       run: () => useAppStore.getState().openEmoteSets(),
     },
     {
@@ -369,6 +573,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Open StreamNook badge tab',
       subtitle: 'See your rank, tier, and identity surface',
       keywords: 'streamnook rank tier number identity ethereal mythic',
+      icon: { kind: 'streamnook' },
       run: () => useAppStore.getState().openBadgesOnStreamNook(),
     },
     {
@@ -377,6 +582,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Open Whispers',
       subtitle: 'DMs imported from Twitch',
       keywords: 'whispers dms messages inbox',
+      icon: { kind: 'lucide', name: 'message-circle' },
       run: () => useAppStore.getState().setShowWhispersOverlay(true),
     },
     ...(AUDIO_GRAPH_SUPPORTED ? [YOUR_SONGS_ITEM] : []),
@@ -386,6 +592,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Open your profile',
       subtitle: 'Account, badges, StreamNook identity',
       keywords: 'profile account me',
+      icon: { kind: 'lucide', name: 'user' },
       run: () => useAppStore.getState().openSettings('Profile'),
     },
     {
@@ -394,6 +601,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Clear search history',
       subtitle: 'Forget all remembered searches across every view',
       keywords: 'clear search history recent searches wipe delete forget remove following discover categories',
+      icon: { kind: 'lucide', name: 'x' },
       run: () => {
         clearAllRecentSearches();
         useAppStore.getState().addToast('Search history cleared', 'success');
@@ -405,6 +613,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Theater mode',
       subtitle: 'Fill the whole screen (over the taskbar) with the stream and its docked chat',
       keywords: 'fullscreen full screen borderless taskbar immersive window maximize theater theatre cinema',
+      icon: { kind: 'lucide', name: 'maximize-2' },
       run: () => useAppStore.getState().toggleWindowFullscreen(),
     },
     {
@@ -413,6 +622,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Keep compact player on top',
       subtitle: 'Float the Compact View player above other apps',
       keywords: 'always on top pin float above stay in front behind browser buried cover overlay compact mini player',
+      icon: { kind: 'lucide', name: 'pin' },
       run: () => {
         const state = useAppStore.getState();
         if (!state.isTheaterMode) {
@@ -428,6 +638,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Go to Home',
       subtitle: 'Followed, recommended, browse, search',
       keywords: 'home following recommended browse',
+      icon: { kind: 'lucide', name: 'home' },
       run: () => {
         const store = useAppStore.getState();
         if (!store.isHomeActive) store.toggleHome();
@@ -439,6 +650,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Open Settings',
       subtitle: 'All preferences',
       keywords: 'settings preferences options config',
+      icon: { kind: 'lucide', name: 'settings' },
       run: () => useAppStore.getState().openSettings(),
     },
     {
@@ -447,6 +659,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Changelog',
       subtitle: 'Release notes for every version, and updates',
       keywords: 'changelog whats new whatsnew updates update release notes version',
+      icon: { kind: 'lucide', name: 'sparkles' },
       run: () => requestChangelog(),
     },
     {
@@ -455,6 +668,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Command Palette · Guide & Snippet Manager',
       subtitle: 'Browse every feature; manage favorites, custom snippets, aliases',
       keywords: 'command palette guide help wiki snippets favorites alias manager docs',
+      icon: { kind: 'lucide', name: 'book-open' },
       run: () => useAppStore.getState().openSettings('Command Palette'),
     },
     {
@@ -463,6 +677,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Refresh followed streams',
       subtitle: 'Re-pull the live following list from Twitch',
       keywords: 'refresh reload follows followed live update',
+      icon: { kind: 'lucide', name: 'refresh-cw' },
       run: () => useAppStore.getState().loadFollowedStreams(),
     },
     {
@@ -471,6 +686,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Surprise me, a random live follow',
       subtitle: 'Jump into a random channel from your following',
       keywords: 'random shuffle surprise lucky pick',
+      icon: { kind: 'lucide', name: 'shuffle' },
       run: () => {
         const followed = useAppStore.getState().followedStreams;
         if (followed.length === 0) {
@@ -487,6 +703,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Watch your top live follow',
       subtitle: 'Highest viewer count in your following right now',
       keywords: 'top biggest most viewers follow',
+      icon: { kind: 'lucide', name: 'flame' },
       run: () => {
         const followed = [...useAppStore.getState().followedStreams];
         if (followed.length === 0) {
@@ -499,9 +716,10 @@ function buildQuickActions(): PaletteItem[] {
       },
     },
     ...buildLanguageQuickActions(),
+    ...buildChatProfileQuickActions(),
+    ...buildClosetQuickActions(),
   );
 
-  // ---- Stream-context actions
   items.push(
     {
       id: 'cs.popoutCurrent',
@@ -509,6 +727,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Pop out current chat to MultiChat',
       subtitle: "Move this stream's chat into a popout window",
       keywords: 'popout pop out chat current stream',
+      icon: { kind: 'lucide', name: 'columns-2' },
       run: () => {
         const stream = requireStream();
         if (!stream) return;
@@ -525,6 +744,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Compact View',
       subtitle: 'Shrink the window to the small player, without chat',
       keywords: 'compact view mini small player shrink window hide sidebar chat',
+      icon: { kind: 'lucide', name: 'minimize-2' },
       run: () => useAppStore.getState().toggleTheaterMode(),
     },
     {
@@ -533,6 +753,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Restart current stream',
       subtitle: 'Stop and re-fetch the active stream',
       keywords: 'restart refresh stream reload',
+      icon: { kind: 'lucide', name: 'rotate-cw' },
       run: () => {
         if (!requireStream()) return;
         return useAppStore.getState().restartStream();
@@ -544,6 +765,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Stop current stream',
       subtitle: 'Exit the stream and return home',
       keywords: 'stop exit close stream leave',
+      icon: { kind: 'lucide', name: 'square' },
       run: () => {
         if (!useAppStore.getState().currentStream) return;
         return useAppStore.getState().exitStream();
@@ -555,6 +777,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Toggle favorite streamer',
       subtitle: 'Keep this channel in your Favorites, followed or not',
       keywords: 'favorite fav pin star current watchlist',
+      icon: { kind: 'lucide', name: 'star' },
       run: async () => {
         const stream = requireStream();
         if (!stream) return;
@@ -568,6 +791,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Follow current channel',
       subtitle: 'Add this channel to your Twitch follows',
       keywords: 'follow current channel twitch',
+      icon: { kind: 'lucide', name: 'heart' },
       run: async () => {
         const stream = requireStream();
         if (!stream?.user_id) return;
@@ -575,7 +799,6 @@ function buildQuickActions(): PaletteItem[] {
           await invoke('follow_channel', { targetUserId: stream.user_id });
           useAppStore.getState().addToast(`Following ${stream.user_name}`, 'success');
         } catch (e) {
-          // Closing Twitch's approval sheet leaves things as they were, quietly.
           if (isApprovalClosed(e)) return;
           Logger.warn('[CommandPalette] follow_channel failed:', e);
           useAppStore.getState().addToast(`Couldn't follow ${stream.user_name}. Try again.`, 'error');
@@ -588,6 +811,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Unfollow current channel',
       subtitle: 'Remove this channel from your Twitch follows',
       keywords: 'unfollow current channel twitch',
+      icon: { kind: 'lucide', name: 'heart-off' },
       run: async () => {
         const stream = requireStream();
         if (!stream?.user_id) return;
@@ -607,6 +831,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'View drops for current game',
       subtitle: "Open Drops, filtered to this stream's game",
       keywords: 'drops current game campaigns this',
+      icon: { kind: 'lucide', name: 'gift' },
       run: () => {
         const stream = requireStream();
         if (!stream) return;
@@ -624,10 +849,10 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Browse other streams of this game',
       subtitle: "Jump to the Home category page for this stream's game",
       keywords: 'browse current game category other streams',
+      icon: { kind: 'lucide', name: 'gamepad-2' },
       run: () => {
         const stream = requireStream();
         if (!stream) return;
-        // The player's own rule: a Kick stream opens Kick's category, a clip opens nothing.
         const target = currentCategoryTarget(stream, useAppStore.getState().currentMediaType);
         if (!target) {
           useAppStore.getState().addToast('No game category on current stream', 'warning');
@@ -638,18 +863,14 @@ function buildQuickActions(): PaletteItem[] {
     },
   );
 
-  // ---- Native in-app current-stream navigation (NOT external) ---------
-  // These three used to be browser-tab openers ("Open VODs on twitch.tv",
-  // "Open About on twitch.tv", "Open Clips on twitch.tv"). StreamNook is
-  // itself a Twitch app — leaving to twitch.tv for these is a cop-out. They
-  // now resolve in-app via the native modals and player.
   items.push(
     {
       id: 'cs.openStreamerProfile',
       section: 'Current Stream',
       title: "Open this streamer's profile",
-      subtitle: 'In-app modal — bio, panels, socials, follower count',
+      subtitle: 'In-app modal: bio, panels, socials, follower count',
       keywords: 'about profile bio panels socials current streamer modal',
+      icon: { kind: 'lucide', name: 'user' },
       run: () => {
         const stream = requireStream();
         if (!stream) return;
@@ -662,6 +883,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Create clip',
       subtitle: 'Clip ~30s of what you are watching (live, or a VOD at the current spot)',
       keywords: 'clip create capture moment highlight save vod',
+      icon: { kind: 'lucide', name: 'scissors' },
       run: () => {
         void useAppStore.getState().createClip();
       },
@@ -672,6 +894,7 @@ function buildQuickActions(): PaletteItem[] {
       title: "Watch this streamer's latest VOD",
       subtitle: 'Fetches the most recent archive and plays it in-app',
       keywords: 'vod video latest watch past broadcast archive replay',
+      icon: { kind: 'lucide', name: 'film' },
       run: async () => {
         const stream = requireStream();
         if (!stream?.user_id) return;
@@ -708,11 +931,11 @@ function buildQuickActions(): PaletteItem[] {
       title: "Watch this streamer's top clip",
       subtitle: 'Pulls the highest-viewed clip and plays it in-app',
       keywords: 'clip top best highest viewed watch current streamer',
+      icon: { kind: 'lucide', name: 'clapperboard' },
       run: async () => {
         const stream = requireStream();
         if (!stream?.user_id) return;
         try {
-          // Rust makes the Helix clips read (helix_get); the page never sees a token.
           const data = await helixGet<{ data?: TwitchClip[] }>('clips', `broadcaster_id=${encodeURIComponent(stream.user_id)}&first=1`);
           const top = data?.data?.[0];
           if (!top) {
@@ -729,8 +952,6 @@ function buildQuickActions(): PaletteItem[] {
             created_at: top.created_at,
             game_id: top.game_id,
             language: top.language,
-            // Chat-replay coordinates. Helix supplies these natively; dropping them
-            // here is what used to leave a palette-played clip without chat.
             clip_source: clipSourceOf(top),
           });
         } catch (e) {
@@ -741,9 +962,6 @@ function buildQuickActions(): PaletteItem[] {
     },
   );
 
-  // ---- Share / clipboard actions (current stream)
-  // These genuinely move data OUT of StreamNook (to clipboard or OS browser)
-  // — they're not lazy "open in browser" stand-ins for missing native UI.
   items.push(
     {
       id: 'sh.copyUrl',
@@ -751,6 +969,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Copy stream URL',
       subtitle: 'twitch.tv/<channel>',
       keywords: 'copy url link twitch share current',
+      icon: { kind: 'lucide', name: 'link-2' },
       run: () => {
         const stream = requireStream();
         if (!stream) return;
@@ -763,6 +982,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Copy as markdown link',
       subtitle: '[DisplayName](https://twitch.tv/login)',
       keywords: 'copy markdown md link discord reddit',
+      icon: { kind: 'lucide', name: 'file-code' },
       run: () => {
         const stream = requireStream();
         if (!stream) return;
@@ -774,13 +994,14 @@ function buildQuickActions(): PaletteItem[] {
       id: 'sh.copyShareText',
       section: 'Share',
       title: 'Copy share text',
-      subtitle: '"Watching X streaming Y — twitch.tv/X"',
+      subtitle: '"Watching X streaming Y on twitch.tv/X"',
       keywords: 'copy share tweet message twitter discord',
+      icon: { kind: 'lucide', name: 'share-2' },
       run: () => {
         const stream = requireStream();
         if (!stream) return;
         const game = stream.game_name ? ` streaming ${stream.game_name}` : '';
-        const text = `Watching ${stream.user_name}${game} on Twitch — https://www.twitch.tv/${stream.user_login}`;
+        const text = `Watching ${stream.user_name}${game} on Twitch: https://www.twitch.tv/${stream.user_login}`;
         return copyToClipboard(text, 'Copied share text');
       },
     },
@@ -790,6 +1011,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Copy embed iframe HTML',
       subtitle: 'For pasting into a website or forum',
       keywords: 'copy embed iframe html parent website',
+      icon: { kind: 'lucide', name: 'code' },
       run: () => {
         const stream = requireStream();
         if (!stream) return;
@@ -801,42 +1023,32 @@ function buildQuickActions(): PaletteItem[] {
       id: 'sh.openTwitch',
       section: 'Share',
       title: 'Open current stream on twitch.tv',
-      // Explicit "leave StreamNook" — useful when you want the full Twitch web
-      // UI (e.g. extensions, sub gifting, prediction history). Not a stand-in
-      // for missing native UI; native is `cs.openStreamerProfile` etc above.
       subtitle: 'Launches in your OS default browser (explicit external)',
       keywords: 'open browser twitch web current stream external',
+      icon: { kind: 'provider', provider: 'twitch' },
+      external: true,
       run: async () => {
         const stream = requireStream();
         if (!stream) return;
-        try {
-          await invoke('open_browser_url', { url: `https://www.twitch.tv/${stream.user_login}` });
-        } catch (e) {
-          Logger.warn('[CommandPalette] open_browser_url failed:', e);
-        }
+        await openExternalBrowserUrl(`https://www.twitch.tv/${stream.user_login}`);
       },
     },
     {
       id: 'sh.openSchedule',
       section: 'Share',
-      // Schedule is the lone holdout — no native schedule view exists in
-      // StreamNook yet. If/when one ships, swap this for the native path.
       title: "Open this streamer's schedule on twitch.tv",
-      subtitle: 'No native schedule view yet — opens in browser',
+      subtitle: 'Opens schedule in browser',
       keywords: 'schedule go live time when external',
+      icon: { kind: 'lucide', name: 'calendar' },
+      external: true,
       run: async () => {
         const stream = requireStream();
         if (!stream) return;
-        try {
-          await invoke('open_browser_url', { url: streamSocialUrl(stream.user_login, 'schedule') });
-        } catch (e) {
-          Logger.warn('[CommandPalette] open_browser_url failed:', e);
-        }
+        await openExternalBrowserUrl(streamSocialUrl(stream.user_login, 'schedule'));
       },
     },
   );
 
-  // ---- Sleep timer
   items.push(
     {
       id: 'qa.sleep15',
@@ -844,6 +1056,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Sleep timer · 15 minutes',
       subtitle: sleepTimerSubtitle(15),
       keywords: 'sleep timer 15 minutes auto stop',
+      icon: { kind: 'lucide', name: 'moon' },
       run: () => setSleepTimer(15),
     },
     {
@@ -852,6 +1065,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Sleep timer · 30 minutes',
       subtitle: sleepTimerSubtitle(30),
       keywords: 'sleep timer 30 minutes auto stop',
+      icon: { kind: 'lucide', name: 'moon' },
       run: () => setSleepTimer(30),
     },
     {
@@ -860,6 +1074,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Sleep timer · 1 hour',
       subtitle: sleepTimerSubtitle(60),
       keywords: 'sleep timer 60 minutes 1 hour auto stop',
+      icon: { kind: 'lucide', name: 'moon' },
       run: () => setSleepTimer(60),
     },
     {
@@ -868,6 +1083,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Sleep timer · 2 hours',
       subtitle: sleepTimerSubtitle(120),
       keywords: 'sleep timer 120 minutes 2 hours auto stop',
+      icon: { kind: 'lucide', name: 'moon' },
       run: () => setSleepTimer(120),
     },
     {
@@ -876,11 +1092,11 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Cancel sleep timer',
       subtitle: 'Stops any scheduled auto-stop',
       keywords: 'cancel clear sleep timer off',
+      icon: { kind: 'lucide', name: 'alarm-clock-off' },
       run: () => cancelSleepTimer(),
     },
   );
 
-  // ---- Automations: the tray's four actions
   items.push(
     {
       id: 'qa.automationsPause',
@@ -888,6 +1104,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Pause automations',
       subtitle: 'Rules stop until you resume them',
       keywords: 'automations pause stop off rules auto reply bot',
+      icon: { kind: 'lucide', name: 'pause' },
       run: () => automationAction(automationsApi.setRun('off'), 'Automations paused'),
     },
     {
@@ -896,6 +1113,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Resume automations',
       subtitle: 'Rules go back to Test or On, as you left them',
       keywords: 'automations resume start on test rules auto reply bot',
+      icon: { kind: 'lucide', name: 'play' },
       run: () => automationAction(resumeAutomations(), 'Automations resumed'),
     },
     {
@@ -904,6 +1122,7 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Set away',
       subtitle: 'Away on this device, with your last away message',
       keywords: 'away afk brb set away automations',
+      icon: { kind: 'lucide', name: 'workflow' },
       run: () => automationAction(setAwayNow(), 'Away is set on this device'),
     },
     {
@@ -912,11 +1131,11 @@ function buildQuickActions(): PaletteItem[] {
       title: "I'm back",
       subtitle: 'Clears away on this device',
       keywords: 'back afk clear away automations',
+      icon: { kind: 'lucide', name: 'workflow' },
       run: () => automationAction(automationsApi.setAway(null), 'Away is cleared'),
     },
   );
 
-  // ---- Help / feedback links
   items.push(
     {
       id: 'qa.githubIssue',
@@ -924,13 +1143,9 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Report an issue on GitHub',
       subtitle: 'Opens the StreamNook issues page in your browser',
       keywords: 'github issue bug report feedback help',
-      run: async () => {
-        try {
-          await invoke('open_browser_url', { url: 'https://github.com/StreamNook/StreamNook/issues/new' });
-        } catch (e) {
-          Logger.warn('[CommandPalette] open_browser_url failed:', e);
-        }
-      },
+      icon: { kind: 'social', platform: 'github' },
+      external: true,
+      run: () => openExternalBrowserUrl('https://github.com/StreamNook/StreamNook/issues/new'),
     },
     {
       id: 'qa.githubRepo',
@@ -938,13 +1153,9 @@ function buildQuickActions(): PaletteItem[] {
       title: 'Open StreamNook on GitHub',
       subtitle: 'Source, releases, discussions',
       keywords: 'github repo source code repository',
-      run: async () => {
-        try {
-          await invoke('open_browser_url', { url: 'https://github.com/StreamNook/StreamNook' });
-        } catch (e) {
-          Logger.warn('[CommandPalette] open_browser_url failed:', e);
-        }
-      },
+      icon: { kind: 'social', platform: 'github' },
+      external: true,
+      run: () => openExternalBrowserUrl('https://github.com/StreamNook/StreamNook'),
     },
   );
 
@@ -964,6 +1175,7 @@ interface SettingsEntry {
    *  Passed to openSettings so the palette scrolls to the section, not just the
    *  tab. Mirrors `sectionId` in src/components/settings/searchIndex.ts. */
   sectionId?: string;
+  icon?: PaletteLucideName;
   keywords?: string;
 }
 
@@ -972,9 +1184,8 @@ interface SettingsEntry {
 // `sectionId` its DOM id (so the palette scrolls to it, not just the tab).
 // `keywords` is the only match surface here, so pack synonyms in. Keep in sync
 // with SETTINGS_INDEX in src/components/settings/searchIndex.ts.
-// Profile and Plugins are intentionally absent: Profile uses no <SettingsSection>
-// primitives, and Plugins is not rendered by SettingsDialog (it lives in the
-// Marketplace overlay), so openSettings('Plugins') would show a blank tab.
+// Profile is absent: it uses no <SettingsSection> primitives. Plugins are found
+// by their own rows (buildPluginItems), which open each plugin's home.
 const SETTINGS_CATALOG: SettingsEntry[] = [
   // Player
   { tab: 'Player', keywords: 'player video stream playback latency buffering picture overlay buttons auto switch streaming codecs audio boost song id' },
@@ -999,6 +1210,8 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Chat', label: 'Chat · Appearance & Layout', sectionId: sectionIdFromLabel('Chat Placement'), keywords: 'chat appearance layout design placement message layout names badges nicknames emotes links user cards' },
   { tab: 'Chat', label: 'Chat · Events & Cards', sectionId: 'settings-section-chat-events', keywords: 'chat events cards subs resubs watch streaks raids polls predictions hype train fundraisers pinned messages channel points drops youtube' },
   { tab: 'Chat', label: 'Chat · Highlights & Filters', sectionId: sectionIdFromLabel('Mentions & Replies'), keywords: 'chat highlights filters mentions replies chatter highlights phrases usernames badges custom sounds hidden messages bots repeated spam' },
+  { tab: 'Chat', section: 'Chat Profiles', sectionId: sectionIdFromLabel('Chat Profiles'), label: 'Chat profiles', keywords: 'chat profiles presets watching streaming modding fast chat obs auto switch' },
+  { tab: 'Chat', section: 'Chat Translation', sectionId: sectionIdFromLabel('Chat Translation'), label: 'Chat translation', icon: 'languages', keywords: 'chat translation translate auto translate language languages on this device downloaded offline remove' },
   { tab: 'Chat', label: 'Chat · Input & Tools', sectionId: sectionIdFromLabel('Chat Input'), keywords: 'chat input tools composer tab completion image uploads behavior clip chat replay combined chat custom commands reminders spam pyramid logging' },
   { tab: 'Chat', section: 'Chat Placement', keywords: 'chat placement position where chat sits right left bottom hidden hover reveal reveal on hover slide out' },
   { tab: 'Chat', section: 'Full Screen Chat', keywords: 'full screen chat fullscreen chat button c key bring up chat over full screen video overlay auto-hide hide with the player controls background opacity see-through width side translucent column' },
@@ -1108,10 +1321,9 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Profile', section: 'Accounts', label: 'Platform accounts', keywords: 'accounts kick youtube twitch connect disconnect sign in link platform add account multi-platform followed channels subscriptions' },
 
   // Integrations
-  { tab: 'Integrations', keywords: 'integrations discord rpc rich presence ttv lol ad block ad-free connected apps services' },
+  { tab: 'Integrations', keywords: 'integrations discord rpc rich presence connected apps services' },
   { tab: 'Integrations', section: 'Discord Rich Presence', keywords: 'discord rpc rich presence activity status what watching' },
-  { tab: 'Integrations', section: 'Discord Rich Presence', label: 'Discord Status', sectionId: 'discord-status-editor', keywords: 'discord status customize rich presence profile picture pfp avatar streamer picture big picture badge watch button timer uptime member list text hide in tray autopilot background' },
-  { tab: 'Integrations', section: 'Ad Blocking', keywords: 'ad block ad-free ads ttv lol proxy splice block twitch ads plugin' },
+  { tab: 'Integrations', section: 'Discord Rich Presence', label: 'Discord Status', sectionId: 'discord-status-editor', keywords: 'discord status customize rich presence profile picture pfp avatar streamer picture big picture badge watch button timer uptime member list text hide in tray background' },
 
   // Notifications
   { tab: 'Notifications', keywords: 'notifications toast dynamic island sound alerts live whisper drops update channel points badge' },
@@ -1162,19 +1374,40 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Analytics', keywords: 'analytics dashboard users online stats supabase' },
 ];
 
+const SETTINGS_PAGE_ICONS: Record<SettingsPageId, PaletteLucideName> = {
+  Profile: 'user',
+  Player: 'play-circle',
+  Interface: 'layout',
+  Theme: 'palette',
+  'Chat:Layout': 'sliders-horizontal',
+  'Chat:Events': 'sparkles',
+  'Chat:Highlights': 'filter',
+  'Chat:Input': 'terminal',
+  Moderation: 'shield',
+  Overlay: 'monitor-play',
+  Automations: 'workflow',
+  Notifications: 'bell',
+  Shortcuts: 'keyboard',
+  Integrations: 'plug',
+  Storage: 'hard-drive',
+  Support: 'help-circle',
+};
+
 function buildSettingsItems(): PaletteItem[] {
   return SETTINGS_CATALOG.map((entry) => {
     const title = entry.label ?? (entry.section ? entry.section : entry.tab);
     const subtitle = settingsPaletteSubtitle(entry.tab, entry.section, entry.sectionId);
+    const target = resolveSettingsTarget(entry.tab, entry.section, entry.sectionId);
+    const meta = pageMeta(target.page);
+    const iconName: PaletteLucideName =
+      entry.icon ?? (entry.tab === 'Analytics' ? 'activity' : SETTINGS_PAGE_ICONS[meta.id]);
     return {
       id: `settings.${entry.tab}.${entry.section ?? '_overview'}${entry.label ? `.${entry.label}` : ''}`,
       section: 'Settings',
       title,
       subtitle,
       keywords: `${entry.tab.toLowerCase()} ${entry.keywords ?? ''}`.trim(),
-      initial: title.slice(0, 1).toUpperCase(),
-      // Every section has a DOM id, declared or derived from its label, so an entry
-      // without a declared one still scrolls to its section instead of the tab top.
+      icon: { kind: 'lucide', name: iconName, tint: meta.tint },
       run: () =>
         useAppStore
           .getState()
@@ -1189,8 +1422,6 @@ function buildSettingsItems(): PaletteItem[] {
  *  alias state from the snippet store at call time so changes in the settings
  *  manager reflect on the next render without any explicit invalidation. */
 function snippetToItem(s: Snippet, opts: { favorite: boolean; alias?: string }): PaletteItem {
-  // Strip newlines for the subtitle preview so the row stays one-line tall;
-  // the full content lives in `details` and is shown when the row is active.
   const preview = s.content.replace(/\s+/g, ' ').slice(0, 70);
   const aliasHint = opts.alias ? ` · ⌨ ${opts.alias}` : '';
   return {
@@ -1200,7 +1431,9 @@ function snippetToItem(s: Snippet, opts: { favorite: boolean; alias?: string }):
     subtitle: `${s.category}${aliasHint} · ${preview}${s.content.length > 70 ? '…' : ''}`,
     details: s.content,
     keywords: `${s.category} ${s.title} ${s.keywords ?? ''} ${s.content}`.toLowerCase(),
-    initial: opts.favorite ? '★' : s.category.slice(0, 1).toUpperCase(),
+    icon: opts.favorite
+      ? { kind: 'lucide', name: 'star', tint: 'rgba(245, 190, 90, 0.22)' }
+      : { kind: 'lucide', name: 'clipboard' },
     alias: opts.alias,
     favorite: opts.favorite,
     run: () => copyToClipboard(s.content, `Copied "${s.title}"`),
@@ -1211,8 +1444,10 @@ function snippetToItem(s: Snippet, opts: { favorite: boolean; alias?: string }):
  *  favorites/aliases applied. Called from `getStaticItems()` so the palette
  *  picks up snippet-store changes on every render (which is when its memo
  *  reruns, since the palette subscribes to the store). */
-export function getSnippetItems(): PaletteItem[] {
-  const { customSnippets, favoriteIds, aliases } = useSnippetStore.getState();
+export function getSnippetItems(
+  snapshot: Pick<ReturnType<typeof useSnippetStore.getState>, 'customSnippets' | 'favoriteIds' | 'aliases'> = useSnippetStore.getState(),
+): PaletteItem[] {
+  const { customSnippets, favoriteIds, aliases } = snapshot;
   const all: Snippet[] = [...getBuiltInSnippets(), ...customSnippets];
   return all.map((s) =>
     snippetToItem(s, {
@@ -1235,6 +1470,11 @@ export function getPluginPaletteItems(): PaletteItem[] {
         ...provider().map((item) => ({
           section: 'Quick Actions' as const,
           ...item,
+          icon:
+            item.icon ??
+            (item.id === 'qa.openLists' || item.id.startsWith('list.')
+              ? ({ kind: 'lucide', name: 'list' } as const)
+              : ({ kind: 'lucide', name: 'puzzle' } as const)),
         })),
       );
     } catch (err) {
@@ -1244,31 +1484,26 @@ export function getPluginPaletteItems(): PaletteItem[] {
   return items;
 }
 
-// Hotkey-driven actions that aren't otherwise in the static catalog — surfaced
-// so every bindable action is reachable from the palette (and shows its
-// hotkey). Player controls no-op gracefully when nothing is playing; the stream
-// nav rows reuse the keybinding registry's handlers so the logic lives in one
-// place.
 function buildPlayerControlItems(): PaletteItem[] {
   const pc = () => getPlayerControls();
   const runCmd = (id: string) => () => getBindableCommand(id)?.run?.();
   return [
-    { id: 'player.playPause', section: 'Current Stream', title: 'Play / pause', keywords: 'play pause resume video player', run: () => pc()?.togglePlay() },
-    { id: 'player.mute', section: 'Current Stream', title: 'Mute / unmute', keywords: 'mute unmute audio sound volume', run: () => pc()?.toggleMute() },
-    { id: 'player.fullscreen', section: 'Current Stream', title: 'Full screen', keywords: 'fullscreen full screen video player', run: () => pc()?.toggleFullscreen() },
-    { id: 'player.pip', section: 'Current Stream', title: 'Picture-in-picture', keywords: 'pip picture in picture mini player', run: () => pc()?.togglePip() },
-    { id: 'player.volumeUp', section: 'Current Stream', title: 'Volume up', keywords: 'volume up louder increase', run: () => pc()?.volumeUp() },
-    { id: 'player.volumeDown', section: 'Current Stream', title: 'Volume down', keywords: 'volume down quieter decrease', run: () => pc()?.volumeDown() },
-    { id: 'nav.nextStream', section: 'Quick Actions', title: 'Next followed stream', subtitle: 'Switch to the next live channel you follow', keywords: 'next followed channel switch surf cycle', run: runCmd('nav.nextStream') },
-    { id: 'nav.prevStream', section: 'Quick Actions', title: 'Previous followed stream', subtitle: 'Switch to the previous live channel you follow', keywords: 'previous prev followed channel switch surf cycle', run: runCmd('nav.prevStream') },
+    { id: 'player.playPause', section: 'Current Stream', title: 'Play / pause', keywords: 'play pause resume video player', icon: { kind: 'lucide', name: 'play' }, run: () => pc()?.togglePlay() },
+    { id: 'player.mute', section: 'Current Stream', title: 'Mute / unmute', keywords: 'mute unmute audio sound volume', icon: { kind: 'lucide', name: 'volume-x' }, run: () => pc()?.toggleMute() },
+    { id: 'player.fullscreen', section: 'Current Stream', title: 'Full screen', keywords: 'fullscreen full screen video player', icon: { kind: 'lucide', name: 'maximize' }, run: () => pc()?.toggleFullscreen() },
+    { id: 'player.pip', section: 'Current Stream', title: 'Picture-in-picture', keywords: 'pip picture in picture mini player', icon: { kind: 'lucide', name: 'picture-in-picture-2' }, run: () => pc()?.togglePip() },
+    { id: 'player.volumeUp', section: 'Current Stream', title: 'Volume up', keywords: 'volume up louder increase', icon: { kind: 'lucide', name: 'volume-2' }, run: () => pc()?.volumeUp() },
+    { id: 'player.volumeDown', section: 'Current Stream', title: 'Volume down', keywords: 'volume down quieter decrease', icon: { kind: 'lucide', name: 'volume-1' }, run: () => pc()?.volumeDown() },
+    { id: 'nav.nextStream', section: 'Quick Actions', title: 'Next followed stream', subtitle: 'Switch to the next live channel you follow', keywords: 'next followed channel switch surf cycle', icon: { kind: 'lucide', name: 'skip-forward' }, run: runCmd('nav.nextStream') },
+    { id: 'nav.prevStream', section: 'Quick Actions', title: 'Previous followed stream', subtitle: 'Switch to the previous live channel you follow', keywords: 'previous prev followed channel switch surf cycle', icon: { kind: 'lucide', name: 'skip-back' }, run: runCmd('nav.prevStream') },
   ];
 }
 
-// Your own channel: its offline chat, or its stream when you are live (the
-// room starts the stream itself). Signed in only.
 function buildOwnChannelItems(): PaletteItem[] {
   const { isAuthenticated, currentUser } = useAppStore.getState();
-  if (!isAuthenticated || !(currentUser?.login || currentUser?.username)) return [];
+  const login = currentUser?.login || currentUser?.username;
+  if (!isAuthenticated || !login) return [];
+  const label = currentUser?.display_name || login;
   return [
     {
       id: 'nav.ownChannel',
@@ -1276,21 +1511,69 @@ function buildOwnChannelItems(): PaletteItem[] {
       title: 'Your channel',
       subtitle: 'Open your own chat, live or offline',
       keywords: 'my channel own chat offline room me mine self stream',
+      icon: {
+        kind: 'person',
+        avatarUrl: currentUser?.profile_image_url || undefined,
+        sevenTvId: currentUser?.user_id || null,
+        twitchLogin: login,
+        fallbackInitial: (label || '?').slice(0, 1).toUpperCase(),
+      },
       run: () => void useAppStore.getState().openOwnChannel(),
     },
   ];
 }
 
-export function getStaticItems(_localeRevision?: number): PaletteItem[] {
-  // Static-but-dynamic: quick actions + settings catalog are truly static,
-  // sleep-timer subtitles are recomputed for live countdown text, snippets
-  // are pulled fresh so the snippet store's favorites/custom/aliases changes
-  // surface immediately, social links are pulled from the about-data cache
-  // (one row per link for the current stream).
-  const quick = buildQuickActions();
+function buildPluginItems(): PaletteItem[] {
+  const app = () => useAppStore.getState();
+  const updates = pluginUpdateCount();
+  const actions: PaletteItem[] = [
+    {
+      id: 'qa.openMarketplace',
+      section: 'Quick Actions',
+      title: 'Open Marketplace',
+      subtitle: 'Find, install and update plugins',
+      keywords: 'marketplace plugins extensions install discover',
+      icon: { kind: 'lucide', name: 'puzzle' },
+      run: () => app().openMarketplace({ tab: 'discover' }),
+    },
+    ...(updates > 0
+      ? [
+          {
+            id: 'qa.pluginUpdates',
+            section: 'Quick Actions' as const,
+            title: `Plugin updates (${updates})`,
+            subtitle: 'Update installed plugins',
+            keywords: 'plugin plugins updates update marketplace',
+            icon: { kind: 'lucide' as const, name: 'puzzle' as const },
+            run: () => app().openMarketplace({ tab: 'installed' }),
+          },
+        ]
+      : []),
+  ];
+  const rows = currentPluginHits().map(
+    (hit): PaletteItem => ({
+      id: hit.installed ? `plugin.${hit.id}` : `plugin.catalog.${hit.id}`,
+      section: 'Quick Actions',
+      title: hit.name,
+      subtitle: hit.subtitle,
+      keywords: hit.matchText,
+      strict: !hit.installed,
+      icon: { kind: 'lucide', name: 'puzzle' },
+      run: () => openPluginTarget(hit.target),
+    }),
+  );
+  return [...actions, ...rows];
+}
+
+export function getStaticItems(
+  _localeRevision?: number,
+  snippetSnapshot?: Pick<ReturnType<typeof useSnippetStore.getState>, 'customSnippets' | 'favoriteIds' | 'aliases'>,
+  queueCount: number = useStreamQueueStore.getState().items.length,
+): PaletteItem[] {
+  const quick = buildQuickActions(queueCount);
   const settings = buildSettingsItems();
-  const snippets = getSnippetItems();
-  const pluginItems = getPluginPaletteItems();
+  const snippets = getSnippetItems(snippetSnapshot);
+  const pluginItems = [...buildPluginItems(), ...getPluginPaletteItems()];
   const socials = getCurrentStreamSocialItems();
   const playerControls = buildPlayerControlItems();
   const platforms = buildPlatformItems();
@@ -1319,50 +1602,43 @@ export function getStaticItems(_localeRevision?: number): PaletteItem[] {
 // ---------- Followed channels (from AppStore) -------------------------------
 
 function streamToItem(stream: TwitchStream): PaletteItem {
+  const provider = streamProvider(stream);
   const subtitleParts: string[] = [];
   if (stream.game_name) subtitleParts.push(stream.game_name);
   if (typeof stream.viewer_count === 'number' && stream.viewer_count > 0) {
     subtitleParts.push(`${stream.viewer_count.toLocaleString()} viewers`);
   }
+  const id =
+    provider === 'twitch'
+      ? `stream.${stream.user_id || stream.user_login}`
+      : `stream.${makeKey(provider, stream.user_login)}`;
   return {
-    id: `stream.${stream.user_id || stream.user_login}`,
+    id,
     section: 'Followed Channels',
     title: stream.user_name || stream.user_login,
     subtitle: subtitleParts.join(' · ') || 'Live',
     avatarUrl: stream.profile_image_url || undefined,
     sevenTvId: sevenTvIdForStream(stream),
     initial: (stream.user_login || stream.user_name || '?').slice(0, 1).toUpperCase(),
-    keywords: `${stream.user_login} ${stream.user_name} ${stream.game_name ?? ''}`.toLowerCase(),
+    keywords: `${stream.user_login} ${stream.user_name} ${stream.game_name ?? ''} ${provider}`.toLowerCase(),
     exactNames: [stream.user_login, stream.user_name],
-    twitchUserId: stream.user_id || undefined,
-    // Followed streams are the live ones.
+    twitchUserId: provider === 'twitch' ? stream.user_id || undefined : undefined,
     channel: channelOf(stream, true),
-    run: () => useAppStore.getState().startStream(stream.user_login, stream),
+    run: () => useAppStore.getState().startStream(stream.user_login, { ...stream, provider }),
   };
 }
 
-export function getFollowedItems(): PaletteItem[] {
-  const followed = useAppStore.getState().followedStreams;
-  return followed.map(streamToItem);
+export function getFollowedItems(
+  followed: readonly TwitchStream[] = useAppStore.getState().followedStreams,
+  liveByKey: ReturnType<typeof useFollowsStore.getState>['liveByKey'] = useFollowsStore.getState().liveByKey,
+): PaletteItem[] {
+  const providerLive = Object.values(liveByKey).filter((r) => r.is_live);
+  return [...followed, ...providerLive].map(streamToItem);
 }
 
-// ---------- Current-stream social links (from cached about data) -----------
-
-/** Heuristic name → initial for the avatar fallback. Cleaner than emoji
- *  guessing — the social link's first letter is unique enough at the row
- *  size, and the row's title carries the full name. */
-function socialInitial(link: SocialMediaLink): string {
-  const n = (link.name || link.title || '?').trim();
-  return n.slice(0, 1).toUpperCase();
-}
-
-/** Build palette rows for each social link on the current stream's about
- *  payload, if it's been fetched (lazy + cached via `warmupAbout`). Returns
- *  empty if no current stream OR if the about data hasn't landed yet — the
- *  rows will materialize on the next render after the warmup resolves. */
 export function getCurrentStreamSocialItems(): PaletteItem[] {
   const stream = useAppStore.getState().currentStream;
-  if (!stream?.user_id) return [];
+  if (!isTwitchStream(stream) || !stream?.user_id) return [];
   const about = getCachedAbout(stream.user_id);
   if (!about || !about.social_links?.length) return [];
   return about.social_links.map((link) => ({
@@ -1371,86 +1647,111 @@ export function getCurrentStreamSocialItems(): PaletteItem[] {
     title: `Open ${stream.user_name} on ${link.title || link.name}`,
     subtitle: link.url.replace(/^https?:\/\/(www\.)?/, ''),
     keywords: `social ${link.name} ${link.title} ${stream.user_name} ${link.url}`.toLowerCase(),
-    initial: socialInitial(link),
-    run: async () => {
-      try {
-        await invoke('open_browser_url', { url: link.url });
-      } catch (e) {
-        Logger.warn('[CommandPalette] social link open failed:', e);
-      }
-    },
+    icon: { kind: 'social', platform: link.platform },
+    external: true,
+    run: () => openExternalBrowserUrl(link.url),
   }));
 }
 
-// ---------- Recent chatters -------------------------------------------------
-
-export function getRecentChatterItems(): PaletteItem[] {
-  const users = Array.from(useChatUserStore.getState().users.values());
+export function getRecentChatterItems(
+  usersMap: ReturnType<typeof useChatUserStore.getState>['users'] = useChatUserStore.getState().users,
+): PaletteItem[] {
+  const users = Array.from(usersMap.values());
   users.sort((a, b) => b.lastSeen - a.lastSeen);
-  return users.slice(0, 25).map((u) => ({
-    id: `chatter.${u.userId}`,
-    section: 'Recent Chatters' as const,
-    title: u.displayName || u.username,
-    subtitle: `@${u.username} · seen in current chat`,
-    initial: (u.username || '?').slice(0, 1).toUpperCase(),
-    keywords: `${u.username} ${u.displayName}`.toLowerCase(),
-    twitchUserId: u.userId,
-    run: () => {
-      useAppStore.getState().openWhisperWithUser({
-        id: u.userId,
-        login: u.username,
-        display_name: u.displayName,
-      });
-    },
-  }));
+  return users.slice(0, 25).map((u) => {
+    const isTwitch = !u.userId.includes(':');
+    return {
+      id: `chatter.${u.userId}`,
+      section: 'Recent Chatters' as const,
+      title: u.displayName || u.username,
+      subtitle: `@${u.username} · seen in current chat`,
+      keywords: `${u.username} ${u.displayName}`.toLowerCase(),
+      twitchUserId: isTwitch ? u.userId : undefined,
+      icon: {
+        kind: 'person',
+        sevenTvId: isSevenTvCosmeticsId(u.userId) ? u.userId : null,
+        twitchLogin: isTwitch ? u.username : undefined,
+        color: u.color,
+        fallbackInitial: (u.username || '?').slice(0, 1).toUpperCase(),
+      },
+      run: () => {
+        useAppStore.getState().openWhisperWithUser({
+          id: u.userId,
+          login: u.username,
+          display_name: u.displayName,
+        });
+      },
+    };
+  });
 }
 
-// ---------- Twitch live search ---------------------------------------------
+function searchedStreamToItem(stream: TwitchStream): PaletteItem {
+  const provider = streamProvider(stream);
+  const parts: string[] = [];
+  if (stream.game_name) parts.push(stream.game_name);
+  const hasViewers = typeof stream.viewer_count === 'number' && stream.viewer_count > 0;
+  const live = hasViewers || stream.is_live === true;
+  if (hasViewers) {
+    parts.push(`${stream.viewer_count.toLocaleString()} viewers · LIVE`);
+  } else {
+    parts.push(live ? 'LIVE' : 'Offline');
+  }
+  const id =
+    provider === 'twitch'
+      ? `streamer.${stream.user_id || stream.user_login}`
+      : `streamer.${makeKey(provider, stream.user_login)}`;
+  return {
+    id,
+    section: 'Streamers' as const,
+    title: stream.user_name || stream.user_login,
+    subtitle: parts.join(' · '),
+    avatarUrl: stream.profile_image_url || undefined,
+    sevenTvId: sevenTvIdForStream({ provider, user_id: stream.user_id }),
+    initial: (stream.user_login || stream.user_name || '?').slice(0, 1).toUpperCase(),
+    keywords: `${stream.user_login} ${stream.user_name} ${stream.game_name ?? ''} ${provider}`.toLowerCase(),
+    exactNames: [stream.user_login, stream.user_name],
+    twitchUserId: provider === 'twitch' ? stream.user_id || undefined : undefined,
+    channel: channelOf(stream, live),
+    run: () => {
+      if (provider === 'twitch' && !live) {
+        const store = useAppStore.getState();
+        if (store.isHomeActive) store.toggleHome();
+        return store.startOfflineChat(stream.user_login, stream);
+      }
+      return useAppStore.getState().startStream(stream.user_login, { ...stream, provider });
+    },
+  };
+}
 
 export async function searchTwitchChannels(query: string): Promise<PaletteItem[]> {
   const q = query.trim();
   if (!q) return [];
   try {
     const results = (await invoke('search_channels', { query: q })) as TwitchStream[];
-    return results.slice(0, 10).map((stream) => {
-      const parts: string[] = [];
-      if (stream.game_name) parts.push(stream.game_name);
-      const hasViewers = typeof stream.viewer_count === 'number' && stream.viewer_count > 0;
-      const live = hasViewers || stream.is_live === true;
-      if (hasViewers) {
-        parts.push(`${stream.viewer_count.toLocaleString()} viewers · LIVE`);
-      } else {
-        parts.push(live ? 'LIVE' : 'Offline');
-      }
-      return {
-        id: `streamer.${stream.user_id || stream.user_login}`,
-        section: 'Streamers' as const,
-        title: stream.user_name || stream.user_login,
-        subtitle: parts.join(' · '),
-        // The profile picture: a live row's thumbnail_url is the stream preview
-        // template ({width}x{height}), which never loads as an avatar.
-        avatarUrl: stream.profile_image_url || stream.thumbnail_url || undefined,
-        sevenTvId: sevenTvIdForStream({ provider: 'twitch', user_id: stream.user_id }),
-        initial: (stream.user_login || stream.user_name || '?').slice(0, 1).toUpperCase(),
-        keywords: `${stream.user_login} ${stream.user_name} ${stream.game_name ?? ''}`.toLowerCase(),
-        exactNames: [stream.user_login, stream.user_name],
-        twitchUserId: stream.user_id || undefined,
-        channel: channelOf(stream, live),
-        // An offline channel opens its offline room, as it does from Home and
-        // the sidebar; starting a stream there waits out playback retries for
-        // a channel with nothing to play. The room still switches to the
-        // stream if the channel turns out to be live.
-        run: () => {
-          if (live) return useAppStore.getState().startStream(stream.user_login, stream);
-          const store = useAppStore.getState();
-          if (store.isHomeActive) store.toggleHome();
-          return store.startOfflineChat(stream.user_login, stream);
-        },
-      };
-    });
+    return results.slice(0, 10).map(searchedStreamToItem);
   } catch (err) {
     Logger.warn('[CommandPalette] Twitch search failed:', err);
     return [];
+  }
+}
+
+export async function searchAllChannels(
+  query: string,
+  onProgress?: (items: PaletteItem[]) => void,
+): Promise<PaletteItem[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const enabled = suggestOn(currentSuggestOff()).filter((pv) => pv === 'twitch' || PROVIDER_WATCH[pv].search);
+  const providers: ProviderId[] = enabled.length > 0 ? enabled : ['twitch'];
+  const batches = new Map<ProviderId, SearchBatch>();
+  try {
+    await searchPlatforms(q, providers, (batch) => {
+      batches.set(batch.provider, batch);
+      onProgress?.(mergeSearchBatches(providers, batches).slice(0, 12).map(searchedStreamToItem));
+    });
+    return mergeSearchBatches(providers, batches).slice(0, 12).map(searchedStreamToItem);
+  } catch {
+    return searchTwitchChannels(q);
   }
 }
 
@@ -1476,17 +1777,21 @@ export async function searchTwitchCategories(query: string): Promise<PaletteItem
     for (const hit of hits.slice(0, 3)) {
       const name = hit.name?.trim();
       if (!name) continue;
-      const initial = name.slice(0, 1).toUpperCase();
-      const box = hit.box_art_url ? hit.box_art_url.replace('{width}', '52').replace('{height}', '72') : undefined;
+      const box = hit.box_art_url
+        ? hit.box_art_url
+            .replace('{width}', '104')
+            .replace('{height}', '144')
+            .replace(/-\d+x\d+(?=\.[a-z]+(?:\?|$))/i, '-104x144')
+        : undefined;
       items.push(
         {
           id: `category.browse.${name}`,
           section: 'Categories',
           title: `Browse ${name}`,
           subtitle: 'Open the Home category page',
-          avatarUrl: box,
-          initial,
+          icon: { kind: 'category', boxArtUrl: box },
           keywords: `category browse ${name.toLowerCase()}`,
+          exactNames: [name],
           run: () => useAppStore.getState().navigateToCategoryByName(name),
         },
         {
@@ -1494,8 +1799,7 @@ export async function searchTwitchCategories(query: string): Promise<PaletteItem
           section: 'Categories',
           title: `View drops for ${name}`,
           subtitle: 'Open Drops, filtered to this game',
-          avatarUrl: box,
-          initial,
+          icon: { kind: 'category', boxArtUrl: box, badge: 'drops' },
           keywords: `category drops ${name.toLowerCase()} campaigns`,
           run: () => useAppStore.getState().openDropsWithSearch(name),
         },
@@ -1536,7 +1840,7 @@ function tagItem(label: string, asked: string): PaletteItem {
     section: 'Tags',
     title: `Streams tagged ${label}`,
     subtitle: 'Open the Tag page',
-    initial: (Array.from(label)[0] ?? '?').toUpperCase(),
+    icon: { kind: 'lucide', name: 'hash' },
     keywords: `tag tags ${label.toLowerCase()} ${asked.toLowerCase()}`,
     run: () => useAppStore.getState().openTagPage([label]),
   };
@@ -1649,7 +1953,187 @@ export function pushRecentCommand(id: string): void {
     current.unshift(id);
     localStorage.setItem(RECENT_KEY, JSON.stringify(current.slice(0, RECENT_MAX)));
   } catch {
-    // localStorage can throw under private mode / quota; nice-to-have only.
+    return;
   }
+}
+
+export interface StoredRecentChannel {
+  id: string;
+  title: string;
+  avatarUrl?: string;
+  sevenTvId?: string | null;
+  twitchUserId?: string;
+  channelId?: string;
+  provider: ProviderId;
+  login: string;
+  verified: boolean;
+}
+
+const RECENT_CHANNELS_KEY = 'streamnook.commandPalette.recentChannels.v1';
+
+export function loadRecentChannels(): StoredRecentChannel[] {
+  try {
+    const raw = localStorage.getItem(RECENT_CHANNELS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (entry): entry is StoredRecentChannel =>
+          !!entry &&
+          typeof entry === 'object' &&
+          typeof (entry as StoredRecentChannel).id === 'string' &&
+          typeof (entry as StoredRecentChannel).login === 'string' &&
+          typeof (entry as StoredRecentChannel).provider === 'string',
+      )
+      .slice(0, RECENT_MAX);
+  } catch {
+    return [];
+  }
+}
+
+export function pushRecentChannel(item: PaletteItem): void {
+  if (!item.channel) return;
+  try {
+    const snap: StoredRecentChannel = {
+      id: item.id,
+      title: item.title,
+      avatarUrl: item.avatarUrl,
+      sevenTvId: item.sevenTvId,
+      twitchUserId: item.channel.provider === 'twitch' ? item.twitchUserId : undefined,
+      channelId: item.channel.provider === 'youtube' ? item.channel.channelId : undefined,
+      provider: item.channel.provider,
+      login: item.channel.login,
+      verified: item.channel.provider === 'twitch' && item.channel.verified,
+    };
+    const nextKey = channelDedupeKey(item);
+    const next = loadRecentChannels().filter(
+      (c) => c.id !== snap.id && channelDedupeKey(recentChannelToItem(c)) !== nextKey,
+    );
+    next.unshift(snap);
+    localStorage.setItem(RECENT_CHANNELS_KEY, JSON.stringify(next.slice(0, RECENT_MAX)));
+  } catch {
+    return;
+  }
+}
+
+export function recentChannelToItem(snap: StoredRecentChannel): PaletteItem {
+  const ytChannelId = snap.provider === 'youtube' ? snap.channelId : undefined;
+  const minimalStream: TwitchStream = {
+    id: snap.twitchUserId || ytChannelId || snap.login,
+    user_id: snap.twitchUserId || ytChannelId || '',
+    user_login: snap.login,
+    user_name: snap.title,
+    title: '',
+    viewer_count: 0,
+    game_name: '',
+    thumbnail_url: '',
+    started_at: '',
+    profile_image_url: snap.avatarUrl,
+    provider: snap.provider,
+    is_live: false,
+  };
+  const channel: PaletteChannel = {
+    login: snap.login,
+    provider: snap.provider,
+    live: false,
+    viewers: 0,
+    game: '',
+    streamTitle: '',
+    startedAt: '',
+    verified: snap.provider === 'twitch' && snap.verified,
+  };
+  if (ytChannelId) {
+    channel.channelId = ytChannelId;
+  }
+  return {
+    id: snap.id,
+    section: 'Streamers',
+    title: snap.title,
+    subtitle: 'Offline',
+    avatarUrl: snap.avatarUrl,
+    sevenTvId: snap.sevenTvId,
+    initial: (snap.login || snap.title || '?').slice(0, 1).toUpperCase(),
+    keywords: `${snap.login} ${snap.title} ${snap.provider}`.toLowerCase(),
+    exactNames: [snap.login, snap.title],
+    twitchUserId: snap.provider === 'twitch' ? snap.twitchUserId : undefined,
+    channel,
+    run: () => {
+      if (snap.provider === 'twitch') {
+        const store = useAppStore.getState();
+        if (store.isHomeActive) store.toggleHome();
+        return store.startOfflineChat(snap.login, minimalStream);
+      }
+      return useAppStore.getState().startStream(ytChannelId || snap.login, minimalStream);
+    },
+  };
+}
+
+const RESERVED_CHANNEL_SEGMENTS = new Set([
+  'videos',
+  'directory',
+  'clip',
+  'clips',
+  'categories',
+  'moderator',
+  'popout',
+  'settings',
+  'downloads',
+  'jobs',
+  'p',
+  'u',
+  'search',
+]);
+
+export function directChannelUrlItem(rawQuery: string): PaletteItem | null {
+  const q = rawQuery.trim();
+  if (!q) return null;
+  const fromChannel = parseChannelInput(q);
+  const parsed =
+    fromChannel ??
+    (() => {
+      const tt = parseTikTokLink(q);
+      return tt ? ({ provider: 'tiktok' as const, channel: tt }) : null;
+    })();
+  if (!parsed) return null;
+  if (RESERVED_CHANNEL_SEGMENTS.has(parsed.channel.toLowerCase())) return null;
+
+  const { provider, channel } = parsed;
+  const label = PROVIDERS[provider].label;
+  return {
+    id: `direct.${makeKey(provider, channel)}`,
+    section: 'Streamers',
+    title: `Open ${channel} on ${label}`,
+    subtitle: q,
+    keywords: `${provider} ${channel} ${q}`.toLowerCase(),
+    exactNames: [q],
+    icon: { kind: 'provider', provider },
+    run: async () => {
+      let resolved = channel;
+      try {
+        if (provider === 'youtube') {
+          resolved = await resolveYouTubeIdentifier(channel);
+        } else if (provider === 'kick') {
+          resolved = await resolveKickSlug(channel);
+        }
+      } catch (err) {
+        useAppStore.getState().addToast(lookupError(err, label), 'error');
+        return;
+      }
+      const minimalStream: TwitchStream = {
+        id: resolved,
+        user_id: provider === 'youtube' && isYouTubeChannelId(resolved) ? resolved : '',
+        user_login: resolved,
+        user_name: resolved,
+        title: '',
+        viewer_count: 0,
+        game_name: '',
+        thumbnail_url: '',
+        started_at: '',
+        provider,
+      };
+      await useAppStore.getState().startStream(resolved, minimalStream);
+    },
+  };
 }
 

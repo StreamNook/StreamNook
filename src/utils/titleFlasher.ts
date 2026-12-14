@@ -33,12 +33,6 @@ function ensureFocusListener() {
   });
 }
 
-/**
- * Trigger a title flash. No-op if:
- *  - Window already has focus (no point flashing a visible window)
- *  - Globally disabled via settings (caller checks this)
- *  - Already flashing (just lets the existing flash continue)
- */
 export function flashTitle(label: string): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
   if (document.hasFocus() && !isWindowHidden()) return;
@@ -48,7 +42,6 @@ export function flashTitle(label: string): void {
   originalTitle = document.title;
   isFlashing = true;
   let toggled = false;
-  // Set first toggle immediately so the user sees feedback instantly.
   document.title = `${FLASH_PREFIX}${label}`;
   flashTimer = window.setInterval(() => {
     toggled = !toggled;
@@ -60,6 +53,4 @@ export function flashTitle(label: string): void {
   }, FLASH_INTERVAL_MS);
 }
 
-// Test-only export so a unit test can force-restore without needing to fake
-// the focus event.
 export const __testing = { restoreTitle };

@@ -13,7 +13,6 @@
  */
 export const START_UPDATE_EVENT = 'streamnook:start-update';
 
-/** Ask whoever owns the install flow to begin. No-op if no window owns it. */
 export function requestUpdateInstall(): void {
   window.dispatchEvent(new Event(START_UPDATE_EVENT));
 }

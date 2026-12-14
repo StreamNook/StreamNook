@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // Every render test mocks the platform module by its path relative to the test file ('../utils/platform'
 // from src/components/, '../../utils/platform' from src/mobile/screens/). A path that resolves anywhere
 // else mocks nothing, the real module reads the host's user agent, and the test passes on one machine
@@ -23,17 +21,14 @@ function walk(dir: string): string[] {
   return out;
 }
 
-/** Whether a test file declares the happy-dom environment on its first line. */
 function isRenderTest(text: string): boolean {
   return text.split(/\r?\n/, 1)[0].trim() === RENDER_HEADER;
 }
 
-/** The path of every vi.mock call that names a module called "platform". */
 function platformMockPaths(text: string): string[] {
   return [...text.matchAll(/vi\.mock\(\s*(['"])([^'"]*\/platform(?:\.ts)?)\1/g)].map((m) => m[2]);
 }
 
-/** True when `mockPath`, written in `file`, names src/utils/platform. */
 function resolvesToPlatform(file: string, mockPath: string): boolean {
   return resolve(dirname(file), mockPath).replace(/\.ts$/, '') === PLATFORM;
 }
@@ -59,7 +54,6 @@ describe('render test platform mocks', () => {
     expect(wrong).toEqual([]);
   });
 
-  // Positive control: the check can fail. One folder short resolves to src/platform, not src/utils/platform.
   it('flags a mock path that resolves elsewhere', () => {
     const component = join(SRC, 'components', 'Probe.test.tsx');
     const screen = join(SRC, 'mobile', 'screens', 'Probe.test.tsx');

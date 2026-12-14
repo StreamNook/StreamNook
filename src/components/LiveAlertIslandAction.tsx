@@ -1,12 +1,8 @@
 // A go-live row's "Turn off alerts" in the notification centre.
 //
-// Mounted quiet: until the pointer (or keyboard focus) reaches it, it asks
-// Rust nothing, so a long list of rows costs no calls. On reach it reads the
-// channel's live state through `useLiveAlert` (one read per hover), so it is
-// never stale after a change made elsewhere. It is one button the whole time,
-// so waking never drops keyboard focus or the pointer's tooltip. A press sets
-// every platform's channel the row stands for to the opposite of what it
-// shows, through the one ordered door.
+// Mounted quiet: it asks Rust nothing until the pointer or keyboard focus
+// reaches it, so a long list of rows costs no calls. It is one button the whole
+// time, so waking never drops keyboard focus or the pointer's tooltip.
 
 import { useState } from 'react';
 import { Bell, BellOff } from 'lucide-react';

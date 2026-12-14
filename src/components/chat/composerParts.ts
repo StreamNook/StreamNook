@@ -28,6 +28,7 @@ export interface ComposerLook {
   showEmoteButton: boolean;
   showPointsBalance: boolean;
   pointsBalanceInline: boolean;
+  hideBitsBalance: boolean;
   walletGains: 'chest' | 'all';
   /** The room's modes for the chip at the field's end (null: none, or shown
    *  as the prompt instead). */
@@ -83,6 +84,7 @@ export function composerLook(
     showEmoteButton: !prefs?.hide_emote_button,
     showPointsBalance: !prefs?.hide_points_balance,
     pointsBalanceInline: !!prefs?.show_points_balance_inline,
+    hideBitsBalance: prefs?.hide_bits_balance === true,
     walletGains: prefs?.wallet_gains === 'chest' ? 'chest' : 'all',
     roomModesChip: roomModes && !roomModesAsPrompt ? roomModes : null,
     placeholder,
@@ -108,6 +110,32 @@ export function composerLook(
 export const composerPaddingLeft = (sendAsPicker: boolean, emoteButton: boolean) =>
   `${sendAsPicker ? 74 : emoteButton ? 36 : 12}px`;
 
+export function composerShellLook(o: {
+  watchStreak: boolean;
+  commandValid: boolean;
+  isCommand: boolean;
+}): { className: string; style: CSSProperties } {
+  const className = `glass-input flex w-full flex-col transition-all duration-300 ${
+    o.watchStreak
+      ? 'ring-2 ring-amber-500/50 bg-amber-500/5 shadow-[0_0_15px_color-mix(in_srgb,var(--color-warning)_15%,transparent)]'
+      : ''
+  }`;
+  const style: CSSProperties =
+    o.commandValid && !o.watchStreak
+      ? {
+          backgroundColor: 'rgba(200, 224, 232, 0.1)',
+          borderColor: 'var(--color-accent)',
+          boxShadow: '0 0 16px color-mix(in srgb, var(--color-accent-neon) 25%, transparent), inset 4px 4px 10px -3px rgba(0, 0, 0, 0.6)',
+        }
+      : o.isCommand && !o.watchStreak
+      ? {
+          backgroundColor: 'rgba(255, 255, 255, 0.04)',
+          borderColor: 'rgba(255, 255, 255, 0.2)',
+        }
+      : {};
+  return { className, style };
+}
+
 /** The message field's look for what it holds. */
 export function composerInputLook(o: {
   remindOverlay: boolean;
@@ -115,16 +143,22 @@ export function composerInputLook(o: {
   commandValid: boolean;
   isCommand: boolean;
   paddingLeft: string;
+  inShell?: boolean;
 }): { className: string; style: CSSProperties } {
-  const className = `sn-composer-input relative w-full text-sm placeholder-textSecondary resize-none overflow-hidden scrollbar-thin leading-[1.4] self-center transition-all duration-300 ${o.remindOverlay ? '' : 'glass-input'} ${
+  const inShell = !!o.inShell;
+  const className = `sn-composer-input relative block w-full text-sm placeholder-textSecondary resize-none overflow-hidden scrollbar-thin leading-[1.4] self-center transition-all duration-300 ${
+    inShell ? 'bg-transparent border-0 outline-none focus:outline-none' : o.remindOverlay ? '' : 'glass-input'
+  } ${
     o.watchStreak
-      ? 'ring-2 ring-amber-500/50 bg-amber-500/5 shadow-[0_0_15px_color-mix(in_srgb,var(--color-warning)_15%,transparent)] placeholder-amber-500/60 text-textPrimary'
+      ? inShell
+        ? 'placeholder-amber-500/60 text-textPrimary'
+        : 'ring-2 ring-amber-500/50 bg-amber-500/5 shadow-[0_0_15px_color-mix(in_srgb,var(--color-warning)_15%,transparent)] placeholder-amber-500/60 text-textPrimary'
       : o.commandValid && !o.remindOverlay
       ? 'font-bold tracking-wide'
       : ''
   }`;
   const style: CSSProperties = {
-    minHeight: '36px',
+    minHeight: inShell ? '34px' : '36px',
     maxHeight: '120px',
     paddingTop: '8px',
     paddingBottom: '8px',
@@ -132,33 +166,33 @@ export function composerInputLook(o: {
     paddingRight: 'var(--sn-room-pad, 12px)',
     ...(o.remindOverlay
       ? {
-          // The backdrop renders the surface and chipped text; the textarea
-          // goes transparent and only carries the caret and editing. A 1px
-          // transparent border keeps its box model on the backdrop's.
           color: 'transparent',
           caretColor: 'var(--color-text-primary)',
           background: 'transparent',
-          border: '1px solid transparent',
+          border: inShell ? 0 : '1px solid transparent',
           boxShadow: 'none',
           backdropFilter: 'none',
           WebkitBackdropFilter: 'none',
           wordSpacing: '0.4em',
-          // No fade: transparent at once so the text never ghosts over the chips.
           transition: 'none',
         }
       : o.commandValid && !o.watchStreak
-      ? {
-          backgroundColor: 'rgba(200, 224, 232, 0.1)',
-          borderColor: 'var(--color-accent)',
-          boxShadow: '0 0 16px color-mix(in srgb, var(--color-accent-neon) 25%, transparent), inset 4px 4px 10px -3px rgba(0, 0, 0, 0.6)',
-          color: 'var(--color-accent)',
-        }
+      ? inShell
+        ? { color: 'var(--color-accent)' }
+        : {
+            backgroundColor: 'rgba(200, 224, 232, 0.1)',
+            borderColor: 'var(--color-accent)',
+            boxShadow: '0 0 16px color-mix(in srgb, var(--color-accent-neon) 25%, transparent), inset 4px 4px 10px -3px rgba(0, 0, 0, 0.6)',
+            color: 'var(--color-accent)',
+          }
       : o.isCommand && !o.watchStreak
-      ? {
-          backgroundColor: 'rgba(255, 255, 255, 0.04)',
-          borderColor: 'rgba(255, 255, 255, 0.2)',
-          color: 'var(--color-text-primary)',
-        }
+      ? inShell
+        ? { color: 'var(--color-text-primary)' }
+        : {
+            backgroundColor: 'rgba(255, 255, 255, 0.04)',
+            borderColor: 'rgba(255, 255, 255, 0.2)',
+            color: 'var(--color-text-primary)',
+          }
       : { color: 'var(--color-text-primary)' }),
   };
   return { className, style };

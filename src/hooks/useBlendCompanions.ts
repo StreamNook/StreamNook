@@ -1,10 +1,7 @@
 // The streamer's OTHER platforms, attached to the chat panel so their messages
-// can be merged into the one you are watching.
-//
-// Off by default and free when off: with blend disabled this asks Rust nothing,
-// opens no connection, and holds no state. Nothing here polls — a companion's
-// liveness is discovered by attaching to it, not by a separate check, so there
-// is no second network call and no snapshot to go stale.
+// can be merged into the one you are watching. Off by default and free when off:
+// with blend disabled this asks Rust nothing, opens no connection and holds no
+// state. Nothing polls; a companion's liveness is discovered by attaching to it.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';

@@ -44,7 +44,6 @@ describe('live chip gate', () => {
   const live = { provider: 'twitch' as const, mediaType: 'live' as const, offlineRoom: false };
 
   it('applies to live Twitch only', () => {
-    // Fails without the gate: Kick rows, VODs, clips and offline rooms leak the last live tags.
     expect(liveTagsApply(live)).toBe(true);
     expect(liveTagsApply({ ...live, provider: 'kick' })).toBe(false);
     expect(liveTagsApply({ ...live, mediaType: 'video' })).toBe(false);
@@ -55,7 +54,6 @@ describe('live chip gate', () => {
   });
 
   it('prefers known channel state, even known-none, over the row', () => {
-    // Fails without the state-first rule: a streamer who clears every tag keeps the old ones.
     expect(liveStreamTags({ ...live, stateTags: null, rowTags: ['A'] })).toEqual(['A']);
     expect(liveStreamTags({ ...live, stateTags: undefined, rowTags: undefined })).toEqual([]);
     expect(liveStreamTags({ ...live, stateTags: [], rowTags: ['A'] })).toEqual([]);
@@ -65,14 +63,12 @@ describe('live chip gate', () => {
   });
 
   it('takes no VOD flag: a live rewind keeps the chips', () => {
-    // Fails without the media-type gate: a `!vodPlayback` input hid the chips on every live rewind.
     // @ts-expect-error the gate has no vodPlaying input
     liveTagsApply({ ...live, vodPlaying: true });
     expect(liveTagsApply({ provider: 'twitch', mediaType: 'live', offlineRoom: false })).toBe(true);
   });
 
   it('a live rewind leaves the media type live (Guard on AppStore)', () => {
-    // Guard: passes today; fails if the rewind write starts changing the media type, which would hide the chips.
     const store = source('src/stores/AppStore.ts');
     const at = store.indexOf('liveRewind: result.vod ? { channel, videoId: result.vod.video_id } : null,');
     expect(at).toBeGreaterThan(-1);
@@ -91,7 +87,6 @@ describe('tag text', () => {
   });
 
   it('lowercases like Rust, final sigma included', () => {
-    // Fails with a non-Unicode lowercase on this side; the same rows run in Rust.
     const lower: [string, string][] = [
       ['<39F><394><39F><3A3>', '<3BF><3B4><3BF><3C2>'],
       ['<3A3><391>', '<3C3><3B1>'],
@@ -113,7 +108,6 @@ describe('tag text', () => {
   });
 
   it('previews the typed row as Rust will clean it', () => {
-    // Fails without typedPreview: the interim row offered text Rust refuses.
     expect(typedPreview('dark souls')).toBe('darksouls');
     expect(typedPreview(u('a<85>b'))).toBe('ab');
     expect(typedPreview('x'.repeat(26))).toBeNull();
@@ -125,7 +119,6 @@ describe('tag text', () => {
   });
 
   it('normalizes a pick list the way Rust sends it', () => {
-    // Fails without it: a replayed "dark souls" draws a chip for a tag Rust sends as "darksouls".
     expect(normalizePageTags([' dark souls ', 'darksouls', 'English', 'ENGLISH', '', '  '])).toEqual(['darksouls', 'English']);
     expect(normalizePageTags([u('<FF36><FF54><FF55><FF42><FF45><FF52>'), 'Vtuber'])).toHaveLength(2);
     expect(normalizePageTags(['a', 'b', 'c', 'd', 'e', 'f'])).toHaveLength(6);
@@ -161,7 +154,6 @@ describe('tag lines', () => {
 
 describe('page picks', () => {
   it('refuses a sixth tag and still removes one', () => {
-    // Fails without the limit: a sixth tag was added.
     const five = ['a', 'b', 'c', 'd', 'e'];
     expect(togglePageTag(five, 'f')).toEqual({ tags: five, refused: true });
     expect(togglePageTag(five, 'C')).toEqual({ tags: ['a', 'b', 'd', 'e'], refused: false });
@@ -169,7 +161,6 @@ describe('page picks', () => {
   });
 
   it('lists the tags on screen by count, then first seen', () => {
-    // Fails without tagsOnScreen: the empty box had nothing to offer.
     const streams = [row(['English', 'Chill']), row(['english', 'Speedrun']), row(['Chill', 'chill']), row(undefined), row(['Speedrun', 'Art'])];
     expect(tagsOnScreen(streams, 10)).toEqual(['English', 'Chill', 'Speedrun', 'Art']);
     expect(tagsOnScreen(streams, 2)).toEqual(['English', 'Chill']);
@@ -187,7 +178,6 @@ describe('Enter in a tag box', () => {
   });
 
   it('waits for the answer to the text on screen', () => {
-    // Fails without the guard: Enter picked from an answer for older text.
     expect(enterPick(null, 'spee')).toEqual({ kind: 'wait' });
     expect(enterPick(view({ labels: ['Speedrun'], current: false }), 'spee')).toEqual({ kind: 'wait' });
   });
@@ -199,7 +189,6 @@ describe('Enter in a tag box', () => {
   });
 
   it('says why when there is nothing to pick', () => {
-    // Fails without `why`: Enter did nothing with no word on screen.
     expect(enterPick(view({}), 'x!')).toEqual({ kind: 'none', why: 'invalid' });
     expect(enterPick(view({ failed: true }), 'spee')).toEqual({ kind: 'none', why: 'failed' });
     expect(enterPick(null, 'x'.repeat(26))).toEqual({ kind: 'none', why: 'invalid' });
@@ -240,7 +229,6 @@ describe('what a tag box draws', () => {
 
 describe('the Tag page retry', () => {
   it('retries a failed first page once per tag set', () => {
-    // Fails without the step: a failing page either never retried or polled.
     let step = firstPageFailed(NO_TAG_PAGE_RETRY, 'a');
     expect(step.retry).toBe(true);
     step = firstPageFailed(step.state, 'a');

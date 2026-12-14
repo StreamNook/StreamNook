@@ -73,7 +73,7 @@ describe('Command Palette language quick actions', () => {
       });
     });
 
-    const text = host.textContent ?? '';
+    const text = document.body.textContent ?? '';
     for (const label of [
       'Follow device language',
       'English',
@@ -112,7 +112,7 @@ describe('Command Palette language quick actions', () => {
       });
     });
 
-    const text = host.textContent ?? '';
+    const text = document.body.textContent ?? '';
     expect(text).toContain('言語を変更');
     for (const nativeName of ['English', 'Français', 'Español', 'Deutsch', 'Português (Brasil)', '日本語']) {
       expect(text).toContain(nativeName);
@@ -142,7 +142,7 @@ describe('Command Palette language quick actions', () => {
         });
       });
 
-      const text = host.textContent ?? '';
+      const text = document.body.textContent ?? '';
       expect(text, `query "${query}" should surface ${expectedNative}`).toContain(expectedNative);
     }
   });

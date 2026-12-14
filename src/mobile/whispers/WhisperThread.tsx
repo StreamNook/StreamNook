@@ -58,7 +58,6 @@ import { getAppleEmojiUrl } from '../../services/emojiService';
 import { insertAtCaret } from '../../utils/chatInputWord';
 import { emotePanelHeight, useLastKeyboardHeight } from '../ui/keyboardHeight';
 
-/** The emote menu's surface in the keyboard's place, as in the chat box. */
 const PANEL_CLASS = 'h-full w-full border-t border-borderSubtle flex flex-col overflow-hidden !bg-background';
 
 const Picture: React.FC<{ id: string; url: string | null; size: number; name: string; live?: boolean }> = ({
@@ -87,11 +86,6 @@ const Picture: React.FC<{ id: string; url: string | null; size: number; name: st
     </span>
   );
 
-// Direction A's glass bubbles. Theirs: a neutral film lit from the top. Yours:
-// the same glass in the accent's tint, lighter on light themes so the text keeps
-// its contrast. A message still on its way takes a fainter fill with its text
-// at full strength (the status line carries the state); one that did not arrive
-// takes the error color on its rim.
 const LIT = 'inset 0 1px 0 color-mix(in srgb, white 12%, transparent)';
 const THEIRS: React.CSSProperties = {
   background: 'color-mix(in srgb, var(--color-text-primary) 7%, transparent)',
@@ -130,17 +124,14 @@ const Bubble: React.FC<{ message: StoredWhisperMessage; mine: boolean; status: S
   );
 };
 
-/** Under one of our sends: where it stands, and for a refused one why and what
- *  to do. Buttons keep the keyboard where it is. */
+/** Buttons keep the keyboard where it is. */
 const Status: React.FC<{ status: StatusLine; conversationKey: string; messageId: string }> = ({
   status,
   conversationKey,
   messageId,
 }) =>
   status.actions ? (
-    // Under its bubble, right edges on the time line's: why, then what to do.
     <div className="self-end max-w-[78%] flex flex-col items-end gap-0.5 pt-1 pr-1 text-[12.5px] text-right" role="alert">
-      {/* The mark rides the first line, right beside the words it marks. */}
       <span className="text-textSecondary">
         <WarningCircle size={14} weight="fill" className="inline-block align-[-2px] mr-1.5 text-error" />
         {status.label}. {status.failure}
@@ -184,8 +175,6 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
   const [draftKey] = useState(() => whisperDraftKey(whisperDraftOwner(), conversationKey));
   const [draft, setDraft] = useState(() => getWhisperDraft(draftKey));
   const [sendError, setSendError] = useState<string | null>(null);
-  // The emote menu (SN-291): emoji, your Twitch emotes, the globals and your
-  // 7TV personal emotes, in Rust's `whisper` room; the set loads on first open.
   const [emotesOpen, setEmotesOpen] = useState(false);
   const [whisperEmotes, setWhisperEmotes] = useState<EmoteSet | null>(null);
   const keyboardHeight = useLastKeyboardHeight();
@@ -220,8 +209,6 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
   const stickToBottom = useRef(true);
   const keepFromBottom = useRef<number | null>(null);
 
-  // Rust counts this conversation as open (and reads it through) while it is
-  // on screen.
   useEffect(() => {
     setOpenWhisper(conversationKey);
     return () => setOpenWhisper(null);
@@ -247,7 +234,6 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
     };
   }, [conversationKey, revision, reread]);
 
-  // One change at a time from Rust, applied at once.
   useEffect(() => {
     if (!lastUpdate) return;
     if (updateNeedsReread(threadRef.current, conversationKey, lastUpdate)) setReread((n) => n + 1);
@@ -364,9 +350,6 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
   return (
     // The sheet is `flush`: this lays out and scrolls the thread itself.
     <div className="flex-1 min-h-0 flex flex-col">
-      {/* Direction A's header: back to the inbox, the face (live ring while
-          they stream), badges and painted name, the live line (else @login, so
-          the name never shifts), Watch while live, and Archive a step quieter. */}
       <div className="flex items-center gap-3 pl-1 pr-4 pt-1.5 pb-3.5 shrink-0 border-b border-borderSubtle">
         <button
           type="button"
@@ -406,7 +389,6 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
             type="button"
             onClick={() => {
               void useAppStore.getState().startStream(meta.user_login);
-              // The inbox holding the conversation goes, so the stream is in front.
               closeInboxSheet();
               useMobileNavStore.getState().setMentionsOpen(false);
             }}
@@ -430,7 +412,6 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
       <div
         ref={scrollRef}
         onScroll={onScroll}
-        // Messages fade out under the header instead of being cut by its line.
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 pt-2 pb-2 [mask-image:linear-gradient(to_bottom,transparent,black_14px)]"
       >
         {olderControl && (
@@ -487,8 +468,6 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
             )}
           </div>
         )}
-        {/* Direction A's composer: one glazed rounded bar holding the field and
-            the accent Send. */}
         <div
           className="chrome-glaze mx-2.5 mt-2 flex items-end gap-1.5 py-1 pl-3.5 pr-1"
           style={{ borderRadius: 22, '--glaze-frost': '24%' } as React.CSSProperties}
@@ -499,13 +478,11 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
             onPointerDown={(e) => e.preventDefault()}
             onClick={() => {
               if (emotesOpen) {
-                // Back to the keyboard.
                 setEmotesOpen(false);
                 inputRef.current?.focus();
                 return;
               }
               cycleEmoteSmiley();
-              // The keyboard goes and the menu takes its place.
               inputRef.current?.blur();
               setEmotesOpen(true);
             }}
@@ -553,7 +530,6 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
             </svg>
           </button>
         </div>
-        {/* The emote menu in the keyboard's place, at its height. */}
         <div
           className="overflow-hidden"
           style={{ height: emotesOpen ? emotePanelHeight(keyboardHeight) : 0, marginTop: emotesOpen ? 8 : 0 }}

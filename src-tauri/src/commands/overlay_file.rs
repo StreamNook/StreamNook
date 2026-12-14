@@ -150,6 +150,7 @@ const FIELDS: &[(&str, Kind)] = &[
     ("linkColor", Kind::Color { allow_empty: true }),
     ("linkUnderline", Kind::Bool),
     ("showPersonalEmotes", Kind::Bool),
+    ("blurUnlisted7tvEmotes", Kind::Bool),
     ("eventTemplates", Kind::EventTemplates),
     ("firstTimeStyle", Kind::Choice(&["off", "twitch", "streamnook"])),
     ("firstTimeFill", Kind::Bool),

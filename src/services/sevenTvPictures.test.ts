@@ -103,14 +103,12 @@ describe('pickSevenTvPictureUrl', () => {
   it('animates only where the surface may move', () => {
     // Profile card: 80 px at 1x needs 3x (96 px), moving.
     expect(pickSevenTvPictureUrl(animated, { px: 80, animate: true })).toBe(`${base}/3x.webp`);
-    // Sidebar row at rest: the first frame.
     expect(pickSevenTvPictureUrl(animated, { px: 32, animate: false })).toBe(`${base}/1x_static.webp`);
   });
 
   it('picks the smallest rendition that stays sharp at the pixel ratio', () => {
     expect(pickSevenTvPictureUrl(animated, { px: 32, animate: false, dpr: 2 })).toBe(`${base}/2x_static.webp`);
     expect(pickSevenTvPictureUrl(animated, { px: 20, animate: true, dpr: 1.5 })).toBe(`${base}/1x.webp`);
-    // Bigger than 4x: the largest there is.
     expect(pickSevenTvPictureUrl(animated, { px: 200, animate: true })).toBe(`${base}/4x.webp`);
   });
 
@@ -122,7 +120,6 @@ describe('pickSevenTvPictureUrl', () => {
 
   it('falls back (null) when there is nothing to draw', () => {
     expect(pickSevenTvPictureUrl(null, { px: 32, animate: true })).toBeNull();
-    // A moving picture without first frames never animates in a still slot.
     const noStill: SevenTvPicture = { ...animated, still: [] };
     expect(pickSevenTvPictureUrl(noStill, { px: 32, animate: false })).toBeNull();
     expect(pickSevenTvPictureUrl(noStill, { px: 32, animate: true })).toBe(`${base}/1x.webp`);

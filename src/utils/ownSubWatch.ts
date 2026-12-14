@@ -5,10 +5,9 @@ import { Logger } from './logger';
 import { IS_MOBILE } from './platform';
 
 // Twitch posts your sub in chat only sometimes: a resub (Prime included)
-// appears only once you press Share, so the chat notice that used to be the
-// app's only sign of your own sub may never come. These helpers let the app
-// learn it straight from Twitch instead: a short watch while the subscribe
-// page is open, and a re-read when that page closes.
+// appears only once you press Share, so the chat notice may never come. These
+// helpers learn it straight from Twitch instead: a short watch while the
+// subscribe page is open, and a re-read when that page closes.
 
 /** Window event: your sub to `channel` may have changed, so read it again
  *  (relationship, badge, the "share your resub" offer). */
@@ -48,7 +47,6 @@ export function settleOwnSub(channel: string, closedLabel?: string): void {
   }, SETTLE_AGAIN_MS);
 }
 
-/** Calls `onSettled` whenever your sub to `channel` may have changed. */
 export function onOwnSubSettled(
   channel: string | null | undefined,
   onSettled: (detail: OwnSubSettledDetail) => void,

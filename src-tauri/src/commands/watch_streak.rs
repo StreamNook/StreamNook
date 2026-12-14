@@ -58,6 +58,8 @@ pub struct WatchStreakSummary {
 #[derive(Debug, Deserialize)]
 struct WatchStreakResponse {
     data: Option<WatchStreakData>,
+    #[serde(default)]
+    errors: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -436,12 +438,152 @@ pub async fn share_watch_streak(
     first
 }
 
-/// Fetch watch streaks for multiple channels in a single batched GQL request.
-/// Returns a map of channel_id -> WatchStreakSummary
-#[tauri::command]
-pub async fn get_watch_streaks_batch(
-    channel_ids: Vec<String>,
-) -> Result<HashMap<String, WatchStreakSummary>, String> {
+/// Maps one chunk's batched answer back onto its channel ids. A channel is present with `Some`
+/// for a positive streak, present with `None` when Twitch answered cleanly with none, and absent
+/// when its answer carried GraphQL errors, no data, or never arrived (a short response array).
+fn streaks_from_answers(
+    chunk: &[String],
+    answers: Vec<WatchStreakResponse>,
+) -> HashMap<String, Option<WatchStreakSummary>> {
+    let mut out = HashMap::new();
+    for (idx, res) in answers.into_iter().enumerate() {
+        let Some(channel_id) = chunk.get(idx) else {
+            break;
+        };
+        if !res.errors.is_empty() || res.data.is_none() {
+            continue;
+        }
+        let milestone = res
+            .data
+            .and_then(|d| d.channel)
+            .and_then(|c| c.self_connection)
+            .and_then(|s| s.watch_streak_milestone);
+        let summary = milestone.and_then(|m| {
+            let streak_val = m.inner_milestone.value.parse::<i32>().unwrap_or(0);
+            (streak_val > 0).then(|| WatchStreakSummary {
+                streak_count: streak_val,
+                share_status: m.inner_milestone.share_status,
+                milestone_id: m.inner_milestone.id,
+                copo_bonus: m.watch_streak_copo_bonus,
+            })
+        });
+        out.insert(channel_id.clone(), summary);
+    }
+    out
+}
+
+/// Why one chunk's read failed. `token_refused` is Twitch turning the token itself away, which
+/// no other chunk will get past.
+struct ChunkFailure {
+    why: String,
+    token_refused: bool,
+}
+
+impl ChunkFailure {
+    fn other(why: String) -> Self {
+        Self { why, token_refused: false }
+    }
+
+    fn from_status(status: reqwest::StatusCode) -> Self {
+        Self {
+            why: format!("GQL returned HTTP {}", status),
+            token_refused: matches!(status.as_u16(), 401 | 403),
+        }
+    }
+}
+
+/// The chunks of one batched read as they land. A chunk failure is kept apart from the rest;
+/// a refused token ends the run and fails it whatever earlier chunks answered.
+#[derive(Default)]
+struct ChunkRun {
+    answers: HashMap<String, Option<WatchStreakSummary>>,
+    failures: usize,
+    last_error: String,
+    token_refused: bool,
+}
+
+impl ChunkRun {
+    /// Takes one chunk's outcome and says whether the next chunk should still be read.
+    fn record(&mut self, outcome: Result<HashMap<String, Option<WatchStreakSummary>>, ChunkFailure>) -> bool {
+        match outcome {
+            Ok(answered) => {
+                self.answers.extend(answered);
+                true
+            }
+            Err(failure) => {
+                warn!("[WatchStreak] batch chunk failed: {}", failure.why);
+                self.failures += 1;
+                self.last_error = failure.why;
+                self.token_refused |= failure.token_refused;
+                !failure.token_refused
+            }
+        }
+    }
+
+    fn finish(self, total: usize) -> Result<HashMap<String, Option<WatchStreakSummary>>, String> {
+        if self.token_refused || self.failures == total {
+            return Err(self.last_error);
+        }
+        Ok(self.answers)
+    }
+}
+
+async fn fetch_streak_chunk(
+    client: &reqwest::Client,
+    token: &str,
+    chunk: &[String],
+) -> Result<HashMap<String, Option<WatchStreakSummary>>, ChunkFailure> {
+    let request_body: Vec<serde_json::Value> = chunk
+        .iter()
+        .map(|channel_id| {
+            serde_json::json!({
+                "operationName": "RewardList",
+                "variables": {
+                    "channelID": channel_id,
+                    "shouldIncludeAllSuspendedStreaks": false
+                },
+                "extensions": {
+                    "persistedQuery": {
+                        "version": 1,
+                        "sha256Hash": REWARD_LIST_HASH
+                    }
+                }
+            })
+        })
+        .collect();
+
+    let response = client
+        .post("https://gql.twitch.tv/gql")
+        .headers(create_web_gql_headers(token))
+        .json(&request_body)
+        .send()
+        .await
+        .map_err(|e| ChunkFailure::other(format!("GQL request failed: {}", e)))?;
+
+    if !response.status().is_success() {
+        return Err(ChunkFailure::from_status(response.status()));
+    }
+
+    let response_text = response
+        .text()
+        .await
+        .map_err(|e| ChunkFailure::other(format!("Failed to read response: {}", e)))?;
+
+    debug!("[WatchStreak] Raw batch response: {}", response_text);
+
+    let parsed: Vec<WatchStreakResponse> = serde_json::from_str(&response_text)
+        .map_err(|e| ChunkFailure::other(format!("Failed to parse response: {}", e)))?;
+
+    Ok(streaks_from_answers(chunk, parsed))
+}
+
+/// Batched streak read that keeps what Twitch did not answer apart from what it answered with
+/// none: see `streaks_from_answers`. A failed chunk is logged and skipped; only a run where every
+/// chunk failed is an error, or one stopped by a refused token (HTTP 401 or 403), which ends at
+/// the first chunk that meets it.
+pub(crate) async fn fetch_watch_streaks_batch(
+    channel_ids: &[String],
+) -> Result<HashMap<String, Option<WatchStreakSummary>>, String> {
     if channel_ids.is_empty() {
         return Ok(HashMap::new());
     }
@@ -457,82 +599,126 @@ pub async fn get_watch_streaks_batch(
 
     let client = crate::services::http::client().clone();
 
-    // Max 35 operations per batch per Twitch GQL limits.
-    // However, if the frontend sends more than 35, we'll process them in chunks.
-    let mut results_map = HashMap::new();
+    let mut run = ChunkRun::default();
+    let chunks = channel_ids.chunks(35);
+    let total = chunks.len();
 
-    for chunk in channel_ids.chunks(35) {
-        let mut request_body = Vec::new();
-
-        for channel_id in chunk {
-            request_body.push(serde_json::json!({
-                "operationName": "RewardList",
-                "variables": {
-                    "channelID": channel_id,
-                    "shouldIncludeAllSuspendedStreaks": false
-                },
-                "extensions": {
-                    "persistedQuery": {
-                        "version": 1,
-                        "sha256Hash": REWARD_LIST_HASH
-                    }
-                }
-            }));
-        }
-
-        let response = client
-            .post("https://gql.twitch.tv/gql")
-            .headers(create_web_gql_headers(&token))
-            .json(&request_body)
-            .send()
-            .await
-            .map_err(|e| format!("GQL request failed: {}", e))?;
-
-        if !response.status().is_success() {
-            return Err(format!("GQL returned HTTP {}", response.status()));
-        }
-
-        let response_text = response
-            .text()
-            .await
-            .map_err(|e| format!("Failed to read response: {}", e))?;
-
-        debug!("[WatchStreak] Raw batch response: {}", response_text);
-
-        // A batched query returns an array of response objects
-        let parsed: Vec<WatchStreakResponse> = serde_json::from_str(&response_text)
-            .map_err(|e| format!("Failed to parse response: {}", e))?;
-
-        // Map results back to channel IDs. Since GQL batching guarantees the response
-        // order matches the request array order, we can zip them.
-        for (idx, res) in parsed.into_iter().enumerate() {
-            let channel_id = &chunk[idx];
-
-            let milestone = res
-                .data
-                .and_then(|d| d.channel)
-                .and_then(|c| c.self_connection)
-                .and_then(|s| s.watch_streak_milestone);
-
-            if let Some(m) = milestone {
-                // If it exists and is greater than 0, we track it
-                let streak_val = m.inner_milestone.value.parse::<i32>().unwrap_or(0);
-                if streak_val > 0 {
-                    results_map.insert(
-                        channel_id.clone(),
-                        WatchStreakSummary {
-                            streak_count: streak_val,
-                            share_status: m.inner_milestone.share_status,
-                            milestone_id: m.inner_milestone.id,
-                            copo_bonus: m.watch_streak_copo_bonus,
-                        },
-                    );
-                }
-            }
+    for chunk in chunks {
+        let outcome = fetch_streak_chunk(&client, &token, chunk).await;
+        if !run.record(outcome) {
+            break;
         }
     }
 
-    Ok(results_map)
+    run.finish(total)
+}
+
+/// Fetch watch streaks for multiple channels in batched GQL requests.
+/// Returns a map of channel_id -> WatchStreakSummary for channels with a positive streak.
+#[tauri::command]
+pub async fn get_watch_streaks_batch(
+    channel_ids: Vec<String>,
+) -> Result<HashMap<String, WatchStreakSummary>, String> {
+    let fetched = fetch_watch_streaks_batch(&channel_ids).await?;
+    Ok(fetched
+        .into_iter()
+        .filter_map(|(id, summary)| summary.filter(|s| s.streak_count > 0).map(|s| (id, s)))
+        .collect())
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::{streaks_from_answers, ChunkFailure, ChunkRun, WatchStreakResponse};
+    use reqwest::StatusCode;
+    use std::collections::HashMap;
+
+    fn answered(id: &str) -> HashMap<String, Option<super::WatchStreakSummary>> {
+        HashMap::from([(id.to_string(), None)])
+    }
+
+    #[test]
+    fn a_refused_token_stops_the_run_and_fails_it_even_after_an_answered_chunk() {
+        let mut run = ChunkRun::default();
+        assert!(run.record(Ok(answered("1"))));
+        assert!(!run.record(Err(ChunkFailure::from_status(StatusCode::UNAUTHORIZED))));
+        assert!(run.finish(5).is_err());
+
+        let mut run = ChunkRun::default();
+        assert!(!run.record(Err(ChunkFailure::from_status(StatusCode::FORBIDDEN))));
+        assert!(run.finish(5).is_err());
+    }
+
+    #[test]
+    fn other_failures_skip_the_chunk_and_keep_reading() {
+        for status in [StatusCode::TOO_MANY_REQUESTS, StatusCode::INTERNAL_SERVER_ERROR] {
+            let mut run = ChunkRun::default();
+            assert!(run.record(Err(ChunkFailure::from_status(status))));
+            assert!(run.record(Ok(answered("2"))));
+            let out = run.finish(2).expect("one chunk answered");
+            assert!(out.contains_key("2"));
+        }
+        let mut run = ChunkRun::default();
+        assert!(run.record(Err(ChunkFailure::other("timeout".to_string()))));
+        assert!(run.record(Err(ChunkFailure::other("timeout".to_string()))));
+        assert!(run.finish(2).is_err());
+    }
+
+    fn ids(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn answers(json: &str) -> Vec<WatchStreakResponse> {
+        serde_json::from_str(json).expect("answers parse")
+    }
+
+    const STREAK_5: &str = r#"{"data":{"channel":{"self":{"watchStreakMilestone":{"watchStreakMilestone":{"id":"m1","value":"5","shareStatus":"CAN_SHARE"},"watchStreakThreshold":3,"watchStreakCopoBonus":300}}}}}"#;
+    const CLEAN_NONE: &str = r#"{"data":{"channel":{"self":{"watchStreakMilestone":null}}}}"#;
+
+    #[test]
+    fn a_positive_streak_is_some_and_a_clean_none_is_none() {
+        let out = streaks_from_answers(
+            &ids(&["1", "2"]),
+            answers(&format!("[{STREAK_5},{CLEAN_NONE}]")),
+        );
+        assert_eq!(out.get("1").and_then(|s| s.as_ref()).map(|s| s.streak_count), Some(5));
+        assert!(matches!(out.get("2"), Some(None)));
+    }
+
+    #[test]
+    fn a_zero_value_streak_is_a_clean_none() {
+        let zero = STREAK_5.replace("\"value\":\"5\"", "\"value\":\"0\"");
+        let out = streaks_from_answers(&ids(&["1"]), answers(&format!("[{zero}]")));
+        assert!(matches!(out.get("1"), Some(None)));
+    }
+
+    #[test]
+    fn an_answer_with_errors_or_no_data_is_left_out() {
+        let errored = r#"{"errors":[{"message":"service error"}],"data":{"channel":null}}"#;
+        let empty = r#"{"data":null}"#;
+        let out = streaks_from_answers(
+            &ids(&["1", "2", "3"]),
+            answers(&format!("[{errored},{empty},{STREAK_5}]")),
+        );
+        assert!(!out.contains_key("1"));
+        assert!(!out.contains_key("2"));
+        assert!(out.contains_key("3"));
+    }
+
+    #[test]
+    fn a_short_answer_array_leaves_the_rest_unanswered() {
+        let out = streaks_from_answers(&ids(&["1", "2", "3"]), answers(&format!("[{STREAK_5}]")));
+        assert_eq!(out.len(), 1);
+        assert!(out.contains_key("1"));
+    }
+
+    #[test]
+    fn a_long_answer_array_never_indexes_past_the_chunk() {
+        let out = streaks_from_answers(
+            &ids(&["1"]),
+            answers(&format!("[{STREAK_5},{STREAK_5},{STREAK_5}]")),
+        );
+        assert_eq!(out.len(), 1);
+    }
 }
 
 #[cfg(test)]

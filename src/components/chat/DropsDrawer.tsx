@@ -5,14 +5,16 @@
 // horizontal bar, and a campaign with one reward draws it as one wide tile.
 // A sibling of the bar (never inside its glass), so its own blur reads the
 // chat behind it.
+import { Fragment } from 'react';
 import { motion } from 'framer-motion';
 import { Check } from 'phosphor-react';
-import type { HereCampaign, HereDrop, WatchDrops } from '../../stores/watchDropsStore';
+import { type HereCampaign, type HereDrop, type WatchDrops } from '../../stores/watchDropsStore';
 import { ACCENT_BUTTON, SUCCESS_FILL } from '../ui/glazeButtons';
 import { Tooltip } from '../ui/Tooltip';
 import { ConnectButton } from './DropsConnectButton';
 import { DropArt } from './DropArt';
 import { splitStatus } from './dropsStatusText';
+import { InventoryStalePill } from '../drops/InventoryStalePill';
 
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 
@@ -53,9 +55,11 @@ export function DrawerBody({ view, claimingId, onClaim }: Pick<Props, 'view' | '
   const one = view.campaigns.length === 1 ? view.campaigns[0] : null;
   return (
     <>
+        {view.inventory_stale && <InventoryStalePill className="mb-2" />}
         {one ? (
           <>
             <CampaignHeader campaign={one} />
+            <LinkNotice campaign={one} />
             <Rewards campaign={one} claimingId={claimingId} onClaim={onClaim} solo />
           </>
         ) : (
@@ -70,13 +74,15 @@ export function DrawerBody({ view, claimingId, onClaim }: Pick<Props, 'view' | '
             </div>
             {view.campaigns.map((campaign, i) =>
               campaign.drops.length === 1 ? (
-                <WideTile
-                  key={campaign.id}
-                  campaign={campaign}
-                  drop={campaign.drops[0]}
-                  claiming={claimingId === campaign.drops[0].id}
-                  onClaim={onClaim}
-                />
+                <Fragment key={campaign.id}>
+                  <WideTile
+                    campaign={campaign}
+                    drop={campaign.drops[0]}
+                    claiming={claimingId === campaign.drops[0].id}
+                    onClaim={onClaim}
+                  />
+                  <LinkNotice campaign={campaign} />
+                </Fragment>
               ) : (
                 // A campaign with several rewards gets its own header; a rule
                 // above it parts it from whatever came before.
@@ -85,6 +91,7 @@ export function DrawerBody({ view, claimingId, onClaim }: Pick<Props, 'view' | '
                   className={i === 0 ? 'mt-3' : 'mt-3 border-t border-white/[0.06] pt-3'}
                 >
                   <CampaignHeader campaign={campaign} />
+                  <LinkNotice campaign={campaign} />
                   <Rewards campaign={campaign} claimingId={claimingId} onClaim={onClaim} />
                 </section>
               ),
@@ -125,13 +132,25 @@ function CampaignHeader({ campaign }: { campaign: HereCampaign }) {
               {campaign.drops.map((d) => (
                 <i
                   key={d.id}
-                  className={`block h-1 w-3 rounded-full transition-colors duration-200 ${d.claimed ? 'bg-success' : 'bg-white/[0.16]'}`}
+                  className={`block h-1 w-3 rounded-full transition-colors duration-200 ${d.claimed ? 'bg-success' : 'bg-textPrimary/[0.18]'}`}
                 />
               ))}
             </span>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** A campaign whose rewards Twitch grants only to a linked game account says
+ *  so up front, with Connect, before any minutes are in. */
+function LinkNotice({ campaign }: { campaign: HereCampaign }) {
+  if (!campaign.needs_link || !campaign.link_url || !campaign.link_prompt) return null;
+  return (
+    <div className="mt-2.5 flex min-w-0 items-center justify-between gap-2.5">
+      <span className="min-w-0 text-[11px] leading-[14px] text-textSecondary">{campaign.link_prompt}</span>
+      <ConnectButton url={campaign.link_url} className="min-w-[64px] shrink-0" />
     </div>
   );
 }
@@ -301,14 +320,16 @@ function WideTile({
                 : drop.ready && !drop.pending
                   ? 'Ready to claim'
                   : drop.connect
-                    ? 'Link your game account to claim'
+                    ? drop.needs_link
+                      ? drop.status
+                      : 'Link your game account to claim'
                     : drop.watched
                       ? 'Watched, waiting on Twitch'
                       : drop.bar !== null
                         ? `${drop.current_minutes} of ${drop.required_minutes} min watched`
                         : drop.status}
             </span>
-            {!waiting && !drop.watched && (
+            {!waiting && !drop.watched && !(drop.connect && drop.needs_link) && (
               <Trailing drop={drop} linkUrl={campaign.link_url} claiming={claiming} onClaim={onClaim} />
             )}
           </div>
@@ -368,8 +389,9 @@ function Trailing({
       </button>
     );
   }
-  if (drop.connect && linkUrl) {
-    // Opens the game's page to link the account, in the browser.
+  if (drop.connect && linkUrl && !drop.needs_link) {
+    // Opens the game's page to link the account, in the browser. A reward
+    // whose campaign needs the link says so with its own Connect instead.
     return <ConnectButton url={linkUrl} className={span} />;
   }
   if (drop.connect || drop.watched) {

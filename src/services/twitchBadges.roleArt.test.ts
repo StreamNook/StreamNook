@@ -1,12 +1,7 @@
-// Run with: npm test
-//
 // A channel's FFZ moderator / VIP art reaches chat rows through the CHANNEL
 // badge index this module keeps per room. Rust (services/ffz_room_badges.rs)
 // substitutes the art into `fetch_channel_badges` and announces
 // `twitch-channel-badges-changed` when it lands late or the setting flips.
-// These tests hold the page half of that seam: an announce re-reads exactly
-// the rooms this window has indexed, and rows parsed afterwards wear the new
-// art while the role (set id, version, title) stays Twitch's.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -102,7 +97,6 @@ describe('channel role art on the page', () => {
     expect(mod.key).toBe('moderator/1');
     expect(mod.info.title).toBe('Moderator');
     expect(mod.info.image_url_4x).toBe(FFZ_MOD);
-    // Another room without art keeps Twitch's.
     expect(parseBadges('moderator/1', '71092938')[0].info.image_url_4x).toBe(TWITCH_MOD);
   });
 

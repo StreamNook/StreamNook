@@ -52,7 +52,6 @@ export function formatLiveFor(startedAt: string | null | undefined, now: number 
  * A ticking stream clock: "H:MM:SS" once past the first hour, "M:SS" before it.
  * Returns '' when there is no usable start time, and clamps a start time in the
  * future to "0:00" rather than counting backwards on a skewed clock.
- * `now` is injectable so the formatter can be tested without the wall clock.
  */
 export function formatUptimeClock(
     startedAt: string | null | undefined,

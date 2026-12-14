@@ -1,9 +1,7 @@
 // "Emote Sets" dashboard: manage 7TV emotes, sets, and editors for every
-// channel the signed-in 7TV account can edit, so there's no need to leave the
-// app for routine emote work. Opened from the command palette
-// (`openEmoteSets`) or contextually from the moderator menu (pre-selected to a
-// channel by Twitch id). Self-contained like DropsOverlay: reads its own store
-// flag.
+// channel the signed-in 7TV account can edit. Opened from the command palette
+// (`openEmoteSets`) or the moderator menu (pre-selected to a channel by Twitch
+// id). Reads its own store flag.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
@@ -64,7 +62,6 @@ export default function EmoteSetsOverlay() {
         const list = await getEditableChannels(undefined, forceRefresh || hasLoadedOnceRef.current);
         hasLoadedOnceRef.current = true;
         setChannels(list);
-        // Pick the contextual channel, else keep the current selection, else self.
         setSelectedId((prev) => {
           if (preferTwitchId) {
             const hit = list.find((c) => c.twitchId === preferTwitchId && c.inviteState === 'ACCEPTED');
@@ -88,14 +85,12 @@ export default function EmoteSetsOverlay() {
     [],
   );
 
-  // Load on open; reuse the cached channel list for instant paint and refresh quietly.
   useEffect(() => {
     if (!showEmoteSetsOverlay) return;
     load(initialTwitchId, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showEmoteSetsOverlay]);
 
-  // Apply an initial tab once channels resolve (handled by ChannelWorkspace key).
   const startTab: WorkspaceTab = (initialTab as WorkspaceTab) || 'emotes';
 
   const connect = useCallback(async () => {
@@ -108,7 +103,6 @@ export default function EmoteSetsOverlay() {
     }
   }, [addToast]);
 
-  // When the login window stores a token, reload.
   useEffect(() => {
     if (!showEmoteSetsOverlay) return;
     let un: (() => void) | undefined;
@@ -176,7 +170,6 @@ export default function EmoteSetsOverlay() {
             style={{ willChange: 'transform, opacity' }}
             className="w-[95vw] max-w-[1700px] h-[90vh] liquid-glass-panel flex flex-col overflow-hidden relative z-10"
           >
-            {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-borderSubtle shrink-0">
               <h2 className="text-lg font-semibold text-textPrimary flex items-center gap-2.5">
                 <SevenTVLogo className="h-5 w-auto text-[#29b6f6]" />
@@ -207,7 +200,6 @@ export default function EmoteSetsOverlay() {
               </div>
             </div>
 
-            {/* Body */}
             <div className="flex-1 min-h-0 flex">
               {loading ? (
                 <div className="flex-1 flex items-center justify-center text-textSecondary">
@@ -228,7 +220,6 @@ export default function EmoteSetsOverlay() {
                 </div>
               ) : (
                 <>
-                  {/* Channel rail */}
                   <div className="w-64 shrink-0 border-r border-borderSubtle flex flex-col">
                     <div className="overflow-y-auto custom-scrollbar flex-1 p-2 space-y-1">
                       {pendingInvites.length > 0 && (
@@ -303,7 +294,6 @@ export default function EmoteSetsOverlay() {
                     </div>
                   </div>
 
-                  {/* Workspace */}
                   <div className="flex-1 min-w-0">
                     {selected ? (
                       <ChannelWorkspace

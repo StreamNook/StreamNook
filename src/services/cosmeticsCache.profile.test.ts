@@ -79,7 +79,6 @@ describe('getFullProfileWithFallback answer flags', () => {
     expect(badgeCalls.n).toBe(1);
     expect(soon.wornAnswered).toBe(false);
 
-    // 7TV recovers; past the window the reopen reads again.
     inventory = { paints: PAINTS, badges: [] };
     later(31_000);
     const again = await getFullProfileWithFallback('1', 'one');
@@ -88,7 +87,6 @@ describe('getFullProfileWithFallback answer flags', () => {
     expect(again.wornAnswered).toBe(true);
     expect(again.seventvCosmetics.paints).toHaveLength(2);
 
-    // An answered profile is kept.
     later(10 * 60_000);
     await getFullProfileWithFallback('1', 'one');
     expect(badgeCalls.n).toBe(2);
@@ -117,8 +115,6 @@ describe('getFullProfileWithFallback answer flags', () => {
   it('a failed worn read served from memory still counts as failed', async () => {
     worn = { data: { paints: [], badges: [] }, hardFail: true };
     await getCosmeticsWithFallback('4');
-    // Inside the retry window the worn cosmetics come from memory, not 7TV;
-    // the failure travels with them.
     worn = { data: { paints: [PAINTS[0]], badges: [] }, hardFail: false };
     later(5_000);
     const profile = await getFullProfileWithFallback('4', 'four');

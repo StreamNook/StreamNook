@@ -1,8 +1,7 @@
 // Shared theme boot: resolves and applies the palette, glass strength, and
 // interface font from settings. Called by BOTH shells (desktop App.tsx and
 // mobile MobileApp.tsx) so a theme change behaves identically everywhere.
-// Extracted verbatim from App.tsx's theme effect; keep the two shells' boot
-// sequences in sync (see src/mobile/boot/useMobileBoot.ts for the mobile list).
+// Keep the two shells' boot sequences in sync (see src/mobile/boot/useMobileBoot.ts).
 import { useEffect } from 'react';
 import { useAppStore } from '../stores/AppStore';
 import {
@@ -24,7 +23,6 @@ import { Logger } from '../utils/logger';
 export function useThemeBoot(): void {
   const settings = useAppStore(state => state.settings);
 
-  // Apply theme when settings are loaded or theme changes
   useEffect(() => {
     const themeId = settings.theme || DEFAULT_THEME_ID;
     const customThemes = settings.custom_themes || [];

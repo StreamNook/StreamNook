@@ -29,10 +29,6 @@ interface AnnouncementsFile {
 const POLL_INTERVAL_MS = 30 * 60 * 1000;
 const DISMISSED_STORAGE_KEY = 'streamnook_dismissed_announcements_v1';
 
-// Set by the setup wizard when a brand-new user finishes onboarding. On the next
-// announcements fetch we fold whatever is currently live into the dismissed set,
-// so a fresh install starts clean and only sees announcements published after
-// signup. The existing backlog was meant for users who were already here.
 export const ANNOUNCEMENTS_BASELINE_PENDING_KEY = 'streamnook_announcements_baseline_pending_v1';
 
 const compareVersions = (a: string, b: string): number => {
@@ -66,9 +62,6 @@ const saveDismissed = (ids: Set<string>) => {
   }
 };
 
-// Solid, opaque tones — framing via an amber rim, a left inset bevel bar and a
-// dark drop shadow (no outer glow). The fill is near-opaque so the box stays
-// readable regardless of the glass slider, which strips backdrop blur at 0%.
 const severityTone = (severity: string) => {
   switch (severity) {
     case 'critical':
@@ -106,8 +99,6 @@ const AnnouncementsBanner = () => {
     try {
       const file = await invoke<AnnouncementsFile>('fetch_announcements');
       const list = file.announcements ?? [];
-      // Fresh install just finished onboarding: treat everything live right now
-      // as already seen so the backlog doesn't dump on a first-time user.
       if (localStorage.getItem(ANNOUNCEMENTS_BASELINE_PENDING_KEY)) {
         setDismissed((prev) => {
           const next = new Set(prev);

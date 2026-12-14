@@ -29,7 +29,6 @@ function rustRewardBlocks(): string[] {
     .sort();
 }
 
-/** The TS `RewardBlock` union members. */
 function tsRewardBlocks(): string[] {
   const src = read('src/types/index.ts');
   const m = src.match(/export type RewardBlock =([\s\S]*?);/);
@@ -37,7 +36,6 @@ function tsRewardBlocks(): string[] {
   return [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]).sort();
 }
 
-/** A Tauri command's parameter names, from its Rust signature. */
 function rustParams(file: string, fnName: string): string[] {
   const src = read(file);
   const m = src.match(new RegExp(`pub async fn ${fnName}\\(([\\s\\S]*?)\\)\\s*->`));

@@ -21,10 +21,8 @@ import {
   CLIP_PERIODS,
   VIDEO_KINDS,
   VIDEO_SORTS,
-  countLine,
   emptyLine,
   mergePage,
-  metaLine,
   shelfArgs,
   shelfKey,
   type ClipPeriod,
@@ -42,7 +40,6 @@ interface ChannelSheetState {
   close: () => void;
 }
 
-/** Which channel's sheet is open. One at a time, over everything. */
 export const useChannelSheet = create<ChannelSheetState>((set) => ({
   channel: null,
   open: (channel) => set({ channel }),
@@ -143,7 +140,6 @@ const ChannelMedia: React.FC<{ channel: TwitchStream }> = ({ channel }) => {
     void load(true, null);
   }, [load]);
 
-  // The next page when the last row comes into view.
   const tailRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const tail = tailRef.current;
@@ -209,13 +205,21 @@ const ChannelMedia: React.FC<{ channel: TwitchStream }> = ({ channel }) => {
         </div>
       )}
 
-      <div className="flex flex-col gap-3.5 py-2">
+      <div className="flex flex-col gap-2.5 py-2">
         {rows.map((row) => (
           <MediaRowButton
             key={row.id}
             thumbnailUrl={row.thumbnailUrl}
             title={row.title}
-            lines={[metaLine(row), countLine(row)]}
+            kind={row.kind}
+            durationLabel={row.lengthLabel}
+            viewsLabel={row.viewsLabel}
+            recording={row.recording}
+            lines={[
+              row.kind === 'clip'
+                ? [row.byline, row.ageLabel].filter(Boolean).join(' · ')
+                : [row.ageLabel, row.byline].filter(Boolean).join(' · '),
+            ]}
             progress={row.progress}
             watched={row.watched}
             onOpen={() => open(row)}

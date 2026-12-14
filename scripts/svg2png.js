@@ -9,7 +9,6 @@ const size = parseInt(process.argv[4] || '1024');
 
 const svg = fs.readFileSync(svgPath, 'utf-8');
 
-// Render SVG at high resolution
 const resvg = new Resvg(svg, {
   fitTo: { mode: 'width', value: 2048 },
 });
@@ -17,7 +16,6 @@ const resvg = new Resvg(svg, {
 const rendered = resvg.render();
 const pngBuffer = rendered.asPng();
 
-// Center in a square canvas with transparent background
 sharp(pngBuffer)
   .resize({
     width: size,
@@ -30,7 +28,6 @@ sharp(pngBuffer)
   .toFile(outPath)
   .then(() => {
     console.log(`Saved ${size}x${size} PNG to ${outPath}`);
-    // Verify alpha channel
     return sharp(outPath).metadata();
   })
   .then(meta => {

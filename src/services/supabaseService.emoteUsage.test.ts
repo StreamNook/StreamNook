@@ -14,7 +14,6 @@ interface Row {
 
 const db = vi.hoisted(() => ({
   rows: [] as Row[],
-  /** Every read the function made, as the query the fake saw. */
   reads: [] as Array<{ columns: string; user: string | null; order: string[]; limit: number | null; range: [number, number] | null }>,
   failPage: -1,
 }));

@@ -1,11 +1,7 @@
 // What floats over a paused phone chat: the round resume button at the bottom
-// right, and the swipe-to-reply hint until it has been learned.
-//
-// The button is a chevron in a glazed circle; once new messages arrive, the
-// chevron turns into how many ("+3", then "99+", so it always fits the circle),
-// and every change rolls the number up. Tapping it goes back to the newest messages and resumes live. The
-// pair rides above the composer's suggestion strip while that strip covers the
-// bottom of the chat, and settles back when it goes.
+// right (its chevron turns into the new-message count, "+3" up to "99+", rolling
+// on every change) and the swipe-to-reply hint until it has been learned. The
+// pair rides above the composer's suggestion strip while that strip covers the chat.
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CaretDown } from 'phosphor-react';
@@ -28,7 +24,6 @@ function useSteppedCount(count: number): number {
   const lastStep = useRef(0);
   useEffect(() => {
     if (count === shown) return;
-    // Back to nothing (a resume) goes at once; a rise waits out the step.
     const wait = count === 0 ? 0 : Math.max(0, RESUME_COUNT_STEP_MS - (performance.now() - lastStep.current));
     const timer = setTimeout(() => {
       lastStep.current = performance.now();
@@ -73,8 +68,6 @@ const ResumeButton: React.FC<{ sliceKey: string; onResume: () => void }> = ({ sl
       >
         <CaretDown size={18} weight="bold" />
       </motion.span>
-      {/* Every change rolls: the old number rises out as the new one rises in,
-          clipped to the number's own line, so two are never stacked. */}
       <span aria-hidden className={MARK}>
         <span className="relative inline-flex h-4 items-center justify-center overflow-hidden">
           <AnimatePresence initial={false} mode="popLayout">
@@ -101,11 +94,9 @@ export const PausedOverlay: React.FC<{
   paused: boolean;
   /** The chat's slice key for the count; empty counts nothing (a replay). */
   sliceKey: string;
-  /** Show the reply hint (paused, the room can take a reply, not learned yet). */
   hint: boolean;
   /** The hint's words, fitted to its column ("Swipe left on a message to reply", or shorter). */
   hintWords: string;
-  /** How far to rise over the composer's strip. */
   lift: number;
   onResume: () => void;
 }> = ({ paused, sliceKey, hint, hintWords, lift, onResume }) => (

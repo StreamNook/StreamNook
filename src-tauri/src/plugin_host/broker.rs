@@ -36,10 +36,18 @@ pub async fn handle_host_method(
         }
         "set_upstream" => {
             require_method(record, "set_upstream")?;
-            let stream_id = params
+            if host.hand_back.is_stopping(&record.id) {
+                return Err(RpcErr::unknown_stream("a plugin that is stopping"));
+            }
+            let plugin_stream_id = params
                 .get("stream_id")
                 .and_then(|v| v.as_str())
                 .ok_or_else(|| RpcErr::invalid_params("stream_id is required"))?;
+            let stream_id = host
+                .hand_back
+                .app_side(&record.id, plugin_stream_id)
+                .ok_or_else(|| RpcErr::unknown_stream(plugin_stream_id))?;
+            let stream_id = stream_id.as_str();
             let playlist_url = params
                 .get("playlist_url")
                 .and_then(|v| v.as_str())
@@ -262,6 +270,16 @@ async fn get_credential(
                         .set_credential_consent(&record.id, kind, "always")
                         .await;
                 }
+                Ok(Ok(ConsentDecision::Deny)) => {
+                    let host = host.clone();
+                    let plugin_id = record.id.clone();
+                    let what = super::credential_label(kind);
+                    tokio::spawn(async move {
+                        let power = super::registry::Power::Off(super::registry::OffReason::Permission { what });
+                        let _ = host.switch_power(&plugin_id, power).await;
+                    });
+                    return Err(RpcErr::consent_denied());
+                }
                 _ => return Err(RpcErr::consent_denied()),
             }
         }
@@ -397,6 +415,27 @@ fn validate_panel_schema(schema: &Value) -> Result<(), RpcErr> {
 #[cfg(desktop)]
 const DROPS_STATUS_SLOT: &str = "drops.status";
 
+const PLAYBACK_STATUS_SLOT: &str = "playback.status";
+
+/// Sends the plugin's last playback status again, after one of its streams
+/// changed place in the app and before it has anything new to say.
+pub fn resend_playback_status(host: &Arc<HostInner>, plugin_id: &str) {
+    let value = {
+        let Ok(mut all) = host.slot_values.lock() else {
+            return;
+        };
+        let Some(held) = all.get_mut(plugin_id).and_then(|s| s.get_mut(PLAYBACK_STATUS_SLOT)) else {
+            return;
+        };
+        *held = host.hand_back.status_for_app(plugin_id, held.take());
+        held.clone()
+    };
+    let _ = host.app.emit(
+        "plugin://status",
+        json!({ "plugin_id": plugin_id, "slot": PLAYBACK_STATUS_SLOT, "value": value }),
+    );
+}
+
 /// `set_status` notification: the plugin pushes a value into a named status
 /// slot it declared. The host forwards it to the frontend as a `plugin://status`
 /// event for whatever UI region owns that slot. Slots the plugin did not
@@ -408,11 +447,29 @@ pub fn handle_set_status(host: &Arc<HostInner>, record: &InstalledPlugin, params
     if !record.granted.status.iter().any(|s| s == slot) {
         return;
     }
-    let value = params.get("value").cloned().unwrap_or(Value::Null);
+    let mut value = params.get("value").cloned().unwrap_or(Value::Null);
+    if slot == PLAYBACK_STATUS_SLOT {
+        value = host.hand_back.status_for_app(&record.id, value);
+    }
+    let shown_changed = {
+        let Ok(mut all) = host.slot_values.lock() else {
+            return;
+        };
+        let slots = all.entry(record.id.clone()).or_default();
+        let before = super::status::summary_and_prompt(record, Some(&*slots));
+        slots.insert(slot.to_string(), value.clone());
+        before != super::status::summary_and_prompt(record, Some(&*slots))
+    };
     let _ = host.app.emit(
         "plugin://status",
         json!({ "plugin_id": record.id, "slot": slot, "value": value }),
     );
+    if shown_changed {
+        let _ = host.app.emit(
+            "plugin://summary-changed",
+            json!({ "plugin_id": record.id }),
+        );
+    }
     // The tray and the keep-alive rule read the provider's drops status.
     #[cfg(desktop)]
     if slot == DROPS_STATUS_SLOT {
@@ -448,21 +505,13 @@ pub fn append_plugin_log(plugin_id: &str, level: &str, message: &str) {
         log::log!(plugin_log_level(level), "[Plugin:{}] {}", plugin_id, message);
     }
     if let Ok(dir) = registry::plugin_state_dir(plugin_id) {
-        let path = dir.join("plugin.log");
-        if std::fs::metadata(&path).is_ok_and(|m| m.len() > PLUGIN_LOG_MAX_BYTES) {
-            let _ = std::fs::rename(&path, dir.join("plugin.log.1"));
-        }
         let line = format!(
             "{} [{}] {}\n",
             chrono::Utc::now().to_rfc3339(),
             level,
             message
         );
-        let _ = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-            .and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
+        registry::append_rotating(&dir.join("plugin.log"), &line, PLUGIN_LOG_MAX_BYTES);
     }
 }
 

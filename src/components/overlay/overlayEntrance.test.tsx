@@ -1,6 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
 // Entrances: rows that arrive together enter one after another, catch-up rows
 // (history, restored chat, a reconnect's refill) appear without one, and the
 // stagger never delays the retract fade.

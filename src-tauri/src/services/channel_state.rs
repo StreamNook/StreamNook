@@ -9,7 +9,7 @@
 //! channel (viewers 60 s, points 60 s, pinned 30 s), so two windows on one
 //! channel polled it twice, and the viewer count was fetched from the WebView
 //! straight to Helix with credentials the page asked Rust for. Now windows
-//! register a watch (`watch_channel_state`, refcounted), Rust polls each
+//! register a watch (`watch_channel_state`, counted per window), Rust polls each
 //! section on its own cadence and emits `channel-state` only when the
 //! content changed; the viewer poll is one Helix call for every watched
 //! channel at once. Nothing polls for a channel nobody is looking at.
@@ -247,8 +247,14 @@ pub enum ChannelUpdate {
     },
 }
 
-struct Watched {
-    channel_id: String,
+/// The holder of every watch Rust keeps for itself (the watch session, the
+/// chat tabs, the chat dock, automations). No window has an empty label, so a
+/// closing window never takes these away.
+const INTERNAL: &str = "";
+
+/// One holder's watches on a channel.
+#[derive(Default)]
+struct Held {
     refs: usize,
     /// How many of `refs` want points and pinned messages too. A live-only
     /// watch (a docked chat's row in the chat list) rides the batched viewer
@@ -256,9 +262,69 @@ struct Watched {
     full_refs: usize,
 }
 
+struct Watched {
+    channel_id: String,
+    /// By window label, or `INTERNAL`.
+    holders: HashMap<String, Held>,
+}
+
+impl Watched {
+    fn wants_all(&self) -> bool {
+        self.holders.values().any(|h| h.full_refs > 0)
+    }
+}
+
+/// Every watched channel, by login.
+type Watches = HashMap<String, Watched>;
+
+/// Counts one watch. Whether it is the channel's first, and the first that
+/// wants every section.
+fn add_watch(watches: &mut Watches, holder: &str, login: &str, channel_id: &str, live_only: bool) -> (bool, bool) {
+    let first = !watches.contains_key(login);
+    let w = watches
+        .entry(login.to_string())
+        .or_insert_with(|| Watched { channel_id: channel_id.to_string(), holders: HashMap::new() });
+    let first_full = !live_only && !w.wants_all();
+    let held = w.holders.entry(holder.to_string()).or_default();
+    held.refs += 1;
+    held.full_refs += usize::from(!live_only);
+    (first, first_full)
+}
+
+/// Ends one of `holder`'s watches; true when nobody watches the channel now.
+fn drop_watch(watches: &mut Watches, holder: &str, login: &str, live_only: bool) -> bool {
+    let Some(w) = watches.get_mut(login) else { return false };
+    let Some(held) = w.holders.get_mut(holder) else { return false };
+    held.refs -= 1;
+    if !live_only {
+        held.full_refs = held.full_refs.saturating_sub(1);
+    }
+    if held.refs == 0 {
+        w.holders.remove(holder);
+    }
+    let gone = w.holders.is_empty();
+    if gone {
+        watches.remove(login);
+    }
+    gone
+}
+
+/// Ends every watch `holder` still has; the channels nobody watches now.
+fn drop_holder(watches: &mut Watches, holder: &str) -> Vec<String> {
+    let mut gone = Vec::new();
+    watches.retain(|login, w| {
+        w.holders.remove(holder);
+        if w.holders.is_empty() {
+            gone.push(login.clone());
+        }
+        !w.holders.is_empty()
+    });
+    gone
+}
+
 struct Inner {
     app: AppHandle,
-    watched: RwLock<HashMap<String, Watched>>,
+    watched: RwLock<Watches>,
     state: RwLock<HashMap<String, ChannelState>>,
     /// Live answers from the watch session, by login, with the time they hold
     /// until. Kept apart from `state`: a channel opened again right after its
@@ -355,19 +421,25 @@ pub fn start(app: AppHandle) {
 }
 
 async fn fully_watched_logins(inner: &Inner) -> Vec<String> {
-    inner.watched.read().await.iter().filter(|(_, w)| w.full_refs > 0).map(|(k, _)| k.clone()).collect()
+    inner.watched.read().await.iter().filter(|(_, w)| w.wants_all()).map(|(k, _)| k.clone()).collect()
 }
 
-/// A window started showing chat for `login`. The first watcher triggers an
-/// immediate refresh of every section it wants; the current state is returned
-/// so the caller can paint without waiting for the events. `live_only` asks
-/// for the live section (viewers, start, title, category) and nothing else.
+/// Rust itself needs `login`'s state. Ends with `unwatch`, never with a window.
 pub async fn watch(login: &str, channel_id: &str, live_only: bool) -> ChannelState {
+    watch_from(INTERNAL, login, channel_id, live_only).await
+}
+
+/// The window `holder` started showing chat for `login`. The first watcher
+/// triggers an immediate refresh of every section it wants; the current state
+/// is returned so the caller can paint without waiting for the events.
+/// `live_only` asks for the live section (viewers, start, title, category) and
+/// nothing else.
+pub async fn watch_from(holder: &str, login: &str, channel_id: &str, live_only: bool) -> ChannelState {
     let login = login.to_lowercase();
     let Some(inner) = SERVICE.get() else {
         return ChannelState { login, channel_id: channel_id.to_string(), ..Default::default() };
     };
-    let (first, first_full) = register(inner, &login, channel_id, live_only).await;
+    let (first, first_full) = register(inner, holder, &login, channel_id, live_only).await;
     if first_full {
         // On its own task: three lookups that the other sections need not wait for.
         let inner = inner.clone();
@@ -392,14 +464,14 @@ pub async fn watch(login: &str, channel_id: &str, live_only: bool) -> ChannelSta
     inner.state.read().await.get(&login).cloned().unwrap_or_default()
 }
 
-/// Live-only watches on several channels at once (a chat tab strip's): one
+/// Live-only internal watches on several channels at once (a chat tab strip's): one
 /// viewer refresh for all of them, where a `watch` apiece started one each,
 /// and every refresh also asks for each live channel's collaboration.
 pub async fn watch_live_many(channels: &[(String, String)]) {
     let Some(inner) = SERVICE.get() else { return };
     let mut any_first = false;
     for (login, id) in channels {
-        any_first |= register(inner, &login.to_lowercase(), id, true).await.0;
+        any_first |= register(inner, INTERNAL, &login.to_lowercase(), id, true).await.0;
     }
     if any_first {
         let inner = inner.clone();
@@ -410,25 +482,8 @@ pub async fn watch_live_many(channels: &[(String, String)]) {
 /// Counts one watcher of `login` (lowercased) and, for its first, seeds the
 /// state: live at once when the watch session just saw it go live. Returns
 /// whether this was the first watcher, and the first that wants every section.
-async fn register(inner: &Inner, login: &str, channel_id: &str, live_only: bool) -> (bool, bool) {
-    let full = usize::from(!live_only);
-    let (first, first_full) = {
-        let mut watched = inner.watched.write().await;
-        match watched.get_mut(login) {
-            Some(w) => {
-                w.refs += 1;
-                w.full_refs += full;
-                (false, full == 1 && w.full_refs == 1)
-            }
-            None => {
-                watched.insert(
-                    login.to_string(),
-                    Watched { channel_id: channel_id.to_string(), refs: 1, full_refs: full },
-                );
-                (true, full == 1)
-            }
-        }
-    };
+async fn register(inner: &Inner, holder: &str, login: &str, channel_id: &str, live_only: bool) -> (bool, bool) {
+    let (first, first_full) = add_watch(&mut *inner.watched.write().await, holder, login, channel_id, live_only);
     if first {
         // A channel the watch session saw go live a moment ago starts out live:
         // Helix may not list it yet, and the first poll would read it offline.
@@ -446,30 +501,54 @@ async fn register(inner: &Inner, login: &str, channel_id: &str, live_only: bool)
     (first, first_full)
 }
 
-/// A window stopped showing chat for `login`. The last watcher drops the state.
-/// `live_only` matches the watch it ends.
+/// Ends one of Rust's own watches. `live_only` matches the watch it ends.
 pub async fn unwatch(login: &str, live_only: bool) {
+    unwatch_from(INTERNAL, login, live_only).await;
+}
+
+/// The window `holder` stopped showing chat for `login`. The last watcher
+/// drops the state. `live_only` matches the watch it ends.
+pub async fn unwatch_from(holder: &str, login: &str, live_only: bool) {
     let login = login.to_lowercase();
     let Some(inner) = SERVICE.get() else { return };
-    let gone = {
-        let mut watched = inner.watched.write().await;
-        match watched.get_mut(&login) {
-            Some(w) if w.refs > 1 => {
-                w.refs -= 1;
-                if !live_only {
-                    w.full_refs = w.full_refs.saturating_sub(1);
-                }
-                false
-            }
-            Some(_) => {
-                watched.remove(&login);
-                true
-            }
-            None => false,
-        }
-    };
+    let gone = drop_watch(&mut *inner.watched.write().await, holder, &login, live_only);
     if gone {
-        inner.state.write().await.remove(&login);
+        forget_unwatched(inner, &[login]).await;
+    }
+}
+
+/// The window `label` is gone, or is loading a new page: the watches its old
+/// page never ended stop. The counts change before this returns (unless a
+/// reader holds them right now), so a new page's own watches come after it.
+pub fn release_window(label: &str) {
+    let Some(inner) = SERVICE.get() else { return };
+    if label == INTERNAL {
+        return;
+    }
+    let gone = inner.watched.try_write().ok().map(|mut watched| drop_holder(&mut watched, label));
+    if gone.as_ref().is_some_and(Vec::is_empty) {
+        return;
+    }
+    let label = label.to_string();
+    tauri::async_runtime::spawn(async move {
+        let gone = match gone {
+            Some(gone) => gone,
+            None => drop_holder(&mut *inner.watched.write().await, &label),
+        };
+        forget_unwatched(inner, &gone).await;
+    });
+}
+
+/// Drops the state of each channel in `logins` that nobody watches. Checked
+/// again under the lock: a watch since then owns a fresh state.
+async fn forget_unwatched(inner: &Inner, logins: &[String]) {
+    let watched = inner.watched.read().await;
+    let mut state = inner.state.write().await;
+    for login in logins {
+        if !watched.contains_key(login) {
+            state.remove(login);
+            crate::services::channel_rewards::forget_stream_start(login);
+        }
     }
 }
 
@@ -1051,7 +1130,7 @@ async fn refresh_points(inner: &Inner, login: &str) {
 /// after an account change the new read replaces everything.
 async fn refresh_relationship(inner: &Inner, login: &str, merge: bool) {
     let channel_id = match inner.watched.read().await.get(login) {
-        Some(w) if w.full_refs > 0 && !w.channel_id.is_empty() => w.channel_id.clone(),
+        Some(w) if w.wants_all() && !w.channel_id.is_empty() => w.channel_id.clone(),
         _ => return,
     };
     let (read, subs_answered) = channel_relationship::read_twitch(&channel_id, login).await;
@@ -1127,7 +1206,7 @@ async fn login_for_id(inner: &Inner, channel_id: &str) -> Option<String> {
         .read()
         .await
         .iter()
-        .find(|(_, w)| w.channel_id == channel_id && w.full_refs > 0)
+        .find(|(_, w)| w.channel_id == channel_id && w.wants_all())
         .map(|(login, _)| login.clone())
 }
 
@@ -1375,7 +1454,7 @@ pub fn settle_pin(channel_id: &str, change: PinChange) {
                 .read()
                 .await
                 .iter()
-                .filter(|(_, w)| w.full_refs > 0 && w.channel_id == channel_id)
+                .filter(|(_, w)| w.wants_all() && w.channel_id == channel_id)
                 .map(|(login, _)| login.clone())
                 .collect();
             if logins.is_empty() {
@@ -1428,6 +1507,38 @@ mod tests {
         assert!(!gain(10, Some("WATCH")).chest);
     }
     use serde_json::json;
+
+    #[test]
+    fn a_closed_windows_watches_end_and_everyone_elses_stay() {
+        let mut w = Watches::new();
+        assert_eq!(add_watch(&mut w, "popout", "xqc", "1", false), (true, true));
+        assert_eq!(add_watch(&mut w, "popout", "xqc", "1", false), (false, false));
+        assert_eq!(add_watch(&mut w, INTERNAL, "xqc", "1", true), (false, false));
+        add_watch(&mut w, "popout", "alone", "2", false);
+        add_watch(&mut w, "main", "other", "3", false);
+
+        let mut gone = drop_holder(&mut w, "popout");
+        gone.sort();
+        assert_eq!(gone, ["alone"], "it had two watches on xqc and one here, and no page to end them");
+        assert!(!w["xqc"].wants_all(), "only the batched viewer poll goes on for the watch Rust keeps");
+        assert!(w["other"].wants_all());
+
+        // The same window's next page counts from nothing.
+        assert_eq!(add_watch(&mut w, "popout", "xqc", "1", false), (false, true));
+        assert!(!drop_watch(&mut w, "popout", "xqc", false));
+        assert!(drop_watch(&mut w, INTERNAL, "xqc", true));
+    }
+
+    #[test]
+    fn a_window_ends_only_its_own_watches() {
+        let mut w = Watches::new();
+        add_watch(&mut w, "main", "xqc", "1", false);
+        assert!(!drop_watch(&mut w, "popout", "xqc", false), "a late end from a swept window takes nothing");
+        assert!(w["xqc"].wants_all());
+        assert!(drop_watch(&mut w, "main", "xqc", false));
+        assert!(w.is_empty());
+        assert!(!drop_watch(&mut w, "main", "xqc", false));
+    }
 
     #[test]
     fn a_live_channel_reads_offline_only_after_two_misses() {

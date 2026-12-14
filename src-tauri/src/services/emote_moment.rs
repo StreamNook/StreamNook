@@ -18,8 +18,7 @@
 //!
 //! A chatter counts once per emote and a row counts each emote once, so one
 //! person spamming never makes the moment; it takes [`MIN_CHATTERS`] people.
-//! The face is meant to be calm (Brandon 2026-11-19: "it flips way too much
-//! and is just too in your face"): an emote keeps the face at least
+//! The face is meant to be calm: an emote keeps the face at least
 //! [`MIN_HOLD_MS`] once it takes it, whatever the room does meanwhile, and a
 //! new emote takes over only with a clear lead ([`takeover_needs`]: at least
 //! [`TAKEOVER_MARGIN`] more chatters, and half again as many in a busy room),
@@ -139,8 +138,8 @@ pub fn room_key(provider: &str, channel: &str) -> String {
 fn row_emotes(msg: &ChatMessage) -> Vec<(&str, &str, Option<&str>)> {
     let mut out: Vec<(&str, &str, Option<&str>)> = Vec::new();
     for seg in &msg.segments {
-        if let MessageSegment::Emote { content, emote_id, emote_url, is_zero_width, modifier_flags, is_personal, .. } = seg {
-            if *is_zero_width == Some(true) || modifier_flags.is_some() || *is_personal == Some(true) {
+        if let MessageSegment::Emote { content, emote_id, emote_url, is_zero_width, modifier_flags, is_personal, is_unlisted, .. } = seg {
+            if *is_zero_width == Some(true) || modifier_flags.is_some() || *is_personal == Some(true) || *is_unlisted {
                 continue;
             }
             if content.is_empty() || emote_url.is_empty() || out.iter().any(|(n, _, _)| *n == content.as_str()) {
@@ -447,6 +446,7 @@ mod tests {
                 modifier_flags: None,
                 is_personal: None,
                 local_path: None,
+                is_unlisted: false,
             })
             .collect();
         m
@@ -618,6 +618,11 @@ mod tests {
                 *modifier_flags = Some(1);
             }
             observe_at(k, &f, 0, now);
+            let mut u = row(user, &["Unlisted7tv"]);
+            if let MessageSegment::Emote { is_unlisted, .. } = &mut u.segments[0] {
+                *is_unlisted = true;
+            }
+            observe_at(k, &u, 0, now);
             observe_at(k, &row(user, &["Sys"]), F_SYSTEM, now);
         }
         assert_eq!(leader(k, now), None);

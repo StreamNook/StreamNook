@@ -118,10 +118,7 @@ test('a real edit to the look or the sources changes the save snapshot', () => {
   assert.notEqual(overlaySaveSnapshot({ ...p.style, gifScale: 1 }, p.sources), big);
 });
 
-// A rename used to nudge the style without changing it, and the snapshot held
-// only the look and sources, so a published overlay's new name never reached
-// the account. The name is part of what a save sends, so it is part of the
-// comparison.
+// The name is part of what a save sends, so it is part of the comparison.
 test('renaming a published overlay is a real difference; renaming it back is not', () => {
   const p = local('u1', 'Main', 'A', 15);
   const saved = profileSaveSnapshot(p);

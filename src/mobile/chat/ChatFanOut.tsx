@@ -20,8 +20,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { Ban, Clock, Copy, Pin, Reply, Trash2, User } from 'lucide-react';
+import { Ban, Clock, Copy, Languages, MessageSquareText, Pin, Reply, Trash2, User } from 'lucide-react';
 import { BucketTile, type Bucket } from '../../components/chat/ModBucketTile';
+import type { ReplyClickContext } from '../../utils/chatTriageHelpers';
 import { useAppStore } from '../../stores/AppStore';
 import { useChatUserStore } from '../../stores/chatUserStore';
 import { computePaintStyle } from '../../services/seventvService';
@@ -30,32 +31,38 @@ import { hapticCommit, hapticDestructive, hapticStep, hapticTick } from '../ui/h
 import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { useWindowShape } from '../ui/useWindowShape';
 
-export type FanAction = 'reply' | 'copy' | 'profile' | 'delete' | 'timeout' | 'ban' | 'pin';
+export type FanAction = 'reply' | 'copy' | 'profile' | 'thread' | 'translate' | 'delete' | 'timeout' | 'ban' | 'pin';
+
+export interface FanThreadContext {
+  rootId: string;
+  parentMsgId: string;
+  context?: ReplyClickContext;
+}
 
 export interface FanTarget {
   messageId: string;
   username: string;
   userId: string;
   content: string;
-  /** Anchor point: where the finger went down. */
+  threadContext?: FanThreadContext | null;
   originX: number;
   originY: number;
 }
 
-/** A fan bucket is a shared `Bucket` plus where on the fan it sits. */
 type FanBucket = Bucket & {
   id: FanAction;
   /** 0 = near arc, 1 = far arc. */
   ring: 0 | 1;
 };
 
-// Near arc = what you reach for constantly. Far arc = heavier, longer reach.
 // `activeTint` is only used by the translucent beside-chat layout; the fan
 // renders solid, which keys off the shared SOLID_TINT map by id.
 const EVERYONE: FanBucket[] = [
   { id: 'reply', label: 'Reply', icon: Reply, kind: 'neutral', activeTint: '', ring: 0 },
   { id: 'profile', label: 'Profile', icon: User, kind: 'neutral', activeTint: '', ring: 0 },
   { id: 'copy', label: 'Copy', icon: Copy, kind: 'neutral', activeTint: '', ring: 1 },
+  { id: 'thread', label: 'Thread', icon: MessageSquareText, kind: 'neutral', activeTint: '', ring: 1 },
+  { id: 'translate', label: 'Translate', icon: Languages, kind: 'neutral', activeTint: '', ring: 1 },
 ];
 
 const MOD_ONLY: FanBucket[] = [
@@ -66,14 +73,14 @@ const MOD_ONLY: FanBucket[] = [
 ];
 
 // Matches the shared tile's own `h-16 w-16`.
-const TILE = 64;
-// Sized against a ~360px-wide phone viewport: the far arc's full span has to fit
-// on screen or the clamp piles tiles on top of each other. 150 x 160deg spans
-// ~295px, leaving 4 far tiles ~98px apart centre to centre.
-const NEAR_R = 92;
-const FAR_R = 150;
-const NEAR_SPREAD = 120;
-const FAR_SPREAD = 160;
+export const FAN_TILE = 64;
+const TILE = FAN_TILE;
+// Sized against a ~360px-wide phone viewport with 3 near tiles and up to 5 far
+// tiles: NEAR_R = 78 and FAR_R = 150 give 72px radial clearance between rings.
+export const NEAR_R = 78;
+export const FAR_R = 150;
+export const NEAR_SPREAD = 120;
+export const FAR_SPREAD = 160;
 // Vertical room reserved above the far arc for the name chip, so it never lands
 // on a tile and the fan is pushed down rather than clipped near the top.
 const CHIP_CLEARANCE = 60;
@@ -84,7 +91,6 @@ const ENGAGE_R = 60;
 interface Props {
   target: FanTarget | null;
   isModerator: boolean;
-  /** Pin needs mod powers AND a resolvable message. */
   canPin: boolean;
   onCommit: (action: FanAction, timeoutSecs?: number) => void;
   onCancel: () => void;
@@ -92,6 +98,8 @@ interface Props {
   hide?: FanAction[];
   /** A release on Timeout without dialing a length: the swipe's first timeout, from Rust. */
   quickSeconds?: number;
+  /** The held message shows its translation, so Translate brings the original back. */
+  translated?: boolean;
 }
 
 export const ChatFanOut: React.FC<Props> = ({
@@ -102,6 +110,7 @@ export const ChatFanOut: React.FC<Props> = ({
   onCancel,
   hide,
   quickSeconds = 600,
+  translated = false,
 }) => {
   const { fold } = useWindowShape();
   const paintShadowMode = useAppStore((s) => s.settings.cosmetics?.paint_shadows) ?? 'all';
@@ -115,9 +124,11 @@ export const ChatFanOut: React.FC<Props> = ({
   const userColor = adjustNameColor(rawUserColor);
 
   const buckets = useMemo(() => {
-    const list = [...EVERYONE, ...(isModerator ? MOD_ONLY : [])].filter((b) => !hide?.includes(b.id));
-    return canPin ? list : list.filter((b) => b.id !== 'pin');
-  }, [hide, isModerator, canPin]);
+    const list = [...EVERYONE, ...(isModerator ? MOD_ONLY : [])]
+      .filter((b) => !hide?.includes(b.id) && (canPin || b.id !== 'pin'))
+      .map((b) => (translated && b.id === 'translate' ? { ...b, label: 'Original' } : b));
+    return list;
+  }, [hide, isModerator, canPin, translated]);
 
   // Tile centres, fanned upward from a fixed origin.
   //
@@ -139,8 +150,6 @@ export const ChatFanOut: React.FC<Props> = ({
       fold?.vertical && fold.x > 0 && fold.x < vw
         ? fold.x + fold.width + (vw - (fold.x + fold.width)) / 2
         : vw / 2;
-    // Keep the whole fan on screen: the far arc reaches FAR_R above the origin,
-    // and the name chip sits above that again.
     const minY = FAR_R + TILE / 2 + CHIP_CLEARANCE;
     const originY = Math.min(vh - 8, Math.max(minY, target.originY));
 
@@ -271,8 +280,6 @@ export const ChatFanOut: React.FC<Props> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-[9500] touch-none" style={{ pointerEvents: 'none' }}>
-      {/* Dim so the fan reads against a busy chat, and so it is obvious the rest
-          of the UI is not what you are interacting with. */}
       <motion.div
         className="absolute inset-0 bg-black/45"
         initial={{ opacity: 0 }}
@@ -318,7 +325,6 @@ export const ChatFanOut: React.FC<Props> = ({
             type: 'spring',
             stiffness: 520,
             damping: 34,
-            // Stagger outward so the fan reads as opening, not as appearing.
             delay: 0.012 * i,
           }}
         >

@@ -45,6 +45,7 @@ pub struct TileMeta {
     pub user_id: Option<String>,
     pub display_name: Option<String>,
     pub profile_image_url: Option<String>,
+    pub started_at: Option<String>,
 }
 
 /// A channel's account, looked up once per session.
@@ -191,6 +192,7 @@ fn build(
                     title: some(&s.title),
                     game_name: some(&s.game_name).or_else(|| last.get(login).and_then(|m| m.game_name.clone())),
                     tags: s.tags.clone(),
+                    started_at: some(&s.started_at),
                     ..Default::default()
                 },
                 None => TileMeta {
@@ -199,6 +201,7 @@ fn build(
                     title: None,
                     game_name: last.get(login).and_then(|m| m.game_name.clone()),
                     tags: None,
+                    started_at: None,
                     ..Default::default()
                 },
             };
@@ -280,6 +283,7 @@ mod tests {
                 display_name: Some("A".into()),
                 profile_image_url: Some("https://img/a.png".into()),
                 tags: None,
+                started_at: None,
             }
         );
         assert_eq!(now[1], TileMeta { login: "b".into(), live: false, title: None, game_name: Some("Chess".into()), ..Default::default() });
@@ -324,6 +328,28 @@ mod tests {
         last.insert("a".to_string(), now[0].clone());
         let retagged = TileMeta { tags: Some(vec!["Chill".into()]), ..now[0].clone() };
         assert_eq!(changed_entries(&last, &[retagged.clone()]), vec![retagged], "a tag-only change is sent");
+    }
+
+    #[test]
+    fn build_carries_started_at_for_live_and_clears_for_empty_or_offline() {
+        let logins = vec!["a".to_string(), "b".to_string(), "c".to_string()];
+        let mut live_with_start = stream("a", "hi", "Art");
+        live_with_start.started_at = "2026-12-10T12:00:00Z".to_string();
+        let live_empty_start = stream("b", "hi", "Art");
+        let mut last = HashMap::new();
+        last.insert(
+            "c".to_string(),
+            TileMeta {
+                login: "c".into(),
+                live: true,
+                started_at: Some("2026-12-10T10:00:00Z".into()),
+                ..Default::default()
+            },
+        );
+        let now = build(&logins, &[live_with_start, live_empty_start], &HashMap::new(), &last);
+        assert_eq!(now[0].started_at.as_deref(), Some("2026-12-10T12:00:00Z"));
+        assert_eq!(now[1].started_at, None);
+        assert_eq!(now[2].started_at, None);
     }
 
     #[test]

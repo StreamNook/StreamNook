@@ -27,10 +27,8 @@ interface ResumeSnapshot {
 }
 
 /**
- * Snapshot what the user is doing so the next launch can restore it. Called
- * right before the app restarts (an update, or a restart after the GPU
- * process came back without the GPU). Captures a live stream (clips and VODs
- * are skipped), whether the viewer had paused it, and whether MultiNook is open.
+ * Called right before the app restarts (an update, or a restart after the GPU
+ * process came back without the GPU). Clips and VODs are skipped.
  */
 export async function captureResumeSnapshot(): Promise<void> {
   const s = useAppStore.getState();
@@ -39,9 +37,8 @@ export async function captureResumeSnapshot(): Promise<void> {
   const multinookActive = usemultiNookStore.getState().isMultiNookActive;
   if (!live && !multinookActive) return;
 
-  // The COMPOSITE key, so a Kick stream resumes on Kick. Twitch rows still key
-  // as a bare login, so snapshots written before multi-platform browsing (and
-  // every Twitch snapshot after it) restore exactly as they always did.
+  // The COMPOSITE key, so a Kick stream resumes on Kick. Twitch rows key as a
+  // bare login.
   const isTwitch = !!live && streamProvider(live) === 'twitch';
   const intent = live ? pauseIntentOf('main') : null;
   const snapshot: ResumeSnapshot = {

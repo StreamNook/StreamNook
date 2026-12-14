@@ -1,5 +1,4 @@
 // The live-alerts bell beside a Follow button.
-//
 // Shown only for a channel you follow or favorited, once Rust answers that
 // the channel has an identity it can mute. It sits to the LEFT of Follow:
 // the rows it joins are anchored on the right, so its arrival never moves
@@ -19,9 +18,7 @@ interface LiveAlertBellProps {
   userName?: string | null;
   /** The Follow button's own state; null while it is still checking. */
   isFollowing: boolean | null;
-  /** The Follow button's class, so the bell matches its size and surface. */
   buttonClassName: string;
-  /** Icon size classes, as the Follow button's icon. */
   iconClassName: string;
   tooltipSide?: 'top' | 'bottom';
   /** The icon family of the controls beside it: phosphor beside the player's

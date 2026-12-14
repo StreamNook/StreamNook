@@ -27,6 +27,8 @@
 //! API for other modules:
 //! - `acquire(channel, text).await`: wait for a slot, then the caller sends.
 //! - `reserve(channel, text)`: the same decision without waiting; returns the wait.
+//! - `reserve_fallback(channel, text)`: `reserve` for the one IRC try after a
+//!   refused Helix try; a line `acquire` already booked keeps that booking.
 //! - `record_sent(channel, text)`: count a send that did not go through `acquire`
 //!   (`ChatService::send_message` calls it for every Twitch send).
 //! - `budget(channel)`: the role, limits and room modes in force, for sizing a job.
@@ -219,6 +221,9 @@ struct ChannelFacts {
     last_text: Option<(String, Instant)>,
     /// When the latest send in this channel started. Only ever moves forward.
     last_sent: Option<Instant>,
+    /// Most recent posted chat line. Moderation commands and unsent or
+    /// cancelled bookings do not start the composer's slow-mode countdown.
+    last_chat_line: Option<Instant>,
     /// The automation booking whose send set `last_sent`; None for any other.
     last_sent_by: Option<u64>,
     /// What `last_sent` was before an automation's send start moved it (the
@@ -228,6 +233,39 @@ struct ChannelFacts {
     /// Booked slots whose send has not been recorded yet, oldest first, each
     /// with its automation booking id (None for a slot `acquire` handed out).
     pending: VecDeque<(Instant, Option<u64>)>,
+}
+
+/// How long a closed chat's own sends still shape the next one there. Longer
+/// than any slow mode, so leaving and coming back never forgets a wait.
+const LEFT_KEEP: Duration = Duration::from_secs(30 * 60);
+
+/// Follow-answer generations, process-wide: a countdown left over from a chat
+/// that closed never matches the same chat opened again.
+static NEXT_FOLLOW: AtomicU64 = AtomicU64::new(1);
+
+impl ChannelFacts {
+    fn set_follow(&mut self, follow: FollowFact) -> u64 {
+        self.follow = follow;
+        self.follow_gen = NEXT_FOLLOW.fetch_add(1, Ordering::Relaxed);
+        self.follow_gen
+    }
+
+    /// Nothing known about the room itself, only when the account last sent.
+    fn roomless(&self) -> bool {
+        self.modes == RoomModes::default()
+            && self.role.is_none()
+            && !self.viewer_is_sub
+            && self.room_id.is_none()
+            && self.follow == FollowFact::NotAsked
+    }
+
+    /// A booked or recent send that can still hold the next one back.
+    fn paces(&self, now: Instant) -> bool {
+        let recent = |at: Instant| now.saturating_duration_since(at) < LEFT_KEEP;
+        !self.pending.is_empty()
+            || [self.last_slot, self.last_sent, self.last_chat_line].into_iter().flatten().any(recent)
+            || self.last_text.as_ref().is_some_and(|(_, at)| recent(*at))
+    }
 }
 
 struct Limiter {
@@ -335,6 +373,11 @@ fn key(channel: &str) -> String {
     channel.trim().trim_start_matches('#').to_ascii_lowercase()
 }
 
+pub fn is_chat_line(text: &str) -> bool {
+    let word = text.split_whitespace().next().unwrap_or_default();
+    !word.starts_with('/') || word.eq_ignore_ascii_case("/me")
+}
+
 impl Limiter {
     /// A linked account's limiter.
     fn alt(login: Option<String>) -> Limiter {
@@ -343,6 +386,19 @@ impl Limiter {
 
     fn facts(&mut self, channel: &str) -> &mut ChannelFacts {
         self.channels.entry(key(channel)).or_default()
+    }
+
+    /// `channel`'s chat closed: what its room said (modes, role, follow) goes,
+    /// and so does every closed chat whose last send no longer matters.
+    fn leave(&mut self, channel: &str, now: Instant) {
+        if let Some(facts) = self.channels.get_mut(&key(channel)) {
+            facts.modes = RoomModes::default();
+            facts.role = None;
+            facts.viewer_is_sub = false;
+            facts.room_id = None;
+            facts.set_follow(FollowFact::NotAsked);
+        }
+        self.channels.retain(|_, f| !f.roomless() || f.paces(now));
     }
 
     /// Marks the account subscribed in every open channel whose user id is
@@ -624,6 +680,24 @@ impl Limiter {
         Ok(wait)
     }
 
+    /// The booking for a second try of a line whose first try Twitch refused.
+    /// When `text` still holds the plain booking `acquire` made for it, the
+    /// wait is that slot's remainder plus the role's spacing, with no
+    /// duplicate check and no second booking; otherwise it is `book`.
+    fn book_fallback(&mut self, channel: &str, text: &str, now: Instant) -> Result<Duration, Refusal> {
+        self.prune(now);
+        let spacing = Duration::from_millis(self.budget(channel, now).spacing_ms);
+        let booked = self.channels.get(&key(channel)).and_then(|f| {
+            let (last, at) = f.last_text.as_ref()?;
+            let held = last.trim() == text.trim() && f.pending.iter().any(|(t, id)| id.is_none() && t == at);
+            held.then_some(*at)
+        });
+        match booked {
+            Some(at) => Ok(at.saturating_duration_since(now) + spacing),
+            None => self.book(channel, text, now),
+        }
+    }
+
     /// An automation's booking: books nothing on a refusal or when the slot
     /// is more than `max_wait` away.
     fn book_engine(&mut self, channel: &str, text: &str, now: Instant, max_wait: Duration) -> Result<Booked, Refusal> {
@@ -691,6 +765,7 @@ impl Limiter {
         let facts = self.facts(&b.channel);
         facts.pending.retain(|(_, id)| *id != Some(b.id));
         note_sent(facts, sent_at, Some(b.id));
+        facts.last_chat_line = facts.last_chat_line.max(Some(sent_at));
     }
 
     /// Booking `b` never posted: its entry goes, a send start it marked is
@@ -768,6 +843,9 @@ impl Limiter {
         self.prune(now);
         let facts = self.facts(channel);
         note_sent(facts, now, None);
+        if is_chat_line(text) {
+            facts.last_chat_line = facts.last_chat_line.max(Some(now));
+        }
         // A send on a slot `acquire` booked is already counted. An
         // automation's slot is never taken here: it ends through its booking.
         if let Some(i) = facts
@@ -811,6 +889,27 @@ impl Limiter {
             Some(Role::Moderator) => Standing::Moderator,
             Some(Role::Vip) => Standing::Vip,
             Some(Role::Viewer) => Standing::Viewer { is_sub: facts.map(|f| f.viewer_is_sub).unwrap_or(false) },
+        }
+    }
+
+    /// A typed line uses the actual send time, so a reserved future slot cannot
+    /// lock the composer. An unknown role leaves the decision to Twitch.
+    fn manual_slow_wait_ms(&self, channel: &str, seconds: u64, now: Instant) -> Option<u64> {
+        if seconds == 0 {
+            return Some(0);
+        }
+        match self.standing(channel) {
+            Standing::Unknown => None,
+            // Twitch lets channels exempt subscribers; ROOMSTATE doesn't give
+            // that setting. Let the server decide whether these lines can post.
+            Standing::Viewer { is_sub: true } => Some(0),
+            Standing::Viewer { is_sub: false } => {
+                let wait = self.channels.get(&key(channel)).and_then(|f| f.last_chat_line)
+                    .map(|sent| Duration::from_secs(seconds).saturating_sub(now.saturating_duration_since(sent)))
+                    .unwrap_or_default();
+                Some(wait.as_millis().try_into().unwrap_or(u64::MAX))
+            }
+            _ => Some(0),
         }
     }
 
@@ -1111,7 +1210,6 @@ pub fn acquire_within_as(
     acquire_within_on(account, channel, text, max_wait)
 }
 
-/// `acquire_within_as` on a known limiter.
 #[cfg(test)]
 thread_local! {
     static ENGINE_BOOKINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -1123,6 +1221,7 @@ pub(crate) fn engine_bookings_for_test() -> usize {
     ENGINE_BOOKINGS.with(|c| c.get())
 }
 
+/// `acquire_within_as` on a known limiter.
 pub(crate) fn acquire_within_on(account: LimiterKey, channel: &str, text: &str, max_wait: Duration) -> Result<(Duration, Ticket), Refusal> {
     #[cfg(test)]
     ENGINE_BOOKINGS.with(|c| c.set(c.get() + 1));
@@ -1221,6 +1320,17 @@ pub fn note_alt_badges(account_id: &str, channel: &str, badges: &str) -> bool {
     with_limiter(&LimiterKey::Alt(account_id.to_string()), |l| l.own_badges(channel, badges))
 }
 
+/// The gap `account_id` keeps between two sends in `channel` for its own role
+/// there (never the slow-mode wait): the main limiter's for the main account,
+/// the linked account's own otherwise.
+pub fn role_spacing_as(account_id: &str, channel: &str) -> Duration {
+    let account = limiter_key_for(account_id);
+    if let LimiterKey::Alt(id) = &account {
+        note_alt_login(id);
+    }
+    Duration::from_millis(with_limiter(&account, |l| l.budget(channel, Instant::now()).spacing_ms))
+}
+
 /// The main account's limiter emptied, for engine tests that take turns on it.
 #[cfg(test)]
 pub(crate) fn reset_primary_for_test() {
@@ -1244,6 +1354,15 @@ pub fn reserve(channel: &str, text: &str) -> Result<Duration, Refusal> {
     l.book(channel, text, Instant::now())
 }
 
+/// `reserve` for the one fallback try of a line whose first try Twitch
+/// refused: a line `acquire` already booked keeps its booking and waits the
+/// role's spacing past it; any other line books like `reserve`.
+pub fn reserve_fallback(channel: &str, text: &str) -> Result<Duration, Refusal> {
+    let mut l = limiter();
+    own_login_hint(&mut l);
+    l.book_fallback(channel, text, Instant::now())
+}
+
 /// Wait for the next slot in `channel`, then return; the caller sends right
 /// after. Returns how long it waited.
 pub async fn acquire(channel: &str, text: &str) -> Result<Duration, Refusal> {
@@ -1260,6 +1379,21 @@ pub fn record_sent(channel: &str, text: &str) {
         return;
     }
     limiter().record(channel, text, Instant::now());
+}
+
+/// The room-wide interval, including when a linked account sends while the
+/// main account's role exempts it from slow mode.
+pub fn room_slow_seconds(channel: &str) -> Option<u64> {
+    limiter().channels.get(&key(channel))?.modes.slow_seconds
+}
+
+pub fn manual_slow_wait_ms(channel: &str, sender_account_id: Option<&str>) -> Option<u64> {
+    let seconds = room_slow_seconds(channel)?;
+    let account = sender_account_id.map(limiter_key_for).unwrap_or(LimiterKey::Primary);
+    if let LimiterKey::Alt(id) = &account {
+        note_alt_login(id);
+    }
+    with_limiter(&account, |l| l.manual_slow_wait_ms(channel, seconds, Instant::now()))
 }
 
 /// What USERSTATE last said `as_login` is in `channel`; None before it said,
@@ -1360,13 +1494,25 @@ pub fn own_follow_wanted(channel: &str) -> Option<String> {
 /// not following, `None` no answer. Returns the countdown generation.
 pub fn note_own_follow(channel: &str, answer: Option<Option<DateTime<Utc>>>) -> u64 {
     let mut l = limiter();
-    let facts = l.facts(channel);
-    facts.follow = match answer {
+    l.facts(channel).set_follow(match answer {
         Some(since) => FollowFact::Known(since),
         None => FollowFact::Unanswered,
-    };
-    facts.follow_gen += 1;
-    facts.follow_gen
+    })
+}
+
+/// Nothing is counting `channel`'s followers-only wait down any more (its room
+/// closed while the answer was coming or the countdown slept): the next
+/// ROOMSTATE there looks the follow up again.
+pub fn forget_own_follow(channel: &str) {
+    if let Some(facts) = limiter().channels.get_mut(&key(channel)) {
+        facts.set_follow(FollowFact::NotAsked);
+    }
+}
+
+/// `channel`'s chat closed. Its modes, role and follow are forgotten; its last
+/// sends keep pacing until they are too old to matter.
+pub fn forget_channel(channel: &str) {
+    limiter().leave(channel, Instant::now());
 }
 
 /// The account followed (or unfollowed) the channel whose user id is
@@ -1378,9 +1524,8 @@ pub fn note_own_follow_by_room_id(room_id: &str, following: bool) -> Vec<(String
     let mut touched = Vec::new();
     for (channel, facts) in l.channels.iter_mut() {
         if facts.room_id.as_deref() == Some(room_id) {
-            facts.follow = FollowFact::Known(following.then_some(now));
-            facts.follow_gen += 1;
-            touched.push((channel.clone(), facts.follow_gen));
+            let gen = facts.set_follow(FollowFact::Known(following.then_some(now)));
+            touched.push((channel.clone(), gen));
         }
     }
     touched
@@ -1531,7 +1676,7 @@ impl PacedIo for RealPacedIo {
         sender_id: &str,
     ) -> Result<crate::services::chat_service::SendResult, crate::services::chat_service::SendError> {
         real_only();
-        crate::services::chat_service::ChatService::send_message(text, None, Some(login), Some(broadcaster_id), Some(sender_id), None)
+        crate::services::chat_service::ChatService::send_message(text, None, Some(login), Some(broadcaster_id), Some(sender_id), None, None)
             .await
     }
 }
@@ -1661,6 +1806,30 @@ mod tests {
     }
 
     #[test]
+    fn manual_slow_mode_uses_actual_sends_and_the_sending_accounts_standing() {
+        let now = Instant::now();
+        let mut viewer = lim();
+        viewer.own_badges("room", "");
+        viewer.book("room", "planned", now).unwrap();
+        assert_eq!(viewer.manual_slow_wait_ms("room", 10, now), Some(0));
+        viewer.record("room", "posted", now);
+        viewer.record("room", "/mods", now + Duration::from_secs(1));
+        assert_eq!(viewer.manual_slow_wait_ms("#Room", 10, now + Duration::from_millis(1250)), Some(8750));
+        assert_eq!(viewer.manual_slow_wait_ms("room", 10, now + Duration::from_secs(10)), Some(0));
+        assert_eq!(viewer.manual_slow_wait_ms("room", 0, now), Some(0));
+        assert_eq!(viewer.manual_slow_wait_ms("elsewhere", 10, now), None);
+
+        let mut other = Limiter::alt(Some("other".into()));
+        other.record("room", "my message", now);
+        assert_eq!(other.manual_slow_wait_ms("room", 10, now), None);
+        for badges in ["vip/1", "moderator/1", "subscriber/3"] {
+            other.own_badges("room", badges);
+            assert_eq!(other.manual_slow_wait_ms("room", 10, now), Some(0));
+        }
+        assert_eq!(other.manual_slow_wait_ms("other", 10, now), Some(0));
+    }
+
+    #[test]
     fn room_modes_refuse_viewers() {
         let mut l = lim();
         let now = Instant::now();
@@ -1720,6 +1889,43 @@ mod tests {
         // Long after, the same text is fine again.
         let later = now + Duration::from_secs(40);
         assert!(l.book("chan", "same", later).is_ok());
+    }
+
+    #[test]
+    fn a_fallback_of_an_already_booked_line_keeps_its_booking() {
+        let mut l = lim();
+        let now = Instant::now();
+        l.book("chan", "paced", now).unwrap();
+        let sends = l.sends.len();
+        assert_eq!(l.book_fallback("chan", "paced", now), Ok(VIEWER_SPACING), "not refused as a duplicate");
+        assert_eq!(l.sends.len(), sends, "no second slot");
+        assert_eq!(l.channels["chan"].pending.len(), 1);
+        note_role(&mut l, "vipchan", "vip/1");
+        l.book("vipchan", "paced", now).unwrap();
+        assert_eq!(l.book_fallback("vipchan", "paced", now), Ok(PRIVILEGED_SPACING));
+    }
+
+    #[test]
+    fn a_linked_accounts_role_spacing_is_its_own_and_never_slow_mode() {
+        let (id, channel) = ("role_spacing_linked_test", "role_spacing_room");
+        with_limiter(&LimiterKey::Alt(id.into()), |l| l.facts(channel).modes.slow_seconds = Some(30));
+        assert_eq!(role_spacing_as(id, channel), VIEWER_SPACING);
+        note_alt_badges(id, channel, "moderator/1");
+        assert_eq!(role_spacing_as(id, channel), PRIVILEGED_SPACING);
+    }
+
+    #[test]
+    fn a_fallback_of_a_typed_line_books_like_reserve() {
+        let mut l = lim();
+        let now = Instant::now();
+        assert_eq!(l.book_fallback("chan", "typed", now), Ok(Duration::ZERO));
+        assert_eq!(l.sends.len(), 1);
+        assert_eq!(l.channels["chan"].pending.len(), 1);
+        l.record("chan", "typed", now);
+        assert_eq!(l.sends.len(), 1, "the send claims its own booking");
+        assert_eq!(l.book_fallback("chan", "typed", now), Err(Refusal::Duplicate), "a true duplicate");
+        l.facts("subs").modes.subs_only = Some(true);
+        assert_eq!(l.book_fallback("subs", "hi", now), Err(Refusal::SubsOnly));
     }
 
     #[test]
@@ -1882,7 +2088,51 @@ mod tests {
         assert_eq!(f["modes"]["slow_seconds"], 30);
     }
 
+    #[test]
+    fn a_closed_chat_forgets_its_room_and_stops_its_countdown() {
+        let mut l = lim();
+        let t = base();
+        let waiting = |l: &mut Limiter| {
+            let facts = l.facts("chan");
+            facts.modes.followers_only_minutes = Some(10);
+            facts.room_id = Some("1".into());
+            facts.set_follow(FollowFact::Known(Some(Utc::now())))
+        };
+        let old = waiting(&mut l);
+        assert!(l.follow_tick("chan", old, Utc::now()).is_some());
+
+        l.leave("#Chan", t);
+        assert!(l.channels.is_empty(), "never sent there, so nothing is kept");
+        assert!(l.follow_tick("chan", old, Utc::now()).is_none());
+
+        let new = waiting(&mut l);
+        assert_ne!(old, new);
+        assert!(l.follow_tick("chan", old, Utc::now()).is_none(), "the old countdown stays stopped");
+        assert!(l.follow_tick("chan", new, Utc::now()).is_some());
+    }
+
+    #[test]
+    fn a_closed_chat_still_paces_its_last_send_until_it_is_old() {
+        let mut l = lim();
+        let t = base();
+        note_role(&mut l, "chan", "");
+        l.record("chan", "hello", t);
+        l.leave("chan", t);
+        assert_eq!(l.known_channels(), ["chan"]);
+        assert_eq!(l.refusal("chan", "hello", t + ms(1_000)), Some(Refusal::Duplicate));
+
+        note_role(&mut l, "open", "moderator/1");
+        l.leave("other", t + LEFT_KEEP);
+        assert_eq!(l.known_channels(), ["open"], "an open chat's facts stay");
+    }
+
     // ---- automations' bookings ----------------------------------------------
+
+    impl Limiter {
+        fn known_channels(&self) -> Vec<&str> {
+            self.channels.keys().map(String::as_str).collect()
+        }
+    }
 
     fn base() -> Instant {
         Instant::now() + Duration::from_secs(100)
@@ -2434,7 +2684,7 @@ mod tests {
                 sender: Ok("1".into()),
                 room: Ok(Some(serde_json::json!({ "id": "42" }))),
                 slot: Ok(Duration::ZERO),
-                send: || Ok(SendResult { message_id: Some("m".into()), is_sent: true, drop_reason: None }),
+                send: || Ok(SendResult::sent(Some("m".into()))),
                 sent: AtomicUsize::new(0),
             }
         }

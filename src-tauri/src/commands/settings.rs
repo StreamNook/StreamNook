@@ -188,7 +188,19 @@ pub(crate) fn commit_settings_patch(
     after_settings_change(&settings, favorites_changed);
     write_settings_to_disk(&settings)?;
     flush_now_if_phone_idle();
+    let stream_queue_touched = keys.iter().any(|k| k == "stream_queue");
+    let cosmetics_touched = keys.iter().any(|k| k == "cosmetics");
+    let evolving_touched = keys.iter().any(|k| k == "evolution_auto_swap");
     let _ = app.emit(SETTINGS_UPDATED_EVENT, SettingsUpdated { source, keys });
+    if stream_queue_touched {
+        let _ = app.emit(crate::services::stream_queue::STREAM_QUEUE_CHANGED, &settings.stream_queue);
+    }
+    if evolving_touched {
+        state.plugin_host.push_drops_settings();
+    }
+    if cosmetics_touched {
+        let _ = app.emit(crate::services::cosmetic_closet::COSMETICS_CLOSET_CHANGED, &settings.cosmetics.looks);
+    }
     if role_art_changed {
         // Every window's channel badge sets were built with the old choice.
         crate::services::ffz_room_badges::announce(None);
@@ -388,6 +400,20 @@ fn keep_absent_vertical_view(incoming: &serde_json::Map<String, serde_json::Valu
         .is_some();
     if !named {
         imported.video_player.vertical_view = current.video_player.vertical_view;
+    }
+}
+
+fn keep_absent_cosmetic_looks(
+    incoming: &serde_json::Map<String, serde_json::Value>,
+    current: &Settings,
+    imported: &mut Settings,
+) {
+    let named = incoming
+        .get("cosmetics")
+        .and_then(|group| group.get("looks"))
+        .is_some();
+    if !named {
+        imported.cosmetics.looks = current.cosmetics.looks.clone();
     }
 }
 
@@ -702,6 +728,27 @@ pub async fn set_evolution_closed(
     Ok(())
 }
 
+/// The evolution line the viewer picked on `track`, kept for the daily swap
+/// (`services::evolution::next_up`). Tracks Twitch no longer lists are dropped.
+pub fn set_evolution_home(app: &AppHandle, track: &str, lane: &str) {
+    use tauri::Manager;
+    let state = app.state::<AppState>();
+    let settings = {
+        let Ok(mut s) = state.settings.lock() else { return };
+        if s.evolution_home.get(track).map(String::as_str) == Some(lane) {
+            return;
+        }
+        let listed = crate::services::reward_drops::track_groups();
+        s.evolution_home.retain(|held, _| listed.iter().any(|g| &g.track == held));
+        s.evolution_home.insert(track.to_string(), lane.to_string());
+        s.clone()
+    };
+    if let Err(e) = write_settings_to_disk(&settings) {
+        log::warn!("[Evolution] could not keep the picked line: {e}");
+    }
+    state.plugin_host.push_drops_settings();
+}
+
 /// Hide (`hidden`) or show again one channel in every browse list, edited in
 /// place so a window with an older copy of the list cannot drop another's.
 ///
@@ -709,7 +756,6 @@ pub async fn set_evolution_closed(
 /// sends the field pick instead, and Rust builds the entry the way favorites
 /// are built.
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub async fn set_channel_hidden(
     app: AppHandle,
     channel: Option<FavoriteChannel>,
@@ -1042,8 +1088,10 @@ fn after_settings_change(saved: &Settings, favorites_changed: bool) {
     // Recompile chat rules if their groups changed (hash-gated, cheap).
     crate::services::chat_rules::ChatRules::refresh(settings);
     crate::services::streamer_mode::StreamerMode::refresh(settings);
+    crate::services::chat_profiles::ChatProfiles::refresh(settings);
     crate::services::mention_ping::refresh(settings);
     crate::services::mention_inbox::refresh(settings);
+    crate::services::streamnook_alert::refresh(settings);
     // Mentions while you're away: the server follows the switch and the rule.
     crate::services::mention_watch::client::refresh(settings);
     crate::services::whisper_inbox::refresh_settings(settings);
@@ -1246,6 +1294,7 @@ pub(crate) fn apply_imported_settings(
     imported.lift_custom_theme_muted();
     imported.map_legacy_event_keys();
     keep_absent_vertical_view(incoming_obj, &current, &mut imported);
+    keep_absent_cosmetic_looks(incoming_obj, &current, &mut imported);
     favorite_channels::repair(&mut imported);
     keep_this_machines_drops_fields(&current, &mut imported);
 
@@ -1278,7 +1327,19 @@ pub(crate) fn apply_imported_settings(
     // Immediate direct write, deliberately not debounced: the frontend reloads
     // right after this returns and must find the imported file on disk.
     write_settings_to_disk_sync(&imported)?;
+    let stream_queue_touched = keys.iter().any(|k| k == "stream_queue");
+    let cosmetics_touched = keys.iter().any(|k| k == "cosmetics");
+    let evolving_touched = keys.iter().any(|k| k == "evolution_auto_swap");
     let _ = app.emit(SETTINGS_UPDATED_EVENT, SettingsUpdated { source: None, keys });
+    if stream_queue_touched {
+        let _ = app.emit(crate::services::stream_queue::STREAM_QUEUE_CHANGED, &imported.stream_queue);
+    }
+    if evolving_touched {
+        state.plugin_host.push_drops_settings();
+    }
+    if cosmetics_touched {
+        let _ = app.emit(crate::services::cosmetic_closet::COSMETICS_CLOSET_CHANGED, &imported.cosmetics.looks);
+    }
     if let Some(rev) = order_rev {
         let order = crate::services::badge_order::resolve(&imported.chat_design.badge_order);
         let _ = app.emit("badge-order-changed", crate::services::badge_order::changed_payload(order, rev, None));
@@ -1825,6 +1886,14 @@ mod patch_tests {
         patch.insert("pin_mentions_enabled_at_ms".into(), serde_json::json!(1));
         let next = apply_settings_patch(&current, patch).unwrap();
         assert_eq!(next.pin_mentions_enabled_at_ms, Some(77), "a patch never writes the stamp");
+        // Nor the evolution line the viewer picked.
+        current.evolution_home.insert("t".into(), "slowpoke".into());
+        let mut patch = serde_json::Map::new();
+        patch.insert("evolution_home".into(), serde_json::json!({}));
+        patch.insert("evolution_auto_swap".into(), serde_json::json!(false));
+        let next = apply_settings_patch(&current, patch).unwrap();
+        assert_eq!(next.evolution_home, current.evolution_home);
+        assert!(!next.evolution_auto_swap);
         // Off to on in a patch: stamped by the writer.
         let mut patch = serde_json::Map::new();
         patch.insert("chat_design".into(), {
@@ -1906,6 +1975,33 @@ mod patch_tests {
         let import = &src[src.find("pub(crate) fn apply_imported_settings(").unwrap()..];
         let import = &import[..import.find("\n}\n").unwrap()];
         assert!(import.contains("keep_absent_vertical_view(incoming_obj, &current, &mut imported);"));
+        assert!(import.contains("keep_absent_cosmetic_looks(incoming_obj, &current, &mut imported);"));
+    }
+
+    #[test]
+    fn an_import_without_cosmetic_looks_keeps_existing_looks() {
+        let mut current = Settings::default();
+        current.cosmetics.looks = vec![crate::models::settings::CosmeticLook {
+            id: "keep-me".into(),
+            name: "Keep Me".into(),
+            twitch_badge: Default::default(),
+            seventv_badge: Default::default(),
+            seventv_paint: Default::default(),
+            chat_color: Default::default(),
+            streamnook_badge: Default::default(),
+            created_at_ms: 1,
+            updated_at_ms: 2,
+        }];
+        let mut imported = Settings::default();
+        let without = json!({ "cosmetics": { "profile_picture_source": "seventv" } });
+        keep_absent_cosmetic_looks(without.as_object().unwrap(), &current, &mut imported);
+        assert_eq!(imported.cosmetics.looks.len(), 1);
+        assert_eq!(imported.cosmetics.looks[0].id, "keep-me");
+
+        let mut imported = Settings::default();
+        let with = json!({ "cosmetics": { "looks": [] } });
+        keep_absent_cosmetic_looks(with.as_object().unwrap(), &current, &mut imported);
+        assert!(imported.cosmetics.looks.is_empty());
     }
 
     #[test]

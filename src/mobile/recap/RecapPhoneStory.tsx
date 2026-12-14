@@ -1,14 +1,7 @@
 // The Twitch Recap story on the phone: one year of the viewer's Recap, a card
 // at a time, inside a full-screen cover sheet. The cards, the progress, the
 // year chips, the state cards and the share card are the desktop story's own
-// views (components/recap); this is the phone's shell around them. A tap on
-// the right two thirds of a card or a swipe left shows the next card, a tap on
-// the left third or a swipe right the one before; nothing moves by itself. A
-// press that starts on a control (a button, a link, the video, a year chip)
-// is the control's alone, wherever it ends. In landscape and on an unfolded
-// Fold the story is a 9:16 column in the middle, and a tap beside it closes
-// the story, as a sheet's backdrop does. While the thank-you video plays, the
-// live stream is ducked (one phone, one speaker).
+// views (components/recap); this is the phone's shell around them.
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';

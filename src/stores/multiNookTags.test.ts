@@ -1,8 +1,7 @@
 // SN-298: MultiNook tiles carry their live stream's tags from Rust's tile
 // reports (multi-nook://meta). A live list writes them (an equal list keeps the
 // slot itself), a live null keeps the slot's, offline clears them, and they are
-// never saved with the grid. The tile draws them under its title on full,
-// live Twitch tiles.
+// never saved with the grid.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +15,8 @@ vi.mock('./AppStore', () => ({
     setState: vi.fn(),
     subscribe: vi.fn(),
   }),
+  registerMultiNookExitHook: vi.fn(),
+  registerMultiNookActiveHook: vi.fn(),
 }));
 vi.mock('../utils/settingsBroadcast', () => ({ patchSettings: vi.fn().mockResolvedValue(undefined) }));
 
@@ -54,7 +55,6 @@ beforeEach(() => {
 
 describe('tile tags from Rust', () => {
   it('a live list writes the tags', () => {
-    // Fails without the field in applySlotMetadata: the tile never learns its tags.
     apply(report(true, ['English', 'DropsEnabled']));
     expect(tile().tags).toEqual(['English', 'DropsEnabled']);
   });
@@ -79,7 +79,6 @@ describe('tile tags from Rust', () => {
   });
 
   it('a tag-only change is a change', () => {
-    // Fails without `s.tags === tags` in the change test: an edited tag never reaches the tile.
     apply(report(true, ['English']));
     const before = tile();
     apply(report(true, ['Chill']));
@@ -88,7 +87,6 @@ describe('tile tags from Rust', () => {
   });
 
   it('offline clears them', () => {
-    // Fails without the offline branch: an ended stream keeps its last tags.
     apply(report(true, ['English']));
     apply(report(false, ['English']));
     expect(tile().tags).toBeUndefined();
@@ -112,7 +110,6 @@ describe('tile tags from Rust', () => {
 
 describe('the tile draws them', () => {
   it('renders the chips under the title, gated on a full live Twitch tile', () => {
-    // Fails without the line in MultiNookCell: the store knows the tags and no tile shows them.
     const src = readFileSync(resolve(__dirname, '..', 'components', 'multi-nook', 'MultiNookCell.tsx'), 'utf8')
       .split('\r\n')
       .join('\n');

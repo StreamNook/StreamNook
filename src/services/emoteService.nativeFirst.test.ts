@@ -1,11 +1,7 @@
-// Run with: npm test
-//
 // Text that reaches the page without Twitch's emote positions (a local echo
 // before the server's copy, a reply preview, and plain text on Kick and
 // YouTube) resolves names through these lookups. A Twitch emote must win over
-// a third-party emote with the same name, as it does in Rust's parser. On
-// Twitch, prediction outcomes and pinned messages take Rust's segments
-// (parse_text_segments) and draw them through emoteWordMap.
+// a third-party emote with the same name, as it does in Rust's parser.
 
 import { test, vi } from 'vitest';
 import assert from 'node:assert/strict';

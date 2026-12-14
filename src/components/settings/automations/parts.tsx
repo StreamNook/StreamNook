@@ -1,13 +1,12 @@
-// The building blocks the automations page shares: a group (its heading over a
-// card whose rows are split by hairlines), a labeled field with its error under
-// it, a switch line, a number field, a names field, a labeled disclosure for
-// the less common choices, the ⋯ and Add menus, and the small marks (run, the
-// Live or Test tag, a note, a warning, a face).
+// The building blocks the automations page shares: groups, labeled fields,
+// switch and number lines, a disclosure for the less common choices, the ⋯ and
+// Add menus, and the small marks (run, Live or Test tag, note, warning, face).
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, CircleAlert, Ellipsis, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { Toggle } from '../../ui/Toggle';
+import { useT } from '../../../i18n';
 import { Tooltip } from '../../ui/Tooltip';
 import { IS_MOBILE } from '../../../utils/platform';
 import { splitNames } from '../../../utils/automations';
@@ -303,13 +302,14 @@ export function RunDot({ run }: { run: AutomationRunState }) {
 
 /** A rule's Live or Test, as a small tag beside its name. */
 export function RuleTag({ live }: { live: boolean }) {
+  const t = useT();
   return (
     <span
       className={`inline-flex shrink-0 items-center rounded-md px-1.5 py-px text-[11px] font-semibold leading-[18px] ${
         live ? `bg-success/15 text-success ${LIGHT_OK}` : `bg-warning/15 text-warning ${LIGHT_WARN}`
       }`}
     >
-      {live ? 'Live' : 'Test'}
+      {live ? t.or('automations-tag-live', 'Live') : t.or('automations-tag-test', 'Test')}
     </span>
   );
 }

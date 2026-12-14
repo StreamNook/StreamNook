@@ -8,7 +8,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { TwitchStream } from '../types';
 
-/** The share link for a stream row (or anything naming a channel the same way). */
 export function shareLinkFor(
   stream: Pick<TwitchStream, 'provider' | 'user_login'> & { id?: string },
 ): Promise<string> {

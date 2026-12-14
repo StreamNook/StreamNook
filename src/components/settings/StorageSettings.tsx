@@ -1,6 +1,4 @@
-// StorageSettings: combined desktop page for Cache (disk cache & emote prefetch)
-// and Backup (settings file location & export/restore). Both pairs are compact
-// maintenance sections that live naturally under Storage & Backup.
+// Desktop Storage & Backup page: Cache (disk cache, emote prefetch) and Backup (settings file location, export/restore).
 
 import CacheSettings from './CacheSettings';
 import BackupSettings from './BackupSettings';

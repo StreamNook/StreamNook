@@ -131,7 +131,9 @@ fn push_line(q: &mut VecDeque<Line>, generation: u64, raw: &str, now: Instant) {
 /// name, or named as a different emote. A removal never counts.
 pub(crate) fn gains_emote(text: &str, new: &EmoteLookup, old: Option<&EmoteLookup>) -> bool {
     text.split_whitespace().any(|word| match new.get(word) {
-        Some(now) => old.and_then(|o| o.get(word)).map_or(true, |before| before.id != now.id),
+        Some(now) => old
+            .and_then(|o| o.get(word))
+            .map_or(true, |before| before.id != now.id || before.is_unlisted != now.is_unlisted),
         None => false,
     })
 }
@@ -273,6 +275,7 @@ mod tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         }
     }
 
@@ -487,5 +490,15 @@ mod tests {
         assert!(!rooms().lock().unwrap().contains_key(room));
         let clap = lookup(vec![emote("2", "Clap")]);
         assert!(install(room, None, &clap).is_empty());
+    }
+
+    #[test]
+    fn gains_emote_detects_unlisted_status_change_for_same_id() {
+        let old = lookup(vec![emote("2", "Clap")]);
+        let mut updated = emote("2", "Clap");
+        updated.is_unlisted = true;
+        let new = lookup(vec![updated]);
+        assert!(gains_emote("hi Clap", &new, Some(&old)));
+        assert!(!gains_emote("hi Clap", &new, Some(&new)));
     }
 }

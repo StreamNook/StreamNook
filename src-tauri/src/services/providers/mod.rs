@@ -74,6 +74,7 @@ pub(crate) fn dec_bridge_users() {
     let _ = BRIDGE_USERS.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
         Some(n.saturating_sub(1))
     });
+    crate::services::seventv_cosmetics_resolver::chat_closed();
 }
 
 /// The app handle, stored at startup so providers can spawn the hidden webviews
@@ -314,8 +315,14 @@ pub async fn publish_chat_message(msg: &ChatMessage) {
         crate::services::irc_service::run_message_side_effects(evaluated, verdict.drop);
         return;
     }
-    // Inbox, mention sound and notification, as on the Twitch lane.
+    // Inbox, mention/highlight sound (single-winner across windows), and notification.
     crate::services::mention_inbox::on_verdict(&evaluated, &verdict);
+    crate::services::streamnook_alert::on_live_message(&evaluated, &verdict);
+    crate::services::mention_ping::on_live_verdict(
+        &evaluated,
+        &verdict,
+        crate::services::mention_inbox::is_room_muted(&evaluated),
+    );
     // A native shell draws the row Rust laid out, as on the Twitch lane.
     crate::services::chat_row_view::stamp(&mut evaluated);
     let msg = &evaluated;

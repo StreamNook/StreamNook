@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// Guard (passes on dev today, round 2 Minor 11): the badge order list's
+// Guard: the badge order list's
 // keyboard model (Space picks up, arrows move, Space drops, Escape cancels, in
 // ReorderList.tsx) is the app's own, because framer-motion 13's Reorder has
 // none. framer-motion 14 handles keys inside Reorder itself, which would

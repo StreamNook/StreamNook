@@ -19,6 +19,8 @@ import {
   type AutomationTemplate,
 } from '../../../utils/automations';
 import { TRIGGER_ICONS } from './labels';
+import { descKey } from '../_primitives';
+import { useT } from '../../../i18n';
 import {
   AccountFace,
   CARD,
@@ -70,6 +72,7 @@ function RuleRow({
   onDelete: () => void;
   onKeep: () => void;
 }) {
+  const t = useT();
   const rule = r.rule;
   // Its face shows only when another account speaks for the owner.
   const speaker =
@@ -78,11 +81,13 @@ function RuleRow({
       : null;
   const Mark = rule ? TRIGGER_ICONS[rule.when.kind] : CircleHelp;
   const menu: MenuItem[] = [
-    { id: 'up', label: 'Move up', icon: ArrowUp, disabled: index === 0, onSelect: () => onMove(-1) },
-    { id: 'down', label: 'Move down', icon: ArrowDown, disabled: index === total - 1, onSelect: () => onMove(1) },
-    ...(rule ? [{ id: 'dup', label: 'Duplicate', icon: Copy, onSelect: onDuplicate }] : []),
-    { id: 'delete', label: 'Delete', icon: Trash2, danger: true, onSelect: onAskDelete },
+    { id: 'up', label: t.or('automations-rule-move-up', 'Move up'), icon: ArrowUp, disabled: index === 0, onSelect: () => onMove(-1) },
+    { id: 'down', label: t.or('automations-rule-move-down', 'Move down'), icon: ArrowDown, disabled: index === total - 1, onSelect: () => onMove(1) },
+    ...(rule ? [{ id: 'dup', label: t.or('automations-rule-duplicate', 'Duplicate'), icon: Copy, onSelect: onDuplicate }] : []),
+    { id: 'delete', label: t.or('automations-rule-delete', 'Delete'), icon: Trash2, danger: true, onSelect: onAskDelete },
   ];
+  const displayName = r.name ? t.or(descKey(r.name), r.name) : t.or('automations-rule-untitled', 'Untitled rule');
+  const displaySummary = r.summary ? t.or(descKey(r.summary), r.summary) : '';
   return (
     <div className="flex items-start gap-3">
       <span className={`${LEAD} flex shrink-0 justify-center pt-[2px] ${r.enabled ? 'text-accent-on-surface' : 'text-textMuted'}`}>
@@ -99,15 +104,15 @@ function RuleRow({
           <span
             className={`truncate ${IS_MOBILE ? 'text-[15px]' : 'text-[14px]'} font-medium ${r.enabled ? 'text-textPrimary' : 'text-textSecondary'}`}
           >
-            {r.name || 'Untitled rule'}
+            {displayName}
           </span>
           <RuleTag live={r.live} />
           {speaker && <AccountFace account={speaker} />}
         </span>
-        {r.summary && <span className={`mt-0.5 block ${HINT}`}>{r.summary}</span>}
+        {displaySummary && <span className={`mt-0.5 block ${HINT}`}>{displaySummary}</span>}
         <span className={`mt-1 flex flex-wrap gap-x-3 gap-y-0.5 ${META}`}>
-          {!r.enabled && <span>Off</span>}
-          {!rule && <span>Made by a newer StreamNook. Update to edit it.</span>}
+          {!r.enabled && <span>{t.or('automations-run-opt-off', 'Off')}</span>}
+          {!rule && <span>{t.or('automations-rule-newer-version', 'Made by a newer StreamNook. Update to edit it.')}</span>}
           <span>{actedText(r.count, r.last_fire_ms, now)}</span>
           {r.last_outcome && <span>{r.last_outcome}</span>}
         </span>
@@ -117,10 +122,10 @@ function RuleRow({
       {confirming ? (
         <span className="flex shrink-0 items-center gap-1.5">
           <button type="button" onClick={onDelete} className={DANGER_BUTTON}>
-            Delete
+            {t.or('automations-rule-delete', 'Delete')}
           </button>
           <button type="button" onClick={onKeep} className={QUIET_BUTTON}>
-            Keep
+            {t.or('automations-rule-keep', 'Keep')}
           </button>
         </span>
       ) : (
@@ -146,10 +151,11 @@ interface RuleListProps {
 }
 
 export default function RuleList({ status, now, onOpen, onDuplicate }: RuleListProps) {
+  const t = useT();
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [problem, setProblem] = useState<{ ruleId: string; text: string } | null>(null);
 
-  if (!status) return <p className={`${HINT} ${IS_MOBILE ? 'px-4' : 'px-1'}`}>Loading your rules</p>;
+  if (!status) return <p className={`${HINT} ${IS_MOBILE ? 'px-4' : 'px-1'}`}>{t.or('automations-rules-loading', 'Loading your rules')}</p>;
 
   const rules = status.rules;
   const ids = rules.map((r) => r.id);
@@ -176,7 +182,9 @@ export default function RuleList({ status, now, onOpen, onDuplicate }: RuleListP
     return (
       <div className={`${CARD} px-4 py-6 text-center`}>
         <p className="text-[13px] text-textSecondary">
-          {main ? 'No rules yet. Start from a template, or make your own with New rule.' : 'Sign in with Twitch to make rules.'}
+          {main
+            ? t.or('automations-rules-empty', 'No rules yet. Start from a template, or make your own with New rule.')
+            : t.or('automations-rules-signin', 'Sign in with Twitch to make rules.')}
         </p>
       </div>
     );
@@ -207,7 +215,6 @@ export default function RuleList({ status, now, onOpen, onDuplicate }: RuleListP
   );
 }
 
-/** Templates and New rule, on the Rules heading's line. */
 export function RuleHeaderActions({
   canAdd,
   templatesOpen,
@@ -219,23 +226,24 @@ export function RuleHeaderActions({
   onTemplates: () => void;
   onNew: () => void;
 }) {
+  const t = useT();
   if (!canAdd) return null;
   return (
     <>
       <button type="button" onClick={onTemplates} aria-expanded={templatesOpen} className={GHOST_BUTTON}>
         <LayoutTemplate size={14} />
-        Templates
+        {t.or('automations-templates', 'Templates')}
       </button>
       <button type="button" onClick={onNew} className={PRIMARY_BUTTON}>
         <Plus size={14} />
-        New rule
+        {t.or('automations-new-rule', 'New rule')}
       </button>
     </>
   );
 }
 
-/** The starter rules, one row each with Add. */
 export function TemplatePicker({ onAdded }: { onAdded: (ruleId: string) => void }) {
+  const t = useT();
   const [templates, setTemplates] = useState<AutomationTemplate[] | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -266,21 +274,23 @@ export function TemplatePicker({ onAdded }: { onAdded: (ruleId: string) => void 
   return (
     <div className="space-y-2">
       <div className={`${CARD} automation-rows`}>
-        {templates === null && !problem && <p className={HINT}>Loading templates</p>}
-        {(templates ?? []).map((t) => (
-          <div key={t.id} className="flex items-center justify-between gap-3">
+        {templates === null && !problem && <p className={HINT}>{t.or('automations-templates-loading', 'Loading templates')}</p>}
+        {(templates ?? []).map((tpl) => (
+          <div key={tpl.id} className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[13.5px] font-medium text-textPrimary">{t.name}</div>
-              <div className={`mt-0.5 ${HINT}`}>{t.description}</div>
+              <div className="text-[13.5px] font-medium text-textPrimary">{t.or(descKey(tpl.name), tpl.name)}</div>
+              <div className={`mt-0.5 ${HINT}`}>{t.or(descKey(tpl.description), tpl.description)}</div>
             </div>
-            <button type="button" onClick={() => add(t.id)} disabled={adding !== null} className={QUIET_BUTTON}>
-              {adding === t.id ? 'Adding' : 'Add'}
+            <button type="button" onClick={() => add(tpl.id)} disabled={adding !== null} className={QUIET_BUTTON}>
+              {adding === tpl.id ? t.or('automations-adding', 'Adding') : t.or('automations-add', 'Add')}
             </button>
           </div>
         ))}
         {problem && <ErrorLine>{problem}</ErrorLine>}
       </div>
-      <Note className={IS_MOBILE ? 'px-4' : 'px-1'}>Templates start in Test, so you can see what they would do first.</Note>
+      <Note className={IS_MOBILE ? 'px-4' : 'px-1'}>
+        {t.or('automations-templates-note', 'Templates start in Test, so you can see what they would do first.')}
+      </Note>
     </div>
   );
 }

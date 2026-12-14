@@ -47,7 +47,6 @@ function labelStateOf(s: AppState): FavoriteLabelState {
   };
 }
 
-/** The row's fields, as the door takes them. */
 export function favoriteRefOf(
   stream: Pick<TwitchStream, 'provider' | 'user_id' | 'user_login' | 'user_name' | 'profile_image_url'>,
 ): FavoriteRef {
@@ -67,7 +66,6 @@ export function isFavoriteNow(ref: FavoriteRef): boolean {
   return labelFavorite(ref, labelStateOf(useAppStore.getState()));
 }
 
-/** The label, re-rendering when it changes. */
 export function useIsFavorite(ref: FavoriteRef | null): boolean {
   useEffect(() => ensureFollowingLoaded(), []);
   return useAppStore((s) => (ref ? labelFavorite(ref, labelStateOf(s)) : false));
@@ -143,7 +141,6 @@ function settle(key: string, seq: number, wanted: boolean, answer: FavoriteAnswe
   });
 }
 
-/** Tests only: forget the chain and counters between cases. */
 export function resetFavoriteDoorForTests(): void {
   chain = Promise.resolve();
   seqs.clear();

@@ -1,6 +1,5 @@
-// Shared cosmetic vocabulary. One catalog shape (CosmeticDefinition) that every
-// surface can read, mapped from the existing `cosmetics` + `atmospheres`
-// catalogs with no schema change. Design: Brain StreamNook_Cosmetic_Architecture.
+// Shared cosmetic vocabulary: one catalog shape (CosmeticDefinition) that every
+// surface can read, mapped from the `cosmetics` + `atmospheres` catalogs.
 
 export type CosmeticType =
   | 'badge'
@@ -32,7 +31,6 @@ export type CosmeticSource =
   | 'twitch'
   | '7tv';
 
-// Every type maps to exactly one equip slot.
 export const SLOT_FOR_TYPE: Record<CosmeticType, CosmeticSlot> = {
   badge: 'badge',
   atmosphere: 'atmosphere',
@@ -79,8 +77,8 @@ export interface AssetManifestRender {
   loop?: 'infinite' | 'once' | number;
   fallback?: keyof AssetManifestAssets;
   // Names a registered bespoke render component (e.g. the cologne chrome). Absent
-  // = the default renderer for the cosmetic_type. Older clients that lack a named
-  // renderer fall back to the default, never crash.
+  // = the default renderer for the cosmetic_type; a client that lacks the named
+  // renderer falls back to the default, never crashes.
   renderer?: string;
 }
 
@@ -90,9 +88,6 @@ export interface AssetManifest {
   render?: AssetManifestRender;
 }
 
-// The unified cosmetic. Fields the source catalogs do not carry yet (rarity,
-// entitlement, render tier, event/set links) default sensibly and get real
-// values as definitions gain their own columns in a later stage.
 export interface CosmeticDefinition {
   slug: string;
   name: string;
@@ -119,7 +114,6 @@ export interface CosmeticDefinition {
   metadata: Record<string, unknown> | null;
 }
 
-// Pick the best asset URL from a manifest for the current motion setting.
 // Reduced motion prefers a still frame; otherwise the animated asset wins.
 export function resolveManifestAsset(
   manifest: AssetManifest | null | undefined,
@@ -131,7 +125,6 @@ export function resolveManifestAsset(
   return a.animated ?? a.static ?? a.poster ?? null;
 }
 
-// Narrow an unknown JSON value (from a jsonb column) to an AssetManifest.
 export function asAssetManifest(raw: unknown): AssetManifest | null {
   if (raw && typeof raw === 'object' && 'assets' in (raw as Record<string, unknown>)) {
     return raw as AssetManifest;
@@ -139,18 +132,14 @@ export function asAssetManifest(raw: unknown): AssetManifest | null {
   return null;
 }
 
-// ── Equipment (the typed slot model that supersedes active_slug + profile_theme)
-
-// The resolved active loadout: slot -> equipped cosmetic slug (null = cleared).
+// null = cleared.
 export type ActiveEquipment = Partial<Record<CosmeticSlot, string | null>>;
 
-// One row of user_cosmetic_equipment (the public active loadout).
 export interface EquipmentSlotState {
   slot: CosmeticSlot;
   cosmeticSlug: string | null;
 }
 
-// A saved loadout (Subscriber feature): a named set of slot selections.
 export interface Loadout {
   id: string;
   name: string;

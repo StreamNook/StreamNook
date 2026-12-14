@@ -41,7 +41,6 @@ export default function DropsStatsTab({
     return (
         <div className="h-full overflow-y-auto p-6 custom-scrollbar animate-in fade-in">
             <div className="max-w-4xl mx-auto space-y-6">
-                {/* Stats Grid */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <StatCard
                         icon={<Gift size={20} />}
@@ -69,10 +68,8 @@ export default function DropsStatsTab({
                     />
                 </div>
 
-                {/* Active Automation Status Card */}
                 {dropProgress?.active && dropProgress.current_channel && (
                     <div className="glass-panel p-6 border border-success/30 bg-success/5 relative overflow-hidden group">
-                        {/* Background decoration */}
                         <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity">
                             <Pickaxe size={80} />
                         </div>
@@ -86,7 +83,6 @@ export default function DropsStatsTab({
                         </h4>
 
                         <div className="space-y-3 text-sm relative z-10">
-                            {/* Channel */}
                             <div className="flex justify-between items-center border-b border-success/10 pb-3">
                                 <span className="text-textSecondary">Channel</span>
                                 <span className="text-textPrimary font-medium font-mono">
@@ -94,7 +90,6 @@ export default function DropsStatsTab({
                                 </span>
                             </div>
 
-                            {/* Campaign */}
                             {dropProgress.current_campaign && (
                                 <div className="flex justify-between items-center border-b border-success/10 pb-3">
                                     <span className="text-textSecondary">Campaign</span>
@@ -104,7 +99,6 @@ export default function DropsStatsTab({
                                 </div>
                             )}
 
-                            {/* Current Drop */}
                             {dropProgress.current_drop && (
                                 <>
                                     <div className="flex justify-between items-center border-b border-success/10 pb-3">
@@ -114,7 +108,6 @@ export default function DropsStatsTab({
                                         </span>
                                     </div>
 
-                                    {/* Progress */}
                                     <div className="pt-2">
                                         <div className="flex justify-between text-xs text-textSecondary mb-2">
                                             <span>Progress</span>
@@ -138,7 +131,6 @@ export default function DropsStatsTab({
                             )}
                         </div>
 
-                        {/* Stop Button — only when a provider is driving. */}
                         {externalDropsProvider && (
                         <div className="mt-4 flex justify-end">
                             <button
@@ -153,7 +145,6 @@ export default function DropsStatsTab({
                     </div>
                 )}
 
-                {/* Idle State */}
                 {!dropProgress?.active && (
                     <div className="glass-panel p-6 border border-dashed border-borderLight text-center">
                         <Pickaxe size={32} className="mx-auto text-textSecondary opacity-40 mb-3" />
@@ -163,7 +154,6 @@ export default function DropsStatsTab({
                     </div>
                 )}
 
-                {/* Channel Points Leaderboard */}
                 <div className="glass-panel p-6">
                     <ChannelPointsLeaderboard
                         onStreamClick={onStreamClick}
@@ -175,7 +165,6 @@ export default function DropsStatsTab({
     );
 }
 
-// Sub-component for stat cards
 interface StatCardProps {
     icon: React.ReactNode;
     value: string | number;

@@ -92,6 +92,38 @@ pub struct DropGame {
     pub release_ms: i64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PartialCause {
+    Inventory,
+    Campaigns,
+}
+
+pub fn partial_cause(campaigns_ok: bool, inventory_ok: bool) -> Option<PartialCause> {
+    match (campaigns_ok, inventory_ok) {
+        (true, true) => None,
+        (true, false) => Some(PartialCause::Inventory),
+        (false, _) => Some(PartialCause::Campaigns),
+    }
+}
+
+/// The answer for a read that came back incomplete: the last whole model
+/// when there is one, else the model built from what arrived, marked with
+/// what Twitch left out so the page can say so and read again.
+pub fn for_incomplete_read(
+    last: Option<DropsOverview>,
+    campaigns_ok: bool,
+    inventory_ok: bool,
+    build: impl FnOnce() -> DropsOverview,
+) -> DropsOverview {
+    if let Some(last) = last {
+        return last;
+    }
+    let mut built = build();
+    built.partial = partial_cause(campaigns_ok, inventory_ok);
+    built
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct DropsOverview {
     pub games: Vec<DropGame>,
@@ -112,6 +144,10 @@ pub struct DropsOverview {
     /// model sorts favourites first before its settings read lands (the grid
     /// would otherwise reshuffle a moment after opening).
     pub favorite_games: Vec<String>,
+    pub inventory_stale: bool,
+    /// Set only on a read that came back incomplete with no earlier whole
+    /// model to show: what Twitch left out. The page never keeps such a model.
+    pub partial: Option<PartialCause>,
 }
 
 fn normalize(name: &str) -> String {
@@ -260,7 +296,11 @@ fn build_with_locked(
 
     for (key, campaign) in entries {
         let game = games.get_mut(&key).expect("created above");
-        game.total_active_drops += campaign.time_based_drops.len();
+        game.total_active_drops += campaign
+            .time_based_drops
+            .iter()
+            .filter(|d| crate::services::drops_service::is_earnable_drop(d))
+            .count();
         game.release_ms = game.release_ms.max(campaign.start_at.timestamp_millis());
         for drop in campaign.time_based_drops.iter().filter(|d| !locked.contains_key(&d.id)) {
             if let Some(p) = &drop.progress {
@@ -280,7 +320,12 @@ fn build_with_locked(
     for game in games.values_mut() {
         let mut total = 0;
         let mut owned_count = 0;
-        for drop in game.active_campaigns.iter().flat_map(|c| &c.time_based_drops) {
+        for drop in game
+            .active_campaigns
+            .iter()
+            .flat_map(|c| &c.time_based_drops)
+            .filter(|d| crate::services::drops_service::is_earnable_drop(d))
+        {
             total += 1;
             let p = drop.progress.as_ref();
             let watching = p.is_some_and(|p| p.current_minutes_watched > 0 || p.is_claimed);
@@ -298,7 +343,7 @@ fn build_with_locked(
                         .any(|b| owned.benefit_ids.contains(&b.id) || owned_by_name(&b.name)));
             if is_owned {
                 owned_count += 1;
-            } else if !locked.contains_key(&drop.id) && p.is_some_and(|p| {
+            } else if !locked.contains_key(&drop.id) && !drop.needs_link && p.is_some_and(|p| {
                 p.required_minutes_watched > 0 && p.current_minutes_watched >= p.required_minutes_watched
             }) {
                 game.has_claimable = true;
@@ -641,6 +686,8 @@ pub fn overview(
         known_badge_titles: sorted(titles.known),
         locked_drops,
         favorite_games: Vec::new(),
+        inventory_stale: false,
+        partial: None,
     }
 }
 
@@ -685,6 +732,7 @@ mod tests {
             obtains_container: false,
             precondition_drops: Vec::new(),
             holds_container: false,
+            needs_link: false,
         }
     }
 
@@ -707,6 +755,8 @@ mod tests {
             separate_progress: false,
             has_category: true,
             category_ids: Vec::new(),
+            needs_link: false,
+            link_prompt: None,
         }
     }
 
@@ -764,6 +814,32 @@ mod tests {
         assert_eq!(link("acct-expired").as_deref(), Some("https://publisher.example/link"));
         assert_eq!(link("acct-linked"), None, "a connected campaign needs no Connect");
         assert_eq!(link("acct-badge"), None);
+    }
+
+    fn blank() -> DropsOverview {
+        overview(&[], vec![], None, None, BadgeTitles::default(), &HashMap::new())
+    }
+
+    #[test]
+    fn partial_names_what_twitch_left_out_and_both_failing_reads_as_campaigns() {
+        assert_eq!(partial_cause(true, true), None);
+        assert_eq!(partial_cause(true, false), Some(PartialCause::Inventory));
+        assert_eq!(partial_cause(false, true), Some(PartialCause::Campaigns));
+        assert_eq!(partial_cause(false, false), Some(PartialCause::Campaigns));
+    }
+
+    #[test]
+    fn partial_is_set_only_when_no_earlier_whole_model_exists() {
+        let fresh = for_incomplete_read(None, true, false, blank);
+        assert_eq!(fresh.partial, Some(PartialCause::Inventory));
+
+        let mut kept = blank();
+        kept.earned_badge_titles = vec!["kept".to_string()];
+        let answered = for_incomplete_read(Some(kept), false, false, || {
+            panic!("a kept model is returned without building another")
+        });
+        assert_eq!(answered.partial, None);
+        assert_eq!(answered.earned_badge_titles, vec!["kept".to_string()]);
     }
 
     #[test]
@@ -1012,5 +1088,48 @@ mod tests {
         // A near name is not the badge.
         assert!(untyped_reward_for(&campaigns, "Gast").is_none());
         assert!(untyped_reward_for(&campaigns, "").is_none());
+    }
+
+    #[test]
+    fn has_claimable_skips_link_blocked_drops_but_keeps_earned_badges() {
+        let mut game_item = drop("d-item", 60, "Hoodie");
+        game_item.needs_link = true;
+        let mut badge = drop("d-badge", 60, "Event Badge");
+        badge.benefit_edges[0].distribution_type = Some("BADGE".to_string());
+        badge.needs_link = false;
+
+        let blocked_only = vec![campaign("1", "Rust", 1, vec![game_item.clone()])];
+        let games = build(&blocked_only, &[progress("d-item", 60, 60, false)], None, &HashSet::new());
+        assert!(!games[0].has_claimable);
+
+        let mixed = vec![campaign("2", "Rust", 1, vec![game_item, badge])];
+        let games = build(
+            &mixed,
+            &[progress("d-item", 60, 60, false), progress("d-badge", 60, 60, false)],
+            None,
+            &HashSet::new(),
+        );
+        assert!(games[0].has_claimable);
+    }
+
+    #[test]
+    fn non_earnable_event_drop_does_not_inflate_active_count_or_block_all_claimed() {
+        let watch_drops: Vec<TimeBasedDrop> = (1..=5)
+            .map(|i| drop(&format!("w{i}"), 30, &format!("reward-{i}")))
+            .collect();
+        let mut event_drop = drop("ev1", 0, "special");
+        event_drop.progress = Some(progress("ev1", 0, 0, false));
+        let campaigns = vec![
+            campaign("c-watch", "The Game Awards", 1, watch_drops),
+            campaign("c-event", "The Game Awards", 2, vec![event_drop]),
+        ];
+        let live: Vec<DropProgress> = (1..=5)
+            .map(|i| progress(&format!("w{i}"), 30, 30, true))
+            .collect();
+        let games = build(&campaigns, &live, None, &HashSet::new());
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].active_campaigns.len(), 2);
+        assert_eq!(games[0].total_active_drops, 5);
+        assert!(games[0].all_drops_claimed);
     }
 }

@@ -462,7 +462,6 @@ fn finish(scope: &Scope, key: &str, id: &str, outcome: &Outcome) -> Option<Whisp
 type IsCurrent = dyn Fn(&Scope) -> bool + Send + Sync;
 
 /// Send a message already filed as Sending, in its turn.
-#[allow(clippy::too_many_arguments)]
 async fn run_queued(
     scope: &Scope,
     helix: &dyn Helix,
@@ -482,7 +481,6 @@ async fn run_queued(
 /// engine can apply the door table (a 5xx is `Unknown`: it keeps the claim;
 /// `RateLimited`, a failed token and signed out are Refused). `Outcome::Refused`
 /// with a text is also returned for the before-connect and signed-out paths.
-#[allow(clippy::too_many_arguments)]
 async fn run_queued_classified(
     scope: &Scope,
     helix: &dyn Helix,
@@ -581,7 +579,6 @@ async fn run_queued_classified(
 }
 
 /// The whole send, with the seams passed in.
-#[allow(clippy::too_many_arguments)]
 pub(crate) async fn send_in(
     scope: &Scope,
     helix: &dyn Helix,
@@ -600,7 +597,6 @@ pub(crate) async fn send_in(
 /// with the mark, `expect_owner` is `Some(send_as.id)` (so `reply_owner_check`
 /// passes when the owner is another account), and the Helix `Outcome` is
 /// returned beside the result.
-#[allow(clippy::too_many_arguments)]
 pub(crate) async fn send_in_classified(
     scope: &Scope,
     helix: &dyn Helix,

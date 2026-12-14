@@ -64,8 +64,13 @@ const MODE_AUTO: u8 = 2;
 
 static MODE: AtomicU8 = AtomicU8::new(MODE_OFF);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+static BROADCAST_DETECTED: AtomicBool = AtomicBool::new(false);
+static BROADCAST_ACTIVE: AtomicBool = AtomicBool::new(false);
 static NOTIFY: OnceLock<Notify> = OnceLock::new();
 static APP: OnceLock<AppHandle> = OnceLock::new();
+
+#[cfg(test)]
+pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn notify() -> &'static Notify {
     NOTIFY.get_or_init(Notify::new)
@@ -94,25 +99,29 @@ impl StreamerMode {
         }
         tauri::async_runtime::spawn(async {
             loop {
-                match MODE.load(Ordering::Acquire) {
-                    MODE_AUTO => {
-                        let found = tokio::task::spawn_blocking(broadcast_running)
-                            .await
-                            .unwrap_or(false);
-                        Self::set_active(found);
-                        tokio::select! {
-                            _ = tokio::time::sleep(std::time::Duration::from_secs(AUTO_POLL_SECS)) => {}
-                            _ = notify().notified() => {}
-                        }
+                let mode = MODE.load(Ordering::Acquire);
+                let wants_watch = crate::services::chat_profiles::ChatProfiles::wants_broadcast_watch();
+                if mode == MODE_ON {
+                    BROADCAST_DETECTED.store(false, Ordering::Release);
+                    Self::set_active(true);
+                    Self::sync_broadcast_active(mode);
+                    notify().notified().await;
+                } else if mode == MODE_AUTO || wants_watch {
+                    let found = tokio::task::spawn_blocking(broadcast_running)
+                        .await
+                        .unwrap_or(false);
+                    BROADCAST_DETECTED.store(found, Ordering::Release);
+                    Self::set_active(mode == MODE_AUTO && found);
+                    Self::sync_broadcast_active(mode);
+                    tokio::select! {
+                        _ = tokio::time::sleep(std::time::Duration::from_secs(AUTO_POLL_SECS)) => {}
+                        _ = notify().notified() => {}
                     }
-                    MODE_ON => {
-                        Self::set_active(true);
-                        notify().notified().await;
-                    }
-                    _ => {
-                        Self::set_active(false);
-                        notify().notified().await;
-                    }
+                } else {
+                    BROADCAST_DETECTED.store(false, Ordering::Release);
+                    Self::set_active(false);
+                    Self::sync_broadcast_active(mode);
+                    notify().notified().await;
                 }
             }
         });
@@ -150,6 +159,38 @@ impl StreamerMode {
 
     pub fn is_active() -> bool {
         ACTIVE.load(Ordering::Acquire)
+    }
+
+    pub fn is_broadcast_active() -> bool {
+        BROADCAST_ACTIVE.load(Ordering::Acquire) || MODE.load(Ordering::Acquire) == MODE_ON
+    }
+
+    pub fn wake_detector() {
+        notify().notify_one();
+    }
+
+    fn sync_broadcast_active(mode: u8) {
+        let active = mode == MODE_ON || BROADCAST_DETECTED.load(Ordering::Acquire);
+        let prev = BROADCAST_ACTIVE.swap(active, Ordering::AcqRel);
+        if prev != active {
+            crate::services::chat_profiles::ChatProfiles::on_broadcast_active_change(active);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_broadcast_detected_for_test(found: bool) {
+        let mode = MODE.load(Ordering::Acquire);
+        BROADCAST_DETECTED.store(found, Ordering::Release);
+        Self::set_active(mode == MODE_ON || (mode == MODE_AUTO && found));
+        Self::sync_broadcast_active(mode);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn reset_for_test() {
+        MODE.store(MODE_OFF, Ordering::Release);
+        ACTIVE.store(false, Ordering::Release);
+        BROADCAST_DETECTED.store(false, Ordering::Release);
+        BROADCAST_ACTIVE.store(false, Ordering::Release);
     }
 
     fn set_active(active: bool) {

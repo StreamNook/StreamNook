@@ -60,10 +60,7 @@ function useDriftCorners(ref: React.RefObject<HTMLDivElement | null>, enabled: b
   }, [ref, enabled]);
 }
 
-/**
- * Where a channel stands, as a fact rather than a control: a dot and words,
- * the sidebar's language (a hollow ring is offline, a solid red dot live).
- */
+/** A hollow ring is offline, a solid red dot live: the sidebar's language. */
 export function OfflineStatusLine({ live, facts, className = '' }: { live: boolean; facts: string; className?: string }) {
   return (
     <p className={`flex min-w-0 items-center gap-1.5 text-xs text-textSecondary ${className}`}>
@@ -141,8 +138,6 @@ export function OfflineCard({
   const [moodRatio, setMoodRatio] = useState(1);
   const moodH = compact ? 52 : 88;
   const mood = { w: Math.round(moodH * moodRatio), h: moodH };
-  // Waiting is peepoSad; the moment they go live and the stream starts, it is
-  // peepoHappy.
   const moodUrl =
     state === 'joining'
       ? room?.happy_emote_url || FALLBACK_HAPPY_EMOTE
@@ -150,7 +145,6 @@ export function OfflineCard({
   const drifting = state !== 'live';
   // You are one of the chatters Twitch counts.
   const waiting = Math.max(0, (room?.chatters ?? 0) - 1);
-  // A rare golden peepoSad, while it is waiting (not once they go live).
   const shiny = !!room?.shiny && state === 'offline';
   // Earned where the golden one is drawn: the art, never the card alone.
   const drawsArt = part !== 'card';
@@ -158,7 +152,6 @@ export function OfflineCard({
     if (shiny && drawsArt) earnOfflineAccolade(SHINY_ACCOLADE_ID);
   }, [shiny, drawsArt]);
   const driftRef = useRef<HTMLDivElement>(null);
-  // A dead-on corner hit, like the old DVD logo: a burst of confetti.
   const [cornerHits, setCornerHits] = useState(0);
   useDriftCorners(driftRef, drifting && drawsArt, () => {
     setCornerHits((n) => n + 1);
@@ -240,7 +233,6 @@ export function OfflineCard({
         </Tooltip>
       )}
 
-      {/* The channel's videos and clips, where the phone has a sheet for them. */}
       {state !== 'joining' && onVideos && (
         <button
           type="button"
@@ -270,7 +262,6 @@ export function OfflineCard({
               <span className="truncate">The stream starts here when they go live.</span>
             )}
           </p>
-          {/* Waiting buddies: everyone else in the chat right now. */}
           {waiting > 0 && (
             <Tooltip content="In the chat right now, waiting with you" describe>
               <span className="flex shrink-0 items-center gap-1 tabular-nums">

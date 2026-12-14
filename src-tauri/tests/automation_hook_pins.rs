@@ -13,7 +13,6 @@ fn norm(s: &str) -> String {
     s.replace("\r\n", "\n")
 }
 
-/// The text from `sig` to the first line that is exactly `end`.
 fn between(src: &str, sig: &str, end: &str) -> String {
     let src = norm(src);
     let start = src.find(sig).unwrap_or_else(|| panic!("{sig} not found"));

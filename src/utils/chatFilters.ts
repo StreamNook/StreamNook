@@ -1,18 +1,15 @@
 // Chat filters for the in-app chat surfaces: hide messages from chosen users
 // (per channel or everywhere) and, optionally, from known bots. The gate runs
 // at chatConnectionStore ingest, so a hidden user's messages never enter the
-// buffer and every consumer (main widget, MultiChat panes, blended panes, the
-// live overlay feed) inherits the filter for free.
+// buffer and every consumer inherits the filter for free.
 //
 // Matching mirrors the stream overlay's blockedUsers dialect exactly:
 // case-insensitive, leading @ stripped, and a name matches against the login
 // OR the display name, so pasting either form works.
 //
-// Per-channel keys are COMPOSITE for every platform (`makeKey`, e.g.
-// `twitch:xqc`), unlike the older bare-Twitch persisted key spaces elsewhere
-// in the app: this is a brand-new persisted store with no legacy data to stay
-// compatible with, and a composite key can never collide across platforms. Reads normalize through parseKey, so a bare
-// login in a hand-edited settings file still resolves.
+// Per-channel keys are composite for every platform (`makeKey`, e.g.
+// `twitch:xqc`), so they never collide across platforms. Reads normalize
+// through parseKey, so a bare login in a hand-edited settings file still resolves.
 
 import { makeKey, parseKey } from './providerKey';
 import { KNOWN_BOTS } from './knownBots';
@@ -23,7 +20,6 @@ export function normalizeFilterName(name: string): string {
   return name.trim().toLowerCase().replace(/^@+/, '');
 }
 
-/** The composite per-channel key this feature stores lists under. */
 export function filterChannelKey(provider: ProviderId, channel: string): string {
   return makeKey(provider, channel);
 }

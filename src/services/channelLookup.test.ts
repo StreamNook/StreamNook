@@ -6,11 +6,6 @@ const { lookupError, resolveKickSlug, resolveYouTubeIdentifier, youTubeChannelTi
   './channelLookup'
 );
 
-/**
- * Only an input the text can't settle costs a round trip: a legacy YouTube
- * /c/ or /user/ path, or a Kick name with a second spelling. Everything else a
- * parser returns is already what gets stored, and must not wait on the network.
- */
 describe('resolveYouTubeIdentifier', () => {
   it('hands anything but a legacy path straight back, without asking Rust', async () => {
     vi.mocked(invoke).mockClear();
@@ -58,6 +53,19 @@ describe('youTubeChannelTitle', () => {
     vi.mocked(invoke).mockResolvedValueOnce({ title: 'MrBeast' });
     await expect(youTubeChannelTitle('UCX6OQ3DkcsbYNE6H8uQQuVA')).resolves.toBe('MrBeast');
     expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it('remembers the newest 256 ids', async () => {
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockResolvedValue({ title: 'Name' });
+    for (let i = 0; i < 300; i += 1) await youTubeChannelTitle(`UCbounded${i}`);
+    vi.mocked(invoke).mockClear();
+    await youTubeChannelTitle('UCbounded299');
+    await youTubeChannelTitle('UCbounded44');
+    expect(invoke).not.toHaveBeenCalled();
+    await youTubeChannelTitle('UCbounded43');
+    expect(invoke).toHaveBeenCalledTimes(1);
+    vi.mocked(invoke).mockReset();
   });
 
   it('reads a blank title as no name', async () => {

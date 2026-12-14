@@ -1,13 +1,8 @@
 // Twin of src-tauri/tests/gql_manifest_parity.rs, for hosts where cargo test
 // cannot run (the WSL Android build host has no GTK for a host-target cargo).
-//
-// Every Twitch GQL operation the app sends must be listed in the watchdog
-// manifest, and every entry there must still exist in source. StreamNook's
-// Discord bot checks each listed operation anonymously once a day, so an
-// operation missing from the manifest is one nobody watches. The manifest is
-// private (the bot's repo, read from STREAMNOOK_GQL_MANIFEST or
-// ../StreamNookBot/data/); a checkout without it skips the coverage checks.
-// The Rust file explains what counts as an operation; keep the two in step.
+// Every Twitch GQL operation sent must be in the private watchdog manifest
+// (STREAMNOOK_GQL_MANIFEST or ../StreamNookBot/data/; checks skip without it).
+// The Rust file explains what counts as an operation.
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';

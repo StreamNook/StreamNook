@@ -1,19 +1,12 @@
-// The Discord Status editor's draft and its saves.
-//
-// The draft is the saved style with the fields being edited on top. A field
-// stays "pending" until the saved settings show its value, never merely until
-// a save answered, so a save never flashes the old value back and a keystroke
-// made between the save and the re-read is kept. Saves go through one queue
-// that outlives the editor: one write at a time, later edits merged after it,
-// a failed write retried, also after the editor closed. Every write is
-// numbered, and Rust drops one numbered at or below a write it already
-// applied, so a flush on unload may overtake the write in flight safely.
+// The Discord Status editor's draft and its saves. A field stays "pending"
+// until the saved settings show its value, so a save never flashes the old
+// value back. Saves go through one queue that outlives the editor; every write
+// is numbered, and Rust drops one numbered at or below a write it applied.
 
 import type { DiscordPresenceSettings } from '../../../types';
 import { fieldsIn, setSettingsFields, type WriteOrder } from '../../../utils/settingsFields';
 import { SENDER_ID } from '../../../utils/settingsBroadcast';
 
-/** The style fields the editor writes (never `extra`). */
 export type PresenceField = keyof DiscordPresenceSettings;
 export type Pending = Partial<DiscordPresenceSettings>;
 
@@ -163,7 +156,6 @@ export function createCommitter(deps: CommitterDeps): Committer {
   };
 }
 
-/** The app's one committer for the Discord style. */
 export const presenceCommitter: Committer = createCommitter({
   write: (changes, order) => setSettingsFields(changes, order),
   later: (fn, ms) => {

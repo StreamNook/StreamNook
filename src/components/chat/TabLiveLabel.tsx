@@ -6,7 +6,7 @@ export function TabLiveLabel({ label, isLive, className = '' }: { label: string;
   return (
     <span className="relative min-w-0">
       <span className={`block truncate ${className}`}>{label}</span>
-      {isLive && <span className="blend-live-dot pointer-events-none absolute -right-1.5 -top-0.5" aria-hidden />}
+      {isLive && <span className="blend-live-dot pointer-events-none absolute -right-2 top-[1px]" aria-hidden />}
     </span>
   );
 }

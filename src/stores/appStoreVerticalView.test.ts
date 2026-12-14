@@ -29,7 +29,6 @@ const calls = (cmd: string) => invokeMock.mock.calls.filter(([c]) => c === cmd);
 const lastArgs = (cmd: string) => calls(cmd).at(-1)?.[1] as Record<string, unknown> | undefined;
 
 let starts = 0;
-/** Rust answers every start; `answer` shapes the result. */
 function answer(shape: (cmd: string, args: Record<string, unknown>) => Partial<StreamStartResult> = () => ({})) {
   invokeMock.mockImplementation(async (cmd: string, args: Record<string, unknown>) => {
     if (cmd === 'start_stream' || cmd === 'change_stream_quality' || cmd === 'change_stream_view' || cmd === 'rewind_live_stream') {
@@ -235,7 +234,6 @@ describe('a late v2 answer', () => {
     await open({ view: 'landscape', wanted: 'landscape', vertical_available: false });
     const late = handlers.get('vertical-available');
     expect(late).toBeDefined();
-    // The open was this test's first start.
     const ticket = 1;
     expect(useAppStore.getState().streamUrl).toBe('http://localhost/relay-1.m3u8');
     late!({ payload: { ticket: ticket + 5, available: true } });
@@ -245,7 +243,6 @@ describe('a late v2 answer', () => {
     expect(useAppStore.getState().verticalAvailable).toBe(false);
     late!({ payload: { ticket, available: true } });
     expect(useAppStore.getState().verticalAvailable).toBe(true);
-    // Remembered landscape: nothing restarts.
     await vi.advanceTimersByTimeAsync(3000);
     expect(calls('start_stream')).toHaveLength(0);
   });
@@ -254,7 +251,6 @@ describe('a late v2 answer', () => {
     await open({ view: 'landscape', wanted: 'vertical', vertical_available: false });
     handlers.get('vertical-available')!({ payload: { ticket: 1, available: true } });
     await vi.advanceTimersByTimeAsync(3000);
-    // The remembered pick: the start sends no view of its own.
     expect(calls('start_stream')).toHaveLength(1);
     expect(lastArgs('start_stream')?.view).toBeNull();
   });

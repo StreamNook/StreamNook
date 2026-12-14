@@ -12,7 +12,6 @@ import { onAssetsCached, requestAssetCaching } from './assetCacheQueue';
 
 const ART_ORIGIN = 'https://cdn.streamnook.app/';
 
-/** CDN URL -> file on disk. */
 const files = new Map<string, string>();
 let version = 0;
 const listeners = new Set<() => void>();

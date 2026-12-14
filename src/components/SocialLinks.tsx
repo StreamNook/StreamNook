@@ -6,39 +6,19 @@ import { LinkPreviewCard } from './chat/LinkPreviewCard';
 import { fetchLinkPreview, prettyUrlLabel, type LinkPreview, type LinkPreviewKind } from '../services/linkPreviewService';
 import { Tooltip } from './ui/Tooltip';
 import { SocialLogo } from './ui/SocialLogo';
+import { boundedSet } from '../utils/boundedMap';
+import { socialBrandColor } from '../utils/socialBrandColor';
 
-// Preview kinds that are a real card (a Discord server, a YouTube channel, an X
-// or Instagram profile, ...). A link that only resolves to the generic page
-// scrape says nothing a pill does not, so it stays a pill.
+// A link that only resolves to the generic page scrape says nothing a pill does
+// not, so only these preview kinds are drawn as cards.
 const CARD_KINDS: ReadonlySet<LinkPreviewKind> = new Set([
   'youtube', 'youtube_channel', 'tweet', 'instagram', 'discord', 'steam', 'spotify', 'clip', 'vod',
 ]);
 
-// Session-lifetime, like the About panel's "Viewers also watch" cache: the
-// drawer reopens constantly and a channel's links rarely change. null = the
-// link has no card, so it is drawn as a pill.
+// Session-lifetime: the drawer reopens constantly and a channel's links rarely
+// change. null = the link has no card, so it is drawn as a pill.
+const CARD_CACHE_MAX = 200;
 const cardCache = new Map<string, LinkPreview | null>();
-
-/** The colour a link's pill tints toward on hover. Plain-black brands use the
- *  theme's text colour, matching how their mark is drawn. */
-function socialBrandColor(platform: string): string {
-  switch (platform) {
-    case 'instagram': return '#E1306C';
-    case 'youtube': return '#FF0000';
-    case 'tiktok': return '#FE2C55';
-    case 'discord': return '#5865F2';
-    case 'reddit': return '#FF4500';
-    case 'facebook': return '#0866FF';
-    case 'twitch': return '#9146FF';
-    case 'kick': return '#53FC19';
-    case 'snapchat': return '#FFFC00';
-    case 'spotify': return '#1ED760';
-    case 'linktree': return '#43E55E';
-    case 'kofi': return '#FF6433';
-    case 'bluesky': return '#0285FF';
-    default: return 'var(--color-text-primary)';
-  }
-}
 
 const toCard = (p: LinkPreview | null): LinkPreview | null => (p && CARD_KINDS.has(p.kind) ? p : null);
 
@@ -80,11 +60,6 @@ const SocialPill = memo(({ link }: { link: SocialMediaLink }) => (
   </Tooltip>
 ));
 
-/**
- * A channel's social links. A link Rust marks `card` (its URL has a dedicated
- * preview card) is drawn as that card once it resolves; everything else, and
- * any card that fails to resolve, is a branded pill. Both open in the browser.
- */
 export const SocialLinks = memo(({ links }: { links: SocialMediaLink[] }) => {
   // The cache is the state; this only asks for a redraw when an answer lands.
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -92,9 +67,16 @@ export const SocialLinks = memo(({ links }: { links: SocialMediaLink[] }) => {
   useEffect(() => {
     let cancelled = false;
     for (const link of links) {
-      if (!link.card || cardCache.has(link.url)) continue;
+      if (!link.card) continue;
+      const known = cardCache.get(link.url);
+      if (known !== undefined) {
+        // Back to the newest end, so the links on screen are the last to go.
+        cardCache.delete(link.url);
+        cardCache.set(link.url, known);
+        continue;
+      }
       void fetchLinkPreview(link.url).then((p) => {
-        cardCache.set(link.url, toCard(p));
+        boundedSet(cardCache, link.url, toCard(p), CARD_CACHE_MAX);
         if (!cancelled) redraw();
       });
     }
@@ -103,8 +85,6 @@ export const SocialLinks = memo(({ links }: { links: SocialMediaLink[] }) => {
     };
   }, [links]);
 
-  // A pending card (not in the cache yet) holds its place as a skeleton; one
-  // that came back empty drops to the pill row.
   const cardLinks = links.filter((l) => l.card && cardCache.get(l.url) !== null);
   const pillLinks = links.filter((l) => !l.card || cardCache.get(l.url) === null);
 

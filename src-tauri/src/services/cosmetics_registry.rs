@@ -426,6 +426,15 @@ pub fn member_number(member_id: &str) -> Option<u32> {
     read(|s| s.members.get(member_id).copied())
 }
 
+pub(crate) fn visible_member_number(member_id: &str) -> Option<u32> {
+    read(|s| {
+        if !s.cosmetics_loaded || s.badge_off.contains(member_id) {
+            return None;
+        }
+        s.members.get(member_id).copied()
+    })
+}
+
 pub fn is_member(member_id: &str) -> bool {
     member_number(member_id).is_some()
 }
@@ -774,6 +783,20 @@ pub(crate) fn entry_for_test(slug: &str, kind: &str, asset_path: &str, is_defaul
 }
 
 #[cfg(test)]
+pub(crate) fn set_badge_off_for_test(ids: &[&str]) {
+    write(|s| {
+        s.badge_off = ids.iter().map(|id| (*id).to_string()).collect();
+    });
+}
+
+#[cfg(test)]
+pub(crate) fn set_cosmetics_loaded_for_test(loaded: bool) {
+    write(|s| {
+        s.cosmetics_loaded = loaded;
+    });
+}
+
+#[cfg(test)]
 pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
@@ -962,5 +985,29 @@ mod tests {
         assert_eq!(atmosphere_from_row(&row("nookmas-scene")).and_then(|a| a.look.kind).as_deref(), Some("nookmas-scene"));
         assert_eq!(atmosphere_from_row(&row("cologne-chrome")).and_then(|a| a.look.kind).as_deref(), Some("cologne-chrome"));
         assert_eq!(atmosphere_from_row(&row("other")).and_then(|a| a.look.kind), None);
+    }
+
+    #[test]
+    fn visible_member_number_fails_closed_when_unloaded_or_badge_off() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        fixture();
+        assert_eq!(visible_member_number("1"), Some(1));
+        assert_eq!(visible_member_number("2"), Some(2));
+        assert_eq!(visible_member_number("999"), None);
+
+        set_badge_off_for_test(&["1"]);
+        assert_eq!(visible_member_number("1"), None);
+        assert!(is_member("1"));
+        assert!(may_wear_atmosphere("1", Some("aurora"), false));
+        assert_eq!(visible_member_number("2"), Some(2));
+
+        set_badge_off_for_test(&[]);
+        set_cosmetics_loaded_for_test(false);
+        assert_eq!(visible_member_number("1"), None);
+        assert_eq!(visible_member_number("2"), None);
+        assert!(is_member("1"));
+
+        set_cosmetics_loaded_for_test(true);
+        assert_eq!(visible_member_number("1"), Some(1));
     }
 }

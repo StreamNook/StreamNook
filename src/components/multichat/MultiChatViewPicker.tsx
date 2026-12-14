@@ -11,12 +11,14 @@
 // keeps it; leaving a feed is picking a layout.
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Activity, Check, ShieldCheck } from 'lucide-react';
+import { Activity, Check, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowLineLeft, ArrowsDownUp, Broadcast, Browsers, ChatText, House } from 'phosphor-react';
 import { Tooltip } from '../ui/Tooltip';
 import { Toggle } from '../ui/Toggle';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import type { MultiChatView } from './multiChatView';
 
-export type MultiChatView = 'tabs' | 'columns' | 'splits' | 'blend' | 'mentions';
+export type { MultiChatView };
 type ColumnCount = 2 | 3 | 4;
 
 /** A rectangle split into `cols` equal columns, sized to sit beside 17 px
@@ -75,6 +77,7 @@ function ViewIcon({ view, columns }: { view: MultiChatView; columns: ColumnCount
   if (view === 'splits') return <SplitsIcon />;
   if (view === 'blend') return <BlendIcon />;
   if (view === 'mentions') return <MentionsIcon />;
+  if (view === 'modroom') return <Lock size={15} aria-hidden />;
   return <ColumnsIcon cols={1} />;
 }
 
@@ -87,6 +90,7 @@ const VIEW_NAME: Record<MultiChatView, string> = {
   splits: 'Custom splits',
   blend: 'Blended',
   mentions: 'Inbox',
+  modroom: 'Mod room',
 };
 
 interface ViewRowProps {
@@ -165,6 +169,50 @@ export interface ViewPanels {
   onToggleActivity: () => void;
 }
 
+/** One thing to do with the window, for a title bar too narrow for its button. */
+export interface ViewAction {
+  id: 'main' | 'restore' | 'window' | 'live';
+  label: string;
+  detail: string;
+  onPick: () => void;
+}
+
+const ACTION_ICON: Record<ViewAction['id'], ReactNode> = {
+  main: <House size={17} aria-hidden />,
+  restore: <ArrowLineLeft size={17} aria-hidden />,
+  window: <Browsers size={17} aria-hidden />,
+  live: <Broadcast size={17} aria-hidden />,
+};
+
+function ActionButton({ action, onPick }: { action: ViewAction; onPick: () => void }) {
+  return (
+    <Tooltip content={action.detail} side="top" delay={400} describe>
+      <button
+        type="button"
+        onClick={onPick}
+        className="flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
+      >
+        <span className="flex-shrink-0">{ACTION_ICON[action.id]}</span>
+        <span className="min-w-0 truncate">{action.label}</span>
+      </button>
+    </Tooltip>
+  );
+}
+
+export interface ViewModRoom {
+  unread: number;
+  mentions: number;
+  channelCount: number;
+  onPick: () => void;
+}
+
+export interface ViewSplitTools {
+  sharedInput: boolean;
+  syncScroll: boolean;
+  onToggleSharedInput: () => void;
+  onToggleSyncScroll: () => void;
+}
+
 interface MultiChatViewPickerProps {
   view: MultiChatView;
   /** The column count Columns uses (the last one picked when not in Columns). */
@@ -175,11 +223,15 @@ interface MultiChatViewPickerProps {
   onSplits: () => void;
   onBlend: () => void;
   onMentions: () => void;
+  modRoom?: ViewModRoom;
+  splitTools?: ViewSplitTools;
   /** Set on a narrow window, whose title bar has no room for the panel buttons. */
   panels?: ViewPanels;
   /** Total live viewers, shown in the header when the title bar's own viewer
    *  count has no room (a narrow window); null hides it. */
   watching?: number | null;
+  /** Window actions the title bar has no room for. */
+  actions?: ViewAction[];
 }
 
 export default function MultiChatViewPicker({
@@ -191,11 +243,15 @@ export default function MultiChatViewPicker({
   onSplits,
   onBlend,
   onMentions,
+  modRoom,
+  splitTools,
   panels,
   watching = null,
+  actions,
 }: MultiChatViewPickerProps) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
   // The menu is portaled out but stays inside the wrapper in React.
   const markInside = useOutsidePress(open, [wrapRef], () => setOpen(false));
@@ -214,7 +270,11 @@ export default function MultiChatViewPicker({
     };
     place();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+        requestAnimationFrame(() => triggerRef.current?.focus());
+      }
     };
     window.addEventListener('resize', place);
     window.addEventListener('keydown', onKey);
@@ -229,22 +289,43 @@ export default function MultiChatViewPicker({
     setOpen(false);
   };
 
+  const showModUnread = !!modRoom && view !== 'modroom' && modRoom.unread > 0;
+  const unreadSummary = showModUnread
+    ? modRoom.mentions > 0
+      ? `${modRoom.unread} unread in Mod room (${modRoom.mentions} ${modRoom.mentions === 1 ? 'mention' : 'mentions'})`
+      : `${modRoom.unread} unread in Mod room`
+    : null;
+  const triggerLabel = unreadSummary
+    ? `View: ${VIEW_NAME[view]} (${unreadSummary})`
+    : `View: ${VIEW_NAME[view]}`;
+
   return (
     <div ref={wrapRef} onPointerDownCapture={markInside} className="chrome-glaze chrome-glaze--flat titlebar-icon-group" data-tauri-drag-region="false">
-      <Tooltip content={`View: ${VIEW_NAME[view]}`} delay={200} disabled={open}>
+      <Tooltip content={triggerLabel} delay={200} disabled={open}>
         <button
+          ref={triggerRef}
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-haspopup="dialog"
           aria-expanded={open}
-          aria-label={`View: ${VIEW_NAME[view]}`}
+          aria-label={triggerLabel}
           data-tauri-drag-region="false"
-          className={`titlebar-icon-btn gap-1 ${open ? 'is-active' : ''}`}
+          className={`titlebar-icon-btn relative gap-1 ${open ? 'is-active' : ''}`}
         >
           <ViewIcon view={view} columns={columns} />
           <svg width={10} height={10} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.75} strokeLinecap="round" strokeLinejoin="round" className="opacity-60" aria-hidden>
             <path d="M6 9l6 6 6-6" />
           </svg>
+          {showModUnread && (
+            <span
+              className={`pointer-events-none absolute -right-0.5 -top-0.5 inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-full px-1 text-[9px] font-bold leading-none tabular-nums ${
+                modRoom.mentions > 0 ? 'bg-red-500 text-white' : 'bg-accent-on-surface text-background'
+              }`}
+              aria-hidden
+            >
+              {modRoom.unread > 9 ? '9+' : modRoom.unread}
+            </span>
+          )}
         </button>
       </Tooltip>
 
@@ -252,8 +333,8 @@ export default function MultiChatViewPicker({
         <div
           role="dialog"
           aria-label="View"
-          className="glass-flyout fixed z-[1001] !p-2"
-          style={{ top: pos.top, left: pos.left, width: pos.width }}
+          className="glass-flyout fixed z-[1001] overflow-y-auto scrollbar-thin !p-2"
+          style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: `calc(100vh - ${pos.top + MENU_MARGIN}px)` }}
         >
           <div className="flex items-baseline justify-between px-2.5 pb-1 pt-1">
             <p className="text-[13px] font-semibold text-textPrimary">View</p>
@@ -333,7 +414,55 @@ export default function MultiChatViewPicker({
               on={view === 'mentions'}
               onPick={pick(onMentions)}
             />
+            {modRoom && (
+              <ViewRow
+                icon={<Lock size={15} aria-hidden />}
+                label="Mod room"
+                detail={
+                  modRoom.channelCount > 1
+                    ? `Encrypted chat across ${modRoom.channelCount} rooms`
+                    : 'Encrypted mod chat'
+                }
+                on={view === 'modroom'}
+                onPick={pick(modRoom.onPick)}
+                accessory={
+                  showModUnread ? (
+                    <span
+                      className={`inline-flex min-w-[18px] flex-shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${
+                        modRoom.mentions > 0
+                          ? 'bg-red-500 text-white'
+                          : 'bg-accent-on-surface/15 text-accent-on-surface'
+                      }`}
+                      aria-hidden
+                    >
+                      {modRoom.unread > 9 ? '9+' : modRoom.unread}
+                    </span>
+                  ) : undefined
+                }
+              />
+            )}
           </div>
+
+          {splitTools && (
+            <>
+              <div className="mx-2.5 my-2 h-px bg-white/[0.06]" />
+              <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">Split tools</p>
+              <PanelRow
+                icon={<ChatText size={17} aria-hidden />}
+                label="Shared composer"
+                detail="One chat box for all split panes"
+                on={splitTools.sharedInput}
+                onToggle={splitTools.onToggleSharedInput}
+              />
+              <PanelRow
+                icon={<ArrowsDownUp size={17} aria-hidden />}
+                label="Sync scroll"
+                detail="Scrolling one chat scrolls the others to the same moment"
+                on={splitTools.syncScroll}
+                onToggle={splitTools.onToggleSyncScroll}
+              />
+            </>
+          )}
 
           {panels && (
             <>
@@ -353,6 +482,18 @@ export default function MultiChatViewPicker({
                 on={panels.activity}
                 onToggle={panels.onToggleActivity}
               />
+            </>
+          )}
+
+          {actions && actions.length > 0 && (
+            <>
+              <div className="mx-2.5 my-2 h-px bg-white/[0.06]" />
+              <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">Window</p>
+              <div className="grid grid-cols-2 gap-0.5">
+                {actions.map((a) => (
+                  <ActionButton key={a.id} action={a} onPick={pick(a.onPick)} />
+                ))}
+              </div>
             </>
           )}
         </div>,

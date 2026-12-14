@@ -603,36 +603,25 @@ body[data-window-blurred="true"] .glaze-inset::after {
   padding: 0 9px;
   position: relative;
 }
-/* Search beside the standalone door (SN-758): a real field with the door's
-   height and padding, the magnifier, the text and, at rest, its key at the far
-   end. A fixed width, so typing never pushes the door sideways. Folded (a
-   narrow bar) it is the magnifier alone, the door's size at rest. Only while
-   the door stands alone: joined into Home's strip, the strip's own search is
-   right there and its slot is empty. */
 .sn-bar-search {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   height: 34px;
-  padding: 0 9px;
+  padding: 0 7px 0 11px;
   color: var(--color-text-muted);
-  cursor: text;
+  cursor: pointer;
   transition: color 150ms ease;
 }
 .sn-bar-search--folded {
-  cursor: pointer;
+  padding: 0 9px;
 }
 .sn-bar-search:hover,
 .sn-bar-search:focus-visible {
   color: var(--color-text-secondary);
 }
-/* Typing in it: lit like a pressed control, the magnifier in the accent. */
-.sn-bar-search.is-focused {
-  --glaze-lift: 7%;
-  --glaze-ring: 17%;
-  --glaze-inner: 10%;
-  --glaze-spec: 46%;
-  --glaze-spec-soft: 19%;
+.sn-bar-search:focus-visible {
+  outline: none;
 }
 .sn-bar-search-glyph {
   flex: none;
@@ -640,35 +629,23 @@ body[data-window-blurred="true"] .glaze-inset::after {
   transition: color 150ms ease;
 }
 .sn-bar-search:hover .sn-bar-search-glyph,
-.sn-bar-search.is-focused .sn-bar-search-glyph {
+.sn-bar-search:focus-visible .sn-bar-search-glyph {
   color: var(--color-accent);
 }
 .sn-bar-search-label {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  width: 152px;
+  gap: 10px;
   white-space: nowrap;
 }
-.sn-bar-search-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  font: inherit;
+.sn-bar-search-placeholder {
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--color-text-primary);
-  caret-color: var(--color-accent);
-}
-.sn-bar-search-input::placeholder {
   color: var(--color-text-muted);
-  opacity: 1;
+  transition: color 150ms ease;
 }
-.sn-bar-search:hover .sn-bar-search-input::placeholder {
+.sn-bar-search:hover .sn-bar-search-placeholder,
+.sn-bar-search:focus-visible .sn-bar-search-placeholder {
   color: var(--color-text-secondary);
 }
 /* A channel result's live preview fades in when it arrives instead of
@@ -686,14 +663,14 @@ body[data-window-blurred="true"] .glaze-inset::after {
   display: inline-flex;
   align-items: center;
   height: 18px;
-  padding: 0 5px;
-  border-radius: 5px;
+  padding: 0 7px;
+  border-radius: 9999px;
   font-family: inherit;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.02em;
   line-height: 1;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 12%, transparent);
 }
@@ -856,13 +833,13 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
 .sn-notif-tab-label {
   position: relative;
 }
-/* A tab's unread count rides its label's top-right corner, out of the layout,
-   so the label stays centered with or without it. The same red-tinted capsule
-   as the header's, its tint mixed into the panel's near-black rather than over
-   nothing, so the label's last letter never shows through the badge's edge. */
+/* A tab's unread count rides just past its label's top-right corner, out of
+   the layout, so the label stays centered with or without it and the count
+   never covers a letter. The same red-tinted capsule as the header's, its tint
+   mixed into the panel's near-black rather than over nothing. */
 .sn-notif-tab-count {
   position: absolute;
-  left: calc(100% - 3px);
+  left: calc(100% + 2px);
   top: -8px;
   display: inline-flex;
   align-items: center;
@@ -884,12 +861,6 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
     inset 0 0 0 1px color-mix(in srgb, var(--color-unread) 60%, transparent),
     0 0 0 1.5px rgba(16, 16, 18, 0.96);
   pointer-events: none;
-}
-.sn-notif-tab-count--amber {
-  background: color-mix(in srgb, #f59e0b 32%, #121214);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, #f59e0b 65%, transparent),
-    0 0 0 1.5px rgba(16, 16, 18, 0.96);
 }
 
 /* The unread count: the closed trigger's capsule, glass tinted the unread red
@@ -1098,6 +1069,16 @@ html[data-theme-tone="light"] .sn-unread-capsule {
   color: #991b1b;
 }
 
+.sn-armed-chip {
+  border-radius: 0.375rem;
+}
+.sn-armed-chip-ink {
+  color: #ffffff;
+}
+html[data-theme-tone="light"] .sn-armed-chip-ink {
+  color: #111114;
+}
+
 /* The glaze's pseudo-element layers position against this element, so it has to
    be a containing block — but only when nothing else has already made it one.
 
@@ -1120,6 +1101,9 @@ html[data-theme-tone="light"] .sn-unread-capsule {
 .glaze-selected {
   border-radius: 9999px;
   background-color: rgb(0 0 0 / 0.72);
+}
+:root[data-theme-tone='light'] .glaze-selected {
+  background-color: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
 }
 
 /* The phone's floating tab bar. Clear glass with a light blur and a thin black
@@ -1286,6 +1270,70 @@ html[data-theme-tone="light"] .sn-unread-capsule {
   transform: scale(1.12);
 }
 
+/* The channel's name over the video, and who it is streaming with. In a narrow player the
+   chip keeps only its faces, then leaves, so the name is never the one cut. */
+.player-name-row {
+  container: player-name / inline-size;
+}
+@container player-name (max-width: 300px) {
+  .player-together button > span {
+    padding-right: 2px;
+  }
+  .player-together button > span > span:last-child:not(:first-child) {
+    display: none;
+  }
+}
+@container player-name (max-width: 190px) {
+  .player-together {
+    display: none;
+  }
+}
+
+/* ===== Overlay page header =====
+   One row: title, tabs, the open tab's controls, Close. Controls that do not fit drop to
+   a second row as a whole; Close keeps its corner whatever wraps. */
+.overlay-page-header {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 48px;
+  padding: 8px 52px 8px 16px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.overlay-page-tabs {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+.overlay-page-tabs--after-title {
+  padding-left: 12px;
+  background: linear-gradient(var(--color-border-light), var(--color-border-light)) left center / 1px 18px no-repeat;
+}
+.overlay-page-controls {
+  display: flex;
+  flex: 1 0 auto;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.overlay-page-controls--own-row {
+  justify-content: flex-start;
+}
+:is(.overlay-page-tabs, .overlay-page-controls):empty {
+  display: none;
+}
+.overlay-page-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+}
+
 /* ===== Chat header =====
    The title bar's vocabulary at chat scale: a lit status dot, a real title,
    the live numbers in one capsule and the actions in another. Both capsules
@@ -1414,13 +1462,17 @@ html[data-theme-tone="light"] .sn-unread-capsule {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 1px;
   height: 26px;
-  padding: 0 2px;
   border-radius: 9999px;
   font-size: 11.5px;
   line-height: 1;
   white-space: nowrap;
+}
+/* A capsule of pills hugs them. One that holds words of its own asks for more room with
+   utilities, which this must not outrank, or the words touch the edge. */
+:where(.chat-header-capsule) {
+  gap: 1px;
+  padding: 0 2px;
 }
 .chat-header-pill {
   position: relative;
@@ -1435,6 +1487,266 @@ html[data-theme-tone="light"] .sn-unread-capsule {
   line-height: 1;
   white-space: nowrap;
 }
+.chat-header-tools .chat-header-pill {
+  padding: 0 7.5px;
+}
+.chat-header-tools .chat-header-pill:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* MultiNook's chats as tabs: faces, the one on screen named and tinted. Past the floor
+   they scroll inside the capsule. */
+.chat-nook-tabs {
+  flex: 0 1 auto;
+  min-width: 88px;
+  padding: 0 2px;
+}
+.chat-nook-tab {
+  gap: 1px;
+  padding: 0;
+  color: var(--color-text-secondary);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.chat-nook-tab:hover {
+  color: var(--color-text-primary);
+  background: rgba(255, 255, 255, 0.1);
+}
+.chat-nook-tab.is-active,
+.chat-nook-tab.is-active:hover {
+  color: var(--color-text-primary);
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+.chat-nook-face {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 2px;
+  border-radius: 9999px;
+}
+.chat-nook-name {
+  max-width: 104px;
+  margin-right: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-nook-tab.is-active .chat-nook-name {
+  margin-right: 0;
+}
+.chat-nook-pin {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  color: var(--color-text-secondary);
+  transition: color 0.15s ease;
+}
+.chat-nook-pin:hover {
+  color: var(--color-text-primary);
+}
+.chat-nook-pin[aria-pressed='true'] {
+  color: var(--color-accent);
+}
+.chat-nook-face:focus-visible,
+.chat-nook-pin:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
+  outline-offset: -1.5px;
+}
+
+/* The tabs sit in the middle of the stage, and give way to the groups beside them only
+   when there is no room. */
+.nook-toolbar {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  align-items: center;
+  column-gap: 12px;
+}
+
+/* MultiNook's streams as tabs in the toolbar. On screen, a tab is lit by its own
+   streamer's colors and the focused one wears an accent rim; docked ones stay unlit with
+   a hairline between them. */
+.nook-tabs {
+  display: flex;
+  min-width: 0;
+  padding: 2px;
+}
+.nook-tabs [data-tab-scroller] {
+  scrollbar-width: none;
+}
+.nook-tab {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  width: 184px;
+  min-width: 34px;
+  height: 30px;
+  container-type: inline-size;
+  border-radius: 9999px;
+  color: var(--color-text-secondary);
+  transition: background-color 0.15s ease, color 0.15s ease;
+  animation: nook-tab-in 0.18s ease-out;
+}
+@keyframes nook-tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.nook-tab[data-place='docked'] + .nook-tab[data-place='docked']::before {
+  content: '';
+  position: absolute;
+  left: -1.5px;
+  width: 1px;
+  height: 14px;
+  background: var(--color-border-subtle);
+}
+.nook-tab-light {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--color-accent) 24%, transparent);
+  opacity: 0;
+  transition: opacity 0.22s ease, box-shadow 0.22s ease;
+}
+.nook-tab-light > span {
+  position: absolute;
+  inset: -40px -10px;
+  background-position: center;
+  background-size: cover;
+  filter: blur(16px) saturate(1.7);
+}
+.nook-tab-light::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    color-mix(in srgb, var(--color-background) 38%, transparent),
+    color-mix(in srgb, var(--color-background) 62%, transparent)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.nook-tab:hover {
+  color: var(--color-text-primary);
+}
+.nook-tab:hover .nook-tab-light {
+  opacity: 0.4;
+}
+.nook-tab.nook-tab:hover::before,
+.nook-tab.nook-tab:hover + .nook-tab::before {
+  background: transparent;
+}
+.nook-tab:is([data-place='screen'], [data-place='front']) {
+  color: var(--color-text-primary);
+}
+.nook-tab[data-place='screen'] .nook-tab-light {
+  opacity: 0.8;
+}
+.nook-tab[data-place='front'] .nook-tab-light {
+  opacity: 1;
+}
+.nook-tab[data-place='front'] .nook-tab-light::after {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 75%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--color-accent) 38%, transparent);
+}
+.nook-tab[data-place='front'],
+.nook-tab--landing {
+  min-width: 112px;
+}
+.nook-tab-main {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px;
+  border-radius: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.nook-tab:hover .nook-tab-main,
+.nook-tab:has(:focus-visible) .nook-tab-main {
+  mask-image: linear-gradient(to left, transparent 46px, #000 64px);
+}
+.nook-tab[data-place='docked'] .nook-tab-main {
+  cursor: grab;
+}
+.nook-tab-main:focus-visible,
+.nook-tab-action:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
+  outline-offset: -1.5px;
+}
+.nook-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nook-tab-actions {
+  position: absolute;
+  inset-block: 0;
+  right: 5px;
+  display: none;
+  align-items: center;
+}
+.nook-tab:hover .nook-tab-actions,
+.nook-tab:has(:focus-visible) .nook-tab-actions {
+  display: flex;
+}
+.nook-tab-action {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  color: var(--color-text-secondary);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.nook-tab-action:hover {
+  color: var(--color-text-primary);
+  background: rgba(255, 255, 255, 0.14);
+}
+.nook-tab--landing {
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-secondary) 35%, transparent);
+}
+.nook-tab--landing.is-over {
+  color: var(--color-text-primary);
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 60%, transparent);
+}
+.nook-tabs--held {
+  width: max-content;
+  cursor: grabbing;
+}
+@container (max-width: 76px) {
+  .nook-tab-main.nook-tab-main.nook-tab-main {
+    padding: 0;
+    mask-image: none;
+  }
+  .nook-tab-name,
+  .nook-tab-actions.nook-tab-actions {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nook-tab {
+    animation: none;
+  }
+}
 
 /* The moderator's Chat / Mods switch. Words at rest, icons when the header is
    at its narrowest. */
@@ -1447,46 +1759,62 @@ html[data-theme-tone="light"] .sn-unread-capsule {
 
 /* Density steps, set on the row by ChatWidget when it runs out of width. Each
    step gives up less than the next, so nothing ever leaves past the edge. */
-.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']),
-.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-actions {
+.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']),
+.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-actions {
   gap: 5px;
 }
-.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-seg {
+.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-seg {
   padding-inline: 9px;
 }
-/* The viewer count opens the same list. */
-.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-btn--dup {
+.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-tools .chat-header-pill {
+  padding: 0 6px;
+}
+.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-nook-tab:not(.is-active) .chat-nook-name {
   display: none;
 }
-.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-seg {
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-seg {
   padding-inline: 8px;
 }
-.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-seg-icon {
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-seg-icon {
   display: block;
 }
-.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-seg-label,
-.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-badge-label,
-.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-filter .dropdown-label {
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-seg-label,
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-badge-label,
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-filter .dropdown-label,
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-profile .dropdown-label {
   display: none;
 }
-.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5']) .chat-header-uptime,
-.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5']) .chat-header-rule,
-.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5']) .chat-header-stats--uptime-only {
+.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-uptime,
+.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-rule,
+.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-stats--uptime-only {
   display: none;
 }
-/* Last: the count goes and the viewers button takes its place. */
-.chat-header-row:is([data-density='4'], [data-density='5']) .chat-header-stats {
+/* Then the buttons whose action is also in More, with a capsule that held nothing
+   else, and the pin's caret. */
+.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-shortcut,
+.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-tools:not(:has(> :not(.chat-header-shortcut))),
+.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-btn--pin > svg:last-child {
   display: none;
 }
-.chat-header-row:is([data-density='4'], [data-density='5']) .chat-header-btn--dup {
-  display: inline-grid;
-}
-/* Past the live numbers: the chat list capsule keeps its picture and count
-   and drops the name, which its tooltip still gives, and the way into
-   combining waits for room. */
-.chat-header-row[data-density='5'] .chat-dock-name,
-.chat-header-row[data-density='5'] .blend-trigger {
+/* Then the count goes and a button for the same list takes its place. */
+.chat-header-viewers-list {
   display: none;
+}
+.chat-header-row:is([data-density='5'], [data-density='6']) .chat-header-stats {
+  display: none;
+}
+.chat-header-row:is([data-density='5'], [data-density='6']) .chat-header-viewers-list {
+  display: flex;
+}
+/* Last of all: the chat list capsule keeps its picture and count and drops the
+   name, which its tooltip still gives, and the way into combining waits for room. */
+.chat-header-row[data-density='6'] .chat-dock-name,
+.chat-header-row[data-density='6'] .chat-nook-name,
+.chat-header-row[data-density='6'] .blend-trigger {
+  display: none;
+}
+.chat-header-row[data-density='6'] .chat-nook-tabs {
+  min-width: 68px;
 }
 
 /* The pin toggle carries a caret, so it is wider than an icon button. */
@@ -1668,15 +1996,6 @@ html[data-theme-tone="light"] .sn-unread-capsule {
   box-shadow: 0 0 4px color-mix(in srgb, var(--color-live) 70%, transparent);
 }
 
-/* The same dot at avatar size (the sidebar's live mark, ~9px): the chip's dot
-   scaled whole, glow included. What makes the chip's dot read as a lit LED is
-   its glow reaching about two thirds of its own width (4px on 6px); keeping
-   that 4px on a 9px dot left a flat red sticker. Flat fill, no gloss, no
-   ring: a specular made it a bead and a ring made it a different mark. */
-.blend-live-dot--led {
-  box-shadow: 0 0 6px 0.5px color-mix(in srgb, var(--color-live) 75%, transparent);
-}
-
 .blend-chip {
   display: inline-flex;
   align-items: center;
@@ -1782,6 +2101,8 @@ html[data-theme-tone="light"] .sn-unread-capsule {
    stack rather than a smudge. */
 .blend-sources {
   gap: 0;
+  min-width: 26px;
+  justify-content: center;
   padding: 0 1px;
   cursor: var(--sn-cursor-pointer, pointer);
   transition: background-color 150ms ease;
@@ -2358,6 +2679,25 @@ html[data-motion='reduced'] .sn-deck-card {
 html[data-motion='off'] .sn-deck-card,
 html[data-sn-perf] .sn-deck-card {
   transition: none;
+}
+@keyframes sn-deck-pulse {
+  0% { scale: 1; }
+  35% { scale: 0.88; }
+  70% { scale: 1.06; }
+  100% { scale: 1; }
+}
+.sn-deck--pulse {
+  animation: sn-deck-pulse 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-motion='off'] .sn-deck--pulse,
+html[data-motion='reduced'] .sn-deck--pulse,
+html[data-sn-perf] .sn-deck--pulse {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sn-deck--pulse {
+    animation: none;
+  }
 }
 /* The slash card and the GIF chip, as faces and as fanned cards. */
 .sn-deck-chip {
@@ -3308,6 +3648,80 @@ html[data-theme-tone='light'] .settings-card {
   background-color: var(--color-surface);
 }
 
+/* Themed chat backgrounds (`chat_design.chat_background`): a pattern or wash
+   painted once on the chat surface, never per row. Only background-image and
+   background-size are set, so the surface keeps its own ground color. Every
+   layer's alpha is its designed value times its own style's
+   --chat-bg-strength-<style>, which applyTheme sets per theme so primary and
+   secondary text hold 4.5:1 on every ground (themes/chatBackgroundStrength.ts;
+   chatBackground.test.ts pins these values to its table). Over-video overlays
+   switch the pattern off further down. */
+[data-chat-bg="gradient"] {
+  background-image: radial-gradient(
+    120% 80% at 0% 0%,
+    color-mix(in srgb, var(--color-accent) calc(4% * var(--chat-bg-strength-gradient, 1)), transparent),
+    transparent 65%
+  );
+  background-size: 100% 100%;
+}
+[data-chat-bg="dots"] {
+  background-image: radial-gradient(
+    circle at 50% 50%,
+    color-mix(in srgb, var(--color-text-primary) calc(1.5% * min(var(--chat-bg-strength-dots, 1), 2)), transparent) 1.25px,
+    transparent 1.5px
+  );
+  background-size: 18px 18px;
+}
+[data-chat-bg="grid"] {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--color-text-primary) calc(1.5% * min(var(--chat-bg-strength-grid, 1), 2)), transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-text-primary) calc(1.5% * min(var(--chat-bg-strength-grid, 1), 2)), transparent) 1px,
+      transparent 1px
+    );
+  background-size: 24px 24px;
+}
+[data-chat-bg="mesh"] {
+  background-image:
+    radial-gradient(
+      90% 70% at 0% 0%,
+      color-mix(in srgb, var(--color-accent) calc(4% * var(--chat-bg-strength-mesh, 1)), transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      90% 70% at 100% 100%,
+      color-mix(in srgb, var(--color-text-primary) calc(3% * var(--chat-bg-strength-mesh, 1)), transparent),
+      transparent 70%
+    );
+  background-size: 100% 100%;
+}
+[data-chat-bg="vignette"] {
+  background-image:
+    radial-gradient(
+      ellipse at 50% 50%,
+      color-mix(in srgb, var(--color-text-primary) calc(3% * var(--chat-bg-strength-vignette, 1)), transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse at 50% 50%,
+      transparent 45%,
+      rgba(0, 0, 0, calc(0.35 * min(var(--chat-bg-strength-vignette, 1), 1))) 100%
+    );
+  background-size: 100% 100%;
+}
+html[data-theme-tone="light"] [data-chat-bg="vignette"] {
+  background-image: radial-gradient(
+    ellipse at 50% 50%,
+    transparent 55%,
+    rgba(0, 0, 0, calc(0.05 * min(var(--chat-bg-strength-vignette, 1), 1))) 100%
+  );
+}
+
 /* What happened to a removed message, in the Italic style: an upright pill
    after the slanted text, toned by what the moderator did. Sized in em so it
    follows the chat text size. The label shares the message's baseline: items
@@ -3401,6 +3815,21 @@ html[data-theme-tone='light'] .settings-card {
   padding: 0 5px;
   font-size: 10px;
   border-radius: 5px;
+  color: var(--color-text-secondary);
+  background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 13%, transparent),
+    inset 0 -1px 0 0 color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  text-shadow: none;
+}
+
+.sn-palette-tile {
+  background-image: linear-gradient(var(--sn-tile-tint, transparent), var(--sn-tile-tint, transparent));
+  box-shadow: var(--bevel-tile);
+  border: 1px solid transparent;
+}
+html[data-theme-tone='light'] .sn-palette-tile {
+  background-color: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
 }
 
 /* User Profile Card specific styling with black transparency */
@@ -3498,6 +3927,15 @@ html[data-theme-tone='light'] .liquid-glass-panel {
   --glass-panel-tint: color-mix(in srgb, var(--color-background-tertiary) 92%, transparent);
 }
 
+.sn-sidebar-glass {
+  --sidebar-glass-tint: rgba(26, 26, 27, 0.75);
+  background-color: color-mix(in srgb, var(--color-background-tertiary) calc((1 - var(--glass-strength)) * 100%), transparent);
+  background-image: linear-gradient(var(--sidebar-glass-tint), var(--sidebar-glass-tint));
+}
+html[data-theme-tone='light'] .sn-sidebar-glass {
+  --sidebar-glass-tint: color-mix(in srgb, var(--color-background-tertiary) 86%, transparent);
+}
+
 /* The chat drops bar wears the chat column's glaze (the streak and resub
    banners' material: accent-lit rim, specular, contact shadow), with a little
    frost so its quieter lines hold over a theme's art. Its corner is set inline,
@@ -3549,11 +3987,10 @@ html[data-theme-tone='light'] .liquid-glass-panel {
   background: linear-gradient(90deg, color-mix(in srgb, var(--color-success) 70%, black), color-mix(in srgb, var(--color-success) 80%, white));
   box-shadow: 0 0 8px color-mix(in srgb, var(--color-success) 50%, transparent);
 }
-/* A reward's picture: a dark ground for transparent art and a hairline, so
-   art drawn on black or on white both read as a tile. */
+/* A reward's picture floats as drawn: art with no border of its own (a ball, a
+   badge) gets no ground or ring around it (Brandon 2026-12-11). */
 .drops-art {
-  background-color: color-mix(in srgb, var(--color-background-tertiary) 70%, black);
-  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+  background-color: transparent;
 }
 /* The drawer's reward tiles and bars wear the glaze inside the drawer's glass
    (`glaze-inset` lights them: top edge, bounce, contact shadow, specular);
@@ -3587,13 +4024,13 @@ html[data-theme-tone='light'] .liquid-glass-panel {
 .drops-tile.is-claimed .drops-art {
   opacity: 0.5;
 }
-/* The bar's stacked pictures of the other rewards: each overlaps the last and
-   is cut out of the bar by a ring of the glass's own tone. */
+/* The bar's stacked pictures of the other rewards: each overlaps the last,
+   cut out along its own outline in the glass's tone, never a square ring. */
 .drops-stack > * + * {
   margin-left: -6px;
 }
 .drops-stack > * {
-  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--color-background-tertiary) 80%, black);
+  filter: drop-shadow(-1.5px 0 0 color-mix(in srgb, var(--color-background-tertiary) 80%, black));
 }
 /* Over video in the full-screen chat column, the drawer keeps the flyout's
    near-opaque base under the liquid tint and the bar's glaze takes a heavy
@@ -3774,6 +4211,10 @@ html[data-blur="off"] .atm-frost {
    max is decided by DOM order, where the player (later in the page) beats the
    title bar. */
 :root {
+  --sn-z-marketplace: 50;
+  --sn-z-plugin-detail: 290;
+  --sn-z-plugin-sheet: 295;
+  --sn-z-plugin-consent: 300;
   --sn-z-player-fs: 10000000;          /* .plyr in full screen */
   --sn-z-player-fs-osd: 10000001;      /* volume readout */
   --sn-z-player-fs-chat: 10000002;     /* the full-screen chat column */
@@ -3782,6 +4223,9 @@ html[data-blur="off"] .atm-frost {
   --sn-z-player-fs-badge: 2147483001;  /* subscribe overlay */
   --sn-z-titlebar-over-player: 2147483100; /* the title bar lifted over the player: its full screen, or the tucking layout */
   --sn-z-titlebar-menu: 2147483200;    /* menus and popovers the bar opens */
+  --sn-z-global-search: 2147483240;
+  --sn-z-command-palette: 2147483250;
+  --sn-z-context-menu: 2147483275;
   --sn-z-tooltip: 2147483300;          /* tooltips, over the menus they explain */
   --sn-z-titlebar-edge: 2147483400;    /* the reveal strip at the top edge */
   /* Added to the z-index of the menus and cards chat opens at page level
@@ -3910,6 +4354,11 @@ html[data-motion="reduced"] .sub-progress-fill {
     0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
+input:where(.glass-input)::placeholder,
+textarea:where(.glass-input)::placeholder {
+  color: var(--color-text-muted);
+}
+
 .glass-input {
   background: var(--color-surface);
   border: 1px solid var(--color-border-subtle);
@@ -3928,11 +4377,11 @@ html[data-motion="reduced"] .sub-progress-fill {
     opacity 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.25);
 }
 
-.glass-input:focus {
+.glass-input:focus,
+.glass-input:focus-within {
   /* Maintain the exact same background and borders */
   background: var(--color-surface);
   outline: none;
-  border-color: var(--color-border-subtle);
   
   /* Simply deepen the pillowy trench to imply a heavier press, zero neon colors or rims */
   box-shadow: 
@@ -5795,6 +6244,7 @@ html[data-theme-tone='light'] .hype-train-type {
   font-family: "Satoshi", -apple-system, BlinkMacSystemFont, sans-serif;
   width: 100%;
   height: 100%;
+  min-width: 0;
 }
 
 .video-player-container .plyr--video {
@@ -5864,6 +6314,11 @@ body[data-player-covered="true"] .video-player-container[data-immersive="true"] 
     inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
     0 -0.5px 0 0 rgba(0, 0, 0, 0.4);
   padding: 10px;
+}
+
+.video-player-container[data-pip-overlay="true"] .plyr__controls {
+  padding-left: 20px;
+  padding-right: 20px;
 }
 
 /* Big play button */
@@ -6112,6 +6567,11 @@ html[data-fs-chat-available] .video-player-container .plyr--fullscreen-fallback 
   color: var(--color-text-primary);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+
+.video-player-container .sn-live-uptime {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* At the live edge .plyr__time--current is [hidden]: suppress Plyr's "/"
@@ -6666,6 +7126,20 @@ html[data-fs-chat-push="left"] .video-player-container .plyr--fullscreen-fallbac
 .video-player-container:has(.plyr--fullscreen-fallback) .player-fs-popover {
   position: fixed;
   z-index: var(--sn-z-player-fs-popover);
+}
+
+/* The stream stopped card centers on the picture: the whole screen, or the
+   part beside full-screen chat when chat keeps beside the video. */
+.video-player-container:has(.plyr--fullscreen-fallback) [data-stream-stopped] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--sn-z-player-fs-badge);
+}
+html[data-fs-chat-push="right"] .video-player-container:has(.plyr--fullscreen-fallback) [data-stream-stopped] {
+  right: var(--fs-chat-width, 340px);
+}
+html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fallback) [data-stream-stopped] {
+  left: var(--fs-chat-width, 340px);
 }
 
 /* Custom overlay positioning for Plyr fullscreen mode */
@@ -7645,6 +8119,10 @@ html[data-fs-chat-push="left"] .video-player-container .plyr--fullscreen-fallbac
   color: #e8e8e8;
   filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.5));
 }
+html[data-theme-tone="light"] .automation-pulse--silver > svg {
+  color: var(--color-text-primary);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--color-text-primary) 35%, transparent));
+}
 .automation-pulse--gold > svg {
   color: #ffd700;
   filter: drop-shadow(0 0 6px rgba(255, 215, 0, 0.6));
@@ -7942,7 +8420,7 @@ html[data-fs-chat-push="left"] .video-player-container .plyr--fullscreen-fallbac
   line-height: 1;
   letter-spacing: 0.2px;
   white-space: nowrap;
-  color: var(--color-text-primary);
+  color: #fff;
   /* No text-shadow. The frosted floor already holds the text off the image,
      and a hard 1px shadow on a composited, backdrop-filtered surface renders
      as a jagged dark fringe on every glyph: the "scraggly" text. */
@@ -7953,6 +8431,13 @@ html[data-fs-chat-push="left"] .video-player-container .plyr--fullscreen-fallbac
   padding: 0 11px;
   border-radius: 10px;
   font-size: 12px;
+}
+.card-chip--xs {
+  gap: 3px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 9.5px;
 }
 
 /* Viewers and uptime: no colour to carry them, so a denser frost and brighter
@@ -8184,7 +8669,7 @@ html[data-os="linux"] .sn-sidebar-list {
 .card-chip--flat {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  background-color: color-mix(in srgb, var(--color-background) 82%, transparent);
+  background-color: rgba(16, 16, 22, 0.82);
 }
 
 /* ============================================
@@ -8517,19 +9002,31 @@ html[data-os="linux"] .sn-sidebar-list {
 /* The campaign's rewards: earned ones step back, the one being earned is lit
    with an accent ring and a soft glow, the rest wait at a quieter level. */
 .drops-preview-tier {
+  position: relative;
   display: block;
-  border-radius: 6px;
-  opacity: 0.7;
-  transition: opacity 200ms ease, box-shadow 200ms ease;
+  opacity: 0.45;
+  transition: opacity 200ms ease;
 }
 .drops-preview-tier.is-claimed {
-  opacity: 0.35;
+  opacity: 0.25;
 }
 .drops-preview-tier.is-current {
   opacity: 1;
-  box-shadow:
-    0 0 0 1.5px var(--color-accent-on-surface),
-    0 0 10px color-mix(in srgb, var(--color-accent-on-surface) 40%, transparent);
+}
+.drops-preview-tier::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-accent-on-surface);
+  transform: translateX(-50%) scaleX(0);
+  transition: transform 200ms ease;
+}
+.drops-preview-tier.is-current::after {
+  transform: translateX(-50%) scaleX(1);
 }
 
 /* ============================================
@@ -9436,6 +9933,7 @@ html[data-motion="reduced"] .sn-ffz-anim-leave {
    overlay window's text shadow. */
 .chat-fullscreen-overlay [data-chat-surface] {
   background-color: transparent;
+  background-image: none !important;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
 }
 
@@ -9459,6 +9957,9 @@ html[data-motion="reduced"] .sn-ffz-anim-leave {
     inset 0 0 0 1px rgba(255, 255, 255, calc(0.10 * var(--sn-overlay-alpha))),
     0 12px 32px -10px rgba(0, 0, 0, calc(0.6 * var(--sn-overlay-alpha)));
   transition: box-shadow 0.2s ease;
+}
+.sn-chat-overlay-frame [data-chat-bg] {
+  background-image: none !important;
 }
 /* Interaction feedback only while hovered and clickable; it fades with the
    slider too so a fully clear overlay stays clear. */
@@ -10080,4 +10581,27 @@ html[data-motion="off"] .sn-refuse-shake {
   .sn-refuse-shake {
     animation: none;
   }
+}
+
+/* A message being translated rests back until its new words are in. The short wait
+   keeps an instant translation from blinking. */
+.sn-translating {
+  opacity: 0.6;
+  animation: sn-translate-rest 0.18s ease-out 0.12s backwards;
+}
+.sn-translated {
+  animation: sn-translate-arrive 0.22s ease-out;
+}
+@keyframes sn-translate-rest {
+  from {
+    opacity: 1;
+  }
+}
+@keyframes sn-translate-arrive {
+  from {
+    opacity: 0.35;
+  }
+}
+html[data-motion='off'] :is(.sn-translating, .sn-translated) {
+  animation: none;
 }

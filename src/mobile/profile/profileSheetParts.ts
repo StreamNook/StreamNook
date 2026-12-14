@@ -66,7 +66,6 @@ export function frameInsets(frame: Pick<FrameView, 'border'>, scale: number): In
 
 export type PanelKind = 'accolade' | 'emote' | 'badge' | 'paint' | 'atmosphere';
 
-/** What the in-place panel a tap opens says. */
 export interface Panel {
   title: string;
   detail: string;
@@ -99,7 +98,6 @@ export function panelFor(kind: PanelKind, item: unknown): Panel {
   }
 }
 
-/** How many emote tiles the sheet draws. */
 export const EMOTE_TILE_LIMIT = 12;
 
 /** The emote tiles. Rust sends up to 16 emotes with art; art that failed every
@@ -164,7 +162,6 @@ export function accoladePanel(item: Pick<AccoladeMedalView, 'label' | 'hint' | '
   return panelFor('accolade', { label: accoladeLabel(item), hint: item.hint });
 }
 
-/** Which mark the Account type tile draws, from its value. */
 export function accountGlyph(value: string): 'verified' | 'twitch' | 'award' {
   if (value === 'Partner' || value === 'Twitch Staff') return 'verified';
   if (value === 'Affiliate') return 'twitch';

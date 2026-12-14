@@ -268,6 +268,8 @@ pub struct MessageMetadata {
     /// Built-in event tint (raid, returning chatter, first message, self).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built_in: Option<BuiltInStamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streamnook_tier: Option<StreamnookTierStamp>,
     /// Ids of the user's saved filters this message satisfies. A pane bound
     /// to a filter id shows only rows carrying it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -351,6 +353,12 @@ pub struct BuiltInStamp {
     pub label: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StreamnookTierStamp {
+    pub tier: String,
+    pub color: String,
+}
+
 /// Represents a parsed segment of a chat message
 /// These segments are pre-calculated in Rust for instant React rendering
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -382,6 +390,8 @@ pub enum MessageSegment {
         /// row's first paint. Absent otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         local_path: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        is_unlisted: bool,
     },
     Emoji {
         content: String,
@@ -589,6 +599,14 @@ pub struct ViewBadge {
     /// it, so a badge that arrives later (7TV, a member's) goes in by rank.
     #[serde(default)]
     pub rank: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub large_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub click_url: Option<String>,
 }
 
 /// One piece of a drawn body.
@@ -625,6 +643,8 @@ pub enum ViewSpan {
         /// table in `emote_service`, routing bits removed).
         #[serde(default, skip_serializing_if = "is_zero")]
         effects: u32,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        modifier_codes: Vec<String>,
     },
     Cheer {
         text: String,
@@ -657,6 +677,8 @@ pub struct ViewEmote {
     /// A modifier that draws nothing itself and only lends its effect.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unlisted: bool,
     /// The emote's id on its service. Set together with `credit`, only when the core can say who
     /// made it: a native shell's tap on the emote asks `emote_credit` with both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -779,6 +801,7 @@ mod tests {
             modifier_flags: None,
             is_personal: None,
             local_path: None,
+            is_unlisted: false,
         }
     }
 

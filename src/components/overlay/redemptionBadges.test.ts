@@ -1,12 +1,7 @@
-// Run with: npm test
-//
-// A channel-points redemption row (built in Rust, `redemption_message` in
-// irc_service.rs) and every other event row must draw a chatter's subscriber
-// badge from the CHANNEL's set, exactly like a normal chat row. The badge
-// cache looks a badge up in the set of the room the row names; a row that
-// names none falls through to Twitch's global set, whose subscriber badge is
-// the default blue star. These tests run the real badge cache (Rust answers
-// mocked) through the in-app chat row's parse and the preview's resolver.
+// A channel-points redemption row (built in Rust, `redemption_message` in irc_service.rs) and every other
+// event row must draw a chatter's subscriber badge from the CHANNEL's set, like a normal chat row. A row that
+// names no room falls through to Twitch's global set, whose subscriber badge is the default blue star.
+// These tests run the real badge cache (Rust answers mocked) through the chat row's parse and the preview's resolver.
 
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 

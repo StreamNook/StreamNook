@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sentOutcome, slowedOutcome } from '../test/fixtures/sendOutcome';
 
 // Each channel in a chat window connects on its own. These drive the real store
 // with the Tauri calls and the socket faked, and check that one platform's
@@ -85,18 +86,41 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-/** Await `p` while the fake clock runs, since the socket opens on a timer. */
 async function withClock<T>(p: Promise<T>): Promise<T> {
   await settle();
   return p;
 }
 
 async function settle() {
-  // Let the connect's awaits and the fake socket's open run.
   for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(10);
 }
 
 describe('each chat channel connects on its own', () => {
+  it('uses Twitch slow-mode results to guard only that account in that room', async () => {
+    answers.chat_bridge_port = answers.start_chat = () => 4242;
+    answers.send_chat_message = () => sentOutcome('posted', 3000);
+    const { acquireChannel, sendChannelMessage } = await import('./chatConnectionStore');
+    await withClock(acquireChannel('slowroom', '42'));
+    await withClock(acquireChannel('nextroom', '43'));
+    const viewer = { userId: '123', username: 'viewer', displayName: 'Viewer' };
+    const alt = { userId: '456', login: 'alternate', displayName: 'Alternate' };
+    const send = (room: string, sender?: typeof alt) => sendChannelMessage(room, 'guess', viewer, undefined, sender);
+
+    expect((await send('slowroom'))?.is_sent).toBe(true);
+    expect(await send('slowroom')).toMatchObject({ is_sent: false, slow_mode_wait_ms: 3000 });
+    expect(calls('send_chat_message')).toHaveLength(1);
+    expect(calls('build_own_chat_message')).toHaveLength(1);
+    expect((await send('nextroom'))?.is_sent).toBe(true);
+    answers.send_chat_message = () => slowedOutcome(5000);
+    expect((await send('slowroom', alt))?.slow_mode_wait_ms).toBe(5000);
+    expect(calls('send_chat_message')).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(3000);
+    answers.send_chat_message = () => sentOutcome('posted', 0);
+    expect((await send('slowroom'))?.is_sent).toBe(true);
+    expect(await send('slowroom', alt)).toMatchObject({ is_sent: false, slow_mode_wait_ms: 2000 });
+    expect(calls('send_chat_message')).toHaveLength(4);
+  });
+
   it('an offline YouTube channel opened first still gives the window its socket', async () => {
     answers.chat_bridge_port = () => 4242;
     answers.provider_chat_connect = (a) =>
@@ -114,7 +138,6 @@ describe('each chat channel connects on its own', () => {
     const youtube = Array.from(channels.values()).find((s) => s.provider === 'youtube');
     expect(youtube?.isConnected).toBe(false);
     expect(youtube?.error).toMatch(/isn't live/);
-    // One socket for the window, whatever the YouTube channel did.
     expect(FakeSocket.opened).toHaveLength(1);
   });
 
@@ -160,7 +183,6 @@ describe('each chat channel connects on its own', () => {
     const tiktok = Array.from(useChatConnectionStore.getState().channels.values()).find((s) => s.provider === 'tiktok');
     expect(tiktok?.isConnected).toBe(true);
 
-    // Connected: nothing further is scheduled.
     await vi.advanceTimersByTimeAsync(600_000);
     expect(calls('provider_chat_connect')).toHaveLength(3);
   });

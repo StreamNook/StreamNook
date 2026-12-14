@@ -358,6 +358,22 @@ pub struct BadgeArt {
     pub x2: String,
     pub x4: String,
     pub title: String,
+    pub description: String,
+    pub click_url: Option<String>,
+}
+
+fn distinct_large(url: &str, candidate: &str) -> Option<String> {
+    (!candidate.is_empty() && candidate != url).then(|| candidate.to_string())
+}
+
+fn distinct_description(title: &str, raw: Option<&str>) -> Option<String> {
+    let trimmed = raw?.trim();
+    (!trimmed.is_empty() && !trimmed.eq_ignore_ascii_case(title.trim())).then(|| trimmed.to_string())
+}
+
+fn non_empty_opt(raw: Option<&str>) -> Option<String> {
+    let trimmed = raw?.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
 }
 
 const MAX_BADGE_ROOMS: usize = 32;
@@ -384,7 +400,11 @@ pub fn note_twitch_badges<'a>(room_id: Option<&str>, items: impl IntoIterator<It
     note_twitch_badge_art(
         room_id,
         items.into_iter().map(|(set, ver, url, title)| {
-            (set, ver, BadgeArt { x1: String::new(), x2: url.to_string(), x4: String::new(), title: title.to_string() })
+            (
+                set,
+                ver,
+                BadgeArt { x1: String::new(), x2: url.to_string(), x4: String::new(), title: title.to_string(), ..Default::default() },
+            )
         }),
     );
 }
@@ -454,6 +474,8 @@ pub fn twitch_badge_sizes(room_id: Option<&str>, set: &str, version: &str) -> Op
                 x2,
                 x4: art.x4,
                 title: noted.map(|a| a.title.clone()).unwrap_or_else(|| if set == "vip" { "VIP" } else { "Moderator" }.to_string()),
+                description: noted.map(|a| a.description.clone()).unwrap_or_default(),
+                click_url: noted.and_then(|a| a.click_url.clone()),
             }
         }
         None => noted.cloned()?,
@@ -463,6 +485,8 @@ pub fn twitch_badge_sizes(room_id: Option<&str>, set: &str, version: &str) -> Op
         x4: if art.x4.is_empty() { art.x2.clone() } else { art.x4 },
         x2: art.x2,
         title: art.title,
+        description: art.description,
+        click_url: art.click_url,
     })
 }
 
@@ -679,7 +703,7 @@ fn color_hex(color: &Value) -> Option<String> {
 }
 
 /// The 7TV badge a chatter wears, as art: its 2x image, else 7TV's CDN path.
-fn seventv_badge(def: &Value) -> Option<ViewBadge> {
+pub(crate) fn seventv_badge(def: &Value) -> Option<ViewBadge> {
     let id = def.get("id").and_then(Value::as_str)?;
     let images = def.get("images").and_then(Value::as_array).cloned().unwrap_or_default();
     let url = images
@@ -693,6 +717,28 @@ fn seventv_badge(def: &Value) -> Option<ViewBadge> {
         .and_then(Value::as_str)
         .map(String::from)
         .unwrap_or_else(|| format!("https://cdn.7tv.app/badge/{id}/2x.webp"));
+    let large = images
+        .iter()
+        .filter_map(|i| {
+            let img_url = i.get("url").and_then(Value::as_str).filter(|u| !u.is_empty())?;
+            let scale = i.get("scale").and_then(Value::as_u64).unwrap_or(1);
+            let mime = i.get("mime").and_then(Value::as_str).unwrap_or_default();
+            let mime_rank: u8 = if mime.contains("webp") {
+                0
+            } else if mime.contains("avif") {
+                1
+            } else if mime.contains("png") {
+                2
+            } else {
+                3
+            };
+            Some(((scale.abs_diff(4), img_url.contains("_static") as u8, mime_rank), img_url))
+        })
+        .min_by_key(|(key, _)| *key)
+        .map(|(_, img_url)| img_url.to_string())
+        .or_else(|| (!id.is_empty()).then(|| format!("https://cdn.7tv.app/badge/{id}/4x.webp")))
+        .unwrap_or_default();
+    let large_url = distinct_large(&url, &large);
     let title = def
         .get("description")
         .and_then(Value::as_str)
@@ -700,7 +746,17 @@ fn seventv_badge(def: &Value) -> Option<ViewBadge> {
         .or_else(|| def.get("name").and_then(Value::as_str))
         .unwrap_or_default()
         .to_string();
-    Some(ViewBadge { url, title, provider: "7tv".to_string(), source: "7tv".to_string(), ..Default::default() })
+    Some(ViewBadge {
+        url,
+        title,
+        provider: "7tv".to_string(),
+        source: "7tv".to_string(),
+        id: non_empty_opt(Some(id)),
+        large_url,
+        description: None,
+        click_url: None,
+        ..Default::default()
+    })
 }
 
 /// What a chatter wears, as the view draws it.
@@ -720,6 +776,15 @@ pub fn worn_view(paints: &[Value], badges: &[Value]) -> WornView {
     WornView {
         paint: pick(paints).as_ref().and_then(paint_view),
         badge: pick(badges).as_ref().and_then(seventv_badge),
+    }
+}
+
+/// `worn_view` of a chatter's shared definitions, each worked out only once
+/// however many rows and chatters wear it.
+pub fn worn_definitions_view(worn: &crate::services::seventv_cosmetics_resolver::WornCosmetics) -> WornView {
+    WornView {
+        paint: worn.paints.first().and_then(|def| def.paint_view()),
+        badge: worn.badges.first().and_then(|def| def.badge_view()),
     }
 }
 
@@ -745,17 +810,17 @@ fn end_lookup(id: &str) {
 /// lookup is then started and its answer posted as `ROW_COSMETICS`).
 fn known_cosmetics(msg: &ChatMessage) -> Option<WornView> {
     let id = crate::services::seventv_cosmetics_resolver::cosmetics_id(&msg.provider, &msg.user_id)?;
-    if let Some(user) = crate::services::seventv_cosmetics_resolver::peek(&id) {
-        return Some(worn_view(&user.paints, &user.badges));
+    if let Some(user) = crate::services::seventv_cosmetics_resolver::peek_worn(&id) {
+        return Some(worn_definitions_view(&user));
     }
     if tokio::runtime::Handle::try_current().is_ok() && begin_lookup(&id) {
         let channel = msg.channel.trim_start_matches('#').to_lowercase();
         let user_id = msg.user_id.clone();
         let provider = msg.provider.clone();
         tokio::spawn(async move {
-            let lookup = crate::services::seventv_cosmetics_resolver::resolve(id.clone()).await;
+            let lookup = crate::services::seventv_cosmetics_resolver::resolve_worn(id.clone()).await;
             end_lookup(&id);
-            let worn = worn_view(&lookup.data.paints, &lookup.data.badges);
+            let worn = worn_definitions_view(&lookup.data);
             if worn == WornView::default() {
                 return;
             }
@@ -778,11 +843,11 @@ pub async fn repaint_changed_author(twitch_id: &str) {
         return;
     };
     crate::services::seventv_cosmetics_resolver::invalidate(&id);
-    let lookup = crate::services::seventv_cosmetics_resolver::resolve(id).await;
+    let lookup = crate::services::seventv_cosmetics_resolver::resolve_worn(id).await;
     if lookup.hard_fail {
         return; // 7TV did not answer; what is drawn stays until it does
     }
-    let worn = worn_view(&lookup.data.paints, &lookup.data.badges);
+    let worn = worn_definitions_view(&lookup.data);
     // No room named: every open room repaints the author (a removed paint
     // included, which is why an empty answer is sent too).
     let frame = cosmetics_frame("", "twitch", twitch_id, &worn);
@@ -852,14 +917,21 @@ fn stamp_pins_with(prefs: &Prefs, pins: &mut [Value], channel_id: &str) {
         let mut role: Option<(u8, ViewBadge)> = None;
         if prefs.show_badges {
             for (set, version) in &sets {
-                let Some((url, title)) = twitch_badge_art(Some(channel_id), set, version) else { continue };
+                let Some(art) = twitch_badge_sizes(Some(channel_id), set, version) else { continue };
+                let large_url = distinct_large(&art.x2, &art.x4);
+                let description = distinct_description(&art.title, Some(&art.description));
+                let click_url = non_empty_opt(art.click_url.as_deref());
                 let badge = ViewBadge {
-                    url,
-                    title,
+                    url: art.x2,
+                    title: art.title,
                     provider: "twitch".to_string(),
                     role: role_rank(set).is_some(),
                     source: PLATFORM_TIER.to_string(),
                     rank: 0,
+                    id: Some(format!("{set}/{version}")),
+                    large_url,
+                    description,
+                    click_url,
                 };
                 if let Some(rank) = role_rank(set) {
                     if role.as_ref().is_none_or(|(best, _)| rank < *best) {
@@ -871,8 +943,8 @@ fn stamp_pins_with(prefs: &Prefs, pins: &mut [Value], channel_id: &str) {
         }
         let sender_id = pin.get("sender_id").and_then(Value::as_str).unwrap_or_default().to_string();
         let worn = crate::services::seventv_cosmetics_resolver::cosmetics_id("twitch", &sender_id)
-            .and_then(|id| crate::services::seventv_cosmetics_resolver::peek(&id))
-            .map(|user| worn_view(&user.paints, &user.badges));
+            .and_then(|id| crate::services::seventv_cosmetics_resolver::peek_worn(&id))
+            .map(|user| worn_definitions_view(&user));
         let shown = |provider: &str| {
             prefs.show_third_party_badges && !prefs.hidden_badge_providers.iter().any(|p| p == provider)
         };
@@ -940,6 +1012,10 @@ fn whisper_sender_view_with(
                 role: rank.is_some(),
                 source: PLATFORM_TIER.to_string(),
                 rank: 0,
+                id: non_empty_opt(Some(&b.set_id)),
+                large_url: None,
+                description: None,
+                click_url: None,
             };
             if let Some(rank) = rank {
                 if role.as_ref().is_none_or(|(best, _)| rank < *best) {
@@ -950,8 +1026,8 @@ fn whisper_sender_view_with(
         }
     }
     let worn = crate::services::seventv_cosmetics_resolver::cosmetics_id("twitch", user_id)
-        .and_then(|id| crate::services::seventv_cosmetics_resolver::peek(&id))
-        .map(|user| worn_view(&user.paints, &user.badges));
+        .and_then(|id| crate::services::seventv_cosmetics_resolver::peek_worn(&id))
+        .map(|user| worn_definitions_view(&user));
     let shown = |provider: &str| {
         prefs.show_third_party_badges && !prefs.hidden_badge_providers.iter().any(|p| p == provider)
     };
@@ -982,12 +1058,12 @@ pub fn warm_whisper_sender(user_id: &str) {
     let Some(id) = crate::services::seventv_cosmetics_resolver::cosmetics_id("twitch", user_id) else {
         return;
     };
-    if crate::services::seventv_cosmetics_resolver::peek(&id).is_some() {
+    if crate::services::seventv_cosmetics_resolver::peek_worn(&id).is_some() {
         return;
     }
     if tokio::runtime::Handle::try_current().is_ok() && begin_lookup(&id) {
         tokio::spawn(async move {
-            let _ = crate::services::seventv_cosmetics_resolver::resolve(id.clone()).await;
+            let _ = crate::services::seventv_cosmetics_resolver::resolve_worn(id.clone()).await;
             end_lookup(&id);
         });
     }
@@ -1162,7 +1238,12 @@ fn single(item: Item, out: &mut Vec<ViewSpan>) {
         }
         Item::Link { label, url } => out.push(ViewSpan::Link { label, url }),
         Item::Emoji { text, url } => out.push(ViewSpan::Emoji { text, url }),
-        Item::Emote(e) => out.push(ViewSpan::Emote { emote: e.view, overlays: Vec::new(), effects: 0 }),
+        Item::Emote(e) => out.push(ViewSpan::Emote {
+            emote: e.view,
+            overlays: Vec::new(),
+            effects: 0,
+            modifier_codes: Vec::new(),
+        }),
         Item::Cheer { text, bits, color, url } => out.push(ViewSpan::Cheer { text, bits, color, url }),
         Item::Gif { text, url } => out.push(ViewSpan::Gif { text, url }),
     }
@@ -1179,6 +1260,7 @@ fn emit(units: Vec<Unit>, prefs: &Prefs) -> Vec<ViewSpan> {
                 let contributes = |flags: u32| flags & MOD_PREFIX != 0 || prefs.ffz_effects;
                 let mut effects = 0u32;
                 let mut overlays = Vec::new();
+                let mut modifier_codes = Vec::new();
                 for member in members {
                     let Item::Emote(e) = member else { continue };
                     let flags = e.flags.unwrap_or(0);
@@ -1188,25 +1270,38 @@ fn emit(units: Vec<Unit>, prefs: &Prefs) -> Vec<ViewSpan> {
                     }
                     let mut view = e.view;
                     view.hidden = lends && flags & MOD_HIDDEN != 0;
-                    if !view.hidden {
+                    if view.hidden {
+                        modifier_codes.push(view.code);
+                    } else {
                         overlays.push(view);
                     }
                 }
                 effects &= !(MOD_HIDDEN | MOD_PREFIX);
                 match base {
-                    Item::Emote(e) => out.push(ViewSpan::Emote { emote: e.view, overlays, effects }),
+                    Item::Emote(e) => out.push(ViewSpan::Emote {
+                        emote: e.view,
+                        overlays,
+                        effects,
+                        modifier_codes,
+                    }),
                     Item::Emoji { text, url } => {
                         // An emoji base draws as an emote cell so overlays can stack on it.
                         out.push(ViewSpan::Emote {
                             emote: ViewEmote { code: text, url, width: Some(20), height: Some(20), ..Default::default() },
                             overlays,
                             effects,
+                            modifier_codes,
                         })
                     }
                     other => {
                         single(other, &mut out);
                         for o in overlays {
-                            out.push(ViewSpan::Emote { emote: o, overlays: Vec::new(), effects: 0 });
+                            out.push(ViewSpan::Emote {
+                                emote: o,
+                                overlays: Vec::new(),
+                                effects: 0,
+                                modifier_codes: Vec::new(),
+                            });
                         }
                     }
                 }
@@ -1281,7 +1376,7 @@ fn spans_with(segments: &[MessageSegment], channel: &str, prefs: Prefs) -> Vec<V
             MessageSegment::Mention { content, login } => {
                 items.push(Item::Mention { text: content.clone(), login: login.clone() })
             }
-            MessageSegment::Emote { content, emote_id, emote_url, is_zero_width, modifier_flags, is_personal, .. } => {
+            MessageSegment::Emote { content, emote_id, emote_url, is_zero_width, modifier_flags, is_personal, is_unlisted, .. } => {
                 let (width, height) = crate::services::irc_service::emote_size_hint(channel, content, emote_url)
                     .map_or((None, None), |(w, h)| (Some(w), Some(h)));
                 let (id, credit) = emote_credit_ref(emote_url, emote_id.as_deref());
@@ -1293,6 +1388,7 @@ fn spans_with(segments: &[MessageSegment], channel: &str, prefs: Prefs) -> Vec<V
                         height,
                         personal: is_personal.unwrap_or(false),
                         hidden: false,
+                        unlisted: *is_unlisted,
                         id,
                         credit,
                     },
@@ -1385,62 +1481,100 @@ fn kick_badge_title(name: &str) -> String {
 fn badges(msg: &ChatMessage, prefs: &Prefs, worn: Option<&WornView>) -> Vec<ViewBadge> {
     let mut out = Vec::new();
     let twitch = msg.provider.is_empty() || msg.provider == "twitch";
-    if prefs.show_badges {
-        let room = msg
-            .metadata
-            .source_room_id
-            .as_deref()
-            .or_else(|| msg.tags.get("source-room-id").map(String::as_str))
-            .or_else(|| msg.tags.get("room-id").map(String::as_str));
-        for badge in &msg.badges {
-            let carried = badge.image_url_2x.as_ref().or(badge.image_url_4x.as_ref()).or(badge.image_url_1x.as_ref());
-            if let Some(url) = carried.filter(|u| !u.is_empty()) {
-                let provider = if twitch { "twitch".to_string() } else { msg.provider.clone() };
+    let room = msg
+        .metadata
+        .source_room_id
+        .as_deref()
+        .or_else(|| msg.tags.get("source-room-id").map(String::as_str))
+        .or_else(|| msg.tags.get("room-id").map(String::as_str));
+    for badge in &msg.badges {
+        let carried = badge.image_url_2x.as_ref().or(badge.image_url_4x.as_ref()).or(badge.image_url_1x.as_ref());
+        if let Some(url) = carried.filter(|u| !u.is_empty()) {
+            let provider = if twitch { "twitch".to_string() } else { msg.provider.clone() };
+            let badge_id = if badge.version.is_empty() { badge.name.clone() } else { format!("{}/{}", badge.name, badge.version) };
+            let fallback_art = twitch.then(|| twitch_badge_sizes(room, &badge.name, &badge.version)).flatten();
+            let title = badge
+                .title
+                .clone()
+                .filter(|t| !t.is_empty())
+                .or_else(|| fallback_art.as_ref().map(|a| a.title.clone()))
+                .unwrap_or_default();
+            let id = non_empty_opt(Some(&badge_id));
+            let large_url = badge
+                .image_url_4x
+                .as_deref()
+                .and_then(|u| distinct_large(url, u))
+                .or_else(|| fallback_art.as_ref().and_then(|a| distinct_large(url, &a.x4)));
+            let description = distinct_description(&title, badge.description.as_deref())
+                .or_else(|| fallback_art.as_ref().and_then(|a| distinct_description(&title, Some(&a.description))));
+            let click_url = fallback_art.as_ref().and_then(|a| non_empty_opt(a.click_url.as_deref()));
+            out.push(ViewBadge {
+                url: url.clone(),
+                title,
+                role: crate::services::badge_fold::fold_kind(&provider, &badge.name)
+                    == crate::services::badge_fold::FoldKind::Role,
+                provider,
+                source: PLATFORM_TIER.to_string(),
+                rank: 0,
+                id,
+                large_url,
+                description,
+                click_url,
+            });
+        } else if twitch {
+            if let Some(art) = twitch_badge_sizes(room, &badge.name, &badge.version) {
+                let large_url = distinct_large(&art.x2, &art.x4);
+                let description = distinct_description(&art.title, Some(&art.description));
+                let click_url = non_empty_opt(art.click_url.as_deref());
                 out.push(ViewBadge {
-                    url: url.clone(),
-                    title: badge.title.clone().unwrap_or_default(),
-                    role: crate::services::badge_fold::fold_kind(&provider, &badge.name)
+                    url: art.x2,
+                    title: art.title,
+                    role: crate::services::badge_fold::fold_kind("twitch", &badge.name)
                         == crate::services::badge_fold::FoldKind::Role,
-                    provider,
+                    provider: "twitch".to_string(),
                     source: PLATFORM_TIER.to_string(),
                     rank: 0,
+                    id: Some(format!("{}/{}", badge.name, badge.version)),
+                    large_url,
+                    description,
+                    click_url,
                 });
-            } else if twitch {
-                if let Some((url, title)) = twitch_badge_art(room, &badge.name, &badge.version) {
-                    out.push(ViewBadge {
-                        url,
-                        title,
-                        role: crate::services::badge_fold::fold_kind("twitch", &badge.name)
-                            == crate::services::badge_fold::FoldKind::Role,
-                        provider: "twitch".to_string(),
-                        source: PLATFORM_TIER.to_string(),
-                        rank: 0,
-                    });
-                }
-            } else if msg.provider == "kick" {
-                if let Some(url) = kick_badge_art(&badge.name) {
-                    out.push(ViewBadge {
-                        url,
-                        title: badge.title.clone().unwrap_or_else(|| kick_badge_title(&badge.name)),
-                        role: crate::services::badge_fold::fold_kind("kick", &badge.name)
-                            == crate::services::badge_fold::FoldKind::Role,
-                        provider: "kick".to_string(),
-                        source: PLATFORM_TIER.to_string(),
-                        rank: 0,
-                    });
-                }
-            } else if msg.provider == "youtube" {
-                if let Some(url) = youtube_badge_art(&badge.name) {
-                    out.push(ViewBadge {
-                        url,
-                        title: badge.title.clone().unwrap_or_else(|| kick_badge_title(&badge.name)),
-                        role: crate::services::badge_fold::fold_kind("youtube", &badge.name)
-                            == crate::services::badge_fold::FoldKind::Role,
-                        provider: "youtube".to_string(),
-                        source: PLATFORM_TIER.to_string(),
-                        rank: 0,
-                    });
-                }
+            }
+        } else if msg.provider == "kick" {
+            if let Some(url) = kick_badge_art(&badge.name) {
+                let title = badge.title.clone().unwrap_or_else(|| kick_badge_title(&badge.name));
+                let description = distinct_description(&title, badge.description.as_deref());
+                out.push(ViewBadge {
+                    url,
+                    title,
+                    role: crate::services::badge_fold::fold_kind("kick", &badge.name)
+                        == crate::services::badge_fold::FoldKind::Role,
+                    provider: "kick".to_string(),
+                    source: PLATFORM_TIER.to_string(),
+                    rank: 0,
+                    id: non_empty_opt(Some(&badge.name)),
+                    large_url: None,
+                    description,
+                    click_url: None,
+                });
+            }
+        } else if msg.provider == "youtube" {
+            if let Some(url) = youtube_badge_art(&badge.name) {
+                let title = badge.title.clone().unwrap_or_else(|| kick_badge_title(&badge.name));
+                let description = distinct_description(&title, badge.description.as_deref());
+                out.push(ViewBadge {
+                    url,
+                    title,
+                    role: crate::services::badge_fold::fold_kind("youtube", &badge.name)
+                        == crate::services::badge_fold::FoldKind::Role,
+                    provider: "youtube".to_string(),
+                    source: PLATFORM_TIER.to_string(),
+                    rank: 0,
+                    id: non_empty_opt(Some(&badge.name)),
+                    large_url: None,
+                    description,
+                    click_url: None,
+                });
             }
         }
     }
@@ -1599,9 +1733,26 @@ fn third_party_badges(twitch_id: &str, prefs: &Prefs) -> Vec<ViewBadge> {
         if prefs.hidden_badge_providers.iter().any(|p| *p == tier) {
             continue;
         }
-        let url = [info.image_2x, info.image_4x, info.image_1x].into_iter().find(|u| !u.is_empty());
+        let url = [&info.image_2x, &info.image_4x, &info.image_1x]
+            .into_iter()
+            .find(|u| !u.is_empty())
+            .cloned();
         if let Some(url) = url {
-            out.push(ViewBadge { url, title: info.title, provider: provider.to_string(), source: tier, ..Default::default() });
+            let id = non_empty_opt(Some(&info.id));
+            let large_url = distinct_large(&url, &info.image_4x);
+            let description = distinct_description(&info.title, Some(&info.description));
+            let click_url = non_empty_opt(info.click_url.as_deref());
+            out.push(ViewBadge {
+                url,
+                title: info.title,
+                provider: provider.to_string(),
+                source: tier,
+                id,
+                large_url,
+                description,
+                click_url,
+                ..Default::default()
+            });
         }
     }
     out
@@ -1610,11 +1761,16 @@ fn third_party_badges(twitch_id: &str, prefs: &Prefs) -> Vec<ViewBadge> {
 /// A member's StreamNook badge as row art, at the chat-size cut.
 fn member_badge(member_id: &str) -> Option<ViewBadge> {
     let badge = crate::services::cosmetics_registry::member_badge(member_id, true)?;
+    let large_url = badge.image_url.strip_suffix("@chat").map(String::from);
     Some(ViewBadge {
         url: badge.image_url,
         title: badge.label,
         provider: "streamnook".to_string(),
         source: "streamnook".to_string(),
+        id: badge.slug,
+        large_url,
+        description: None,
+        click_url: None,
         ..Default::default()
     })
 }
@@ -1991,6 +2147,7 @@ mod tests {
             modifier_flags: flags,
             is_personal: None,
             local_path: None,
+            is_unlisted: false,
         }
     }
 
@@ -2002,7 +2159,7 @@ mod tests {
                 ViewSpan::Mention { login, .. } => format!("m:{login}"),
                 ViewSpan::Link { label, .. } => format!("l:{label}"),
                 ViewSpan::Emoji { text, .. } => format!("j:{text}"),
-                ViewSpan::Emote { emote, overlays, effects } => format!(
+                ViewSpan::Emote { emote, overlays, effects, .. } => format!(
                     "e:{}{}{}",
                     emote.code,
                     overlays.iter().map(|o| format!("+{}", o.code)).collect::<String>(),
@@ -2226,7 +2383,13 @@ mod tests {
     /// only its 2x art fills the other sizes from it.
     #[test]
     fn the_badge_index_keeps_three_sizes() {
-        let sized = BadgeArt { x1: "https://s/1".into(), x2: "https://s/2".into(), x4: "https://s/4".into(), title: "Sized".into() };
+        let sized = BadgeArt {
+            x1: "https://s/1".into(),
+            x2: "https://s/2".into(),
+            x4: "https://s/4".into(),
+            title: "Sized".into(),
+            ..Default::default()
+        };
         note_twitch_badge_art(Some("31337"), [("subscriber", "9", sized.clone())]);
         assert_eq!(twitch_badge_sizes(Some("31337"), "subscriber", "9"), Some(sized));
         assert_eq!(twitch_badge_art(Some("31337"), "subscriber", "9"), Some(("https://s/2".into(), "Sized".into())), "rows still draw the 2x art");
@@ -2365,21 +2528,21 @@ mod tests {
 
     // ---- The viewer's badge order (SN-296) ----
 
-    const DEFAULT_ORDER: [&str; 15] = [
+    const DEFAULT_ORDER: [&str; 17] = [
         "platform", "7tv", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat",
-        "chatsen", "chatty", "dankchat", "streamnook",
+        "chatsen", "chatty", "dankchat", "badgehq", "chatlee", "streamnook",
     ];
-    const SEVEN_FIRST: [&str; 15] = [
+    const SEVEN_FIRST: [&str; 17] = [
         "7tv", "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat",
-        "chatsen", "chatty", "dankchat", "streamnook",
+        "chatsen", "chatty", "dankchat", "badgehq", "chatlee", "streamnook",
     ];
-    const SN_FIRST: [&str; 15] = [
+    const SN_FIRST: [&str; 17] = [
         "streamnook", "platform", "7tv", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino",
-        "jilchat", "bchat", "chatsen", "chatty", "dankchat",
+        "jilchat", "bchat", "chatsen", "chatty", "dankchat", "badgehq", "chatlee",
     ];
-    const HOMIES_FIRST: [&str; 15] = [
+    const HOMIES_FIRST: [&str; 17] = [
         "platform", "7tv", "ffz", "bttv", "chatterino", "homies", "homies-custom", "moltorino", "limerino", "jilchat", "bchat",
-        "chatsen", "chatty", "dankchat", "streamnook",
+        "chatsen", "chatty", "dankchat", "badgehq", "chatlee", "streamnook",
     ];
 
     /// The ranks of a full order (every tier once), checked to resolve to itself.
@@ -2545,8 +2708,8 @@ mod tests {
         let member: serde_json::Value = serde_json::from_str(&member_frame(&theme)).unwrap();
         let alias: serde_json::Value = serde_json::from_str(&alias_frame("kick:676", "90214", &theme)).unwrap();
         set_for_test(&[], vec![], &[], &[], vec![]);
-        assert_eq!((member["badge"]["source"].as_str(), member["badge"]["rank"].as_u64()), (Some("streamnook"), Some(28)));
-        assert_eq!((alias["badge"]["source"].as_str(), alias["badge"]["rank"].as_u64()), (Some("streamnook"), Some(28)));
+        assert_eq!((member["badge"]["source"].as_str(), member["badge"]["rank"].as_u64()), (Some("streamnook"), Some(32)));
+        assert_eq!((alias["badge"]["source"].as_str(), alias["badge"]["rank"].as_u64()), (Some("streamnook"), Some(32)));
         assert_eq!(badge_order_frame(&BadgeRank::default()), BadgeRank::default().frame());
     }
 
@@ -2654,5 +2817,256 @@ mod tests {
         web.sort();
         core.sort();
         assert_eq!(web, core, "OverlayChat.tsx CATEGORY_OF must list exactly EVENT_CATEGORIES");
+    }
+
+    #[test]
+    fn twitch_badge_metadata_populates_distinct_fields_and_omits_duplicates() {
+        note_twitch_badge_art(
+            Some("77101"),
+            [
+                (
+                    "subscriber",
+                    "12",
+                    BadgeArt {
+                        x1: "https://t/sub/1".into(),
+                        x2: "https://t/sub/2".into(),
+                        x4: "https://t/sub/4".into(),
+                        title: "1-Year Subscriber".into(),
+                        description: "Subscribed for 12 months".into(),
+                        click_url: Some("https://twitch.tv/subs/example".into()),
+                    },
+                ),
+                (
+                    "vip",
+                    "1",
+                    BadgeArt {
+                        x1: "https://t/vip/2".into(),
+                        x2: "https://t/vip/2".into(),
+                        x4: "https://t/vip/2".into(),
+                        title: "VIP".into(),
+                        description: "  vip  ".into(),
+                        click_url: Some("   ".into()),
+                    },
+                ),
+            ],
+        );
+        let mut msg: ChatMessage = serde_json::from_value(serde_json::json!({
+            "id": "bm-1",
+            "user_id": "77102",
+            "username": "u",
+            "display_name": "U",
+            "color": "#123456",
+            "badges": [
+                { "name": "subscriber", "version": "12" },
+                { "name": "vip", "version": "1" }
+            ],
+            "timestamp": "",
+            "content": "hi",
+            "provider": "twitch",
+            "channel": "#bm",
+            "tags": { "room-id": "77101" },
+            "segments": [],
+            "metadata": {}
+        }))
+        .unwrap();
+        stamp_view(&mut msg);
+        let view = msg.metadata.view.unwrap();
+        let sub = view.badges.iter().find(|b| b.id.as_deref() == Some("subscriber/12")).unwrap();
+        assert_eq!(sub.large_url.as_deref(), Some("https://t/sub/4"));
+        assert_eq!(sub.description.as_deref(), Some("Subscribed for 12 months"));
+        assert_eq!(sub.click_url.as_deref(), Some("https://twitch.tv/subs/example"));
+
+        let vip = view.badges.iter().find(|b| b.id.as_deref() == Some("vip/1")).unwrap();
+        assert_eq!(vip.large_url, None);
+        assert_eq!(vip.description, None);
+        assert_eq!(vip.click_url, None);
+        let vip_json = serde_json::to_value(vip).unwrap();
+        assert!(vip_json.get("large_url").is_none());
+        assert!(vip_json.get("description").is_none());
+        assert!(vip_json.get("click_url").is_none());
+    }
+
+    #[test]
+    fn ffz_room_override_preserves_noted_description_and_click_url() {
+        use crate::services::ffz_room_badges::{seed, RoleArt, RoomRoleArt};
+        note_twitch_badge_art(
+            Some("77103"),
+            [(
+                "moderator",
+                "1",
+                BadgeArt {
+                    x1: "https://t/mod/1".into(),
+                    x2: "https://t/mod/2".into(),
+                    x4: "https://t/mod/4".into(),
+                    title: "Moderator".into(),
+                    description: "Channel moderator".into(),
+                    click_url: Some("https://help.twitch.tv/mod".into()),
+                },
+            )],
+        );
+        seed(
+            "77103",
+            RoomRoleArt {
+                moderator: Some(RoleArt { x1: "data:ffz1".into(), x2: "data:ffz2".into(), x4: "data:ffz4".into() }),
+                vip: None,
+            },
+        );
+        let resolved = twitch_badge_sizes(Some("77103"), "moderator", "1").unwrap();
+        assert_eq!(resolved.x2, "data:ffz2");
+        assert_eq!(resolved.x4, "data:ffz4");
+        assert_eq!(resolved.title, "Moderator");
+        assert_eq!(resolved.description, "Channel moderator");
+        assert_eq!(resolved.click_url.as_deref(), Some("https://help.twitch.tv/mod"));
+    }
+
+    #[test]
+    fn seventv_badge_picks_animated_large_url_and_v4_scale_and_fallback() {
+        let animated = seventv_badge(&serde_json::json!({
+            "id": "b-anim",
+            "name": "Animated",
+            "images": [
+                { "url": "https://cdn.7tv.app/badge/b-anim/2x.webp", "mime": "image/webp", "scale": 2 },
+                { "url": "https://cdn.7tv.app/badge/b-anim/4x_static.webp", "mime": "image/webp", "scale": 4 },
+                { "url": "https://cdn.7tv.app/badge/b-anim/4x.webp", "mime": "image/webp", "scale": 4 }
+            ]
+        }))
+        .unwrap();
+        assert_eq!(animated.id.as_deref(), Some("b-anim"));
+        assert_eq!(animated.url, "https://cdn.7tv.app/badge/b-anim/2x.webp");
+        assert_eq!(animated.large_url.as_deref(), Some("https://cdn.7tv.app/badge/b-anim/4x.webp"));
+
+        let v4_max3 = seventv_badge(&serde_json::json!({
+            "id": "b-v4",
+            "name": "V4Max3",
+            "images": [
+                { "url": "https://cdn.7tv.app/badge/b-v4/2x.webp", "mime": "image/webp", "scale": 2 },
+                { "url": "https://cdn.7tv.app/badge/b-v4/3x.webp", "mime": "image/webp", "scale": 3 }
+            ]
+        }))
+        .unwrap();
+        assert_eq!(v4_max3.large_url.as_deref(), Some("https://cdn.7tv.app/badge/b-v4/3x.webp"));
+
+        let empty_images = seventv_badge(&serde_json::json!({
+            "id": "b-empty",
+            "name": "Fallback",
+            "images": []
+        }))
+        .unwrap();
+        assert_eq!(empty_images.url, "https://cdn.7tv.app/badge/b-empty/2x.webp");
+        assert_eq!(empty_images.large_url.as_deref(), Some("https://cdn.7tv.app/badge/b-empty/4x.webp"));
+    }
+
+    #[test]
+    fn third_party_and_member_badges_populate_card_metadata() {
+        use crate::services::cosmetics_registry::{entry_for_test, set_for_test, SUBSCRIBER_SLUG, TEST_LOCK};
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let ffz: crate::services::badge_service::UserBadge = serde_json::from_value(serde_json::json!({
+            "badge_info": {
+                "id": "ffz-supporter",
+                "set_id": "ffz",
+                "version": "1",
+                "title": "FFZ Supporter",
+                "description": "Supports FrankerFaceZ",
+                "image_1x": "https://ffz/1",
+                "image_2x": "https://ffz/2",
+                "image_4x": "https://ffz/4",
+                "click_action": "visit_url",
+                "click_url": "https://www.frankerfacez.com/donate"
+            },
+            "provider": "ffz"
+        }))
+        .unwrap();
+        crate::commands::badge_service::set_worn_for_test("77109", vec![ffz]);
+        let tp = third_party_badges("77109", &Prefs::default());
+        crate::commands::badge_service::clear_worn_for_test();
+        assert_eq!(tp.len(), 1);
+        assert_eq!(tp[0].id.as_deref(), Some("ffz-supporter"));
+        assert_eq!(tp[0].large_url.as_deref(), Some("https://ffz/4"));
+        assert_eq!(tp[0].description.as_deref(), Some("Supports FrankerFaceZ"));
+        assert_eq!(tp[0].click_url.as_deref(), Some("https://www.frankerfacez.com/donate"));
+
+        set_for_test(
+            &[("77109", 1)],
+            vec![entry_for_test(SUBSCRIBER_SLUG, "badge", "streamnook-badge-gold-animated.webp", false)],
+            &[("77109", SUBSCRIBER_SLUG)],
+            &[("77109", SUBSCRIBER_SLUG)],
+            vec![],
+        );
+        let member = member_badge("77109").unwrap();
+        set_for_test(&[], vec![], &[], &[], vec![]);
+        assert_eq!(member.id.as_deref(), Some(SUBSCRIBER_SLUG));
+        assert!(member.url.ends_with("@chat"));
+        assert_eq!(member.large_url.as_deref(), Some(member.url.trim_end_matches("@chat")));
+    }
+
+    #[test]
+    fn view_emote_carries_unlisted_flag_from_segment() {
+        let mut seg = emote("Secret7tv", false, None);
+        if let MessageSegment::Emote { is_unlisted, .. } = &mut seg {
+            *is_unlisted = true;
+        }
+        let spans = spans_with(&[seg, emote("Normal7tv", false, None)], "chan", Prefs::default());
+        assert!(matches!(&spans[0], ViewSpan::Emote { emote, .. } if emote.unlisted));
+        assert!(matches!(&spans[1], ViewSpan::Emote { emote, .. } if !emote.unlisted));
+    }
+
+    #[test]
+    fn hidden_modifiers_populate_modifier_codes_for_emote_and_emoji() {
+        let bttv_wide = emote("w!", false, Some(MOD_PREFIX | MOD_HIDDEN | (1 << 19)));
+        let ffz_flip = emote("ffzX", true, Some(MOD_HIDDEN | (1 << 1)));
+        let visible_overlay = emote("cvHazmat", true, None);
+        let spans = spans_with(
+            &[
+                bttv_wide,
+                text(" "),
+                emote("KEKW", false, None),
+                text(" "),
+                ffz_flip,
+                text(" "),
+                visible_overlay,
+            ],
+            "chan",
+            Prefs::default(),
+        );
+        assert_eq!(spans.len(), 1);
+        match &spans[0] {
+            ViewSpan::Emote { emote, overlays, modifier_codes, .. } => {
+                assert_eq!(emote.code, "KEKW");
+                assert_eq!(overlays.len(), 1);
+                assert_eq!(overlays[0].code, "cvHazmat");
+                assert_eq!(modifier_codes, &vec!["w!".to_string(), "ffzX".to_string()]);
+            }
+            other => panic!("expected Emote span, got {other:?}"),
+        }
+
+        let emoji_seg = MessageSegment::Emoji {
+            content: "🔥".to_string(),
+            emoji_url: "https://emoji/fire.png".to_string(),
+        };
+        let bttv_prefix = emote("c!", false, Some(MOD_PREFIX | MOD_HIDDEN | (1 << 10)));
+        let emoji_spans = spans_with(&[bttv_prefix, text(" "), emoji_seg], "chan", Prefs::default());
+        assert_eq!(emoji_spans.len(), 1);
+        match &emoji_spans[0] {
+            ViewSpan::Emote { emote, overlays, modifier_codes, .. } => {
+                assert_eq!(emote.code, "🔥");
+                assert!(overlays.is_empty());
+                assert_eq!(modifier_codes, &vec!["c!".to_string()]);
+            }
+            other => panic!("expected Emote span for modified emoji, got {other:?}"),
+        }
+
+        let ffz_only = spans_with(
+            &[emote("KEKW", false, None), text(" "), emote("ffzX", true, Some(MOD_HIDDEN | (1 << 1)))],
+            "chan",
+            Prefs { ffz_effects: false, ..Prefs::default() },
+        );
+        match &ffz_only[0] {
+            ViewSpan::Emote { overlays, modifier_codes, .. } => {
+                assert_eq!(overlays.len(), 1);
+                assert_eq!(overlays[0].code, "ffzX");
+                assert!(modifier_codes.is_empty());
+            }
+            other => panic!("expected Emote span, got {other:?}"),
+        }
     }
 }

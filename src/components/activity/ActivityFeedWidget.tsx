@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { useActivityStore } from '../../stores/activityStore';
@@ -16,6 +16,7 @@ import { ProviderLogo } from '../ProviderLogo';
 import { parseKey } from '../../utils/providerKey';
 import { CURRENCY_OPTIONS, symbolToCode, convert, formatMoney, preloadRates } from '../../services/currencyService';
 import { Coins, SlidersHorizontal, Check } from 'lucide-react';
+import { CaretDown, CaretUp } from 'phosphor-react';
 import { createPortal } from 'react-dom';
 import { Tooltip } from '../ui/Tooltip';
 import type { ActivityEvent, ActivityKind } from '../../types/activity';
@@ -23,13 +24,13 @@ import { SevenTvAvatar } from '../SevenTvAvatar';
 import { sevenTvIdForStream } from '../../services/sevenTvPictures';
 import { useProfilePictureSource } from '../../hooks/useProfilePicture';
 import { useTwitchIdentity } from '../../utils/avatarCache';
+import { boundedSet } from '../../utils/boundedMap';
+import { formatWhen } from '../../utils/formatWhen';
 
 // "combined" = all open sources (each row labeled with its stream); "current" =
 // only the active tab. Blended mode forces combined.
 type ActivityScope = 'combined' | 'current';
 
-// Event kinds a viewer can toggle off per provider in the activity feed. Only the
-// kinds each platform actually emits, so the filter list stays short.
 const PROVIDER_EVENT_KINDS: Partial<Record<ProviderId, ActivityKind[]>> = {
   twitch: ['sub', 'resub', 'subgift', 'giftbomb', 'bits', 'raid', 'channelpoints', 'hypetrain', 'stream_online', 'stream_offline'],
   kick: ['sub', 'resub', 'subgift', 'giftbomb', 'follow', 'host'],
@@ -48,8 +49,6 @@ function loadHidden(): Set<string> {
   return new Set<string>();
 }
 
-// Borderless minimal pill (no bordered chips): muted when off, the accent/color
-// when on. Reused for the scope toggle.
 function FilterChip({
   active,
   color,
@@ -75,19 +74,16 @@ function FilterChip({
   );
 }
 
-// Source (the broadcaster's) avatar shown when the feed is combined across
-// streams. Only a handful of these (one per open source), unlike the per-chatter
-// avatars we dropped, so the lookup stays cheap. Cached by source key AND persisted
-// to localStorage: without it the broadcaster avatars vanished on reopen until each
-// async re-resolve landed (and some providers' resolves can fail), so persisted
-// saved events showed no source picture. The live resolve below still refreshes
-// them and covers any new source.
+// Cached by source key and persisted to localStorage: some providers' resolves
+// can fail, so without it saved events showed no source picture on reopen. The
+// live resolve below still refreshes them and covers any new source.
 const SOURCE_AVATAR_KEY = 'sn-source-avatars-v1';
+const SOURCE_AVATARS_MAX = 256;
 function loadSourceAvatars(): Map<string, string> {
   try {
     const raw = localStorage.getItem(SOURCE_AVATAR_KEY);
     const obj = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-    return new Map(Object.entries(obj));
+    return new Map(Object.entries(obj).slice(-SOURCE_AVATARS_MAX));
   } catch {
     return new Map();
   }
@@ -136,7 +132,7 @@ function SourceAvatar({ provider, login, color }: { provider: ProviderId; login:
     };
     void resolve().then((u) => {
       if (!u) return;
-      sourceAvatarCache.set(cacheKey, u);
+      boundedSet(sourceAvatarCache, cacheKey, u, SOURCE_AVATARS_MAX);
       persistSourceAvatars();
       if (active) setUrl(u);
     });
@@ -166,7 +162,6 @@ function SourceAvatar({ provider, login, color }: { provider: ProviderId; login:
   );
 }
 
-// Map a Twitch sub-plan tag to a compact tier label for the stat pill.
 function subTierShort(tier?: string): string {
   switch (tier) {
     case '1000':
@@ -182,8 +177,6 @@ function subTierShort(tier?: string): string {
   }
 }
 
-// The single headline stat for an event, shown as a colored pill (a la
-// StreamElements' "16x T1"), replacing the old dot-separated text.
 function statPill(e: ActivityEvent, targetCurrency: string): string | null {
   switch (e.kind) {
     case 'sub':
@@ -203,8 +196,6 @@ function statPill(e: ActivityEvent, targetCurrency: string): string | null {
     case 'rant': {
       if (e.amount == null) return null;
       const original = `${e.currency ?? ''}${e.amount}`.trim();
-      // Convert to the user's chosen currency when set + the rate is available;
-      // otherwise show the original amount.
       if (!targetCurrency) return original;
       const from = symbolToCode(e.currency);
       if (!from) return original;
@@ -218,7 +209,6 @@ function statPill(e: ActivityEvent, targetCurrency: string): string | null {
   }
 }
 
-// Detail text for kinds that don't get a stat pill (channel points, hype train).
 function detailFor(e: ActivityEvent): string {
   switch (e.kind) {
     case 'gift':
@@ -233,11 +223,10 @@ function detailFor(e: ActivityEvent): string {
 
 const EMPTY_TP_BADGES: ThirdPartyBadge[] = [];
 
-// The actor's badges + their painted/colored name, matching what chat shows
-// (no avatar -- profile-pic fetches were the slow part). 7TV paint + 7TV/third-
-// party badges are looked up live from the shared cosmetics store by the
-// chatter's id (Twitch = bare id, others namespaced), populated when they chat;
-// Twitch badges ride the event itself.
+// No avatar: profile-pic fetches were the slow part. 7TV paint and 7TV/third-party
+// badges are looked up live from the shared cosmetics store by the chatter's id
+// (Twitch = bare id, others namespaced), populated when they chat; Twitch badges
+// ride the event itself.
 function ActorIdentity({ e, badgeRank }: { e: ActivityEvent; badgeRank: BadgeOrderRank }) {
   const cosmeticsKey = e.actor.id
     ? e.provider !== 'twitch'
@@ -301,15 +290,34 @@ function ActorIdentity({ e, badgeRank }: { e: ActivityEvent; badgeRank: BadgeOrd
 interface ActivityFeedWidgetProps {
   // Composite source keys ("provider:channel") currently open in this window.
   activeKeys: string[];
-  // The active tab's composite key (for the "current stream" scope).
   currentKey?: string | null;
   // Blended mode (one streamer across platforms) forces the combined scope.
   blended?: boolean;
+  // One line with the latest event instead of the feed; nothing at all until something happens.
+  folded?: boolean;
+  onFoldedChange?: (folded: boolean) => void;
   // Composite key + bare login -> display name, for the per-row source label.
   sources?: Record<string, string>;
 }
 
 const TOP_STICK_PX = 60;
+const ACTIVITY_ROWS_STEP = 200;
+/** How far above the last drawn row the next step is drawn, so the end is never reached first. */
+const REVEAL_AHEAD_PX = 1200;
+
+/** How far down the reader has gone: the oldest row drawn, held by id so events
+ *  arriving above never take rows off the bottom while they read. */
+interface ActivityReach {
+  lastId: string;
+  count: number;
+}
+
+/** How many of the newest events to draw. At the top that is one step. */
+function drawnActivityRows(events: readonly ActivityEvent[], reach: ActivityReach | null): number {
+  if (!reach) return Math.min(events.length, ACTIVITY_ROWS_STEP);
+  const at = events.findIndex((e) => e.id === reach.lastId);
+  return Math.min(events.length, Math.max(ACTIVITY_ROWS_STEP, at === -1 ? reach.count : at + 1));
+}
 
 const ActivityRow = memo(function ActivityRow({
   e,
@@ -318,39 +326,37 @@ const ActivityRow = memo(function ActivityRow({
   sourceName,
   targetCurrency,
   badgeRank,
+  older,
 }: {
   e: ActivityEvent;
   fontSize: number;
   multiSource: boolean;
   sourceName?: string;
   targetCurrency: string;
+  /** Past the newest step: shown and put away in place, with no entrance or exit. */
+  older: boolean;
   /** The viewer's badge order, read once by the list (content-stable, so the memo holds). */
   badgeRank: BadgeOrderRank;
 }) {
   const provider = PROVIDERS[e.provider];
-  // Color the row by PROVIDER so platforms are visually separated (Twitch purple,
-  // Kick green, YouTube red), instead of by kind where a Twitch sub and a Kick sub
-  // were both purple. The kind is still conveyed by the label + icon + stat pill.
+  // Colored by provider so platforms stay visually separated; the kind is still
+  // conveyed by the label, icon and stat pill.
   const color = provider?.color ?? colorForKind(e.kind);
   const time = useMemo(() => {
     try {
-      return new Date(e.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      return formatWhen(new Date(e.timestamp), [], { hour: 'numeric', minute: '2-digit' });
     } catch {
       return '';
     }
   }, [e.timestamp]);
 
-  // When the feed spans several streams, label each row with its source (the
-  // broadcaster's avatar + name, provider-colored so the same streamer's Twitch
-  // vs Kick vs YouTube rows are distinguishable in blended mode). Otherwise just
-  // tag the platform.
+  // Provider-colored so the same streamer's Twitch, Kick and YouTube rows are
+  // distinguishable in blended mode.
   const sourceLogin = parseKey(e.channel).channel;
   const meta = (
     <span className="ml-auto flex min-w-0 flex-shrink-0 items-center gap-1">
       {multiSource ? (
         <>
-          {/* Platform mark leads, then the broadcaster's avatar + name, so the
-              source's provider (Twitch/Kick/YouTube) reads first. */}
           <ProviderLogo provider={e.provider} size={Math.max(10, Math.round(fontSize * 0.78))} />
           <SourceAvatar provider={e.provider} login={sourceLogin} color={provider?.color ?? '#888'} />
           <Tooltip content={sourceName || sourceLogin}>
@@ -373,17 +379,15 @@ const ActivityRow = memo(function ActivityRow({
     </span>
   );
 
-  // Community gift bomb: one collapsed row for the whole batch, sized up and
-  // animated (spring pop + a one-time sheen sweep) so a big drop stands out.
   if (e.kind === 'giftbomb') {
     const count = e.gift_count ?? 0;
     const tier = subTierShort(e.tier);
     return (
       <motion.div
         layout
-        initial={{ opacity: 0, scale: 0.92 }}
+        initial={older ? false : { opacity: 0, scale: 0.92 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0 }}
+        exit={older ? undefined : { opacity: 0 }}
         transition={{
           layout: { type: 'spring', stiffness: 500, damping: 40 },
           scale: { type: 'spring', stiffness: 420, damping: 22 },
@@ -393,8 +397,7 @@ const ActivityRow = memo(function ActivityRow({
         style={{
           fontSize: `${fontSize}px`,
           minHeight: '3.9em',
-          // Glassy color-tinted fill; the animated ring (.sn-giftbomb-border) is the
-          // real standout. A plain flex row, so the meta's ml-auto sits right again.
+          // A plain flex row, so the meta's ml-auto sits right.
           background: `linear-gradient(100deg, ${color}4d, ${color}1a 60%, ${color}08)`,
           ['--sn-bomb-color' as string]: color,
         }}
@@ -433,17 +436,14 @@ const ActivityRow = memo(function ActivityRow({
     );
   }
 
-  // Paid gift (TikTok roses etc.): highlight it like a gifted sub / membership gift.
-  // The animated ring + tinted fill + the gift's own (often animated) icon make a
-  // paid event stand out from the free likes below it.
   if (e.kind === 'gift') {
     const count = e.gift_count ?? 1;
     return (
       <motion.div
         layout
-        initial={{ opacity: 0, scale: 0.92 }}
+        initial={older ? false : { opacity: 0, scale: 0.92 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0 }}
+        exit={older ? undefined : { opacity: 0 }}
         transition={{
           layout: { type: 'spring', stiffness: 500, damping: 40 },
           scale: { type: 'spring', stiffness: 420, damping: 22 },
@@ -500,8 +500,6 @@ const ActivityRow = memo(function ActivityRow({
     );
   }
 
-  // Prime subs are their own occasion: show the Prime mark + "via Prime" instead
-  // of a bland "Nx Prime" pill, with the month count as a quiet trailing detail.
   const isPrime = (e.kind === 'sub' || e.kind === 'resub') && e.tier === 'Prime';
   const pill = isPrime ? null : statPill(e, targetCurrency);
   const detail = pill || isPrime ? '' : detailFor(e);
@@ -509,9 +507,9 @@ const ActivityRow = memo(function ActivityRow({
   return (
     <motion.div
       layout
-      initial={{ opacity: 0 }}
+      initial={older ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
+      exit={older ? undefined : { opacity: 0 }}
       transition={{ layout: { type: 'spring', stiffness: 500, damping: 40 }, opacity: { duration: 0.2 } }}
       className="rounded-md border px-2.5 py-1.5"
       style={{ ...activityHighlightStyle(color), fontSize: `${fontSize}px` }}
@@ -536,8 +534,6 @@ const ActivityRow = memo(function ActivityRow({
               </svg>
               via Prime
             </span>
-            {/* Months matter to streamers ("thank you for N months") - so for
-                Prime, show them as their own highlighted pill, not a quiet aside. */}
             {e.months != null && e.months > 1 && (
               <span
                 className="flex-shrink-0 rounded font-bold tabular-nums"
@@ -576,22 +572,143 @@ const ActivityRow = memo(function ActivityRow({
   );
 });
 
+/** The feed folded to one line: the latest event and how many there were. */
+function FoldedActivity({
+  latest,
+  count,
+  targetCurrency,
+  badgeRank,
+  onOpen,
+}: {
+  latest: ActivityEvent | null;
+  count: number;
+  targetCurrency: string;
+  badgeRank: BadgeOrderRank;
+  onOpen: () => void;
+}) {
+  const gifted = latest && (latest.kind === 'giftbomb' || latest.kind === 'subgift') ? (latest.gift_count ?? 1) : 0;
+  const said = !latest
+    ? ''
+    : gifted > 0
+      ? `${gifted} ${gifted === 1 ? 'sub' : 'subs'}`
+      : statPill(latest, targetCurrency) || detailFor(latest);
+  return (
+    <AnimatePresence initial={false}>
+      {latest && (
+        <motion.button
+          key="folded-activity"
+          type="button"
+          onClick={onOpen}
+          aria-expanded={false}
+          aria-label={`Activity: ${count} new. Open the feed`}
+          data-activity-folded=""
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: 34, opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          className="group flex w-full items-center gap-2 overflow-hidden border-t border-borderSubtle bg-background px-3 text-left text-[12.5px] transition-colors hover:bg-textPrimary/[0.04]"
+        >
+          <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: colorForKind(latest.kind) }} />
+          <motion.span
+            key={latest.id}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
+            className="flex min-w-0 flex-1 items-center gap-1.5"
+          >
+            <ActorIdentity e={latest} badgeRank={badgeRank} />
+            <span className="shrink-0 text-textMuted">{gifted > 0 ? 'gifted' : labelForKind(latest.kind)}</span>
+            {said && <span className="min-w-0 truncate font-semibold text-textPrimary">{said}</span>}
+          </motion.span>
+          {count > 1 && <span className="shrink-0 text-[11.5px] tabular-nums text-textMuted">{count} new</span>}
+          <CaretUp size={12} weight="bold" aria-hidden className="shrink-0 text-textMuted transition-colors group-hover:text-textPrimary" />
+        </motion.button>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function ActivityList({
+  events,
+  fontSize,
+  multiSource,
+  sources,
+  targetCurrency,
+  badgeRank,
+}: {
+  events: ActivityEvent[];
+  fontSize: number;
+  multiSource: boolean;
+  sources?: Record<string, string>;
+  targetCurrency: string;
+  badgeRank: BadgeOrderRank;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [reach, setReach] = useState<ActivityReach | null>(null);
+  const drawn = drawnActivityRows(events, reach);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && el.scrollTop <= TOP_STICK_PX) el.scrollTop = 0;
+  }, [events.length]);
+
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (el.scrollTop <= TOP_STICK_PX) {
+      if (reach) startTransition(() => setReach(null));
+      return;
+    }
+    const nearEnd = el.scrollHeight - el.scrollTop - el.clientHeight < REVEAL_AHEAD_PX;
+    if (reach && !(nearEnd && drawn < events.length)) return;
+    const count = Math.min(events.length, nearEnd ? drawn + ACTIVITY_ROWS_STEP : drawn);
+    if (count > 0) startTransition(() => setReach({ lastId: events[count - 1].id, count }));
+  };
+
+  return (
+    <div
+      ref={scrollRef}
+      onScroll={onScroll}
+      data-scroll-root=""
+      className="scrollbar-thin min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2"
+    >
+      {events.length === 0 ? (
+        <div className="px-2 py-6 text-center text-xs text-textMuted">
+          Subs, raids, gifts and other events from your sources will appear here.
+        </div>
+      ) : (
+        <AnimatePresence initial={false}>
+          {events.slice(0, drawn).map((e, i) => (
+            <ActivityRow
+              key={e.id}
+              e={e}
+              fontSize={fontSize}
+              multiSource={multiSource}
+              sourceName={sources?.[e.channel.toLowerCase()] ?? sources?.[e.channel]}
+              targetCurrency={targetCurrency}
+              badgeRank={badgeRank}
+              older={i >= ACTIVITY_ROWS_STEP}
+            />
+          ))}
+        </AnimatePresence>
+      )}
+    </div>
+  );
+}
+
 export const ActivityFeedWidget = memo(function ActivityFeedWidget({
   activeKeys,
   currentKey,
   blended,
+  folded = false,
+  onFoldedChange,
   sources,
 }: ActivityFeedWidgetProps) {
   const events = useActivityStore((s) => s.events);
   const fontSize = useAppStore((s) => s.settings.chat_design?.activity_font_size) ?? 14;
-  // The viewer's badge order (SN-296), once for the list; every row takes it.
   const badgeRank = useBadgeOrder();
 
-  // Scope: combined (all open sources, each row source-labeled) vs the current
-  // tab only. Blended mode (one streamer across platforms) is always combined.
   const [scope, setScope] = useState<ActivityScope>('combined');
-  // Per-provider event filter: a persisted set of "<provider>:<kind>" the viewer
-  // has hidden from the feed.
   const [hidden, setHidden] = useState<Set<string>>(loadHidden);
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterPos, setFilterPos] = useState<{ right: number; bottom: number } | null>(null);
@@ -600,18 +717,16 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
   const [currencyPos, setCurrencyPos] = useState<{ right: number; bottom: number } | null>(null);
   const currencyBtnRef = useRef<HTMLButtonElement>(null);
   const toggleHidden = (provider: ProviderId, kind: ActivityKind) => {
-    setHidden((prev) => {
-      const next = new Set(prev);
-      const k = `${provider}:${kind}`;
-      if (next.has(k)) next.delete(k);
-      else next.add(k);
-      try {
-        localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify([...next]));
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
+    const k = `${provider}:${kind}`;
+    const next = loadHidden();
+    if (hidden.has(k)) next.delete(k);
+    else next.add(k);
+    setHidden(next);
+    try {
+      localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify([...next]));
+    } catch {
+      /* ignore */
+    }
   };
   const openProviders = useMemo(() => {
     const seen = new Set<ProviderId>();
@@ -623,11 +738,18 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
   }, [activeKeys]);
 
   // Reload the per-provider filter when a Go Live profile is applied (it writes the
-  // hidden set to localStorage from the title bar, another component).
+  // hidden set to localStorage from the title bar) or another window changes it.
   useEffect(() => {
     const reload = () => setHidden(loadHidden());
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === HIDDEN_STORAGE_KEY) reload();
+    };
     window.addEventListener('sn-activity-hidden-changed', reload);
-    return () => window.removeEventListener('sn-activity-hidden-changed', reload);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('sn-activity-hidden-changed', reload);
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
   // Optional target currency for Super Chats (persisted): convert every super chat
   // to this currency. '' = off (show the original). Rates load lazily on selection.
@@ -642,7 +764,6 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
   }, [effectiveScope, currentKey, activeKeys]);
   const shownSet = useMemo(() => new Set(shownKeys), [shownKeys]);
   const multiSource = shownKeys.length > 1;
-  // The toggle only matters when it can change something (not blended, 2+ open).
   const showScopeToggle = !blended && activeKeys.length > 1;
 
   // Two-click purge of the SHOWN sources' history. Clears the in-memory feed AND
@@ -669,16 +790,40 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
     [events, shownSet, hidden],
   );
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el && el.scrollTop <= TOP_STICK_PX) el.scrollTop = 0;
-  }, [visible.length]);
+  // Folded, only what happened since this window opened counts: yesterday's subs are
+  // history, not news.
+  const [openedAt] = useState(() => Date.now());
+  const fresh = folded ? visible.filter((e) => Date.parse(e.timestamp) >= openedAt) : [];
+  if (folded) {
+    return (
+      <FoldedActivity
+        latest={fresh[0] ?? null}
+        count={fresh.length}
+        targetCurrency={targetCurrency}
+        badgeRank={badgeRank}
+        onOpen={() => onFoldedChange?.(false)}
+      />
+    );
+  }
 
   return (
     <div className="flex h-full flex-col bg-background">
       <div className="flex items-center gap-3 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-textMuted">
-        <span>Activity</span>
+        {onFoldedChange ? (
+          <Tooltip content="Fold to one line">
+            <button
+              type="button"
+              onClick={() => onFoldedChange(true)}
+              aria-expanded
+              className="-ml-1 flex items-center gap-1.5 rounded px-1 uppercase tracking-wide transition-colors hover:text-textPrimary"
+            >
+              <CaretDown size={12} weight="bold" aria-hidden />
+              Activity
+            </button>
+          </Tooltip>
+        ) : (
+          <span>Activity</span>
+        )}
         {showScopeToggle && (
           <div className="flex items-center gap-2">
             <FilterChip active={scope === 'combined'} onClick={() => setScope('combined')}>
@@ -690,12 +835,7 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
           </div>
         )}
         <div className="ml-auto flex items-center gap-2">
-          {/* Super Chat currency converter. The coin icon + label make it read as a
-              currency control (not bare text); pick a target to convert every super
-              chat, "Orig" leaves amounts as sent. Tints to the accent when a
-              conversion is active. */}
-          {/* Themed currency picker (replaces the native select, whose popup
-              WebView2 renders unstyled). Shows the active code; opens a glass menu. */}
+          {/* Themed picker instead of a native select, whose popup WebView2 renders unstyled. */}
           <Tooltip content="Convert YouTube Super Chats to this currency">
             <button
               ref={currencyBtnRef}
@@ -863,27 +1003,14 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
         </>,
         document.body,
       )}
-      <div ref={scrollRef} data-scroll-root="" className="scrollbar-thin min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2">
-        {visible.length === 0 ? (
-          <div className="px-2 py-6 text-center text-xs text-textMuted">
-            Subs, raids, gifts and other events from your sources will appear here.
-          </div>
-        ) : (
-          <AnimatePresence initial={false}>
-            {visible.map((e) => (
-              <ActivityRow
-                key={e.id}
-                e={e}
-                fontSize={fontSize}
-                multiSource={multiSource}
-                sourceName={sources?.[e.channel.toLowerCase()] ?? sources?.[e.channel]}
-                targetCurrency={targetCurrency}
-                badgeRank={badgeRank}
-              />
-            ))}
-          </AnimatePresence>
-        )}
-      </div>
+      <ActivityList
+        events={visible}
+        fontSize={fontSize}
+        multiSource={multiSource}
+        sources={sources}
+        targetCurrency={targetCurrency}
+        badgeRank={badgeRank}
+      />
     </div>
   );
 });

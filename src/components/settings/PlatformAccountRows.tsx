@@ -14,11 +14,6 @@ import { sevenTvIdForStream } from '../../services/sevenTvPictures';
  * Kick and YouTube account rows, in the same visual language as the Twitch
  * accounts above them.
  *
- * These used to live in MultiChat's Connections tab, which was also rendered into
- * Settings → Integrations next to Discord RPC — so "my accounts" meant Twitch in
- * one tab and everything else in another. They are accounts; they belong with the
- * accounts.
- *
  * ONE connect action per platform however many credentials it takes. Kick needs
  * an OAuth token and a kick.com site session; YouTube needs a cookie session and
  * a channel read. The user should never learn that, so nothing here says
@@ -71,8 +66,6 @@ function PlatformRow({ provider }: { provider: PlatformId }) {
   // on the avatar say which platform. Disconnected: there is no "who" yet, so the
   // platform name is the title.
   const title = connected ? (name ?? meta.label) : meta.label;
-  // A step message replaces the subtitle while something is happening, so the row
-  // says what it is doing instead of freezing on a stale line.
   // Whether cosmetics can follow them here yet. `id` is what that platform's
   // chat stamps on a message, so without it there is nothing to match a chatter
   // against. Null is a real state, not an error: a YouTube account with no

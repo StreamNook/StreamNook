@@ -116,7 +116,6 @@ const COLOR_SECTIONS: ColorSection[] = [
 const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorProps) => {
   const settings = useAppStore((s) => s.settings);
   
-  // Initialize palette
   const getInitialPalette = (): CustomThemePalette => {
     if (editingTheme) {
       return editingTheme.palette;
@@ -148,7 +147,6 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
     queueMicrotask(() => setHasChanges(true));
   }, [palette]);
 
-  // Restore original theme on unmount or cancel
   const restoreOriginalTheme = () => {
     const originalId = settings.theme || 'winters-glass';
     const customThemes = settings.custom_themes || [];
@@ -223,7 +221,7 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
 
   const handleSave = () => {
     if (!themeName.trim()) {
-      return; // Could add validation feedback
+      return;
     }
 
     const now = Date.now();
@@ -247,7 +245,6 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="p-2 rounded-lg bg-accent/20">
@@ -270,7 +267,6 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
         </button>
       </div>
 
-      {/* Theme Name Input */}
       <div>
         <label className="block text-sm font-medium text-textPrimary mb-2">
           Theme Name
@@ -284,7 +280,6 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
         />
       </div>
 
-      {/* Base Theme Selector (only for new themes) */}
       {!editingTheme && (
         <div>
           <label className="block text-sm font-medium text-textPrimary mb-2">
@@ -311,7 +306,6 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
         </div>
       )}
 
-      {/* Color Sections */}
       <div className="space-y-2">
         {COLOR_SECTIONS.map((section) => (
           <div key={section.id} className="glass-panel rounded-lg overflow-hidden">
@@ -343,7 +337,6 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
           </div>
         ))}
 
-        {/* Glass Opacities Section */}
         <div className="glass-panel rounded-lg overflow-hidden">
           <button
             onClick={() => toggleSection('glass')}
@@ -406,7 +399,6 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
         </div>
       </div>
 
-      {/* Action Buttons */}
       <div className="flex items-center justify-between pt-4 border-t border-borderSubtle">
         {editingTheme && onDelete ? (
           <button
@@ -438,7 +430,6 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
         </div>
       </div>
 
-      {/* Live Preview Note */}
       {hasChanges && (
         <p className="text-xs text-textMuted text-center">
           ✨ Changes are previewed live. Save to keep your theme.

@@ -5,7 +5,6 @@ import { useCategoryTagSuggestions } from '../../hooks/useCategoryTagSuggestions
 import { hasTag } from '../../utils/tagFilter';
 
 export interface CategorySearchBoxProps {
-    // Text in the box: Rust's tag matches for it drop down below.
     value: string;
     onChange: (value: string) => void;
     // The category whose tags are offered. Rust pools them (the category's own
@@ -14,7 +13,6 @@ export interface CategorySearchBoxProps {
     // Changes whenever the category's loaded streams change, so the list
     // picks up the tags they brought.
     revision: unknown;
-    // Currently active tag filters (chips live in the parent).
     selectedTags: readonly string[];
     onToggleTag: (tag: string) => void;
     placeholder?: string;

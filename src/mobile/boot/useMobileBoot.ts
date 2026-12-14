@@ -16,6 +16,8 @@ import { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore, ensureHomeSnapshotSync } from '../../stores/AppStore';
+import { initStreamQueueListener } from '../../stores/streamQueueStore';
+import { ensureCosmeticsClosetStarted } from '../../stores/cosmeticsClosetStore';
 import {
   handleSeventvCosmeticUpdate,
   handleSeventvEmoteSetUpdate,
@@ -49,6 +51,14 @@ import { noticeHidden } from '../../utils/notices';
 import { openMentionById } from '../mentions/mentionInbox';
 import { applyPlaybackAdapt, watchNetworkKind, type PlaybackAdapt } from '../player/linkAdapt';
 import { useFollowsStore, type ProviderStreamRow } from '../../stores/followsStore';
+import { useChatTabsStore } from '../chat/chatTabsStore';
+import { useMobileNavStore } from '../navStore';
+import {
+  dispatchMobileStreamnookUserAlert,
+  jumpMobileStreamnookAlert,
+  listenWindowStreamnookUserAlert,
+} from '../../components/inbox/streamnookUserAlertDispatch';
+import { playNotificationSound } from '../../utils/notificationSound';
 import type { ProviderFollow } from '../../types';
 import type { ProviderId } from '../../types/providers';
 import { streamProvider } from '../../utils/streamProvider';
@@ -85,6 +95,9 @@ export function useMobileBoot(): void {
       if (isMounted) cleanupFunctions.push(fn);
       else fn();
     };
+
+    addCleanup(initStreamQueueListener());
+    ensureCosmeticsClosetStarted();
 
     // False until a settings read has actually succeeded. A failed read must
     // not stop the boot (every listener below would go missing with it), but
@@ -233,9 +246,9 @@ export function useMobileBoot(): void {
 
       // Ad auto-pivot: backend re-resolved a clean player URL; applying it
       // changes streamUrl, which the mobile hls engine reloads from.
-      await addListener<{ url: string; region?: string; channel?: string }>('ad-pivot', (event) => {
-        const { url, region } = event.payload;
-        if (url) useAppStore.getState().applyAdPivot(url, region);
+      await addListener<{ url: string; region?: string; channel?: string; mode?: string; entitled?: boolean }>('ad-pivot', (event) => {
+        const { url, region, mode, entitled } = event.payload;
+        if (url) useAppStore.getState().applyAdPivot(url, region, { mode, entitled });
       });
 
       // The core's link governor moved the rendition or the cushion (a phone
@@ -402,6 +415,37 @@ export function useMobileBoot(): void {
       // open or closed: it has the persistent started_at dedupe and the stable
       // notification ids this listener never had, and the Rust 60s poll that
       // fed this event no longer runs on Android at all.
+
+      try {
+        addCleanup(
+          await listenWindowStreamnookUserAlert((alert) => {
+            const appState = useAppStore.getState();
+            const navState = useMobileNavStore.getState();
+            dispatchMobileStreamnookUserAlert({
+              alert,
+              isVisible: document.visibilityState === 'visible',
+              inPip: navState.inPip,
+              addToast: appState.addToast,
+              playSound: playNotificationSound,
+              soundVolume: appState.settings.live_notifications?.sound_volume,
+              jumpMobileChannel: (target) => {
+                const current = useAppStore.getState();
+                const chatTabs = useChatTabsStore.getState();
+                jumpMobileStreamnookAlert(target, {
+                  isWatching: Boolean(current.currentStream),
+                  tabs: chatTabs.tabs,
+                  setActiveTab: chatTabs.setActive,
+                  startStream: (openKey) => {
+                    void current.startStream(openKey);
+                  },
+                });
+              },
+            });
+          }),
+        );
+      } catch (e) {
+        Logger.warn('[MobileBoot] Failed to set up listener for StreamNook user alerts:', e);
+      }
 
       // Badges arrive as an ARRAY, since the scanner can surface several at
       // once. One notification each; there are rarely more than a couple. The

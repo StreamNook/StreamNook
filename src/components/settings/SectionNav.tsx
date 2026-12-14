@@ -1,18 +1,7 @@
-// Section rail for long settings tabs: the tab's sections listed down the
-// right edge of the pane, a hairline track beside them, and one accent
-// indicator that glides (spring) to whichever section you are reading.
-// Clicking a name scrolls there smoothly and the indicator follows.
-//
-// Typography-led, no chips or boxes: it reads like the margin of a well set
-// page and never competes with the settings themselves. Discovers sections
-// from the DOM (every SettingsSection carries data-settings-section), so any
-// tab with enough sections gets it without per-tab wiring.
-//
-// It follows whatever actually scrolls the sections: the container itself
-// (the Settings dialog's pane), the nearest scrolling ancestor, or the window
-// (streamnook.app's overlay page). A pinned header inside the container
-// (data-settings-sticky) counts as the top edge, so the section under it is
-// the one being read.
+// Section rail for long settings tabs. Discovers sections from the DOM (every
+// SettingsSection carries data-settings-section) and follows whatever scrolls
+// them: the container, the nearest scrolling ancestor, or the window
+// (streamnook.app's overlay page). A pinned header (data-settings-sticky) counts as the top edge.
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { motion } from 'framer-motion';
@@ -41,7 +30,6 @@ interface Entry {
   displayLabel: string;
 }
 
-/** The element whose scrolling moves `el`, or null for the window. */
 function scrollerOf(el: HTMLElement): HTMLElement | null {
   for (let node: HTMLElement | null = el; node; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node);
@@ -214,7 +202,6 @@ export default function SectionNav({ containerRef, tabKey, hidden = false, minSe
       style={stickyTop ? { top: stickyTop } : undefined}
     >
       <div className="relative pl-4">
-        {/* The track: a hairline the indicator travels along. */}
         <span aria-hidden className="absolute bottom-1 left-0 top-1 w-px bg-white/[0.08]" />
         <ul className="flex flex-col">
           {entries.map((e) => {

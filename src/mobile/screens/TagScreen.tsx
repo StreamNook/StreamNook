@@ -32,6 +32,7 @@ import {
   typedRowLabel,
 } from '../../utils/streamTags';
 import { usePendingTagPick } from './usePendingTagPick';
+import { isTwitchStream } from '../../utils/streamProvider';
 
 /** The refused chip line's one shake (`sn-refuse-shake`, 320 ms). */
 const SHAKE_MS = 320;
@@ -285,7 +286,7 @@ const TagScreenList: React.FC<{ tags: string[]; onToggle: (tag: string) => void 
                 key={s.id}
                 stream={s}
                 hypeTrain={activeHypeTrainChannels.get(s.user_id) ?? undefined}
-                watchStreak={watchStreaks[s.user_id]}
+                watchStreak={isTwitchStream(s) ? watchStreaks[s.user_id] : undefined}
                 onPress={(stream) => void startStream(stream.user_login, stream)}
                 tagFilter={tagFilter}
               />

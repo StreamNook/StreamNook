@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// How restartStream treats overlapping and stale asks: one restart runs at a
-// time, and a restart for a stream that has since been replaced does nothing.
-
 const invokeMock = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
 vi.mock('@tauri-apps/api/event', () => ({
@@ -18,7 +15,6 @@ const stream = { user_login: 'chan', user_name: 'Chan', user_id: '1' };
 
 const calls = (cmd: string) => invokeMock.mock.calls.filter(([c]) => c === cmd);
 
-/** Rust answers a start with a fresh relay URL. */
 function answerStarts() {
   let n = 0;
   invokeMock.mockImplementation(async (cmd: string) =>
@@ -111,6 +107,33 @@ describe('restartStream', () => {
     expect(calls('note_playback_reload')).toHaveLength(1);
     const order = invokeMock.mock.calls.map(([c]) => c);
     expect(order.indexOf('note_playback_reload')).toBeLessThan(order.indexOf('stop_stream'));
+  });
+
+  it('a failed quiet restart raises no toast; one the viewer asked for does', async () => {
+    const failOnce = () => {
+      let starts = 0;
+      invokeMock.mockImplementation(async (cmd: string) => {
+        if (cmd === 'start_stream' && ++starts === 1) throw new Error('relay refused');
+        if (cmd === 'check_stream_online') return stream;
+        return undefined;
+      });
+    };
+    const failedToasts = () =>
+      (useAppStore.getState().addToast as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(
+        ([text]) => text === 'Failed to restart stream',
+      );
+
+    failOnce();
+    const quiet = useAppStore.getState().restartStream({ quiet: true });
+    await vi.advanceTimersByTimeAsync(2000);
+    await quiet;
+    expect(failedToasts()).toHaveLength(0);
+
+    failOnce();
+    const asked = useAppStore.getState().restartStream();
+    await vi.advanceTimersByTimeAsync(2000);
+    await asked;
+    expect(failedToasts()).toHaveLength(1);
   });
 
   it('never counts a reload whose stream was replaced', async () => {

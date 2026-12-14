@@ -50,7 +50,7 @@ html[data-theme-effect="nookmas"] :is(
   .plyr__ads,
   .plyr__progress input[type="range"],
   .plyr__volume input[type="range"],
-  .sn-bar-search--folded
+  .sn-bar-search
 ) {
   cursor: var(--sn-cursor-pointer);
 }
@@ -58,10 +58,6 @@ html[data-theme-effect="nookmas"] :is(
 html[data-theme-effect="nookmas"] input[type="range"]::-webkit-slider-thumb,
 html[data-theme-effect="nookmas"] input[type="range"]::-webkit-slider-runnable-track {
   cursor: inherit;
-}
-
-html[data-theme-effect="nookmas"] .sn-bar-search {
-  cursor: var(--sn-cursor-text);
 }
 
 html[data-theme-effect="nookmas"] .sn-notif-tabs {

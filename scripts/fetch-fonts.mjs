@@ -44,7 +44,6 @@ function isWoff2(bytes) {
   return bytes.length > 1024 && new TextDecoder().decode(bytes.subarray(0, 4)) === 'wOF2';
 }
 
-/** The woff2 URL of the @font-face block whose font-style is `style`. */
 function woff2For(css, style) {
   for (const block of css.split('@font-face').slice(1)) {
     if (!new RegExp(`font-style:\\s*${style}\\b`).test(block)) continue;

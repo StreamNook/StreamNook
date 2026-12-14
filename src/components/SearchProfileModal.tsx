@@ -14,6 +14,7 @@ import { CardChip } from './ui/CardChip';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { sevenTvIdForStream } from '../services/sevenTvPictures';
 import { ARMED_DANGER_CLASS, useConfirmPress } from '../hooks/useConfirmPress';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 type ProfileTab = 'about' | 'clips' | 'videos';
 
@@ -22,8 +23,9 @@ export const SearchProfileModal = ({ user, onClose }: { user: TwitchStream, onCl
     const [followLoading, setFollowLoading] = useState(false);
     // The header avatar must show the profile picture, not the stream preview.
     const [profileImg, setProfileImg] = useState<string | null>(user.profile_image_url || null);
-    // Opens on About from a name-click; on Clips from the player-overlay button.
     const [tab, setTab] = useState<ProfileTab>(() => useAppStore.getState().profileModalInitialTab);
+    const clipOnTop = useAppStore((s) => s.clipModal !== null);
+    useEscapeToClose(!clipOnTop, onClose);
 
     useEffect(() => {
         let mounted = true;
@@ -100,7 +102,6 @@ export const SearchProfileModal = ({ user, onClose }: { user: TwitchStream, onCl
                     className="w-full max-w-7xl h-[90vh] glass-panel backdrop-blur-xl border border-borderLight rounded-xl shadow-2xl flex flex-col overflow-hidden"
                     onClick={e => e.stopPropagation()}
                 >
-                    {/* Header */}
                     <div className="flex items-center justify-between p-4 border-b border-borderSubtle bg-glass/30">
                         <div className="flex items-center gap-3 w-1/2">
                             <div className={`relative w-12 h-12 rounded-full flex items-center justify-center overflow-hidden ring-2 ${isLive ? 'ring-red-500/80' : 'bg-accent/20 ring-accent/20'}`}>
@@ -178,7 +179,6 @@ export const SearchProfileModal = ({ user, onClose }: { user: TwitchStream, onCl
                         </div>
                     </div>
 
-                    {/* Tabs */}
                     <div className="flex items-center gap-2 px-4 py-2.5 border-b border-borderSubtle bg-glass/20">
                         {(['about', 'clips', 'videos'] as const).map((t) => (
                             <button
@@ -195,7 +195,6 @@ export const SearchProfileModal = ({ user, onClose }: { user: TwitchStream, onCl
                         ))}
                     </div>
 
-                    {/* Body */}
                     <div className="flex-1 overflow-hidden relative bg-black/20">
                         {tab === 'about' && <StreamerAboutPanel channelLogin={user.user_login} hideHero={true} onChannelSwitch={onClose} />}
                         {tab === 'clips' && <StreamerMedia broadcasterId={user.user_id} kind="clips" channelAvatarUrl={profileImg ?? undefined} />}

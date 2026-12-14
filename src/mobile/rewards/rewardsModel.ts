@@ -4,9 +4,9 @@
 // prints is worked out there; the screen only lays it out.
 import { invoke } from '@tauri-apps/api/core';
 import type { BadgeArt } from '../../services/badgeStanding';
+import { formatWhen } from '../../utils/formatWhen';
 
 export interface CampaignChannel {
-  /** The broadcaster's Twitch user id. */
   id: string;
   name: string;
 }
@@ -40,6 +40,8 @@ export interface CampaignCard {
   /** "3 rewards · 2d left". */
   detail: string;
   needs_link: boolean;
+  /** Rust's line shown with the link page when `needs_link`; null otherwise. */
+  link_prompt: string | null;
   link_url: string | null;
   meta_label: string;
   channels: CampaignChannel[];
@@ -88,6 +90,7 @@ export interface RewardsDrops {
   /** `Nothing matches “rust”.` when a search left every list empty (no
    *  sections are drawn then); empty otherwise. */
   no_match: string;
+  inventory_stale?: boolean;
 }
 
 /** `refresh` reads Twitch again; otherwise Rust re-filters its last read by `query`. */
@@ -183,7 +186,7 @@ export function blurbText(parts: TextPart[], now: number = Date.now()): string {
     .map((part) => {
       if (part.ms == null) return part.text ?? '';
       const date = new Date(part.ms);
-      return date.toLocaleString(undefined, {
+      return formatWhen(date, undefined, {
         month: 'short',
         day: 'numeric',
         ...(date.getFullYear() === year ? {} : { year: 'numeric' }),

@@ -4,13 +4,13 @@ import { ExternalLink, Users } from 'lucide-react';
 import { ChannelAboutData, ChannelPanel as ChannelPanelType } from '../types/panels';
 import { Logger } from '../utils/logger';
 import { useAppStore } from '../stores/AppStore';
+import { boundedSet } from '../utils/boundedMap';
 import { formatViewerCount } from '../utils/streamStats';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { SocialLinks } from './SocialLinks';
 import { sevenTvIdForStream } from '../services/sevenTvPictures';
 
-/** One live channel from Twitch's "Viewers of X also watch" set. Mirrors the
- *  Rust SimilarChannel struct. */
+/** Mirrors the Rust SimilarChannel struct. */
 interface SimilarChannel {
   user_id: string;
   user_login: string;
@@ -23,11 +23,8 @@ interface SimilarChannel {
 
 // Session-lifetime cache: About drawers reopen constantly and the set changes
 // slowly, so one fetch per channel per session is plenty.
+const SIMILAR_CACHE_MAX = 64;
 const similarCache = new Map<string, SimilarChannel[]>();
-
-// ============================================================================
-// Subcomponents
-// ============================================================================
 
 // A link inside a description opens in the browser and wins over the card's
 // own link, which would otherwise swallow the click.
@@ -45,10 +42,8 @@ const PanelCard = memo(({ panel }: { panel: ChannelPanelType }) => {
   const hasDescription = !!panel.description;
   const hasTitle = !!panel.title;
 
-  // Extension panels — can't run outside Twitch, skip
   if (panel.panel_type === 'EXTENSION') return null;
 
-  // Image-only panels (no title, no description — just clickable image)
   if (hasImage && !hasTitle && !hasDescription) {
     const img = (
       <img
@@ -100,7 +95,6 @@ const PanelCard = memo(({ panel }: { panel: ChannelPanelType }) => {
         hasLink ? 'cursor-pointer hover:border-accent/40 hover:bg-white/[0.02] group' : ''
       }`}
     >
-      {/* Panel Image */}
       {hasImage && (
         <div className="relative w-full">
           <img
@@ -118,7 +112,6 @@ const PanelCard = memo(({ panel }: { panel: ChannelPanelType }) => {
         </div>
       )}
 
-      {/* Panel Content (title + description) */}
       {(hasTitle || hasDescription) && (
         <div className="px-3 py-2.5 space-y-1">
           {hasTitle && (
@@ -144,7 +137,6 @@ const PanelCard = memo(({ panel }: { panel: ChannelPanelType }) => {
   );
 });
 
-// Loading skeleton
 const LoadingSkeleton = () => (
   <div className="p-4 space-y-4 animate-pulse">
     <div className="flex items-center gap-3">
@@ -169,7 +161,6 @@ const LoadingSkeleton = () => (
   </div>
 );
 
-// Empty state
 const EmptyState = () => (
   <div className="flex-1 flex flex-col items-center justify-center p-8 text-center gap-3 min-h-[50vh]">
     <div className="w-12 h-12 rounded-full bg-glass/30 flex items-center justify-center">
@@ -179,10 +170,6 @@ const EmptyState = () => (
     <p className="text-xs text-textSecondary/60">This streamer hasn't set up their panels yet.</p>
   </div>
 );
-
-// ============================================================================
-// Main Component
-// ============================================================================
 
 interface StreamerAboutPanelProps {
   channelLogin: string;
@@ -252,7 +239,7 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
     setSimilarStreams(null);
     invoke<SimilarChannel[]>('get_similar_channels', { channelLogin: key })
       .then((rows) => {
-        similarCache.set(key, rows);
+        boundedSet(similarCache, key, rows, SIMILAR_CACHE_MAX);
         if (!cancelled) setSimilarStreams(rows);
       })
       .catch((err) => {
@@ -267,7 +254,6 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
     onChannelSwitch?.();
   };
 
-  // Format follower count
   const formatFollowers = (count: number): string => {
     if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
     if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K`;
@@ -278,7 +264,6 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
 
   return (
     <div className="flex flex-col h-full">
-      {/* Content */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto scrollbar-thin">
         {isLoading && <LoadingSkeleton />}
 
@@ -296,7 +281,6 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
 
         {!isLoading && !error && aboutData && (
           <div className="p-3 space-y-3">
-            {/* Hero Section — Avatar, name, followers */}
             {!hideHero && (
               <div className="flex items-center gap-3">
                 {aboutData.profile_image_url && (
@@ -325,18 +309,14 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
               </div>
             )}
 
-            {/* Bio Description */}
             {aboutData.description && (
               <p className="text-xs text-textSecondary leading-relaxed whitespace-pre-wrap">
                 {aboutData.description}
               </p>
             )}
 
-            {/* Social links: rich cards where the link has one, branded pills
-                for the rest, all opening in the browser. */}
             {aboutData.social_links.length > 0 && <SocialLinks links={aboutData.social_links} />}
 
-            {/* Viewers also watch — live channels adjacent to this one */}
             {similarStreams && similarStreams.length > 0 && (
               <div className="space-y-2">
                 <h4 className="text-[11px] font-semibold uppercase tracking-wider text-textSecondary/80 px-1">
@@ -381,12 +361,10 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
               </div>
             )}
 
-            {/* Divider before panels */}
             {(aboutData.description || aboutData.social_links.length > 0) && aboutData.panels.length > 0 && (
               <div className="border-t border-borderSubtle/30" />
             )}
 
-            {/* Panel Cards */}
             {aboutData.panels.length > 0 && (
               <div className="columns-1 sm:columns-[320px] gap-3 mt-4">
                 {aboutData.panels.map((panel) => (
@@ -395,7 +373,6 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
               </div>
             )}
 
-            {/* Bottom spacer for comfortable scrolling */}
             <div className="h-2" />
           </div>
         )}

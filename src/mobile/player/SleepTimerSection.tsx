@@ -74,7 +74,6 @@ export const SleepTimerSection: React.FC = () => {
   );
 };
 
-/** A custom sleep timer: hours and minutes, then Start. */
 const SleepTimerPicker: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
   const [hours, setHours] = useState(0);
   const [minutes, setMinutes] = useState(45);

@@ -39,8 +39,6 @@ afterEach(() => {
 const classes = (el: Element) => el.className.split(/\s+/);
 
 describe('MobileSheet cover', () => {
-  // Catches today's sheet: `cover` is not a prop, so the surface keeps the
-  // 640 px cap, the height cap and the handle (no [data-sheet-cover] at all).
   it('fills the window: no handle, no width or height cap, square corners, the bars cleared inside', async () => {
     await act(async () => {
       root.render(

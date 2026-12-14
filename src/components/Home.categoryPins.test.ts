@@ -9,7 +9,6 @@ const read = (p: string) => readFileSync(resolve(__dirname, p), 'utf8').replace(
 const home = read('Home.tsx');
 const squash = (s: string) => s.replace(/\s+/g, ' ');
 
-// Text from `from` up to and including `to`, or the test fails by name.
 const between = (src: string, from: string, to: string) => {
   const start = src.indexOf(from);
   expect(start, `missing: ${from}`).toBeGreaterThanOrEqual(0);
@@ -18,7 +17,6 @@ const between = (src: string, from: string, to: string) => {
   return src.slice(start, end + to.length);
 };
 
-// The design's invoke regex: every category call in Home, typed calls included.
 const CATEGORY_INVOKE = /invoke(<[^>]*>)?\('get_(streams_by_game|streams_by_game_name|clips_by_game|videos_by_game|category_info)'/g;
 
 const FLAG_WRITE =
@@ -177,8 +175,6 @@ describe('the rest of the category page', () => {
   });
 
   it('joins selectedTagsKey with a written \\u0001 escape, never a raw control byte', () => {
-    // A raw control byte hid the file from ripgrep and the Edit tool; the
-    // separator is now spelled as an escape, so the key is unchanged.
     const line = home.split('\n').find((l) => l.includes('const selectedTagsKey'))!;
     expect(line).toContain(".join('\\u0001');");
     const raw = [...home].filter((c) => c < ' ' && !'\t\n\r'.includes(c));
@@ -193,7 +189,6 @@ describe('the Share button', () => {
     expect(handler).toContain('copyCategoryShareLink(');
     expect(handler).not.toContain('.catch(');
     expect(handler).not.toContain('try {');
-    // "Link copied!" only after the helper said true.
     expect(handler.indexOf('if (!copied')).toBeGreaterThan(0);
     expect(handler.indexOf('setCategoryShareCopied(true)')).toBeGreaterThan(handler.indexOf('if (!copied'));
   });
@@ -221,7 +216,6 @@ describe('the other places that name a category back', () => {
     expect(player).toContain(
       "content={streamOriginCategory ? (streamOriginCategory.name ? `Back to ${streamOriginCategory.name}` : 'Back to category') : 'Back'}",
     );
-    // The stream branch already said it; nothing else builds this label from the bare name.
     expect(player.match(/`Back to \$\{streamOriginCategory\.name\}`/g)).toHaveLength(1);
   });
 });

@@ -11,9 +11,6 @@ export interface AudioBoostSettings {
   release: number; // seconds to ease back off once under the threshold
 }
 
-// Gentle, pleasant defaults: enabling the feature with these values gives an
-// immediately nicer, slightly louder and more even mix that the user can tweak.
-// Off by default so playback is never touched until the user opts in.
 export const DEFAULT_AUDIO_BOOST: AudioBoostSettings = {
   enabled: false,
   gain: 1.5,
@@ -25,11 +22,9 @@ export const DEFAULT_AUDIO_BOOST: AudioBoostSettings = {
 };
 
 export interface SongIdSettings {
-  // Seconds of audio to fingerprint. Longer is more robust (especially over
-  // talking or noise) at the cost of a longer wait before the result.
+  // Seconds of audio to fingerprint.
   capture_seconds: number;
-  // Extra capture + lookup attempts when the first finds nothing. Each retry
-  // listens again, so a missed window (ad break, quiet moment) gets another shot.
+  // Extra capture + lookup attempts when the first finds nothing.
   retries: number;
 }
 
@@ -48,8 +43,6 @@ export interface VideoPlayerSettings {
   start_quality: number;
   lock_aspect_ratio: boolean;
   cinema_mode?: boolean;
-  /** The title bar slides away while a stream or VOD plays in the main
-   *  window and comes back when the pointer reaches the top edge. */
   hide_title_bar_while_watching?: boolean;
   audio_boost?: AudioBoostSettings;
   song_id?: SongIdSettings;
@@ -176,13 +169,11 @@ export interface DropsSettings {
   notify_on_drop_claimed: boolean;
   notify_on_points_claimed: boolean;
   check_interval_seconds: number;
-  // Automation settings
   automation_enabled?: boolean;
   priority_games?: string[];
   excluded_games?: string[];
   priority_mode?: 'PriorityOnly' | 'EndingSoonest' | 'LowAvailFirst';
   watch_interval_seconds?: number;
-  // Watch token allocation settings
   reserve_token_for_current_stream?: boolean; // Reserve one watch token for current stream (default: true)
   auto_reserve_on_watch?: boolean; // Automatically reserve token when starting a stream (default: true)
   priority_channels?: PriorityChannel[]; // Channels to prioritize for channel points automation
@@ -193,7 +184,6 @@ export interface DropsSettings {
   keep_running_when_closed?: boolean; // With Missing badges on, closing keeps StreamNook in the tray (default: true)
   start_at_login?: boolean; // With both on, start in the tray at sign-in (default: false; this machine only)
   told_keep_running?: boolean; // Rust-owned: the one-time tray notice was shown
-  // Recovery settings
   recovery_settings?: RecoverySettings;
 }
 
@@ -220,7 +210,6 @@ export interface CurrentDropInfo {
   detail?: string;
   /** The game's box art, sized; absent when unknown or the campaign has no category. */
   box_art?: string;
-  /** What the reward is, when known. */
   reward_kind?: DropRewardKind;
   /** "3d left" as Rust words it; absent when unknown (then `ends_at` is used). */
   ends_label?: string;
@@ -232,7 +221,6 @@ export interface CurrentDropInfo {
 
 export type DropRewardKind = 'badge' | 'emote' | 'item';
 
-/** One watch-time reward of the campaign under way, as the hover card draws it. */
 export interface DropTierPreview {
   id: string;
   name: string;
@@ -264,10 +252,14 @@ export interface DropProgressStatus {
   last_update: string;
 }
 
+export type ChatBackgroundStyle = 'default' | 'gradient' | 'dots' | 'grid' | 'mesh' | 'vignette';
+
 export interface ChatDesignSettings {
   show_dividers: boolean;
   alternating_backgrounds: boolean;
+  chat_background?: ChatBackgroundStyle;
   message_spacing: number; // 0-20 pixels
+  padding_style?: 'cozy' | 'compact' | 'twitch';
   font_size: number; // 10-48 pixels
   font_weight: number; // 300-700
   activity_font_size?: number; // 10-28 pixels (MultiChat activity feed rows)
@@ -288,8 +280,8 @@ export interface ChatDesignSettings {
   // Most pins at once: 1-25, default 10. The oldest ends for good when a new
   // one would pass it.
   pin_mentions_max?: number;
-  show_timestamps?: boolean; // Show timestamp next to each message
-  show_timestamp_seconds?: boolean; // Include seconds in timestamps
+  show_timestamps?: boolean;
+  show_timestamp_seconds?: boolean;
   timestamp_format?: '12h' | '24h'; // Formatted in Rust; default 12h
   // Where the time sits: leading the name line (default) or on its own line
   // above the message. Typed in Rust too (ChatDesignSettings).
@@ -314,20 +306,18 @@ export interface ChatDesignSettings {
   // Height in pixels of the enlarged emote shown in the hover preview card.
   // Default 96 (one step up from the original fixed 64px preview).
   emote_hover_size?: number;
-  // How deleted/moderated messages render. 'strikethrough' is the prior
-  // default behavior. 'hidden' fully suppresses the row. 'dimmed' reduces
-  // opacity without strike. 'keep' leaves the message rendered as if nothing
-  // happened (useful for mods auditing what was said).
+  // How deleted/moderated messages render. 'hidden' fully suppresses the row,
+  // 'dimmed' reduces opacity without strike, 'keep' leaves the message as if
+  // nothing happened (for mods auditing what was said).
   deleted_message_style?: 'strikethrough' | 'hidden' | 'dimmed' | 'keep' | 'italic';
   // Suppress messages flagged as originating from another room in a Twitch
   // shared-chat session. Default false (keep them visible).
   hide_shared_chat?: boolean;
-  // Toggle the inline paint render on @mentions in message bodies. Default
-  // true (preserves prior always-painted behavior). Off renders the mention
-  // chip in the mentioned user's flat color only.
+  // Inline paint render on @mentions in message bodies. Default true. Off
+  // renders the mention chip in the mentioned user's flat color only.
   paint_mentions_in_body?: boolean;
-  // Use compact emote tooltips (just the name) instead of the upscaled
-  // emote preview. Default false (preview tooltip is the current behavior).
+  // Compact emote tooltips (just the name) instead of the upscaled emote
+  // preview. Default false.
   compact_emote_tooltips?: boolean;
   // The typed word beside each emote, so a sentence of emotes still reads:
   // a small caption under it, the word after it, or a pill of a small emote
@@ -348,6 +338,7 @@ export interface ChatDesignSettings {
   // like BetterTTV's own client. Default true. Off renders the modifiers as
   // plain emotes.
   bttv_emote_modifiers?: boolean;
+  show_emote_modifier_text?: boolean;
   // Render the last emote of a "Gigantify an Emote" power-up message (msg-id
   // gigantified-emote-message) at 4x below the message body, like Twitch does.
   // Default true. Off renders the emote inline at its normal size.
@@ -379,12 +370,14 @@ export interface ChatDesignSettings {
   // Pinned messages start collapsed to the compact bar when entering a channel;
   // expanding is a per-channel choice that lasts until you switch. Default true.
   pinned_start_collapsed?: boolean;
-  // Live polls open collapsed to their header instead of expanded. Independent
-  // of `show_polls`, which hides the card entirely. Default false (polls open).
+  // A live poll waits as one line until it is pressed. Independent of `show_polls`,
+  // which hides the card entirely. Absent: on for desktop, off for the phones (utils/voteCards).
   polls_start_collapsed?: boolean;
-  // Live predictions open collapsed to their strip. A prediction already closed
-  // and waiting for its result starts collapsed either way. Default false.
+  // The same for a live prediction. One already closed and waiting for its result
+  // starts as a line either way.
   predictions_start_collapsed?: boolean;
+  /** Show the Hype Train progress bar at the top of chat while a hype train runs. Default true. */
+  show_hype_train?: boolean;
   /** Show confetti bursts when a Hype Train levels up. Default true. */
   hype_confetti?: boolean;
   /** Hype train confetti that landed on the message box fades away on its own. Default false: it stays until brushed away. */
@@ -424,8 +417,7 @@ export interface ChatDesignSettings {
   /** Which mark kinds draw: mention (replies to you included), highlight,
    *  pinned, announcement, sub, redeem, raid, first_time. Rust owns the default. */
   scrollbar_mark_kinds?: string[];
-  // --- Username prefix styling (normal messages only; action/"/me" stay plain) ---
-  // Glyph rendered between the username and the message body.
+  // Username prefix styling applies to normal messages only; "/me" stays plain.
   username_separator?: 'none' | 'colon' | 'dot' | 'arrow' | 'pipe' | 'dash';
   // How the username itself is emphasized as a prefix: plain, a thin accent bar
   // before it, a frosted chip/tag, bracketed [name], or a small color dot.
@@ -440,7 +432,6 @@ export interface ChatDesignSettings {
   // lighter on a dark theme (darker on a light one) until it stands out,
   // keeping the hue; 'off' shows colors exactly as set.
   name_color_adjustment?: 'off' | 'hsl_loop';
-  // --- Badges ---
   // Native platform badges (Twitch, Kick, YouTube). Default true.
   show_badges?: boolean;
   // Badge size multiplier, 0.5-2.5. Default 1.
@@ -452,7 +443,7 @@ export interface ChatDesignSettings {
   show_third_party_badges?: boolean;
   // Add-on badge providers to leave out (lowercase ids: 'streamnook', '7tv',
   // 'ffz', 'bttv', 'chatterino', 'homies', 'moltorino', 'chatsen', 'chatty',
-  // 'dankchat', 'limerino', 'jilchat', 'bchat'). Default none.
+  // 'dankchat', 'limerino', 'jilchat', 'bchat', 'badgehq', 'chatlee'). Default none.
   hidden_badge_providers?: string[];
   // The viewer's badge order (SN-296): badge tier ids, left to right
   // ('platform', '7tv', the chat clients, 'streamnook';
@@ -481,6 +472,7 @@ export interface ChatDesignSettings {
   emoji_style?: 'system' | 'apple' | 'google' | 'twitter' | 'facebook';
   // Show 7TV personal emotes (off renders their text). Default true.
   show_personal_emotes?: boolean;
+  blur_unlisted_7tv_emotes?: boolean;
   // Where a gigantified emote sits under the message; 'inline' keeps it in
   // the text at normal size. Default 'center'.
   giant_emote_align?: 'left' | 'center' | 'right' | 'inline';
@@ -546,6 +538,7 @@ export interface HighlightPhrase {
   color: string;
   // Optional sound played when the phrase matches. null/undefined = silent.
   sound_id?: string | null;
+  sound_volume?: number;
   // Per-phrase cooldown for the sound, in seconds. Default 3.
   cooldown_seconds?: number;
   // Keep tinted: hold the color behind the row while it is on screen, like
@@ -561,12 +554,33 @@ export interface CustomSound {
   path: string;
 }
 
+export type StreamnookUserNotifyMode = 'off' | 'island' | 'toast' | 'sound';
+
+export interface StreamnookUserAlert {
+  id: string;
+  room: string;
+  open_key: string;
+  watch_url: string;
+  provider: string;
+  channel: string;
+  user_id: string;
+  display_name: string;
+  member_number: number;
+  tier: string;
+  body: string;
+  mode: 'island' | 'toast' | 'sound' | string;
+  silent: boolean;
+  arrival_at_ms: number;
+}
+
 export interface ChatHighlightSettings {
   phrases: HighlightPhrase[];
   custom_sounds?: CustomSound[];
   built_in?: BuiltInHighlightSettings;
   users?: HighlightUser[];
   badges?: HighlightBadge[];
+  streamnook_tier_highlights?: boolean;
+  streamnook_user_notify?: StreamnookUserNotifyMode;
   // Global appearance controls applied to every match (phrase / user / badge /
   // built-in event). Sound and title-flash still fire under 'none' — this only
   // governs the in-row visual.
@@ -583,16 +597,14 @@ export interface HighlightAppearanceSettings {
   flash_title_when_unfocused?: boolean;
 }
 
-// Always-highlight specific users. Match by login (case-insensitive). The
-// login is what we have at parse time without an extra Helix call, and it's
-// stable enough for this UI use (users who change their name infrequently
-// will just need the rule updated). User-id binding could be added later.
+// Always-highlight specific users. Match by login (case-insensitive).
 export interface HighlightUser {
   id: string; // rule id (UUID), not the Twitch user id
   enabled: boolean;
   username: string; // Twitch login, lowercased on save
   color: string;
   sound_id?: string | null;
+  sound_volume?: number;
   cooldown_seconds?: number;
   hold?: boolean; // Keep tinted, as on HighlightPhrase
 }
@@ -608,13 +620,14 @@ export interface HighlightBadge {
   label?: string; // optional display name for the settings UI
   color: string;
   sound_id?: string | null;
+  sound_volume?: number;
   cooldown_seconds?: number;
   hold?: boolean; // Keep tinted, as on HighlightPhrase
 }
 
-// Built-in (flag-driven) message highlights. Each event is OFF by default to
-// preserve the prior baseline; turning a row on applies a tinted background +
-// left border in the configured color whenever the IRC tag is present.
+// Built-in (flag-driven) message highlights. Each event is off by default;
+// turning a row on applies a tinted background + left border in the configured
+// color whenever the IRC tag is present.
 export interface BuiltInHighlightRule {
   // First-time chatters only. 'wash' (default) is the fading tint with a left
   // bar; 'solid' is a full dimmed background with a left bar (SN-789); 'ring'
@@ -630,8 +643,7 @@ export interface BuiltInHighlightRule {
 }
 
 export interface BuiltInHighlightSettings {
-  // first-msg=1 IRC tag. Already shipped pre-2026-05-24 with a hardcoded
-  // purple gradient; this entry lets the user re-color (or disable) it.
+  // first-msg=1 IRC tag.
   first_time_chatter?: BuiltInHighlightRule;
   // returning-chatter=1 IRC tag.
   returning_chatter?: BuiltInHighlightRule;
@@ -647,8 +659,7 @@ export interface BuiltInHighlightSettings {
 // without the other. Keyed by Twitch user_id (stable across name changes).
 export interface UserChatOverride {
   user_id: string;
-  // Last-seen real username, captured purely so the Settings UI can show the
-  // user "Bob → Robert" without re-fetching. Not load-bearing.
+  // Last-seen real username, for display only.
   username?: string;
   nickname?: string | null;
   color?: string | null;
@@ -683,13 +694,6 @@ export interface ChatCommandsSettings {
   user_commands: UserSlashCommand[];
 }
 
-// ─────────────────────────────────────────────────────────────────────────
-// Reminders — messages StreamNook auto-posts into a streamer's chat to nudge
-// the broadcaster (or chat) about something. Each reminder pairs one trigger
-// with the text to post. The firing engine lives in utils/reminderEngine.ts.
-// ─────────────────────────────────────────────────────────────────────────
-
-// The "avenue" that makes a reminder fire.
 export type ReminderTriggerType =
   | 'interval' // repeat every N minutes while you're connected to the channel
   | 'delay'    // once, N minutes after you join the channel's chat
@@ -699,8 +703,6 @@ export type ReminderTriggerType =
 
 export type ReminderKeywordMatch = 'contains' | 'word' | 'exact';
 export type ReminderKeywordFrom = 'anyone' | 'broadcaster' | 'mods';
-// Whether a reminder follows whatever channel you're watching, or is pinned to
-// one specific channel.
 export type ReminderChannelScope = 'current' | 'specific';
 
 export interface Reminder {
@@ -716,13 +718,11 @@ export interface Reminder {
   // How many copies to post per fire (1-5). Copies past the first carry the
   // invisible duplicate-bypass suffix so Twitch accepts the repeats.
   repeat_count?: number;
-  // Which chat it posts in.
   channel_scope?: ReminderChannelScope;
   channel_login?: string;
   channel_id?: string;
   // Trigger parameters. Only the field matching `trigger` is read. Durations are
-  // stored in SECONDS so any amount can be set; the older *_minutes fields are
-  // still read as a fallback for reminders made before seconds support.
+  // stored in seconds.
   interval_seconds?: number;
   delay_seconds?: number;
   clock_time?: string; // "HH:MM", 24-hour local time
@@ -744,22 +744,18 @@ export interface RemindersSettings {
   reminders: Reminder[];
 }
 
-// Chat input QoL options. Both default off — preserve prior behavior.
-// 7TV / cosmetic visual controls. Today: paint drop-shadow render mode.
-// Default 'all' preserves the prior behavior (whatever shadows the paint
-// artist defined render in full). 'one' = first shadow only (faster + less
-// busy). 'none' = no shadows (cleanest, best on busy backgrounds).
+// Paint drop-shadow render mode: 'all' (default) renders every shadow the paint
+// defines, 'one' the first shadow only, 'none' no shadows.
 export interface CosmeticsSettings {
   paint_shadows?: 'all' | 'one' | 'none';
   // Whose picture a person shows: 'seventv' (the picture they set on 7TV,
   // otherwise their platform's) or 'twitch' (always the platform's own; no
-  // 7TV picture is looked up). Default 'seventv'. Replaces the old
-  // seventv_profile_pictures switch, which Rust reads as the source on load.
-  // Mirrored in models/settings.rs (CosmeticsSettings).
+  // 7TV picture is looked up). Default 'seventv'. Mirrored in models/settings.rs (CosmeticsSettings).
   profile_picture_source?: 'seventv' | 'twitch';
   // When a 7TV picture moves: 'always', 'hover' (focal surfaces move, lists
   // on hover) or 'never'. Default 'always'. Separate from motion_mode.
   profile_picture_animation?: 'always' | 'hover' | 'never';
+  looks?: import('./cosmeticCloset').CosmeticLook[];
 }
 
 // Account automations. Mirrored in models/automations.rs. Rust owns every
@@ -1049,7 +1045,6 @@ export interface WatchDockSettings {
   commands?: string[];
 }
 
-// What counts as a mention of you, and which chats keep them quiet.
 // Mirrored in models/settings.rs (MentionSettings).
 export interface MentionSettings {
   // Your login as a whole word, without the @. Default true.
@@ -1144,7 +1139,9 @@ export interface MentionEntry {
 }
 
 /** One piece of a filed message (mention_inbox.rs `MentionPart`). */
-export type MentionPart = { type: 'text'; text: string } | { type: 'emote'; name: string; url: string };
+export type MentionPart =
+  | { type: 'text'; text: string }
+  | { type: 'emote'; name: string; url: string; is_unlisted?: boolean };
 
 /** The phones' inbox chips (mention_inbox.rs `InboxFilter`; `whispers` once
  *  the whisper store joins the view). */
@@ -1168,16 +1165,15 @@ export interface MentionPage {
   unread_total: number;
 }
 
-// Render / perf controls. All optional with defaults preserving prior behavior.
 export interface ChatRenderSettings {
-  // Animate the scroll when the user clicks the "Resume" button at the
-  // bottom of the chat (a brisk eased glide back to the live bottom).
-  // Defaults to on. Auto-scroll on new messages stays instant either way —
-  // smooth-scrolling on every PRIVMSG would fight itself in fast chats.
+  // Animate the scroll when the "Resume" button is clicked. Default true.
+  // Auto-scroll on new messages stays instant either way: smooth-scrolling on
+  // every PRIVMSG would fight itself in fast chats.
   smooth_scroll_on_resume?: boolean;
   // Max messages held in the local buffer per channel. Default 100.
   // Range 50-1000. Larger = more scrollback at memory cost.
   message_buffer_cap?: number;
+  batch_duration_ms?: number;
   // Hover pause (desktop): 'hover' also pauses chat while the mouse moves over
   // it. Default 'scroll' (only scrolling up pauses). Read through
   // utils/hoverPause.ts readHoverPauseConfig, which snaps any other value.
@@ -1185,9 +1181,9 @@ export interface ChatRenderSettings {
   // How long chat waits after the mouse stops or leaves before it moves again,
   // in ms: 250, 500, 750, 1000, 2500 or 5000. Default 750. A number.
   pause_resume_ms?: number;
+  pause_hold_while_hovered?: boolean;
 }
 
-/** What pauses chat: scrolling up only, or also a mouse moving over it. */
 export type PauseOn = 'scroll' | 'hover';
 
 export interface ImageUploaderSettings {
@@ -1202,7 +1198,6 @@ export interface ImageUploaderSettings {
   extra_fields?: string;
   // Multipart POST target for a custom host.
   url?: string;
-  // Form field name for the file.
   form_field?: string;
   // Where the link is in the reply: empty = the body is the link, a dotted
   // JSON path (data.link) or a {field} template ({link}{ext}).
@@ -1278,11 +1273,12 @@ export interface ImageUploadPanel {
   can_open_folder: boolean;
 }
 
+export type DefaultEmoteTab = 'auto' | 'recent' | 'favorites' | 'emoji' | 'twitch' | '7tv' | 'bttv' | 'ffz';
+
 export interface ChatInputSettings {
   // Append an invisible suffix when sending the same message twice in a row,
   // so Twitch's duplicate-message rejection doesn't eat the second send.
   bypass_duplicate?: boolean;
-  // Image uploads: the emote menu's Images section, paste upload and the host.
   image_uploader?: ImageUploaderSettings;
   // Ctrl+Enter sends the message AND keeps it in the input box. Plain Enter
   // still sends + clears like normal.
@@ -1292,6 +1288,7 @@ export interface ChatInputSettings {
   // too (emote_match.rs).
   emote_tab_complete_enabled?: boolean;
   emote_tab_complete_match_mode?: 'starts_with' | 'includes';
+  emote_colon_match_mode?: 'starts_with' | 'includes';
   emote_tab_complete_include_chatters?: boolean;
   // Phones: suggestions only for a word that starts with ":" (emotes) or "@"
   // (chatters); a plain word gets none. Rust decides (emote_match.rs
@@ -1305,6 +1302,7 @@ export interface ChatInputSettings {
   // Desktop: show matching emotes automatically while typing plain words (3+ chars),
   // without needing a leading ":" first (SN-764). Defaults to off.
   emote_suggest_on_type?: boolean;
+  emote_picker_live_search?: boolean;
   // Scale the chat input box text to match `chat_design.font_size` (SN-764). Defaults to off.
   match_chat_font_size?: boolean;
   // Show a compact preview of recognized emotes typed in the chat input box (SN-764). Defaults to on.
@@ -1320,10 +1318,12 @@ export interface ChatInputSettings {
   // possible. All default to showing.
   hide_placeholder?: boolean;
   hide_emote_button?: boolean;
+  default_emote_tab?: DefaultEmoteTab;
   hide_points_balance?: boolean;
   // Show the wallet's balances (channel points, bits) beside its button
   // instead of only on hover. Ignored while hide_points_balance is on.
   show_points_balance_inline?: boolean;
+  hide_bits_balance?: boolean;
   // Which gains rise off the wallet button as a "+N": every gain (the
   // default) or only the bonus chest.
   wallet_gains?: 'all' | 'chest';
@@ -1378,7 +1378,6 @@ export interface LiveNotificationSettings {
   sound_type?: string; // a built-in tone id (BUILT_IN_SOUNDS) or `file:<id>`
   /** Notification sound volume, percent of the sound's own level (0-200, default 100). */
   sound_volume?: number;
-  // Notification type toggles
   show_live_notifications?: boolean;
   // Go-live notifications for FAVORITED channels, which may not be followed.
   // Separate from show_live_notifications so a long favorites list can be
@@ -1413,16 +1412,13 @@ export interface LiveNotificationSettings {
   // A notification when a prediction opens on a watched channel while
   // StreamNook is not the window in use. Off by default.
   show_prediction_notifications?: boolean;
-  // Notification method toggles (Dynamic Island vs Toast)
   use_dynamic_island?: boolean;
   use_toast?: boolean;
   // System notifications: Windows / macOS / Linux desktop notifications while
   // StreamNook is not the window in use (Rust services/system_notify.rs); the
   // phone keeps it on, the system shade being its delivery surface.
   use_native_notifications?: boolean;
-  // Left from an earlier desktop attempt; nothing reads it.
   native_only_when_unfocused?: boolean;
-  // Quick update: clicking update toast immediately starts update
   quick_update_on_toast?: boolean;
   // Toast placement: anchor + distance from the anchored top/bottom edge (px)
   toast_position?: ToastPosition;
@@ -1458,43 +1454,65 @@ export interface AutoSwitchSettings {
   priority_channels?: string[];    // Ordered Twitch logins preferred when mode === 'followed_streams' (SN-760)
 }
 
-// Compact View Presets
+export interface QueuedStream {
+  provider: string;
+  login: string;
+  userId?: string;
+  userName?: string;
+  profileImageUrl?: string;
+  addedAtMs?: number;
+}
+
+export interface StreamQueueSettings {
+  items: QueuedStream[];
+  advance_on_offline: boolean;
+  advance_on_category_change: boolean;
+  skip_offline: boolean;
+}
+
+export interface QueuedStreamStatus {
+  key: string;
+  provider: string;
+  login: string;
+  isLive: boolean;
+  title?: string | null;
+  gameName?: string | null;
+  viewerCount?: number | null;
+  profileImageUrl?: string | null;
+  userName?: string | null;
+}
+
 export interface CompactViewPreset {
-  id: string;              // Unique identifier (e.g., 'preset-1080x608' or 'custom-1')
-  name: string;            // Display name (e.g., "1080p Second Monitor")
-  width: number;           // Window width in pixels
-  height: number;          // Window height in pixels (excluding title bar)
-  isBuiltIn: boolean;      // true for built-in presets, false for custom
+  id: string;
+  name: string;
+  width: number;           // pixels
+  height: number;          // pixels, excluding title bar
+  isBuiltIn: boolean;
 }
 
 export interface CompactViewSettings {
-  selectedPresetId: string;           // Currently selected preset ID
-  customPresets: CompactViewPreset[]; // User-defined custom presets
+  selectedPresetId: string;
+  customPresets: CompactViewPreset[];
 }
 
-// Custom Theme Types
 export interface CustomThemeColor {
   value: string;      // hex (#rrggbb) format
   opacity: number;    // 0-100 for colors that support opacity
 }
 
 export interface CustomThemePalette {
-  // Core colors
   background: CustomThemeColor;
   backgroundSecondary: CustomThemeColor;
   backgroundTertiary: CustomThemeColor;
   
-  // Surface colors
   surface: CustomThemeColor;
   surfaceHover: CustomThemeColor;
   surfaceActive: CustomThemeColor;
   
-  // Text colors
   textPrimary: CustomThemeColor;
   textSecondary: CustomThemeColor;
   textMuted: CustomThemeColor;
   
-  // Accent colors
   accent: CustomThemeColor;
   accentHover: CustomThemeColor;
   accentMuted: CustomThemeColor;
@@ -1502,18 +1520,15 @@ export interface CustomThemePalette {
    *  floored to 3:1 on the theme's raised surface. Absent on an older save. */
   accentOnSurface?: CustomThemeColor;
 
-  // Border colors
   border: CustomThemeColor;
   borderLight: CustomThemeColor;
   borderSubtle: CustomThemeColor;
   
-  // Semantic colors
   success: CustomThemeColor;
   warning: CustomThemeColor;
   error: CustomThemeColor;
   info: CustomThemeColor;
   
-  // Special colors
   scrollbarThumb: CustomThemeColor;
   scrollbarTrack: CustomThemeColor;
   
@@ -1522,7 +1537,6 @@ export interface CustomThemePalette {
   glassHoverOpacity: string;
   glassActiveOpacity: string;
   
-  // Highlight colors
   highlight: {
     pink: CustomThemeColor;
     purple: CustomThemeColor;
@@ -1536,10 +1550,10 @@ export interface CustomThemePalette {
 }
 
 export interface CustomTheme {
-  id: string;         // unique identifier (e.g., 'custom-1704567890')
-  name: string;       // user-defined name
-  createdAt: number;  // timestamp
-  updatedAt: number;  // timestamp
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
   palette: CustomThemePalette;
 }
 
@@ -1558,24 +1572,31 @@ export interface MultiNookTileMeta {
   user_id: string | null;
   display_name: string | null;
   profile_image_url: string | null;
+  started_at?: string | null;
 }
 
-/** How MultiNook arranges its tiles (Rust: models/settings.rs MultiNookLayoutMode). */
-export type MultiNookLayoutMode = 'grid' | 'main_row' | 'main_column' | 'sliced';
+export type MultiNookLayoutMode = 'grid' | 'main_row' | 'main_column' | 'sliced' | 'pip';
 
-/** The MultiNook layout (Rust: MultiNookLayout). */
+export interface MultiNookPipRect {
+  x: number;
+  y: number;
+  w: number;
+}
+
 export interface MultiNookLayout {
   mode: MultiNookLayoutMode;
-  /** The small tiles' strip as a share of the stage, 0.15 to 0.40. */
   strip_share: number;
-  /** Small tiles play at about this height at most (720, 480 or 360); null keeps each tile's own quality. */
   small_quality_cap: number | null;
+  col_weights?: number[];
+  row_weights?: number[];
+  slice_video_share?: number;
+  pip_rects?: Record<string, MultiNookPipRect>;
 }
 
 export const DEFAULT_MULTI_NOOK_LAYOUT: MultiNookLayout = { mode: 'grid', strip_share: 0.25, small_quality_cap: null };
 
 export interface MultiNookSlot {
-  id: string;             // Unique identifier for the slot (e.g., cell-1)
+  id: string;
   // The platform this tile is on. ABSENT MEANS TWITCH, matching the bare-key
   // convention in utils/providerKey.ts, so grids saved before this field keep
   // loading untouched. The Rust MultiNookSlot must name this field too: that
@@ -1586,7 +1607,7 @@ export interface MultiNookSlot {
   channelId?: string;     // The platform user ID for chat connection mapping
   channelName?: string;   // The capitalization-correct display name
   volume: number;         // 0.0 to 1.0
-  muted: boolean;         // Mute state
+  muted: boolean;
   /** Muted by you on the tile itself (its player), not by focus. Focus,
    *  promote, maximize, dock and undock never unmute it; your own unmute on
    *  the tile clears it. Saved with the grid (Rust `held_muted`). */
@@ -1604,8 +1625,38 @@ export interface MultiNookSlot {
   broadcasterType?: string;  // Ephemeral: 'partner' | 'affiliate' | ''. Drives the verified mark on the tile. Resolved from helix/users, which every slot-creating path already calls.
   raid?: MultiNookRaid;      // Ephemeral: the channel this tile's streamer raided. Covers the tile with a card until dismissed. Not persisted.
   startedCap?: number | null; // Ephemeral: the small-tile cap this tile's stream was started under (null = its own quality). A change means a restart. Not persisted.
+  startedAt?: string;
   audioBoost?: AudioBoostSettings; // This tile's own Audio Boost. Absent: the tile uses the player's video_player.audio_boost until it is changed on the tile. Named on the Rust MultiNookSlot too.
+  poppedOut?: boolean;
 }
+
+export interface NookPopoutSeed {
+  slotId: string;
+  provider: ProviderId;
+  channelLogin: string;
+  channelId?: string;
+  channelName?: string;
+  profileImageUrl?: string;
+  title?: string;
+  gameName?: string;
+  broadcasterType?: string;
+  streamUrl?: string;
+  volume: number;
+  muted: boolean;
+  allMuted: boolean;
+  quality?: string;
+  startedAt?: string;
+  offline?: boolean;
+  loadError?: boolean;
+  raid?: MultiNookRaid;
+}
+
+export type NookPopoutAction =
+  | { kind: 'remove' }
+  | { kind: 'retry' }
+  | { kind: 'change_quality'; quality: string }
+  | { kind: 'add_raid_target' }
+  | { kind: 'dismiss_raid' };
 
 /** A raid out of a MultiNook tile, as Rust emits it on `multi-nook://raid`
  *  (services/multi_nook_raids.rs). `source_id` is the tile's channel. */
@@ -1644,8 +1695,8 @@ export interface MultiNookPresetIcon {
  *  one click (e.g. "FNCS", "ALGS"). Presets are pure data: they hold no live
  *  proxies or players, so unloaded presets consume nothing at runtime. */
 export interface MultiNookPreset {
-  id: string;                       // Stable unique id (e.g. preset-<timestamp>)
-  name: string;                     // User-facing label
+  id: string;
+  name: string;
   channels: MultiNookPresetChannel[];
   icon?: MultiNookPresetIcon;       // Optional custom icon; default is the avatar stack
   layout?: MultiNookLayout;         // The layout it was saved with; absent keeps whatever layout is current
@@ -1781,8 +1832,62 @@ export interface ChatQuerySettings {
   history_cap?: number;
 }
 
-// Which rows the chat user card shows. Everything defaults to on, so a user
-// who never opens this sees the card exactly as it has always looked.
+export type ChatProfileIcon =
+  | 'eye'
+  | 'broadcast'
+  | 'shield'
+  | 'lightning'
+  | 'sparkle'
+  | 'sliders';
+
+export interface ChatProfileOverrides {
+  font_size?: number;
+  message_spacing?: number;
+  show_timestamps?: boolean;
+  show_badges?: boolean;
+  animate_emotes?: 'always' | 'hover' | 'never';
+  emote_words?: 'off' | 'under' | 'after' | 'chips';
+  deleted_message_style?: 'strikethrough' | 'hidden' | 'dimmed' | 'italic' | 'keep';
+  repeat_mode?: RepeatDisplayMode;
+  show_hype_train?: boolean;
+  highlight_display_style?: HighlightDisplayStyle;
+  hide_shared_chat?: boolean;
+  hidden_provider_events?: string[];
+  show_mod_messages?: boolean;
+  mod_line_buttons?: boolean;
+  mute_highlight_sounds?: boolean;
+  hide_bots?: boolean;
+  hide_commands?: boolean;
+  filter_preset?: string;
+}
+
+export interface ChatProfile {
+  id: string;
+  name: string;
+  icon: string;
+  color?: string | null;
+  builtin?: boolean;
+  overrides: ChatProfileOverrides;
+}
+
+export interface ChatProfilesSettings {
+  active_id: string | null;
+  auto_streaming_profile_id: string | null;
+  profiles: ChatProfile[];
+}
+
+export interface ChatTranslationSettings {
+  target_language: string;
+  auto_translate_global: boolean;
+  auto_translate_channels: string[];
+  /** Which languages auto-translate touches. One click on a message ignores it. */
+  auto_translate_from?: 'every' | 'only' | 'except';
+  /** The languages `auto_translate_from` is about. */
+  auto_translate_languages?: string[];
+  show_translate_button: boolean;
+}
+
+// Which rows the chat user card shows. Everything defaults to on.
 export interface UserCardSettings {
   show_join_date?: boolean;
   show_followage?: boolean;
@@ -1802,8 +1907,7 @@ export interface UserCardSettings {
 }
 
 // What the main window's close button does. Mirrors the Rust CloseToTrayMode
-// enum (kebab-case); keep the two in sync. 'with-popouts' is the default and
-// the long-standing behavior.
+// enum (kebab-case); keep the two in sync. 'with-popouts' is the default.
 export type CloseToTrayMode = 'with-popouts' | 'always' | 'never';
 
 // Which of YouTube's two live-chat views to read. Mirrors the Rust
@@ -1933,6 +2037,10 @@ export interface Settings {
   // Pokémon evolution campaigns whose strip the viewer closed, by campaign id.
   // The board (Rust) leaves them out; edited only through set_evolution_closed.
   evolution_closed?: string[];
+  // The next Pokémon takes a turn once the one evolving has its minutes for the day. Absent: on.
+  evolution_auto_swap?: boolean;
+  // The line picked on each track, first in line each day. Written only by Rust.
+  evolution_home?: Record<string, string>;
   chat_design?: ChatDesignSettings;
   chat_highlights?: ChatHighlightSettings;
   chat_customization?: ChatCustomizationSettings;
@@ -1950,39 +2058,45 @@ export interface Settings {
   cosmetics?: CosmeticsSettings;
   chat_burst?: ChatBurstSettings;
   mentions?: MentionSettings;
-  /** The large-window layouts and the widget dock (the open iPhone Duo, iPad). */
   watch_dock?: WatchDockSettings;
   /** Account automations. Backend-owned (models/automations.rs): changed only through the automations commands, never a settings patch. */
   automations?: Automations;
   /** Automation preferences, written field by field. */
   automation_prefs?: AutomationPrefs;
+  chat_profiles?: ChatProfilesSettings;
+  chat_translation?: ChatTranslationSettings;
+  /** What the bar above chat shows, in order. Absent: the usual set. With "hidden" in it: no bar. */
+  chat_header?: string[] | null;
   /** The phones' Chats screen keeps the screen on while in front, until 30 min pass with no touch. Default on. */
   chats_keep_screen_on?: boolean;
   live_notifications?: LiveNotificationSettings;
   last_seen_version?: string;
   auto_switch?: AutoSwitchSettings;
-  theme?: string; // Theme ID (e.g., 'winters-glass', 'dracula', 'nord')
+  stream_queue?: StreamQueueSettings;
+  theme?: string;
   font?: string; // Interface font id (see FONT_OPTIONS in themes). Default 'satoshi'.
   font_custom?: string; // Typed family name used when font === 'custom'. Ignored otherwise.
   app_language?: string | null; // UI language override (BCP-47 code). null/absent follows device language.
   error_reporting_enabled?: boolean; // Local diagnostic log verbosity; nothing is sent off-device (default: true)
-  setup_complete?: boolean; // Whether the first-time setup wizard has been completed
+  setup_complete?: boolean;
   first_run_look_adopted?: boolean; // Backend-owned: set once the install moved onto the first-run chat look
   pin_mentions_enabled_at_ms?: number; // Backend-owned (SN-284): when Pin mentions was last turned on; never sent from a window, never in a backup
   auto_claim_points_watching?: boolean; // Auto-claim the bonus chest on the channel you're actively watching. On by default; when off, a clickable chest appears on the points button. Scoped to the watched channel only (background automation is a separate opt-in plugin).
-  compact_view?: CompactViewSettings; // Compact view preset settings
-  custom_themes?: CustomTheme[]; // User-created custom themes
+  compact_view?: CompactViewSettings;
+  custom_themes?: CustomTheme[];
   glass_transparency?: number; // Global glassiness, 0-100 (100 = full frosted glass, 0 = solid panels). Default 100.
   glass_blur?: boolean; // Backdrop blur behind glass. Rust supplies the default (on everywhere); the toggle is the escape hatch for a weak GPU.
   oled_accent?: string; // Accent hex (#rrggbb) for the OLED theme, which lets you pick any accent. Default DEFAULT_OLED_ACCENT.
-  multi_nook_slots?: MultiNookSlot[]; // Persisted multi-nook grid configurations
-  multi_nook_chat_hidden?: boolean; // Whether the chat panel is globally hidden in MultiNook
+  multi_nook_slots?: MultiNookSlot[];
+  multi_nook_chat_hidden?: boolean;
+  multi_nook_tuck_bars?: boolean; // Sliced only: "Make room for chat", the toolbar slides away and each slice's chat header folds to one line. Never in a preset.
+  vote_cards_adopted?: boolean; // Set once the saved "open by itself" nobody chose was cleared
   multi_nook_start_volume_adopted?: boolean; // Set once saved tiles at the old fixed 50% moved to Start volume
   /** How the MultiNook tiles are arranged. Rust reads it leniently and fills the default. */
   multi_nook_layout?: MultiNookLayout;
-  multi_nook_presets?: MultiNookPreset[]; // Saved, named channel sets openable into the grid in one click
-  multi_nook_active_preset_id?: string; // Id of the preset currently loaded into the grid (the "equipped" preset), if any
-  show_mod_logs?: boolean; // Whether to display the Mod Logs pane
+  multi_nook_presets?: MultiNookPreset[];
+  multi_nook_active_preset_id?: string;
+  show_mod_logs?: boolean;
   show_polls?: boolean; // Show the live poll overlay card at the top of chat (default on)
   show_predictions?: boolean; // Show the live prediction overlay card at the top of chat (default on)
   // Which card sits on top when a poll and a prediction are live at the same
@@ -1991,13 +2105,12 @@ export interface Settings {
   show_channel_point_redemptions?: boolean; // Show no-input channel-point redemptions as chat rows (default on)
   collapse_gift_subs?: boolean; // Collapse mass gift-sub bombs into one announcement row with recipients (default on)
   expand_gift_sub_recipients?: boolean; // Show every gifted recipient name in a collapsed gift-sub batch by default (default on)
-  // How event rows (subs, gifts, bits, milestones) look and read. Frontend
-  // managed; rides the Rust settings catch-all.
+  // Frontend managed; rides the Rust settings catch-all.
   chat_events?: ChatEventSettings;
   clip_chat_replay?: boolean; // Show the chat that was live during a clip, beside it in the clip player (default on)
-  chat_logging?: ChatLoggingSettings; // Save chat to plain text files as you watch
+  chat_logging?: ChatLoggingSettings;
   moderation?: ModerationSettings;
-  keybindings?: KeybindingOverrides; // Customizable keyboard shortcut overrides (id -> chords)
+  keybindings?: KeybindingOverrides;
   // Which action buttons show in the video player's top-right overlay, by id:
   // 'follow' | 'subscribe' | 'clip' | 'clipsvods' | 'multinook' | 'refresh' | 'close'.
   // Undefined = show all (the default). Each button still respects its own
@@ -2007,11 +2120,10 @@ export interface Settings {
   // (the default). false = a full-page layout that fills the entire app, so long
   // tabs are easier to scan with less scrolling.
   compact_settings_window?: boolean;
-  // Animation level for the whole UI (Interface > Motion). 'full' (or undefined)
-  // animates everything; 'reduced' keeps fades but drops movement; 'off' is
-  // instant. Applied app-wide by MotionScope (data-motion + framer MotionConfig).
+  // Undefined means 'full'. Applied app-wide by MotionScope (data-motion +
+  // framer MotionConfig).
   motion_mode?: MotionMode;
-  // What closing the main window does. Read by the Rust window-event handler.
+  // Read by the Rust window-event handler.
   close_to_tray?: CloseToTrayMode;
   // Performance mode (Interface > Performance mode): when every window draws
   // the cheap look (no blur, no player glow, decoration still, entrances
@@ -2046,11 +2158,8 @@ export interface Settings {
   // frames, it never decides what the page does with the answer. Off by
   // default: it is a mode you choose, not the normal look.
   immersive_glow?: boolean;
-  // Which rows the chat user card shows.
   user_card?: UserCardSettings;
-  // Folding runs of the same message into one row with a count.
   message_repeat?: MessageRepeatSettings;
-  // Hiding chat from chosen users and known bots, per channel or everywhere.
   // Only the frontend reads it, so it rides Rust's `extra` catch-all.
   chat_filters?: ChatFilterSettings;
   chat_query?: ChatQuerySettings;
@@ -2065,7 +2174,6 @@ export interface Settings {
   // Which YouTube live-chat view to read. A TYPED Rust field, not an `extra`
   // key, because the YouTube adapter reads it when it resolves a stream.
   youtube_chat_view?: YouTubeChatView;
-  // Which platform the Home tabs are filtered to. Frontend-only, rides `extra`.
   /** Which platform the app is scoped to (the rail's selection). Frontend-only,
    *  so it rides Rust's settings catch-all as a top-level key. */
   active_platform?: ProviderId | 'all';
@@ -2130,8 +2238,6 @@ export interface ChannelLinkGroup {
   chat_from?: string;
 }
 
-/** Merging other platforms' chat into the normal chat panel. Mirrors
- *  ChatBlendSettings on the Rust side. */
 /** A snippet the user wrote. Ids start `custom.`. */
 export interface CustomSnippetSetting {
   id: string;
@@ -2149,6 +2255,7 @@ export interface SnippetSettings {
   aliases: Record<string, string>;
 }
 
+// Mirrors ChatBlendSettings on the Rust side.
 export interface ChatBlendSettings {
   // Master switch. Off means nothing connects and nothing probes. Default off.
   enabled?: boolean;
@@ -2165,7 +2272,6 @@ export interface ChatBlendSettings {
   header_marks_scoped?: boolean;
 }
 
-/** A title plus its choices, remembered so the composer can offer it again. */
 export interface RecentPollEntry {
   title: string;
   options: string[];
@@ -2342,7 +2448,6 @@ export interface WalletGain {
   amount: number;
   /** Why, in the viewer's words ("for watching"); null when Twitch did not say. */
   reason: string | null;
-  /** A bonus chest. */
   chest: boolean;
 }
 
@@ -2378,7 +2483,6 @@ export interface Collaborator {
   /** This channel's own viewers. Rust leaves members who are not live out. */
   viewer_count: number;
   is_leader: boolean;
-  /** The watched channel itself. */
   is_self: boolean;
 }
 
@@ -2747,7 +2851,6 @@ export interface TwitchStream {
   drops_earnable?: boolean;
 }
 
-/** Platform-neutral alias for new code; identical to `TwitchStream`. */
 export type Stream = TwitchStream;
 
 /** A Twitch channel's offline room (Rust `open_offline_room`): what the player
@@ -3017,25 +3120,21 @@ export interface CategoryInfo {
   tags: CategoryTag[] | null;
 }
 
-// Unified Game Interface for Drops UI Overhaul
 export interface UnifiedGame {
-  id: string;                          // Game ID
-  name: string;                        // Game Name
-  box_art_url: string;                 // Game artwork
+  id: string;
+  name: string;
+  box_art_url: string;
 
-  // Active campaign data
-  active_campaigns: DropCampaign[];    // Currently running campaigns
-  total_active_drops: number;          // Sum of drops across campaigns
-  drops_in_progress: number;           // Drops being worked on
+  active_campaigns: DropCampaign[];
+  total_active_drops: number;
+  drops_in_progress: number;
 
-  // Inventory data
-  inventory_items: InventoryItem[];    // Past/earned campaigns
-  total_claimed: number;               // Total claimed drops for this game
+  inventory_items: InventoryItem[];
+  total_claimed: number;
 
-  // Status
-  active: boolean;                  // Currently automation this game
-  has_claimable: boolean;              // Has drops ready to claim
-  all_drops_claimed: boolean;          // All available drops have been claimed (game complete)
+  active: boolean;
+  has_claimable: boolean;
+  all_drops_claimed: boolean;
   release_ms: number;                  // Newest active campaign's start (epoch ms)
 }
 
@@ -3056,9 +3155,13 @@ export interface DropsOverview {
   /** The favourite games when it was built: the grid's favourites-first sort
    *  before the page's own settings read lands. */
   favorite_games?: string[];
+  inventory_stale?: boolean;
+  /** Set only on an incomplete read with no earlier whole model: what Twitch left out. */
+  partial?: PartialCause | null;
 }
 
-// Drops inventory types
+export type PartialCause = 'inventory' | 'campaigns';
+
 export interface DropBenefit {
   id: string;
   name: string;
@@ -3075,8 +3178,8 @@ export interface DropProgress {
   is_claimed: boolean;
   last_updated: string;
   drop_instance_id?: string; // Required for claiming drops - compound ID from Twitch
-  drop_name?: string; // Cached drop name from backend events
-  drop_image?: string; // Cached drop image from backend events
+  drop_name?: string;
+  drop_image?: string;
   /** Twitch's own progress detail for multi-day and subscription drops. */
   twitch_progress?: TwitchProgress | null;
 }
@@ -3121,6 +3224,8 @@ export interface TimeBasedDrop {
   obtains_container?: boolean;
   /** Drops of the same campaign that must be claimed first (Twitch's `preconditionDrops`); Rust lists an unmet chain in `locked_drops`. */
   precondition_drops?: string[];
+  /** Rust: Twitch grants it only once the campaign's game account is linked; its minutes still count. */
+  needs_link?: boolean;
 }
 
 /** One reward a draw can give: a pool member. */
@@ -3152,7 +3257,7 @@ export interface DropCampaign {
   is_account_connected: boolean;
   allowed_channels: AllowedChannel[];
   is_acl_based: boolean;
-  account_link?: string; // URL to connect game account for drops
+  account_link?: string;
   details_url?: string;
   /** Each tier carries its own progress (multi-day and container drops), not one shared watch-time count. */
   separate_progress?: boolean;
@@ -3160,6 +3265,10 @@ export interface DropCampaign {
   has_category?: boolean;
   /** Every category a stream can be live in to credit this drop; empty means `game_id` alone. */
   category_ids?: string[];
+  /** Rust: not linked, with a page to link it, and a reward that needs it. */
+  needs_link?: boolean;
+  /** Rust: the line shown beside Connect when `needs_link`. */
+  link_prompt?: string | null;
 }
 
 export type CampaignStatus = 'Active' | 'Upcoming' | 'Expired';
@@ -3224,7 +3333,6 @@ export interface ChannelPointsBalance {
   points_icon_url?: string;
 }
 
-/** A custom channel reward that users can redeem with channel points */
 export interface ChannelReward {
   id: string;
   title: string;
@@ -3317,17 +3425,14 @@ export interface ChannelRewardsSnapshot {
   fetched_at_ms: number;
 }
 
-/** Result of attempting to redeem a channel reward */
 export interface RedemptionResult {
   success: boolean;
   error_code?: string;
   error_message?: string;
   new_balance?: number;
-  /** For emote unlock rewards - contains info about the unlocked emote */
   unlocked_emote?: UnlockedEmote;
 }
 
-/** Information about an unlocked emote (for random emote unlock rewards) */
 export interface UnlockedEmote {
   id: string;
   name: string;
@@ -3343,7 +3448,6 @@ export interface DropsStatistics {
   channel_points_history: ChannelPointsClaim[];
 }
 
-// Dynamic Island Notification Types
 export type NotificationType = 'live' | 'whisper' | 'system' | 'update' | 'drops' | 'channel_points' | 'badge' | 'gift_sub' | 'twitch_reward' | 'membership_gift';
 
 export interface DynamicIslandNotification {
@@ -3371,13 +3475,13 @@ export interface MembershipGiftNotificationData {
   grantedAt: string;
   /** A permanent grant rather than a fixed term. */
   permanent: boolean;
-  /** The server's gift id. Absent on rows saved before gifts had ids. */
+  /** The server's gift id. */
   id?: number;
   /** Months given; null for a permanent grant. */
   termMonths?: number | null;
   /** When the member's own paused billing resumes, if it was paused. */
   billingResumesAt?: string | null;
-  /** The sentence Rust built for this gift. Absent on older saved rows. */
+  /** The sentence Rust built for this gift. */
   bodyPlain?: string;
 }
 
@@ -3388,7 +3492,6 @@ export interface TwitchRewardNotificationData {
   /** Twitch's sentence with the markdown removed. */
   body_plain: string;
   body_spans: GiftSubBodySpan[];
-  /** The reward's own art. */
   thumbnail_url: string;
   action_url?: string;
 }
@@ -3415,13 +3518,13 @@ export interface LiveNotificationData {
    *  person reading it, so the two collapse into a single entry carrying both
    *  marks rather than two rows with the same face and name. `streamer_login`
    *  stays whatever the FIRST one carried, so the click still opens something
-   *  real. Optional because entries cached before this existed have no idea. */
+   *  real. */
   providers?: ProviderId[];
   streamer_avatar?: string;
   game_name?: string;
   game_image?: string;
   stream_title?: string;
-  is_live: boolean; // Current status - may change
+  is_live: boolean;
   is_test?: boolean; // Dummy preview entry from the "Test" button; clicking it must not open a real stream
   /** The streamer's 7TV cosmetics id from Rust (a bare Twitch id, `kick:<id>`
    *  or `youtube:UC...`), for their 7TV picture. Absent on older entries. */
@@ -3511,11 +3614,10 @@ export interface BadgeNotificationData {
   // The earn window Rust resolved when the badge arrived (same shape as
   // services/badgeStanding WindowRun), kept so the stored row reads its status
   // against the clock at render time instead of freezing the one that was true
-  // when it arrived. Absent on rows stored before it existed.
+  // when it arrived.
   window?: { start_ms: number | null; end_ms: number | null }[] | null;
 }
 
-// Whisper Types
 export interface Whisper {
   id: string;
   from_user_id: string;
@@ -3526,7 +3628,7 @@ export interface Whisper {
   to_user_name: string;
   message: string;
   timestamp: number;
-  is_sent: boolean; // true if sent by current user
+  is_sent: boolean;
 }
 
 export interface WhisperConversation {
@@ -3672,7 +3774,7 @@ export interface WhisperUpdatePayload {
   error: string | null;
 }
 
-/** Rust's `whisper_list` once the new store lands. */
+/** Rust's `whisper_list`. */
 export interface WhisperListPayload {
   owner_id: string;
   conversations: WhisperRowMeta[];
@@ -3704,9 +3806,6 @@ export interface InboxCounts {
 
 /** Which surface asks for the inbox view (mention_inbox.rs `Surface`). */
 export type InboxSurface = 'phone' | 'island' | 'multichat';
-
-// The inbox view, the archive event, the arrival and the sync answer: one
-// place for the desktop and Android.
 
 /** A mention row of `get_inbox_view` (mention_inbox.rs `InboxItem::Mention`):
  *  the newest of a run of identical messages. */
@@ -3781,7 +3880,6 @@ export type WhisperSyncOutcome =
   | { outcome: 'still_running' }
   | { outcome: 'failed'; reason: string };
 
-// Hype Train Types
 export interface HypeTrainContributor {
   user_id: string;
   user_login: string;
@@ -3843,8 +3941,8 @@ export interface SubStanding {
   } | null;
 }
 
-// ---- Poll and prediction cards (services/predictions.rs, services/poll_view.rs) ----
-// Rust decides every number and word on these cards; the shells only draw them.
+// Rust (services/predictions.rs, services/poll_view.rs) decides every number and
+// word on the poll and prediction cards; the shells only draw them.
 
 /** One side of a prediction, as Rust worded it. */
 export interface OutcomeView {

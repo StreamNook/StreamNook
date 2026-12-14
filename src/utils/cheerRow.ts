@@ -1,8 +1,6 @@
-// The cheer row's rules, one place for every app: the tier an amount falls in
-// (its color and Twitch's animated gem), which cheermote the row leads with,
-// and the message left under the header. Desktop and Android draw
-// `ChatMessage`'s cheer card from these; the iPhone's SNKit `CheerRow` follows
-// the same fixture (`cheerRow.fixture.json`).
+// The cheer row's rules for every app: the tier an amount falls in, which cheermote leads,
+// and the message under the header. Desktop and Android draw `ChatMessage`'s cheer card
+// from these; the iPhone's SNKit `CheerRow` follows the same fixture (`cheerRow.fixture.json`).
 
 export type CheerTierName = '1' | '100' | '1000' | '5000' | '10000';
 

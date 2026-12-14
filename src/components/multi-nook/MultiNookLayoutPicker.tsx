@@ -12,20 +12,38 @@
 // Glassiness.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Columns3, LayoutGrid, PanelBottom, PanelRight } from 'lucide-react';
+import { Columns3, LayoutGrid, PanelBottom, PanelRight, PictureInPicture2 } from 'lucide-react';
 import { IS_MOBILE } from '../../utils/platform';
 import { Tooltip } from '../ui/Tooltip';
+import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useTooltipStore } from '../../stores/TooltipStore';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import { useAppStore } from '../../stores/AppStore';
-import { usemultiNookStore } from '../../stores/multiNookStore';
+import { isGridVisible, usemultiNookStore } from '../../stores/multiNookStore';
 import { DEFAULT_MULTI_NOOK_LAYOUT, type MultiNookLayoutMode } from '../../types';
 import { nookLayout } from './nookLayout';
+import { useTuckHold } from './tuckReveal';
+import { Toggle } from '../ui/Toggle';
+import { useT } from '../../i18n';
+import { patchSettings } from '../../utils/settingsBroadcast';
+import { Logger } from '../../utils/logger';
+
+async function setTuckBars(on: boolean) {
+  useAppStore.setState((s) => ({ settings: { ...s.settings, multi_nook_tuck_bars: on } }));
+  try {
+    await patchSettings({ multi_nook_tuck_bars: on });
+  } catch (e) {
+    Logger.error('Failed to save multi_nook_tuck_bars', e);
+    useAppStore.setState((s) => ({ settings: { ...s.settings, multi_nook_tuck_bars: !on } }));
+  }
+}
 
 const MODES: Array<{ mode: MultiNookLayoutMode; label: string; detail: string; Icon: typeof LayoutGrid }> = [
   { mode: 'grid', label: 'Grid', detail: 'Every stream the same size', Icon: LayoutGrid },
   { mode: 'main_row', label: 'Main + row', detail: 'One large stream, the rest below it', Icon: PanelBottom },
   { mode: 'main_column', label: 'Main + column', detail: 'One large stream, the rest beside it', Icon: PanelRight },
   { mode: 'sliced', label: 'Sliced', detail: 'Side by side, each stream with its own chat', Icon: Columns3 },
+  { mode: 'pip', label: 'PiP overlay', detail: 'One main stream, the rest floating on top', Icon: PictureInPicture2 },
 ];
 
 const OFFERED_MODES = MODES.filter((m) => !(IS_MOBILE && m.mode === 'sliced'));
@@ -37,13 +55,19 @@ const CAPS: Array<{ value: number | null; label: string }> = [
   { value: 360, label: '360p' },
 ];
 
-const PREVIEW_W = 84;
-const PREVIEW_H = 48;
+const PREVIEW_W = 72;
+const PREVIEW_H = 41;
 
-/** A slice in the picture: the video, and the chat under it fainter. A real
- *  slice keeps a chat floor a thumbnail has no room for, so Sliced is drawn
- *  to scale by hand instead of by the engine. */
-function slicePreview(count: number) {
+interface PreviewBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  opacity: number;
+  ring?: boolean;
+}
+
+function slicePreview(count: number): PreviewBox[] {
   const n = Math.min(count, 4);
   const gap = 3;
   const w = (PREVIEW_W - (n - 1) * gap) / n;
@@ -57,24 +81,49 @@ function slicePreview(count: number) {
   }).flat();
 }
 
-/** The layout as it will look, in miniature. */
+function pipPreview(count: number): PreviewBox[] {
+  const overlays = Math.min(3, Math.max(1, count - 1));
+  const ow = 20;
+  const oh = 11;
+  const pad = 3;
+  const gap = 2;
+  const positions = [
+    { x: PREVIEW_W - pad - ow, y: PREVIEW_H - pad - oh },
+    { x: PREVIEW_W - pad - ow, y: PREVIEW_H - pad - oh - gap - oh },
+    { x: PREVIEW_W - pad - ow - gap - ow, y: PREVIEW_H - pad - oh },
+  ];
+  return [
+    { x: 0, y: 0, w: PREVIEW_W, h: PREVIEW_H, opacity: 0.35 },
+    ...positions.slice(0, overlays).map((pos) => ({
+      x: pos.x,
+      y: pos.y,
+      w: ow,
+      h: oh,
+      opacity: 0.9,
+      ring: true,
+    })),
+  ];
+}
+
 function LayoutPreview({ mode, count, share }: { mode: MultiNookLayoutMode; count: number; share: number }) {
-  const boxes =
+  const boxes: PreviewBox[] =
     mode === 'sliced'
       ? slicePreview(count)
-      : nookLayout(PREVIEW_W, PREVIEW_H, count, mode, share, 3).map((p) => ({
-          x: p.x,
-          y: p.y,
-          w: p.w,
-          h: p.h,
-          opacity: p.main ? 0.85 : 0.4,
-        }));
+      : mode === 'pip'
+        ? pipPreview(count)
+        : nookLayout(PREVIEW_W, PREVIEW_H, count, mode, share, 3).map((p) => ({
+            x: p.x,
+            y: p.y,
+            w: p.w,
+            h: p.h,
+            opacity: p.main ? 0.85 : 0.4,
+          }));
   return (
     <span className="relative block" style={{ width: PREVIEW_W, height: PREVIEW_H }} aria-hidden>
       {boxes.map((b, i) => (
         <span
           key={i}
-          className="pointer-events-none absolute rounded-[3px] bg-current"
+          className={`pointer-events-none absolute rounded-[3px] bg-current ${b.ring ? 'ring-1 ring-black/40' : ''}`}
           style={{ left: b.x, top: b.y, width: b.w, height: b.h, opacity: b.opacity }}
         />
       ))}
@@ -86,19 +135,33 @@ function LayoutPreview({ mode, count, share }: { mode: MultiNookLayoutMode; coun
  *  whose menu opens upwards. */
 export default function MultiNookLayoutPicker({ labelled = false }: { labelled?: boolean }) {
   const layout = useAppStore((s) => s.settings.multi_nook_layout) ?? DEFAULT_MULTI_NOOK_LAYOUT;
-  const visibleCount = usemultiNookStore((s) => s.slots.filter((x) => !x.isMinimized).length);
+  const visibleCount = usemultiNookStore((s) => s.slots.filter(isGridVisible).length);
   const draftShare = usemultiNookStore((s) => s.draftShare);
-  const { setLayout, setDraftShare } = usemultiNookStore.getState();
+  const { setLayout, setDraftShare, resetLayoutSizing } = usemultiNookStore.getState();
   const [isOpen, setIsOpen] = useState(false);
+  useTuckHold(isOpen);
+  const t = useT();
+  const tuckBars = useAppStore((s) => s.settings.multi_nook_tuck_bars === true);
   const containerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const hasPlacedRef = useRef(false);
   const [menuPos, setMenuPos] = useState<{ top?: number; bottom?: number; left?: number; right?: number } | null>(null);
   const close = useCallback(() => setIsOpen(false), []);
+  const markInside = useOutsidePress(isOpen, [containerRef, menuRef], close);
 
   const share = draftShare ?? layout.strip_share;
-  // Only the main layouts have small streams to size and hold to a quality.
-  const mainLayout = layout.mode === 'main_row' || layout.mode === 'main_column';
-  // Few streams draw a poor picture of a layout; show at least four.
+  const hasStripShare = layout.mode === 'main_row' || layout.mode === 'main_column';
+  const hasSmallQualityCap = hasStripShare || layout.mode === 'pip';
+  const hasCustomSizing =
+    layout.mode === 'main_row' || layout.mode === 'main_column'
+      ? Math.abs(layout.strip_share - 0.25) > 0.005
+      : layout.mode === 'grid'
+        ? !!(layout.col_weights?.length || layout.row_weights?.length)
+        : layout.mode === 'sliced'
+          ? !!(layout.col_weights?.length || layout.row_weights?.length || layout.slice_video_share != null)
+          : layout.mode === 'pip'
+            ? !!(layout.pip_rects && Object.keys(layout.pip_rects).length > 0)
+            : false;
   const previewCount = Math.min(9, Math.max(4, visibleCount));
   const Current = MODES.find((m) => m.mode === layout.mode)?.Icon ?? LayoutGrid;
 
@@ -115,39 +178,46 @@ export default function MultiNookLayoutPicker({ labelled = false }: { labelled?:
   // nested in another blur only sees the cluster, never the video under it,
   // so the stream came through the menu unfrosted.
   useLayoutEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      hasPlacedRef.current = false;
+      setMenuPos(null);
+      return;
+    }
     const place = () => {
       const r = containerRef.current?.getBoundingClientRect();
-      if (!r) return;
-      if (labelled) {
-        // 29rem wide, kept inside the right edge.
-        const left = Math.max(8, Math.min(r.left, window.innerWidth - 472));
-        setMenuPos({ bottom: window.innerHeight - r.top + 8, left });
-      } else {
-        // Kept on screen when the button sits too far left for the menu's width.
-        const right = Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - 472));
-        setMenuPos({ top: r.bottom + 8, right });
+      if (r) {
+        hasPlacedRef.current = true;
+        const menuW = Math.min(552, window.innerWidth - 24);
+        const maxLeft = Math.max(12, window.innerWidth - menuW - 12);
+        if (labelled) {
+          // Opens upwards from the bottom strip, kept inside the right edge.
+          const left = Math.max(12, Math.min(r.left, maxLeft));
+          setMenuPos({ bottom: window.innerHeight - r.top + 8, left });
+        } else {
+          const desiredRight = Math.max(12, window.innerWidth - r.right);
+          setMenuPos({ top: r.bottom + 8, right: Math.min(desiredRight, maxLeft) });
+        }
       }
     };
-    place();
+    if (!hasPlacedRef.current) place();
+    const frame = requestAnimationFrame(place);
     window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
-  }, [isOpen, labelled]);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', place);
+    };
+  }, [isOpen, labelled, tuckBars, layout.mode]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (containerRef.current?.contains(t) || menuRef.current?.contains(t)) return;
-      close();
-    };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
     };
-    document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
   }, [isOpen, close]);
@@ -155,9 +225,12 @@ export default function MultiNookLayoutPicker({ labelled = false }: { labelled?:
   return (
     <div ref={containerRef} className="relative">
       {/* Off while the menu is open: the tip would sit on the menu's header. */}
-      <Tooltip content="Layout" delay={200} side="bottom" disabled={isOpen}>
+      <Tooltip content="Layout" delay={200} side="bottom" disabled={isOpen} suppressPointerFocus>
         <button
-          onClick={() => setIsOpen((o) => !o)}
+          onClick={() => {
+            if (!isOpen) useTooltipStore.getState().hideTooltip();
+            setIsOpen((o) => !o);
+          }}
           aria-pressed={isOpen}
           aria-label="Layout"
           aria-haspopup="dialog"
@@ -182,24 +255,36 @@ export default function MultiNookLayoutPicker({ labelled = false }: { labelled?:
           ref={menuRef}
           role="dialog"
           aria-label="Layout"
-          className="glass-flyout w-[29rem] !p-3"
+          data-sn-owns-keys=""
+          onPointerDownCapture={markInside}
+          className="glass-flyout w-[34.5rem] max-w-[calc(100vw-24px)] !p-3"
           style={{
             position: 'fixed',
             ...menuPos,
-            maxWidth: 'calc(100vw - 16px)',
             maxHeight: 'calc(100vh - 80px)',
             overflowY: 'auto',
-            zIndex: 9999,
+            zIndex: 'calc(var(--sn-z-over-player-lift, 0) + 9999)',
           }}
         >
-          <div className="mb-2.5 flex items-baseline justify-between">
+          <div className="mb-2.5 flex items-baseline justify-between gap-3">
             <p className="text-[13px] font-semibold text-textPrimary">Layout</p>
-            <span className="text-[12px] text-textMuted">
-              {visibleCount} {visibleCount === 1 ? 'stream' : 'streams'}
-            </span>
+            <div className="flex items-baseline gap-3">
+              {hasCustomSizing && (
+                <button
+                  type="button"
+                  onClick={() => void resetLayoutSizing()}
+                  className="text-[12px] font-medium text-accent hover:underline underline-offset-2"
+                >
+                  Reset sizes
+                </button>
+              )}
+              <span className="text-[12px] text-textMuted">
+                {visibleCount} {visibleCount === 1 ? 'stream' : 'streams'}
+              </span>
+            </div>
           </div>
 
-          <div className={`grid gap-2 ${IS_MOBILE ? 'grid-cols-3' : 'grid-cols-4'}`} role="radiogroup" aria-label="Layout">
+          <div className={`grid gap-2 ${IS_MOBILE ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3 sm:grid-cols-5'}`} role="radiogroup" aria-label="Layout">
             {OFFERED_MODES.map(({ mode, label, detail }) => {
               const on = layout.mode === mode;
               return (
@@ -224,33 +309,47 @@ export default function MultiNookLayoutPicker({ labelled = false }: { labelled?:
             })}
           </div>
 
-          {mainLayout && (
-            <div className="mt-3 space-y-3.5 border-t border-white/[0.06] pt-3">
-              <div>
-                <div className="flex items-baseline justify-between">
-                  <label htmlFor="nook-strip-share" className="text-xs font-medium text-textPrimary">
-                    Small streams
-                  </label>
-                  <span className="text-[12px] tabular-nums text-textMuted">{Math.round(share * 100)}% of the space</span>
-                </div>
-                <input
-                  id="nook-strip-share"
-                  type="range"
-                  min={15}
-                  max={40}
-                  step={1}
-                  value={Math.round(share * 100)}
-                  onChange={(e) => setDraftShare(Number(e.target.value) / 100)}
-                  onPointerUp={commitShare}
-                  onKeyUp={commitShare}
-                  onBlur={commitShare}
-                  className="mt-2 w-full cursor-pointer accent-accent"
-                />
-                <div className="mt-0.5 flex justify-between text-[11px] text-textMuted">
-                  <span>Smaller</span>
-                  <span>Larger</span>
-                </div>
+          {layout.mode === 'sliced' && (
+            <div className="mt-3 flex items-start justify-between gap-4 border-t border-white/[0.06] pt-3">
+              <div className="min-w-0">
+                <label htmlFor="nook-tuck-bars" className="text-xs font-medium text-textPrimary">
+                  {t('multinook-tuck-label')}
+                </label>
+                <p className="mt-1 text-[12px] leading-[18px] text-textMuted">{t('multinook-tuck-detail')}</p>
               </div>
+              <Toggle id="nook-tuck-bars" enabled={tuckBars} onChange={() => void setTuckBars(!tuckBars)} />
+            </div>
+          )}
+
+          {hasSmallQualityCap && (
+            <div className="mt-3 space-y-3.5 border-t border-white/[0.06] pt-3">
+              {hasStripShare && (
+                <div>
+                  <div className="flex items-baseline justify-between">
+                    <label htmlFor="nook-strip-share" className="text-xs font-medium text-textPrimary">
+                      Small streams
+                    </label>
+                    <span className="text-[12px] tabular-nums text-textMuted">{Math.round(share * 100)}% of the space</span>
+                  </div>
+                  <input
+                    id="nook-strip-share"
+                    type="range"
+                    min={15}
+                    max={60}
+                    step={1}
+                    value={Math.round(share * 100)}
+                    onChange={(e) => setDraftShare(Number(e.target.value) / 100)}
+                    onPointerUp={commitShare}
+                    onKeyUp={commitShare}
+                    onBlur={commitShare}
+                    className="mt-2 w-full cursor-pointer accent-accent"
+                  />
+                  <div className="mt-0.5 flex justify-between text-[11px] text-textMuted">
+                    <span>Smaller</span>
+                    <span>Larger</span>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <p className="text-xs font-medium text-textPrimary">Small streams play at</p>

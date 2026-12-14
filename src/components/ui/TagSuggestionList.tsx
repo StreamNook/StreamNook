@@ -2,8 +2,7 @@
 // typed text, the typed text itself as a last row when Rust offers it, and a
 // quiet line when Twitch could not be reached. Every row acts on mouse down
 // with preventDefault, so the field keeps focus and its blur never closes the
-// list before the press lands. It draws no surface of its own (its owner's
-// dropdown is the surface) and nothing at all when it has nothing to say.
+// list before the press lands.
 import { CornerDownLeft, Tag as TagIcon } from 'lucide-react';
 import { TAG_COPY, typedRowLabel } from '../../utils/streamTags';
 

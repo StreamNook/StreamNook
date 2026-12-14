@@ -2,14 +2,12 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Logger } from '../utils/logger';
 
-/** Which VOD the attached media element is playing, plus the descriptive
- *  fields Rust keeps so a future "continue watching" row needs no lookup. */
 export interface VodProgressTarget {
   videoId: string;
   /** Rust's stamp for this VOD start (`VodStartInfo.play_id`), sent back with
    *  every report: Rust decides from it whether the report is a VOD the viewer
    *  opened or a live session looking back. Required: a report without it
-   *  records nothing, which once silently dropped the popout VOD player. */
+   *  records nothing. */
   playId: number;
   channelLogin?: string;
   /** Display name, so a Continue Watching card is not stuck with a bare
@@ -24,14 +22,10 @@ export interface VodProgressTarget {
 const CHECKPOINT_MS = 5000;
 
 /**
- * Report the playhead of a VOD to Rust, which owns the position store and the
- * resume policy. The media element is the only place the playhead exists, so
- * the WebView samples it here and nowhere else: throttled on `timeupdate`,
- * and immediately on pause, seek, end and teardown so the last position is
- * never more than a checkpoint stale.
- *
- * Passing `null` (live, clip, idle) attaches nothing. What a report may write
- * is Rust's call, not this hook's.
+ * Rust owns the position store and the resume policy; the media element is the
+ * only place the playhead exists, so it is sampled here and nowhere else:
+ * throttled on `timeupdate`, and immediately on pause, seek, end and teardown.
+ * Passing `null` (live, clip, idle) attaches nothing.
  */
 export function useVodProgressReporter(
   videoRef: RefObject<HTMLVideoElement | null>,
@@ -85,8 +79,6 @@ export function useVodProgressReporter(
     video.addEventListener('ended', onEnded);
 
     return () => {
-      // Final checkpoint before the listeners go: a stop, a channel switch or
-      // an unmount all land the position the viewer actually left at.
       send(true);
       disposed = true;
       video.removeEventListener('timeupdate', onTimeUpdate);

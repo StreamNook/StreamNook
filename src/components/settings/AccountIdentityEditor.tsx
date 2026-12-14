@@ -204,7 +204,6 @@ export default function AccountIdentityEditor({
         className="glass-panel rounded-2xl w-full max-w-lg max-h-[85vh] overflow-y-auto scrollbar-thin p-5 space-y-5"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        {/* Header */}
         <div className="flex items-center gap-3">
           {account.avatar_url ? (
             <SevenTvAvatar
@@ -235,7 +234,6 @@ export default function AccountIdentityEditor({
           </button>
         </div>
 
-        {/* 7TV */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-semibold text-textPrimary uppercase tracking-wide">7TV</h4>
@@ -268,7 +266,6 @@ export default function AccountIdentityEditor({
             </div>
           ) : (
             <>
-              {/* Paints */}
               <div>
                 <div className="text-[11px] text-textSecondary mb-1.5">Paint</div>
                 {paints.length === 0 ? (
@@ -309,7 +306,6 @@ export default function AccountIdentityEditor({
                 )}
               </div>
 
-              {/* Badges */}
               <div>
                 <div className="text-[11px] text-textSecondary mb-1.5">Badge</div>
                 {badges.length === 0 ? (
@@ -351,7 +347,6 @@ export default function AccountIdentityEditor({
           )}
         </div>
 
-        {/* StreamNook badge loadout (third-party badges) */}
         {thirdParty.length > 0 && (
           <div className="space-y-1.5">
             <h4 className="text-sm font-semibold text-textPrimary uppercase tracking-wide">

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// The App-level mount (X4-m4): a throw inside the story closes it and
-// releases the media hold, the app stays mounted, and a second open renders
-// fresh. Also the ErrorBoundary's new onError prop.
+// The App-level mount: a throw inside the story closes it and releases the
+// media hold, the app stays mounted, and a second open renders fresh. Also the
+// ErrorBoundary's onError prop.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -115,5 +115,4 @@ describe('ErrorBoundary onError', () => {
     );
     expect(onError).toHaveBeenCalledTimes(1);
   });
-  // Catches: today the boundary has no onError and never calls it.
 });

@@ -188,6 +188,40 @@ pub fn mod_card_plan(input_json: String) -> String {
     crate::services::mod_snapshot::next_json(&input_json)
 }
 
+/// Reply-thread graph & live-merge plan (`services::reply_thread`), called synchronously over
+/// compact message descriptors so the iPhone and Rust share one canonical rule set.
+#[uniffi::export]
+pub fn reply_thread_plan(request_json: String) -> String {
+    crate::services::reply_thread::plan_json(&request_json)
+}
+
+/// Resolves the thread root ID for a message when another row in `messages_json` replies to it.
+#[uniffi::export]
+pub fn reply_thread_root(messages_json: String, message_id: String) -> Option<String> {
+    crate::services::reply_thread::root_json(&messages_json, &message_id)
+}
+
+/// Hands iOS `Locale.preferredLanguages` to the core's i18n service before boot so
+/// `Follow device language` resolves against iOS Language & Region settings.
+#[uniffi::export]
+pub fn i18n_set_device_locales(locales: Vec<String>) {
+    crate::services::i18n::set_device_locales(locales);
+}
+
+/// Synchronously translates a Fluent message ID using the active locale (falling back to
+/// `en-US`), or returns `None` when the key does not exist in the catalog.
+#[uniffi::export]
+pub fn i18n_try_translate(key: String) -> Option<String> {
+    crate::services::i18n::try_t(&key)
+}
+
+/// Synchronously translates a Fluent message ID with a JSON object of named arguments
+/// (`{"query": "..."}`), or returns `None` when the key does not exist in the catalog.
+#[uniffi::export]
+pub fn i18n_try_translate_args(key: String, args_json: String) -> Option<String> {
+    crate::services::i18n::try_t_args_json(&key, &args_json)
+}
+
 /// The app's lifecycle as the shell sees it: `active`, `inactive`, `foreground`,
 /// `background`, `terminating` or `memory_warning`.
 #[uniffi::export]
@@ -200,12 +234,8 @@ pub fn lifecycle(state: String) {
         "inactive" => crate::services::whisper_claims::set_app_interactive(false),
         "background" => {
             info!("[iOS] moved to the background; flushing stores");
-            // Also flushes the debounced stores.
+            // Also flushes the debounced stores and starts the unsent counts and minutes.
             crate::services::app_presence::set_foreground(false);
-            // iOS keeps the process briefly after backgrounding, long enough
-            // for these sends to start; nothing waits on them here.
-            let _ = crate::services::member_stats::flush_on_exit();
-            let _ = crate::services::watch_minutes::flush_on_exit();
         }
         "terminating" => {
             info!("[iOS] terminating");
@@ -223,7 +253,7 @@ pub fn lifecycle(state: String) {
         }
         "memory_warning" => {
             info!("[iOS] memory warning; dropping the in-memory caches");
-            sn_tauri_headless::async_runtime::spawn(purge_memory_caches());
+            sn_tauri_headless::async_runtime::spawn(crate::memory_purge::purge());
         }
         other => warn!("[iOS] unknown lifecycle state {other}"),
     }
@@ -282,29 +312,6 @@ async fn loopback_answers(port: u16) -> bool {
     .await
     .map(|r| r.is_ok())
     .unwrap_or(false)
-}
-
-/// The in-memory caches that refill on their own: channel emote sets, badge
-/// and profile caches, 7TV cosmetics and pictures, BTTV Pro badges and emoji
-/// images. Live chat state (the joined channels' emotes, personal emotes) is
-/// kept, so nothing on screen loses what it shows.
-async fn purge_memory_caches() {
-    use tauri::Manager;
-
-    if let Some(app) = crate::services::providers::app_handle() {
-        if let Some(emotes) = app.try_state::<crate::commands::emotes::EmoteServiceState>() {
-            emotes.0.read().await.clear_cache().await;
-        }
-    }
-    if let Err(e) = crate::commands::badge_service::clear_badge_cache_unified().await {
-        debug!("[iOS] badge caches not cleared: {e}");
-    }
-    let _ = crate::commands::profile_cache::clear_profile_cache().await;
-    crate::services::seventv_cosmetics_resolver::clear();
-    crate::services::seventv_cosmetics_resolver::clear_pictures();
-    crate::services::bttv_pro_service::clear_cache().await;
-    crate::commands::app::clear_emoji_cache();
-    info!("[iOS] in-memory caches dropped");
 }
 
 /// Asks the shell to open a web link outside the app (`host_request` kind

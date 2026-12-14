@@ -235,7 +235,6 @@ describe('the phone surfaces ask the one stack', () => {
     for (const kind of ['hype', 'prediction', 'poll', 'channel_pin', 'mention_context', 'mention_pins']) {
       expect(watch).toContain(`stack={stackControl.${kind}}`);
     }
-    // The old floating header and its measuring are gone.
     expect(watch).not.toContain('topStackBottom');
     expect(watch).not.toContain('<VerticalMentionStrip');
     expect(watch).not.toContain('<HypeTrainBanner');
@@ -255,7 +254,6 @@ describe('the phone surfaces ask the one stack', () => {
   it('the list keeps its whole height: the stack floats and the list gets a spacer', () => {
     expect(pane).toMatch(/absolute inset-x-0 top-0 z-20 h-0/);
     expect(pane).toContain('headerInset={Math.max(40, topInset)}');
-    // Not in the flow between the tab strip and the list any more.
     expect(pane).not.toMatch(/\{strip && <ChatTabStrip \/>\}\s*\n\s*\{top\}/);
   });
 
@@ -278,14 +276,12 @@ describe('the fundraiser card on the phones', () => {
     expect(watch.match(/<PhoneCharityStackCard/g)).toHaveLength(1);
     expect(chats.match(/<PhoneCharityStackCard/g)).toHaveLength(1);
   });
-  // Catches: no fundraiser card on either phone screen today.
 
   it('the lower third and the cleared chat do not ask for it', () => {
     expect(watch).toContain("const LOWER_THIRD: readonly StackKind[] = KINDS.filter((k) => k !== 'charity');");
     expect(watch).toContain('verticalLower ? LOWER_THIRD : undefined');
     expect(watch).toContain("const PINS_ONLY: readonly StackKind[] = ['mention_pins']");
   });
-  // Catches: today the lower third asks for every card (`only` undefined there).
 
   it("reads the chat on screen's room, never the watched stream, and folds on a tap outside", () => {
     expect(card).toContain('const login = usePinLogin();');
@@ -294,5 +290,4 @@ describe('the fundraiser card on the phones', () => {
     expect(card).not.toContain('currentStream');
     expect(src('src/mobile/chat/useRoomPins.ts')).toContain('const pinLogin = usePinLogin();');
   });
-  // Catches: today neither the phone card nor usePinLogin exists.
 });

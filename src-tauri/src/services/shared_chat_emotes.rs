@@ -374,6 +374,7 @@ mod tests {
             animated: None,
             original_name: None,
             owner_ref: None,
+            is_unlisted: false,
         }
     }
 

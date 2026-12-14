@@ -3,17 +3,7 @@
 // your name in your 7TV paint (or your Twitch color), the badges you wear and
 // what you have on, and the way into Edit profile, whose chat row previews
 // your picks live. The header shows; Edit profile changes.
-//
-// Rust builds the identity (`own_identity_header`, services/profile_view.rs):
-// Twitch's displayed badges minus the channel-only sets, the selected 7TV
-// badge, the chat clients and your StreamNook badge, in the one badge order
-// every row uses and already capped; your 7TV picture; the Atmosphere you
-// wear. It
-// saves the answer for the next cold launch, so the saved copy paints the
-// first frame and the fresh read follows. Your picks (the chosen theme, paint
-// and name color) come from the same two picker answers Edit profile edits,
-// held in one store so a change there shows here at once. The iPhone draws the
-// same card (You/OwnIdentityHeader.swift).
+// The iPhone draws the same card (You/OwnIdentityHeader.swift).
 import React, { useSyncExternalStore } from 'react';
 import { ChevronRight, User } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';

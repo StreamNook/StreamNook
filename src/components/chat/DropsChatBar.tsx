@@ -11,7 +11,7 @@ import { useAppStore } from '../../stores/AppStore';
 import { setChatCover } from '../../utils/chatCovers';
 import { Logger } from '../../utils/logger';
 import { Tooltip } from '../ui/Tooltip';
-import { useWatchDrops, type WatchDrops } from '../../stores/watchDropsStore';
+import { useWatchDrops, type HereCampaign, type HereDrop, type WatchDrops } from '../../stores/watchDropsStore';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { usePerformanceQuiet } from '../../utils/lowPower';
 import { ACCENT_BUTTON, GLAZE_BANNER, SUCCESS_FILL } from '../ui/glazeButtons';
@@ -52,17 +52,47 @@ export interface BarLine {
   /** The lead waits on a game account link: where to link it, for the hover
    *  card's Connect. Null otherwise. */
   connectUrl: string | null;
+  /** The bar's campaign needs a linked game account: the line saying so and
+   *  where to link it, shown on the hover card from the start. Null otherwise. */
+  linkNotice: { text: string; url: string } | null;
+  /** The lead reward itself waits on that link: the lip says so in place of
+   *  the progress. A badge lead in the same campaign keeps its progress. */
+  linkCue: boolean;
+}
+
+function linkNoticeOf(campaign: HereCampaign | undefined): BarLine['linkNotice'] {
+  if (!campaign?.needs_link || !campaign.link_url || !campaign.link_prompt) return null;
+  return { text: campaign.link_prompt, url: campaign.link_url };
+}
+
+/** What the lip says in place of the progress while the lead reward needs a linked game account. */
+const LINK_TO_CLAIM = 'Link account to claim';
+
+function linkCueOf(notice: BarLine['linkNotice'], drop: HereDrop | undefined): boolean {
+  return !!notice && !!drop?.needs_link;
+}
+
+function withLinkCue(line: BarLine): BarLine {
+  return line.linkCue ? { ...line, spoken: `${line.name}, ${LINK_TO_CLAIM.toLowerCase()}` } : line;
 }
 
 /** The lead reward; with none under way yet, the first reward a campaign here
  *  will start on; with nothing left to earn here, no bar. */
 export function barLine(view: WatchDrops): BarLine | null {
+  const line = leadOrWaiting(view);
+  return line && withLinkCue(line);
+}
+
+function leadOrWaiting(view: WatchDrops): BarLine | null {
   const lead = view.lead;
   if (lead) {
     const campaign = view.campaigns.find((c) => c.id === lead.campaign_id);
     const row = campaign?.drops.find((d) => d.lead);
+    const linkNotice = linkNoticeOf(campaign);
     return {
       connectUrl: row?.connect && !row.claimed ? (campaign?.link_url ?? null) : null,
+      linkNotice,
+      linkCue: linkCueOf(linkNotice, row),
       name: lead.name,
       image: lead.image,
       status: lead.status,
@@ -80,11 +110,12 @@ export function barLine(view: WatchDrops): BarLine | null {
   // that needs an earlier reward first.
   const waiting = view.campaigns
     .filter((c) => !c.started)
-    .map((c) => ({ art: c.art, drops: c.drops.filter((d) => !d.claimed && !d.locked) }))
+    .map((c) => ({ campaign: c, art: c.art, drops: c.drops.filter((d) => !d.claimed && !d.locked) }))
     .filter((c) => c.drops.length > 0);
   if (waiting.length === 0) return null;
   const first = waiting[0].drops[0];
   const rewards = waiting.reduce((n, c) => n + c.drops.length, 0);
+  const linkNotice = linkNoticeOf(waiting[0].campaign);
   return {
     name: rewards === 1 ? first.name : `${rewards} rewards to earn here`,
     image: rewards === 1 ? first.image : waiting[0].art,
@@ -94,6 +125,8 @@ export function barLine(view: WatchDrops): BarLine | null {
     more: 0,
     moreArt: [],
     connectUrl: null,
+    linkNotice,
+    linkCue: linkCueOf(linkNotice, first),
     spoken: rewards === 1 ? `${first.name}, ${first.status}` : `${rewards} rewards to earn on this channel`,
     claimLabel: '',
   };
@@ -109,6 +142,8 @@ export const PREVIEW_LINE: BarLine = {
   more: 2,
   moreArt: [],
   connectUrl: null,
+  linkNotice: null,
+  linkCue: false,
   spoken: 'Rust hoodie, 12 minutes left',
   claimLabel: 'Claim',
 };
@@ -248,6 +283,8 @@ export function DropsChatBarView({
       <Track line={line} className={`h-[3px] shrink-0 ${touch ? 'w-16' : 'w-12'}`} />
       {line.ready ? (
         <span className="shrink-0 whitespace-nowrap font-semibold text-success">Ready</span>
+      ) : line.linkCue ? (
+        <span className="shrink-0 whitespace-nowrap font-medium text-textSecondary">{LINK_TO_CLAIM}</span>
       ) : splitStatus(line.status).time ? (
         // Still earning: how far along, then the time left, quieter.
         <span className="shrink-0 whitespace-nowrap tabular-nums">
@@ -374,6 +411,12 @@ export function DropsPeekView({
           </div>
         </div>
       </div>
+      {line.linkNotice && (
+        <div className="mt-2.5 flex min-w-0 items-center gap-2.5 text-[11px] leading-4">
+          <span className="min-w-0 flex-1 text-textSecondary">{line.linkNotice.text}</span>
+          <ConnectButton url={line.linkNotice.url} className="min-w-[60px] shrink-0" />
+        </div>
+      )}
       {line.more > 0 && (
         <div className="mt-2.5 flex min-w-0 items-center gap-2 border-t border-white/[0.07] pt-2 text-[11px] leading-4">
           <MoreStack more={line.more} art={line.moreArt} />

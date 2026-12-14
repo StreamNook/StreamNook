@@ -9,7 +9,6 @@ import {
  *  so the test states the wait it depends on rather than importing it. */
 const PEAK_WINDOW_MS_TEST = 6000;
 
-/** Minimal stand-in for the parts of HTMLVideoElement the tracker reads. */
 function fakeVideo(bufferedEnd: number, currentTime: number) {
   return {
     currentTime,

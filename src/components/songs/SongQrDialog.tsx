@@ -1,12 +1,7 @@
 // A song link as a QR code, to open it on a phone: a dialog centered over the
 // window (and over the player's full screen, lifted like every modal chat can
 // open), on a dim backdrop with no blur, since it may sit over a playing
-// stream. It pops in from the button that opened it. Under the code: the link
-// with Copy link, then every way to open it on this computer (each music app
-// installed for its service, and the browser). Closes on Escape (the same
-// press leaves full screen alone), a press outside it, or Close, and gives
-// the keyboard back to the button that opened it. The code is drawn from
-// songQr.ts with the StreamNook logo at its center.
+// stream. Escape closes it and the same press leaves full screen alone.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -23,11 +18,8 @@ import { QUIET_ZONE, qrHeading, qrModel, shortLink, type QrModel, type SongQrReq
 
 /** The code's tile, quiet zone included. */
 const QR_PX = 300;
-/** The modules' near-black. */
 const INK = '#111317';
-/** The house easing for the fades. */
 const EASE = [0.2, 0.8, 0.2, 1] as const;
-/** The dialog's heading, in Inter like the panel's. */
 const HEADING: CSSProperties = {
   fontFamily: '"Inter", var(--app-font, sans-serif)',
   fontWeight: 780,
@@ -72,14 +64,11 @@ export interface SongQrCardProps {
   artist: string;
   /** The music apps on this computer for the link's service, its default first. */
   apps: readonly SongApp[];
-  /** Ids for the heading, so the dialog is named by it. */
   headingId?: string;
   onClose: () => void;
-  /** Open the link in an app, or in the browser (null). */
   onOpen: (app: SongApp | null) => void;
 }
 
-/** What the dialog holds. */
 export function SongQrCard({ request, title, artist, apps, headingId, onClose, onOpen }: SongQrCardProps) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -115,7 +104,6 @@ export function SongQrCard({ request, title, artist, apps, headingId, onClose, o
             {artist && <span> · {artist}</span>}
           </p>
         </div>
-        {/* On the heading's first line, a step quieter than the content. */}
         <Tooltip content="Close" side="bottom">
           <button
             type="button"
@@ -202,14 +190,12 @@ export function SongQrCard({ request, title, artist, apps, headingId, onClose, o
   );
 }
 
-/** What Tab can reach inside the dialog: shown, enabled controls. */
 function tabStops(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"])')].filter(
     (el) => !el.hasAttribute('disabled') && el.getClientRects().length > 0,
   );
 }
 
-/** The Motion setting is Off: nothing animates. */
 const motionOff = () => typeof document !== 'undefined' && document.documentElement.dataset.motion === 'off';
 
 /** Where the card grows from, as shares of its box: the opening button's
@@ -231,7 +217,6 @@ function originToward(card: HTMLElement, from: HTMLElement | null): { x: number;
 }
 
 export interface SongQrDialogProps {
-  /** The link shown, or null while closed. */
   request: SongQrRequest | null;
   title: string;
   artist: string;
@@ -250,12 +235,10 @@ export function SongQrDialog({ request, title, artist, apps, from, onClose, onOp
   const pressedInside = useOutsidePress(open, [cardRef], onClose);
   const off = motionOff();
 
-  // Placed before the first paint, so the pop starts from the button.
   useLayoutEffect(() => {
     if (open && cardRef.current) setOrigin(originToward(cardRef.current, from));
   }, [open, from]);
 
-  // The keyboard moves in, and back to the button on close.
   useEffect(() => {
     if (!open) return;
     cardRef.current?.focus({ preventScroll: true });

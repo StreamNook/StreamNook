@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // Which sharp file a badge image draws at its size: Twitch's own image up to 72
 // device px, the 144 px WebP up to 144, the 288 px master above, and never art
 // made from a different image than the one drawn.

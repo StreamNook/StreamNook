@@ -29,11 +29,7 @@ function Avatar({ url, size, userId }: { url: string | null; size: number; userI
   );
 }
 
-/**
- * Picker for choosing which linked account a chat message is sent from. Renders
- * nothing unless 2+ accounts are linked, so single-account users see no change.
- * Lives just to the right of the emote button inside the chat input.
- */
+/** Chooses which linked account a chat message is sent from; renders nothing unless 2+ accounts are linked. */
 export default function SendAsPicker() {
   const accounts = useSendAccountStore((s) => s.accounts);
   const sendAsId = useSendAccountStore((s) => s.sendAsId);

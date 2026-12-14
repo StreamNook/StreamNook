@@ -21,6 +21,8 @@ export const THIRD_PARTY_BADGE_PROVIDERS = [
   'chatsen',
   'chatty',
   'dankchat',
+  'badgehq',
+  'chatlee',
 ] as const;
 
 /** Platforms that ship their own badge art in the message (no badge pages). */
@@ -40,6 +42,8 @@ const PROVIDER_LABELS: Record<string, string> = {
   chatsen: 'Chatsen',
   chatty: 'Chatty',
   dankchat: 'DankChat',
+  badgehq: 'BadgeHQ',
+  chatlee: 'Chatlee',
   streamnook: 'StreamNook',
   kick: 'Kick',
   youtube: 'YouTube',
@@ -188,7 +192,6 @@ export function twitchRowBadgeRef(key: string, info: TwitchRowBadgeInfo, rowUrl?
   };
 }
 
-/** A 7TV badge as the cosmetics API returns it. */
 type SevenTvBadge = Parameters<typeof getBadgeImageUrls>[0];
 
 /** A 7TV badge (the selected one chatUserStore holds). */

@@ -1,9 +1,7 @@
 // Asks Rust (category_tag_suggestions) for a category's tag choices: the chip
-// row (an empty query) or the matches for typed text. Rust pools and ranks; this
-// hook only keeps the newest answer, draws it while it is for the category on
-// screen (`current` once it is for the text too), and asks once more when Rust
-// says the category's own tags could not be read yet (once per revision, so a
-// failing category never polls).
+// row (an empty query) or the matches for typed text. This hook keeps the newest
+// answer and asks once more per revision when Rust says the category's own tags
+// could not be read yet, so a failing category never polls.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Logger } from '../utils/logger';

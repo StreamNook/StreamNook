@@ -9,7 +9,6 @@ export const MAX_TIMEOUT_SECS = 1209600;
 /** Drag-out distance that reaches the top of the range. */
 export const TIMEOUT_RANGE_PX = 260;
 
-/** Round to a tidy value whose granularity grows with magnitude. */
 export function snapDuration(s: number): number {
   let v: number;
   if (s < 60) v = Math.round(s / 5) * 5;
@@ -29,7 +28,6 @@ export function timeoutSecsFromDistance(px: number): number {
   return snapDuration(Math.pow(ratio, 10) * MAX_TIMEOUT_SECS);
 }
 
-/** Human-readable duration (e.g. "45s", "10m", "1h 30m", "2d"). */
 export function formatDuration(s: number): string {
   if (s < 60) return `${Math.round(s)}s`;
   if (s < 3600) return `${Math.round(s / 60)}m`;

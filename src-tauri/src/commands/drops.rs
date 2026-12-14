@@ -84,19 +84,24 @@ pub(crate) async fn build_drops_overview(
                 },
             }
         };
-        let (campaigns, inventory) = tokio::join!(campaigns, drops_service.fetch_inventory());
-        let inventory = inventory
-            .map_err(|e| log::warn!("[Drops] overview: inventory failed: {}", e))
-            .ok();
+        let (campaigns, inventory) =
+            tokio::join!(campaigns, drops_service.fetch_inventory_with_fallback());
+        let (inventory, inventory_stale) = match inventory {
+            Ok((inv, stale)) => (Some(inv), stale),
+            Err(e) => {
+                log::warn!("[Drops] overview: inventory failed: {}", e);
+                (None, false)
+            }
+        };
         let statistics = Some(drops_service.get_statistics().await);
         let progress = drops_service.get_drop_progress().await;
         let favorites = drops_service.get_settings().await.favorite_games;
-        (campaigns, statistics, inventory, progress, favorites, locked_ms)
+        (campaigns, statistics, inventory, inventory_stale, progress, favorites, locked_ms)
     };
     // Rewards this account cannot earn yet: evolution stages Twitch reports in
     // progress (Gengar filling up without Gastly), and tiers Twitch holds
     // behind their campaign's other rewards (the Golden Iguana read as Ready).
-    let ((campaigns, statistics, inventory, progress, favorites, locked_ms), known, locked) = tokio::join!(
+    let ((campaigns, statistics, inventory, inventory_stale, progress, favorites, locked_ms), known, locked) = tokio::join!(
         gather,
         drops_overview::badge_titles(),
         crate::services::evolution::locked_rewards(app)
@@ -111,18 +116,19 @@ pub(crate) async fn build_drops_overview(
     // the last whole model stays, so a refresh never blanks the page, is never
     // kept for the next open, and never resets the favourites' seen list (an
     // empty list there made the next good read announce every campaign).
-    let complete = campaigns.is_some() && inventory.is_some();
-    if !complete {
-        if let Some(last) = drops_overview::last() {
-            return last;
-        }
-    }
+    let (campaigns_ok, inventory_ok) = (campaigns.is_some(), inventory.is_some());
+    let complete = campaigns_ok && inventory_ok;
     let campaigns = campaigns.unwrap_or_default();
-    let mut overview = drops_overview::overview(&campaigns, progress, inventory, statistics, known, &locked);
-    overview.favorite_games = favorites.clone();
+    let build = || {
+        let mut built = drops_overview::overview(&campaigns, progress, inventory, statistics, known, &locked);
+        built.favorite_games = favorites.clone();
+        built.inventory_stale = inventory_stale;
+        built
+    };
     if !complete {
-        return overview;
+        return drops_overview::for_incomplete_read(drops_overview::last(), campaigns_ok, inventory_ok, build);
     }
+    let overview = build();
     if announce {
         let show = state
             .settings
@@ -453,8 +459,9 @@ pub async fn refresh_drops_connection_status(
 pub async fn get_drops_inventory(state: State<'_, AppState>) -> Result<InventoryResponse, String> {
     let drops_service = state.drops_service.lock().await;
     drops_service
-        .fetch_inventory()
+        .fetch_inventory_with_fallback()
         .await
+        .map(|(inv, _)| inv)
         .map_err(|e| e.to_string())
 }
 
@@ -839,10 +846,15 @@ pub async fn update_monitoring_channel(
 /// (services/earning_gate.rs): `playing`, `paused`, `paused_now`, `hidden` or
 /// `teardown`. `slot` names a MultiNook tile's player instead of the main one.
 #[tauri::command]
-pub async fn report_player_state(app: AppHandle, state: String, slot: Option<String>) -> Result<(), String> {
+pub async fn report_player_state(
+    app: AppHandle,
+    window: crate::rt::Window,
+    state: String,
+    slot: Option<String>,
+) -> Result<(), String> {
     let parsed = crate::services::earning_gate::PlayerState::parse(&state)
         .ok_or_else(|| format!("Unknown player state: {state}"))?;
-    crate::services::earning_gate::report(&app, slot, parsed);
+    crate::services::earning_gate::report(&app, window.label(), slot, parsed);
     Ok(())
 }
 

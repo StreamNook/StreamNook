@@ -8,10 +8,6 @@
 // phone in light mode therefore drew a black clock over StreamNook's dark
 // background, and a light theme on a phone in dark mode would draw a white one
 // over a near-white bar.
-//
-// So the app states what it needs instead of letting the OS guess. `applyTheme`
-// announces every palette change; this converts that into the one native call
-// and holds it there.
 import { setBarsLightContent } from './nativeBridge';
 import { needsLightContentOn } from '../themes';
 import { Logger } from '../utils/logger';

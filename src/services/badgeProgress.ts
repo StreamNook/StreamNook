@@ -8,29 +8,28 @@ import { useAppStore } from '../stores/AppStore';
 import { Logger } from '../utils/logger';
 
 export interface BadgeProgress {
+  kind?: 'watch' | 'tenure';
   badge: string;
   name: string;
   description: string | null;
-  /** The badge's art URL, for lists of badges not owned yet. */
   art: string | null;
   minutes: number;
   goal: number;
-  /** 0..1, for the bar. */
+  /** 0..1. */
   fraction: number;
   /** False: more watching is needed than the window has left. Drawn dimmed, no bar, last. */
   reachable: boolean;
-  /** "3 h 12 m of 5 h". */
+  /** "3 h 12 m of 5 h" or "4 of 6 months". */
   label: string;
-  /** "20 days left", or why it cannot be had this time. */
+  /** "20 days left", "2 more months to unlock", or why an unreachable badge cannot be had. */
   detail: string;
-  ends_at: string;
+  ends_at: string | null;
 }
 
 /** The signed-in account's progress, by badge slug. Empty until Rust answers,
  *  when signed out, and when the server cannot be reached. */
 export function useBadgeProgress(): ReadonlyMap<string, BadgeProgress> {
   const userId = useAppStore((s) => (s.isAuthenticated ? (s.currentUser?.user_id ?? null) : null));
-  // Kept with the account it was read for, so another account never sees it.
   const [read, setRead] = useState<{ userId: string; byBadge: ReadonlyMap<string, BadgeProgress> } | null>(null);
   useEffect(() => {
     if (!userId) return;

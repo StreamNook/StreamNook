@@ -3,32 +3,17 @@
 //! and `permissions/mobile-commands.toml` (commands that exist only in the
 //! mobile shell).
 //!
-//! The app defines an ACL manifest, which turns Tauri's authorization check ON
-//! for app commands; a registered command missing from every allowlist is then
-//! DENIED at invoke time for every window: silently, because most call sites
-//! catch and fall back. This has shipped real user-facing bugs twice:
-//! "Viewers Also Watch" rendered an empty row for a whole release
-//! (get_similar_channels was never allowlisted), and stage 1 of the
-//! chat-freeze recovery ladder never ran once (nudge_chat_channels).
-//! reveal_main_window cost a debugging cycle the same way in dev.
+//! Desktop and Android share one registry: `src/lib.rs`. `#[cfg(...)]` guards
+//! inside the block are ignored on purpose, so a command that only compiles on
+//! one platform still needs an allowlist entry.
 //!
-//! Desktop and Android share one registry: `src/lib.rs` (`main.rs` is a thin
-//! binary that calls `streamnook_lib::run`). `#[cfg(...)]` guards inside the
-//! block are ignored on purpose, so a command that only compiles on one
-//! platform still needs an allowlist entry; a name listed in BOTH files is a
-//! mistake (the mobile file exists precisely for names the desktop file does
-//! not carry), so that is asserted too.
+//! Everything is derived from `generate_handler!` and never from command
+//! attributes, because commands are written in BOTH attribute forms
+//! (`#[tauri::command]` and the short `#[command]`).
 //!
-//! This test parses the files as text, so it needs no runtime and fails the
-//! suite the moment they drift. It deliberately derives everything from
-//! `generate_handler!` and never from command attributes: commands are written
-//! in BOTH attribute forms (`#[tauri::command]` and the short `#[command]`),
-//! and an attribute-based audit silently under-counted by 61 once.
 //! The reverse direction (allowlisted but not registered) is only a warning:
 //! such an entry is inert, and it legitimately happens mid-flight when a
-//! feature's ACL entry lands before its registration commit. NOTE: the test
-//! harness captures output of passing tests, so the stale warning is only
-//! visible via `cargo test -- --nocapture` (or on a failure).
+//! feature's ACL entry lands before its registration commit.
 //!
 //! `src/mobile/acl_parity.test.ts` is the vitest twin of this file: it checks
 //! the same invariant where `npm test` runs but `cargo test` cannot (the WSL
@@ -60,7 +45,6 @@ fn registered_commands() -> BTreeSet<String> {
         .collect()
 }
 
-/// Names in one permission file's `allow = [...]` array.
 fn allowlisted_commands(toml: &str, file: &str) -> BTreeSet<String> {
     let start = toml
         .find("allow = [")
@@ -136,8 +120,6 @@ fn every_registered_command_is_allowlisted() {
     );
 }
 
-/// The `generate_handler!` block as trimmed lines with comments and blanks
-/// dropped, so an entry's attribute is the line right above it.
 fn handler_lines() -> Vec<String> {
     let start = LIB_RS
         .find("generate_handler![")
@@ -153,7 +135,6 @@ fn handler_lines() -> Vec<String> {
         .collect()
 }
 
-/// Where the entry for command `name` sits in `handler_lines`, found once.
 fn entry_at(lines: &[String], name: &str) -> usize {
     let bare = format!("{name},");
     let pathed = format!("::{name},");
@@ -173,8 +154,6 @@ const LINK_COMMANDS_DESKTOP_ONLY: [&str; 3] = ["peek_pending_link_stamp", "link_
 
 #[test]
 fn the_link_door_commands_are_registered_allowlisted_and_fenced() {
-    // Fails without the change: none of these seven commands existed. The generic
-    // parity tests above would also pass if a new name were missing everywhere.
     let lines = handler_lines();
     let registered = registered_commands();
     let app = app_commands();
@@ -192,7 +171,6 @@ fn the_link_door_commands_are_registered_allowlisted_and_fenced() {
         let at = entry_at(&lines, name);
         assert_eq!(lines[at - 1], "#[cfg(desktop)]", "{name} exists on desktop only");
     }
-    // The notice report sits right beside the take it answers, under its own fence.
     let take = entry_at(&lines, "take_notice_action");
     let opened = entry_at(&lines, "notice_opened");
     assert_eq!(opened, take + 2, "notice_opened follows take_notice_action's entry");
@@ -200,10 +178,21 @@ fn the_link_door_commands_are_registered_allowlisted_and_fenced() {
 }
 
 #[test]
+fn the_removed_member_data_commands_are_in_no_registry_or_permission_file() {
+    let registered = registered_commands();
+    let app = app_commands();
+    let mobile = mobile_commands();
+    assert!(registered.contains("count_profile_view") && app.contains("count_profile_view"), "positive control: the command that replaced them");
+    for name in [concat!("flush_persistent_", "stores"), concat!("profile_", "changed")] {
+        assert!(!registered.contains(name), "{name} is still registered");
+        assert!(!app.contains(name), "{name} is still in app-commands.toml");
+        assert!(!mobile.contains(name), "{name} is still in mobile-commands.toml");
+    }
+}
+
+#[test]
 fn the_old_watch_and_badge_commands_are_in_neither_place() {
-    // A guard, not coverage: the generic parity tests above pass while a deleted
-    // name stays in both `generate_handler!` and the permission file. The names
-    // are built with `concat!`, so this file never spells them.
+    // The names are built with `concat!`, so this file never spells them.
     let registered = registered_commands();
     let app = app_commands();
     let mobile = mobile_commands();

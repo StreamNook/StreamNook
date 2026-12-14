@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useAppStore } from '../stores/AppStore';
+import { useBadgeSpotlightStore } from '../stores/badgeSpotlightStore';
 import { useEmoteCardStore } from '../stores/emoteCardStore';
 import { useContextMenuStore } from '../stores/contextMenuStore';
 import { PICKER_EVENT } from '../services/moderation';
@@ -20,14 +21,16 @@ import {
   type HoverPauseView,
 } from '../utils/hoverPause';
 
-/** The viewer's hover pause setting, snapped to what the controller takes. */
 export function useHoverPauseConfig(): HoverPauseConfig {
   const mode = useAppStore((s) => s.settings.chat_render?.pause_on);
   const ms = useAppStore((s) => s.settings.chat_render?.pause_resume_ms);
-  return useMemo(() => readHoverPauseConfig({ pause_on: mode, pause_resume_ms: ms }), [mode, ms]);
+  const holdWhileHovered = useAppStore((s) => s.settings.chat_render?.pause_hold_while_hovered);
+  return useMemo(
+    () => readHoverPauseConfig({ pause_on: mode, pause_resume_ms: ms, pause_hold_while_hovered: holdWhileHovered }),
+    [mode, ms, holdWhileHovered],
+  );
 }
 
-/** What the chip shows; re-renders only when that changes. */
 export function useHoverPauseView(controller: HoverPauseController): HoverPauseView {
   return useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getServerSnapshot);
 }
@@ -58,9 +61,30 @@ export function useHoverPauseInput(
     // so a thaw never moves the button under it first (chat/chatHold.ts).
     let pressed = false;
     let thaw: (() => void) | null = null;
+    let recheckRaf: number | null = null;
     const disarm = () => {
       thaw?.();
       thaw = null;
+    };
+    const cancelRecheck = () => {
+      if (recheckRaf !== null) {
+        cancelAnimationFrame(recheckRaf);
+        recheckRaf = null;
+      }
+    };
+    const recheckHover = () => {
+      cancelRecheck();
+      recheckRaf = requestAnimationFrame(() => {
+        recheckRaf = null;
+        if (
+          !scrolledUpRef.current &&
+          document.visibilityState === 'visible' &&
+          document.hasFocus() &&
+          el.matches(':hover')
+        ) {
+          controller.reenter();
+        }
+      });
     };
     const letGo = () => {
       pressed = false;
@@ -71,6 +95,9 @@ export function useHoverPauseInput(
       if (e.buttons === 0 && pressed && thaw === null) letGo();
       if (e.pointerType !== 'mouse' || scrolledUpRef.current) return;
       controller.move(e.screenX, e.screenY);
+    };
+    const onEnter = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && !scrolledUpRef.current) controller.reenter();
     };
     const onLeave = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') controller.leave();
@@ -108,7 +135,10 @@ export function useHoverPauseInput(
       const d = (e as CustomEvent<ChatHoldDetail>).detail;
       if (!d) return;
       if (d.on) controller.hold(d.token, d.anchor);
-      else controller.release(d.token, d.anchor);
+      else {
+        controller.release(d.token, d.anchor);
+        recheckHover();
+      }
     };
     const onSelection = () => {
       const sel = document.getSelection();
@@ -118,6 +148,7 @@ export function useHoverPauseInput(
     };
     const onBlur = () => {
       disarm();
+      cancelRecheck();
       pressed = false;
       controller.blur();
     };
@@ -134,6 +165,34 @@ export function useHoverPauseInput(
       } else if (!s.emote && cardHeld) {
         cardHeld = false;
         controller.release('card');
+        recheckHover();
+      }
+    });
+    let badgeCardHeld = false;
+    const stopBadgeCard = useBadgeSpotlightStore.subscribe((s, prev) => {
+      if (
+        s.badge &&
+        !prev.badge &&
+        !s.fromBadges &&
+        (el.matches(':hover') || liveChatHolds(el).some((h) => h.token === 'fold'))
+      ) {
+        badgeCardHeld = true;
+        controller.hold('badgeCard');
+      } else if (!s.badge && badgeCardHeld) {
+        badgeCardHeld = false;
+        controller.release('badgeCard');
+        recheckHover();
+      }
+    });
+    let emoteSpotlightHeld = false;
+    const stopEmoteSpotlight = useAppStore.subscribe((s, prev) => {
+      if (s.emoteSpotlight && !prev.emoteSpotlight && el.matches(':hover')) {
+        emoteSpotlightHeld = true;
+        controller.hold('emoteSpotlight');
+      } else if (!s.emoteSpotlight && emoteSpotlightHeld) {
+        emoteSpotlightHeld = false;
+        controller.release('emoteSpotlight');
+        recheckHover();
       }
     });
     let menuHeld = false;
@@ -144,9 +203,11 @@ export function useHoverPauseInput(
       } else if (!s.isOpen && menuHeld) {
         menuHeld = false;
         controller.release('menu');
+        recheckHover();
       }
     });
     el.addEventListener('pointermove', onMove, { passive: true });
+    el.addEventListener('pointerenter', onEnter);
     el.addEventListener('pointerleave', onLeave);
     el.addEventListener('wheel', onWheel, { capture: true, passive: true });
     el.addEventListener('pointerdown', onDown, true);
@@ -162,6 +223,7 @@ export function useHoverPauseInput(
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerenter', onEnter);
       el.removeEventListener('pointerleave', onLeave);
       el.removeEventListener('wheel', onWheel, { capture: true });
       el.removeEventListener('pointerdown', onDown, true);
@@ -173,7 +235,10 @@ export function useHoverPauseInput(
       document.removeEventListener('selectionchange', onSelection);
       document.removeEventListener('visibilitychange', onVisibility);
       stopCard();
+      stopBadgeCard();
+      stopEmoteSpotlight();
       stopMenu();
+      cancelRecheck();
       disarm();
       el.removeAttribute(HOVER_PAUSE_ROOT_ATTR);
       // Hover pause turned off or the input went away: holds go, and a

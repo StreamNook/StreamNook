@@ -1,10 +1,7 @@
 // CommandPaletteSettings: settings tab that documents every Command Palette
 // feature AND lets the user manage their snippet library (favorites, aliases,
-// custom additions).
-//
-// The wiki is intentionally inline rather than linked to external docs so it
-// stays in lockstep with the actual implementation. When a new mode prefix
-// or section ships, the table here gets updated in the same PR.
+// custom additions). The wiki is inline rather than linked to external docs so
+// it stays in lockstep with the implementation.
 
 import { useMemo, useState } from 'react';
 import { Star, Pencil, Trash2, Plus, Save, X as XIcon, Copy } from 'lucide-react';
@@ -36,8 +33,6 @@ export default function CommandPaletteSettings({ embedded = false }: { embedded?
     </div>
   );
 }
-
-// ---------- Hero ------------------------------------------------------------
 
 function Hero({ embedded }: { embedded: boolean }) {
   const openCommandPalette = useAppStore((s) => s.openCommandPalette);
@@ -79,8 +74,6 @@ function Hero({ embedded }: { embedded: boolean }) {
   );
 }
 
-// ---------- Keyboard shortcuts ---------------------------------------------
-
 function KeyboardShortcuts({ embedded }: { embedded: boolean }) {
   return (
     <SettingsSection
@@ -115,8 +108,6 @@ function ShortcutRow({ chord, desc }: { chord: string[]; desc: string }) {
   );
 }
 
-// ---------- Sections walkthrough -------------------------------------------
-
 function SectionsWalkthrough() {
   return (
     <SettingsSection label="Palette Sections" bare>
@@ -144,8 +135,6 @@ function SectionRow({ name, desc }: { name: string; desc: string }) {
     </div>
   );
 }
-
-// ---------- Snippet manager -------------------------------------------------
 
 function SnippetManager() {
   const customSnippets = useSnippetStore((s) => s.customSnippets);
@@ -263,8 +252,6 @@ function CategoryPill({ label, active, onClick }: { label: string; active: boole
     </button>
   );
 }
-
-// ---------- Snippet row -----------------------------------------------------
 
 interface SnippetRowProps {
   snippet: Snippet;
@@ -441,8 +428,6 @@ function CategoryBadge({ category }: { category: Snippet['category'] }) {
   );
 }
 
-// ---------- Add custom snippet ----------------------------------------------
-
 function AddCustomForm({ onDone }: { onDone: () => void }) {
   const addCustomSnippet = useSnippetStore((s) => s.addCustomSnippet);
   const setAlias = useSnippetStore((s) => s.setAlias);
@@ -532,8 +517,6 @@ function AddCustomForm({ onDone }: { onDone: () => void }) {
     </div>
   );
 }
-
-// ---------- Kbd -------------------------------------------------------------
 
 function Kbd({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   return (

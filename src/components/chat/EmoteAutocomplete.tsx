@@ -46,7 +46,7 @@ const CandidateThumb: React.FC<{ tok: EmoteTabCandidate; size: number }> = ({ to
   return (
     <Tooltip content={emote.name}>
       <span className="inline-flex">
-        <EmoteThumb emote={emote} size={size} />
+        <EmoteThumb emote={{ ...emote, insertText: tok.insertText }} size={size} />
       </span>
     </Tooltip>
   );

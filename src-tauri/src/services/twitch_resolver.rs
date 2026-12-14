@@ -9,7 +9,7 @@
 // (`parse_master`) and variant selection (`select_variant`), which mirror what
 // Streamlink was doing after it received the master.
 
-use crate::services::auth_proxy::{self, PlaybackStatus};
+use crate::services::auth_proxy::{self, PlaybackStatus, Verdict};
 use crate::services::muted_segments::MutedRange;
 use crate::services::quality::{pick_closest_index, pick_closest_quality, short_edge_label, sort_qualities_descending};
 use crate::services::twitch_view::{self, View};
@@ -1019,10 +1019,19 @@ pub async fn resolve_live_with(
     let channel = channel.to_lowercase();
 
     // Entitlement-first (only when logged in).
-    if let Some(token) = oauth_token {
-        let reason = if auth_proxy::account_has_turbo(token).await {
+    let mut entitlement_unknown = false;
+    if let Some(token) = oauth_token.filter(|_| !auth_proxy::force_anon_playback()) {
+        let turbo = auth_proxy::account_turbo(token).await;
+        let sub = if turbo == Verdict::Yes {
+            Verdict::No
+        } else {
+            auth_proxy::channel_subscription(&channel, token).await
+        };
+        entitlement_unknown =
+            turbo != Verdict::Yes && sub != Verdict::Yes && (turbo == Verdict::Unknown || sub == Verdict::Unknown);
+        let reason = if turbo == Verdict::Yes {
             Some("turbo")
-        } else if auth_proxy::is_subscribed(&channel, token).await {
+        } else if sub == Verdict::Yes {
             Some("subscribed")
         } else {
             None
@@ -1041,6 +1050,7 @@ pub async fn resolve_live_with(
                         proxy_base: None,
                         proxy_region: None,
                         reason: None,
+                        entitlement_unknown: false,
                     };
                     return build_live(channel, master, dual, status, quality, ask).await;
                 }
@@ -1062,6 +1072,7 @@ pub async fn resolve_live_with(
         proxy_base: None,
         proxy_region: None,
         reason: None,
+        entitlement_unknown,
     };
     build_live(channel, master, dual, status, quality, ask).await
 }
@@ -1135,13 +1146,15 @@ pub fn resolve_from_master(
     region: Option<String>,
 ) -> Result<ResolvedLive> {
     let channel = channel.to_lowercase();
+    let reason = base.is_none().then(|| "no-source".to_string());
     let status = PlaybackStatus {
         channel: channel.clone(),
         mode: "plugin".to_string(),
         entitled: false,
         proxy_base: base,
         proxy_region: region,
-        reason: None,
+        reason,
+        entitlement_unknown: false,
     };
     // A plugin or relay master is v1-shaped: landscape (an untagged ladder).
     build(channel, master, status, quality, View::Landscape)
@@ -2581,6 +2594,7 @@ https://x/audio.m3u8\n",
             proxy_base: None,
             proxy_region: None,
             reason: None,
+            entitlement_unknown: false,
         }
     }
 
@@ -2852,6 +2866,21 @@ https://x/audio.m3u8\n",
             with_clip_token("https://x.example/clip.mp4?foo=bar", "SIG", "TOK")
                 .contains("?foo=bar&sig=SIG&token=TOK")
         );
+    }
+
+    #[test]
+    fn a_plugin_master_with_no_base_reads_as_no_source() {
+        let without = resolve_from_master("SomeChannel", MASTER_NICKMERCS.to_string(), "best", None, None).unwrap();
+        assert_eq!(without.status.reason.as_deref(), Some("no-source"));
+        let with = resolve_from_master(
+            "SomeChannel",
+            MASTER_NICKMERCS.to_string(),
+            "best",
+            Some("https://relay.example.test".to_string()),
+            None,
+        )
+        .unwrap();
+        assert_eq!(with.status.reason, None);
     }
 }
 

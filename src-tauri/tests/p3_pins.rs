@@ -14,7 +14,6 @@ fn read(path: &str) -> String {
         .replace("\r\n", "\n")
 }
 
-/// The body of `name` up to the next top-level item, from a source text.
 fn body<'a>(src: &'a str, signature: &str) -> &'a str {
     let start = src
         .find(signature)
@@ -139,7 +138,6 @@ fn a_session_reconnect_keeps_the_subscriptions_and_a_new_session_subscribes_afre
         "built only after the whisper subscription went through"
     );
     assert_eq!(run.matches("OwnSubs::new(").count(), 1);
-    // The migration arm moves the session id and touches no own subscription.
     let moved = &run[run.find("moved = async").unwrap()..];
     let moved = &moved[..moved.find("continue;").unwrap()];
     assert!(
@@ -212,7 +210,6 @@ fn only_the_door_names_the_reward_helper_and_no_engine_module_reads_a_token() {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
-        // The tests module may name anything; the pin reads the production text.
         let production = text.split("#[cfg(test)]\nmod tests").next().unwrap_or("");
         if name != "outward.rs" {
             assert!(
@@ -239,7 +236,6 @@ fn the_android_plugin_never_asks_for_audio_focus() {
 
 const MAIN_ACTIVITY: &str = "gen/android/app/src/main/java/app/streamnook/MainActivity.kt";
 
-/// The text from `from` up to the first `to` after it.
 fn cut<'a>(src: &'a str, from: &str, to: &str) -> &'a str {
     let start = src.find(from).unwrap_or_else(|| panic!("no {from}"));
     let rest = &src[start..];
@@ -249,7 +245,6 @@ fn cut<'a>(src: &'a str, from: &str, to: &str) -> &'a str {
     &rest[..from.len() + end]
 }
 
-/// Every needle appears, each after the one before it.
 fn in_order(text: &str, needles: &[&str]) {
     let mut at = 0;
     for needle in needles {
@@ -262,7 +257,6 @@ fn in_order(text: &str, needles: &[&str]) {
 
 #[test]
 fn a_link_intent_is_stamped_before_the_plugins_see_it() {
-    // Fails if a link reaches `super` (and so the deep-link plugin) without its arrival time.
     let kotlin = read(MAIN_ACTIVITY);
     let rule = cut(&kotlin, "private fun isForwardedLink(", "\n\n");
     for needle in [
@@ -303,7 +297,6 @@ fn a_link_intent_is_stamped_before_the_plugins_see_it() {
 
 #[test]
 fn every_tap_stash_is_written_with_its_time_under_the_tap_lock() {
-    // Fails if a stash goes back to a per-activity field, or is written without its time or outside the lock.
     let kotlin = read(MAIN_ACTIVITY);
     assert_eq!(kotlin.matches("private val tapLock = Any()").count(), 1);
     let companion = cut(&kotlin, "  companion object {", "\n  }\n");
@@ -342,8 +335,7 @@ fn every_tap_stash_is_written_with_its_time_under_the_tap_lock() {
 }
 
 #[test]
-fn the_bridge_answers_the_page_from_the_shared_stashes() {
-    // Fails if a name the page calls is missing from InsetsBridge, or a tap is read and cleared outside the lock.
+fn every_bridge_name_the_page_calls_exists_and_taps_are_read_and_cleared_under_the_lock() {
     let kotlin = read(MAIN_ACTIVITY);
     let bridge = cut(&kotlin, "inner class InsetsBridge {", "\n  }\n");
     for name in [
@@ -377,7 +369,6 @@ fn the_bridge_answers_the_page_from_the_shared_stashes() {
 
 #[test]
 fn a_dismissed_pip_window_is_marked_before_sn_pip_and_a_finished_owner_clears_the_taps() {
-    // Fails if sn:pip goes out before the dismissal mark, or a finishing activity leaves taps behind.
     let kotlin = read(MAIN_ACTIVITY);
     let pip = cut(&kotlin, "override fun onPictureInPictureModeChanged(", "\n  }\n");
     in_order(

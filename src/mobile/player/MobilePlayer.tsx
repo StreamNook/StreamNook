@@ -56,10 +56,8 @@ import { WatchTagArea } from '../watch/WatchTagArea';
 import { liveStreamTags, liveTagsApply } from '../../utils/streamTags';
 
 const CONTROLS_HIDE_MS = 3000;
-// Every bottom-bar glyph at one size, so no button out-pulls another.
 const BAR_ICON = 20;
 
-// "2h 14m" since the broadcast started, refreshed while the overlay is up.
 function formatUptime(startedAt: string | undefined, nowMs: number): string {
   if (!startedAt) return '';
   const start = Date.parse(startedAt);
@@ -70,8 +68,6 @@ function formatUptime(startedAt: string | undefined, nowMs: number): string {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-// The error line says what went wrong in words a viewer can act on, rather
-// than one "Stream unavailable" for every cause.
 function failureLine(reason: MobilePlayerFailure | null): string {
   switch (reason) {
     case 'network':
@@ -130,17 +126,13 @@ export const MobilePlayer: React.FC<{
   /** Shrink into the floating player. In-app that is the mini box; leaving the
    *  app hands the same thing to the OS as system picture-in-picture. */
   onMinimize?: () => void;
-  /** Turns the screen between portrait and landscape full screen. */
   onRotate?: () => void;
-  /** The screen is on its side now (the rotate button's glyph and label). */
   landscapeNow?: boolean;
   /** Mini/PiP presentation: video only, no overlay chrome. */
   compact?: boolean;
-  /** Current big-screen arrangement, for the toggle's icon and label. */
   layoutMode?: 'columns' | 'stacked';
   /** Set only where both arrangements fit, which is what gates the control. */
   onToggleLayout?: () => void;
-  /** Whether landscape chat is showing, for the toggle's icon and label. */
   chatOpen?: boolean;
   /** Keep the control layer off one edge: landscape chat floats there. */
   controlsInset?: { side: 'left' | 'right'; px: number };
@@ -204,7 +196,6 @@ export const MobilePlayer: React.FC<{
   );
   const restartStream = useAppStore((s) => s.restartStream);
   const currentStream = useAppStore((s) => s.currentStream);
-  // A channel that is not streaming, opened as its offline room.
   const offline = useAppStore((s) => s.streamUrl === 'offline');
   // A VOD plays (a channel's video, or an offline room's latest broadcast): its
   // own header line and transport, and no mute or reload, as on the iPhone. A
@@ -273,8 +264,7 @@ export const MobilePlayer: React.FC<{
 
   // Live viewer count from the Rust channel_state service (one Helix batch
   // for every watched channel, emitted only on change), the same source the
-  // desktop chat header uses. Without it the count was whatever startStream
-  // captured and never moved.
+  // desktop chat header uses.
   const channelStateLogin = streamIsTwitch ? (currentStream?.user_login?.toLowerCase() ?? null) : null;
   const channelState = useChannelState(channelStateLogin);
   useEffect(() => {
@@ -436,16 +426,9 @@ export const MobilePlayer: React.FC<{
   const [nowMs, setNowMs] = useState(() => Date.now());
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // The loading logo fades out over the first playing frames instead of
-  // vanishing on the exact tick the state flips — that hard swap was half of
-  // the "logo snaps into the video" jank. `idle` counts as loading because the
-  // engine sits idle until the stream URL resolves, which is precisely the
-  // stretch the logo exists to cover. Unmounted after the fade so the logo's
-  // animation loop is not left running invisibly under playback.
   // Low Latency takes effect at the origin probe that runs when a stream
-  // STARTS, so flipping it mid-stream changed nothing until the next open.
-  // Desktop restarts the stream on the flip (VideoPlayer.tsx); mobile shares
-  // that settings panel but had no equivalent, so the toggle looked inert.
+  // STARTS, so flipping it mid-stream restarts the stream, as desktop does
+  // (VideoPlayer.tsx).
   // Ref-compared rather than first-run-flagged for the same reason desktop
   // does it: the restart remounts this component, and a flag would let the
   // remount read as another toggle and loop.
@@ -454,8 +437,6 @@ export const MobilePlayer: React.FC<{
   useEffect(() => {
     if (prevLowLatency.current === lowLatency) return;
     prevLowLatency.current = lowLatency;
-    // The settings panel already pushed the flag to the backend; this only has
-    // to re-run the origin probe that reads it.
     if (currentStream) void restartStream();
   }, [lowLatency, currentStream, restartStream]);
 
@@ -490,12 +471,9 @@ export const MobilePlayer: React.FC<{
   // which is the exact battery cost this feature is meant to be worth paying.
   useEffect(() => () => releaseLockScreenAudio(), []);
 
-  // Manual restart feedback: the icon spins from the tap until the reload has
-  // been THROUGH loading and out the other side. A simple "clear when not
-  // loading" wiped the flag on the very render the tap caused — the engine
-  // still reported playing for that instant, so the spin never drew and only
-  // a second tap (landing after the state flipped) ever showed it. The phase
-  // must observe loading before the exit condition may clear it.
+  // The restart icon spins from the tap until the reload has been THROUGH
+  // loading: the engine still reports playing on the render the tap causes, so
+  // the phase must observe loading before the exit condition may clear it.
   const [restartPhase, setRestartPhase] = useState<'none' | 'kicked' | 'loading'>('none');
   if (restartPhase === 'kicked' && (state === 'loading' || state === 'idle')) {
     setRestartPhase('loading');
@@ -532,8 +510,6 @@ export const MobilePlayer: React.FC<{
     return () => clearTimeout(t);
   }, [logoWanted]);
 
-  // Uptime ticks while the overlay chrome exists at all.
-  //
   // useVisibleInterval rather than a bare setInterval, because a WebView timer
   // is throttled or frozen outright while the app is backgrounded: the clock
   // silently falls behind and then reads stale for up to a full period after
@@ -546,17 +522,33 @@ export const MobilePlayer: React.FC<{
     setNowMs(Date.now());
   }, 30_000);
 
+  const playbackBlocked = !compact && Boolean(noticeLine || (state === 'error' && !offline));
+  const controlsShown = controlsVisible && !compact && (!offline || Boolean(noticeLine));
+
   const scheduleHide = useCallback(() => {
-    if (hideTimer.current) clearTimeout(hideTimer.current);
+    if (hideTimer.current) {
+      clearTimeout(hideTimer.current);
+      hideTimer.current = null;
+    }
+    if (playbackBlocked) return;
     hideTimer.current = setTimeout(() => setControlsVisible(false), CONTROLS_HIDE_MS);
-  }, []);
+  }, [playbackBlocked]);
 
   useEffect(() => {
     scheduleHide();
     return () => {
-      if (hideTimer.current) clearTimeout(hideTimer.current);
+      if (hideTimer.current) {
+        clearTimeout(hideTimer.current);
+        hideTimer.current = null;
+      }
     };
   }, [scheduleHide]);
+
+  const [prevBlocked, setPrevBlocked] = useState(playbackBlocked);
+  if (prevBlocked !== playbackBlocked) {
+    setPrevBlocked(playbackBlocked);
+    if (playbackBlocked) setControlsVisible(true);
+  }
 
   // Back to full size from the mini box (or picture in picture), the controls
   // show for their usual spell, as on the iPhone. The watch layer takes every
@@ -686,9 +678,7 @@ export const MobilePlayer: React.FC<{
   const changeStreamView = useAppStore((s) => s.changeStreamView);
   const pillWords = viewPill && streamView && !compact ? pill(streamView) : null;
   const pillRef = useRef<HTMLSpanElement>(null);
-  // Close video shows in the header unless the failure card is up, which
-  // carries its own at the same spot (and hides the header under it).
-  const closeInHeader = !!onCloseVideo && !(state === 'error' && !offline);
+  const closeInHeader = !!onCloseVideo && !!currentStream;
   const uptimeText = formatUptime(liveStartedAt, nowMs);
   const subLabel = sub.isSubscribed ? subTerms.paidGift : sub.hasSubHistory ? subTerms.paidAgain : subTerms.paid;
   useLayoutEffect(() => {
@@ -943,7 +933,7 @@ export const MobilePlayer: React.FC<{
       {/* The room has no player controls, so its way out is always on show:
           minimize (back to the page it was opened from, the room in the mini
           box) and close, in the band's top corner. */}
-      {offline && !compact && (
+      {offline && !noticeLine && !compact && (
         <div
           className="absolute right-1 z-20 flex"
           style={{ top: immersive ? 'calc(var(--sn-safe-t, 0px) + 4px)' : 4 }}
@@ -981,21 +971,12 @@ export const MobilePlayer: React.FC<{
           A provider stream that ended or never started says so here while its
           chat keeps running below. Not in the mini box, which has no room for
           a sentence and whose taps belong to the box. */}
-      {!compact && (noticeLine || (state === 'error' && !offline)) && (
-        <div
-          className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 bg-black/70 p-6"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {/* The card takes every tap, so the controls cannot come up over it:
-              Close video is here instead, at the header button's exact spot
-              (the header's 8 px top and 12 px side, less the button's 10 px
-              overhang), clear of a landscape chat column on that side. */}
-          {onCloseVideo && (
+      {playbackBlocked && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70 px-6 py-2">
+          {onCloseVideo && (!controlsVisible || !closeInHeader) && (
             <CloseVideoButton
               onClose={onCloseVideo}
-              // Above the controls layer, which is drawn after the card and
-              // would take the first tap while the controls are up.
-              className="absolute z-10"
+              className="pointer-events-auto absolute z-10"
               style={{
                 top: immersive ? 'calc(var(--sn-safe-t, 0px) - 2px)' : -2,
                 right: 2 + (controlsInset?.side === 'right' ? controlsInset.px : 0),
@@ -1008,7 +989,7 @@ export const MobilePlayer: React.FC<{
               e.stopPropagation();
               void restartStream();
             }}
-            className="chrome-glaze chrome-glaze--control chrome-glaze--frosted px-5 py-2.5 text-sm font-semibold text-white"
+            className="relative z-10 pointer-events-auto chrome-glaze chrome-glaze--control chrome-glaze--frosted px-5 py-2.5 text-sm font-semibold text-white"
           >
             Retry
           </button>
@@ -1022,8 +1003,8 @@ export const MobilePlayer: React.FC<{
         // No fade into the mini box: the controls go the moment a minimize
         // starts (as Xtra hides its controller), rather than fading out while
         // the player shrinks under them.
-        className={`absolute inset-0 ${compact ? '' : 'transition-opacity duration-200'} ${
-          controlsVisible && !compact && !offline ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        className={`pointer-events-none absolute inset-0 ${compact ? '' : 'transition-opacity duration-200'} ${
+          controlsShown ? 'opacity-100' : 'opacity-0'
         }`}
         style={{
           // Dark at the top and the bottom, clear through the middle. The top
@@ -1052,7 +1033,9 @@ export const MobilePlayer: React.FC<{
         )}
         {currentStream && (
           <div
-            className="absolute inset-x-0 top-0 px-3 pt-2 [text-shadow:0_1px_2px_rgba(0,0,0,0.6)]"
+            className={`absolute inset-x-0 top-0 px-3 pt-2 [text-shadow:0_1px_2px_rgba(0,0,0,0.6)] ${
+              controlsShown ? 'pointer-events-auto' : 'pointer-events-none'
+            }`}
             style={immersive ? { paddingTop: 'calc(var(--sn-safe-t, 0px) + 8px)' } : undefined}
           >
             <div className="relative flex items-start gap-2.5">
@@ -1189,25 +1172,31 @@ export const MobilePlayer: React.FC<{
           </div>
         )}
         {/* Center play/pause */}
-        <button
-          onClick={togglePlay}
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-glass-ink/45 flex items-center justify-center text-white active:scale-95 transition-transform"
-          aria-label={paused ? 'Play' : 'Pause'}
-        >
-          {/* A triangle's visual weight sits left of its box center; the
-              nudge puts it where the eye expects the middle. */}
-          {paused ? (
-            <Play size={30} weight="fill" style={{ transform: 'translateX(7%)' }} />
-          ) : (
-            <Pause size={30} weight="fill" />
-          )}
-        </button>
+        {!playbackBlocked && (
+          <button
+            onClick={togglePlay}
+            className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-glass-ink/45 flex items-center justify-center text-white active:scale-95 transition-transform ${
+              controlsShown ? 'pointer-events-auto' : 'pointer-events-none'
+            }`}
+            aria-label={paused ? 'Play' : 'Pause'}
+          >
+            {/* A triangle's visual weight sits left of its box center; the
+                nudge puts it where the eye expects the middle. */}
+            {paused ? (
+              <Play size={30} weight="fill" style={{ transform: 'translateX(7%)' }} />
+            ) : (
+              <Pause size={30} weight="fill" />
+            )}
+          </button>
+        )}
 
         {/* Bottom bar, on the header's visible edges: the LIVE dot starts at
             the avatar ring's outer edge (pl-2.5: px-3 less the 2px ring), and
             the last icon's ink ends where the uptime text does. */}
         <div
-          className="absolute inset-x-0 bottom-0 flex flex-col pl-2.5 pr-3 pb-2"
+          className={`absolute inset-x-0 bottom-0 flex flex-col pl-2.5 pr-3 pb-2 ${
+            controlsShown ? 'pointer-events-auto' : 'pointer-events-none'
+          }`}
           style={
             immersive
               ? { paddingBottom: 'calc(var(--sn-safe-b, 0px) + 8px)' }
@@ -1266,10 +1255,10 @@ export const MobilePlayer: React.FC<{
                Gone while playback has failed, which is not live. */
             <div
               ref={barLeftRef}
-              className={`flex shrink-0 items-center gap-[5px] ${state === 'error' ? 'opacity-0' : ''}`}
+              className={`flex shrink-0 items-center gap-[5px] ${playbackBlocked ? 'opacity-0' : ''}`}
               role="img"
               aria-label="Live"
-              aria-hidden={state === 'error'}
+              aria-hidden={playbackBlocked}
             >
               <span
                 className="w-[7px] h-[7px] rounded-full bg-live shrink-0"

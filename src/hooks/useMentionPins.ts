@@ -1,11 +1,7 @@
-// The pinned mentions one chat surface draws (SN-284). Rust decides which
-// mentions are pinned, where each one lives, when its clock runs and what its
-// row looks like (services/mention_pins.rs); this registers the surface (one
-// debounced `set_pin_surfaces` per window, utils/pinSurfaces.ts) and asks for
-// the answer on `mention-pins-changed`. It never keeps a timer: Rust owns time.
-//
-// Only the answer to the latest request is drawn. With Pin mentions off it
-// listens to nothing and asks nothing.
+// The pinned mentions one chat surface draws (SN-284). Rust decides everything
+// (services/mention_pins.rs); this registers the surface (utils/pinSurfaces.ts)
+// and asks for the answer on `mention-pins-changed`. It never keeps a timer:
+// Rust owns time. With Pin mentions off it listens to nothing and asks nothing.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -20,8 +16,7 @@ export { MENTION_PINS_CHANGED_EVENT };
 
 const NO_PINS: MentionPin[] = [];
 
-/** Whether two answers draw the same: same pins in order, each at the same row
- *  revision, clock state and run. Keeps the old array so nothing re-renders. */
+/** Keeps the old array when the answers draw the same, so nothing re-renders. */
 export function samePins(a: readonly MentionPin[], b: readonly MentionPin[]): boolean {
   return (
     a.length === b.length &&
@@ -39,18 +34,13 @@ export function samePins(a: readonly MentionPin[], b: readonly MentionPin[]): bo
   );
 }
 
-/** The random token one mount registers under. */
 function newToken(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export type PinSurfaceInput = Omit<PinSurfaceSpec, 'visible'>;
 
-/**
- * Registers this mounted stack as a pin surface for as long as it is mounted,
- * and keeps its fields current. Returns `reportVisible`, which the stack calls
- * with the ids of the pins in view (empty whenever it is not shown).
- */
+/** `reportVisible` takes the ids of the pins in view (empty whenever it is not shown). */
 export function usePinSurface(spec: PinSurfaceInput | null): { reportVisible: (ids: string[]) => void } {
   const tokenRef = useRef<string | null>(null);
   if (tokenRef.current === null) tokenRef.current = newToken();
@@ -83,7 +73,6 @@ export function usePinSurface(spec: PinSurfaceInput | null): { reportVisible: (i
   return { reportVisible };
 }
 
-/** One chat room as the shell knows it. */
 export function roomRef(provider: string | undefined | null, channel: string | undefined | null): PinRoomRef | null {
   if (!channel) return null;
   return { provider: provider || 'twitch', channel };
@@ -97,11 +86,7 @@ export interface MentionPinsResult {
 
 const EMPTY: MentionPinsResult = { pins: NO_PINS, revision: -1, max: 0 };
 
-/**
- * The pins for `surfaceId` of this window. Empty while Pin mentions is off, the
- * surface id is null, or Rust has nothing for it. The answer of the latest
- * request wins.
- */
+/** Only the answer of the latest request is drawn. */
 export function useMentionPins(surfaceId: string | null): MentionPinsResult {
   const enabled = useAppStore((s) => s.settings.chat_design?.pin_mentions === true);
   const userId = useAppStore((s) => s.currentUser?.user_id ?? null);
@@ -141,7 +126,6 @@ export function useMentionPins(surfaceId: string | null): MentionPinsResult {
       if (disposed) fn();
       else off = fn;
     });
-    // The surface registers shortly after it mounts, so ask once more then.
     const first = setTimeout(() => void ask(), 250);
     return () => {
       disposed = true;

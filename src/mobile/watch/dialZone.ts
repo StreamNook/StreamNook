@@ -1,9 +1,8 @@
 // Where a landscape brightness / volume swipe may start. The top and bottom
-// edges belong to the system: the notification shade comes down from the top,
-// the bars and the home swipe come up from the bottom, and immersive mode hands
-// those touches to the app as well. Kept beside the gesture rather than in
-// Rust: the answer is needed synchronously at pointerdown, and it is arithmetic
-// on the finger's position (the iPhone's twin is SNKit `Dial.canStart`).
+// edges belong to the system (the shade from the top, the bars and home swipe
+// from the bottom; immersive mode hands those touches to the app too). Kept
+// beside the gesture, not in Rust: pointerdown needs the answer synchronously
+// (the iPhone's twin is SNKit `Dial.canStart`).
 
 /** Whether the brightness and volume swipes are on (SN-269): Player >
  *  "Brightness and volume swipes", on unless switched off. */

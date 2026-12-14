@@ -2,25 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { LayoutGrid, MessagesSquare, Undo2 } from 'lucide-react';
+import { Queue } from 'phosphor-react';
 
 import { useAppStore } from '../../stores/AppStore';
 import { usemultiNookStore } from '../../stores/multiNookStore';
+import { useStreamQueueStore } from '../../stores/streamQueueStore';
+import { useTooltipStore } from '../../stores/TooltipStore';
 import { Logger } from '../../utils/logger';
 import { fitCount } from '../../utils/fitNumber';
 import { Tooltip } from '../ui/Tooltip';
+import { StreamQueuePopover } from '../StreamQueuePopover';
 
-/**
- * The two window actions that live in the title bar.
- *
- * They used to sit in Home's tab strip, which put a window action inside page
- * navigation and made both unreachable from every other view. MultiNook tiles
- * players and MultiChat spawns a popout: neither is a page, and both act on the
- * window, so they belong with drops, plugins and settings.
- *
- * Icons rather than labels. Everything else in that bar is an icon, and the
- * words cost about 170px — enough to push the left cluster into the Dynamic
- * Island, which owns dead centre and expands over whatever is beside it.
- */
+// The window actions in the title bar (MultiNook, MultiChat). Icons rather than
+// labels: the words cost about 170px, enough to push the left cluster into the
+// Dynamic Island, which owns dead centre and expands over whatever is beside it.
 
 const FlyingDot = ({ startX, startY, targetX, targetY }: { startX: number, startY: number, targetX: number, targetY: number }) => {
     const [isFlying, setIsFlying] = useState(false);
@@ -146,7 +141,6 @@ export const MultiNookToggle = () => {
     useEffect(() => {
         if (flyingAnimation && buttonRef.current) {
             const rect = buttonRef.current.getBoundingClientRect();
-            // Target is the top right of the button where the badge will sit
             const targetX = rect.right - 10;
             const targetY = rect.top - 5;
             
@@ -168,7 +162,6 @@ export const MultiNookToggle = () => {
         }
     }, [flyingAnimation]);
 
-    // Handle reverse recall animation — dot flies from badge to card
     useEffect(() => {
         if (recallAnimation) {
             const newDot = {
@@ -231,14 +224,8 @@ export const MultiNookToggle = () => {
     );
 };
 
-// Top-nav entry point for the MultiChat popout, sitting beside MultiNook so the
-// two "multi" workspaces live together. Clicking opens the popout window — or
-// focuses it if one's already open — via openMultiChatWindow with no channel
-// (which seeds an empty window, or restores its previous tabs). The count badge
-// mirrors MultiNook's: it shows how many channels are currently popped out,
-// which main tracks through the `channelsInPopouts` aggregate the popout
-// broadcasts. No outer glow on the active state (no-glow aesthetic); the badge
-// uses the approved soft-shadow notification recipe.
+// The count badge mirrors MultiNook's: channels currently popped out, which main
+// tracks through the `channelsInPopouts` aggregate the popout broadcasts.
 export const MultiChatButton = () => {
     const channelsInPopouts = useAppStore((s) => s.channelsInPopouts);
     const count = channelsInPopouts.size;
@@ -269,6 +256,42 @@ export const MultiChatButton = () => {
                 )}
             </button>
         </Tooltip>
+    );
+};
+
+export const StreamQueueButton = () => {
+    const count = useStreamQueueStore((s) => s.items.length);
+    const isOpen = useStreamQueueStore((s) => s.isOpen);
+    const toggleOpen = useStreamQueueStore((s) => s.toggleOpen);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const active = isOpen || count > 0;
+
+    return (
+        <>
+            <Tooltip content="Stream Queue" side="bottom" disabled={isOpen} suppressPointerFocus>
+                <button
+                    ref={buttonRef}
+                    type="button"
+                    onClick={() => {
+                        if (!isOpen) useTooltipStore.getState().hideTooltip();
+                        toggleOpen();
+                    }}
+                    aria-label="Stream Queue"
+                    aria-expanded={isOpen}
+                    aria-haspopup="dialog"
+                    data-tauri-drag-region="false"
+                    className={`titlebar-icon-btn relative ${active ? 'is-active' : ''}`}
+                >
+                    <Queue size={17} />
+                    {count > 0 && (
+                        <span className="absolute top-0 right-0 flex h-3.5 min-w-[14px] px-0.5 items-center justify-center rounded-full glass-button !bg-accent/30 text-[9px] font-extrabold text-white [html[data-theme-tone=light]_&]:text-textPrimary tabular-nums !shadow-[0_2px_10px_rgba(var(--color-accent-rgb),0.35),inset_0_1px_rgba(255,255,255,0.2)] z-50">
+                            {fitCount(count, 9)}
+                        </span>
+                    )}
+                </button>
+            </Tooltip>
+            <StreamQueuePopover anchorRef={buttonRef} />
+        </>
     );
 };
 

@@ -1,6 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
 // An atmosphere paints behind a row without moving it: every side padding the
 // wash or its frost adds is paid back with an equal negative margin, so badges,
 // name and text start on the same column as a plain row. With bubbles on, the

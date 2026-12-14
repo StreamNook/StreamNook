@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, useCallback, useEffect, useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { motion, AnimatePresence, type Transition } from 'framer-motion';
 import {
     Check,
@@ -51,32 +52,18 @@ const STEP_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 const STEP_DURATION = 0.4;
 const STEP_COUNT = 8;
 
-// Steps no platform shows any more:
+// Step 3 (the separate Drops sign-in) is skipped everywhere: Twitch sign-in asks
+// for the Drops approval itself (AppStore.loginToTwitch -> connect_twitch_approval)
+// and anything that needs it later asks in place. Step 5 (sidebar mode) is skipped
+// on a phone, where the Sidebar never renders.
 //
-//  3 - the separate Drops sign-in. Twitch sign-in asks for the Drops approval
-//      itself (AppStore.loginToTwitch -> connect_twitch_approval), and anything
-//      that needs it later asks in place, so a step of its own only repeated it.
+// Not skipped: step 1 (components) auto-advances. Step 6 (notifications) asks which
+// alert types to turn on, from the list Rust keeps (`get_alert_types`); a phone
+// skips it only when Rust offers none, and desktop also asks where they show.
 //
-// Steps that configure or use something a phone does not have:
-//
-//  5 - sidebar mode. The Sidebar is gated off mobile entirely, so the step asks
-//      about a surface that never renders.
-//
-// Whisper history needs no step: it imports itself from Twitch after sign-in,
-// on every platform.
-//
-// NOT skipped: step 1 (components) is a no-op on both platforms now that the
-// client is self-contained and auto-advances. Step 6 (notifications) asks, on
-// every platform, which alert types to turn on, from the list Rust keeps
-// (`get_alert_types`, the ones marked for setup); a phone skips it only when
-// Rust offers none, and desktop also asks there where they show (Dynamic
-// Island, toasts or both).
-//
-// MODULE SCOPE ON PURPOSE. These were declared inside the component, which
-// meant a caller earlier in the body could not use them without relying on
-// closure timing - and the one place that needed it hardcoded a literal step
-// number instead, routing around the skip entirely and landing Android on a
-// skipped step. Any new step transition must go through these.
+// Module scope so a caller anywhere in the component can use them; a hardcoded
+// step number routes around the skip and lands Android on a skipped step. Any new
+// step transition must go through these.
 const SKIPPED_STEPS = new Set(IS_MOBILE ? [3, 5] : [3]);
 const NOTIFICATION_STEP = 6;
 const stepAfter = (s: number, skipped: Set<number> = SKIPPED_STEPS): number => {
@@ -129,18 +116,11 @@ const WizardThemeCard = ({ theme, selected, onSelect }: { theme: Theme; selected
     );
 };
 
-// Mobile only: shows that the pages move sideways, by showing the gesture
-// instead of describing it.
+// Mobile only: shows that the pages move sideways, by showing the gesture: a
+// thumb travelling right to left, the direction that advances, with a tail.
 //
-// A line of muted 12px text was the first attempt and it was wrong twice over.
-// It is easy to miss entirely against a near-black panel, and reading about a
-// gesture is a worse way to learn one than watching it. This is a thumb
-// travelling right to left, which is the direction that advances, with a tail
-// behind it and a chevron ahead for it to move toward.
-//
-// Defined here beside WizardThemeCard rather than under `src/mobile/` on
-// purpose: this file is shared, so importing from the mobile tree would pull it
-// into the desktop bundle for something desktop never renders.
+// Defined here rather than under `src/mobile/`: this file is shared, so importing
+// from the mobile tree would pull it into the desktop bundle.
 // `times` matches the four-stop keyframes below: quick fade in, a long steady
 // travel across the middle, quick fade out. Every animated property here has to
 // keep four stops for it to line up.
@@ -172,13 +152,8 @@ const SwipeHint = () => {
             className="relative h-5 flex items-center justify-center pointer-events-none select-none"
             aria-hidden="true"
         >
-            {/* Just the gesture. No arrow.
-
-                An arrow was tried and cut: a static chevron next to a moving
-                thumb reads as a target or a control rather than a direction, and
-                the motion already says which way it goes. A chevron PAIR was
-                tried too and is worse, since more arrows is more of the thing
-                that was confusing. The travel is the whole message.
+            {/* No arrow: a static chevron next to a moving thumb reads as a target
+                or a control rather than a direction.
 
                 Everything is centre-anchored, so the tail's x sits half a width
                 ahead of the thumb for it to trail behind rather than straddle
@@ -218,9 +193,7 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
         mainAuthenticated: false,
     });
     const [error, setError] = useState<string | null>(null);
-    // Which of the platforms offered beside Twitch are connected, for the summary:
-    // each is named with its logo. Field selectors so an unrelated account field
-    // doesn't re-render the wizard.
+    // Field selectors so an unrelated account field doesn't re-render the wizard.
     const kickConnected = usePlatformAccountStore((s) => s.kick.connected);
     const youtubeConnected = usePlatformAccountStore((s) => s.youtube.connected);
     const tiktokConnected = usePlatformAccountStore((s) => s.tiktok.connected);
@@ -229,10 +202,17 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
     const youtubeOffered = usePlatformAccountStore((s) => s.youtube.canSignIn);
     const tiktokOffered = usePlatformAccountStore((s) => s.tiktok.canSignIn);
 
-    const { addToast, settings, updateSettings, isAuthenticated, checkAuthStatus, loginToTwitch } = useAppStore();
+    const { addToast, settings, updateSettings, isAuthenticated, checkAuthStatus, loginToTwitch } = useAppStore(
+        useShallow((s) => ({
+          addToast: s.addToast,
+          settings: s.settings,
+          updateSettings: s.updateSettings,
+          isAuthenticated: s.isAuthenticated,
+          checkAuthStatus: s.checkAuthStatus,
+          loginToTwitch: s.loginToTwitch,
+        })),
+    );
     const unlistenRefs = useRef<Array<() => void>>([]);
-    // Mobile only: drives the one-time "these pages swipe" hint, which retires
-    // itself the moment it has been proven unnecessary.
     const [hasSwiped, setHasSwiped] = useState(false);
 
     useEffect(() => {
@@ -283,8 +263,6 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
         }
     }, [isOpen, checkComponentsInstalled]);
 
-    // Mirror auth state into wizard status separately, so signing in doesn't trigger
-    // the initial-checks effect above.
     useEffect(() => {
         setStatus(prev => ({ ...prev, mainAuthenticated: isAuthenticated }));
     }, [isAuthenticated]);
@@ -317,8 +295,6 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                     Logger.error('Failed to focus window:', focusError);
                 }
 
-                // Sign-in asks for the Drops approval on its own, so the
-                // wizard moves straight on to the next step it shows.
                 setTimeout(() => setCurrentStep(stepAfter(2)), 500);
 
                 unlistenRefs.current.forEach(fn => fn());
@@ -334,11 +310,9 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
             const refs: Array<() => void> = [unlisten, unlistenError];
 
             // Android: the login overlay is a native view the user can close
-            // with its X, and doing so fires NONE of the events above. Without
-            // this the step sits on "Waiting for sign-in" forever, and since
-            // sign-in is now mandatory and the forward swipe is locked behind
-            // it, that is a dead end with no way out but force-quitting the app.
-            // The native side reports the dismissal on this event.
+            // with its X, and doing so fires none of the events above. Sign-in
+            // is mandatory and the forward swipe is locked behind it, so without
+            // this event the step is a dead end short of force-quitting the app.
             if (IS_MOBILE) {
                 const onCancelled = () => {
                     setIsAuthenticating(false);
@@ -400,20 +374,16 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
         }
     }, [settings, updateSettings, onClose, addToast, t]);
 
-    // ── Theme step ──────────────────────────────────────────────────────────
     const currentThemeId = settings.theme || DEFAULT_THEME_ID;
     const earnedThemeAccolades = useEarnedThemeAccolades();
     const availableThemes = filterUnlockedThemes(themes, earnedThemeAccolades, currentThemeId);
     const handleSelectTheme = useCallback((themeId: string) => {
-        // OLED resolves through its chosen accent like it does in Theme settings;
-        // every other theme is a static entry.
         const theme = themeId === OLED_THEME_ID ? getOledTheme(settings.oled_accent) : getThemeById(themeId);
         if (!theme) return;
         applyTheme(theme);
         updateSettings({ ...settings, theme: themeId });
     }, [settings, updateSettings]);
 
-    // ── Sidebar step ────────────────────────────────────────────────────────
     // Sidebar prefs live in localStorage, not the settings store. Seed from there
     // and write through the shared helper so picking applies live (the Sidebar
     // listens for its change event) and persists.
@@ -473,7 +443,6 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
         setSettingsFields(changes).catch((e) => Logger.error('[SetupWizard] saving alert choices failed:', e));
     }, [currentStep, setupAlerts, alertChoices]);
 
-    // Per-step primary CTA that lives bottom-right. null hides it entirely.
     const primaryAction: {
         label: string;
         onClick: () => void;
@@ -511,16 +480,6 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
         }
     })();
 
-    // Steps that configure or use something a phone does not have.
-    //
-    //  5 - sidebar mode (expanded/compact/hidden/off). The Sidebar is gated off
-    //      entirely on mobile, so this asks about a surface that never renders.
-    //
-    // Deliberately NOT skipped: step 1 (components) is a no-op on both platforms
-    // now that the client is self-contained - `check_components_installed`
-    // always returns true and the step auto-advances. Step 6 (notifications)
-    // shows on a phone whenever Rust offers an alert type in setup, and always
-    // on desktop, which also picks where alerts show there.
     // Dots must reflect the steps this platform actually shows, otherwise mobile
     // renders an indicator for a page it can never land on.
     const visibleSteps = Array.from({ length: STEP_COUNT }, (_, i) => i).filter(
@@ -529,35 +488,20 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
 
     const canGoBack = currentStep > 1 && currentStep < 7;
 
-    // Swipe navigation (mobile). The step dots already imply a swipeable carousel,
-    // so a Continue button on every step was both redundant and un-native.
-    //
     // Forward swipe is allowed only where advancing is pure navigation. Step 1 runs
     // the component extraction and advances itself when that finishes, so swiping
     // past it would skip a required step; step 7 commits setup, which should stay a
     // deliberate tap rather than something you can trigger with a stray flick.
     // Sign-in is the one step you cannot swipe past. See the primary action for
-    // step 2 for why. Mobile-only: `canSwipeForward` is read solely by the drag
-    // handler, which desktop never runs.
+    // step 2 for why.
     const signInRequired = IS_MOBILE && currentStep === 2 && !status.mainAuthenticated;
     const canSwipeForward =
         !signInRequired && (currentStep === 0 || (currentStep >= 2 && currentStep <= 6));
-    // Timestamp of the last swipe-driven step change, used to swallow swipes that
-    // arrive while the exit animation is still running.
     const lastStepChangeRef = useRef(0);
-    // Every step that can advance shows its button.
-    //
-    // This used to be the bookends only, on the reasoning that the step dots
-    // already imply a swipeable carousel and a Continue button everywhere was
-    // redundant. Testing said otherwise: the sign-in steps advance themselves,
-    // so the first time anyone has to move the wizard along by hand is several
-    // pages in, by which point nothing has taught them the pages swipe at all.
-    // They just stop. A dot is not an affordance, and the cost of being wrong
-    // here is someone stranded in setup.
-    //
-    // `primaryAction` is already null on the one step that must not be advanced
-    // by hand (component install advances itself when it finishes), so it
-    // decides this on its own.
+    // Every step that can advance shows its button: the sign-in steps advance
+    // themselves, so nothing teaches people the pages swipe, and a dot is not an
+    // affordance. `primaryAction` is null on the one step that must not be
+    // advanced by hand (component install), so it decides this on its own.
     const showPrimaryOnMobile = primaryAction !== null;
 
     const renderStepContent = () => {
@@ -627,14 +571,9 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
             case 2:
                 return (
                     <>
-                        {/* The step glyph. A generic person icon said "account"
-                            when the step is specifically about Twitch, so the
-                            phone shows Twitch's own mark in Twitch purple.
-
-                            IS_MOBILE-gated only because this file is shared and
-                            desktop's look is frozen unless separately agreed;
-                            there is nothing phone-specific about the choice, so
-                            dropping the branch applies it to both. */}
+                        {/* The phone shows Twitch's own mark, since a generic person icon
+                            said "account" when the step is about Twitch. IS_MOBILE-gated
+                            only because desktop's look is frozen unless separately agreed. */}
                         {status.mainAuthenticated ? (
                             <CheckCircle2 size={64} strokeWidth={1.4} className="text-success mb-10" />
                         ) : IS_MOBILE ? (
@@ -658,12 +597,8 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                             </div>
                         )}
 
-                        {/* Desktop only. On the phone this action moved to the
-                            footer, where it is the primary CTA: sign-in is now
-                            mandatory here, so it belongs in the same place every
-                            other step puts its action, full width and under the
-                            thumb. Keeping this one too would put two identical
-                            buttons on one screen. */}
+                        {/* Desktop only: on the phone this is the footer's primary CTA,
+                            and keeping both would put two identical buttons on screen. */}
                         {!IS_MOBILE && !status.mainAuthenticated && (
                             <button
                                 onClick={handleMainLogin}
@@ -811,8 +746,6 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                 );
 
             case 7: {
-                // Every sign-in the wizard offered, by name and logo: the accounts
-                // step offers, beside Twitch, the platforms this build can sign in to.
                 const platformRow = (provider: ProviderId, ok: boolean) =>
                     ({ ok, label: PROVIDERS[provider].label, provider });
                 const rows: Array<{ ok: boolean; pending?: boolean; label: string; provider?: ProviderId }> = [
@@ -885,10 +818,8 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
             transition={{ duration: 0.45, ease: STEP_EASE }}
             className="fixed inset-0 z-[60] bg-background overflow-hidden"
         >
-            {/* Diffused multi-radial accent wash. Three offset radials at different
-                scales blend into each other so there's no single hard transition for
-                Mach bands to form on. Combined with the grain layer below this is
-                effectively dithered into smoothness. */}
+            {/* Three offset radials blend into each other so there is no single hard
+                transition for Mach bands to form on; the grain layer below dithers it. */}
             <div
                 aria-hidden
                 className="pointer-events-none absolute inset-0"
@@ -901,9 +832,6 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                 }}
             />
 
-            {/* Film grain. SVG fractalNoise tiled at 200px and composited with overlay
-                so it gently lightens and darkens the canvas in equal measure. Opacity
-                tuned low enough that it reads as texture, not visible noise. */}
             <div
                 aria-hidden
                 className="pointer-events-none absolute inset-0 mix-blend-overlay opacity-[0.18]"
@@ -923,12 +851,8 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                 className={`absolute top-0 left-0 right-0 h-12 ${IS_LINUX ? 'z-20' : 'z-0'}`}
             />
 
-            {/* The wizard covers the title bar, and the window has no OS frame,
-                so it carries the window's own controls in the same corner. */}
             <WindowCaptionButtons className="absolute top-0 right-0 z-30" />
 
-            {/* Compact language picker in the free top corner per platform,
-                mounted outside the swipe container at z-30 above the Linux drag strip. */}
             <div
                 className={
                     IS_MOBILE
@@ -947,9 +871,6 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
             </div>
 
             <div className="relative h-full w-full flex flex-col">
-                {/* Mobile back control. Pinned to the top-left the way onboarding
-                    flows normally do, so it never competes with the primary action
-                    for the bottom row and the CTA keeps a clean full-width block. */}
                 {IS_MOBILE && canGoBack && (
                     <button
                         onClick={() => setCurrentStep(Math.max(0, prevStep(currentStep)))}
@@ -964,19 +885,12 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                 {/* px-8 py-16 is desktop breathing room. On a 360px-wide phone that
                     padding is a third of the width, and py-16 pushes taller steps
                     (the theme grid) off-screen. Tighten it and let the step scroll. */}
-                {/* The drag lives on this whole band, not on the step content.
-                    It used to sit on the content block, which is only as wide as
-                    the text and as tall as the step, so a swipe that started in
-                    the empty space either side of it did nothing at all and the
-                    gesture felt broken more often than it worked. This element
-                    fills everything between the back control and the footer, so
-                    almost anywhere on the screen is a valid place to start.
-
-                    Horizontal only, so vertical scrolling inside a tall step
-                    (the theme grid) still works. Constraints are pinned to 0
-                    with a little elasticity: the page rubber-bands to acknowledge
-                    the gesture and snaps back, and the step change comes from the
-                    release distance rather than from the drag itself. */}
+                {/* The drag lives on this whole band, not on the step content, so a
+                    swipe started anywhere between the back control and the footer
+                    counts. Horizontal only, so vertical scrolling inside a tall step
+                    (the theme grid) still works. Constraints are pinned to 0 with a
+                    little elasticity: the page rubber-bands and snaps back, and the
+                    step change comes from the release distance. */}
                 <motion.div
                     className={`flex-1 flex items-center justify-center min-h-0 ${
                         IS_MOBILE ? 'px-5 py-6 overflow-y-auto' : 'px-8 py-16 [@media(max-height:700px)]:py-4'
@@ -993,8 +907,6 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                         // exactly one step rather than two.
                         const now = performance.now();
                         if (now - lastStepChangeRef.current < STEP_DURATION * 1000) return;
-                        // Distance threshold so a slow drag on a theme card is
-                        // not read as a page change.
                         const THRESHOLD = 70;
                         if (info.offset.x < -THRESHOLD && canSwipeForward) {
                             lastStepChangeRef.current = now;
@@ -1021,12 +933,9 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                     </AnimatePresence>
                 </motion.div>
 
-                {/* Footer. On desktop this is one row: step dots on the left, Back +
-                    primary action on the right. That does not fit a phone. The dots
-                    alone run ~160px, and with px-8 padding plus both buttons the row
-                    needs ~410px against a 360px viewport, so justify-between pushed
-                    the primary button clean off the right edge. Mobile stacks it:
-                    centred dots above a full-width action row. */}
+                {/* One row on desktop; a phone stacks it (centred dots above a
+                    full-width action row) because the row needs ~410px against a
+                    360px viewport and pushed the primary button off the edge. */}
                 <div
                     className={`relative z-10 ${
                         IS_MOBILE
@@ -1065,19 +974,12 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                         })}
                     </div>
 
-                    {/* Demonstrates the gesture until it has been used once, then
-                        retires for good. The buttons are the real navigation, so
-                        this only exists to make the gesture discoverable to
-                        anyone who would rather use it. */}
+                    {/* Retires for good once the gesture has been used once. */}
                     {IS_MOBILE && !hasSwiped && (canSwipeForward || canGoBack) && <SwipeHint />}
 
                     <div className={`flex items-center gap-2 ${IS_MOBILE ? 'w-full' : ''}`}>
-                        {/* Back is NOT in this row on mobile. Sharing the row with the
-                            primary action made the CTA start wherever Back happened to
-                            end, so it had no consistent left margin and read as
-                            lopsided. On mobile it lives in the header instead (see the
-                            top-left control above), leaving the CTA a clean full-width
-                            block. */}
+                        {/* Not in this row on mobile: sharing it left the CTA with no
+                            consistent left margin. It lives in the top-left control. */}
                         {canGoBack && !IS_MOBILE && (
                             <button
                                 onClick={() => setCurrentStep(Math.max(0, prevStep(currentStep)))}

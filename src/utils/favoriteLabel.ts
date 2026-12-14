@@ -12,7 +12,6 @@ import { favoriteIdOf } from './favorites';
 /** Settings keys only Rust writes. `updateSettings` never sends them. */
 export const RUST_ONLY_KEYS = ['favorite_streamers', 'favorite_channels'] as const;
 
-/** A channel as the favorite door takes it: the row's own fields. */
 export interface FavoriteRef {
   provider: string;
   userId?: string | null;
@@ -65,7 +64,6 @@ export function favoriteKeyOf(ref: FavoriteRef): string {
   return `login:${ref.provider}:${ref.userLogin.trim().toLowerCase()}`;
 }
 
-/** What Rust last pushed says about this row. */
 function storedFavorite(ref: FavoriteRef, key: string, state: FavoriteLabelState): boolean {
   const named = state.alias[key] ?? (key.startsWith('id:') ? key : null);
   if (named) return state.ids.includes(named.slice(3));
@@ -76,7 +74,6 @@ function storedFavorite(ref: FavoriteRef, key: string, state: FavoriteLabelState
   );
 }
 
-/** The label for a row: the press on its way, else Rust's lists. */
 export function labelFavorite(ref: FavoriteRef, state: FavoriteLabelState): boolean {
   const key = favoriteKeyOf(ref);
   const aliased = state.alias[key];
@@ -102,7 +99,6 @@ export function settlePending(
   return next ?? pending;
 }
 
-/** Whether two pushed favorite views differ (both lists are short). */
 export function favoritesDiffer(
   a: { ids: readonly string[]; list: readonly FavoriteListEntry[] },
   b: { ids: readonly string[]; list: readonly FavoriteListEntry[] },

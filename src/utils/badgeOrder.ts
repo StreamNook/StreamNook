@@ -1,28 +1,7 @@
-// The order badges render in on chat ROWS, left to right (badges sit before
-// the username, so "last" = rightmost = next to the name; YouTube rows put
-// badges AFTER the name, where "last" is still the rightmost slot), and the
-// lists of channel-scoped Twitch badge sets.
-//
-// The order is the VIEWER's (SN-296, Settings > Chat > Badge order), stored as
-// `chat_design.badge_order`: a list of badge tiers. The default, today's order,
-// is `default_order` in `badgeTierOrder.json`, which Rust reads too
-// (`services/badge_order.rs`), and both sides resolve a stored list by the
-// same algorithm and run the same cases:
-//
-//   - Source platform mark (merged feeds only) and the Shared Chat face: not
-//     tiers. They draw outside ChatBadgeIcons, always leftmost.
-//   - `platform`: the row's own Twitch, Kick, YouTube or TikTok badges as one
-//     block, in Twitch's own order inside it (Rust sets it before a row
-//     reaches the page: chat_layout::twitch_badge_rank: role, subscription,
-//     earned in the channel, then global).
-//   - `7tv`, then one tier per chat client (FFZ, BTTV, Chatterino, Homies
-//     custom, Homies, Moltorino, Limerino, JilChat, bChat, Chatsen, Chatty,
-//     DankChat), then `streamnook`, the member badge, by default rightmost.
-//
-// Profiles follow the same order: a member card's worn-badge row, and the user
-// card's badge panel, which groups badges by provider (`orderBadgeGroups`).
-// Every draw site sorts by a `BadgeOrderRank` (below); the default order skips
-// the sort, since the draw sites push their badges in the default order.
+// The viewer's badge order on chat rows (SN-296, `chat_design.badge_order`), left to right,
+// and the lists of channel-scoped Twitch badge sets. Rust resolves the stored list by the
+// same algorithm (`services/badge_order.rs`) and both sides run the same cases.
+// Every draw site sorts by a `BadgeOrderRank`; the default order skips the sort.
 import tierOrder from './badgeTierOrder.json';
 import foldRules from './badgeFold.rules.json';
 
@@ -64,24 +43,12 @@ export const CHANNEL_SCOPED_TWITCH_BADGE_SETS = new Set([
   'clip-champ',
 ]);
 
-/** True for a badge set that belongs to one channel, not to the person. */
 export function isChannelScopedTwitchBadge(setId: string | null | undefined): boolean {
   return !!setId && CHANNEL_SCOPED_TWITCH_BADGE_SETS.has(setId);
 }
 
-// ---- The viewer's badge order (SN-296) -------------------------------------
-//
-// The order is a list of tier ids (`badgeTierOrder.json` `default_order`):
-// `platform` (the row's own Twitch, Kick, YouTube or TikTok badges as one
-// block, in Twitch's own order inside it), `7tv`, the chat clients, and
-// `streamnook`. `chat_design.badge_order` stores the viewer's list (empty =
-// the default); Rust owns it (`services/badge_order.rs`) and resolves it by
-// the same algorithm and the same shared cases as `resolveBadgeOrder` below.
-
-/** The default draw order, left to right: today's order. */
 export const BADGE_TIER_DEFAULT_ORDER: readonly string[] = Object.freeze([...tierOrder.default_order]);
 
-/** The chat-client tiers: the default order minus `platform`, `7tv` and `streamnook`. */
 export const BADGE_CHAT_CLIENT_TIERS: readonly string[] = Object.freeze(
   BADGE_TIER_DEFAULT_ORDER.filter((id) => id !== 'platform' && id !== '7tv' && id !== 'streamnook'),
 );
@@ -153,17 +120,13 @@ export function badgeTierId(provider: string | undefined, key?: string, category
   return tier;
 }
 
-/** A resolved order as ranks: what every draw site sorts by. */
 export interface BadgeOrderRank {
-  /** The resolved order, every tier id once. */
   readonly order: readonly string[];
   /** Tier id to rank: 2 x its place in `order`. */
   readonly ranks: ReadonlyMap<string, number>;
   /** The rank of a provider in no list: right after the rightmost chat client. */
   readonly unknown: number;
-  /** The order is the default: draw sites skip the sort. */
   readonly isDefault: boolean;
-  /** `order` joined with commas. */
   readonly key: string;
   rankOf(tier: string): number;
   /** Ascending by rank; made once per rank object (no closure per render). */
@@ -191,7 +154,6 @@ function makeRank(order: readonly string[]): BadgeOrderRank {
   });
 }
 
-/** The default order's rank object: one shared object. */
 export const DEFAULT_BADGE_ORDER_RANK: BadgeOrderRank = makeRank(BADGE_TIER_DEFAULT_ORDER);
 
 const RANK_BY_ARRAY = new WeakMap<readonly unknown[], BadgeOrderRank>();
@@ -247,7 +209,6 @@ export function badgeOrderRank(order: readonly string[]): BadgeOrderRank {
   return lastEditRank;
 }
 
-/** `order` with `id` moved to index `to` (clamped); a copy, unchanged when `id` is absent. */
 export function moveTier(order: readonly string[], id: string, to: number): string[] {
   const out = [...order];
   const from = out.indexOf(id);
@@ -258,7 +219,6 @@ export function moveTier(order: readonly string[], id: string, to: number): stri
   return out;
 }
 
-/** `order` with `a` and `b` trading places; a copy, unchanged when either is absent or they are one id. */
 export function swapTiers(order: readonly string[], a: string, b: string): string[] {
   const out = [...order];
   const i = out.indexOf(a);
@@ -277,14 +237,12 @@ export interface BadgeOrderChangedEvent {
   writer?: string;
 }
 
-/** What `edit_settings_list` answers for `chat_design.badge_order`. */
 export interface BadgeOrderAnswer {
   outcome: 'applied' | 'unchanged' | 'stale';
   order: string[];
   rev: number;
 }
 
-/** Sorts `items` by their tier's rank, in place and stably; returns `items`. */
 export function sortByTier<T extends { tier: string }>(items: T[], rank: BadgeOrderRank): T[] {
   items.sort(rank.compare);
   return items;

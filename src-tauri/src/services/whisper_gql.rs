@@ -262,7 +262,11 @@ pub fn emote_parts(text: &str, ranges: &[(String, usize, usize)]) -> Vec<Mention
         if start > at {
             parts.push(MentionPart::Text { text: text[at..start].to_string() });
         }
-        parts.push(MentionPart::Emote { name: text[start..end].to_string(), url: twitch_emote_url(&id) });
+        parts.push(MentionPart::Emote {
+            name: text[start..end].to_string(),
+            url: twitch_emote_url(&id),
+            is_unlisted: false,
+        });
         at = end;
     }
     if at < text.len() {
@@ -616,7 +620,7 @@ mod tests {
             parts,
             vec![
                 MentionPart::Text { text: "hi ".into() },
-                MentionPart::Emote { name: "Kappa".into(), url: twitch_emote_url("25") },
+                MentionPart::Emote { name: "Kappa".into(), url: twitch_emote_url("25"), is_unlisted: false },
                 MentionPart::Text { text: " there".into() },
             ]
         );

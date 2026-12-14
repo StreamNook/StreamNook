@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 //
-// The Badge order list's events (DESIGN-C 3.6 and 8C): selection, the keyboard
-// model, Escape in every mode, the per-row drag controls, outside presses, the
-// phones' Back and StrictMode. framer-motion's Reorder is replaced by plain
-// divs that hand the test each item's drag props, because happy-dom has no
-// layout for a real drag; the list's own wiring is what these tests prove.
+// The Badge order list's events: selection, keyboard, Escape, drag controls,
+// outside presses, the phones' Back and StrictMode. framer-motion's Reorder is
+// replaced by plain divs that hand the test each item's drag props, because
+// happy-dom has no layout for a real drag.
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

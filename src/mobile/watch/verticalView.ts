@@ -8,7 +8,6 @@ import { resumeCountText } from '../chat/resumeLabel';
 import { chatSwipeIntent, FLING_MIN, FLING_SPEED, SWIPE_MIN } from './chatSwipe';
 import { DIAL_EDGE_GUARD } from './dialZone';
 
-/** The picture a start asks for or was served. */
 export type StreamView = 'landscape' | 'vertical';
 
 /** How the phone is held: only an upright phone can want the tall picture.
@@ -20,7 +19,6 @@ export type Posture = 'upright' | 'landscape' | 'large' | 'tabletop' | 'split';
  *  (pure video), or grown up the screen as the full chat. */
 export type VerticalChatState = 'lower' | 'cleared' | 'expanded';
 
-/** What moves the chat between its states. */
 export type VerticalChatInput =
   | 'swipeRight'
   | 'swipeLeft'
@@ -87,7 +85,6 @@ export function tallLayout(i: LayoutInputs): boolean {
 /** Where the message box needs room under the picture (the field and its
  *  breathing room). */
 export const COMPOSER_ROOM = 56;
-/** The lower third's share of the picture's height. */
 export const LOWER_SHARE = 0.36;
 /** The room the chat button takes beside the message box: its 44 px and the
  *  composer row's own gap. */
@@ -163,7 +160,6 @@ export function holdsLate(event: VerticalAvailable, ticket: number | null): bool
   return event.ticket > ticket;
 }
 
-/** The chat's next state. */
 export function nextChat(state: VerticalChatState, input: VerticalChatInput): VerticalChatState {
   switch (state) {
     case 'lower':
@@ -253,13 +249,11 @@ export function missedWords(count: number): string {
   return resumeCountText(count);
 }
 
-/** What TalkBack reads for the chat button. */
 export function missedSpoken(count: number): string {
   if (count <= 0) return 'Show chat';
   return `Show chat, ${count} new ${count === 1 ? 'message' : 'messages'}`;
 }
 
-/** The pill's word (the picture it switches to) and what TalkBack reads. */
 export function pill(served: StreamView): { text: string; spoken: string } {
   return served === 'vertical'
     ? { text: 'Landscape', spoken: 'Watch landscape' }
@@ -279,7 +273,6 @@ export const AD_FREE_DETAIL = 'Vertical view plays straight from Twitch. Ads can
 export class MissedCount {
   private anchors = new Map<string, number>();
 
-  /** Chat was cleared: count from here. */
   clear(key: string, value: number): void {
     this.anchors.set(key, value);
   }
@@ -315,7 +308,6 @@ export function queueSkips(c: {
   return c.served === c.wanted;
 }
 
-/** Reads a `view` off a start's answer. */
 export function parseView(v: unknown): StreamView | null {
   return v === 'landscape' || v === 'vertical' ? v : null;
 }

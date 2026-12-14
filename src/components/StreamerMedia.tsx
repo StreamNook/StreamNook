@@ -22,7 +22,6 @@ export default function StreamerMedia({
 }: {
   broadcasterId: string;
   kind: 'clips' | 'videos';
-  /** The profile already knows the channel's avatar; the cards reuse it. */
   channelAvatarUrl?: string;
   channelPartner?: boolean;
 }) {
@@ -46,8 +45,7 @@ export default function StreamerMedia({
   const [loadingMore, setLoadingMore] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // game_id → category name, resolved lazily for clips (clips carry game_id, not
-  // the name). The ref tracks which ids we've already requested to avoid refetch.
+  // game_id → category name, resolved lazily for clips (clips carry game_id, not the name).
   const [gameNames, setGameNames] = useState<Record<string, string>>({});
   const requestedGamesRef = useRef<Set<string>>(new Set());
 
@@ -60,7 +58,6 @@ export default function StreamerMedia({
   // (reactions arrive after the list, and Twitch won't sort the list by them).
   const [clipSort, setClipSort] = useState<'views' | 'likes'>('views');
 
-  // Initial load (reloads when the clip period changes).
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -142,9 +139,8 @@ export default function StreamerMedia({
     };
   }, [clips, kind]);
 
-  // Batch-fetch reactions ("likes") for any newly loaded clips (deduped via the
-  // ref). Fails soft: if the user isn't logged in the call errors and the grid
-  // just shows no reaction counts. clip.id is the slug = the reaction contentKey.
+  // Fails soft: if the user isn't logged in the call errors and the grid just
+  // shows no reaction counts. clip.id is the slug = the reaction contentKey.
   useEffect(() => {
     if (kind !== 'clips') return;
     const missing = clips
@@ -162,8 +158,6 @@ export default function StreamerMedia({
           return next;
         });
       })
-      // Fails soft: if the fetch errors (e.g. not authed for drops) the grid just
-      // shows no reaction counts — no toast, since it's an optional enhancement.
       .catch((e) => Logger.warn('[StreamerMedia] reactions fetch failed:', e));
     return () => {
       cancelled = true;
@@ -196,7 +190,6 @@ export default function StreamerMedia({
           limit: 40,
           cursor,
         });
-        // Same page-boundary overlap guard as clips: drop already-present ids.
         setVideos((prev) => {
           const seen = new Set(prev.map((v) => v.id));
           return [...prev, ...items.filter((v) => !seen.has(v.id))];
@@ -223,9 +216,7 @@ export default function StreamerMedia({
     ? videos.filter((v) => v.title.toLowerCase().includes(q) || v.user_name.toLowerCase().includes(q))
     : videos;
 
-  // Clips arrive view-sorted from Twitch; "Most reactions" reorders the loaded
-  // grid by reaction total (clips whose reactions haven't arrived yet sink to the
-  // bottom until they load). "Most viewed" keeps Twitch's original order.
+  // Clips whose reactions haven't arrived yet sink to the bottom until they load.
   const displayedClips =
     clipSort === 'likes'
       ? [...shownClips].sort((a, b) => (reactions[b.id]?.total ?? -1) - (reactions[a.id]?.total ?? -1))
@@ -285,7 +276,6 @@ export default function StreamerMedia({
 
   return (
     <div className="scrollbar-thin h-full overflow-y-auto p-4">
-      {/* Toolbar: search (titles + creators) + clip period filter */}
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="group relative">
           <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-textSecondary transition-colors group-focus-within:text-accent">

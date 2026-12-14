@@ -1,8 +1,5 @@
-// The tall layout's chat on Android (SN-40): the lower third's rows are inert
-// and live, its cards fold to strips that grow the chat, Back folds a grown
-// chat first, and the watch layer wires every gesture and state through the
-// shared rules. Source pins read the files as text (CRLF-normalized), as the
-// other wiring tests here do.
+// The tall layout's chat on Android (SN-40). Source pins read the files as
+// text (CRLF-normalized), as the other wiring tests here do.
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -86,7 +83,7 @@ describe('the lower third gates (source pins)', () => {
     for (const handler of ['onPointerDown', 'onPointerMove', 'onPointerUp', 'onPointerCancel']) {
       expect(pane).toContain(`${handler}={folded ? undefined : press.${handler}}`);
     }
-    expect(pane).toContain('onPauseIntent={folded ? undefined : () => pause(true)}');
+    expect(pane).toContain('onPauseIntent={folded ? undefined : (opts) => pause(true, opts?.deliberate ? { force: true } : undefined)}');
     // The folded list carries sn-chat-vertical (the over-video ink beside it is
     // overVideo.test.ts's pin).
     expect(pane).toMatch(/\$\{folded \? [`'] sn-chat-vertical\b/);

@@ -19,7 +19,6 @@
 //!  - a virtual playhead consuming real time from a 1.5s cushion: stall count
 //!    and durations.
 
-#![allow(clippy::print_stdout)]
 
 use std::time::{Duration, Instant};
 

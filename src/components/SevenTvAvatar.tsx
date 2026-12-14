@@ -209,6 +209,7 @@ export const SevenTvAvatar = forwardRef<HTMLImageElement, SevenTvAvatarProps>(fu
       onError={(e) => {
         if (showsSevenTv) {
           setFailedUrl(shown);
+          if (!src) onError?.(e);
           return;
         }
         onError?.(e);

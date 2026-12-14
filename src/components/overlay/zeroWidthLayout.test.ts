@@ -1,8 +1,4 @@
-// Run with: npm test
-//
 // Zero-width emotes (7TV's overlay flag) draw on top of the emote before them.
-// The overlay used to lay them side by side, which turns a hat or a rain
-// overlay into a stray second picture.
 
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
@@ -54,7 +50,6 @@ test('only one whitespace run is bridged', () => {
 });
 
 test('an overlay that will render as its word stays in the text flow', () => {
-  // A hidden personal emote shows the typed word; stacked, it would print over the emote.
   const personal = emote('myHat', true, { is_personal: true });
   const { attached, skip } = zeroWidthLayout([emote('KEKW'), text(' '), personal], (s) => s !== personal);
   assert.equal(attached.size, 0);
@@ -62,7 +57,6 @@ test('an overlay that will render as its word stays in the text flow', () => {
 });
 
 test('an emote shown as its word carries no overlay', () => {
-  // A hidden personal emote shows the typed word; a hat stacked on it would print over the text.
   const personal = emote('myEmote', false, { is_personal: true });
   const { attached } = zeroWidthLayout([personal, text(' '), emote('RainTime', true)], (s) => s !== personal);
   assert.equal(attached.size, 0);

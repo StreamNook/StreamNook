@@ -16,17 +16,43 @@ export function seventvEmoteChanges(payload: EmoteSetUpdatePayload, before: read
   const sevenTv = (e: { id: string; name: string; provider?: string }) => !e.provider || e.provider === '7tv';
   const addedRows = (payload.composed?.added ?? []).filter(sevenTv);
   const removedRows = payload.composed?.removed ?? [];
-  const urlOf = (name: string, rows: readonly { id: string; name: string; url?: string; provider?: string }[]): string | undefined => {
+  type RowLike = { id: string; name: string; url?: string; provider?: string; isUnlisted?: boolean; is_unlisted?: boolean };
+  const infoOf = (name: string, rows: readonly RowLike[]): { emoteUrl?: string; isUnlisted?: boolean } => {
     const row = rows.find((e) => e.name === name && sevenTv(e));
-    if (!row) return undefined;
-    return row.id ? seventvEmoteImageUrl(row.id) : row.url || undefined;
+    if (!row) return {};
+    const emoteUrl = row.id ? seventvEmoteImageUrl(row.id) : row.url || undefined;
+    const isUnlisted = row.isUnlisted || row.is_unlisted ? true : undefined;
+    return { emoteUrl, isUnlisted };
   };
   const out: SeventvEmoteChange[] = [];
-  const push = (change: SeventvEmoteChange, url: string | undefined) => out.push(url ? { ...change, emoteUrl: url } : change);
-  for (const name of payload.added) push({ action: 'added', actor, name }, urlOf(name, addedRows));
-  for (const name of payload.removed) push({ action: 'removed', actor, name }, urlOf(name, before) ?? urlOf(name, removedRows));
+  const push = (change: SeventvEmoteChange, info: { emoteUrl?: string; isUnlisted?: boolean }) =>
+    out.push({
+      ...change,
+      ...(info.emoteUrl ? { emoteUrl: info.emoteUrl } : {}),
+      ...(info.isUnlisted ? { isUnlisted: true } : {}),
+    });
+  for (const name of payload.added) push({ action: 'added', actor, name }, infoOf(name, addedRows));
+  for (const name of payload.removed) {
+    const fromBefore = infoOf(name, before);
+    const fromRemoved = infoOf(name, removedRows);
+    push(
+      { action: 'removed', actor, name },
+      {
+        emoteUrl: fromBefore.emoteUrl ?? fromRemoved.emoteUrl,
+        isUnlisted: fromBefore.isUnlisted || fromRemoved.isUnlisted ? true : undefined,
+      },
+    );
+  }
   for (const r of payload.renamed) {
-    push({ action: 'renamed', actor, name: r.new, oldName: r.old }, urlOf(r.new, addedRows) ?? urlOf(r.old, before));
+    const fromAdded = infoOf(r.new, addedRows);
+    const fromBefore = infoOf(r.old, before);
+    push(
+      { action: 'renamed', actor, name: r.new, oldName: r.old },
+      {
+        emoteUrl: fromAdded.emoteUrl ?? fromBefore.emoteUrl,
+        isUnlisted: fromAdded.isUnlisted || fromBefore.isUnlisted ? true : undefined,
+      },
+    );
   }
   return out;
 }

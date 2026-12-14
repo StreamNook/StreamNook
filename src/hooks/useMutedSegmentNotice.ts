@@ -18,14 +18,7 @@ export function skipMutedTarget(range: MutedRange, duration: number): number {
   return range.end_secs;
 }
 
-/**
- * Which muted range the playhead is currently inside, or null.
- *
- * Rides the `timeupdate` the media element already fires rather than adding a
- * timer, and commits state only when the CONTAINING RANGE changes, so a
- * three-minute mute costs two renders instead of 4 Hz of them. Attaches no
- * listener at all when there are no ranges.
- */
+/** Commits state only when the containing range changes, so a three-minute mute costs two renders instead of 4 Hz of them. */
 export function useMutedSegmentNotice(
   videoRef: RefObject<HTMLVideoElement | null>,
   ranges: MutedRange[],

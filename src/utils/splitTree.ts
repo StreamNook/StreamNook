@@ -96,7 +96,6 @@ function map(tree: SplitNode, fn: (n: SplitNode) => SplitNode): SplitNode {
   return a === tree.a && b === tree.b ? tree : { ...tree, a, b };
 }
 
-/** Replace `leafId` with a split of it and a new leaf showing `newKey`. */
 export function splitLeaf(tree: SplitNode, leafId: string, dir: SplitDir, newKey: string | null): SplitNode {
   return map(tree, (n) =>
     n.kind === 'leaf' && n.id === leafId
@@ -142,12 +141,10 @@ export function removeKey(tree: SplitNode, key: string): SplitNode {
   return next ?? tree;
 }
 
-/** True when any leaf shows `key`, or a null leaf would (when key is active). */
 export function showsKey(tree: SplitNode, key: string, activeKey: string | null): boolean {
   return leaves(tree).some((l) => l.key === key || (l.key === null && activeKey === key));
 }
 
-/** Structural check for persisted JSON. */
 export function isSplitNode(v: unknown, depth = 0): v is SplitNode {
   if (!v || typeof v !== 'object' || depth > 16) return false;
   const n = v as Record<string, unknown>;

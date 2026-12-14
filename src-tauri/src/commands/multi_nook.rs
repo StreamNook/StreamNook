@@ -1,6 +1,6 @@
 use crate::commands::streaming::StreamStartResult;
 use crate::models::settings::{AppState, AudioBoostSettings};
-use crate::rt::AppHandle;
+use crate::rt::{AppHandle, Window};
 use crate::services::multi_nook_server::{
     MultiNookServer, PromotionTarget, TileProfile, TilePromotion, TileRefresher,
 };
@@ -11,7 +11,7 @@ use crate::services::providers::source::PlaybackKind;
 use crate::services::providers::watch_urls::WatchTarget;
 use crate::services::twitch_resolver as tr;
 use log::debug;
-use tauri::State;
+use tauri::{Emitter, State};
 
 /// Maximum number of concurrent streams allowed
 const MAX_STREAMS: usize = 25;
@@ -307,7 +307,7 @@ fn cap_for(state: &State<'_, AppState>, small: Option<bool>) -> Result<Option<u3
 
 /// The CODECS of the rendition a resolve picked: by its URL, else by its
 /// name, else the source tier for "best".
-fn variant_codecs(master: &str, url: &str, quality: &str) -> Option<String> {
+pub(crate) fn variant_codecs(master: &str, url: &str, quality: &str) -> Option<String> {
     let variants = tr::parse_master(master);
     let by_url = variants.iter().find(|v| v.url == url);
     let by_name = || variants.iter().find(|v| v.name.eq_ignore_ascii_case(quality));
@@ -343,7 +343,7 @@ fn codec_family(codecs: &str) -> Option<&'static str> {
 }
 
 /// Whether two renditions decode alike. Unknown on either side is not safe.
-fn same_codec_family(a: Option<&str>, b: Option<&str>) -> bool {
+pub(crate) fn same_codec_family(a: Option<&str>, b: Option<&str>) -> bool {
     match (a.and_then(codec_family), b.and_then(codec_family)) {
         (Some(x), Some(y)) => x == y,
         _ => false,
@@ -954,8 +954,7 @@ pub async fn stop_multi_nook(app: AppHandle, stream_id: String) -> Result<(), St
     // The watch session's tile list is MultiNook's, which only the desktop has.
     #[cfg(desktop)]
     crate::services::watch_session::remove_playing_tile(&app, &stream_id);
-    #[cfg(not(desktop))]
-    let _ = &app;
+    crate::commands::streaming::tell_playback_ended_from_app(&app, &stream_id);
     MultiNookServer::stop_instance(&stream_id)
         .await
         .map_err(|e| e.to_string())
@@ -976,7 +975,22 @@ pub async fn stop_all_multi_nooks() -> Result<(), String> {
     crate::services::watch_minutes::clear_tiles();
     #[cfg(desktop)]
     crate::services::watch_session::clear_playing_tiles();
+    tell_tiles_ended_except(None).await;
     MultiNookServer::stop_all().await.map_err(|e| e.to_string())
+}
+
+/// Each tile still running, but for `kept` (one the main player takes over),
+/// is told to the playback plugin as ended, before the relays go down.
+/// `stop_all_for_closed_main` reaches this through `stop_all_multi_nooks`.
+async fn tell_tiles_ended_except(kept: Option<&str>) {
+    let Some(app) = crate::services::stream_server::app_handle() else {
+        return;
+    };
+    for stream_id in MultiNookServer::get_active_streams().await {
+        if kept != Some(stream_id.as_str()) {
+            crate::commands::streaming::tell_playback_ended_from_app(&app, &stream_id);
+        }
+    }
 }
 
 /// The main window is gone, and its grid with it: every tile's relay stops
@@ -1048,6 +1062,7 @@ async fn start_promoted_relay(target: &PromotionTarget, probe_ll: bool) -> Resul
 #[tauri::command]
 pub async fn promote_multi_nook_tile(
     stream_id: String,
+    state: State<'_, AppState>,
 ) -> Result<Option<StreamStartResult>, String> {
     let Some(target) = MultiNookServer::promotion_target(&stream_id).await else {
         debug!(
@@ -1116,14 +1131,22 @@ pub async fn promote_multi_nook_tile(
     crate::services::watch_minutes::clear_tiles();
     #[cfg(desktop)]
     crate::services::watch_session::clear_playing_tiles();
-    MultiNookServer::stop_all().await.map_err(|e| e.to_string())?;
 
     // Register the solo session only once the relay is serving, matching
     // `start_live`: the plugin protocol's "solo" stream id must always address a
     // live relay.
+    crate::commands::streaming::tell_playback_ended(
+        state.plugin_host.clone(),
+        crate::services::stream_server::SOLO_STREAM_ID,
+    );
     if let Some(ref s) = status {
         crate::services::stream_server::set_solo_session(Some(s.channel.clone()));
+        if s.mode == "plugin" {
+            state.plugin_host.move_to_solo(&stream_id, &s.channel);
+        }
     }
+    tell_tiles_ended_except(Some(&stream_id)).await;
+    MultiNookServer::stop_all().await.map_err(|e| e.to_string())?;
 
     debug!(
         "[MultiNook] '{}' promoted to the solo player on port {} without resolving again",
@@ -1203,22 +1226,40 @@ pub async fn set_multi_nook_sync_delay(seconds: Option<f64>) -> Result<(), Strin
 /// every open window re-read its settings, once per scroll notch.
 #[tauri::command]
 pub fn set_multi_nook_slot_audio(
+    app: AppHandle,
+    window: Window,
     slot_id: String,
     volume: f32,
     muted: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let mut settings = state.settings.lock().map_err(|e| e.to_string())?;
-    let Some(slot) = settings.multi_nook_slots.iter_mut().find(|s| s.id == slot_id) else {
-        return Ok(());
-    };
-    let volume = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { slot.volume };
-    if slot.volume == volume && slot.muted == muted {
-        return Ok(());
+    let mut clamped_volume = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { 1.0 };
+    {
+        let mut settings = state.settings.lock().map_err(|e| e.to_string())?;
+        if let Some(slot) = settings.multi_nook_slots.iter_mut().find(|s| s.id == slot_id) {
+            clamped_volume = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { slot.volume };
+            if slot.volume != clamped_volume || slot.muted != muted {
+                slot.volume = clamped_volume;
+                slot.muted = muted;
+                crate::commands::settings::write_settings_to_disk(&settings)?;
+            }
+        }
     }
-    slot.volume = volume;
-    slot.muted = muted;
-    crate::commands::settings::write_settings_to_disk(&settings)
+    if window.label().starts_with("nook-popout-") {
+        // Pop-out windows are a desktop thing, and so is their module.
+        #[cfg(desktop)]
+        crate::commands::popout_window::note_nook_popout_audio(&slot_id, clamped_volume, muted);
+        let _ = app.emit_to(
+            "main",
+            "nook-popout-audio",
+            serde_json::json!({
+                "slotId": slot_id,
+                "volume": clamped_volume,
+                "muted": muted,
+            }),
+        );
+    }
+    Ok(())
 }
 
 /// One tile's own Audio Boost, written into the saved grid in place the same

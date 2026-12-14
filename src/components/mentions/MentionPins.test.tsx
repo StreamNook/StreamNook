@@ -94,7 +94,6 @@ describe('MentionPinsBlock', () => {
     act(() => {
       clear.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
     });
-    // A third pin lands between the press and the click.
     render(pins(1, 2, 3));
     const clear2 = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Clear all') as HTMLElement;
     act(() => clear2.click());
@@ -146,5 +145,21 @@ describe('MentionPinsBlock', () => {
     const reportVisible = vi.fn();
     render(pins(1), { shown: false, reportVisible });
     expect(reportVisible).toHaveBeenLastCalledWith([]);
+  });
+
+  it('shows a one-click Reply button on own-chat pins without triggering onOpenOwn (SN-814)', () => {
+    const own = vi.fn();
+    const reply = vi.fn();
+    const [p1, p2] = pins(1, 2);
+    p2.channel_mark = { platform: 'twitch', channel: 'otherchan', room: 'twitch:otherchan' };
+    render([p1, p2], { onOpenOwn: own, onReply: reply });
+    const btn1 = host.querySelector('[data-pin-id="sample-pin-1"] button[aria-label^="Reply to"]') as HTMLElement | null;
+    const btn2 = host.querySelector('[data-pin-id="sample-pin-2"] button[aria-label^="Reply to"]') as HTMLElement | null;
+    expect(btn1).not.toBeNull();
+    expect(btn2).toBeNull();
+    act(() => btn1!.click());
+    expect(reply).toHaveBeenCalledTimes(1);
+    expect(reply.mock.calls[0][0].entry.id).toBe('sample-pin-1');
+    expect(own).not.toHaveBeenCalled();
   });
 });

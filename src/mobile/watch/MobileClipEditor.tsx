@@ -129,8 +129,6 @@ function ErrorLine({ text, className = '' }: { text: string; className?: string 
   );
 }
 
-// --- Trimming (and getting the footage, in the same layout) ---------------------------
-
 const Trim: React.FC<{
   view: ClipSessionView;
   page: { visible: boolean; pip: boolean };
@@ -167,7 +165,6 @@ const Trim: React.FC<{
     [],
   );
 
-  // --- The preview ---
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -249,7 +246,6 @@ const Trim: React.FC<{
     stopRef.current = () => v.removeEventListener('timeupdate', stop);
   };
 
-  // --- The timeline (moves drawn straight on the elements while a finger drags) ---
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const span = useRef<HTMLDivElement | null>(null);
@@ -350,7 +346,6 @@ const Trim: React.FC<{
     movedRef.current = null;
   };
 
-  // --- Title and Create ---
   const onTitle = (value: string, composing: boolean) => {
     const next = composing || value.length <= 100 ? value : titleCut(value);
     setTitle(next);
@@ -547,8 +542,6 @@ const Trim: React.FC<{
   );
 };
 
-// --- Made -----------------------------------------------------------------------------
-
 const Result: React.FC<{ view: ClipSessionView; page: { visible: boolean; pip: boolean } }> = ({ view, page }) => {
   const made = view.made!;
   const addToast = useAppStore((s) => s.addToast);
@@ -631,8 +624,6 @@ const Result: React.FC<{ view: ClipSessionView; page: { visible: boolean; pip: b
     </div>
   );
 };
-
-// --- Failed ---------------------------------------------------------------------------
 
 const Failed: React.FC<{ view: ClipSessionView; onClose: () => void }> = ({ view, onClose }) => (
   <div className="flex flex-col gap-4 pt-2">

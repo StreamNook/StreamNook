@@ -1,14 +1,47 @@
 // @vitest-environment node
-// SN-758: the palette's channel rows. Followed and searched channels carry what
-// the rich row draws (live, viewers, game, title, start, partner), and one
-// channel found both ways shows once, as the followed row.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ invoke: vi.fn(), followed: [] as unknown[] }));
+const storageBacking = new Map<string, string>();
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: (k: string) => storageBacking.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      storageBacking.set(k, String(v));
+    },
+    removeItem: (k: string) => {
+      storageBacking.delete(k);
+    },
+    clear: () => {
+      storageBacking.clear();
+    },
+  },
+});
 
-// Always a promise: logService's flush timer can call invoke after the mocks are reset.
-vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => mocks.invoke(...a) ?? Promise.resolve(undefined) }));
-vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}), emit: vi.fn(async () => {}) }));
+const mocks = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  followed: [] as unknown[],
+  liveByKey: {} as Record<string, unknown>,
+  settings: {} as Record<string, unknown>,
+  startStream: vi.fn(),
+  startOfflineChat: vi.fn(),
+  toggleHome: vi.fn(),
+  addToast: vi.fn(),
+  isHomeActive: false,
+  isMainWindow: false,
+  openStreamInMultiNook: vi.fn(),
+}));
+
+vi.mock('@tauri-apps/api/core', () => ({
+  Channel: class MockChannel<T> {
+    onmessage: ((msg: T) => void) | null = null;
+  },
+  invoke: (...a: unknown[]) => mocks.invoke(...a) ?? Promise.resolve(undefined),
+}));
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn(async () => () => {}),
+  emit: vi.fn(async () => {}),
+}));
 vi.mock('../stores/AppStore', () => ({
   useAppStore: {
     getState: () => ({
@@ -16,10 +49,22 @@ vi.mock('../stores/AppStore', () => ({
       currentMediaType: null,
       followedStreams: mocks.followed,
       currentUser: null,
-      settings: {},
+      settings: mocks.settings,
+      isHomeActive: mocks.isHomeActive,
+      startStream: mocks.startStream,
+      startOfflineChat: mocks.startOfflineChat,
+      toggleHome: mocks.toggleHome,
+      addToast: mocks.addToast,
     }),
   },
   clipSourceOf: vi.fn(),
+}));
+vi.mock('../stores/followsStore', () => ({
+  useFollowsStore: {
+    getState: () => ({
+      liveByKey: mocks.liveByKey,
+    }),
+  },
 }));
 vi.mock('../stores/multiNookStore', () => ({ usemultiNookStore: { getState: () => ({}) } }));
 vi.mock('../stores/chatDockStore', () => ({
@@ -33,9 +78,26 @@ vi.mock('../keybindings/chatModController', () => ({ getChatModController: () =>
 vi.mock('../keybindings/chatSearchController', () => ({ getChatSearchController: () => null }));
 vi.mock('../keybindings/paneFocusController', () => ({ getPaneFocusController: () => null }));
 vi.mock('./windowFullscreen', () => ({ exitPlayerFullscreen: vi.fn() }));
-vi.mock('./platform', () => ({ IS_MAC: false, IS_MOBILE: false }));
+vi.mock('./platform', () => ({
+  IS_MAC: false,
+  IS_MOBILE: false,
+  isMainWindow: () => mocks.isMainWindow,
+}));
+vi.mock('./openInMultiNook', () => ({
+  openStreamInMultiNook: (...a: unknown[]) => mocks.openStreamInMultiNook(...a),
+}));
 
-import { dedupePaletteItems, getFollowedItems, searchTwitchChannels } from './commandPaletteSources';
+import {
+  channelDedupeKey,
+  dedupePaletteItems,
+  directChannelUrlItem,
+  getFollowedItems,
+  loadRecentChannels,
+  pushRecentChannel,
+  recentChannelToItem,
+  searchAllChannels,
+  searchTwitchChannels,
+} from './commandPaletteSources';
 
 const stream = (over: Record<string, unknown>) => ({
   id: '1',
@@ -55,9 +117,19 @@ const stream = (over: Record<string, unknown>) => ({
 });
 
 beforeEach(() => {
+  storageBacking.clear();
   mocks.invoke.mockReset();
   mocks.invoke.mockResolvedValue(undefined);
   mocks.followed = [];
+  mocks.liveByKey = {};
+  mocks.settings = {};
+  mocks.startStream.mockReset();
+  mocks.startOfflineChat.mockReset();
+  mocks.toggleHome.mockReset();
+  mocks.addToast.mockReset();
+  mocks.isHomeActive = false;
+  mocks.isMainWindow = false;
+  mocks.openStreamInMultiNook.mockReset();
 });
 
 describe('channel rows', () => {
@@ -66,12 +138,14 @@ describe('channel rows', () => {
     const [row] = getFollowedItems();
     expect(row.channel).toEqual({
       login: 'summit1g',
+      provider: 'twitch',
       live: true,
       viewers: 8314,
       game: 'World of Warcraft',
       streamTitle: 'WoW Classic grind',
       startedAt: '2026-12-04T14:00:00Z',
       verified: true,
+      thumbnailUrl: 'https://static-cdn.jtvnw.net/jtv_user_pictures/summit.png',
     });
   });
 
@@ -85,6 +159,7 @@ describe('channel rows', () => {
     expect(row.section).toBe('Streamers');
     expect(row.channel).toEqual({
       login: 'summit1g',
+      provider: 'twitch',
       live: false,
       viewers: 0,
       game: 'World of Warcraft',
@@ -95,8 +170,6 @@ describe('channel rows', () => {
   });
 
   it('a channel found both ways shows once, as the followed row', async () => {
-    // Fails with the old check: it keyed the search row by name and the
-    // followed row by id, so both stayed (summit1g twice in SN-758).
     mocks.followed = [stream({})];
     mocks.invoke.mockImplementation(async (cmd: string) =>
       cmd === 'search_channels' ? [stream({}), stream({ user_id: '9', user_login: 'summit2g', user_name: 'summit2g' })] : undefined,
@@ -109,9 +182,247 @@ describe('channel rows', () => {
     ]);
   });
 
-  it('keeps a chatter row beside the same person\'s channel row (it whispers)', () => {
+  it("keeps a chatter row beside the same person's channel row (it whispers)", () => {
     mocks.followed = [stream({})];
     const chatter = { id: 'chatter.26490481', section: 'Recent Chatters' as const, title: 'summit1g', twitchUserId: '26490481', run: () => {} };
     expect(dedupePaletteItems([...getFollowedItems(), chatter])).toHaveLength(2);
+  });
+
+  it('merges liveByKey from followsStore while filtering out offline rows', () => {
+    mocks.followed = [stream({})];
+    mocks.liveByKey = {
+      'kick:xqc': stream({
+        provider: 'kick',
+        user_id: '77',
+        user_login: 'xqc',
+        user_name: 'xQc',
+        is_live: true,
+        viewer_count: 15000,
+      }),
+      'kick:offlineguy': stream({
+        provider: 'kick',
+        user_id: '88',
+        user_login: 'offlineguy',
+        user_name: 'OfflineGuy',
+        is_live: false,
+        viewer_count: 0,
+      }),
+    };
+    const items = getFollowedItems();
+    expect(items.map((r) => [r.id, r.channel?.provider])).toEqual([
+      ['stream.26490481', 'twitch'],
+      ['stream.kick:xqc', 'kick'],
+    ]);
+    expect(items[1].twitchUserId).toBeUndefined();
+    expect(items[1].channel?.channelId).toBeUndefined();
+  });
+
+  it('dedupes per-provider with makeKey and preserves case-sensitive YouTube IDs and YouTube-only channelId', () => {
+    mocks.followed = [
+      stream({ user_id: '100', user_login: 'xqc', user_name: 'xQc' }),
+    ];
+    mocks.liveByKey = {
+      'kick:xqc': stream({ provider: 'kick', user_id: '999', user_login: 'xqc', user_name: 'xQc', is_live: true }),
+      'youtube:AbCdEf12345': stream({
+        provider: 'youtube',
+        user_id: 'UC1234567890123456789012',
+        user_login: 'AbCdEf12345',
+        user_name: 'Creator A',
+        is_live: true,
+      }),
+      'youtube:abcdef12345': stream({
+        provider: 'youtube',
+        user_id: 'UC9999999999999999999999',
+        user_login: 'abcdef12345',
+        user_name: 'Creator B',
+        is_live: true,
+      }),
+    };
+    const items = getFollowedItems();
+    expect(dedupePaletteItems(items)).toHaveLength(4);
+    expect(items[2].channel?.channelId).toBe('UC1234567890123456789012');
+    expect(items[1].channel?.channelId).toBeUndefined();
+    expect(items[0].channel?.channelId).toBeUndefined();
+  });
+
+  it('never falls back Twitch avatarUrl to a {width}x{height} thumbnail_url template', async () => {
+    mocks.invoke.mockImplementation(async (cmd: string) =>
+      cmd === 'search_channels'
+        ? [
+            stream({
+              profile_image_url: '',
+              thumbnail_url: 'https://static-cdn.jtvnw.net/previews-ttv/live_user_x-{width}x{height}.jpg',
+            }),
+          ]
+        : undefined,
+    );
+    const [row] = await searchTwitchChannels('summit');
+    expect(row.avatarUrl).toBeUndefined();
+  });
+
+  it('routes non-Twitch offline and recent channels through startStream, never startOfflineChat', async () => {
+    mocks.invoke.mockImplementation(async (cmd: string) =>
+      cmd === 'search_channels'
+        ? [
+            stream({
+              provider: 'kick',
+              user_id: '555',
+              user_login: 'xqc',
+              user_name: 'xQc',
+              is_live: false,
+              viewer_count: 0,
+            }),
+          ]
+        : undefined,
+    );
+    const [kickOffline] = await searchTwitchChannels('xqc');
+    await kickOffline.run();
+    expect(mocks.startOfflineChat).not.toHaveBeenCalled();
+    expect(mocks.startStream).toHaveBeenCalledWith('xqc', expect.objectContaining({ provider: 'kick' }));
+
+    mocks.startStream.mockReset();
+    const ytRecent = recentChannelToItem({
+      id: 'streamer.youtube:AbCdEf12345',
+      title: 'Creator A',
+      provider: 'youtube',
+      login: 'AbCdEf12345',
+      channelId: 'UC1234567890123456789012',
+      verified: false,
+    });
+    await ytRecent.run();
+    expect(mocks.startOfflineChat).not.toHaveBeenCalled();
+    expect(mocks.startStream).toHaveBeenCalledWith(
+      'UC1234567890123456789012',
+      expect.objectContaining({ provider: 'youtube' }),
+    );
+
+    mocks.startStream.mockReset();
+    const malformedKickRecent = recentChannelToItem({
+      id: 'streamer.kick:xqc',
+      title: 'xQc',
+      provider: 'kick',
+      login: 'xqc',
+      channelId: 'UCmalformedNonYouTubeId',
+      verified: false,
+    });
+    expect(malformedKickRecent.channel?.channelId).toBeUndefined();
+    await malformedKickRecent.run();
+    expect(mocks.startStream).toHaveBeenCalledWith(
+      'xqc',
+      expect.objectContaining({ id: 'xqc', user_id: '', provider: 'kick' }),
+    );
+  });
+
+  it('persists StoredRecentChannel snapshots and matches live followed rows via channelDedupeKey', async () => {
+    mocks.invoke.mockImplementation(async (cmd: string) =>
+      cmd === 'search_channels' ? [stream({ is_live: false, viewer_count: 0 })] : undefined,
+    );
+    const [searched] = await searchTwitchChannels('summit');
+    pushRecentChannel(searched);
+    const stored = loadRecentChannels();
+    expect(stored).toHaveLength(1);
+    expect(stored[0].id).toBe('streamer.26490481');
+
+    const hydrated = recentChannelToItem(stored[0]);
+    mocks.followed = [stream({})];
+    const [liveFollowed] = getFollowedItems();
+    expect(channelDedupeKey(hydrated)).toBe(channelDedupeKey(liveFollowed));
+
+    pushRecentChannel(liveFollowed);
+    const afterUpgrade = loadRecentChannels();
+    expect(afterUpgrade).toHaveLength(1);
+    expect(afterUpgrade[0].id).toBe('stream.26490481');
+  });
+
+  it('filters hidden platforms via suggest_platforms_off and streams progressive merged batches in searchAllChannels', async () => {
+    mocks.settings = { suggest_platforms_off: ['youtube', 'tiktok'] };
+    const progressSnapshots: string[][] = [];
+
+    mocks.invoke.mockImplementation(async (cmd: string, args: Record<string, unknown>) => {
+      if (cmd !== 'search_platforms') return undefined;
+      expect(args.query).toBe('xqc');
+      expect(args.providers).toEqual(['twitch', 'kick']);
+      const onBatch = args.onBatch as { onmessage: ((b: unknown) => void) | null };
+      onBatch.onmessage?.({
+        provider: 'kick',
+        streams: [
+          stream({
+            provider: 'kick',
+            user_id: '77',
+            user_login: 'xqc',
+            user_name: 'xQc',
+            is_live: true,
+            viewer_count: 24000,
+          }),
+        ],
+        ranks: [0],
+        error: null,
+      });
+      onBatch.onmessage?.({
+        provider: 'twitch',
+        streams: [
+          stream({
+            provider: 'twitch',
+            user_id: '71092938',
+            user_login: 'xqc',
+            user_name: 'xQc',
+            is_live: true,
+            viewer_count: 32000,
+          }),
+        ],
+        ranks: [0],
+        error: null,
+      });
+      return undefined;
+    });
+
+    const finalRows = await searchAllChannels('xqc', (items) => {
+      progressSnapshots.push(items.map((item) => item.id));
+    });
+
+    expect(mocks.invoke).toHaveBeenCalledWith(
+      'search_platforms',
+      expect.objectContaining({ query: 'xqc', providers: ['twitch', 'kick'] }),
+    );
+    expect(progressSnapshots).toEqual([
+      ['streamer.kick:xqc'],
+      ['streamer.71092938', 'streamer.kick:xqc'],
+    ]);
+    expect(finalRows.map((row) => [row.id, row.channel?.provider])).toEqual([
+      ['streamer.71092938', 'twitch'],
+      ['streamer.kick:xqc', 'kick'],
+    ]);
+  });
+
+  it('builds direct URL jump rows and excludes reserved platform path segments', () => {
+    const twitch = directChannelUrlItem('https://twitch.tv/shroud');
+    expect(twitch?.title).toBe('Open shroud on Twitch');
+    expect(twitch?.exactNames).toEqual(['https://twitch.tv/shroud']);
+    expect(twitch?.icon).toEqual({ kind: 'provider', provider: 'twitch' });
+
+    const kick = directChannelUrlItem('https://kick.com/xqc');
+    expect(kick?.title).toBe('Open xqc on Kick');
+
+    const yt = directChannelUrlItem('https://youtube.com/@MrBeast');
+    expect(yt?.title).toBe('Open @MrBeast on YouTube');
+
+    const tt = directChannelUrlItem('https://www.tiktok.com/@some.creator/live');
+    expect(tt?.title).toBe('Open some.creator on TikTok');
+
+    expect(directChannelUrlItem('https://twitch.tv/directory')).toBeNull();
+    expect(directChannelUrlItem('https://twitch.tv/videos')).toBeNull();
+    expect(directChannelUrlItem('https://kick.com/categories')).toBeNull();
+  });
+
+  it('gates onAddToMultiNook on live && isMainWindow()', () => {
+    mocks.followed = [stream({})];
+    mocks.isMainWindow = false;
+    expect(getFollowedItems()[0].channel?.onAddToMultiNook).toBeUndefined();
+
+    mocks.isMainWindow = true;
+    const item = getFollowedItems()[0];
+    expect(typeof item.channel?.onAddToMultiNook).toBe('function');
+    item.channel?.onAddToMultiNook?.();
+    expect(mocks.openStreamInMultiNook).toHaveBeenCalledTimes(1);
   });
 });

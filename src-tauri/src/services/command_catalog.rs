@@ -14,12 +14,13 @@ const SONG_ID: u8 = 8;
 /// Cannot be undone and reaches everyone (clear chat, run an ad, raid now, end a poll): a
 /// one-tap surface (the dock's Commands card) runs it on a press and hold.
 const HARSH: u8 = 16;
+const SEVENTV_EDITOR: u8 = 32;
 
 /// One built-in command.
 pub struct Builtin {
     pub name: &'static str,
     pub aliases: &'static [&'static str],
-    /// "Everyone" | "Moderator" | "Chat Flow" | "Engagement" | "Channel" | "Broadcaster"
+    /// "Everyone" | "Moderator" | "Chat Flow" | "Engagement" | "Channel" | "Broadcaster" | "7TV editor"
     pub category: &'static str,
     pub usage: &'static str,
     pub description: &'static str,
@@ -50,9 +51,12 @@ impl Builtin {
     pub fn harsh(&self) -> bool {
         self.flags & HARSH != 0
     }
+    /// Available in autocomplete and command sheets only when the signed-in 7TV account edits this Twitch channel.
+    pub fn seventv_editor(&self) -> bool {
+        self.flags & SEVENTV_EDITOR != 0
+    }
 }
 
-#[allow(clippy::too_many_arguments)]
 const fn cmd(
     name: &'static str,
     aliases: &'static [&'static str],
@@ -169,12 +173,14 @@ pub static BUILTINS: &[Builtin] = &[
     cmd("unignore", &[], "Everyone", "/unignore <user>", "Show someone you hid with /ignore again", "", &["/unignore someuser"], LOCAL),
     cmd("setcolor", &[], "Everyone", "/setcolor <user> <color|off>", "Show someone's name in a color you pick (only you see it)", "", &["/setcolor someuser orange", "/setcolor someuser #ff8800", "/setcolor someuser off"], LOCAL),
     cmd("setname", &[], "Everyone", "/setname <user> <nickname|off>", "Give someone a nickname only you see", "", &["/setname someuser Bob", "/setname someuser off"], LOCAL),
-    cmd("localmod", &[], "Everyone", "/localmod", "Show only moderators and the broadcaster in this chat (only for you)", "Turn it off with /localmodoff. It lasts until you close StreamNook.", &[], LOCAL | DESKTOP_ONLY),
-    cmd("localmodoff", &[], "Everyone", "/localmodoff", "Turn off the moderator-only view", "", &[], LOCAL | DESKTOP_ONLY),
-    cmd("localsub", &[], "Everyone", "/localsub", "Show only subscribers and staff in this chat (only for you)", "Turn it off with /localsuboff. It lasts until you close StreamNook.", &[], LOCAL | DESKTOP_ONLY),
-    cmd("localsuboff", &[], "Everyone", "/localsuboff", "Turn off the subscriber-only view", "", &[], LOCAL | DESKTOP_ONLY),
-    cmd("localascii", &[], "Everyone", "/localascii", "Show only messages in plain ASCII text (only for you)", "Hides messages with emoji or non-Latin text. Turn it off with /localasciioff.", &[], LOCAL | DESKTOP_ONLY),
-    cmd("localasciioff", &[], "Everyone", "/localasciioff", "Turn off the ASCII-only view", "", &[], LOCAL | DESKTOP_ONLY),
+    cmd("localmod", &[], "Everyone", "/localmod", "Show only moderators and the broadcaster in this chat (only for you)", "Turn it off with /localmodoff. It lasts until you close StreamNook.", &[], LOCAL),
+    cmd("localmodoff", &[], "Everyone", "/localmodoff", "Turn off the moderator-only view", "", &[], LOCAL),
+    cmd("localsub", &[], "Everyone", "/localsub", "Show only subscribers and staff in this chat (only for you)", "Turn it off with /localsuboff. It lasts until you close StreamNook.", &[], LOCAL),
+    cmd("localsuboff", &[], "Everyone", "/localsuboff", "Turn off the subscriber-only view", "", &[], LOCAL),
+    cmd("localascii", &[], "Everyone", "/localascii", "Show only messages in plain ASCII text (only for you)", "Hides messages with emoji or non-Latin text. Turn it off with /localasciioff.", &[], LOCAL),
+    cmd("localasciioff", &[], "Everyone", "/localasciioff", "Turn off the ASCII-only view", "", &[], LOCAL),
+    cmd("localr9k", &[], "Everyone", "/localr9k", "Collapse repeated identical messages in this chat (only for you)", "Turn it off with /localr9koff. Messages already in chat change at once, and it lasts until you close StreamNook.", &[], LOCAL),
+    cmd("localr9koff", &[], "Everyone", "/localr9koff", "Turn off local repeat collapsing for this chat", "", &[], LOCAL),
     cmd("search", &[], "Everyone", "/search", "Search this chat (same as Ctrl+F)", "", &[], LOCAL | DESKTOP_ONLY),
     cmd("favorite", &[], "Everyone", "/favorite [channel]", "Add this (or another) channel to your favorites", "", &[], LOCAL),
     cmd("unfavorite", &[], "Everyone", "/unfavorite [channel]", "Remove a channel from your favorites", "", &[], LOCAL),
@@ -187,7 +193,10 @@ pub static BUILTINS: &[Builtin] = &[
     cmd("addstreamhighlight", &[], "Everyone", "/addstreamhighlight [note]", "Note this moment of the stream in your highlights file", "Saves the time, the stream uptime, the title and your note. /openstreamhighlights opens the list.", &["/addstreamhighlight", "/addstreamhighlight insane clutch"], LOCAL),
     cmd("openstreamhighlights", &[], "Everyone", "/openstreamhighlights", "Open your stream highlights file", "", &[], LOCAL | DESKTOP_ONLY),
     cmd("emoteinfo", &["ffz", "ffzglobal", "bttv", "bttvemotes", "seventv", "twitchemotes"], "Everyone", "/emoteinfo", "Count the emotes loaded for this channel, per provider", "/ffz, /bttv and /seventv show just that provider.", &[], LOCAL),
-    cmd("7tv", &[], "Everyone", "/7tv <search|add|remove|rename> ...", "Find 7TV emotes, or edit this channel's set if you are its 7TV editor", "Adding, removing and renaming need a 7TV account that edits this channel, signed in under Settings.", &["/7tv search peepo", "/7tv add 01F6MQ33FG000FFJ97ZB8MWV52", "/7tv rename Okayeg OKEG", "/7tv remove OKEG"], 0),
+    cmd("7tv", &[], "Everyone", "/7tv <search|add|remove|rename|alias> ...", "Find 7TV emotes, or edit this channel's set if you are its 7TV editor", "Adding, removing and renaming need a 7TV account that edits this channel.", &["/7tv search peepo", "/7tv add 01F6MQ33FG000FFJ97ZB8MWV52", "/7tv rename Okayeg OKEG", "/7tv alias Okayeg OKEG", "/7tv remove OKEG"], 0),
+    cmd("add", &[], "7TV editor", "/add <link|id|name> [alias]", "Add a 7TV emote to this channel's set", "Shortcut for /7tv add. Available when your 7TV account can edit this channel's emotes.", &["/add 01F6MQ33FG000FFJ97ZB8MWV52", "/add peepoHey"], SEVENTV_EDITOR),
+    cmd("remove", &[], "7TV editor", "/remove <name>", "Remove a 7TV emote from this channel's set", "Shortcut for /7tv remove. Available when your 7TV account can edit this channel's emotes.", &["/remove OKEG"], SEVENTV_EDITOR),
+    cmd("alias", &[], "7TV editor", "/alias <old> <new>", "Rename a 7TV emote in this channel's set", "Shortcut for /7tv alias. Available when your 7TV account can edit this channel's emotes.", &["/alias Okayeg OKEG"], SEVENTV_EDITOR),
     cmd("streamlink", &["livestreamer"], "Everyone", "/streamlink [quality]", "Open this stream in Streamlink", "Needs Streamlink installed and on your PATH.", &["/streamlink", "/streamlink 720p60"], LOCAL | DESKTOP_ONLY),
     cmd("exporttext", &[], "Everyone", "/exporttext <file> <text>", "Add a line of text to a file in StreamNook's exports folder", "Text files only: the name ends in .txt, .csv, .log, .md or .json, and no ending means .txt.", &["/exporttext ideas next stream: speedrun"], LOCAL | DESKTOP_ONLY),
     cmd("openfile", &[], "Everyone", "/openfile [file]", "Show a file from the exports folder, or open the folder", "A file is shown selected in its folder, never run.", &[], LOCAL | DESKTOP_ONLY),
@@ -267,18 +276,20 @@ pub fn category_label(category: &str) -> &'static str {
         "Engagement" => "Engagement",
         "Channel" => "Channel",
         "Broadcaster" => "Broadcaster",
+        "7TV editor" => "7TV editor",
         _ => "Your commands",
     }
 }
 
 /// Everyone and custom commands never lock; Channel commands never lock either
 /// (editors run them, and chat cannot tell an editor: Rust refuses in words
-/// when the account may not); Broadcaster commands need the broadcaster
+/// when the account may not), and 7TV editor commands are listed only to a 7TV
+/// editor; Broadcaster commands need the broadcaster
 /// (Twitch takes them only on the channel owner's own token, so a moderator is
 /// refused too); the rest need a moderator or the broadcaster.
 pub fn lock_for(category: &str, is_moderator: bool, is_broadcaster: bool) -> Option<&'static str> {
     match category {
-        "Everyone" | "Custom" | "Channel" => None,
+        "Everyone" | "Custom" | "Channel" | "7TV editor" => None,
         "Broadcaster" if !is_broadcaster => Some("Needs the broadcaster in this channel"),
         _ if !is_moderator && !is_broadcaster => Some("Needs moderator status in this channel"),
         _ => None,
@@ -358,18 +369,28 @@ fn custom_rows(commands: &[UserCommand]) -> Vec<(CatalogRow, String)> {
 /// Whether a built-in is offered: desktop-only ones never on a phone, song
 /// identification never on the iPhone, development-only ones only in
 /// development builds.
-fn listed(b: &Builtin, phone: bool, ios: bool, dev: bool) -> bool {
-    !(phone && b.desktop_only()) && !(ios && b.song_id()) && (dev || !b.dev_only())
+fn listed(b: &Builtin, phone: bool, ios: bool, dev: bool, is_seventv_editor: bool) -> bool {
+    !(phone && b.desktop_only())
+        && !(ios && b.song_id())
+        && (dev || !b.dev_only())
+        && (!b.seventv_editor() || is_seventv_editor)
 }
 
 /// The command list in table order, then the viewer's own commands, filtered
 /// by `query`. A phone leaves out desktop-only commands; a release build
 /// leaves out development-only ones.
-pub fn catalog(phone: bool, is_moderator: bool, is_broadcaster: bool, user_commands: &[UserCommand], query: &str) -> Vec<CatalogRow> {
+pub fn catalog(
+    phone: bool,
+    is_moderator: bool,
+    is_broadcaster: bool,
+    is_seventv_editor: bool,
+    user_commands: &[UserCommand],
+    query: &str,
+) -> Vec<CatalogRow> {
     let dev = cfg!(debug_assertions);
     let mut rows: Vec<CatalogRow> = BUILTINS
         .iter()
-        .filter(|b| listed(b, phone, cfg!(target_os = "ios"), dev))
+        .filter(|b| listed(b, phone, cfg!(target_os = "ios"), dev, is_seventv_editor))
         .filter(|b| {
             let hay = format!("{} {} {} {} {}", b.name, b.usage, b.description, b.details, b.examples.join(" "));
             matches(&hay, query)
@@ -432,38 +453,38 @@ mod tests {
 
     #[test]
     fn a_phone_never_lists_desktop_only_commands() {
-        let phone = catalog(true, false, false, &[], "");
+        let phone = catalog(true, false, false, false, &[], "");
         assert!(!phone.iter().any(|r| r.name == "streamlink" || r.name == "proc"));
-        let desktop = catalog(false, false, false, &[], "");
+        let desktop = catalog(false, false, false, false, &[], "");
         assert!(desktop.iter().any(|r| r.name == "streamlink"));
     }
 
     #[test]
     fn locks_follow_the_role_in_the_room() {
-        let viewer = catalog(true, false, false, &[], "ban");
+        let viewer = catalog(true, false, false, false, &[], "ban");
         let ban = viewer.iter().find(|r| r.name == "ban").unwrap();
         assert_eq!(ban.lock.as_deref(), Some("Needs moderator status in this channel"));
         // A moderator runs the moderator commands, but Twitch refuses them the owner's.
-        let moderator = catalog(true, true, false, &[], "editor");
+        let moderator = catalog(true, true, false, false, &[], "editor");
         assert_eq!(moderator.iter().find(|r| r.name == "editor").unwrap().lock.as_deref(), Some("Needs the broadcaster in this channel"));
-        let moderator_ban = catalog(true, true, false, &[], "ban");
+        let moderator_ban = catalog(true, true, false, false, &[], "ban");
         assert_eq!(moderator_ban.iter().find(|r| r.name == "ban").unwrap().lock, None);
-        let owner = catalog(true, false, true, &[], "editor");
+        let owner = catalog(true, false, true, false, &[], "editor");
         assert_eq!(owner.iter().find(|r| r.name == "editor").unwrap().lock, None);
-        let raid = catalog(true, false, false, &[], "raidsend");
+        let raid = catalog(true, false, false, false, &[], "raidsend");
         assert_eq!(raid[0].lock.as_deref(), Some("Needs the broadcaster in this channel"));
         // Editors run Channel commands, and chat cannot tell an editor: no lock.
-        let title = catalog(true, false, false, &[], "settitle");
+        let title = catalog(true, false, false, false, &[], "settitle");
         assert_eq!((title[0].category.as_str(), title[0].lock.as_deref()), ("Channel", None));
-        assert_eq!(catalog(true, false, false, &[], "/poll")[0].lock, None);
-        assert!(catalog(true, false, false, &[], "mods").iter().all(|r| r.lock.is_none() || r.category != "Everyone"));
+        assert_eq!(catalog(true, false, false, false, &[], "/poll")[0].lock, None);
+        assert!(catalog(true, false, false, false, &[], "mods").iter().all(|r| r.lock.is_none() || r.category != "Everyone"));
     }
 
     #[test]
     fn every_search_token_must_appear() {
-        let rows = catalog(true, true, true, &[], "slow messages");
+        let rows = catalog(true, true, true, false, &[], "slow messages");
         assert!(rows.iter().any(|r| r.name == "slow"));
-        assert!(catalog(true, true, true, &[], "zzzz nothing").is_empty());
+        assert!(catalog(true, true, true, false, &[], "zzzz nothing").is_empty());
     }
 
     #[test]
@@ -479,7 +500,7 @@ mod tests {
                 ..Default::default()
             },
         ];
-        let rows = catalog(true, false, false, &commands, "");
+        let rows = catalog(true, false, false, false, &commands, "");
         let last = rows.last().unwrap();
         assert_eq!(last.name, "hype");
         assert_eq!(last.usage, "/Hype <arg1> <arg2...>");
@@ -490,8 +511,26 @@ mod tests {
     #[test]
     fn the_iphone_list_leaves_song_id_out() {
         let song = BUILTINS.iter().find(|b| b.name == "song").unwrap();
-        assert!(!listed(song, true, true, false));
-        assert!(listed(song, true, false, false));
-        assert!(listed(song, false, false, false));
+        assert!(!listed(song, true, true, false, false));
+        assert!(listed(song, true, false, false, false));
+        assert!(listed(song, false, false, false, false));
+    }
+
+    #[test]
+    fn seventv_editor_shortcuts_appear_only_for_editors() {
+        let non_editor = catalog(true, false, false, false, &[], "");
+        for name in ["add", "remove", "alias"] {
+            assert!(!non_editor.iter().any(|r| r.name == name), "{name} should be hidden for non-editors");
+        }
+        assert!(non_editor.iter().any(|r| r.name == "7tv"));
+
+        let editor = catalog(true, false, false, true, &[], "");
+        for name in ["add", "remove", "alias"] {
+            let row = editor.iter().find(|r| r.name == name).unwrap_or_else(|| panic!("{name} missing for editor"));
+            assert_eq!(row.category, "7TV editor");
+            assert_eq!(row.label, "7TV editor");
+            assert_eq!(row.lock, None);
+        }
+        assert_eq!(editor.iter().find(|r| r.name == "7tv").unwrap().label, "Everyone");
     }
 }

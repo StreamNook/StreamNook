@@ -26,6 +26,9 @@ const MISS_TTL: Duration = Duration::from_secs(60 * 60);
 /// Non-Twitch channels looked up per platform per request. Each is a real
 /// request upstream, so the rest wait for a later request as more cards render.
 const PER_REQUEST: usize = 24;
+/// Faces kept, newest looked up first; one let go is looked up again when a
+/// card asks for it.
+const MAX_KNOWN: usize = 5_000;
 const EVENT: &str = "channel-avatars";
 const FILE: &str = "channel_avatars.json";
 const SAVE_DELAY: Duration = Duration::from_secs(2);
@@ -90,6 +93,20 @@ fn path() -> Option<std::path::PathBuf> {
         .map(|d| d.join(FILE))
 }
 
+/// Lets the oldest faces past `MAX_KNOWN` go, and the misses that ran out.
+fn trim(cache: &mut Cache) {
+    cache.misses.retain(|_, at| at.elapsed() < MISS_TTL);
+    let over = cache.known.len().saturating_sub(MAX_KNOWN);
+    if over == 0 {
+        return;
+    }
+    let mut oldest: Vec<(u64, String)> = cache.known.iter().map(|(k, e)| (e.at, k.clone())).collect();
+    oldest.sort_unstable();
+    for (_, k) in oldest.into_iter().take(over) {
+        cache.known.remove(&k);
+    }
+}
+
 fn ensure_loaded(cache: &mut Cache) {
     if cache.loaded {
         return;
@@ -106,6 +123,7 @@ fn ensure_loaded(cache: &mut Cache) {
         .into_iter()
         .filter(|(_, e)| now.saturating_sub(e.at) < TTL_SECS && usable(&e.url))
         .collect();
+    trim(cache);
 }
 
 /// Write the cache a moment after the last change, once per burst of answers.
@@ -146,6 +164,7 @@ pub fn import_legacy(entries: HashMap<String, LegacyEntry>) {
         });
     }
     if added {
+        trim(&mut cache);
         schedule_save(&mut cache);
     }
 }
@@ -272,6 +291,7 @@ async fn look_up(app: &AppHandle, provider: &str, ids: Vec<String>) {
                 }
             }
         }
+        trim(&mut cache);
         if !landed.is_empty() {
             schedule_save(&mut cache);
         }
@@ -307,6 +327,20 @@ mod tests {
         CACHE.lock().unwrap().in_flight.remove(busy);
         assert!(!settle(&keys, &mut found), "nothing left to wait for: a miss never holds a notification");
         assert_eq!(found.len(), 1);
+    }
+
+    #[test]
+    fn the_cache_keeps_the_newest_faces() {
+        let mut cache = Cache::default();
+        for n in 0..(MAX_KNOWN as u64 + 100) {
+            cache.known.insert(format!("twitch:{n}"), Entry { url: "https://static-cdn.jtvnw.net/h.png".into(), at: 1_000 + n });
+        }
+        cache.misses.insert("kick:recent".into(), Instant::now());
+        trim(&mut cache);
+        assert_eq!(cache.known.len(), MAX_KNOWN);
+        assert!(!cache.known.contains_key("twitch:99"));
+        assert!(cache.known.contains_key("twitch:100") && cache.known.contains_key("twitch:5099"));
+        assert!(cache.misses.contains_key("kick:recent"));
     }
 
     #[test]

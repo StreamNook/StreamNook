@@ -5,10 +5,9 @@
 
 export type ChatPlacement = 'right' | 'left' | 'bottom' | 'hidden';
 
-/** The resize divider between the player and docked chat, in CSS pixels. */
+/** In CSS pixels. */
 export const CHAT_SEPARATOR = 4;
 
-/** Where chat sits while Compact View is on: hidden, unless the viewer keeps it. */
 export function compactChatPlacement(placement: string, keepChat: boolean): string {
   return keepChat ? placement : 'hidden';
 }

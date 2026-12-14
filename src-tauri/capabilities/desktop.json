@@ -13,7 +13,8 @@
     "multichat-*",
     "plugin-*",
     "overlay-*",
-    "emote-palette"
+    "emote-palette",
+    "nook-popout-*"
   ],
   "permissions": [
     "app-commands",

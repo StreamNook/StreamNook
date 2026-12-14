@@ -1,27 +1,14 @@
-// Low-latency playback diagnostic recorder.
-//
-// Streams structured JSON-line records to a backend file (via start_ll_diag /
-// append_ll_diag) so a live drift or A/V-desync session can be analyzed from
-// RECORDED FACTS instead of inference. The decisive signals it captures:
-//   - per-track buffered ends (audio vs video) over time, plus whether the buffer is
-//     muxed ("audiovideo") or split — this alone confirms or refutes "video trails
-//     audio";
-//   - each fragment/part's DEMUXED PTS/DTS vs its declared duration (real seams?);
-//   - currentTime, playbackRate, hls.latency, dropped/total frames, PDT, and errors.
-//
-// Cheap: a handful of property reads per second + a batched IPC every 2s. Active only
-// while explicitly started (the LL path), stopped on teardown.
+// Low-latency playback diagnostic recorder. Streams JSON-line records (per-track
+// buffered ends, demuxed PTS/DTS per fragment, playhead, rate, latency, frames, errors)
+// to a backend file via start_ll_diag / append_ll_diag so a drift or A/V-desync session
+// can be analyzed from recorded facts. Batched IPC every 2s; active only while started.
 
 import { invoke } from '@tauri-apps/api/core';
 import Hls from 'hls.js';
 
 type AnyHls = Hls & Record<string, unknown>;
 
-// MASTER SWITCH for the low-latency diagnostic harness (the .jsonl captures,
-// per-frame recording, hls.js note mirror, seek/longtask observers). OFF by
-// default now that the freeze/latency investigation is done — when off,
-// startLLDiagnostics no-ops, so nothing records, no files are created, and the
-// per-frame work never runs. Flip it back on for a future investigation from
+// Master switch, off by default: when off, startLLDiagnostics no-ops. Turn it on from
 // the devtools console with `__snDiag(true)` (persisted), no rebuild needed.
 let llDiagEnabled = false;
 try {
@@ -37,7 +24,6 @@ export const setLLDiagEnabled = (on: boolean): void => {
   } catch {
     /* ignore */
   }
-  // eslint-disable-next-line no-console
   console.warn(`[LLDIAG] diagnostics ${on ? 'ENABLED' : 'disabled'} (takes effect on next stream load)`);
 };
 try {
@@ -51,19 +37,14 @@ let tickTimer: ReturnType<typeof setInterval> | null = null;
 let flushTimer: ReturnType<typeof setInterval> | null = null;
 let teardown: Array<() => void> = [];
 let active = false;
-// The backend session file this recorder owns. Every webview window (solo,
-// popouts, MultiNook) has its own copy of this module but the backend keeps ONE
-// session; appends carry this path so a recorder superseded by a newer session
-// in another window writes nothing instead of polluting that capture with its
-// idle player's ticks.
+// Every webview window has its own copy of this module but the backend keeps ONE
+// session; appends carry this path so a recorder superseded by a newer session in
+// another window writes nothing instead of polluting that capture.
 let sessionPath = '';
-// Latest per-source-buffer end seen on BUFFER_APPENDED, carried into each tick so we
-// always have audio-end and video-end sampled at the same moment.
 let lastTrackEnds: Record<string, number> = {};
 let sbKinds = ''; // "audiovideo" (muxed) or "audio+video" (split) — recorded once
 
 function rec(obj: Record<string, unknown>): void {
-  // Round floats to ms/3-dp so the file stays readable; never throw.
   try {
     pending.push(JSON.stringify(obj));
   } catch {
@@ -99,12 +80,11 @@ export async function startLLDiagnostics(
   label: string,
 ): Promise<void> {
   stopLLDiagnostics();
-  if (!llDiagEnabled) return; // master switch off: no session, no overhead
+  if (!llDiagEnabled) return;
   let path = '';
   try {
     path = await invoke<string>('start_ll_diag', { label });
   } catch (e) {
-    // eslint-disable-next-line no-console
     console.warn('[LLDIAG] could not start session', e);
     return;
   }
@@ -112,7 +92,6 @@ export async function startLLDiagnostics(
   sessionPath = path;
   lastTrackEnds = {};
   sbKinds = '';
-  // eslint-disable-next-line no-console
   console.log(`%c[LLDIAG] recording playback diagnostics to:\n${path}`, 'color:#1a9c4a;font-weight:bold');
   rec({ ev: 'session', t: Date.now(), path, label, ua: navigator.userAgent });
 
@@ -149,7 +128,6 @@ export async function startLLDiagnostics(
       ePTS: round(f.endPTS),
       sDTS: round(f.startDTS),
       eDTS: round(f.endDTS),
-      // measured PTS span vs the duration the playlist declared (seam check)
       ptsSpan: f.startPTS != null && f.endPTS != null ? round(f.endPTS - f.startPTS) : null,
       part: data?.part?.index ?? -1,
     });
@@ -213,12 +191,9 @@ export async function startLLDiagnostics(
     for (const name of mediaEvents) video.removeEventListener(name, onMediaEvent);
   });
 
-  // JS main-thread stall detector. A "long task" is any single block of the
-  // main thread over 50ms; we only record meaningful ones (>150ms) as `jsblock`
-  // events. This is the frontend counterpart of the backend `rt_stall` heartbeat
-  // — together they attribute any freeze to the JS thread, the Rust runtime, or
-  // both, on one timeline. (A 1.6s tick gap was seen in a past capture, so the
-  // JS side demonstrably does freeze.)
+  // Frontend counterpart of the backend `rt_stall` heartbeat: together they attribute a
+  // freeze to the JS thread or the Rust runtime on one timeline. Only long tasks over
+  // 150ms are recorded.
   try {
     const obs = new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
@@ -276,9 +251,8 @@ export async function startLLDiagnostics(
       mErr: v.error?.code ?? null,
       paused: v.paused,
       mediaEnd,
-      fwd: mediaEnd != null ? +(mediaEnd - ct).toFixed(3) : null, // forward buffer
+      fwd: mediaEnd != null ? +(mediaEnd - ct).toFixed(3) : null,
       ranges: rangesToArr(v.buffered),
-      // per-track ends carried from the last appends — the audio-vs-video answer
       vEnd: lastTrackEnds.video ?? null,
       aEnd: lastTrackEnds.audio ?? null,
       avEnd: lastTrackEnds.audiovideo ?? null,
@@ -301,12 +275,7 @@ export async function startLLDiagnostics(
   }, 2000);
 }
 
-/**
- * Record a free-form note into the active capture (no-op when not recording).
- * Used to mirror hls.js's internal warn-level log lines: every remaining
- * unattributed behavior (the backward seeker in particular) announces itself
- * through hls.js's logger, which `debug: false` mutes.
- */
+/** Mirrors hls.js's warn-level log lines into the capture, since `debug: false` mutes them. */
 export function llDiagNote(msg: string): void {
   if (!active) return;
   rec({ ev: 'note', t: Date.now(), msg: msg.slice(0, 500) });

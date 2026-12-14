@@ -4,19 +4,13 @@
 //
 //   node _emoji_strip.mjs          # dry run, prints per-file counts
 //   node _emoji_strip.mjs --write  # apply changes
-//
-// Strategy: a small string/comment-aware tokenizer marks two kinds of regions as
-// "strippable": (1) comment bodies, (2) string literals that are arguments to a
-// known log/toast call. Emoji are removed ONLY inside those regions, so data
-// literals (arrays/objects/match arms) are never touched.
 
 import fs from 'node:fs';
 
 const WRITE = process.argv.includes('--write');
 const ROOT = 'C:/StreamNook';
-const LIMIT = 800; // max chars a call span may cover before we stop treating it as active (bleed backstop)
+const LIMIT = 800;
 
-// --- emoji matching (keep arrows, (c), (r), tm) ---
 const EXCL = '\\u00A9\\u00AE\\u2122';
 const BASE = `(?:(?![${EXCL}])(?:\\p{Extended_Pictographic}|\\p{Regional_Indicator}))`;
 const MOD = `[\\u{1F3FB}-\\u{1F3FF}\\uFE0E\\uFE0F\\u20E3\\u200D]`;
@@ -30,11 +24,9 @@ function countEmoji(s) {
   return m ? m.reduce((n, r) => n + [...r.matchAll(new RegExp(SEQ, 'gu'))].length, 0) : 0;
 }
 function stripEmojiText(s) {
-  // remove emoji runs; collapse one surrounding space to a single space when emoji sat between two spaces
   return s.replace(stripRe(), (_m, b, _r, a) => (b && a) ? ' ' : '');
 }
 
-// --- call detection ---
 const BARE_TS = new Set(['addToast', 'sendNativeNotification', 'showError', 'showToast', 'showSuccess', 'showJoke', 'showInfo', 'showWarning']);
 const RE_CONSOLE = /(?:^|\.)console\.(log|info|warn|error|debug|trace|group|groupCollapsed|groupEnd|table|dir|assert)$/;
 const RE_LOGGER = /(?:^|\.)Logger\.(debug|info|warn|error|trace|log)$/;
@@ -65,7 +57,7 @@ function computeMask(src, lang) {
   const n = src.length;
   const strip = new Uint8Array(n);
   const isTS = lang === 'ts';
-  const openCalls = []; // start indices of currently-open target-call parens
+  const openCalls = [];
   let i = 0;
   let prev = null; // last significant code char (for value/regex disambiguation)
 
@@ -111,7 +103,7 @@ function computeMask(src, lang) {
   }
 
   function code(stopAtBrace) {
-    const parens = []; // booleans: was this paren a target call?
+    const parens = [];
     while (i < n) {
       const c = src[i];
       if (c === '/' && src[i + 1] === '/') { lineComment(); continue; }
@@ -154,7 +146,6 @@ function processText(src, lang) {
   return out;
 }
 
-// --- walk target dirs ---
 function walk(dir, exts, acc) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = dir + '/' + e.name;

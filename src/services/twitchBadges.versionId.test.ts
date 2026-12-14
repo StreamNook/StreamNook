@@ -1,10 +1,7 @@
-// Run with: npm test
-//
 // A chat row's Twitch badge must carry its VERSION id: the Twitch badge page
 // (BadgeDetailOverlay) keys fetch_badge_metadata, get_badge_earn_guide,
-// get_badge_window and get_badge_drop_campaign on it. The index used to keep
-// only the art and title, so a badge opened from chat asked for `undefined`
-// and never showed its metadata, earn guide or window.
+// get_badge_window and get_badge_drop_campaign on it, so a badge opened from
+// chat without one shows no metadata, earn guide or window.
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));

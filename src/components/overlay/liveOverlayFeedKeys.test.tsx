@@ -1,10 +1,6 @@
 // @vitest-environment node
-// Run with: npm test
-//
-// The builder's live preview reads each source's chat slice by the key the
-// chat store stores it under. A YouTube channel id is mixed case and the store
-// folds it, so a case-keeping lookup missed the slice and a connected source
-// sat on "Connecting to …" with its messages never shown.
+// A YouTube channel id is mixed case and the chat store folds it, so a case-keeping
+// lookup missed the slice and a connected source sat on "Connecting to …".
 
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';

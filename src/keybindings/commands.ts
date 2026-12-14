@@ -4,12 +4,14 @@
 
 import { useAppStore } from '../stores/AppStore';
 import { usemultiNookStore } from '../stores/multiNookStore';
+import { useStreamQueueStore } from '../stores/streamQueueStore';
 import { chatKey, dockView, setDockPanelOpen, showDockedChat, useChatDockStore } from '../stores/chatDockStore';
 import { streamProvider } from '../utils/streamProvider';
 import { WATCHABLE_PROVIDERS, type ProviderId } from '../types/providers';
 import { getPlayerControls, isPlayerControllable } from './playerControls';
 import { getChatModController } from './chatModController';
 import { getChatSearchController } from './chatSearchController';
+import { getGlobalChatSearchController } from './globalChatSearchController';
 import { getPaneFocusController } from './paneFocusController';
 import { IS_MAC } from '../utils/platform';
 import { exitPlayerFullscreen } from '../utils/windowFullscreen';
@@ -18,7 +20,6 @@ import type { BindableCommand } from './types';
 
 const app = () => useAppStore.getState();
 
-/** A live stream or VOD is playing (clips use native controls, excluded). */
 const watching = (): boolean => {
   const s = app();
   return !!s.currentStream && (s.currentMediaType === 'live' || s.currentMediaType === 'video');
@@ -26,16 +27,12 @@ const watching = (): boolean => {
 
 const pc = () => getPlayerControls();
 const mod = () => getChatModController();
-/** Current user can moderate the watched channel. */
 const canModerate = (): boolean => !!mod()?.isModerator();
-/** A chat message is focused and the user can moderate (gates action keys). */
 const modFocused = (): boolean => {
   const c = mod();
   return !!c && c.isModerator() && c.hasFocus();
 };
 
-/** Switch to the next/previous live followed channel relative to the one being
- *  watched (wraps around). Starts the first/last when nothing is playing. */
 const startRelativeFollow = (dir: 1 | -1): void => {
   const s = app();
   const list = s.followedStreams;
@@ -69,7 +66,6 @@ const cyclePlatform = (): void => {
 
 let cache: BindableCommand[] | null = null;
 
-// ---------------- Plugin-registered commands ----------------
 // UI plugins (src/plugins-ui/) contribute bindable commands at load and lose
 // them at unload. They dispatch, list in the Keybindings settings, and accept
 // user rebinds exactly like built-ins; overrides persist under the command id,
@@ -114,7 +110,6 @@ export function getBindableCommand(id: string): BindableCommand | undefined {
 
 function build(): BindableCommand[] {
   return [
-    // ---------------- Application ----------------
     {
       id: 'app.commandPalette',
       label: 'Open command palette',
@@ -174,7 +169,6 @@ function build(): BindableCommand[] {
       run: () => app().toggleKeepOnTop(),
     },
 
-    // ---------------- Navigation ----------------
     {
       id: 'qa.goHome',
       label: 'Go to Home',
@@ -213,6 +207,48 @@ function build(): BindableCommand[] {
       defaultBindings: ['Ctrl+Shift+W'],
       keywords: 'whispers dms direct messages inbox',
       run: () => app().setShowWhispersOverlay(true),
+    },
+    {
+      id: 'qa.openStreamQueue',
+      label: 'Open Stream Queue',
+      category: 'Navigation',
+      context: 'global',
+      defaultBindings: [],
+      keywords: 'stream queue up next playlist auto advance',
+      run: () => useStreamQueueStore.getState().setOpen(true),
+    },
+    {
+      id: 'qa.playNextInQueue',
+      label: 'Play next stream in queue',
+      category: 'Navigation',
+      context: 'global',
+      defaultBindings: [],
+      keywords: 'stream queue play next advance skip up next',
+      run: () => {
+        const q = useStreamQueueStore.getState();
+        if (q.items.length === 0) {
+          app().addToast('Your Stream Queue is empty', 'info');
+          return;
+        }
+        void q.playNext();
+      },
+    },
+    {
+      id: 'qa.clearStreamQueue',
+      label: 'Clear Stream Queue',
+      category: 'Navigation',
+      context: 'global',
+      defaultBindings: [],
+      keywords: 'stream queue clear empty remove all',
+      run: () => {
+        const q = useStreamQueueStore.getState();
+        if (q.items.length === 0) {
+          app().addToast('Your Stream Queue is already empty', 'info');
+          return;
+        }
+        void q.clear();
+        app().addToast('Stream Queue cleared', 'info');
+      },
     },
     {
       id: 'qa.refreshFollows',
@@ -258,7 +294,6 @@ function build(): BindableCommand[] {
       run: () => cyclePlatform(),
     },
 
-    // ---------------- Player ----------------
     {
       id: 'player.playPause',
       label: 'Play / pause',
@@ -454,7 +489,6 @@ function build(): BindableCommand[] {
       run: () => app().exitStream(),
     },
 
-    // ---------------- Moderation ----------------
     // Only active for moderators/broadcasters of the watched channel. Focus a
     // message with J/K, then act on it. Action keys require a focused message.
     {
@@ -560,7 +594,6 @@ function build(): BindableCommand[] {
       run: () => mod()?.unbanFocused(),
     },
 
-    // ---------------- Chat search ----------------
     // Ctrl+F opens the in-pane search bar over the Rust-owned history ring.
     // Targets the hovered pane, else the main-window chat.
     {
@@ -574,8 +607,18 @@ function build(): BindableCommand[] {
       isAvailable: () => getChatSearchController() !== null,
       run: () => getChatSearchController()?.openSearch(),
     },
+    {
+      id: 'chat.searchAll',
+      label: 'Search all open chats',
+      description: 'Search messages across every currently open chat in this window.',
+      category: 'Chat',
+      context: 'global',
+      defaultBindings: ['Ctrl+Shift+F'],
+      keywords: 'search all open chats global find messages ctrl shift f',
+      isAvailable: () => getGlobalChatSearchController() !== null,
+      run: () => getGlobalChatSearchController()?.open(),
+    },
 
-    // ---------------- MultiChat pane focus ----------------
     // Custom splits only: cycle keyboard focus (mod keys, tab clicks) between
     // panes. Ctrl+Alt chords, never Alt+Arrow (WebView2 back/forward).
     {
@@ -601,7 +644,6 @@ function build(): BindableCommand[] {
       run: () => getPaneFocusController()?.focusPrev(),
     },
 
-    // ---------------- Chat overlay window ----------------
     // A click-through overlay cannot be clicked, so the main window flips it
     // back. Sent to every overlay window; each toggles its own state.
     {
@@ -617,7 +659,6 @@ function build(): BindableCommand[] {
       },
     },
 
-    // ---------------- Chat dock ----------------
     // The chats docked beside the stream: open the list, or step through the
     // watched stream's chat and every docked chat in the list's order.
     {
@@ -660,7 +701,6 @@ function build(): BindableCommand[] {
       },
     },
 
-    // ---------------- Reserved documentation entries ----------------
     // Shown for discoverability; the key is owned by the listed component, so
     // the engine never dispatches it and it cannot be rebound here (yet).
     {

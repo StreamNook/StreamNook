@@ -1,30 +1,17 @@
-// BetterTTV Pro badge — the opt-in identity piece that can't ride the normal
-// loadout resolver.
-//
-// Every other third-party badge (FFZ / Chatterino / Homies / Chatsen / Chatty /
-// DankChat + BTTV contributor) is resolved SERVER-SIDE by the Identity API from a
-// public per-provider list. BTTV Pro is different: it is delivered only over
-// BetterTTV's WebSocket and has no public REST list, so the server physically
-// can't resolve it. We therefore resolve it CLIENT-SIDE, per user, and store only
-// a sentinel key in the loadout.
-//
-// The sentinel key uses the UPPERCASE `BTTV` provider on purpose: the server's
-// resolver keys are lowercase, so it harmlessly ignores `BTTV:bttv-pro` (it never
-// tries to resolve it), AND it matches the profile card's existing Pro badge
-// object key (`${provider}:${id}`), so the same key works in the editor, the
-// profile card, and chat with no per-surface special-casing.
+// BetterTTV Pro badge: arrives only over BetterTTV's WebSocket, so the Identity API
+// cannot resolve it; it is resolved client-side and only a sentinel key is stored.
+// The sentinel uses the UPPERCASE `BTTV` provider on purpose: the server's resolver
+// keys are lowercase so it ignores `BTTV:bttv-pro`, and it matches the profile
+// card's Pro badge key (`${provider}:${id}`).
 
 import { invoke } from '@tauri-apps/api/core';
 import type { ThirdPartyBadge } from './badgeService';
 
-/** The loadout key that means "show my BetterTTV Pro badge." */
 export const BTTV_PRO_LOADOUT_KEY = 'BTTV:bttv-pro';
 
-/** Stable id of the Pro badge within a rendered badge list (for keys + dedupe). */
 export const BTTV_PRO_BADGE_ID = 'bttv-pro';
 
-/** Shape a resolved Pro badge URL into the renderer's ThirdPartyBadge. Provider
- *  + id are chosen so `${provider}:${id}` === BTTV_PRO_LOADOUT_KEY. */
+/** Provider + id are chosen so `${provider}:${id}` === BTTV_PRO_LOADOUT_KEY. */
 export function buildBttvProBadge(url: string): ThirdPartyBadge {
   return {
     id: BTTV_PRO_BADGE_ID,
@@ -50,10 +37,8 @@ export function withBttvPro<T extends { provider?: string }>(list: T[], pro: T):
   return [...list.slice(0, at), pro, ...list.slice(at)];
 }
 
-/** Resolve a user's CURRENT BTTV Pro badge URL (it progresses with tenure):
- *  null if they don't have Pro, undefined when BTTV could not be asked (callers
- *  keep whatever they already show). Never throws, so a hiccup never breaks
- *  badge rendering. */
+/** The badge progresses with tenure. Null: no Pro. Undefined: BTTV could not be
+ *  asked (callers keep what they show). Never throws. */
 export async function resolveBttvProUrl(userId: string): Promise<string | null | undefined> {
   try {
     const badge = await invoke<{ url: string; started_at: string | null; glow: boolean } | null>(

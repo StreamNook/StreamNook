@@ -21,9 +21,10 @@ import type { ModerationContext, RoomModeView } from '../../stores/chatConnectio
 import { RoomModeIndicator } from '../chat/RoomModeIndicator';
 import { mentionHoldBackground } from '../chat/mentionHold';
 import { withEmoteWord, type EmoteWordsLook } from '../chat/emoteWords';
-import type { ChatEventSettings } from '../../types';
+import type { ChatBackgroundStyle, ChatEventSettings } from '../../types';
+import { chatBackgroundAttr, normalizeChatBackground } from '../../utils/chatBackground';
 import { Tooltip } from '../ui/Tooltip';
-import { calculateHalfPadding } from '../../utils/chatLayoutUtils';
+import { calculateChatRowPadding, normalizePaddingStyle, paddingStyleReservePx, type ChatPaddingStyle } from '../../utils/chatLayoutUtils';
 import { chatBodyWeight } from '../../utils/chatBodyWeight';
 import { mentionBoxClass, mentionBoxStyle, mentionTextStyle, type MentionLook } from '../chat/mentionStyle';
 import { ScrollbarMarks } from '../chat/ScrollbarMarks';
@@ -54,17 +55,19 @@ import { badgeOrderRank, badgeTierId } from '../../utils/badgeOrder';
 import { BADGE_PROVIDERS } from './badgeProviders';
 import { REORDER_SPRING } from './reorderState';
 import streamNookBadgeArt from '../../assets/streamnook-badge-gold.png';
+import { formatWhen } from '../../utils/formatWhen';
 
 // A few lines of sample chat for the settings page, drawn with the viewer's own
 // chat design (text size, spacing, dividers, stripes, timestamps, name style)
 // and the same helpers the real chat row uses, so a setting whose name cannot
 // say what it looks like can show it instead.
 
-/** The resolved chat design the preview draws with (ChatSettings' `cd`). */
 export interface PreviewDesign {
   show_dividers: boolean;
   alternating_backgrounds: boolean;
+  chat_background?: ChatBackgroundStyle;
   message_spacing: number;
+  padding_style: ChatPaddingStyle;
   font_size: number;
   font_weight: number;
   show_timestamps: boolean;
@@ -90,7 +93,7 @@ const QUIETSTORM: Chatter = { name: 'quietstorm', color: '#DA70D6' };
 const SAMPLE_TIME = new Date(2026, 0, 1, 19, 42, 30);
 
 const sampleTime = (design: PreviewDesign, minutesAgo: number) =>
-  new Date(SAMPLE_TIME.getTime() - minutesAgo * 60_000).toLocaleTimeString('en-US', {
+  formatWhen(new Date(SAMPLE_TIME.getTime() - minutesAgo * 60_000), 'en-US', {
     hour: 'numeric',
     minute: '2-digit',
     second: design.show_timestamp_seconds ? '2-digit' : undefined,
@@ -129,7 +132,6 @@ export const SettingPreview = ({
   </div>
 );
 
-/** The chat column the sample lines sit in. */
 const PreviewChat = ({
   design,
   entrance,
@@ -143,6 +145,7 @@ const PreviewChat = ({
     <div
       className={`flex flex-col${design.alternating_backgrounds ? ' chat-striped sn-stripe-by-position' : ''}`}
       data-entrance={entrance && entrance !== 'none' ? entrance : undefined}
+      data-chat-bg={chatBackgroundAttr(design.chat_background)}
     >
       {children}
     </div>
@@ -150,13 +153,18 @@ const PreviewChat = ({
 );
 
 /** The padding and divider a chat row carries (ChatMessage's row box). */
-const rowBox = (design: PreviewDesign, first: boolean) => ({
-  className: `px-3${design.show_dividers && !first ? ' border-t border-borderSubtle' : ''}`,
-  style: {
-    paddingTop: `${calculateHalfPadding(design.message_spacing)}px`,
-    paddingBottom: `${calculateHalfPadding(design.message_spacing)}px`,
-  } as CSSProperties,
-});
+const rowBox = (design: PreviewDesign, first: boolean) => {
+  const pad = calculateChatRowPadding(design.message_spacing, design.padding_style);
+  return {
+    className: design.show_dividers && !first ? 'border-t border-borderSubtle' : '',
+    style: {
+      paddingLeft: `${pad.padX}px`,
+      paddingRight: `${pad.padX}px`,
+      paddingTop: `${pad.padY}px`,
+      paddingBottom: `${pad.padY}px`,
+    } as CSSProperties,
+  };
+};
 
 const PreviewLine = ({
   design,
@@ -251,7 +259,6 @@ const DELETED_CAPTIONS: Record<DeletedMessageStyle, string> = {
   hidden: 'removed from chat',
 };
 
-/** Two removed messages (a timeout and a deletion) between ordinary ones. */
 export const DeletedMessagePreview = ({
   design,
   style,
@@ -374,7 +381,9 @@ export const EmoteWordsPreview = ({
 const previewDesignOf = (stored: ChatDesignSettings | undefined): PreviewDesign => ({
   show_dividers: stored?.show_dividers ?? true,
   alternating_backgrounds: stored?.alternating_backgrounds ?? false,
+  chat_background: normalizeChatBackground(stored?.chat_background),
   message_spacing: stored?.message_spacing ?? 8,
+  padding_style: normalizePaddingStyle(stored?.padding_style),
   font_size: stored?.font_size ?? 14,
   font_weight: stored?.font_weight ?? 400,
   show_timestamps: stored?.show_timestamps ?? false,
@@ -528,7 +537,6 @@ export const ModHoverPreview = ({ stored }: { stored: ChatDesignSettings | undef
         <Row>
           <div className="relative isolate bg-glass">
             <PreviewLine design={design} who={LOOTGOBLIN} text="free subs at the link in my bio" minutesAgo={2} />
-            {/* The chat row's cluster (ChatMessage), shown at rest. */}
             <div
               className="absolute top-px right-2 z-[50] flex items-center gap-0.5 p-0.5 rounded-lg backdrop-blur-md border border-white/10 shadow-[0_4px_12px_rgba(0,0,0,0.4)]"
               style={{ backgroundColor: 'color-mix(in srgb, var(--color-background-tertiary) calc(95% + (1 - var(--glass-strength, 1)) * 5%), transparent)' }}
@@ -588,6 +596,11 @@ export const MessageLayoutPreview = ({
         <Row key={`${entrance}-${replay}`}>
           <PreviewLine design={design} who={QUIETSTORM} text="first time catching this live, hi chat" minutesAgo={0} />
         </Row>
+        <div
+          aria-hidden
+          data-preview-reserve=""
+          style={{ height: paddingStyleReservePx(design.message_spacing, design.padding_style, 3) }}
+        />
       </PreviewChat>
     </SettingPreview>
   );
@@ -604,7 +617,7 @@ export const EventRowPreview = ({
 }) => {
   const [replay, setReplay] = useState(0);
   const glint = events.event_animation && events.event_animation !== 'none';
-  const pad = calculateHalfPadding(design.message_spacing);
+  const pad = calculateChatRowPadding(design.message_spacing, design.padding_style);
   const adjust = useNameColorAdjust();
   const look = `${events.event_style ?? 'cards'}-${events.event_animation ?? 'none'}-${events.event_animate_repeat ? 1 : 0}-${events.event_outline_color ?? ''}`;
   return (
@@ -616,8 +629,14 @@ export const EventRowPreview = ({
         <div className="chat-message-row" key={`${look}-${replay}`}>
           {/* Event rows always carry their top rule, divider setting or not. */}
           <div
-            className={`px-3 border-t border-borderSubtle ${eventCardClass(events, 'subscription-gradient')}`}
-            style={{ ...eventCardStyle(events), paddingTop: `${pad}px`, paddingBottom: `${pad}px` }}
+            className={`border-t border-borderSubtle ${eventCardClass(events, 'subscription-gradient')}`}
+            style={{
+              ...eventCardStyle(events),
+              paddingLeft: `${pad.padX}px`,
+              paddingRight: `${pad.padX}px`,
+              paddingTop: `${pad.padY}px`,
+              paddingBottom: `${pad.padY}px`,
+            }}
           >
             <div className="flex items-center gap-2.5">
               <Gift size={20} className="flex-shrink-0 text-highlight-purple" aria-hidden />
@@ -653,26 +672,29 @@ export const RedemptionRowPreview = ({
 }: {
   design: PreviewDesign;
   events: ChatEventSettings;
-}) => (
-  <SettingPreview caption={REDEMPTION_CAPTIONS[events.redemption_style ?? 'gradient'] ?? REDEMPTION_CAPTIONS.gradient}>
-    <PreviewChat design={design}>
-      <Row>
-        <PreviewLine design={design} who={PIXELFOX} text="that clutch was unreal" minutesAgo={2} first />
-      </Row>
-      <div className="chat-message-row">
-        <div className={redemptionRowClass(events)} style={redemptionRowStyle(events)}>
-          <div className="px-3 pt-1">
-            <RedemptionLabel label="Redeemed Highlight My Message" />
+}) => {
+  const pad = calculateChatRowPadding(design.message_spacing, design.padding_style);
+  return (
+    <SettingPreview caption={REDEMPTION_CAPTIONS[events.redemption_style ?? 'gradient'] ?? REDEMPTION_CAPTIONS.gradient}>
+      <PreviewChat design={design}>
+        <Row>
+          <PreviewLine design={design} who={PIXELFOX} text="that clutch was unreal" minutesAgo={2} first />
+        </Row>
+        <div className="chat-message-row">
+          <div className={redemptionRowClass(events)} style={redemptionRowStyle(events)}>
+            <div className="pt-1" style={{ paddingLeft: `${pad.padX}px`, paddingRight: `${pad.padX}px` }}>
+              <RedemptionLabel label="Redeemed Highlight My Message" />
+            </div>
+            <PreviewLine design={design} who={QUIETSTORM} text="GG chat, best stream all week" minutesAgo={1} first />
           </div>
-          <PreviewLine design={design} who={QUIETSTORM} text="GG chat, best stream all week" minutesAgo={1} first />
         </div>
-      </div>
-      <Row>
-        <PreviewLine design={design} who={LOOTGOBLIN} text="welcome to the club" minutesAgo={1} />
-      </Row>
-    </PreviewChat>
-  </SettingPreview>
-);
+        <Row>
+          <PreviewLine design={design} who={LOOTGOBLIN} text="welcome to the club" minutesAgo={1} />
+        </Row>
+      </PreviewChat>
+    </SettingPreview>
+  );
+};
 
 /** A mention drawn the way chat draws it (chat/mentionStyle), in a plain line
  *  and inside a /me line, where the slant setting shows. */
@@ -773,7 +795,7 @@ export const ScrollbarMarksPreview = ({
   useLayoutEffect(() => {
     const el = scrollerRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [design.font_size, design.message_spacing, design.show_timestamps, design.timestamp_position]);
+  }, [design.font_size, design.message_spacing, design.padding_style, design.show_timestamps, design.timestamp_position]);
 
   return (
     <SettingPreview caption={kinds.length ? 'ticks mark what is above, while you read back' : 'no kinds are on'}>

@@ -6,8 +6,6 @@ vi.mock('hls.js', () => ({
 
 const { RESYNC_WINDOW_MS, followLiveAfterResync } = await import('./liveResync');
 
-/** Just enough of hls.js: listeners by event name, a settable sync point and
- *  the start of the window the origin serves. */
 function fakeHls() {
   type Listener = (e?: string, data?: unknown) => void;
   const on = new Map<string, Set<Listener>>();
@@ -30,7 +28,6 @@ function fakeHls() {
   };
 }
 
-/** A media element with settable buffered ranges, time and paused state. */
 function fakeVideo() {
   const listeners = new Map<string, Set<() => void>>();
   let ranges: Array<[number, number]> = [];
@@ -95,7 +92,6 @@ describe('followLiveAfterResync', () => {
     }
   };
 
-  /** A finished check holds no hls listener and no element listener. */
   const expectReleased = (hls: ReturnType<typeof fakeHls>, video: ReturnType<typeof fakeVideo>) => {
     expect(hls.count('hlsLevelUpdated')).toBe(0);
     expect(hls.count('hlsFragBuffered')).toBe(0);

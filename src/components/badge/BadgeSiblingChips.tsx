@@ -43,8 +43,6 @@ const WORD_NUM: Record<string, number> = {
   seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
 };
 
-// A short requirement label from a phrase like "watch 3 hours", "1 hour of
-// watching", "1 sub". null when there's no recognizable requirement.
 function requirementLabel(text: string): string | null {
   const m = text
     .toLowerCase()
@@ -54,8 +52,6 @@ function requirementLabel(text: string): string | null {
   return `${n} ${m[2]}${n === 1 ? '' : 's'}`;
 }
 
-// Split a sibling list (comma list from us, newline list from badgebase) into
-// { name, requirement }, stripping Discord emoji + the "— how to earn" suffix.
 function parseSiblings(related: string): { name: string; requirement: string }[] {
   return related
     .split(/[\n,]/)

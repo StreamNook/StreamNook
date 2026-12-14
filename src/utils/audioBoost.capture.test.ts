@@ -1,6 +1,3 @@
-// A song capture stops the moment it is canceled: an aborted signal returns
-// at once, every await is followed by a check, the wait ends early, the tap
-// is always disconnected, and the level goes out at most every 33 ms.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { abortableSleep, CAPTURE_FAILED, CAPTURE_START_MS, captureStreamSamples, LEVEL_MS } from './audioBoost';
 

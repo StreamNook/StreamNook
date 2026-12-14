@@ -4,10 +4,6 @@ import type { PlaceChannel } from '../../services/watchPlaces';
 import { DEFAULT_AVATAR } from '../multi-nook/channelSearch';
 import { SevenTvAvatar } from '../SevenTvAvatar';
 
-/** A themed card for a streamer a badge points at: avatar, name, and Rust's
- *  live line (category and viewers) or "Offline". Clicking opens the channel
- *  through the app's normal watch flow (`onWatch`), with the live stream so it
- *  opens with all the normal services (player, chat, metadata). */
 export const BadgeChannelCard = ({
   place,
   onWatch,

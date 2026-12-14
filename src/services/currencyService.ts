@@ -1,10 +1,7 @@
-// Currency conversion for YouTube Super Chats. YouTube formats amounts in the
-// sender's local currency ("$5.00", "CA$5.00", "€5,00", "¥500"), so to show every
-// Super Chat in one currency we parse the symbol, then convert via live rates.
-//
-// Rates: api.frankfurter.app (ECB data, free, no key), cached per-day in
-// localStorage. Conversion is synchronous against the cached rates; a miss kicks a
-// background fetch and returns null (caller shows the original until rates land).
+// Currency conversion for YouTube Super Chats, which format amounts in the
+// sender's currency ("$5.00", "CA$5.00", "€5,00"). Parses the symbol, converts with
+// api.frankfurter.app rates cached per day in localStorage; a miss kicks a
+// background fetch and returns null (the caller shows the original until they land).
 
 import { invoke } from '@tauri-apps/api/core';
 import { setRatesLoader } from '../components/overlay/currency';
@@ -40,7 +37,6 @@ const CODE_SYMBOL: Record<string, string> = {
 };
 const NO_DECIMAL = new Set(['JPY', 'KRW', 'VND', 'IDR', 'CLP', 'HUF']);
 
-/** Map a YouTube currency symbol (or a bare ISO code) to an ISO code. */
 export function symbolToCode(symbol: string | undefined): string | undefined {
   const s = (symbol ?? '').trim();
   if (!s) return undefined;
@@ -56,7 +52,6 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-/** Ensure today's rates are loaded (localStorage cache, else fetch). Idempotent. */
 export function preloadRates(): void {
   const day = today();
   if (rates && ratesDay === day) return;
@@ -111,7 +106,6 @@ export function convert(amount: number, fromCode: string, toCode: string): numbe
   return (amount / rf) * rt;
 }
 
-/** Format an amount in an ISO currency (symbol + sensible decimals). */
 export function formatMoney(amount: number, code: string): string {
   const sym = CODE_SYMBOL[code];
   const decimals = NO_DECIMAL.has(code) ? 0 : 2;

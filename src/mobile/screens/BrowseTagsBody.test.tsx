@@ -54,7 +54,6 @@ afterEach(() => {
 
 describe('BrowseTagsBody', () => {
   it('an empty box lists the tags on these streams and asks nothing', async () => {
-    // Fails without tagsOnScreen: an empty box had nothing to offer.
     render('');
     await wait(1000);
     expect(document.body.textContent).toContain('Tags on these streams');
@@ -65,7 +64,6 @@ describe('BrowseTagsBody', () => {
   });
 
   it('typed text asks Rust after 350 ms, with room for 20', async () => {
-    // Fails without the hook: Browse searched categories with the tag text.
     render('spee');
     await wait(349);
     expect(searches()).toHaveLength(0);
@@ -85,7 +83,6 @@ describe('BrowseTagsBody', () => {
   });
 
   it('Enter before the answer waits, then opens the first label', async () => {
-    // Fails without the wait: Enter opened text Rust had not checked, or nothing.
     render('spee');
     act(() => enterRef.current?.());
     expect(useMobileNavStore.getState().browseTags).toBeNull();

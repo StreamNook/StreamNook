@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // Every Chat entry in the settings search and the Ctrl+K palette has to name a
 // section the Chat tab actually renders. A search hit lands on its row when the
 // title matches one, and falls back to its section otherwise; an entry naming a
@@ -14,8 +12,11 @@ import { sectionIdFromLabel } from './sectionId';
 
 const CHAT_TAB_FILES = [
   'ChatSettings',
+  'ChatProfilesSettings',
+  'ChatTranslationSettings',
   'ImageUploadSettings',
   'HighlightAppearanceSettings',
+  'StreamNookHighlightsSettings',
   'CustomSoundsSettings',
   'HighlightPhrasesSettings',
   'BuiltInHighlightsSettings',

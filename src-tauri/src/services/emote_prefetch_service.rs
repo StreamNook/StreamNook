@@ -31,7 +31,7 @@ use crate::services::emote_service::{
 use crate::services::asset_cache_queue::{announce_entries, AssetKind};
 use crate::services::twitch_service::TwitchService;
 use crate::services::universal_cache_service::{
-    cached_files_list, download_file_to_disk, save_cached_items_batch, CacheType,
+    cached_file_paths, download_file_to_disk, save_cached_items_batch, CacheType,
     UniversalCacheEntry,
 };
 
@@ -47,12 +47,9 @@ const DOWNLOAD_CONCURRENCY: usize = 16;
 const MANIFEST_FLUSH_EVERY: usize = 150;
 /// Emit a progress event at most every this many completed downloads.
 const PROGRESS_EMIT_EVERY: usize = 25;
-/// Rough average on-disk size of one cached emote (AVIF/webp at 1x-2x), used
-/// only to show an estimated total in the UI before anything is downloaded.
+/// Rough average on-disk size of one cached emote that is not 7TV's, used only
+/// to show an estimated total in the UI before anything is downloaded.
 const AVG_EMOTE_BYTES: u64 = 10 * 1024;
-/// Rough average size of one 7TV 4x AVIF hover preview (measured on 7TV's
-/// global set: 22 KB at 4x against 11 KB at 2x).
-const AVG_PREVIEW_BYTES: u64 = 22 * 1024;
 /// Disk-cache lifetime for prefetched files (matches the app's default).
 const EXPIRY_DAYS: u32 = 7;
 
@@ -74,7 +71,7 @@ pub struct PrefetchProgress {
     pub to_download: usize,
     pub downloaded: usize,
     pub failed: usize,
-    /// Rough byte estimate for the to-download set (count * AVG_EMOTE_BYTES).
+    /// Rough byte estimate for the to-download set (`estimated_bytes` per emote).
     pub estimated_bytes: u64,
     /// True if 7TV's API was unavailable, so the counts omit most 7TV emotes.
     pub seventv_unavailable: bool,
@@ -107,6 +104,41 @@ impl Default for PrefetchProgress {
 struct PrefetchItem {
     key: String,
     url: String,
+}
+
+/// An emote found by the scan: where to fetch it and roughly how large it is.
+struct Discovered {
+    url: String,
+    bytes: u64,
+}
+
+/// What pressing Start leads to.
+#[derive(Debug)]
+enum Start {
+    /// A scan or a download is already running.
+    Busy,
+    /// There is no list to download, so the job is back to idle and the UI asks
+    /// for a scan, as it does when it is first opened.
+    NeedsScan,
+    Download(Vec<PrefetchItem>),
+}
+
+/// Takes the scanned list out of `plan` and moves `progress` to downloading.
+/// The list is used once: a second Start finds it gone.
+fn begin_download(progress: &mut PrefetchProgress, plan: &mut Vec<PrefetchItem>) -> Start {
+    if progress.phase == "scanning" || progress.phase == "downloading" {
+        return Start::Busy;
+    }
+    let items = std::mem::take(plan);
+    if items.is_empty() {
+        *progress = PrefetchProgress::default();
+        return Start::NeedsScan;
+    }
+    progress.phase = "downloading".to_string();
+    progress.downloaded = 0;
+    progress.failed = 0;
+    progress.current_channel = None;
+    Start::Download(items)
 }
 
 pub struct EmotePrefetchService {
@@ -163,25 +195,25 @@ impl EmotePrefetchService {
         });
     }
 
-    /// Phase 2: download the stashed to-download list. Spawns a background task
-    /// and returns immediately; progress arrives via events.
+    /// Phase 2: download the stashed to-download list, which the download then
+    /// owns and frees as it goes. Spawns a background task and returns
+    /// immediately; progress arrives via events. Without a list (none scanned
+    /// yet, or the last one already used) the job goes back to idle.
     pub async fn start(&self, app_handle: AppHandle) {
-        {
-            let p = self.progress.read().await;
-            if p.phase == "downloading" {
-                return; // already running
+        let started = {
+            let mut progress = self.progress.write().await;
+            let mut plan = self.plan.write().await;
+            begin_download(&mut progress, &mut plan)
+        };
+        let items = match started {
+            Start::Busy => return,
+            Start::NeedsScan => {
+                emit_progress(&self.progress, &app_handle).await;
+                return;
             }
-        }
+            Start::Download(items) => items,
+        };
         *self.cancel.write().await = false;
-
-        let items = self.plan.read().await.clone();
-        {
-            let mut p = self.progress.write().await;
-            p.phase = "downloading".to_string();
-            p.downloaded = 0;
-            p.failed = 0;
-            p.current_channel = None;
-        }
 
         let progress = self.progress.clone();
         let cancel = self.cancel.clone();
@@ -200,7 +232,7 @@ impl EmotePrefetchService {
 fn emote_cache_target(emote: &Emote, tier: &str) -> (String, String) {
     let key = emote_cache_key(&emote.provider, &emote.id, tier);
     match emote.provider {
-        EmoteProvider::SevenTV => (key, format!("https://cdn.7tv.app/emote/{}/{}.avif", emote.id, tier)),
+        EmoteProvider::SevenTV => (key, format!("https://cdn.7tv.app/emote/{}/{}.webp", emote.id, tier)),
         _ => (key, emote.url.clone()),
     }
 }
@@ -212,9 +244,29 @@ fn emote_preview_target(emote: &Emote) -> Option<(String, String)> {
     matches!(emote.provider, EmoteProvider::SevenTV).then(|| {
         (
             emote_cache_key(&emote.provider, &emote.id, "4x"),
-            format!("https://cdn.7tv.app/emote/{}/4x.avif", emote.id),
+            format!("https://cdn.7tv.app/emote/{}/4x.webp", emote.id),
         )
     })
+}
+
+/// Rough size of an emote's file at `tier`. 7TV's are averages measured over its
+/// WebP files (3x is in between); an emote 7TV does not mark counts as animated,
+/// so the estimate errs high.
+fn estimated_bytes(emote: &Emote, tier: &str) -> u64 {
+    if !matches!(emote.provider, EmoteProvider::SevenTV) {
+        return AVG_EMOTE_BYTES;
+    }
+    let still = emote.animated == Some(false);
+    match (tier, still) {
+        ("1x", true) => 1_850,
+        ("2x", true) => 5_300,
+        ("3x", true) => 9_800,
+        (_, true) => 15_150,
+        ("1x", false) => 62 * 1024,
+        ("2x", false) => 148 * 1024,
+        ("3x", false) => 240 * 1024,
+        (_, false) => 343 * 1024,
+    }
 }
 
 /// The disk-cache id of one emote. 7TV files are per size tier; the others are
@@ -304,10 +356,10 @@ async fn run_plan(
     }
     emit_progress(&progress, &app_handle).await;
 
-    // Discovered emotes deduped by cache key -> url.
-    let mut discovered: HashMap<String, String> = HashMap::new();
+    // Discovered emotes deduped by cache key.
+    let mut discovered: HashMap<String, Discovered> = HashMap::new();
     // 7TV hover previews (4x), kept apart so `total_emotes` still counts emotes.
-    let mut previews: HashMap<String, String> = HashMap::new();
+    let mut previews: HashMap<String, Discovered> = HashMap::new();
 
     let mut iter = channels.into_iter();
     let mut join_set: JoinSet<(String, String, anyhow::Result<EmoteSet>)> = JoinSet::new();
@@ -335,9 +387,13 @@ async fn run_plan(
                     }
                     for emote in set_emotes(&set) {
                         let (key, url) = emote_cache_target(emote, &tier);
-                        discovered.entry(key).or_insert(url);
+                        discovered
+                            .entry(key)
+                            .or_insert_with(|| Discovered { url, bytes: estimated_bytes(emote, &tier) });
                         if let Some((key, url)) = emote_preview_target(emote) {
-                            previews.entry(key).or_insert(url);
+                            previews
+                                .entry(key)
+                                .or_insert_with(|| Discovered { url, bytes: estimated_bytes(emote, "4x") });
                         }
                     }
                 }
@@ -370,38 +426,40 @@ async fn run_plan(
         }
     }
 
-    // Diff against what is already on disk. The first listing of the emote type
-    // reads its folder, so it runs on the blocking pool.
-    let cached = tauri::async_runtime::spawn_blocking(|| cached_files_list(CacheType::Emote))
+    // Diff against what is already on disk. Asking by key marks those files as
+    // used today, so the store's limit spends itself on other emotes first. The
+    // first question about the emote type reads its folder, so it runs on the
+    // blocking pool.
+    let keys: Vec<String> = discovered.keys().chain(previews.keys()).cloned().collect();
+    let cached = tauri::async_runtime::spawn_blocking(move || cached_file_paths(CacheType::Emote, &keys))
         .await
-        .ok()
-        .and_then(|listed| listed.ok())
         .unwrap_or_default();
 
     let mut to_download: Vec<PrefetchItem> = Vec::new();
     let mut already_cached = 0usize;
-    for (key, url) in discovered.iter() {
+    let mut download_bytes = 0u64;
+    for (key, found) in discovered.iter() {
         if cached.contains_key(key) {
             already_cached += 1;
         } else {
+            download_bytes += found.bytes;
             to_download.push(PrefetchItem {
                 key: key.clone(),
-                url: url.clone(),
+                url: found.url.clone(),
             });
         }
     }
 
-    let emote_downloads = to_download.len();
     // Then the hover previews (skipped where the chat-size file already is 4x).
-    for (key, url) in previews.iter() {
+    for (key, found) in previews.iter() {
         if !discovered.contains_key(key) && !cached.contains_key(key) {
+            download_bytes += found.bytes;
             to_download.push(PrefetchItem {
                 key: key.clone(),
-                url: url.clone(),
+                url: found.url.clone(),
             });
         }
     }
-    let preview_downloads = to_download.len() - emote_downloads;
 
     let to_download_count = to_download.len();
     *plan.write().await = to_download;
@@ -416,8 +474,7 @@ async fn run_plan(
         p.total_emotes = discovered.len();
         p.already_cached = already_cached;
         p.to_download = to_download_count;
-        p.estimated_bytes =
-            emote_downloads as u64 * AVG_EMOTE_BYTES + preview_downloads as u64 * AVG_PREVIEW_BYTES;
+        p.estimated_bytes = download_bytes;
         p.seventv_unavailable = seventv_failed;
         if seventv_failed && p.warning.is_none() {
             p.warning = Some(
@@ -533,6 +590,9 @@ async fn run_downloads(
         }
     }
 
+    // Nothing more is fetched, so what a cancelled run left of the list goes now.
+    drop(iter);
+
     // Persist whatever is left.
     if !buffer.is_empty() {
         save_then_announce(&app_handle, buffer).await;
@@ -551,4 +611,77 @@ async fn run_downloads(
     emit_progress(&progress, &app_handle).await;
     let final_snapshot = progress.read().await.clone();
     let _ = app_handle.emit(EVENT_COMPLETE, &final_snapshot);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn items(count: usize) -> Vec<PrefetchItem> {
+        (0..count).map(|i| PrefetchItem { key: format!("e{i}@1x"), url: format!("https://cdn/{i}") }).collect()
+    }
+
+    fn progress(phase: &str) -> PrefetchProgress {
+        PrefetchProgress { phase: phase.to_string(), total_emotes: 9, downloaded: 4, failed: 1, ..Default::default() }
+    }
+
+    fn emote(provider: &str, animated: Option<bool>) -> Emote {
+        let mut emote: Emote = serde_json::from_value(serde_json::json!({
+            "id": "01FMDRJGJ00001FS6N1BY0TQNG",
+            "name": "x",
+            "url": "https://cdn.example/x",
+            "provider": provider,
+        }))
+        .unwrap();
+        emote.animated = animated;
+        emote
+    }
+
+    #[test]
+    fn a_download_takes_the_list_and_a_second_start_asks_for_a_scan() {
+        let mut plan = items(3);
+        let mut p = progress("planned");
+        let Start::Download(taken) = begin_download(&mut p, &mut plan) else {
+            panic!("a scanned list downloads");
+        };
+        assert_eq!(taken.len(), 3);
+        assert_eq!((plan.len(), plan.capacity()), (0, 0), "the list is not kept beside the download");
+        assert_eq!((p.phase.as_str(), p.downloaded, p.failed), ("downloading", 0, 0));
+
+        assert!(matches!(begin_download(&mut p, &mut plan), Start::Busy));
+        assert_eq!(p.phase, "downloading", "a running download is left alone");
+
+        for done in ["complete", "cancelled"] {
+            let mut p = progress(done);
+            assert!(matches!(begin_download(&mut p, &mut plan), Start::NeedsScan), "{done}");
+            assert_eq!((p.phase.as_str(), p.total_emotes), ("idle", 0), "{done}: as on first open");
+        }
+    }
+
+    #[test]
+    fn a_start_during_a_scan_changes_nothing() {
+        let mut plan = Vec::new();
+        let mut p = progress("scanning");
+        assert!(matches!(begin_download(&mut p, &mut plan), Start::Busy));
+        assert_eq!(p.phase, "scanning");
+    }
+
+    #[test]
+    fn seventv_files_are_fetched_as_webp() {
+        let seventv = emote("7tv", Some(true));
+        let (key, url) = emote_cache_target(&seventv, "2x");
+        assert_eq!(key, "01FMDRJGJ00001FS6N1BY0TQNG@2x");
+        assert_eq!(url, "https://cdn.7tv.app/emote/01FMDRJGJ00001FS6N1BY0TQNG/2x.webp");
+        let (_, preview) = emote_preview_target(&seventv).unwrap();
+        assert_eq!(preview, "https://cdn.7tv.app/emote/01FMDRJGJ00001FS6N1BY0TQNG/4x.webp");
+    }
+
+    #[test]
+    fn the_size_estimate_follows_the_tier_and_the_animation() {
+        assert_eq!(estimated_bytes(&emote("7tv", Some(true)), "1x"), 62 * 1024);
+        assert_eq!(estimated_bytes(&emote("7tv", Some(true)), "4x"), 343 * 1024);
+        assert_eq!(estimated_bytes(&emote("7tv", Some(false)), "2x"), 5_300);
+        assert_eq!(estimated_bytes(&emote("7tv", None), "2x"), 148 * 1024);
+        assert_eq!(estimated_bytes(&emote("bttv", Some(true)), "1x"), AVG_EMOTE_BYTES);
+    }
 }

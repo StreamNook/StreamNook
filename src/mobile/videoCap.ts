@@ -76,7 +76,6 @@ async function push(): Promise<void> {
     await invoke('set_max_video_height', { height: cap });
     Logger.info(`[videoCap] display short edge ${px}px -> capping auto quality at ${cap}p`);
   } catch (err) {
-    // Non-fatal: an uncapped resolve is the old behaviour, not a broken one.
     lastCap = 0;
     Logger.warn('[videoCap] could not set the video height cap', err);
   }

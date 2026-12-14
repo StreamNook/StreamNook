@@ -6,6 +6,7 @@
 // never re-run when the other changes.
 import { useAppStore, type AppState } from './AppStore';
 import { useBadgeSpotlightStore } from './badgeSpotlightStore';
+import { usePluginChanges } from './pluginChangesStore';
 
 type LayerFields = Pick<
   AppState,
@@ -49,9 +50,9 @@ export function layerOverHomeOpen(s: LayerFields, spotlightOpen: boolean): boole
   );
 }
 
-/** `layerOverHomeOpen` as a hook over both stores. */
 export function useLayerOverHomeOpen(): boolean {
   const app = useAppStore((s) => layerOverHomeOpen(s, false));
   const spotlight = useBadgeSpotlightStore((s) => s.badge !== null);
-  return app || spotlight;
+  const pluginChanges = usePluginChanges((s) => s.target !== null);
+  return app || spotlight || pluginChanges;
 }

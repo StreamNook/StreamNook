@@ -18,7 +18,6 @@ import { P2ActionFields } from './P2Fields';
 import { Disclosure, ErrorLine, Field, HINT, INPUT, MenuButton, QUIET_BUTTON, SELECT, SwitchLine, type MenuItem } from './parts';
 
 const MAX_LINES = 20;
-/** A small action that reads as a link, under a field. */
 const LINK_BUTTON =
   'inline-flex items-center gap-1.5 rounded-md px-0.5 text-[12.5px] font-medium text-accent-on-surface transition-opacity hover:opacity-80';
 
@@ -280,7 +279,6 @@ type HighlightAction = Extract<AutomationAction, { kind: 'highlight' }>;
 
 const MAX_SPEAK = 300;
 
-/** The swatches the Highlight picker offers; the color input takes any other. */
 const HIGHLIGHT_SWATCHES = ['#f97316', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#a855f7', '#ec4899', '#ef4444'];
 
 function SpeakFields({
@@ -364,14 +362,12 @@ interface ActionEditorProps {
   count: number;
   /** Badge rules post in your channel and never reply. */
   badgeRule: boolean;
-  /** The platform the rule posts on (a Send's other chat is on it). */
   platform: AutomationPlatform;
   /** A Timer or Clock rule in your own channel: the command forms that need it are offered. */
   timedOwn: boolean;
   /** Every error of the rule; this picks its own by path. */
   errors: readonly AutomationFieldError[];
   variables: readonly AutomationVariable[];
-  /** The text this action would send, from the live preview. */
   preview: string | null;
   onChange: (next: AutomationAction) => void;
   onRemove: () => void;

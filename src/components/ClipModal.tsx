@@ -33,7 +33,6 @@ interface ClipResolveResult {
   url: string;
   quality: string;
   available: string[];
-  /** Where this clip sits in its source broadcast, for chat replay. */
   clip_source?: ClipSource;
 }
 
@@ -149,11 +148,8 @@ function FooterBtn({
   primary?: boolean;
   className?: string;
 }) {
-  // Built on the app's `glass-button` primitive (inset bevel + depth). Primary
-  // tints the surface Twitch-purple; danger/secondary just recolor the label.
   // Only the emphasized action (`primary`) is a real glass button; the rest are
-  // flat icon+label actions (no bevel, just a subtle hover) so the main action
-  // stands out.
+  // flat icon+label actions so the main action stands out.
   const variant = primary
     ? 'glass-button text-[#bf94ff] hover:text-[#d4b3ff]'
     : danger
@@ -171,9 +167,7 @@ function FooterBtn({
   );
 }
 
-// A purple "drop" that flies from a point to a target — used to show a clip
-// being sent to chat (mirrors the MultiNook add-from-home drop). Self-portals to
-// <body> so it animates above the modal. Removed by the parent after it lands.
+// Self-portals to <body> so it animates above the modal.
 function PurpleDrop({
   startX,
   startY,
@@ -228,11 +222,9 @@ function PurpleDrop({
   );
 }
 
-// A centered overlay player for a Twitch clip posted in chat. A clip is a direct
-// signed MP4 (no streaming server), so it plays in its own <video> here while the
-// main stream/chat stays mounted underneath — closing the modal lands the viewer
-// back exactly where they were. Rendered in both the main window and MultiChat
-// popouts, so a clip opens in whichever window it was clicked (no window jump).
+// A centered overlay player for a Twitch clip: a direct signed MP4, played in its
+// own <video> while the main stream/chat stays mounted underneath. Rendered in
+// the main window and MultiChat popouts alike, so a clip opens where it was clicked.
 export default function ClipModal() {
   const clipModal = useAppStore((s) => s.clipModal);
   const close = useAppStore((s) => s.closeClipModal);
@@ -291,12 +283,10 @@ function ClipModalInner({
   const addToast = useAppStore((s) => s.addToast);
   const channelLogin = useAppStore((s) => s.currentStream?.user_login);
   const [pendingDelete, setPendingDelete] = useState(false);
-  // Purple "sent to chat" drops in flight (each flies from the click → chat input).
   const [drops, setDrops] = useState<
     Array<{ id: number; startX: number; startY: number; targetX: number; targetY: number }>
   >([]);
   const dropIdRef = useRef(0);
-  // The clip slug (handles clips.twitch.tv/<slug> and twitch.tv/<ch>/clip/<slug>).
   const slug =
     url.match(/clips\.twitch\.tv\/([^/?#]+)/)?.[1] ||
     url.match(/\/clip\/([^/?#]+)/)?.[1] ||
@@ -404,7 +394,6 @@ function ClipModalInner({
         });
     };
 
-    // Share-only: no player, so don't fetch footage at all.
     if (!shareOnly) {
       if (created) waitThenResolve();
       else resolveSrc(4);
@@ -416,7 +405,6 @@ function ClipModalInner({
     };
   }, [url, quality, created, slug, shareOnly]);
 
-  // Esc closes — the keyboard counterpart to the backdrop click and the X.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -455,8 +443,6 @@ function ClipModalInner({
       addToast('No channel to post to', 'warning');
       return;
     }
-    // Fly a purple drop from the click toward the chat input box — a visual cue
-    // that the clip just went to chat (mirrors the MultiNook add animation).
     const input = document.getElementById('chat-compose-input');
     if (input) {
       const r = input.getBoundingClientRect();
@@ -475,7 +461,7 @@ function ClipModalInner({
     }
     void (async () => {
       try {
-        const result = await invoke<{ is_sent: boolean; drop_reason: string | null }>('send_chat_message', {
+        const result = await invoke<{ is_sent: boolean; drop_reason: string | null; unconfirmed?: boolean }>('send_chat_message', {
           message: url,
           replyParentMsgId: null,
           targetChannel: target.login,
@@ -484,6 +470,7 @@ function ClipModalInner({
           senderAccountId: null,
         });
         if (result.is_sent) addToast('Clip posted to chat', 'success');
+        else if (result.unconfirmed) addToast('Clip sent; Twitch has not confirmed it yet', 'info');
         else addToast(result.drop_reason || 'Could not post to chat', 'warning');
       } catch (err) {
         Logger.error('[ClipModal] send to chat failed:', err);
@@ -492,8 +479,6 @@ function ClipModalInner({
     })();
   };
 
-  // Delete is two-step (first click arms it, second confirms) so a freshly-made
-  // clip isn't nuked by a stray click. Only offered for clips you own (created).
   const deleteClip = async () => {
     if (!pendingDelete) {
       setPendingDelete(true);
@@ -538,8 +523,6 @@ function ClipModalInner({
     <PurpleDrop key={d.id} startX={d.startX} startY={d.startY} targetX={d.targetX} targetY={d.targetY} />
   ));
 
-  // Share-only: the clip was just made + previewed in the editor, so skip the
-  // player and show a clean "share your clip" card — just the actions.
   if (shareOnly) {
     return createPortal(
       <motion.div
@@ -712,7 +695,6 @@ function ClipModalInner({
         )}
         </div>
 
-        {/* Action bar — the all-in-one: watch above, act below. */}
         {actionsFooter}
         {flyingDrops}
       </motion.div>

@@ -57,7 +57,6 @@ export function usePrimitiveT(): PrimitiveTranslateFn {
   );
 }
 
-/** Convert a canonical English UI label into a stable Fluent key slug. */
 export function slugifyKey(raw: string): string {
   return raw
     .toLowerCase()
@@ -91,6 +90,12 @@ function splitValueTitle(title: string): { base: string; suffix: string } {
   return { base: title.slice(0, idx), suffix: title.slice(idx) };
 }
 
+const safeLookup = (pt: PrimitiveTranslateFn, id: string): string => {
+  const hit = pt(id, '');
+  // Never overwrite copy with an uninterpolated Fluent placeholder like `{$key}` (SN-816).
+  return hit && !hit.includes('{$') ? hit : '';
+};
+
 function translateRowCopy(
   pt: PrimitiveTranslateFn,
   secSlug: string,
@@ -98,10 +103,18 @@ function translateRowCopy(
   suffix: 'desc' | 'help',
   raw: string,
 ): string {
-  const contentFallback = pt(descKey(raw), raw);
-  if (!rowSlug) return contentFallback;
-  const unscoped = pt(`settings-row-${rowSlug}-${suffix}`, contentFallback);
-  return secSlug ? pt(`settings-row-${secSlug}-${rowSlug}-${suffix}`, unscoped) : unscoped;
+  // Content-addressed `descKey(raw)` checks FIRST so rows with the same short
+  // title across different sections (e.g. "Text size" vs Overlay "Text / Size")
+  // can never overwrite each other's descriptions (SN-816).
+  const byContent = safeLookup(pt, descKey(raw));
+  if (byContent) return byContent;
+  if (!rowSlug) return raw;
+  if (secSlug) {
+    const scoped = safeLookup(pt, `settings-row-${secSlug}-${rowSlug}-${suffix}`);
+    if (scoped) return scoped;
+  }
+  const unscoped = safeLookup(pt, `settings-row-${rowSlug}-${suffix}`);
+  return unscoped || raw;
 }
 
 function translateRowTitle(
@@ -167,7 +180,6 @@ interface SettingsSectionProps {
   icon?: ReactNode;
 }
 
-/** The count chip after a section's name. */
 const SectionCount = ({ count }: { count: number }) => (
   <span className="inline-flex items-center rounded-full bg-textPrimary/[0.07] px-2 py-px text-[11px] font-semibold normal-case tracking-normal tabular-nums text-textSecondary">
     {count}
@@ -196,7 +208,7 @@ const PhoneSettingsSection = ({
   const secSlug = slugifyKey(label);
   const displayLabel = shownLabel ?? pt(`settings-section-${secSlug}`, label);
   const displayDescription = description
-    ? pt(`settings-section-${secSlug}-desc`, pt(descKey(description), description))
+    ? (safeLookup(pt, descKey(description)) || safeLookup(pt, `settings-section-${secSlug}-desc`) || description)
     : undefined;
   const accessory = accessoryProp ?? actions;
   return (
@@ -206,7 +218,6 @@ const PhoneSettingsSection = ({
     data-settings-nav-label={displayLabel}
     className={className}
   >
-    {/* An accessory sits on the heading's line, centered on it. */}
     <div className={accessory ? 'flex items-center justify-between gap-3 pr-2' : undefined}>
       <GroupLabel
         as="h3"
@@ -249,7 +260,7 @@ const DesktopSettingsSection = ({
   const secSlug = slugifyKey(label);
   const displayLabel = shownLabel ?? pt(`settings-section-${secSlug}`, label);
   const displayDescription = description
-    ? pt(`settings-section-${secSlug}-desc`, pt(descKey(description), description))
+    ? (safeLookup(pt, descKey(description)) || safeLookup(pt, `settings-section-${secSlug}-desc`) || description)
     : undefined;
   return (
   <section
@@ -507,7 +518,7 @@ const DesktopSettingsRow = ({
   >
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0 flex-1">
-        <div className="text-[13px] font-medium text-textPrimary">
+        <div className="text-[13px] font-medium leading-5 text-textPrimary">
           {/* Dropped 2px under the baseline so a 14px mark centers on the
               title's capitals rather than riding above them. */}
           {logo && (
@@ -541,12 +552,12 @@ const DesktopSettingsRow = ({
           {onReset && <ResetArrow onReset={onReset} />}
         </div>
         {displayDescription && (
-          <p className="mt-0.5 text-[12px] leading-relaxed text-textSecondary">
+          <p className="mt-0.5 text-[12px] leading-relaxed text-textSecondary text-pretty">
             {displayDescription}
           </p>
         )}
       </div>
-      {control && <div className="flex-shrink-0">{control}</div>}
+      {control && <div className="flex h-5 flex-shrink-0 items-center">{control}</div>}
     </div>
     {displayHelp && IS_MOBILE && helpOpen && (
       <p className="mt-1 text-[12px] leading-relaxed text-textMuted">{displayHelp}</p>
@@ -641,7 +652,6 @@ export const SegmentedSelect = <T extends string>({
         boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.32), inset 0 0 0 1px rgba(151,177,185,0.12)',
       }}
     >
-      {/* The sliding thumb — one shared element that animates between segments. */}
       <div
         aria-hidden
         style={{
@@ -670,7 +680,7 @@ export const SegmentedSelect = <T extends string>({
             onMouseEnter={onPreview ? () => onPreview(opt.value) : undefined}
             onFocus={onPreview ? () => onPreview(opt.value) : undefined}
             className={`${fullWidth ? 'flex-1 px-2' : 'px-3'} relative z-[1] min-w-0 truncate whitespace-nowrap py-1 text-[13px] font-medium rounded-md transition-colors ${
-              isActive ? 'text-textPrimary' : 'text-textMuted hover:text-textSecondary'
+              isActive ? 'text-textPrimary' : 'text-textSecondary hover:text-textPrimary'
             }`}
           >
             {pt(`settings-opt-${slugifyKey(opt.label)}`, opt.label)}

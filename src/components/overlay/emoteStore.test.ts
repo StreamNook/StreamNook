@@ -1,6 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
 // Emotes through StreamNook's image store: which addresses go there, the order
 // an emote tries its addresses in, and that the store is keyed by id.
 
@@ -62,13 +60,11 @@ describe('emoteCandidates', () => {
       `${STORE}/7tv/${STV}/3x.webp`,
       `https://cdn.7tv.app/emote/${STV}/3x.webp`,
     ]);
-    // A wrong baked address still reaches the emote by its id.
     expect(emoteCandidates({ emote_url: 'https://example.com/broken.png', emote_id: '25' })).toEqual([
       'https://example.com/broken.png',
       `${STORE}/twitch/25/default/dark/3.0`,
       'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/3.0',
     ]);
-    // An address the store does not take loads straight from its host.
     expect(emoteCandidates({ emote_url: 'https://example.com/e.png' })).toEqual(['https://example.com/e.png']);
     expect(emoteCandidates({ emote_url: '' })).toEqual([]);
   });

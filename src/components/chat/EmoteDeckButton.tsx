@@ -1,4 +1,4 @@
-// The emote button as a deck (Brandon's pick, 2026-11-13): its face is the
+// The emote button as a deck: its face is the
 // chat's emote of the moment (else the swapping smiley), and on hover or
 // keyboard focus the deck's other cards (the GIF chip, the slash card) fan out
 // from behind it, so the button says what its menu holds without adding a
@@ -13,7 +13,7 @@
 // animated emote draws its first frame wherever chat's emotes do.
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'phosphor-react';
-import { useState, type CSSProperties, type Ref } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { getAppleEmojiUrl } from '../../services/emojiService';
 import { useAppStore } from '../../stores/AppStore';
 import { useLowPower, useStillChat } from '../../utils/lowPower';
@@ -144,6 +144,7 @@ export function EmoteDeckButton({
   label,
   buttonRef,
   onClick,
+  onShiftClickMoment,
   onMouseLeave,
   // Hovered or focused, it rises over the send-as picker beside it, so the
   // fanned cards are never painted under it.
@@ -158,24 +159,69 @@ export function EmoteDeckButton({
   label: string;
   buttonRef?: Ref<HTMLButtonElement>;
   onClick?: () => void;
+  onShiftClickMoment?: (moment: MomentEmote) => void;
   onMouseLeave?: () => void;
   /** Placement and size; the default is the inset at the field's left. */
   className?: string;
 }) {
   const fan = FAN[cards.length] ?? [];
   const still = useStillFace();
+  const motionMode = useAppStore((s) => s.settings.motion_mode ?? 'full');
+  const lowPower = useLowPower();
+  const [shiftPulse, setShiftPulse] = useState(false);
+  const pulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (pulseTimerRef.current !== null) clearTimeout(pulseTimerRef.current);
+    },
+    [],
+  );
   // While cards fan, they are the label (and would sit under a tooltip over
   // the button); the button keeps its name for screen readers either way.
   const fans = !open && fan.length > 0;
+  const canShiftSend = !open && face === 'moment' && !!moment && !!onShiftClickMoment;
+  const triggerPulse = () => {
+    if (motionMode !== 'full' || lowPower) return;
+    if (pulseTimerRef.current !== null) clearTimeout(pulseTimerRef.current);
+    setShiftPulse(true);
+    pulseTimerRef.current = setTimeout(() => {
+      pulseTimerRef.current = null;
+      setShiftPulse(false);
+    }, 180);
+  };
+  const tooltipContent = open
+    ? 'Close'
+    : canShiftSend
+      ? fans
+        ? `Shift-click to send ${moment.name}`
+        : `${label} (Shift-click: ${moment.name})`
+      : label;
   return (
-    <Tooltip content={open ? 'Close' : label} side="top" disabled={fans}>
+    <Tooltip
+      content={tooltipContent}
+      side="top"
+      gap={fans && canShiftSend ? 26 : undefined}
+      disabled={fans && !canShiftSend}
+      describe={canShiftSend}
+    >
       <button
         ref={buttonRef}
         type="button"
-        onClick={onClick}
+        onMouseDown={(e) => {
+          if (e.shiftKey && canShiftSend) e.preventDefault();
+        }}
+        onClick={(e) => {
+          if (e.shiftKey && canShiftSend && moment) {
+            e.preventDefault();
+            triggerPulse();
+            onShiftClickMoment(moment);
+            return;
+          }
+          onClick?.();
+        }}
         onMouseLeave={onMouseLeave}
         aria-label={open ? 'Close' : label}
-        className={`sn-deck group flex items-center justify-center text-textSecondary hover:text-textPrimary transition-colors duration-200 ${className}`}
+        className={`sn-deck group flex select-none items-center justify-center text-textSecondary hover:text-textPrimary transition-colors duration-200 ${className}${shiftPulse ? ' sn-deck--pulse' : ''}`}
       >
         {open ? (
           <X size={16} weight="bold" aria-hidden className="transition-all duration-200 text-accent group-hover:drop-shadow-[0_0_5px_color-mix(in_srgb,var(--color-accent-neon)_80%,transparent)]" />

@@ -18,7 +18,6 @@ export const PLATFORMS: PlatformEntry[] = [
   { key: 'ios', name: 'iPhone' },
 ];
 
-/** Where every platform's build is offered. The page has one card per platform. */
 export const DOWNLOADS_URL = 'https://streamnook.app/downloads';
 
 const isPlatformKey = (value: string): value is PlatformKey => PLATFORMS.some((p) => p.key === value);
@@ -34,10 +33,6 @@ const initialPlatform = (): PlatformKey => {
   return IS_MAC ? 'macos' : IS_LINUX ? 'linux' : 'windows';
 };
 
-/**
- * The platform this build is (from Rust's `ClientIdentity`), its version, and
- * the platforms it is not, for the "also on your other devices" links.
- */
 export function useClientPlatform() {
   const [platform, setPlatform] = useState<PlatformKey>(initialPlatform);
   const [version, setVersion] = useState(() => getClientIdentitySync()?.app_version ?? '');

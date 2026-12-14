@@ -49,7 +49,6 @@ const AccountRecapCard: React.FC<{ shown: boolean }> = ({ shown }) => {
   const [story, setStory] = useState<OpenStory | null>(null);
   const opens = useRef(0);
 
-  // Undo went through: the pushed card is back, so the row gives way to it.
   if (hidden?.undo && card?.year === hidden.year) setHidden(null);
 
   // Stable: MobileSheet re-registers on the sheet stack when its onClose

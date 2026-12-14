@@ -1,8 +1,6 @@
-// One Tag page list for one set of tags (SN-298), shared by the desktop Tag
-// page and the phone Tag screen so both page, fail and retry alike. Mount its
-// owner under `key={tagLineKey(tags)}`: a new set of tags is a new list (its
-// own retry, no answer from the old set can land on it), while the header and
-// its field above stay mounted.
+// One Tag page list for one set of tags (SN-298), shared by the desktop Tag page
+// and the phone Tag screen. Mount its owner under `key={tagLineKey(tags)}` so a
+// new set of tags is a new list and no answer from the old set can land on it.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { TwitchStream } from '../types';

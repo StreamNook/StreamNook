@@ -12,9 +12,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const state = {
-  /** Every member id `get_member_theme` was asked about, in order. */
   askedFor: [] as string[],
-  /** What Rust answers for a member. */
   atmosphereId: null as string | null,
 };
 
@@ -36,9 +34,6 @@ vi.mock('../services/supabaseService', () => ({
 
 vi.mock('../services/atmospheres', () => ({ getAtmosphere: () => null }));
 
-// Repo convention (see multiNookIdentity.test.ts): tests run in the node
-// environment, so anything that touches the backend or the app store at import
-// time is mocked out.
 vi.mock('./AppStore', () => {
   const s = { addToast: vi.fn(), settings: {}, currentStream: null, updateSettings: vi.fn() };
   return { useAppStore: Object.assign(vi.fn(), { getState: () => s, setState: vi.fn(), subscribe: vi.fn() }) };

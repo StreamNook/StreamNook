@@ -55,7 +55,6 @@ afterEach(() => {
 
 describe('WatchTagArea', () => {
   it('a chip opens the Tag screen on its tag, with no sheet', () => {
-    // Fails without the leaf: chips had nowhere to go.
     act(() => root.render(<WatchTagArea tags={['English', 'Chill']} variant="inline" category="Art" />));
     act(() => byId('chip')?.click());
     expect(nav.openTagScreen).toHaveBeenCalledWith(['English']);
@@ -63,7 +62,6 @@ describe('WatchTagArea', () => {
   });
 
   it('"+N" opens a sheet titled Tags with every tag; a pill closes it and opens the Tag screen', () => {
-    // Fails without the sheet: the tags that did not fit could never be reached.
     let playerTaps = 0;
     act(() =>
       root.render(
@@ -90,7 +88,6 @@ describe('MobilePlayer places it (source pins)', () => {
   const player = source('../player/MobilePlayer.tsx');
 
   it('renders it gated on liveStreamTags, inline in portrait, its own line only in landscape full screen', () => {
-    // Fails if the line is never mounted, or a fourth portrait line pushes the header into the play button.
     expect(player).toContain('liveStreamTags(');
     expect(player).toContain('<WatchTagArea');
     const lines = player.split('\n');
@@ -105,7 +102,6 @@ describe('MobilePlayer places it (source pins)', () => {
   });
 
   it('keeps the portrait scrim at 72 px and adds no sheet state or second watch', () => {
-    // Fails if the portrait header grows, the sheet state moves back into the player, or a VOD flag returns.
     expect(player).toMatch(/height: immersive \?[^\n]*: 72,/);
     expect(player).toContain("'calc(var(--sn-safe-t, 0px) + 104px)'");
     expect(player).not.toContain('tagSheetOpen');

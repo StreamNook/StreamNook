@@ -13,7 +13,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import ChatWidget, { type ChatWidgetChannelOverride } from '../ChatWidget';
+import ChatWidget, { type ChatWidgetChannelOverride, type ExternalReplyTarget } from '../ChatWidget';
+import type { ChatScrollSyncHandle } from './splitSyncScroll';
+import type { PaneComposerBridge } from './paneComposerBridge';
 import type { HypeTrainData } from '../../types';
 import type { ProviderId } from '../../types/providers';
 import { Logger } from '../../utils/logger';
@@ -39,6 +41,42 @@ export interface MultiChatPaneProps {
    *  `pane:<entry key>` in a column, so a pane's pins and its open and folded
    *  cards survive a reorder and never share a key with a pane of the same chat. */
   surfaceId?: string;
+  /** The tab above already names this chat, so its header does not say it again. */
+  namedAbove?: boolean;
+  profileId?: string | null;
+  onProfileIdChange?: (id: string | null | undefined) => void;
+  hideComposer?: boolean;
+  paneKey?: string;
+  onExternalReply?: (reply: ExternalReplyTarget) => void;
+  onExternalInsertText?: (text: string, mode: 'append' | 'replace') => void;
+  onRegisterScrollSync?: (
+    handle: ChatScrollSyncHandle | null,
+    expected?: ChatScrollSyncHandle | null,
+  ) => void;
+  onUserScrollTimestamp?: (anchorTs: number | null, atBottom: boolean) => void;
+  onUserResumeLive?: () => void;
+  onExternalShareArmed?: () => void;
+  onExternalShareDisarmed?: () => void;
+  onRegisterComposerBridge?: (
+    bridge: PaneComposerBridge | null,
+    expected?: PaneComposerBridge | null,
+  ) => void;
+  onPaneExternalShareArmed?: (paneKey: string) => void;
+  onPaneExternalShareDisarmed?: (paneKey: string) => void;
+  onRegisterPaneComposerBridge?: (
+    paneKey: string,
+    bridge: PaneComposerBridge | null,
+    expected?: PaneComposerBridge | null,
+  ) => void;
+  onPaneExternalReply?: (paneKey: string, reply: ExternalReplyTarget) => void;
+  onPaneExternalInsertText?: (paneKey: string, text: string, mode: 'append' | 'replace') => void;
+  onRegisterPaneScrollSync?: (
+    paneKey: string,
+    handle: ChatScrollSyncHandle | null,
+    expected?: ChatScrollSyncHandle | null,
+  ) => void;
+  onPaneScrollTimestamp?: (paneKey: string, anchorTs: number | null, atBottom: boolean) => void;
+  onPaneResumeLive?: (paneKey: string) => void;
 }
 
 const STREAM_POLL_INTERVAL_MS = 30_000;
@@ -51,7 +89,27 @@ interface ChannelUserInfo {
   broadcaster_type?: string;
 }
 
-function TwitchChatPane({ channel, channelId, channelName, isActive, filterId, onFilterIdChange, surfaceId }: MultiChatPaneProps) {
+function TwitchChatPane({
+  channel,
+  channelId,
+  channelName,
+  isActive,
+  filterId,
+  onFilterIdChange,
+  surfaceId,
+  namedAbove,
+  profileId,
+  onProfileIdChange,
+  hideComposer,
+  onExternalReply,
+  onExternalInsertText,
+  onRegisterScrollSync,
+  onUserScrollTimestamp,
+  onUserResumeLive,
+  onExternalShareArmed,
+  onExternalShareDisarmed,
+  onRegisterComposerBridge,
+}: MultiChatPaneProps) {
   const channelKey = channel.toLowerCase();
 
   const [userInfo, setUserInfo] = useState<ChannelUserInfo | null>(null);
@@ -137,6 +195,18 @@ function TwitchChatPane({ channel, channelId, channelName, isActive, filterId, o
       filterId={filterId}
       onFilterIdChange={onFilterIdChange}
       surfaceId={surfaceId}
+      namedAbove={namedAbove}
+      profileId={profileId}
+      onProfileIdChange={onProfileIdChange}
+      hideComposer={hideComposer}
+      onExternalReply={onExternalReply}
+      onExternalInsertText={onExternalInsertText}
+      onRegisterScrollSync={onRegisterScrollSync}
+      onUserScrollTimestamp={onUserScrollTimestamp}
+      onUserResumeLive={onUserResumeLive}
+      onExternalShareArmed={onExternalShareArmed}
+      onExternalShareDisarmed={onExternalShareDisarmed}
+      onRegisterComposerBridge={onRegisterComposerBridge}
     />
   );
 }
@@ -170,7 +240,28 @@ function metaCommandFor(provider?: ProviderId): string | null {
 // metadata the backend captured from the Kick channel API at resolve time. Uptime
 // ticks live in ChatWidget from `started_at`; viewer count is the resolve-time
 // snapshot until a live refresh lands (the Kick API is Cloudflare-gated).
-function ProviderViaChatWidget({ channel, channelId, channelName, provider, isActive, surfaceId }: MultiChatPaneProps) {
+function ProviderViaChatWidget({
+  channel,
+  channelId,
+  channelName,
+  provider,
+  isActive,
+  filterId,
+  onFilterIdChange,
+  surfaceId,
+  namedAbove,
+  profileId,
+  onProfileIdChange,
+  hideComposer,
+  onExternalReply,
+  onExternalInsertText,
+  onRegisterScrollSync,
+  onUserScrollTimestamp,
+  onUserResumeLive,
+  onExternalShareArmed,
+  onExternalShareDisarmed,
+  onRegisterComposerBridge,
+}: MultiChatPaneProps) {
   const slug = channel.toLowerCase();
   const [meta, setMeta] = useState<ProviderChannelMeta | null>(null);
   const metaCommand = metaCommandFor(provider);
@@ -242,15 +333,141 @@ function ProviderViaChatWidget({ channel, channelId, channelName, provider, isAc
     }),
     [provider, slug, meta, channelId, channelName, channel, isActive],
   );
-  return <ChatWidget channelOverride={channelOverride} surfaceId={surfaceId} />;
+  return (
+    <ChatWidget
+      channelOverride={channelOverride}
+      filterId={filterId}
+      onFilterIdChange={onFilterIdChange}
+      surfaceId={surfaceId}
+      namedAbove={namedAbove}
+      profileId={profileId}
+      onProfileIdChange={onProfileIdChange}
+      hideComposer={hideComposer}
+      onExternalReply={onExternalReply}
+      onExternalInsertText={onExternalInsertText}
+      onRegisterScrollSync={onRegisterScrollSync}
+      onUserScrollTimestamp={onUserScrollTimestamp}
+      onUserResumeLive={onUserResumeLive}
+      onExternalShareArmed={onExternalShareArmed}
+      onExternalShareDisarmed={onExternalShareDisarmed}
+      onRegisterComposerBridge={onRegisterComposerBridge}
+    />
+  );
 }
 
 // This wrapper holds no hooks before the branch (rules-of-hooks).
 export function MultiChatPane(props: MultiChatPaneProps) {
+  const {
+    paneKey,
+    onExternalReply,
+    onExternalInsertText,
+    onRegisterScrollSync,
+    onUserScrollTimestamp,
+    onUserResumeLive,
+    onPaneExternalReply,
+    onPaneExternalInsertText,
+    onRegisterPaneScrollSync,
+    onPaneScrollTimestamp,
+    onPaneResumeLive,
+    onExternalShareArmed,
+    onExternalShareDisarmed,
+    onRegisterComposerBridge,
+    onPaneExternalShareArmed,
+    onPaneExternalShareDisarmed,
+    onRegisterPaneComposerBridge,
+  } = props;
+
+  const boundExternalShareArmed = useCallback(() => {
+    if (onExternalShareArmed) onExternalShareArmed();
+    else if (paneKey && onPaneExternalShareArmed) onPaneExternalShareArmed(paneKey);
+  }, [paneKey, onExternalShareArmed, onPaneExternalShareArmed]);
+  const boundExternalShareDisarmed = useCallback(() => {
+    if (onExternalShareDisarmed) onExternalShareDisarmed();
+    else if (paneKey && onPaneExternalShareDisarmed) onPaneExternalShareDisarmed(paneKey);
+  }, [paneKey, onExternalShareDisarmed, onPaneExternalShareDisarmed]);
+  const boundRegisterComposerBridge = useCallback(
+    (bridge: PaneComposerBridge | null, expected?: PaneComposerBridge | null) => {
+      if (onRegisterComposerBridge) onRegisterComposerBridge(bridge, expected);
+      else if (paneKey && onRegisterPaneComposerBridge) {
+        onRegisterPaneComposerBridge(paneKey, bridge, expected);
+      }
+    },
+    [paneKey, onRegisterComposerBridge, onRegisterPaneComposerBridge],
+  );
+
+  const boundExternalReply = useCallback(
+    (reply: ExternalReplyTarget) => {
+      if (onExternalReply) onExternalReply(reply);
+      else if (paneKey && onPaneExternalReply) onPaneExternalReply(paneKey, reply);
+    },
+    [paneKey, onExternalReply, onPaneExternalReply],
+  );
+  const boundExternalInsertText = useCallback(
+    (text: string, mode: 'append' | 'replace') => {
+      if (onExternalInsertText) onExternalInsertText(text, mode);
+      else if (paneKey && onPaneExternalInsertText) onPaneExternalInsertText(paneKey, text, mode);
+    },
+    [paneKey, onExternalInsertText, onPaneExternalInsertText],
+  );
+  const boundRegisterScrollSync = useCallback(
+    (handle: ChatScrollSyncHandle | null, expected?: ChatScrollSyncHandle | null) => {
+      if (onRegisterScrollSync) onRegisterScrollSync(handle, expected);
+      else if (paneKey && onRegisterPaneScrollSync) {
+        onRegisterPaneScrollSync(paneKey, handle, expected);
+      }
+    },
+    [paneKey, onRegisterScrollSync, onRegisterPaneScrollSync],
+  );
+  const boundUserScrollTimestamp = useCallback(
+    (anchorTs: number | null, atBottom: boolean) => {
+      if (onUserScrollTimestamp) onUserScrollTimestamp(anchorTs, atBottom);
+      else if (paneKey && onPaneScrollTimestamp) {
+        onPaneScrollTimestamp(paneKey, anchorTs, atBottom);
+      }
+    },
+    [paneKey, onUserScrollTimestamp, onPaneScrollTimestamp],
+  );
+  const boundUserResumeLive = useCallback(() => {
+    if (onUserResumeLive) onUserResumeLive();
+    else if (paneKey && onPaneResumeLive) onPaneResumeLive(paneKey);
+  }, [paneKey, onUserResumeLive, onPaneResumeLive]);
+
+  const resolvedProps: MultiChatPaneProps = {
+    ...props,
+    onExternalReply:
+      onExternalReply || (paneKey && onPaneExternalReply) ? boundExternalReply : undefined,
+    onExternalInsertText:
+      onExternalInsertText || (paneKey && onPaneExternalInsertText)
+        ? boundExternalInsertText
+        : undefined,
+    onRegisterScrollSync:
+      onRegisterScrollSync || (paneKey && onRegisterPaneScrollSync)
+        ? boundRegisterScrollSync
+        : undefined,
+    onUserScrollTimestamp:
+      onUserScrollTimestamp || (paneKey && onPaneScrollTimestamp)
+        ? boundUserScrollTimestamp
+        : undefined,
+    onUserResumeLive:
+      onUserResumeLive || (paneKey && onPaneResumeLive) ? boundUserResumeLive : undefined,
+    onExternalShareArmed:
+      onExternalShareArmed || (paneKey && onPaneExternalShareArmed)
+        ? boundExternalShareArmed
+        : undefined,
+    onExternalShareDisarmed:
+      onExternalShareDisarmed || (paneKey && onPaneExternalShareDisarmed)
+        ? boundExternalShareDisarmed
+        : undefined,
+    onRegisterComposerBridge:
+      onRegisterComposerBridge || (paneKey && onRegisterPaneComposerBridge)
+        ? boundRegisterComposerBridge
+        : undefined,
+  };
+
   if (props.provider && props.provider !== 'twitch') {
-    return <ProviderViaChatWidget {...props} />;
+    return <ProviderViaChatWidget {...resolvedProps} />;
   }
-  return <TwitchChatPane {...props} />;
+  return <TwitchChatPane {...resolvedProps} />;
 }
 
 export default MultiChatPane;

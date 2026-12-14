@@ -20,7 +20,6 @@ const resolveImport = (from: string, spec: string): string | null => {
   return null;
 };
 
-/** The renderer and every relative file it imports (transitively). */
 const rendererFiles = (entry: string): string[] => {
   const seen = new Set<string>();
   const queue = [entry];

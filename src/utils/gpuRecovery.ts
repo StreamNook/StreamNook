@@ -32,7 +32,6 @@ export function readDrawingMode(doc: Document = document): { mode: DrawingMode; 
   }
 }
 
-/** Offer the restart only when drawing fell from the GPU to software. */
 export function shouldOfferRestart(atStart: DrawingMode, checks: DrawingMode[]): boolean {
   return atStart === 'hardware' && checks.length > 0 && checks.every((m) => m === 'software');
 }

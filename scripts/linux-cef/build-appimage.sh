@@ -3,10 +3,7 @@
 #
 # Runs INSIDE the image from scripts/linux-cef/Dockerfile, with the repository
 # at /src (a clean copy: `git archive HEAD` plus the untracked .env the build
-# reads). Outputs land in $OUT (default /out):
-#
-#   StreamNook.AppImage   the bundle, the exact file the updater serves
-#   build-info.txt        versions and hashes this run checked
+# reads). Outputs land in $OUT (default /out).
 #
 # Steps, each checked rather than assumed:
 #   1. Lay Arch's codec-enabled CEF 151.3.24 out the way cef-dll-sys reads a
@@ -17,12 +14,9 @@
 #   2. Build the frontend and the release binary (tauri build --no-bundle: the
 #      Tauri CLI's AppImage bundler is the WebKitGTK/linuxdeploy one and knows
 #      nothing about CEF).
-#   3. Prove the libcef.so next to the binary is Arch's codec build, byte for byte.
 #   4. Pack with quick-sharun (pkgforge-dev/Anylinux-AppImages): the binary, CEF
 #      and EVERY library they load, glibc included, so the AppImage starts on
 #      distros older and newer than this builder.
-#   5. Check the result is a type-2 AppImage (the magic the updater tests before
-#      it installs anything).
 set -euo pipefail
 
 CEF_VER=151.3.24
@@ -53,7 +47,6 @@ echo "libcef.so $cef_sha"
 
 bin="$CARGO_TARGET_DIR/release/StreamNook"
 if [ "${PACK_ONLY:-0}" = 1 ]; then
-  # Local iteration on packing: reuse the binary the last full run left.
   say "2. (PACK_ONLY) reusing $bin"
 else
   say "2. frontend + release binary"
@@ -95,7 +88,6 @@ if ldd "$bin" | rg -q "libwebkit2gtk|libjavascriptcoregtk"; then
   echo "the binary links WebKitGTK; the CEF build must not"
   exit 1
 fi
-# Our binary must find libcef.so beside itself ($ORIGIN rpath from build.rs).
 ldd "$bin" | rg -q "libcef.so => $CARGO_TARGET_DIR/release/libcef.so" \
   || { ldd "$bin" | rg libcef; echo "libcef.so does not resolve next to the binary"; exit 1; }
 
@@ -108,9 +100,6 @@ chmod +x quick-sharun
 
 mkdir -p AppDir/bin
 cp "$bin" AppDir/bin/StreamNook
-# Everything cef-dll-sys put beside the binary is CEF's runtime: libcef.so,
-# the ANGLE/SwiftShader GL libraries, the .pak resources, icudtl.dat,
-# v8_context_snapshot.bin, locales/ and chrome-sandbox.
 cp -a /usr/lib/cef/. AppDir/bin/
 
 # Icons where linux_desktop_entry.rs copies them from ($APPDIR/usr/share/icons).

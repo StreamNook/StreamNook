@@ -5,12 +5,8 @@ import type { VodChapter } from '../types';
 import { formatVodTime } from '../utils/vodProgress';
 
 /**
- * The chapter list for a VOD: every category the broadcast ran under, with
- * its box art, start time and length. Opened from the Chapters control in the
- * player bar; a row seeks the player to that chapter.
- *
- * The menu glass, whose plate stays near-opaque at every glassiness, so its
- * rows stay legible whatever plays underneath.
+ * The chapter list for a VOD: every category the broadcast ran under. The menu
+ * glass plate stays near-opaque at every glassiness so rows stay legible over video.
  */
 const VodChaptersMenu = forwardRef<
   HTMLDivElement,

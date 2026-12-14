@@ -38,6 +38,7 @@ import { Tooltip } from '../../components/ui/Tooltip';
 import { copyCategoryShareLink } from '../../utils/shareLink';
 import { getLinkedCategory, resolveLinkedCategory, useLinkedCategory } from '../../utils/linkedCategory';
 import { shareText } from '../nativeBridge';
+import { isTwitchStream } from '../../utils/streamProvider';
 
 type Category = NonNullable<ReturnType<typeof useMobileNavStore.getState>['browseCategory']>;
 
@@ -125,8 +126,6 @@ const CategoryStreamsList: React.FC<{ category: Category }> = ({ category }) => 
   const tagMode = selected.length > 0;
   const listed = tagMode ? tagList.streams : streams;
 
-  // This screen fetched no statuses and passed no badge, so a category drill
-  // showed no hype trains at all.
   useHypeTrains(listed);
 
   // One identity: the component is already keyed by category, so opening a
@@ -211,9 +210,6 @@ const CategoryStreamsList: React.FC<{ category: Category }> = ({ category }) => 
   );
   const tagFilter = useMemo(() => ({ selected, onToggle: toggle }), [selected, toggle]);
 
-  // A busy category runs to hundreds of live channels. The cursor for them was
-  // already coming back and being thrown away, so the list stopped at the first
-  // page with no sign there was anything past it.
   const loadMore = useCallback(async () => {
     // Stop rather than trim, so nothing already on screen moves under a finger
     // mid-scroll. This grid is unvirtualized and stays mounted behind the player
@@ -350,8 +346,6 @@ const CategoryStreamsList: React.FC<{ category: Category }> = ({ category }) => 
       ? "Couldn't load streams"
       : 'No live streams in this category.';
 
-  // The full-screen frame (position, z, background, top inset) belongs to the
-  // DrillInScreen wrapper now, so this is just the contents.
   return (
     <>
       <div className="flex items-center gap-1 px-2 py-2 shrink-0">
@@ -416,22 +410,17 @@ const CategoryStreamsList: React.FC<{ category: Category }> = ({ category }) => 
             <EmptyNote text={empty} hint={loadFailed && !tagMode ? undefined : null} />
           )
         ) : (
-          // Was `grid-cols-1 md:grid-cols-2 xl:grid-cols-3`, which is the exact
-          // anti-pattern AdaptiveGrid was written for: Tailwind's breakpoints
-          // are viewport-width buckets, so on an unfolded Fold `md:grid-cols-2`
-          // puts its gutter at 50% of the viewport - straight down the crease.
-          // AdaptiveGrid aligns the gutter TO the hinge instead, and this screen
-          // now matches Following and Browse rather than having its own rules.
+          // Tailwind's breakpoints are viewport-width buckets, so on an unfolded Fold
+          // `md:grid-cols-2` puts its gutter at 50% of the viewport, straight down the
+          // crease. AdaptiveGrid aligns the gutter to the hinge instead.
           <>
             <AdaptiveGrid variant="card" gap={12} className="px-4">
               {listed.map((s, i) => (
                 <SettleIn key={s.id} index={i} settled={settled}>
                   <MobileStreamCard
                     stream={s}
-                    // Neither of these was passed, so a card here was missing
-                    // identity the same card carries on Following and Browse.
                     hypeTrain={activeHypeTrainChannels.get(s.user_id) ?? undefined}
-                    watchStreak={watchStreaks[s.user_id]}
+                    watchStreak={isTwitchStream(s) ? watchStreaks[s.user_id] : undefined}
                     onPress={(stream) => void startStream(stream.user_login, stream)}
                     // The screen's title already names the category.
                     showCategory={false}

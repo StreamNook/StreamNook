@@ -827,7 +827,6 @@ pub fn whisper_outcome(result: &Result<(), String>, outcome: &WhisperOutcome) ->
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn settle(
     engine: &std::sync::Arc<Engine>,
     job: &Job,

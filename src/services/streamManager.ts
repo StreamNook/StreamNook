@@ -11,7 +11,6 @@ import { forgetAccount } from '../components/chat/managerStore';
 export type ManagerRole = 'broadcaster' | 'editor' | 'moderator' | 'moderator_editor' | 'viewer';
 export type ManagerSection = 'info' | 'poll' | 'prediction' | 'raid' | 'ads' | 'rewards' | 'chat' | 'announce';
 
-/** A page of the Manage channel window. */
 export type PageId =
   | 'info'
   | 'poll'
@@ -298,7 +297,6 @@ export interface ManagerTarget {
   user_id: string | null;
 }
 
-/** The target for a write made from `view`. */
 export const targetOf = (view: StreamManagerView): ManagerTarget => ({
   channel_id: view.channel_id,
   channel_login: view.channel_login,
@@ -334,8 +332,6 @@ interface ManagerPush {
   queue: QueueView | null;
 }
 
-// ─── the account ──────────────────────────────────────────────────────────────
-
 /** The signed-in Twitch account's id from Rust's roster, null while it is
  *  unknown or not connected. */
 export function twitchAccountOf(roster: AccountRoster | null): string | null {
@@ -366,8 +362,6 @@ function noteAccount(next: string | null): void {
 }
 noteAccount(twitchAccountOf(useAccountRosterStore.getState().roster));
 useAccountRosterStore.subscribe((s) => noteAccount(twitchAccountOf(s.roster)));
-
-// ─── the hook's state ─────────────────────────────────────────────────────────
 
 /** One hook's copy of a channel's view. Everything in it belongs to `channelId`
  *  and, once the account is known, to `account`. */
@@ -456,8 +450,6 @@ export function retryDelay(attempt: number): number {
   return attempt < steps.length ? steps[Math.max(0, attempt)] : 300_000;
 }
 
-// ─── interest ─────────────────────────────────────────────────────────────────
-
 /** When this page began, in whole milliseconds (`performance.timeOrigin`). */
 const pageStart = (): number =>
   Math.floor(typeof performance !== 'undefined' && performance.timeOrigin ? performance.timeOrigin : Date.now());
@@ -521,8 +513,6 @@ export function useManagerInterest(
     };
   }, [on, channelId, channelLogin, account, surface]);
 }
-
-// ─── the hook ─────────────────────────────────────────────────────────────────
 
 /**
  * The manager's view for a channel while `active`: read on activation, on an
@@ -605,7 +595,6 @@ export function useStreamManager(
     };
   }, [failed, current.errors, refresh]);
 
-  /** A queue read for `forChannel`. */
   const setQueue = useCallback((forChannel: string, queue: QueueView) => {
     dispatch({ type: 'queue', channelId: forChannel, queue });
   }, []);

@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // The overlay builder's undo history (profileSync.ts, EditHistory): steps,
 // one step per gesture, undo and redo, the redo branch a new edit drops, the
 // cap, one history per overlay, and the keys that ask for each action.

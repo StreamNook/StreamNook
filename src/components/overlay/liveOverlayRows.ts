@@ -9,7 +9,6 @@ import type { OverlayMessage } from './sampleMessages';
 
 type BadgeInfo = { localUrl?: string; url?: string; image_url_4x?: string; image_url_2x?: string; image_url_1x?: string };
 
-/** The image a resolved Twitch badge draws with. */
 export const twitchBadgeUrl = (info: BadgeInfo): string | undefined =>
   info.localUrl || info.image_url_4x || info.image_url_2x || info.image_url_1x || info.url;
 
@@ -109,7 +108,6 @@ export function systemRowForOverlay(m: BackendChatMessage, provider: ProviderId)
   };
 }
 
-/** Whether a stored chat row is a system row rather than a chatter's message. */
 export const isSystemRow = (m: BackendChatMessage): boolean => {
   if (m.user_id === 'tw-system' || m.username === 'System') return true;
   const tags = m.tags as unknown;

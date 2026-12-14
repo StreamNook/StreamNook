@@ -21,11 +21,14 @@ pub mod chat_tabs;
 pub mod chat_dock;
 pub mod sounds;
 pub mod chat_identity;
+pub mod chat_profiles;
+pub mod chat_translate;
 pub mod chat_query;
 pub mod moderation_tools;
 pub mod image_upload;
 pub mod components;
 pub mod cosmetics_cache;
+pub mod cosmetic_closet;
 pub mod diagnostic_logging;
 // Desktop-only feature commands, excluded from the phone app (watch/earn/chat only).
 #[cfg(desktop)]
@@ -91,6 +94,7 @@ pub mod sn_cosmetics;
 pub mod seventv_cosmetics_fetch;
 pub mod streamnook_api;
 pub mod stream_manager;
+pub mod stream_queue;
 pub mod dock_cards;
 pub mod streaming;
 pub mod subscriptions;

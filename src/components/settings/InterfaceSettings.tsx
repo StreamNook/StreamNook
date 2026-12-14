@@ -42,7 +42,6 @@ export const saveSidebarSettings = (mode: SidebarMode, expandOnHover: boolean, s
     }));
 };
 
-/** The places a hidden channel can be hidden besides browsing, in Rust's words. */
 const HIDDEN_REALMS: { key: keyof HiddenRealms; label: string; short: string; labelKey: string; shortKey: string }[] = [
     { key: 'chat', label: 'Their chat messages', short: 'Chat', labelKey: 'settings-hidden-realm-chat', shortKey: 'settings-opt-chat' },
     { key: 'search', label: 'Search results', short: 'Search', labelKey: 'settings-hidden-realm-search', shortKey: 'settings-opt-search' },
@@ -92,15 +91,11 @@ const InterfaceSettings = () => {
     const [expandOnHover, setExpandOnHover] = useState(true);
     const [showRecommended, setShowRecommended] = useState(true);
 
-    // Compact (centered window) is the default; turning it off grows Settings
-    // to a full-page layout that fills the entire app.
     const compactSettingsWindow = settings.compact_settings_window !== false;
     const handleCompactSettingsWindowChange = (enabled: boolean) => {
         void updateSettings({ ...settings, compact_settings_window: enabled });
     };
 
-    // Full (default) animates everything; Reduced keeps fades but drops
-    // movement; Off makes the UI instant and snappy (best on low-end PCs).
     const closeToTray: CloseToTrayMode = settings.close_to_tray ?? 'with-popouts';
     const closeToTrayDescription = (() => {
         switch (closeToTray) {
@@ -281,7 +276,6 @@ const InterfaceSettings = () => {
                                                     {t('settings-hidden-blocked-twitch')}
                                                 </span>
                                             )}
-                                            {/* Platform marks only where platforms mix. */}
                                             {new Set(settings.hidden_channels!.map((h) => h.provider)).size > 1 && (
                                                 <ProviderLogo provider={c.provider as ProviderId} size={12} />
                                             )}
@@ -318,7 +312,6 @@ const InterfaceSettings = () => {
                                                 {t('settings-hidden-show')}
                                             </button>
                                         </div>
-                                        {/* Where else it is hidden: tap to change this one channel. */}
                                         <div className="flex flex-wrap items-center gap-1 pl-[34px]">
                                             {HIDDEN_REALMS.map(({ key, short, shortKey }) => (
                                                 <button
@@ -560,7 +553,7 @@ const InterfaceSettings = () => {
                 <SettingsRow
                     title="Theater mode"
                     onReset={resetFor(['fullscreen_stream_only', true])}
-                    description={t('settings-row-theater-mode-desc', { key: IS_MAC ? 'Ctrl+Cmd+F' : 'F11' })}
+                    description={t('settings-interface-theater-mode-desc', { key: IS_MAC ? 'Ctrl+Cmd+F' : 'F11' })}
                     help="Off, Theater mode keeps the title bar and sidebar on screen. Home keeps its title bar either way, since its tabs and search live there. This is not the player's own full screen (its button, F, or a double-click on the video), which shows only the video; bring chat up over that one with the chat button or C."
                     control={
                         <Toggle

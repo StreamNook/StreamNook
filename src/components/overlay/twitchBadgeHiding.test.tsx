@@ -1,6 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
 // Per-category Twitch badge hiding, end to end through the renderer, plus the
 // parts of the backend's badge table that twitchBadgeCategories.test.ts does not
 // compare: the sets no category covers, and the catch-all id.

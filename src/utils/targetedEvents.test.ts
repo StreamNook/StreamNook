@@ -26,6 +26,7 @@ const LITERALS = [
   'song-identify-level',
   'song-identify-result',
   'song-identify-cancel',
+  'streamnook-user-alert',
 ];
 
 const GLOBAL_LISTEN = [
@@ -40,8 +41,6 @@ const GLOBAL_LISTEN = [
 const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const LITERAL = `['"\`](?:${LITERALS.map(escape).join('|')})['"\`]`;
 
-/** Exported constants that hold one of the names, so importing one from
- *  another file still counts. */
 function exportedConstants(sources: string[]): string[] {
   const re = new RegExp(`export\\s+const\\s+(\\w+)\\s*(?::\\s*\\w+\\s*)?=\\s*${LITERAL}`, 'g');
   return [...new Set(sources.flatMap((s) => [...s.matchAll(re)].map((x) => x[1])))];

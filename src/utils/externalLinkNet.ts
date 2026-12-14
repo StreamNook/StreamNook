@@ -5,11 +5,9 @@
 // open the page externally, others ignore the click, so the link looks dead.
 // The host's links go through `ExternalAnchor` or their own handlers and call
 // preventDefault, so they never reach this. Plugin panels cannot import
-// either; the Ad-Free Playback guide link was one of those plain anchors.
-// This catches the click at the document, after every React handler has run.
+// either. This catches the click at the document, after every React handler has run.
 import { openExternal } from './openExternal';
 
-/** The url a click should open in the browser, or null to leave it alone. */
 export function externalLinkTarget(e: MouseEvent): string | null {
   if (e.defaultPrevented) return null;
   if (e.type === 'click' && e.button !== 0) return null;

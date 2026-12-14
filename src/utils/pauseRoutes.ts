@@ -19,7 +19,6 @@ export function releaseTypingFocus(doc: Pick<Document, 'activeElement'> = docume
 }
 
 export interface PauseRouteDeps {
-  /** Toggle play and pause on the player. */
   togglePlay: () => void;
   /** Whether a click on the picture toggles play (the Click to pause
    *  setting), read at click time. Absent means it does. */
@@ -27,9 +26,7 @@ export interface PauseRouteDeps {
   /** Move focus out of a text box, so the player keys work after a click on
    *  the picture whichever way Click to pause is set. */
   releaseFocus?: () => void;
-  /** Tell the earning gate the video paused. */
   reportPaused: () => void;
-  /** Hand the pause to the pause park. */
   parkPaused: () => void;
 }
 

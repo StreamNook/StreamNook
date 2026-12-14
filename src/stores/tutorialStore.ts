@@ -24,7 +24,7 @@ const DEFAULT_ORDER = [
 
 export const useTutorialStore = create<TutorialState>((set) => ({
   order: DEFAULT_ORDER,
-  focusedId: 'tutorial::focus', // Pre-focus "focus" to teach it? No, keep it null to let user do it. Actually null is fine. User asked "click it to make it glow". Let's start with null.
+  focusedId: 'tutorial::focus',
   isDocked: false,
 
   setOrder: (order) => set({ order }),

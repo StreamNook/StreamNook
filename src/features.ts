@@ -8,21 +8,9 @@ export const features = Object.freeze({
   /** Popout windows, tray, window sizing/fullscreen orchestration. */
   multiWindow: !IS_MOBILE,
   /** convertFileSrc + the local asset cache (services/asset_cache_queue.rs).
-   *
-   *  ON for mobile as of 2026-07-31. It was off with a note saying the Android
-   *  asset protocol and cache dir were unwired; both turned out to be done
-   *  already. `assetProtocol` is enabled in tauri.conf.json with `"scope":
-   *  ["**"]`, and the cache dir resolves through `app_paths::mobile_base()`
-   *  (the C1 app-data-dir fix), which is why `cache/universal/` has been
-   *  writing on device all along. The flag was simply never revisited.
-   *
-   *  It mattered: with this off, every emote and badge image was re-fetched
-   *  from the CDN on every render pass, forever, while the Cache settings panel
-   *  claimed it was caching them.
-   *
-   *  If emotes ever render blank on Android, this is the first thing to flip
-   *  back - consumers prefer `localUrl` over the CDN `url`, so a local URL that
-   *  does not resolve fails to a broken image rather than falling back. */
+   *  If emotes ever render blank on Android, flip this first: consumers prefer
+   *  `localUrl` over the CDN `url`, so a local URL that does not resolve fails
+   *  to a broken image rather than falling back. */
   assetDiskCache: true,
   /** Per-row backdrop-filter atmosphere frost in chat (GPU-heavy on phones). */
   richAtmospheres: !IS_MOBILE,

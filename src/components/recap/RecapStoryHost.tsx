@@ -1,8 +1,6 @@
-// App-level mount of the Recap story (D10). The boundary sits inside the open
-// condition, so a second open renders fresh after a throw, and a throw closes
-// the story (which also releases its media hold) instead of drawing a fallback
-// card (X4-m4). `fallbackRender` returns null because this boundary treats
-// `fallback={null}` as no fallback at all.
+// App-level mount of the Recap story. A throw closes the story (which also releases its media
+// hold) instead of drawing a fallback card, and a second open renders fresh.
+// `fallbackRender` returns null because this boundary treats `fallback={null}` as no fallback.
 import { lazy, Suspense } from 'react';
 import ErrorBoundary from '../ErrorBoundary';
 import { useAppStore } from '../../stores/AppStore';

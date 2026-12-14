@@ -1,9 +1,8 @@
 // The cover wash must keep every muted word as readable as the theme makes it
-// (4.5:1 at most) wherever it is drawn: on the surface as it is really painted
-// (the flyout's tertiary base and secondary layer, with and without its top
-// light, with and without a hovered tile), at every checked point, read back
-// from the CSS string the page actually emits. The compositor below is this
-// test's own, so a wrong layer order, size or alpha in that string fails.
+// (4.5:1 at most) wherever it is drawn, at every checked point of the surface as
+// it is really painted, read back from the CSS string the page emits. The
+// compositor below is this test's own, so a wrong layer order, size or alpha in
+// that string fails.
 
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
@@ -32,8 +31,6 @@ import {
   type Surface,
   type SurfaceKind,
 } from './coverTint';
-
-// ---------------------------------------------------------------- an independent compositor
 
 type C = [number, number, number];
 const lin = (c: number) => {
@@ -95,8 +92,6 @@ function points(w: number, h: number, layers: LayerDef[]): [number, number][] {
   for (const l of layers) out.push([Math.min(1, Math.max(0, l.cx)) * w, Math.min(1, Math.max(0, l.cy)) * h]);
   return out;
 }
-
-// ---------------------------------------------------------------- the five themes
 
 const theme = (id: string): Theme => {
   if (id === 'prince0fdubai-oled') return getOledTheme('#22d3ee');
@@ -267,7 +262,6 @@ describe('what a fit costs', () => {
   it('fits a new size only once it has held for the settle time', () => {
     expect(FIT_SETTLE_MS).toBe(150);
     const shown = { w: 520, h: 620 };
-    // The first real size fits at once.
     expect(fitSize({ w: 0, h: 0 }, shown)).toEqual({ size: shown, wait: false });
     // A resize under way keeps the last fit's size (its layers are fractions).
     const resizing = fitSize(shown, { w: 540, h: 620 });

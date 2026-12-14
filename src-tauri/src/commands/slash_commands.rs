@@ -27,6 +27,7 @@ pub async fn run_slash_command(
     text: String,
     depth: Option<u32>,
     platform: Option<String>,
+    account_id: Option<String>,
 ) -> Result<crate::services::slash_dispatch::Outcome, String> {
     use crate::services::slash_dispatch::{dispatch, Ctx, Platform};
     let room = channel.trim().trim_start_matches('#');
@@ -36,6 +37,7 @@ pub async fn run_slash_command(
         channel: room,
         broadcaster_id: broadcaster_id.trim().to_string(),
         platform: Platform::parse(platform.as_deref().unwrap_or("desktop")),
+        account_id: account_id.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
     };
     Ok(dispatch(ctx, text, depth.unwrap_or(0)).await)
 }

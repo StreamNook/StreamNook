@@ -120,11 +120,11 @@ const lineAlts = () =>
   Array.from(host.querySelectorAll('[data-badge-order-line] img')).map((img) => img.getAttribute('alt'));
 
 describe('BadgeOrderSettings', () => {
-  it('draws the 15 tiers in the resolved order; the platform row has no switch; a hidden row has its switch off and a live grip', () => {
+  it('draws the 17 tiers in the resolved order; the platform row has no switch; a hidden row has its switch off and a live grip', () => {
     setDesign({ badge_order: ['streamnook', 'platform'], hidden_badge_providers: ['ffz'] });
     mount();
     expect(rows()).toEqual(resolveBadgeOrder(['streamnook', 'platform']));
-    expect(rows()).toHaveLength(15);
+    expect(rows()).toHaveLength(17);
     expect(switchOf('platform')).toBeNull();
     expect(switchOf('ffz')?.getAttribute('aria-checked')).toBe('false');
     expect(switchOf('dankchat')?.getAttribute('aria-checked')).toBe('true');

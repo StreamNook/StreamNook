@@ -16,13 +16,6 @@
 // scroll, or an item arriving on its own must not replay the whole shuffle.
 // Once settled, later items simply appear.
 //
-// The line between "same list" and "new list" is the `resetKey`, and it is a
-// judgement call per screen rather than a rule. Refreshing keeps the key,
-// because the same cards come back the same shape. Switching between the card
-// and list layouts changes it, because every row is reshaped and resized and
-// the swap deserves to be animated rather than snapped. Running a new search
-// changes it too.
-//
 // It needs no reduced-motion special case: framer snaps a reduced-motion
 // animation to its target, and the target here is the item visible in place.
 import React, { useEffect, useState } from 'react';
@@ -35,8 +28,6 @@ const STEP = 0.045;
 const MAX_DELAY = 0.4;
 
 /**
- * Returns whether the settle has been released.
- *
  * `ready` is whether the list is actually showing its items. Skeletons and
  * empty states pass false, or the animation is spent before there is anything
  * to animate.
@@ -79,7 +70,6 @@ export function useSettleIn(
   return settled;
 }
 
-/** Wraps one item in a list. `index` drives the stagger. */
 export const SettleIn: React.FC<{
   index: number;
   settled: boolean;

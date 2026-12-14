@@ -1,8 +1,7 @@
 // Helix reads, made by Rust. The page names the resource and the query; Rust
 // attaches the client id and the OAuth token (src-tauri/src/commands/helix.rs,
 // allowlisted resources) and returns the JSON. Nothing here ever sees a token.
-// A non-2xx answer rejects with `helix_<status>: <body>`, so a caller that used
-// to branch on `resp.ok` branches on the catch instead.
+// A non-2xx answer rejects with `helix_<status>: <body>`.
 import { invoke } from '@tauri-apps/api/core';
 
 export type HelixResource = 'users' | 'streams' | 'channels' | 'clips';

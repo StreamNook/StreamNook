@@ -33,22 +33,42 @@ const actionText = (content: string) =>
 /** The quoted message on one line: words as text, emotes and emoji as small
  *  pictures, everything else by its text. */
 function Quote({ segments, content }: { segments?: MessageSegment[]; content: string }) {
+  const blurUnlisted = useAppStore((s) => s.settings.chat_design?.blur_unlisted_7tv_emotes ?? false);
   if (!segments || segments.length === 0) return <>{content}</>;
   return (
     <>
-      {segments.map((s, i) =>
-        s.type === 'emote' || s.type === 'emoji' ? (
-          <img
-            key={i}
-            src={s.type === 'emote' ? s.local_path || s.emote_url : s.emoji_url}
-            alt={s.content}
-            draggable={false}
-            className="mx-px inline-block h-[1.35em] w-auto align-middle"
-          />
-        ) : (
-          <span key={i}>{s.content}</span>
-        ),
-      )}
+      {segments.map((s, i) => {
+        if (s.type === 'emote' || s.type === 'emoji') {
+          const isBlurred = blurUnlisted && s.type === 'emote' && Boolean(s.is_unlisted);
+          if (isBlurred) {
+            return (
+              <span
+                key={i}
+                data-unlisted-blurred="true"
+                className="mx-px inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15 align-middle"
+              >
+                <img
+                  src={s.local_path || s.emote_url}
+                  alt={s.content}
+                  draggable={false}
+                  className="inline-block h-[1.35em] w-auto align-middle"
+                  style={{ filter: 'blur(5px)', transform: 'scale(1.08)' }}
+                />
+              </span>
+            );
+          }
+          return (
+            <img
+              key={i}
+              src={s.type === 'emote' ? s.local_path || s.emote_url : s.emoji_url}
+              alt={s.content}
+              draggable={false}
+              className="mx-px inline-block h-[1.35em] w-auto align-middle"
+            />
+          );
+        }
+        return <span key={i}>{s.content}</span>;
+      })}
     </>
   );
 }

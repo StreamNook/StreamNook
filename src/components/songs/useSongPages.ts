@@ -1,14 +1,7 @@
-// The rows of Your songs a virtualized list shows. Rust filters, orders and
-// pages the history (get_song_history); this holds only the pages near what
-// is on screen (songPaging.ts keeps the bookkeeping, tested there), so a long
-// history never sits whole in the page, and asks again for what is on screen
-// when the history changes in any window.
-//
-// It also keeps the list's time groups: the bounds are made here in local
-// time (songGroups.ts boundsFor) and sent with every page of the unsearched
-// list, and Rust answers where each group starts. And it holds a song filed
-// to the top while the list is scrolled away from its top (songGroups.ts
-// holdChange): the rows on screen stay, and the panel shows a "New song" pill.
+// The rows of Your songs a virtualized list shows: only the pages near what is on
+// screen (Rust pages the history via get_song_history). It keeps the list's time
+// groups, the bounds made here in local time (songGroups.ts boundsFor), and holds
+// a song filed to the top while the list is scrolled away (the "New song" pill).
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   fetchSongPage,
@@ -64,17 +57,13 @@ const NO_GROUPING: Grouping = { groups: [], labels: [] };
 const sameGroups = (a: SongGroup[], b: SongGroup[]): boolean =>
   a.length === b.length && a.every((g, i) => g.bound === b[i].bound && g.start === b[i].start);
 
-/** The bounds for `now` when they differ from `current`, else null (the list
- *  keeps its bounds, and asks nothing again). */
 export function boundsMovedOn(current: Bounds, now: Date): Bounds | null {
   const next = boundsFor(now);
   return sameBounds(current, next) ? null : next;
 }
 
-/** What a change from Rust does to the list. */
 export interface ChangeStep {
   held: HeldChanges;
-  /** Ask again for the rows on screen now. */
   apply: boolean;
   /** The song is new to the history and waits at its top: pages asked for
    *  meanwhile are read one row further on. */
@@ -82,12 +71,9 @@ export interface ChangeStep {
 }
 
 /**
- * A change, with the list scrolled away from its top or not. For a song filed
- * while scrolled, `peek` is the history's first row before and after it (null
- * when Rust could not be asked): only a song that went to the top waits behind
- * the pill; a song changed in place (its links looked up again, an Undo
- * putting it back where it was) applies at once, so the pill never shows for
- * nothing.
+ * `peek` is the history's first row before and after a song filed while scrolled
+ * (null when Rust could not be asked): only a song that went to the top waits
+ * behind the pill, one changed in place applies at once.
  */
 export function stepForChange(
   held: HeldChanges,
@@ -99,7 +85,6 @@ export function stepForChange(
   let fresh = false;
   if (change.kind === 'filed' && scrolled) {
     toTop = !!peek && filedToTop(change.key, peek.before, peek.after);
-    // A song never heard before: one more row at the top of Rust's list.
     fresh = toTop && peek?.before?.key !== change.key && peek?.after?.count === 1;
   }
   const step = holdChange(held, change, scrolled, toTop);
@@ -108,35 +93,24 @@ export function stepForChange(
 }
 
 export function useSongPages(query: string) {
-  // The group bounds, kept while their values hold: made once as the list
-  // opens, and again from the clock (never from the old "now") on each page
-  // answer, at the next local midnight, when the window comes back into view
-  // and when it takes focus (timers run late after a sleep).
+  // Remade from the clock (never the old "now") on each page answer, at the next
+  // local midnight, and when the window returns to view or takes focus (timers run late after a sleep).
   const [openedWith] = useState(() => boundsFor(new Date()));
   const bounds = useRef<Bounds>(openedWith);
-  // The truth lives in the ref (read by the callbacks below); `pages` mirrors
-  // it for render.
   const state = useRef<PageState<SongRow>>(emptyPages());
   const [pages, setPages] = useState<ReadonlyMap<number, SongRow[]>>(() => new Map());
   const [counts, setCounts] = useState<Counts>({ matched: null, total: 0, mixed: false, channels: 0 });
   const [grouping, setGrouping] = useState<Grouping>(NO_GROUPING);
   const [failed, setFailed] = useState(false);
-  // Page -> the generation it was asked under, so a page is asked once per generation.
   const inflight = useRef(new Map<number, number>());
   const visible = useRef<number[]>([0]);
 
-  // Changes held while the list is scrolled away from its top.
   const scrolled = useRef(false);
   const heldRef = useRef<HeldChanges>(NOTHING_HELD);
-  // What the pill counts, for the search it was held in (a new search lets
-  // everything go).
   const [heldShown, setHeldShown] = useState({ query, count: 0 });
-  // Songs new to the history among those held: Rust's list now starts with
-  // them, so a page asked for meanwhile is read that much further on and
-  // still lines up with the rows on screen.
+  // Rust's list now starts with the new songs held, so a page asked for meanwhile
+  // is read that much further on and still lines up with the rows on screen.
   const shift = useRef(0);
-  // The history's first row as last seen, to tell a song filed to the top from
-  // one changed in place (its links looked up again).
   const top = useRef<TopRow | null>(null);
   const setHeld = useCallback(
     (next: HeldChanges) => {
@@ -167,8 +141,7 @@ export function useSongPages(query: string) {
           commit(next);
           setFailed(false);
           if (page === 0 && !shift.current) top.current = answer.rows[0] ?? null;
-          // While a song waits, the counts and groups on screen stay as they
-          // are: they would already count it.
+          // While a song waits, the counts on screen would already count it.
           if (heldRef.current.filed.length || heldRef.current.more) return;
           setCounts({
             matched: answer.matched,
@@ -191,8 +164,7 @@ export function useSongPages(query: string) {
     [query, commit],
   );
 
-  // A new search starts from the top. The rows on screen stay until its first
-  // page lands, so only the bookkeeping moves on here.
+  // The rows on screen stay until the new search's first page lands, so only the bookkeeping moves on here.
   useEffect(() => {
     state.current = startSearch(state.current);
     visible.current = [0];
@@ -202,9 +174,6 @@ export function useSongPages(query: string) {
     load(0, true);
   }, [load]);
 
-  // New bounds (the day moved on) start a new generation of the unsearched
-  // list: its rows stay until the first page asked under them lands with its
-  // groups.
   const checkBounds = useEffectEvent(() => {
     const next = boundsMovedOn(bounds.current, new Date());
     if (!next) return;
@@ -213,7 +182,6 @@ export function useSongPages(query: string) {
     state.current = startSearch(state.current);
     for (const page of visible.current) load(page, true);
   });
-  // Each page answer brings new counts.
   useEffect(() => checkBounds(), [counts]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -240,14 +208,11 @@ export function useSongPages(query: string) {
     };
   }, []);
 
-  /** Ask again for what is on screen. */
   const applyNow = useCallback(() => {
     commit(historyChanged(state.current, visible.current));
     for (const page of visible.current) load(page, true);
   }, [commit, load]);
 
-  // Filed changes are read in order: each one asks Rust for the list's first
-  // row to see whether the song went to the top.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const onChanged = useEffectEvent((change: SongHistoryChange) => {
     queue.current = queue.current.then(async () => {
@@ -268,7 +233,6 @@ export function useSongPages(query: string) {
       if (step.apply) applyNow();
     });
   });
-  // One subscription for the panel's life, so no change slips between searches.
   useEffect(() => {
     const unlisten = onSongHistoryChanged((change) => onChanged(change));
     return () => {
@@ -276,15 +240,12 @@ export function useSongPages(query: string) {
     };
   }, []);
 
-  /** Apply what waits (the pill, or the list back at its top). */
   const release = useCallback(() => {
     const step = releaseHeld(heldRef.current);
     setHeld(step.held);
     if (step.apply) applyNow();
   }, [applyNow, setHeld]);
 
-  /** The list moved: away from its top, or back to it (which applies what
-   *  waits). */
   const setScrolled = useCallback(
     (away: boolean) => {
       if (scrolled.current === away) return;
@@ -313,7 +274,6 @@ export function useSongPages(query: string) {
     [pages],
   );
 
-  /** Songs the "New song" pill counts. */
   const held = heldShown.query === query ? heldShown.count : 0;
 
   return { ...counts, ...grouping, rowAt, ensure, failed, retry, held, release, setScrolled };

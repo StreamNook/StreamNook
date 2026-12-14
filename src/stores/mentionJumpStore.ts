@@ -36,7 +36,6 @@ export function requestMentionJump(jump: MentionJump): void {
   window.dispatchEvent(new CustomEvent(JUMP_EVENT));
 }
 
-/** The waiting jump, once, for a chat showing one of `rooms`. */
 export function takeMentionJump(rooms: readonly string[]): MentionJump | null {
   if (!pending || rooms.length === 0) return null;
   if (Date.now() - pending.at > HOLD_MS) {
@@ -49,7 +48,6 @@ export function takeMentionJump(rooms: readonly string[]): MentionJump | null {
   return { id, room, entry };
 }
 
-/** Calls `fn` on each new request; returns the unsubscribe. */
 export function onMentionJump(fn: () => void): () => void {
   window.addEventListener(JUMP_EVENT, fn);
   return () => window.removeEventListener(JUMP_EVENT, fn);

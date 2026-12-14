@@ -106,7 +106,6 @@ describe('VOD chat replay through Rust', () => {
     expect(calls('vod_replay_begin').at(-1)?.[1]).toMatchObject({ videoId: 'v2', startOffset: 2_781, endOffset: 2_811, position: 0 });
   });
 
-  // Fails without `resets`: a VOD seek keeps the old view's hover pause snapshot.
   it('counts each reset step, so a seek is a new view for a hover-paused list', async () => {
     const answers = [step(['a'], { reset: true }), step(['b']), step(['z'], { reset: true })];
     invoke.mockImplementation(async (cmd: string) => (cmd === 'vod_replay_tick' ? answers.shift() ?? step([]) : undefined));

@@ -4,16 +4,11 @@ import { Emote } from './emoteService';
 
 import { Logger } from '../utils/logger';
 export interface FavoriteEmote extends Emote {
-  addedAt: number; // Timestamp when added to favorites
+  addedAt: number;
 }
 
-// In-memory cache for quick access
 let favoriteEmotesCache: FavoriteEmote[] | null = null;
 
-/**
- * Load favorite emotes from cache (reusing the in-memory copy once hydrated;
- * addFavoriteEmote and removeFavoriteEmote keep it in sync).
- */
 export async function loadFavoriteEmotes(forceRefresh = false): Promise<FavoriteEmote[]> {
   if (!forceRefresh && favoriteEmotesCache !== null) {
     return favoriteEmotesCache;
@@ -36,9 +31,6 @@ export async function loadFavoriteEmotes(forceRefresh = false): Promise<Favorite
   }
 }
 
-/**
- * Add an emote to favorites
- */
 export async function addFavoriteEmote(emote: Emote): Promise<void> {
   try {
     const favoriteEmote: FavoriteEmote = {
@@ -49,15 +41,12 @@ export async function addFavoriteEmote(emote: Emote): Promise<void> {
     const data = JSON.stringify(favoriteEmote);
     await invoke('add_favorite_emote_cache', { emoteData: data });
     
-    // Update in-memory cache
     if (favoriteEmotesCache) {
-      // Check if already exists
       const exists = favoriteEmotesCache.some(e => e.id === emote.id);
       if (!exists) {
         favoriteEmotesCache.push(favoriteEmote);
       }
     } else {
-      // Load cache if not loaded yet
       await loadFavoriteEmotes();
     }
   } catch (error) {
@@ -66,14 +55,10 @@ export async function addFavoriteEmote(emote: Emote): Promise<void> {
   }
 }
 
-/**
- * Remove an emote from favorites
- */
 export async function removeFavoriteEmote(emoteId: string): Promise<void> {
   try {
     await invoke('remove_favorite_emote_cache', { emoteId });
-    
-    // Update in-memory cache
+
     if (favoriteEmotesCache) {
       favoriteEmotesCache = favoriteEmotesCache.filter(e => e.id !== emoteId);
     }
@@ -83,9 +68,6 @@ export async function removeFavoriteEmote(emoteId: string): Promise<void> {
   }
 }
 
-/**
- * Check if an emote is favorited
- */
 export function isFavoriteEmote(emoteId: string): boolean {
   if (!favoriteEmotesCache) {
     return false;
@@ -94,9 +76,6 @@ export function isFavoriteEmote(emoteId: string): boolean {
   return favoriteEmotesCache.some(e => e.id === emoteId);
 }
 
-/**
- * Get all favorite emotes (from cache)
- */
 export function getFavoriteEmotes(): FavoriteEmote[] {
   return favoriteEmotesCache || [];
 }

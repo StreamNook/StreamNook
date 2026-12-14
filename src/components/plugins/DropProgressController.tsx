@@ -10,6 +10,7 @@ import type {
     TimeBasedDrop,
 } from '../../types';
 import { Logger } from '../../utils/logger';
+import { setAutopilotResumes } from '../../utils/dropsStop';
 import { useWatchDrops } from '../../stores/watchDropsStore';
 import { EMPTY_DROP_STATUS, statusFromView, tierUpdates } from '../../utils/watchDropsStatus';
 
@@ -28,6 +29,8 @@ const EXTERNAL_DROPS_STATUS_SLOT = 'drops.status';
 interface ProviderStatusValue {
     active?: boolean;
     is_active?: boolean;
+    stopped?: boolean;
+    can_skip?: boolean;
     game_name?: string | null;
     campaign_id?: string | null;
     channel_login?: string | null;
@@ -127,7 +130,10 @@ export default function DropProgressController() {
                 // Provider went away (disabled/removed). It can't push a final
                 // stopped status once its process is gone, so stand the display
                 // down here, otherwise a reopened overlay seeds from stale status.
-                if (had && !next) clearStatus();
+                if (had && !next) {
+                    setAutopilotResumes(false);
+                    clearStatus();
+                }
             } catch {
                 /* plugin host unavailable */
             }
@@ -157,6 +163,7 @@ export default function DropProgressController() {
                 (event) => {
                     if (!providerRef.current || event.payload.slot !== EXTERNAL_DROPS_STATUS_SLOT) return;
                     const v = event.payload.value || {};
+                    setAutopilotResumes(v.stopped !== undefined || v.can_skip !== undefined);
 
                     const channel: DropChannel | null = v.channel_login
                         ? {

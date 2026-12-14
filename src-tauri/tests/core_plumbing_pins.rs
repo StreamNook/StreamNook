@@ -20,13 +20,22 @@ const BROKER: &str = include_str!("../src/plugin_host/broker.rs");
 const LIB: &str = include_str!("../src/lib.rs");
 const NOTICES: &str = include_str!("../src/commands/notification_mirror.rs");
 const EVENT_NAMES: &str = include_str!("event_names.txt");
+const ACCOUNTS: &str = include_str!("../src/commands/accounts.rs");
+const TWITCH_COMMANDS: &str = include_str!("../src/commands/twitch.rs");
+const TWITCH_SERVICE: &str = include_str!("../src/services/twitch_service.rs");
+const COMPONENTS: &str = include_str!("../src/commands/components.rs");
+const APP_PRESENCE: &str = include_str!("../src/services/app_presence.rs");
+const IOS_FFI: &str = include_str!("../src/ios_ffi.rs");
+const APP_COMMANDS: &str = include_str!("../src/commands/app.rs");
+const MEMBER_STATS: &str = include_str!("../src/services/member_stats.rs");
+const MEMBER_BATCHES: &str = include_str!("../src/services/member_batches.rs");
+const MEMBER_PROFILE: &str = include_str!("../src/services/member_profile.rs");
+const VIEW_MARKS: &str = include_str!("../src/services/view_marks.rs");
 
 fn norm(src: &str) -> String {
     src.replace("\r\n", "\n")
 }
 
-/// The body of the top-level function whose signature starts with `sig`, up to
-/// the closing brace at the start of a line.
 fn body(src: &str, sig: &str) -> String {
     let src = norm(src);
     let start = src.find(sig).unwrap_or_else(|| panic!("{sig} not found"));
@@ -35,7 +44,6 @@ fn body(src: &str, sig: &str) -> String {
     rest[..end].to_string()
 }
 
-/// The body of a method inside an impl block (closing brace indented four).
 fn method(src: &str, sig: &str) -> String {
     let src = norm(src);
     let start = src.find(sig).unwrap_or_else(|| panic!("{sig} not found"));
@@ -48,7 +56,6 @@ fn at(b: &str, needle: &str) -> usize {
     b.find(needle).unwrap_or_else(|| panic!("`{needle}` missing:\n{b}"))
 }
 
-/// Every needle appears, each after the one before it.
 fn in_order(b: &str, needles: &[&str]) {
     let mut last = 0;
     for needle in needles {
@@ -59,7 +66,6 @@ fn in_order(b: &str, needles: &[&str]) {
     }
 }
 
-/// The first line of the function body that is neither blank nor a comment.
 fn first_statement(b: &str) -> String {
     let open = at(b, ") {\n") + ") {\n".len();
     b[open..]
@@ -70,7 +76,6 @@ fn first_statement(b: &str) -> String {
         .to_string()
 }
 
-/// The text from the first `from` up to the first `to` after it.
 fn between<'a>(src: &'a str, from: &str, to: &str) -> &'a str {
     let start = src.find(from).unwrap_or_else(|| panic!("`{from}` not found"));
     let rest = &src[start..];
@@ -102,7 +107,6 @@ fn import_callers_hold_the_drops_lock() {
         assert!(b.contains("let imported = "), "{sig}: the merged settings are bound");
         assert!(!b.contains("let _ = "), "{sig}: nothing is thrown away");
     }
-    // The save itself never takes the lock; the two drops commands do.
     let apply = body(DROPS, "pub async fn apply_drops_settings(");
     assert!(!apply.contains("DROPS_SETTINGS_WRITE"), "apply_drops_settings never locks");
     assert!(DROPS.contains("pub(crate) static DROPS_SETTINGS_WRITE:"));
@@ -151,15 +155,12 @@ fn the_main_teardown_steps_are_guarded_and_in_order() {
             "if still_current() {\n        streaming::clear_active_channels(&app.state::<AppState>()).await;\n    }",
         ],
     );
-    // No shared wrapper: the two multi-nook steps are separate guarded statements.
     assert!(
         !b.contains("stop_all_for_closed_main(&app, &still_current).await;\n        watch_session::close_grid_now"),
         "close_grid_now has its own guard"
     );
     assert!(!b.contains("watch_session::stop("), "the session is ended, never stopped");
     assert!(!b.contains("let _ = "), "no step's result is thrown away");
-    // stop_stream_if re-checks at its top, after the YouTube await before the
-    // TikTok relay, and right before the server goes down.
     let stop = body(STREAMING, "pub async fn stop_stream_if(");
     in_order(
         &stop,
@@ -169,7 +170,6 @@ fn the_main_teardown_steps_are_guarded_and_in_order() {
             "crate::services::tiktok_relay::stop(crate::services::stream_server::SOLO_STREAM_ID);\n    if !still_current() {\n        return Ok(());\n    }\n    StreamServer::stop().await",
         ],
     );
-    // The wrapper keeps its own unguarded meaning: always current.
     assert!(norm(STREAMING).contains("    stop_stream_if(&|| true).await\n}"));
     assert!(stop.starts_with("pub async fn stop_stream_if(still_current: &(impl Fn() -> bool + Sync))"));
 }
@@ -190,7 +190,6 @@ fn close_grid_now_moves_no_earning_and_the_grid_paths_use_clear_grid() {
 
 #[test]
 fn the_earning_paths_take_the_lock_and_look_for_main() {
-    // earning_after_grid: the line after its lock.
     let after = body(WATCH_START, "pub async fn earning_after_grid(");
     let lines: Vec<&str> = after.lines().collect();
     let lock = lines.iter().position(|l| *l == "    let _aim = EARNING_AIM.lock().await;").expect("lock line");
@@ -198,7 +197,6 @@ fn the_earning_paths_take_the_lock_and_look_for_main() {
         lines[lock + 1],
         "    if !crate::services::window_visibility::window_open(app, \"main\") { return; }"
     );
-    // The grid-focus task: lock after the lookup, main check, sequence compare, then the aim.
     let focus = body(WATCH_SESSION, "pub fn set_grid_focus(");
     let lock = at(&focus, "let _aim = crate::services::watch_start::earning_aim().await;");
     let after_lock = &focus[lock..];
@@ -206,7 +204,7 @@ fn the_earning_paths_take_the_lock_and_look_for_main() {
         after_lock,
         &[
             "let _aim = crate::services::watch_start::earning_aim().await;",
-            "if !crate::services::window_visibility::window_open(&app, \"main\") {\n            return;\n        }",
+            "if !crate::services::window_visibility::window_open(&app, \"main\") {\n                return;\n            }",
             "GRID_SEQ.load(Ordering::Acquire) != seq",
             "monitor_watched_channel(",
             "register_active_channel(&channel.id)",
@@ -216,7 +214,6 @@ fn the_earning_paths_take_the_lock_and_look_for_main() {
         focus[..lock].contains("get_user_by_login(&login)"),
         "the id lookup runs before the lock is taken"
     );
-    // follow holds the lock and registers through the lock-free inner.
     let follow = body(WATCH_START, "async fn follow(");
     assert!(follow.contains("streaming::register_active_channel_inner(row.user_id.clone(), &state).await;"));
     assert!(!follow.contains("streaming::register_active_channel("));
@@ -278,7 +275,6 @@ fn is_ident(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
-/// `word` appears in `line` as a whole identifier.
 fn has_word(line: &str, word: &str) -> bool {
     let bytes = line.as_bytes();
     let mut from = 0;
@@ -364,27 +360,23 @@ fn registry_save_writes_a_temp_file_and_renames() {
 
 #[test]
 fn the_host_side_tells_background_mode() {
-    // The supervisor, at both places a provider's handle is removed.
     let process = norm(PROCESS);
-    let notes = process
-        .matches("host.running.write().await.remove(&plugin_id);")
-        .count();
-    assert_eq!(notes, 2);
+    let removal = "remove_if_owned(&mut *host.running.write().await, &plugin_id, generation);";
+    assert_eq!(process.matches(removal).count(), 2);
     assert_eq!(
         process
-            .matches(
-                "host.running.write().await.remove(&plugin_id);\n        // Whatever status this provider last sent no longer holds.\n        #[cfg(desktop)]\n        crate::services::background_mode::note_provider_stopped(&plugin_id);"
-            )
+            .matches(&format!(
+                "{removal}\n        if let Ok(mut slots) = host.slot_values.lock() {{\n            slots.remove(&plugin_id);\n        }}\n        // Whatever status this provider last sent no longer holds.\n        #[cfg(desktop)]\n        crate::services::background_mode::note_provider_stopped(&plugin_id);"
+            ))
             .count()
             + process
-                .matches(
-                    "host.running.write().await.remove(&plugin_id);\n    #[cfg(desktop)]\n    crate::services::background_mode::note_provider_stopped(&plugin_id);"
-                )
+                .matches(&format!(
+                    "{removal}\n    #[cfg(desktop)]\n    crate::services::background_mode::note_provider_stopped(&plugin_id);"
+                ))
                 .count(),
         2
     );
     assert!(process.contains("\"host_session\": super::host_session_id(),"));
-    // The broker: the notice and the provider's status.
     let notify = body(BROKER, "pub async fn handle_host_method(");
     assert!(notify.contains(
         "crate::services::background_mode::deliver_plugin_notice(app, name, text).await;"
@@ -407,7 +399,7 @@ fn the_drops_push_is_serialized_and_carries_session_and_generation() {
             // Locks first: reading them looks up unknown evolution bases,
             // which the line order read next then sees. They carry the tiers
             // closed to new starts too.
-            "crate::services::evolution::autopilot_locked(&self.app).await;",
+            "self.evolution_now().await;",
             "crate::services::evolution::evolution_bases().await;",
             "state.drops_service.lock().await.get_settings().await;",
             "let generation = self.push_generation.fetch_add(1, Ordering::AcqRel) + 1;",
@@ -415,9 +407,10 @@ fn the_drops_push_is_serialized_and_carries_session_and_generation() {
             "\"generation\": generation,",
         ],
     );
+    let evolving = method(HOST_MOD, "    async fn evolution_now(&self) -> EvolutionSent {");
+    assert!(evolving.contains("crate::services::evolution::autopilot_locked(&self.app).await;"));
     assert!(host.contains("pub async fn startup(&self, loaded: Option<Registry>) {"));
     assert!(host.contains("pub fn host_session_id() -> &'static str {"));
-    // With a registry handed in, startup neither loads nor migrates it.
     let startup = method(HOST_MOD, "    pub async fn startup(");
     assert!(!startup.contains("registry::load()"));
     assert!(startup.contains("None => match load_prepared() {"));
@@ -432,8 +425,6 @@ fn the_visible_kick_window_is_a_user_window() {
 
 #[test]
 fn both_deep_link_loops_route_store_and_emit_the_stamp() {
-    // Fails without the change: the loops matched a badge, then a channel, kept
-    // them in two slots (a desktop channel link not at all) and emitted two events.
     let lib = norm(LIB);
     let warm = between(
         &lib,
@@ -445,8 +436,6 @@ fn both_deep_link_loops_route_store_and_emit_the_stamp() {
         "if let Ok(Some(urls)) = app.deep_link().get_current() {",
         "// Create and manage the background service",
     );
-    // The notice check stays first; then the one routed arm: store, show (warm
-    // only), emit the stamp the store returned.
     in_order(
         warm,
         &[
@@ -488,8 +477,6 @@ fn both_deep_link_loops_route_store_and_emit_the_stamp() {
 
 #[test]
 fn the_link_slot_is_imported_at_module_scope_and_managed_outside_the_ios_fence() {
-    // Fails without the change: there was no `PendingLink`; the two old slots
-    // were the only ones managed.
     let lib = norm(LIB);
     let import = "\nuse services::inbound_link::{self as inbound, PendingLink};\n";
     assert_eq!(lib.matches(import).count(), 1, "one module-scope import, never inside a function");
@@ -508,8 +495,6 @@ fn the_link_slot_is_imported_at_module_scope_and_managed_outside_the_ios_fence()
 
 #[test]
 fn the_link_commands_read_the_slot_through_try_state() {
-    // Fails without the change: none of these commands existed. `try_state`
-    // makes an unmanaged slot a no-op instead of a panic.
     let lib = norm(LIB);
     for sig in ["fn take_pending_link(", "fn peek_pending_link_stamp(", "fn link_superseded("] {
         assert!(body(&lib, sig).contains("try_state::<PendingLink>()"), "{sig} reads the slot with try_state");
@@ -531,8 +516,6 @@ fn the_link_commands_read_the_slot_through_try_state() {
 
 #[test]
 fn a_notice_click_takes_its_stamp_on_arrival_and_the_page_reports_it() {
-    // Fails without the change: no click took a stamp and `notice_opened` did
-    // not exist, so a link stored before a click opened over it.
     let nm = norm(NOTICES);
     let on_activated = body(&nm, "pub fn on_activated(");
     in_order(
@@ -559,8 +542,8 @@ fn a_notice_click_takes_its_stamp_on_arrival_and_the_page_reports_it() {
 
 #[test]
 fn the_notice_machinery_keeps_its_shape() {
-    // A guard, not coverage: the page-knows set and the one-field `PageAction`
-    // stay exactly as they were, so a click is never cleared on a guess.
+    // The page-knows set and the one-field `PageAction` stay as they are, so a
+    // click is never cleared on a guess.
     let nm = norm(NOTICES);
     assert!(nm.contains("    PageAction(String),\n"));
     assert!(nm.contains("fn remember_page_id(id: &str) {"));
@@ -577,8 +560,6 @@ fn the_notice_machinery_keeps_its_shape() {
 
 #[test]
 fn the_link_event_is_listed_and_the_old_ones_are_not() {
-    // Fails without the change: `streamnook:link` was not in the list and the two
-    // old events were.
     let names: Vec<&str> = EVENT_NAMES
         .lines()
         .map(str::trim)
@@ -591,8 +572,6 @@ fn the_link_event_is_listed_and_the_old_ones_are_not() {
     }
 }
 
-/// Every file under `dir` whose extension is one of `extensions`, found
-/// recursively.
 fn files_with(dir: &std::path::Path, extensions: &[&str], out: &mut Vec<std::path::PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
         let path = entry.expect("dir entry").path();
@@ -604,7 +583,6 @@ fn files_with(dir: &std::path::Path, extensions: &[&str], out: &mut Vec<std::pat
     }
 }
 
-/// `path: needle` for every needle that appears in a file's text.
 fn scan(files: &[std::path::PathBuf], needles: &[&str]) -> Vec<String> {
     let mut hits = Vec::new();
     for path in files {
@@ -620,10 +598,9 @@ fn scan(files: &[std::path::PathBuf], needles: &[&str]) -> Vec<String> {
 
 #[test]
 fn the_old_watch_and_badge_door_is_gone_from_the_core() {
-    // A guard, not coverage: two slots, two take commands and two events became
-    // one slot, one take command and one event. The needles are built with
-    // `concat!`, so this file never spells them, and the scan covers the Rust
-    // sources, the permission files and the event list, never this tests folder.
+    // The needles are built with `concat!`, so this file never spells them, and
+    // the scan covers the Rust sources, the permission files and the event list,
+    // never this tests folder.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
     files_with(&root.join("src"), &["rs"], &mut files);
@@ -649,8 +626,6 @@ fn the_old_watch_and_badge_door_is_gone_from_the_core() {
 
 #[test]
 fn the_replaced_notice_and_link_machinery_stays_gone() {
-    // A guard, not coverage. Rust owns the stamp order now, so no page-side
-    // generation counter, notice-clears-link flag or boot gate may come back.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let page = root.join("..").join("src");
     let mut files = Vec::new();
@@ -678,8 +653,6 @@ fn the_replaced_notice_and_link_machinery_stays_gone() {
 
 #[test]
 fn the_shells_no_longer_name_the_old_link_door() {
-    // A guard, not coverage: the desktop shell, the phone shell and the badge
-    // opener once drained the two old slots by these names.
     let page = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("src");
     let shells = [
         page.join("App.tsx"),
@@ -701,8 +674,7 @@ fn the_shells_no_longer_name_the_old_link_door() {
 
 #[test]
 fn the_iphone_sources_never_gain_the_old_link_guard() {
-    // A guard, not coverage. The desktop tree carries no `ios/` folder; the
-    // phone tree runs this check.
+    // The desktop tree carries no `ios/` folder; the phone tree runs this check.
     let ios = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("ios");
     if !ios.exists() {
         return;
@@ -717,4 +689,44 @@ fn the_iphone_sources_never_gain_the_old_link_guard() {
     let hits = scan(&files, &[concat!("link", "Gen")]);
     assert!(hits.is_empty(), "the old link guard is back:\n{}", hits.join("\n"));
     assert!(!scan(&files, &["import "]).is_empty(), "positive control: the scan reads Swift text");
+}
+
+#[test]
+fn every_account_door_sends_the_leaving_counts_before_anything_is_removed() {
+    let remove = body(ACCOUNTS, "pub async fn remove_twitch_account(");
+    in_order(&remove, &["member_stats::flush_members(std::slice::from_ref(&user_id))", "before_account_removed(&user_id)", "remove_secondary"]);
+    let sign_out = body(ACCOUNTS, "pub async fn sign_out_active_twitch_account(");
+    in_order(&sign_out, &["let ids = sign_out_hook_ids();", "member_stats::flush_members(&ids).await;", "before_accounts_removed(&ids)", "sign_out_active()"]);
+    let logout = body(TWITCH_COMMANDS, "pub async fn twitch_logout(");
+    in_order(
+        &logout,
+        &["let ids = crate::commands::accounts::sign_out_hook_ids();", "member_stats::flush_members(&ids).await;", "before_accounts_removed(&ids)", "TwitchService::logout()"],
+    );
+    let service = norm(TWITCH_SERVICE);
+    let reset = at(&service, "AccountStore::reset_all().await;");
+    let door = service[..reset].rfind("reauth_hook_ids()").expect("the forced re-auth door");
+    in_order(&service[door..reset], &["reauth_hook_ids()", "member_stats::flush_members(&ids).await;", "before_accounts_removed(&ids)"]);
+}
+
+#[test]
+fn the_phones_background_flush_lives_in_set_foreground_alone() {
+    let presence = body(APP_PRESENCE, "pub fn set_foreground(");
+    in_order(&presence, &["if !foreground {", "member_stats::flush_on_exit()", "watch_minutes::flush_on_exit()", "flush_debounced_stores()"]);
+    assert!(!body(IOS_FFI, "pub fn lifecycle(").contains("flush_on_exit"));
+    assert!(!norm(APP_COMMANDS).contains("flush_persistent_stores"));
+}
+
+#[test]
+fn the_hard_exit_waits_for_the_count_sends_inside_block_in_place() {
+    let exit = body(COMPONENTS, "pub(crate) fn flush_stores_before_hard_exit(");
+    in_order(&exit, &["member_stats::flush_on_exit()", "watch_minutes::flush_on_exit()", "tokio::task::block_in_place(", "recv_timeout("]);
+}
+
+#[test]
+fn only_the_counts_timer_awaits_the_manifest() {
+    for (name, src, calls) in [("member_stats", MEMBER_STATS, 1), ("member_batches", MEMBER_BATCHES, 0), ("member_profile", MEMBER_PROFILE, 0), ("view_marks", VIEW_MARKS, 0)] {
+        let src = norm(src);
+        let live = &src[..src.find("#[cfg(test)]").unwrap_or(src.len())];
+        assert_eq!(live.matches("client_config::get()").count(), calls, "{name}");
+    }
 }

@@ -2,14 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import type { MultiNookSlot } from '../types';
 
-// Same isolation as multiNookIdentity.test.ts, with the app store's settings
-// reachable so each case can set the player's Start volume.
 const app = vi.hoisted(() => ({
   state: { addToast: () => {}, settings: {} as Record<string, unknown>, currentStream: null, updateSettings: () => {} },
 }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('./AppStore', () => ({
   useAppStore: Object.assign(vi.fn(), { getState: () => app.state, setState: vi.fn(), subscribe: vi.fn() }),
+  registerMultiNookExitHook: vi.fn(),
+  registerMultiNookActiveHook: vi.fn(),
 }));
 
 import { tileStartVolume, usemultiNookStore } from './multiNookStore';
@@ -26,7 +26,6 @@ beforeEach(() => {
   vi.mocked(invoke).mockClear();
 });
 
-// Every tile used to open at a fixed 50%, whatever Start volume said.
 describe('new tiles open at the Start volume', () => {
   it('reads the player Start volume', () => {
     expect(tileStartVolume()).toBe(0.09);

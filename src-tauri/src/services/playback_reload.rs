@@ -249,7 +249,11 @@ mod tests {
     fn the_quality_menu_skips_session_failures_only() {
         let src = production(include_str!("twitch_resolver.rs"));
         let build = body_of(&src, "fn build(\n");
-        assert!(build.contains("quality_names(&menu_variants(&master, &channel))"), "{build}");
+        assert!(
+            build.contains("let menu_vars = menu_variants(&master, &channel);")
+                && build.contains("let available = quality_names(&menu_vars);"),
+            "{build}"
+        );
         let menu = body_of(&src, "fn menu_variants(");
         assert!(menu.contains("failed_in_session(channel)") && !menu.contains("failed_for("), "{menu}");
     }

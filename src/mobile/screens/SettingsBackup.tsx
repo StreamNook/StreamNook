@@ -9,8 +9,8 @@ import { CalendarDays } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
 import { SettingsRow, SettingsSection } from '../../components/settings/_primitives';
 import { Logger } from '../../utils/logger';
+import { formatWhen } from '../../utils/formatWhen';
 
-/** Mirrors Rust `settings_backups::BackupInfo`. */
 interface BackupInfo {
   /** The day it was saved, `YYYY-MM-DD`; also how it is restored. */
   id: string;
@@ -20,7 +20,6 @@ interface BackupInfo {
 /** How long an armed Restore waits for the second tap. */
 const ARM_MS = 3000;
 
-/** "Today", "Yesterday", else "Wednesday, Oct 15". */
 function dayLabel(id: string): string {
   const [y, m, d] = id.split('-').map(Number);
   if (!y || !m || !d) return id;
@@ -30,7 +29,7 @@ function dayLabel(id: string): string {
   const diff = Math.round((today.getTime() - day.getTime()) / 86_400_000);
   if (diff === 0) return 'Today';
   if (diff === 1) return 'Yesterday';
-  return day.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  return formatWhen(day, 'en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 }
 
 const sizeLabel = (bytes: number): string =>
@@ -115,7 +114,6 @@ const SettingsBackup: React.FC = () => {
                     className="sn-touch flex shrink-0 items-center disabled:opacity-50"
                     aria-label={isArmed ? `Replace current settings with ${dayLabel(backup.id)}` : `Restore ${dayLabel(backup.id)}`}
                   >
-                    {/* The tap target stays full size; the pill inside is what you see. */}
                     <span
                       className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
                         isArmed ? 'bg-error/15 text-error' : 'glass-button text-textSecondary'

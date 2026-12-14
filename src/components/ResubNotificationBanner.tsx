@@ -4,7 +4,6 @@ import { CheckCircle2 } from 'lucide-react';
 import { Tooltip } from './ui/Tooltip';
 import { ACCENT_BUTTON, ACCENT_FILL, BANNER_STYLE, GLAZE_BANNER } from './ui/glazeButtons';
 
-// Types
 export interface ResubNotification {
   id: string;
   token: string;
@@ -56,7 +55,6 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const ResubNotificationBanner: React.FC<ResubNotificationBannerProps> = ({
   resubNotification,
-  // channelLogin is passed but reserved for future use (e.g., channel-specific styling)
   isResubMode,
   includeStreak,
   onActivateShare,
@@ -76,7 +74,6 @@ const ResubNotificationBanner: React.FC<ResubNotificationBannerProps> = ({
 
   if (feedback === 'shared') return <SharedRow title={`Your ${isGift ? 'gift sub' : 'resub'} is shared`} />;
 
-  // Armed: the next message sent carries the resub.
   if (isResubMode) {
     return (
       <div className={surface} style={BANNER_STYLE} role="status">

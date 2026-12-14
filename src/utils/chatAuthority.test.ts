@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // The one rule that keeps a merged multi-platform feed from moderating the
 // wrong account. Twitch and Kick user ids are both numeric strings, so a Kick
 // id handed to Helix as a Twitch id is accepted and bans a real, unrelated

@@ -55,10 +55,11 @@ pub enum Slot {
     Ffz,
     Kick,
     YouTube,
+    Emoji,
 }
 
 impl Slot {
-    const COUNT: usize = 6;
+    const COUNT: usize = 7;
 
     fn index(self) -> usize {
         self as usize
@@ -73,11 +74,12 @@ impl Slot {
             Slot::Ffz => "ffz",
             Slot::Kick => "kick",
             Slot::YouTube => "youtube",
+            Slot::Emoji => "emoji",
         }
     }
 
-    /// The disk-cache provider, where the slot has one. YouTube emoji are
-    /// never cached to disk.
+    /// The disk-cache provider, where the slot has one. YouTube and Unicode
+    /// emoji are never cached to disk.
     pub fn cache_provider(self) -> Option<EmoteProvider> {
         match self {
             Slot::Twitch => Some(EmoteProvider::Twitch),
@@ -85,7 +87,7 @@ impl Slot {
             Slot::Bttv => Some(EmoteProvider::BTTV),
             Slot::Ffz => Some(EmoteProvider::FFZ),
             Slot::Kick => Some(EmoteProvider::Kick),
-            Slot::YouTube => None,
+            Slot::YouTube | Slot::Emoji => None,
         }
     }
 }
@@ -107,8 +109,8 @@ pub enum Order {
 impl Order {
     fn slots(self) -> [Slot; Slot::COUNT] {
         match self {
-            Order::Default => [Slot::SevenTv, Slot::Bttv, Slot::Ffz, Slot::Twitch, Slot::Kick, Slot::YouTube],
-            Order::TwitchFirst => [Slot::Twitch, Slot::SevenTv, Slot::Bttv, Slot::Ffz, Slot::Kick, Slot::YouTube],
+            Order::Default => [Slot::SevenTv, Slot::Bttv, Slot::Ffz, Slot::Twitch, Slot::Kick, Slot::YouTube, Slot::Emoji],
+            Order::TwitchFirst => [Slot::Twitch, Slot::SevenTv, Slot::Bttv, Slot::Ffz, Slot::Kick, Slot::YouTube, Slot::Emoji],
         }
     }
 }
@@ -116,7 +118,8 @@ impl Order {
 /// Which provider keeps a name two of them define, the order chat draws them
 /// in (`EmoteLookup::build`): Twitch first (a name Twitch would tag in the sent
 /// message is Twitch's emote), then the 7TV extension's 7TV > FFZ > BetterTTV.
-const PRECEDENCE: [Slot; Slot::COUNT] = [Slot::Twitch, Slot::SevenTv, Slot::Ffz, Slot::Bttv, Slot::Kick, Slot::YouTube];
+const PRECEDENCE: [Slot; Slot::COUNT] =
+    [Slot::Twitch, Slot::SevenTv, Slot::Ffz, Slot::Bttv, Slot::Kick, Slot::YouTube, Slot::Emoji];
 
 /// The emote fill menu's row cap.
 pub const FILL_LIMIT: usize = 150;
@@ -149,6 +152,15 @@ impl Request {
                 chatters: true,
             };
         }
+        if profile == Some("suggest") {
+            return Request {
+                profile: Profile::Search,
+                order: Order::Default,
+                limit: limit.unwrap_or(60),
+                typing: true,
+                chatters: false,
+            };
+        }
         let profile = match profile {
             Some("search") => Profile::Search,
             _ => Profile::Cycle,
@@ -167,6 +179,8 @@ impl Request {
 
 // "Contains" instead of "starts with", from chat_input.emote_tab_complete_match_mode.
 static CONTAINS_MODE: AtomicBool = AtomicBool::new(false);
+
+static COLON_CONTAINS_MODE: AtomicBool = AtomicBool::new(true);
 
 // Chatter names after the emotes in the Tab cycle and the phone strip, from
 // chat_input.emote_tab_complete_include_chatters (on unless turned off).
@@ -188,6 +202,13 @@ pub fn refresh_settings(settings: &Settings) {
         .and_then(|v| v.as_str())
         == Some("includes");
     CONTAINS_MODE.store(includes, AtomicOrdering::Relaxed);
+    let colon_includes = settings
+        .chat_input
+        .extra
+        .get("emote_colon_match_mode")
+        .and_then(|v| v.as_str())
+        != Some("starts_with");
+    COLON_CONTAINS_MODE.store(colon_includes, AtomicOrdering::Relaxed);
     let chatters = settings
         .chat_input
         .extra
@@ -343,6 +364,7 @@ pub fn chatter_rows(
             width: None,
             favorite: false,
             locked: false,
+            is_unlisted: false,
             login: Some(login.clone()),
         });
     }
@@ -435,6 +457,20 @@ pub fn contains_mode() -> bool {
     CONTAINS_MODE.load(AtomicOrdering::Relaxed)
 }
 
+pub fn colon_contains_mode() -> bool {
+    COLON_CONTAINS_MODE.load(AtomicOrdering::Relaxed)
+}
+
+pub fn contains_for(raw_profile: Option<&str>, picker: Option<bool>) -> bool {
+    if picker == Some(true) {
+        return true;
+    }
+    match raw_profile {
+        Some("fill") | Some("suggest") => colon_contains_mode(),
+        _ => contains_mode(),
+    }
+}
+
 /// How a name matched. Lower is better.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
@@ -484,6 +520,7 @@ pub struct Seed {
     pub original_name: Option<String>,
     pub animated: Option<bool>,
     pub width: Option<u32>,
+    pub is_unlisted: bool,
 }
 
 struct Hit {
@@ -563,6 +600,8 @@ pub struct Row {
     pub favorite: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_unlisted: bool,
     /// A chatter row's login (provider `user`); absent on emote rows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub login: Option<String>,
@@ -585,6 +624,7 @@ pub struct Collector<'a> {
     /// The query with any colon trigger removed, case kept.
     needle: String,
     needle_lower: String,
+    colon_word: bool,
     /// Search with nothing typed: everything matches, grouped.
     browse: bool,
     /// Nothing can match (an @ query, a bare colon, an empty cycle query).
@@ -619,14 +659,16 @@ impl<'a> Collector<'a> {
             }
         };
         let browse = spec.profile == Profile::Search && needle.is_empty();
+        let colon_word = is_colon_word(spec.query);
         Collector {
             ctx,
             profile: spec.profile,
             order,
-            contains: spec.contains || spec.profile == Profile::Search,
+            contains: spec.contains,
             limit,
             needle_lower: needle.to_lowercase(),
             needle,
+            colon_word,
             browse,
             inert,
             include_locked: false,
@@ -718,16 +760,19 @@ impl<'a> Collector<'a> {
         if self.inert || (locked && !self.include_locked) {
             return;
         }
-        // YouTube emoji names are `:shortcut:`; what people type is the inside.
-        let (key, lead) = if slot == Slot::YouTube {
+        let (key, lead) = if matches!(slot, Slot::YouTube | Slot::Emoji) {
             let inner = name.trim_start_matches(':');
             (inner.trim_end_matches(':'), name.len() - inner.len())
         } else {
             (name, 0)
         };
-        let Some((kind, at, case_exact)) = self.kind_of(key) else {
+        let Some((mut kind, at, mut case_exact)) = self.kind_of(key) else {
             return;
         };
+        if slot == Slot::Emoji && kind == Kind::ExactCase {
+            kind = Kind::Exact;
+            case_exact = false;
+        }
         let favorite = self.ctx.favorites.contains(id);
         self.hits[slot.index()].push(Hit {
             slot,
@@ -739,6 +784,28 @@ impl<'a> Collector<'a> {
             locked,
             seed: seed(),
         });
+    }
+
+    pub fn offer_unicode_emoji(&mut self) {
+        if self.profile != Profile::Search
+            || !self.colon_word
+            || self.browse
+            || self.inert
+            || self.include_locked
+            || self.needle.chars().count() < 2
+        {
+            return;
+        }
+        for entry in crate::services::emoji_service::unicode_emoji_catalog() {
+            self.offer(Slot::Emoji, &entry.name, &entry.id, false, || Seed {
+                id: entry.id.clone(),
+                url: entry.url.clone(),
+                insert_text: Some(entry.unicode.to_string()),
+                global: true,
+                own: false,
+                ..Default::default()
+            });
+        }
     }
 
     pub fn offer_emote(&mut self, slot: Slot, e: &Emote) {
@@ -770,6 +837,7 @@ impl<'a> Collector<'a> {
                 original_name: e.original_name.clone(),
                 animated: e.animated,
                 width: e.width,
+                is_unlisted: e.is_unlisted,
             }
         });
     }
@@ -829,6 +897,7 @@ impl<'a> Collector<'a> {
             .collect();
         let mut replaced: HashSet<String> = HashSet::new();
         let mut seen: HashSet<String> = HashSet::new();
+        let mut yt_glyphs: HashSet<String> = HashSet::new();
         let mut merged: Vec<Ranked> = Vec::new();
         let slots = order.slots();
         let tier_of = |slot: Slot| slots.iter().position(|s| *s == slot).unwrap_or(0) as u8;
@@ -836,6 +905,41 @@ impl<'a> Collector<'a> {
         // order chat draws them (`PRECEDENCE`), so the menu never previews art
         // that never appears. The ranking order only sorts the rows.
         for slot in PRECEDENCE {
+            if slot == Slot::Emoji {
+                let tier = tier_of(slot);
+                let mut by_glyph: HashMap<String, Ranked> = HashMap::new();
+                for hit in std::mem::take(&mut hits[slot.index()]) {
+                    if seen.contains(&hit.name) {
+                        continue;
+                    }
+                    let glyph_key = hit
+                        .seed
+                        .insert_text
+                        .as_deref()
+                        .map(crate::services::emoji_service::emoji_to_codepoint)
+                        .unwrap_or_else(|| hit.seed.id.clone());
+                    if yt_glyphs.contains(&glyph_key) {
+                        continue;
+                    }
+                    let candidate = Ranked { tier, hit };
+                    match by_glyph.entry(glyph_key) {
+                        std::collections::hash_map::Entry::Vacant(slot_entry) => {
+                            slot_entry.insert(candidate);
+                        }
+                        std::collections::hash_map::Entry::Occupied(mut slot_entry) => {
+                            if compare(profile, browse, &candidate, slot_entry.get()) == Ordering::Less {
+                                slot_entry.insert(candidate);
+                            }
+                        }
+                    }
+                }
+                for (_, best) in by_glyph {
+                    if seen.insert(best.hit.name.clone()) {
+                        merged.push(best);
+                    }
+                }
+                continue;
+            }
             for hit in std::mem::take(&mut hits[slot.index()]) {
                 if hit.shadowable() && !hit.is_personal() {
                     if let Some(mine) = personal.get(&hit.name) {
@@ -851,6 +955,11 @@ impl<'a> Collector<'a> {
                 }
                 // Exact name: `LULE` and `lule` are two emotes.
                 if seen.insert(hit.name.clone()) {
+                    if slot == Slot::YouTube {
+                        if let Some(text) = hit.seed.insert_text.as_deref() {
+                            yt_glyphs.insert(crate::services::emoji_service::emoji_to_codepoint(text));
+                        }
+                    }
                     merged.push(Ranked { tier: tier_of(slot), hit });
                 }
             }
@@ -921,6 +1030,7 @@ impl<'a> Collector<'a> {
                     width: h.seed.width,
                     favorite: h.favorite,
                     locked: h.locked,
+                    is_unlisted: h.seed.is_unlisted,
                     login: None,
                 }
             })
@@ -1003,12 +1113,16 @@ fn source_label(slot: Slot, seed: &Seed) -> &'static str {
         },
         Slot::YouTube if seed.global => "Emoji",
         Slot::YouTube => "YouTube",
+        Slot::Emoji => "Emoji",
     }
 }
 
 /// The source label with the provider left off, for a surface that shows the
 /// provider as its logo.
 fn source_detail(slot: Slot, seed: &Seed) -> &'static str {
+    if slot == Slot::Emoji {
+        return "Emoji";
+    }
     let label = source_label(slot, seed);
     let provider = match slot {
         Slot::Twitch => "Twitch",
@@ -1017,6 +1131,7 @@ fn source_detail(slot: Slot, seed: &Seed) -> &'static str {
         Slot::Ffz => "FFZ",
         Slot::Kick => "Kick",
         Slot::YouTube => "YouTube",
+        Slot::Emoji => "Emoji",
     };
     match label.strip_prefix(provider).map(str::trim_start) {
         Some("") => "Channel",
@@ -1025,7 +1140,7 @@ fn source_detail(slot: Slot, seed: &Seed) -> &'static str {
     }
 }
 
-const GROUPS: [&str; 8] = ["Favorites", "This channel", "Twitch", "7TV", "BTTV", "FFZ", "Kick", "YouTube"];
+const GROUPS: [&str; 9] = ["Favorites", "This channel", "Twitch", "7TV", "BTTV", "FFZ", "Kick", "YouTube", "Emoji"];
 
 fn group_rank(h: &Hit) -> u8 {
     if h.favorite {
@@ -1041,6 +1156,7 @@ fn group_rank(h: &Hit) -> u8 {
         Slot::Ffz => 5,
         Slot::Kick => 6,
         Slot::YouTube => 7,
+        Slot::Emoji => 8,
     }
 }
 
@@ -1136,6 +1252,7 @@ mod tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         }
     }
 
@@ -1437,10 +1554,8 @@ mod tests {
     #[test]
     fn the_list_finds_channel_emotes_by_the_word_after_the_prefix() {
         let f = Fixture::new();
-        // Even with the "starts with" setting, the list looks inside names.
-        let (rows, _) = f.run(":lo", Profile::Search, Order::TwitchFirst, false);
+        let (rows, _) = f.run(":lo", Profile::Search, Order::TwitchFirst, true);
         let pos = |n: &str| rows.iter().position(|r| r.name == n).unwrap();
-        // Prefix matches, then the word inside a name, then plain contains.
         assert!(pos("lol") < pos("vulpLove"));
         assert!(pos("vulpLove") < pos("blobDance"));
         assert!(pos("tlouLol") < pos("blobDance"));
@@ -1449,7 +1564,7 @@ mod tests {
     #[test]
     fn rows_say_where_the_text_matched_and_what_kind_of_emote_it_is() {
         let f = Fixture::new();
-        let (rows, _) = f.run(":lo", Profile::Search, Order::TwitchFirst, false);
+        let (rows, _) = f.run(":lo", Profile::Search, Order::TwitchFirst, true);
         let row = |n: &str| rows.iter().find(|r| r.name == n).unwrap();
         assert_eq!((row("vulpLove").match_at, row("vulpLove").match_len), (Some(4), Some(2)));
         assert_eq!(row("lol").match_at, Some(0));
@@ -1880,6 +1995,7 @@ mod tests {
             width: None,
             favorite: false,
             locked: false,
+            is_unlisted: false,
             login: None,
         };
         let rows = chatter_rows("lul", std::slice::from_ref(&emote), false, &recent);
@@ -1890,5 +2006,248 @@ mod tests {
         let mid = chatter_rows("ulu", &[], true, &recent);
         assert_eq!(mid.len(), 1);
         assert!(chatter_rows("ulu", &[], false, &recent).is_empty());
+    }
+
+    fn run_with_emoji(
+        query: &str,
+        profile: Profile,
+        include_locked: bool,
+        channel_set: Option<&EmoteSet>,
+        favorites: &HashSet<String>,
+    ) -> (Vec<Row>, usize, ProviderCounts) {
+        let globals = HashSet::new();
+        let mut c = Collector::new(
+            Spec { query, profile, order: Order::TwitchFirst, contains: false, limit: FILL_LIMIT },
+            Context { channel_id: Some("42"), favorites, seventv_globals: &globals, ffz_subwoofer: false },
+        )
+        .include_locked(include_locked)
+        .typing(profile == Profile::Search);
+        if let Some(s) = channel_set {
+            c.offer_set(s);
+        }
+        c.offer_unicode_emoji();
+        c.finish_counted()
+    }
+
+    #[test]
+    fn colon_queries_return_unicode_emoji_metadata_and_highlights() {
+        let favs = HashSet::new();
+        for (query, expected_name, expected_glyph, expected_len) in [
+            (":smile", ":smile:", "😄", 5),
+            (":fire", ":fire:", "🔥", 4),
+            (":heart", ":heart:", "❤️", 5),
+            (":100", ":100:", "💯", 3),
+        ] {
+            let (rows, _, counts) = run_with_emoji(query, Profile::Search, false, None, &favs);
+            let row = rows.iter().find(|r| r.name == expected_name).unwrap_or_else(|| panic!("{expected_name} missing for {query}"));
+            assert_eq!(row.provider, "emoji");
+            assert_eq!(row.insert_text.as_deref(), Some(expected_glyph));
+            assert_eq!(row.match_at, Some(1));
+            assert_eq!(row.match_len, Some(expected_len));
+            assert_eq!(row.source_label, "Emoji");
+            assert_eq!(row.source_detail, "Emoji");
+            assert!(counts.get("emoji").copied().unwrap_or(0) > 0);
+        }
+    }
+
+    #[test]
+    fn short_emoticon_bare_word_cycle_picker_and_browse_return_no_unicode_emoji() {
+        let favs = HashSet::new();
+        for query in [":a", ":0", ":f", ":D", ":P", ":O", ":S", ":X", "fire", "smile", "ok", ":", "::", ""] {
+            let (rows, _, counts) = run_with_emoji(query, Profile::Search, false, None, &favs);
+            assert!(rows.iter().all(|r| r.provider != "emoji"), "unexpected emoji for {query:?}");
+            assert_eq!(counts.get("emoji"), None, "unexpected emoji count for {query:?}");
+        }
+        let (cycle_rows, _, _) = run_with_emoji(":fire", Profile::Cycle, false, None, &favs);
+        assert!(cycle_rows.iter().all(|r| r.provider != "emoji"));
+        let (picker_rows, _, _) = run_with_emoji(":fire", Profile::Search, true, None, &favs);
+        assert!(picker_rows.iter().all(|r| r.provider != "emoji"));
+    }
+
+    #[test]
+    fn channel_and_favorite_emotes_beat_unicode_emoji_on_exact_and_prefix() {
+        let mut s = EmoteSet::new();
+        s.seven_tv = vec![
+            emote(EmoteProvider::SevenTV, "s-clap", "Clap", None, None),
+            emote(EmoteProvider::SevenTV, "s-fire", "fire", None, None),
+            emote(EmoteProvider::SevenTV, "s-firedance", "fireDance", None, None),
+        ];
+        let favs = HashSet::new();
+
+        let (rows, _, _) = run_with_emoji(":clap", Profile::Search, false, Some(&s), &favs);
+        assert_eq!(rows[0].name, "Clap");
+        assert_eq!(rows[1].name, ":clap:");
+
+        let (rows, _, _) = run_with_emoji(":fire", Profile::Search, false, Some(&s), &favs);
+        assert_eq!(rows[0].name, "fire");
+        assert_eq!(rows[1].name, ":fire:");
+        let fire_pos = rows.iter().position(|r| r.name == ":fire:").unwrap();
+        let dance_pos = rows.iter().position(|r| r.name == "fireDance").unwrap();
+        assert!(fire_pos < dance_pos);
+
+        let (rows, _, _) = run_with_emoji(":fi", Profile::Search, false, Some(&s), &favs);
+        let dance_pos = rows.iter().position(|r| r.name == "fireDance").unwrap();
+        let emoji_pos = rows.iter().position(|r| r.name == ":fire:").unwrap();
+        assert!(dance_pos < emoji_pos);
+
+        let fav_clap: HashSet<String> = ["s-clap".to_string()].into_iter().collect();
+        let (rows, _, _) = run_with_emoji(":clap", Profile::Search, false, Some(&s), &fav_clap);
+        assert_eq!(rows[0].name, "Clap");
+        assert_eq!(rows[1].name, ":clap:");
+    }
+
+    #[test]
+    fn unicode_emoji_dedupes_aliases_and_respects_youtube_glyphs_and_custom_names() {
+        let favs = HashSet::new();
+
+        let (rows, _, _) = run_with_emoji(":think", Profile::Search, false, None, &favs);
+        let thinking: Vec<&Row> = rows.iter().filter(|r| r.insert_text.as_deref() == Some("🤔")).collect();
+        assert_eq!(thinking.len(), 1);
+        assert_eq!(thinking[0].name, ":thinking:");
+
+        let (rows, _, _) = run_with_emoji(":thinking_face", Profile::Search, false, None, &favs);
+        let thinking: Vec<&Row> = rows.iter().filter(|r| r.insert_text.as_deref() == Some("🤔")).collect();
+        assert_eq!(thinking.len(), 1);
+        assert_eq!(thinking[0].name, ":thinking_face:");
+
+        let globals = HashSet::new();
+        let mut c = Collector::new(
+            Spec { query: ":fire", profile: Profile::Search, order: Order::TwitchFirst, contains: false, limit: FILL_LIMIT },
+            Context { channel_id: Some("42"), favorites: &favs, seventv_globals: &globals, ffz_subwoofer: false },
+        )
+        .typing(true);
+        c.offer(Slot::YouTube, ":fire:", "🔥", false, || Seed {
+            id: "🔥".into(),
+            url: "https://yt.example/fire.png".into(),
+            insert_text: Some("🔥".into()),
+            global: true,
+            own: false,
+            ..Default::default()
+        });
+        c.offer_unicode_emoji();
+        let (rows, _, _) = c.finish_counted();
+        let fires: Vec<&Row> = rows.iter().filter(|r| r.insert_text.as_deref() == Some("🔥")).collect();
+        assert_eq!(fires.len(), 1);
+        assert_eq!(fires[0].provider, "youtube");
+
+        let mut c = Collector::new(
+            Spec { query: ":think", profile: Profile::Search, order: Order::TwitchFirst, contains: false, limit: FILL_LIMIT },
+            Context { channel_id: Some("42"), favorites: &favs, seventv_globals: &globals, ffz_subwoofer: false },
+        )
+        .typing(true);
+        c.offer(Slot::YouTube, ":thinking:", "UCx/custom", false, || Seed {
+            id: "UCx/custom".into(),
+            url: "https://yt.example/custom.png".into(),
+            insert_text: None,
+            global: false,
+            own: true,
+            ..Default::default()
+        });
+        c.offer_unicode_emoji();
+        let (rows, _, _) = c.finish_counted();
+        assert!(rows.iter().any(|r| r.provider == "youtube" && r.name == ":thinking:"));
+        let emoji_think: Vec<&Row> = rows
+            .iter()
+            .filter(|r| r.provider == "emoji" && r.insert_text.as_deref() == Some("🤔"))
+            .collect();
+        assert_eq!(emoji_think.len(), 1);
+        assert_eq!(emoji_think[0].name, ":thinking_face:");
+
+        let mut c = Collector::new(
+            Spec { query: ":poop", profile: Profile::Search, order: Order::TwitchFirst, contains: false, limit: FILL_LIMIT },
+            Context { channel_id: Some("42"), favorites: &favs, seventv_globals: &globals, ffz_subwoofer: false },
+        )
+        .typing(true);
+        c.offer(Slot::YouTube, ":poop:", "UCx/poop", false, || Seed {
+            id: "UCx/poop".into(),
+            url: "https://yt.example/poop.png".into(),
+            insert_text: None,
+            global: false,
+            own: true,
+            ..Default::default()
+        });
+        c.offer_unicode_emoji();
+        let (rows, _, _) = c.finish_counted();
+        assert!(rows.iter().any(|r| r.provider == "youtube" && r.name == ":poop:"));
+        assert!(rows.iter().all(|r| !(r.provider == "emoji" && r.name == ":poop:")));
+
+        let mut c = Collector::new(
+            Spec { query: ":hank", profile: Profile::Search, order: Order::TwitchFirst, contains: false, limit: FILL_LIMIT },
+            Context { channel_id: Some("42"), favorites: &favs, seventv_globals: &globals, ffz_subwoofer: false },
+        )
+        .typing(true);
+        c.offer(Slot::YouTube, ":poop:", "UCx/poop", false, || Seed {
+            id: "UCx/poop".into(),
+            url: "https://yt.example/poop.png".into(),
+            insert_text: None,
+            global: false,
+            own: true,
+            ..Default::default()
+        });
+        c.offer_unicode_emoji();
+        let (rows, _, _) = c.finish_counted();
+        let hankey = rows.iter().find(|r| r.provider == "emoji" && r.insert_text.as_deref() == Some("💩")).expect(":hankey:");
+        assert_eq!(hankey.name, ":hankey:");
+    }
+
+    #[test]
+    fn search_respects_starts_with_when_contains_is_false() {
+        let f = Fixture::new();
+        let (rows, _) = f.run(":lo", Profile::Search, Order::TwitchFirst, false);
+        let got = names(&rows);
+        assert!(got.contains(&"lol"));
+        assert!(got.contains(&"Loading"));
+        assert!(!got.contains(&"vulpLove"));
+        assert!(!got.contains(&"blobDance"));
+    }
+
+    #[test]
+    fn suggest_profile_and_contains_routing_follow_caller_intent() {
+        let req = Request::resolve(Some("suggest"), None, None, None);
+        assert_eq!((req.profile, req.order, req.typing, req.chatters), (Profile::Search, Order::Default, true, false));
+        assert!(fill_gate(Some("suggest"), "pog", true));
+        assert!(!fill_gate(Some("fill"), "pog", true));
+
+        CONTAINS_MODE.store(false, AtomicOrdering::Relaxed);
+        COLON_CONTAINS_MODE.store(true, AtomicOrdering::Relaxed);
+        assert!(contains_for(Some("fill"), None));
+        assert!(contains_for(Some("suggest"), None));
+        assert!(!contains_for(Some("cycle"), None));
+        assert!(!contains_for(Some("search"), Some(false)));
+        assert!(contains_for(Some("search"), Some(true)));
+
+        COLON_CONTAINS_MODE.store(false, AtomicOrdering::Relaxed);
+        assert!(!contains_for(Some("fill"), None));
+        assert!(!contains_for(Some("suggest"), None));
+        assert!(contains_for(Some("search"), Some(true)));
+
+        let mut settings = Settings::default();
+        refresh_settings(&settings);
+        assert!(colon_contains_mode());
+        settings.chat_input.extra.insert("emote_colon_match_mode".into(), serde_json::json!("starts_with"));
+        refresh_settings(&settings);
+        assert!(!colon_contains_mode());
+        settings.chat_input.extra.insert("emote_colon_match_mode".into(), serde_json::json!("includes"));
+        refresh_settings(&settings);
+        assert!(colon_contains_mode());
+    }
+
+    #[test]
+    fn row_propagates_is_unlisted_from_emote() {
+        let mut s = EmoteSet::new();
+        let mut unlisted = emote(EmoteProvider::SevenTV, "u1", "UnlistedOne", None, None);
+        unlisted.is_unlisted = true;
+        let listed = emote(EmoteProvider::SevenTV, "l1", "ListedOne", None, None);
+        s.seven_tv = vec![unlisted, listed];
+        let favs = HashSet::new();
+        let globals = HashSet::new();
+        let mut c = Collector::new(
+            Spec { query: "", profile: Profile::Search, order: Order::Default, contains: true, limit: 10 },
+            Context { channel_id: None, favorites: &favs, seventv_globals: &globals, ffz_subwoofer: false },
+        );
+        c.offer_set(&s);
+        let (rows, _) = c.finish();
+        assert!(rows.iter().find(|r| r.name == "UnlistedOne").unwrap().is_unlisted);
+        assert!(!rows.iter().find(|r| r.name == "ListedOne").unwrap().is_unlisted);
     }
 }

@@ -73,8 +73,6 @@ function Probe() {
 }
 
 describe('render environment', () => {
-  // Fails without the DOM environment, the act flag or either Tauri mock: the effect's invoke would
-  // reach the real core module, and listen() would throw.
   it('renders, runs an effect through the mocked Tauri modules and answers a click', async () => {
     vi.mocked(invoke).mockResolvedValueOnce('ready');
     await act(async () => {
@@ -89,17 +87,12 @@ describe('render environment', () => {
     expect(button.textContent).toBe('ready 1');
   });
 
-  // Fails when the platform module is not replaced by the explicit flags: the real module reads the
-  // host's user agent, and before the link door lands it has no IS_MAIN_WINDOW at all.
   it('replaces the platform module with explicit flags', async () => {
     const platform: Record<string, unknown> = await import('../utils/platform');
     expect(platform.IS_MAIN_WINDOW).toBe(true);
     expect(platform.IS_MOBILE).toBe(false);
   });
 
-  // The exit spike. Fails without MotionGlobalConfig.skipAnimations: the exit animation is then a
-  // happy-dom Element.animate that is canceled with AbortError, so the run ends with an unhandled
-  // rejection (and vitest exits 1) instead of finishing the exit.
   it('lets an AnimatePresence child leave once it is unmounted', async () => {
     const Panel = ({ show }: { show: boolean }) => (
       <AnimatePresence>

@@ -306,7 +306,6 @@ describe('a link opens the category nameless', () => {
 });
 
 describe('the header when the name did not load', () => {
-  // Fails if Try again only asks for the name and leaves a failed streams list in place.
   it('says it failed, and Try again asks again and runs the streams load once more', async () => {
     records.put('509658', { state: 'failed' });
     await mount(NAMELESS);
@@ -322,7 +321,6 @@ describe('the header when the name did not load', () => {
     expect(shown()).toEqual(['a']);
   });
 
-  // Fails if a missing category shows two messages or offers a retry that cannot help.
   it('says once that there is no such category, with no Try again and the Tags chip hidden in place', async () => {
     records.put('509658', { state: 'missing' });
     await mount(NAMELESS);
@@ -336,7 +334,6 @@ describe('the header when the name did not load', () => {
 });
 
 describe('a failed load still has a way out', () => {
-  // Fails if the screen waits for the name lookup alone, leaving the card chips dead when it fails.
   it('names itself from its own streams when the name lookup failed, and a chip then filters', async () => {
     records.put('509658', { state: 'failed' });
     await mount(NAMELESS);
@@ -346,7 +343,6 @@ describe('a failed load still has a way out', () => {
     expect(calls('get_streams_by_game_with_tags')).toHaveLength(1);
   });
 
-  // Fails if a failed streams load under a known name hides the pull hint.
   it('keeps the pull hint under a failed streams load', async () => {
     await mount(NAMED);
     await fail('get_streams_by_game', 0);
@@ -354,7 +350,6 @@ describe('a failed load still has a way out', () => {
     expect(text()).toContain('Pull down to refresh.');
   });
 
-  // Fails if another link to the category retries only the name and leaves the failed list.
   it('another link to this category loads the failed streams again', async () => {
     await mount(NAMED);
     await fail('get_streams_by_game', 0);
@@ -367,7 +362,6 @@ describe('a failed load still has a way out', () => {
     expect(shown()).toEqual(['a']);
   });
 
-  // Fails if any link bump reloads a list that loaded fine.
   it('another link leaves a list that loaded fine alone', async () => {
     await mount(NAMED);
     await answer('get_streams_by_game', 0, ['a'], null);
@@ -380,7 +374,6 @@ describe('a failed load still has a way out', () => {
 });
 
 describe('tags wait for the name', () => {
-  // Fails if a chip on a card filters by tag while the screen has no name to filter in.
   it('a card chip does nothing while nameless and filters once named', async () => {
     await mount(NAMELESS);
     // Streams of another category name nothing, so the screen stays nameless.
@@ -398,7 +391,6 @@ describe('tags wait for the name', () => {
     expect(calls('get_streams_by_game_with_tags')).toHaveLength(1);
   });
 
-  // Fails if the dimmed Tags chip still opens the sheet.
   it('the Tags chip opens no sheet while nameless, and opens it once named', async () => {
     await mount(NAMELESS);
     await click(button('Search tags'));
@@ -413,7 +405,6 @@ describe('tags wait for the name', () => {
 });
 
 describe('loads never let an older answer win', () => {
-  // Fails without the load number: the older load's late failure wipes the newer list.
   it('a late failure of an older load leaves the newer list', async () => {
     await mount(NAMED);
     await click(document.querySelector<HTMLElement>('[data-testid="pull"]'));
@@ -435,7 +426,6 @@ describe('loads never let an older answer win', () => {
     expect(calls()[calls().length - 1].args).toMatchObject({ cursor: 'c2' });
   });
 
-  // Fails when an older load's finally clears loading while the newer load runs.
   it('an older load ending first keeps the skeleton while the newer load runs', async () => {
     await mount(NAMED);
     await click(document.querySelector<HTMLElement>('[data-testid="pull"]'));
@@ -444,7 +434,6 @@ describe('loads never let an older answer win', () => {
     expect(text()).not.toContain("Couldn't load streams");
   });
 
-  // Fails if loadMore's answer lands after a refresh that started later.
   it('a page asked before a refresh is not appended after it', async () => {
     await mount(NAMED);
     await answer('get_streams_by_game', 0, ['a'], 'c1');
@@ -458,7 +447,6 @@ describe('loads never let an older answer win', () => {
     expect(calls()[calls().length - 1].args).toMatchObject({ cursor: 'c2' });
   });
 
-  // Fails if loadMore asks with the old cursor while a refresh is still pending.
   it('no page is asked for while a refresh is pending', async () => {
     await mount(NAMED);
     await answer('get_streams_by_game', 0, ['a'], 'c1');
@@ -469,7 +457,6 @@ describe('loads never let an older answer win', () => {
     expect(shown()).toEqual(['b']);
   });
 
-  // Fails if a stale observer callback can still ask with the cursor it saw.
   it("an old observer callback never asks with the old cursor", async () => {
     await mount(NAMED);
     await answer('get_streams_by_game', 0, ['a'], 'c1');
@@ -480,7 +467,6 @@ describe('loads never let an older answer win', () => {
     expect(calls().filter((c) => c.args?.cursor === 'c1')).toHaveLength(0);
   });
 
-  // Fails if the page check sits before the tag branch: tag pages would stop after the first.
   it('tag pages still page after a failed plain load', async () => {
     await mount(NAMED);
     await fail('get_streams_by_game', 0);

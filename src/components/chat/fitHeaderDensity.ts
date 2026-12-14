@@ -1,11 +1,17 @@
 // Compacts a header row in place instead of letting its last controls run past
 // the edge, where the header clips them. The row's `data-density` steps from 0
-// up to `max` until nothing overflows; CSS decides what each step gives up, the
+// up to `max` until nothing overflows and the selected tab (`[data-fit-whole]` in a
+// tab scroller) fits whole; CSS decides what each step gives up, the
 // cheapest first. Steps below `lossless` also run while any `[data-fit-label]`
 // inside the row is truncated, so free savings go to keeping the title whole.
 // Returns the cleanup for the effect that started it.
 export function fitHeaderDensity(row: HTMLElement, max: number, lossless: number): () => void {
-  const overflows = () => row.scrollWidth > row.clientWidth + 1;
+  const selectedTabCut = () =>
+    Array.from(row.querySelectorAll<HTMLElement>('[data-fit-whole]')).some((el) => {
+      const scroller = el.closest<HTMLElement>('[data-tab-scroller]');
+      return !!scroller && el.offsetWidth > scroller.clientWidth + 1;
+    });
+  const overflows = () => row.scrollWidth > row.clientWidth + 1 || selectedTabCut();
   const labelCut = () =>
     Array.from(row.querySelectorAll<HTMLElement>('[data-fit-label]')).some(
       (el) => el.scrollWidth > el.clientWidth + 1,

@@ -18,12 +18,10 @@ export function giftBombOriginOf(tags: TagBag): string | undefined {
   return readTag(tags, 'msg-param-origin-id') || readTag(tags, 'msg-param-community-gift-id') || undefined;
 }
 
-/** The "X is gifting N subs" announcement row (anon or not). */
 export function isGiftBombAnnouncement(msgType?: string | null): boolean {
   return msgType === 'submysterygift' || msgType === 'anonsubmysterygift';
 }
 
-/** One individual gift within a bomb (anon or not). */
 export function isGiftBombChild(msgType?: string | null): boolean {
   return msgType === 'subgift' || msgType === 'anonsubgift';
 }

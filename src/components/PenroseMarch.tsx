@@ -85,7 +85,6 @@ const PenroseMarch = ({ size = 100, className }: PenroseMarchProps) => {
   const right = <polygon points={FACE_RIGHT} fill={`url(#${rightId})`} />;
   const left = <polygon points={FACE_LEFT} fill={`url(#${leftId})`} />;
 
-  // Each seam strip impersonates the darker of its two faces.
   const seamV = <polygon className="pm-seam" points={SEAM_V} fill={`url(#${leftId})`} />;
   const seamTR = <polygon className="pm-seam" points={SEAM_TR} fill={`url(#${rightId})`} />;
   const seamTL = <polygon className="pm-seam" points={SEAM_TL} fill={`url(#${leftId})`} />;

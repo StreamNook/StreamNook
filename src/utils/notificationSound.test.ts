@@ -93,23 +93,21 @@ describe('playNotificationSound', () => {
   });
 
   it('recreates a closed AudioContext on next play (SN-789)', async () => {
-    let created = 0;
-    let instance: FakeAudioContext | null = null;
+    const instances: FakeAudioContext[] = [];
     class TrackingAudioContext extends FakeAudioContext {
       constructor() {
         super();
-        created += 1;
-        instance = this;
+        instances.push(this);
       }
     }
     vi.stubGlobal('window', { AudioContext: TrackingAudioContext });
     vi.resetModules();
     const { playSound } = await import('./notificationSound');
     playSound('boop');
-    expect(created).toBe(1);
-    instance!.state = 'closed';
+    expect(instances).toHaveLength(1);
+    instances[0].state = 'closed';
     playSound('boop');
-    expect(created).toBe(2);
+    expect(instances).toHaveLength(2);
     expect(tonesStarted).toBe(2);
   });
 

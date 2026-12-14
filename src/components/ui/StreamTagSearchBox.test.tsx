@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 // SN-298: the Add a tag field. Enter picks only from Rust's answer for exactly
-// the text on screen, waits for that answer, and says why when there is nothing
-// to pick; rows act on mouse down; Escape and Backspace on an empty field close
-// it; the dropdown has no positioned wrapper of its own (the owner's slot is
-// its containing block).
+// the text on screen and says why when there is nothing to pick; rows act on
+// mouse down; the dropdown has no positioned wrapper of its own (the owner's
+// slot is its containing block).
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

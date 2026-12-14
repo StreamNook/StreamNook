@@ -1,0 +1,28 @@
+{
+  "stat_floors": {
+    "messages_sent": 100000,
+    "channel_points_collected": 100000000,
+    "streams_watched": 10000
+  },
+  "emote_count_floor": 100000,
+  "emote_entry_floor": 500,
+  "body_bytes_floor": 200000,
+  "text_max_scalars": 200,
+  "url_max_scalars": 2048,
+  "providers": ["7tv", "bttv", "ffz", "kick", "twitch"],
+  "answers": [
+    { "status": 200, "body": { "ok": true, "skipped": 0 }, "outcome": "settle" },
+    { "status": 200, "body": { "ok": true, "duplicate": true, "skipped": 2 }, "outcome": "settle" },
+    { "status": 422, "body": { "error": "expired" }, "outcome": "reseal" },
+    { "status": 422, "body": { "error": "unknown_user" }, "outcome": "keep" },
+    { "status": 400, "body": { "error": "invalid" }, "outcome": "drop" },
+    { "status": 400, "body": { "error": "invalid_body" }, "outcome": "keep" },
+    { "status": 409, "body": { "error": "member_mismatch" }, "outcome": "keep" },
+    { "status": 403, "body": { "error": "app_only" }, "outcome": "keep" },
+    { "status": 401, "body": { "error": "unauthenticated" }, "outcome": "keep" },
+    { "status": 413, "body": { "error": "too_large" }, "outcome": "keep" },
+    { "status": 501, "body": { "error": "rpc_missing" }, "outcome": "keep" },
+    { "status": 503, "body": { "error": "twitch_unavailable" }, "outcome": "keep" },
+    { "status": 500, "body": { "error": "unavailable" }, "outcome": "keep" }
+  ]
+}

@@ -33,7 +33,6 @@ export const PROVISIONAL_PREFIXES: readonly string[] = ['local-', 'kick-local-']
 /** One of your own lines still under its local id: nothing can reply to it or delete it yet. */
 export const notSentYet = (messageId: string): boolean => PROVISIONAL_PREFIXES.some((p) => messageId.startsWith(p));
 
-/** What a reply starts with. */
 export interface ReplyTarget {
   messageId: string;
   username: string;
@@ -46,7 +45,6 @@ export function replyShown(pull: number): number {
   return Math.min(REPLY_REACH, REPLY_ARM + (pull - REPLY_ARM) * REPLY_RESISTANCE);
 }
 
-/** Whether a pull arms the reply, given whether it was armed. */
 export function replyArmed(pull: number, was: boolean): boolean {
   return was ? pull >= REPLY_DISARM : pull >= REPLY_ARM;
 }
@@ -62,7 +60,6 @@ export interface ReplyDrag {
 }
 export const REPLY_DRAG_START: ReplyDrag = { armed: false };
 
-/** One finger move of an engaged reply swipe. */
 export function replyStep(
   drag: ReplyDrag,
   pull: number,
@@ -76,7 +73,6 @@ export function snapBackMs(motion: string | null | undefined): number {
   return motion === 'reduced' || motion === 'off' ? 0 : SNAP_BACK_MS;
 }
 
-/** A row as the reply rule reads it. */
 export interface ReplyRow {
   id: string;
   username: string;
@@ -111,7 +107,6 @@ export function replyRowOf(id: string, parsed: ParsedLine, provider: string | un
   };
 }
 
-/** The room's composer as the reply rule reads it. */
 export interface ComposerState {
   /** The landscape overlay or VOD replay: no composer. */
   readOnly: boolean;

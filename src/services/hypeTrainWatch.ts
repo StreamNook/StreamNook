@@ -23,10 +23,7 @@ interface HypeTrainUpdate {
   train: HypeTrainData | null;
 }
 
-/**
- * Show these channels' hype trains. `onUpdate` receives each change (null when
- * a train ends). Returns the cleanup that stops showing them.
- */
+/** `onUpdate` receives null when a train ends. */
 export function watchHypeTrains(
   sources: HypeTrainSource[],
   onUpdate: (login: string, train: HypeTrainData | null, levelChanged: boolean) => void,
@@ -53,8 +50,7 @@ export function watchHypeTrains(
   };
 }
 
-/** A train's start or level-up, as a row in the MultiChat activity feed. The
- *  per-train, per-level id dedupes, so two surfaces reporting it add one row. */
+/** The per-train, per-level id dedupes, so two surfaces reporting it add one row. */
 export function recordHypeTrainActivity(login: string, displayName: string, train: HypeTrainData): void {
   useActivityStore.getState().addEvent({
     id: `hype-${login}-${train.id || 'train'}-L${train.level}`,

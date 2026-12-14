@@ -56,7 +56,6 @@ describe('useTagStreams', () => {
   });
 
   it('retries a failed first page once after 3 s, then shows the failure', async () => {
-    // Fails without the retry step: one hiccup drew "Couldn't load these streams" at once.
     vi.mocked(invoke).mockRejectedValue(new Error('429'));
     mount(['English']);
     await wait(0);
@@ -105,7 +104,6 @@ describe('useTagStreams', () => {
   });
 
   it('an answer for the old tags never lands on the new list', async () => {
-    // Fails without the keyed list: rows for "English" drew under "Speedrun".
     let answerOld!: (v: unknown) => void;
     vi.mocked(invoke)
       .mockImplementationOnce(() => new Promise((r) => (answerOld = r)))

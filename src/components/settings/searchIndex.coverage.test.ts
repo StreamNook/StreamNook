@@ -1,12 +1,7 @@
-// Run with: npm test
-//
 // Every setting a viewer can see has to be findable from the settings search,
-// and every search entry has to land on something that is still there. Rows
-// and sections get renamed and regrouped, and nested settings (SubControl)
-// sit inside a parent row, so this reads the rendered tree from source and
-// checks both directions: each rendered row and nested line has an index entry
-// in the same section (under the same parent row, for a nested one), and each
-// entry names a section, row and parent that still render.
+// and every search entry has to land on something that is still there. This
+// reads the rendered tree from source and checks both directions, a nested
+// setting (SubControl) matching under the same parent row.
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -17,8 +12,11 @@ const TAB_FILES: Record<string, string[]> = {
   Interface: ['InterfaceSettings', 'CompactViewSettings'],
   Chat: [
     'ChatSettings',
+    'ChatProfilesSettings',
+    'ChatTranslationSettings',
     'ImageUploadSettings',
     'HighlightAppearanceSettings',
+    'StreamNookHighlightsSettings',
     'CustomSoundsSettings',
     'HighlightPhrasesSettings',
     'BuiltInHighlightsSettings',
@@ -54,7 +52,10 @@ const UNINDEXED: Record<
   Chat: {
     sections: ['Landscape Chat', 'Chats Tab'],
     titles: ['Vibration', 'Keep screen on', 'Inbox button', 'Only after a colon'],
-    nested: [{ title: 'Matching', parent: 'Chatter names' }],
+    nested: [
+      { title: 'Matching', parent: 'Chatter names' },
+      { title: 'Emote matching', parent: 'Emotes' },
+    ],
   },
   Player: { sections: ['Discover'], titles: ['Picture-in-picture', 'Background play', 'Zoom to fill', 'Brightness and volume swipes'] },
   Support: { sections: ['Devices'], titles: ['Log export'] },

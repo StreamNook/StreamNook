@@ -171,7 +171,8 @@ describe('chat top stack: the shared case file', () => {
   });
 
   it('every request the cases make is one this shell can send, field for field', () => {
-    const fields = tsFields('StackRequest');
+    // `row` is the desktop's alone; Rust leaves it out of the cases when it is off.
+    const fields = tsFields('StackRequest').filter((f) => f !== 'row');
     for (const c of cases) {
       expect(Object.keys(c.request).sort(), c.name).toEqual(fields);
       // typed: a request built from the case is a StackRequest

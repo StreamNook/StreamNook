@@ -52,7 +52,6 @@ export interface WatchLongest {
   to: string;
 }
 
-/** What a visitor may see (each part absent when hidden). */
 export interface PublicWatchView {
   /** First tracked day, YYYY-MM-DD local. */
   since: string;
@@ -66,7 +65,6 @@ export interface PublicWatchView {
   longest?: WatchLongest;
   /** Top channels: up to 5 for the owner, 3 in a public view. */
   channels?: WatchChannelRow[];
-  /** Distinct Twitch channels watched. */
   channelCount?: number;
 }
 
@@ -84,7 +82,6 @@ export type WatchNextUp =
     }
   | { kind: 'done' };
 
-/** The owner's view: the public parts plus the ones only they see. */
 export interface WatchStatsView extends PublicWatchView {
   /** Today, YYYY-MM-DD local. */
   today: string;
@@ -138,7 +135,6 @@ export const PUBLIC_PATHS: readonly string[] = [
   'channelCount',
 ];
 
-/** Key paths only the owner's view has. */
 export const OWNER_PATHS: readonly string[] = [
   'today',
   'todayMinutes',
@@ -164,7 +160,6 @@ export const PART_PATHS = partPaths as Record<'watch_rhythm' | 'watch_platforms'
 
 const WATCH_PARTS = Object.keys(PART_PATHS) as Array<keyof typeof PART_PATHS>;
 
-/** Public channels list length. */
 export const PUBLIC_CHANNELS = 3;
 
 const PUBLIC_TOP = new Set(PUBLIC_PATHS.filter((p) => !p.includes('.') && !p.includes('[')));
@@ -191,7 +186,6 @@ export function filterByHidden(answer: WatchAnswer, hidden: readonly string[]): 
   return { ...answer, view: view as unknown as PublicWatchView };
 }
 
-/** The view's key paths, in PUBLIC_PATHS / OWNER_PATHS notation. */
 export function keyPaths(value: unknown, prefix = ''): string[] {
   if (Array.isArray(value)) {
     const objs = value.filter((x) => x !== null && typeof x === 'object' && !Array.isArray(x));

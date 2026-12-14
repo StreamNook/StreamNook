@@ -7,6 +7,7 @@ import type * as ReactJsxRuntime from 'react/jsx-runtime';
 import type * as FramerMotion from 'framer-motion';
 import type { TooltipProps } from '../components/ui/Tooltip';
 import type { UiKit } from '../components/plugins/uiKit';
+import type { PaletteIcon } from '../utils/commandPaletteSources';
 
 /** A button in the title bar's action cluster, rendered in native style. */
 export interface TitleBarButtonContribution {
@@ -38,6 +39,8 @@ export interface SlotContribution {
   label: string;
   Icon: React.ComponentType<{ size?: number | string; className?: string }>;
   Component: React.ComponentType;
+  /** The contribution draws its own header, so the host skips its label row. */
+  bare?: boolean;
 }
 
 /** A channel returned by the host's drops channel picker. */
@@ -82,6 +85,7 @@ export interface PluginPaletteItem {
   keywords?: string;
   /** Single letter shown as the row's fallback avatar tile. */
   initial?: string;
+  icon?: PaletteIcon;
   run: () => void;
 }
 

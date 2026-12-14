@@ -1,8 +1,7 @@
 // Every finger on the watch band (SN-30), so two fingers can pinch the picture
 // without a resting thumb ever turning a dial or a swipe into a zoom. Pure:
-// WatchScreen feeds it pointer events and acts on what it answers. One finger
-// at a time is the `driver` (WatchScreen's single-finger gesture follows it);
-// a thumb that rests or was let go is a `rest`; extra fingers are `spare`.
+// WatchScreen feeds it pointer events. One finger is the `driver`; a thumb that
+// rests or was let go is a `rest`; extra fingers are `spare`.
 import { pinchDecision, pinchPreviewScale, pinchTick } from '../player/videoFill';
 
 export const TOUCH_SLOP = 8;

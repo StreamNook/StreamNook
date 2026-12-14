@@ -1,8 +1,7 @@
 // Provider identity for multi-platform chat + events.
 //
-// Twitch is the established native path; the other platforms light up per
-// release phase via the `enabled` flag below. A "source" the user watches is
-// identified by a composite `<provider>:<channel>` key (see utils/providerKey).
+// A "source" the user watches is identified by a composite
+// `<provider>:<channel>` key (see utils/providerKey).
 
 export type ProviderId = 'twitch' | 'kick' | 'youtube' | 'rumble' | 'tiktok' | 'x';
 
@@ -10,8 +9,6 @@ export const PROVIDER_IDS: ProviderId[] = ['twitch', 'kick', 'youtube', 'rumble'
 
 export const DEFAULT_PROVIDER: ProviderId = 'twitch';
 
-// How sending a message is achieved on a platform. Drives the chat input's
-// read-only vs sendable state and which connection a send routes through.
 //   native  - existing first-party path (Twitch IRC/Helix)
 //   oauth   - official write API behind an account connection (Kick)
 //   webview - typed into the platform's own logged-in page (YouTube/Rumble/TikTok/X)
@@ -21,13 +18,10 @@ export type SendSupport = 'native' | 'oauth' | 'webview' | 'none';
 export interface ProviderMeta {
   id: ProviderId;
   label: string;
-  // Whether the CHAT adapter is wired up and offered in the add-source picker.
-  // Flips to true as each platform's chat phase ships.
   chatEnabled: boolean;
   send: SendSupport;
   // True when even READING chat requires a hosted webview (X). Most read natively.
   readNeedsWebview: boolean;
-  // Brand color for the provider chip in the activity feed and source rows.
   color: string;
 }
 
@@ -41,20 +35,10 @@ export const PROVIDERS: Record<ProviderId, ProviderMeta> = {
   x: { id: 'x', label: 'X', chatEnabled: false, send: 'webview', readNeedsWebview: true, color: '#1d9bf0' },
 };
 
-/// Providers offered in the MultiChat add-source picker, derived from the chat
-/// flags above rather than a hand-maintained duplicate list.
 export const CHAT_PROVIDERS: ProviderId[] = PROVIDER_IDS.filter((p) => PROVIDERS[p].chatEnabled);
 
-// --- Watch / browse capability axis -----------------------------------------
-//
-// A second, independent axis from chat: what a platform supports for BROWSING
-// and WATCHING streams. UI affordances (Home provider pills, follow buttons,
-// search fan-out, context-menu items) gate on this declaratively instead of
-// hard-coding platform names. Mirrors the Rust `SourceCaps` returned by
-// `provider_source_caps`; `playback` flips true per shipped phase.
-
+// Mirrors the Rust `SourceCaps` returned by `provider_source_caps`.
 export interface ProviderWatchMeta {
-  // Browse + watch is shipped for this provider.
   playback: boolean;
   // Shape of the Browse-tab directory surface, or null when there is none.
   //   categories - a category grid then per-category stream lists (Twitch, Kick)
@@ -95,30 +79,15 @@ export const PROVIDER_WATCH: Record<ProviderId, ProviderWatchMeta> = {
   x: { playback: false, browse: null, search: false, followedLive: null, liveCheck: false, thumbAspect: 'landscape' },
 };
 
-/// Providers whose browse + watch surface is live in this build.
 export const WATCHABLE_PROVIDERS: ProviderId[] = PROVIDER_IDS.filter((p) => PROVIDER_WATCH[p].playback);
 
-// --- Grid (MultiNook) eligibility ----------------------------------------
-//
-// Kept as a separate axis from `playback` rather than folded into it, because
-// the two genuinely differ: a platform can be perfectly playable as the solo
-// stream and still be unable to run several at once.
-//
-// YouTube was exactly that case until services/youtube_dash.rs was keyed by
-// stream id. Its session, segment cache and playback nonce were process-wide, so
-// a second YouTube stream repointed the first one's relay and the first player
-// was served the second broadcast's fragments with no error anywhere. That is
-// fixed, and YouTube is now grid-eligible.
-//
-// The map stays because the NEXT platform in that position should be refused
-// here with a reason, not discovered by a user. Anything listed is refused with
-// its message; anything absent is allowed if it can play at all.
-// TikTok was the most recent entry: it played solo before its tile could fit a
-// portrait picture (a landscape cell cropped it to a strip). Its relay is keyed
-// per stream and the tile now switches to `contain` for a portrait source.
+// A separate axis from `playback`: a platform can be playable as the solo
+// stream and still be unable to run several at once. A platform in that
+// position is refused here with a reason, not discovered by a user. Anything
+// listed is refused with its message; anything absent is allowed if it can play
+// at all.
 export const GRID_BLOCKED: Partial<Record<ProviderId, string>> = {};
 
-/** True when this platform can be a tile in the grid. */
 export function canGridProvider(p: ProviderId): boolean {
   return PROVIDER_WATCH[p].playback && !GRID_BLOCKED[p];
 }
@@ -146,11 +115,8 @@ export function providerLabel(id: string): string {
   return isProviderId(id) ? PROVIDERS[id].label : id;
 }
 
-/** A browsable category on a platform (Twitch's "games" equivalent). Mirrors
- *  the Rust `ProviderCategory`. */
 export interface ProviderCategory {
   provider: ProviderId;
-  /** Platform category id, as a string. */
   id: string;
   name: string;
   thumbnail: string;

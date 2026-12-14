@@ -1,24 +1,12 @@
-// The "Chat Clients" tab of the Badges overlay: every badge a third-party chat
-// client hands its developers and supporters (FFZ, Chatterino, Homies,
-// Moltorino, Chatsen, Chatty, DankChat), one framed section per client.
-//
-// Data is the Rust gallery (`get_all_third_party_badges`): one entry per
-// DISTINCT badge with a holder count and whether the signed-in viewer holds
-// it. BetterTTV rides the same command but has its own tab, so it is not in
-// the provider list below.
-//
-// Layout follows the house glass rules: a `.glass-panel`
-// frames each client, tiles are `.glass-tile` buttons that open the badge's
-// spotlight card (the header keeps the "open site" button), colour lives on
-// the mark, and the only accent is the owned ring. ~46 tiles across seven
-// clients, so nothing collapses; search narrows within every section.
+// The "Chat Clients" tab of the Badges overlay: every badge a third-party chat client hands
+// its developers and supporters, one framed section per client.
+// Data is the Rust gallery (`get_all_third_party_badges`). BetterTTV rides the same command
+// but has its own tab, so it is not in the provider list below.
 
+import { useState } from 'react';
 import { Check, ExternalLink } from 'lucide-react';
+import { Medal } from 'phosphor-react';
 import { Tooltip } from './ui/Tooltip';
-// Each client's own mark, bundled like the Chatterino and BetterTTV logos
-// already were (sourced 2026-09-07 from each project's site or repo icon;
-// 64 px, alpha, trimmed). Brand surfaces use the product's own mark, not a
-// generic stand-in (Design_System.md).
 import chatterinoLogo from '../assets/chatterino-logo.svg';
 import homiesLogo from '../assets/homies-logo.png';
 import moltorinoLogo from '../assets/moltorino-logo.svg';
@@ -29,6 +17,8 @@ import ffzLogo from '../assets/ffz-logo.png';
 import dankchatLogo from '../assets/dankchat-logo.png';
 import chatsenLogo from '../assets/chatsen-logo.png';
 import chattyLogo from '../assets/chatty-logo.png';
+import badgehqLogo from '../assets/badgehq-logo.png';
+import chatleeLogo from '../assets/chatlee-logo.png';
 import { Logger } from '../utils/logger';
 import { openBadgeSpotlight } from '../stores/badgeSpotlightStore';
 import { thirdPartyBadgeRef } from '../utils/badgeSpotlight';
@@ -44,7 +34,9 @@ export type ChatClientProvider =
   | 'bchat'
   | 'chatsen'
   | 'chatty'
-  | 'dankchat';
+  | 'dankchat'
+  | 'badgehq'
+  | 'chatlee';
 
 /** One distinct third-party chat-client badge (mirrors Rust ThirdPartyGalleryBadge). */
 export interface ChatClientBadge {
@@ -141,6 +133,20 @@ const PROVIDERS: ProviderMeta[] = [
     homepage: 'https://chatty.github.io',
     logo: chattyLogo,
   },
+  {
+    key: 'badgehq',
+    label: 'BadgeHQ',
+    blurb: 'Supporter, seasonal and community badges from BadgeHQ.',
+    homepage: 'https://www.badgehq.xyz',
+    logo: badgehqLogo,
+  },
+  {
+    key: 'chatlee',
+    label: 'Chatlee',
+    blurb: 'Supporter and event badges from the Chatlee client.',
+    homepage: 'https://chatlee.lol',
+    logo: chatleeLogo,
+  },
 ];
 
 interface ChatClientsGalleryProps {
@@ -170,6 +176,11 @@ function ProviderMark({ meta }: { meta: ProviderMeta }) {
 }
 
 function BadgeTile({ badge }: { badge: ChatClientBadge }) {
+  const sources = [badge.image_4x, badge.image_2x, badge.image_1x].filter(
+    (url, idx, arr): url is string => Boolean(url) && arr.indexOf(url) === idx,
+  );
+  const [srcIndex, setSrcIndex] = useState(0);
+  const currentSrc = sources[srcIndex];
   const holders =
     badge.user_count > 0
       ? `${badge.user_count.toLocaleString()} holder${badge.user_count === 1 ? '' : 's'}`
@@ -198,17 +209,23 @@ function BadgeTile({ badge }: { badge: ChatClientBadge }) {
             <Check size={10} strokeWidth={3} className="text-background" />
           </div>
         )}
-        {/* A dead upstream image (it happens: DankChat's "Top Supporter" 404s
-            today) collapses to an empty box instead of the browser's broken
-            glyph, so the title still identifies the badge. */}
-        <img
-          src={badge.image_4x || badge.image_2x || badge.image_1x}
-          alt={badge.title}
-          className="h-12 w-12 object-contain"
-          loading="lazy"
-          draggable={false}
-          onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
-        />
+        {currentSrc ? (
+          <img
+            src={currentSrc}
+            alt={badge.title}
+            className="h-12 w-12 object-contain"
+            loading="lazy"
+            draggable={false}
+            onError={() => setSrcIndex((i) => i + 1)}
+          />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="flex h-12 w-12 items-center justify-center rounded-lg border border-borderSubtle bg-textPrimary/[0.04] text-textMuted"
+          >
+            <Medal size={20} weight="duotone" />
+          </div>
+        )}
         {/* Some titles are one unbreakable word ("maxVerstappenOnHisWay...");
             overflow-wrap lets the clamp actually clamp them. */}
         <span

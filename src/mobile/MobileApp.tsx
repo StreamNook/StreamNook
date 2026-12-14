@@ -50,6 +50,7 @@ import { installMentionInbox } from './mentions/mentionInbox';
 import { SongsScreen } from './screens/SongsScreen';
 import { installWhisperInbox } from './whispers/whisperInbox';
 import { MobileClipSheet } from './watch/MobileClipSheet';
+import { StreamQueueSheet } from './ui/StreamQueueSheet';
 import { MobileClipEditor } from './watch/MobileClipEditor';
 import { MobileChannelSheet } from './watch/MobileChannelSheet';
 import { ChannelHoldSheet } from './ui/ChannelHold';
@@ -192,9 +193,7 @@ const MobileApp: React.FC = () => {
 
   useEffect(() => installBackHandler(), []);
   useEffect(() => installLifecycle(), []);
-  // The mentions unread count (the You row and the chat menu read it).
   useEffect(() => installMentionInbox(), []);
-  // Whisper status and Rust's whisper changes, for the inbox and the conversation sheet.
   useEffect(() => installWhisperInbox(), []);
   // Teach the resolver what this screen can show, before any stream resolves.
   useEffect(() => installVideoCap(), []);
@@ -265,7 +264,6 @@ const MobileApp: React.FC = () => {
               </KeptSurface>
             )}
           </div>
-          {/* Floating pill bar (fixed) and the full-screen layers above it. */}
           {/* Chats is a full-screen surface: no tab bar there. */}
           <MobileTabBar hidden={shellCovered || chatsShown} />
           {/* Browsing (no chat on screen): a new mention's or whisper's card
@@ -284,7 +282,6 @@ const MobileApp: React.FC = () => {
               <InboxArrival side="right" surface="home" />
             </div>
           )}
-          {/* The inbox from the title row's button: the same sheet as a chat's tray. */}
           <InboxSheet surface="home" />
           <CategoryStreamsScreen />
           {/* Over the category drill (same z, later in the page), under Chats and the watch layer. */}
@@ -294,7 +291,6 @@ const MobileApp: React.FC = () => {
           <MobileNook />
           <DualBridge />
           <CosmeticsScreen />
-          {/* You > Your clips; a clip plays in the clip sheet over it. */}
           <MyClipsScreen />
           <SettingsScreen />
           {/* Over settings and the watch layer: the chat menu opens it too. */}
@@ -307,14 +303,12 @@ const MobileApp: React.FC = () => {
               MobileSheet, so it clears the watch layer regardless of position
               here. */}
           <MobileClipSheet />
-          {/* Create clip: the player's Clip button and `/clip`, on Rust's clip session. */}
           <MobileClipEditor />
-          {/* A channel's videos and clips, from the player's avatar and the offline room. */}
           <MobileChannelSheet />
           {/* A held card's sheet: one for every card, so a card that moves or
               goes away after a press never takes the sheet with it. */}
           <ChannelHoldSheet />
-          {/* A badge tapped anywhere: rows, the +N fold, profiles. */}
+          <StreamQueueSheet />
           <BadgeSheet />
         </>
       )}

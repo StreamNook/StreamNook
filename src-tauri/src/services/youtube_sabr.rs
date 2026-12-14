@@ -653,7 +653,6 @@ pub struct SabrSession {
 }
 
 impl SabrSession {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         abr_url: String,
         ustreamer_config: Vec<u8>,

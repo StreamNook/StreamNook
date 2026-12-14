@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // Installed fonts on the overlay. CSS font-family matches an installed font by
 // its family name only; the alias family's local() sources also find it by its
 // face name or PostScript name, which is what font viewers and file names show.

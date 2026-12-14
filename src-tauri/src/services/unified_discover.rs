@@ -166,6 +166,13 @@ impl DiscoverRow {
         }
     }
 
+    pub fn user_name(&self) -> &str {
+        match self {
+            DiscoverRow::Twitch(t) => &t.user_name,
+            DiscoverRow::Provider(p) => &p.user_name,
+        }
+    }
+
     pub(crate) fn viewers(&self) -> u32 {
         match self {
             DiscoverRow::Twitch(t) => t.viewer_count,
@@ -664,7 +671,7 @@ mod tests {
         // Success resets the backoff.
         assert!(d.begin_fetch("tiktok", t, MOUNT_STALE_SECS));
         d.finish_fetch("tiktok", Some(Vec::new()), t + 1);
-        t += MOUNT_STALE_SECS;
+        t += 1 + MOUNT_STALE_SECS;
         assert!(d.begin_fetch("tiktok", t, MOUNT_STALE_SECS));
         d.finish_fetch("tiktok", None, t + 1);
         assert!(d.begin_fetch("tiktok", t + RETRY_FLOOR_SECS, MOUNT_STALE_SECS));

@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // The installed-font alias puts a streamer's typed font name into CSS text (an
 // @font-face rule set as a <style> element's text). These tests tokenize that
 // CSS the way a browser does and prove no name, however crafted, can end a

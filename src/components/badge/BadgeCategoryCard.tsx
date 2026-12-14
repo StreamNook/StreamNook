@@ -1,8 +1,5 @@
 import { ArrowUpRight, Gamepad2 } from 'lucide-react';
 
-/** A themed card for the Twitch category a badge is tied to: the game's box art
- *  bleeding to the card edge, the name, and its live viewers as Rust worded
- *  them (services/watch_places.rs). The whole card opens the category. */
 export const BadgeCategoryCard = ({
   name,
   boxArtUrl,

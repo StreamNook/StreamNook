@@ -1,7 +1,3 @@
-// Android says "Listening to identify the song..." in chat for /song (the
-// desktop shows its strip instead). The check for a listening already under
-// way reads before the page action runs, which starts this command's own: the
-// first /song keeps its line, a second while it listens says nothing.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({

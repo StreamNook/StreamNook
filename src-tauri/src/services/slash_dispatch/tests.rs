@@ -104,7 +104,7 @@ impl Backend for Fake {
 }
 
 fn ctx(fake: &Arc<Fake>, channel: &str, platform: Platform) -> Ctx {
-    Ctx { b: fake.clone(), channel: channel.to_string(), broadcaster_id: "42".to_string(), platform }
+    Ctx { b: fake.clone(), channel: channel.to_string(), broadcaster_id: "42".to_string(), platform, account_id: None }
 }
 
 async fn run_in(fake: &Arc<Fake>, channel: &str, line: &str) -> Outcome {
@@ -984,7 +984,7 @@ async fn the_template_reads_the_room_it_was_typed_in() {
         }
     });
     let o = dispatch(
-        Ctx { b: fake.clone(), channel: "otherroom".into(), broadcaster_id: "77".into(), platform: Platform::Desktop },
+        Ctx { b: fake.clone(), channel: "otherroom".into(), broadcaster_id: "77".into(), platform: Platform::Desktop, account_id: None },
         "/where".into(),
         0,
     )
@@ -1547,7 +1547,231 @@ async fn seventv_add_finds_the_emote_and_adds_it_to_the_room_set() {
     let add = fake.calls("seventv_graphql_authed").into_iter().find(|c| c["operationName"] == "AddEmote").unwrap();
     assert_eq!(add["variables"], json!({ "setId": "set-chan", "emote": { "emoteId": "e1" }, "zeroWidth": null, "override": null }));
     let o = run(&fake, "/7tv").await;
-    assert_eq!(toast(&o, ToastKind::Info), vec!["Usage: /7tv <search|add|remove|rename> ..."]);
+    assert_eq!(toast(&o, ToastKind::Info), vec!["Usage: /7tv <search|add|remove|rename|alias> ..."]);
+}
+
+fn seventv_editor_fixture(state: &str) -> Value {
+    json!({
+        "data": {
+            "users": {
+                "me": {
+                    "id": "s1",
+                    "mainConnection": { "platform": "TWITCH", "platformId": "1", "platformUsername": "me" },
+                    "style": {},
+                    "editorFor": [{
+                        "state": state,
+                        "permissions": { "emoteSet": { "manage": true } },
+                        "user": {
+                            "id": "s2",
+                            "mainConnection": { "platform": "TWITCH", "platformId": "42", "platformUsername": "chan", "platformDisplayName": "Chan" },
+                            "style": { "activeEmoteSetId": "set-chan" }
+                        }
+                    }]
+                }
+            }
+        }
+    })
+}
+
+#[tokio::test]
+async fn seventv_shorthand_commands_and_alias_share_parser_usage_and_refresh() {
+    let fake = Fake::new();
+    fake.answer(|cmd, a| {
+        if cmd == "refresh_emotes" {
+            return Err("cache refresh hiccup".into());
+        }
+        if cmd != "seventv_graphql_authed" {
+            return default_answer(cmd, a);
+        }
+        Ok(match a["operationName"].as_str().unwrap_or("") {
+            "EditableChannels" => seventv_editor_fixture("ACCEPTED"),
+            "SearchEmotes" => json!({ "data": { "emotes": { "search": { "items": [{ "id": "e1", "defaultName": "peepoHey", "flags": { "animated": true, "defaultZeroWidth": false } }] } } } }),
+            "SetEmotes" => json!({ "data": { "emoteSets": { "emoteSet": { "emotes": { "items": [{ "alias": "Okayeg", "emote": { "id": "e2", "defaultName": "Okayeg" } }] } } } } }),
+            "AddEmote" | "RemoveEmote" | "RenameEmote" => json!({ "data": {} }),
+            _ => json!({ "errors": [{ "message": "unexpected" }] }),
+        })
+    });
+
+    assert_eq!(toast(&run(&fake, "/add").await, ToastKind::Info), vec!["Usage: /add <link|id|name> [alias]"]);
+    assert_eq!(toast(&run(&fake, "/7tv add").await, ToastKind::Info), vec!["Usage: /7tv add <link|id|name> [alias]"]);
+    assert_eq!(toast(&run(&fake, "/remove").await, ToastKind::Info), vec!["Usage: /remove <name>"]);
+    assert_eq!(toast(&run(&fake, "/7tv remove").await, ToastKind::Info), vec!["Usage: /7tv remove <name>"]);
+    assert_eq!(toast(&run(&fake, "/alias").await, ToastKind::Info), vec!["Usage: /alias <old> <new>"]);
+    assert_eq!(toast(&run(&fake, "/alias Okayeg").await, ToastKind::Info), vec!["Usage: /alias <old> <new>"]);
+    assert_eq!(toast(&run(&fake, "/7tv alias Okayeg").await, ToastKind::Info), vec!["Usage: /7tv alias <old> <new>"]);
+    assert_eq!(toast(&run(&fake, "/7tv rename Okayeg").await, ToastKind::Info), vec!["Usage: /7tv rename <old> <new>"]);
+    assert_eq!(toast(&run(&fake, "/7tv search").await, ToastKind::Info), vec!["Usage: /7tv search <name>"]);
+
+    let add_out = run(&fake, "/add peepoHey customAlias").await;
+    assert_eq!(add_out.notices, vec!["Added customAlias to Chan's 7TV emotes."]);
+    assert_eq!(add_out.ui, Some(Ui::RefreshEmotes));
+    let add_call = fake.calls("seventv_graphql_authed").into_iter().find(|c| c["operationName"] == "AddEmote").unwrap();
+    assert_eq!(add_call["variables"]["emote"], json!({ "emoteId": "e1", "alias": "customAlias" }));
+
+    let alias_out = run(&fake, "/alias Okayeg OKEG").await;
+    assert_eq!(alias_out.notices, vec!["Renamed Okayeg to OKEG."]);
+    assert_eq!(alias_out.ui, Some(Ui::RefreshEmotes));
+
+    let long_alias = run(&fake, "/7tv alias Okayeg EG").await;
+    assert_eq!(long_alias.notices, vec!["Renamed Okayeg to EG."]);
+    assert_eq!(long_alias.ui, Some(Ui::RefreshEmotes));
+
+    let rem_out = run(&fake, "/remove Okayeg").await;
+    assert_eq!(rem_out.notices, vec!["Removed Okayeg from Chan's 7TV emotes."]);
+    assert_eq!(rem_out.ui, Some(Ui::RefreshEmotes));
+
+    let refreshes = fake.calls("refresh_emotes");
+    assert_eq!(refreshes.len(), 4);
+    assert_eq!(refreshes[0], json!({ "channel": "chan", "channelId": "42" }));
+}
+
+#[tokio::test]
+async fn seventv_editable_rejects_pending_and_rejected_invites() {
+    for state in ["PENDING", "REJECTED"] {
+        let channels = seventv_editable(&seventv_editor_fixture(state)["data"]);
+        assert_eq!(channels.len(), 1, "{state} invite must not be included");
+        assert_eq!(channels[0].username, "me");
+    }
+    let accepted = seventv_editable(&seventv_editor_fixture("ACCEPTED")["data"]);
+    assert_eq!(accepted.len(), 2);
+    assert_eq!(accepted[1].username, "chan");
+    assert!(accepted[1].manage_emotes);
+}
+
+#[tokio::test]
+async fn seventv_shorthands_refuse_non_twitch_and_yield_to_custom_commands() {
+    let fake = Fake::new();
+    for line in ["/add peepoHey", "/remove OKEG", "/alias Okayeg OKEG"] {
+        let o = run_in(&fake, "kick:somechan", line).await;
+        assert!(!o.handled, "{line} on kick should not run as a Twitch 7TV command: {o:?}");
+    }
+    assert!(fake.calls("seventv_graphql_authed").is_empty());
+    with_commands(
+        &fake,
+        json!([
+            { "trigger": "add", "expansion": "custom add {1}", "enabled": true },
+            { "trigger": "remove", "expansion": "custom remove {1}", "enabled": true },
+            { "trigger": "alias", "expansion": "custom alias {1}", "enabled": true }
+        ]),
+    );
+    assert_eq!(run(&fake, "/add hello").await.send.as_deref(), Some("custom add hello"));
+    assert_eq!(run(&fake, "/remove hello").await.send.as_deref(), Some("custom remove hello"));
+    assert_eq!(run(&fake, "/alias hello").await.send.as_deref(), Some("custom alias hello"));
+}
+
+#[tokio::test]
+async fn seventv_distinguishes_signed_out_from_expired_and_forwards_account_id() {
+    let fake = Fake::new();
+    fake.answer(|cmd, a| {
+        if cmd == "seventv_graphql_authed" {
+            return Err("Not authenticated with 7TV. Please connect your 7TV account.".into());
+        }
+        default_answer(cmd, a)
+    });
+    let signed_out = run(&fake, "/add peepoHey").await;
+    assert_eq!(toast(&signed_out, ToastKind::Error), vec!["Sign in to 7TV in Settings, Profile to manage emotes."]);
+
+    let phone_out = dispatch(
+        Ctx {
+            b: fake.clone(),
+            channel: "chan".into(),
+            broadcaster_id: String::new(),
+            platform: Platform::Ios,
+            account_id: None,
+        },
+        "/add peepoHey".into(),
+        0,
+    )
+    .await;
+    assert_eq!(toast(&phone_out, ToastKind::Error), vec!["Sign in to 7TV under You, Cosmetics to manage emotes."]);
+
+    fake.answer(|cmd, a| {
+        if cmd == "seventv_graphql_authed" {
+            return Err("No 7TV token for account alt-55".into());
+        }
+        default_answer(cmd, a)
+    });
+    let alt_out = dispatch(
+        Ctx {
+            b: fake.clone(),
+            channel: "chan".into(),
+            broadcaster_id: String::new(),
+            platform: Platform::Desktop,
+            account_id: Some("alt-55".into()),
+        },
+        "/add peepoHey".into(),
+        0,
+    )
+    .await;
+    assert_eq!(toast(&alt_out, ToastKind::Error), vec!["Sign in to 7TV in Settings, Profile to manage emotes."]);
+    assert_eq!(fake.calls("seventv_graphql_authed").last().unwrap()["accountId"], json!("alt-55"));
+
+    fake.answer(|cmd, a| {
+        if cmd == "seventv_graphql_authed" {
+            return Err("SESSION_EXPIRED: 7TV session has expired.".into());
+        }
+        default_answer(cmd, a)
+    });
+    let expired = run(&fake, "/add peepoHey").await;
+    assert_eq!(toast(&expired, ToastKind::Error), vec![SEVENTV_EXPIRED]);
+}
+
+#[tokio::test]
+async fn seventv_search_formats_animated_and_zero_width_flags() {
+    let fake = Fake::new();
+    fake.answer(|cmd, a| {
+        if cmd == "seventv_graphql_authed" && a["operationName"] == "SearchEmotes" {
+            return Ok(json!({
+                "data": {
+                    "emotes": {
+                        "search": {
+                            "items": [
+                                { "id": "e1", "defaultName": "Okayeg", "flags": { "animated": false, "defaultZeroWidth": false } },
+                                { "id": "e2", "defaultName": "peepoDance", "flags": { "animated": true, "defaultZeroWidth": false } },
+                                { "id": "e3", "defaultName": "RainTime", "flags": { "animated": true, "defaultZeroWidth": true } }
+                            ]
+                        }
+                    }
+                }
+            }));
+        }
+        default_answer(cmd, a)
+    });
+    let o = run(&fake, "/7tv search peepo").await;
+    assert_eq!(
+        o.notices,
+        vec!["7TV emotes for \"peepo\": Okayeg (e1), peepoDance [animated] (e2), RainTime [animated] [zero-width] (e3). Add one with /7tv add <id>."]
+    );
+}
+
+#[tokio::test]
+async fn seventv_refresh_falls_back_to_target_twitch_id_when_broadcaster_id_empty() {
+    let fake = Fake::new();
+    fake.answer(|cmd, a| {
+        if cmd != "seventv_graphql_authed" {
+            return default_answer(cmd, a);
+        }
+        Ok(match a["operationName"].as_str().unwrap_or("") {
+            "EditableChannels" => seventv_editor_fixture("ACCEPTED"),
+            "SearchEmotes" => json!({ "data": { "emotes": { "search": { "items": [{ "id": "e1", "defaultName": "peepoHey" }] } } } }),
+            "AddEmote" => json!({ "data": {} }),
+            _ => json!({ "errors": [{ "message": "unexpected" }] }),
+        })
+    });
+    let o = dispatch(
+        Ctx {
+            b: fake.clone(),
+            channel: "chan".into(),
+            broadcaster_id: String::new(),
+            platform: Platform::Desktop,
+            account_id: None,
+        },
+        "/add peepoHey".into(),
+        0,
+    )
+    .await;
+    assert_eq!(o.ui, Some(Ui::RefreshEmotes));
+    assert_eq!(fake.calls("refresh_emotes"), vec![json!({ "channel": "chan", "channelId": "42" })]);
 }
 
 #[test]
@@ -1649,4 +1873,50 @@ fn the_engines_title_limit_is_the_stream_managers() {
     // The engine modules may not name stream_manager (source pin), so the
     // equality is asserted here, where both are in reach.
     assert_eq!(crate::services::account_automations::command::TITLE_MAX, crate::services::stream_manager::TITLE_MAX);
+}
+
+#[tokio::test]
+async fn localr9k_toggles_local_view_on_twitch_and_kick() {
+    let fake = Fake::new();
+    for channel in ["chan", "kick:slug"] {
+        let on = run_in(&fake, channel, "/localr9k").await;
+        assert!(on.handled, "{channel} /localr9k");
+        assert_eq!(on.ui, Some(Ui::LocalView { view: "r9k".into(), on: true }), "{channel} /localr9k");
+        assert_eq!(on.notices, vec!["Collapsing repeated messages in this chat. Only you see this."], "{channel}");
+
+        let off = run_in(&fake, channel, "/localr9koff").await;
+        assert!(off.handled, "{channel} /localr9koff");
+        assert_eq!(off.ui, Some(Ui::LocalView { view: "r9k".into(), on: false }), "{channel} /localr9koff");
+        assert_eq!(off.notices, vec!["Local repeat collapsing off. Only you see this."], "{channel}");
+    }
+    for platform in [Platform::Ios, Platform::Android] {
+        let on = dispatch(ctx(&fake, "chan", platform), "/localr9k".into(), 0).await;
+        assert!(on.handled, "{platform:?}");
+        assert_eq!(on.ui, Some(Ui::LocalView { view: "r9k".into(), on: true }), "{platform:?}");
+    }
+}
+
+#[tokio::test]
+async fn local_view_commands_are_platform_neutral_and_available_on_mobile() {
+    let fake = Fake::new();
+    for (on_cmd, off_cmd, view) in [
+        ("/localmod", "/localmodoff", "mod"),
+        ("/localsub", "/localsuboff", "sub"),
+        ("/localascii", "/localasciioff", "ascii"),
+    ] {
+        for channel in ["kick:slug", "youtube:vid123"] {
+            let on = run_in(&fake, channel, on_cmd).await;
+            assert!(on.handled, "{channel} {on_cmd}");
+            assert_eq!(on.ui, Some(Ui::LocalView { view: view.into(), on: true }), "{channel} {on_cmd}");
+
+            let off = run_in(&fake, channel, off_cmd).await;
+            assert!(off.handled, "{channel} {off_cmd}");
+            assert_eq!(off.ui, Some(Ui::LocalView { view: view.into(), on: false }), "{channel} {off_cmd}");
+        }
+        for platform in [Platform::Ios, Platform::Android] {
+            let on = dispatch(ctx(&fake, "kick:slug", platform), on_cmd.into(), 0).await;
+            assert!(on.handled, "{platform:?} {on_cmd}");
+            assert_eq!(on.ui, Some(Ui::LocalView { view: view.into(), on: true }), "{platform:?} {on_cmd}");
+        }
+    }
 }

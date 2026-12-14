@@ -1,8 +1,6 @@
 // The phone's one search field: a 44px capsule on the theme's raised surface
 // (the field style in mobile.css), a magnifier on the leading edge, and a
-// clear button once there is text. Browse, Rewards, settings search and the
-// emote search each drew their own (three heights, two corner sizes, and the
-// emote search had neither magnifier nor clear).
+// clear button once there is text.
 import React, { forwardRef } from 'react';
 import { MagnifyingGlass, XCircle } from 'phosphor-react';
 

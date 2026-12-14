@@ -46,7 +46,6 @@ export function currentSuggestOff(): ProviderId[] {
   return readSuggestOff(settingsValue(useAppStore.getState().settings));
 }
 
-/** The platforms left out, kept current as the choice changes. */
 export function useSuggestOff(): ProviderId[] {
   // The raw value, so the selector hands back the same reference until the
   // setting itself changes.

@@ -4,6 +4,7 @@ interface SNBridge {
   get?(): string;
   setImmersive?(immersive: boolean): void;
   setBackExclusion?(side: string): void;
+  setChatSwipeExclusion?(lt: number, lb: number, rt: number, rb: number): void;
   setPlayerOrientation?(mode: string): void;
   setBarsLightContent?(light: boolean): void;
   setKeepScreenOn?(on: boolean): void;
@@ -85,6 +86,42 @@ export function setBackExclusion(side: 'left' | 'right' | null): void {
 // A page reload runs no React cleanup, so a claim from the page before is
 // handed back here, before anything renders.
 setBackExclusion(null);
+
+export interface ChatSwipeRects {
+  left?: { top: number; bottom: number } | null;
+  right?: { top: number; bottom: number } | null;
+}
+
+function pushChatSwipeExclusion(lt: number, lb: number, rt: number, rb: number): void {
+  try {
+    bridge()?.setChatSwipeExclusion?.(lt, lb, rt, rb);
+  } catch {
+    /* bridge absent */
+  }
+}
+
+pushChatSwipeExclusion(0, 0, 0, 0);
+
+const chatSwipeOwners = new Map<string, ChatSwipeRects>();
+
+export function setChatSwipeExclusion(owner: string, rects: ChatSwipeRects | null): void {
+  chatSwipeOwners.delete(owner);
+  if (rects && (rects.left || rects.right)) {
+    chatSwipeOwners.set(owner, rects);
+  }
+  let active: ChatSwipeRects | null = null;
+  for (const entry of chatSwipeOwners.values()) active = entry;
+  if (!active) {
+    pushChatSwipeExclusion(0, 0, 0, 0);
+    return;
+  }
+  pushChatSwipeExclusion(
+    active.left?.top ?? 0,
+    active.left?.bottom ?? 0,
+    active.right?.top ?? 0,
+    active.right?.bottom ?? 0,
+  );
+}
 
 /** Icon colour for the system bars. `light` means light CONTENT (a white clock),
  *  which is what a dark theme background needs. */
@@ -273,8 +310,6 @@ export function shareText(text: string, subject = ''): boolean {
   return false;
 }
 
-// ---- Notifications --------------------------------------------------------
-//
 // The notification plugin only knows about the runtime permission. Two other
 // states silence notifications just as completely and it cannot see either: the
 // app-level switch in system settings, and a single category set to
@@ -339,8 +374,6 @@ export function openChannelSettings(id: string): void {
     /* bridge absent */
   }
 }
-
-// ---- Background delivery --------------------------------------------------
 
 /**
  * Whether the app is exempt from battery optimisation.

@@ -1,11 +1,12 @@
 import { useEffect, useState, useMemo, useRef, useCallback } from 'react';
-import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../stores/AppStore';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Search, Gift, MonitorPlay, BarChart3, Package, ArrowDownUp, SlidersHorizontal, Check, ChevronDown, ChevronUp } from 'lucide-react';
-import { usePluginUiRegistry, selectSlot } from '../plugins-ui/registry';
+import { Gift, MonitorPlay, BarChart3, Package, ArrowDownUp, SlidersHorizontal, Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { useInstalledPlugins } from '../stores/installedPluginsStore';
+import { PluginHomeSection, PluginOffNotice, useSlotWithOffNotices } from './plugins/PluginOffNotice';
 import { Dropdown } from './ui/Dropdown';
 import { SegmentedSelect } from './settings/_primitives';
 import {
@@ -18,9 +19,19 @@ import GameCard from './drops/GameCard';
 import GameDetailPanel from './drops/GameDetailPanel';
 import DropsStatsTab from './drops/DropsStatsTab';
 import DropsInventoryTab from './drops/DropsInventoryTab';
+import { InventoryStalePill } from './drops/InventoryStalePill';
+import { PartialNotice } from './drops/PartialNotice';
+import { OverlayControls, OverlaySearch, OverlayTabs } from './ui/OverlayPage';
+import { usePartialRetry } from './drops/partialRetry';
+import {
+    patchGameConnection,
+    patchInventoryItemsConnection,
+    syncGameInventoryFromOverview,
+} from './drops/dropsConnectionPatch';
+import { campaignHasMineableDrop, deriveSelectedGame } from './drops/dropsSelection';
 
 import { Logger } from '../utils/logger';
-import { stopArgs, stopToast } from '../utils/dropsStop';
+import { DROPS_PAGE_STOP_TOAST, stopArgs, stopToast } from '../utils/dropsStop';
 import { getWatchDrops, overlayWatchTiers } from '../stores/watchDropsStore';
 // Twitch SVG Icon Component
 const TwitchIcon = ({ size = 20 }: { size?: number }) => (
@@ -58,18 +69,6 @@ interface DropsSettings {
     priority_channels?: Array<{ channel_id: string; channel_login: string; display_name: string }>;
     prefer_missing_badges?: boolean;
     collect_missing_badges?: boolean;
-}
-
-// A campaign has something mineable if any of its drops is watch-time earnable.
-// Event/paid/sub/gift-only campaigns (no watch-time drop) are non-mineable; they
-// only show when the grid's "All drops" view is on.
-function campaignHasMineableDrop(c: DropCampaign): boolean {
-    return (c.time_based_drops || []).some(d =>
-        typeof d.is_collectible === 'boolean'
-            ? d.is_collectible
-            : (d.required_minutes_watched || 0) > 0 ||
-              (d.progress?.required_minutes_watched || 0) > 0
-    );
 }
 
 // Module-level SWR cache so reopening Drops paints the last overview on frame 1
@@ -111,6 +110,7 @@ export default function DropsCenter() {
         () => new Set(seededOverview?.known_badge_titles ?? []),
     );
     const [lockedDrops, setLockedDrops] = useState<Record<string, string>>(() => seededOverview?.locked_drops ?? {});
+    const [inventoryStale, setInventoryStale] = useState<boolean>(() => Boolean(seededOverview?.inventory_stale));
     const [isLoading, setIsLoading] = useState(() => !cacheHit);
     const [, setError] = useState<string | null>(null);
 
@@ -133,10 +133,18 @@ export default function DropsCenter() {
     // slot; the Settings tab exists only while one does. If the plugin is
     // disabled while the tab is open, fall back to Games so the view never
     // strands on an empty tab.
-    const settingsSlots = usePluginUiRegistry(selectSlot('drops.settings'));
+    const settingsHome = useSlotWithOffNotices('drops.settings');
+    const installedLoaded = useInstalledPlugins((s) => s.loaded);
+    const hasSettingsTab = settingsHome.installed.length > 0 || settingsHome.live.length > 0;
+    const dropsTabRequest = useAppStore((s) => s.dropsTabRequest);
     useEffect(() => {
-        if (activeTab === 'settings' && settingsSlots.length === 0) setActiveTab('games');
-    }, [activeTab, settingsSlots.length]);
+        if (dropsTabRequest !== 'settings') return;
+        setActiveTab('settings');
+        useAppStore.getState().clearDropsTabRequest();
+    }, [dropsTabRequest]);
+    useEffect(() => {
+        if (activeTab === 'settings' && installedLoaded && !hasSettingsTab) setActiveTab('games');
+    }, [activeTab, installedLoaded, hasSettingsTab]);
     const [searchTerm, setSearchTerm] = useState('');
     // Game grid sort: 'recommended' = relevance order, 'newest'/'oldest' = by most-recent campaign release.
     const [sortMode, setSortMode] = useState<'recommended' | 'newest' | 'oldest'>('recommended');
@@ -147,7 +155,7 @@ export default function DropsCenter() {
     // grid (mirrors the Inventory tab's Completed Drops section) instead of
     // sinking to the bottom of the active grid.
     const [showCompletedGames, setShowCompletedGames] = useState(false);
-    const [selectedGame, setSelectedGame] = useState<UnifiedGame | null>(null);
+    const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
     const [, setIsLoadingGameDetail] = useState(false);
     const { addToast, setShowDropsOverlay, setDropsSearchTerm, loginToTwitch } = useAppStore.getState();
     const dropsSearchTerm = useAppStore((s) => s.dropsSearchTerm);
@@ -249,24 +257,34 @@ export default function DropsCenter() {
         });
     }, [unifiedGames, searchTerm, dropsSettings?.favorite_games, modelFavorites, sortMode, dropProgress, showAllDrops]);
 
+    const selectedGame = useMemo(
+        () => deriveSelectedGame(selectedGameId, filteredGames, unifiedGames, showAllDrops),
+        [selectedGameId, filteredGames, unifiedGames, showAllDrops],
+    );
+
     // Overview reads in flight can answer out of order (a slow background
     // refresh landing after a claim's rebuild would put the claimed reward
     // back), so each is numbered as it starts and an answer older than one
     // already drawn is dropped (counters in `overviewReads`, module scope).
-    const fetchOverview = async (reuseCampaigns: boolean): Promise<DropsOverview | null> => {
+    const fetchOverview = useCallback(async (reuseCampaigns: boolean): Promise<DropsOverview | null> => {
         const seq = ++overviewReads.started;
         const overview = await invoke<DropsOverview>('get_drops_overview', { reuseCampaigns });
         if (seq < overviewReads.drawn) return null;
         overviewReads.drawn = seq;
         return overview;
-    };
+    }, []);
 
     // Take the Drops model Rust built (services/drops_overview.rs). The open
     // detail panel holds a snapshot of one game, so it is re-picked by id.
+    const partialRetry = usePartialRetry(() => void loadDropsData(true), activeUserId);
+    const acceptOverview = partialRetry.accept;
+
     const applyOverview = (overview: DropsOverview) => {
-        dropsCenterCache.userId = useAppStore.getState().currentUser?.user_id ?? null;
-        dropsCenterCache.overview = overview;
-        dropsCenterCache.isAuthenticated = true;
+        if (acceptOverview(overview)) {
+            dropsCenterCache.userId = useAppStore.getState().currentUser?.user_id ?? null;
+            dropsCenterCache.overview = overview;
+            dropsCenterCache.isAuthenticated = true;
+        }
         // The overview's per-drop counters zero a claimed tier; the campaign
         // earning here takes the model's clock, the numbers the badge shows.
         setProgress(overlayWatchTiers(overview.progress, getWatchDrops()?.view));
@@ -276,9 +294,9 @@ export default function DropsCenter() {
         setEarnedBadgeTitles(new Set(overview.earned_badge_titles));
         setKnownBadgeTitles(new Set(overview.known_badge_titles));
         setLockedDrops(overview.locked_drops ?? {});
+        setInventoryStale(Boolean(overview.inventory_stale));
         if (overview.favorite_games) setModelFavorites(overview.favorite_games);
         setUnifiedGames(overview.games);
-        setSelectedGame(prev => (prev ? overview.games.find(g => g.id === prev.id) ?? prev : prev));
     };
 
     // ---- Authentication Logic ----
@@ -399,7 +417,7 @@ export default function DropsCenter() {
 
             // Then call the backend to actually stop
             await stopAutomation(stoppedCampaignId);
-            addToast(stopToast(dropsSettings ?? useAppStore.getState().settings?.drops, 'Automation stopped'), 'info');
+            addToast(stopToast(dropsSettings ?? useAppStore.getState().settings?.drops, DROPS_PAGE_STOP_TOAST), 'info');
         } catch (err) {
             Logger.error('Failed to stop automation:', err);
         }
@@ -424,7 +442,7 @@ export default function DropsCenter() {
 
     const handleStreamClick = (channelName: string, streamInfo?: TwitchStream) => {
         setShowDropsOverlay(false);
-        setSelectedGame(null);
+        setSelectedGameId(null);
         // Pass the live stream object (carries game_name) just like a stream card
         // click does, so the drop-progress badge lights up; without it the controller
         // can start with an empty category and never match the campaign.
@@ -459,14 +477,14 @@ export default function DropsCenter() {
     // Handle game selection - polls inventory for fresh progress data
     const handleGameSelect = async (game: UnifiedGame | null) => {
         // If deselecting (clicking same game), just close
-        if (game === null || (selectedGame && selectedGame.id === game.id)) {
-            setSelectedGame(null);
+        if (game === null || selectedGameId === game.id) {
+            setSelectedGameId(null);
             return;
         }
 
         // Set loading state and selected game
         setIsLoadingGameDetail(true);
-        setSelectedGame(game);
+        setSelectedGameId(game.id);
 
         try {
             // Fresh inventory, rebuilt into the model without re-fetching campaigns.
@@ -503,55 +521,82 @@ export default function DropsCenter() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [dropsSearchTerm, unifiedGames]);
 
-    // The "Connect account" button opens the publisher's link page in the external browser, so
-    // there's no in-app close event to hang a refresh on. Instead: when the user clicks Connect we
-    // arm a pending flag, and re-check connection status the next time the app regains focus (they've
-    // come back from the browser). Gated by the flag so we don't refetch on every alt-tab.
-    const pendingConnectRef = useRef(false);
+    const CONNECT_WATCH_WINDOW_MS = 3 * 60_000;
+    const CONNECT_REFRESH_MIN_GAP_MS = 5_000;
+    const connectWatchUntilRef = useRef(0);
+    const lastConnectRefreshRef = useRef(0);
 
-    // Re-check status without a full reload. loadDropsData() here would blank the panel behind a
-    // spinner AND clear the backend's live progress map (see handleClaimDrop); instead we fetch fresh
-    // campaigns via a command that skips the progress sync, then patch the is_account_connected /
-    // account_link flags in place — on both the grid and the open panel (selectedGame is a snapshot,
-    // not a live reference into unifiedGames).
+    const hasUnlinkedCampaign = useMemo(
+        () =>
+            unifiedGames.some(g => g.active_campaigns.some(c => c.needs_link)) ||
+            inventoryItems.some(i => i.campaign.needs_link),
+        [unifiedGames, inventoryItems],
+    );
+
+    useEffect(() => {
+        if (!hasUnlinkedCampaign) {
+            connectWatchUntilRef.current = 0;
+        }
+    }, [hasUnlinkedCampaign]);
+
     const refreshConnectionStatus = useCallback(async () => {
         const fresh = await invoke<DropCampaign[]>('refresh_drops_connection_status').catch(() => null);
         if (!fresh) return;
         const byId = new Map(fresh.map(c => [c.id, c]));
-        const patchGame = (g: UnifiedGame): UnifiedGame => ({
-            ...g,
-            active_campaigns: g.active_campaigns.map(c => {
-                const f = byId.get(c.id);
-                return f
-                    ? { ...c, is_account_connected: f.is_account_connected, account_link: f.account_link }
-                    : c;
-            }),
-        });
+        const patchGame = (g: UnifiedGame): UnifiedGame => patchGameConnection(g, byId);
         setUnifiedGames(prev => prev.map(patchGame));
-        setSelectedGame(prev => (prev ? patchGame(prev) : prev));
-        // The Inventory tab's Connect: a fresh inventory carries the new
-        // isAccountConnected, so its Claim buttons light up. The campaigns
-        // just read are reused.
-        invoke<DropsOverview>('get_drops_overview', { reuseCampaigns: true })
-            .then(overview => setInventoryItems(overview.inventory_items))
+        setInventoryItems(prev => patchInventoryItemsConnection(prev, byId));
+        if (dropsCenterCache.overview) {
+            dropsCenterCache.overview = {
+                ...dropsCenterCache.overview,
+                games: dropsCenterCache.overview.games.map(patchGame),
+                inventory_items: patchInventoryItemsConnection(dropsCenterCache.overview.inventory_items, byId),
+            };
+        }
+        fetchOverview(true)
+            .then(overview => {
+                if (!overview || !acceptOverview(overview)) return;
+                const patchedInventory = patchInventoryItemsConnection(overview.inventory_items, byId);
+                setInventoryItems(patchedInventory);
+                setInventoryStale(Boolean(overview.inventory_stale));
+                const syncInventory = (g: UnifiedGame): UnifiedGame =>
+                    patchGameConnection(syncGameInventoryFromOverview(g, overview), byId);
+                setUnifiedGames(prev => prev.map(syncInventory));
+                if (dropsCenterCache.overview) {
+                    dropsCenterCache.overview = {
+                        ...dropsCenterCache.overview,
+                        games: dropsCenterCache.overview.games.map(syncInventory),
+                        inventory_items: patchedInventory,
+                        inventory_stale: overview.inventory_stale,
+                    };
+                }
+            })
             .catch(() => {});
-    }, []);
+    }, [fetchOverview, acceptOverview]);
 
     useEffect(() => {
-        const arm = () => { pendingConnectRef.current = true; };
+        const arm = () => {
+            connectWatchUntilRef.current = Date.now() + CONNECT_WATCH_WINDOW_MS;
+            lastConnectRefreshRef.current = 0;
+        };
         window.addEventListener('drops-connect-initiated', arm);
-        // The subscription resolves asynchronously; if this effect is cleaned
-        // up first (StrictMode's double invoke, or a dependency change) the
-        // late-arriving handle must be released, not stored, or the listener
-        // outlives the effect.
         let cancelled = false;
         let unlisten: (() => void) | undefined;
         getCurrentWindow()
             .onFocusChanged(({ payload: focused }) => {
-                if (focused && pendingConnectRef.current) {
-                    pendingConnectRef.current = false;
-                    refreshConnectionStatus();
+                if (!focused) return;
+                if (!useAppStore.getState().showDropsOverlay) {
+                    connectWatchUntilRef.current = 0;
+                    return;
                 }
+                const now = Date.now();
+                if (now >= connectWatchUntilRef.current) {
+                    connectWatchUntilRef.current = 0;
+                    return;
+                }
+                if (now - lastConnectRefreshRef.current < CONNECT_REFRESH_MIN_GAP_MS) return;
+                lastConnectRefreshRef.current = now;
+                refreshConnectionStatus();
             })
             .then(u => {
                 if (cancelled) u();
@@ -560,6 +605,7 @@ export default function DropsCenter() {
             .catch(() => {});
         return () => {
             cancelled = true;
+            connectWatchUntilRef.current = 0;
             window.removeEventListener('drops-connect-initiated', arm);
             unlisten?.();
         };
@@ -602,18 +648,26 @@ export default function DropsCenter() {
     // than as the resolution of the call that started it.
     useEffect(() => {
         const uns: Array<() => void> = [];
+        let closed = false;
+        const keep = (stop: () => void) => {
+            if (closed) stop();
+            else uns.push(stop);
+        };
         listen('drops-login-complete', () => {
             setIsAuthenticating(false);
             setIsAuthenticated(true);
             setError(null);
             void loadDropsData();
-        }).then((u) => uns.push(u));
+        }).then(keep);
         listen<string>('drops-login-error', (e) => {
             setIsAuthenticating(false);
             Logger.error('Failed to complete drops login:', e.payload);
             setError(e.payload);
-        }).then((u) => uns.push(u));
-        return () => uns.forEach((u) => u());
+        }).then(keep);
+        return () => {
+            closed = true;
+            uns.forEach((u) => u());
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -864,137 +918,57 @@ export default function DropsCenter() {
                 </defs>
             </svg>
 
-            {/* Header with Tabs */}
-            <div className="flex items-center justify-center gap-2 px-4 py-3 bg-backgroundSecondary border-b border-borderSubtle shrink-0 relative z-20">
-                {/* Tab Navigation - Framer Motion Sliding Highlight Style (Centered) */}
-                <LayoutGroup>
-                <div className="flex items-center glass-panel px-1.5 py-1 rounded-xl">
-                    <button
-                        onClick={() => setActiveTab('games')}
-                        className={`group relative flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-300 whitespace-nowrap ${activeTab === 'games'
-                            ? 'text-white'
-                            : 'text-textSecondary hover:text-textPrimary'
-                            }`}
-                    >
-                        {activeTab === 'games' && (
-                            <motion.div
-                                layoutId="dropsTabHighlight"
-                                className="absolute inset-0 glass-button-static rounded-lg"
-                                transition={{ type: "spring", stiffness: 350, damping: 30 }}
-                            />
-                        )}
-                        <span className={`relative z-10 flex items-center gap-2 transition-all duration-300 ${activeTab !== 'games' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>
-                            <MonitorPlay size={16} />
-                            <span>Campaigns</span>
-                        </span>
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('inventory')}
-                        className={`group relative flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-300 whitespace-nowrap ${activeTab === 'inventory'
-                            ? 'text-white'
-                            : 'text-textSecondary hover:text-textPrimary'
-                            }`}
-                    >
-                        {activeTab === 'inventory' && (
-                            <motion.div
-                                layoutId="dropsTabHighlight"
-                                className="absolute inset-0 glass-button-static rounded-lg"
-                                transition={{ type: "spring", stiffness: 350, damping: 30 }}
-                            />
-                        )}
-                        <span className={`relative z-10 flex items-center gap-2 transition-all duration-300 ${activeTab !== 'inventory' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>
-                            <Package size={16} />
-                            <span>Inventory</span>
-                        </span>
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('stats')}
-                        className={`group relative flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-300 whitespace-nowrap ${activeTab === 'stats'
-                            ? 'text-white'
-                            : 'text-textSecondary hover:text-textPrimary'
-                            }`}
-                    >
-                        {activeTab === 'stats' && (
-                            <motion.div
-                                layoutId="dropsTabHighlight"
-                                className="absolute inset-0 glass-button-static rounded-lg"
-                                transition={{ type: "spring", stiffness: 350, damping: 30 }}
-                            />
-                        )}
-                        <span className={`relative z-10 flex items-center gap-2 transition-all duration-300 ${activeTab !== 'stats' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>
-                            <BarChart3 size={16} />
-                            <span>Stats</span>
-                        </span>
-                    </button>
-                    {settingsSlots.length > 0 && (
-                    <button
-                        onClick={() => setActiveTab('settings')}
-                        className={`group relative flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-300 whitespace-nowrap ${activeTab === 'settings'
-                            ? 'text-white'
-                            : 'text-textSecondary hover:text-textPrimary'
-                            }`}
-                    >
-                        {activeTab === 'settings' && (
-                            <motion.div
-                                layoutId="dropsTabHighlight"
-                                className="absolute inset-0 glass-button-static rounded-lg"
-                                transition={{ type: "spring", stiffness: 350, damping: 30 }}
-                            />
-                        )}
-                        <span className={`relative z-10 flex items-center gap-2 transition-all duration-300 ${activeTab !== 'settings' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>
-                            <SlidersHorizontal size={16} />
-                            <span>Settings</span>
-                        </span>
-                    </button>
-                    )}
-                </div>
-                </LayoutGroup>
+            <OverlayTabs
+                tabs={[
+                    { id: 'games', label: 'Campaigns', icon: <MonitorPlay size={15} /> },
+                    { id: 'inventory', label: 'Inventory', icon: <Package size={15} /> },
+                    { id: 'stats', label: 'Stats', icon: <BarChart3 size={15} /> },
+                    ...(hasSettingsTab
+                        ? [{ id: 'settings' as const, label: 'Settings', icon: <SlidersHorizontal size={15} /> }]
+                        : []),
+                ]}
+                value={activeTab}
+                onChange={setActiveTab}
+            />
 
-                {/* No sign-out here: the Drops approval rides the Twitch
-                    sign-in, and signing out of Twitch removes it. The games
-                    browsing controls live in their own toolbar row below, so a
-                    descriptive filter label never crowds the centered tabs. */}
-            </div>
-
-            {/* Games browsing toolbar: filter + sort on the left, search on the
-                right. Full-width row so labels never fight the tabs for space. */}
-            {activeTab === 'games' && (
-                <div className="flex items-center justify-between gap-3 px-4 py-2 bg-backgroundSecondary border-b border-borderSubtle shrink-0 relative z-10">
-                    <div className="flex items-center gap-3">
-                        <SegmentedSelect
-                            value={showAllDrops ? 'all' : 'mineable'}
-                            onChange={(v) => setShowAllDrops(v === 'all')}
-                            options={[
-                                { value: 'mineable', label: 'Watch to earn' },
-                                { value: 'all', label: 'All drops' },
-                            ]}
-                        />
-                        <Dropdown
-                            value={sortMode}
-                            onChange={setSortMode}
-                            triggerPrefix="Sort"
-                            align="left"
-                            ariaLabel="Sort games"
-                            leadingIcon={<ArrowDownUp size={13} />}
-                            options={[
-                                { value: 'recommended', label: 'Recommended' },
-                                { value: 'newest', label: 'Newest' },
-                                { value: 'oldest', label: 'Oldest' },
-                            ]}
-                        />
-                    </div>
-                    <div className="relative">
-                        <input
-                            type="text"
-                            placeholder="Search games..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="glass-input pl-8 pr-4 py-1.5 text-sm w-48 focus:w-64 transition-all focus:outline-none"
-                        />
-                        <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-textSecondary" />
-                    </div>
+            {activeTab === 'games' && settingsHome.off.length > 0 && (
+                <div className="space-y-1 px-4 pt-2">
+                    {settingsHome.off.map((plugin) => (
+                        <PluginOffNotice key={plugin.id} pluginId={plugin.id} variant="strip" extra="Collect" />
+                    ))}
                 </div>
             )}
+
+            {activeTab === 'games' && (
+                <OverlayControls>
+                    {inventoryStale && <InventoryStalePill />}
+                    <SegmentedSelect
+                        value={showAllDrops ? 'all' : 'mineable'}
+                        onChange={(v) => setShowAllDrops(v === 'all')}
+                        options={[
+                            { value: 'mineable', label: 'Watch to earn' },
+                            { value: 'all', label: 'All drops' },
+                        ]}
+                    />
+                    <Dropdown
+                        value={sortMode}
+                        onChange={setSortMode}
+                        triggerPrefix="Sort"
+                        align="right"
+                        ariaLabel="Sort games"
+                        className="h-8 text-[13px]"
+                        leadingIcon={<ArrowDownUp size={13} />}
+                        options={[
+                            { value: 'recommended', label: 'Recommended' },
+                            { value: 'newest', label: 'Newest' },
+                            { value: 'oldest', label: 'Oldest' },
+                        ]}
+                    />
+                    <OverlaySearch value={searchTerm} onChange={setSearchTerm} placeholder="Search games" />
+                </OverlayControls>
+            )}
+
+            <PartialNotice retry={partialRetry} className="mx-4 mt-3 shrink-0" />
 
             {/* Content Area */}
             <div className="flex-1 overflow-hidden relative">
@@ -1172,11 +1146,12 @@ export default function DropsCenter() {
                                 knownBadgeTitles={knownBadgeTitles}
                                 lockedDrops={lockedDrops}
                                 dropProgress={dropProgress}
+                                inventoryStale={inventoryStale}
                                 onClaimDrop={handleClaimDrop}
                                 onWatchChannel={handleStreamClick}
 
                                 isOpen={!!selectedGame}
-                                onClose={() => setSelectedGame(null)}
+                                onClose={() => setSelectedGameId(null)}
                                 onStopAutomation={handleStopAutomation}
                             />
                         )}
@@ -1209,15 +1184,24 @@ export default function DropsCenter() {
 
                 {/* Inventory Tab */}
                 {!isLoading && activeTab === 'inventory' && (
-                    <DropsInventoryTab
-                        inventoryItems={inventoryItems}
-                        completedDrops={completedDrops}
-                        progress={progress}
-                        onClaimDrop={handleClaimDrop}
-                        autoClaim={dropsSettings?.auto_claim_drops ?? true}
-                        onAutoClaimChange={(enabled) => void updateDropsSettings({ auto_claim_drops: enabled })}
-                        lockedDrops={lockedDrops}
-                    />
+                    <div className="h-full flex flex-col">
+                        {inventoryStale && (
+                            <div className="px-4 pt-3 shrink-0">
+                                <InventoryStalePill className="mb-3" />
+                            </div>
+                        )}
+                        <div className="flex-1 min-h-0">
+                            <DropsInventoryTab
+                                inventoryItems={inventoryItems}
+                                completedDrops={completedDrops}
+                                progress={progress}
+                                onClaimDrop={handleClaimDrop}
+                                autoClaim={dropsSettings?.auto_claim_drops ?? true}
+                                onAutoClaimChange={(enabled) => void updateDropsSettings({ auto_claim_drops: enabled })}
+                                lockedDrops={lockedDrops}
+                            />
+                        </div>
+                    </div>
                 )}
 
                 {/* Settings Tab — the automation panel a drops-automation plugin
@@ -1225,10 +1209,14 @@ export default function DropsCenter() {
                     so a contribution that manages its own scroll (h-full) is
                     bounded, and a plain one still scrolls here. */}
                 {activeTab === 'settings' && (
-                    <div className="h-full overflow-y-auto custom-scrollbar">
-                        {settingsSlots.map((c) => (
-                            <c.Component key={`${c.pluginId}:${c.id}`} />
+                    <div className="h-full overflow-y-auto custom-scrollbar space-y-4 p-4 [scrollbar-gutter:stable]">
+                        {settingsHome.installed.map((plugin) => (
+                            <div key={plugin.id} className="mx-auto w-full max-w-3xl">
+                                <PluginHomeSection plugin={plugin} live={settingsHome.live} centeredOff />
+                            </div>
                         ))}
+                        {settingsHome.installed.length === 0 &&
+                            settingsHome.live.map((c) => <c.Component key={`${c.pluginId}:${c.id}`} />)}
                     </div>
                 )}
 

@@ -146,7 +146,6 @@ afterEach(async () => {
 });
 
 describe('whisper drafts in the thread', () => {
-  // Fails while the composer starts empty on every mount (the words are lost to the link).
   it('come back after a link closes the thread', async () => {
     await openThread('T');
     await type('hello');
@@ -156,7 +155,6 @@ describe('whisper drafts in the thread', () => {
     expect(composer()?.value).toBe('hello');
   });
 
-  // Fails if a refused send's words are lost because the thread was closed when the refusal came.
   it('bring back a refused send that finished while the thread was closed', async () => {
     await openThread('T');
     await type('hi there');
@@ -168,7 +166,6 @@ describe('whisper drafts in the thread', () => {
     expect(composer()?.value).toBe('hi there');
   });
 
-  // Fails if a reopen mid-send brings back words that went out.
   it('stay empty after a send that went out while the thread was closed', async () => {
     await openThread('T');
     await type('hi there');
@@ -179,7 +176,6 @@ describe('whisper drafts in the thread', () => {
     expect(composer()?.value).toBe('');
   });
 
-  // Fails if a refusal overwrites what was typed during the send.
   it('keep text typed during a send that is then refused', async () => {
     await openThread('T');
     await type('first');
@@ -192,7 +188,6 @@ describe('whisper drafts in the thread', () => {
     expect(composer()?.value).toBe('second');
   });
 
-  // Fails if a draft typed under one account shows under another.
   it('belong to the account that typed them', async () => {
     await openThread('T');
     await type('hello');
@@ -202,7 +197,6 @@ describe('whisper drafts in the thread', () => {
     expect(composer()?.value).toBe('');
   });
 
-  // Fails if text typed after a re-key lands under the old key (the reopened new key shows older text).
   it('follow a re-key while the thread is open', async () => {
     await openThread('T');
     await type('one');
@@ -222,7 +216,6 @@ describe('whisper drafts in the thread', () => {
     expect(composer()?.value).toBe('closed');
   });
 
-  // Fails if a refusal that lands after a re-key writes under the old key.
   it('bring a refused send back under the new key after a re-key', async () => {
     await openThread('T');
     await type('hi there');

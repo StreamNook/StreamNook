@@ -40,10 +40,6 @@ export function rowProvider(
   return (message.provider as ProviderId | undefined) ?? 'twitch';
 }
 
-/**
- * Whether this row came from the platform being watched, and may therefore be
- * moderated with the panel's broadcaster id and moderator flag.
- */
 export function isHomeRow(
   message: string | BackendChatMessage,
   homeProvider: ProviderId,

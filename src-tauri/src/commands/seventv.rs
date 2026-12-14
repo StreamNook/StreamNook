@@ -82,8 +82,8 @@ pub async fn seventv_graphql(query: String) -> Result<GraphQLResponse, String> {
 #[command]
 pub async fn seventv_user_cosmetics(
     id: String,
-) -> crate::services::seventv_cosmetics_resolver::CosmeticsLookup {
-    crate::services::seventv_cosmetics_resolver::resolve(id).await
+) -> crate::services::seventv_cosmetics_resolver::WornLookup {
+    crate::services::seventv_cosmetics_resolver::resolve_worn(id).await
 }
 
 /// Everything one account owns on 7TV (the cosmetics picker, attainables).

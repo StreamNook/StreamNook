@@ -1,9 +1,7 @@
 // End-to-end-ish encryption for mod rooms. The per-channel AES-GCM key is derived
-// server-side from a master secret and handed ONLY to verified moderators in the
-// token response (non-mods never get a token, so never get the key). Messages are
-// encrypted on-device before they hit the WebSocket, so the Durable Object only
-// ever stores ciphertext. There is no passphrase: being a mod is what grants the
-// key, automatically.
+// server-side and handed ONLY to verified moderators in the token response.
+// Messages are encrypted on-device before they hit the WebSocket, so the Durable
+// Object only ever stores ciphertext.
 
 const ENC_PREFIX = 'snenc1:';
 
@@ -28,7 +26,6 @@ export function isEncrypted(body: string): boolean {
   return body.startsWith(ENC_PREFIX);
 }
 
-/** Import the base64 room key (from the gate's token response) as an AES-GCM key. */
 export async function importRoomKey(base64: string): Promise<CryptoKey> {
   const raw = fromB64(base64);
   return crypto.subtle.importKey('raw', raw.buffer as ArrayBuffer, { name: 'AES-GCM', length: 256 }, false, [

@@ -20,7 +20,6 @@ const modeOf = (raw: unknown): NameColorAdjustment => (raw === 'off' ? 'off' : D
  */
 export const NameColorToneContext = createContext<boolean | null>(null);
 
-/** For components: re-renders when the setting changes, or what the names sit on. */
 export function useNameColorAdjust(): (color: string | undefined | null) => string | undefined {
   const mode = useAppStore((s) => modeOf(s.settings.chat_design?.name_color_adjustment));
   const tone = useContext(NameColorToneContext);
@@ -30,7 +29,6 @@ export function useNameColorAdjust(): (color: string | undefined | null) => stri
   );
 }
 
-/** For code outside React (store reads, event handlers). */
 export function readableNameColor(color: string): string {
   return adjustNameColor(color, modeOf(useAppStore.getState().settings.chat_design?.name_color_adjustment), isThemeDark());
 }

@@ -24,14 +24,14 @@ export const renderCommandUsage = (usage: string) => {
         if (part.startsWith('<') && part.endsWith('>')) {
           const paramName = part.slice(1, -1);
           return (
-            <span key={index} className="inline-flex items-center px-1.5 py-[1px] mx-1 rounded-[4px] bg-white/10 text-white shadow-sm border border-white/5 text-[10.5px] uppercase tracking-wide font-bold align-[1px]">
+            <span key={index} className="inline-flex items-center px-1.5 py-[1px] mx-1 rounded-[4px] bg-textPrimary/10 text-textPrimary shadow-sm border border-borderSubtle text-[10.5px] uppercase tracking-wide font-bold align-[1px]">
               {paramName}
             </span>
           );
         } else if (part.startsWith('[') && part.endsWith(']')) {
           const paramName = part.slice(1, -1);
           return (
-            <span key={index} className="inline-flex items-center px-1.5 py-[1px] mx-1 rounded-[4px] bg-white/5 text-white/50 border border-white/5 text-[10.5px] uppercase tracking-wide font-semibold align-[1px]">
+            <span key={index} className="inline-flex items-center px-1.5 py-[1px] mx-1 rounded-[4px] bg-textPrimary/5 text-textSecondary border border-borderSubtle text-[10.5px] uppercase tracking-wide font-semibold align-[1px]">
               {paramName}
             </span>
           );
@@ -55,34 +55,36 @@ const CommandItem: React.FC<{
       ref={itemRef}
       className={`relative w-full px-4 py-2.5 my-0.5 flex flex-col text-left transition-colors duration-200 rounded-lg border border-transparent overflow-hidden ${
         isSelected
-          ? 'bg-white/[0.08]'
-          : 'hover:bg-white/[0.06]'
+          ? 'bg-textPrimary/[0.08]'
+          : 'hover:bg-textPrimary/[0.06]'
       }`}
       onClick={onSelect}
       onMouseEnter={onHover}
     >
       <div className="w-full flex items-center gap-x-0.5 whitespace-nowrap overflow-visible">
-        <span className="font-semibold text-white/90 flex flex-nowrap items-center gap-x-0.5">
+        <span className="font-semibold text-textPrimary flex flex-nowrap items-center gap-x-0.5">
           {renderCommandUsage(command.usage)}
         </span>
       </div>
       
       <div className="w-full flex items-center justify-between mt-1 pt-0.5 max-w-full">
-        <span className="text-textSecondary text-[11px] opacity-80 truncate pr-2">
+        <span className="text-textSecondary text-[11px] truncate pr-2">
           {command.description}
         </span>
         <span className={`flex-shrink-0 text-[9px] font-semibold tracking-wider px-1.5 py-0.5 rounded-md uppercase ${
           command.hint
-            ? 'bg-white/[0.04] text-white/35'
+            ? 'bg-textPrimary/[0.04] text-textMuted'
             : command.category === 'Custom'
-              ? 'bg-amber-500/20 text-amber-300'
+              ? 'bg-warning/20 text-textPrimary'
               : command.category === 'Moderator' || command.category === 'Chat Flow'
-                ? 'bg-green-500/20 text-green-300'
+                ? 'bg-success/20 text-textPrimary'
                 : command.category === 'Channel'
-                  ? 'bg-sky-500/20 text-sky-300'
-                  : command.category === 'Everyone'
-                    ? 'bg-white/10 text-white/50'
-                    : 'bg-purple-500/20 text-purple-300'
+                  ? 'bg-info/20 text-textPrimary'
+                  : command.category === '7TV editor'
+                    ? 'bg-accent/15 text-textPrimary'
+                    : command.category === 'Everyone'
+                      ? 'bg-textPrimary/10 text-textSecondary'
+                      : 'bg-textPrimary/[0.12] text-textPrimary'
         }`}>
           {command.badgeLabel ?? command.category}
         </span>
@@ -123,17 +125,17 @@ const CommandAutocomplete: React.FC<CommandAutocompleteProps> = ({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 6, scale: 0.98 }}
       transition={{ duration: 0.15, ease: "easeOut" }}
-      className="glass-flyout rounded-xl !p-0 absolute z-[60] bottom-full left-0 right-0 mb-2 h-[520px] max-h-[calc(100vh-120px)] flex flex-col overflow-hidden origin-bottom"
+      className="glass-flyout rounded-xl !p-0 absolute z-[60] bottom-full left-0 right-0 mb-2 max-h-[min(520px,calc(100vh-120px))] flex flex-col overflow-hidden origin-bottom"
       ref={listRef as any}
     >
       {/* Header */}
-      <div className="px-4 py-3 border-b border-white/[0.06] flex justify-between items-center z-10 relative">
-        <span className="text-[11px] font-semibold text-white/50 uppercase tracking-wider">
+      <div className="px-4 py-3 border-b border-borderSubtle flex justify-between items-center z-10 relative">
+        <span className="text-[11px] font-semibold text-textSecondary uppercase tracking-wider">
           Chat Commands
         </span>
-        <div className="flex items-center gap-1 opacity-60">
-          <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-mono text-white tracking-widest border border-white/10 shadow-sm leading-none">TAB</kbd>
-          <span className="text-[10px] text-white">to select</span>
+        <div className="flex items-center gap-1">
+          <kbd className="px-1.5 py-0.5 rounded bg-textPrimary/10 text-[9px] font-mono text-textPrimary tracking-widest border border-borderSubtle shadow-sm leading-none">TAB</kbd>
+          <span className="text-[10px] text-textSecondary">to select</span>
         </div>
       </div>
       

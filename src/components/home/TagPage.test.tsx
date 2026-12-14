@@ -1,13 +1,7 @@
 // @vitest-environment happy-dom
-// SN-298: the desktop Tag page. It asks 30 rows for its tags, never draws an
-// older set's answer, retries a failed first page once, draws the failure and
-// its "Try again", keeps rows when a later page fails, words its empty states,
-// refuses a sixth tag with a shake and a hint, and its header never moves the
-// grid: a fixed height, a chip line that scrolls sideways under the wheel, the
-// "Add a tag" slot outside that line as the dropdown's containing block, and a
-// dismissal by outside press or Escape. happy-dom has no layout, so "the grid
-// does not move" is proven by structure: the same header node, the same rows,
-// the hint slot always laid out, and the dropdown absolutely placed.
+// SN-298: the desktop Tag page. happy-dom has no layout, so "the grid does not
+// move" is proven by structure: the same header node, the same rows, the hint
+// slot always laid out, and the dropdown absolutely placed.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MotionGlobalConfig } from 'framer-motion';
@@ -143,7 +137,6 @@ describe('the Tag page list', () => {
   });
 
   it('never draws the answer for the old tags under the new ones', async () => {
-    // Fails without the keyed list: rows for "English" drew under "Speedrun".
     await mount(['English']);
     await mount(['Speedrun']);
     await answerPage(1, [row('new')], null);
@@ -152,7 +145,6 @@ describe('the Tag page list', () => {
   });
 
   it('retries a failed first page once after 3 s, then shows the error row and its Try again', async () => {
-    // Fails without the retry step: one hiccup drew the error at once, or nothing ever did.
     await mount(['English']);
     await refusePage(0);
     expect(host.textContent).not.toContain(TAG_COPY.failTitle);
@@ -195,7 +187,6 @@ describe('the Tag page list', () => {
 
 describe('picks on the Tag page', () => {
   it('removing the last chip asks the store for no tags (which goes back)', async () => {
-    // Fails without the remove button wired to setTagPageTags.
     await mount(['English']);
     await click(host.querySelector('[aria-label="Remove English"]'));
     expect(setTags).toHaveBeenCalledWith([]);
@@ -209,7 +200,6 @@ describe('picks on the Tag page', () => {
   });
 
   it('refuses a sixth tag: one shake of the chip line and "Up to 5 tags" for 2 s', async () => {
-    // Fails without the refusal: a sixth tag was asked for, or nothing told you why it was not.
     await mount(['A', 'B', 'C', 'D', 'E']);
     await answerPage(0, [row('a')], null);
     await act(async () => seen.tagRow!.onToggle('Sixth'));
@@ -233,7 +223,6 @@ describe('picks on the Tag page', () => {
   });
 
   it('an Enter that finds nothing says why in the hint slot, for 2 s', async () => {
-    // Fails without ENTER_HINT: Enter did nothing with no word on screen.
     await mount(['English']);
     await click(addButton());
     await type(boxInput()!, 'x'.repeat(26));
@@ -316,7 +305,6 @@ describe('the Tag page header', () => {
 
 describe('closing the Add a tag box', () => {
   it('closes on a press outside, stays open on a press inside', async () => {
-    // Fails without useOutsidePress: the box stayed open over the grid (tap-outside rule).
     await mount(['English']);
     await click(addButton());
     await act(async () => {

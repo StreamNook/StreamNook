@@ -1,7 +1,4 @@
-// A member's accolade wall as the desktop card shows it: "{earned} / {total}
-// unlocked", the earned medallions, "Show all N (M locked)" opening the locked
-// ones in place (a lock on each) with "Show fewer" to close, and a progress bar.
-// A tap on a medallion says what it is and how it lights, in place.
+// A member's accolade wall as the desktop card shows it.
 import React, { useState } from 'react';
 import { Lock, Star } from 'lucide-react';
 import type { AccoladeWallView } from '../../types/profileView';

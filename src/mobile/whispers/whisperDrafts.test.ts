@@ -67,7 +67,6 @@ describe('whisper drafts', () => {
     expect(getWhisperDraft(T)).toBe('');
   });
 
-  // Fails if a re-key loses the text, or a write through the old key lands where nobody reads.
   it('follow a re-key: text under the old key moves, and later writes through the old key land under the new one', () => {
     setWhisperDraft(T, 'typed');
     forwardWhisperDraft(T, K);
@@ -124,7 +123,6 @@ describe('the inbox keeps drafts in step with Rust', () => {
     },
   });
 
-  // Fails if only an open thread moves its draft: a closed thread's text must follow the re-key too.
   it("moves a re-keyed conversation's draft, open thread or not", () => {
     setWhisperDraft(T, 'typed');
     hub.handlers.get('whisper-conversation-updated')?.(update({ replaced_key: 'T' }));
@@ -138,7 +136,6 @@ describe('the inbox keeps drafts in step with Rust', () => {
     expect(latestDraftKey(T)).toBe(T);
   });
 
-  // Fails if a draft typed under one account shows under another after a switch or a sign-out.
   it('clears every draft when the account changes', () => {
     setWhisperDraft(T, 'typed');
     hub.user.id = 'B';

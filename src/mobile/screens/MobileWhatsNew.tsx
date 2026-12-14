@@ -8,11 +8,6 @@
 // The mobile changelog is the `notes` field of the Android update manifest,
 // which is written next to the APK it describes. That makes the changelog and
 // the build it belongs to physically impossible to get out of step.
-//
-// Limitation worth knowing: the manifest only ever describes the CURRENT
-// release, so this shows one entry rather than a history. A real archive would
-// need a separate object in R2 that accumulates past releases; that is worth
-// doing once there are enough Android releases for a history to mean anything.
 import React, { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
@@ -32,6 +27,7 @@ import {
 import { getAppVersion } from '../updateCheck';
 import { Logger } from '../../utils/logger';
 import type { AndroidChangeTopic, AndroidRelease } from '../../types';
+import { formatWhen } from '../../utils/formatWhen';
 
 // Rust (`services::changelog`) fetches the manifest, splits each paragraph into
 // a headline and its detail, and picks the topic; this screen only draws it.
@@ -134,7 +130,7 @@ export const MobileWhatsNew: React.FC = () => {
   }
 
   const date = release.published_at
-    ? new Date(release.published_at).toLocaleDateString(undefined, {
+    ? formatWhen(new Date(release.published_at), undefined, {
         year: 'numeric',
         month: 'long',
         day: 'numeric',

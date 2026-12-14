@@ -1,11 +1,7 @@
-// The setup wizard's Notifications step on desktop, the phones' step with the
-// desktop's own surfaces: one switch per alert type Rust offers in setup
-// (`get_alert_types`, the ones marked `setup`), all off until chosen, then
-// where they show (Dynamic Island, toasts or both). Turning a type on writes
-// its setting, and on a Mac, the one desktop that asks, asks for the system's
-// permission then; a refusal is said plainly, with the way to System Settings,
-// hung under the choices so nothing moves. The phones draw the same step
-// (src/mobile/setup/NotificationsStep.tsx, SetupWizard.swift).
+// The setup wizard's Notifications step on desktop: one switch per alert type Rust
+// offers in setup, all off until chosen, then where they show (Island, toasts or
+// both). On a Mac, turning a type on asks for the system's permission. The phones
+// draw the same step (src/mobile/setup/NotificationsStep.tsx, SetupWizard.swift).
 import { Check, ExternalLink, Layers, MessageSquare, PanelTop } from 'lucide-react';
 import { useAppStore } from '../stores/AppStore';
 import { Toggle } from './ui/Toggle';
@@ -16,8 +12,6 @@ import { IS_MAC } from '../utils/platform';
 import { Logger } from '../utils/logger';
 import { useT } from '../i18n';
 
-// "Both" is just the two booleans on together; each choice maps onto the
-// use_dynamic_island / use_toast pair the rest of the app already reads.
 type NotifMode = 'island' | 'toast' | 'both';
 
 const MODES: { id: NotifMode; icon: typeof PanelTop; labelKey: string; descKey: string }[] = [
@@ -112,13 +106,10 @@ const SetupNotificationsStep = ({ types, choices, onChoose }: Props) => {
                 })}
             </div>
 
-            {/* Only a Mac can refuse. The line hangs under the choices
-                without taking layout room, so the centered page sits where it
-                does on every desktop and nothing above it moves when it shows.
-                The same banner the System notifications row shows in Settings.
-                In a short window (the 600 px minimum) the whole step tightens
-                by height alone and the banner keeps its room in the page, so it
-                clears the footer; hidden or shown, every state draws the same. */}
+            {/* Only a Mac can refuse. The line hangs under the choices without
+                taking layout room, so nothing above it moves when it shows. In a
+                short window (the 600 px minimum) it keeps its room in the page
+                so it clears the footer. */}
             {IS_MAC && (
                 <div
                     aria-hidden={!refused}

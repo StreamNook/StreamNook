@@ -12,6 +12,7 @@ import type {
 } from '../../types';
 import { deliveryOf } from '../../utils/whisperDelivery';
 import { formatShortCount } from '../../utils/streamStats';
+import { formatWhen } from '../../utils/formatWhen';
 
 export type SortOption = 'recent' | 'name' | 'unread';
 
@@ -23,7 +24,6 @@ export const COUNTER_FROM = 450;
 /** Characters as Rust counts them (Unicode scalar values, not UTF-16 units). */
 export const scalarLength = (text: string): number => Array.from(text).length;
 
-/** Whether the trimmed text is over Rust's limit. */
 export const isOverLimit = (text: string): boolean => scalarLength(text.trim()) > MAX_LEN;
 
 /** "487/500" once the trimmed text nears the limit, else nothing. */
@@ -124,7 +124,6 @@ export function draftRow(
 export const mergeDraft = (rows: WhisperRowMeta[], draft: WhisperRowMeta | null): WhisperRowMeta[] =>
   draft && !rows.some((r) => r.key === draft.key || r.user_id === draft.user_id) ? [draft, ...rows] : rows;
 
-/** The list in the order the viewer picked. */
 export function sortRows(rows: WhisperRowMeta[], option: SortOption): WhisperRowMeta[] {
   const copy = rows.slice();
   if (option === 'name') copy.sort((a, b) => a.user_name.localeCompare(b.user_name));
@@ -149,7 +148,6 @@ export function ownerChanged(listOwner: string | null | undefined, eventOwner: s
   return !!listOwner && !!eventOwner && listOwner !== eventOwner;
 }
 
-/** Whether a sync is running, from the archive event. */
 export const archiveSyncing = (payload: unknown): boolean =>
   !!payload && typeof payload === 'object' && (payload as { syncing?: unknown }).syncing === true;
 
@@ -177,9 +175,9 @@ export function syncStatusWords(outcome: WhisperSyncOutcome): string | null {
 export function messageTime(atMs: number, nowMs: number): string {
   const d = new Date(atMs);
   if (d.toDateString() === new Date(nowMs).toDateString()) {
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return formatWhen(d, [], { hour: '2-digit', minute: '2-digit' });
   }
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return formatWhen(d, [], { month: 'short', day: 'numeric' });
 }
 
 /** Messages from one side this close together are one run (no gap between bubbles). */
@@ -188,7 +186,7 @@ export const RUN_GAP_MS = 5 * 60_000;
 export const PAUSE_MS = 60 * 60_000;
 
 const clock = (atMs: number): string =>
-  new Date(atMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  formatWhen(new Date(atMs), [], { hour: 'numeric', minute: '2-digit' });
 
 const startOfDay = (ms: number): number => {
   const d = new Date(ms);
@@ -204,9 +202,9 @@ export function dayLabel(atMs: number, nowMs: number): string {
   if (days <= 0) return `Today · ${clock(atMs)}`;
   if (days === 1) return 'Yesterday';
   const d = new Date(atMs);
-  if (days < 7) return d.toLocaleDateString([], { weekday: 'long' });
+  if (days < 7) return formatWhen(d, [], { weekday: 'long' });
   const sameYear = d.getFullYear() === new Date(nowMs).getFullYear();
-  return d.toLocaleDateString([], sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+  return formatWhen(d, [], sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 export type ThreadItem =

@@ -3,17 +3,160 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use crate::services::token_vault;
 use log::debug;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 
 // 7TV API endpoint
 const SEVENTV_GQL_URL: &str = "https://7tv.io/v4/gql";
 const SEVENTV_TOKEN_FILE_NAME: &str = ".seventv_token";
+const EDITOR_CACHE_TTL: Duration = Duration::from_secs(300);
+const EDITOR_FAILURE_TTL: Duration = Duration::from_secs(30);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SevenTvEditableEntry {
+    pub twitch_id: Option<String>,
+    pub username: String,
+}
+
+struct EditorCacheEntry {
+    fetched_at: Instant,
+    ttl: Duration,
+    channels: Vec<SevenTvEditableEntry>,
+}
+
+#[derive(Default)]
+struct EditorCache {
+    entries: HashMap<String, EditorCacheEntry>,
+    generation: u64,
+}
+
+impl EditorCache {
+    fn get_match_at(
+        &mut self,
+        account_key: &str,
+        channel_login: &str,
+        channel_id: Option<&str>,
+        now: Instant,
+    ) -> Option<bool> {
+        let expired = self
+            .entries
+            .get(account_key)
+            .map(|entry| now.saturating_duration_since(entry.fetched_at) >= entry.ttl)?;
+        if expired {
+            self.entries.remove(account_key);
+            return None;
+        }
+        let entry = self.entries.get(account_key)?;
+        let login = channel_login.trim().trim_start_matches('#').to_lowercase();
+        let cid = channel_id.map(str::trim).filter(|s| !s.is_empty());
+        Some(entry.channels.iter().any(|ch| {
+            (!login.is_empty() && ch.username == login)
+                || (cid.is_some() && ch.twitch_id.as_deref() == cid)
+        }))
+    }
+
+    fn set_at(
+        &mut self,
+        account_key: String,
+        channels: Vec<SevenTvEditableEntry>,
+        ttl: Duration,
+        now: Instant,
+        seen_generation: u64,
+    ) -> bool {
+        if seen_generation != self.generation {
+            return false;
+        }
+        self.entries.insert(
+            account_key,
+            EditorCacheEntry {
+                fetched_at: now,
+                ttl,
+                channels,
+            },
+        );
+        true
+    }
+
+    fn invalidate(&mut self, account_key: &str) {
+        self.generation = self.generation.wrapping_add(1);
+        self.entries.remove(account_key);
+    }
+
+    fn clear(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.entries.clear();
+    }
+}
 
 lazy_static::lazy_static! {
     static ref SEVENTV_TOKEN: Arc<RwLock<Option<StorableSevenTVToken>>> = Arc::new(RwLock::new(None));
+    static ref SEVENTV_EDITOR_CACHE: Mutex<EditorCache> = Mutex::new(EditorCache::default());
+}
+
+fn editor_cache_key(account_id: Option<&str>) -> String {
+    match account_id.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(id)
+            if crate::services::account_store::AccountStore::primary()
+                .map(|p| p.user_id)
+                .as_deref()
+                != Some(id) =>
+        {
+            id.to_string()
+        }
+        _ => "primary".to_string(),
+    }
+}
+
+pub fn get_cached_editor_match(
+    account_id: Option<&str>,
+    channel_login: &str,
+    channel_id: Option<&str>,
+) -> Option<bool> {
+    let key = editor_cache_key(account_id);
+    let mut cache = SEVENTV_EDITOR_CACHE.lock().ok()?;
+    cache.get_match_at(&key, channel_login, channel_id, Instant::now())
+}
+
+pub fn editor_cache_generation() -> u64 {
+    SEVENTV_EDITOR_CACHE.lock().map(|cache| cache.generation).unwrap_or(u64::MAX)
+}
+
+pub fn set_editor_cache(
+    account_id: Option<&str>,
+    channels: Vec<SevenTvEditableEntry>,
+    seen_generation: u64,
+) {
+    let key = editor_cache_key(account_id);
+    if let Ok(mut cache) = SEVENTV_EDITOR_CACHE.lock() {
+        cache.set_at(key, channels, EDITOR_CACHE_TTL, Instant::now(), seen_generation);
+    }
+}
+
+pub fn note_editor_lookup_failed(account_id: Option<&str>, seen_generation: u64) {
+    let key = editor_cache_key(account_id);
+    if let Ok(mut cache) = SEVENTV_EDITOR_CACHE.lock() {
+        cache.set_at(key, Vec::new(), EDITOR_FAILURE_TTL, Instant::now(), seen_generation);
+    }
+}
+
+pub fn invalidate_editor_cache(account_id: Option<&str>) {
+    let key = editor_cache_key(account_id);
+    if let Ok(mut cache) = SEVENTV_EDITOR_CACHE.lock() {
+        cache.invalidate(&key);
+        if let Some(raw) = account_id.map(str::trim).filter(|s| !s.is_empty()) {
+            cache.invalidate(raw);
+        }
+    }
+}
+
+pub fn clear_editor_cache() {
+    if let Ok(mut cache) = SEVENTV_EDITOR_CACHE.lock() {
+        cache.clear();
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -93,7 +236,9 @@ impl SevenTVAuthService {
         // Cache in memory
         let mut cached = SEVENTV_TOKEN.write().await;
         *cached = Some(storable_token);
+        drop(cached);
 
+        invalidate_editor_cache(None);
         debug!("[7TV_AUTH] 7TV token stored successfully");
         crate::services::account_roster::notify();
         Ok(())
@@ -285,7 +430,9 @@ impl SevenTVAuthService {
         // Clear memory cache
         let mut cached = SEVENTV_TOKEN.write().await;
         *cached = None;
+        drop(cached);
 
+        invalidate_editor_cache(None);
         debug!("[7TV_AUTH] 7TV logout complete - token cleared");
         crate::services::account_roster::notify();
         Ok(())
@@ -348,6 +495,7 @@ impl SevenTVAuthService {
             created_at: chrono::Utc::now().timestamp(),
         };
         token_vault::store_json(&Self::account_token_file_path(twitch_id)?, &token)?;
+        invalidate_editor_cache(Some(twitch_id));
         debug!("[7TV_AUTH] stored 7TV token for account {}", twitch_id);
         Ok(())
     }
@@ -377,6 +525,7 @@ impl SevenTVAuthService {
             token_vault::remove(&path)?;
             debug!("[7TV_AUTH] 7TV token deleted for account {}", twitch_id);
         }
+        invalidate_editor_cache(Some(twitch_id));
         Ok(())
     }
 
@@ -729,5 +878,85 @@ mod profile_picture_tests {
         assert_eq!(profile_picture_mime(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
         assert_eq!(profile_picture_mime(b"\0\0\0\x1cftypavif"), Some("image/avif"));
         assert_eq!(profile_picture_mime(b"<svg"), None);
+    }
+
+    #[test]
+    fn editor_cache_matches_by_login_or_twitch_id_and_invalidates_per_account() {
+        let mut cache = EditorCache::default();
+        let fetched_at = Instant::now();
+        cache.set_at(
+            "primary".into(),
+            vec![SevenTvEditableEntry {
+                twitch_id: Some("42".into()),
+                username: "shroud".into(),
+            }],
+            EDITOR_CACHE_TTL,
+            fetched_at,
+            cache.generation,
+        );
+        cache.set_at(
+            "alt-999".into(),
+            vec![SevenTvEditableEntry {
+                twitch_id: Some("77".into()),
+                username: "otherchan".into(),
+            }],
+            EDITOR_CACHE_TTL,
+            fetched_at,
+            cache.generation,
+        );
+        assert_eq!(cache.get_match_at("primary", "Shroud", None, fetched_at), Some(true));
+        assert_eq!(cache.get_match_at("primary", "unknown", Some("42"), fetched_at), Some(true));
+        assert_eq!(cache.get_match_at("primary", "otherchan", Some("77"), fetched_at), Some(false));
+        assert_eq!(cache.get_match_at("alt-999", "otherchan", None, fetched_at), Some(true));
+        assert_eq!(cache.get_match_at("alt-999", "", Some("77"), fetched_at), Some(true));
+
+        let before_expiry = fetched_at + EDITOR_CACHE_TTL - Duration::from_secs(1);
+        assert_eq!(cache.get_match_at("primary", "shroud", None, before_expiry), Some(true));
+
+        cache.invalidate("alt-999");
+        assert_eq!(cache.get_match_at("alt-999", "otherchan", None, fetched_at), None);
+        assert_eq!(cache.get_match_at("primary", "shroud", None, fetched_at), Some(true));
+
+        let at_expiry = fetched_at + EDITOR_CACHE_TTL;
+        assert_eq!(cache.get_match_at("primary", "shroud", None, at_expiry), None);
+
+        cache.set_at(
+            "primary".into(),
+            vec![SevenTvEditableEntry {
+                twitch_id: Some("42".into()),
+                username: "shroud".into(),
+            }],
+            EDITOR_CACHE_TTL,
+            fetched_at,
+            cache.generation,
+        );
+        cache.clear();
+        assert_eq!(cache.get_match_at("primary", "shroud", None, fetched_at), None);
+    }
+
+    #[test]
+    fn editor_cache_remembers_failures_briefly_and_refuses_writes_from_before_a_sign_out() {
+        let mut cache = EditorCache::default();
+        let now = Instant::now();
+        assert!(cache.set_at("primary".into(), Vec::new(), EDITOR_FAILURE_TTL, now, cache.generation));
+        assert_eq!(cache.get_match_at("primary", "shroud", None, now), Some(false));
+        let before = now + EDITOR_FAILURE_TTL - Duration::from_secs(1);
+        assert_eq!(cache.get_match_at("primary", "shroud", None, before), Some(false));
+        assert_eq!(cache.get_match_at("primary", "shroud", None, now + EDITOR_FAILURE_TTL), None);
+
+        let seen_before_sign_out = cache.generation;
+        cache.invalidate("primary");
+        let stale = vec![SevenTvEditableEntry {
+            twitch_id: Some("42".into()),
+            username: "shroud".into(),
+        }];
+        assert!(!cache.set_at("primary".into(), stale.clone(), EDITOR_CACHE_TTL, now, seen_before_sign_out));
+        assert_eq!(cache.get_match_at("primary", "shroud", None, now), None);
+
+        let seen_before_clear = cache.generation;
+        cache.clear();
+        assert!(!cache.set_at("primary".into(), stale.clone(), EDITOR_CACHE_TTL, now, seen_before_clear));
+        assert!(cache.set_at("primary".into(), stale, EDITOR_CACHE_TTL, now, cache.generation));
+        assert_eq!(cache.get_match_at("primary", "shroud", None, now), Some(true));
     }
 }

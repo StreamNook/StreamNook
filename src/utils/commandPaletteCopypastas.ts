@@ -1,24 +1,8 @@
-// commandPaletteCopypastas — curated long-form copypasta library for the
-// Ctrl+K palette's 'Snippets' section. Hand-picked from well-known Twitch
-// chat culture (and adjacent internet folklore). Coverage targets evergreen,
-// chat-safe humor — no slurs, no sexual content, nothing that requires the
-// reader to be in a specific tribe to get the joke.
+// Curated copypasta library for the Ctrl+K palette's 'Snippets' section.
+// Evergreen, chat-safe humor only: no slurs, no sexual content.
 //
-// Each snippet has:
-//   - a short display `title` (what appears in the palette row),
-//   - a `category` (drives grouping + keyword matching),
-//   - the actual `content` that gets copied to the clipboard on select,
-//   - optional `keywords` for aliases the matcher should accept.
-//
-// **To add a snippet**: append to the array. Keep IDs stable — the snippet
-// store uses them to key favorites and aliases. If you remove a built-in
-// snippet, anyone who favorited or aliased it will silently lose that data;
-// prefer marking obsolete ones with a "(removed)" suffix on the title until
-// next major bump.
-//
-// Bundle cost note: inline template literals here are visible to the bundler.
-// At ~80 entries the file weighs about 18 KB raw / 7 KB gzipped — small
-// enough that lazy-loading isn't worth the complexity.
+// Keep IDs stable: the snippet store uses them to key favorites and aliases, so
+// removing a built-in snippet silently drops that data for anyone who used it.
 
 export interface Snippet {
   id: string;
@@ -29,7 +13,6 @@ export interface Snippet {
 }
 
 const SNIPPETS: Snippet[] = [
-  // ---- Classic (short, iconic) -----------------------------------------
   {
     id: 'doritos-pope',
     title: 'Doritos & Mountain Dew',
@@ -80,7 +63,6 @@ const SNIPPETS: Snippet[] = [
     content: 'I have so many questions, and so few of them are appropriate.',
   },
 
-  // ---- Hype (spam / let's go) ------------------------------------------
   { id: 'lets-go', title: "LET'S GOOOO", category: 'Hype', content: "LET'S GOOOOOOOOOO" },
   { id: 'pog-spam', title: 'POGGERS spam', category: 'Hype', content: 'POGGERS POGGERS POGGERS POGGERS POGGERS' },
   { id: 'w-stream', title: 'W stream', category: 'Hype', content: 'W stream' },
@@ -127,7 +109,6 @@ const SNIPPETS: Snippet[] = [
     content: 'down BAD for this chat right now',
   },
 
-  // ---- Reaction --------------------------------------------------------
   { id: 'omegalul', title: 'OMEGALUL', category: 'Reaction', content: 'OMEGALUL OMEGALUL OMEGALUL' },
   { id: 'lulw', title: 'LULW', category: 'Reaction', content: 'LULW LULW LULW' },
   { id: 'sadge', title: 'Sadge', category: 'Reaction', content: 'Sadge 😔' },
@@ -148,7 +129,6 @@ const SNIPPETS: Snippet[] = [
   { id: 'real-this-time', title: 'No way, for real this time', category: 'Reaction', content: 'no way 😨 for real this time 😨' },
   { id: 'i-am-here', title: 'I am here on a Tuesday night', category: 'Reaction', content: 'and yet, here I am, on a Tuesday night, in this chat' },
 
-  // ---- F / RIP --------------------------------------------------------
   { id: 'press-f', title: 'Press F', category: 'F / RIP', keywords: 'pay respects', content: 'Press F to pay respects' },
   { id: 'big-f', title: 'F', category: 'F / RIP', content: 'F' },
   { id: 'rip-chat', title: 'RIP chat', category: 'F / RIP', content: 'RIP chat 🪦' },
@@ -156,7 +136,6 @@ const SNIPPETS: Snippet[] = [
   { id: 'gn-king', title: 'Goodnight sweet prince', category: 'F / RIP', content: 'goodnight sweet prince 🫡' },
   { id: 'we-lost-him', title: 'We lost him', category: 'F / RIP', content: 'we lost him chat',  },
 
-  // ---- Forsen lore ----------------------------------------------------
   { id: 'bald-spot', title: 'bald spot', category: 'Forsen Lore', content: 'bald spot' },
   { id: 'forsen-bait', title: 'forsenBaited', category: 'Forsen Lore', content: 'forsenBaited' },
   { id: 'last-name-eee', title: 'Last name eee, first name V', category: 'Forsen Lore', content: 'last name eee, first name V' },
@@ -165,7 +144,6 @@ const SNIPPETS: Snippet[] = [
   { id: 'tea-baggers', title: 'tea baggers', category: 'Forsen Lore', content: 'tea baggers' },
   { id: 'okayeg', title: 'Okayeg', category: 'Forsen Lore', content: 'Okayeg' },
 
-  // ---- Long Classic (the multi-paragraph staples) ----------------------
   {
     id: 'doritos-detective',
     title: 'Doritos Detective',
@@ -268,7 +246,6 @@ const SNIPPETS: Snippet[] = [
     content: "Dad gave me the card to buy groceries. I bought 300 bits instead. Dad doesn't know yet. PrayBee",
   },
 
-  // ---- Meme (internet folklore) ----------------------------------------
   { id: 'shrug', title: 'Shrug', category: 'Meme', content: '¯\\_(ツ)_/¯' },
   { id: 'flip-table', title: 'Flip table', category: 'Meme', content: '(╯°□°)╯︵ ┻━┻' },
   { id: 'put-table-back', title: 'Put the table back', category: 'Meme', content: '┬─┬ ノ( ゜-゜ノ)' },
@@ -289,7 +266,6 @@ const SNIPPETS: Snippet[] = [
   { id: 'modern-problems', title: 'Modern problems require modern solutions', category: 'Meme', content: 'modern problems require modern solutions' },
   { id: 'thanks-i-hate-it', title: 'Thanks, I hate it', category: 'Meme', content: 'thanks, I hate it' },
 
-  // ---- Chat commands (Twitch slash; copy → paste into chat) ------------
   { id: 'cmd-shrug', title: '/me shrug', category: 'Chat Commands', keywords: 'slash me action italic', content: '/me ¯\\_(ツ)_/¯' },
   { id: 'cmd-uniquechat', title: '/uniquechat', category: 'Chat Commands', keywords: 'slash unique r9k', content: '/uniquechat' },
   { id: 'cmd-uniquechat-off', title: '/uniquechatoff', category: 'Chat Commands', content: '/uniquechatoff' },
@@ -324,6 +300,4 @@ export function getBuiltInSnippets(): readonly Snippet[] {
   return SNIPPETS;
 }
 
-/** Built-in snippet ids set, frozen for O(1) "is this snippet built-in?" lookups
- *  from the settings manager (which uses it to decide if a row can be deleted). */
 export const BUILTIN_SNIPPET_IDS: ReadonlySet<string> = new Set(SNIPPETS.map((s) => s.id));

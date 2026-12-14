@@ -68,9 +68,11 @@ pub fn frontend_owned_defaults() -> Value {
         "chat_render": {
             "smooth_scroll_on_resume": true,
             "message_buffer_cap": 100,
+            "batch_duration_ms": 0,
             // Hover pause: off until chosen, with FFZ's resume delay (a number, in ms).
             "pause_on": "scroll",
             "pause_resume_ms": 750,
+            "pause_hold_while_hovered": false,
         },
         "moderation": {
             "timeout_presets": [1, 600, 3600, 86400],
@@ -91,6 +93,8 @@ pub fn frontend_owned_defaults() -> Value {
             "hide_commands": false,
         },
         "chat_highlights": {
+            "streamnook_tier_highlights": false,
+            "streamnook_user_notify": "off",
             "appearance": {
                 "display_style": "standard",
                 "opacity": 20,
@@ -108,8 +112,9 @@ pub fn frontend_owned_defaults() -> Value {
         },
         // Typed groups whose optional fields stay absent until chosen.
         "chat_design": {
-            "polls_start_collapsed": false,
-            "predictions_start_collapsed": false,
+            "polls_start_collapsed": !cfg!(mobile),
+            "predictions_start_collapsed": !cfg!(mobile),
+            "show_hype_train": true,
             "hype_confetti": true,
             "confetti_auto_clear": false,
             "confetti_clear_seconds": 5,
@@ -136,10 +141,13 @@ pub fn frontend_owned_defaults() -> Value {
             "hide_placeholder": false,
             "hide_command_button": false,
             "hide_emote_button": false,
+            "default_emote_tab": "auto",
             "hide_points_balance": false,
             "show_points_balance_inline": false,
+            "hide_bits_balance": false,
             "emote_tab_complete_enabled": true,
             "emote_tab_complete_match_mode": "starts_with",
+            "emote_colon_match_mode": "includes",
             "emote_tab_complete_include_chatters": true,
             "emote_suggest_colon_only": false,
         },
@@ -440,10 +448,12 @@ mod tests {
         let render = &defaults["chat_render"];
         assert_eq!(render["pause_on"], json!("scroll"));
         assert_eq!(render["pause_resume_ms"], json!(750));
+        assert_eq!(render["pause_hold_while_hovered"], json!(false));
         assert!(render["pause_resume_ms"].is_u64(), "a number, never a string");
         assert!(render.get("pause_key").is_none(), "there is no key mode");
         assert_eq!(render["smooth_scroll_on_resume"], json!(true), "the group's other fields stay");
         assert_eq!(render["message_buffer_cap"], json!(100));
+        assert_eq!(render["batch_duration_ms"], json!(0));
     }
 
     #[test]
@@ -525,6 +535,9 @@ mod tests {
         let view = settings_view(fresh);
         assert!(view.changed.is_empty(), "a fresh install shows reset arrows on {:?}", view.changed);
         assert_eq!(get_path(&view.values, "message_repeat.threshold"), Some(&json!(2)));
+        assert_eq!(get_path(&view.values, "chat_design.show_hype_train"), Some(&json!(true)));
+        assert_eq!(get_path(&view.values, "chat_input.hide_bits_balance"), Some(&json!(false)));
+        assert_eq!(get_path(&view.values, "chat_input.default_emote_tab"), Some(&json!("auto")));
     }
 
     #[test]

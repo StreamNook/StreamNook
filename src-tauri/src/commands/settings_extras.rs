@@ -93,7 +93,8 @@ pub async fn get_community_invite() -> Result<CommunityInvite, String> {
     }
     let url = format!("https://discord.com/api/v10/invites/{INVITE_CODE}?with_counts=true");
     let fetched = async {
-        let response = reqwest::Client::new().get(&url).timeout(Duration::from_secs(10)).send().await.ok()?;
+        let http = crate::services::http::client_unbounded();
+        let response = http.get(&url).timeout(Duration::from_secs(10)).send().await.ok()?;
         if !response.status().is_success() {
             return None;
         }
@@ -240,7 +241,6 @@ fn ids_for(provider: &str, user_id: &str, channel: &str) -> (String, String) {
 }
 
 /// Add one channel unless it has no stable identity or is already listed.
-#[allow(clippy::too_many_arguments)]
 fn push_settings_row(
     rows: &mut Vec<AlertChannelRow>,
     seen: &mut HashSet<String>,
@@ -570,6 +570,18 @@ pub async fn lift_custom_theme(theme: Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_lookups_share_the_apps_http_client() {
+        let shipped = |src: &'static str| src.split("#[cfg(test)]").next().unwrap_or_default();
+        for src in [
+            shipped(include_str!("settings_extras.rs")),
+            shipped(include_str!("../services/account_automations/local.rs")),
+        ] {
+            assert!(!src.contains("Client::new()") && !src.contains("Client::builder()"));
+            assert!(src.contains("services::http::client_"));
+        }
+    }
 
     #[test]
     fn invite_card_resolves_pictures() {

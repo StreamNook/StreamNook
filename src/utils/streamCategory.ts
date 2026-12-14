@@ -1,15 +1,7 @@
-// What a stream's category label opens, and how Home gets there.
-//
-// TypeScript on purpose: the answer is Home's navigation state, which lives in
-// the app store, and the inputs are three fields already on the row plus the
-// platform table in types/providers. A Rust call would only add a round trip
-// per render. Rust keeps the id itself right: the watch session sends it with
-// every category change.
-//
-// Twitch opens by id when the row has one and by name when it does not.
-// Another platform opens only where it has a category directory and the row
-// carries that platform's own id: a Kick id means nothing to Twitch's lookup,
-// and a name alone cannot address a Kick category.
+// What a stream's category label opens, and how Home gets there. TypeScript on
+// purpose: the answer is Home's navigation state and a Rust call would only add
+// a round trip per render. Twitch opens by id, or by name when the row has no
+// id; another platform opens only with its own id, since a name cannot address a Kick category.
 
 import type { TwitchCategory, TwitchStream } from '../types';
 // Value imports carry the .ts extension, matching the other tested utils.

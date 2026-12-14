@@ -1,9 +1,7 @@
 // The server writes `user_profile_snapshot` rows that already-released apps
 // (v8.8.18 and earlier) read with their own code. This reads the golden row the
-// way that code does, so a row the server builds can never break an old card:
-// `badge/undefined` images, a throwing `provider.toUpperCase()`, or a path on
-// someone's disk. The same row is checked against the site builder (in the site
-// repo) and against the Rust reader (`card_from`).
+// way that code does, so a server-built row can never break an old card
+// (`badge/undefined` images, a throwing `provider.toUpperCase()`, a disk path).
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

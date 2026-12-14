@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // Overlay files (the web builder's half; the desktop half is Rust,
 // commands/overlay_file.rs). A file carries the look only, never the link,
 // channels, or blocked users, and opening one always makes a new draft.

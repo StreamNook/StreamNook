@@ -57,7 +57,7 @@ pub fn open_in_browser(url: &str) -> Result<()> {
         return Ok(());
     }
 
-    #[allow(unreachable_code)]
+    #[cfg(not(any(windows, unix)))]
     {
         let _ = url;
         Err(anyhow!("opening a browser is not supported on this platform"))

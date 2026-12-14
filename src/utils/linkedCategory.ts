@@ -233,7 +233,6 @@ export function resetLinkedCategories(): void {
   notify();
 }
 
-/** For tests: the size of each map. */
 export function linkedCategorySizesForTest(): { records: number; tokens: number; inFlight: number } {
   return { records: records.size, tokens: latestToken.size, inFlight: inFlight.size };
 }

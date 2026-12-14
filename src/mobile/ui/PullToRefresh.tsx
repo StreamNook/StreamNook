@@ -4,8 +4,6 @@
 // silently killed the first pointer-event implementation. While the list sits
 // at its top and the finger drags down, the touchmove is preventDefault()ed
 // and drives the pull; everywhere else the browser scrolls normally.
-// Indicator: a down arrow fades/scales in with the drag and flips upward once
-// past the release threshold, then a spinner runs while onRefresh resolves.
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDown } from 'phosphor-react';
 import PenroseMarch from '../../components/PenroseMarch';

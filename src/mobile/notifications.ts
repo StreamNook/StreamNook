@@ -62,7 +62,6 @@ export async function getNotificationPermission(): Promise<NotifyPermission> {
   return hasAsked() ? 'blocked' : 'default';
 }
 
-/** Returns true when permission is granted (asking only if not already). */
 export async function ensureNotificationPermission(): Promise<boolean> {
   if (await isNotificationPermissionGranted()) return true;
   markAsked();
@@ -116,9 +115,6 @@ export async function getNotifyDelivery(): Promise<NotifyDelivery> {
  * Channels are IMMUTABLE once created: Android ignores later changes to an
  * existing channel's name or importance, so changing either means minting a new
  * id. Treat the values below as permanent.
- *
- * `notification:default` already grants `allow-create-channel`, so this needs
- * no capability change.
  */
 export const NOTIFY_CHANNEL = {
   live: 'live-channels',
@@ -249,9 +245,7 @@ export function stableNotifyId(key: string): number {
  */
 export function syncBackgroundChecks(prefs: Partial<LiveNotificationSettings> | undefined): void {
   // The worker is the single delivery lane, so the master switch is the only
-  // thing that turns it off. (`background_checks` is retired: with one lane,
-  // "notifications on but background checks off" would silently mean no
-  // notifications at all while the UI implied otherwise.)
+  // thing that turns it off.
   if (prefs?.enabled !== false) {
     scheduleBackgroundChecks(prefs?.background_interval_minutes ?? 15);
   } else {
@@ -259,8 +253,7 @@ export function syncBackgroundChecks(prefs: Partial<LiveNotificationSettings> | 
   }
 }
 
-/** What follows a change to the notification switches: the background checks.
- *  The push registration follows the same switches from Rust (the settings
+/** The push registration follows the same switches from Rust (the settings
  *  save re-registers or drops this phone), so nothing here calls it. */
 export function applyDelivery(next: Partial<LiveNotificationSettings>): void {
   syncBackgroundChecks(next);

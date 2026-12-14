@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { UsersThree } from 'phosphor-react';
+import { LiveDot } from '../ui/LiveDot';
 import { ProviderLogo } from '../ProviderLogo';
 import { totalViewers, type SourceLive } from '../../utils/tabLive';
 
@@ -29,14 +29,8 @@ export default function ViewerCounter({ stats }: { stats: SourceLive[] }) {
         onMouseLeave={() => setAnchor(null)}
         className="flex items-center gap-1.5 rounded px-2 py-0.5 text-xs text-textSecondary transition-colors hover:bg-white/5 hover:text-textPrimary"
       >
-        <UsersThree size={13} weight="fill" />
+        {liveCount > 0 && <LiveDot />}
         <span className="font-medium tabular-nums">{total.toLocaleString()}</span>
-        {liveCount > 0 && (
-          <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-60" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
-          </span>
-        )}
       </button>
       {anchor &&
         createPortal(

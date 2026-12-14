@@ -1,8 +1,6 @@
-// Run with: npm test
-//
-// Two properties of the merged feed that are easy to get wrong and silent when
-// you do. Both are modelled here as the pure array operations the hook performs,
-// because the hook itself needs a live store and a React tree.
+// Properties of the merged feed that are easy to get wrong and silent when you
+// do, modelled as the pure array operations the hook performs, because the hook
+// itself needs a live store and a React tree.
 
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
@@ -24,18 +22,14 @@ const mergedCap = (perSource: number, sources: number, ceiling = 400) =>
   Math.min(perSource * Math.max(1, sources), ceiling);
 
 test('the cap scales with sources rather than flattening scrollback', () => {
-  // A flat per-source cap would halve every reader's scrollback the moment they
-  // combined a second platform.
   assert.equal(mergedCap(100, 1), 100);
   assert.equal(mergedCap(100, 2), 200);
   assert.equal(mergedCap(100, 3), 300);
-  // ...but never past what an unwindowed list is comfortable mounting.
   assert.equal(mergedCap(1000, 3), 400, 'a raised buffer setting cannot blow the ceiling');
   assert.equal(mergedCap(100, 0), 100, 'no sources still yields a sane cap');
 });
 
 test('the merged feed caps in total, not per source', () => {
-  // Three sources each holding a full buffer, capped to the combined ceiling.
   const cap = 100;
   const order: string[] = [];
   const held = new Map<string, string>();
@@ -64,9 +58,6 @@ test('trimming takes the OLDEST rows, from the top', () => {
 });
 
 test('the arrival counter keeps climbing past evictions', () => {
-  // "N new since paused" anchors on this counter. Deriving it from the array
-  // length alone would make it go BACKWARDS as the cap trims, so a paused reader
-  // would watch the unread count fall while messages were still arriving.
   const order = ['a', 'b', 'c'];
   const held = new Map(order.map((id) => [id, id]));
   let evicted = 0;
@@ -84,9 +75,6 @@ test('the arrival counter keeps climbing past evictions', () => {
 });
 
 test('a source joining later has its backlog absorbed, not appended', () => {
-  // The merge orders by FIRST SIGHT. A source that joins mid-session arrives
-  // holding minutes-old messages; appending them puts them BELOW the newest
-  // live row, which reads as chat jumping backwards.
   const order = ['live-1', 'live-2'];
   const held = new Map(order.map((id) => [id, id]));
   const seeded = new Set<string>(['twitch::home']);
@@ -103,8 +91,6 @@ test('a source joining later has its backlog absorbed, not appended', () => {
 });
 
 test('on the very first tick there is no live bottom to protect', () => {
-  // Opening the feed with an empty order array must KEEP the backlog, or a
-  // freshly opened combined chat would start completely blank.
   const order: string[] = [];
   const held = new Map<string, string>();
   const opening = order.length === 0;

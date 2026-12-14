@@ -3,13 +3,15 @@ import { invoke } from '@tauri-apps/api/core';
 import { Plus, Trash2 } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
+import { IS_MOBILE } from '../../utils/platform';
 import { SettingsSection } from './_primitives';
+import { HighlightSoundRow } from './HighlightSoundRow';
 import { Tooltip } from '../ui/Tooltip';
 import type { HighlightBadge } from '../../types';
 
-/** One edit to the stored badge highlights; Rust makes new entries (a seed
- *  item is merged over the default) and trims badge keys. Answers the list as
- *  stored, or null when the edit failed. */
+const DEFAULT_COOLDOWN_SECONDS = 3;
+
+/** Rust makes new entries (a seed item is merged over the default) and trims badge keys. */
 async function editBadges(edit: Record<string, unknown>): Promise<HighlightBadge[] | null> {
   try {
     return await invoke<HighlightBadge[]>('edit_settings_list', { path: 'chat_highlights.badges', edit });
@@ -19,7 +21,6 @@ async function editBadges(edit: Record<string, unknown>): Promise<HighlightBadge
   }
 }
 
-// Quick-add presets — saves the user from typing exact badge keys.
 const BADGE_PRESETS: Array<{ label: string; key: string; color: string }> = [
   { label: 'Broadcaster', key: 'broadcaster/1', color: '#ef4444' },
   { label: 'Moderator', key: 'moderator/1', color: '#22c55e' },
@@ -46,6 +47,22 @@ const BadgeHighlightsSettings = () => {
     return stored?.find((b) => b.id === id)?.[field];
   };
 
+  const saveCooldown = (id: string) => async (text: string) => {
+    const raw = parseInt(text, 10);
+    const stored = await editBadges({
+      op: 'update',
+      id,
+      patch: { cooldown_seconds: Number.isFinite(raw) ? raw : DEFAULT_COOLDOWN_SECONDS },
+    });
+    const seconds = stored?.find((b) => b.id === id)?.cooldown_seconds;
+    return seconds === undefined ? undefined : String(seconds);
+  };
+
+  const saveVolume = (id: string) => async (volume: number) => {
+    const stored = await editBadges({ op: 'update', id, patch: { sound_volume: volume } });
+    if (stored) await useAppStore.getState().loadSettings().catch(() => {});
+  };
+
   const removeBadge = (id: string) => void editBadges({ op: 'remove', id });
 
   return (
@@ -55,7 +72,6 @@ const BadgeHighlightsSettings = () => {
       bare
     >
       <div className="space-y-3">
-        {/* Quick presets */}
         <div className="flex flex-wrap gap-1.5">
           {BADGE_PRESETS.map((p) => {
             const already = badges.some((b) => b.badge_key.toLowerCase() === p.key.toLowerCase());
@@ -88,7 +104,7 @@ const BadgeHighlightsSettings = () => {
         )}
 
         {badges.map((b) => (
-          <div key={b.id} className="bg-glass/30 rounded-lg p-3">
+          <div key={b.id} className="bg-glass/30 rounded-lg p-3 space-y-2">
             <div className="flex items-center gap-2">
               <button
                 onClick={() => patchBadge(b.id, { enabled: !b.enabled })}
@@ -130,7 +146,7 @@ const BadgeHighlightsSettings = () => {
               </button>
             </div>
 
-            <div className="flex items-center gap-4 pl-11 pt-2 text-xs text-textSecondary">
+            <div className={`flex items-center gap-4 ${IS_MOBILE ? 'pl-0' : 'pl-11'} text-xs text-textSecondary`}>
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
                   type="checkbox"
@@ -141,6 +157,16 @@ const BadgeHighlightsSettings = () => {
                 Keep tinted
               </label>
             </div>
+
+            <HighlightSoundRow
+              soundId={b.sound_id}
+              soundVolume={b.sound_volume}
+              cooldownSeconds={b.cooldown_seconds}
+              onSoundChange={(next) => patchBadge(b.id, { sound_id: next })}
+              onVolumeCommit={saveVolume(b.id)}
+              onCooldownSave={saveCooldown(b.id)}
+              labelPrefix="Badge highlight"
+            />
           </div>
         ))}
 

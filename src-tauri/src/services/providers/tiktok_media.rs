@@ -15,6 +15,7 @@ use crate::services::providers::source::{
     PlaybackKind, PlaybackQuality, ResolvedPlayback, SignInRequired, SourceCaps, StreamSource,
 };
 use crate::services::tiktok_relay;
+use crate::utils::capped::put_fresh;
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use once_cell::sync::Lazy;
@@ -116,7 +117,7 @@ pub fn note_live_room(handle: &str, room_id: &str) {
         return;
     }
     if let Ok(mut cache) = ROOMS.lock() {
-        cache.insert(h, (Instant::now(), Some(room_id.to_string())));
+        put_fresh(&mut cache, h, Some(room_id.to_string()), ROOM_TTL);
     }
 }
 
@@ -128,7 +129,7 @@ pub fn note_renditions(room_id: &str, renditions: Vec<TikTokRendition>) {
         return;
     }
     if let Ok(mut cache) = RENDITIONS.lock() {
-        cache.insert(room_id.to_string(), (Instant::now(), renditions));
+        put_fresh(&mut cache, room_id.to_string(), renditions, RENDITION_TTL);
     }
 }
 
@@ -192,7 +193,7 @@ pub(crate) async fn room_id_for(handle: &str) -> Result<Option<String>> {
         .map_err(|e| anyhow!("{}", friendly(&e, handle)))?;
     let room = (!profile.room_id.is_empty()).then(|| profile.room_id.clone());
     if let Ok(mut cache) = ROOMS.lock() {
-        cache.insert(handle.to_string(), (Instant::now(), room.clone()));
+        put_fresh(&mut cache, handle.to_string(), room.clone(), ROOM_TTL);
     }
     Ok(room)
 }
@@ -243,7 +244,7 @@ async fn renditions_for(room_id: &str, handle: &str) -> Result<Vec<TikTokRenditi
         .filter(|r| !r.is_empty())
         .ok_or_else(|| anyhow!("this LIVE published no playable rendition"))?;
     if let Ok(mut cache) = RENDITIONS.lock() {
-        cache.insert(room_id.to_string(), (Instant::now(), renditions.clone()));
+        put_fresh(&mut cache, room_id.to_string(), renditions.clone(), RENDITION_TTL);
     }
     Ok(renditions)
 }
@@ -474,9 +475,11 @@ impl TikTokSource {
         // Keep the room cache in step, so a resolve right after a browse row is
         // a cache hit rather than a second scrape.
         if let Ok(mut cache) = ROOMS.lock() {
-            cache.insert(
+            put_fresh(
+                &mut cache,
                 handle.to_string(),
-                (Instant::now(), live.then(|| profile.room_id.clone())),
+                live.then(|| profile.room_id.clone()),
+                ROOM_TTL,
             );
         }
 
@@ -850,6 +853,19 @@ mod tests {
             r.iter().map(quality_of).collect(),
             r.iter().map(|x| x.vcodec.clone()).collect(),
         )
+    }
+
+    #[test]
+    fn a_directory_row_drops_the_rooms_and_tiers_past_their_time() {
+        let Some(long_ago) = Instant::now().checked_sub(ROOM_TTL * 2) else { return };
+        ROOMS.lock().unwrap().insert("ttl.old".into(), (long_ago, Some("ttl-old-room".into())));
+        RENDITIONS.lock().unwrap().insert("ttl-old-room".into(), (long_ago, vec![audio()]));
+        note_live_room("ttl.new", "ttl-new-room");
+        note_renditions("ttl-new-room", vec![audio()]);
+        assert!(!ROOMS.lock().unwrap().contains_key("ttl.old"));
+        assert!(ROOMS.lock().unwrap().contains_key("ttl.new"));
+        assert!(!has_renditions("ttl-old-room"));
+        assert!(has_renditions("ttl-new-room"));
     }
 
     #[test]

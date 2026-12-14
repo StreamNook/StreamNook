@@ -1,14 +1,7 @@
 // A QR code for a song's link, drawn in the page (SongQrDialog.tsx). uqr
-// encodes the link at the highest error correction that holds it: level H
-// (recovers 30% of the code) for most links, Q (25%) or M (15%) for long ones;
-// a link too long for M gets no code at all (`qrModel` answers null and the
-// QR buttons are not drawn). This turns the modules into one SVG path of
-// rounded squares, draws the three finder patterns as rounded rings around
-// rounded dots, and at H and Q clears a square at the center for the
-// StreamNook logo: at most 22% of the side at H and 18% at Q (about 5% and 3%
-// of the area, well inside each level's recovery), never touching a finder
-// pattern, the timing rows or the format areas. Pure, so it is tested
-// without a page.
+// encodes the link at the highest error correction that holds it (H, Q, then
+// M; too long for M gets no code). This turns the modules into one SVG path of
+// rounded squares and clears a center square for the logo at H and Q.
 import { encode, QrCodeDataType } from 'uqr';
 
 /** A module's corner radius, as a share of the module. */

@@ -8,7 +8,6 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { IS_MOBILE } from '../utils/platform';
 import { Logger } from '../utils/logger';
 
-/** The chat the palette serves, in Rust's key names (`PaletteChannel`). */
 export interface PaletteChannel {
   /** Twitch login, Kick slug or YouTube video id: what the emote set is fetched by. */
   login: string;
@@ -39,7 +38,6 @@ export function useEmotePalette(
     insertRef.current = insert;
   });
 
-  // Keyed by value, so a new object for the same channel changes nothing.
   const channelKey = channel ? `${channel.provider}:${channel.login}:${channel.id ?? ''}:${channel.name ?? ''}` : '';
   const channelRef = useRef(channel);
   useEffect(() => {
@@ -55,8 +53,7 @@ export function useEmotePalette(
     );
   }, [composer]);
 
-  // Text from the palette. Every chat box in this window hears the event, so
-  // each keeps only its own (Rust also sends it to this window only).
+  // Every chat box in this window hears the event, so each keeps only its own.
   useEffect(() => {
     if (!served) return;
     let unlisten: (() => void) | undefined;
@@ -75,14 +72,12 @@ export function useEmotePalette(
     };
   }, [served, composer]);
 
-  // This chat box changed channels: the palette follows. Rust ignores it
-  // unless this chat box is the one the palette serves.
+  // Rust ignores it unless this chat box is the one the palette serves.
   useEffect(() => {
     if (!served || !channelKey) return;
     void invoke('update_emote_palette_channel', { composer, channel: channelRef.current }).catch(() => {});
   }, [served, composer, channelKey]);
 
-  // The chat box is going away: its palette closes with it.
   useEffect(() => {
     if (!served) return;
     return () => {

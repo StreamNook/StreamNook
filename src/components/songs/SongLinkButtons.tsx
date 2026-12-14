@@ -1,12 +1,6 @@
-// A song's links on its page: "Listen on" pills for the track's own links,
-// then a quieter "Search on" row of logos. Every press goes through
-// openSongLink (utils/songLinks.ts), which opens the link in the music app on
-// this computer when one is installed, else in the browser. On the desktop a
-// pill's tooltip names that app ("Opens in Cider"), its right end is a QR
-// segment that shows the link as a code to open on a phone, and when its
-// service has two apps here (Apple Music and Cider) a small chevron offers
-// the other one. Each search logo shows its own QR button under the pointer.
-// Phones draw the pills alone.
+// A song's links on its page: "Listen on" pills, then a quieter "Search on" row
+// of logos. Every press goes through openSongLink (utils/songLinks.ts): the music
+// app on this computer when installed, else the browser. Phones draw the pills alone.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -30,21 +24,15 @@ import { SongQrDialog } from './SongQrDialog';
 import type { SongLinks } from './songLinks';
 import { qrFits, type SongQrRequest } from './songQr';
 
-/** The house easing. */
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 
-/** A pill of parts: the glazed capsule of GLAZE_PILL, each part lit on its
- *  own under the pointer. */
 const PILL_SHELL =
   'glaze-inset flex h-9 min-w-0 items-stretch overflow-hidden rounded-full bg-white/[0.08] font-semibold text-textPrimary';
-/** One part of it. */
 const PART =
   'flex items-center outline-none transition-[background-color,color,filter] duration-150 hover:bg-white/[0.06] focus-visible:bg-white/[0.1] active:brightness-95';
 
-/** The app menu's width. */
 const MENU_WIDTH = 224;
 
-/** Where the app menu opens: under its pill, left-aligned, inside the window. */
 interface MenuPlace {
   top: number;
   left: number;
@@ -58,7 +46,6 @@ function placeMenu(pill: HTMLElement): MenuPlace {
   };
 }
 
-/** A service's logo, sized to read as large as the round ones. */
 function Mark({ service, px }: { service: string; px: number }) {
   return (
     <span className="flex h-[17px] w-[17px] shrink-0 items-center justify-center" aria-hidden="true">
@@ -81,7 +68,6 @@ function AppMenu({
   url: string;
   service: string;
   apps: SongApp[];
-  /** Where it opens, or null while closed. */
   at: MenuPlace | null;
   /** The chevron that opens it: a press on it is not outside. */
   toggle: RefObject<HTMLButtonElement | null>;
@@ -117,7 +103,6 @@ function AppMenu({
     };
   }, [open, onClose, toggle]);
 
-  // Up and Down walk the choices.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
     const items = [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
@@ -139,7 +124,6 @@ function AppMenu({
   };
 
   if (typeof document === 'undefined') return null;
-  // The Motion setting is Off: it shows and goes at once.
   const off = document.documentElement.dataset.motion === 'off';
   const item =
     'flex h-9 w-full items-center gap-2.5 rounded-[6px] px-2.5 text-left text-[13px] font-medium text-textPrimary outline-none transition-colors duration-150 hover:bg-glass-hover focus-visible:bg-glass-hover';
@@ -186,8 +170,6 @@ function AppMenu({
   );
 }
 
-/** One "Listen on" pill on the desktop: the link (opening in its default
- *  app), the chevron for the other app when there are two, and the QR part. */
 function ListenPill({
   link,
   apps,
@@ -202,7 +184,6 @@ function ListenPill({
   const [menuAt, setMenuAt] = useState<MenuPlace | null>(null);
   const closeMenu = useCallback(() => setMenuAt(null), []);
   const several = apps.length > 1;
-  // A link too long for any code has no QR part.
   const coded = qrFits(link.url);
   return (
     <span ref={shellRef} className={`${PILL_SHELL} text-[12.5px]`}>
@@ -266,7 +247,6 @@ export interface SongLinkButtonsProps {
   screen: boolean;
 }
 
-/** The pills and logos under "Listen on". */
 export function SongLinkButtons({ links, title, artist, screen }: SongLinkButtonsProps) {
   const allApps = useSongApps();
   // Phones open links on themselves: no code to scan, no app to choose.
@@ -303,8 +283,6 @@ export function SongLinkButtons({ links, title, artist, screen }: SongLinkButton
           </div>
         ))}
       {links.search.length > 0 && (
-        // Search pages, a step quieter than the track's own links: logos
-        // only, each named by its tooltip.
         <div className={`flex flex-wrap items-center gap-2 ${links.listen.length ? 'mt-3' : ''}`}>
           {links.listen.length > 0 && <span className="mr-1 text-[12px] font-medium text-textMuted">Search on</span>}
           {links.search.map((l) => (

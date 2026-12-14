@@ -60,14 +60,9 @@ static HTTP: Lazy<reqwest::Client> = Lazy::new(|| {
         .unwrap_or_else(|_| reqwest::Client::new())
 });
 
-/// A parsed master, kept so a quality switch re-selects from memory instead of
+/// Parsed masters, kept so a quality switch re-selects from memory instead of
 /// paying for another multi-second hidden-webview resolve.
-struct CachedMaster {
-    qualities: Vec<PlaybackQuality>,
-    at: Instant,
-}
-
-static MASTERS: Lazy<Mutex<HashMap<String, CachedMaster>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+static MASTERS: Lazy<Mutex<HashMap<String, (Instant, Vec<PlaybackQuality>)>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 // --- Official API response shapes ------------------------------------------
 
@@ -232,6 +227,43 @@ impl std::fmt::Display for ApiStatus {
 }
 
 impl std::error::Error for ApiStatus {}
+
+/// A non-success answer for a channel's signed IVS master playlist.
+#[derive(Debug)]
+struct MasterStatus {
+    slug: String,
+    status: reqwest::StatusCode,
+}
+
+impl std::fmt::Display for MasterStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Kick playlist fetch failed with {} for '{}'", self.status, self.slug)
+    }
+}
+
+impl std::error::Error for MasterStatus {}
+
+/// True when the origin refused a master's signature (401 or 403), which a
+/// freshly signed url can cure.
+fn signature_refused(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<MasterStatus>().is_some_and(|s| {
+        s.status == reqwest::StatusCode::UNAUTHORIZED || s.status == reqwest::StatusCode::FORBIDDEN
+    })
+}
+
+/// What the viewer reads once even a freshly signed master was refused.
+const KICK_REFUSED: &str = "Kick refused this stream. Try again in a minute.";
+
+/// A master still refused after re-signing reads in plain words; the HTTP
+/// status stays in the log.
+fn refused_in_plain_words(slug: &str, e: anyhow::Error) -> anyhow::Error {
+    if signature_refused(&e) {
+        log::warn!("[Kick] re-signed master for '{}' was refused too ({})", slug, e);
+        anyhow!(KICK_REFUSED)
+    } else {
+        e
+    }
+}
 
 fn is_refused(e: &anyhow::Error) -> bool {
     e.downcast_ref::<ApiStatus>()
@@ -471,7 +503,9 @@ impl KickSource {
     /// url was terminal.
     pub async fn resign(&self, channel: &str, quality: &str) -> Result<String> {
         let slug = channel.to_lowercase();
-        let qualities = self.qualities_for(&slug, true).await?;
+        let qualities = self
+            .qualities_for(&slug, true, |slug: String, force| async move { self.fetch_master(&slug, force).await })
+            .await?;
         let (idx, _) = hls_master::select(&qualities, quality)
             .ok_or_else(|| anyhow!("no playable rendition for '{}'", slug))?;
         Ok(qualities[idx].url.clone())
@@ -479,17 +513,37 @@ impl KickSource {
 
     /// Fetch + parse the IVS master for a channel, caching the renditions so a
     /// quality switch doesn't pay for another webview resolve.
-    async fn qualities_for(&self, slug: &str, force: bool) -> Result<Vec<PlaybackQuality>> {
+    ///
+    /// Without `force`, a master the origin refuses as unauthorized is re-signed
+    /// once through the same forced path `resign` uses; a second refusal is
+    /// returned as the error. `fetch` is the master fetch, `fetch_master` in
+    /// the app.
+    async fn qualities_for<F, Fut>(&self, slug: &str, force: bool, mut fetch: F) -> Result<Vec<PlaybackQuality>>
+    where
+        F: FnMut(String, bool) -> Fut,
+        Fut: Future<Output = Result<Vec<PlaybackQuality>>>,
+    {
         if !force {
             if let Ok(cache) = MASTERS.lock() {
-                if let Some(entry) = cache.get(slug) {
-                    if entry.at.elapsed() < MASTER_TTL && !entry.qualities.is_empty() {
-                        return Ok(entry.qualities.clone());
+                if let Some((at, qualities)) = cache.get(slug) {
+                    if at.elapsed() < MASTER_TTL && !qualities.is_empty() {
+                        return Ok(qualities.clone());
                     }
                 }
             }
         }
 
+        let result = match fetch(slug.to_string(), force).await {
+            Err(e) if !force && signature_refused(&e) => {
+                log::info!("[Kick] signed master for '{}' was refused ({}); re-signing once", slug, e);
+                fetch(slug.to_string(), true).await
+            }
+            other => other,
+        };
+        result.map_err(|e| refused_in_plain_words(slug, e))
+    }
+
+    async fn fetch_master(&self, slug: &str, force: bool) -> Result<Vec<PlaybackQuality>> {
         if force {
             // A stale signed master means the whole cached record is suspect.
             kick::invalidate_meta(slug);
@@ -506,11 +560,11 @@ impl KickSource {
         // no Cloudflare gate, so a plain client is enough. Verified 2026-08-20.
         let resp = HTTP.get(&master_url).send().await?;
         if !resp.status().is_success() {
-            return Err(anyhow!(
-                "Kick playlist fetch failed with {} for '{}'",
-                resp.status(),
-                slug
-            ));
+            return Err(MasterStatus {
+                slug: slug.to_string(),
+                status: resp.status(),
+            }
+            .into());
         }
         let body = resp.text().await?;
         let qualities = hls_master::parse(&body, &master_url);
@@ -518,13 +572,7 @@ impl KickSource {
             return Err(anyhow!("Kick master playlist for '{}' had no variants", slug));
         }
         if let Ok(mut cache) = MASTERS.lock() {
-            cache.insert(
-                slug.to_string(),
-                CachedMaster {
-                    qualities: qualities.clone(),
-                    at: Instant::now(),
-                },
-            );
+            crate::utils::capped::put_fresh(&mut cache, slug.to_string(), qualities.clone(), MASTER_TTL);
         }
         Ok(qualities)
     }
@@ -560,7 +608,9 @@ impl StreamSource for KickSource {
         quality: &str,
     ) -> Result<ResolvedPlayback> {
         let slug = channel.to_lowercase();
-        let qualities = self.qualities_for(&slug, false).await?;
+        let qualities = self
+            .qualities_for(&slug, false, |slug: String, force| async move { self.fetch_master(&slug, force).await })
+            .await?;
         let (idx, label) = hls_master::select(&qualities, quality)
             .ok_or_else(|| anyhow!("no playable rendition for '{}'", slug))?;
         Ok(ResolvedPlayback {
@@ -1045,5 +1095,74 @@ mod live_batch_tests {
         })
         .await;
         assert!(result.is_err());
+    }
+}
+
+#[cfg(test)]
+mod master_resign_tests {
+    use super::*;
+
+    fn master_error(status: reqwest::StatusCode) -> anyhow::Error {
+        MasterStatus {
+            slug: "xqc".into(),
+            status,
+        }
+        .into()
+    }
+
+    #[test]
+    fn an_unauthorized_or_forbidden_master_is_re_signed() {
+        assert!(signature_refused(&master_error(reqwest::StatusCode::FORBIDDEN)));
+        assert!(signature_refused(&master_error(reqwest::StatusCode::UNAUTHORIZED)));
+    }
+
+    #[test]
+    fn other_master_failures_are_not_re_signed() {
+        assert!(!signature_refused(&master_error(reqwest::StatusCode::NOT_FOUND)));
+        assert!(!signature_refused(&master_error(reqwest::StatusCode::INTERNAL_SERVER_ERROR)));
+        assert!(!signature_refused(&anyhow!("Kick playlist fetch failed with 403 Forbidden for 'xqc'")));
+    }
+
+    #[test]
+    fn a_master_refused_after_re_signing_reads_in_plain_words() {
+        for status in [reqwest::StatusCode::FORBIDDEN, reqwest::StatusCode::UNAUTHORIZED] {
+            assert_eq!(
+                refused_in_plain_words("xqc", master_error(status)).to_string(),
+                "Kick refused this stream. Try again in a minute."
+            );
+        }
+        assert_eq!(
+            refused_in_plain_words("xqc", master_error(reqwest::StatusCode::NOT_FOUND)).to_string(),
+            "Kick playlist fetch failed with 404 Not Found for 'xqc'"
+        );
+        assert_eq!(
+            refused_in_plain_words("xqc", anyhow!("xqc is not live right now")).to_string(),
+            "xqc is not live right now"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_master_refused_twice_reads_in_plain_words_through_qualities_for() {
+        let calls = std::sync::Arc::new(Mutex::new(Vec::<bool>::new()));
+        let seen = calls.clone();
+        let result = KickSource::new()
+            .qualities_for("refused-twice-slug", false, move |_slug: String, force| {
+                seen.lock().unwrap().push(force);
+                async move { Err(master_error(reqwest::StatusCode::FORBIDDEN)) }
+            })
+            .await;
+        assert_eq!(
+            result.expect_err("a master refused after re-signing is an error").to_string(),
+            "Kick refused this stream. Try again in a minute."
+        );
+        assert_eq!(*calls.lock().unwrap(), vec![false, true]);
+    }
+
+    #[test]
+    fn the_refused_master_error_reads_as_before() {
+        assert_eq!(
+            master_error(reqwest::StatusCode::FORBIDDEN).to_string(),
+            "Kick playlist fetch failed with 403 Forbidden for 'xqc'"
+        );
     }
 }

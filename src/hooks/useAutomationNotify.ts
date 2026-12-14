@@ -1,10 +1,6 @@
 // Plays a Notify action's in-app part (its toast and its sound) in exactly one
-// window. Rust sends each one to every window that could play it (main,
-// MultiChat and overlay windows), and the first to claim it plays it, so it is
-// heard once whichever windows are open. When none claims in time, Rust shows
-// the system notification instead. A window makes no offer: Rust decides who
-// can play from the window labels.
-//
+// window: Rust sends it to every window that could play it and the first to claim
+// it plays it. When none claims in time, Rust shows the system notification.
 // Mount once per window, in main, MultiChat and the phone app.
 
 import { useEffect } from 'react';

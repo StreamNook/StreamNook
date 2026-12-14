@@ -76,9 +76,9 @@ use tauri::{Emitter, Manager};
 use tokio::sync::{Mutex, RwLock};
 
 use crate::commands::hype_train::{get_bulk_hype_train_status, HypeTrainBulkStatus};
-use crate::commands::watch_streak::get_watch_streaks_batch;
+use crate::commands::watch_streak::{fetch_watch_streaks_batch, WatchStreakSummary};
 use crate::models::drops::{earnable_here, CampaignStatus, DropCampaign};
-use crate::models::provider_stream::ProviderCategory;
+use crate::models::provider_stream::{ProviderCategory, ProviderStream};
 use crate::models::settings::{AppState, FavoriteChannel, ProviderFollow};
 use crate::models::stream::TwitchStream;
 use crate::services::collaboration::{self, Collaboration};
@@ -431,9 +431,43 @@ struct Inner {
     /// without the windows being told. A plain mutex: never held across an
     /// await.
     recap_last: std::sync::Mutex<RecapSlot>,
+    /// One streak read at a time (the hourly pass and the delta pass), taken
+    /// before any other lock and never while `snap` is held.
+    streaks_pass: Mutex<()>,
+    /// The Twitch ids the last streak reads answered for. A plain mutex: never
+    /// held across an await.
+    streaks_queried: std::sync::Mutex<StreaksQueried>,
+    /// A delta streak read is already scheduled and will see any change that
+    /// lands before it starts.
+    streaks_delta_pending: std::sync::atomic::AtomicBool,
+    /// The Twitch user the shown streaks were read for. A plain mutex: never
+    /// held across an await.
+    streaks_owner: std::sync::Mutex<Option<String>>,
+    /// The Twitch user the shown offline follows were read for. A plain mutex:
+    /// never held across an await.
+    offline_owner: std::sync::Mutex<Option<String>>,
+}
+
+/// The ids a streak read answered for: every one, and those answered while live.
+#[derive(Default)]
+struct StreaksQueried {
+    all: HashSet<String>,
+    live: HashSet<String>,
 }
 
 impl Inner {
+    fn queried(&self) -> std::sync::MutexGuard<'_, StreaksQueried> {
+        self.streaks_queried.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn streaks_owner(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.streaks_owner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn offline_owner(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.offline_owner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn claims(&self) -> std::sync::MutexGuard<'_, HashMap<String, WindowClaims>> {
         self.claims.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -527,6 +561,11 @@ pub fn start(app: AppHandle, notifications: Arc<LiveNotificationService>) {
         following: Mutex::new(None),
         other_categories: Mutex::new(None),
         recap_last: std::sync::Mutex::new((0, None)),
+        streaks_pass: Mutex::new(()),
+        streaks_queried: std::sync::Mutex::new(StreaksQueried::default()),
+        streaks_delta_pending: std::sync::atomic::AtomicBool::new(false),
+        streaks_owner: std::sync::Mutex::new(None),
+        offline_owner: std::sync::Mutex::new(None),
     });
     if SERVICE.set(inner.clone()).is_err() {
         return;
@@ -807,6 +846,7 @@ pub fn note_discover_inputs_changed() {
         if inner.discover_wanted() {
             rebuild_discover(&inner).await;
         }
+        schedule_missing_streaks_delta(&inner).await;
     });
 }
 
@@ -1287,40 +1327,274 @@ fn discovery_prefs(state: &AppState) -> (Vec<String>, bool) {
     (languages, personalized)
 }
 
+/// Most Twitch ids one streak read asks about: five batches of 35.
+const STREAK_ID_CAP: usize = 175;
+
+type StreakOutcomes = HashMap<String, Option<WatchStreakSummary>>;
+
+fn numeric_id(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_digit())
+}
+
+/// The Twitch ids a streak read covers: `(ordered ids, live ids, favorite ids)`.
+/// Live channels come first (followed, then live favorites), offline favorites
+/// after, each id once, the ordered list capped at `STREAK_ID_CAP`. Favorites
+/// are read from the live favorite rows and the favorite list itself, never
+/// from `favorite_channels`, which can hold rows no longer favorited.
+fn collect_streak_target_ids(
+    followed_live: &[TwitchStream],
+    favorite_live: &[ProviderStream],
+    favorite_streamers: &[String],
+) -> (Vec<String>, HashSet<String>, HashSet<String>) {
+    let mut ordered: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut live_ids: HashSet<String> = HashSet::new();
+    let mut favorite_ids: HashSet<String> = HashSet::new();
+    let mut push = |id: &str, ordered: &mut Vec<String>| {
+        if ordered.len() < STREAK_ID_CAP && seen.insert(id.to_string()) {
+            ordered.push(id.to_string());
+        }
+    };
+
+    for stream in followed_live {
+        if numeric_id(&stream.user_id) {
+            live_ids.insert(stream.user_id.clone());
+            push(&stream.user_id, &mut ordered);
+        }
+    }
+    for stream in favorite_live {
+        if stream.provider == "twitch" && numeric_id(&stream.user_id) {
+            live_ids.insert(stream.user_id.clone());
+            favorite_ids.insert(stream.user_id.clone());
+            push(&stream.user_id, &mut ordered);
+        }
+    }
+    for entry in favorite_streamers {
+        let parsed = crate::services::providers::key::parse_key(entry);
+        if parsed.provider == "twitch" && numeric_id(&parsed.channel) {
+            favorite_ids.insert(parsed.channel.clone());
+            push(&parsed.channel, &mut ordered);
+        }
+    }
+    (ordered, live_ids, favorite_ids)
+}
+
+/// The streaks to show after a read. A positive count is taken as read. A clean
+/// "none" drops a live channel's streak (it ended) and keeps an offline
+/// favorite's last known one until a live read says otherwise. A channel the
+/// read did not answer keeps its streak while it is live or a favorite.
+fn merge_watch_streaks(
+    previous: &HashMap<String, u32>,
+    fetched: &StreakOutcomes,
+    live_ids: &HashSet<String>,
+    favorite_twitch_ids: &HashSet<String>,
+    active_ids: &HashSet<String>,
+) -> HashMap<String, u32> {
+    let mut merged: HashMap<String, u32> = HashMap::new();
+    for (id, outcome) in fetched {
+        match outcome {
+            Some(summary) if summary.streak_count > 0 => {
+                if active_ids.contains(id) {
+                    merged.insert(id.clone(), summary.streak_count as u32);
+                }
+            }
+            _ => {
+                if !live_ids.contains(id) && favorite_twitch_ids.contains(id) {
+                    if let Some(&count) = previous.get(id).filter(|c| **c > 0) {
+                        merged.insert(id.clone(), count);
+                    }
+                }
+            }
+        }
+    }
+    for (id, &count) in previous {
+        if count > 0
+            && !fetched.contains_key(id)
+            && (favorite_twitch_ids.contains(id) || live_ids.contains(id))
+        {
+            merged.insert(id.clone(), count);
+        }
+    }
+    merged
+}
+
+/// The ids a read has not yet answered for: a live channel not answered while
+/// live, an offline one not answered at all.
+fn missing_streak_ids(ids: &[String], live_ids: &HashSet<String>, queried: &StreaksQueried) -> Vec<String> {
+    ids.iter()
+        .filter(|id| {
+            if live_ids.contains(*id) {
+                !queried.live.contains(*id)
+            } else {
+                !queried.all.contains(*id)
+            }
+        })
+        .cloned()
+        .collect()
+}
+
+fn primary_user_id() -> Option<String> {
+    AccountStore::primary().map(|a| a.user_id)
+}
+
+/// The counts a read merges against: the ones shown, unless they were read for
+/// another account, in which case none.
+fn streaks_to_merge_against(
+    stored_owner: &Option<String>,
+    read_owner: &Option<String>,
+    shown: &HashMap<String, u32>,
+) -> HashMap<String, u32> {
+    if stored_owner == read_owner {
+        shown.clone()
+    } else {
+        HashMap::new()
+    }
+}
+
+/// Reads the signed-in account before a streak read. When it is not the one
+/// the shown streaks belong to, the shown streaks are cleared at once (so the
+/// old account's counts never stay on screen while the read runs) and the
+/// answered-id record is dropped so the read asks about every channel again.
+async fn begin_streak_read(inner: &Inner) -> Option<String> {
+    let owner = primary_user_id();
+    if *inner.streaks_owner() == owner {
+        return owner;
+    }
+    *inner.queried() = StreaksQueried::default();
+    let cleared = {
+        let mut s = inner.snap.write().await;
+        let had = !s.watch_streaks.is_empty();
+        s.watch_streaks.clear();
+        had
+    };
+    *inner.streaks_owner() = owner.clone();
+    if cleared {
+        emit(&inner.app, HomeUpdate::WatchStreaks { streaks: HashMap::new(), at: now_secs() });
+    }
+    owner
+}
+
+async fn streak_inputs(inner: &Inner) -> (Vec<String>, HashSet<String>, HashSet<String>) {
+    let favorites = favorite_ids(&inner.app);
+    let favorite_live = favorite_live_service::snapshot().await;
+    let followed_live = inner.snap.read().await.followed_live.clone();
+    collect_streak_target_ids(&followed_live, &favorite_live, &favorites)
+}
+
 async fn refresh_streaks(inner: &Inner) {
-    let ids: Vec<String> = inner
-        .snap
-        .read()
-        .await
-        .followed_live
-        .iter()
-        .map(|s| s.user_id.clone())
-        .collect();
+    let _pass = inner.streaks_pass.lock().await;
+    let owner = begin_streak_read(inner).await;
+    let (ids, live_ids, favorite_twitch_ids) = streak_inputs(inner).await;
+    let at = now_secs();
     if ids.is_empty() {
+        let cleared = {
+            let mut s = inner.snap.write().await;
+            if s.followed_live_at.is_none() {
+                return;
+            }
+            let had = !s.watch_streaks.is_empty();
+            s.watch_streaks.clear();
+            s.streaks_at = Some(at);
+            had
+        };
+        *inner.queried() = StreaksQueried::default();
+        *inner.streaks_owner() = owner;
+        if cleared {
+            emit(&inner.app, HomeUpdate::WatchStreaks { streaks: HashMap::new(), at });
+        }
         return;
     }
-    let streaks: HashMap<String, u32> = match get_watch_streaks_batch(ids).await {
-        Ok(map) => map
-            .into_iter()
-            .filter(|(_, v)| v.streak_count > 0)
-            .map(|(k, v)| (k, v.streak_count.max(0) as u32))
-            .collect(),
+    let fetched = match fetch_watch_streaks_batch(&ids).await {
+        Ok(map) => map,
         Err(e) => {
             debug!("[HomeSnapshot] watch streaks: {e}");
             return;
         }
     };
-    let at = now_secs();
-    let changed = {
+    let active: HashSet<String> = ids.iter().cloned().collect();
+    let (streaks, changed) = {
         let mut s = inner.snap.write().await;
-        let changed = !same(&s.watch_streaks, &streaks);
-        s.watch_streaks = streaks.clone();
+        if s.followed_live_at.is_none() || primary_user_id() != owner {
+            return;
+        }
+        let previous = streaks_to_merge_against(&inner.streaks_owner(), &owner, &s.watch_streaks);
+        let merged = merge_watch_streaks(&previous, &fetched, &live_ids, &favorite_twitch_ids, &active);
+        let changed = !same(&s.watch_streaks, &merged);
+        s.watch_streaks = merged.clone();
         s.streaks_at = Some(at);
-        changed
+        *inner.streaks_owner() = owner.clone();
+        (merged, changed)
     };
+    {
+        let mut queried = inner.queried();
+        queried.all = fetched.keys().cloned().collect();
+        queried.live = fetched.keys().filter(|id| live_ids.contains(*id)).cloned().collect();
+    }
     if changed {
         emit(&inner.app, HomeUpdate::WatchStreaks { streaks, at });
     }
+}
+
+/// Reads the streaks of channels no read has answered for yet (a favorite just
+/// added, a favorite just gone live) a moment after the change, so a burst of
+/// changes costs one read. The hourly pass is left on its own schedule.
+async fn schedule_missing_streaks_delta(inner: &Arc<Inner>) {
+    if inner.snap.read().await.followed_live_at.is_none() {
+        return;
+    }
+    if inner
+        .streaks_delta_pending
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+    let inner = inner.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        inner.streaks_delta_pending.store(false, Ordering::Release);
+        let _pass = inner.streaks_pass.lock().await;
+        if inner.snap.read().await.followed_live_at.is_none() {
+            return;
+        }
+        let owner = begin_streak_read(&inner).await;
+        let (ids, live_ids, favorite_twitch_ids) = streak_inputs(&inner).await;
+        let missing = {
+            let queried = inner.queried();
+            missing_streak_ids(&ids, &live_ids, &queried)
+        };
+        if missing.is_empty() {
+            return;
+        }
+        let fetched = match fetch_watch_streaks_batch(&missing).await {
+            Ok(map) => map,
+            Err(e) => {
+                debug!("[HomeSnapshot] watch streaks (new channels): {e}");
+                return;
+            }
+        };
+        let active: HashSet<String> = ids.iter().cloned().collect();
+        let (streaks, changed) = {
+            let mut s = inner.snap.write().await;
+            if s.followed_live_at.is_none() || primary_user_id() != owner {
+                return;
+            }
+            let previous = streaks_to_merge_against(&inner.streaks_owner(), &owner, &s.watch_streaks);
+            let merged = merge_watch_streaks(&previous, &fetched, &live_ids, &favorite_twitch_ids, &active);
+            let changed = !same(&s.watch_streaks, &merged);
+            s.watch_streaks = merged.clone();
+            *inner.streaks_owner() = owner.clone();
+            (merged, changed)
+        };
+        {
+            let mut queried = inner.queried();
+            queried.all.extend(fetched.keys().cloned());
+            queried.live.extend(fetched.keys().filter(|id| live_ids.contains(*id)).cloned());
+        }
+        if changed {
+            emit(&inner.app, HomeUpdate::WatchStreaks { streaks, at: now_secs() });
+        }
+    });
 }
 
 /// Rebuild Home's Continue Watching row from the local watch-position store.
@@ -1473,7 +1747,7 @@ async fn refresh_drops(inner: &Inner) {
         // one round-trip instead of two sequential GQL requests.
         let (campaigns_res, inv_res) = tokio::join!(
             drops.get_all_active_campaigns_cached(),
-            drops.fetch_inventory(),
+            drops.fetch_inventory_with_fallback(),
         );
         let campaigns = match campaigns_res {
             Ok(c) => c,
@@ -1486,7 +1760,7 @@ async fn refresh_drops(inner: &Inner) {
         // Sidebar indicator keyed on those. Best effort: an inventory failure
         // keeps the campaign list and an empty active set.
         let mut names: Vec<String> = match inv_res {
-            Ok(inv) => inv
+            Ok((inv, _)) => inv
                 .items
                 .iter()
                 .filter(|item| matches!(item.status, CampaignStatus::Active))
@@ -1765,12 +2039,25 @@ async fn refresh_followed(inner: &Inner) {
     if !signed_in().await {
         // Signed out: drop whatever the last account left behind so the next
         // Home does not render a stranger's follows, and tell the windows.
-        let had_data = {
+        let (had_data, had_streaks) = {
             let mut s = inner.snap.write().await;
             let had = !s.followed_live.is_empty() || !s.offline_follows.is_empty();
+            let had_streaks = !s.watch_streaks.is_empty();
             *s = HomeSnapshot::default();
-            had
+            (had, had_streaks)
         };
+        *inner.queried() = StreaksQueried::default();
+        *inner.streaks_owner() = None;
+        *inner.offline_owner() = None;
+        if had_streaks {
+            emit(
+                &inner.app,
+                HomeUpdate::WatchStreaks {
+                    streaks: HashMap::new(),
+                    at: now_secs(),
+                },
+            );
+        }
         if had_data {
             let at = now_secs();
             emit(&inner.app, HomeUpdate::FollowedLive { streams: Vec::new(), at });
@@ -1838,13 +2125,20 @@ async fn refresh_followed(inner: &Inner) {
             // successful followed poll, so a Home that mounted at launch (before
             // this poll could run) is not left with a spinner until the offline
             // and drops timers happen to line up with a signed-in state.
-            if offline_never {
+            let primary = primary_user_id();
+            let streaks_account_changed = *inner.streaks_owner() != primary;
+            let offline_account_changed = *inner.offline_owner() != primary;
+            if streaks_account_changed {
+                inner.snap.write().await.streaks_at = None;
+                refresh_streaks(inner).await;
+            }
+            if offline_never || offline_account_changed {
                 refresh_offline(inner).await;
             }
             if drops_never && crate::services::window_visibility::ui_exists(&inner.app) {
                 refresh_drops(inner).await;
             }
-            if streaks_stale {
+            if streaks_stale && !streaks_account_changed {
                 refresh_streaks(inner).await;
             }
         }
@@ -1853,6 +2147,7 @@ async fn refresh_followed(inner: &Inner) {
 }
 
 async fn refresh_offline(inner: &Inner) {
+    let owner = primary_user_id();
     let live_ids: HashSet<String> = inner
         .snap
         .read()
@@ -1907,6 +2202,7 @@ async fn refresh_offline(inner: &Inner) {
         s.offline_follows = offline.clone();
         s.last_broadcasts = last_broadcasts.clone();
         s.offline_at = Some(at);
+        *inner.offline_owner() = owner;
         changed
     };
     if changed {
@@ -2167,6 +2463,151 @@ mod tests {
             homes.values().any(|w| w.mounted > 0),
             homes.values().any(|w| w.unified > 0),
         )
+    }
+
+    fn followed(user_id: &str) -> TwitchStream {
+        serde_json::from_value(serde_json::json!({
+            "id": "s", "user_id": user_id, "user_name": "n", "user_login": "n", "title": "",
+            "viewer_count": 1, "game_name": "", "thumbnail_url": "", "started_at": ""
+        }))
+        .expect("stream")
+    }
+
+    fn live_favorite(provider: &str, user_id: &str) -> ProviderStream {
+        serde_json::from_value(serde_json::json!({
+            "provider": provider, "key": "k", "user_id": user_id, "user_login": "n",
+            "user_name": "n", "is_live": true, "watch_url": ""
+        }))
+        .expect("favorite")
+    }
+
+    fn set(ids: &[&str]) -> HashSet<String> {
+        ids.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn summary(count: i32) -> WatchStreakSummary {
+        WatchStreakSummary {
+            streak_count: count,
+            share_status: "CAN_SHARE".to_string(),
+            milestone_id: String::new(),
+            copo_bonus: 0,
+        }
+    }
+
+    fn counts(pairs: &[(&str, u32)]) -> HashMap<String, u32> {
+        pairs.iter().map(|(k, v)| (k.to_string(), *v)).collect()
+    }
+
+    #[test]
+    fn streak_targets_put_live_first_then_offline_favorites_without_repeats() {
+        let favorites = vec!["twitch:300".to_string(), "200".to_string(), "kick:400".to_string(), "name".to_string()];
+        let (ordered, live, favs) = collect_streak_target_ids(
+            &[followed("100"), followed("abc")],
+            &[live_favorite("twitch", "200"), live_favorite("kick", "500")],
+            &favorites,
+        );
+        assert_eq!(ordered, vec!["100", "200", "300"]);
+        assert_eq!(live, set(&["100", "200"]));
+        assert_eq!(favs, set(&["200", "300"]));
+    }
+
+    #[test]
+    fn streak_targets_stop_at_the_cap() {
+        let favorites: Vec<String> = (1..=300).map(|n| n.to_string()).collect();
+        let (ordered, _, favs) = collect_streak_target_ids(&[], &[], &favorites);
+        assert_eq!(ordered.len(), STREAK_ID_CAP);
+        assert_eq!(ordered[0], "1");
+        assert_eq!(favs.len(), 300);
+    }
+
+    #[test]
+    fn a_confirmed_none_while_live_drops_the_old_streak() {
+        let fetched: StreakOutcomes = HashMap::from([("1".to_string(), None)]);
+        let merged = merge_watch_streaks(&counts(&[("1", 7)]), &fetched, &set(&["1"]), &set(&["1"]), &set(&["1"]));
+        assert!(merged.is_empty());
+    }
+
+    #[test]
+    fn an_offline_favorite_keeps_its_last_streak_through_a_none() {
+        let fetched: StreakOutcomes = HashMap::from([("1".to_string(), None)]);
+        let merged = merge_watch_streaks(&counts(&[("1", 7)]), &fetched, &set(&[]), &set(&["1"]), &set(&["1"]));
+        assert_eq!(merged, counts(&[("1", 7)]));
+    }
+
+    #[test]
+    fn a_positive_answer_replaces_the_old_count() {
+        let fetched: StreakOutcomes = HashMap::from([("1".to_string(), Some(summary(9)))]);
+        let merged = merge_watch_streaks(&counts(&[("1", 7)]), &fetched, &set(&["1"]), &set(&[]), &set(&["1"]));
+        assert_eq!(merged, counts(&[("1", 9)]));
+    }
+
+    #[test]
+    fn an_unanswered_channel_keeps_its_streak_only_while_live_or_a_favorite() {
+        let previous = counts(&[("live", 3), ("fav", 4), ("gone", 5)]);
+        let merged = merge_watch_streaks(&previous, &HashMap::new(), &set(&["live"]), &set(&["fav"]), &set(&[]));
+        assert_eq!(merged, counts(&[("live", 3), ("fav", 4)]));
+    }
+
+    #[test]
+    fn streaks_read_under_another_account_are_never_kept() {
+        let shown = counts(&[("1", 7)]);
+        let nobody_answers: StreakOutcomes = HashMap::new();
+        let a = Some("a".to_string());
+        let b = Some("b".to_string());
+        for (stored, read) in [(&a, &b), (&b, &a), (&None, &a), (&a, &None)] {
+            let previous = streaks_to_merge_against(stored, read, &shown);
+            assert!(previous.is_empty());
+            let merged = merge_watch_streaks(&previous, &nobody_answers, &set(&["1"]), &set(&["1"]), &set(&["1"]));
+            assert!(merged.is_empty());
+        }
+        assert_eq!(streaks_to_merge_against(&a, &a, &shown), shown);
+    }
+
+    #[test]
+    fn both_streak_passes_recheck_sign_in_and_owner_under_the_write_lock() {
+        for signature in [
+            "async fn refresh_streaks(inner: &Inner) {",
+            "async fn schedule_missing_streaks_delta(inner: &Arc<Inner>) {",
+        ] {
+            let body = fn_body(signature);
+            assert!(body.contains("begin_streak_read("), "{signature} reads the owner first");
+            let merge_lock = body.rfind("inner.snap.write().await").expect("a write lock");
+            let after = &body[merge_lock..];
+            assert!(after.contains("followed_live_at.is_none()"), "{signature} rechecks sign-in");
+            assert!(after.contains("primary_user_id() != owner"), "{signature} rechecks the owner");
+            assert!(after.contains("merge_watch_streaks("), "{signature} merges under the lock");
+            assert!(after.contains("streaks_to_merge_against("), "{signature} merges against the right counts");
+        }
+        let begin = fn_body("async fn begin_streak_read(inner: &Inner) -> Option<String> {");
+        let clear = begin.find("watch_streaks.clear()").expect("an account change clears the shown streaks");
+        let tell = begin.find("HomeUpdate::WatchStreaks").expect("and tells the shells at once");
+        assert!(clear < tell, "the clear lands before the shells are told");
+        let followed = fn_body("async fn refresh_followed(inner: &Inner) {");
+        let primary = followed.find("let primary = primary_user_id();").expect("the account is read before any lock");
+        let streaks = followed
+            .find("let streaks_account_changed = *inner.streaks_owner() != primary;")
+            .expect("the streaks notice an account change");
+        let offline = followed
+            .find("let offline_account_changed = *inner.offline_owner() != primary;")
+            .expect("the offline follows keep their own owner, so a streak read never spends their signal");
+        assert!(primary < streaks && primary < offline);
+        let changed = followed.find("if streaks_account_changed {").expect("an account change starts a streak read");
+        let retry = followed[changed..].find("streaks_at = None;").expect("a failed first read retries on the next poll");
+        assert!(retry < followed[changed..].find("refresh_streaks(inner).await;").unwrap());
+        let reload = followed
+            .find("if offline_never || offline_account_changed {")
+            .expect("an account change reloads the offline follows");
+        assert!(changed < reload, "the old account's streaks clear before the slow offline reload");
+        let offline_body = fn_body("async fn refresh_offline(inner: &Inner) {");
+        assert!(offline_body.contains("*inner.offline_owner() = owner;"), "only a finished reload stores its owner");
+    }
+
+    #[test]
+    fn only_unanswered_ids_are_missing() {
+        let queried = StreaksQueried { all: set(&["1", "2"]), live: set(&["1"]) };
+        let ids = vec!["1".to_string(), "2".to_string(), "3".to_string()];
+        assert_eq!(missing_streak_ids(&ids, &set(&["1", "2"]), &queried), vec!["2", "3"]);
+        assert_eq!(missing_streak_ids(&ids, &set(&[]), &queried), vec!["3"]);
     }
 
     #[test]

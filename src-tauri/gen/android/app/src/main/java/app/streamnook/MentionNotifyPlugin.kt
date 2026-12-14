@@ -13,9 +13,12 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.StyleSpan
 import android.util.Log
+import androidx.activity.ComponentActivity
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.graphics.drawable.IconCompat
+import androidx.lifecycle.Lifecycle
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
@@ -121,6 +124,58 @@ class MentionNotifyPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve()
     val context = activity.applicationContext
     Thread { WhisperNotifier.settle(context, read, unread) }.start()
+  }
+
+  @Command
+  fun postStreamnookAlert(invoke: Invoke) {
+    val a = invoke.getArgs()
+    val room = a.str("room")
+    val openKey = a.str("open_key")
+    val channel = a.str("channel").ifEmpty { room }
+    val displayName = a.str("display_name")
+    val body = a.str("body")
+    val silent = a.optBoolean("silent", true)
+    val arrivalAtMs = a.optLong("arrival_at_ms", System.currentTimeMillis())
+    invoke.resolve()
+    val foregroundNonPip =
+      (activity as? ComponentActivity)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true &&
+        !activity.isInPictureInPictureMode
+    if (foregroundNonPip) return
+    if (room.isEmpty() || openKey.isEmpty() || displayName.isEmpty()) return
+    val context = activity.applicationContext
+    Thread {
+      try {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return@Thread
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        NotifyChannels.ensure(nm)
+        val notifId = "sn-alert:$room".hashCode()
+        val intent = Intent(context, MainActivity::class.java).apply {
+          flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+          putExtra(NotifyWorker.EXTRA_CHANNEL, openKey)
+        }
+        val pending = PendingIntent.getActivity(
+          context,
+          notifId,
+          intent,
+          PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val title = "$displayName (StreamNook) in #$channel"
+        val builder = NotificationCompat.Builder(context, NotifyChannels.MENTIONS)
+          .setSmallIcon(R.drawable.ic_stat_notify)
+          .setContentTitle(title)
+          .setContentText(body)
+          .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+          .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+          .setWhen(arrivalAtMs)
+          .setShowWhen(true)
+          .setAutoCancel(true)
+          .setSilent(silent)
+          .setContentIntent(pending)
+        nm.notify(notifId, builder.build())
+      } catch (e: Exception) {
+        Log.w(NotifyRenderer.TAG, "streamnook user alert notification failed", e)
+      }
+    }.start()
   }
 }
 

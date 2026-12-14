@@ -10,18 +10,18 @@
 /// Bundled relay bases, in the order 7.8.6 prioritized them. Order is only a
 /// tiebreaker for display: the resolver races every base at once.
 const BUNDLED: &[(&str, &str)] = &[
+    ("https://eu.luminous.dev", "EU"),
+    ("https://eu2.luminous.dev", "EU"),
+    ("https://twitch.nadeko.net", "RU"),
+    ("https://lb-as.cdn-perfprod.com", "AS"),
+    ("https://as.luminous.dev", "AS"),
     ("https://lb-na.cdn-perfprod.com", "NA"),
+    ("https://lb-sa.cdn-perfprod.com", "SA"),
     ("https://lb-eu.cdn-perfprod.com", "EU"),
     ("https://lb-eu2.cdn-perfprod.com", "EU"),
     ("https://lb-eu3.cdn-perfprod.com", "RU"),
     ("https://lb-eu4.cdn-perfprod.com", "EU"),
     ("https://lb-eu5.cdn-perfprod.com", "EU"),
-    ("https://lb-as.cdn-perfprod.com", "AS"),
-    ("https://lb-sa.cdn-perfprod.com", "SA"),
-    ("https://eu.luminous.dev", "EU"),
-    ("https://eu2.luminous.dev", "EU"),
-    ("https://as.luminous.dev", "AS"),
-    ("https://twitch.nadeko.net", "RU"),
 ];
 
 /// Every bundled base URL, without a trailing slash.
@@ -69,6 +69,16 @@ mod tests {
     fn bundled_pool_is_intact() {
         let pool = bundled();
         assert_eq!(pool.len(), 12);
+        assert_eq!(
+            pool[..5],
+            [
+                "https://eu.luminous.dev",
+                "https://eu2.luminous.dev",
+                "https://twitch.nadeko.net",
+                "https://lb-as.cdn-perfprod.com",
+                "https://as.luminous.dev",
+            ]
+        );
         assert!(pool.iter().all(|u| u.starts_with("https://")));
         assert!(pool.iter().all(|u| !u.ends_with('/')));
     }

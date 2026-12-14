@@ -1,10 +1,5 @@
 // @vitest-environment node
-// Run with: npm test
-//
 // The main chat's hold on its channel (useTwitchChat's createChannelOwner).
-// A close that lands while the first connect is still in flight must release
-// the channel, or the slice leaks and the next open of it never connects; and
-// StrictMode's replayed mount must take back what its cleanup let go.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -57,7 +52,7 @@ describe('the main chat holds exactly the channel it shows', () => {
     resolveAll();
     await connecting;
 
-    expect(store.releaseChannel).toHaveBeenCalledWith('xqc');
+    expect(store.releaseChannel).toHaveBeenCalledWith('xqc', 'twitch', { linger: true });
     expect(held('xqc')).toBe(0);
     expect(owner.current()).toBeNull();
   });

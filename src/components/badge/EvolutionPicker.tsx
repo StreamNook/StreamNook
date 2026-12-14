@@ -5,6 +5,8 @@ import { Check, X } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
 import {
+  AUTO_SWAP_DETAIL,
+  AUTO_SWAP_LABEL,
   EVOLUTION_CLOSED_TOAST,
   endsLabel,
   equipEvolutionLane,
@@ -13,10 +15,13 @@ import {
   laneTarget,
   setEvolutionClosed,
   shownLane,
+  takesTurns,
+  useAutoSwap,
   type EvolutionBoard,
   type EvolutionLane,
   type EvolutionTrack,
 } from '../../services/evolution';
+import { Toggle } from '../ui/Toggle';
 import { Tooltip } from '../ui/Tooltip';
 
 // Same height as a Missing card, so the two strips share one rhythm.
@@ -25,7 +30,6 @@ const TILE_HEIGHT_PX = 64;
 // While the board is on its way the strip holds that much room, so nothing
 // below it moves down when it arrives. 0 = it had nothing to show.
 const HEIGHT_KEY = 'sn.evolution.height';
-// The last board this session, so a reopen paints at once.
 let lastBoard: EvolutionBoard | null = null;
 
 function rememberHeight(px: number) {
@@ -50,9 +54,9 @@ function lastHeight(): number {
  *  (`get_evolution_board`); this lays it out and sends the equip or the claim. */
 export const EvolutionPicker = () => {
   const [board, setBoard] = useState<EvolutionBoard | null>(lastBoard);
-  // The lane being equipped, shown as equipped until Twitch answers.
   const [pending, setPending] = useState<{ track: string; lane: string } | null>(null);
   const [placeholderPx] = useState(lastHeight);
+  const [autoSwap, flipAutoSwap] = useAutoSwap();
   const rootRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(
@@ -76,7 +80,6 @@ export const EvolutionPicker = () => {
     };
   }, [load]);
 
-  // The room the next open holds while it loads: this strip's real height.
   useLayoutEffect(() => {
     const el = rootRef.current;
     if (!el) return;
@@ -90,7 +93,6 @@ export const EvolutionPicker = () => {
     setPending({ track: track.track_id, lane: lane.lane_id });
     try {
       await equipEvolutionLane(track.track_id, lane.lane_id);
-      // Held as equipped until the board that says so has arrived.
       await load(false);
     } catch (err) {
       useAppStore.getState().addToast(typeof err === 'string' ? err : "Twitch didn't accept that. Try again in a moment.", 'error');
@@ -149,7 +151,17 @@ export const EvolutionPicker = () => {
         return (
           <section key={track.track_id} className="mb-6">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="missing-now-title">Evolution</h3>
+              <h3 className="missing-now-title mr-auto">Evolution</h3>
+              {takesTurns(track) && (
+                <Tooltip content={AUTO_SWAP_DETAIL} delay={400}>
+                  <div className="-my-1 mr-1 flex items-center gap-2">
+                    <label htmlFor={`auto-swap-${track.track_id}`} className="text-[12px] text-textSecondary cursor-pointer">
+                      {AUTO_SWAP_LABEL}
+                    </label>
+                    <Toggle id={`auto-swap-${track.track_id}`} enabled={autoSwap} onChange={flipAutoSwap} />
+                  </div>
+                </Tooltip>
+              )}
               <Tooltip content="Hide until the next Pokémon event" delay={400}>
                 <button
                   type="button"
@@ -162,7 +174,7 @@ export const EvolutionPicker = () => {
               </Tooltip>
             </div>
             <p className="mt-0.5 text-[11.5px] text-textMuted truncate">
-              {progress ?? (active ? 'Evolving' : 'Pick a Pokémon to evolve · one at a time')}
+              {progress ?? (active && active.current !== null ? 'Evolving' : 'Pick a Pokémon to evolve · one at a time')}
               {' · ends '}
               <span className="font-medium text-textSecondary">{endsLabel(track.ends_ms)}</span>
             </p>

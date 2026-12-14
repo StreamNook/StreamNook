@@ -120,7 +120,6 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
         transition={{ type: 'spring', stiffness: 360, damping: 26 }}
         className="relative z-10 liquid-glass-panel w-[560px] max-w-[92vw] max-h-[86vh] overflow-y-auto custom-scrollbar flex flex-col"
       >
-        {/* Header */}
         <div className="flex items-start justify-between px-5 pt-4 shrink-0">
           <div className="min-w-0">
             <div className="text-lg font-semibold text-textPrimary truncate">{displayName}</div>
@@ -164,7 +163,6 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
           </button>
         </div>
 
-        {/* Preview sizes */}
         <div className="flex items-end justify-center gap-5 px-5 py-5 min-h-[150px]">
           {SIZES.map((s) => (
             <div key={s.scale} className="flex flex-col items-center gap-1.5">
@@ -176,7 +174,6 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
           ))}
         </div>
 
-        {/* Flags + usage */}
         <div className="flex items-center justify-center gap-2 flex-wrap px-5">
           {loading ? (
             <Loader2 size={14} className="animate-spin text-textSecondary" />
@@ -194,7 +191,6 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
           )}
         </div>
 
-        {/* Tags */}
         {data?.tags && data.tags.length > 0 && (
           <div className="flex items-center justify-center gap-1.5 flex-wrap px-5 pt-3">
             {data.tags.slice(0, 8).map((t) => (
@@ -203,9 +199,7 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
           </div>
         )}
 
-        {/* Actions */}
         <div className="px-5 py-4 mt-2 space-y-2">
-          {/* In-set actions */}
           {ctx.inSet && canManage && !removed && (
             <div className="flex items-center gap-2">
               {renaming ? (
@@ -311,7 +305,6 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
             </div>
           )}
 
-          {/* Always-available */}
           <div className="flex items-center gap-2 pt-1">
             <button
               onClick={() => { navigator.clipboard?.writeText(`https://7tv.app/emotes/${ctx.emoteId}`); addToast('Emote link copied', 'success', undefined, { notice: 'copied' }); }}
@@ -537,7 +530,7 @@ function GlobalAddControl({
 
 function PreviewImg({ id, scale, px, alt }: { id: string; scale: '1x' | '2x' | '3x' | '4x'; px: number; alt: string }) {
   const [fallback, setFallback] = useState(false);
-  const src = fallback ? `https://cdn.7tv.app/emote/${id}/${scale}.webp` : emoteCdnUrl(id, scale);
+  const src = emoteCdnUrl(id, scale, fallback);
   return (
     <img
       src={src}

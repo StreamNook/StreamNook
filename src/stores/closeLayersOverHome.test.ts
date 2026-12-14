@@ -15,6 +15,7 @@ vi.mock('../bootPreload', () => ({ takePreloadedSettings: () => null }));
 
 import { useAppStore } from './AppStore';
 import { useBadgeSpotlightStore } from './badgeSpotlightStore';
+import { usePluginChanges } from './pluginChangesStore';
 import type { BadgeRef } from '../utils/badgeSpotlight';
 import { layerOverHomeOpen } from './layerOverHome';
 
@@ -77,7 +78,6 @@ beforeEach(() => {
 
 describe('closeLayersOverHome', () => {
   it.each(layers)('$name goes through its own closer, once', ({ open, closer, args }) => {
-    // Fails against the old store: the action does not exist.
     const spy = vi.fn();
     useAppStore.setState({ ...open, [closer]: spy });
     get().closeLayersOverHome();
@@ -127,6 +127,12 @@ describe('closeLayersOverHome', () => {
     get().closeLayersOverHome();
     expect(useBadgeSpotlightStore.getState().badge).toBeNull();
     expect(useBadgeSpotlightStore.getState().fromBadges).toBe(false);
+  });
+
+  it('closes the plugin change notes sheet through its own store', () => {
+    usePluginChanges.getState().open('drops-farmer', 'Autopilot');
+    get().closeLayersOverHome();
+    expect(usePluginChanges.getState().target).toBeNull();
   });
 
   it('leaves Home and the stream alone', () => {
@@ -181,6 +187,8 @@ describe('App overlay block', () => {
     DropsOverlay: 'closed',
     MarketplaceOverlay: 'closed',
     DropProgressController: 'not-a-layer',
+    OverlayEscape: 'not-a-layer',
+    PlaybackStatusController: 'not-a-layer',
     EmoteSetsOverlay: 'closed',
     EmoteSpotlight: 'closed',
     BadgeSpotlightHost: 'closed',
@@ -192,7 +200,7 @@ describe('App overlay block', () => {
     MyClipsPanelHost: 'closed',
     PluginRuntimeBridge: 'not-a-layer',
     PluginUiHost: 'not-a-layer',
-    PluginUpdatesChecker: 'not-a-layer',
+    PluginUpdatesHost: 'closed',
     PluginOverlayOutlet: 'not-a-layer',
     SetupWizard: 'kept',
     AnnouncementsBanner: 'not-a-layer',
@@ -200,6 +208,7 @@ describe('App overlay block', () => {
     DeviceLoginOverlay: 'kept',
     EntitlementUnlockNote: 'not-a-layer',
     CommandPalette: 'closed',
+    GlobalChatSearchModal: 'closed',
     InputContextMenuHost: 'not-a-layer',
     RecapStoryHost: 'closed',
     ClipModal: 'closed',
@@ -230,7 +239,6 @@ describe('App overlay block', () => {
   }
 
   it('lists every root the block mounts, each classified', () => {
-    // Fails the moment App.tsx mounts a root that is not in ROOTS.
     const found = roots();
     expect(found.filter((n) => !(n in ROOTS))).toEqual([]);
   });

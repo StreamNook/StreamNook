@@ -52,7 +52,6 @@ describe('phone settings glyphs', () => {
     expect(rows[0].aliases).toEqual(expect.arrayContaining(['donate', 'charity', 'fundraiser', 'together for good']));
     expect(settingIconFor('Fundraisers', 'Fundraiser card')).toBe(HandHeart);
   });
-  // Catches: no catalog row and no glyph for the setting today.
 
   it('falls back to the generic glyph rather than none', () => {
     expect(settingIconFor(undefined, 'Not a real setting')).toBeNull();

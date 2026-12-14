@@ -1,9 +1,6 @@
-// One channel's live alerts, for a bell or a menu row.
-//
-// Asks Rust on mount and again whenever the stored mute list changes, so
-// every surface shows the same state within one settings refresh. Answers
-// pass through `liveAlertReduce`, which drops any answer older than the
-// newest press or read.
+// One channel's live alerts, for a bell or a menu row. Asks Rust on mount and
+// whenever the stored mute list changes; answers pass through `liveAlertReduce`,
+// which drops any answer older than the newest press or read.
 
 import { useEffect, useReducer, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';

@@ -1,18 +1,7 @@
-// The player's Songs control: one glazed split button. The note identifies the
-// song playing (it reads "Stop listening", with bars that move with the
-// stream's sound, while a capture runs); the small arrow beside it opens the
-// Songs popover: Identify this song, the four latest songs, and All your
-// songs. Opening the popover records nothing. The arrow works on every
-// platform, including the one where identifying is closed (macOS), so Your
-// songs is always one click from the player.
-//
-// The popover is portaled to the page's body with fixed placement, since a
-// frosted menu inside the player's glazed cluster would only blur the cluster
-// (memory: menus over video are glass-flyout, portaled out). The player keeps
-// its overlay up while it is open by finding it on the document
-// (songsPopover.ts songsFlyoutOpen). It opens and closes by opacity and
-// transform only; the Motion setting drops the movement and keeps the fade
-// (MotionScope's MotionConfig).
+// The player's Songs control: a glazed split button whose arrow opens the popover
+// (Identify this song, the four latest songs, All your songs). The arrow works on
+// every platform, including macOS where identifying is closed. The popover is
+// portaled to the body with fixed placement, since a frosted menu inside the glazed cluster would only blur the cluster.
 import './songsScroll.css';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -33,11 +22,8 @@ import { Tooltip } from '../ui/Tooltip';
 import { ACCENT_BUTTON, ACCENT_FILL } from '../ui/glazeButtons';
 import { flyoutZIndex, placeFlyout, SONGS_FLYOUT_ATTR, type Placement } from './songsPopover';
 
-/** Recent songs the popover shows. */
 const RECENT = 4;
-/** The house easing for these moves. */
 const EASE = [0.2, 0.8, 0.2, 1] as const;
-/** The Your songs heading, in Inter (loaded app-wide). */
 const HEADING: CSSProperties = {
   fontFamily: '"Inter", var(--app-font, sans-serif)',
   fontWeight: 780,
@@ -48,7 +34,6 @@ const noListening = (): Listening | null => null;
 const serverVersion = () => 0;
 const songsCount = (n: number) => (n === 1 ? '1 song' : `${n.toLocaleString('en-US')} songs`);
 
-/** A recent song's cover, or the music mark when it has none or it will not load. */
 function RecentCover({ src, fallback }: { src: string | null; fallback?: string }) {
   const [step, setStep] = useState(0);
   const url = step === 0 ? src : step === 1 ? (fallback ?? null) : null;
@@ -74,24 +59,22 @@ function RecentCover({ src, fallback }: { src: string | null; fallback?: string 
 }
 
 export interface SongsFlyoutBodyProps {
-  /** The latest songs, newest first. */
+  /** Newest first. */
   recent: SongRow[];
-  /** Songs in Your songs; null when the list could not be read. */
+  /** Null when the list could not be read. */
   total: number | null;
-  /** Identifying works here (macOS closes the audio tap it listens through). */
+  /** False on macOS, which closes the audio tap it listens through. */
   supported: boolean;
-  /** Why it does not, shown in place of the hint. */
+  /** Shown in place of the hint when identifying is not supported. */
   refusal: string;
-  /** A listening runs in this window. */
   listening: boolean;
-  /** A recent row's hover tint (null keeps the ordinary hover). */
+  /** Null keeps the ordinary hover. */
   tintFor: (row: SongRow) => string | null;
   onIdentify: () => void;
   onOpenSong: (key: string) => void;
   onOpenAll: () => void;
 }
 
-/** What the popover holds. */
 export function SongsFlyoutBody({
   recent,
   total,
@@ -175,13 +158,11 @@ export function SongsFlyoutBody({
 // The last answer, so a popover opened again shows at once (the player's
 // overlay row, and this with it, unmounts while the overlay is hidden).
 let lastPage: { rows: SongRow[]; total: number | null } | null = null;
-/** How long a first open waits for its songs before it shows without them. */
 const FIRST_WAIT_MS = 250;
 
 export interface SongsFlyoutProps {
-  /** Where it opens, or null while it is closed. */
   placement: Placement | null;
-  /** The arrow that opens it: a press on it is not outside. */
+  /** A press on it is not outside. */
   arrowRef: RefObject<HTMLElement | null>;
   onClose: () => void;
   onIdentify: () => void;
@@ -189,9 +170,6 @@ export interface SongsFlyoutProps {
   refusal: string;
 }
 
-/** The popover: portaled, fixed, closed by a press outside it, Escape, the
- *  window losing focus or going out of view, a resize, a full-screen toggle,
- *  or anything chosen in it. */
 export function SongsFlyout({ placement, arrowRef, onClose, onIdentify, supported, refusal }: SongsFlyoutProps) {
   const open = placement !== null;
   const flyoutRef = useRef<HTMLDivElement>(null);
@@ -202,8 +180,7 @@ export function SongsFlyout({ placement, arrowRef, onClose, onIdentify, supporte
   const fullscreen = useAppStore((s) => s.isPlayerFullscreen);
   const pressedInside = useOutsidePress(open, [flyoutRef, arrowRef], onClose);
 
-  // Heard first, then asked, so a change between the two is not missed; every
-  // change while open asks again, and only the latest answer counts.
+  // Heard first, then asked, so a change between the two is not missed.
   useEffect(() => {
     if (!open) return;
     let alive = true;
@@ -231,10 +208,7 @@ export function SongsFlyout({ placement, arrowRef, onClose, onIdentify, supporte
     };
   }, [open]);
 
-  // Escape closes it (focus stays on the arrow, so the window hears it first,
-  // and the same press leaves full screen alone); so do the window losing
-  // focus or going out of view, and a resize or full-screen toggle, which move
-  // what it hangs from.
+  // Focus stays on the arrow, so the window hears Escape first and the same press leaves full screen alone.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -325,7 +299,6 @@ export interface SongsSplitButtonProps {
   refusal: string;
 }
 
-/** The note and the arrow in one glazed control, and the popover it opens. */
 export function SongsSplitButton({ onIdentify, supported, refusal }: SongsSplitButtonProps) {
   const listening = useSyncExternalStore(subscribeListening, getListening, noListening);
   const [placement, setPlacement] = useState<Placement | null>(null);
@@ -349,7 +322,6 @@ export function SongsSplitButton({ onIdentify, supported, refusal }: SongsSplitB
         ? 'Looking it up'
         : 'Identify song';
   const open = placement !== null;
-  // The note, the bars and the spinner cross-fade in one place.
   const noteKey = capturing ? `bars-${listening.id}` : finding ? 'finding' : 'note';
 
   return (

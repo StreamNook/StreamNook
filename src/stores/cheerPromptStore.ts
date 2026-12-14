@@ -98,7 +98,6 @@ export const useCheerPromptStore = create<CheerState>((set, get) => ({
   dismiss: () => set({ status: null }),
 }));
 
-/** The live check of `text` in `channel`'s box, when it cheers. */
 export function useCheerDraft(channel: string | null | undefined, text: string | undefined): CheerCheck | null {
   const key = channel ? channel.toLowerCase().replace(/^#/, '') : '';
   const draft = useCheerPromptStore((s) => (key ? s.drafts[key] : undefined));

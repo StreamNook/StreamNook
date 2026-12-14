@@ -11,10 +11,6 @@ import './bootPreload';
 import { installI18n } from './i18n/tauriBridge';
 import { awaitCacheFileServer, waitsForCacheFileServer } from './utils/cacheFileUrl';
 
-// Route components are lazy so each window only downloads/parses the code it
-// actually renders. The MultiChat / profile / plugin popouts no longer pull in
-// App's whole tree (video player + hls.js/plyr, browse, settings) — a real
-// footprint + startup cut for the chat-only popout.
 const App = lazy(() => import('./App.tsx'));
 const MobileApp = lazy(() => import('./mobile/MobileApp.tsx'));
 const ProfileCardPage = lazy(() => import('./pages/ProfileCardPage.tsx'));
@@ -22,16 +18,12 @@ const MultiChatWindow = lazy(() => import('./components/multichat/MultiChatWindo
 const ChatOverlayWindow = lazy(() => import('./components/multichat/ChatOverlayWindow'));
 const PluginWindowHost = lazy(() => import('./plugins-ui/PluginWindowHost.tsx'));
 const EmotePaletteWindow = lazy(() => import('./components/chat/EmotePaletteWindow.tsx'));
+const NookPopoutWindow = lazy(() => import('./components/multi-nook/NookPopoutWindow.tsx'));
 // Linux only (see the mount below); lazy so the other desktops never load it.
 const LinuxResizeEdges = lazy(() => import('./components/LinuxResizeEdges.tsx'));
-// Popout-window and tray plumbing. These used to be unconditional side-effect
-// imports, so they registered at module load on Android too, where there is no
-// tray and WebviewWindow.create() throws. Desktop-only now; the microtask delay
-// is irrelevant because both are driven by later user interaction.
+// Desktop only: Android has no tray and WebviewWindow.create() throws there.
 if (!IS_MOBILE) {
-  // registers `window.openMultiChatWindow` for popout spawning
   import('./utils/multichatWindow');
-  // listens for the tray's "Open MultiChat" menu event
   import('./utils/multichatTrayBridge');
 }
 // Linux on a floating desktop: the page draws the window's rounded frame, which
@@ -48,7 +40,6 @@ import './styles/globals.css';
 // Light treatment for the Prism theme. Separate from globals.css so the effect
 // is one self-contained sheet, and loaded after it so its selectors win.
 import './styles/theme-prism.css';
-// Winter aurora night and December cursors for the NookMas theme.
 import './styles/theme-nookmas.css';
 // Mobile layout layer. Every rule is scoped behind html[data-mobile="true"],
 // which is set just below, so importing it on desktop is inert.
@@ -84,47 +75,34 @@ if (IS_MOBILE) {
 }
 
 import { Logger } from './utils/logger';
-// Initialize log capture early to capture all console messages
 initLogCapture();
 Logger.debug('[App] StreamNook starting...');
 
-// Remove Plyr's localStorage - we manage player settings via Tauri backend
-// Plyr has built-in localStorage persistence that conflicts with our settings management
+// Plyr's own localStorage persistence conflicts with the player settings the backend owns.
 localStorage.removeItem('plyr');
 
-// The old release-list cache. Rust keeps that list on disk now, so this copy
-// is read by nothing.
 localStorage.removeItem('streamnook_whatsnew_cache_v2');
 
 // A page that just loaded shows no whisper conversation yet, whatever window
 // it renders; a reloaded page must not keep the old page's claim.
 void import('./utils/whisperClaim').then((m) => m.clearWhisperClaim());
 
-// Pinned mentions (SN-284): while the setting is on, this window reports its
-// input and its chat stacks to Rust; while it is off nothing is sent. The emote
-// palette reports input only (Rust credits it to the window it serves).
-void import('./utils/pinPresence').then((m) =>
-  m.startPinPresence({ surfaces: !window.location.hash.startsWith('#/emote-palette') }),
-);
-
-// A plain target="_blank" link nothing else handled opens in the browser.
-void import('./utils/externalLinkNet').then((m) => m.installExternalLinkNet());
-
-// Route based on URL hash. Profile-card windows, the StreamNook MultiChat
-// popout, and ui-plugin popout windows share the same bundle as the main App;
-// main.tsx picks the root component to render.
 const hash = window.location.hash;
 const isProfileCard = hash.startsWith('#/profile');
 const isMultiChat = hash.startsWith('#/multichat');
 const isChatOverlay = hash.startsWith('#/chat-overlay');
 const isPluginWindow = hash.startsWith('#/plugin/');
 const isEmotePalette = hash.startsWith('#/emote-palette');
+const isNookPopout = hash.startsWith('#/nook-popout');
 
-// The main window beats so a page that freezes leaves a [PageHang] line.
-if (!IS_MOBILE && !isProfileCard && !isMultiChat && !isChatOverlay && !isPluginWindow && !isEmotePalette) {
+void import('./utils/pinPresence').then((m) =>
+  m.startPinPresence({ surfaces: !isEmotePalette && !isNookPopout }),
+);
+
+void import('./utils/externalLinkNet').then((m) => m.installExternalLinkNet());
+
+if (!IS_MOBILE && !isProfileCard && !isMultiChat && !isChatOverlay && !isPluginWindow && !isEmotePalette && !isNookPopout) {
   void import('./utils/pageHeartbeat').then((m) => m.startPageHeartbeat());
-  // The main window listens for the song a window with no player asks about
-  // (/song in a MultiChat window or a chat popout), from its first moment.
   void import('./utils/songListening').then((m) => m.installSongIdentifyHost());
 }
 
@@ -216,7 +194,7 @@ const paint = () => root.render(
   <React.StrictMode>
     <MotionScope>
       <Suspense fallback={null}>
-        {isEmotePalette ? <EmotePaletteWindow /> : isChatOverlay ? <ChatOverlayWindow /> : isMultiChat ? <MultiChatWindow /> : isPluginWindow ? <PluginWindowHost /> : isProfileCard ? <ProfileCardPage /> : useNextMobileShell ? <MobileApp /> : <App />}
+        {isEmotePalette ? <EmotePaletteWindow /> : isNookPopout ? <NookPopoutWindow /> : isChatOverlay ? <ChatOverlayWindow /> : isMultiChat ? <MultiChatWindow /> : isPluginWindow ? <PluginWindowHost /> : isProfileCard ? <ProfileCardPage /> : useNextMobileShell ? <MobileApp /> : <App />}
         {/* Linux: the borderless windows' resize border, which the X11
             window has none of (LinuxResizeEdges says why). Every window page
             gets it; a window that cannot be resized renders nothing. */}

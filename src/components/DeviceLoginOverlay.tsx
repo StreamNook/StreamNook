@@ -7,10 +7,8 @@ import { Tooltip } from './ui/Tooltip';
 /**
  * Twitch sign-in by code: approve on any device where you are signed in to
  * Twitch. Mobile falls back to it when the in-app WebView is unavailable;
- * desktop reaches it from the sign-in overlay's "Sign in on another device",
- * the way out when Twitch refuses the sign-in page on this machine. The backend
- * keeps polling for the same code and emits `twitch-login-complete`, which
- * clears `deviceCodeInfo`.
+ * desktop reaches it from "Sign in on another device" when Twitch refuses the
+ * sign-in page on this machine.
  */
 export default function DeviceLoginOverlay() {
   const info = useAppStore((s) => s.deviceCodeInfo);

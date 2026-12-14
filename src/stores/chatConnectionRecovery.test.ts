@@ -1,15 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Two ways a phone chat went black and reloaded under the viewer:
-//
-// - The stale warning read chat frames alone, so a healthy room that stayed
-//   quiet for two minutes (an offline channel) looked dead and was rebuilt.
-//   Rust's heartbeat keeps arriving in a quiet room and stops when the
-//   connection dies, so it is what the warning asks now.
-// - The rebuild let go of every room and took it back, which emptied each pane
-//   and painted it again from history. It now keeps the rooms and their rows
-//   while Rust replaces the connection behind them.
-
 const invokeMock = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}), emit: vi.fn() }));
@@ -55,7 +45,6 @@ class FakeSocket {
   close() {
     this.readyState = FakeSocket.CLOSED;
   }
-  /** A frame from Rust. */
   frame(data: string) {
     this.onmessage?.({ data });
   }
@@ -131,7 +120,6 @@ describe('the stale warning', () => {
       errors.push(useChatConnectionStore.getState().channels.get('quietroom')?.error ?? null);
     }
     expect(errors.some((e) => typeof e === 'string' && e.startsWith(STALE))).toBe(false);
-    // The room was never torn down either.
     expect(invokeMock.mock.calls.some(([c]) => c === 'leave_chat_channel' || c === 'rebuild_chat')).toBe(false);
   });
 
@@ -163,13 +151,11 @@ describe('rebuilding the connection', () => {
     expect(after).toBe(before);
     expect(after?.refCount).toBe(1);
     expect(after?.messages.slice(0, rowsBefore.length)).toEqual(rowsBefore);
-    // Rust ran the cycle; the page never let go of the room to do it.
     expect(invokeMock).toHaveBeenCalledWith('rebuild_chat', {
       force: false,
       reason: 'no frames or heartbeats for two minutes',
     });
     expect(invokeMock.mock.calls.some(([c]) => c === 'leave_chat_channel' || c === 'stop_chat')).toBe(false);
-    // And the window's socket attached to the rebuilt bridge.
     expect(FakeSocket.opened.length).toBe(socketsBefore + 1);
   });
 

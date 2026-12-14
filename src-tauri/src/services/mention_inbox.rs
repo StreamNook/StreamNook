@@ -291,7 +291,12 @@ pub struct PinCredit {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum MentionPart {
     Text { text: String },
-    Emote { name: String, url: String },
+    Emote {
+        name: String,
+        url: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        is_unlisted: bool,
+    },
 }
 
 /// The chat's segments as inbox parts: emotes (and cheers) as images, the
@@ -309,13 +314,13 @@ fn parts_for(segments: &[crate::models::chat_layout::MessageSegment]) -> Vec<Men
             break;
         }
         let (content, image) = match seg {
-            S::Emote { content, emote_url, is_zero_width, .. } => {
+            S::Emote { content, emote_url, is_zero_width, is_unlisted, .. } => {
                 if is_zero_width.unwrap_or(false) {
                     continue;
                 }
-                (content, Some(emote_url))
+                (content, Some((emote_url, *is_unlisted)))
             }
-            S::Cheermote { content, cheermote_url, .. } => (content, Some(cheermote_url)),
+            S::Cheermote { content, cheermote_url, .. } => (content, Some((cheermote_url, false))),
             S::Text { content }
             | S::Emoji { content, .. }
             | S::Link { content, .. }
@@ -323,10 +328,10 @@ fn parts_for(segments: &[crate::models::chat_layout::MessageSegment]) -> Vec<Men
             | S::Mention { content, .. } => (content, None),
         };
         match image {
-            Some(url) if !url.is_empty() => {
+            Some((url, is_unlisted)) if !url.is_empty() => {
                 any_emote = true;
                 budget = budget.saturating_sub(content.chars().count().max(1));
-                out.push(MentionPart::Emote { name: content.clone(), url: url.clone() });
+                out.push(MentionPart::Emote { name: content.clone(), url: url.clone(), is_unlisted });
             }
             _ => {
                 let piece: String = content.chars().take(budget).collect();
@@ -1521,6 +1526,15 @@ fn sent_at_ms(msg: &ChatMessage) -> Option<i64> {
     msg.tags.get("tmi-sent-ts").and_then(|t| t.parse::<i64>().ok())
 }
 
+fn arrival_at_ms(msg: &ChatMessage) -> Option<i64> {
+    msg.received_at_ms.filter(|&v| v > 0).or_else(|| sent_at_ms(msg))
+}
+
+pub(crate) fn is_live_arrival_fresh(msg: &ChatMessage, now_ms: i64) -> bool {
+    !msg.metadata.from_backfill
+        && arrival_at_ms(msg).is_none_or(|t| now_ms - t <= NOTIFY_MAX_AGE_MS)
+}
+
 pub fn entry_for(msg: &ChatMessage, kind: MentionKind, now_ms: i64) -> MentionEntry {
     let open = open_key(&msg.provider, &msg.channel);
     let channel_login = open.split_once(':').map(|(_, c)| c.to_string()).unwrap_or_else(|| open.clone());
@@ -1750,8 +1764,24 @@ static STATE: OnceLock<Mutex<Option<State>>> = OnceLock::new();
 static WRITE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 static CONFIG: OnceLock<RwLock<Config>> = OnceLock::new();
+static VISIBLE_ROOMS: OnceLock<RwLock<HashSet<String>>> = OnceLock::new();
 static UNREAD: OnceLock<tokio::sync::watch::Sender<Arc<HashMap<String, u32>>>> = OnceLock::new();
 static FLUSH_TASK_STARTED: AtomicBool = AtomicBool::new(false);
+
+fn visible_rooms_lock() -> &'static RwLock<HashSet<String>> {
+    VISIBLE_ROOMS.get_or_init(|| RwLock::new(HashSet::new()))
+}
+
+pub(crate) fn is_room_visible(room: &str) -> bool {
+    let key = room.trim().to_lowercase();
+    if key.is_empty() {
+        return false;
+    }
+    visible_rooms_lock()
+        .read()
+        .map(|g| g.contains(&key))
+        .unwrap_or(false)
+}
 
 fn state() -> &'static Mutex<Option<State>> {
     STATE.get_or_init(|| Mutex::new(None))
@@ -1931,7 +1961,14 @@ fn twitch_owner() -> Option<String> {
 /// The state for a newly loaded owner: its stored inbox, with the rooms on
 /// screen carried over (they did not change with the account).
 fn next_state(old_visible: HashSet<String>, owner: String, mut inbox: Inbox) -> State {
-    inbox.visible = old_visible;
+    inbox.visible = if old_visible.is_empty() {
+        visible_rooms_lock()
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    } else {
+        old_visible
+    };
     State { owner, inbox, dirty: false, clock_dirty: false, merged: HashSet::new() }
 }
 
@@ -2205,6 +2242,18 @@ fn flush(include_clock: bool) -> Result<(), String> {
 // The one entry point for live messages
 // ---------------------------------------------------------------------------
 
+/// True when the viewer muted mention notifications for this message's room.
+pub fn is_room_muted(msg: &ChatMessage) -> bool {
+    let platform = if msg.provider.is_empty() { "twitch" } else { msg.provider.as_str() };
+    let room = room_key(platform, &msg.channel);
+    config().muted.contains(&room)
+}
+
+pub(crate) fn is_room_key_muted(room: &str) -> bool {
+    let key = room.trim().to_lowercase();
+    !key.is_empty() && config().muted.contains(&key)
+}
+
 /// Called for each live message after the rule engine judged it, from the
 /// Twitch IRC lane and the provider lane.
 pub fn on_verdict(msg: &ChatMessage, verdict: &Verdict) {
@@ -2249,34 +2298,29 @@ pub fn on_verdict_raw(msg: &ChatMessage, verdict: &Verdict, raw: Option<&str>) {
     if entry.pin_from_ms.is_some() {
         crate::services::mention_pins::on_filed();
     }
-    // Already filed (a second pane, a replayed backlog): no second ping.
+    // Already filed (a second pane, a replayed backlog): no second notice.
     let Some((true, visible)) = visible else { return };
     let gift = kind == MentionKind::Gift;
-    // A gift to you sounds like a mention: it is about you.
-    let mentioned = kind == MentionKind::Mention || gift;
-    let reply = kind == MentionKind::Reply;
-    // A highlight phrase already plays its own rule's sound.
-    if mentioned || reply {
-        crate::services::mention_ping::on_live_message(msg, mentioned, reply);
-    }
     // A chat on screen saw a mention happen; a gift card is easy to miss
     // there (it scrolls by, or folds into its gift bomb), so it is announced
     // all the same.
     if (visible && !gift) || crate::services::streamer_mode::StreamerMode::is_active() {
         return;
     }
-    let fresh = sent_at_ms(msg).is_none_or(|t| now_ms() - t <= NOTIFY_MAX_AGE_MS);
+    let now = now_ms();
+    let arrival = arrival_at_ms(msg);
+    let fresh = is_live_arrival_fresh(msg, now);
     if fresh {
         if let Some(app) = crate::services::providers::app_handle() {
             let avatar = avatar_of(&entry, &avatars_for(std::iter::once(&entry)));
             let _ = app.emit(ARRIVED_EVENT, Arrival { entry: entry.clone(), avatar, pin_surface });
         }
     }
-    if !cfg.notify {
+    if !cfg.notify || msg.metadata.from_backfill {
         return;
     }
     let fire = match NOTIFY_LAST.get_or_init(|| Mutex::new(HashMap::new())).lock() {
-        Ok(mut last) => should_notify(&entry.room, sent_at_ms(msg), now_ms(), Instant::now(), &mut last),
+        Ok(mut last) => should_notify(&entry.room, arrival, now, Instant::now(), &mut last),
         Err(_) => false,
     };
     if !fire {
@@ -2354,6 +2398,14 @@ pub fn watch_unread() -> tokio::sync::watch::Receiver<Arc<HashMap<String, u32>>>
 }
 
 pub fn set_visible_rooms(rooms: Vec<String>) {
+    let normalized: HashSet<String> = rooms
+        .iter()
+        .map(|r| r.trim().to_lowercase())
+        .filter(|r| !r.is_empty())
+        .collect();
+    if let Ok(mut g) = visible_rooms_lock().write() {
+        *g = normalized;
+    }
     // Opening a chat keeps it watched while offline (mentions while you're away).
     crate::services::mention_watch::client::lease_rooms(&rooms);
     let _ = with_inbox(|inbox| {
@@ -3525,6 +3577,7 @@ mod tests {
                 modifier_flags: None,
                 is_personal: None,
                 local_path: None,
+                is_unlisted: false,
             },
             S::Emote {
                 content: "cvHazmat".into(),
@@ -3534,6 +3587,7 @@ mod tests {
                 modifier_flags: None,
                 is_personal: None,
                 local_path: None,
+                is_unlisted: false,
             },
             S::Text { content: " hi ".into() },
             S::Link { content: "x.com".into(), url: "https://x.com".into(), card: None, label: String::new() },
@@ -3542,12 +3596,62 @@ mod tests {
             parts_for(&segs),
             vec![
                 MentionPart::Text { text: "@you ".into() },
-                MentionPart::Emote { name: "Kappa".into(), url: "https://e/25".into() },
+                MentionPart::Emote { name: "Kappa".into(), url: "https://e/25".into(), is_unlisted: false },
                 MentionPart::Text { text: " hi x.com".into() },
             ]
         );
         // No emote: the text says it all.
         assert!(parts_for(&[S::Text { content: "plain".into() }]).is_empty());
+    }
+
+    #[test]
+    fn parts_for_propagates_unlisted_flag_and_omits_false_on_wire() {
+        use crate::models::chat_layout::MessageSegment as S;
+        let segs = vec![
+            S::Emote {
+                content: "Secret7tv".into(),
+                emote_id: Some("u1".into()),
+                emote_url: "https://cdn.7tv.app/emote/u1/2x.webp".into(),
+                is_zero_width: None,
+                modifier_flags: None,
+                is_personal: None,
+                local_path: None,
+                is_unlisted: true,
+            },
+            S::Text { content: " ".into() },
+            S::Emote {
+                content: "Public7tv".into(),
+                emote_id: Some("p1".into()),
+                emote_url: "https://cdn.7tv.app/emote/p1/2x.webp".into(),
+                is_zero_width: None,
+                modifier_flags: None,
+                is_personal: None,
+                local_path: None,
+                is_unlisted: false,
+            },
+        ];
+        let parts = parts_for(&segs);
+        assert_eq!(
+            parts,
+            vec![
+                MentionPart::Emote {
+                    name: "Secret7tv".into(),
+                    url: "https://cdn.7tv.app/emote/u1/2x.webp".into(),
+                    is_unlisted: true,
+                },
+                MentionPart::Text { text: " ".into() },
+                MentionPart::Emote {
+                    name: "Public7tv".into(),
+                    url: "https://cdn.7tv.app/emote/p1/2x.webp".into(),
+                    is_unlisted: false,
+                },
+            ]
+        );
+        let wire = serde_json::to_value(&parts).unwrap();
+        assert_eq!(wire[0]["is_unlisted"], serde_json::json!(true));
+        assert!(wire[2].get("is_unlisted").is_none());
+        let roundtrip: Vec<MentionPart> = serde_json::from_value(wire).unwrap();
+        assert_eq!(roundtrip, parts);
     }
 
     #[test]
@@ -3809,6 +3913,7 @@ mod tests {
             name_hit: None,
             phrase_hit: phrase,
             gift_to_me: false,
+            highlight_sound: None,
         }
     }
 
@@ -4052,5 +4157,61 @@ mod tests {
         assert!(!inbox.mark_read_filtered(InboxFilter::Mentions));
         assert!(inbox.mark_read_filtered(InboxFilter::Highlights));
         assert!(inbox.entries.iter().find(|e| e.id == "w1").unwrap().read);
+    }
+
+    #[test]
+    fn live_message_with_skewed_server_timestamp_notifies_and_backfill_is_suppressed() {
+        let now = 1_750_000_000_000i64;
+        let mut live = ChatMessage {
+            id: "skew-1".into(),
+            user_id: "2".into(),
+            username: "fan".into(),
+            display_name: "Fan".into(),
+            color: None,
+            badges: vec![],
+            timestamp: "0".into(),
+            content: "@cackai hi".into(),
+            provider: "twitch".into(),
+            channel: "#xqc".into(),
+            emotes: vec![],
+            tags: HashMap::new(),
+            layout: Default::default(),
+            segments: vec![],
+            metadata: Default::default(),
+            received_at_ms: Some(now),
+            badges_resolved: false,
+        };
+        live.tags.insert("tmi-sent-ts".into(), (now - 60_000).to_string());
+        assert!(is_live_arrival_fresh(&live, now));
+        let mut last = HashMap::new();
+        assert!(should_notify("xqc", arrival_at_ms(&live), now, Instant::now(), &mut last));
+
+        let mut backfill = live.clone();
+        backfill.id = "backfill-1".into();
+        backfill.metadata.from_backfill = true;
+        assert!(!is_live_arrival_fresh(&backfill, now));
+    }
+
+    #[test]
+    fn visible_rooms_works_signed_out_and_seeds_next_state() {
+        let _own_guard = ChatRules::own_identity_test_lock();
+        ChatRules::set_own_identity("", "");
+        set_visible_rooms(vec!["  Symfuhny ".into(), "kick:XQC".into()]);
+        assert!(is_room_visible("symfuhny"));
+        assert!(is_room_visible("  SYMFUHNY  "));
+        assert!(is_room_visible("kick:xqc"));
+        assert!(!is_room_visible("other"));
+
+        let seeded = next_state(HashSet::new(), "owner-1".into(), Inbox::default());
+        assert!(seeded.inbox.visible.contains("symfuhny"));
+        assert!(seeded.inbox.visible.contains("kick:xqc"));
+
+        let explicit: HashSet<String> = ["custom".into()].into_iter().collect();
+        let kept = next_state(explicit, "owner-1".into(), Inbox::default());
+        assert!(kept.inbox.visible.contains("custom"));
+        assert!(!kept.inbox.visible.contains("symfuhny"));
+
+        set_visible_rooms(Vec::new());
+        assert!(!is_room_visible("symfuhny"));
     }
 }

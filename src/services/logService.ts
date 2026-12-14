@@ -1,9 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
-// Log levels in order of severity
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
-// Original console methods
 const originalConsole = {
     log: console.log.bind(console),
     info: console.info.bind(console),
@@ -11,7 +9,6 @@ const originalConsole = {
     error: console.error.bind(console),
 };
 
-// Helper to extract category from message
 const extractCategory = (message: string): { category: string; cleanMessage: string } => {
     const match = message.match(/^\[([^\]]+)\]\s*(.*)$/);
     if (match) {
@@ -20,10 +17,8 @@ const extractCategory = (message: string): { category: string; cleanMessage: str
     return { category: 'App', cleanMessage: message };
 };
 
-// Forward queue: a library warn/error storm (a player during buffer
-// degradation prints dozens of lines in one tick) used to cost one IPC round
-// trip per line, exactly when the main thread was already stressed. Lines
-// coalesce for up to 500ms into a single batched invoke; the cap flushes a
+// Forward queue: a library warn/error storm prints dozens of lines in one tick, so
+// lines coalesce for up to 500ms into a single batched invoke; the cap flushes a
 // storm early and pagehide flushes teardown. Worst case a hard webview crash
 // loses the last <=500ms of lines; the Rust side keeps its own log.
 type QueuedForwardLine = {
@@ -44,10 +39,11 @@ const flushForwardQueue = (): void => {
     }
     if (forwardQueue.length === 0) return;
     const entries = forwardQueue.splice(0);
-    invoke('log_messages_batch', { entries }).catch((err) => {
-        // Silent fail - don't log errors about logging
-        originalConsole.warn('[LogService] Failed to forward log batch to Rust:', err);
-    });
+    Promise.resolve()
+        .then(() => invoke('log_messages_batch', { entries }))
+        .catch((err) => {
+            originalConsole.warn('[LogService] Failed to forward log batch to Rust:', err);
+        });
 };
 
 try {
@@ -78,21 +74,17 @@ export const forwardToRust = async (level: LogLevel, args: unknown[]): Promise<v
             forwardTimer = setTimeout(flushForwardQueue, FORWARD_FLUSH_MS);
         }
     } catch (err) {
-        // Silent fail - don't log errors about logging
         originalConsole.warn('[LogService] Failed to queue log for Rust:', err);
     }
 };
 
-// Initialize the log capture by wrapping console methods
-// Forwards warnings/errors to the Rust backend for local storage and crash logging
+// Only warn and error are forwarded to the Rust backend for local storage and crash logging.
 export const initLogCapture = (): void => {
     console.log = (...args: unknown[]) => {
-        // Don't forward regular logs to backend - only WARN and ERROR are meaningful for debugging
         originalConsole.log(...args);
     };
 
     console.info = (...args: unknown[]) => {
-        // Don't store info logs, just pass through
         originalConsole.info(...args);
     };
 
@@ -107,7 +99,6 @@ export const initLogCapture = (): void => {
     };
 };
 
-// Track user activity for error context
 export const trackActivity = async (action: string): Promise<void> => {
     try {
         await invoke('track_activity', { action });

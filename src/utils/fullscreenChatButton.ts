@@ -31,8 +31,6 @@ export function paintFullscreenChatButton(btn: Element | null, open: boolean): v
   if (tip) tip.textContent = key ? `${label} (${key})` : label;
 }
 
-/** Insert the chat button into `container`'s control bar and keep it painted.
- *  Returns the cleanup. */
 export function mountFullscreenChatButton(container: HTMLElement): () => void {
   const cancel = injectPlyrControl(container, {
     attr: FULLSCREEN_CHAT_ATTR,

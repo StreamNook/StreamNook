@@ -66,7 +66,10 @@ function start(): void {
     Logger.warn('[TvScreen] could not listen for state:', e),
   );
   void invoke<TvScreenState>('tv_get_state')
-    .then(publish)
+    .then((state) => {
+      // Nothing to publish keeps the defaults, which every reader relies on.
+      if (state) publish(state);
+    })
     .catch((e) => Logger.warn('[TvScreen] could not read state:', e));
 }
 

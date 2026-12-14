@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // The window's emote id -> file map is capped, and an id that fell out of it
 // resolves exactly as one never cached: no disk URL, and it can be asked for again.
 
@@ -40,10 +38,8 @@ test('the emote file map holds 5000 entries and drops the oldest', () => {
 
 test('an evicted emote id is requested again like a never-cached one', () => {
   requestAssetCaching.mockClear();
-  // Still held: no request.
   queueEmoteForCaching('twitch-e1', 'https://cdn/e1');
   assert.equal(requestAssetCaching.mock.calls.length, 0);
-  // Evicted: goes through the normal request path.
   queueEmoteForCaching('twitch-e0', 'https://cdn/e0');
   assert.equal(requestAssetCaching.mock.calls.length, 1);
   assert.deepEqual(requestAssetCaching.mock.calls[0].slice(0, 3), ['emote', 'twitch-e0', 'https://cdn/e0']);
@@ -59,6 +55,5 @@ test('stamped set rows and history rows write through the same cap', () => {
 
   rememberRowEmoteFile('rowfresh', 'C:\\cache\\rowfresh.webp');
   assert.ok(getCachedEmoteUrl('rowfresh', '7tv'));
-  // The write that landed at the cap pushed the oldest one out.
   assert.equal(getCachedEmoteUrl('s1', 'twitch', '2x'), undefined);
 });

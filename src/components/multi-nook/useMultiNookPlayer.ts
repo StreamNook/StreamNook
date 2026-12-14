@@ -41,6 +41,7 @@ import { createRecovery } from '../../utils/recovery';
 import { isViewerPlay, shouldKeepHeldPause } from './keepHeldPause';
 import { isMediaHeld, syncTileVolume } from '../../utils/mediaHold';
 import { IS_MOBILE } from '../../utils/platform';
+import { formatUptimeClock } from '../../utils/streamStats';
 
 /** Whether the tile `streamId` plays the signed-in account's own Twitch
  *  channel, compared by login the way the Own channel shortcut finds it. */
@@ -74,6 +75,12 @@ interface UseMultiNookPlayerProps {
   volume: number;
   muted: boolean;
   isMinimized: boolean;
+  startedAt?: string;
+  hideUptime?: boolean;
+  isAllMuted?: boolean;
+  onAudioChange?: (patch: { volume: number; muted?: boolean; liftAllMuted?: boolean }) => void;
+  onRetry?: () => void;
+  disableKeyboard?: boolean;
 }
 
 export const useMultiNookPlayer = ({
@@ -82,6 +89,12 @@ export const useMultiNookPlayer = ({
   volume,
   muted,
   isMinimized,
+  startedAt,
+  hideUptime,
+  isAllMuted,
+  onAudioChange,
+  onRetry,
+  disableKeyboard,
 }: UseMultiNookPlayerProps) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -105,6 +118,8 @@ export const useMultiNookPlayer = ({
   // click back to the edge. A tile holds only seconds of past video (tiny
   // per-tile buffers, for RAM), so it has no scrub bar; this is its timeline.
   const liveBtnRef = useRef<HTMLButtonElement | null>(null);
+  const uptimeNodeRef = useRef<HTMLSpanElement | null>(null);
+  const cancelLiveInjectRef = useRef<(() => void) | null>(null);
   const catchingUpUntilRef = useRef(0);
   const goLiveRef = useRef<() => void>(() => {});
   
@@ -117,6 +132,19 @@ export const useMultiNookPlayer = ({
   // needs to read have to arrive through a ref or it keeps a stale value.
   const isMinimizedRef = useRef(isMinimized);
   isMinimizedRef.current = isMinimized;
+  const onAudioChangeRef = useRef(onAudioChange);
+  const onRetryRef = useRef(onRetry);
+  const isAllMutedRef = useRef(Boolean(isAllMuted));
+  const disableKeyboardRef = useRef(Boolean(disableKeyboard));
+  const startedAtRef = useRef(startedAt);
+  const hideUptimeRef = useRef(Boolean(hideUptime));
+
+  useEffect(() => {
+    onAudioChangeRef.current = onAudioChange;
+    onRetryRef.current = onRetry;
+    isAllMutedRef.current = Boolean(isAllMuted);
+    disableKeyboardRef.current = Boolean(disableKeyboard);
+  }, [onAudioChange, onRetry, isAllMuted, disableKeyboard]);
 
   // The player build below runs once per stream URL, when the manifest (or the native metadata)
   // arrives, and reads the mute and volume through these, so a mute or a hold that changed after
@@ -130,9 +158,20 @@ export const useMultiNookPlayer = ({
   // next real mute.
   const appliedMutedRef = useRef(muted);
 
+  const paintUptime = useCallback(() => {
+    const span = uptimeNodeRef.current;
+    if (!span || !span.isConnected || isMinimizedRef.current) return;
+    const canShow = !hideUptimeRef.current || Boolean(playerRef.current?.fullscreen?.active);
+    const text = canShow ? formatUptimeClock(startedAtRef.current) : '';
+    const shouldHide = !text;
+    if (span.textContent !== text) span.textContent = text;
+    if (span.hidden !== shouldHide) span.hidden = shouldHide;
+  }, []);
+
   // Paint the LIVE control at 4 Hz on the clock every tile shares (see
   // tileTicker). Docked tiles skip; a hidden window skips the tick itself.
   const paintLive = useCallback(() => {
+    paintUptime();
     const video = videoRef.current;
     const btn = liveBtnRef.current;
     if (!video || !btn || !btn.isConnected || isMinimizedRef.current) return;
@@ -143,8 +182,14 @@ export const useMultiNookPlayer = ({
     if (atEdge) catchingUpUntilRef.current = 0;
     else if (catchingUpUntilRef.current > performance.now()) state = 'catching-up';
     paintLiveButton(btn, state);
-  }, []);
+  }, [paintUptime]);
   useEffect(() => onTileTick(paintLive), [paintLive]);
+
+  useEffect(() => {
+    startedAtRef.current = startedAt;
+    hideUptimeRef.current = Boolean(hideUptime);
+    paintUptime();
+  }, [startedAt, hideUptime, isMinimized, paintUptime]);
 
   // Back to the edge: as far forward as hls.js says is safe, within what is
   // buffered, and playing. While a Resync holds the tiles together, "live" is
@@ -179,7 +224,8 @@ export const useMultiNookPlayer = ({
   const attachLiveButton = useCallback(() => {
     const container = (playerRef.current as unknown as { elements?: { container?: HTMLElement } } | null)?.elements?.container;
     if (!container) return;
-    injectPlyrControl(container, {
+    cancelLiveInjectRef.current?.();
+    cancelLiveInjectRef.current = injectPlyrControl(container, {
       attr: 'data-streamnook-live',
       className: 'sn-live-btn',
       html: LIVE_BUTTON_HTML,
@@ -191,9 +237,18 @@ export const useMultiNookPlayer = ({
       onInserted: (btn) => {
         liveBtnRef.current = btn;
         paintLiveButton(btn, 'behind');
+        btn.parentElement?.querySelector('[data-streamnook-uptime]')?.remove();
+        const span = document.createElement('span');
+        span.className = 'plyr__controls__item plyr__time sn-live-uptime';
+        span.setAttribute('data-streamnook-uptime', '');
+        span.setAttribute('aria-label', 'Stream uptime');
+        span.hidden = true;
+        btn.insertAdjacentElement('beforebegin', span);
+        uptimeNodeRef.current = span;
+        paintUptime();
       },
     });
-  }, []);
+  }, [paintUptime]);
 
   useEffect(() => {
     mutedRef.current = muted;
@@ -247,6 +302,11 @@ export const useMultiNookPlayer = ({
   // Clean up Plyr on unmount
   useEffect(() => {
     return () => {
+      cancelLiveInjectRef.current?.();
+      cancelLiveInjectRef.current = null;
+      uptimeNodeRef.current?.remove();
+      uptimeNodeRef.current = null;
+      liveBtnRef.current = null;
       if (playerRef.current) {
         handOffPlayerFullscreen(playerRef.current, { nextPlayerComing: true });
         playerRef.current.destroy();
@@ -307,6 +367,29 @@ export const useMultiNookPlayer = ({
     // here: nothing while the media is held (read now, when the event arrives), and the mute only
     // when it was the viewer's (utils/mediaHold.ts, syncTileVolume).
     const saveTileVolume = (player: Plyr) => {
+      if (onAudioChangeRef.current) {
+        const sync = syncTileVolume(
+          { volume: player.volume, muted: player.muted },
+          {
+            held: false,
+            slot: { isMinimized: false },
+            isAllMuted: isAllMutedRef.current,
+            appliedMuted: appliedMutedRef.current,
+          },
+        );
+        appliedMutedRef.current = sync.appliedMuted;
+        if (
+          sync.patch &&
+          (sync.patch.muted !== undefined || sync.patch.volume !== volumeRef.current)
+        ) {
+          onAudioChangeRef.current({
+            volume: sync.patch.volume ?? player.volume,
+            muted: sync.patch.muted,
+            liftAllMuted: sync.liftAllMuted,
+          });
+        }
+        return;
+      }
       const store = usemultiNookStore.getState();
       const sync = syncTileVolume(
         { volume: player.volume, muted: player.muted },
@@ -500,12 +583,19 @@ export const useMultiNookPlayer = ({
             // true OS fullscreen (see syncTauriWindowFullscreen). Without this a
             // tile's fullscreen only fills the borderless window up to the taskbar.
             fullscreen: { enabled: !IS_MOBILE, fallback: 'force', iosNative: false },
+            ...(disableKeyboardRef.current ? { keyboard: { focused: false, global: false } } : {}),
             i18n: PLYR_FULLSCREEN_I18N,
             storage: { enabled: false }
           });
 
-          playerRef.current.on('enterfullscreen', () => syncTauriWindowFullscreen(true));
-          playerRef.current.on('exitfullscreen', () => syncTauriWindowFullscreen(false));
+          playerRef.current.on('enterfullscreen', () => {
+            syncTauriWindowFullscreen(true);
+            paintUptime();
+          });
+          playerRef.current.on('exitfullscreen', () => {
+            syncTauriWindowFullscreen(false);
+            paintUptime();
+          });
           mirrorTileControls(playerRef.current);
           claimPlayerFullscreen(playerRef.current);
           attachLiveButton();
@@ -627,7 +717,8 @@ export const useMultiNookPlayer = ({
                 if (hlsRef.current !== hls) return; // the tile moved on meanwhile
                 if (restart) {
                   Logger.warn(`[MultiNook-${streamId}] codec failed to decode; restarting on a tier this device plays`);
-                  usemultiNookStore.getState().retrySlot(streamId);
+                  if (onRetryRef.current) onRetryRef.current();
+                  else usemultiNookStore.getState().retrySlot(streamId);
                 } else if (unsupported) {
                   setError(CODEC_UNPLAYABLE);
                 } else {
@@ -753,7 +844,8 @@ export const useMultiNookPlayer = ({
         },
         restart: (why: string) => {
           Logger.warn(`[MultiNook-${streamId}] ${why}`);
-          usemultiNookStore.getState().retrySlot(streamId);
+          if (onRetryRef.current) onRetryRef.current();
+          else usemultiNookStore.getState().retrySlot(streamId);
         },
       });
       video.addEventListener('playing', () => {
@@ -822,12 +914,19 @@ export const useMultiNookPlayer = ({
             // true OS fullscreen (see syncTauriWindowFullscreen). Without this a
             // tile's fullscreen only fills the borderless window up to the taskbar.
             fullscreen: { enabled: !IS_MOBILE, fallback: 'force', iosNative: false },
+            ...(disableKeyboardRef.current ? { keyboard: { focused: false, global: false } } : {}),
             i18n: PLYR_FULLSCREEN_I18N,
             storage: { enabled: false }
           });
 
-          playerRef.current.on('enterfullscreen', () => syncTauriWindowFullscreen(true));
-          playerRef.current.on('exitfullscreen', () => syncTauriWindowFullscreen(false));
+          playerRef.current.on('enterfullscreen', () => {
+            syncTauriWindowFullscreen(true);
+            paintUptime();
+          });
+          playerRef.current.on('exitfullscreen', () => {
+            syncTauriWindowFullscreen(false);
+            paintUptime();
+          });
           mirrorTileControls(playerRef.current);
           claimPlayerFullscreen(playerRef.current);
           attachLiveButton();
@@ -893,7 +992,7 @@ export const useMultiNookPlayer = ({
         hlsRef.current = null;
       }
     };
-  }, [streamUrl, streamId, attachLiveButton]); // intentionally omitting volume/muted from deps
+  }, [streamUrl, streamId, attachLiveButton, paintUptime]); // intentionally omitting volume/muted from deps
 
   return {
     videoRef,

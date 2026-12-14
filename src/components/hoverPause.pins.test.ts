@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // SN-299 source pins (Guard: each catches a later edit and may pass on a tree
 // without the feature). Hover pause lives in the chat list; its owners carry
 // only the named edits, every auto-scroll site reads both gates, and nothing
@@ -40,7 +38,7 @@ describe('the owners carry only the named edits', () => {
   });
 
   it("ChatWidget's jump, carry and card hold sit where they belong", () => {
-    expect(between(widget, 'const scrollToMessage = useCallback(', 'const handleReplyClick = useCallback(')).toContain(
+    expect(between(widget, 'const scrollToMessage = useStableHandler(', 'const handleReplyClick = useCallback(')).toContain(
       'drawnRef.current?.(messageId)',
     );
     expect(between(widget, 'const handlePauseIntent = useCallback(', 'const handleListScroll = useCallback(')).toContain(
@@ -50,7 +48,7 @@ describe('the owners carry only the named edits', () => {
     expect(count(widget, 'setPauseCarry(')).toBe(2);
     expect(widget).toContain('carried={pauseCarry}');
     expect(
-      between(widget, 'const handleUsernameClick = useCallback(', 'handleUsernameClickRef.current = handleUsernameClick;'),
+      between(widget, 'const handleUsernameClick = useStableHandler(', 'handleUsernameClickRef.current = handleUsernameClick;'),
     ).toContain("chatHold(anchor, 'userCard')");
   });
 
@@ -87,7 +85,7 @@ describe('hover pause never pauses the owner', () => {
     // Wheel, scrollbar press, touch, keyboard (PageUp/Home/ArrowUp) and an
     // upward select drag.
     expect(count(list, 'onPauseIntent?.(')).toBe(5);
-    expect(count(list, 'onPauseIntentRef.current?.(')).toBe(1);
+    expect(count(list, 'onPauseIntentRef.current?.(')).toBe(2);
   });
 });
 
@@ -95,7 +93,7 @@ describe('every auto-scroll site reads both gates', () => {
   it('the press release, the observer and the arrival pins', () => {
     const release = between(list, 'function release() {', 'function onUp() {');
     const observer = between(list, 'const ro = new ResizeObserver(', 'ro.observe(target);');
-    const arrival = between(list, 'const isChannelLoad = prevCount === 0', '}, [lastMessageId, isPaused, messages.length]);');
+    const arrival = between(list, 'const isChannelLoad = prevCount === 0', '}, [lastMessageId, isPaused, messages.length, cancelAutoScrollTimers]);');
     for (const [name, site] of [
       ['release', release],
       ['observer', observer],
@@ -114,7 +112,7 @@ describe('every auto-scroll site reads both gates', () => {
     expect(step).toContain('if (!node || userScrolledUpRef.current || hoverFrozenRef.current) {');
     expect(step).not.toContain('joinedRef.current');
     expect(list).toMatch(
-      /requestAnimationFrame\(\(\) => \{\n\s*isScrollingProgrammatically\.current = false;\n\s*settleJoinRef\.current\('landing'\);/,
+      /requestAnimationFrame\(\(\) => \{\n\s*if \(programmaticScrollModeRef\.current === 'bottom'\) \{\n\s*isScrollingProgrammatically\.current = false;\n\s*programmaticScrollModeRef\.current = 'none';\n\s*\}\n\s*settleJoinRef\.current\('landing'\);/,
     );
     expect(count(list, 'isPausedRef.current = isPaused;')).toBe(1);
     expect(list).toMatch(/useLayoutEffect\(\(\) => \{\n\s*isPausedRef\.current = isPaused;/);

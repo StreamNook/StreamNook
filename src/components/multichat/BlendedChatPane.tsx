@@ -12,26 +12,59 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import ChatMessageList from '../ChatMessageList';
 import { ProviderLogo } from '../ProviderLogo';
-import { useChatConnectionStore } from '../../stores/chatConnectionStore';
+import { subscribeOwnLines, useChatConnectionStore } from '../../stores/chatConnectionStore';
 import { useChatUserStore } from '../../stores/chatUserStore';
 import { parseKey, sliceLookupKey, twitchRoomLogin } from '../../utils/providerKey';
 import { invoke } from '@tauri-apps/api/core';
 import { DesktopPins } from '../mentions/DesktopPins';
 import type { PinRoomRef } from '../../utils/pinSurfaces';
 import { MentionContextCard } from '../mentions/MentionContextCard';
-import type { MentionEntry, MentionPin } from '../../types';
+import type { HypeTrainData, MentionEntry, MentionPin } from '../../types';
 import { openProfilePopup } from '../../utils/openProfilePopup';
+import { chatBackgroundAttr } from '../../utils/chatBackground';
 import { PROVIDERS, PROVIDER_IDS, type ProviderId } from '../../types/providers';
 import { parseMessage, type BackendChatMessage } from '../../services/twitchChat';
-import { sendToSource, sourceKeyOf, sourceProviderOf } from '../../utils/sendToSource';
+import { sendToSource, sourceKeyOf, sourceProviderOf, SourceSendRefused, sourceRefusedNote } from '../../utils/sendToSource';
 import { useBlendedChatSource } from '../../hooks/useBlendedChatSource';
+import { useAutoTranslateFeed } from '../../hooks/useAutoTranslateFeed';
+import { BLENDED_AUTO_TRANSLATE_KEY } from '../../utils/chatTranslation';
 import { useChatRestrictions } from '../../hooks/useChatRestriction';
+import { useTwitchSlowModes } from '../../hooks/useTwitchSlowMode';
+import { isPacedChatLine, TwitchSlowModeError } from '../../stores/chatSlowModeStore';
 import { useAppStore } from '../../stores/AppStore';
+import {
+  passesLocalViews,
+  useLocalChatViewStore,
+  useLocalViewFilterIds,
+} from '../../stores/localChatViewStore';
+import {
+  onSearchJump,
+  takeSearchJump,
+  type ChatSearchJumpOutcome,
+} from '../../stores/chatSearchJumpStore';
+import { registerChatSearchController } from '../../keybindings/chatSearchController';
+import ChatFilterPopover from '../chat/ChatFilterPopover';
+import ChatFilterStrip from '../chat/ChatFilterStrip';
+import ChatTranslateButton from '../chat/ChatTranslateButton';
+import ChatProfilePopover from '../chat/ChatProfilePopover';
+import ChatIdentityPopover from '../chat/ChatIdentityPopover';
+import { ChatProfileProvider } from '../chat/ChatProfileContext';
+import {
+  useChatProfileControl,
+  useEffectiveChatSettings,
+} from '../chat/chatProfileContextStore';
+import { switchActiveChatProfile } from '../../stores/chatProfileStore';
+import { passesProfileFilters } from '../../utils/chatProfiles';
+import ChatSearchBar from '../chat/ChatSearchBar';
+import { classifySearchJumpOutcome } from '../chat/globalSearchRouting';
+import { projectMessageRepeats } from '../../utils/messageRepeat';
+import { isHiddenEvent, isModActionRow } from '../../utils/chatEvents';
+import { useStreamerMode } from '../../utils/streamerMode';
 import { initializeBadgeCache } from '../../services/twitchBadges';
 import { usePlatformAccountStore } from '../../stores/platformAccountStore';
 import { ChatOverlayStack } from '../chat/ChatOverlayStack';
 import { HypeStackCard } from '../chat/HypeStackCard';
-import { useChatTopStack } from '../chat/chatTopStack';
+import { useChatTopStack, type StackKind } from '../chat/chatTopStack';
 import { jumpTarget } from '../chat/stackSpacer';
 import { useBlendedHypeTrains } from './useBlendedHypeTrains';
 import { Logger } from '../../utils/logger';
@@ -41,7 +74,7 @@ import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { CheerBar } from '../chat/CheerBar';
 import { TimeoutDetails } from '../chat/TimeoutDetails';
 import { ReplyContextCard } from '../chat/ReplyContextCard';
-import { CaretDown, PaperPlaneTilt } from 'phosphor-react';
+import { CaretDown, MagnifyingGlass, PaperPlaneTilt, WarningCircle } from 'phosphor-react';
 import { useCheerPromptStore } from '../../stores/cheerPromptStore';
 import { openBadgeInfo } from '../../stores/badgeSpotlightStore';
 import { twitchRowBadgeRef, type TwitchRowBadgeInfo } from '../../utils/badgeSpotlight';
@@ -53,6 +86,8 @@ interface BlendedChannel {
 }
 
 const noop = () => {};
+const NO_TRAINS: readonly HypeTrainData[] = [];
+const HYPE_ONLY: readonly StackKind[] = ['hype'];
 
 // Minimum spacing between pause/resume transitions (mirrors ChatWidget's
 // PAUSE_SETTLE_MS): real gestures are hundreds of ms apart, so this is invisible,
@@ -94,7 +129,7 @@ function Check({ checked, indeterminate }: { checked: boolean; indeterminate?: b
   );
 }
 
-export function BlendedChatPane({
+function BlendedChatPaneInner({
   channels,
   readOnly = false,
   transparent = false,
@@ -129,19 +164,147 @@ export function BlendedChatPane({
   // Twitch Hype Trains across the blended Twitch sources (blended mounts no per-pane
   // poller, so this drives both the banner here and the activity-feed rows).
   const hypeTrains = useBlendedHypeTrains(channels);
-  // A level-up's confetti rains over the whole feed, so the shared banner portals
-  // it into this element.
   const [feedEl, setFeedEl] = useState<HTMLElement | null>(null);
-  // The top-of-chat stack floats over the merged feed (SN-284): the hype train
-  // (one strip per train), the mention context card and the pinned mentions in
-  // Rust's one order. The feed keeps its whole height and gets a spacer.
-  const topStack = useChatTopStack(feedEl, { surface: 'blended' });
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchOpenRef = useRef(false);
+  useEffect(() => {
+    searchOpenRef.current = searchOpen;
+  }, [searchOpen]);
+  const [blendedFilterId, setBlendedFilterId] = useState<string | null>(null);
+  const blendedFilterIds = useLocalViewFilterIds(readOnly ? null : 'blended');
+  const topStack = useChatTopStack(feedEl, {
+    surface: 'blended',
+    only: searchOpen ? HYPE_ONLY : undefined,
+  });
   const [stackBottom, setStackBottom] = useState(0);
   const stackBottomRef = useRef(0);
   useEffect(() => {
     stackBottomRef.current = stackBottom;
   }, [stackBottom]);
+  const effectiveChat = useEffectiveChatSettings();
+  const { profile: activeProfile } = useChatProfileControl();
+  const showHypeTrain = effectiveChat.showHypeTrain;
   const trainList = useMemo(() => [...hypeTrains.values()], [hypeTrains]);
+  const localViews = useLocalChatViewStore((s) => s.views);
+  const repeatSettings = effectiveChat.messageRepeat;
+  const currentUser = useAppStore((s) => s.currentUser);
+  const connectedKickLogin = usePlatformAccountStore((s) =>
+    s.kick.connected ? (s.kick.name?.toLowerCase() ?? null) : null,
+  );
+  const deletedStyle = effectiveChat.chatDesign?.deleted_message_style ?? 'strikethrough';
+  const hideSharedChat = effectiveChat.chatDesign?.hide_shared_chat ?? false;
+  const chatBackground = chatBackgroundAttr(effectiveChat.chatDesign?.chat_background);
+  const hiddenEvents = effectiveChat.hiddenProviderEvents;
+  const showModMessages = effectiveChat.showModMessages;
+  const streamerModeActive = useStreamerMode((st) => st.active);
+  const blendedSliceKeys = useMemo(
+    () => channels.map((c) => sliceLookupKey(provOf(c), c.channel)),
+    [channels],
+  );
+  const modSliceKeysSig = useChatConnectionStore((s) =>
+    blendedSliceKeys
+      .filter((key) => {
+        const slice = s.channels.get(key);
+        const badges = slice?.userBadges ?? slice?.userBadgesFromIrc ?? '';
+        return /\bmoderator\/|\bbroadcaster\/|\bglobal_mod\//.test(badges);
+      })
+      .join('\0'),
+  );
+  const modSliceKeys = useMemo(
+    () => new Set(modSliceKeysSig ? modSliceKeysSig.split('\0') : []),
+    [modSliceKeysSig],
+  );
+  const isModeratorForChannel = useCallback(
+    (channelKey: string) => modSliceKeys.has(channelKey),
+    [modSliceKeys],
+  );
+  const isLocalR9kForChannel = useCallback(
+    (channelKey: string) => (localViews[channelKey] ?? []).includes('r9k'),
+    [localViews],
+  );
+  const isRowHidden = useCallback(
+    (m: BackendChatMessage): boolean => {
+      if (isHiddenEvent(m, hiddenEvents)) return true;
+      if (!showModMessages && isModActionRow(m)) return true;
+      if (deletedStyle === 'hidden' && m.id) {
+        if (deletedMessageIds.has(m.id)) return true;
+        const entry = m.user_id ? clearedUserContexts.get(m.user_id) : undefined;
+        if (entry?.affectedMessageIds.has(m.id)) return true;
+      }
+      if (streamerModeActive && m.metadata?.suspicious === 'restricted') return true;
+      if (hideSharedChat) {
+        const srcRoom = m.tags?.['source-room-id'];
+        const curRoom = m.tags?.['room-id'];
+        if (srcRoom && curRoom && srcRoom !== curRoom) return true;
+      }
+      return false;
+    },
+    [
+      hiddenEvents,
+      showModMessages,
+      deletedStyle,
+      deletedMessageIds,
+      clearedUserContexts,
+      streamerModeActive,
+      hideSharedChat,
+    ],
+  );
+  const viewerUserId = currentUser?.user_id ?? null;
+  const viewerLogin = (currentUser?.login || currentUser?.username)?.toLowerCase() ?? null;
+  const filteredMessages = useMemo(() => {
+    let base = messages;
+    if (!readOnly) {
+      if (blendedFilterId) {
+        base = base.filter(
+          (m) => typeof m !== 'string' && Boolean(m.metadata?.filter_ids?.includes(blendedFilterId)),
+        );
+      }
+      if (blendedFilterIds.length > 0) {
+        base = base.filter((m) => passesLocalViews(m, blendedFilterIds));
+      }
+    }
+    if (
+      effectiveChat.profileFilterIds.length === 0 &&
+      !effectiveChat.profileSavedFilterId
+    ) {
+      return base;
+    }
+    return base.filter((m) => passesProfileFilters(m, effectiveChat));
+  }, [readOnly, messages, blendedFilterId, blendedFilterIds, effectiveChat]);
+  const repeatProjection = useMemo(
+    () =>
+      projectMessageRepeats(filteredMessages, {
+        settings: repeatSettings,
+        perChannel: true,
+        isModeratorForChannel,
+        isLocalR9kForChannel,
+        viewerUserId,
+        viewerLogin,
+        kickViewerLogin: connectedKickLogin,
+        isRowHidden,
+      }),
+    [
+      filteredMessages,
+      repeatSettings,
+      isModeratorForChannel,
+      isLocalR9kForChannel,
+      viewerUserId,
+      viewerLogin,
+      connectedKickLogin,
+      isRowHidden,
+    ],
+  );
+  const visibleMessagesRef = useRef(repeatProjection.visible);
+  useEffect(() => {
+    visibleMessagesRef.current = repeatProjection.visible;
+  }, [repeatProjection.visible]);
+
+  useAutoTranslateFeed({
+    messages: repeatProjection.visible,
+    channelKey: BLENDED_AUTO_TRANSLATE_KEY,
+    isBlended: true,
+    disabled: readOnly,
+  });
 
   // Stable view of the current feed + source map for the row callbacks, so those
   // callbacks keep a fixed identity (they read the ref) and don't defeat the row
@@ -317,6 +480,170 @@ export function BlendedChatPane({
     [getMessageId, setChatPaused],
   );
 
+  const blendedJumpMountedRef = useRef(true);
+  const clearFilterJumpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const blendedRoomsKey = blendedSliceKeys.join('|');
+  const blendedRoomsKeyRef = useRef(blendedRoomsKey);
+  const jumpToSearchMessageRef = useRef<(messageId: string) => ChatSearchJumpOutcome>(
+    () => 'missing',
+  );
+  useEffect(() => {
+    blendedJumpMountedRef.current = true;
+    return () => {
+      blendedJumpMountedRef.current = false;
+      if (clearFilterJumpTimerRef.current) {
+        clearTimeout(clearFilterJumpTimerRef.current);
+        clearFilterJumpTimerRef.current = null;
+      }
+    };
+  }, []);
+  useEffect(() => {
+    blendedRoomsKeyRef.current = blendedRoomsKey;
+    if (clearFilterJumpTimerRef.current) {
+      clearTimeout(clearFilterJumpTimerRef.current);
+      clearFilterJumpTimerRef.current = null;
+    }
+  }, [blendedRoomsKey]);
+
+  const jumpToSearchMessage = useCallback(
+    (messageId: string): ChatSearchJumpOutcome => {
+      const visRow = visibleMessagesRef.current.find((m) => getMessageId(m) === messageId);
+      const rawRow = messagesRef.current.find((m) => getMessageId(m) === messageId);
+      const hasAdHoc = Boolean(blendedFilterId) || blendedFilterIds.length > 0;
+      const hasProfileFilter =
+        activeProfile !== null &&
+        (effectiveChat.profileFilterIds.length > 0 || Boolean(effectiveChat.profileSavedFilterId));
+      const passesAdHocSaved = (row: (typeof rawRow)) =>
+        !blendedFilterId ||
+        (row !== undefined &&
+          typeof row !== 'string' &&
+          Boolean(row.metadata?.filter_ids?.includes(blendedFilterId)));
+      const passesAdHocLocal = (row: (typeof rawRow)) =>
+        row === undefined || passesLocalViews(row, blendedFilterIds);
+      const passesProfile = (row: (typeof rawRow)) =>
+        row === undefined || passesProfileFilters(row, effectiveChat);
+
+      const outcome = classifySearchJumpOutcome({
+        visRow,
+        rawRow,
+        isRowHidden,
+        hasActiveFilters: hasAdHoc || hasProfileFilter,
+        passesSavedFilter: (row) => passesAdHocSaved(row) && passesProfile(row),
+        passesLocalFilters: (row) => passesAdHocLocal(row) && passesProfile(row),
+      });
+      if (outcome === 'landed') {
+        handleReplyClick(messageId);
+        return 'landed';
+      }
+      if (outcome === 'hidden_by_filter' && rawRow !== undefined) {
+        const adHocRejected =
+          hasAdHoc && (!passesAdHocSaved(rawRow) || !passesAdHocLocal(rawRow));
+        const profileRejected = hasProfileFilter && !passesProfile(rawRow);
+        const expectedRoomsKey = blendedRoomsKey;
+        const message =
+          adHocRejected && profileRejected
+            ? 'Your filters and chat profile hide this message'
+            : profileRejected
+              ? 'Your chat profile hides this message'
+              : 'Your filters hide this message';
+        const label =
+          adHocRejected && profileRejected
+            ? 'Clear filters and profile'
+            : profileRejected
+              ? 'Switch to Default'
+              : 'Clear filters';
+        useAppStore.getState().addToast(message, 'info', {
+          label,
+          onClick: () => {
+            void (async () => {
+              if (
+                !blendedJumpMountedRef.current ||
+                blendedRoomsKeyRef.current !== expectedRoomsKey
+              ) {
+                return;
+              }
+              if (adHocRejected) {
+                useLocalChatViewStore.getState().clearViews('blended');
+                setBlendedFilterId(null);
+              }
+              if (profileRejected) {
+                await switchActiveChatProfile(null);
+              }
+              if (
+                !blendedJumpMountedRef.current ||
+                blendedRoomsKeyRef.current !== expectedRoomsKey
+              ) {
+                return;
+              }
+              if (clearFilterJumpTimerRef.current) {
+                clearTimeout(clearFilterJumpTimerRef.current);
+              }
+              clearFilterJumpTimerRef.current = setTimeout(() => {
+                clearFilterJumpTimerRef.current = null;
+                if (
+                  !blendedJumpMountedRef.current ||
+                  blendedRoomsKeyRef.current !== expectedRoomsKey
+                ) {
+                  return;
+                }
+                jumpToSearchMessageRef.current(messageId);
+              }, 80);
+            })();
+          },
+        });
+        return 'hidden_by_filter';
+      }
+      if (outcome === 'collapsed_or_hidden') {
+        useAppStore
+          .getState()
+          .addToast('Your chat settings hide this message', 'info');
+        return 'collapsed_or_hidden';
+      }
+      useAppStore.getState().addToast('This message is too old to still be in chat', 'info');
+      return 'missing';
+    },
+    [
+      getMessageId,
+      isRowHidden,
+      handleReplyClick,
+      blendedFilterId,
+      blendedFilterIds,
+      blendedRoomsKey,
+      activeProfile,
+      effectiveChat,
+    ],
+  );
+  useEffect(() => {
+    jumpToSearchMessageRef.current = jumpToSearchMessage;
+  }, [jumpToSearchMessage]);
+
+  useEffect(() => {
+    if (readOnly) return;
+    return registerChatSearchController({
+      isActive: () => true,
+      isMain: () => true,
+      openSearch: () => setSearchOpen(true),
+      closeSearch: () => {
+        if (!searchOpenRef.current) return false;
+        setSearchOpen(false);
+        return true;
+      },
+    });
+  }, [readOnly]);
+
+  useEffect(() => {
+    if (readOnly || blendedSliceKeys.length === 0) return;
+    const take = () => {
+      const jump = takeSearchJump(
+        (j) => j.targetSurface !== 'pane' && blendedSliceKeys.includes(j.channel),
+      );
+      if (!jump) return;
+      jumpToSearchMessageRef.current(jump.id);
+    };
+    take();
+    return onSearchJump(take);
+  }, [readOnly, blendedSliceKeys]);
+
   // Pinned mentions over the merged feed (SN-284): the same pins as each
   // source's own chat, opened here. A message no longer in the feed shows as
   // the "Older than chat history" card instead.
@@ -356,6 +683,26 @@ export function BlendedChatPane({
 
   // ----- composer -----------------------------------------------------------
   const [text, setText] = useState('');
+  // A retry of a partially delivered line goes only to the rooms that refused it.
+  const [retryRooms, setRetryRooms] = useState<Set<string> | null>(null);
+  const retryBody = useRef('');
+  const openChannels = useRef(channels);
+  openChannels.current = channels;
+  const draftVersion = useRef(0);
+  const sendRounds = useRef(new Set<{ body: string; handedBack: Set<string> }>());
+  const latestRound = useRef<{ body: string; handedBack: Set<string> } | null>(null);
+  const [pendingRooms, setPendingRooms] = useState<Set<string>>(() => new Set());
+  const version = draftVersion.current;
+  const reviseDraft = useCallback(() => {
+    draftVersion.current++;
+    setRetryRooms(null);
+  }, []);
+  const editText = useCallback((value: string) => {
+    draftVersion.current++;
+    // Opening another blend can remove all rooms that the prior draft still needed.
+    setRetryRooms((rooms) => value && rooms && openChannels.current.some((c) => rooms.has(sourceKey(c))) ? rooms : null);
+    setText(value);
+  }, []);
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
   const markInsidePicker = useOutsidePress(pickerOpen, [pickerRef], () => setPickerOpen(false));
@@ -370,12 +717,96 @@ export function BlendedChatPane({
   const [replyingTo, setReplyingTo] = useState<
     { messageId: string; username: string; channel: BlendedChannel; row: BackendChatMessage | null } | null
   >(null);
+  const cancelReply = useCallback(() => {
+    reviseDraft();
+    setReplyingTo(null);
+  }, [reviseDraft]);
   const inputRef = useRef<HTMLInputElement>(null);
+  // A line Twitch refused in one of these rooms comes back here: into an empty
+  // box (retrying only that room, with why), or, when other words are in the
+  // box, it stays in chat as a Not sent row.
+  const textRef = useRef(text);
+  useEffect(() => {
+    textRef.current = text;
+  }, [text]);
+  const [refusedNote, setRefusedNote] = useState<{ text: string; reason: string } | null>(null);
+  const typedBody = text.trim();
+  useEffect(() => {
+    setRefusedNote((note) => (note && typedBody !== note.text.trim() ? null : note));
+  }, [typedBody]);
+  useEffect(() => {
+    const roomOf = (key: string) =>
+      openChannels.current.find((c) => provOf(c) === 'twitch' && twitchRoomLogin(c.channel) === key);
+    const putCaretAtEnd = (value: string) =>
+      requestAnimationFrame(() => {
+        inputRef.current?.focus({ preventScroll: true });
+        inputRef.current?.setSelectionRange(value.length, value.length);
+      });
+    return subscribeOwnLines({
+      refused: (line) => {
+        const room = roomOf(line.key);
+        if (!room || !inputRef.current) return null;
+        const box = textRef.current.trim();
+        if (box && box !== line.text.trim()) return 'kept';
+        for (const round of sendRounds.current) {
+          if (round.body === line.text.trim()) round.handedBack.add(sourceKey(room));
+        }
+        if (!box) {
+          setText(line.text);
+          textRef.current = line.text;
+          if (line.replyTo) {
+            const parent = messagesRef.current.find((m) => typeof m !== 'string' && m.id === line.replyTo);
+            const row = parent && typeof parent !== 'string' ? parent : null;
+            setReplyingTo((current) => current ?? {
+              messageId: line.replyTo!,
+              username: row?.display_name || row?.username || '',
+              channel: room,
+              row,
+            });
+          }
+        }
+        retryBody.current = line.text.trim();
+        setRetryRooms((rooms) => new Set([...(rooms ?? []), sourceKey(room)]));
+        setRefusedNote({ text: line.text, reason: line.reason });
+        putCaretAtEnd(line.text);
+        return 'restored';
+      },
+      put: (line) => {
+        if (!roomOf(line.key) || !inputRef.current) return false;
+        const current = textRef.current;
+        const value = current.trim() ? `${current} ${line.text}` : line.text;
+        editText(value);
+        textRef.current = value;
+        putCaretAtEnd(value);
+        return true;
+      },
+    });
+  }, [editText, messagesRef]);
+  const replyToPinnedMention = useCallback(
+    (pin: MentionPin) => {
+      const pinProvider = (pin.row.provider ?? pin.entry.platform ?? 'twitch') as ProviderId;
+      const targetChannel =
+        channels.find(
+          (c) =>
+            (c.provider ?? 'twitch') === pinProvider &&
+            c.channel.toLowerCase() === (pin.entry.channel_login ?? '').toLowerCase(),
+        ) ?? channels[0];
+      if (!targetChannel) return;
+      setReplyingTo({
+        messageId: pin.entry.id,
+        username: pin.row.username || pin.entry.sender_login,
+        channel: targetChannel,
+        row: pin.row,
+      });
+      inputRef.current?.focus({ preventScroll: true });
+    },
+    [channels],
+  );
   // A row's Copy puts its text in this composer, as in single-channel chat.
   const handleMessageCopy = useCallback((content: string) => {
-    setText(content + ' ');
+    editText(content + ' ');
     inputRef.current?.focus({ preventScroll: true });
-  }, []);
+  }, [editText]);
   // Track DESELECTED sources (by sourceKey); everything else is on. New channels
   // are then on by default and closed channels drop out with no reconciliation.
   const [deselected, setDeselected] = useState<Set<string>>(() => new Set());
@@ -383,6 +814,7 @@ export function BlendedChatPane({
   const isOn = useCallback((c: BlendedChannel) => !deselected.has(sourceKey(c)), [deselected]);
   const selected = useMemo(() => channels.filter(isOn), [channels, isOn]);
   const accountId = useAppStore((s) => s.currentUser?.user_id);
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const twitchRooms = useMemo(
     () => readOnly ? [] : channels.filter((c) => provOf(c) === 'twitch').map((c) => c.channel),
     [channels, readOnly],
@@ -423,6 +855,21 @@ export function BlendedChatPane({
   const sendableSelected = useMemo(() => selected.filter(canSendTo), [selected, canSendTo]);
   const restrictedTargets = (replyingTo ? [replyingTo.channel] : selected).filter((c) => restrictionFor(c));
   const inputRestricted = restrictedTargets.length > 0 && (!!replyingTo || sendableSelected.length === 0);
+  const targets = (replyingTo ? [replyingTo.channel].filter(canSendTo) : sendableSelected)
+    .filter((c) => !retryRooms || retryRooms.has(sourceKey(c)));
+  const targetKeys = targets.map((c) => provOf(c) === 'twitch' ? `${accountId}:${sourceKey(c)}` : sourceKey(c));
+  const body = text.trim();
+  const chatLine = isPacedChatLine(body);
+  const waitingForSend = chatLine && targetKeys.some((key) => pendingRooms.has(key));
+  const slowWait = useTwitchSlowModes(
+    readOnly || !chatLine ? [] : targets.filter((c) => provOf(c) === 'twitch').map((c) => c.channel),
+    accountId,
+  );
+  const slowNoticeId = useId();
+  const retryNoticeId = useId();
+  const draftNotices = [retryRooms && retryNoticeId, slowWait > 0 && slowNoticeId].filter(Boolean);
+  const describedBy = (restricted: boolean) =>
+    [restricted && restrictionNoticeId, ...draftNotices].filter(Boolean).join(' ') || undefined;
 
   // Providers present, in canonical order, each with its channels.
   const groups = useMemo(() => {
@@ -471,13 +918,14 @@ export function BlendedChatPane({
     (messageId: string, username: string) => {
       const channel = idToChannelRef.current.get(messageId);
       if (!channel) return;
+      reviseDraft();
       const row = messagesRef.current.find((m) => typeof m !== 'string' && m.id === messageId);
       setReplyingTo({ messageId, username, channel, row: row && typeof row !== 'string' ? row : null });
       requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
     },
     // A ref identity, stable for the component's life: the callback still never
     // changes, which is what stops it defeating the row memo.
-    [idToChannelRef],
+    [idToChannelRef, reviseDraft],
   );
 
   // Click a badge on a message -> its Twitch badge page in main, with the
@@ -533,24 +981,24 @@ export function BlendedChatPane({
   // Drop a pending reply if its channel was removed from the blend.
   useEffect(() => {
     if (replyingTo && !channels.some((c) => sourceKey(c) === sourceKey(replyingTo.channel))) {
-      setReplyingTo(null);
+      cancelReply();
     }
-  }, [channels, replyingTo]);
+  }, [channels, replyingTo, cancelReply]);
 
-  // Each source sends on its own queue, in the order things were typed. A slow
-  // platform only delays its own next message: never another platform's, and
-  // never the composer, which clears and takes the next message at once.
+  // Other providers keep a queue per source. Submit Twitch immediately so its
+  // limiter checks the manual press now, even if an earlier send is in flight.
   const sendQueuesRef = useRef(new Map<string, Promise<void>>());
   const queueSend = useCallback((c: BlendedChannel, send: () => Promise<void>) => {
+    if (provOf(c) === 'twitch') return send();
     const key = sourceKey(c);
     const queues = sendQueuesRef.current;
-    const next = (queues.get(key) ?? Promise.resolve())
-      .then(send)
-      .catch((e) => Logger.warn(`[Blended] send to ${key} failed:`, e));
+    const result = (queues.get(key) ?? Promise.resolve()).then(send);
+    const next = result.catch(() => {});
     queues.set(key, next);
     void next.then(() => {
       if (queues.get(key) === next) queues.delete(key);
     });
+    return result;
   }, []);
 
   // A cheer held for one of this pane's Twitch chats shows its card here.
@@ -561,28 +1009,87 @@ export function BlendedChatPane({
     ? heldCheer
     : undefined;
 
-  const handleSend = useCallback(() => {
-    const body = text.trim();
-    if (!body) return;
-    // A reply overrides the multi-select: it goes to just the one source the person
-    // posted in, through that provider's reply path.
-    if (replyingTo) {
-      const { channel, messageId, username } = replyingTo;
-      // Not logged in to that platform -> can't reply; the connect chip prompts.
-      if (!canSendTo(channel)) return;
+  const handleSend = () => {
+    if (!body || slowWait > 0 || waitingForSend || !targets.length || version !== draftVersion.current) return;
+    const submittedVersion = ++draftVersion.current;
+    setRefusedNote(null);
+    const keepWhileSending = chatLine && (!!retryRooms || targets.some((c) => {
+      if (provOf(c) !== 'twitch') return false;
+      const room = useChatConnectionStore.getState().channels.get(twitchRoomLogin(c.channel))?.roomState;
+      return (room?.modes?.slow_seconds ?? room?.slow ?? 0) > 0;
+    }));
+    if (keepWhileSending) {
+      setPendingRooms((pending) => new Set([...pending, ...targetKeys]));
+    } else {
       setText('');
       setReplyingTo(null);
-      queueSend(channel, () => sendToSource(channel, body, { parentId: messageId, parentUser: username }));
-      return;
+      setRetryRooms(null);
     }
-    // Only the chats we can actually post to (Twitch, or a connected Kick/YouTube).
-    // A selected-but-not-logged-in (or read-only) source is skipped, never silently
-    // "sent": the picker badges and connect chips tell the user why.
-    const targets = selected.filter(canSendTo);
-    if (targets.length === 0) return;
-    setText('');
-    for (const c of targets) queueSend(c, () => sendToSource(c, body));
-  }, [text, selected, replyingTo, canSendTo, queueSend]);
+    if (retryRooms) retryBody.current = body;
+    const round = { body, handedBack: new Set<string>() };
+    sendRounds.current.add(round);
+    latestRound.current = round;
+    const attempts = targets.map((c) => queueSend(c, () => replyingTo
+      ? sendToSource(c, body, { parentId: replyingTo.messageId, parentUser: replyingTo.username })
+      : sendToSource(c, body)));
+    void Promise.allSettled(attempts).then((results) => {
+      sendRounds.current.delete(round);
+      const refused = new Set(round.handedBack);
+      let slowRefusal = false;
+      let why = '';
+      const sourceRefusals: SourceSendRefused[] = [];
+      results.forEach((result, i) => {
+        if (result.status === 'fulfilled') return;
+        const key = sourceKey(targets[i]);
+        refused.add(key);
+        if (result.reason instanceof SourceSendRefused) sourceRefusals.push(result.reason);
+        if (result.reason instanceof TwitchSlowModeError) slowRefusal = true;
+        else {
+          Logger.warn(`[Blended] send to ${key} failed:`, result.reason);
+          const words = typeof result.reason === 'string' ? result.reason : result.reason instanceof Error ? result.reason.message : '';
+          if (!why) why = words.trim().replace(/\.$/, '') || 'it could not be sent';
+        }
+      });
+      if (keepWhileSending) {
+        setPendingRooms((pending) => new Set([...pending].filter((key) => !targetKeys.includes(key))));
+      }
+      const sameAccount = useAppStore.getState().currentUser?.user_id === accountId;
+      const boxLine = textRef.current.trim();
+      const holdsThis = !boxLine || boxLine === body;
+      const wordsComeBack = sameAccount && holdsThis && !!inputRef.current;
+      for (const refusal of sourceRefusals) sourceRefusedNote(refusal, wordsComeBack ? undefined : body);
+      if (!sameAccount) return;
+      const untouched = draftVersion.current === submittedVersion;
+      const stillOpen = openChannels.current.some((c) => refused.has(sourceKey(c)));
+      const latest = latestRound.current === round;
+      if (untouched) {
+        if (holdsThis) {
+          retryBody.current = body;
+          setRetryRooms(refused.size && (stillOpen || keepWhileSending) ? refused : null);
+        }
+      } else if (latest && retryBody.current === body) setRetryRooms((rooms) => rooms && refused.size && (stillOpen || keepWhileSending) ? refused : null);
+      if (!refused.size) {
+        if (untouched && keepWhileSending) {
+          setText('');
+          setReplyingTo(null);
+          setRetryRooms(null);
+        }
+        return;
+      }
+      const boxEmpty = !textRef.current.trim();
+      if (!untouched && !boxEmpty) return;
+      if (boxEmpty) {
+        setText(text);
+        textRef.current = text;
+        setReplyingTo((current) => current ?? replyingTo);
+        if (!slowRefusal && why) setRefusedNote({ text, reason: why });
+        if (stillOpen) {
+          retryBody.current = body;
+          setRetryRooms(refused);
+        }
+      }
+    });
+  };
 
   // Scroll-to-pause, mirroring ChatWidget: `onPauseIntent` is the primary pause (fires
   // on a real scroll-up gesture, before any threshold); `onScroll` adds distance-based
@@ -637,10 +1144,63 @@ export function BlendedChatPane({
       : `${selected.length} of ${channels.length} chats`;
 
   return (
-    <div ref={paneRef} className={`flex h-full min-h-0 min-w-0 flex-1 flex-col ${transparent ? 'bg-transparent' : 'bg-secondary'}`}>
+    <div
+      ref={paneRef}
+      className={`flex h-full min-h-0 min-w-0 flex-1 flex-col ${transparent ? 'bg-transparent' : 'bg-secondary'}`}
+      data-chat-bg={transparent ? undefined : chatBackground}
+    >
+      {!readOnly && (
+        <>
+          <div className="flex items-center justify-between gap-2 border-b border-borderSubtle bg-glass/40 px-2.5 py-1.5 backdrop-blur-md">
+            <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-textSecondary">
+              Blended chat · {channels.length} {channels.length === 1 ? 'room' : 'rooms'}
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {twitchRooms.length > 0 && isAuthenticated && Boolean(accountId) && <ChatIdentityPopover variant="bar" />}
+              <ChatProfilePopover variant="bar" />
+              <ChatFilterPopover
+                channelKey="blended"
+                filterId={blendedFilterId}
+                onFilterIdChange={setBlendedFilterId}
+                variant="bar"
+              />
+              <ChatTranslateButton chat={BLENDED_AUTO_TRANSLATE_KEY} rooms={blendedSliceKeys} variant="bar" />
+              <Tooltip content="Search blended chat (Ctrl+F)" side="bottom">
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen((o) => !o)}
+                  aria-label="Search blended chat"
+                  aria-pressed={searchOpen}
+                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
+                    searchOpen
+                      ? 'border-accent/40 bg-accent/10 text-accent'
+                      : 'border-borderSubtle bg-surface/50 text-textSecondary hover:bg-textPrimary/[0.06] hover:text-textPrimary'
+                  }`}
+                >
+                  <MagnifyingGlass size={13} weight="bold" aria-hidden />
+                </button>
+              </Tooltip>
+            </div>
+          </div>
+          <ChatFilterStrip
+            channelKey="blended"
+            filterId={blendedFilterId}
+            onFilterIdChange={setBlendedFilterId}
+          />
+        </>
+      )}
       <div ref={setFeedEl} className="relative min-h-0 flex-1 overflow-hidden">
+        {!readOnly && searchOpen && (
+          <ChatSearchBar
+            channelKey={null}
+            channels={blendedSliceKeys}
+            onJumpTo={(id) => jumpToSearchMessage(id)}
+            onClose={() => setSearchOpen(false)}
+          />
+        )}
         <ChatMessageList
-          messages={messages}
+          messages={repeatProjection.visible}
+          repeatMap={repeatProjection.repeats}
           renderToken={revision}
           isPaused={paused}
           onScroll={onScroll}
@@ -661,12 +1221,20 @@ export function BlendedChatPane({
           scrollToBottomRef={listScrollToBottomRef}
           hoverPause
           hoverPauseOff={hoverPauseOff}
+          emptyNote={
+            !readOnly &&
+            (Boolean(blendedFilterId) || blendedFilterIds.length > 0) &&
+            messages.length > 0 &&
+            repeatProjection.visible.length === 0
+              ? 'No messages match active filters'
+              : null
+          }
         />
         {/* The top-of-chat stack, over the feed: a strip per hype train, the
             card for a mention too old to scroll to, then the pinned mentions. */}
-        <ChatOverlayStack top={8} maxHeight={topStack.maxHeight} more={topStack.more} onBottom={setStackBottom}>
+        <ChatOverlayStack top={8} hidden={searchOpen} maxHeight={topStack.maxHeight} more={topStack.more} onBottom={setStackBottom}>
           <HypeStackCard
-            trains={trainList}
+            trains={showHypeTrain ? trainList : NO_TRAINS}
             stack={topStack.control.hype}
             measure={topStack.measure}
             confettiTarget={feedEl}
@@ -693,8 +1261,9 @@ export function BlendedChatPane({
               rooms={pinRoomRefs}
               active
               chatViewActive
-              searchOpen={false}
+              searchOpen={searchOpen}
               onOpenOwn={openPinnedMention}
+              onReply={replyToPinnedMention}
               stack={topStack.control.mention_pins}
               measure={topStack.measure}
             />
@@ -721,14 +1290,14 @@ export function BlendedChatPane({
       <div className="relative border-t border-white/5 p-2">
         {/* This box sends to several chats, so no live check: a cheer Rust
             held asks here once, and a refused one comes back to the box. */}
-        <CheerBar channelLogin={cheerChannel} channelId={undefined} onSetText={setText} />
+        <CheerBar channelLogin={cheerChannel} channelId={undefined} onSetText={editText} />
         {replyingTo && (
           // A merged feed always says which room the reply goes to.
           <ReplyContextCard
             username={replyingTo.username}
             row={replyingTo.row}
             source={{ provider: provOf(replyingTo.channel), channelName: replyingTo.channel.channelName }}
-            onCancel={() => setReplyingTo(null)}
+            onCancel={cancelReply}
           />
         )}
         {restrictedTargets.length > 0 && (
@@ -743,6 +1312,33 @@ export function BlendedChatPane({
               );
             })}
           </div>
+        )}
+        {refusedNote && body && body === refusedNote.text.trim() && (
+          <div className="mb-1.5 flex items-center gap-1.5 text-xs" role="alert">
+            <WarningCircle size={13} weight="fill" className="shrink-0 text-warning" aria-hidden />
+            <span className="min-w-0 flex-1 text-textSecondary">Not sent: {refusedNote.reason}</span>
+            <span className="text-textMuted" aria-hidden>·</span>
+            <button
+              type="button"
+              onClick={handleSend}
+              disabled={slowWait > 0 || waitingForSend || !targets.length}
+              className="shrink-0 px-1 font-semibold text-accent hover:opacity-80 disabled:opacity-50"
+            >
+              Send again
+            </button>
+          </div>
+        )}
+        {retryRooms && (
+          <p id={retryNoticeId} className="mb-1.5 text-xs text-textSecondary">
+            {targets.length
+              ? `Retry in ${targets.map((c) => c.channelName).join(', ')}`
+              : 'Select a remaining chat to retry this message.'}
+          </p>
+        )}
+        {slowWait > 0 && (
+          <p id={slowNoticeId} className="mb-1.5 text-xs tabular-nums text-warning">
+            Slow mode · Send again in {slowWait}s
+          </p>
         )}
         <div className="relative flex items-center gap-2">
           {/* Target picker: themed, grouped-by-provider, multi-select. */}
@@ -836,8 +1432,8 @@ export function BlendedChatPane({
             ref={inputRef}
             value={text}
             disabled={inputRestricted}
-            aria-describedby={restrictedTargets.length ? restrictionNoticeId : undefined}
-            onChange={(e) => setText(e.target.value)}
+            aria-describedby={describedBy(restrictedTargets.length > 0)}
+            onChange={(e) => editText(e.target.value)}
             onKeyDown={(e) => {
               if (isImeComposing(e)) return;
               if (e.key === 'Enter' && !e.shiftKey) {
@@ -845,7 +1441,7 @@ export function BlendedChatPane({
                 handleSend();
               } else if (e.key === 'Escape' && replyingTo) {
                 e.preventDefault();
-                setReplyingTo(null);
+                cancelReply();
               }
             }}
             placeholder={
@@ -868,11 +1464,8 @@ export function BlendedChatPane({
               type="button"
               onClick={handleSend}
               data-chat-restricted={inputRestricted ? '' : undefined}
-              aria-describedby={inputRestricted ? restrictionNoticeId : undefined}
-              disabled={
-                !text.trim() ||
-                (replyingTo ? !canSendTo(replyingTo.channel) : sendableSelected.length === 0)
-              }
+              aria-describedby={describedBy(inputRestricted)}
+              disabled={!body || slowWait > 0 || targets.length === 0 || waitingForSend}
               className="glass-button flex h-9 w-9 shrink-0 items-center justify-center self-center rounded text-white transition-all disabled:cursor-not-allowed disabled:opacity-50"
             >
               <PaperPlaneTilt size={20} weight="bold" aria-hidden />
@@ -882,6 +1475,14 @@ export function BlendedChatPane({
       </div>
       )}
     </div>
+  );
+}
+
+export function BlendedChatPane(props: Parameters<typeof BlendedChatPaneInner>[0]) {
+  return (
+    <ChatProfileProvider>
+      <BlendedChatPaneInner {...props} />
+    </ChatProfileProvider>
   );
 }
 

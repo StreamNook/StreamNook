@@ -5,7 +5,6 @@
 export interface HoldFlag {
   set: () => void;
   clear: () => void;
-  /** Whether the press was a hold, clearing the mark. */
   consume: () => boolean;
 }
 

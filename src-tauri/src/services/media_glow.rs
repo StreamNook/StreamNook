@@ -243,7 +243,6 @@ pub async fn submit(key: &str, rgba: &[u8], _width: usize, _height: usize) -> Op
 /// A slot closed. Dropping the entry means the next stream in that slot starts
 /// from its own first frame rather than easing out of the previous channel's
 /// colour.
-#[allow(dead_code)]
 pub async fn forget(key: &str) {
     LIVE.lock().await.remove(key);
     ORDER.lock().await.retain(|k| k != key);

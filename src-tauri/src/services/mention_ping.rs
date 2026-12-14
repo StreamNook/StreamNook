@@ -106,8 +106,38 @@ struct PingPayload<'a> {
 }
 
 static CONFIG: Lazy<RwLock<Option<PingConfig>>> = Lazy::new(|| RwLock::new(None));
+static CUSTOM_SOUNDS: Lazy<RwLock<HashMap<String, String>>> =
+    Lazy::new(|| RwLock::new(HashMap::new()));
 static LAST: Lazy<Mutex<(Option<Instant>, HashMap<String, Instant>)>> =
     Lazy::new(|| Mutex::new((None, HashMap::new())));
+static HIGHLIGHT_LAST: Lazy<Mutex<HashMap<String, Instant>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+static SEEN_IDS: Lazy<Mutex<VecDeque<String>>> =
+    Lazy::new(|| Mutex::new(VecDeque::new()));
+const SEEN_IDS_CAP: usize = 128;
+
+fn custom_sounds_from(settings: &Settings) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    let Some(list) = settings
+        .extra
+        .get("chat_highlights")
+        .and_then(|v| v.get("custom_sounds"))
+        .and_then(serde_json::Value::as_array)
+    else {
+        return map;
+    };
+    for s in list {
+        if let (Some(id), Some(path)) = (
+            s.get("id").and_then(serde_json::Value::as_str),
+            s.get("path").and_then(serde_json::Value::as_str),
+        ) {
+            if !id.is_empty() && !path.is_empty() {
+                map.insert(id.to_string(), path.to_string());
+            }
+        }
+    }
+    map
+}
 
 fn config_from(settings: &Settings) -> Option<PingConfig> {
     let design = &settings.chat_design;
@@ -130,9 +160,13 @@ fn config_from(settings: &Settings) -> Option<PingConfig> {
     Some(PingConfig { mention: with_path(mention), reply: with_path(reply) })
 }
 
-/// Re-read the mention sound settings. Called on load and on every save.
+/// Re-read the mention sound settings and custom sound table. Called on load and on every save.
 pub fn refresh(settings: &Settings) {
     let next = config_from(settings);
+    let sounds = custom_sounds_from(settings);
+    if let Ok(mut m) = CUSTOM_SOUNDS.write() {
+        *m = sounds;
+    }
     if let Ok(mut g) = CONFIG.write() {
         if *g != next {
             *g = next;
@@ -249,6 +283,158 @@ fn should_ping<'c>(
     Some(tone)
 }
 
+/// Per-rule cooldown gate for highlight sounds (phrase/user/badge).
+fn should_ping_highlight(
+    rule_id: &str,
+    cooldown_ms: u64,
+    sent_at: Option<i64>,
+    now_ms: i64,
+    now: Instant,
+    last: &mut HashMap<String, Instant>,
+) -> bool {
+    if sent_at.is_some_and(|t| now_ms - t > MAX_AGE_MS) {
+        return false;
+    }
+    let cd = Duration::from_millis(cooldown_ms);
+    if !cd.is_zero() && last.get(rule_id).is_some_and(|t| now.duration_since(*t) < cd) {
+        return false;
+    }
+    last.insert(rule_id.to_string(), now);
+    // Keep the table bounded on long sessions.
+    if last.len() > 256 {
+        last.retain(|_, t| now.duration_since(*t) < Duration::from_secs(300));
+    }
+    true
+}
+
+/// Returns true the first time a non-empty message id is seen, false on
+/// replays or duplicate deliveries across connections.
+fn mark_seen_id(id: &str) -> bool {
+    if id.is_empty() {
+        return true;
+    }
+    let mut guard = SEEN_IDS.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.iter().any(|seen| seen == id) {
+        return false;
+    }
+    if guard.len() >= SEEN_IDS_CAP {
+        guard.pop_front();
+    }
+    guard.push_back(id.to_string());
+    true
+}
+
+fn emit_tone(channel: &str, tone: &Tone) {
+    if let Some(app) = crate::services::providers::app_handle() {
+        let id = issue(Instant::now(), &mut UNCLAIMED.lock().unwrap_or_else(|e| e.into_inner()));
+        let payload = PingPayload {
+            id,
+            channel,
+            sound: &tone.sound,
+            volume: tone.volume,
+            path: tone.path.as_deref(),
+        };
+        let in_tray = crate::services::app_exit::main_in_tray();
+        for target in players(app.webview_windows().into_keys(), in_tray) {
+            let _ = app.emit_to(target.as_str(), EVENT, &payload);
+        }
+    }
+}
+
+/// Resolve the tone a live verdict should play:
+/// 1. Mention/reply sound when configured (unless the room is muted in inbox).
+/// 2. Highlight rule sound (phrase/user/badge) otherwise, including as a
+///    fallback on mentions/replies when no dedicated mention/reply sound is set.
+fn resolve_verdict_tone(
+    config: Option<&PingConfig>,
+    custom_sounds: &HashMap<String, String>,
+    mentioned: bool,
+    reply_to_me: bool,
+    room_muted: bool,
+    highlight_sound: Option<&crate::services::chat_rules::HighlightSound>,
+    channel: &str,
+    sent_at: Option<i64>,
+    now_ms: i64,
+    now: Instant,
+    mention_last: &mut (Option<Instant>, HashMap<String, Instant>),
+    hl_last: &mut HashMap<String, Instant>,
+) -> Option<Tone> {
+    let is_mention_or_reply = mentioned || reply_to_me;
+    if is_mention_or_reply && !room_muted {
+        if let Some(cfg) = config {
+            if cfg.tone(mentioned, reply_to_me).is_some() {
+                return should_ping(cfg, mentioned, reply_to_me, channel, sent_at, now_ms, now, mention_last)
+                    .cloned();
+            }
+        }
+    }
+    let hs = highlight_sound?;
+    if is_mention_or_reply && room_muted {
+        return None;
+    }
+    let mut t = tone(Some(&hs.sound_id), hs.sound_volume)?;
+    if t.volume == 0 {
+        return None;
+    }
+    if t.sound.starts_with("file:") {
+        t.path = custom_sounds.get(&t.sound).cloned();
+    }
+    should_ping_highlight(&hs.rule_id, hs.cooldown_ms, sent_at, now_ms, now, hl_last).then_some(t)
+}
+
+/// Single entry point for all live chat sounds (mentions, replies, gifts, and
+/// highlight rules). Fires at most once per message across every open window
+/// via `mention_ping_claim`.
+pub fn on_live_verdict(
+    msg: &ChatMessage,
+    verdict: &crate::services::chat_rules::Verdict,
+    room_muted: bool,
+) {
+    if msg.metadata.from_backfill {
+        return;
+    }
+    let mentioned = verdict.mentioned || verdict.gift_to_me;
+    let reply_to_me = verdict.reply_to_me;
+    if !mentioned && !reply_to_me && verdict.highlight_sound.is_none() {
+        return;
+    }
+    if crate::services::streamer_mode::StreamerMode::is_active()
+        || crate::services::chat_profiles::ChatProfiles::should_mute_highlight_sounds()
+    {
+        return;
+    }
+    if !mark_seen_id(&msg.id) {
+        return;
+    }
+    let config = CONFIG.read().ok().and_then(|g| g.clone());
+    let custom = CUSTOM_SOUNDS.read().ok().map(|g| g.clone()).unwrap_or_default();
+    let channel = msg.channel.trim_start_matches('#').to_lowercase();
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let now = Instant::now();
+    let sent_at = arrival_at_ms(msg);
+    let tone = {
+        let mut m_last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        let mut h_last = HIGHLIGHT_LAST.lock().unwrap_or_else(|e| e.into_inner());
+        resolve_verdict_tone(
+            config.as_ref(),
+            &custom,
+            mentioned,
+            reply_to_me,
+            room_muted,
+            verdict.highlight_sound.as_ref(),
+            &channel,
+            sent_at,
+            now_ms,
+            now,
+            &mut m_last,
+            &mut h_last,
+        )
+    };
+    if let Some(tone) = tone {
+        emit_tone(&channel, &tone);
+    }
+}
+
 /// Called for each live message after the rule engine has judged it.
 pub fn on_live_message(msg: &ChatMessage, mentioned: bool, reply_to_me: bool) {
     if (!mentioned && !reply_to_me) || msg.metadata.from_backfill {
@@ -257,7 +443,9 @@ pub fn on_live_message(msg: &ChatMessage, mentioned: bool, reply_to_me: bool) {
     let Some(config) = CONFIG.read().ok().and_then(|g| g.clone()) else {
         return;
     };
-    if crate::services::streamer_mode::StreamerMode::is_active() {
+    if crate::services::streamer_mode::StreamerMode::is_active()
+        || crate::services::chat_profiles::ChatProfiles::should_mute_highlight_sounds()
+    {
         return;
     }
     let channel = msg.channel.trim_start_matches('#').to_lowercase();
@@ -275,22 +463,8 @@ pub fn on_live_message(msg: &ChatMessage, mentioned: bool, reply_to_me: bool) {
         .cloned(),
         Err(_) => None,
     };
-    let Some(tone) = tone else {
-        return;
-    };
-    if let Some(app) = crate::services::providers::app_handle() {
-        let id = issue(Instant::now(), &mut UNCLAIMED.lock().unwrap_or_else(|e| e.into_inner()));
-        let payload = PingPayload {
-            id,
-            channel: &channel,
-            sound: &tone.sound,
-            volume: tone.volume,
-            path: tone.path.as_deref(),
-        };
-        let in_tray = crate::services::app_exit::main_in_tray();
-        for target in players(app.webview_windows().into_keys(), in_tray) {
-            let _ = app.emit_to(target.as_str(), EVENT, &payload);
-        }
+    if let Some(tone) = tone {
+        emit_tone(&channel, &tone);
     }
 }
 
@@ -309,7 +483,6 @@ mod tests {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn fires(
         c: &PingConfig,
         mentioned: bool,
@@ -483,5 +656,123 @@ mod tests {
         assert_eq!(arrival_at_ms(&msg), Some(1_045_000));
         msg.received_at_ms = None;
         assert_eq!(arrival_at_ms(&msg), Some(1_000_000));
+    }
+
+    #[test]
+    fn mention_falls_back_to_highlight_sound_when_mention_sound_is_off() {
+        let hs = crate::services::chat_rules::HighlightSound {
+            rule_id: "p1".into(),
+            sound_id: "file:bell".into(),
+            cooldown_ms: 3000,
+            sound_volume: None,
+        };
+        let custom = HashMap::from([("file:bell".into(), "C:/sounds/bell.wav".into())]);
+        let mut m_last = (None, HashMap::new());
+        let mut h_last = HashMap::new();
+        let t0 = Instant::now();
+        // Mention sound off -> falls back to the matching highlight phrase's sound.
+        let picked = resolve_verdict_tone(
+            None,
+            &custom,
+            true,
+            false,
+            false,
+            Some(&hs),
+            "streamdatabase",
+            Some(1000),
+            1500,
+            t0,
+            &mut m_last,
+            &mut h_last,
+        )
+        .expect("highlight sound should fire when mention_sound is off");
+        assert_eq!(picked.sound, "file:bell");
+        assert_eq!(picked.path.as_deref(), Some("C:/sounds/bell.wav"));
+
+        // Mention sound configured -> plays mention sound only (never highlight fallback).
+        let c = cfg(true);
+        let mut m_last = (None, HashMap::new());
+        let mut h_last = HashMap::new();
+        let picked = resolve_verdict_tone(
+            Some(&c),
+            &custom,
+            true,
+            false,
+            false,
+            Some(&hs),
+            "streamdatabase",
+            Some(1000),
+            1500,
+            t0,
+            &mut m_last,
+            &mut h_last,
+        )
+        .expect("mention sound wins when configured");
+        assert_eq!(picked.sound, "boop");
+        assert!(h_last.is_empty(), "highlight rule should not fire when mention sound handled it");
+
+        // Muted room suppresses mention fallback too.
+        let mut m_last = (None, HashMap::new());
+        let mut h_last = HashMap::new();
+        assert!(resolve_verdict_tone(
+            None,
+            &custom,
+            true,
+            false,
+            true,
+            Some(&hs),
+            "streamdatabase",
+            Some(1000),
+            1500,
+            t0,
+            &mut m_last,
+            &mut h_last,
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn highlight_sound_volume_forwards_clamps_mutes_and_keeps_custom_path() {
+        let custom = HashMap::from([("file:bell".into(), "C:/sounds/bell.wav".into())]);
+        let t0 = Instant::now();
+
+        let pick = |sound_id: &str, sound_volume: Option<u32>, h_last: &mut HashMap<String, Instant>| {
+            let hs = crate::services::chat_rules::HighlightSound {
+                rule_id: "r1".into(),
+                sound_id: sound_id.into(),
+                cooldown_ms: 3000,
+                sound_volume,
+            };
+            let mut m_last = (None, HashMap::new());
+            resolve_verdict_tone(
+                None,
+                &custom,
+                false,
+                false,
+                false,
+                Some(&hs),
+                "chan",
+                Some(1000),
+                1500,
+                t0,
+                &mut m_last,
+                h_last,
+            )
+        };
+
+        assert_eq!(pick("boop", None, &mut HashMap::new()).unwrap().volume, 100);
+        assert_eq!(pick("boop", Some(65), &mut HashMap::new()).unwrap().volume, 65);
+        assert_eq!(pick("boop", Some(150), &mut HashMap::new()).unwrap().volume, 150);
+        assert_eq!(pick("boop", Some(250), &mut HashMap::new()).unwrap().volume, 200);
+
+        let mut h_last = HashMap::new();
+        assert!(pick("boop", Some(0), &mut h_last).is_none());
+        assert!(h_last.is_empty());
+
+        let mut h_last_custom = HashMap::new();
+        let custom_tone = pick("file:bell", Some(140), &mut h_last_custom).unwrap();
+        assert_eq!(custom_tone.sound, "file:bell");
+        assert_eq!(custom_tone.path.as_deref(), Some("C:/sounds/bell.wav"));
+        assert_eq!(custom_tone.volume, 140);
     }
 }

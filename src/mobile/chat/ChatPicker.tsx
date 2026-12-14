@@ -1,11 +1,7 @@
-// The "add a chat" picker: a search for any channel, then your follows that
-// are live, then your follows that are offline. Tap a row to open its chat; a
-// chat already open is marked "Open" where it sits, and tapping it switches to
-// it. The lists are Rust's (`chat_picker`, built from the Following snapshot,
-// so opening this makes no request); searching is `search_chat_rooms`.
-//
-// Drawn inline as the Chats tab when no chat is open, and inside AddChatSheet
-// from the strip's + (and the chat menu's "Add a chat").
+// The "add a chat" picker: a search for any channel, then your live follows,
+// then your offline follows. The lists are Rust's (`chat_picker`, built from the
+// Following snapshot, so opening this makes no request); searching is
+// `search_chat_rooms`. Inline as the Chats tab when no chat is open, and in AddChatSheet.
 import React, { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Check, MagnifyingGlass, Plus } from 'phosphor-react';
@@ -43,7 +39,6 @@ interface PickerLists {
   mixed_platforms: boolean;
 }
 
-/** The platforms the phone chats on. */
 const PLATFORMS = ['twitch', 'kick'];
 const EMPTY: PickerLists = { live: [], offline: [], mixed_platforms: false };
 
@@ -140,7 +135,6 @@ const LIST_FADE = {
 } as const;
 
 export const ChatPicker: React.FC<{
-  /** After a chat opens (the sheet closes itself). */
   onPicked?: () => void;
   /** Extra space under the lists (the inline picker clears the tab bar). */
   bottomClearance?: string;
@@ -155,7 +149,6 @@ export const ChatPicker: React.FC<{
   const revision = useChatTabsStore((s) => s.revision);
   const addTab = useChatTabsStore((s) => s.addTab);
   const setActive = useChatTabsStore((s) => s.setActive);
-  // The snapshot's Following lists moved: read the picker again.
   const following = useAppStore((s) => s.following);
   const collabs = useAppStore((s) => s.collaborations);
   const sharedChats = useAppStore((s) => s.sharedChats);

@@ -19,7 +19,6 @@ describe('normaliseResolution', () => {
   });
 
   it('keeps "no claim" distinct from "not answered"', () => {
-    // Both keys asked, neither claimed, both answered: nothing to retry.
     expect(normaliseResolution({ resolved: {}, unresolved: [] }, keys)).toEqual({
       resolved: {},
       unresolved: [],
@@ -27,8 +26,7 @@ describe('normaliseResolution', () => {
   });
 
   it('reads an older backend’s bare map rather than throwing on it', () => {
-    // A frontend hot-reloaded against an older Rust build gets this shape. It
-    // used to be the whole contract, so it must still mean what it meant.
+    // A frontend hot-reloaded against an older Rust build gets this shape.
     expect(normaliseResolution({ 'kick:1': '249031143' }, keys)).toEqual({
       resolved: { 'kick:1': '249031143' },
       unresolved: [],

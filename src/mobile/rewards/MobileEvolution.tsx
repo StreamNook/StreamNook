@@ -10,6 +10,8 @@ import { Check, X } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
 import {
+  AUTO_SWAP_DETAIL,
+  AUTO_SWAP_LABEL,
   EVOLUTION_CLOSED_TOAST,
   endsLabel,
   equipEvolutionLane,
@@ -18,12 +20,13 @@ import {
   laneTarget,
   setEvolutionClosed,
   shownLane,
+  takesTurns,
+  useAutoSwap,
   type EvolutionBoard,
   type EvolutionLane,
   type EvolutionTrack,
 } from '../../services/evolution';
 
-// The last board this session, so returning to the tab paints at once.
 let lastBoard: EvolutionBoard | null = null;
 // How tall the section was the last time it had lines: while the board is on
 // its way it holds that much room, so the missing list under it never jumps
@@ -158,6 +161,37 @@ const LaneRow = ({
   );
 };
 
+const AutoSwapRow = () => {
+  const [on, flip] = useAutoSwap();
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={AUTO_SWAP_LABEL}
+      onClick={flip}
+      className="mt-2.5 flex w-full items-center gap-3 px-3 py-1 text-left active:opacity-70 transition-opacity"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] font-medium text-textPrimary">{AUTO_SWAP_LABEL}</span>
+        <span className="mt-0.5 block text-[11.5px] leading-snug text-textMuted">{AUTO_SWAP_DETAIL}</span>
+      </span>
+      <span
+        aria-hidden
+        className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors ${
+          on ? 'bg-accent' : 'bg-textPrimary/25'
+        }`}
+      >
+        <span
+          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.3)] transition-transform ${
+            on ? 'translate-x-5' : 'translate-x-1'
+          }`}
+        />
+      </span>
+    </button>
+  );
+};
+
 export function MobileEvolution() {
   const [board, setBoard] = useState<EvolutionBoard | null>(lastBoard);
   const [pending, setPending] = useState<{ track: string; lane: string } | null>(null);
@@ -272,7 +306,7 @@ export function MobileEvolution() {
                 </button>
               </div>
               <p className="text-[11.5px] text-textMuted truncate">
-                {progress ?? (active ? 'Evolving' : 'Pick a Pokémon to evolve · one at a time')}
+                {progress ?? (active && active.current !== null ? 'Evolving' : 'Pick a Pokémon to evolve · one at a time')}
                 {' · ends '}
                 <span className="font-medium text-textSecondary">{endsLabel(track.ends_ms)}</span>
               </p>
@@ -289,6 +323,7 @@ export function MobileEvolution() {
                 />
               ))}
             </div>
+            {takesTurns(track) && <AutoSwapRow />}
           </section>
         );
       })}

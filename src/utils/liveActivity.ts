@@ -26,8 +26,6 @@ const CATEGORY_ACTIVITY: Record<string, string> = {
   'Animals, Aquariums, and Zoos': 'Hanging with the animals',
 };
 
-// The activity line for a live category, or null when no category is set (the
-// caller then falls back to the stream title or a generic line).
 export function liveActivityText(category?: string | null): string | null {
   const name = category?.trim();
   if (!name) return null;

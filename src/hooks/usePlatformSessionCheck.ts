@@ -4,15 +4,9 @@ import { useVisibleInterval } from '../utils/useVisibleInterval';
 import { Logger } from '../utils/logger';
 
 /**
- * Periodically confirm the connected Kick / YouTube sessions are still accepted,
- * signing out any the platform has revoked.
- *
- * This exists because `kick_is_connected` / `youtube_is_connected` are pure
- * in-memory reads — they answer "do we hold a token", never "does it still work".
- * Polling those every 5s (which several surfaces used to do, once per pane) could
- * not detect a revoked token, so the Accounts row would keep reading "Connected"
- * for a dead session until the next send failed. One real check on a long period
- * replaces all of that and is strictly more informative.
+ * `kick_is_connected` / `youtube_is_connected` are pure in-memory reads: they
+ * answer "do we hold a token", never "does it still work". This is the real
+ * check, signing out any session the platform has revoked.
  *
  * Mount ONCE, in the main window only. The backend broadcasts
  * `platform-account-changed` to every window, so popouts learn without running a

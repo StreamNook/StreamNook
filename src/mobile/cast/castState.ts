@@ -1,8 +1,6 @@
 // The page's read-only mirror of Rust's cast session (services/cast_session.rs).
-//
-// Rust owns every decision: what the TV plays, following raids and switches,
-// retrying a stream the TV refused. This module only holds the last state Rust
-// emitted so components can render it, and forwards the viewer's taps.
+// Rust owns every decision; this module only holds the last state Rust emitted
+// so components can render it, and forwards the viewer's taps.
 import { useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -70,7 +68,6 @@ export function useCastState(): CastState {
   return useSyncExternalStore(subscribe, () => current);
 }
 
-/** Platforms whose streams a Cast device can fetch on its own. */
 export function isCastable(stream: TwitchStream | null): boolean {
   const provider = streamProvider(stream);
   return provider === 'twitch' || provider === 'kick';

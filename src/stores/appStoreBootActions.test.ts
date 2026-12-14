@@ -28,7 +28,6 @@ const get = () => useAppStore.getState();
 const stream = { user_login: 'zerator', user_name: 'ZeratoR', user_id: '41719107' };
 const superseded = () => invokeMock.mock.calls.filter(([c]) => c === 'link_superseded');
 
-/** Rust answers every start the way a healthy one does; the rest answers nothing. */
 function answerEverything() {
   let n = 0;
   invokeMock.mockImplementation(async (cmd: string) => {
@@ -37,6 +36,7 @@ function answerEverything() {
       return { superseded: false, row: stream, stream: { url: `http://localhost/relay-${++n}.m3u8`, quality: 'best', ticket: n } };
     }
     if (cmd === 'watch_open_room') return { superseded: false, room: { login: 'zerator', latest_vod: null } };
+    if (cmd === 'kick_chat_history') return [];
     return undefined;
   });
 }
@@ -62,7 +62,6 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
-/** Runs `start` (plainly, or under the automatic flag) and lets everything it awaits finish. */
 async function run(start: () => Promise<unknown>, automatically = false) {
   let p: Promise<unknown> = Promise.resolve();
   if (automatically) runAsAutomatic(() => void (p = start()));
@@ -85,7 +84,6 @@ const starts: Array<[string, () => Promise<unknown>, number]> = [
 
 describe('a start the person makes while the app boots', () => {
   it.each(starts)('%s tells Rust the page acted, with the stamp the page has heard', async (_name, start, count) => {
-    // Fails against the old store: no start has the entry line.
     await run(start);
     expect(superseded()).toHaveLength(count);
     expect(superseded()[0][1]).toEqual({ seen: 7 });
@@ -114,8 +112,7 @@ describe('a start the person makes while the app boots', () => {
 describe('a start the app makes by itself while the app boots', () => {
   it.each(starts)('%s tells Rust nothing under runAsAutomatic, hand-overs included', async (_name, start) => {
     // The flag lasts only through the call's synchronous part, so a start that
-    // hands over after an await (the provider path) has to carry it. Fails
-    // without keepAutomatic: the provider case then makes one call.
+    // hands over after an await (the provider path) has to carry it.
     await run(start, true);
     expect(superseded()).toHaveLength(0);
   });
@@ -136,8 +133,6 @@ describe('autoSelectHomeTab', () => {
   });
 
   it('is not a page the boot watch counts, while a tab click is', async () => {
-    // Fails if autoSelectHomeTab is a plain set: Home's own choice during boot
-    // would drop a link no person overrode.
     const stop = watchBootActions(useAppStore, ((cmd: string, args?: Record<string, unknown>) => invokeMock(cmd, args)) as never);
     useAppStore.setState({ homeActiveTab: 'following' });
     invokeMock.mockClear();
@@ -153,8 +148,6 @@ describe('autoSelectHomeTab', () => {
 
 describe('loadSettings restores the saved platform', () => {
   it('as an automatic write the boot watch ignores', async () => {
-    // Fails if the restore is a plain set: a person's platform choice and the
-    // app's restore of the saved one would look the same to the watch.
     invokeMock.mockImplementation(async (cmd: string) =>
       cmd === 'load_settings' ? { active_platform: 'twitch', chat_placement: 'right' } : undefined,
     );
@@ -164,7 +157,6 @@ describe('loadSettings restores the saved platform', () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(get().activePlatform).toBe('twitch');
     expect(superseded()).toHaveLength(0);
-    // A person's choice of platform is an action.
     get().setActivePlatform('all');
     await vi.advanceTimersByTimeAsync(10);
     expect(superseded()).toHaveLength(1);
@@ -176,7 +168,6 @@ describe('the entry lines (source pins)', () => {
   const text = readFileSync(resolve(__dirname, 'AppStore.ts'), 'utf8').replace(/\r\n/g, '\n');
   const NOTE = 'if (get().isBooting && isMainWindow()) noteBootAction(invoke);';
 
-  /** The text of a function from its header to the first await in it. */
   function entry(header: string): string {
     const from = text.lastIndexOf(header);
     expect(from).toBeGreaterThan(-1);

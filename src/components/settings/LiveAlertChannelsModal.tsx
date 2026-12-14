@@ -1,11 +1,7 @@
 // Which channels: every followed or favorited channel with its live-alerts
-// bell, and Copy from Twitch.
-//
-// Its own scrim catches a press outside the panel, and it stops there, so the
-// Settings dialog under it stays open; Escape closes only this. Rows take
-// their state from Rust's list answer (one read, again when the stored mute
-// list changes), never one call per row. A press sets the state the row shows
-// through the one ordered door (`setLiveAlert`).
+// bell, and Copy from Twitch. Its own scrim catches a press outside the panel
+// and stops there, so the Settings dialog under it stays open. Rows take their
+// state from Rust's one list answer, never one call per row.
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -29,7 +25,6 @@ import {
 
 type CopyLine = { text: string; undoId: number | null };
 
-/** Row answers made since the list was read, dropped with the next read. */
 interface Overrides {
   forList: AlertChannelList | null;
   on: Record<string, boolean | null>;

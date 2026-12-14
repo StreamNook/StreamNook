@@ -5,6 +5,8 @@
 // widening schedule while at least one row is mounted, and tells every
 // subscribed row the first URL that loads.
 
+import { SEVENTV_FORMATS } from './staticEmoteUrl';
+
 export type EmoteImageProbe = (url: string) => Promise<boolean>;
 
 /** Seconds to wait before each later sweep; the retry stops after the last. */
@@ -20,18 +22,17 @@ const MAX_SETTLED = 500;
 
 /**
  * Every CDN file worth trying for an emote, the preferred tier first. Each
- * tier is avif, then webp, then the emote's legacy format when its animation
- * is known (gif when animated, png when static).
+ * tier is tried in the app's format order, then in the emote's legacy format
+ * when its animation is known (gif when animated, png when static).
  */
 export function candidateUrls(id: string, preferredTier = '1x', animated?: boolean): string[] {
   const tiers = [preferredTier, ...TIERS.filter((t) => t !== preferredTier)];
-  const formats = ['avif', 'webp', ...(animated === undefined ? [] : [animated ? 'gif' : 'png'])];
+  const formats = [...SEVENTV_FORMATS, ...(animated === undefined ? [] : [animated ? 'gif' : 'png'])];
   return tiers.flatMap((tier) =>
     formats.map((format) => `https://cdn.7tv.app/emote/${id}/${tier}.${format}`),
   );
 }
 
-/** Loads the URL in an image element; true when the browser can decode it. */
 export const imageProbe: EmoteImageProbe = (url) =>
   new Promise((resolve) => {
     if (typeof Image === 'undefined') {
@@ -40,13 +41,10 @@ export const imageProbe: EmoteImageProbe = (url) =>
     }
     const img = new Image();
     img.referrerPolicy = 'no-referrer';
-    // A settled probe lets go of its file: the element is dropped right after,
-    // but it would otherwise keep the decoded image until a major collection.
     const settle = (ok: boolean) => {
       resolve(ok);
       img.onload = null;
       img.onerror = null;
-      img.removeAttribute('src');
     };
     img.onload = () => settle(true);
     img.onerror = () => settle(false);
@@ -73,7 +71,6 @@ interface Entry {
 export interface EmoteImageRetry {
   /** Starts or joins the emote's retry. Returns the function that leaves it. */
   subscribe: (emoteId: string, sub: EmoteImageSubscription) => () => void;
-  /** Rows currently waiting on an emote id (0 when idle). */
   subscriberCount: (emoteId: string) => number;
 }
 
@@ -111,7 +108,6 @@ export function createEmoteImageRetry(probe: EmoteImageProbe = imageProbe): Emot
     for (const l of listeners) l.onResolved(url);
   };
 
-  /** Tries each candidate in turn, one probe in flight at a time. */
   const sweep = async (id: string, entry: Entry): Promise<string | null> => {
     const first = [...entry.listeners.values()][0];
     for (const url of candidateUrls(id, first?.preferredTier, first?.animated)) {

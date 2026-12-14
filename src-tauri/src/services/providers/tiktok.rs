@@ -23,6 +23,7 @@ use super::{
 use crate::models::chat_layout::{
     Badge, ChatMessage, LayoutResult, MessageMetadata, MessageSegment,
 };
+use crate::utils::capped::{capped, Capped};
 use anyhow::Result;
 use async_trait::async_trait;
 use std::collections::{HashMap, HashSet};
@@ -184,6 +185,7 @@ impl ChatProvider for TikTokProvider {
                     dec_bridge_users();
                 }
             }
+            crate::services::chat_history::ChatHistory::clear_channel(&key::make_key("tiktok", &id_lc));
         }
         Ok(())
     }
@@ -201,6 +203,7 @@ impl ChatProvider for TikTokProvider {
                 dec_bridge_users();
                 log::debug!("[TikTok] released '{}' with window '{}'", id_lc, window);
             }
+            crate::services::chat_history::ChatHistory::clear_channel(&key::make_key("tiktok", id_lc));
             false
         });
     }
@@ -351,6 +354,19 @@ async fn handle_event(event: TikTokLiveEvent, channel_key: &str, id_lc: &str) {
     }
 }
 
+const LAYOUT_BURST: Duration = Duration::from_millis(400);
+
+/// Whether `room`'s layout message starts a new burst. Only rooms inside a
+/// burst are remembered.
+fn first_of_burst(last: &mut HashMap<String, Instant>, room: &str, now: Instant) -> bool {
+    last.retain(|_, at| now.saturating_duration_since(*at) < LAYOUT_BURST);
+    if last.contains_key(room) {
+        return false;
+    }
+    last.insert(room.to_string(), now);
+    true
+}
+
 /// Tell the player the room's co-host layout is changing, so it re-measures
 /// the picture now instead of on its slow safety-net clock. Link messages come
 /// in bursts at a transition; one event per burst is enough, since the player
@@ -361,13 +377,9 @@ fn announce_layout(id_lc: &str) {
         let Ok(mut last) = LAST.get_or_init(Default::default).lock() else {
             return;
         };
-        if last
-            .get(id_lc)
-            .is_some_and(|t| t.elapsed() < Duration::from_millis(400))
-        {
+        if !first_of_burst(&mut last, id_lc, Instant::now()) {
             return;
         }
-        last.insert(id_lc.to_string(), Instant::now());
     }
     if let Some(app) = super::app_handle() {
         use tauri::Emitter;
@@ -465,6 +477,7 @@ fn build_gift_message(m: &WebcastGiftMessage, channel_key: &str) -> Option<ChatM
             modifier_flags: None,
             is_personal: None,
             local_path: None,
+            is_unlisted: false,
         });
         segments.push(MessageSegment::Text {
             content: format!(" {}", phrase),
@@ -703,15 +716,17 @@ pub struct TikTokChannelMeta {
     pub is_live: bool,
 }
 
-static TT_META: OnceLock<std::sync::Mutex<HashMap<String, TikTokChannelMeta>>> = OnceLock::new();
+/// Filled only by opening a chat. An open room's viewer counts keep its entry
+/// recent, so the one forgotten is a chat left long ago.
+static TT_META: OnceLock<std::sync::Mutex<Capped<TikTokChannelMeta>>> = OnceLock::new();
 
-fn tt_meta_cache() -> &'static std::sync::Mutex<HashMap<String, TikTokChannelMeta>> {
-    TT_META.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+fn tt_meta_cache() -> &'static std::sync::Mutex<Capped<TikTokChannelMeta>> {
+    TT_META.get_or_init(|| std::sync::Mutex::new(capped()))
 }
 
 fn store_meta(id_lc: &str, meta: TikTokChannelMeta) {
     if let Ok(mut m) = tt_meta_cache().lock() {
-        m.insert(id_lc.to_string(), meta);
+        m.put(id_lc.to_string(), meta);
     }
 }
 
@@ -771,7 +786,7 @@ fn update_viewers(id_lc: &str, m: &WebcastRoomUserSeqMessage) {
 /// `get_tiktok_channel_meta` command for the chat chrome.
 pub fn channel_meta(identifier: &str) -> Option<TikTokChannelMeta> {
     let id_lc = clean_handle(identifier).to_lowercase();
-    tt_meta_cache().lock().ok().and_then(|m| m.get(&id_lc).cloned())
+    tt_meta_cache().lock().ok().and_then(|mut m| m.get(&id_lc).cloned())
 }
 
 /// Enrich the chrome from the profile page (avatar / name / numeric id) + the
@@ -862,6 +877,7 @@ fn comment_segments(comment: &str, emotes: &[EmoteData]) -> Vec<MessageSegment> 
             modifier_flags: None,
             is_personal: None,
             local_path: None,
+            is_unlisted: false,
         });
     }
     if from < chars.len() {
@@ -946,6 +962,18 @@ mod tests {
                 _ => "?".to_string(),
             })
             .collect()
+    }
+
+    #[test]
+    fn a_layout_burst_is_told_once_and_quiet_rooms_are_forgotten() {
+        let mut last = HashMap::new();
+        let start = Instant::now();
+        for i in 0..300 {
+            assert!(first_of_burst(&mut last, &format!("room{i}"), start));
+        }
+        assert!(!first_of_burst(&mut last, "room7", start + Duration::from_millis(100)));
+        assert!(first_of_burst(&mut last, "room7", start + LAYOUT_BURST));
+        assert_eq!(last.len(), 1);
     }
 
     #[test]

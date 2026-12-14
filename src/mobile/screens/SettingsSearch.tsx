@@ -19,8 +19,7 @@ import { useT } from '../../i18n';
 
 const EMOTE_LOGOS: readonly string[] = ['7tv', 'ffz', 'bttv'];
 
-/** The brand mark that stands in for a service's name in a row title. FFZ
- *  takes the text color because its brand white vanishes on a light theme. */
+/** FFZ takes the text color because its brand white vanishes on a light theme. */
 export const CatalogLogo: React.FC<{ logo?: string | null; size?: number }> = ({ logo, size = 14 }) => {
   if (!logo || !EMOTE_LOGOS.includes(logo)) return null;
   return (
@@ -57,8 +56,7 @@ function fitLine(text: string, width: number, font: string): string {
   return `${text.slice(0, lo).trimEnd()}…`;
 }
 
-/** One line of quiet text, cut to fit with a trimmed ellipsis. The CSS
- *  truncation stays as the backstop for the frame before it has measured. */
+/** The CSS truncation stays as the backstop for the frame before it has measured. */
 const FittedLine: React.FC<{ text: string; className: string }> = ({ text, className }) => {
   const ref = useRef<HTMLSpanElement>(null);
   const [shown, setShown] = useState(text);
@@ -88,7 +86,6 @@ const FittedLine: React.FC<{ text: string; className: string }> = ({ text, class
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(el);
-    // A web font arriving after the first measure changes every width.
     void document.fonts?.ready.then(fit);
     return () => {
       live = false;
@@ -123,7 +120,6 @@ const useSettingsSearchStore = create<{
   setAnswer: (answer) => set({ answer }),
 }));
 
-/** Waits this long after the last keystroke before asking Rust. */
 const SEARCH_DEBOUNCE_MS = 120;
 
 export const SettingsDirectory: React.FC = () => {
@@ -139,7 +135,6 @@ export const SettingsDirectory: React.FC = () => {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    // Already answered (coming back from a hit): nothing to ask again.
     if (!trimmed || useSettingsSearchStore.getState().answer?.query === trimmed) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
@@ -158,8 +153,6 @@ export const SettingsDirectory: React.FC = () => {
     };
   }, [trimmed, setAnswer]);
 
-  // The field sits low on the You tab; on focus it rises to the top of the
-  // screen so the hits show above the keyboard instead of under it.
   const raiseField = () => {
     const field = fieldRef.current;
     const scroller = field?.closest<HTMLElement>('.sn-mobile-screen');
@@ -183,7 +176,6 @@ export const SettingsDirectory: React.FC = () => {
   const searching = focused || !!trimmed;
 
   return (
-    // A hit tapped while typing opens, and the keyboard goes.
     <div data-taps-through-keyboard="">
       <div ref={fieldRef} className="px-4 mb-2">
         <SearchField
@@ -191,7 +183,6 @@ export const SettingsDirectory: React.FC = () => {
           value={query}
           onChange={(next) => {
             setQuery(next);
-            // Cleared with the X: keep the keyboard up for the next search.
             if (!next) inputRef.current?.focus();
           }}
           onFocus={() => {
@@ -206,8 +197,6 @@ export const SettingsDirectory: React.FC = () => {
         />
       </div>
 
-      {/* The pages and the hits both sit on the grouped card the settings
-          pages use, so the list reads the same before and after a tap. */}
       <div className="px-4" style={searching ? { minHeight: '100dvh' } : undefined}>
         {!trimmed ? (
           <GroupCard>
@@ -252,9 +241,6 @@ export const SettingsDirectory: React.FC = () => {
   );
 };
 
-/** One hit: the row's own glyph (the one it wears on its page; a nested line
- *  wears its parent row's), the title (a brand mark leading it where the row
- *  is about one service), where it lives, and its one-line description. */
 const SearchHit: React.FC<{ row: CatalogRow; onOpen: (row: CatalogRow) => void }> = ({ row, onOpen }) => {
   const frame = useGroupRowFrame();
   return (
@@ -263,7 +249,6 @@ const SearchHit: React.FC<{ row: CatalogRow; onOpen: (row: CatalogRow) => void }
       onClick={() => onOpen(row)}
       className={`${frame} flex items-start gap-3 py-2.5 text-left active:opacity-70`}
     >
-      {/* Glyph and chevron sit on the title's line, not the block's middle. */}
       <GroupIcon className="text-textSecondary">
         {createElement(settingIcon(row.section, row.under ?? row.title), {
           size: GROUP_ICON,
@@ -275,8 +260,6 @@ const SearchHit: React.FC<{ row: CatalogRow; onOpen: (row: CatalogRow) => void }
           <CatalogLogo logo={row.logo} />
           {row.title}
         </span>
-        {/* Where it lives, in the description's quiet color: the title is the
-            one bright line of a hit. */}
         <FittedLine text={rowPlace(row)} className="text-[13px] leading-[18px] font-medium text-textMuted" />
         {row.detail && <FittedLine text={row.detail} className="text-[13px] leading-[18px] text-textMuted" />}
       </span>

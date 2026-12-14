@@ -48,6 +48,7 @@ import { useFlat, useLowPower } from '../../utils/lowPower';
 import { WatchSection } from '../profile/watch/WatchSection';
 import { useWatchSection } from '../profile/watch/useWatchSection';
 import '../profile/watch/WatchSection.css';
+import { formatWhen } from '../../utils/formatWhen';
 
 interface ProfileOverviewProps {
   userId: string;
@@ -70,9 +71,6 @@ interface ProfileOverviewProps {
   displayName?: string;
 }
 
-// Per-stat icon colors. The color now lives on the ICON itself (vibrant, but
-// not neon), not on a flat background chip — so the row reads as a clean set of
-// colored marks rather than a rainbow of pressable-looking tiles.
 const ICON_COLOR = {
   violet: '#b9a6ec',
   sky: '#8fc3e8',
@@ -83,7 +81,6 @@ const ICON_COLOR = {
 };
 
 
-// Stagger so tiles slide in one after another instead of popping as a block.
 const containerV = {
   hidden: {},
   show: { transition: { staggerChildren: 0.045 } },
@@ -93,8 +90,6 @@ const itemV = {
   show: { opacity: 1, y: 0, transition: { duration: 0.25, ease: 'easeOut' as const } },
 };
 
-// rAF count-up so numbers tick from zero to their value on first paint (and
-// re-animate when the real value arrives after the async fetch resolves).
 const useCountUp = (target: number, durationMs = 900): number => {
   const [value, setValue] = useState(0);
   useEffect(() => {
@@ -104,7 +99,7 @@ const useCountUp = (target: number, durationMs = 900): number => {
     const tick = (ts: number) => {
       if (!start) start = ts;
       const p = Math.min(1, (ts - start) / durationMs);
-      const eased = 1 - Math.pow(1 - p, 3); // easeOutCubic
+      const eased = 1 - Math.pow(1 - p, 3);
       setValue(Math.round(target * eased));
       if (p < 1) raf = requestAnimationFrame(tick);
     };
@@ -135,7 +130,6 @@ const StatTile = ({
   count?: number;
   value?: string;
   caption?: string;
-  // Vibrant color applied to the ICON itself (no background chip).
   color?: string;
   tooltip?: string;
 }) => {
@@ -148,7 +142,6 @@ const StatTile = ({
   const [valueEl, setValueEl] = useState<HTMLDivElement | null>(null);
   useEffect(() => (valueEl ? fitHeaderDensity(valueEl, 1, 0) : undefined), [valueEl]);
   const inner = (
-    // glaze-inset = recessed display tile matching WatchSection's visual system.
     <div
       className={`glaze-inset rounded-[10px] h-full ${compact ? 'p-2.5' : 'px-3.5 py-3'}`}
       style={accentRgb ? { borderColor: `rgba(${accentRgb}, 0.16)` } : undefined}
@@ -194,8 +187,6 @@ const MEDALLION_BEVEL =
 
 const AccoladeMedallion = ({ a }: { a: WallItem }) => {
   const Icon = ACCOLADE_ICONS[a.icon] ?? Star;
-  // Vivid two-stop gradient fill for the earned medallion. Each accolade gets
-  // its own color so the wall reads as a varied collection.
   const grad = `linear-gradient(140deg, ${a.colors[0]}, ${a.colors[1]})`;
   const compact = useContext(ProfileCompactContext);
   const mystery = a.secret && !a.earned;
@@ -268,7 +259,7 @@ const describeAccountAge = (createdAt: string | null) => {
       ? `${years} yr${years === 1 ? '' : 's'}${months > 0 ? `, ${months} mo${months === 1 ? '' : 's'}` : ''}`
       : `${months} mo${months === 1 ? '' : 's'}`;
 
-  const exact = created.toLocaleDateString('en-US', {
+  const exact = formatWhen(created, 'en-US', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
@@ -284,8 +275,6 @@ const describeAccountAge = (createdAt: string | null) => {
   return { ageLabel, years, caption, exact };
 };
 
-// "Tyler" -> "Tyler's", "Chris" -> "Chris'". Used for contextual section labels
-// when viewing another member's profile.
 const possessive = (name: string): string =>
   /s$/i.test(name) ? `${name}'` : `${name}'s`;
 
@@ -461,7 +450,6 @@ const ProfileOverview = ({
       const applyBalances = (balances: ChannelPointsBalance[]) => {
         const list = Array.isArray(balances) ? balances : [];
         const held = list.reduce((sum, b) => sum + (b.balance || 0), 0);
-        // Most-points channel ~ where you've banked the most channel points.
         const top = list.reduce<ChannelPointsBalance | null>(
           (best, b) => (b.balance > (best?.balance ?? -1) ? b : best),
           null,
@@ -565,8 +553,6 @@ const ProfileOverview = ({
   const cardCls = compact ? 'chrome-glaze sn-watch-card !p-3.5' : 'chrome-glaze sn-watch-card';
   const gridGap = compact ? 'gap-2' : 'gap-2.5';
   const headMb = compact ? 'mb-3' : 'mb-3.5';
-  // Contextual section label: your own profile says "Your", another member's
-  // says e.g. "Tyler's".
   const twitchLabel = isOwnProfile ? 'Your Twitch' : `${possessive(displayName ?? login)} Twitch`;
   // In the compact overlay, show only earned accolades by default (it's a public
   // showcase) with an expander for the locked ones, so the wall doesn't dominate.
@@ -666,7 +652,6 @@ const ProfileOverview = ({
             color={ICON_COLOR.sky}
           />
         )}
-        {/* Account type spans the row in the compact 2-col grid so it fills. */}
         {!statHidden('account_type') && (
         <div className={compact ? 'col-span-2' : undefined}>
           <StatTile
@@ -685,7 +670,6 @@ const ProfileOverview = ({
         </div>
         )}
       </motion.div>
-      {/* Your Twitch Recap years, on your own profile in Settings only. */}
       {isOwnProfile && !compact && <RecapProfileYears />}
     </div>
   );
@@ -789,7 +773,6 @@ const ProfileOverview = ({
 
   const emotesEl = statHidden('emotes') ? null : <TopEmotesSection userId={userId} />;
 
-  // Accolades - collectible medallions. A big wall, so it anchors the bottom.
   const accoladesEl = statHidden('accolades') || !wall ? null : (
     <div className={cardCls} style={sectionStyle}>
       <div className={`flex items-start gap-2.5 ${compact ? 'mb-3' : 'mb-4'}`}>
@@ -858,7 +841,6 @@ const ProfileOverview = ({
     );
   }
 
-  // Full (Settings self-view): unified 12px bento rhythm matching WatchSection.
   return (
     <div className="space-y-3">
       {heroEl}

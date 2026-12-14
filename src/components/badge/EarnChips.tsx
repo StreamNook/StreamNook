@@ -22,18 +22,14 @@ const ICONS_ONLY_FROM = 3;
 const StepIcon = ({ step, art }: { step: EarnStep; art?: string }) => {
   if (art) return <img src={art} alt="" className="w-3.5 h-3.5 object-contain shrink-0" draggable={false} />;
   const { icon, tint } = DRAWN[step.kind];
-  // A paid step that is not a ticket reads better as coins.
   const Icon = step.kind === 'purchase' && !step.ticket ? Coins : icon;
   return <Icon size={12} className={`shrink-0 ${tint}`} />;
 };
 
-/** How a badge is earned, as ONE glazed pill: each step (what you pay or sub,
- *  then what you watch) is a segment, divided by a hairline. One pill rather
- *  than a chip per step keeps several steps compact enough to sit beside a
- *  title and reads as one requirement. The classification is Rust's
+/** One pill rather than a chip per step, so several steps stay compact beside a
+ *  title and read as one requirement. The classification is Rust's
  *  (badge_earn.rs), and so is the Twitch art (`icons`, by step kind). A random
- *  draw is shown separately with `RandomDrawNote`. `iconsOnly` drops the words
- *  when the pill's place is too narrow for them. */
+ *  draw is shown separately with `RandomDrawNote`. */
 export const EarnChips = ({
   earn,
   icons,
@@ -62,8 +58,6 @@ export const EarnChips = ({
   );
 };
 
-/** "Only on dnd" for a badge one allow-list of channels gives, as quiet
- *  inline text: the one fact a viewer cannot guess from the category. */
 export const ChannelsOnlyNote = ({ channels }: { channels: string[] }) => {
   if (channels.length === 0) return null;
   const named = channels.length <= 3;
@@ -78,7 +72,6 @@ export const ChannelsOnlyNote = ({ channels }: { channels: string[] }) => {
   );
 };
 
-/** "1 of 3 at random" for a badge drawn from a pool, as quiet inline text. */
 export const RandomDrawNote = ({ of }: { of: number }) => (
   <Tooltip content={`You get one of ${of} badges, drawn at random`} describe>
     <span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap text-[11px] text-textMuted">

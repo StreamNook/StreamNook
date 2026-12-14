@@ -4,7 +4,6 @@ import { Tooltip } from './ui/Tooltip';
 import { ACCENT_BUTTON, ACCENT_FILL, BANNER_STYLE, GLAZE_BANNER } from './ui/glazeButtons';
 import { WatchStreakFlame } from './icons/WatchStreakFlame';
 
-// Types
 export interface WatchStreakMilestone {
   milestone_id: string;
   streak_count: number;
@@ -23,10 +22,7 @@ interface WatchStreakBannerProps {
   feedback?: 'shared' | 'failed' | null;
 }
 
-// The phones' streak banner on the desktop: the chat header capsules' glaze
-// (solid at Glassiness 0), Twitch's streak flame in the theme's orange, what
-// it is in bold with the detail quieter beside it, then the one glazed accent
-// action and a quieter dismiss. Share arms the composer: the next message
+// The phones' streak banner on the desktop. Share arms the composer: the next message
 // sent carries the streak, and the banner says so until then or a cancel.
 const surface = `${GLAZE_BANNER} mb-2 flex items-center gap-2.5 pl-3 pr-1.5 py-1.5`;
 const quiet =
@@ -60,7 +56,6 @@ const WatchStreakBanner: React.FC<WatchStreakBannerProps> = ({
   if (feedback === 'shared') return <SharedRow title="Your watch streak is shared" />;
   const copoBonus = milestone.copo_bonus;
 
-  // Armed: the next message sent carries the streak.
   if (isStreakMode) {
     return (
       <div className={surface} style={BANNER_STYLE} role="status">

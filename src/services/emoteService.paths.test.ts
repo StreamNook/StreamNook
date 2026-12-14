@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // Rust stamps each cached emote's disk path on the set it hands a page, so no
 // window has to pull the whole disk-cache index (tens of thousands of entries)
 // to render emotes from disk. These pin the page's half of that contract.
@@ -32,10 +30,8 @@ test('a stamped path becomes the row localUrl and feeds the per-message lookup',
     '2x',
   );
   assert.equal(kappa.localUrl, 'asset://localhost/C%3A%5Ccache%5Ctwitch-25.png');
-  // The raw path never travels further than this function.
   assert.equal('local_url' in kappa, false);
   assert.equal(cdnOnly.localUrl, undefined);
-  // Chat rows look emotes up by id; the stamped one now resolves from disk.
   assert.equal(getCachedEmoteUrl('25', 'twitch', '2x'), kappa.localUrl);
   assert.equal(getCachedEmoteUrl('88', 'twitch', '2x'), undefined);
 });

@@ -37,10 +37,8 @@ use crate::services::background_mode::{self, Provider};
 /// The value name under every key.
 pub const ENTRY_NAME: &str = "StreamNook";
 const BACKGROUND_ARG: &str = "--background";
-#[allow(dead_code)]
 const LAUNCH_AGENT_LABEL: &str = "app.streamnook.background";
 /// `StartupApproved` bytes for "enabled" (first byte low bit clear).
-#[allow(dead_code)]
 const ENABLED_BYTES: [u8; 12] = [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
 /// What the worker found or did.
@@ -53,7 +51,6 @@ pub enum AutostartState {
     /// Another StreamNook copy owns the entry.
     OtherCopy,
     Error(String),
-    #[allow(dead_code)]
     Unsupported,
 }
 
@@ -189,7 +186,6 @@ pub fn task_manager_disabled(bytes: &[u8]) -> bool {
 
 /// Pure: the bytes to write to `StartupApproved\Run`: the enabled bytes on a
 /// takeover, nothing otherwise (no other toggle touches the mark).
-#[allow(dead_code)]
 pub fn approved_bytes_to_write(takeover: bool) -> Option<[u8; 12]> {
     takeover.then_some(ENABLED_BYTES)
 }
@@ -262,7 +258,6 @@ pub fn plan_run(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)]
 pub enum FilePlan {
     Write,
     Remove,
@@ -271,7 +266,6 @@ pub enum FilePlan {
 
 /// Pure (macOS and Linux files): write when the content differs, remove only
 /// when not wanted and removal is allowed.
-#[allow(dead_code)]
 pub fn plan_file(existing: Option<&str>, wanted: Option<&str>, removal_allowed: bool) -> FilePlan {
     match (existing, wanted) {
         (Some(have), Some(want)) if have == want => FilePlan::Keep,
@@ -281,7 +275,6 @@ pub fn plan_file(existing: Option<&str>, wanted: Option<&str>, removal_allowed: 
     }
 }
 
-#[allow(dead_code)]
 fn xml_escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -291,7 +284,6 @@ fn xml_escape(text: &str) -> String {
 }
 
 /// Pure: the macOS LaunchAgent. `open -b` starts the app by bundle id.
-#[allow(dead_code)]
 pub fn launch_agent_plist(bundle_id: &str) -> String {
     let id = xml_escape(bundle_id);
     format!(
@@ -319,7 +311,6 @@ pub fn launch_agent_plist(bundle_id: &str) -> String {
 /// Pure: a freedesktop `Exec` argument in double quotes. Inside quotes `"`,
 /// a backtick and `$` take a backslash, and a backslash takes four because
 /// the file's own string escaping runs first; `%` doubles.
-#[allow(dead_code)]
 pub fn desktop_exec_quote(path: &str) -> String {
     let mut out = String::from("\"");
     for c in path.chars() {
@@ -338,7 +329,6 @@ pub fn desktop_exec_quote(path: &str) -> String {
 }
 
 /// Pure: the Linux autostart entry.
-#[allow(dead_code)]
 pub fn desktop_entry(exe: &str) -> String {
     format!(
         "[Desktop Entry]\nType=Application\nName=StreamNook\nExec={} {BACKGROUND_ARG}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
@@ -353,7 +343,6 @@ struct Wants {
     removal_allowed: bool,
     takeover: bool,
     writes: bool,
-    #[allow(dead_code)]
     bundle_id: String,
 }
 
@@ -424,7 +413,6 @@ pub fn remove() {
 
 /// Shared by macOS and Linux: one file, written when it differs, removed when
 /// not wanted.
-#[allow(dead_code)]
 fn file_sync(path: Option<std::path::PathBuf>, content: Option<String>, w: &Wants) -> Outcome {
     let Some(path) = path else {
         return Outcome {

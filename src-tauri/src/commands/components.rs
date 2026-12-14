@@ -274,7 +274,6 @@ struct UpdateManifest {
     #[serde(default)]
     notes: Option<String>,
     #[serde(default)]
-    #[allow(dead_code)]
     min_supported: Option<String>,
 }
 
@@ -363,7 +362,7 @@ fn offered_version(manifest: &UpdateManifest, artifact: Option<&UpdateArtifact>)
 /// never fetched, so trust does not depend on the server being honest.
 ///
 /// Key `3C746A225DA1775E`, generated 2026-08-30. Its secret half exists only as
-/// the `UPDATE_SIGNING_KEY` CI secret and in Brandon's own backup; it has never
+/// the `UPDATE_SIGNING_KEY` CI secret and an offline backup; it has never
 /// been committed and must never reach the host serving updates.
 ///
 /// The Windows installer updater trusts the same key (`plugins.updater.pubkey`
@@ -386,7 +385,7 @@ pub(crate) const UPDATE_PUBKEY: Option<&str> =
 /// consecutive real releases logged `Update signature verified` on an
 /// installed client and the live manifest carried a signature. From here an
 /// unsigned bundle, a bundle with no published hash, or a build with no
-/// pinned key all abort. See Brain runbook StreamNook_Update_Signing.
+/// pinned key all abort.
 const ENFORCE_UPDATE_SIGNATURE: bool = true;
 
 /// Verify a downloaded bundle before anything is unpacked or executed.
@@ -907,7 +906,6 @@ async fn check_with_installer(app: &crate::rt::AppHandle) -> Result<BundleUpdate
 /// `check_for_bundle_update`) and kept only because the component-version
 /// bookkeeping below is still referenced elsewhere. It must never be reachable
 /// from the install path again.
-#[allow(dead_code)]
 async fn check_for_bundle_update_github() -> Result<BundleUpdateStatus, String> {
     // Fetch remote version info through the shared client (no deadline, as
     // before); the user agent and the optional GitHub token ride on each request.
@@ -1638,9 +1636,11 @@ pub(crate) fn flush_stores_before_hard_exit(app_handle: &crate::rt::AppHandle) {
     let stats_done = crate::services::member_stats::flush_on_exit();
     let minutes_done = crate::services::watch_minutes::flush_on_exit();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    for done in [stats_done, minutes_done].into_iter().flatten() {
-        let _ = done.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()));
-    }
+    tokio::task::block_in_place(|| {
+        for done in [stats_done, minutes_done].into_iter().flatten() {
+            let _ = done.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()));
+        }
+    });
 }
 
 /// Apply a staged bundle update by restarting StreamNook. download_and_install_bundle

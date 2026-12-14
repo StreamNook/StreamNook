@@ -20,7 +20,9 @@ import { Logger } from '../../utils/logger';
 const MultiNookView = lazy(() =>
   import('../../components/multi-nook/MultiNookView').then((m) => ({ default: m.MultiNookView })),
 );
-const MultiNookChatSwitcher = lazy(() => import('../../components/multi-nook/MultiNookChatSwitcher'));
+const NookChatTabs = lazy(() =>
+  import('../../components/multi-nook/NookChatTabs').then((m) => ({ default: m.NookChatTabs })),
+);
 const ChatWidget = lazy(() => import('../../components/ChatWidget'));
 const MultiNookLayoutPicker = lazy(() => import('../../components/multi-nook/MultiNookLayoutPicker'));
 
@@ -49,6 +51,7 @@ export const MobileNook: React.FC = () => {
   const active = usemultiNookStore((s) => s.isMultiNookActive);
   const chatHidden = usemultiNookStore((s) => s.isChatHidden);
   const hasSlots = usemultiNookStore((s) => s.slots.length > 0);
+  const severalSlots = usemultiNookStore((s) => s.slots.length > 1);
   // Sliced puts each stream's chat under it, so the side panel would be a second
   // copy. It is back while one tile fills the space, which has no chat of its own.
   const slicedLayout = useAppStore((s) => s.settings.multi_nook_layout?.mode === 'sliced');
@@ -237,10 +240,10 @@ export const MobileNook: React.FC = () => {
               </button>
             )}
             {/* Whose chat the bottom screen shows, while this panel is away. */}
-            {tv.chat && !showChat && (
-              <div className="min-w-0 flex-1">
+            {tv.chat && !showChat && severalSlots && (
+              <div className="chat-header-row flex min-w-0 flex-1 items-center">
                 <Suspense fallback={null}>
-                  <MultiNookChatSwitcher />
+                  <NookChatTabs />
                 </Suspense>
               </div>
             )}
@@ -252,10 +255,9 @@ export const MobileNook: React.FC = () => {
             className={`flex shrink-0 flex-col border-borderSubtle ${landscape ? 'w-[280px] border-l' : 'h-1/2 w-full border-t'}`}
           >
             <Suspense fallback={null}>
-              <MultiNookChatSwitcher />
               <div className="relative min-h-0 flex-1 overflow-hidden">
                 <ErrorBoundary componentName="Chat" reportToLogService>
-                  <ChatWidget />
+                  <ChatWidget nookTabs />
                 </ErrorBoundary>
               </div>
             </Suspense>

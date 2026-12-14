@@ -2,9 +2,26 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { motion, AnimatePresence } from 'framer-motion';
-import { KeyRound } from 'lucide-react';
+import { Key } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
+import { useInstalledPlugins } from '../../stores/installedPluginsStore';
+import { turnOnPlugin } from './turnOnPlugin';
 import { Logger } from '../../utils/logger';
+
+export type ConsentDecisionWire = 'deny' | 'allow' | 'always';
+
+/** The Twitch login prompt's buttons, in order: the harsher choice is never in the friendly middle slot. */
+export const LOGIN_PROMPT_BUTTONS: { label: string; decision: ConsentDecisionWire; accent: boolean }[] = [
+  { label: 'Deny', decision: 'deny', accent: false },
+  { label: 'Allow once', decision: 'allow', accent: true },
+  { label: 'Always allow', decision: 'always', accent: false },
+];
+
+export const LOGIN_PROMPT_TAKE_BACK = 'You can take this back in Marketplace > Installed.';
+
+export function stoppedAfterCrashingMessage(name: string): string {
+  return `${name} stopped after crashing`;
+}
 
 interface ConsentRequest {
   request_id: string;
@@ -42,13 +59,26 @@ const PluginRuntimeBridge = () => {
           });
         }
       );
-      const un3 = await listen<{ name: string; reason: string }>(
+      const un3 = await listen<{ plugin_id: string; name: string }>(
         'plugin://disabled-after-failures',
         (event) => {
-          addToast(
-            `Plugin "${event.payload.name}" was disabled after repeated failures`,
-            'error'
-          );
+          const { plugin_id, name } = event.payload;
+          addToast(stoppedAfterCrashingMessage(name), 'error', {
+            label: 'Turn on',
+            onClick: () => {
+              void (async () => {
+                await useInstalledPlugins.getState().refresh();
+                const plugin = useInstalledPlugins.getState().plugins.find((p) => p.id === plugin_id);
+                if (!plugin) return;
+                try {
+                  await turnOnPlugin(plugin);
+                } catch (err) {
+                  Logger.error('[Plugins] turn on failed:', err);
+                  addToast(`Couldn't turn on ${name}.`, 'error');
+                }
+              })();
+            },
+          });
         }
       );
       if (disposed) {
@@ -66,7 +96,7 @@ const PluginRuntimeBridge = () => {
     };
   }, [addToast]);
 
-  const respond = async (decision: 'allow' | 'always' | 'deny') => {
+  const respond = async (decision: ConsentDecisionWire) => {
     if (!request) return;
     try {
       await invoke('plugins_respond_consent', {
@@ -87,7 +117,7 @@ const PluginRuntimeBridge = () => {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
-          className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          className="fixed inset-0 z-[var(--sn-z-plugin-consent)] flex items-center justify-center bg-black/60 backdrop-blur-sm"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -105,7 +135,7 @@ const PluginRuntimeBridge = () => {
                     'inset 1px 1px 0 0 rgba(255,255,255,0.10), inset -1px -1px 0 0 rgba(0,0,0,0.18)',
                 }}
               >
-                <KeyRound size={20} className="text-red-300" />
+                <Key size={20} className="text-textPrimary" />
               </div>
               <div className="min-w-0 flex-1">
                 <h2 className="text-[15px] font-bold leading-snug text-textPrimary">
@@ -115,32 +145,25 @@ const PluginRuntimeBridge = () => {
                   If you allow this, the plugin receives a token that lets it act as
                   your Twitch account: watching, claiming, and anything else that
                   login can do. StreamNook records every time a credential is handed
-                  to a plugin.
+                  to a plugin. {LOGIN_PROMPT_TAKE_BACK}
                 </p>
               </div>
             </div>
             <div className="mt-5 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => respond('deny')}
-                className="glass-button-secondary px-4 py-2 text-[13px] text-textSecondary hover:text-textPrimary"
-              >
-                Deny
-              </button>
-              <button
-                type="button"
-                onClick={() => respond('always')}
-                className="glass-button-secondary px-4 py-2 text-[13px] text-textSecondary hover:text-textPrimary"
-              >
-                Don't ask again
-              </button>
-              <button
-                type="button"
-                onClick={() => respond('allow')}
-                className="glass-button-secondary !bg-accent/15 px-4 py-2 text-[13px] font-medium text-textPrimary hover:!bg-accent/25"
-              >
-                Allow
-              </button>
+              {LOGIN_PROMPT_BUTTONS.map((button) => (
+                <button
+                  key={button.decision}
+                  type="button"
+                  onClick={() => respond(button.decision)}
+                  className={
+                    button.accent
+                      ? 'glass-button-secondary !bg-accent/15 px-4 py-2 text-[13px] font-medium text-textPrimary hover:!bg-accent/25'
+                      : 'glass-button-secondary px-4 py-2 text-[13px] text-textSecondary hover:text-textPrimary'
+                  }
+                >
+                  {button.label}
+                </button>
+              ))}
             </div>
           </motion.div>
         </motion.div>

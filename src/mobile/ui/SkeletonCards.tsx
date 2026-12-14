@@ -9,9 +9,9 @@ import { CHIN_CLASS, TILE_ART_CLASS, TILE_GRID_CLASS } from './categoryTileLayou
 export const SkeletonCards: React.FC<{ count?: number }> = ({ count = 3 }) => (
   <div className="flex flex-col gap-3 px-4 pb-4">
     {Array.from({ length: count }, (_, i) => (
-      <div key={i} className="glass-panel media-card p-2 animate-pulse">
-        <div className="sn-card-thumb w-full aspect-video bg-surface mb-2" />
-        <div className="px-0.5 pb-0.5">
+      <div key={i} className="glass-panel media-card p-1.5 animate-pulse">
+        <div className="sn-card-thumb w-full aspect-video bg-surface mb-1.5" />
+        <div className="px-1 pb-1">
           <div className="h-4 w-3/4 rounded bg-surface mb-1.5" />
           <div className="h-3.5 w-1/3 rounded bg-surface mb-1.5" />
           <div className="h-3 w-1/4 rounded bg-surface" />

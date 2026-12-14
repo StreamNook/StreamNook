@@ -1,9 +1,16 @@
-// Static (first-frame) variant of an animated emote URL, per provider CDN.
-// Used by the "Animate emotes" setting (never, or only while the row is
+// Every 7TV emote URL the app asks for, and the static (first-frame) variant of
+// an animated emote URL per provider CDN.
+//
+// 7TV files are WebP, with AVIF only as the fallback when a WebP will not load.
+// Chromium keeps a decoder of about 3.8 MB alive for each animated AVIF and
+// spends three times the CPU on it (measured 2026-12-12: 300 emotes through a
+// chat held 1.1 GB as AVIF and 33 MB as WebP).
+//
+// The static variant is used by the "Animate emotes" setting (never, or only while the row is
 // hovered) and by the phone's Battery Saver. Pure URL rewriting; the CDNs
 // publish the static files themselves.
 //
-//   7TV     .../emote/<id>/1x.avif        -> .../emote/<id>/1x_static.avif
+//   7TV     .../emote/<id>/1x.webp        -> .../emote/<id>/1x_static.webp
 //   BTTV    .../emote/<id>/1x             -> .../emote/<id>/static/1x.webp
 //   FFZ     .../emote/<id>/animated/1     -> .../emote/<id>/1
 //   Twitch  .../v2/<id>/default/dark/2.0  -> .../v2/<id>/static/dark/2.0
@@ -38,12 +45,43 @@ export function staticEmoteUrl(url: string): string {
   return url;
 }
 
+export type SevenTvTier = '1x' | '2x' | '3x' | '4x';
+export type SevenTvFormat = 'webp' | 'avif';
+
+/** The order every surface tries 7TV's formats in. */
+export const SEVENTV_FORMATS: readonly SevenTvFormat[] = ['webp', 'avif'];
+
+const SEVENTV_TIERS: readonly SevenTvTier[] = ['1x', '2x', '3x', '4x'];
+
+interface SevenTvFileOptions {
+  format?: SevenTvFormat;
+  /** The first frame, published only for emotes that animate. */
+  still?: boolean;
+}
+
+export function sevenTvEmoteUrl(
+  emoteId: string,
+  tier: SevenTvTier,
+  { format = SEVENTV_FORMATS[0], still = false }: SevenTvFileOptions = {},
+): string {
+  return `https://cdn.7tv.app/emote/${emoteId}/${tier}${still ? '_static' : ''}.${format}`;
+}
+
 /** 7TV density srcSet in one format, animated or the static first frame. */
-export function sevenTvSrcSet(emoteId: string, ext: 'avif' | 'webp', still = false): string {
-  const suffix = still ? '_static' : '';
-  return [1, 2, 3, 4]
-    .map((n) => `https://cdn.7tv.app/emote/${emoteId}/${n}x${suffix}.${ext} ${n}x`)
-    .join(', ');
+export function sevenTvSrcSet(
+  emoteId: string,
+  options: SevenTvFileOptions = {},
+  tiers: readonly SevenTvTier[] = SEVENTV_TIERS,
+): string {
+  return tiers.map((tier) => `${sevenTvEmoteUrl(emoteId, tier, options)} ${tier}`).join(', ');
+}
+
+/** Every file worth trying for one emote, in order: each size in both formats. */
+export function sevenTvLadder(
+  emoteId: string,
+  tiers: readonly SevenTvTier[] = ['4x', '3x', '2x', '1x'],
+): string[] {
+  return tiers.flatMap((tier) => SEVENTV_FORMATS.map((format) => sevenTvEmoteUrl(emoteId, tier, { format })));
 }
 
 /** Emotes found to have no first-frame file (`provider:id`). The CDNs publish
@@ -64,7 +102,6 @@ export function markNoStillFrame(provider: string | undefined, id: string | unde
   noStillFrame.add(`${provider}:${id}`);
 }
 
-/** srcSet for a 7TV emote in static mode, mirroring the animated one. */
 export function static7tvSrcSet(emoteId: string): string {
-  return sevenTvSrcSet(emoteId, 'avif', true);
+  return sevenTvSrcSet(emoteId, { still: true });
 }

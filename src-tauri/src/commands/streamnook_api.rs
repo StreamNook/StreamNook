@@ -76,11 +76,21 @@ const ALLOWED_PATHS: &[&str] = &[
     // the same one. Rust only (`RUST_ONLY_PATHS`): its bearer is the owner's
     // verified token, which no page may choose.
     "/api/v1/automations/claim",
+    // A member's counts as one batch with an id that never changes, sent by
+    // services::member_batches with the member's own sign-in. Rust only
+    // (`RUST_ONLY_PATHS`).
+    "/api/v1/stats/counts",
+    // One visit to a member's profile for the signed-in viewer, sent by
+    // services::view_marks. Rust only (`RUST_ONLY_PATHS`); the count is not a
+    // change to what a sheet shows (`bumps_sheets`).
+    "/api/v1/profile/view",
 ];
 
 /// Allowed paths only Rust may call. `streamnook_api_post` refuses them.
 const RUST_ONLY_PATHS: &[&str] = &[
     "/api/v1/automations/claim",
+    "/api/v1/stats/counts",
+    "/api/v1/profile/view",
     // The haul's Twitch count is the one part the server takes on trust: only
     // Rust, which counted it, may send it.
     "/api/v1/recap/haul",
@@ -95,7 +105,9 @@ fn page_may_post(path: &str) -> bool {
 /// preferences, their cosmetics (theme, equipped badge, ...) and the Twitch Recap
 /// hours that count toward their watch time.
 fn bumps_sheets(path: &str) -> bool {
-    path.starts_with("/api/v1/profile/") || path.starts_with("/api/cosmetics/") || path == "/api/v1/stats/recap"
+    (path.starts_with("/api/v1/profile/") && path != "/api/v1/profile/view")
+        || path.starts_with("/api/cosmetics/")
+        || path == "/api/v1/stats/recap"
 }
 
 #[derive(Debug, Serialize)]
@@ -247,6 +259,28 @@ pub(crate) async fn post_json_with_bearer(
     })
 }
 
+/// How long a stored sign-in must still be good for a send that never refreshes.
+const STORED_TOKEN_MARGIN_S: i64 = 30;
+
+fn stored_token_usable(expires_at: i64, now: i64) -> bool {
+    expires_at > now + STORED_TOKEN_MARGIN_S
+}
+
+/// `post_json` for the exit, the account doors and the phones' background
+/// flush: the account's stored sign-in as it is, never refreshed, and not used
+/// when it expires within 30 seconds (`no_token: expiring`, a send that never
+/// left). It reads the file without the refresh lock, so it can neither start
+/// nor wait on a refresh.
+pub(crate) async fn post_json_stored(path: &str, body: &serde_json::Value, account_id: &str) -> Result<ApiResponse, String> {
+    let token = AccountStore::stored_token_for(account_id)
+        .await
+        .map_err(|e| format!("no_token_for_account:{account_id}: {e}"))?;
+    if !stored_token_usable(token.expires_at, chrono::Utc::now().timestamp()) {
+        return Err("no_token: expiring".to_string());
+    }
+    post_json_with_bearer(path, body, &token.access_token, Some(account_id)).await
+}
+
 /// The frontend's entry point to `post_json`. Behaviour is unchanged.
 #[tauri::command]
 pub async fn streamnook_api_post(
@@ -310,6 +344,44 @@ mod tests {
     fn the_single_and_batch_watch_minute_paths_are_both_allowed() {
         assert!(ALLOWED_PATHS.contains(&"/api/v1/watch/minute"));
         assert!(ALLOWED_PATHS.contains(&"/api/v1/watch/minutes"));
+    }
+
+    #[test]
+    fn the_batch_and_view_paths_are_allowed_for_rust_and_refused_to_pages() {
+        use super::{page_may_post, RUST_ONLY_PATHS};
+        for path in ["/api/v1/stats/counts", "/api/v1/profile/view"] {
+            assert!(ALLOWED_PATHS.contains(&path), "{path} is allowed");
+            assert!(RUST_ONLY_PATHS.contains(&path), "{path} is Rust only");
+            assert!(!page_may_post(path), "{path} is refused to pages");
+        }
+        assert!(!ALLOWED_PATHS.contains(&"/api/v1/stats/counts/x") && !ALLOWED_PATHS.contains(&"/api/v1/profile/viewer"));
+    }
+
+    #[test]
+    fn counting_a_view_does_not_bump_the_sheet_epoch_but_every_other_profile_write_does() {
+        use super::bumps_sheets;
+        assert!(!bumps_sheets("/api/v1/profile/view"));
+        assert!(!bumps_sheets("/api/v1/stats/counts"));
+        assert!(bumps_sheets("/api/v1/profile/prefs"));
+        assert!(bumps_sheets("/api/v1/profile/anything-new"));
+    }
+
+    #[test]
+    fn a_stored_sign_in_is_used_only_with_thirty_seconds_to_spare() {
+        use super::stored_token_usable;
+        assert!(stored_token_usable(1_031, 1_000));
+        assert!(!stored_token_usable(1_030, 1_000));
+        assert!(!stored_token_usable(900, 1_000));
+    }
+
+    #[test]
+    fn the_stored_send_reads_the_file_and_never_asks_for_a_token_that_can_refresh() {
+        let src = include_str!("streamnook_api.rs").replace("\r\n", "\n");
+        let start = src.find("pub(crate) async fn post_json_stored(").unwrap();
+        let body = &src[start..start + src[start..].find("\n}\n").unwrap()];
+        assert!(body.contains("AccountStore::stored_token_for(account_id)"));
+        assert!(body.find("stored_token_usable(").unwrap() < body.find("post_json_with_bearer(").unwrap());
+        assert!(!body.contains("get_token") && !body.contains("refresh"));
     }
 
     #[test]

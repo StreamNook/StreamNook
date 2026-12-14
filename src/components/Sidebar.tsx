@@ -1,8 +1,10 @@
 import { useEffect, useState, useRef, useCallback, useMemo, memo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, ensureHomeSnapshotSync, announceSidebar, refreshDiscover } from '../stores/AppStore';
-import { ChevronLeft, ChevronRight, Users, Sparkles, Heart, Flame, Star } from 'lucide-react';
-import { Package, UsersThree } from 'phosphor-react';
+import { ChevronLeft, ChevronRight, Users, Sparkles, Heart, Star } from 'lucide-react';
+import { StreakMark } from './ui/StreakMark';
+import { streakWording } from '../utils/streakWording';
+import { Package } from 'phosphor-react';
 import type { HypeTrainLookData, TwitchStream } from '../types';
 import { getSidebarSettings, saveSidebarSettings, type SidebarMode } from './settings/InterfaceSettings';
 import { providerLabel, type ProviderId } from '../types/providers';
@@ -20,11 +22,12 @@ import { sevenTvIdForStream } from '../services/sevenTvPictures';
 import { useFollowsStore } from '../stores/followsStore';
 import { favoriteKeyOf, favoriteRefOf, isFavoriteNow, setFavoriteChannel } from '../utils/favoriteDoor';
 import { streamProvider, streamKey } from '../utils/streamProvider';
+import { watchStreakFor } from '../utils/watchStreak';
 import { streamMiddleClickHandlers } from '../utils/openInMultiNook';
 import { useStreamAvatars } from '../hooks/useStreamAvatars';
 import { useStreamOnlyFullscreen } from '../hooks/useStreamOnlyFullscreen';
 import { useT } from '../i18n';
-import { useTitleBarAutoHide } from '../hooks/useTitleBarAutoHide';
+import { useTitleBarAutoHide, useTitleBarAutoRevealed } from '../hooks/useTitleBarAutoHide';
 import { useVerticalHidesSidebar } from '../hooks/useVerticalLayout';
 
 import { Logger } from '../utils/logger';
@@ -34,7 +37,6 @@ import { NookCanvas } from '../themes/nookmas/NookCanvas';
 import { useNookStageShownValue } from '../themes/nookmas/stage';
 import { formatViewerCount } from '../utils/streamStats';
 import { useTwitchSignInReason } from '../utils/twitchSignIn';
-// Width constants
 const COMPACT_WIDTH = 56;
 const DEFAULT_EXPANDED_WIDTH = 280;
 const MIN_EXPANDED_WIDTH = 200;
@@ -54,7 +56,6 @@ const SIDEBAR_CLOSE_REFRESH_COOLDOWN_MS = 30_000;
 /** One empty list, so "nothing for this scope yet" keeps a stable identity. */
 const NO_STREAMS: TwitchStream[] = [];
 
-// Get persisted sidebar width from localStorage
 const getPersistedWidth = (): number => {
     try {
         const saved = localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY);
@@ -70,7 +71,6 @@ const getPersistedWidth = (): number => {
     return DEFAULT_EXPANDED_WIDTH;
 };
 
-// Save sidebar width to localStorage
 const persistWidth = (width: number): void => {
     try {
         localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, width.toString());
@@ -78,8 +78,6 @@ const persistWidth = (width: number): void => {
         Logger.error('[Sidebar] Failed to persist width:', e);
     }
 };
-
-// Pure helper: format a viewer count like 12300 -> "12.3K".
 
 type HypeTrainStatus = { level: number; isGolden: boolean; look?: HypeTrainLookData };
 
@@ -105,10 +103,8 @@ interface SectionHeaderProps {
     trailing?: React.ReactNode;
 }
 
-// Hoisted to module scope (and memoized) so it keeps a stable component
-// identity across Sidebar re-renders. Defining it inside Sidebar made React
-// treat it as a brand-new component type on every render, which unmounted and
-// remounted the whole list on each background refresh — the visible "glitch".
+// Module scope and memoized: defined inside Sidebar it became a new component
+// type every render and remounted the whole list on each background refresh.
 const SectionHeader = memo(({ icon: Icon, label, count, showExpanded, iconClassName = '', iconNode, trailing }: SectionHeaderProps) => (
     <div className={`
         flex items-center gap-2 px-2 py-2 text-textSecondary
@@ -119,7 +115,6 @@ const SectionHeader = memo(({ icon: Icon, label, count, showExpanded, iconClassN
             <>
                 <span className="text-xs font-semibold uppercase tracking-wider">{label}</span>
                 <span className="text-xs text-textMuted">({count})</span>
-                {/* The negative margin keeps the header its usual height. */}
                 {trailing && <span className="-my-1 ml-auto flex items-center">{trailing}</span>}
             </>
         )}
@@ -148,11 +143,8 @@ interface StreamItemProps {
     onFavoriteClick: (e: React.MouseEvent, stream: TwitchStream) => void;
 }
 
-// Hoisted + memoized for the same reason as SectionHeader: a stable identity
-// means a background stream refresh reconciles each row in place (text/badges
-// update) instead of tearing the avatar <img> down and replaying its fade-in.
-// All per-row data is passed in as props so memo can skip rows whose data is
-// unchanged when an unrelated piece of state (e.g. hover) updates the parent.
+// Module scope and memoized like SectionHeader: a refresh reconciles each row in
+// place instead of tearing the avatar <img> down and replaying its fade-in.
 const StreamItem = memo(({
     stream,
     showFavorite = false,
@@ -198,7 +190,6 @@ const StreamItem = memo(({
                 onMouseEnter={() => setHovered(true)}
                 onMouseLeave={() => setHovered(false)}
             >
-            {/* Avatar with live indicator */}
             <div className={`relative flex-shrink-0 ${AVATAR_TRANSITION}`}>
                 <SevenTvAvatar
                     cosmeticsId={sevenTvIdForStream(stream)}
@@ -213,20 +204,6 @@ const StreamItem = memo(({
                         (e.target as HTMLImageElement).src = 'https://static-cdn.jtvnw.net/user-default-pictures-uv/75305d54-c7cc-40d1-bb9c-91c46bf27829-profile_image-70x70.png';
                     }}
                 />
-                {/* Live presence dot: the stream cards' own `blend-live-dot`, the
-                    bare red dot with its soft glow, nothing behind it (a disc or a
-                    ring around it made it a different mark). Static, as on the
-                    cards. Its center sits ON the round picture's rim at the
-                    bottom-right 45° point, 1 - 1/√2 = 14.6% in from each side of
-                    the box, at any avatar size: at the box's corner it hung in the
-                    air outside the circle. Sized to the picture, 26% of it (8 to
-                    9px), not the chip's 6px, which read as a speck on an avatar;
-                    so its edge sits 14.6% - 13% = 1.6% in. */}
-                <span
-                    aria-hidden
-                    className="blend-live-dot blend-live-dot--led absolute"
-                    style={{ width: '26%', height: '26%', right: '1.6%', bottom: '1.6%' }}
-                />
                 {/* Which platform this channel is on — shown ONLY while the list
                     is mixed, and then on EVERY row including Twitch, since with
                     platforms mixed an unmarked row would be a guess rather than a
@@ -240,7 +217,6 @@ const StreamItem = memo(({
                         <ProviderLogo provider={streamProvider(stream)} size={12} />
                     </div>
                 )}
-                {/* Subscribed on that platform (imported with the follow list). */}
                 {isSubscribed && (
                     <Tooltip content="Subscribed" delay={100} side="right">
                         <div className="absolute -bottom-0.5 -left-0.5 w-3 h-3 rounded-full bg-accent border-2 border-background flex items-center justify-center">
@@ -248,10 +224,6 @@ const StreamItem = memo(({
                         </div>
                     </Tooltip>
                 )}
-                {/* Drops indicator on avatar - only show in compact mode.
-                    A compact dark/surface squircle cutout with a filled accent
-                    cube reads cleanly at 1x on every theme and stays visually
-                    distinct from the round red live dot below it. */}
                 {hasDrops && !showExpanded && (
                     <div
                         aria-hidden
@@ -265,7 +237,6 @@ const StreamItem = memo(({
                         <Package size={11} weight="fill" />
                     </div>
                 )}
-                {/* Hype Train indicator on avatar - only show in compact mode when no drops */}
                 {hypeTrainStatus && !showExpanded && !hasDrops && (
                     <Tooltip content={hypeMark(hypeTrainStatus).words} delay={100} side="right">
                         <div
@@ -283,7 +254,6 @@ const StreamItem = memo(({
                 )}
             </div>
 
-            {/* Stream info - only show when expanded */}
             {showExpanded && (
                 <div className={`flex-1 min-w-0 overflow-hidden ${ROW_REVEAL}`}>
                     <div className="flex items-center gap-1">
@@ -300,11 +270,8 @@ const StreamItem = memo(({
                             Who they are is on the hover card this row opens. */}
                         {collab && <TogetherTag collab={collab} compact />}
                         {watchStreak > 0 && (
-                            <Tooltip content={`${watchStreak} Watch Streak`} delay={200} side="top">
-                                <div className="flex items-center gap-[2px] ml-0.5 text-orange-400 opacity-90 transition-opacity hover:opacity-100 cursor-default">
-                                    <span className="text-[10px] font-bold leading-none translate-y-[0.5px]">{watchStreak}</span>
-                                    <Flame size={12} strokeWidth={2.5} className="text-orange-500 fill-orange-500/20" />
-                                </div>
+                            <Tooltip content={streakWording(watchStreak)} delay={200} side="top">
+                                <StreakMark count={watchStreak} className="ml-0.5 cursor-default" />
                             </Tooltip>
                         )}
                     </div>
@@ -312,7 +279,6 @@ const StreamItem = memo(({
                         {/* No category (YouTube and TikTok send none): the title
                             says what is on instead. Never a made-up category. */}
                         <span className="truncate">{stream.game_name || stream.title}</span>
-                        {/* Drops indicator - show next to game name */}
                         {hasDrops && (
                             <Tooltip content="Drops enabled" delay={100} side="top">
                                 <span>
@@ -320,7 +286,6 @@ const StreamItem = memo(({
                                 </span>
                             </Tooltip>
                         )}
-                        {/* Hype Train indicator - show next to game name */}
                         {hypeTrainStatus && (
                             <Tooltip content={hypeMark(hypeTrainStatus).words} delay={100} side="top">
                                 <span className="flex items-center gap-0.5 flex-shrink-0" style={{ color: hypeMark(hypeTrainStatus).color }}>
@@ -339,8 +304,11 @@ const StreamItem = memo(({
                 count sits flush right whether or not it has a heart. */}
             {showExpanded && (
                 <div className={`flex flex-col items-end flex-shrink-0 ${ROW_REVEAL}`}>
-                    <div className="flex h-5 items-center gap-1 text-xs text-textSecondary">
-                        <UsersThree size={12} weight="bold" className="shrink-0 text-textMuted" aria-label="viewers" />
+                    <div
+                        className="flex h-5 items-center gap-1.5 text-xs tabular-nums text-textSecondary"
+                        aria-label={`Live, ${stream.viewer_count.toLocaleString()} viewers`}
+                    >
+                        <span className="blend-live-dot" aria-hidden />
                         <span>{formatViewerCount(stream.viewer_count)}</span>
                     </div>
                     {showFavorite ? (
@@ -371,13 +339,11 @@ const StreamItem = memo(({
 
 const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
     const t = useT();
-    // Mirror the sidebar to the right edge (used when chat is docked left with
-    // reveal-on-hover, so the left edge belongs to the chat and the two don't fight
-    // over the same hover zone).
+    // Right edge when chat is docked left with reveal-on-hover, so the two
+    // don't fight over the same hover zone.
     const onRight = side === 'right';
-    // Actions without a subscription (stable for the store's lifetime); state
-    // through a shallow-compared selector, so an unrelated store tick no longer
-    // re-renders the whole sidebar.
+    // Actions are stable for the store's lifetime; state goes through a
+    // shallow-compared selector so an unrelated store tick never re-renders this.
     const {
         loadFollowedStreams,
         loadRecommendedStreams,
@@ -392,7 +358,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         isLoadingMore,
         currentStream,
         isAuthenticated,
-        // Hype Train status for stream badges
         activeHypeTrainChannels,
         watchStreaks,
         collaborations,
@@ -417,7 +382,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
     );
 
 
-    // Sidebar mode from settings
     const [chosenSidebarMode, setSidebarMode] = useState<SidebarMode>(() => {
         const settings = getSidebarSettings();
         return settings.mode;
@@ -429,6 +393,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
     // Whenever the title bar tucks away (that full screen, or "Hide title bar
     // while watching"), nothing reserves its row and the panel runs to the top.
     const titleBarAutoHides = useTitleBarAutoHide();
+    const titleBarAutoRevealed = useTitleBarAutoRevealed();
     // Vertical screens' "Hide sidebar" does the same while that layout is on,
     // so only the video and chat stay on screen.
     const verticalHidesSidebar = useVerticalHidesSidebar();
@@ -438,8 +403,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         const settings = getSidebarSettings();
         return settings.expandOnHover;
     });
-    // Which platform the app is scoped to. Declared up here with the other
-    // top-level state because the scroll effect below reads it.
     const activePlatform = useAppStore((s) => s.activePlatform);
     const nookEffect = useAppStore(
         (s) => getThemeByIdWithCustom(s.settings.theme ?? '', s.settings.custom_themes)?.effect === 'nookmas',
@@ -450,12 +413,10 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         return settings.showRecommended;
     });
 
-    // Hover and manual expand states
     const [isHovered, setIsHovered] = useState(false);
     const [isEdgeHovered, setIsEdgeHovered] = useState(false);
     const [isManuallyExpanded, setIsManuallyExpanded] = useState(false);
 
-    // Resizable width state
     const [expandedWidth, setExpandedWidth] = useState<number>(getPersistedWidth);
     const [isResizing, setIsResizing] = useState(false);
 
@@ -469,23 +430,17 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
     const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const [animatingHearts, setAnimatingHearts] = useState<Set<string>>(new Set());
 
-    // Cache for profile images fetched from Twitch Helix API
-
     // Games with a drop campaign the account is actively in, from the Rust
     // Home snapshot (hourly, and on Home mount when stale).
     const dropsActiveGameNames = useAppStore((s) => s.dropsActiveGameNames);
     const dropsGameNames = useMemo(() => new Set(dropsActiveGameNames), [dropsActiveGameNames]);
 
-    // Hype-train badges, the followed list, recommended and the drops indicator
-    // arrive from the Rust Home snapshot (polled in Rust, emitted only on
-    // change); the JS pollers that lived here are gone. Registering the sync
-    // here covers windows that boot straight into a stream, where Home never
-    // mounts.
+    // Registering the Home snapshot sync here covers windows that boot straight
+    // into a stream, where Home never mounts.
     useEffect(() => {
         void ensureHomeSnapshotSync();
     }, []);
 
-    // Listen for settings changes from InterfaceSettings
     useEffect(() => {
         const handleSettingsChange = (event: CustomEvent<{ mode: SidebarMode; expandOnHover: boolean; showRecommended: boolean }>) => {
             setSidebarMode(event.detail.mode);
@@ -497,7 +452,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         return () => window.removeEventListener('sidebar-settings-changed', handleSettingsChange as EventListener);
     }, []);
 
-    // Cleanup close timeout on unmount
     useEffect(() => {
         return () => {
             if (closeTimeoutRef.current) {
@@ -506,14 +460,11 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         };
     }, []);
 
-    // Close sidebar when mouse leaves the document/window entirely (for hidden mode)
     useEffect(() => {
         if (sidebarMode !== 'hidden') return;
 
         const handleDocumentMouseLeave = (e: MouseEvent) => {
-            // Don't close while resizing
             if (isResizing) return;
-            // Check if mouse is actually leaving the document (not just moving to another element)
             if (e.relatedTarget === null) {
                 setIsHovered(false);
                 setIsEdgeHovered(false);
@@ -521,19 +472,13 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         };
 
         const handleWindowBlur = () => {
-            // Don't close while resizing
             if (isResizing) return;
-            // Close sidebar when app loses focus
             setIsHovered(false);
             setIsEdgeHovered(false);
         };
 
-        // Track mouse position to detect if cursor is outside the viewport
         const handleMouseMove = (e: MouseEvent) => {
-            // Don't close while resizing
             if (isResizing) return;
-            // If mouse moves and we're in hidden mode with sidebar visible,
-            // check if mouse is still within sidebar bounds
             if ((isHovered || isEdgeHovered) && sidebarRef.current) {
                 const rect = sidebarRef.current.getBoundingClientRect();
                 const isInsideSidebar =
@@ -542,7 +487,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                     e.clientY >= rect.top &&
                     e.clientY <= rect.bottom;
 
-                // Also check edge trigger zone
                 const isInEdgeZone = e.clientX >= 0 && e.clientX <= HIDDEN_TRIGGER_ZONE;
 
                 if (!isInsideSidebar && !isInEdgeZone) {
@@ -563,7 +507,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         };
     }, [sidebarMode, isHovered, isEdgeHovered, isResizing]);
 
-    // Load streams on mount and when auth changes
     useEffect(() => {
         if (isAuthenticated) {
             loadFollowedStreams();
@@ -571,15 +514,13 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         loadRecommendedStreams();
     }, [isAuthenticated, loadFollowedStreams, loadRecommendedStreams]);
 
-    // Track previous "sidebar visible" state to detect rising edge (opening)
     const prevSidebarVisibleRef = useRef(false);
 
-    // Background Sync & Layout Shift Prevention
     // Cooldown so accidental hover-in/hover-out cycles don't hammer stream refreshes.
     const lastCloseRefreshRef = useRef(0);
 
-    // Instead of fetching on OPEN (which causes a 500ms delay followed by an instant layout jump
-    // as stream arrays reshuffle), we fetch on CLOSE and via a slow background interval.
+    // Fetching on OPEN caused a 500ms delay and then an instant layout jump as the
+    // stream arrays reshuffled, so it fetches on CLOSE and on a slow background interval.
     useEffect(() => {
         const isSidebarVisible = isHovered || isEdgeHovered || isManuallyExpanded;
         const wasVisible = prevSidebarVisibleRef.current;
@@ -590,7 +531,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         // cursor. The periodic background sync keeps expanded mode fresh instead.
         if (sidebarMode === 'expanded') return;
 
-        // Refresh on falling edge (sidebar just closed), throttled by cooldown
         if (!isSidebarVisible && wasVisible) {
             const now = Date.now();
             if (now - lastCloseRefreshRef.current < SIDEBAR_CLOSE_REFRESH_COOLDOWN_MS) return;
@@ -608,7 +548,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
     }, [isHovered, isEdgeHovered, isManuallyExpanded, isAuthenticated, loadFollowedStreams, loadRecommendedStreams, sidebarMode]);
 
 
-    // Infinite scroll for recommended streams
     useEffect(() => {
         const scrollContainer = scrollContainerRef.current;
         if (!scrollContainer) return;
@@ -629,7 +568,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
     }, [showRecommended, hasMoreRecommended, isLoadingMore, loadMoreRecommendedStreams, activePlatform]);
 
 
-    // Handle resize drag
     useEffect(() => {
         if (!isResizing) return;
 
@@ -640,14 +578,12 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
 
         const handleMouseUp = () => {
             setIsResizing(false);
-            // Persist the width when done resizing
             persistWidth(expandedWidth);
         };
 
         document.addEventListener('mousemove', handleMouseMove);
         document.addEventListener('mouseup', handleMouseUp);
 
-        // Prevent text selection while resizing
         document.body.style.userSelect = 'none';
         document.body.style.cursor = 'ew-resize';
 
@@ -659,18 +595,14 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         };
     }, [isResizing, expandedWidth]);
 
-    // Calculate visibility and width based on mode
     const calculateSidebarState = useCallback(() => {
         switch (sidebarMode) {
             case 'expanded':
-                // Always fully expanded
                 return { visible: true, width: expandedWidth, showExpanded: true, isOverlay: false };
 
             case 'compact': {
-                // Show compact, expand on hover if enabled, or if manually expanded
                 const shouldExpand = isManuallyExpanded || (expandOnHover && isHovered);
-                // When expand-on-hover is enabled, always use overlay mode (whether hovering or not)
-                // This prevents layout jumps during expand/contract animations
+                // Overlay whether hovering or not, so expand/contract never jumps the layout.
                 const isCompactOverlay = expandOnHover && !isManuallyExpanded;
                 return {
                     visible: true,
@@ -681,8 +613,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
             }
 
             case 'hidden': {
-                // Hidden until edge hover, then fully expanded
-                // Keep visible while resizing to allow drag to complete
+                // Stays visible while resizing so the drag can finish.
                 const isVisible = isEdgeHovered || isHovered || isResizing;
                 return {
                     visible: isVisible,
@@ -693,7 +624,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
             }
 
             case 'disabled':
-                // Completely disabled - never show
                 return { visible: false, width: 0, showExpanded: false, isOverlay: false };
 
             default:
@@ -701,7 +631,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         }
     }, [sidebarMode, expandOnHover, isHovered, isEdgeHovered, isManuallyExpanded, expandedWidth, isResizing]);
 
-    // Start resize handler
     const handleResizeStart = useCallback((e: React.MouseEvent) => {
         e.preventDefault();
         setIsResizing(true);
@@ -726,7 +655,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
     );
     const rowAvatars = useStreamAvatars(providerRows);
 
-    // Get profile image - must be defined before early return to maintain hook order
     const getProfileImage = useCallback((stream: TwitchStream): string => {
         if (stream.profile_image_url) {
             return stream.profile_image_url;
@@ -741,14 +669,9 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         return `https://static-cdn.jtvnw.net/user-default-pictures-uv/75305d54-c7cc-40d1-bb9c-91c46bf27829-profile_image-70x70.png`;
     }, [rowAvatars]);
 
-    // Stable across renders (defined before the early return to keep hook order
-    // constant) so memoized StreamItem rows aren't invalidated by a new callback
-    // identity each render. Reactive store values are read via getState() at call
-    // time rather than captured in deps.
+    // Stable identity so memoized StreamItem rows aren't invalidated each render;
+    // reactive store values are read via getState() at call time, not in deps.
     const handleStreamClick = useCallback(async (e: React.MouseEvent, stream: TwitchStream) => {
-        // Ctrl/Cmd+click adds the stream to multinook instead of switching to it.
-        // The flying-card animation originates from the click point so it visually
-        // matches the right-click context-menu "Add to MultiNook" action.
         if (e.ctrlKey || e.metaKey) {
             e.preventDefault();
             // No refusal here: addSlot owns the grid gate and reports its own
@@ -758,8 +681,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
             usemultiNookStore.getState().addSlot(stream.user_login, provider);
             return;
         }
-        // Exit home/PIP mode when clicking on a new stream from sidebar
-        // This ensures the user goes directly to the stream view
         const { isHomeActive, toggleHome, startStream } = useAppStore.getState();
         if (isHomeActive) {
             toggleHome();
@@ -781,7 +702,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
             useAppStore.setState({ isHomeActive: false });
         }
 
-        // The row carries its platform, so startStream routes correctly.
         startStream(stream.user_login, stream);
     }, []);
 
@@ -858,11 +778,8 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
     }, [visible, isOverlay, onRight]);
 
 
-    // Expand the panel unblurred (cheap) and only fade the frosted glass in once
-    // it has finished widening. Blurring an element while its width animates forces
-    // a per-frame backdrop re-raster, which is what made the expand choppy. Gating
-    // the blur behind the resize keeps the expand/collapse at full frame rate, then
-    // the glass settles in with a soft fade.
+    // Blurring while the width animates forces a per-frame backdrop re-raster
+    // (a choppy expand), so the frosted glass fades in only once it has widened.
     useEffect(() => {
         if (showExpanded) {
             const t = setTimeout(() => setBlurReady(true), SIDEBAR_BLUR_SETTLE_DELAY);
@@ -908,15 +825,10 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         [following.live, onAll, activePlatform],
     );
 
-    // If sidebar is completely disabled, render nothing
     if (sidebarMode === 'disabled') {
         return null;
     }
 
-    // Split followed (live) channels into Favorites and the rest, so each gets
-    // its own labeled section — mirroring how Followed is separated from
-    // Recommended. The sidebar only ever lists live channels, so these are the
-    // live favorites vs. the live non-favorite follows.
     // The sidebar answers "who can I watch" for the platform the app is scoped
     // to. On `all` it merges everything, sorted by viewers rather than grouped
     // by service; on a platform it becomes that platform's sidebar entirely.
@@ -933,10 +845,9 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         streams: secondSectionStreams,
     };
 
-    // Section-presence flags drive both the headers and the dividers between them.
-    // No longer gated on Twitch or on being signed in: a favourited Kick or
-    // YouTube channel is real without a Twitch login, and a favourite you don't
-    // follow is real without being in any follow list.
+    // Not gated on Twitch or on being signed in: a favourited Kick or YouTube
+    // channel is real without a Twitch login, and a favourite you don't follow
+    // is real without being in any follow list.
     const hasFavorites = favoriteStreams.length > 0;
     // Only Twitch's list needs a Twitch login; the others browse signed out.
     const hasFollowed =
@@ -944,7 +855,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         (isAuthenticated || followedNonFavoriteStreams.some((s) => streamProvider(s) !== 'twitch'));
     const hasRecommended = showRecommended && secondSection.streams.length > 0;
 
-    // Shared row renderer so Favorites / Followed / Recommended stay identical.
     const renderStreamItem = (stream: TwitchStream, showFavorite: boolean) => (
         <StreamItem
             // Composite provider:channel key. Bare platform ids collide across
@@ -959,7 +869,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
             showPlatformBadge={onAll}
             hasDrops={stream.game_name ? dropsGameNames.has(stream.game_name.toLowerCase()) : false}
             hypeTrainStatus={activeHypeTrainChannels.get(stream.user_id)}
-            watchStreak={watchStreaks[stream.user_id] ?? 0}
+            watchStreak={watchStreakFor(watchStreaks, stream)}
             collab={groupFor(collaborations, sharedChats, stream)}
             isHeartAnimating={animatingHearts.has(favoriteKeyOf(favoriteRefOf(stream)))}
             profileImage={getProfileImage(stream)}
@@ -970,7 +880,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
 
     return (
         <>
-            {/* SVG Definitions for Liquid Glass Heart */}
             <svg width="0" height="0" className="absolute pointer-events-none">
                 <defs>
                     <linearGradient id="glass-heart-fill" x1="0" y1="0" x2="0" y2="1">
@@ -991,24 +900,22 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
             {sidebarMode === 'hidden' && !visible && (
                 <div
                     ref={edgeTriggerRef}
-                    className={`fixed ${onRight ? 'right-0' : 'left-0'} top-0 h-full z-50`}
+                    className={`fixed ${onRight ? 'right-0' : 'left-0'} ${titleBarAutoHides ? 'top-10 bottom-0' : 'top-0 h-full'} z-50`}
                     style={{ width: HIDDEN_TRIGGER_ZONE }}
                     onMouseEnter={() => setIsEdgeHovered(true)}
                 />
             )}
 
-            {/* Spacer for compact overlay mode to maintain layout - only when in overlay mode */}
             {sidebarMode === 'compact' && expandOnHover && isOverlay && (
                 <div style={{ width: COMPACT_WIDTH, minWidth: COMPACT_WIDTH, flexShrink: 0, order: onRight ? 1 : 0 }} />
             )}
 
-            {/* Main sidebar */}
             <div
                 ref={sidebarRef}
                 className={`
                     sn-sidebar-panel
                     ${onRight ? 'border-l' : 'border-r'} border-borderSubtle flex flex-col flex-shrink-0
-                    ${slidesIn ? 'transition-[width,min-width,opacity,transform,visibility]' : 'transition-[width,min-width,opacity,transform]'} duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]
+                    ${slidesIn ? 'transition-[top,width,min-width,opacity,transform,visibility]' : 'transition-[top,width,min-width,opacity,transform]'} duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]
                     ${isOverlay
                         // Overlay panels are position:fixed, so a percentage height
                         // resolves against the viewport. Anchoring top (below the
@@ -1019,9 +926,10 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                         // MUST track the title bar height (h-[40px] in TitleBar.tsx);
                         // when it lagged at top-8 the panel rode up under the bar and
                         // its frosted backing clipped the title-bar action icons.
-                        // While the bar tucks away the panel runs the full
-                        // height, and the bar overlays it when it comes back.
-                        ? `fixed ${onRight ? 'right-0' : 'left-0'} ${titleBarAutoHides ? 'top-0' : 'top-10'} bottom-0 z-50`
+                        // While the bar is tucked away the panel runs full height;
+                        // when the hover bar pops out, clear its 40px band so they
+                        // never overlap in the top corner (SN-809).
+                        ? `fixed ${onRight ? 'right-0' : 'left-0'} ${titleBarAutoHides && !titleBarAutoRevealed ? 'top-0' : 'top-10'} bottom-0 z-50`
                         // pt-10 clears the floating title bar, which no longer
                         // reserves those 40px for anyone. Padding rather than a
                         // margin so the panel's own backing still reaches the top
@@ -1049,7 +957,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                     order: onRight ? 1 : 0,
                 }}
                 onMouseEnter={() => {
-                    // Cancel any pending close timeout
                     if (closeTimeoutRef.current) {
                         clearTimeout(closeTimeoutRef.current);
                         closeTimeoutRef.current = null;
@@ -1057,10 +964,8 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                     setIsHovered(true);
                 }}
                 onMouseLeave={() => {
-                    // Don't close while resizing
                     if (isResizing) return;
 
-                    // Add a delay before closing in hidden mode or compact overlay mode
                     const shouldDelay = sidebarMode === 'hidden' || (sidebarMode === 'compact' && expandOnHover);
                     if (shouldDelay) {
                         closeTimeoutRef.current = setTimeout(() => {
@@ -1074,16 +979,10 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                     }
                 }}
             >
-                {/* Background layers, kept separate from the content so the costly
-                    frosted blur can fade in independently of the width change. While
-                    the panel is widening only the cheap solid backing shows; once the
-                    expand has settled (blurReady) the glass blur fades in, so the blur
-                    is never re-rasterized mid-resize. These sit at z-0; the content
-                    below is lifted to z-10 so it always paints above them. */}
-                {/* Glass fades in FIRST, over the still-opaque solid, then the solid
-                    fades out (200ms delay) to reveal the translucency. Sequencing them
-                    this way keeps the panel fully opaque until the glass is fully in, so
-                    it never dips more transparent than its final state mid-transition. */}
+                {/* Background layers at z-0, apart from the content (z-10) so the costly
+                    blur fades in independently of the width change. The glass fades in
+                    first over the still-opaque solid, then the solid fades out (200ms
+                    delay), so the panel never dips more transparent than its final state. */}
                 <div
                     aria-hidden
                     className="absolute inset-0 z-0 bg-tertiary pointer-events-none"
@@ -1094,19 +993,9 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                 />
                 <div
                     aria-hidden
-                    className="absolute inset-0 z-0 transition-opacity duration-200 ease-out pointer-events-none"
+                    className="sn-sidebar-glass absolute inset-0 z-0 transition-opacity duration-200 ease-out pointer-events-none"
                     style={{
                         opacity: blurReady ? 1 : 0,
-                        // Glassiness-aware frosted backing — tracks the global
-                        // Glassiness slider in lockstep with every other glass
-                        // surface. Same two-part recipe as .glass-panel: an opaque
-                        // tertiary base fades IN as --glass-strength drops toward 0
-                        // (so the panel goes fully solid at 0%), with the signature
-                        // dark tint always layered on top via background-image.
-                        backgroundColor: 'color-mix(in srgb, var(--color-background-tertiary) calc((1 - var(--glass-strength)) * 100%), transparent)',
-                        backgroundImage: 'linear-gradient(rgba(26, 26, 27, 0.75), rgba(26, 26, 27, 0.75))',
-                        // Frost scales with the slider; the html[data-glass="off"]
-                        // floor hard-strips any remaining blur at 0%.
                         backdropFilter: blurReady ? 'blur(calc(24px * var(--glass-strength)))' : undefined,
                         WebkitBackdropFilter: blurReady ? 'blur(calc(24px * var(--glass-strength)))' : undefined,
                     }}
@@ -1124,7 +1013,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                     </div>
                 )}
 
-                {/* Resize handle - only show when expanded */}
                 {showExpanded && (
                     <Tooltip content="Drag to resize sidebar" delay={500} side="right">
                         <div
@@ -1138,11 +1026,8 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                     </Tooltip>
                 )}
 
-                {/* Header — only rendered when it actually carries something: the
-                    "Streams" label (expanded) or the manual collapse/expand toggle
-                    (compact with expand-on-hover OFF). In the collapsed
-                    expand-on-hover state it would hold neither, so rendering it then
-                    just leaves an empty padded, bordered bar below the title bar. */}
+                {/* Rendered only when it carries the "Streams" label or a toggle; empty
+                    it would leave a padded, bordered bar below the title bar. */}
                 {(showExpanded || (sidebarMode === 'compact' && !expandOnHover)) && (
                     <div className={`
                         relative z-10 flex items-center p-2 border-b border-borderSubtle
@@ -1201,19 +1086,13 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                 <div
                     ref={scrollContainerRef}
                     className={`sn-sidebar-list relative z-10 flex-1 min-h-0 overflow-x-hidden py-1 ${
-                        // Hide scrollbar in compact mode with expand-on-hover when not expanded
                         sidebarMode === 'compact' && expandOnHover && !showExpanded
                             ? 'overflow-y-hidden'
                             : 'overflow-y-auto scrollbar-thin'
                         }`}
                 >
-                    {/* Favorites Section — favorited live channels, pulled out of
-                        Followed into their own labeled group. */}
-                    {/* Favorites get their own shelf: a faint wash of the heart's
-                        pink plus a hairline, so the personal watchlist reads as a
-                        distinct block instead of one more section in the same list.
-                        Deliberately quiet - the wash is 4 percent - and it replaces
-                        the old divider, which a bordered shelf makes redundant. */}
+                    {/* A faint wash of the heart's pink plus a hairline, so the personal
+                        watchlist reads as a distinct block. Deliberately quiet. */}
                     {hasFavorites && (
                         <div
                             className="mb-2 rounded-lg pb-1"
@@ -1243,7 +1122,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                         </div>
                     )}
 
-                    {/* Followed Streams Section — live follows that aren't favorited. */}
                     {hasFollowed && (
                         <div className="mb-2">
                             <SectionHeader icon={Users} label={t('nav-sidebar-followed')} count={followedNonFavoriteStreams.length} showExpanded={showExpanded} />
@@ -1253,12 +1131,10 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                         </div>
                     )}
 
-                    {/* Divider before Recommended */}
                     {hasRecommended && (hasFavorites || hasFollowed) && (
                         <div className="mx-2 my-2 border-t border-borderSubtle" />
                     )}
 
-                    {/* Recommended Streams Section */}
                     {hasRecommended && (
                         <div>
                             <SectionHeader
@@ -1285,9 +1161,8 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                         </div>
                     )}
 
-                    {/* Empty state. Names the platform the sidebar is actually
-                        scoped to — it used to say "log in" on a Kick or YouTube
-                        view, where a Twitch login would change nothing. */}
+                    {/* Names the platform the sidebar is scoped to: a Twitch login
+                        changes nothing on a Kick or YouTube view. */}
                     {!isAuthenticated && !hasRecommended && (
                         <div className={`
                             flex items-center justify-center text-center p-4
@@ -1309,7 +1184,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                 </div>
             </div>
 
-            {/* Spacer for hidden mode to maintain layout */}
             {sidebarMode === 'hidden' && (
                 <div style={{ width: 0, minWidth: 0, flexShrink: 0 }} />
             )}

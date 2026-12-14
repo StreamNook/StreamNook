@@ -83,7 +83,6 @@ describe('mention and link segments', () => {
 
   it('leaves an @ in plain text alone (Rust decides what is a mention)', () => {
     const html = render([{ type: 'text', content: 'mail me at a@b' }]);
-    // One plain span: no mention cut out of it on the page.
     expect(html).toContain('<span>mail me at a@b</span>');
   });
 

@@ -277,7 +277,6 @@ impl Picture {
     }
 
     /// The pixels, for the clipboard.
-    #[cfg_attr(mobile, allow(dead_code))]
     fn rgba(&self) -> Result<Arc<RgbaImage>, String> {
         match self {
             Picture::Twitch(bytes) => share_image::decode_limited(bytes)
@@ -588,7 +587,6 @@ fn copy_link(_app: &AppHandle, link: &str) -> Result<(), String> {
 }
 
 /// `dir/stem.ext`, or `dir/stem (2).ext` and up when that name is taken.
-#[cfg_attr(mobile, allow(dead_code))]
 fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     let first = dir.join(format!("{stem}.{ext}"));
     if !first.exists() {

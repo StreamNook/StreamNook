@@ -1,8 +1,6 @@
 // What the title bar gives up, in order, when a narrow window squeezes its
 // centre or eats into its draggable grab area (SN-757, SN-758, SN-768). The
-// bar is a `1fr auto 1fr` grid whose centre track may shrink to nothing, so a
-// left cluster widened by Compact View's readouts used to squeeze the centre to
-// zero, and a miniplayer-sized window left zero bare space to drag the window.
+// bar is a `1fr auto 1fr` grid whose centre track may shrink to nothing.
 // Pieces give way one step at a time while preserving a minimum drag strip:
 //
 // 1: Compact View's viewers and uptime hide (a readout, nothing to press).

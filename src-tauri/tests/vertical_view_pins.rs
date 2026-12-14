@@ -1,17 +1,9 @@
 //! The vertical view pick, `video_player.vertical_view`, belongs to the core
 //! (SN-40, Z4): only `change_stream_view` writes it, after the pick played,
-//! and only the core reads it, to resolve a start that names no view. A shell
-//! that read it would decide the view itself (and drift from the core); one
-//! that wrote it could remember a picture that never played.
-//!
-//! Reads the sources as text, like `acl_parity.rs`. The TS type declaration
-//! is the one place the name may appear in code; a comment may name it
-//! anywhere (`is_comment`, the same rule as the Swift twin in
-//! `StartArgsPinTests`).
+//! and only the core reads it, to resolve a start that names no view.
 
 use std::path::{Path, PathBuf};
 
-/// A `//`, `///`, `/*` or ` * ` line, read trimmed.
 fn is_comment(line: &str) -> bool {
     let code = line.trim_start();
     code.starts_with("//") || code.starts_with("/*") || code.starts_with('*')
@@ -69,9 +61,6 @@ fn a_comment_may_name_the_pick() {
     assert!(!is_comment("let pick = s.vertical_view"));
 }
 
-/// X8: v2 is fetched only when the caller asks (a phone's solo start, a
-/// phone's VOD open, a Vertical quality menu). Tiles, Cast, the ad pivot and
-/// the soaks use the entry points that never ask, and those pass no ask.
 #[test]
 fn tiles_cast_the_pivot_and_the_soaks_never_ask_v2() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -93,7 +82,6 @@ fn tiles_cast_the_pivot_and_the_soaks_never_ask_v2() {
             assert!(!text.contains(ask), "{rel} must not ask v2 ({ask})");
         }
     }
-    // The entry points that never ask pass no ask, and no ask spawns no v2.
     let resolver = read("services/twitch_resolver.rs");
     assert!(resolver.contains("resolve_live_with(channel, oauth_token, quality, None)"));
     assert!(resolver.contains("resolve_live_resilient_with(channel, oauth_token, quality, retry_delay_secs, budget_secs, None)"));

@@ -1,18 +1,9 @@
 // Chat spell checking, as the composers see it.
 //
-// English is Rust's job (services/spellcheck.rs): one dictionary shared by the
-// main window and every MultiChat popout. This file decides which words Rust is
-// even allowed to see. The webview's own spell checker underlines every emote
-// name and every login, which is exactly the noise this replaces.
-//
-// Word filtering happens in three layers:
-//   1. Text shape      - tokenizeForSpellcheck (pure, unit-tested)
-//   2. Chat vocabulary - this file: channel emotes, chatters, custom dictionary
-//   3. English         - Rust
-//
-// Layer 2 stays here because the emote sets and the chatter registry it reads
-// are still held in this window's stores, and the context menu needs its
-// answer synchronously. Nothing here touches the network.
+// English is Rust's job (services/spellcheck.rs). This file decides which words
+// Rust may see: chat vocabulary (channel emotes, chatters, the custom
+// dictionary) stays here because those stores live in this window and the
+// context menu needs the answer synchronously.
 
 import { invoke } from '@tauri-apps/api/core';
 import { getChannelEmotes } from '../stores/chatConnectionStore';
@@ -118,7 +109,6 @@ export interface SpellVerdict {
   suggestions: string[];
 }
 
-/** Ask whether one word is spelled correctly, and what it should be if not. */
 export async function suggestWord(word: string): Promise<SpellVerdict> {
   const response = await ask<SpellVerdict>('spell_suggest', { word }, SUGGEST_TIMEOUT_MS);
   return response ?? { correct: true, suggestions: [] };

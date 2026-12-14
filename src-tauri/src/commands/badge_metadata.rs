@@ -568,10 +568,9 @@ pub fn is_more_info_stale(more_info: Option<&str>) -> bool {
         Some(t) if !t.is_empty() => t,
         _ => return false,
     };
-    let has_iso = Regex::new(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
-        .map(|re| re.is_match(text))
-        .unwrap_or(false);
-    if has_iso {
+    static ISO_MINUTE: Lazy<Option<Regex>> =
+        Lazy::new(|| Regex::new(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}").ok());
+    if ISO_MINUTE.as_ref().is_some_and(|re| re.is_match(text)) {
         return false;
     }
     let lower = text.to_lowercase();
@@ -588,6 +587,15 @@ pub fn is_usage_stats_missing(usage_stats: Option<&str>) -> bool {
         Some(s) => s.trim().is_empty(),
         None => true,
     }
+}
+
+/// Whether `fetch_badge_metadata` would still go and get this saved entry: its earn window
+/// cannot be read, or it has no usage figure. The relay's copy is served as it is, so asking
+/// again only returns the same answer.
+pub fn needs_another_fetch(source: &str, data: &serde_json::Value) -> bool {
+    let text = |field: &str| data.get(field).and_then(|v| v.as_str());
+    source != ENRICHMENT_SOURCE
+        && (is_more_info_stale(text("more_info")) || is_usage_stats_missing(text("usage_stats")))
 }
 
 fn extract_date_added(document: &Html) -> Option<String> {
@@ -821,6 +829,19 @@ mod tests {
             more_info: Some(more_info.to_string()),
             enrichment,
         }
+    }
+
+    #[test]
+    fn the_relay_copy_is_final_and_a_scrape_is_until_it_lacks_something() {
+        let complete = json!({ "more_info": RANGE, "usage_stats": "12 users seen with this badge" });
+        let no_usage = json!({ "more_info": RANGE, "usage_stats": null });
+        let no_window = json!({ "more_info": "Event duration: Oct 20, 7 PM UTC", "usage_stats": "12 users" });
+
+        assert!(!needs_another_fetch("badgebase", &complete));
+        assert!(needs_another_fetch("badgebase", &no_usage));
+        assert!(needs_another_fetch("badgebase", &no_window));
+        assert!(!needs_another_fetch(ENRICHMENT_SOURCE, &no_usage));
+        assert!(!needs_another_fetch(ENRICHMENT_SOURCE, &no_window));
     }
 
     #[test]

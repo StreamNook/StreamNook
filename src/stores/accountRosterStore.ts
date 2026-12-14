@@ -2,16 +2,12 @@ import { create } from 'zustand';
 
 /**
  * Every account StreamNook is signed into, exactly as Rust built it
- * (`services/account_roster.rs`). Nothing here decides anything: the list,
- * its order and each row's status arrive ready to render, through
- * `get_account_roster` and the `account-roster-changed` event, both applied by
- * `platformAccountStore.applyRoster`.
+ * (`services/account_roster.rs`). Nothing here decides anything: it arrives ready to
+ * render and is applied by `platformAccountStore.applyRoster`.
  */
 
 export type AccountStatus = 'connected' | 'expired' | 'not_connected';
 
-/** Why an account has to sign in again, when StreamNook signed it out itself
- *  (`services/twitch_signin.rs`). */
 export type SignInReason = 'new_permissions';
 
 export type MainAccountId = 'twitch' | 'youtube' | 'kick' | 'tiktok';
@@ -24,8 +20,7 @@ export interface RosterAccount<Id extends string = string> {
   handle: string | null;
   avatar_url: string | null;
   account_id: string | null;
-  /** Set only on an `expired` row StreamNook ended itself. Only Twitch carries
-   *  one today. */
+  /** Set only on an `expired` row StreamNook ended itself. */
   reason?: SignInReason | null;
   /** This build can run the platform's sign-in here (Rust `can_sign_in`). YouTube
    *  and TikTok sign in through a desktop webview only. */

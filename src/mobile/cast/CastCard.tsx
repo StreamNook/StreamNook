@@ -1,8 +1,6 @@
 // Stands in the player's band while a Cast device plays the stream: the phone
-// is the remote here, and chat carries on below it as normal.
-//
-// Presentation only. Everything it shows is Rust's cast state, and every
-// button is a command back to Rust (services/cast_session.rs).
+// is the remote here, and chat carries on below it as normal. Presentation only:
+// everything shown is Rust's cast state (services/cast_session.rs).
 import React, { useState } from 'react';
 import { DeviceMobile, Pause, Play, Plus, Screencast, Stop, Television, SpeakerSimpleHigh } from 'phosphor-react';
 import { Logger } from '../../utils/logger';
@@ -38,7 +36,6 @@ export const CastCard: React.FC<{ cast: CastState; compact?: boolean }> = ({ cas
     castControl(action).catch((e) => Logger.warn(`[Cast] ${action}:`, e));
 
   if (compact) {
-    // Mini box / PiP: just say where the stream went.
     return (
       <div className="w-full h-full bg-black flex items-center justify-center text-white/80">
         <Icon size={28} weight="fill" />

@@ -6,8 +6,6 @@ import { MultiNookLayout, MultiNookPreset, MultiNookPresetChannel, MultiNookPres
 import { Logger } from '../utils/logger';
 import { makeKey } from '../utils/providerKey';
 
-/** Strip a live grid slot down to the lean, persistable preset-channel shape:
- *  identity, display metadata, and preferred quality, no transient view state. */
 export function slotToPresetChannel(slot: MultiNookSlot): MultiNookPresetChannel {
   return {
     provider: slot.provider,
@@ -20,9 +18,8 @@ export function slotToPresetChannel(slot: MultiNookSlot): MultiNookPresetChannel
   };
 }
 
-/** Drop duplicate channels, preserving first-seen order. Keyed by
- *  provider+channel, not a bare login: the same name on two platforms is two
- *  different channels, and case folding a bare login would also destroy a
+/** Keyed by provider+channel, not a bare login: the same name on two platforms
+ *  is two different channels, and case folding a bare login would also destroy a
  *  case-sensitive id (see utils/providerKey.ts). */
 function dedupeChannels(channels: MultiNookPresetChannel[]): MultiNookPresetChannel[] {
   const seen = new Set<string>();
@@ -39,14 +36,26 @@ function newId(): string {
   return `preset-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 }
 
+function cloneLayout(layout: MultiNookLayout): MultiNookLayout {
+  return {
+    ...layout,
+    ...(layout.col_weights ? { col_weights: [...layout.col_weights] } : {}),
+    ...(layout.row_weights ? { row_weights: [...layout.row_weights] } : {}),
+    ...(layout.pip_rects
+      ? {
+          pip_rects: Object.fromEntries(
+            Object.entries(layout.pip_rects).map(([k, r]) => [k, { ...r }]),
+          ),
+        }
+      : {}),
+  };
+}
+
 interface MultiNookPresetsState {
   presets: MultiNookPreset[];
-  /** True once the in-memory list has been seeded from persisted settings. */
   hydrated: boolean;
 
-  /** Seed (or re-seed) the list from settings.multi_nook_presets. Idempotent. */
   hydrate: () => void;
-  /** Write the current list back to settings.json (and the in-memory AppStore). */
   persist: (presets: MultiNookPreset[]) => Promise<void>;
 
   createPreset: (
@@ -63,11 +72,8 @@ interface MultiNookPresetsState {
   deletePreset: (id: string) => Promise<void>;
   duplicatePreset: (id: string) => Promise<void>;
   reorderPresets: (orderedIds: string[]) => Promise<void>;
-  /** Capture the current MultiNook grid (visible + docked) as a new preset. */
   saveCurrentGridAsPreset: (name: string) => Promise<string | null>;
-  /** Open a preset into the grid: 'replace' swaps the grid, 'append' merges in. */
   applyPreset: (id: string, mode: 'replace' | 'append') => Promise<void>;
-  /** Stop the currently-equipped preset: close out all its streams, leave it saved. */
   stopActivePreset: () => Promise<void>;
 }
 
@@ -102,7 +108,7 @@ export const useMultiNookPresetsStore = create<MultiNookPresetsState>((set, get)
       name: name.trim() || 'New preset',
       channels: dedupeChannels(channels),
       ...(icon ? { icon } : {}),
-      ...(layout ? { layout } : {}),
+      ...(layout ? { layout: cloneLayout(layout) } : {}),
       createdAt: now,
       updatedAt: now,
     };
@@ -148,10 +154,10 @@ export const useMultiNookPresetsStore = create<MultiNookPresetsState>((set, get)
       name: `${src.name} (copy)`,
       channels: src.channels.map((ch) => ({ ...ch })),
       ...(src.icon ? { icon: { ...src.icon } } : {}),
+      ...(src.layout ? { layout: cloneLayout(src.layout) } : {}),
       createdAt: now,
       updatedAt: now,
     };
-    // Insert the copy directly after the original for predictable placement.
     const list = get().presets;
     const idx = list.findIndex((p) => p.id === id);
     const next = [...list.slice(0, idx + 1), copy, ...list.slice(idx + 1)];
@@ -161,7 +167,6 @@ export const useMultiNookPresetsStore = create<MultiNookPresetsState>((set, get)
   reorderPresets: async (orderedIds) => {
     const byId = new Map(get().presets.map((p) => [p.id, p]));
     const next = orderedIds.map((id) => byId.get(id)).filter((p): p is MultiNookPreset => !!p);
-    // Append any presets not present in the supplied order (defensive).
     for (const p of get().presets) {
       if (!orderedIds.includes(p.id)) next.push(p);
     }
@@ -172,7 +177,6 @@ export const useMultiNookPresetsStore = create<MultiNookPresetsState>((set, get)
     const slots = usemultiNookStore.getState().slots;
     if (slots.length === 0) return null;
     const channels = dedupeChannels(slots.map(slotToPresetChannel));
-    // The grid as it looks now, layout included.
     return get().createPreset(name, channels, undefined, currentNookLayout());
   },
 
@@ -182,8 +186,7 @@ export const useMultiNookPresetsStore = create<MultiNookPresetsState>((set, get)
     if (mode === 'replace') {
       // Its layout first, so its tiles start at the right size and quality. A
       // preset saved without one keeps the layout you have.
-      if (preset.layout) await usemultiNookStore.getState().setLayout(preset.layout);
-      // The grid becomes exactly this preset, so tag it as the equipped preset.
+      if (preset.layout) await usemultiNookStore.getState().replaceLayout(preset.layout);
       await usemultiNookStore.getState().loadPresetChannels(preset.channels, 'replace', id);
     } else {
       // Append merges into whatever's already there, so the grid is no longer a
@@ -194,8 +197,6 @@ export const useMultiNookPresetsStore = create<MultiNookPresetsState>((set, get)
   },
 
   stopActivePreset: async () => {
-    // Tear down the grid (stops all proxies) and clear the equipped tag. The
-    // preset itself stays saved; this is "eject", not "delete".
     await usemultiNookStore.getState().clearAllSlots();
   },
 }));

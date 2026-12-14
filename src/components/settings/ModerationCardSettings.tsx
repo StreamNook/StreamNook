@@ -1,10 +1,7 @@
-// Settings > Moderation on the phone: swiping a message to moderate it (on or
-// off, its look, its reach and its steps), the four timeout lengths on a user
-// card (the desktop hover dock's first four, so one edit changes both) and the
-// viewer's own card buttons. Desktop's Moderation page mounts the user card
-// part on its own. Rust keeps every list (`edit_mod_slider_timeouts`,
-// `set_card_timeout_length`, `edit_settings_list`, one change at a time) and
-// reads typed lengths (`parse_mod_timeout`).
+// Settings > Moderation on the phone: swipe moderation, the four timeout
+// lengths on a user card (the desktop hover dock's first four, so one edit
+// changes both) and the viewer's own card buttons. Rust keeps every list
+// (`edit_mod_slider_timeouts`, `set_card_timeout_length`, `edit_settings_list`).
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Plus, Trash2 } from 'lucide-react';
@@ -307,7 +304,6 @@ const fieldClass = IS_MOBILE
   ? 'h-9 rounded-lg bg-surface px-2.5 text-[13px] text-textPrimary outline-none placeholder:text-textMuted'
   : 'glass-input h-9 px-3 text-[13px] text-textPrimary placeholder-textSecondary';
 
-/** A field with its name above it. */
 const FieldLabel = ({ text, children }: { text: string; children: ReactNode }) => (
   <label className="block min-w-0">
     <span className="mb-1.5 block text-[12px] font-medium text-textSecondary">{text}</span>
@@ -327,7 +323,6 @@ const ModerationCardSettings = () => (
   </div>
 );
 
-/** User Cards: the card's four timeout lengths and the viewer's own buttons. */
 export const UserCardSettings = () => {
   const moderation = useAppStore((s) => s.settings.moderation);
   const [refusal, setRefusal] = useState<string | null>(null);

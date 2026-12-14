@@ -9,14 +9,13 @@ import {
   type SevenTvPicture,
 } from '../services/sevenTvPictures';
 
-/** The saved source: 'seventv' (the default) or 'twitch'. */
+/** 'seventv' (the default) or 'twitch'. */
 export function useProfilePictureSource(): ProfilePictureSource {
   return profilePictureSource(useAppStore((s) => s.settings.cosmetics?.profile_picture_source));
 }
 
 /**
- * A person's 7TV picture under the viewer's source, or null. On the platform
- * source it asks for nothing, so no lookup reaches Rust or 7TV.
+ * On the platform source it asks for nothing, so no lookup reaches Rust or 7TV.
  * `source` overrides the saved choice (the settings preview).
  */
 export function useProfilePicture(

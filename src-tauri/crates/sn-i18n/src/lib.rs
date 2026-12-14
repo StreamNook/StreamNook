@@ -199,27 +199,36 @@ impl Translator {
     }
 
     pub fn t(&self, id: &str) -> String {
-        self.format_inner(id, None)
+        self.try_format_inner(id, None)
+            .unwrap_or_else(|| id.to_string())
+    }
+
+    pub fn try_t(&self, id: &str) -> Option<String> {
+        self.try_format_inner(id, None)
     }
 
     pub fn t_args(&self, id: &str, args: &[(&str, FluentValue<'_>)]) -> String {
+        self.try_t_args(id, args).unwrap_or_else(|| id.to_string())
+    }
+
+    pub fn try_t_args(&self, id: &str, args: &[(&str, FluentValue<'_>)]) -> Option<String> {
         let mut fluent_args = FluentArgs::with_capacity(args.len());
         for (k, v) in args {
             fluent_args.set(*k, v.clone());
         }
-        self.format_inner(id, Some(&fluent_args))
+        self.try_format_inner(id, Some(&fluent_args))
     }
 
-    fn format_inner(&self, id: &str, args: Option<&FluentArgs<'_>>) -> String {
+    fn try_format_inner(&self, id: &str, args: Option<&FluentArgs<'_>>) -> Option<String> {
         if let Some(formatted) = Self::format_from(&self.active, id, args) {
-            return formatted;
+            return Some(formatted);
         }
         if let Some(ref fb) = self.fallback {
             if let Some(formatted) = Self::format_from(fb, id, args) {
-                return formatted;
+                return Some(formatted);
             }
         }
-        id.to_string()
+        None
     }
 
     fn format_from(

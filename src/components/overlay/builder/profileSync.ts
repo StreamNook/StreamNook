@@ -1,9 +1,6 @@
-// How the builder's overlay list lines up with the account's overlays.
-//
-// Published overlays belong to the Twitch account and live on the server, so the
-// server copy is the truth for each of them. Drafts (never published) exist only
-// in this app or browser and are left exactly as they are. Pure, so both the app
-// and the site run the same rule and it can be tested without either.
+// How the builder's overlay list lines up with the account's overlays: the server
+// copy is the truth for published overlays, drafts are left as they are. Pure, so
+// the app and the site run the same rule.
 
 import { clampOverlayStyle, DEFAULT_OVERLAY_STYLE, OVERLAY_FILE_TEXT_ENTRY_MAX, type OverlayStyle } from '../overlayConfig';
 import { PROVIDERS, type ProviderId } from '../../../types/providers';
@@ -18,16 +15,13 @@ export interface OverlayProfile {
    *  mid-flight switch can never stamp one overlay's id onto another. Never sent. */
   uid: string;
   name: string;
-  /** The published overlay's id (its OBS link), or null for a draft. */
   id: string | null;
-  /** The server version this copy was last saved at or loaded from. Sent with
-   *  each save so a newer save from elsewhere is never overwritten. */
+  /** Sent with each save so a newer save from elsewhere is never overwritten. */
   version: string | null;
   style: OverlayStyle;
   sources: OverlaySource[];
 }
 
-/** One overlay as the account list returns it. */
 export interface ServerOverlay {
   id?: unknown;
   channels?: unknown;
@@ -40,8 +34,6 @@ export const newProfileUid = (): string =>
     ? crypto.randomUUID()
     : `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
-/** A server row as a profile, or null when it is malformed. `uid` lets a local
- *  copy keep its identity when it is refreshed from the server. */
 export function profileFromServer(row: ServerOverlay, fallbackName: string, uid = newProfileUid()): OverlayProfile | null {
   if (typeof row.id !== 'string' || !row.id) return null;
   const st = (row.style && typeof row.style === 'object' ? row.style : {}) as Record<string, unknown>;
@@ -62,26 +54,13 @@ export function profileFromServer(row: ServerOverlay, fallbackName: string, uid 
 
 export interface Reconciled {
   profiles: OverlayProfile[];
-  /** Names of local overlays that are no longer on the account (deleted on
-   *  another device, or they belong to a different Twitch account). */
+  /** Local overlays no longer on the account: deleted on another device, or they belong to a different Twitch account. */
   dropped: string[];
 }
 
-/**
- * The builder's list after hearing the account's overlays.
- *
- * - A local overlay the server has takes the server copy (keeping its uid).
- * - A local overlay the server does not have is dropped: it was deleted
- *   elsewhere, or it belongs to another account. Either way its link is not
- *   this account's to edit.
- * - Server overlays not in the list are added after the local ones.
- * - Drafts stay as they are.
- * - The list is never empty: a lone default draft stands in.
- */
 export function reconcileProfiles(local: OverlayProfile[], server: ServerOverlay[]): Reconciled {
-  // The blank starting overlay a first open creates (one draft, no channels) is
-  // not somebody's draft; it only holds the page until the account's overlays
-  // arrive, so it gives way to them.
+  // The blank starting overlay a first open creates only holds the page until the
+  // account's overlays arrive, so it gives way to them.
   const blankStart = local.length === 1 && !local[0].id && local[0].sources.length === 0;
   if (blankStart && server.some((r) => typeof r.id === 'string' && r.id)) local = [];
 
@@ -120,13 +99,9 @@ export function reconcileProfiles(local: OverlayProfile[], server: ServerOverlay
 }
 
 /**
- * What a save sends for an overlay (its look, its sources and its name, which
- * rides in the sent style as `profileName`) as text that is the same whenever
- * the content is: keys sorted, and the look filled out with defaults and
- * clamped the way loading fills it. The builder auto-saves only when this
- * differs from the copy it last saved or loaded, so opening an overlay, an
- * effect that runs twice, or a default the stored copy lacks never writes over
- * the published link, and a rename alone does save.
+ * Keys sorted, the look filled out with defaults and clamped the way loading fills
+ * it, so opening an overlay, an effect that runs twice, or a default the stored
+ * copy lacks never writes over the published link, and a rename alone does save.
  */
 export function overlaySaveSnapshot(style: Partial<OverlayStyle>, sources: readonly OverlaySource[], name?: string): string {
   return stableStringify({
@@ -136,13 +111,9 @@ export function overlaySaveSnapshot(style: Partial<OverlayStyle>, sources: reado
   });
 }
 
-/** The snapshot of a whole overlay, name included. */
 export const profileSaveSnapshot = (p: Pick<OverlayProfile, 'style' | 'sources' | 'name'>): string =>
   overlaySaveSnapshot(p.style, p.sources, p.name);
 
-/** Whether the auto-save sends this overlay: only a published one, and only
- *  when its look, sources or name differ from the copy last saved or loaded
- *  (`saved`, a profileSaveSnapshot). A draft never auto-saves. */
 export function overlayNeedsSave(p: Pick<OverlayProfile, 'id' | 'style' | 'sources' | 'name'>, saved: string | undefined): boolean {
   return !!p.id && profileSaveSnapshot(p) !== saved;
 }
@@ -157,15 +128,10 @@ function stableStringify(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
-// ── Overlay files ───────────────────────────────────────────────────────────
-// An overlay's look, saved to a file one streamer can hand to another. The
-// file carries the style and a suggested name only: never the overlay's link
-// id, its channels, its per-channel blocked users, or anything about the
-// account. Opening one always makes a new draft with its own link to come.
-//
-// On the desktop app Rust writes and reads these files and checks every field
-// (commands/overlay_file.rs). The functions below are the same format for the
-// web builder, which has no Rust: browser download and upload.
+// An overlay file carries the style and a suggested name only: never the link id,
+// channels, blocked users or anything about the account. The desktop app does
+// this in Rust (commands/overlay_file.rs); the functions below are the same
+// format for the web builder.
 
 export const OVERLAY_FILE_FORMAT = 'streamnook-overlay';
 export const OVERLAY_FILE_VERSION = 1;
@@ -174,27 +140,19 @@ export const MAX_OVERLAY_FILE_BYTES = 64 * 1024;
 const MAX_OVERLAY_NAME_CHARS = 60;
 const DEFAULT_IMPORT_NAME = 'Imported overlay';
 
-/** Style keys that never travel in a file: blockedUsers is keyed by the
- *  sender's own channels, profileName is the published copy of the name. */
+// blockedUsers is keyed by the sender's own channels; profileName is the
+// published copy of the name.
 const NEVER_EXPORTED = new Set(['blockedUsers', 'profileName']);
 
-/** What opening an overlay file gives the builder. */
 export interface ImportedOverlayFile {
   name: string;
   style: Partial<OverlayStyle>;
-  /** Style keys in the file that were left out, whole or in part. */
   dropped: string[];
 }
 
-// Control characters as the desktop reader sees them (Rust char::is_control:
-// C0, DEL and C1).
-// eslint-disable-next-line no-control-regex
-const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g;
-// eslint-disable-next-line no-control-regex
-const HAS_CONTROL_CHAR = /[\u0000-\u001f\u007f-\u009f]/;
-/** Most entries a phrase or command list keeps, as the desktop reader. */
+const CONTROL_CHARS = /\p{Cc}/gu;
+const HAS_CONTROL_CHAR = /\p{Cc}/u;
 const MAX_LIST_ENTRIES = 100;
-// Characters that could end a CSS declaration or open a function.
 const UNSAFE_CSS = /[;{}<>\\()]/;
 const CSS_FUNCTION_COLOR = /^(rgba?|hsla?)\([\d\s,.%/-]*\)$/i;
 const HEX_COLOR = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -204,11 +162,9 @@ export const sanitizeOverlayName = (raw: unknown): string => {
   return name || DEFAULT_IMPORT_NAME;
 };
 
-/** A style reduced to the keys OverlayStyle has, each the same JSON type as its
- *  default, strings free of anything that could break out of CSS. The builder
- *  runs clampOverlayStyle on the result for ranges and enums. Hidden phrases and
- *  command filters are read entry by entry exactly as the desktop reader does
- *  (overlay_file.rs), so a file opens the same in the app and on the site. */
+/** Strings are kept free of anything that could break out of CSS. Hidden phrases and
+ *  command filters are read exactly as the desktop reader does (overlay_file.rs),
+ *  so a file opens the same in the app and on the site. */
 export function sanitizeOverlayFileStyle(raw: unknown): { style: Partial<OverlayStyle>; dropped: string[] } {
   const style: Record<string, unknown> = {};
   const dropped: string[] = [];
@@ -239,9 +195,7 @@ export function sanitizeOverlayFileStyle(raw: unknown): { style: Partial<Overlay
   return { style: style as Partial<OverlayStyle>, dropped };
 }
 
-/** One phrase or command text: trimmed, no control characters, at most
- *  OVERLAY_FILE_TEXT_ENTRY_MAX characters. '' is an empty entry (skipped
- *  quietly), null one that is left out and reported. */
+/** '' is an empty entry (skipped quietly), null one that is left out and reported. */
 function listText(v: unknown): string | null {
   if (typeof v !== 'string') return null;
   const s = v.trim();
@@ -294,7 +248,6 @@ function stringFieldOk(key: string, value: string): boolean {
   return true;
 }
 
-/** The file's text for an overlay. */
 export function buildOverlayFile(name: string, style: OverlayStyle): string {
   return JSON.stringify(
     {
@@ -308,8 +261,7 @@ export function buildOverlayFile(name: string, style: OverlayStyle): string {
   );
 }
 
-/** Read an overlay file's text, or throw an Error whose message is a line for
- *  the builder. */
+/** Throws an Error whose message is a line for the builder. */
 export function parseOverlayFile(text: string): ImportedOverlayFile {
   if (text.length > MAX_OVERLAY_FILE_BYTES) throw new Error('That file is too large to be an overlay file.');
   let doc: unknown;
@@ -328,14 +280,12 @@ export function parseOverlayFile(text: string): ImportedOverlayFile {
   return { name: sanitizeOverlayName(rec.name), style, dropped };
 }
 
-/** A file name for an overlay, safe on every desktop OS. */
 export function overlayFileName(name: string): string {
   const stem = sanitizeOverlayName(name).replace(/[\\/:*?"<>|]/g, ' ').trim().replace(/\.+$/, '') || 'overlay';
   return `${stem}.${OVERLAY_FILE_EXTENSION}`;
 }
 
-/** An imported overlay as a new draft profile: its own uid, no link yet. It
- *  keeps the receiver's sources and blocked users, which are theirs. */
+/** Keeps the receiver's sources and blocked users, which are theirs. */
 export function profileFromImport(
   file: ImportedOverlayFile,
   name: string,
@@ -351,22 +301,12 @@ export function profileFromImport(
   };
 }
 
-// ── Edit history ────────────────────────────────────────────────────────────
-// Undo and redo for the builder: one history per overlay (by uid), in memory
-// for the session. Each step holds the state an edit replaced. One gesture is
-// one step: a change joins the open step while the pointer that started it is
-// still down, or when it lands within EDIT_COALESCE_MS of the last change, so a
-// slider drag, a run of typing or a colour picker drag undo as one. The builder
-// seals the open step on pointer down and up, on blur and on Enter, so a click,
-// a toggle or a reset is always a step of its own.
-
 export const EDIT_HISTORY_LIMIT = 100;
 export const EDIT_COALESCE_MS = 500;
 
 interface EditStack<T> {
   past: T[];
   future: T[];
-  /** The newest step still takes changes. */
   open: boolean;
   lastAt: number;
 }
@@ -388,8 +328,7 @@ export class EditHistory<T> {
     return s;
   }
 
-  /** An edit on overlay `key` replaced `before`. `holding`: the pointer that
-   *  started the gesture is still down. A new step drops what redo held. */
+  /** `holding`: the pointer that started the gesture is still down. A new step drops what redo held. */
   record(key: string, before: T, now: number, holding = false): void {
     const s = this.stack(key);
     s.future = [];
@@ -403,7 +342,6 @@ export class EditHistory<T> {
     s.lastAt = now;
   }
 
-  /** Close the open step of one overlay, or of every overlay. */
   seal(key?: string): void {
     if (key === undefined) {
       for (const s of this.stacks.values()) s.open = false;
@@ -413,8 +351,6 @@ export class EditHistory<T> {
     if (s) s.open = false;
   }
 
-  /** The state before the latest step, or null when there is none. `current`
-   *  becomes the first thing redo gives back. */
   undo(key: string, current: T): T | null {
     const s = this.stacks.get(key);
     if (!s || s.past.length === 0) return null;
@@ -424,7 +360,6 @@ export class EditHistory<T> {
     return prev;
   }
 
-  /** The state the latest undo left, or null when there is none. */
   redo(key: string, current: T): T | null {
     const s = this.stacks.get(key);
     if (!s || s.future.length === 0) return null;
@@ -443,7 +378,6 @@ export class EditHistory<T> {
     return (this.stacks.get(key)?.future.length ?? 0) > 0;
   }
 
-  /** Drop an overlay's history (deleted, or replaced by another copy). */
   forget(key: string): void {
     this.stacks.delete(key);
   }

@@ -1,10 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
-// A badge image draws Twitch's own file until Rust has the sharp copy on disk,
-// then the disk copy; the CDN URL itself is never put in `src`. A disk copy that
-// fails to load sends the image back to Twitch for the session. A server render
-// is the first paint, before any effect could run.
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -63,8 +57,6 @@ describe('failedKey', () => {
   });
 });
 
-// The sharp file is asked for from the Twitch image's own load or error, so a
-// lazy tile the browser never loads asks for nothing.
 describe('sharpRequestFor', () => {
   it('asks for the picked file while Twitch is drawn and there is no copy', () => {
     const ask = sharpRequestFor(TWITCH, TWITCH, LARGE, null);
@@ -87,8 +79,6 @@ describe('sharpRequestFor', () => {
   });
 });
 
-// A disk copy that will not decode is forgotten by Rust once, however many
-// tiles drew it, and never drawn again this session.
 describe('sharpCopyFailed', () => {
   it('asks Rust to forget the copy once and stops drawing it', () => {
     art.copies.set(LARGE, COPY);
@@ -172,8 +162,6 @@ describe('SharpBadgeImg', () => {
   });
 });
 
-// Each tile follows only its own copy and asks for art only from its image's own
-// events; the source shows both, since a server render runs neither.
 describe('SharpBadgeImg source', () => {
   const text = readFileSync(resolve(__dirname, 'SharpBadgeImg.tsx'), 'utf8').replace(/\s+/g, ' ');
 
@@ -192,8 +180,6 @@ describe('SharpBadgeImg source', () => {
   });
 });
 
-// Every surface that draws a Twitch badge goes through SharpBadgeImg at its drawn
-// size and keeps the attributes its <img> had.
 describe('call sites', () => {
   const source = (path: string) =>
     readFileSync(resolve(__dirname, '../..', path), 'utf8').replace(/\s+/g, ' ');

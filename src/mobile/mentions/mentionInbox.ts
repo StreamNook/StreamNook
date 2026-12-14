@@ -286,7 +286,6 @@ export async function openMentionById(id: string, attempts = 6): Promise<void> {
   }
 }
 
-/** A row tap. */
 export async function openMention(entry: MentionEntry): Promise<void> {
   try {
     const fresh = await invoke<MentionEntry | null>('open_mention', { id: entry.id });

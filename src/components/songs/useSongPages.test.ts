@@ -1,9 +1,3 @@
-// The list's changes and bounds: a song filed while the list is scrolled waits
-// behind the "New song" pill only when it really went to the top (a link
-// refresh or an Undo applies at once, so the pill never shows for nothing); a
-// brand-new song shifts the pages asked for meanwhile; the bounds keep their
-// identity until the day moves on, and are sent with every page of the
-// unsearched list.
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

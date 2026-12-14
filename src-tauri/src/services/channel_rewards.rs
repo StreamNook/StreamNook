@@ -188,7 +188,13 @@ pub async fn ensure_names(login: &str, max_age_ms: i64) {
         "extensions": { "persistedQuery": { "version": 1, "sha256Hash": crate::commands::drops::CHANNEL_POINTS_CONTEXT_HASH } }
     });
     match crate::services::twitch_service::TwitchService::gql_public_read(body).await {
-        Ok(answer) => note_reward_list(&login, reward_names_in(&answer), chrono::Utc::now().timestamp_millis()),
+        Ok(answer) => {
+            // Gone from the map: the chat was left while Twitch answered.
+            let wanted = names().contains_key(&login);
+            if wanted {
+                note_reward_list(&login, reward_names_in(&answer), chrono::Utc::now().timestamp_millis());
+            }
+        }
         Err(e) => debug!("[ChannelRewards] reward names for {login}: {e}"),
     }
 }
@@ -484,11 +490,25 @@ fn feed_image(feed: &serde_json::Value) -> Option<String> {
         .map(String::from)
 }
 
+/// Nothing follows `login`'s stream any more. Its start stays while the viewer
+/// has redemptions counted against that stream: without it, the next stream
+/// would look like the same one and those rewards would stay used up.
+pub fn forget_stream_start(login: &str) {
+    let login = login.to_lowercase();
+    let counted = used().contains_key(&login);
+    if !counted {
+        stream_starts().remove(&login);
+    }
+}
+
 /// IRC left the channel: its room facts are no longer current and its kept
-/// list is dropped. A menu still showing that list is told the room is unknown.
+/// list and reward names are dropped (a join reads the names again). A menu
+/// still showing that list is told the room is unknown.
 pub fn forget_room(login: &str) {
     let login = login.to_lowercase();
     rooms().remove(&login);
+    names().remove(&login);
+    forget_stream_start(&login);
     let Some(judged) = lists().remove(&login) else {
         return;
     };
@@ -1194,6 +1214,31 @@ mod tests {
         forget_room(login);
         assert!(!lists().contains_key(login));
         assert_eq!(points_name_of(login), None);
+    }
+
+    #[test]
+    fn leaving_a_channel_drops_its_reward_names_and_stream_start() {
+        let login = "forgetnamestest";
+        note_reward_name(login, "r1", "Hydrate", 100);
+        note_stream_seen(login, "2026-12-01T10:00:00Z");
+        forget_room(login);
+        assert!(!names().contains_key(login));
+        assert!(!stream_starts().contains_key(login));
+    }
+
+    #[test]
+    fn a_reward_used_up_before_leaving_is_back_in_the_next_stream() {
+        let login = "forgetusedtest";
+        note_stream_seen(login, "2026-12-01T10:00:00Z");
+        used().entry(login.to_string()).or_default().insert("r1".into(), i32::MAX);
+        forget_room(login);
+        note_stream_seen(login, "2026-12-01T10:00:00Z");
+        assert!(used().contains_key(login), "still the same stream");
+        forget_room(login);
+        note_stream_seen(login, "2026-12-02T10:00:00Z");
+        assert!(!used().contains_key(login));
+        forget_room(login);
+        assert!(!stream_starts().contains_key(login));
     }
 
     #[test]

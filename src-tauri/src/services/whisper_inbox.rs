@@ -768,7 +768,11 @@ fn refresh_globals_soon() {
 /// `parts` (or `text` when there are none) with words naming a global emote
 /// turned into emotes. Empty when nothing became an emote and there were no
 /// parts, so a shell keeps drawing plain `text`.
-fn split_globals(parts: &[MentionPart], text: &str, get: impl Fn(&str) -> Option<String>) -> Vec<MentionPart> {
+fn split_globals(
+    parts: &[MentionPart],
+    text: &str,
+    get: impl Fn(&str) -> Option<(String, bool)>,
+) -> Vec<MentionPart> {
     let source: Vec<MentionPart> =
         if parts.is_empty() { vec![MentionPart::Text { text: text.to_string() }] } else { parts.to_vec() };
     let mut out: Vec<MentionPart> = Vec::new();
@@ -782,11 +786,11 @@ fn split_globals(parts: &[MentionPart], text: &str, get: impl Fn(&str) -> Option
                         buffer.push(' ');
                     }
                     match (!word.is_empty()).then(|| get(word)).flatten() {
-                        Some(url) => {
+                        Some((url, is_unlisted)) => {
                             if !buffer.is_empty() {
                                 out.push(MentionPart::Text { text: std::mem::take(&mut buffer) });
                             }
-                            out.push(MentionPart::Emote { name: word.to_string(), url });
+                            out.push(MentionPart::Emote { name: word.to_string(), url, is_unlisted });
                             any = true;
                         }
                         None => buffer.push_str(word),
@@ -816,10 +820,12 @@ fn split_globals(parts: &[MentionPart], text: &str, get: impl Fn(&str) -> Option
 /// whispers). A personal emote wins over a global of the same name, as in chat.
 fn with_globals(parts: &[MentionPart], text: &str, sender: &str) -> Vec<MentionPart> {
     let lookup = GLOBALS.read().unwrap_or_else(|e| e.into_inner()).clone();
-    let global = |w: &str| lookup.as_ref().and_then(|l| l.get(w).map(|e| e.url.clone()));
+    let global = |w: &str| lookup.as_ref().and_then(|l| l.get(w).map(|e| (e.url.clone(), e.is_unlisted)));
     if !sender.is_empty() && crate::services::chat_rules::show_personal_emotes() {
         let split = crate::services::irc_service::with_personal_emotes(sender, |personal| {
-            split_globals(parts, text, |w| personal.get(w).map(|e| e.url.clone()).or_else(|| global(w)))
+            split_globals(parts, text, |w| {
+                personal.get(w).map(|e| (e.url.clone(), e.is_unlisted)).or_else(|| global(w))
+            })
         });
         if let Some(out) = split {
             return out;
@@ -1035,13 +1041,18 @@ mod tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         };
         crate::services::irc_service::IrcService::set_personal_emotes("sn291-sender".into(), "sn291-set".into(), vec![mine])
             .await;
         let parts = with_globals(&[], "hi sn291Wave", "sn291-sender");
         assert_eq!(
             parts[1],
-            MentionPart::Emote { name: "sn291Wave".into(), url: "https://cdn.7tv.app/emote/p-sn291/1x.avif".into() }
+            MentionPart::Emote {
+                name: "sn291Wave".into(),
+                url: "https://cdn.7tv.app/emote/p-sn291/1x.avif".into(),
+                is_unlisted: false,
+            }
         );
         // Someone else typing the name is just a word.
         assert!(!with_globals(&[], "hi sn291Wave", "sn291-other")
@@ -1049,23 +1060,77 @@ mod tests {
             .any(|p| matches!(p, MentionPart::Emote { name, .. } if name == "sn291Wave")));
     }
 
+    #[tokio::test]
+    async fn unlisted_personal_and_global_emotes_propagate_flag_in_whispers() {
+        use crate::services::emote_service::{Emote, EmoteProvider};
+        let unlisted_personal = Emote {
+            id: "p-unlisted".into(),
+            name: "secretWave".into(),
+            url: "https://cdn.7tv.app/emote/p-unlisted/1x.avif".into(),
+            provider: EmoteProvider::SevenTV,
+            is_zero_width: None,
+            local_url: None,
+            emote_type: None,
+            owner_id: None,
+            owner_name: None,
+            original_name: None,
+            owner_ref: None,
+            width: None,
+            height: None,
+            modifier_flags: None,
+            ffz_sub_only: None,
+            animated: None,
+            is_unlisted: true,
+        };
+        crate::services::irc_service::IrcService::set_personal_emotes(
+            "unlisted-sender".into(),
+            "unlisted-set".into(),
+            vec![unlisted_personal],
+        )
+        .await;
+        let parts = with_globals(&[], "hi secretWave", "unlisted-sender");
+        assert_eq!(
+            parts[1],
+            MentionPart::Emote {
+                name: "secretWave".into(),
+                url: "https://cdn.7tv.app/emote/p-unlisted/1x.avif".into(),
+                is_unlisted: true,
+            }
+        );
+
+        let split = split_globals(&[], "look SecretGlob ok", |w| {
+            (w == "SecretGlob").then(|| ("https://cdn.7tv.app/emote/g1/1x.avif".to_string(), true))
+        });
+        assert_eq!(
+            split[1],
+            MentionPart::Emote {
+                name: "SecretGlob".into(),
+                url: "https://cdn.7tv.app/emote/g1/1x.avif".into(),
+                is_unlisted: true,
+            }
+        );
+    }
+
     #[test]
     fn globals_turn_known_words_into_emotes() {
-        let get = |w: &str| (w == "EZ").then(|| "u".to_string());
+        let get = |w: &str| (w == "EZ").then(|| ("u".to_string(), false));
         let parts = split_globals(&[], "that was EZ ok", get);
         assert_eq!(
             parts,
             vec![
                 MentionPart::Text { text: "that was ".into() },
-                MentionPart::Emote { name: "EZ".into(), url: "u".into() },
+                MentionPart::Emote { name: "EZ".into(), url: "u".into(), is_unlisted: false },
                 MentionPart::Text { text: " ok".into() },
             ]
         );
         // Twitch emote parts stay where they are; only text words change.
-        let twitch = vec![MentionPart::Emote { name: "Kappa".into(), url: "k".into() }, MentionPart::Text { text: " EZ".into() }];
+        let twitch = vec![
+            MentionPart::Emote { name: "Kappa".into(), url: "k".into(), is_unlisted: false },
+            MentionPart::Text { text: " EZ".into() },
+        ];
         let parts = split_globals(&twitch, "Kappa EZ", get);
-        assert_eq!(parts[0], MentionPart::Emote { name: "Kappa".into(), url: "k".into() });
-        assert_eq!(parts[2], MentionPart::Emote { name: "EZ".into(), url: "u".into() });
+        assert_eq!(parts[0], MentionPart::Emote { name: "Kappa".into(), url: "k".into(), is_unlisted: false });
+        assert_eq!(parts[2], MentionPart::Emote { name: "EZ".into(), url: "u".into(), is_unlisted: false });
     }
 
     #[test]

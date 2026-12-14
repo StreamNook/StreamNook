@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isModActionRow } from '../utils/chatEvents';
+import { DEFAULT_CHAT_PROFILES, resolveEffectiveChatSettings } from '../utils/chatProfiles';
 
 // IRC says a chatter was timed out but not by whom; a moderator's EventSub
 // entry (`room-mod-log`) names who acted and why. The two land in either order
@@ -144,7 +146,9 @@ async function slice() {
   return s;
 }
 
-async function systemRows(): Promise<{ id: string; content: string; segments: unknown[] }[]> {
+async function systemRows(): Promise<
+  { id: string; content: string; segments: unknown[]; tags?: Map<string, string> | Record<string, string> }[]
+> {
   const s = await slice();
   return s.messages.filter((m) => typeof m !== 'string' && m.username === 'System');
 }
@@ -225,13 +229,28 @@ describe('naming the moderator on a timeout', () => {
     expect((await slice()).clearedUserContexts.get('7')!.context.by).toBeUndefined();
   });
 
-  it('names the struck rows even with the system lines off', async () => {
+  it('names the struck rows and retains tagged mod-action rows even when show_mod_messages is off', async () => {
     settings.moderation.show_mod_messages = false;
     await openRoom();
     clearChat();
     modLog({});
     expect((await slice()).clearedUserContexts.get('7')!.context.by).toBe('kay_lee');
-    expect(await systemRows()).toHaveLength(0);
+    const rows = await systemRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].content).toContain('kay_lee');
+    expect(rows[0].tags instanceof Map).toBe(true);
+    expect(isModActionRow(rows[0])).toBe(true);
+
+    const hiddenEffective = resolveEffectiveChatSettings({ show_mod_messages: false }, null);
+    const moddingProfile = DEFAULT_CHAT_PROFILES.find((p) => p.id === 'modding')!;
+    const moddingEffective = resolveEffectiveChatSettings(
+      { show_mod_messages: false },
+      moddingProfile,
+    );
+    const isHidden = (eff: typeof hiddenEffective, row: (typeof rows)[number]) =>
+      !eff.showModMessages && isModActionRow(row);
+    expect(isHidden(hiddenEffective, rows[0])).toBe(true);
+    expect(isHidden(moddingEffective, rows[0])).toBe(false);
   });
 });
 
@@ -243,11 +262,15 @@ describe('rows only EventSub reports', () => {
     expect((await systemRows()).map((r) => r.content)).toEqual(['kay_lee warned gus: be nice']);
   });
 
-  it('writes nothing with the system lines off', async () => {
+  it('stores EventSub-only mod rows tagged with sn-mod-action even when show_mod_messages is off', async () => {
     settings.moderation.show_mod_messages = false;
     await openRoom();
     modLog({ action: 'unban', line: 'kay_lee unbanned gus', reason: null, liftable: false });
-    expect(await systemRows()).toHaveLength(0);
+    const rows = await systemRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].content).toBe('kay_lee unbanned gus');
+    expect(rows[0].tags instanceof Map).toBe(true);
+    expect(isModActionRow(rows[0])).toBe(true);
   });
 
   it('a delete names the line CLEARMSG wrote instead of adding one', async () => {

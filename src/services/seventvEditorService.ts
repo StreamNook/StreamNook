@@ -1,14 +1,10 @@
-// 7TV editor service: read + write operations for managing emote sets and
-// editors on channels the signed-in 7TV account can edit. Everything routes
-// through the authenticated passthrough command (`seventv_graphql_authed`),
-// because the whole feature is gated behind a connected 7TV account anyway and
-// the authed path is the only one that supports GraphQL variables. The exact
-// v4 schema shapes used here were confirmed by live introspection of
-// https://7tv.io/v4/gql rather than taken from documentation.
+// 7TV editor service: read and write operations for emote sets and editors on
+// channels the signed-in 7TV account can edit. Everything routes through the
+// authed passthrough command (`seventv_graphql_authed`), the only path that
+// supports GraphQL variables. v4 shapes confirmed by introspecting https://7tv.io/v4/gql.
 import { invoke } from '@tauri-apps/api/core';
 import { Logger } from '../utils/logger';
-
-// ── Errors ──────────────────────────────────────────────────────────────────
+import { SEVENTV_FORMATS, sevenTvEmoteUrl, type SevenTvTier } from '../utils/staticEmoteUrl';
 
 /** The stored 7TV token is gone or rejected. UI should prompt a reconnect. */
 export class SevenTVSessionExpired extends Error {
@@ -30,8 +26,6 @@ export class SevenTVGraphQLError extends Error {
     this.code = first?.extensions?.code;
   }
 }
-
-// ── Types ─────────────────────────────────────────────────────────────────
 
 export type EditorState = 'PENDING' | 'ACCEPTED' | 'REJECTED';
 export type EmoteSetKind = 'NORMAL' | 'PERSONAL' | 'GLOBAL' | 'SPECIAL';
@@ -82,9 +76,7 @@ export interface ChannelSet {
 export interface SetEmote {
   /** The underlying emote id (used for CDN URLs and mutation ids). */
   emoteId: string;
-  /** The display alias inside this set. */
   alias: string;
-  /** The emote's original (default) name. */
   defaultName: string;
   zeroWidth: boolean;
   animated: boolean;
@@ -126,8 +118,6 @@ export interface ChannelEditor {
   state: EditorState;
   perms: ChannelPerms;
 }
-
-// ── GraphQL transport ───────────────────────────────────────────────────────
 
 interface AuthedResponse {
   data?: any;
@@ -173,8 +163,6 @@ async function gqlAuthed(
   return res?.data;
 }
 
-// ── Shared field selections ───────────────────────────────────────────────
-
 const USER_IDENTITY = /* GraphQL */ `
   id
   mainConnection { platform platformId platformUsername platformDisplayName platformAvatarUrl }
@@ -185,8 +173,6 @@ const LEAN_PERMS = /* GraphQL */ `
   emoteSet { admin manage }
   user { manageEditors }
 `;
-
-// ── Parsing helpers ───────────────────────────────────────────────────────
 
 const parsePerms = (p: any): ChannelPerms => ({
   manageEmotes: !!(p?.emoteSet?.manage || p?.emoteSet?.admin || p?.superAdmin),
@@ -211,8 +197,6 @@ const channelFromUser = (
   perms: opts.perms,
   activeEmoteSetId: u?.style?.activeEmoteSetId || undefined,
 });
-
-// ── Reads ───────────────────────────────────────────────────────────────────
 
 let editableChannelsCache: { at: number; accountId: string; value: EditableChannel[] } | null = null;
 const EDITABLE_TTL = 60 * 1000;
@@ -324,7 +308,6 @@ export async function getChannelSets(
   return sets;
 }
 
-/** A page of a set's emotes, optionally filtered by an in-set name query. */
 export async function getSetEmotes(
   setId: string,
   page = 1,
@@ -370,7 +353,6 @@ export async function getSetEmotes(
   };
 }
 
-/** Search the 7TV emote directory (the "add emotes" flow). */
 export async function searchDirectory(
   query: string,
   opts?: { sortBy?: SortBy; order?: SortOrder; filters?: DirectoryFilters; page?: number; perPage?: number },
@@ -453,7 +435,6 @@ export interface EmoteDetail {
   channelCount?: number;
 }
 
-/** Full info for one emote, for the detail view. */
 export async function getEmoteDetail(emoteId: string, accountId?: string): Promise<EmoteDetail | null> {
   const gql = /* GraphQL */ `
     query EmoteDetail($id: Id!) {
@@ -483,7 +464,6 @@ export async function getEmoteDetail(emoteId: string, accountId?: string): Promi
   };
 }
 
-/** Editors of a channel, with their state and permissions. */
 export async function listEditors(seventvUserId: string, accountId?: string): Promise<ChannelEditor[]> {
   const gql = /* GraphQL */ `
     query ListEditors($id: Id!) {
@@ -538,8 +518,6 @@ export async function resolveTwitchUserTo7TV(
   };
 }
 
-// ── Writes (mutations) ───────────────────────────────────────────────────────
-
 interface EmoteRef {
   emoteId: string;
   alias?: string;
@@ -548,7 +526,6 @@ interface EmoteRef {
 const emoteRef = (emoteId: string, alias?: string): EmoteRef =>
   alias ? { emoteId, alias } : { emoteId };
 
-/** Add an emote to a set, optionally with a custom alias and zero-width. */
 export async function addEmote(
   setId: string,
   emoteId: string,
@@ -578,7 +555,6 @@ export async function removeEmote(setId: string, emoteId: string, alias?: string
   await gqlAuthed(gql, { setId, emote: emoteRef(emoteId, alias) }, 'RemoveEmote', accountId);
 }
 
-/** Rename (re-alias) an emote within a set. */
 export async function renameEmote(
   setId: string,
   emoteId: string,
@@ -594,7 +570,6 @@ export async function renameEmote(
   await gqlAuthed(gql, { setId, emote: emoteRef(emoteId, currentAlias), alias: newAlias }, 'RenameEmote', accountId);
 }
 
-/** Toggle the zero-width (overlay) flag on an emote in a set. */
 export async function setEmoteZeroWidth(
   setId: string,
   emoteId: string,
@@ -661,7 +636,6 @@ export async function setActiveSet(ownerSeventvId: string, setId: string | null,
   await gqlAuthed(gql, { ownerId: ownerSeventvId, setId }, 'SetActiveSet', accountId);
 }
 
-// Editor permission presets for the editor-management tab.
 const fullEditorPermissions = (overrides?: Partial<{ manage: boolean; admin: boolean; manageEditors: boolean }>) => ({
   superAdmin: false,
   emoteSet: { admin: overrides?.admin ?? false, manage: overrides?.manage ?? true, create: overrides?.admin ?? false },
@@ -745,9 +719,7 @@ export async function respondToInvite(
   );
 }
 
-// ── CDN helpers ──────────────────────────────────────────────────────────────
-
-/** Best-quality animated WebP/AVIF URL for an emote id, for grid rendering. */
-export function emoteCdnUrl(emoteId: string, scale: '1x' | '2x' | '3x' | '4x' = '3x'): string {
-  return `https://cdn.7tv.app/emote/${emoteId}/${scale}.avif`;
+/** An emote's image for the set editor; `fallback` asks for 7TV's other format. */
+export function emoteCdnUrl(emoteId: string, scale: SevenTvTier = '3x', fallback = false): string {
+  return sevenTvEmoteUrl(emoteId, scale, { format: SEVENTV_FORMATS[fallback ? 1 : 0] });
 }

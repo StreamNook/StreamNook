@@ -64,7 +64,6 @@ export function setInputSideEffect(fn: (() => void) | null): void {
 
 const touch = () => notifier?.touch();
 
-/** Installs or removes the window listeners. Idempotent. */
 export function setPinInputEnabled(on: boolean): void {
   if (on === installed) return;
   installed = on;

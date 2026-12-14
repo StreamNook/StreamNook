@@ -152,7 +152,6 @@ describe('the Tag screen list', () => {
   });
 
   it('a new set of tags is a fresh list', async () => {
-    // Fails without the keyed list: the old set's rows stayed under the new chips.
     await open(['Speedrun']);
     await answer(0, ['a'], null);
     act(() => document.querySelector<HTMLButtonElement>('[data-testid="card-tag"]')?.click());
@@ -164,7 +163,6 @@ describe('the Tag screen list', () => {
   });
 
   it('retries a failed first page once, then shows the error row; Try again asks again', async () => {
-    // Fails without the retry step: one hiccup said nobody was live.
     await open(['Speedrun']);
     await fail(0);
     expect(document.querySelector('[data-testid="skeleton"]')).not.toBeNull();
@@ -191,7 +189,6 @@ describe('the Tag screen list', () => {
 
 describe('the Tag screen header', () => {
   it('removing a chip keeps the field, its focus and its text while the list remounts', async () => {
-    // Fails if the whole screen is keyed on the tags: the field lost its text and the keyboard.
     await open(['English', 'Chill']);
     await answer(0, ['a'], null);
     const input = field();
@@ -207,7 +204,6 @@ describe('the Tag screen header', () => {
   });
 
   it('the suggestions hang from the field row, outside the chip line, with nothing clipping them', async () => {
-    // Fails if the dropdown sits in the sideways-scrolling chip line: an overflow box clips it.
     // happy-dom has no offsetParent, so the containing-block chain is checked instead.
     await open(['English']);
     act(() => field().focus());
@@ -229,7 +225,6 @@ describe('the Tag screen header', () => {
   });
 
   it('a tap outside closes the suggestions, a drag does not; rows and chip removes carry their keyboard marks', async () => {
-    // Fails without the outside-press wiring (HARD rule: tap outside dismisses).
     await open(['English']);
     await answer(0, ['a'], null);
     act(() => field().focus());
@@ -256,7 +251,6 @@ describe('the Tag screen header', () => {
   });
 
   it('a suggestion adds its tag; Enter before Rust answers waits, then takes the first label', async () => {
-    // Fails without the wait: Enter picked from an older answer, or did nothing.
     await open(['English']);
     act(() => field().focus());
     type('spee');
@@ -269,7 +263,6 @@ describe('the Tag screen header', () => {
   });
 
   it('says why an Enter found nothing, for 2 s', async () => {
-    // Fails without ENTER_HINT: Enter did nothing with no word.
     await open(['English']);
     act(() => field().focus());
     type('x'.repeat(26));
@@ -280,7 +273,6 @@ describe('the Tag screen header', () => {
   });
 
   it('refuses a sixth tag with a shake and "Up to 5 tags"', async () => {
-    // Fails without the refusal: a sixth tag was added (Twitch would answer nothing for it).
     await open(['a', 'b', 'c', 'd', 'e']);
     await answer(0, ['s1'], null);
     act(() => document.querySelector<HTMLButtonElement>('[data-testid="card-tag"]')?.click());
@@ -302,7 +294,6 @@ describe('the Tag screen place (source pins)', () => {
   const read = (path: string) => readFileSync(resolve(__dirname, path), 'utf8').split('\r\n').join('\n');
 
   it('draws after the category drill at its z, under Chats (36) and the watch layer', () => {
-    // Fails if the screen opens under the category drill, or over Chats (whose kept surface is z-[36]).
     const screen = read('TagScreen.tsx');
     expect(screen).toContain('layerKey="tags"');
     expect(screen).toContain('absolute inset-0 z-[35]');

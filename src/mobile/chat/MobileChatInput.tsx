@@ -1,18 +1,7 @@
 // Lean touch chat composer: text send, the shared emote/emoji picker, the
-// channel wallet (points and bits), and a menu that shares the trailing slot
-// with Send. Commands (slash and your own plain-text ones) run in Rust like the
-// desktop's; resub/streak modes, send-as switching and arrow history stay
-// desktop affordances.
-//
-// The picker and the wallet's tabs are the SAME components the desktop composer
-// uses. Both are prop-driven, carry no window/hover dependencies, and anchor
-// themselves with `absolute bottom-full` — so they only need a `relative`
-// ancestor here, and mobile gets provider tabs, favorites, emoji and search for
-// free instead of a second, worse implementation.
-//
-// Channel comes in as a prop rather than being read off `currentStream`: with
-// several chat tabs open the composer must target the tab you are looking at,
-// which is not necessarily the stream playing.
+// channel wallet, and a menu that shares the trailing slot with Send. The
+// picker and wallet tabs are the desktop composer's own components; the channel
+// is a prop so the composer targets the tab in view, not the playing stream.
 import React, { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -22,7 +11,7 @@ import { emotePanelHeight, useLastKeyboardHeight } from '../ui/keyboardHeight';
 import { CircleSlash, Inbox as InboxIcon, X as XIcon } from 'lucide-react';
 import { KeyboardHideIcon, KeyboardShowIcon } from '../ui/KeyboardHideIcon';
 import { useAppStore } from '../../stores/AppStore';
-import { refreshChannelEmotes, sendChannelMessage, useChatConnectionStore } from '../../stores/chatConnectionStore';
+import { refreshChannelEmotes, sendChannelMessage, subscribeOwnLines, typedTextOf, useChatConnectionStore } from '../../stores/chatConnectionStore';
 import { sliceLookupKey } from '../../utils/providerKey';
 import { varyRepeat } from '../../utils/sentContent';
 import type { EmoteSet } from '../../services/emoteService';
@@ -31,6 +20,8 @@ import { EmotePickerPanel, useSwappingSmiley } from '../../components/chat/Emote
 import { CheerBar } from '../../components/chat/CheerBar';
 import { TimeoutDetails } from '../../components/chat/TimeoutDetails';
 import type { RestrictionNotice } from '../../hooks/useChatRestriction';
+import { useTwitchSlowMode } from '../../hooks/useTwitchSlowMode';
+import { isPacedChatLine } from '../../stores/chatSlowModeStore';
 import { useCheerDraft } from '../../stores/cheerPromptStore';
 import { WalletSheet } from '../../components/chat/ChannelWallet';
 import { SplitWalletGlyph, WalletChestGlyph } from '../../components/chat/SplitWalletGlyph';
@@ -80,7 +71,6 @@ const FOLD_HYSTERESIS_PX = 12;
 /** What the tray takes from the field: its 40 px and the 6 px gap. */
 const TRAY_ROOM = 46;
 
-/** One of the right end's marks, stacked in the same spot and crossfaded. */
 const END_MARK = 'absolute inset-0 flex items-center justify-center transition-opacity duration-200 pointer-events-none';
 const sendGlyph = (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
@@ -92,7 +82,6 @@ const sendGlyph = (
 const MESSAGE_LIMIT = 500;
 const COUNTER_FROM = 400;
 
-/** A message the room did not take: the text as sent and why. */
 interface SendFailure {
   text: string;
   why: string;
@@ -105,13 +94,14 @@ function failureWords(err: unknown): string {
   return 'something went wrong';
 }
 
+export function composerRoomKey(provider: ProviderId, login: string | null | undefined): string {
+  return login ? `${provider}:${login.toLowerCase()}` : '';
+}
+
 /** Whether you can send in this room, as Rust decided it (room_modes.rs). */
 export interface ChatGating {
-  /** The room's active modes in words. */
   labels: string[];
-  /** The mode that certainly keeps you from sending, or null. */
   blocked: RoomModeKind | null;
-  /** What the disabled field says while blocked. */
   reason: string | null;
   /** The room's modes in full for the chat menu, whatever the composer's
    *  room-mode icons are set to. */
@@ -119,14 +109,13 @@ export interface ChatGating {
   /** A moderator's warning you have not acknowledged: the field stays locked
    *  behind the Acknowledge box above it. */
   warning?: ChatWarningView | null;
-  /** This viewer's active timeout or ban in the focused Twitch room. */
   restriction: RestrictionNotice | null;
 }
 
 interface Props {
-  /** The room's bare name on its platform (login or slug). */
   channel: string | null;
-  /** The platform the room is on. Only Twitch rooms get points, commands and
+  sliceKey?: string | null;
+  /** Only Twitch rooms get points, commands and
    *  the Twitch send path; anything else sends through its own adapter. */
   provider: ProviderId;
   channelId: string | null;
@@ -144,6 +133,7 @@ interface Props {
   /** Set to this box's reply focus while it is mounted: the keyboard, or the emote panel in an
    *  emote-only room. The pane calls it inside the touch that started the reply. */
   focusRef?: React.MutableRefObject<(() => void) | null>;
+  draftStateRef?: React.MutableRefObject<((roomKey: string) => { isEmpty: boolean; edits: number }) | null>;
   isModerator: boolean;
   modToolsOn: boolean;
   onToggleModTools: () => void;
@@ -151,7 +141,7 @@ interface Props {
   onReload: () => void;
   /** Absent for the stream-following tab, which is not closable. */
   onCloseChat?: () => void;
-  /** Which chat's inbox sheet the tray opens. */
+  onOpenProfiles?: () => void;
   inboxSurface?: InboxSurface;
   /** The pane is mounted but out of sight: the stream manager is not read. */
   paused?: boolean;
@@ -168,7 +158,6 @@ interface Props {
   fold?: ComposerFold;
 }
 
-/** The message bar folded to a button (SN-268). */
 export interface ComposerFold {
   open: boolean;
   onOpen: () => void;
@@ -182,6 +171,7 @@ export interface ComposerFold {
 // keep them in useCallback on the pane side.
 const MobileChatInputImpl: React.FC<Props> = ({
   channel,
+  sliceKey,
   provider,
   channelId,
   channelLabel,
@@ -192,12 +182,14 @@ const MobileChatInputImpl: React.FC<Props> = ({
   onCancelReply,
   onReplySent,
   focusRef,
+  draftStateRef,
   isModerator,
   modToolsOn,
   onToggleModTools,
   onAddChat,
   onReload,
   onCloseChat,
+  onOpenProfiles,
   inboxSurface = 'watch',
   paused = false,
   source = '',
@@ -222,8 +214,10 @@ const MobileChatInputImpl: React.FC<Props> = ({
   // One draft per room. A single field shared by every tab carried what you
   // typed in one room into the next, and Send then posted it there. A send
   // that is still in flight answers into the room it was typed in.
-  const roomKey = channel ? `${provider}:${channel.toLowerCase()}` : '';
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const roomKey = composerRoomKey(provider, channel);
+  const [drafts, setDrafts] = useState<Record<string, { text: string }>>({});
+  const draftsRef = useRef(drafts);
+  const editsRef = useRef<Record<string, number>>({});
   const [manageOpen, setManageOpen] = useState(false);
   const [managePage, setManagePage] = useState<ManageSheetPage>('home');
   const [moderationOpen, setModerationOpen] = useState(false);
@@ -259,8 +253,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
       setModerationOpen(false);
     }
   }
-  // /poll and /prediction typed in this box open the sheet's builder (Rust
-  // has already checked that you may run one here).
   useEffect(() => {
     const open = (e: Event) => {
       const detail = (e as CustomEvent<PaneEventDetail>).detail;
@@ -272,20 +264,22 @@ const MobileChatInputImpl: React.FC<Props> = ({
     window.addEventListener('streamnook-open-poll-composer', open);
     return () => window.removeEventListener('streamnook-open-poll-composer', open);
   }, [source, channel]);
-  // A pin folded away by Pinned Messages > Style: Hidden opens from the menu.
   const pins = usePinsOpen();
   const hiddenPinWaiting = useHiddenPinWaiting();
-  const text = drafts[roomKey] ?? '';
-  const setDraftFor = useCallback((key: string, next: string | ((prev: string) => string)) => {
-    setDrafts((d) => {
-      const prev = d[key] ?? '';
-      const value = typeof next === 'function' ? next(prev) : next;
-      if (value === prev) return d;
-      const out = { ...d };
-      if (value) out[key] = value;
-      else delete out[key];
-      return out;
-    });
+  const draft = drafts[roomKey];
+  const text = draft?.text ?? '';
+  const setDraftFor = useCallback((key: string, next: string | ((prev: string) => string), submitted?: { text: string }) => {
+    const current = draftsRef.current;
+    if (submitted && current[key] !== submitted) return;
+    const prev = current[key]?.text ?? '';
+    const value = typeof next === 'function' ? next(prev) : next;
+    if (value === prev) return;
+    const out = { ...current };
+    if (value) out[key] = { text: value };
+    else delete out[key];
+    draftsRef.current = out;
+    editsRef.current[key] = (editsRef.current[key] ?? 0) + 1;
+    setDrafts(out);
   }, []);
   const setText = (next: string | ((prev: string) => string)) => setDraftFor(roomKey, next);
   // A message the room did not take stays in its draft with why, until it is
@@ -303,24 +297,47 @@ const MobileChatInputImpl: React.FC<Props> = ({
   }, []);
   const failure = failures[roomKey];
   const shownFailure = failure && text.trim() === failure.text ? failure : null;
+  // A Twitch line refused after it left (or in a room not on screen) comes
+  // back to that room's draft with why, the same Retry and Discard as a send
+  // that failed here; a room whose draft holds other words keeps it in chat
+  // as a Not sent row instead.
+  useEffect(
+    () =>
+      subscribeOwnLines({
+        refused: (sent) => {
+          const line = { ...sent, text: typedTextOf(sent.text) };
+          const key = `twitch:${line.key}`;
+          const held = draftsRef.current[key]?.text ?? '';
+          if (held.trim() && held.trim() !== line.text.trim()) return 'kept';
+          const restored = { text: held.trim() ? held : line.text };
+          const out = { ...draftsRef.current, [key]: restored };
+          draftsRef.current = out;
+          editsRef.current[key] = (editsRef.current[key] ?? 0) + 1;
+          setDrafts(out);
+          setFailureFor(key, { text: line.text.trim(), why: line.reason });
+          return 'restored';
+        },
+        put: (sent) => {
+          const key = `twitch:${sent.key}`;
+          const text = typedTextOf(sent.text);
+          setDraftFor(key, (prev) => (prev.trim() ? `${prev} ${text}` : text));
+          return true;
+        },
+      }),
+    [setDraftFor, setFailureFor],
+  );
   const [emotesOpen, setEmotesOpen] = useState(false);
   // A folded bar has no room for the panel; it opens again with the bar.
   if ((folded || restriction) && emotesOpen) setEmotesOpen(false);
-  // The panel's height: the keyboard it stands in for.
   const keyboardHeight = useLastKeyboardHeight();
-  // A swipe down on the panel's top (search and tabs) puts it away.
   const panelSwipe = useRef<number | null>(null);
   const emoteButtonRef = useRef<HTMLButtonElement>(null);
   // The whole composer: the emote picker's company (typing, sending and the
   // emote button leave it open, as on the iPhone) and the suggestions'.
   const composerRef = useRef<HTMLDivElement>(null);
-  // The draft the suggestions were put away for by a tap outside; typing
-  // brings them back.
   const [suggestionsHiddenFor, setSuggestionsHiddenFor] = useState<string | null>(null);
   const [pointsOpen, setPointsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  // The inbox tray's end of the bar (Settings > Chat > Inbox button); the chat
-  // menu (and Send, which shares its slot) takes the other end.
   const trayRight = chatInput?.inbox_button_side === 'right';
   // A message bar dragged narrow (the side chat beside the video) gives the
   // field priority: the tray stays off the bar while it would leave the field
@@ -329,8 +346,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
   // behaves the same; the gap between the two thresholds keeps it from
   // flickering at the edge.
   const [trayFolded, setTrayFolded] = useState(false);
-  // The field's text width and font, so its prompt can be the wording that
-  // fits on its one line (placeholderFit.ts).
   const [fieldBox, setFieldBox] = useState<{ width: number; font: string }>({ width: 0, font: '' });
   const inboxUnread = useMentionsStore((s) => s.unreadTotal);
   const [commandsOpen, setCommandsOpen] = useState(false);
@@ -340,12 +355,12 @@ const MobileChatInputImpl: React.FC<Props> = ({
   // The folded bar opens inside the tap that asked for it (the button, or a
   // reply swipe): the bar is rendered synchronously, so the field exists to take
   // the keyboard while the touch still counts as the user's.
-  const foldRef = useRef(fold);
+  const visibleComposer = useRef({ fold, roomKey, draft });
   useEffect(() => {
-    foldRef.current = fold;
-  }, [fold]);
+    visibleComposer.current = { fold, roomKey, draft };
+  }, [fold, roomKey, draft]);
   const unfold = useCallback(() => {
-    const f = foldRef.current;
+    const f = visibleComposer.current.fold;
     if (f && !f.open) flushSync(() => f.onOpen());
   }, []);
   // The pane starts a reply from inside a touch handler and calls this there, so the keyboard
@@ -364,6 +379,17 @@ const MobileChatInputImpl: React.FC<Props> = ({
       if (focusRef.current === focus) focusRef.current = null;
     };
   }, [focusRef, emoteOnly, restriction, unfold]);
+  useEffect(() => {
+    if (!draftStateRef) return;
+    const read = (key: string) => ({
+      isEmpty: (draftsRef.current[key]?.text ?? '').trim().length === 0,
+      edits: editsRef.current[key] ?? 0,
+    });
+    draftStateRef.current = read;
+    return () => {
+      if (draftStateRef.current === read) draftStateRef.current = null;
+    };
+  }, [draftStateRef]);
   // A streak share the banner armed: the next send goes to it instead of to
   // chat, with whatever is typed (nothing typed is fine).
   const armedShare = useRef<ArmedShare | null>(null);
@@ -371,20 +397,18 @@ const MobileChatInputImpl: React.FC<Props> = ({
   // Whether the field has the keyboard: while it does, the commands button is
   // the way to put the keyboard away (scrolling the chat never does).
   const [typing, setTyping] = useState(false);
-  // The composer rows of Settings > Chat that this field honors.
   const spellcheck = chatInput?.spellcheck_enabled ?? true;
   const hidePlaceholder = chatInput?.hide_placeholder ?? false;
   const hideEmoteButton = chatInput?.hide_emote_button ?? false;
-  // The last line sent to each room, as it went out, for Duplicate sends.
   const lastSent = useRef<Map<string, string>>(new Map());
 
-  // Slow mode: when each room lets you send again, counted from your last
-  // message there. The wait is Rust's (`slow_seconds`), already 0 for anyone
-  // slow mode spares, so a moderator never sees a countdown.
+  // All Twitch composers share the sending account's cooldown for the room.
+  // Other providers count their own room's wait from a successful send.
+  const twitchSlowWait = useTwitchSlowMode(isTwitch && !shareArmed && isPacedChatLine(text) ? channel : null, currentUser?.user_id);
   const [slowUntil, setSlowUntil] = useState<Record<string, number>>({});
   const [clock, setClock] = useState(() => Date.now());
   const until = slowUntil[roomKey] ?? 0;
-  const slowWait = until > clock ? Math.ceil((until - clock) / 1000) : 0;
+  const slowWait = isTwitch ? twitchSlowWait : Math.max(0, Math.ceil((until - clock) / 1000));
   useEffect(() => {
     if (until <= 0) return;
     const id = window.setInterval(() => {
@@ -394,7 +418,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
     }, 250);
     return () => window.clearInterval(id);
   }, [until]);
-  const startSlowWait = (key: string, ch: string) => {
+  const startProviderSlowWait = (key: string, ch: string) => {
     const slice = useChatConnectionStore.getState().channels.get(sliceLookupKey(provider, ch));
     const wait = slice?.roomState.modes?.slow_seconds ?? 0;
     const now = Date.now();
@@ -408,11 +432,8 @@ const MobileChatInputImpl: React.FC<Props> = ({
     });
   };
   const { currentSmiley, cycleEmoteSmiley } = useSwappingSmiley();
-  // The wallet follows the chat you are typing in, like everything else in
-  // this composer: a cheer posts in that room, and its rewards are that
-  // channel's. Before, the points readout followed the watched stream while
-  // the rewards sheet listed the focused tab's channel, so with a second tab
-  // focused one channel's rewards were judged against another's balance.
+  // The wallet follows the chat you are typing in: a cheer posts in that room,
+  // and its rewards are that channel's.
   //
   // The watched stream's bonus chest still has to be collected when you are
   // typing somewhere else: Twitch only offers a chest on the channel it
@@ -428,7 +449,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
   const streamElsewhere = streamIsTwitch && !!streamLogin && streamLogin.toLowerCase() !== (isTwitch ? channel?.toLowerCase() : null);
   useChannelPoints(streamElsewhere ? streamLogin : null, streamElsewhere ? streamId : null);
   const walletBits = points.bits;
-  // The box's text cheers (Rust's live check): Send becomes the cheer.
   const composerCheer = useCheerDraft(isTwitch ? channel : null, text);
   const cheerBlocked = !!composerCheer && composerCheer.problems.length > 0;
   const hasWallet = isTwitch && !!channel && !!channelId && (points.balance !== null || !!walletBits);
@@ -437,50 +457,46 @@ const MobileChatInputImpl: React.FC<Props> = ({
   const balanceAlways = useAppStore(
     (s) => s.settings.chat_input?.show_points_balance_inline === true && s.settings.chat_input?.hide_points_balance !== true,
   );
+  const hideBitsBalance = useAppStore((s) => s.settings.chat_input?.hide_bits_balance === true);
   const shownBalances =
     balanceAlways && !pointsOpen && !points.availableClaimId
-      ? [points.balance, walletBits?.balance ?? null].filter((n): n is number => n !== null)
+      ? [points.balance, hideBitsBalance ? null : (walletBits?.balance ?? null)].filter((n): n is number => n !== null)
       : [];
-  // The channel's own points art, or Twitch's glyph.
   const pointsArt = (size: number) =>
     points.iconUrl ? (
       <img src={points.iconUrl} alt="" style={{ width: size, height: size }} className="object-contain" draggable={false} />
     ) : (
       <ChannelPointsIcon size={size} />
     );
-  // One rewards read per channel while it has a points button, so the sheet's
-  // first open paints Rust's list instead of waiting on Twitch.
   const hasPointsButton = !!channel && !!channelId && points.balance !== null;
   useEffect(() => {
     if (!hasPointsButton || !channel) return;
     invoke('get_channel_rewards', { channelId: channel }).catch(() => {});
   }, [hasPointsButton, channel]);
 
-  // Points feedback: the hook turns each new gain Rust records (watching, the
-  // chest, predictions, a rise only the poll saw) into one "+N".
   const flash = points.gain;
   const clearFlash = points.clearGain;
 
   const canSend = !!text.trim() || !!shareArmed;
 
   const send = async () => {
-    if (restriction) return;
+    if (restriction || slowWait > 0) return;
     if (armedShare.current) {
       const key = roomKey;
       const shared = await armedShare.current(text.trim());
-      // Shared: the text went with it. Not: it stays for another try.
-      if (shared) setDraftFor(key, '');
+      if (shared && draft) setDraftFor(key, '', draft);
       return;
     }
     const message = text.trim();
-    if (!message || !channel || sending || slowWait > 0) return;
+    if (!message || !channel || sending) return;
     // Captured now: the answer lands in this room even if you switch tabs.
     const key = roomKey;
     const sent = () => {
-      setDraftFor(key, '');
+      // The field stays editable while Twitch answers. A newer guess belongs to the next send.
+      setDraftFor(key, '', draft);
       setFailureFor(key, null);
-      // A bar unfolded to write this folds back, and the picture gets its width again.
-      foldRef.current?.onClose();
+      const visible = visibleComposer.current;
+      if (visible.roomKey === key && visible.draft === draft) visible.fold?.onClose();
     };
     const failed = (why: string) => setFailureFor(key, { text: message, why });
     // The reply this send goes out with: a reply started while it is on its way is kept.
@@ -533,7 +549,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
           return;
         }
         sent();
-        startSlowWait(key, channel);
+        startProviderSlowWait(key, channel);
         if (onReplySent) onReplySent(sentWith);
         else onCancelReply?.();
       } catch (err) {
@@ -566,7 +582,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
         !!useAppStore.getState().settings.chat_input?.bypass_duplicate && !msg.startsWith('/')
           ? varyRepeat(msg, lastSent.current.get(key))
           : msg;
-      // What actually went out, so the next repeat flips the other way.
       lastSent.current.set(key, text.trimEnd());
       return sendChannelMessage(channel, text, identity, reply);
     };
@@ -574,16 +589,13 @@ const MobileChatInputImpl: React.FC<Props> = ({
     try {
       let outcome: SendChannelOutcome | null;
       // Slash commands are Helix/GQL calls on the desktop handler, never chat
-      // text. The phone dropped them as "desktop affordances"; moderating from
-      // a phone is not one. Same handler, same identity, the room's own
-      // broadcaster id (a secondary tab's, not the stream's).
+      // text: same handler, same identity, the room's own broadcaster id (a
+      // secondary tab's, not the stream's).
       if (message.startsWith('/')) {
         if (!channelId) {
           useAppStore.getState().addToast("Open this channel's stream to run commands here", 'info');
           return;
         }
-        // A command may answer with text to send (/me); that send is judged
-        // like any other, so a dropped one keeps the draft too.
         const chat: { pending?: Promise<SendChannelOutcome | null>; runFailed?: boolean } = {};
         const handled = await handleSlashCommand(
           message,
@@ -598,7 +610,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
             chat.runFailed = true;
           },
         );
-        // Rust could not run it (the toast says why): the draft stays.
         if (chat.runFailed) return;
         if (handled && !chat.pending) {
           sent();
@@ -642,12 +653,14 @@ const MobileChatInputImpl: React.FC<Props> = ({
         failed('chat is not connected');
         return;
       }
-      if (outcome.is_sent === false) {
-        failed(outcome.drop_reason || 'the room refused it');
+      // A line Twitch may have posted is never offered for Retry: its row
+      // waits in chat for the echo and says so if none comes.
+      if (outcome.is_sent === false && !outcome.unconfirmed && !outcome.held) {
+        if ((outcome.slow_mode_wait_ms ?? 0) > 0) setFailureFor(key, null);
+        else failed(outcome.drop_reason || 'the room refused it');
         return;
       }
       sent();
-      startSlowWait(key, channel);
       if (onReplySent) onReplySent(sentWith);
       else onCancelReply?.();
     } catch (err) {
@@ -663,22 +676,12 @@ const MobileChatInputImpl: React.FC<Props> = ({
     setFailureFor(roomKey, null);
   };
 
-  // The shared picker hands back the literal token to insert, which is an emote
-  // name for emotes and the character itself for emoji.
   const insertEmote = (token: string) => {
     if (restriction) return;
     setText((t) => insertAtCaret(t, t.length, t.length, token).text);
     if (!emotesOpen) inputRef.current?.focus();
   };
 
-  // Suggestions for the word being typed.
-  //
-  // The emote menu is a fine way to browse, and a poor way to reach one emote
-  // you already know the name of: it covers most of a phone screen to insert a
-  // few characters. Typing the first few letters and tapping is the fast path,
-  // and it is the one the desktop has had all along behind a key this platform
-  // does not have.
-  //
   // Completes the LAST word, rather than reading the caret. On a phone the
   // caret is essentially always at the end, and the real position would not
   // re-run this anyway: moving it changes no state. A trailing space falls out
@@ -694,13 +697,19 @@ const MobileChatInputImpl: React.FC<Props> = ({
   useEffect(() => {
     if (!word || !channel) return;
     const n = suggestSeq.next();
-    // The answer carries the room's recent chatters after the emotes. One
-    // letter is enough for the full list.
     void matchEmoteFill({ provider, channel, channelId }, word).then((res) => {
       if (!suggestSeq.isCurrent(n)) return;
       setAnswered({ word, items: rowsToTabCandidates(res.rows) });
     });
-  }, [word, channel, channelId, provider, suggestSeq]);
+  }, [
+    word,
+    channel,
+    channelId,
+    provider,
+    suggestSeq,
+    chatInput?.emote_colon_match_mode,
+    chatInput?.emote_tab_complete_match_mode,
+  ]);
   const suggestions = word && answered.word === word ? answered.items : [];
 
   // What the empty field says: why you cannot send when a mode stops you, the
@@ -711,8 +720,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
   const placeholderWordings: string[] = gating.warning
     ? [gating.warning.prompt]
     : shareArmed
-    ? // The armed share rides the next send: the field says what it is for.
-      [shareArmed === 'watch' ? t('chat-watch-streak') : t('chat-resub')]
+    ? [shareArmed === 'watch' ? t('chat-watch-streak') : t('chat-resub')]
     : gating.blocked
     ? [gating.reason ?? 'Chat restricted']
     : slowWait > 0
@@ -753,11 +761,9 @@ const MobileChatInputImpl: React.FC<Props> = ({
     !pointsOpen &&
     suggestions.length > 0 &&
     suggestionsHiddenFor !== text;
-  // A tap outside the composer puts the suggestions away with the keyboard.
   const markSuggestionsInside = useOutsidePress(showSuggestions, [composerRef], () => setSuggestionsHiddenFor(text));
-  // An unfolded bar folds back on a tap outside it, the draft kept (SN-268).
-  // Its sheets and panels count as inside (presses travel through portals).
-  const markFoldInside = useOutsidePress(!!fold?.open, [composerRef], () => foldRef.current?.onClose());
+  // Sheets and panels of the unfolded bar count as inside (presses travel through portals).
+  const markFoldInside = useOutsidePress(!!fold?.open, [composerRef], () => visibleComposer.current.fold?.onClose());
   const markInside = () => {
     markSuggestionsInside();
     markFoldInside();
@@ -793,15 +799,11 @@ const MobileChatInputImpl: React.FC<Props> = ({
     const observer = new ResizeObserver(read);
     observer.observe(el);
     return () => observer.disconnect();
-    // A folded bar has no field; it is measured again once it unfolds.
   }, [folded]);
-  // What each end of the bar holds. Send is always the right end's job (see
-  // the button); the swap setting decides which of the tray and the chat menu
-  // sits left. A narrow bar folds the tray away and the menu takes the right.
+  // Send is always the right end's job; the swap setting decides which of the
+  // tray and the chat menu sits left. A narrow bar folds the tray away.
   const leftEnd: 'tray' | 'menu' | null = trayFolded ? null : trayRight ? 'menu' : 'tray';
   const rightEnd: 'tray' | 'menu' = trayFolded ? 'menu' : trayRight ? 'tray' : 'menu';
-  // While the emote panel holds the keyboard's place, the end brings the
-  // keyboard back (Send still wins once there is a message).
   const endMode: 'send' | 'keyboardUp' | 'keyboard' | 'tray' | 'menu' = restriction
     ? rightEnd
     : canSend
@@ -811,7 +813,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
         : typing
           ? 'keyboard'
           : rightEnd;
-  // Back to the keyboard: it comes up where the panel was.
   const backToKeyboard = () => {
     setEmotesOpen(false);
     inputRef.current?.focus();
@@ -823,8 +824,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
     setMenuOpen(true);
   };
 
-  // Replace the word being typed rather than appending, which is what makes
-  // this a completion instead of a second insertion.
   const completeWith = (token: string) => {
     setText((t) => {
       const [start] = getWordRange(t, t.length);
@@ -863,20 +862,8 @@ const MobileChatInputImpl: React.FC<Props> = ({
           focusComposer={() => inputRef.current?.focus()}
         />
       )}
-      {/* No warning line here, deliberately. It rendered `gating.reason`, which
-          is the exact string the disabled field's placeholder already shows, in
-          the same warning colour -- the same sentence twice, stacked. The
-          placeholder alone says why the field is dead, and it says it in the
-          field you were about to type in. The chat menu carries the room's full
-          state, and now the Follow action alongside it. */}
-      {/* A moderator's warning: what they said, and Acknowledge, the one way to
-          chat here again. Where the room's words live, so it cannot scroll away;
-          Rust unlocks the field once Twitch takes the acknowledgement. */}
       {gating.warning && channelId && <WarningBox warning={gating.warning} roomId={channelId} />}
       {folded ? (
-        // The column is too narrow for a field (SN-268): one round button at
-        // the bar's end opens the whole bar, with the keyboard. A dot says a
-        // draft or a message the room refused is waiting in it.
         <div className="flex justify-end px-2.5 pt-2">
           <button
             onClick={() => {
@@ -896,8 +883,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
         </div>
       ) : (
         <>
-      {/* A message the room did not take. The text stays in the field; this
-          says why once, beside it, with the two ways forward. */}
       {shownFailure && !restriction && (
         <div className="flex items-center gap-1.5 px-3 pt-1.5 text-[12.5px]" role="alert">
           <WarningCircle size={14} weight="fill" className="shrink-0 text-warning" />
@@ -937,12 +922,9 @@ const MobileChatInputImpl: React.FC<Props> = ({
           </button>
         </div>
       )}
-      {/* `relative` is the anchor both panels position against. */}
       {/* sn-m-composer-row: the hype train's confetti lands on this row's
           controls (WatchScreen's ConfettiBurst `perchOn`). */}
       <div className="sn-m-composer-row relative flex items-end gap-1.5 px-2.5 pt-2">
-        {/* Anchors the same way the panels do, and hides while either of them
-            is open so two things never occupy that space at once. */}
         <AnimatePresence>
           {showSuggestions && (
             <MobileEmoteCarousel
@@ -951,11 +933,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
             />
           )}
         </AnimatePresence>
-        {/* The bar's left end: the inbox tray, or the chat menu when Settings
-            swaps the pair. While you type it slides out its own side and the
-            field grows into its room, in one spring (width and transform
-            only); it comes back the same way. A bar too narrow for the tray
-            keeps nothing here: the chat menu takes the right end. */}
         {leftEnd && (
           <motion.div
             className="shrink-0 self-end"
@@ -1003,7 +980,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
                   return;
                 }
                 cycleEmoteSmiley();
-                // The keyboard goes and the panel takes its place.
                 inputRef.current?.blur();
                 setEmotesOpen(true);
               }}
@@ -1013,10 +989,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
               aria-label={isTwitch ? 'Emotes, emoji and GIFs' : 'Emotes and emoji'}
               aria-pressed={emotesOpen}
             >
-              {/* Always the emote button (the way back to the keyboard is the
-                  bar's right end while the panel is open). Its face is the
-                  chat's emote of the moment, else the smiley; the slash card
-                  or the GIF chip while the box is about those. */}
               <RoomDeckFace room={deckRoom} text={text} gifs={deckGifs} smiley={currentSmiley} />
             </button>
           )}
@@ -1036,7 +1008,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
               aria-label={restriction ? 'Chat unavailable' : undefined}
               aria-describedby={notice ? detailsId : undefined}
               onChange={(e) => setText(e.target.value)}
-              // Its own hide-keyboard button takes the menu's slot while typing.
               data-keyboard-hide="own"
               onFocus={(e) => {
                 // A surface out of sight refuses focus before this runs (refuseFocusIn): a field
@@ -1044,7 +1015,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
                 if (document.activeElement !== e.currentTarget) return;
                 setTyping(true);
                 setEmotesOpen(false);
-                // The bar is for writing now: an open inbox goes first.
                 closeInboxSheet();
               }}
               onBlur={() => setTyping(false)}
@@ -1056,7 +1026,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
                 }
               }}
               onPaste={(e) => {
-                // A chat message is one line: pasted line breaks go in as spaces.
                 const pasted = e.clipboardData.getData('text');
                 if (!/[\r\n]/.test(pasted)) return;
                 e.preventDefault();
@@ -1065,9 +1034,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
               }}
               placeholder={restriction ? '' : placeholder}
               data-hint-layer={hintGate.layer ? '' : undefined}
-              // Typing is switched off, not just discouraged, when the badges prove
-              // the send would be rejected. The placeholder says why, in the
-              // field's ordinary placeholder ink: a statement, not an alarm.
               disabled={!!restriction || !!gating.blocked || !!gating.warning}
               spellCheck={spellcheck}
               autoCorrect={spellcheck ? 'on' : 'off'}
@@ -1085,9 +1051,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
             />
             </div>
           )}
-          {/* Near Twitch's limit, the count: quiet, orange in the last 20, red
-              past it. The room's chat modes have no icon here: the chat menu
-              lists them, and the placeholder names one that stops you. */}
           {!needsKickSignIn && !restriction &&
             (charCount >= COUNTER_FROM ? (
               <span
@@ -1103,8 +1066,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
                 {charCount}/{MESSAGE_LIMIT}
               </span>
             ) : null)}
-          {/* The command list one tap from the field instead of two menus deep.
-              Commands are Twitch calls (any other room would post the "/" as
+          {/* Commands are Twitch calls (any other room would post the "/" as
               text), so only a Twitch room shows it. */}
           {isTwitch && channel && !restriction && (
             <button
@@ -1163,8 +1125,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
                       x: '-50%',
                       y: -38,
                       scale: [0.65, 1.18, 1, 1],
-                      // Softens as it rises, so it reads as dissipating rather
-                      // than simply switching off at the end.
                       filter: ['blur(0px)', 'blur(0px)', 'blur(0px)', 'blur(2px)'],
                     }}
                     transition={{
@@ -1210,23 +1170,17 @@ const MobileChatInputImpl: React.FC<Props> = ({
                 {pointsOpen ? (
                   <X size={19} weight="bold" />
                 ) : points.availableClaimId ? (
-                  // A chest waiting (auto-collect off, or a room the player is
-                  // not on): the button becomes the chest, like the desktop's.
-                  // Tapping it collects the chest.
                   <span className="chest-attention flex">
                     <WalletChestGlyph size={19} />
                   </span>
                 ) : points.balance === null && walletBits?.gem_url ? (
-                  // Bits only: Twitch's still gem leads.
                   <img src={walletBits.gem_url} alt="" className="w-[19px] h-[19px] object-contain" draggable={false} />
                 ) : walletBits?.gem_url ? (
-                  // Bits live here too: points and the gem share one split glyph.
                   <SplitWalletGlyph points={pointsArt} pointsIcon={points.iconUrl} gemUrl={walletBits.gem_url} />
                 ) : (
                   pointsArt(19)
                 )}
               </motion.span>
-              {/* Points, then Bits, in the glyph's own order: the glyph is the key. */}
               {shownBalances.map((balance, i) => (
                 <Fragment key={i}>
                   {i > 0 && <span className="h-3 w-px bg-textSecondary/35" aria-hidden="true" />}
@@ -1239,14 +1193,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
           )}
         </div>
 
-        {/* The bar's right end, one control with every job it has: Send the
-            moment the field holds a message, whatever sits here otherwise (the
-            chat menu, or the inbox tray when Settings swaps the pair), the way
-            to put the keyboard away while you type with nothing written
-            (scrolling the chat never does), and the way back to it while the
-            emote panel holds its place. One element in one spot: the marks
-            crossfade and the accent fill grows in under Send, so nothing slides
-            in or moves. Send is always on the right. */}
         <button
           // Held on the press while typing, so the field keeps the keyboard
           // until the tap lands (and after a send, for the next message).
@@ -1266,8 +1212,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
               openMenu();
             }
           }}
-          // Held while slow mode makes you wait (the button counts it down)
-          // and while a cheer in the message has a problem.
           disabled={endMode === 'send' && (sending || slowWait > 0 || cheerBlocked)}
           data-inbox-tray={rightEnd === 'tray' ? '' : undefined}
           style={{ order: 2 }}
@@ -1296,8 +1240,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
                     : 'Chat options'
           }
         >
-          {/* Send's accent fill, grown in under its mark (opacity and scale
-              only, so it holds the frame rate). */}
           <span
             aria-hidden
             className="absolute inset-0 rounded-full bg-accent pointer-events-none"
@@ -1307,7 +1249,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
               transition: 'opacity 160ms ease-out, transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1)',
             }}
           />
-          {/* Every mark in one place, crossfading, so nothing moves. */}
           <span className={`${END_MARK} ${endMode === 'menu' ? 'opacity-100' : 'opacity-0'}`}>
             <DotsThreeVertical size={22} weight="bold" />
           </span>
@@ -1326,13 +1267,9 @@ const MobileChatInputImpl: React.FC<Props> = ({
             {slowWait > 0 ? (
               <span className="text-[14px] font-semibold tabular-nums">{slowWait}</span>
             ) : composerCheer?.icon_url ? (
-              // The message cheers: Send spends, so it wears the gem.
               <img src={composerCheer.icon_url} alt="" className="h-5 w-5 object-contain" draggable={false} />
             ) : sendGlyph}
           </span>
-          {/* The inbox's count rides the corner beside the field: on the tray
-              when it sits here, or on the chat menu when a narrow bar folded
-              the tray into it. Not while the end is Send or the keyboard's. */}
           {(endMode === 'tray' ? !inboxOpenHere : endMode === 'menu' && trayFolded) && inboxUnread > 0 && (
             <span className="sn-inbox-badge absolute -top-1 -left-1 min-w-[17px] h-[17px] px-[5px] rounded-full text-[10.5px] font-semibold leading-[17px] text-center tabular-nums pointer-events-none">
               {fitCount(inboxUnread)}
@@ -1340,16 +1277,12 @@ const MobileChatInputImpl: React.FC<Props> = ({
           )}
         </button>
 
-        {/* While the message cheers: what Send will spend, live, and a way
-            to take the cheer out. Send is the yes. */}
         {isTwitch && !restriction && (
           <CheerBar channelLogin={channel ?? undefined} channelId={channelId ?? undefined} text={text} onSetText={setText} />
         )}
 
       </div>
 
-      {/* The emote menu in the keyboard's place, at its height, and never
-          shorter than one you can browse. */}
       <div
         className="overflow-hidden"
         style={{ height: emotesOpen ? emotePanelHeight(keyboardHeight) : 0, marginTop: emotesOpen ? 8 : 0 }}
@@ -1387,12 +1320,8 @@ const MobileChatInputImpl: React.FC<Props> = ({
         </>
       )}
 
-      {/* The rewards, as a sheet: the phone's own surface for a menu like this.
-          Its first open does not wait on Twitch: the read below fills Rust's
-          list as soon as there is a points button, and the menu paints that
-          list at once while it reads a fresh one. With both tabs it opens at
-          full height, so a tab switch or the Bits tab's late answer never
-          resizes it under the finger. */}
+      {/* With both tabs the sheet opens at full height, so a tab switch or the
+          Bits tab's late answer never resizes it under the finger. */}
       {hasWallet && channel && channelId && (
         <MobileSheet
           open={pointsOpen}
@@ -1412,7 +1341,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
             onClose={() => setPointsOpen(false)}
             onPointsRefresh={points.refresh}
             onEmotesChange={() => {
-              // Redeeming an emote-unlock reward changes the picker's contents.
               void refreshChannelEmotes(channel, channelId);
             }}
             onInsert={insertEmote}
@@ -1423,6 +1351,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
         activeChannel={channel}
+        sliceKey={sliceKey}
         provider={provider}
         activeLabel={channelLabel}
         channelId={channelId}
@@ -1444,6 +1373,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
         onModeration={channel && channelId && isTwitch && isModerator ? () => setModerationOpen(true) : undefined}
         onShowPinned={hiddenPinWaiting ? () => pins.setOpen(true) : undefined}
         onCloseChat={onCloseChat}
+        onOpenProfiles={onOpenProfiles}
         inbox={trayFolded ? { unread: inboxUnread, open: () => toggleInboxSheet(inboxSurface) } : undefined}
       />
       {channel && channelId && isTwitch && isModerator && (

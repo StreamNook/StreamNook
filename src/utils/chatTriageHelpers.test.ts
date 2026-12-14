@@ -1,11 +1,17 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
   readStoredChatSize,
   writeStoredChatSize,
   extractComposerEmotes,
   collectReplyThread,
+  isRealMessageId,
+  mergeThread,
+  readReplyThread,
+  repliedThreadRootOf,
   CHAT_WIDTH_STORAGE_KEY,
   CHAT_HEIGHT_STORAGE_KEY,
+  type ReplyThreadView,
 } from './chatTriageHelpers';
 import type { EmoteSet } from '../services/emoteService';
 import type { BackendChatMessage } from '../services/twitchChat';
@@ -161,5 +167,246 @@ describe('collectReplyThread (SN-764)', () => {
     expect(thread.shouldOpenDrawer).toBe(false);
     expect(thread.root.inHistory).toBe(true);
     expect(thread.replies).toHaveLength(1);
+  });
+});
+
+describe('mergeThread', () => {
+  const root = makeMsg({ id: 'root-1', username: 'porter', display_name: 'Porter', content: 'first' });
+  const replyTo = (id: string, content: string) =>
+    makeMsg({
+      id,
+      username: 'alice',
+      display_name: 'Alice',
+      content,
+      tags: { 'reply-parent-msg-id': 'root-1', 'reply-thread-parent-msg-id': 'root-1' },
+    });
+  const fold = (prev: ReturnType<typeof readReplyThread>['view'] | null, buffer: BackendChatMessage[]) => {
+    const { view, liveIds } = readReplyThread(buffer, 'root-1');
+    return mergeThread(prev, view, liveIds);
+  };
+
+  it('adds a reply that arrives while the thread is open', () => {
+    const opened = fold(null, [root, replyTo('r1', 'one')]);
+    const next = fold(opened, [root, replyTo('r1', 'one'), replyTo('r2', 'two')]);
+    expect(next.replies.map((r) => r.id)).toEqual(['r1', 'r2']);
+  });
+
+  it('keeps replies that scrolled out of the buffer, ahead of the live ones', () => {
+    const opened = fold(null, [root, replyTo('r1', 'one'), replyTo('r2', 'two')]);
+    const next = fold(opened, [replyTo('r2', 'two'), replyTo('r3', 'three')]);
+    expect(next.replies.map((r) => r.id)).toEqual(['r1', 'r2', 'r3']);
+    expect(next.replies[0].inHistory).toBe(false);
+    expect(next.replies[1].inHistory).toBe(true);
+    expect(next.root.id).toBe('root-1');
+    expect(next.root.content).toBe('first');
+    expect(next.root.inHistory).toBe(false);
+  });
+
+  it('replaces the own local row with its stamped id, never showing both', () => {
+    const opened = fold(null, [root, replyTo('local-123-abc', 'mine')]);
+    expect(opened.replies.map((r) => r.id)).toEqual(['local-123-abc']);
+    const next = fold(opened, [root, replyTo('real-1', 'mine')]);
+    expect(next.replies.map((r) => r.id)).toEqual(['real-1']);
+  });
+
+  it('drops an own local row that Twitch refused', () => {
+    const opened = fold(null, [root, replyTo('r1', 'one'), replyTo('local-9-x', 'refused')]);
+    const next = fold(opened, [root, replyTo('r1', 'one')]);
+    expect(next.replies.map((r) => r.id)).toEqual(['r1']);
+  });
+
+  it('reads one chat only when a scope is given', () => {
+    const { view } = readReplyThread([root, replyTo('r1', 'one'), replyTo('k1', 'other room')], 'root-1', undefined, (id) => id !== 'k1');
+    expect(view.replies.map((r) => r.id)).toEqual(['r1']);
+  });
+});
+
+describe('repliedThreadRootOf', () => {
+  it('finds the thread of a message that has replies, and nothing for one without', () => {
+    const root = makeMsg({ id: 'root-1', content: 'first' });
+    const r1 = makeMsg({
+      id: 'r1',
+      tags: { 'reply-parent-msg-id': 'root-1', 'reply-thread-parent-msg-id': 'root-1' },
+    });
+    const r2 = makeMsg({
+      id: 'r2',
+      tags: { 'reply-parent-msg-id': 'r1', 'reply-thread-parent-msg-id': 'root-1' },
+    });
+    expect(repliedThreadRootOf([root, r1], 'root-1')).toBe('root-1');
+    expect(repliedThreadRootOf([root, r1, r2], 'r1')).toBe('root-1');
+    expect(repliedThreadRootOf([root, r1], 'r1')).toBeNull();
+    expect(repliedThreadRootOf([root, r1], 'root-1', (id) => id !== 'r1')).toBeNull();
+    expect(repliedThreadRootOf([root, r1], '')).toBeNull();
+  });
+});
+
+describe('synthetic root login preference', () => {
+  it('prefers parentUserLogin over lowercased parentDisplayName for localized names', () => {
+    const reply = makeMsg({
+      id: 'r1',
+      tags: { 'reply-parent-msg-id': 'gone-root', 'reply-thread-parent-msg-id': 'gone-root' },
+    });
+    const view = collectReplyThread([reply], 'gone-root', {
+      threadParentMsgId: 'gone-root',
+      parentDisplayName: '太郎 (taro)',
+      parentUserLogin: 'taro',
+      parentMsgBody: 'hello',
+    });
+    expect(view.root.username).toBe('taro');
+    expect(view.root.displayName).toBe('太郎 (taro)');
+  });
+});
+
+interface FixtureDesc {
+  id: string;
+  parent_msg_id: string | null;
+  thread_root_id: string | null;
+}
+
+interface FixturePlanExpected {
+  root_id: string;
+  root_in_history: boolean;
+  keep_previous_root: boolean;
+  should_open_drawer: boolean;
+  replies: Array<{ id: string; in_history: boolean }>;
+}
+
+interface FixtureFile {
+  real_id_cases: Array<{ id: string; expected: boolean }>;
+  plan_cases: Array<{
+    name: string;
+    request: {
+      messages: FixtureDesc[];
+      parent_msg_id: string;
+      thread_root_id: string | null;
+      previous_root_id: string | null;
+      previous_reply_ids: string[];
+    };
+    expected: FixturePlanExpected;
+  }>;
+  multi_tick_cases: Array<{
+    name: string;
+    parent_msg_id: string;
+    thread_root_id: string | null;
+    ticks: Array<{
+      messages: FixtureDesc[];
+      expected: FixturePlanExpected;
+    }>;
+  }>;
+  root_cases: Array<{
+    name: string;
+    messages: FixtureDesc[];
+    message_id: string;
+    expected: string | null;
+  }>;
+}
+
+function descToMsg(d: FixtureDesc): BackendChatMessage {
+  const tags: Record<string, string> = {};
+  if (d.parent_msg_id) tags['reply-parent-msg-id'] = d.parent_msg_id;
+  if (d.thread_root_id) tags['reply-thread-parent-msg-id'] = d.thread_root_id;
+  return makeMsg({
+    id: d.id,
+    content: `body-${d.id}`,
+    tags,
+  });
+}
+
+describe('shared Rust parity fixture (reply_thread_cases.json)', () => {
+  const fixture: FixtureFile = JSON.parse(
+    readFileSync(new URL('../../src-tauri/tests/fixtures/reply_thread_cases.json', import.meta.url), 'utf8'),
+  );
+
+  it('matches every real_id_case', () => {
+    for (const c of fixture.real_id_cases) {
+      expect(isRealMessageId(c.id), c.id).toBe(c.expected);
+    }
+  });
+
+  it('matches every plan_case', () => {
+    for (const c of fixture.plan_cases) {
+      const { request, expected } = c;
+      const msgs = request.messages.map(descToMsg);
+      const ctx = request.thread_root_id
+        ? {
+            threadParentMsgId: request.thread_root_id,
+            parentDisplayName: 'Root',
+            parentMsgBody: 'synthetic',
+          }
+        : undefined;
+      const { view: next, liveIds } = readReplyThread(msgs, request.parent_msg_id, ctx);
+
+      const prev: ReplyThreadView | null = request.previous_root_id
+        ? {
+            rootId: request.previous_root_id,
+            root: {
+              id: request.previous_root_id,
+              username: 'prevroot',
+              displayName: 'PrevRoot',
+              color: '#9147FF',
+              content: 'cached-root-body',
+              inHistory: true,
+            },
+            replies: request.previous_reply_ids.map((id) => ({
+              id,
+              username: 'u',
+              displayName: 'U',
+              color: '#9147FF',
+              content: `prev-${id}`,
+              inHistory: true,
+            })),
+            shouldOpenDrawer: true,
+          }
+        : null;
+
+      const merged = mergeThread(prev, next, liveIds);
+      expect(merged.rootId, c.name).toBe(expected.root_id);
+      expect(merged.root.inHistory, c.name).toBe(expected.root_in_history);
+      expect(merged.shouldOpenDrawer, c.name).toBe(expected.should_open_drawer);
+      if (expected.keep_previous_root) {
+        expect(merged.root.content, c.name).toBe('cached-root-body');
+      }
+      expect(
+        merged.replies.map((r) => ({ id: r.id, in_history: r.inHistory })),
+        c.name,
+      ).toEqual(expected.replies);
+    }
+  });
+
+  it('matches every multi_tick_case including 3-tick scrolled-out root retention', () => {
+    for (const c of fixture.multi_tick_cases) {
+      let prev: ReplyThreadView | null = null;
+      for (const [idx, tick] of c.ticks.entries()) {
+        const msgs = tick.messages.map(descToMsg);
+        const ctx = c.thread_root_id
+          ? {
+              threadParentMsgId: c.thread_root_id,
+              parentDisplayName: 'Fallback',
+              parentMsgBody: 'synthetic-fallback',
+            }
+          : undefined;
+        const { view: next, liveIds } = readReplyThread(msgs, c.parent_msg_id, ctx);
+        const merged = mergeThread(prev, next, liveIds);
+        const label = `${c.name} tick ${idx}`;
+        expect(merged.rootId, label).toBe(tick.expected.root_id);
+        expect(merged.root.inHistory, label).toBe(tick.expected.root_in_history);
+        expect(merged.shouldOpenDrawer, label).toBe(tick.expected.should_open_drawer);
+        if (tick.expected.keep_previous_root) {
+          expect(merged.root.content, label).toBe(`body-${tick.expected.root_id}`);
+        }
+        expect(
+          merged.replies.map((r) => ({ id: r.id, in_history: r.inHistory })),
+          label,
+        ).toEqual(tick.expected.replies);
+        prev = merged;
+      }
+    }
+  });
+
+  it('matches every root_case', () => {
+    for (const c of fixture.root_cases) {
+      const msgs = c.messages.map(descToMsg);
+      expect(repliedThreadRootOf(msgs, c.message_id), c.name).toBe(c.expected);
+    }
   });
 });

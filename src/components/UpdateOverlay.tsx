@@ -5,29 +5,20 @@ import { Check, RotateCw, AlertTriangle } from 'lucide-react';
 
 export type UpdatePhase = 'installing' | 'installed' | 'error';
 
-/** How long the "Update Installed / Restarting…" card stays up before the app
- *  restarts itself, so the user sees that a restart is happening. */
 const RESTART_NOTICE_MS = 2500;
 
 interface UpdateOverlayProps {
   phase: UpdatePhase;
   currentVersion?: string;
   latestVersion?: string;
-  /** 0–100 install progress, shown as a number. */
+  /** 0–100. */
   progressPercent: number;
-  /** Human-readable stage line while installing. */
   stageLabel?: string | null;
   errorMessage?: string | null;
   onRestart: () => void;
   onDismiss: () => void;
 }
 
-/**
- * Centered update card. Mirrors the staged install → manual restart flow:
- * while the bundle downloads/extracts it shows the percentage, then settles
- * into a green check with a Restart action once the update is staged. Flat
- * Winters' Glass surface (glass-panel bevel, no outer glow).
- */
 const UpdateOverlay = ({
   phase,
   currentVersion,
@@ -38,13 +29,10 @@ const UpdateOverlay = ({
   onRestart,
   onDismiss,
 }: UpdateOverlayProps) => {
-  // Once installed, the app restarts on its own after a short notice — the user
-  // is told, not asked. Only the error state can be dismissed; install and the
-  // restart notice are not interruptible by a stray backdrop click.
+  // Only the error state can be dismissed; install and the restart notice are
+  // not interruptible by a stray backdrop click.
   const canDismiss = phase === 'error';
 
-  // Auto-restart shortly after the update is staged. The card holds for a beat
-  // so the restart is visible, then applies it.
   useEffect(() => {
     if (phase !== 'installed') return;
     const t = setTimeout(onRestart, RESTART_NOTICE_MS);

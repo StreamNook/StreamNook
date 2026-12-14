@@ -34,7 +34,6 @@ export function ensureCacheFileServer(): Promise<void> {
   return askCacheFileServer();
 }
 
-/** One ask of Rust for the server's address (shared while in flight). */
 function askCacheFileServer(): Promise<void> {
   if (base || unavailable) return Promise.resolve();
   ready ??= invoke<{ port: number; token: string } | null>('cache_file_server')
@@ -49,8 +48,7 @@ function askCacheFileServer(): Promise<void> {
   return ready;
 }
 
-/** Whether this window learns the server before its first paint: Android only.
- *  Every other window paints at once, as before. */
+/** Android only: every other window paints at once. */
 export function waitsForCacheFileServer(): boolean {
   return ANDROID;
 }
@@ -109,7 +107,6 @@ export function cacheFileUrl(path: string): string {
   return convertFileSrc(path);
 }
 
-/** Whether a URL is a disk copy, in either form. */
 export function isDiskCopyUrl(url: string | null | undefined): boolean {
   if (!url) return false;
   return url.startsWith('asset://') || url.includes('asset.localhost') || (base !== null && url.startsWith(base));
@@ -147,7 +144,6 @@ if (USES_LOOPBACK && typeof window !== 'undefined') {
   window.addEventListener('error', onImageError, true);
 }
 
-/** Test seam. */
 export function __setCacheFileBase(next: string | null): void {
   base = next;
   ready = null;

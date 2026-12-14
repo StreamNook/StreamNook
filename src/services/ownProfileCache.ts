@@ -1,16 +1,7 @@
-// Synchronous, local snapshot of the signed-in member's Profile -> Overview
-// render inputs (paint, badges, loadout, theme). The in-memory cosmetics and
-// identity caches are wiped on every app restart, so a cold open of the Profile
-// pane used to paint a barebones card (no paint, no badges) and then "dress up"
-// as each async source resolved a beat later. This persists the last rendered
-// loadout to localStorage so the card paints fully-dressed on the next open
-// BEFORE any network read; the normal background fetches then revalidate and
-// overwrite only what actually changed.
-//
-// Not a source of truth: 7TV / Twitch / the Identity API stay authoritative, and
-// a stale entry self-corrects on the next revalidation. It is written through on
-// every change to the rendered cosmetics, so opening the profile after editing a
-// loadout always reflects the latest selection.
+// Synchronous local snapshot of the signed-in member's Profile -> Overview render
+// inputs, persisted to localStorage so the card paints fully dressed before any
+// network read. Not a source of truth: a stale entry self-corrects on the next
+// revalidation. Written through on every change to the rendered cosmetics.
 
 import { Logger } from '../utils/logger';
 import { withoutLoopbackUrls } from '../utils/cacheFileUrl';
@@ -47,17 +38,13 @@ const readStore = (): Store => {
   }
 };
 
-/** Synchronous read of a member's cached profile snapshot, or null. */
 export function readOwnProfileCache(userId: string | null | undefined): OwnProfileSnapshot | null {
   if (!userId) return null;
   return readStore()[userId] ?? null;
 }
 
-/**
- * Persist a member's profile snapshot (write-through). Bounds the store to the
- * MAX_ENTRIES most-recently-written members; object key order is insertion order,
- * so re-adding the touched user last makes it the newest and evicts the oldest.
- */
+/** Bounds the store to the MAX_ENTRIES most-recently-written members: object key
+ *  order is insertion order, so re-adding the touched user last evicts the oldest. */
 export function writeOwnProfileCache(
   userId: string | null | undefined,
   snapshot: OwnProfileSnapshot,
@@ -65,7 +52,7 @@ export function writeOwnProfileCache(
   if (!userId) return;
   try {
     const store = readStore();
-    delete store[userId]; // re-insert at the end to mark most-recently-written
+    delete store[userId];
     const others = Object.entries(store);
     const kept = others.slice(Math.max(0, others.length - (MAX_ENTRIES - 1)));
     const next: Store = {};

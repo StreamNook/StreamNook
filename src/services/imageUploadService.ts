@@ -144,7 +144,6 @@ export function setUploadView(view: 'grid' | 'list'): Promise<void> {
   return updateSettings({ ...settings, chat_input: { ...settings.chat_input, image_uploader: { ...up, view } } });
 }
 
-/** Copies an upload's link. */
 export function copyLink(url: string): Promise<boolean> {
   return navigator.clipboard.writeText(url).then(
     () => true,
@@ -157,7 +156,6 @@ export function localSrc(path: string): string {
   return convertFileSrc(path);
 }
 
-/** Shows the folder the uploads are kept in (desktop). */
 export function openUploadsFolder(): Promise<void> {
   return invoke<void>('open_image_uploads_folder').catch(() => {});
 }

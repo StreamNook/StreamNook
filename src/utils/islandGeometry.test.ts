@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // The notification list is squeezed into the gap between the title bar's icon
 // clusters. At 956x704 that gap was about 105 px and in Compact View 81 px,
 // too narrow to show a notification; there the list opens below the bar row.
@@ -22,11 +20,9 @@ test('a narrow gap opens the list below the bar at a usable width, inside the wi
   assert.ok(g.width >= PANEL_MIN_WIDTH);
   assert.equal(g.width, 360);
   assert.equal(g.drop, narrow.height + PANEL_DROP_GAP);
-  // Centred on the door, where the window allows.
   const left = narrow.left + narrow.width / 2 - g.width / 2 + g.shift;
   assert.equal(left, narrow.left + narrow.width / 2 - 180);
   assert.ok(left >= PANEL_EDGE_MARGIN && left + g.width <= 956 - PANEL_EDGE_MARGIN);
-  // It never runs off the bottom of the window.
   assert.equal(g.maxHeight, 704 - narrow.top - g.drop - PANEL_EDGE_MARGIN);
 });
 

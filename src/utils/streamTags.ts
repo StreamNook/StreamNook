@@ -1,7 +1,5 @@
-// Stream tags (SN-298): the client rules for the watched stream's tag chips,
-// the Tag page's picks, its list's one retry and the tag search box. Rust owns
-// the tag rules themselves (services/stream_tags.rs: cleaning, lookalikes, the
-// typed offer); what lives here is drawing and each screen's own state.
+// Stream tags (SN-298): client rules for the stream's tag chips, the Tag page and the tag
+// search box. Rust owns the tag rules themselves (services/stream_tags.rs).
 //
 // Picks compare by lowercase only, which is Twitch's own tag equality and
 // Rust's `pick_key` (`to_lowercase`); both are the Unicode default lowercase.
@@ -66,12 +64,10 @@ export const ENTER_HINT = {
   failed: "Couldn't reach Twitch for tag suggestions",
 } as const;
 
-/** A chip's spoken name. */
 export function tagChipLabel(tag: string): string {
   return `Show streams tagged ${tag}`;
 }
 
-/** The typed row's words in a suggestion list. */
 export function typedRowLabel(tag: string): string {
   return `Show streams tagged "${tag}"`;
 }
@@ -141,7 +137,6 @@ export function typedPreview(query: string): string | null {
   return tag;
 }
 
-/** A card chip on the Tag page: toggle the tag, refusing a sixth. */
 export function togglePageTag(selected: readonly string[], tag: string): { tags: string[]; refused: boolean } {
   const next = toggleTag(selected, tag);
   if (next.length > MAX_PAGE_TAGS) return { tags: [...selected], refused: true };
@@ -220,7 +215,6 @@ export function streamTagView(answer: StreamTagAnswer | null, query: string): Ta
   return { labels, typed: listed ? null : preview, current: false, failed: false };
 }
 
-/** The Tag page's one automatic retry per tag set. */
 export interface TagPageRetry {
   key: string;
   retried: boolean;

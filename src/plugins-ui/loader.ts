@@ -11,19 +11,47 @@ import { buildPluginApi } from './api';
 import { installHostLibs } from './hostLibs';
 import type { PluginApi, PluginUiModule } from './types';
 
-interface PluginInfoLite {
+export interface PluginInfoLite {
   id: string;
   name: string;
+  version?: string;
   kind?: string;
   has_ui?: boolean;
   enabled: boolean;
+  status?: { state: string };
 }
 
 interface LoadedUiPlugin {
+  version: string;
   dispose: () => void;
 }
 
+/** What a sync pass must do: unload plugins that are off or on another version
+ *  than the one loaded, then load every wanted plugin that is not loaded. */
+export function planUiSync(
+  loadedVersions: ReadonlyMap<string, string>,
+  all: PluginInfoLite[],
+): { unload: string[]; load: string[] } {
+  const wanted = all.filter(
+    (p) => p.enabled && p.status?.state !== 'off' && (p.has_ui ?? p.kind === 'ui'),
+  );
+  const stillValid = new Set(
+    wanted.filter((p) => loadedVersions.get(p.id) === (p.version ?? '')).map((p) => p.id),
+  );
+  return {
+    unload: [...loadedVersions.keys()].filter((id) => !stillValid.has(id)),
+    load: wanted.map((p) => p.id).filter((id) => !stillValid.has(id)),
+  };
+}
+
 const loaded = new Map<string, LoadedUiPlugin>();
+const failedLoads = new Map<string, string>();
+
+function reportUiLoad(pluginId: string, ok: boolean, message: string | null): void {
+  invoke('plugins_report_ui_load', { pluginId, ok, message }).catch((err) => {
+    Logger.debug(`[PluginUi] could not report the load of ${pluginId}:`, err);
+  });
+}
 let syncing = false;
 let pendingResync = false;
 
@@ -38,7 +66,7 @@ async function importBundle(pluginId: string): Promise<PluginUiModule> {
   }
 }
 
-async function load(pluginId: string): Promise<LoadedUiPlugin> {
+async function load(pluginId: string, version: string): Promise<LoadedUiPlugin> {
   const module = await importBundle(pluginId);
   const { api, dispose: disposeApi } = buildPluginApi(pluginId);
   let cleanup: void | (() => void);
@@ -50,6 +78,7 @@ async function load(pluginId: string): Promise<LoadedUiPlugin> {
   }
   Logger.debug(`[PluginUi] loaded ${pluginId}`);
   return {
+    version,
     dispose: () => {
       try {
         module.deactivate?.();
@@ -80,25 +109,28 @@ export async function syncUiPlugins(onError?: (message: string) => void): Promis
   syncing = true;
   try {
     const all = await invoke<PluginInfoLite[]>('plugins_list');
-    // Load any enabled plugin that contributes a UI module: pure ui plugins
-    // and hybrid process plugins (a sidecar with a ui_entry) alike.
-    const want = new Set(
-      all.filter((p) => p.enabled && (p.has_ui ?? p.kind === 'ui')).map((p) => p.id),
+    const plan = planUiSync(
+      new Map([...loaded].map(([id, handle]) => [id, handle.version])),
+      all,
     );
-    for (const [id, handle] of [...loaded]) {
-      if (!want.has(id)) {
-        handle.dispose();
-        loaded.delete(id);
-      }
+    for (const id of plan.unload) {
+      loaded.get(id)?.dispose();
+      loaded.delete(id);
     }
-    for (const id of want) {
-      if (!loaded.has(id)) {
-        try {
-          loaded.set(id, await load(id));
-        } catch (err) {
-          Logger.error(`[PluginUi] failed to load ${id}:`, err);
-          onError?.(`Plugin "${all.find((p) => p.id === id)?.name ?? id}" failed to load`);
-        }
+    for (const id of [...failedLoads.keys()]) {
+      if (!plan.load.includes(id)) failedLoads.delete(id);
+    }
+    for (const id of plan.load) {
+      const version = all.find((p) => p.id === id)?.version ?? '';
+      if (failedLoads.get(id) === version) continue;
+      try {
+        loaded.set(id, await load(id, all.find((p) => p.id === id)?.version ?? ''));
+        reportUiLoad(id, true, null);
+      } catch (err) {
+        Logger.error(`[PluginUi] failed to load ${id}:`, err);
+        failedLoads.set(id, version);
+        reportUiLoad(id, false, String(err));
+        onError?.(`Plugin "${all.find((p) => p.id === id)?.name ?? id}" failed to load`);
       }
     }
   } catch (err) {

@@ -1,8 +1,8 @@
 // The words Your songs uses for time and place. Pure, so they are tested
 // without a page (songWords.test.ts).
 import type { PlayerSource } from './activeVideo';
+import { formatWhen } from './formatWhen';
 
-/** The channel a song was heard on, by its shown name. */
 export function channelOf(source: PlayerSource): string {
   return source.channel_name || source.channel_login;
 }
@@ -14,7 +14,6 @@ export function mediaMark(source: PlayerSource): 'VOD' | 'Clip' | null {
   return null;
 }
 
-/** A video time as players show it: "1:23:45", "4:05". */
 function clock(seconds: number): string {
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
@@ -56,9 +55,9 @@ export function heardAgo(ms: number, now: number = Date.now(), compact = false):
 function dateOf(ms: number, now: number, compact = false): string {
   const date = new Date(ms);
   if (date.getFullYear() === new Date(now).getFullYear()) {
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return formatWhen(date, 'en-US', { month: 'short', day: 'numeric' });
   }
-  return date.toLocaleDateString('en-US', compact ? { month: 'short', year: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+  return formatWhen(date, 'en-US', compact ? { month: 'short', year: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 /** The day it was heard: "Today", "Yesterday", else the date ("Oct 26"),
@@ -89,5 +88,5 @@ export function albumLine(album: string | null, title: string): string | null {
 /** The time of day it was heard: "9:14 PM". NFKC makes the narrow space
  *  newer ICU puts before the PM an ordinary one. */
 export function heardClock(ms: number): string {
-  return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).normalize('NFKC');
+  return formatWhen(new Date(ms), 'en-US', { hour: 'numeric', minute: '2-digit' }).normalize('NFKC');
 }

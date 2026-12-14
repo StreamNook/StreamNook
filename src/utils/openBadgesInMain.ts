@@ -1,21 +1,6 @@
-// Route profile-card surface opens (badge overlays + the public profile viewer)
-// to the main window.
-//
-// Every Tauri WebView has its own JS context and its own AppStore instance,
-// so calling `useAppStore.getState().openBadgesWithBadge(...)` inside a
-// MultiChat popout flips state on the popout's own store — the overlay
-// opens in the popout, not in the main app. That's not what we want for a
-// chat-only popout: the badges/paints picker is a main-app surface and the
-// popout is meant to stay slim. These helpers detect whether we're in a
-// popout and either dispatch via a Tauri event (popout → main) or fall
-// through to the local store (main → main).
-//
-// Main-window listeners live in `utils/multichatTrayBridge.ts` next to the
-// other popout-to-main bridges, so anyone tracing the event flow can find
-// every listener in one place.
-//
-// Caller contract: callers don't need to know whether they're in a popout.
-// They just call the helper and the right thing happens.
+// Routes badge-overlay and profile opens from popouts to the main window. Each WebView has its
+// own AppStore, so opening the overlay from a popout would flip the popout's own state; popouts
+// emit a Tauri event instead. Main-window listeners live in `utils/multichatTrayBridge.ts`.
 
 import { useAppStore } from '../stores/AppStore';
 import { Logger } from './logger';
@@ -107,9 +92,6 @@ export function openBadgesOnStreamNookInMain(slug?: string): void {
   useAppStore.getState().openBadgesOnStreamNook(slug);
 }
 
-// Generic deep-link: open the overlay on a given tab and (optionally) filter to
-// a badge title. Used for badge types without a dedicated detail modal (Twitch,
-// BetterTTV, Chat Clients) clicked from the profile card.
 export function openBadgesWithTargetInMain(target: { tab: string; query?: string }): void {
   const popout = isPopoutWindow();
   Logger.debug(`[openBadgesInMain] openBadgesWithTarget popout=${popout}`, target);
@@ -120,13 +102,7 @@ export function openBadgesWithTargetInMain(target: { tab: string; query?: string
   useAppStore.getState().openBadgesWithTarget(target);
 }
 
-
-// Open a specific badge's detail in the badges overlay — clicked on a chat MESSAGE
-// (Twitch/BTTV/etc.). The overlay lives ONLY in main, so from a popout we ensure
-// main is open + emit; in main we drive the store + detail event directly. Without
-// this, a message-badge click in a popout flipped the popout's own (overlay-less)
-// store and did nothing — only 7TV cosmetics, which have their own main-routing
-// handlers, opened main.
+// The badges overlay lives only in main.
 export function openBadgeDetailInMain(badge: unknown, setId: string): void {
   const popout = isPopoutWindow();
   Logger.debug(`[openBadgesInMain] openBadgeDetail popout=${popout} setId=${setId}`);

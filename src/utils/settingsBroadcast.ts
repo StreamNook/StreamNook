@@ -1,10 +1,6 @@
-// Cross-window settings sync.
-//
-// Rust holds the canonical settings. A window writes only the top-level keys it
-// changed (`patchSettings`), and Rust announces every write with one event that
-// every window listens for and refreshes its store on. A window never sends its
-// whole settings object: one holding an older copy would revert whatever another
-// window had saved in the meantime.
+// Cross-window settings sync. Rust holds the canonical settings and announces every write.
+// A window writes only the top-level keys it changed (`patchSettings`), never its whole
+// settings object: one holding an older copy would revert what another window saved.
 
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
@@ -30,7 +26,6 @@ export interface SettingsUpdatedPayload {
  *  clears a key back to its default (an `undefined` would not survive JSON). */
 export type SettingsPatch = { [K in keyof Settings]?: Settings[K] | null };
 
-/** Write these keys, and only these, to the canonical settings. */
 export function patchSettings(patch: SettingsPatch): Promise<void> {
   if (Object.keys(patch).length === 0) return Promise.resolve();
   return invoke('patch_settings', { patch, source: SENDER_ID });
@@ -58,7 +53,6 @@ export function keepRustOwnedChatDesign(next: Settings, held: Settings): Setting
   return { ...next, chat_design: design as unknown as Settings['chat_design'] };
 }
 
-/** The keys whose values differ between two settings objects, as a patch. */
 export function settingsDiff(before: Settings, after: Settings): SettingsPatch {
   const patch: Record<string, unknown> = {};
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
@@ -75,10 +69,7 @@ export function settingsDiff(before: Settings, after: Settings): SettingsPatch {
  *  with this event instead of SETTINGS_UPDATED_EVENT (Rust: commands/drops.rs). */
 export const DROPS_SETTINGS_UPDATED_EVENT = 'drops-settings-updated';
 
-// Subscribe a callback to settings-updated events from OTHER windows, and to
-// every drops settings save, so a window's settings copy (and anything that
-// reads its drops part, like the Stop toast) never goes stale. Returns an
-// unlisten function; call it on component unmount to detach.
+// Drops saves are listened for too, so anything reading a window's drops part (like the Stop toast) never goes stale.
 export async function listenForSettingsUpdates(
   onUpdate: () => void,
 ): Promise<UnlistenFn> {

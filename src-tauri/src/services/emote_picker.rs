@@ -15,8 +15,10 @@
 //!   first, then narrower, then by name. 7TV leads with the viewer's own
 //!   "Personal" emotes in a Twitch room.
 //! - Kick: one section per set label, in arrival order.
-//! - Favorites leads with "Recently used": the emotes the viewer sent last that
-//!   this room has, newest first (`recent_emotes`).
+//! - Recent: "Most used" (persisted send counts meeting `MOST_USED_MIN_COUNT`,
+//!   capped at `MOST_USED_SHOWN`) followed by "Recently used" (newest first,
+//!   capped at `RECENT_SHOWN`).
+//! - Favorites: starred favorites only, grouped by width.
 //!
 //! Search is a case-insensitive substring match on names inside the tab.
 //! Cells carry whether they are a favorite, locked (an FFZ subscriber effect
@@ -32,6 +34,7 @@ use crate::services::emote_service::{Emote, EmoteSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
+    Recent,
     Favorites,
     Twitch,
     Bttv,
@@ -43,6 +46,7 @@ pub enum Tab {
 impl Tab {
     pub fn parse(raw: &str) -> Option<Tab> {
         Some(match raw {
+            "recent" => Tab::Recent,
             "favorites" => Tab::Favorites,
             "twitch" => Tab::Twitch,
             "bttv" => Tab::Bttv,
@@ -55,6 +59,7 @@ impl Tab {
 
     pub fn wire(self) -> &'static str {
         match self {
+            Tab::Recent => "recent",
             Tab::Favorites => "favorites",
             Tab::Twitch => "twitch",
             Tab::Bttv => "bttv",
@@ -84,12 +89,12 @@ impl Room {
     }
 
     /// The emote tabs this answer serves for the room, in picker order
-    /// (Favorites first; Emoji and GIFs are the page's own).
+    /// (Recent and Favorites first; Emoji and GIFs are the page's own).
     fn tabs(self) -> &'static [Tab] {
         match self {
-            Room::Twitch => &[Tab::Favorites, Tab::Twitch, Tab::Bttv, Tab::SevenTv, Tab::Ffz],
-            Room::Kick => &[Tab::Favorites, Tab::Kick, Tab::SevenTv],
-            Room::Other => &[Tab::Favorites, Tab::SevenTv],
+            Room::Twitch => &[Tab::Recent, Tab::Favorites, Tab::Twitch, Tab::Bttv, Tab::SevenTv, Tab::Ffz],
+            Room::Kick => &[Tab::Recent, Tab::Favorites, Tab::Kick, Tab::SevenTv],
+            Room::Other => &[Tab::Recent, Tab::Favorites, Tab::SevenTv],
         }
     }
 }
@@ -112,6 +117,8 @@ pub struct PickerEmote {
 pub struct ReplacedBy {
     pub id: String,
     pub url: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_unlisted: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -151,6 +158,8 @@ pub struct Context<'a> {
     pub favorites: &'a [String],
     /// Emote ids the viewer used most recently, newest first.
     pub recent: &'a [String],
+    /// Emote ids ordered by persisted send count descending.
+    pub most_used: &'a [String],
     pub ffz_subwoofer: bool,
     /// Twitch user id -> display name for subscription emote owners.
     pub owner_names: &'a HashMap<String, String>,
@@ -188,6 +197,21 @@ fn tab_emotes<'a>(set: &'a EmoteSet, tab: Tab, ctx: &Context<'a>) -> Vec<&'a Emo
             out.extend(set.seven_tv.iter().filter(|e| !mine.contains(e.id.as_str())));
             out
         }
+        Tab::Recent => {
+            let mut seen = HashSet::new();
+            let mut out = Vec::new();
+            for e in in_room(set, ctx, ctx.most_used).into_iter().take(MOST_USED_SHOWN) {
+                if seen.insert(e.id.as_str()) {
+                    out.push(e);
+                }
+            }
+            for e in in_room(set, ctx, ctx.recent).into_iter().take(RECENT_SHOWN) {
+                if seen.insert(e.id.as_str()) {
+                    out.push(e);
+                }
+            }
+            out
+        }
         Tab::Favorites => in_room(set, ctx, ctx.favorites),
     }
 }
@@ -212,8 +236,10 @@ fn in_room<'a>(set: &'a EmoteSet, ctx: &Context<'a>, ids: &[String]) -> Vec<&'a 
         .collect()
 }
 
-/// How many recently used emotes the Favorites tab leads with: two rows.
-const RECENT_SHOWN: usize = 14;
+/// Minimum persisted message-send count required to appear under "Most used".
+pub const MOST_USED_MIN_COUNT: u64 = 2;
+const MOST_USED_SHOWN: usize = 14;
+const RECENT_SHOWN: usize = 21;
 
 fn cell(
     e: &Emote,
@@ -231,7 +257,7 @@ fn cell(
         replaced_by: is_channel_third_party
             .then(|| replaced.get(e.name.as_str()))
             .flatten()
-            .map(|mine| ReplacedBy { id: mine.id.clone(), url: mine.url.clone() }),
+            .map(|mine| ReplacedBy { id: mine.id.clone(), url: mine.url.clone(), is_unlisted: mine.is_unlisted }),
     }
 }
 
@@ -369,15 +395,15 @@ pub fn build(set: Option<&EmoteSet>, ctx: &Context<'_>, tab: Option<Tab>, query:
     let ready = set.is_some();
     let set = set.unwrap_or(&empty);
 
-    // Favorites and Recently used keep the ids they were stored with, which may
-    // belong to another smiley set; the room's own set shows the same face.
     let favorites_in_room = crate::services::twitch_smilies::resolve_ids(&set.twitch, ctx.favorites);
     let recent_in_room = crate::services::twitch_smilies::resolve_ids(&set.twitch, ctx.recent);
+    let most_used_in_room = crate::services::twitch_smilies::resolve_ids(&set.twitch, ctx.most_used);
     let ctx = &Context {
         room: ctx.room,
         channel_id: ctx.channel_id,
         favorites: &favorites_in_room,
         recent: &recent_in_room,
+        most_used: &most_used_in_room,
         ffz_subwoofer: ctx.ffz_subwoofer,
         owner_names: ctx.owner_names,
         personal: ctx.personal,
@@ -427,8 +453,22 @@ pub fn build(set: Option<&EmoteSet>, ctx: &Context<'_>, tab: Option<Tab>, query:
             out.extend(width_sections(rest));
             out
         }
-        Tab::Favorites => {
+        Tab::Recent => {
             let mut out = Vec::new();
+            let most_used: Vec<PickerEmote> = in_room(set, ctx, ctx.most_used)
+                .into_iter()
+                .filter(|e| matches(&e.name, &needle))
+                .take(MOST_USED_SHOWN)
+                .map(|e| cell(e, ctx, &favorites, &replaced, &personal_ids))
+                .collect();
+            if !most_used.is_empty() {
+                out.push(PickerSection {
+                    key: "most_used".into(),
+                    title: "Most used".into(),
+                    columns: 7,
+                    emotes: most_used,
+                });
+            }
             let recent: Vec<PickerEmote> = in_room(set, ctx, ctx.recent)
                 .into_iter()
                 .filter(|e| matches(&e.name, &needle))
@@ -436,11 +476,16 @@ pub fn build(set: Option<&EmoteSet>, ctx: &Context<'_>, tab: Option<Tab>, query:
                 .map(|e| cell(e, ctx, &favorites, &replaced, &personal_ids))
                 .collect();
             if !recent.is_empty() {
-                out.push(PickerSection { key: "recent".into(), title: "Recently used".into(), columns: 7, emotes: recent });
+                out.push(PickerSection {
+                    key: "recent".into(),
+                    title: "Recently used".into(),
+                    columns: 7,
+                    emotes: recent,
+                });
             }
-            out.extend(width_sections(picked));
             out
         }
+        Tab::Favorites => width_sections(picked),
         _ => width_sections(picked),
     };
 
@@ -484,6 +529,7 @@ mod tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         }
     }
 
@@ -506,6 +552,7 @@ mod tests {
             channel_id: Some("100"),
             favorites,
             recent: &[],
+            most_used: &[],
             ffz_subwoofer: false,
             owner_names: names,
             personal: None,
@@ -540,6 +587,7 @@ mod tests {
         assert_eq!(
             a.tabs,
             vec![
+                PickerTab { id: "recent", count: 0 },
                 PickerTab { id: "favorites", count: 0 },
                 PickerTab { id: "twitch", count: 7 },
                 PickerTab { id: "bttv", count: 0 },
@@ -580,7 +628,7 @@ mod tests {
         let names = HashMap::new();
         let a = build(Some(&set), &ctx(&names, &[]), Some(Tab::Bttv), "jam");
         assert_eq!(titles(&a), vec!["Standard"]);
-        assert_eq!(a.tabs[2], PickerTab { id: "bttv", count: 2 }, "counts ignore the search");
+        assert_eq!(a.tabs[3], PickerTab { id: "bttv", count: 2 }, "counts ignore the search");
         let none = build(Some(&set), &ctx(&names, &[]), Some(Tab::Bttv), "nothing");
         assert!(none.sections.is_empty());
     }
@@ -595,7 +643,7 @@ mod tests {
         let a = build(Some(&set), &ctx(&names, &favorites), Some(Tab::Favorites), "");
         let all: Vec<_> = a.sections.iter().flat_map(|s| s.emotes.iter().map(|e| e.emote.name.as_str())).collect();
         assert_eq!(all, vec!["Kappa", "OMEGALUL"], "width order inside the Standard group");
-        assert_eq!(a.tabs[0], PickerTab { id: "favorites", count: 2 });
+        assert_eq!(a.tabs[1], PickerTab { id: "favorites", count: 2 });
         assert!(a.sections[0].emotes.iter().all(|e| e.favorite));
     }
 
@@ -635,11 +683,26 @@ mod tests {
         let chan = a.sections[1].emotes.iter().find(|e| e.emote.id == "chan").unwrap();
         assert_eq!(
             chan.replaced_by,
-            Some(ReplacedBy { id: "mine".into(), url: "https://example.invalid/mine".into() }),
+            Some(ReplacedBy { id: "mine".into(), url: "https://example.invalid/mine".into(), is_unlisted: false }),
             "the channel's buh shows as the personal one"
         );
         let b = build(Some(&set), &c, Some(Tab::Bttv), "");
         assert!(b.sections[0].emotes[0].replaced_by.is_some());
+
+        let mut unlisted_mine = emote(EmoteProvider::SevenTV, "mine-unlisted", "buh");
+        unlisted_mine.is_unlisted = true;
+        let unlisted_personal: HashMap<String, Emote> = [("buh".to_string(), unlisted_mine)].into();
+        c.personal = Some(&unlisted_personal);
+        let unlisted_answer = build(Some(&set), &c, Some(Tab::SevenTv), "");
+        let chan_unlisted = unlisted_answer.sections[1].emotes.iter().find(|e| e.emote.id == "chan").unwrap();
+        assert_eq!(
+            chan_unlisted.replaced_by,
+            Some(ReplacedBy {
+                id: "mine-unlisted".into(),
+                url: "https://example.invalid/mine-unlisted".into(),
+                is_unlisted: true,
+            })
+        );
     }
 
     #[test]
@@ -650,7 +713,7 @@ mod tests {
         let a = build(None, &c, Some(Tab::Twitch), "");
         assert!(!a.ready);
         assert_eq!(a.tab, "kick");
-        assert_eq!(a.tabs.iter().map(|t| t.id).collect::<Vec<_>>(), vec!["favorites", "kick", "7tv"]);
+        assert_eq!(a.tabs.iter().map(|t| t.id).collect::<Vec<_>>(), vec!["recent", "favorites", "kick", "7tv"]);
     }
 
     #[test]
@@ -684,7 +747,7 @@ mod tests {
     }
 
     #[test]
-    fn favorites_lead_with_what_was_used_lately() {
+    fn favorites_tab_excludes_recent_section() {
         let mut set = EmoteSet::new();
         set.twitch = vec![twitch("t1", "Kappa", "globals", None)];
         set.bttv = vec![emote(EmoteProvider::BTTV, "b1", "catJAM")];
@@ -694,10 +757,52 @@ mod tests {
         let mut c = ctx(&names, &favorites);
         c.recent = &recent;
         let a = build(Some(&set), &c, Some(Tab::Favorites), "");
-        assert_eq!(titles(&a), vec!["Recently used", "Standard"]);
-        let used: Vec<_> = a.sections[0].emotes.iter().map(|e| e.emote.name.as_str()).collect();
-        assert_eq!(used, vec!["catJAM", "Kappa"]);
-        assert_eq!(a.tabs[0], PickerTab { id: "favorites", count: 1 }, "the count is the favorites");
+        assert_eq!(titles(&a), vec!["Standard"]);
+        let names_in_fav: Vec<_> = a.sections[0].emotes.iter().map(|e| e.emote.name.as_str()).collect();
+        assert_eq!(names_in_fav, vec!["Kappa"]);
+        assert_eq!(a.tabs[1], PickerTab { id: "favorites", count: 1 });
+    }
+
+    #[test]
+    fn recent_tab_emits_most_used_and_recently_used_with_distinct_count() {
+        let mut set = EmoteSet::new();
+        set.twitch = vec![
+            twitch("t1", "Kappa", "globals", None),
+            twitch("t2", "PogChamp", "globals", None),
+        ];
+        set.bttv = vec![emote(EmoteProvider::BTTV, "b1", "catJAM")];
+        let names = HashMap::new();
+        let recent = vec!["b1".to_string(), "gone".to_string(), "t1".to_string()];
+        let most_used = vec!["t1".to_string(), "t2".to_string(), "missing".to_string()];
+        let mut c = ctx(&names, &[]);
+        c.recent = &recent;
+        c.most_used = &most_used;
+
+        let a = build(Some(&set), &c, Some(Tab::Recent), "");
+        assert_eq!(a.tab, "recent");
+        assert_eq!(titles(&a), vec!["Most used", "Recently used"]);
+        assert_eq!(a.sections[0].key, "most_used");
+        assert_eq!(a.sections[0].columns, 7);
+        assert_eq!(
+            a.sections[0].emotes.iter().map(|e| e.emote.id.as_str()).collect::<Vec<_>>(),
+            vec!["t1", "t2"]
+        );
+        assert_eq!(a.sections[1].key, "recent");
+        assert_eq!(a.sections[1].columns, 7);
+        assert_eq!(
+            a.sections[1].emotes.iter().map(|e| e.emote.id.as_str()).collect::<Vec<_>>(),
+            vec!["b1", "t1"]
+        );
+        assert_eq!(a.tabs[0], PickerTab { id: "recent", count: 3 });
+
+        c.most_used = &[];
+        let recent_only = build(Some(&set), &c, Some(Tab::Recent), "");
+        assert_eq!(titles(&recent_only), vec!["Recently used"]);
+        assert_eq!(recent_only.tabs[0], PickerTab { id: "recent", count: 2 });
+
+        c.room = Room::Other;
+        let other = build(Some(&set), &c, None, "");
+        assert_eq!(other.tabs.iter().map(|t| t.id).collect::<Vec<_>>(), vec!["recent", "favorites", "7tv"]);
     }
 }
 

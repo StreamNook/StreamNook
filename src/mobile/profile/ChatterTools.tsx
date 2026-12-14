@@ -1,11 +1,9 @@
 // The user card's own sections, under the person's sub standing: Moderate (the
 // four timeout lengths and Ban or Unban, then the viewer's own buttons) and
 // History in a channel the viewer moderates; then the note and name color only
-// the viewer sees. Rust decides all of it (services/chatter_card.rs): who may
-// be moderated, which buttons, what each runs, the low-trust line and its
-// treatments, and the history's words. Every button goes through the one mod
-// door, `moderate_chatter`; the desktop card shares the same helpers
-// (utils/cardActions).
+// the viewer sees. Rust decides all of it (services/chatter_card.rs). Every
+// button goes through the one mod door, `moderate_chatter`; the desktop card
+// shares the same helpers (utils/cardActions).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { ArrowCounterClockwise, Check, ChatText, Clock, Prohibit, Trash, Warning } from 'phosphor-react';

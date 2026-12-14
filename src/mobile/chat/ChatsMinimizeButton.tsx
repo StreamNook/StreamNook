@@ -1,5 +1,5 @@
 // Chats' way out: a back arrow at the left edge of the row, where people look
-// for "back" (Brandon's call). The room pills keep their own X for closing a
+// for "back". The room pills keep their own X for closing a
 // room, so the row has one X. Leaving Chats keeps its chats; the grabber and a
 // slide down still work.
 import React from 'react';

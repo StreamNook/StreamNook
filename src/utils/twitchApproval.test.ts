@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // A closed approval sheet stays quiet; every other follow failure still shows.
 
 import { describe, expect, it } from 'vitest';

@@ -54,7 +54,12 @@ const SCOPES: &str = "user:read:follows user:read:email chat:read chat:edit chan
 //   moderator:manage:warnings: /warn (Helix POST moderation/warnings)
 //   channel:read:ads, channel:manage:ads: the stream manager's ad schedule
 //     (Helix GET channels/ads) and Snooze (POST channels/ads/schedule/snooze)
-const OPTIONAL_SCOPES: &str = "moderator:manage:warnings channel:read:ads channel:manage:ads";
+//   user:read:chat: a moderator's decision on your line AutoMod held
+//     (EventSub channel.chat.user_message_update)
+const OPTIONAL_SCOPES: &str = "moderator:manage:warnings channel:read:ads channel:manage:ads user:read:chat";
+
+/// The scope a held line's decision needs.
+pub(crate) const HOLD_DECISION_SCOPE: &str = "user:read:chat";
 
 /// What a sign-in asks Twitch for: the required scopes, then the optional ones.
 fn requested_scopes() -> String {
@@ -806,6 +811,57 @@ enum RefreshFailure {
 /// A refusal Twitch would give differently a moment later.
 fn refusal_is_transient(status: u16) -> bool {
     status >= 500 || status == 429
+}
+
+/// Helix Send Chat Message's `drop_reason.code` for a line AutoMod is holding
+/// for a moderator: not a refusal.
+pub(crate) fn is_automod_hold(code: Option<&str>) -> bool {
+    code == Some("automod_held")
+}
+
+/// Twitch's 2xx answer to Helix Send Chat Message, and the refusal to record
+/// as `(code, words)`. A line AutoMod is holding is `held`, never a refusal.
+pub(crate) fn read_send_answer(
+    json: &serde_json::Value,
+    room_seconds: impl FnOnce() -> Option<u64>,
+) -> (crate::services::chat_service::SendResult, Option<(String, String)>) {
+    use crate::services::chat_service::SendResult;
+    let data = json.get("data").and_then(|d| d.as_array()).and_then(|a| a.first());
+    let message_id = data.and_then(|d| d.get("message_id")).and_then(|v| v.as_str()).map(String::from);
+    if data.and_then(|d| d.get("is_sent")).and_then(|v| v.as_bool()).unwrap_or(false) {
+        return (SendResult::sent(message_id), None);
+    }
+    let drop = data.and_then(|d| d.get("drop_reason"));
+    let message = drop.and_then(|d| d["message"].as_str());
+    let code = drop.and_then(|d| d["code"].as_str());
+    let mut result = SendResult::dropped(message.filter(|m| !m.is_empty()).or(code).map(str::to_owned));
+    if is_automod_hold(code) {
+        result.held = true;
+        return (result, None);
+    }
+    result.slow_mode_wait_ms = helix_slow_wait_ms(code, message, room_seconds);
+    let refusal = drop.map(|_| (code.unwrap_or_default().to_string(), message.unwrap_or_default().to_string()));
+    (result, refusal)
+}
+
+/// Helix uses slow_mode; IRC calls the same refusal msg_slowmode. Only a
+/// confirmed refusal may re-arm a countdown. An interval ("every 30 seconds")
+/// in the wording is distinct from a remaining wait ("again in 4 seconds").
+pub(crate) fn helix_slow_wait_ms(code: Option<&str>, message: Option<&str>, room_seconds: impl FnOnce() -> Option<u64>) -> Option<u64> {
+    if !matches!(code, Some("slow_mode" | "msg_slowmode")) {
+        return None;
+    }
+    let text = message.unwrap_or_default().to_ascii_lowercase();
+    let remaining = text.match_indices(" second").find_map(|(end, _)| {
+        let mut words = text[..end].split_whitespace().rev();
+        let last = words.next()?;
+        if last == "more" {
+            return words.next()?.parse::<u64>().ok();
+        }
+        let seconds = last.parse::<u64>().ok()?;
+        matches!(words.next(), Some("in" | "wait")).then_some(seconds)
+    });
+    Some(remaining.or_else(room_seconds).unwrap_or_default().saturating_mul(1000))
 }
 
 fn refresh_failure_kind(e: &anyhow::Error) -> RefreshFailure {
@@ -1881,10 +1937,9 @@ impl TwitchService {
             // One hook for every registered account, one shared wait, one
             // guard held across the reset. A no-op guard when the engine is not
             // running (the launch-time forced re-auth runs before it).
-            let _leaving = crate::services::account_automations::before_accounts_removed(
-                &crate::commands::accounts::reauth_hook_ids(),
-            )
-            .await;
+            let ids = crate::commands::accounts::reauth_hook_ids();
+            crate::services::member_stats::flush_members(&ids).await;
+            let _leaving = crate::services::account_automations::before_accounts_removed(&ids).await;
             crate::services::account_store::AccountStore::reset_all().await;
 
             // Say why, to every window and across a relaunch, until the user
@@ -2282,8 +2337,7 @@ impl TwitchService {
         Ok(user_info)
     }
 
-    /// Send a chat message via Helix Send Chat Message. Returns
-    /// (message_id, is_sent, drop_reason). The message_id is the AUTHORITATIVE id
+    /// Send a chat message via Helix Send Chat Message. The message_id is the AUTHORITATIVE id
     /// Twitch assigns, so an own message can be deleted immediately without
     /// waiting to catch its IRC echo. `is_sent` is false when Twitch accepted the
     /// request but dropped the message (e.g. AutoMod), with `drop_reason` set.
@@ -2294,7 +2348,7 @@ impl TwitchService {
         sender_id: &str,
         message: &str,
         reply_parent_msg_id: Option<&str>,
-    ) -> Result<(Option<String>, bool, Option<String>)> {
+    ) -> Result<crate::services::chat_service::SendResult> {
         let token = Self::get_token().await?;
         Self::send_chat_message_helix_with_token(
             &token,
@@ -2317,7 +2371,8 @@ impl TwitchService {
         sender_id: &str,
         message: &str,
         reply_parent_msg_id: Option<&str>,
-    ) -> Result<(Option<String>, bool, Option<String>)> {
+    ) -> Result<crate::services::chat_service::SendResult> {
+        use crate::services::chat_service::SendResult;
         // Older callers can supply just the broadcaster ID. A room learned
         // from IRC is the same destination as an explicitly named channel.
         let inferred = if channel.is_none() {
@@ -2327,7 +2382,7 @@ impl TwitchService {
         };
         let rooms = channel.into_iter().chain(inferred.iter().map(String::as_str));
         if let Some(reason) = rooms.clone().find_map(|ch| crate::services::chat_restriction::refusal(ch, sender_id)) {
-            return Ok((None, false, Some(reason.to_string())));
+            return Ok(SendResult::dropped(Some(reason.to_string())));
         }
         let client = crate::services::http::client().clone();
 
@@ -2358,48 +2413,29 @@ impl TwitchService {
             return Err(HelixSendRefused { status: status.as_u16(), body: json }.into());
         }
 
-        let data = json
-            .get("data")
-            .and_then(|d| d.as_array())
-            .and_then(|a| a.first());
-        let message_id = data
-            .and_then(|d| d.get("message_id"))
-            .and_then(|v| v.as_str())
-            .map(String::from);
-        let is_sent = data
-            .and_then(|d| d.get("is_sent"))
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        let drop_reason = data
-            .and_then(|d| d.get("drop_reason"))
-            .and_then(|dr| {
-                dr.get("message")
-                    .or_else(|| dr.get("code"))
-                    .and_then(|v| v.as_str())
-            })
-            .map(String::from);
+        let (result, refusal) = read_send_answer(&json, || {
+            rooms.clone().find_map(crate::services::chat_send_limiter::room_slow_seconds)
+        });
+        if result.is_sent {
+            return Ok(result);
+        }
+        if result.held {
+            log::info!("[Chat] AutoMod is holding a message to {} for review", broadcaster_id);
+            return Ok(result);
+        }
         // The chat only shows the reason until it scrolls away, so a refusal
         // keeps Twitch's code and wording here.
-        if !is_sent {
-            if let Some(reason) = data.and_then(|d| d.get("drop_reason")) {
-                for room in rooms {
-                    crate::services::chat_restriction::on_refusal(
-                        room,
-                        sender_id,
-                        reason["code"].as_str().unwrap_or_default(),
-                        reason["message"].as_str().unwrap_or_default(),
-                    );
-                }
+        if let Some((code, message)) = &refusal {
+            for room in rooms {
+                crate::services::chat_restriction::on_refusal(room, sender_id, code, message);
             }
-            log::warn!(
-                "[Chat] Twitch refused a message to {}: {}",
-                broadcaster_id,
-                data.and_then(|d| d.get("drop_reason"))
-                    .map(|dr| dr.to_string())
-                    .unwrap_or_else(|| format!("no drop_reason (response {})", json))
-            );
         }
-        Ok((message_id, is_sent, drop_reason))
+        log::warn!(
+            "[Chat] Twitch refused a message to {}: {}",
+            broadcaster_id,
+            refusal.map(|(code, message)| format!("{code}: {message}")).unwrap_or_else(|| format!("no drop_reason (response {})", json))
+        );
+        Ok(result)
     }
 
     pub async fn get_user_by_login(login: &str) -> Result<UserInfo> {
@@ -8254,6 +8290,35 @@ mod scope_check_tests {
     }
 
     #[test]
+    fn the_held_line_scope_is_asked_for_and_a_sign_in_without_it_stays() {
+        use super::HOLD_DECISION_SCOPE;
+        assert!(requested_scopes().split_whitespace().any(|s| s == HOLD_DECISION_SCOPE));
+        assert!(!SCOPES.split_whitespace().any(|s| s == HOLD_DECISION_SCOPE));
+        let before: Vec<String> = granted(SCOPES).into_iter().filter(|s| s != HOLD_DECISION_SCOPE).collect();
+        assert!(missing_scopes(SCOPES, &before).is_empty(), "a token without it reports nothing missing");
+    }
+
+    #[test]
+    fn a_held_answer_is_held_and_never_a_refusal() {
+        use super::read_send_answer;
+        let held = serde_json::json!({"data":[{"message_id":"","is_sent":false,"drop_reason":{"code":"automod_held","message":"AutoMod is holding the message for review"}}]});
+        let (result, refusal) = read_send_answer(&held, || Some(30));
+        assert!(result.held && !result.is_sent);
+        assert!(refusal.is_none(), "no restriction is recorded for a hold");
+        assert!(result.slow_mode_wait_ms.is_none());
+
+        let refused = serde_json::json!({"data":[{"message_id":"","is_sent":false,"drop_reason":{"code":"msg_duplicate","message":"Your message is identical"}}]});
+        let (result, refusal) = read_send_answer(&refused, || None);
+        assert!(!result.held);
+        assert_eq!(refusal, Some(("msg_duplicate".to_string(), "Your message is identical".to_string())));
+
+        let sent = serde_json::json!({"data":[{"message_id":"m1","is_sent":true}]});
+        let (result, refusal) = read_send_answer(&sent, || None);
+        assert!(result.is_sent && !result.held && refusal.is_none());
+        assert_eq!(result.message_id.as_deref(), Some("m1"));
+    }
+
+    #[test]
     fn scope_names_match_exactly() {
         // A read scope does not stand in for the manage scope of the same name.
         let required = "moderator:read:blocked_terms moderator:manage:blocked_terms";
@@ -9224,6 +9289,24 @@ mod blocked_term_tests {
         .to_string();
         assert_eq!(blocked_terms_refusal(403, &body), "You are not a moderator in this channel");
         assert_eq!(blocked_terms_refusal(502, ""), "Twitch answered HTTP 502");
+    }
+}
+
+#[cfg(test)]
+mod chat_slow_mode_tests {
+    use super::helix_slow_wait_ms;
+
+    #[test]
+    fn only_a_slow_mode_refusal_returns_its_remaining_wait_or_the_room_interval() {
+        for code in ["slow_mode", "msg_slowmode"] {
+            let wait = |message| helix_slow_wait_ms(Some(code), message, || Some(30));
+            assert_eq!(wait(Some("You may send every 30 seconds. You can talk again in 4 seconds.")), Some(4000));
+            assert_eq!(wait(Some("Please wait 1 second.")), Some(1000));
+            assert_eq!(wait(Some("You may send every 30 seconds.")), Some(30000));
+            assert_eq!(wait(None), Some(30000));
+            assert_eq!(helix_slow_wait_ms(Some(code), None, || None), Some(0));
+        }
+        assert_eq!(helix_slow_wait_ms(Some("msg_duplicate"), Some("Wait 30 seconds."), || Some(30)), None);
     }
 }
 

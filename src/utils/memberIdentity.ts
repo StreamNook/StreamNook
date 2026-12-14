@@ -1,16 +1,8 @@
 /**
- * Which StreamNook member, if any, is behind a chat identity.
- *
- * Everything StreamNook knows about a member is filed under their Twitch user
- * id: `user_cosmetics`, `user_cosmetic_active`, `user_cosmetic_equipment`,
- * `user_profile_prefs`, `user_numbers`. Chat, meanwhile, identifies people per
- * platform. This is the single place those two spaces meet.
- *
- * ONE owner, deliberately. A second implementation of a key derivation drifts
- * the moment a platform is added, and nothing catches it: both sides are
- * strings, so a mismatch is not a type error, it is a lookup that quietly
- * returns nothing. The rule this file exists to keep is that a Kick user 676 and
- * a Twitch user 676 are different people.
+ * Which StreamNook member, if any, is behind a chat identity. Members are filed
+ * under their Twitch user id and chat identifies people per platform; this is
+ * the single place those spaces meet, so a Kick user 676 and a Twitch user 676
+ * stay different people. A second key derivation would drift silently.
  */
 
 /**
@@ -34,7 +26,6 @@ function splitChatKey(chatUserId: string): { provider: string; id: string } {
  */
 let aliases: ReadonlyMap<string, string> = new Map();
 
-/** Bumped whenever the map changes, so a caller can tell a stale read. */
 let aliasVersion = 0;
 
 /**
@@ -49,7 +40,6 @@ export function setMemberAliases(next: ReadonlyMap<string, string>): void {
     aliasVersion += 1;
 }
 
-/** Add newly resolved entries without dropping what is already known. */
 export function addMemberAliases(entries: Iterable<readonly [string, string]>): void {
     const merged = new Map(aliases);
     let changed = false;
@@ -76,8 +66,7 @@ export function __resetMemberAliases(): void {
 /**
  * The StreamNook member (a Twitch user id) behind a chat-space user key, or null.
  *
- * A bare id is already a Twitch id and passes through untouched, which is what
- * keeps every Twitch render path byte-identical to before this existed. Anything
+ * A bare id is already a Twitch id and passes through untouched. Anything
  * else needs a claim, and `null` means "nobody has claimed this", which is the
  * ordinary case: most chatters are not StreamNook members.
  */

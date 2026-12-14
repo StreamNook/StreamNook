@@ -26,7 +26,6 @@ export interface PageLink {
   accent: string;
 }
 
-/** The desktop's answer to "may this member card show a plate". */
 export interface PageLinkAnswer {
   state: 'member' | 'not_member' | 'not_ready';
   link?: PageLink;
@@ -62,8 +61,6 @@ export interface MemberStatView {
   detail?: string;
 }
 
-/** The hours hero: its heading, the number, its unit and a roast line when the
- *  member keeps the roast visible. */
 export interface HoursHeroView {
   /** "Hours watched". */
   label: string;
@@ -72,7 +69,6 @@ export interface HoursHeroView {
   roast?: string;
 }
 
-/** "<Name>'s Twitch" or "Lifetime in StreamNook": a titled grid of tiles. */
 export interface StatSectionView {
   /** `twitch` or `lifetime`. */
   key: string;
@@ -105,13 +101,11 @@ export interface TopEmoteView {
   provider: string;
   url: string;
   count: number;
-  /** The count as the tile prints it. */
   count_text: string;
 }
 
-/** A member's StreamNook half, with what they hide already left out. */
 export interface MemberProfileView {
-  /** Their relics; the first one leads (the equipped one when there is one). */
+  /** The first relic leads (the equipped one when there is one). */
   relics: ProfileBadge[];
   hours?: HoursHeroView;
   twitch?: StatSectionView;
@@ -133,8 +127,6 @@ export interface SnMemberBadge {
   label: string;
 }
 
-/** A 7TV profile picture as one surface draws it: the still, and the moving
- *  rendition when the picture moves and the viewer lets this surface animate. */
 export interface AvatarPick {
   still: string;
   animated?: string;
@@ -153,7 +145,6 @@ export interface AtmosphereView {
   chatFrost?: boolean;
 }
 
-/** A member's number and rank, drawn on the right of their sheet. */
 export interface MemberRank {
   number: number;
   /** `ethereal`, `mythic`, `ascendant`, `founder` or `member`. */
@@ -173,33 +164,25 @@ export interface ProfileSheetView {
   display_name: string;
   shown_login?: string;
   avatar_url?: string;
-  /** Their 7TV picture, when they set one and the viewer shows 7TV pictures. */
   picture?: AvatarPick;
   name_color: string;
-  /** The worn 7TV paint as 7TV defines it. */
   paint_def?: PaintV4;
   groups: ProfileBadgeGroup[];
   streamnook?: SnMemberBadge;
-  /** A member's number and rank. */
   member?: MemberRank;
   /** The Atmosphere they wear on their profile, after the wear gate. */
   atmosphere?: AtmosphereView;
-  /** A member's relics, overview, accolades and top emotes; their StreamNook
-   *  badges ride `groups`. */
+  /** Their StreamNook badges ride `groups`, not this. */
   member_profile?: MemberProfileView;
-  /** A member's StreamNook page; absent for anyone who is not a member. */
+  /** Absent for anyone who is not a member. */
   page_link?: PageLink;
-  /** What they wear, Twitch first and StreamNook last, capped (members only). */
+  /** Twitch first and StreamNook last, capped (members only). */
   worn?: ProfileBadge[];
-  /** Their 7TV account, when they have one linked. */
   seventv_user_id?: string;
-  /** Which look the sheet wears: the rank aura, a paint wash or an Atmosphere. */
   theme?: 'tier' | 'paint' | 'atmosphere';
-  /** An equipped Frame, drawn around the hero. */
   frame?: FrameView;
-  /** The profile accent as `#rrggbb`: section borders and the hero rim. */
+  /** `#rrggbb`: section borders and the hero rim. */
   accent?: string;
-  /** The worn StreamNook badge's caption under the rank. */
   caption?: string;
 }
 
@@ -211,11 +194,9 @@ export interface OwnIdentityView {
   paint_def?: PaintV4;
   /** Your Twitch name color, readable as chat shows it; absent when Twitch did not say. */
   name_color?: string;
-  /** Your 7TV picture, when you set one and you show 7TV pictures. */
   picture?: AvatarPick;
-  /** Your StreamNook page; absent when you are not a member. */
+  /** Absent when you are not a member. */
   page_link?: PageLink;
-  /** Your Twitch profile banner; absent when the account has none. */
   banner_url?: string;
   /** Worn, in surface order (your StreamNook badge last), images only, capped. */
   badges: ProfileBadge[];
@@ -257,15 +238,12 @@ export interface ExternalPickerView {
   drops_signed_in: boolean;
   twitch_selectable: ChatIdentityBadge[];
   twitch_earned: ProfileBadge[];
-  /** The chat-client badges you wear (FFZ, BetterTTV, Chatterino and the rest), for the preview row. */
   chat_clients?: ProfileBadge[];
-  /** Your Twitch name color (`#rrggbb`), when Twitch says. */
+  /** `#rrggbb`. */
   chat_color?: string;
-  /** Twitch's named colors, which every account may pick, in Twitch's order. */
   named_colors: NamedChatColor[];
 }
 
-/** One of Twitch's named chat colors: its label, the value Helix takes, its hex. */
 export interface NamedChatColor {
   label: string;
   value: string;

@@ -5,8 +5,6 @@
 #   scripts/android-build.sh            release (what ships)
 #   scripts/android-build.sh --debug    debug (iteration)
 #
-# WHY THIS SCRIPT EXISTS
-#
 # `RUSTFLAGS="-C strip=debuginfo"` has to be on the command, and it is easy to
 # forget because forgetting it produces a working build - just a hugely bloated
 # one. Debug goes from a 106 MB .so to 462 MB, and the APK from 218 MB to
@@ -38,9 +36,6 @@ fi
 # accepting removal-only registrations and device-only unregisters. Refuse to
 # build a release until that server is live (it says so at /version).
 if [[ "$LABEL" == "release" ]]; then
-  # The iPhone app must not fall behind Android: refuse while it still owes
-  # work (src/iphoneParityOwed.json), unless SN_IPHONE_PARITY_OVERRIDE gives a
-  # reason. Runs before anything is built.
   node scripts/iphone-parity-owed.js || exit 1
   # Captured first, then searched: `curl | grep -q` under `set -o pipefail` can
   # fail on curl's SIGPIPE when grep stops early, refusing a live server.
@@ -82,21 +77,10 @@ if [[ "$LABEL" == release ]]; then
   "$AS" verify --print-certs "$APK" 2>&1 | grep -E "certificate DN|SHA-256 digest" | head -2
 
   # Write the update manifest FROM THE BUILD, so it cannot disagree with the APK.
-  #
-  # It used to be hand-written, and on 2026-09-19 the published manifest served
-  # 0.1.11 while tauri.android.conf.json said 0.1.12 - so no phone was ever
-  # offered 0.1.12, and the live data agreed: 13 members on 0.1.11 and zero on
-  # 0.1.12. Nothing in increment-version.js, release_manager.ps1 or this script
-  # touched the Android version or its manifest, so the only link between the
-  # build and what phones were told was somebody retyping it.
-  #
   # Version comes from the same config Gradle builds from; sha256 and size come
   # from the APK that was just produced. Notes are carried over from whatever is
   # currently published, because CHANGELOG.md is the desktop changelog and the
   # Android notes are written per release by hand.
-  #
-  # The UPLOAD is still Brandon's: it needs the R2 credentials and is the step
-  # that makes a release live. This only removes the transcription.
   VERSION=$(node -e "process.stdout.write(require('./src-tauri/tauri.android.conf.json').version)")
   SHA=$(sha256sum "$APK" | cut -d' ' -f1)
   SIZE=$(stat -c%s "$APK")

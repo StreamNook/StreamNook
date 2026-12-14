@@ -8,7 +8,6 @@ import { Tooltip } from './ui/Tooltip';
 // fader descriptors and reset patch live in utils/audioBoost (kept out of this
 // file so it only exports components, which Fast Refresh requires).
 
-// Small on/off switch (matches the settings toggles).
 export const Toggle = ({
   enabled,
   onChange,
@@ -31,8 +30,6 @@ export const Toggle = ({
   </button>
 );
 
-// Vertical, EQ-style fader: value readout on top, the upright slider, then a
-// label (with an optional hover hint). Reads like a mixer/EQ.
 export const Fader = ({
   label,
   display,
@@ -74,8 +71,6 @@ export const Fader = ({
   </div>
 );
 
-// The whole in-player Audio Boost panel body: title + on/off, the faders, and a
-// footer that always offers "Reset to defaults" plus whatever the host adds.
 // Shared by the solo player's popover and each MultiNook tile's, so the two
 // never drift.
 export const AudioBoostControls = ({

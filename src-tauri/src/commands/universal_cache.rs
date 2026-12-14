@@ -1,6 +1,6 @@
 use crate::services::universal_cache_service::{
     assign_badge_metadata_positions, auto_sync_if_stale, cache_item,
-    cleanup_expired_entries, clear_universal_cache, export_manifest_for_github,
+    clear_universal_cache, export_manifest_for_github,
     get_all_cached_items_by_type, get_cached_file_path, get_cached_files_list, get_cached_item,
     get_cached_items_batch, get_universal_cache_dir, get_universal_cache_stats,
     sync_universal_cache, CacheType, UniversalCacheEntry, UniversalCacheStats,
@@ -95,14 +95,6 @@ pub async fn sync_universal_cache_data(cache_types: Vec<String>) -> Result<usize
 }
 
 #[command]
-pub async fn cleanup_universal_cache() -> Result<usize, String> {
-    tauri::async_runtime::spawn_blocking(cleanup_expired_entries)
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
-}
-
-#[command]
 pub async fn clear_all_universal_cache(app: crate::rt::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(clear_universal_cache)
         .await
@@ -112,8 +104,8 @@ pub async fn clear_all_universal_cache(app: crate::rt::AppHandle) -> Result<(), 
     Ok(())
 }
 
-/// On the blocking pool: a statistics read clones the manifest and lists the
-/// cache folder.
+/// On the blocking pool: a statistics read walks the manifest under its lock and
+/// resolves the cache folder.
 #[command]
 pub async fn get_universal_cache_statistics() -> Result<UniversalCacheStats, String> {
     tauri::async_runtime::spawn_blocking(get_universal_cache_stats)

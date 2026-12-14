@@ -75,7 +75,6 @@ function makeSlot(startAfter = 0) {
   };
 }
 
-// A fake `invoke` that applies Rust's rules to the slot, and records calls.
 function rustInvoke(slot: ReturnType<typeof makeSlot>) {
   const calls: Array<{ cmd: string; args?: Record<string, unknown> }> = [];
   const fn: InvokeFn = async (cmd, args) => {
@@ -157,7 +156,6 @@ describe('reportActivated', () => {
 });
 
 describe('reportTaken', () => {
-  // Catches a take of nothing reporting, or running anything.
   it('calls nothing for null', () => {
     const run = vi.fn();
     const report = vi.fn();
@@ -207,7 +205,6 @@ describe('trackNoticeWork and noticeWorkSettled', () => {
     return done;
   }
 
-  // Catches a tracker that wraps the promise: callers keep the original.
   it('returns the very promise it was given', () => {
     const p = Promise.resolve(1);
     expect(trackNoticeWork(p)).toBe(p);
@@ -261,7 +258,6 @@ describe('trackNoticeWork and noticeWorkSettled', () => {
     }
   });
 
-  // Catches a hung entry holding every later link for good.
   it('work that never settles lets the wait through at 3 s', async () => {
     vi.useFakeTimers();
     trackNoticeWork(new Promise<void>(() => {}));
@@ -314,7 +310,6 @@ describe('trackNoticeWork and noticeWorkSettled', () => {
 });
 
 describe('runAsAutomatic', () => {
-  // Catches a flag that is never set, or one that returns the wrong value.
   it('returns the value and sets the flag only inside', () => {
     expect(isAutomatic()).toBe(false);
     const seen = runAsAutomatic(() => isAutomatic());
@@ -339,7 +334,6 @@ describe('runAsAutomatic', () => {
     return flush().then(() => expect(rust.supersededCalls()).toHaveLength(1));
   });
 
-  // Catches a nested call clearing the outer flag when the inner one returns.
   it('a nested call leaves the outer flag set', () => {
     runAsAutomatic(() => {
       runAsAutomatic(() => {});
@@ -385,7 +379,6 @@ describe('noteBootAction', () => {
     expect(waited).toBe(true);
   });
 
-  // Catches an automatic write counting as a person's action.
   it('does nothing while the automatic flag is set', async () => {
     noteLinkStamp(5);
     const invokeSpy = vi.fn(async () => null);
@@ -457,7 +450,6 @@ describe('noteBootAction', () => {
     }
   });
 
-  // Catches a failing invoke that raises or blocks the take.
   it('an invoke that rejects raises nothing and the wait still ends', async () => {
     const unhandled: unknown[] = [];
     const listener = (reason: unknown) => void unhandled.push(reason);
@@ -545,7 +537,6 @@ describe('opensPageOverPlayer', () => {
     expect(source).not.toContain('isMulti' + 'NookActive');
   });
 
-  // Catches an unrelated change counting as a page.
   it('is false for anything else', () => {
     expect(opensPageOverPlayer({ isBooting: true }, { isBooting: false })).toBe(false);
     expect(opensPageOverPlayer({}, {})).toBe(false);
@@ -620,7 +611,6 @@ describe('watchBootActions', () => {
     expect(rust.calls).toHaveLength(0);
   });
 
-  // Catches a popout reporting: it has no part in the main window's boot.
   it('invokes nothing from a window that is not main', async () => {
     h.main = false;
     const rust = rustInvoke(makeSlot());
@@ -797,7 +787,6 @@ describe('notice work settles before the post-boot take', () => {
     expect(slot.held).toBeNull();
   });
 
-  // Catches a failed report holding the take for good.
   it('a rejected report does not block the take', async () => {
     const slot = makeSlot(4);
     let ready = false;

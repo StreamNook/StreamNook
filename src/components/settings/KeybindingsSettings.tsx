@@ -1,9 +1,5 @@
-// KeybindingsSettings — the customizable hotkey editor.
-//
-// Lists every bindable command grouped by category, with a live search box, a
-// key recorder for assigning/clearing combos, per-command and global reset, and
-// same-context conflict warnings. Reads/writes through src/keybindings so the
-// command palette and the global dispatcher always reflect changes instantly.
+// The customizable hotkey editor. Reads and writes through src/keybindings so the
+// command palette and the global dispatcher reflect changes instantly.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, RotateCcw, Plus, X as XIcon, Lock } from 'lucide-react';
@@ -82,7 +78,6 @@ export default function KeybindingsSettings() {
     <div className="space-y-8">
       <Hero customizedCount={customizedCount} />
 
-      {/* Search */}
       <div className="relative">
         <Keyboard
           size={14}
@@ -139,8 +134,6 @@ export default function KeybindingsSettings() {
   );
 }
 
-// ---------- Hero ------------------------------------------------------------
-
 function Hero({ customizedCount }: { customizedCount: number }) {
   return (
     <div className="rounded-xl border border-white/5 bg-gradient-to-br from-white/[0.04] to-white/[0.01] p-5">
@@ -174,8 +167,6 @@ function Hero({ customizedCount }: { customizedCount: number }) {
     </div>
   );
 }
-
-// ---------- Command row -----------------------------------------------------
 
 interface CommandRowProps {
   cmd: BindableCommand;
@@ -263,8 +254,6 @@ function CommandRow({
   );
 }
 
-// ---------- Recorder --------------------------------------------------------
-
 function Recorder({ cmd, onDone }: { cmd: BindableCommand; onDone: () => void }) {
   const [pending, setPending] = useState<string | null>(null);
   const [conflicts, setConflicts] = useState<BindingConflict[]>([]);
@@ -288,7 +277,7 @@ function Recorder({ cmd, onDone }: { cmd: BindableCommand; onDone: () => void })
         doneRef.current();
         return;
       }
-      if (isModifierEvent(e)) return; // wait for a real key
+      if (isModifierEvent(e)) return;
       const chord = eventToChord(e);
       if (!isCompleteChord(chord)) return;
       const canonical = chordToCanonical(chord);
@@ -349,14 +338,10 @@ function Recorder({ cmd, onDone }: { cmd: BindableCommand; onDone: () => void })
   );
 }
 
-// ---------- Kbd -------------------------------------------------------------
-
 function Kbd({ children }: { children: React.ReactNode }) {
   return <kbd className="sn-keycap">{children}</kbd>;
 }
 
-// Renders a chord (e.g. "Ctrl+Shift+D") as separate physical keycaps joined by
-// "+", the way a real keyboard combo reads.
 function KeyCombo({ chord }: { chord: string }) {
   const parts = chord.split('+');
   return (

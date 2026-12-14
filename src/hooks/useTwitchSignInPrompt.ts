@@ -5,11 +5,7 @@ import { createSignInPrompt, twitchSignInReason } from '../utils/twitchSignIn';
 import { IS_MOBILE } from '../utils/platform';
 
 /**
- * Tells the viewer, until they act on it, that Twitch needs them to sign in
- * again, whenever Rust says so (the reason on the roster's Twitch row). The
- * toast stays until it is dismissed or a sign-in clears the reason; the title
- * bar and the signed-out walls keep saying it either way.
- *
+ * The toast stays until it is dismissed or a sign-in clears the reason.
  * Mount ONCE, in the main window (and the phone shell): one prompt per app, not
  * one per window.
  */

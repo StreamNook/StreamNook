@@ -9,7 +9,7 @@ import {
   takeDiscordEditorRequest,
 } from './discord/discordEditorRequest';
 import { useAppStore } from '../../stores/AppStore';
-import { usePluginUiRegistry, selectSlot } from '../../plugins-ui/registry';
+import { PluginHomeSection, useSlotWithOffNotices } from '../plugins/PluginOffNotice';
 import { DiscordGlyph } from '../ui/DiscordGlyph';
 import { Toggle } from '../ui/Toggle';
 import { ResetArrow } from './_primitives';
@@ -27,7 +27,7 @@ const IntegrationsSettings = () => {
   // plugin contributes into the Drops center's settings slot. The tab renders
   // whatever is contributed and names none of it; with no such plugin installed
   // the slot is empty and only the built-in integrations show.
-  const pluginPanels = usePluginUiRegistry(selectSlot('integrations.settings'));
+  const pluginHome = useSlotWithOffNotices('integrations.settings');
   // The Discord Status editor, open (with a row to show) or not.
   const [editor, setEditor] = useState<{ row?: string } | null>(null);
   // A settings search hit or the palette asks for the editor, maybe before
@@ -74,7 +74,7 @@ const IntegrationsSettings = () => {
         <div className="w-full space-y-3">
         {features.discordRpc && (
         <div className="glass-panel rounded-lg p-4">
-          <div className="flex items-center gap-3.5">
+          <div className="flex items-start gap-3.5">
             {/* Just the two marks with a + between them, signalling StreamNook and
                 Discord working together — no tiles, aligned on one line. */}
             <div className="flex flex-shrink-0 items-center gap-1.5">
@@ -95,41 +95,38 @@ const IntegrationsSettings = () => {
                 Show what you're watching on your Discord profile.
               </p>
             </div>
-            {settings.discord_presence && (
-              <button
-                type="button"
-                onClick={() => setEditor({})}
-                className="flex flex-shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
-              >
-                <SlidersHorizontal size={14} />
-                Customize
-              </button>
-            )}
-            <Toggle
-              enabled={settings.discord_rpc_enabled}
-              onChange={() =>
-                updateSettings({ ...settings, discord_rpc_enabled: !settings.discord_rpc_enabled })
-              }
-            />
+            <div className="-mt-0.5 flex flex-shrink-0 items-center gap-1">
+              {settings.discord_presence && (
+                <button
+                  type="button"
+                  onClick={() => setEditor({})}
+                  className="flex flex-shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
+                >
+                  <SlidersHorizontal size={14} />
+                  Customize
+                </button>
+              )}
+              <Toggle
+                enabled={settings.discord_rpc_enabled}
+                onChange={() =>
+                  updateSettings({ ...settings, discord_rpc_enabled: !settings.discord_rpc_enabled })
+                }
+              />
+            </div>
           </div>
         </div>
         )}
-        {pluginPanels.map((c) => {
-          return (
-            <div
-              key={`${c.pluginId}:${c.id}`}
-              className="space-y-2 border-t border-white/[0.06] pt-3"
-            >
-              <div className="flex items-center gap-2 px-1">
-                <c.Icon size={14} className="text-accent" />
-                <span className="text-[11px] uppercase tracking-[0.12em] text-textMuted">
-                  {c.label}
-                </span>
-              </div>
+        {pluginHome.installed.map((plugin) => (
+          <div key={plugin.id} id={`plugin-${plugin.id}`} className="glass-panel rounded-lg p-4">
+            <PluginHomeSection plugin={plugin} live={pluginHome.live} />
+          </div>
+        ))}
+        {pluginHome.installed.length === 0 &&
+          pluginHome.live.map((c) => (
+            <div key={`${c.pluginId}:${c.id}`} className="glass-panel rounded-lg p-4">
               <c.Component />
             </div>
-          );
-        })}
+          ))}
         </div>
       </div>
       <AnimatePresence>

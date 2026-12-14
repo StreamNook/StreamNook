@@ -2,15 +2,7 @@
 //! `generate_handler!` (the iPhone's `invoke` goes through the same registry).
 //!
 //! A name the core does not know fails at run time, and the Swift call sites
-//! mostly read the answer with `try?`, so the failure is silent: the iPhone's
-//! chat once asked for `get_settings`, which the core never had, and drew every
-//! room with built-in defaults whatever the Chat page saved. FakeCore answered
-//! the name, so every test passed.
-//!
-//! Parses the files as text, like `acl_parity.rs`: the Swift sources' string
-//! literals passed to `invoke(...)` (and `SettingsStore.send(...)`) against the
-//! names in `generate_handler!`. The fakes in `SNKit/Fake*.swift` answer
-//! commands rather than call them, so they are left out.
+//! mostly read the answer with `try?`, so the failure is silent.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

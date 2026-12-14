@@ -1,18 +1,8 @@
 //! Every event name the core emits is listed in `tests/event_names.txt`, and
 //! every name listed there is emitted.
 //!
-//! The iPhone app receives each event by name through `HostSink::event`, and
-//! the desktop and Android frontends `listen` by name, so a renamed or new
-//! event that no shell knows about fails silently. This keeps one reviewed
-//! list a shell can be checked against, and makes any change to the set show
-//! up in review as a change to that file.
-//!
-//! Like `acl_parity.rs` it reads sources as text. It finds every `.emit`,
-//! `.emit_str`, `.emit_filter` (first argument) and `.emit_to`, `.emit_str_to`
-//! (second argument) in `src/`, and resolves a string literal or a `&str`
-//! constant to its name. A name passed through a variable cannot be resolved;
-//! each such site is listed in `DYNAMIC` with the names it can carry, and a
-//! new one fails the test until it is listed there too.
+//! Shells receive events by name, so a renamed or new event that no shell
+//! knows about fails silently.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -41,8 +31,6 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The source with every line comment blanked, so commented-out calls and
-/// doc examples do not count.
 fn without_line_comments(source: &str) -> String {
     source
         .lines()
@@ -51,9 +39,7 @@ fn without_line_comments(source: &str) -> String {
         .join("\n")
 }
 
-/// `const NAME: &str = "value";` (any visibility), by the file that defines it:
-/// names repeat across modules (a dozen services each have an `EVENT`), so a
-/// constant resolves in its own module, never by name alone.
+/// `const NAME: &str = "value";` (any visibility), by the file that defines it.
 fn str_constants(sources: &[(String, String)]) -> BTreeMap<String, BTreeMap<String, String>> {
     let mut all = BTreeMap::new();
     for (rel, source) in sources {
@@ -114,7 +100,6 @@ fn resolve_constant<'a>(
     found.next().is_none().then_some(first)
 }
 
-/// The first two top-level arguments of the call whose `(` ends at `start`.
 fn call_args(source: &str, start: usize) -> Vec<String> {
     let bytes = source.as_bytes();
     let (mut depth, mut in_str, mut i) = (0i32, false, start);
@@ -165,8 +150,6 @@ fn call_args(source: &str, start: usize) -> Vec<String> {
     args
 }
 
-/// Every emitted event name, and each emit site whose name could not be
-/// resolved and is not in `DYNAMIC`.
 fn emitted() -> (BTreeSet<String>, Vec<String>) {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut paths = Vec::new();

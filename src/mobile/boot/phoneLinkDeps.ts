@@ -12,7 +12,6 @@ import {
 } from '../nativeBridge';
 import type { InboundLinkDeps, PhoneLinkDoors } from '../../utils/inboundLinkOpen';
 
-/** The phone's deps for `openInboundLink`. */
 export function makePhoneLinkDeps({ openChannel }: { openChannel: (key: string) => void }): InboundLinkDeps {
   return {
     startStream: openChannel,
@@ -27,7 +26,6 @@ export function makePhoneLinkDeps({ openChannel }: { openChannel: (key: string) 
   };
 }
 
-/** A badge or category link waits while the app is in picture in picture or not visible. */
 export function phoneShouldHold(): boolean {
   return isInPip() === true || document.visibilityState !== 'visible';
 }

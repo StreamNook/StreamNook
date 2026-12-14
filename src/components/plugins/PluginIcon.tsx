@@ -2,13 +2,14 @@
 // Resolution order:
 //   1. an explicit icon the plugin shipped (icon_url)
 //   2. for first-party (official) plugins: the StreamNook logo
-//   3. otherwise: the author's GitHub avatar (author handle = GitHub username)
+//   3. otherwise: the GitHub avatar of an author whose handle the source
+//      verified (an unverified name is never guessed into someone's avatar)
 //   4. last resort (e.g. an avatar that 404s): a neutral glyph on a tier tint
-// So first-party plugins carry the brand automatically and community plugins
-// wear their author's face, with no per-plugin icon files required.
+// So first-party plugins carry the brand automatically and verified authors
+// wear their own face, with no per-plugin icon files required.
 
 import { useState } from 'react';
-import { Puzzle } from 'lucide-react';
+import { PuzzlePiece } from 'phosphor-react';
 import type { PluginTier } from '../../types/plugins';
 import streamNookLogo from '../../assets/streamnook-logo-128.webp';
 
@@ -30,8 +31,9 @@ interface PluginIconProps {
   iconUrl?: string | null;
   /** First-party plugin: falls back to the StreamNook logo. */
   official?: boolean;
-  /** Author handle (a GitHub username); the third-party fallback is its avatar. */
+  /** Author handle (a GitHub username); its avatar is the third-party fallback only when verified. */
   author?: string;
+  authorVerified?: boolean;
   tier: PluginTier;
   /** Container sizing + rounding classes, e.g. "h-11 w-11 rounded-xl". */
   sizeClass: string;
@@ -43,6 +45,7 @@ export function PluginIcon({
   iconUrl,
   official,
   author,
+  authorVerified,
   tier,
   sizeClass,
   glyphSize,
@@ -53,7 +56,7 @@ export function PluginIcon({
     ? iconUrl
     : official
       ? streamNookLogo
-      : author
+      : author && authorVerified
         ? githubAvatar(author, glyphSize * 4)
         : null;
   const showImage = !!resolved && !failed;
@@ -74,7 +77,7 @@ export function PluginIcon({
           onError={() => setFailed(true)}
         />
       ) : (
-        <Puzzle size={glyphSize} strokeWidth={2.25} className="text-textPrimary" />
+        <PuzzlePiece size={glyphSize} weight="fill" className="text-textPrimary" />
       )}
     </span>
   );

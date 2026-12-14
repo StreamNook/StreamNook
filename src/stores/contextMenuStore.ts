@@ -7,7 +7,6 @@ import { isApprovalClosed } from '../utils/twitchApproval';
 import { getSpellcheckTarget, type SpellToken } from '../utils/chatInputWord';
 import { isKnownChatToken, suggestWord } from '../utils/spellcheck';
 
-/** The misspelled word the input menu is offering corrections for. */
 export interface SpellSelection extends SpellToken {
     suggestions: string[];
 }
@@ -20,9 +19,8 @@ interface ContextMenuState {
     inputElement: HTMLElement | null;
     selectionText: string | null;
     menuType: 'stream' | 'input' | 'selection' | 'multinook-tile' | null;
-    /** The MultiNook slot the 'multinook-tile' menu was opened on. Null for
-     *  every other menu type. Kept beside `stream` rather than inside it
-     *  because a slot id is view state, not channel identity. */
+    /** Kept beside `stream` rather than inside it because a slot id is view
+     *  state, not channel identity. */
     slotId: string | null;
     /** 'checking' while suggestions are being fetched; 'idle' when the clicked
      *  word is spelled fine, isn't checkable, or checking is off. */
@@ -30,11 +28,8 @@ interface ContextMenuState {
     spell: SpellSelection | null;
     isFollowing: boolean | null; // null means loading/unknown
     isCheckingFollow: boolean;
-    
-    // Actions
+
     openMenu: (e: React.MouseEvent | MouseEvent, stream: TwitchStream) => void;
-    /** Right-click on a grid tile. Same channel actions as the stream menu plus
-     *  the tile ones, so `stream` carries the channel and `slotId` the tile. */
     openTileMenu: (e: React.MouseEvent | MouseEvent, stream: TwitchStream, slotId: string) => void;
     openInputMenu: (e: React.MouseEvent | MouseEvent, element: HTMLElement) => void;
     openSelectionMenu: (e: React.MouseEvent | MouseEvent) => void;
@@ -87,6 +82,38 @@ const SUGGESTION_OPEN_DEADLINE_MS = 80;
  * before the menu opens, so a right-click on an emote, a mention or a
  * non-composer input never pays for a round trip.
  */
+function snapshotInputSelection(element: HTMLElement): string | null {
+    const inputEl =
+        element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
+            ? element
+            : element.closest<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
+    if (inputEl) {
+        if (inputEl instanceof HTMLInputElement && inputEl.type === 'password') {
+            return null;
+        }
+        try {
+            const start = inputEl.selectionStart;
+            const end = inputEl.selectionEnd;
+            if (start !== null && end !== null && end > start) {
+                return inputEl.value.slice(start, end);
+            }
+        } catch {
+            return null;
+        }
+        return null;
+    }
+
+    const editableEl = element.closest('[contenteditable]');
+    if (editableEl) {
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed && sel.containsNode(editableEl, true)) {
+            const text = sel.toString();
+            return text || null;
+        }
+    }
+    return null;
+}
+
 function spellTargetFor(element: HTMLElement, x: number, y: number): SpellToken | null {
     if (element.dataset.spellcheck !== 'true') return null;
     if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return null;
@@ -173,14 +200,10 @@ export const useContextMenuStore = create<ContextMenuState>((set, get) => ({
             isCheckingFollow: true,
         });
 
-        // Same follow resolution as the stream menu. A tile with no channel id
-        // (a provider tile whose metadata lookup came up empty) cannot be asked
-        // about, so the row settles to "not following" rather than spinning.
         void resolveFollowing(stream, set);
     },
 
     openMenu: (e: React.MouseEvent | MouseEvent, stream: TwitchStream) => {
-        // Prevent default window context menu and bubbling
         e.preventDefault();
         e.stopPropagation();
         openGeneration++;
@@ -188,8 +211,7 @@ export const useContextMenuStore = create<ContextMenuState>((set, get) => ({
         const x = e.clientX;
         const y = e.clientY;
 
-        // Immediately open the menu with the stream context
-        set({ 
+        set({
             isOpen: true, 
             x, 
             y, 
@@ -213,14 +235,13 @@ export const useContextMenuStore = create<ContextMenuState>((set, get) => ({
 
         const x = e.clientX;
         const y = e.clientY;
+        const selectedInputText = snapshotInputSelection(element);
 
         element.focus();
         openGeneration++;
         const generation = openGeneration;
 
         const open = (spell: SpellSelection | null, spellStatus: ContextMenuState['spellStatus']) => {
-            // Dropped if the user has already dismissed this menu or opened
-            // another one somewhere else.
             if (generation !== openGeneration) return;
             set({
                 isOpen: true,
@@ -230,7 +251,7 @@ export const useContextMenuStore = create<ContextMenuState>((set, get) => ({
                 slotId: null,
                 stream: null,
                 inputElement: element,
-                selectionText: null,
+                selectionText: selectedInputText,
                 spellStatus,
                 spell,
                 isFollowing: null,
@@ -301,7 +322,6 @@ export const useContextMenuStore = create<ContextMenuState>((set, get) => ({
         const { stream, isFollowing } = get();
         if (!stream || isFollowing === null) return;
 
-        // Optimistic UI update
         const newFollowingState = !isFollowing;
         set({ isFollowing: newFollowingState });
 
@@ -313,13 +333,10 @@ export const useContextMenuStore = create<ContextMenuState>((set, get) => ({
                 await invoke('unfollow_channel', { targetUserId: stream.user_id });
                 Logger.info(`[ContextMenu] Unfollowed channel: ${stream.user_name}`);
             }
-            
-            // Refresh the followed list if needed
+
             useAppStore.getState().loadFollowedStreams();
-            
+
         } catch (error) {
-            // Revert optimistic update on failure, or when Twitch's approval
-            // sheet was closed (which needs no toast).
             set({ isFollowing: !newFollowingState });
             if (!isApprovalClosed(error)) {
                 Logger.error('[ContextMenu] Failed to toggle follow:', error);
@@ -329,8 +346,7 @@ export const useContextMenuStore = create<ContextMenuState>((set, get) => ({
                 );
             }
         }
-        
-        // Close menu after action
+
         get().closeMenu();
     }
 }));

@@ -45,7 +45,17 @@ export interface SliceChat {
   rect: Rect;
 }
 
-export function MultiNookSliceChats({ slices }: { slices: SliceChat[] }) {
+export function MultiNookSliceChats({
+  slices,
+  snap = false,
+  headerTucked = false,
+}: {
+  slices: SliceChat[];
+  /** The stage just resized because the toolbar tucked or came back: frames land in one step. */
+  snap?: boolean;
+  /** "Make room for chat": each chat's header folds to one line. */
+  headerTucked?: boolean;
+}) {
   // False while leaving: the chats are on their way out.
   const present = useIsPresent();
   // How many of the chats are mounted so far, in tile order.
@@ -74,7 +84,7 @@ export function MultiNookSliceChats({ slices }: { slices: SliceChat[] }) {
           layout="position"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ layout: TILE_SPRING, opacity: { duration: 0.2, ease: 'easeOut' } }}
+          transition={{ layout: snap ? { duration: 0 } : TILE_SPRING, opacity: { duration: 0.2, ease: 'easeOut' } }}
           className="pointer-events-auto absolute overflow-hidden rounded-lg border border-white/5 bg-background"
           style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
           onPointerDownCapture={() => {
@@ -86,7 +96,7 @@ export function MultiNookSliceChats({ slices }: { slices: SliceChat[] }) {
         >
           {i < mounted && (
             <ErrorBoundary componentName="SliceChat" reportToLogService resetKeys={[slot.id]}>
-              <SliceChatBody slot={slot} />
+              <SliceChatBody slot={slot} headerTucked={headerTucked} />
             </ErrorBoundary>
           )}
           {/* Leaving, an empty cover takes the clicks meant for the tiles
@@ -105,7 +115,7 @@ export function MultiNookSliceChats({ slices }: { slices: SliceChat[] }) {
 // switch out of Sliced, and this file is outside the React Compiler's
 // allowlist, so without it each of those re-rendered all eight chats in full
 // (about 60 ms, in the first frame of the tiles' glide).
-const SliceChatBody = memo(function SliceChatBody({ slot }: { slot: MultiNookSlot }) {
+const SliceChatBody = memo(function SliceChatBody({ slot, headerTucked }: { slot: MultiNookSlot; headerTucked: boolean }) {
   const provider = slot.provider ?? 'twitch';
   const isTwitch = provider === 'twitch';
   const isActive = usemultiNookStore((s) => activeChatSlot(s.slots, s.activeChatChannelId)?.id === slot.id);
@@ -126,12 +136,14 @@ const SliceChatBody = memo(function SliceChatBody({ slot }: { slot: MultiNookSlo
       title: state?.title ?? slot.title,
       game_name: state?.game_name ?? slot.gameName,
       viewer_count: state?.viewer_count ?? undefined,
-      started_at: state?.started_at ?? undefined,
+      started_at: state?.started_at ?? (slot.offline || slot.loadError ? undefined : slot.startedAt),
       // Rust's grid live check until the channel state answers.
       is_live: isTwitch && answered ? live : slot.offline !== true,
       is_active: isActive,
+      header_tucked: headerTucked,
     }),
     [
+      headerTucked,
       provider,
       isTwitch,
       slot.channelLogin,
@@ -141,6 +153,8 @@ const SliceChatBody = memo(function SliceChatBody({ slot }: { slot: MultiNookSlo
       slot.title,
       slot.gameName,
       slot.offline,
+      slot.loadError,
+      slot.startedAt,
       state?.title,
       state?.game_name,
       state?.viewer_count,

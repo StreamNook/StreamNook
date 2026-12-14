@@ -88,8 +88,8 @@ describe('a poll that Rust folded into "N more cards"', () => {
   });
 
   it('the prediction folds the same way, and a folded card has no exit to wait for', () => {
-    expect(src('src/components/PredictionOverlay.tsx')).toContain("stack.form === 'folded'");
-    expect(src('src/components/chat/chatTopStack.ts')).toContain("&& stack?.form !== 'folded'");
+    expect(src('src/components/PredictionOverlay.tsx')).toContain('!drawsCard(stack.form)');
+    expect(src('src/components/chat/chatTopStack.ts')).toContain('&& drawsCard(stack?.form)');
   });
 });
 

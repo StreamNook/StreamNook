@@ -2,14 +2,10 @@ import { useState } from 'react';
 import { useChatConnectionStore } from '../stores/chatConnectionStore';
 
 /**
- * How many live messages arrived since chat paused: desktop's "N new since
- * paused" and the phones' resume button.
- *
  * Anchored to each slice's MONOTONIC live-message counter at the instant the
  * pause begins, which stays accurate under buffer trimming (a messages.length
  * diff does not). Takes every slice key it should total, joined with `|`: a
- * merged feed's count is the sum across its sources. A joined string keeps the
- * identity stable without the caller memoizing. Its per-flush subscription
+ * merged feed's count is the sum across its sources. Its per-flush subscription
  * re-renders only the component that calls it, so callers keep it in a small
  * leaf, never the whole chat; while not paused it reads 0 and never re-renders.
  * `carried`: rows that came during a hover pause a scroll just ended (they sit

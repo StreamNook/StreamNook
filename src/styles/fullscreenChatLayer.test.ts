@@ -56,6 +56,7 @@ describe('chat over the player full screen', () => {
 
   it.each([
     'components/chat/ChatHeaderMenu.tsx',
+    'components/chat/ChatIdentityPopover.tsx',
     'components/ui/Dropdown.tsx',
     'components/EmoteCard.tsx',
     'components/chat/CommandMenu.tsx',

@@ -77,6 +77,24 @@ pub struct EvolutionLane {
     pub from: Option<String>,
     /// The current stage's progress in words ("Day 1 of 3 · 5/20 min today").
     pub line: Option<String>,
+    /// Today's minutes are in: watching moves it again when its next day opens.
+    pub day_done: bool,
+    /// Minutes of the day under way, 0 when none is open.
+    #[serde(skip)]
+    pub minutes_today: u32,
+    /// Whether Twitch lets this account work on the current stage, when it said.
+    #[serde(skip)]
+    pub open: Option<bool>,
+}
+
+impl EvolutionLane {
+    fn stage(&self) -> Option<&EvolutionStage> {
+        self.current.and_then(|i| self.stages.get(i))
+    }
+
+    fn ready_to_claim(&self) -> bool {
+        self.stage().is_some_and(|s| s.ready_to_claim)
+    }
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -163,19 +181,29 @@ pub(crate) fn build_board(
             let lanes: Vec<EvolutionLane> = lanes
                 .into_iter()
                 .filter_map(|(lane_id, members)| {
-                    let listed: Vec<&TimeBasedDrop> =
-                        members.iter().filter_map(|g| drops.get(g.group_id.as_str()).copied()).collect();
+                    let listed: Vec<(&TimeBasedDrop, Option<bool>)> = members
+                        .iter()
+                        .filter_map(|g| drops.get(g.group_id.as_str()).map(|d| (*d, g.open)))
+                        .collect();
                     if listed.is_empty() {
                         return None;
                     }
-                    let titles: Vec<String> = listed.iter().map(|d| stage_title(d)).collect();
-                    let stage_drops: Vec<&TimeBasedDrop> =
+                    let titles: Vec<String> = listed.iter().map(|(d, _)| stage_title(d)).collect();
+                    let mut ordered: Vec<(&TimeBasedDrop, Option<bool>)> =
                         evolution_order(&titles, |t| badges.base_of.get(&badge_key(t)).cloned())
                             .into_iter()
                             .map(|i| listed[i])
                             .collect();
+                    let current = ordered.iter().position(|(d, _)| !stage(d, badges).earned);
+                    // The stage Twitch has open is the one being worked on,
+                    // whatever the badge copy leaves unsaid about the order.
+                    let opened = ordered.iter().position(|(d, open)| *open == Some(true) && !stage(d, badges).earned);
+                    if let (Some(from), Some(to)) = (current, opened) {
+                        ordered[from..=to].rotate_right(1);
+                    }
+                    let open = current.and_then(|i| ordered[i].1);
+                    let stage_drops: Vec<&TimeBasedDrop> = ordered.iter().map(|(d, _)| *d).collect();
                     let stages: Vec<EvolutionStage> = stage_drops.iter().map(|d| stage(d, badges)).collect();
-                    let current = stages.iter().position(|s| !s.earned);
                     // A line's first stage evolves from a badge the copy names;
                     // every later one from the stage before it, which is earned
                     // by the time it is current.
@@ -187,10 +215,16 @@ pub(crate) fn build_board(
                             image_url: String::new(),
                             owned: false,
                         }));
-                    let blocked_by = match (current, &base) {
-                        (Some(0), Some(b)) if !b.owned => Some(b.title.clone()),
+                    let blocked_by = match (current, &base, open) {
+                        (_, _, Some(true)) => None,
+                        (Some(0), Some(b), _) if !b.owned => Some(b.title.clone()),
+                        (Some(0), None, Some(false)) => Some(UNCONFIRMED_WORDS.to_string()),
                         _ => None,
                     };
+                    let minutes_today = current.map_or(0, |i| open_day_minutes(stage_drops[i], now_ms));
+                    let day_done = current.is_some_and(|i| {
+                        minutes_today > 0 && minutes_today >= crate::services::drop_words::minutes_a_day(stage_drops[i])
+                    });
                     let line = current.and_then(|i| crate::services::drop_words::progress_line(stage_drops[i], now_ms));
                     let from = match current {
                         Some(i) if i > 0 => Some(stages[i - 1].title.clone()),
@@ -207,23 +241,79 @@ pub(crate) fn build_board(
                         blocked_by,
                         from,
                         line,
+                        day_done,
+                        minutes_today,
+                        open,
                     })
                 })
                 .collect();
             if lanes.is_empty() {
                 return None;
             }
+            // Twitch adds a new event's lines to the track of the one before,
+            // so the newest campaign names the track: hiding October's leaves
+            // December's to show.
+            let on_track = || groups.iter().filter(|g| g.track == first.track && g.lane.is_some());
+            let newest = on_track().max_by_key(|g| g.start_at).unwrap_or(first);
+            let next_end = on_track()
+                .filter(|g| lanes.iter().any(|l| l.current.is_some() && g.lane.as_ref() == Some(&l.lane_id)))
+                .map(|g| g.end_at)
+                .min()
+                .unwrap_or(newest.end_at);
             Some(EvolutionTrack {
                 track_id: first.track.clone(),
-                campaign_id: first.campaign_id.clone(),
-                campaign_name: first.campaign_name.clone(),
-                ends_ms: first.end_at.timestamp_millis(),
+                campaign_id: newest.campaign_id.clone(),
+                campaign_name: newest.campaign_name.clone(),
+                ends_ms: next_end.timestamp_millis(),
                 equipped_lane,
                 lanes,
             })
         })
         .collect();
     EvolutionBoard { tracks: out }
+}
+
+/// Minutes of a multi-day drop's day while its window is open. Twitch also
+/// counts minutes on a line that never opened a day; those are not a day's.
+fn open_day_minutes(drop: &TimeBasedDrop, now_ms: i64) -> u32 {
+    drop.progress
+        .as_ref()
+        .and_then(|p| p.twitch_progress.as_ref())
+        .filter(|t| drop.required_days > 1 && t.window_expires_at.is_some_and(|at| at.timestamp_millis() > now_ms))
+        .map_or(0, |t| t.minutes_today)
+}
+
+/// The line to equip in place of one watching no longer moves today: its day
+/// is done, its stage waits to be claimed, or the line is finished. The
+/// viewer's own pick (`home`) goes first, then a day already started, then
+/// Twitch's order. None while the equipped line still earns, when nothing is
+/// equipped (the first pick is the viewer's), or when no other line can earn:
+/// `locked` holds the stages this account cannot start (`autopilot_locked`). Pure.
+pub(crate) fn next_up<'a>(
+    track: &'a EvolutionTrack,
+    home: Option<&str>,
+    locked: &'a HashMap<String, String>,
+) -> Option<&'a EvolutionLane> {
+    let equipped = track.lanes.iter().find(|l| l.equipped)?;
+    if equipped.current.is_some() && !equipped.day_done && !equipped.ready_to_claim() {
+        return None;
+    }
+    waiting_lines(track, locked)
+        .min_by_key(|l| (Some(l.lane_id.as_str()) != home, std::cmp::Reverse(l.minutes_today)))
+}
+
+/// The lines beside the equipped one that watching could move right now.
+fn waiting_lines<'a>(
+    track: &'a EvolutionTrack,
+    locked: &'a HashMap<String, String>,
+) -> impl Iterator<Item = &'a EvolutionLane> {
+    track.lanes.iter().filter(move |l| {
+        !l.equipped
+            && l.can_equip
+            && !l.day_done
+            && !l.ready_to_claim()
+            && l.stage().is_some_and(|s| !locked.contains_key(&s.group_id))
+    })
 }
 
 /// The evolution stages watching cannot move for this account, by reward
@@ -439,7 +529,7 @@ pub(crate) fn unconfirmed_from(campaigns: &[DropCampaign], groups: &[TrackGroup]
     let board = build_board(campaigns, groups, &HashMap::new(), badges, 0);
     let mut out = HashMap::new();
     for lane in board.tracks.iter().flat_map(|t| &t.lanes) {
-        if lane.current != Some(0) || lane.base.is_some() {
+        if lane.current != Some(0) || lane.base.is_some() || lane.open == Some(true) {
             continue;
         }
         for stage in &lane.stages {
@@ -539,6 +629,9 @@ pub async fn locked_rewards(app: &crate::rt::AppHandle) -> HashMap<String, Strin
 
 /// The words a locked evolution stage shows: "Needs the Gastly badge first".
 pub fn locked_words(needs: &str) -> String {
+    if needs == UNCONFIRMED_WORDS {
+        return format!("Needs {needs}");
+    }
     format!("Needs the {needs} badge first")
 }
 
@@ -567,6 +660,45 @@ pub(crate) fn evolution_order(titles: &[String], base_of: impl Fn(&str) -> Optio
         order.push(next);
     }
     order
+}
+
+/// The one base in a line its badge copy leaves out, worked out from the rest:
+/// Prinplup evolves from Piplup, which is no stage of the line, so Empoleon
+/// evolves from Prinplup. As (title, base). Nothing where the line's start is
+/// unknown or more than one base is missing. Pure.
+pub(crate) fn inferred_bases(
+    campaigns: &[DropCampaign],
+    groups: &[TrackGroup],
+    base_of: impl Fn(&str) -> Option<String>,
+) -> Vec<(String, String)> {
+    let titles: HashMap<&str, String> = campaigns
+        .iter()
+        .flat_map(|c| c.time_based_drops.iter())
+        .map(|d| (d.id.as_str(), stage_title(d)))
+        .collect();
+    let mut lines: HashMap<(&str, &str), Vec<&String>> = HashMap::new();
+    for g in groups {
+        if let (Some(lane), Some(title)) = (g.lane.as_deref(), titles.get(g.group_id.as_str())) {
+            lines.entry((g.track.as_str(), lane)).or_default().push(title);
+        }
+    }
+    lines
+        .into_values()
+        .filter_map(|stages| {
+            let keys: HashSet<String> = stages.iter().map(|t| badge_key(t)).collect();
+            let bases: HashSet<String> = stages.iter().filter_map(|t| base_of(t)).map(|b| badge_key(&b)).collect();
+            let mut missing = stages.iter().filter(|t| base_of(t).is_none());
+            let (Some(title), None) = (missing.next(), missing.next()) else { return None };
+            if bases.is_subset(&keys) || bases.contains(&badge_key(title)) {
+                return None;
+            }
+            let mut last = stages.iter().filter(|t| *t != title && !bases.contains(&badge_key(t)));
+            match (last.next(), last.next()) {
+                (Some(base), None) => Some((title.to_string(), base.to_string())),
+                _ => None,
+            }
+        })
+        .collect()
 }
 
 /// The badge a stage awards, by its reward's name.
@@ -683,13 +815,16 @@ async fn badge_index(app: &crate::rt::AppHandle, campaigns: &[DropCampaign], gro
         .into_iter()
         .collect();
     let catalogue = std::sync::Arc::new(crate::services::badge_standing::load_catalogue().await);
-    let index = index_of(owned.clone(), catalogue.clone()).await;
+    let mut index = index_of(owned.clone(), catalogue.clone()).await;
     let missing: Vec<CatalogueBadge> =
         stages_without_base(campaigns, groups, &index, &catalogue).into_iter().cloned().collect();
-    if missing.is_empty() || !learn_bases(missing).await {
-        return index;
+    if !missing.is_empty() && learn_bases(missing).await {
+        index = index_of(owned, catalogue).await;
     }
-    index_of(owned, catalogue).await
+    for (title, base) in inferred_bases(campaigns, groups, |t| index.base_of.get(&badge_key(t)).cloned()) {
+        index.base_of.insert(badge_key(&title), base);
+    }
+    index
 }
 
 async fn index_of(owned: HashSet<String>, catalogue: std::sync::Arc<Vec<CatalogueBadge>>) -> BadgeIndex {
@@ -726,7 +861,7 @@ async fn index_of(owned: HashSet<String>, catalogue: std::sync::Arc<Vec<Catalogu
 /// line's stages by it, as the board does, since it has no badge copy of its own.
 pub(crate) async fn evolution_bases() -> HashMap<String, String> {
     let catalogue = crate::services::badge_standing::load_catalogue().await;
-    tokio::task::spawn_blocking(move || {
+    let mut bases: HashMap<String, String> = tokio::task::spawn_blocking(move || {
         let metadata = crate::services::badge_standing::load_metadata(&catalogue);
         catalogue
             .iter()
@@ -739,7 +874,14 @@ pub(crate) async fn evolution_bases() -> HashMap<String, String> {
             .collect()
     })
     .await
-    .unwrap_or_default()
+    .unwrap_or_default();
+    let inferred = inferred_bases(
+        &crate::services::reward_drops::cached(),
+        &crate::services::reward_drops::track_groups(),
+        |t| bases.iter().find(|(title, _)| badge_key(title) == badge_key(t)).map(|(_, base)| base.clone()),
+    );
+    bases.extend(inferred);
+    bases
 }
 
 fn cached_selections(tracks: &[String]) -> Option<HashMap<String, String>> {
@@ -781,13 +923,19 @@ async fn selections(
 /// The board for the signed-in Drops account. Empty when nothing can be
 /// evolved right now or there is no Drops sign-in, so a surface can hide.
 pub async fn board(app: &crate::rt::AppHandle, force: bool) -> EvolutionBoard {
+    board_within(app, if force { 0 } else { CAMPAIGNS_SECS }, force).await
+}
+
+/// The board from a drops list at most `list_secs` old, with the equipped
+/// lines asked again when `ask_equipped`.
+async fn board_within(app: &crate::rt::AppHandle, list_secs: u64, ask_equipped: bool) -> EvolutionBoard {
     use tauri::Manager;
     let Some(state) = app.try_state::<crate::models::settings::AppState>() else {
         return EvolutionBoard::default();
     };
     let (campaigns, groups, selected) = {
         let service = state.drops_service.lock().await;
-        let campaigns = match service.reward_campaigns(if force { 0 } else { CAMPAIGNS_SECS }).await {
+        let campaigns = match service.reward_campaigns(list_secs).await {
             Ok(c) => c,
             Err(e) => {
                 debug!("[Evolution] no second drops list: {}", e);
@@ -804,7 +952,7 @@ pub async fn board(app: &crate::rt::AppHandle, force: bool) -> EvolutionBoard {
         if tracks.is_empty() {
             return EvolutionBoard::default();
         }
-        let selected = match selections(&service, &tracks, force).await {
+        let selected = match selections(&service, &tracks, ask_equipped).await {
             Ok(s) => s,
             Err(e) => {
                 warn!("[Evolution] could not read the equipped lanes: {}", e);
@@ -841,6 +989,61 @@ pub(crate) fn set_closed(list: &mut Vec<String>, campaign_id: &str, closed: bool
             true
         }
         _ => false,
+    }
+}
+
+/// How old the drops list may be while another line waits for its turn.
+const SWAP_LIST_SECS: u64 = 120;
+const SWAP_RETRY_SECS: u64 = 600;
+
+static SWAPPING: Lazy<tokio::sync::Mutex<Option<Instant>>> = Lazy::new(|| tokio::sync::Mutex::new(None));
+
+/// Moves each track on to the next line once the equipped one has its day
+/// (`next_up`). Called each minute a stream earns here and while a drops
+/// plugin runs; asks Twitch only while another line could take a turn.
+pub async fn keep_swapping(app: &crate::rt::AppHandle) {
+    use tauri::Manager;
+    let Ok(mut refused_at) = SWAPPING.try_lock() else { return };
+    if refused_at.is_some_and(|at| at.elapsed().as_secs() < SWAP_RETRY_SECS) {
+        return;
+    }
+    let Some(state) = app.try_state::<crate::models::settings::AppState>() else { return };
+    let picks = || state.settings.lock().ok().filter(|s| s.evolution_auto_swap).map(|s| s.evolution_home.clone());
+    if picks().is_none() {
+        return;
+    }
+    let known = board(app, false).await;
+    if known.tracks.is_empty() {
+        return;
+    }
+    let locked = autopilot_locked(app).await;
+    if !known.tracks.iter().any(|t| waiting_lines(t, &locked).next().is_some()) {
+        return;
+    }
+    // A line picked on twitch.tv counts as the viewer's until one is picked here.
+    for track in &known.tracks {
+        let picked_here = picks().is_some_and(|homes| homes.contains_key(&track.track_id));
+        if let Some(lane) = track.lanes.iter().find(|l| !picked_here && l.equipped && l.current.is_some()) {
+            crate::commands::settings::set_evolution_home(app, &track.track_id, &lane.lane_id);
+        }
+    }
+    let seen = board_within(app, SWAP_LIST_SECS, false).await;
+    let Some(homes) = picks() else { return };
+    let home = |t: &EvolutionTrack| homes.get(&t.track_id).map(String::as_str);
+    if !seen.tracks.iter().any(|t| next_up(t, home(t), &locked).is_some()) {
+        return;
+    }
+    // The viewer, another device or Autopilot may have changed lines since.
+    let now = board_within(app, SWAP_LIST_SECS, true).await;
+    for track in &now.tracks {
+        let Some(next) = next_up(track, home(track), &locked) else { continue };
+        match equip(app, &track.track_id, &next.lane_id).await {
+            Ok(()) => info!(
+                "[Evolution] today's minutes are in, now evolving into {}",
+                next.stage().map(|s| s.title.as_str()).unwrap_or_default()
+            ),
+            Err(_) => *refused_at = Some(Instant::now()),
+        }
     }
 }
 
@@ -895,10 +1098,12 @@ mod tests {
         TrackGroup {
             campaign_id: "evo".into(),
             campaign_name: "Pokemon Evolutions".into(),
+            start_at: at("2026-10-16T17:00:00Z"),
             end_at: at("2027-01-30T22:59:59.999Z"),
             group_id: id.into(),
             track: if lane.is_some() { TRACK.into() } else { "balls#b".into() },
             lane: lane.map(str::to_string),
+            open: None,
         }
     }
 
@@ -984,6 +1189,160 @@ mod tests {
         let pichu = &b.tracks[0].lanes[1];
         assert_eq!(pichu.blocked_by.as_deref(), Some("Pichu"));
         assert!(!pichu.can_equip);
+    }
+
+    /// Three lines, each as (minutes, whether its day is open, ready to claim).
+    fn three_lines(equipped: Option<&str>, lines: [(u32, bool, bool); 3]) -> EvolutionTrack {
+        let names = ["Slowbro", "Golduck", "Prinplup"];
+        let drops = names
+            .iter()
+            .zip(lines)
+            .map(|(name, (minutes, open, ready))| {
+                let mut p = progress(&format!("g-{name}"), 0, minutes, ready, false);
+                if open {
+                    p["twitch_progress"]["window_expires_at"] = json!("2026-10-22T10:00:00Z");
+                }
+                stage_drop(&format!("g-{name}"), name, p)
+            })
+            .collect();
+        let groups: Vec<TrackGroup> =
+            names.iter().map(|n| group(&format!("g-{n}"), Some(&format!("lane-{n}")))).collect();
+        let selections = equipped.map(|l| (TRACK.to_string(), l.to_string())).into_iter().collect();
+        let now = at("2026-10-21T12:00:00Z").timestamp_millis();
+        build_board(&[campaign(drops)], &groups, &selections, &BadgeIndex::default(), now).tracks.remove(0)
+    }
+
+    fn turn(track: &EvolutionTrack, home: Option<&str>, locked: &[&str]) -> Option<String> {
+        let locked = locked.iter().map(|id| (id.to_string(), "Psyduck".to_string())).collect();
+        next_up(track, home, &locked).map(|l| l.lane_id.clone())
+    }
+
+    #[test]
+    fn a_line_with_its_day_in_gives_the_next_one_its_turn() {
+        let day = (20, true, false);
+        let fresh = (0, false, false);
+        // Twitch counts 63 on a line that never opened a day: it can still earn.
+        let t = three_lines(Some("lane-Slowbro"), [day, (63, false, false), fresh]);
+        assert_eq!(t.lanes.iter().map(|l| l.day_done).collect::<Vec<_>>(), [true, false, false]);
+        assert_eq!(turn(&t, None, &[]).as_deref(), Some("lane-Golduck"));
+        // The viewer's pick goes first, and a line this account can't start never does.
+        assert_eq!(turn(&t, Some("lane-Prinplup"), &[]).as_deref(), Some("lane-Prinplup"));
+        assert_eq!(turn(&t, None, &["g-Golduck"]).as_deref(), Some("lane-Prinplup"));
+        assert_eq!(turn(&t, None, &["g-Golduck", "g-Prinplup"]), None);
+        // A day already started is finished before a new one is begun.
+        let t = three_lines(Some("lane-Slowbro"), [day, fresh, (7, true, false)]);
+        assert_eq!(turn(&t, None, &[]).as_deref(), Some("lane-Prinplup"));
+        // Earned and waiting to be claimed: watching moves nothing there either.
+        let t = three_lines(Some("lane-Slowbro"), [(20, true, true), fresh, fresh]);
+        assert_eq!(turn(&t, None, &[]).as_deref(), Some("lane-Golduck"));
+    }
+
+    /// Brandon's account on 2026-12-13: October's Wartortle line finished and
+    /// still equipped, Piplup held, and the holiday event's lines on the same
+    /// track with only Prinplup open. `open`: what Twitch's inventory said.
+    fn holiday(index: &BadgeIndex, open: impl Fn(&str) -> Option<bool>) -> (Vec<DropCampaign>, Vec<TrackGroup>, EvolutionTrack) {
+        let stages = [
+            ("Wartortle", "lane-squirtle"),
+            ("Empoleon", "lane-piplup"),
+            ("Golduck", "lane-psyduck"),
+            ("Prinplup", "lane-piplup"),
+        ];
+        let campaigns = vec![campaign(
+            stages
+                .iter()
+                .map(|(t, _)| {
+                    let own = if *t == "Wartortle" { progress(&format!("g-{t}"), 3, 0, false, true) } else { Value::Null };
+                    stage_drop(&format!("g-{t}"), t, own)
+                })
+                .collect(),
+        )];
+        let groups: Vec<TrackGroup> = stages
+            .iter()
+            .map(|(t, lane)| {
+                let mut g = group(&format!("g-{t}"), Some(lane));
+                if *t != "Wartortle" {
+                    g.campaign_id = "holiday".into();
+                    g.start_at = at("2026-12-10T18:00:00Z");
+                    g.end_at = at("2027-03-02T07:59:59Z");
+                }
+                g.open = if *t == "Wartortle" { Some(true) } else { open(t) };
+                g
+            })
+            .collect();
+        let equipped = HashMap::from([(TRACK.to_string(), "lane-squirtle".to_string())]);
+        let now = at("2026-12-13T22:40:00Z").timestamp_millis();
+        let track = build_board(&campaigns, &groups, &equipped, index, now).tracks.remove(0);
+        (campaigns, groups, track)
+    }
+
+    fn piplup_held() -> BadgeIndex {
+        let mut badges = BadgeIndex::default();
+        for (t, owned) in [("Piplup", true), ("Prinplup", false), ("Empoleon", false), ("Golduck", false), ("Wartortle", true)] {
+            badges.by_title.insert(badge_key(t), (t.into(), format!("https://cdn/{t}"), owned));
+        }
+        badges.base_of.insert(badge_key("Prinplup"), "Piplup".into());
+        badges
+    }
+
+    fn stages_of<'a>(track: &'a EvolutionTrack, lane: &str) -> Vec<&'a str> {
+        let lane = track.lanes.iter().find(|l| l.lane_id == lane).unwrap();
+        lane.stages.iter().map(|s| s.title.as_str()).collect()
+    }
+
+    #[test]
+    fn a_finished_line_gives_way_to_the_one_twitch_has_open() {
+        let open = |t: &str| Some(t == "Prinplup");
+        for badges in [piplup_held(), BadgeIndex::default()] {
+            let (campaigns, groups, t) = holiday(&badges, open);
+            assert_eq!(stages_of(&t, "lane-piplup"), ["Prinplup", "Empoleon"]);
+            let mut locked = locked_from(&campaigns, &groups, &badges);
+            locked.extend(unconfirmed_from(&campaigns, &groups, &badges));
+            assert!(!locked.contains_key("g-Prinplup"));
+            assert_eq!(locked.get("g-Empoleon").map(String::as_str), Some("Prinplup"));
+            assert_eq!(next_up(&t, None, &locked).map(|l| l.lane_id.as_str()), Some("lane-piplup"));
+            let golduck = t.lanes.iter().find(|l| l.lane_id == "lane-psyduck").unwrap();
+            assert!(!golduck.can_equip);
+            assert_eq!(golduck.blocked_by.as_deref(), Some(UNCONFIRMED_WORDS));
+            assert_eq!(locked_words(&locked["g-Golduck"]), "Needs its first form");
+        }
+    }
+
+    #[test]
+    fn a_later_stage_whose_copy_names_no_base_follows_the_one_before_it() {
+        let mut badges = piplup_held();
+        let (campaigns, groups, _) = holiday(&badges, |_| None);
+        let infer = |b: &BadgeIndex| inferred_bases(&campaigns, &groups, |t| b.base_of.get(&badge_key(t)).cloned());
+        assert_eq!(infer(&badges), vec![("Empoleon".to_string(), "Prinplup".to_string())]);
+        badges.base_of.insert(badge_key("Empoleon"), "Prinplup".into());
+        assert!(infer(&badges).is_empty());
+        let (campaigns, groups, t) = holiday(&badges, |_| None);
+        assert_eq!(stages_of(&t, "lane-piplup"), ["Prinplup", "Empoleon"]);
+        let locked = locked_from(&campaigns, &groups, &badges);
+        assert_eq!(locked.get("g-Empoleon").map(String::as_str), Some("Prinplup"));
+        badges.base_of.remove(&badge_key("Prinplup"));
+        assert!(infer(&badges).is_empty(), "a line whose start is unknown is never guessed");
+    }
+
+    #[test]
+    fn a_new_event_on_the_same_track_shows_after_the_old_one_was_hidden() {
+        let (_, _, t) = holiday(&piplup_held(), |t| Some(t == "Prinplup"));
+        assert_eq!(t.campaign_id, "holiday");
+        assert_eq!(t.ends_ms, at("2027-03-02T07:59:59Z").timestamp_millis());
+        let board = || EvolutionBoard { tracks: vec![t.clone()] };
+        assert_eq!(without_closed(board(), &["evo".to_string()]).tracks.len(), 1);
+        assert!(without_closed(board(), &["holiday".to_string()]).tracks.is_empty());
+    }
+
+    #[test]
+    fn a_line_still_earning_is_never_swapped_away() {
+        let day = (20, true, false);
+        let fresh = (0, false, false);
+        let t = three_lines(Some("lane-Golduck"), [day, (19, true, false), fresh]);
+        assert_eq!(turn(&t, Some("lane-Prinplup"), &[]), None);
+        let t = three_lines(None, [day, fresh, fresh]);
+        assert_eq!(turn(&t, None, &[]), None);
+        let t = three_lines(Some("lane-Slowbro"), [day, day, day]);
+        assert_eq!(turn(&t, None, &[]), None);
     }
 
     #[test]

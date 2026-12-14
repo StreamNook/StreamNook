@@ -308,7 +308,8 @@ pub async fn seventv_graphql_authed(
     operation_name: Option<String>,
     account_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
-    let (token, cleanup) = match account_id.as_deref() {
+    let account_id = account_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let (token, cleanup) = match account_id {
         Some(id) if !is_primary_account(id) => (
             SevenTVAuthService::get_token_for(id)
                 .await
@@ -340,6 +341,126 @@ pub async fn seventv_graphql_authed(
     )
     .await
     .map_err(|e| e.to_string())
+}
+
+pub async fn is_seventv_editor_for_channel(
+    channel: &str,
+    channel_id: Option<&str>,
+    account_id: Option<&str>,
+) -> bool {
+    let account_id = account_id.map(str::trim).filter(|s| !s.is_empty());
+    let trimmed = channel.trim().trim_start_matches('#');
+    if trimmed.contains(':') {
+        return false;
+    }
+    let login = trimmed.to_lowercase();
+    let cid = channel_id.map(str::trim).filter(|s| !s.is_empty());
+    if login.is_empty() && cid.is_none() {
+        return false;
+    }
+    if let Some(hit) = crate::services::seventv_auth_service::get_cached_editor_match(
+        account_id,
+        &login,
+        cid,
+    ) {
+        return hit;
+    }
+    let generation = crate::services::seventv_auth_service::editor_cache_generation();
+    let is_authed = match account_id {
+        Some(id) if !is_primary_account(id) => {
+            SevenTVAuthService::get_auth_status_for(id)
+                .await
+                .is_authenticated
+        }
+        _ => SevenTVAuthService::get_auth_status().await.is_authenticated,
+    };
+    if !is_authed {
+        return false;
+    }
+    let query = crate::services::slash_dispatch::seventv_editable_channels_query();
+    let Ok(res) = seventv_graphql_authed(
+        query,
+        None,
+        Some("EditableChannels".to_string()),
+        account_id.map(str::to_string),
+    )
+    .await
+    else {
+        crate::services::seventv_auth_service::note_editor_lookup_failed(account_id, generation);
+        return false;
+    };
+    if res
+        .get("errors")
+        .and_then(|e| e.as_array())
+        .is_some_and(|arr| !arr.is_empty())
+    {
+        crate::services::seventv_auth_service::note_editor_lookup_failed(account_id, generation);
+        return false;
+    }
+    let editable = crate::services::slash_dispatch::seventv_editable(&res["data"]);
+    let entries: Vec<crate::services::seventv_auth_service::SevenTvEditableEntry> = editable
+        .into_iter()
+        .filter(|ch| ch.manage_emotes)
+        .map(
+            |ch| crate::services::seventv_auth_service::SevenTvEditableEntry {
+                twitch_id: ch.twitch_id.filter(|s| !s.is_empty()),
+                username: ch.username.to_lowercase(),
+            },
+        )
+        .collect();
+    let matched = entries.iter().any(|ch| {
+        (!login.is_empty() && ch.username == login)
+            || (cid.is_some() && ch.twitch_id.as_deref() == cid)
+    });
+    crate::services::seventv_auth_service::set_editor_cache(account_id, entries, generation);
+    matched
+}
+
+const CATALOG_EDITOR_WAIT: std::time::Duration = std::time::Duration::from_millis(1200);
+
+lazy_static::lazy_static! {
+    static ref CATALOG_EDITOR_LOOKUPS: std::sync::Mutex<std::collections::HashSet<String>> =
+        std::sync::Mutex::new(std::collections::HashSet::new());
+}
+
+struct CatalogLookupSlot(String);
+
+impl Drop for CatalogLookupSlot {
+    fn drop(&mut self) {
+        if let Ok(mut inflight) = CATALOG_EDITOR_LOOKUPS.lock() {
+            inflight.remove(&self.0);
+        }
+    }
+}
+
+pub async fn seventv_editor_for_catalog(login: &str) -> bool {
+    if let Some(hit) = crate::services::seventv_auth_service::get_cached_editor_match(None, login, None) {
+        return hit;
+    }
+    let slot = {
+        let Ok(mut inflight) = CATALOG_EDITOR_LOOKUPS.lock() else {
+            return false;
+        };
+        if !inflight.insert(login.to_string()) {
+            return false;
+        }
+        CatalogLookupSlot(login.to_string())
+    };
+    let key = login.to_string();
+    let lookup = tauri::async_runtime::spawn(async move {
+        let _slot = slot;
+        is_seventv_editor_for_channel(&key, None, None).await
+    });
+    matches!(tokio::time::timeout(CATALOG_EDITOR_WAIT, lookup).await, Ok(Ok(true)))
+}
+
+#[tauri::command]
+pub async fn seventv_is_editor_for_channel(
+    channel: String,
+    channel_id: Option<String>,
+    account_id: Option<String>,
+) -> bool {
+    is_seventv_editor_for_channel(&channel, channel_id.as_deref(), account_id.as_deref()).await
 }
 
 // ============================================================================
@@ -415,8 +536,8 @@ async fn own_pick_made(paint: Option<Option<&str>>, badge: Option<Option<&str>>)
     };
     resolver::note_own_pick(&twitch_id, paint, badge);
     if chat_row_view::enabled() {
-        let worn = resolver::resolve(twitch_id.clone()).await;
-        let view = chat_row_view::worn_view(&worn.data.paints, &worn.data.badges);
+        let worn = resolver::resolve_worn(twitch_id.clone()).await;
+        let view = chat_row_view::worn_definitions_view(&worn.data);
         let frame = chat_row_view::cosmetics_frame("", "twitch", &twitch_id, &view);
         crate::services::irc_service::post_frame_to_all(frame).await;
     }
@@ -903,5 +1024,18 @@ mod remint_tests {
         assert!(!remint_due(10 * day, 0));
         assert!(remint_due(7 * day, 0));
         assert!(remint_due(-day, 0));
+    }
+}
+
+#[cfg(test)]
+mod catalog_wait_tests {
+    #[test]
+    fn the_command_list_never_waits_on_an_untimed_7tv_lookup() {
+        let src = include_str!("chat.rs").replace("\r\n", "\n");
+        let start = src.find("pub async fn command_catalog(").expect("command_catalog not found");
+        let rest = &src[start..];
+        let body = &rest[..rest.find("\n}\n").expect("command_catalog has no end")];
+        assert!(body.contains("seventv_editor_for_catalog("));
+        assert!(!body.contains("is_seventv_editor_for_channel("));
     }
 }

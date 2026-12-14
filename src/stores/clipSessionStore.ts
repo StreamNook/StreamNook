@@ -84,7 +84,6 @@ type MissingMadeKeys = Exclude<keyof MadeClipView, (typeof MADE_VIEW_KEYS)[numbe
 const noMadeKeyMissing: MissingMadeKeys extends never ? true : false = true;
 void noMadeKeyMissing;
 type MissingKeys = Exclude<keyof ClipSessionView, (typeof SESSION_VIEW_KEYS)[number]>;
-// A key added to the view and not to the list fails the type check here.
 const noKeyMissing: MissingKeys extends never ? true : false = true;
 void noKeyMissing;
 
@@ -98,7 +97,6 @@ export const useClipSessionStore = create<ClipSessionStore>(() => ({
   state: { rev: 0, view: null, finishing: 0 },
 }));
 
-/** Keeps `next` only when it is newer than what the store holds. */
 export function applyClipState(next: ClipState | null | undefined): void {
   if (!next || typeof next.rev !== 'number') return;
   const held = useClipSessionStore.getState().state;

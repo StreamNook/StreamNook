@@ -15,7 +15,7 @@ describe('chat row stripes', () => {
     draw(['a', 'b', 'c', 'd']);
     // The cap trims a and b; e and f arrive.
     expect(draw(['c', 'd', 'e', 'f'])).toEqual([false, true, false, true]);
-    // Trimming one row (an odd count) used to flip every row under :nth-child.
+    // Trimming one row (an odd count) must not flip every row under :nth-child.
     expect(draw(['d', 'e', 'f', 'g'])).toEqual([true, false, true, false]);
   });
 

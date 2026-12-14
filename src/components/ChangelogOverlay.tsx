@@ -1,5 +1,6 @@
 import { X, ExternalLink, ChevronDown, Github, Heart, Check, Download, AlertCircle, RefreshCw, Sparkles, Bug } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from './ui/glazeButtons';
 import { invoke } from '@tauri-apps/api/core';
 import type { Changelog, ChangelogRelease } from '../types';
@@ -10,8 +11,8 @@ import { releaseStats } from './changelog/releaseStats';
 import { Logger } from '../utils/logger';
 import { followAppLink } from '../utils/appLinks';
 import { useT } from '../i18n';
+import { formatWhen } from '../utils/formatWhen';
 
-// Compare versions ignoring a leading "v" (tags and props mix both forms).
 const normalizeTag = (t: string) => t.replace(/^v/i, '').trim();
 
 const formatShortDate = (iso: string | null): string => {
@@ -20,7 +21,7 @@ const formatShortDate = (iso: string | null): string => {
     // A bare date (the offline fallback reads it off CHANGELOG.md) is a
     // calendar day, not UTC midnight, or it shows as the day before in the Americas.
     const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : new Date(iso);
-    return d.toLocaleDateString('en-US', {
+    return formatWhen(d, 'en-US', {
       month: 'short',
       day: 'numeric',
       year: 'numeric',
@@ -39,8 +40,7 @@ const CHANGELOG_URL = 'https://github.com/StreamNook/StreamNook/blob/main/CHANGE
 const GITHUB_ISSUE_URL = 'https://github.com/StreamNook/StreamNook/issues/new';
 const COMMUNITY_DISCORD_INVITE = 'https://discord.gg/2xvuF9TES7';
 
-// Opens an external URL in the OS browser via Tauri's shell plugin (not the
-// in-app WebView). Falls back to window.open if the plugin import fails.
+// Opens in the OS browser, not the in-app WebView.
 const openExternal = async (url: string) => {
   try {
     const { open } = await import('@tauri-apps/plugin-shell');
@@ -51,13 +51,11 @@ const openExternal = async (url: string) => {
   }
 };
 
-// Official Discord brand mark, sized to match the lucide icons around it.
 const DiscordIcon = ({ size = 14 }: { size?: number }) => (
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true">
     <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
   </svg>
 );
-
 
 // Sign-off + community links. Closes the notes as their last word, where
 // someone who just read about a change is most likely to have something to say.
@@ -89,10 +87,8 @@ const SignOff = () => {
 };
 
 const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
+  useEscapeToClose(true, onClose, { depth: 1 });
   const t = useT();
-  // Rust fetches, caches and parses every recent release (falling back to the
-  // cache, then to this version's CHANGELOG.md section), so switching versions
-  // is instant and nothing here parses anything.
   const [releases, setReleases] = useState<ChangelogRelease[] | null>(null);
   const [selectedTag, setSelectedTag] = useState<string>(() => normalizeTag(version));
   const [isLoading, setIsLoading] = useState(true);
@@ -122,12 +118,8 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
     };
   }, [version]);
 
-  // Default the open changelog to what you just updated to (the `version` prop is
-  // the installed version, i.e. the most recent release). If that exact tag isn't
-  // in the fetched list, fall back to the newest release available. Re-evaluates
-  // whenever the list changes — crucially when the fresh fetch replaces a stale
-  // cache — so a stale cache can't pin the popup to an older release. Skips once
-  // the user has manually picked a version from the switcher.
+  // Re-evaluates whenever the list changes, so a fresh fetch replacing a stale
+  // cache can't pin the popup to an older release.
   useEffect(() => {
     if (userPickedRef.current || !releases || !releases.length) return;
     const wanted = normalizeTag(version);
@@ -141,7 +133,6 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
     bodyRef.current?.scrollTo({ top: 0 });
   }, [selectedTag]);
 
-  // Close the version menu on an outside click.
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -179,7 +170,6 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
       transition={{ duration: 0.18 }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/25"
     >
-      {/* Background overlay - click to close */}
       <div className="absolute inset-0" onClick={onClose} />
 
       <motion.div
@@ -268,7 +258,6 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
               {publishedAt && <span> · {publishedAt}</span>}
             </div>
           )}
-          {/* The release at a glance: each count wears its section's glyph. */}
           {(stats.added > 0 || stats.fixed > 0) && (
             <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12.5px] text-textSecondary">
               {stats.added > 0 && (
@@ -364,7 +353,6 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
           </div>
         )}
 
-        {/* Body */}
         <div
           ref={bodyRef}
           className="flex-1 overflow-y-auto custom-scrollbar px-7 pt-3 pb-8"
@@ -402,7 +390,6 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
           </div>
         </div>
 
-        {/* Footer */}
         <div className="flex items-center justify-between gap-3 px-6 py-4 border-t border-white/[0.06]">
           <div className="flex items-center gap-4">
             <button

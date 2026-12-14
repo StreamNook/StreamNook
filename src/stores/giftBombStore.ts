@@ -2,12 +2,9 @@ import { create } from 'zustand';
 
 /**
  * Recipients of a mass gift-sub bomb, keyed by the community-gift origin id.
- *
- * When the "collapse gift-sub floods" setting is on, chatConnectionStore keeps
- * only the `submysterygift` announcement in chat and routes the individual
- * `subgift` follow-ups here. The surviving announcement card subscribes via
- * `useGiftBombRecipients` and renders the recipient list, so a batch of N gifts
- * shows as one row with its recipients instead of N separate rows.
+ * With "collapse gift-sub floods" on, chatConnectionStore keeps only the
+ * `submysterygift` announcement and routes the `subgift` follow-ups here; the
+ * announcement card renders them via `useGiftBombRecipients`.
  */
 export interface GiftRecipient {
   userId: string;
@@ -16,7 +13,6 @@ export interface GiftRecipient {
 }
 
 interface GiftBombEntry {
-  /** mass-gift-count from the announcement, if known */
   expected?: number;
   recipients: GiftRecipient[];
 }
@@ -34,12 +30,11 @@ const MAX_ORIGINS = 50;
 
 const EMPTY_RESULT: { expected?: number; recipients: GiftRecipient[] } = { recipients: [] };
 
-// Replace byOrigin immutably and evict oldest entries past the cap. A fresh Map
-// keeps `get(originId)` reference-stable for untouched origins, so subscribers
-// for other bombs don't re-render when one bomb gains a recipient.
+// A fresh Map keeps `get(originId)` reference-stable for untouched origins, so
+// subscribers for other bombs don't re-render when one bomb gains a recipient.
 function withEntry(prev: Map<string, GiftBombEntry>, originId: string, entry: GiftBombEntry): Map<string, GiftBombEntry> {
   const next = new Map(prev);
-  next.delete(originId); // re-insert so this origin becomes the most-recent key
+  next.delete(originId);
   next.set(originId, entry);
   while (next.size > MAX_ORIGINS) {
     const oldest = next.keys().next().value as string | undefined;
@@ -88,7 +83,6 @@ export interface GiftRecipientViewer {
   username?: string | null;
 }
 
-/** True when this gift recipient is the currently signed-in viewer. */
 export function isSelfGiftRecipient(
   recipient: GiftRecipient,
   viewer?: GiftRecipientViewer | null,

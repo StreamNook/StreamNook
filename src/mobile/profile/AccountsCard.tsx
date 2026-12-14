@@ -1,14 +1,5 @@
 // The You tab's Accounts card: one branded row per platform, with who is signed
 // in, what that account does for you here, and the one action that matters.
-//
-// Twitch is the account the whole app runs on, so its row only ever offers
-// signing out (which signs you out of StreamNook). 7TV is what lets you wear a
-// paint and a 7TV badge: Connect in 7TV's own blue, Disconnect with the same
-// two-tap confirm. Kick is optional: signed out it offers Kick's own branded
-// sign-in; signed in it can re-read your follows and sign out of Kick alone.
-//
-// Each row shows that account's own picture, never the other's: the Twitch row
-// your Twitch picture, the 7TV row your 7TV picture.
 import React, { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { ArrowsClockwise } from 'phosphor-react';

@@ -20,6 +20,8 @@ use super::{
 use crate::models::chat_layout::{
     Badge, ChatMessage, LayoutResult, MessageMetadata, MessageSegment, ReplyInfo,
 };
+use crate::services::seventv_eventapi;
+use crate::utils::capped::{capped, put_keeping, Capped};
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use futures::{SinkExt, StreamExt};
@@ -98,12 +100,11 @@ pub struct KickViewerState {
 /// Cached viewer state per channel, with the time each was taken. Negatives are
 /// cached too, so a probe that fails (signed out, bot-defense block) backs off
 /// for the full window instead of retrying on every render.
-static KICK_CAN_MOD: OnceLock<std::sync::Mutex<HashMap<String, (KickViewerState, Instant)>>> =
-    OnceLock::new();
+static KICK_CAN_MOD: OnceLock<std::sync::Mutex<Capped<(KickViewerState, Instant)>>> = OnceLock::new();
 const MOD_TTL: Duration = Duration::from_secs(300);
 
-fn mod_cache() -> &'static std::sync::Mutex<HashMap<String, (KickViewerState, Instant)>> {
-    KICK_CAN_MOD.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+fn mod_cache() -> &'static std::sync::Mutex<Capped<(KickViewerState, Instant)>> {
+    KICK_CAN_MOD.get_or_init(|| std::sync::Mutex::new(capped()))
 }
 
 struct Connection {
@@ -168,6 +169,7 @@ impl ChatProvider for KickProvider {
             let mut consumers = HashSet::new();
             consumers.insert(window.to_string());
             conns.insert(slug.clone(), Connection { consumers, task: None });
+            kick_emotes::open(&slug);
         }
 
         // Count this pending connection as a bridge user IMMEDIATELY - before the
@@ -191,7 +193,10 @@ impl ChatProvider for KickProvider {
                 // Resolution failed: release the bridge-user count we took above
                 // and free the reserved slot so a retry can run.
                 dec_bridge_users();
-                self.conns.lock().await.remove(&slug);
+                let mut conns = self.conns.lock().await;
+                conns.remove(&slug);
+                kick_emotes::release(&slug);
+                seventv_eventapi::unsubscribe_channel_on(&slug, "kick").await;
                 return Err(e);
             }
         };
@@ -235,14 +240,16 @@ impl ChatProvider for KickProvider {
                     dec_bridge_users();
                 }
             }
+            crate::services::chat_history::ChatHistory::clear_channel(&key::make_key("kick", &slug));
             // Nobody is watching this channel any more, so its cached room state
             // must go too: a rejoin re-seeds it, and keeping it would replay stale
             // modes to the next client that attaches.
             crate::services::irc_service::remove_provider_room_state(&key::make_key("kick", &slug))
                 .await;
-            // And its live 7TV feed: nothing reads this channel's set now.
-            crate::services::seventv_eventapi::unsubscribe_channel_on(&slug, "kick").await;
+            // And its live 7TV feed: nothing reads this channel's set now. Marked
+            // left first, so a resolve finishing now subscribes to nothing.
             kick_emotes::release(&slug);
+            crate::services::seventv_eventapi::unsubscribe_channel_on(&slug, "kick").await;
         }
         Ok(())
     }
@@ -263,6 +270,8 @@ impl ChatProvider for KickProvider {
                 dec_bridge_users();
                 log::debug!("[Kick] released '{}' with window '{}'", slug, window);
             }
+            crate::services::chat_history::ChatHistory::clear_channel(&key::make_key("kick", slug));
+            kick_emotes::release(slug);
             dropped.push(slug.clone());
             false
         });
@@ -272,7 +281,6 @@ impl ChatProvider for KickProvider {
             crate::services::irc_service::remove_provider_room_state(&key::make_key("kick", &slug))
                 .await;
             crate::services::seventv_eventapi::unsubscribe_channel_on(&slug, "kick").await;
-            kick_emotes::release(&slug);
         }
     }
 
@@ -462,7 +470,7 @@ pub async fn viewer_state(slug: &str) -> KickViewerState {
     if let Some((state, at)) = mod_cache()
         .lock()
         .ok()
-        .and_then(|m| m.get(&slug_lc).cloned())
+        .and_then(|mut m| m.get(&slug_lc).cloned())
     {
         if at.elapsed() < MOD_TTL {
             return state;
@@ -501,7 +509,7 @@ pub async fn viewer_state(slug: &str) -> KickViewerState {
         state.subscribed_for
     );
     if let Ok(mut m) = mod_cache().lock() {
-        m.insert(slug_lc, (state.clone(), Instant::now()));
+        m.put(slug_lc, (state.clone(), Instant::now()));
     }
     state
 }
@@ -639,10 +647,10 @@ pub struct KickChannelMeta {
 }
 
 // Per-channel live metadata captured during resolve, keyed by lowercase slug.
-static KICK_META: OnceLock<std::sync::Mutex<HashMap<String, KickChannelMeta>>> = OnceLock::new();
+static KICK_META: OnceLock<std::sync::Mutex<Capped<KickChannelMeta>>> = OnceLock::new();
 
-fn kick_meta_cache() -> &'static std::sync::Mutex<HashMap<String, KickChannelMeta>> {
-    KICK_META.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+fn kick_meta_cache() -> &'static std::sync::Mutex<Capped<KickChannelMeta>> {
+    KICK_META.get_or_init(|| std::sync::Mutex::new(capped()))
 }
 
 /// The cached live metadata for a slug, if resolved. Returned by the
@@ -651,22 +659,96 @@ pub fn channel_meta(slug: &str) -> Option<KickChannelMeta> {
     kick_meta_cache()
         .lock()
         .ok()
-        .and_then(|m| m.get(&slug.to_lowercase()).cloned())
+        .and_then(|mut m| m.get(&slug.to_lowercase()).cloned())
 }
 
-/// Resolve a channel through the hidden webview if we don't already hold a
-/// usable record, and return the cached meta either way.
+// When each slug's meta was committed, kept beside `KICK_META` and written only
+// by `commit_resolved`, so a signed playback URL's age is known.
+static KICK_META_AT: OnceLock<std::sync::Mutex<Capped<Instant>>> = OnceLock::new();
+
+/// How long a committed playback URL is trusted when its signature carries no
+/// readable `exp` claim.
+const PLAYBACK_FRESH_FALLBACK: Duration = Duration::from_secs(60);
+/// Seconds before a signed playback URL's `exp` at which it is already treated
+/// as stale, so the player never opens a URL that expires while it loads.
+const PLAYBACK_EXP_MARGIN_SECS: u64 = 15;
+
+fn meta_stamps() -> &'static std::sync::Mutex<Capped<Instant>> {
+    KICK_META_AT.get_or_init(|| std::sync::Mutex::new(capped()))
+}
+
+fn meta_stamp(slug_lc: &str) -> Option<Instant> {
+    meta_stamps().lock().ok().and_then(|mut m| m.get(slug_lc).copied())
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// The `exp` claim of a JWT, or None when the token is not a readable JWT.
+fn jwt_exp(token: &str) -> Option<u64> {
+    use base64::Engine as _;
+    let mut parts = token.split('.');
+    let (_header, payload, _signature) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() {
+        return None;
+    }
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(payload.trim_end_matches('='))
+        .ok()?;
+    serde_json::from_slice::<Value>(&bytes).ok()?.get("exp")?.as_u64()
+}
+
+/// The expiry of a signed playback URL: the `exp` of the first query value
+/// that is a readable JWT.
+fn signed_url_expiry(signed: &str) -> Option<u64> {
+    let parsed = url::Url::parse(signed).ok()?;
+    let exp = parsed.query_pairs().find_map(|(_, value)| jwt_exp(&value));
+    exp
+}
+
+/// Whether a playback URL committed at `stamped_at` may still be opened: before
+/// its `exp` (less a margin) when the signature carries one, otherwise within
+/// `PLAYBACK_FRESH_FALLBACK` of the commit. An unstamped entry is never fresh.
+fn playback_is_fresh(stamped_at: Option<Instant>, exp: Option<u64>, now: Instant, now_unix: u64) -> bool {
+    let Some(at) = stamped_at else {
+        return false;
+    };
+    match exp {
+        Some(exp) => now_unix.saturating_add(PLAYBACK_EXP_MARGIN_SECS) < exp,
+        None => now.saturating_duration_since(at) < PLAYBACK_FRESH_FALLBACK,
+    }
+}
+
+/// Whether a cached meta entry answers an `ensure_resolved` call as it is.
+fn cached_meta_usable(meta: &KickChannelMeta, require_playback: bool, playback_fresh: bool) -> bool {
+    !require_playback || (meta.playback_url.is_some() && playback_fresh)
+}
+
+/// Resolve a channel (http first, the hidden webview as fallback) if we don't
+/// already hold a usable record, and return the cached meta either way.
 ///
 /// This exists so the WATCH path can obtain `playback_url` without opening chat:
 /// the chat adapter populates the same cache as a side effect of connecting, so
-/// a channel you're already chatting in resolves for free. `require_playback`
-/// forces a re-resolve when a cached record predates playback capture (or when
-/// its signed master URL is stale), since a meta entry without a playback URL is
-/// useless to the player.
+/// a channel you're already chatting in resolves for free. Without
+/// `require_playback` any cached record is returned as it is. With it, a cached
+/// record is reused only while its signed playback URL is fresh (see
+/// `playback_is_fresh`); a record with no playback URL, or a stale one, is
+/// re-resolved, since the player cannot open either.
 pub async fn ensure_resolved(slug: &str, require_playback: bool) -> Result<KickChannelMeta> {
     let slug_lc = slug.to_lowercase();
     if let Some(meta) = channel_meta(&slug_lc) {
-        if !require_playback || meta.playback_url.is_some() {
+        let fresh = require_playback
+            && playback_is_fresh(
+                meta_stamp(&slug_lc),
+                meta.playback_url.as_deref().and_then(signed_url_expiry),
+                Instant::now(),
+                unix_now(),
+            );
+        if cached_meta_usable(&meta, require_playback, fresh) {
             return Ok(meta);
         }
     }
@@ -709,8 +791,9 @@ pub(crate) async fn resolve_channel(slug: &str) -> Result<u64> {
 fn commit_resolved(slug_lc: &str, resolved: ResolvedChannel) {
     // Seed the room modes we already learned during resolve, so a channel that is
     // (say) subscriber-only says so immediately instead of only after the next
-    // ChatroomUpdatedEvent, which may never come.
-    if let Some(settings) = &resolved.chatroom_settings {
+    // ChatroomUpdatedEvent, which may never come. Only for an open chat: leaving
+    // one is what clears its modes.
+    if let Some(settings) = resolved.chatroom_settings.as_ref().filter(|_| kick_emotes::is_open(slug_lc)) {
         let key = key::make_key("kick", slug_lc);
         let rs = build_roomstate(settings, &key);
         tokio::spawn(async move {
@@ -720,38 +803,45 @@ fn commit_resolved(slug_lc: &str, resolved: ResolvedChannel) {
     }
     if !resolved.sub_badges.is_empty() {
         if let Ok(mut m) = sub_badges_cache().lock() {
-            m.insert(slug_lc.to_string(), resolved.sub_badges);
+            put_keeping(&mut m, slug_lc.to_string(), resolved.sub_badges, kick_emotes::is_open);
         }
     }
     if let Some(meta) = resolved.meta {
         let uid = meta.user_id;
         if let Ok(mut m) = kick_meta_cache().lock() {
-            m.insert(slug_lc.to_string(), meta);
+            put_keeping(&mut m, slug_lc.to_string(), meta, kick_emotes::is_open);
+        }
+        if let Ok(mut m) = meta_stamps().lock() {
+            put_keeping(&mut m, slug_lc.to_string(), Instant::now(), kick_emotes::is_open);
         }
         if let Some(uid) = uid {
             let slug_owned = slug_lc.to_string();
+            let chat = seventv_eventapi::want_channel_if(slug_lc, "kick", || kick_emotes::is_open(slug_lc));
             tokio::spawn(async move {
                 kick_emotes::refresh(&slug_owned, uid).await;
                 // Live 7TV events for this channel (emote-set edits + present
                 // users' cosmetics), the same feed Twitch channels get. Skips
                 // itself when the channel isn't on 7TV, leaving the TTL refetch
-                // above as the only source, exactly as before.
-                crate::services::seventv_eventapi::subscribe_channel_on(
-                    &slug_owned,
-                    &uid.to_string(),
-                    "kick",
-                )
-                .await;
+                // above as the only source, exactly as before, and when its chat
+                // is not open or was left while the emotes were fetched.
+                if let Some(chat) = chat {
+                    seventv_eventapi::subscribe_wanted(&slug_owned, &uid.to_string(), "kick", chat).await;
+                }
             });
         }
     }
 }
 
-/// Drop a channel's cached meta so the next `ensure_resolved` re-runs the
-/// webview. Used when a signed playback URL stops working mid-session.
+/// Drop a channel's cached meta and its commit stamp so the next
+/// `ensure_resolved` resolves it again. Used when a signed playback URL stops
+/// working.
 pub fn invalidate_meta(slug: &str) {
+    let slug_lc = slug.to_lowercase();
     if let Ok(mut m) = kick_meta_cache().lock() {
-        m.remove(&slug.to_lowercase());
+        m.pop(&slug_lc);
+    }
+    if let Ok(mut m) = meta_stamps().lock() {
+        m.pop(&slug_lc);
     }
 }
 
@@ -764,7 +854,7 @@ static RESOLVE_SEQ: AtomicU64 = AtomicU64::new(0);
 // Per-channel custom subscriber badges (months -> image src) captured from the
 // channel API during resolution, keyed by slug. std Mutex for sync reads from
 // the (sync) message parser.
-static SUB_BADGES: OnceLock<std::sync::Mutex<HashMap<String, Vec<(u32, String)>>>> = OnceLock::new();
+static SUB_BADGES: OnceLock<std::sync::Mutex<Capped<Vec<(u32, String)>>>> = OnceLock::new();
 
 fn pending() -> &'static Mutex<HashMap<String, oneshot::Sender<ResolvedChannel>>> {
     PENDING.get_or_init(|| Mutex::new(HashMap::new()))
@@ -775,8 +865,8 @@ fn pending_emotes(
     PENDING_EMOTES.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn sub_badges_cache() -> &'static std::sync::Mutex<HashMap<String, Vec<(u32, String)>>> {
-    SUB_BADGES.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+fn sub_badges_cache() -> &'static std::sync::Mutex<Capped<Vec<(u32, String)>>> {
+    SUB_BADGES.get_or_init(|| std::sync::Mutex::new(capped()))
 }
 
 /// Called by `report_kick_chatroom` when the resolver webview (keyed by its unique
@@ -2041,7 +2131,7 @@ fn parse_badges(identity: Option<&Value>, slug: &str) -> Vec<Badge> {
     let subs = sub_badges_cache()
         .lock()
         .ok()
-        .and_then(|m| m.get(&slug.to_lowercase()).cloned());
+        .and_then(|mut m| m.get(&slug.to_lowercase()).cloned());
 
     // (sort_order, Badge). Kick renders the MERGED set of `badges` (role badges)
     // and `badges_v2` (level / gamification art) ordered by each entry's
@@ -2147,7 +2237,7 @@ pub(crate) fn sub_badge_or_lowest(subs: &[(u32, String)], months: u32) -> Option
 /// The Kick channel `slug`'s custom subscriber art from the resolve cache, as
 /// `sub_badge_or_lowest` picks it.
 pub fn sub_badge_art(slug: &str, months: u32) -> Option<String> {
-    let subs = sub_badges_cache().lock().ok().and_then(|m| m.get(&slug.to_lowercase()).cloned())?;
+    let subs = sub_badges_cache().lock().ok().and_then(|mut m| m.get(&slug.to_lowercase()).cloned())?;
     sub_badge_or_lowest(&subs, months)
 }
 
@@ -2178,6 +2268,7 @@ fn parse_segments(content: &str, slug: &str) -> (Vec<MessageSegment>, String) {
                     modifier_flags: None,
                     is_personal: None,
                     local_path: None,
+                    is_unlisted: false,
                 });
                 plain.push_str(name);
             } else {
@@ -2229,6 +2320,7 @@ fn push_text_run(segments: &mut Vec<MessageSegment>, plain: &mut String, text: &
                     modifier_flags: None,
                     is_personal: None,
                     local_path: None,
+                    is_unlisted: e.is_unlisted,
                 });
             }
             None => buf.push_str(&word),
@@ -2278,6 +2370,141 @@ mod tests {
         let (segs, plain) = parse_segments("just talking", "test");
         assert_eq!(plain, "just talking");
         assert_eq!(segs.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod playback_freshness_tests {
+    use super::*;
+    use base64::Engine as _;
+
+    fn jwt(payload: &str) -> String {
+        let body = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(payload);
+        format!("eyJhbGciOiJFUzM4NCJ9.{}.c2ln", body)
+    }
+
+    fn master(token: &str) -> String {
+        format!(
+            "https://abc.us-west-2.playback.live-video.net/api/video/v1/us-west-2.1.channel.x.m3u8?token={}&player_version=1.0",
+            token
+        )
+    }
+
+    fn meta_with(playback_url: Option<&str>) -> KickChannelMeta {
+        KickChannelMeta {
+            is_live: true,
+            playback_url: playback_url.map(str::to_string),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_signed_url_is_fresh_until_shortly_before_its_exp() {
+        let stamped_at = Instant::now();
+        let stamped = Some(stamped_at);
+        let now = stamped_at + Duration::from_secs(600);
+        assert!(playback_is_fresh(stamped, Some(10_000), now, 9_000));
+        assert!(!playback_is_fresh(stamped, Some(10_000), now, 10_000 - PLAYBACK_EXP_MARGIN_SECS));
+        assert!(!playback_is_fresh(stamped, Some(10_000), now, 12_000));
+    }
+
+    #[test]
+    fn without_an_exp_a_url_is_fresh_for_the_fallback_window() {
+        let stamped = Some(Instant::now());
+        let soon_after = stamped.unwrap() + Duration::from_secs(5);
+        let past_window = stamped.unwrap() + PLAYBACK_FRESH_FALLBACK + Duration::from_secs(1);
+        assert!(playback_is_fresh(stamped, None, soon_after, 0));
+        assert!(!playback_is_fresh(stamped, None, past_window, 0));
+    }
+
+    #[test]
+    fn an_unstamped_entry_is_never_fresh() {
+        assert!(!playback_is_fresh(None, Some(u64::MAX), Instant::now(), 0));
+        assert!(!playback_is_fresh(None, None, Instant::now(), 0));
+    }
+
+    #[test]
+    fn reads_exp_from_the_signed_master_url() {
+        let url = master(&jwt(r#"{"aws:channel-arn":"arn","exp":1765300000}"#));
+        assert_eq!(signed_url_expiry(&url), Some(1_765_300_000));
+    }
+
+    #[test]
+    fn a_malformed_or_missing_jwt_has_no_exp() {
+        assert_eq!(jwt_exp("not-a-jwt"), None);
+        assert_eq!(jwt_exp("a.b"), None);
+        assert_eq!(jwt_exp("a.!!!.c"), None);
+        assert_eq!(jwt_exp(&format!("{}.extra", jwt(r#"{"exp":5}"#))), None);
+        assert_eq!(jwt_exp(&jwt("not json")), None);
+        assert_eq!(jwt_exp(&jwt(r#"{"sub":"x"}"#)), None);
+        assert_eq!(jwt_exp(&jwt(r#"{"exp":"soon"}"#)), None);
+        assert_eq!(signed_url_expiry(&master("plain")), None);
+        assert_eq!(signed_url_expiry("not a url"), None);
+    }
+
+    #[test]
+    fn a_stale_cached_playback_url_is_resolved_again() {
+        let meta = meta_with(Some("https://example.test/master.m3u8"));
+        assert!(cached_meta_usable(&meta, true, true));
+        assert!(!cached_meta_usable(&meta, true, false));
+        assert!(!cached_meta_usable(&meta_with(None), true, true));
+    }
+
+    #[test]
+    fn without_require_playback_any_cached_entry_is_used() {
+        assert!(cached_meta_usable(&meta_with(None), false, false));
+        assert!(cached_meta_usable(&meta_with(Some("https://example.test/m.m3u8")), false, false));
+    }
+
+    #[test]
+    fn committing_meta_stamps_it_and_invalidating_clears_the_stamp() {
+        let slug = "freshness-stamp-test";
+        assert_eq!(meta_stamp(slug), None);
+        commit_resolved(
+            slug,
+            ResolvedChannel {
+                chatroom_id: 1,
+                sub_badges: Vec::new(),
+                meta: Some(meta_with(Some("https://example.test/master.m3u8"))),
+                chatroom_settings: None,
+            },
+        );
+        assert!(meta_stamp(slug).is_some());
+        assert!(channel_meta(slug).is_some());
+
+        invalidate_meta("Freshness-Stamp-Test");
+        assert_eq!(meta_stamp(slug), None);
+        assert!(channel_meta(slug).is_none());
+    }
+
+    #[test]
+    fn channels_resolved_without_a_chat_are_forgotten_and_an_open_chats_is_kept() {
+        let mut metas = crate::utils::capped::capped_at::<KickChannelMeta>(8);
+        kick_emotes::open("meta-cap-open");
+        put_keeping(&mut metas, "meta-cap-open".into(), meta_with(None), kick_emotes::is_open);
+        for i in 0..40 {
+            put_keeping(&mut metas, format!("meta-cap-{i}"), meta_with(None), kick_emotes::is_open);
+        }
+        kick_emotes::release("meta-cap-open");
+        assert_eq!(metas.len(), 8);
+        assert!(metas.contains("meta-cap-open"), "sending needs it as long as the chat is open");
+        assert!(metas.contains("meta-cap-39") && !metas.contains("meta-cap-0"));
+        assert_eq!(kick_meta_cache().lock().unwrap().cap().get(), crate::utils::capped::CAP);
+    }
+
+    #[test]
+    fn a_resolve_without_meta_leaves_no_stamp() {
+        let slug = "freshness-no-meta-test";
+        commit_resolved(
+            slug,
+            ResolvedChannel {
+                chatroom_id: 1,
+                sub_badges: Vec::new(),
+                meta: None,
+                chatroom_settings: None,
+            },
+        );
+        assert_eq!(meta_stamp(slug), None);
     }
 }
 

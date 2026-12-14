@@ -1,19 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { EntryInput } from './entryInput';
 import { invoke } from '@tauri-apps/api/core';
-import { Dropdown } from '../ui/Dropdown';
-import { ChevronDown, ChevronUp, Plus, Trash2, Volume2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
-import { BUILT_IN_SOUNDS, SOUND_LABELS, playSound, type SoundId } from '../../utils/notificationSound';
 import { Logger } from '../../utils/logger';
+import { IS_MOBILE } from '../../utils/platform';
 import { SettingsSection } from './_primitives';
+import { HighlightSoundRow } from './HighlightSoundRow';
 import type { HighlightPhrase } from '../../types';
 
 const DEFAULT_COOLDOWN_SECONDS = 3;
-const SOUND_OPTIONS: SoundId[] = BUILT_IN_SOUNDS;
 
-/** One edit to the stored phrase list; Rust makes new entries and clamps the
- *  cooldown. Answers the list as stored, or null when the edit failed. */
+/** Rust makes new entries and clamps the cooldown. Null when the edit failed. */
 async function editPhrases(edit: Record<string, unknown>): Promise<HighlightPhrase[] | null> {
   try {
     return await invoke<HighlightPhrase[]>('edit_settings_list', { path: 'chat_highlights.phrases', edit });
@@ -59,7 +57,6 @@ const HighlightPhrasesSettings = () => {
     void editPhrases({ op: 'update', id, patch });
   };
 
-  // A typed field: the text as stored comes back for the field to show.
   const saveField = (id: string, field: 'pattern' | 'color') => async (text: string) => {
     const stored = await editPhrases({ op: 'update', id, patch: { [field]: text } });
     return stored?.find((p) => p.id === id)?.[field];
@@ -74,6 +71,11 @@ const HighlightPhrasesSettings = () => {
     });
     const seconds = stored?.find((p) => p.id === id)?.cooldown_seconds;
     return seconds === undefined ? undefined : String(seconds);
+  };
+
+  const saveVolume = (id: string) => async (volume: number) => {
+    const stored = await editPhrases({ op: 'update', id, patch: { sound_volume: volume } });
+    if (stored) await useAppStore.getState().loadSettings().catch(() => {});
   };
 
   const removePhrase = (id: string) => {
@@ -180,7 +182,7 @@ const HighlightPhrasesSettings = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 pl-11 text-xs text-textSecondary">
+              <div className={`flex flex-wrap items-center gap-x-4 gap-y-1.5 ${IS_MOBILE ? 'pl-0' : 'pl-11'} text-xs text-textSecondary`}>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
                     type="checkbox"
@@ -220,56 +222,18 @@ const HighlightPhrasesSettings = () => {
                 </label>
               </div>
 
-              <div className="flex items-center gap-3 pl-11 text-xs text-textSecondary">
-                <label className="inline-flex items-center gap-2">
-                  <span>Sound</span>
-                  <Dropdown
-                    value={phrase.sound_id ?? ''}
-                    onChange={(v) =>
-                      updatePhrase(phrase.id, {
-                        sound_id: v === '' ? null : (v as SoundId),
-                      })
-                    }
-                    ariaLabel="Highlight sound"
-                    options={[
-                      { value: '', label: 'None' },
-                      ...SOUND_OPTIONS.map((id) => ({ value: id, label: SOUND_LABELS[id] })),
-                      ...(highlights?.custom_sounds ?? []).map((s) => ({ value: s.id, label: s.name || 'Custom sound' })),
-                    ]}
-                  />
-                </label>
-
-                {phrase.sound_id && (
-                  <>
-                    <button
-                      onClick={() => playSound(phrase.sound_id as SoundId)}
-                      className="inline-flex items-center gap-1 text-textSecondary hover:text-textPrimary transition-colors"
-                      aria-label="Preview sound"
-                      type="button"
-                    >
-                      <Volume2 size={12} />
-                      <span>Preview</span>
-                    </button>
-
-                    <label className="inline-flex items-center gap-2 ml-auto">
-                      <span>Cooldown</span>
-                      <EntryInput
-                        type="number"
-                        min={0}
-                        max={60}
-                        step={1}
-                        value={String(phrase.cooldown_seconds ?? DEFAULT_COOLDOWN_SECONDS)}
-                        save={saveCooldown(phrase.id)}
-                        className="glass-input text-textPrimary text-xs px-2 py-1 w-16 text-right"
-                      />
-                      <span>s</span>
-                    </label>
-                  </>
-                )}
-              </div>
+              <HighlightSoundRow
+                soundId={phrase.sound_id}
+                soundVolume={phrase.sound_volume}
+                cooldownSeconds={phrase.cooldown_seconds}
+                onSoundChange={(next) => updatePhrase(phrase.id, { sound_id: next })}
+                onVolumeCommit={saveVolume(phrase.id)}
+                onCooldownSave={saveCooldown(phrase.id)}
+                labelPrefix="Phrase highlight"
+              />
 
               {error && (
-                <div className="pl-11 text-xs text-red-400">
+                <div className={`${IS_MOBILE ? 'pl-0' : 'pl-11'} text-xs text-red-400`}>
                   {error}
                 </div>
               )}

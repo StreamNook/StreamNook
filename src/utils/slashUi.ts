@@ -22,7 +22,7 @@ export type SlashUi =
   | { kind: 'open_chat_window'; window: 'overlay' | 'multichat'; channel: string; channel_id: string | null }
   | { kind: 'open_channel_points'; channel: string }
   | { kind: 'open_search' }
-  | { kind: 'local_view'; view: 'mod' | 'sub' | 'ascii'; on: boolean }
+  | { kind: 'local_view'; view: 'mod' | 'sub' | 'ascii' | 'r9k'; on: boolean }
   | { kind: 'dock_join'; login: string; channel_id: string; display_name: string; avatar_url: string | null }
   | { kind: 'dock_part'; login: string }
   | { kind: 'speak'; text: string }
@@ -31,7 +31,6 @@ export type SlashUi =
 
 const toast = (msg: string, kind: 'success' | 'error' | 'info' = 'info') => useAppStore.getState().addToast(msg, kind);
 
-/** A line in the chat the command was typed in (only you see it). */
 export function noticeIn(channel: string, message: string): void {
   if (channel) {
     // Twitch keys are lowercase logins; other platforms' composite keys keep
@@ -102,9 +101,8 @@ async function screenRectOf(el: HTMLElement) {
   };
 }
 
-/** Do what `ui` asks in the room `channel` (Twitch id `channelId`), typed in the
- *  chat pane `source`. Kinds that only start something (a clip, song
- *  recognition, a stream reload) return before it finishes. */
+/** Kinds that only start something (a clip, song recognition, a stream reload)
+ *  return before it finishes. */
 export async function applySlashUi(ui: SlashUi, channel: string, channelId: string, source = ''): Promise<void> {
   try {
     switch (ui.kind) {
@@ -140,8 +138,6 @@ export async function applySlashUi(ui: SlashUi, channel: string, channelId: stri
         // listening strip shows over that room's composer.
         const room = channel || null;
         const listening = await import('./songListening');
-        // A window with no player (a MultiChat window, a chat popout) listens
-        // through the main window's.
         if (listening.listensRemotely()) {
           await listening.requestRemoteIdentify(room);
           return;

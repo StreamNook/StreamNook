@@ -415,7 +415,7 @@ mod tests {
             for path in &row.paths {
                 let top = path.split('.').next().unwrap();
                 assert!(
-                    known.get(top).is_some() || matches!(top, "custom_themes" | "chat_highlights" | "chat_filters" | "chat_commands" | "chat_customization" | "font" | "font_custom" | "glass_transparency"),
+                    known.get(top).is_some() || matches!(top, "custom_themes" | "chat_header" | "chat_highlights" | "chat_filters" | "chat_commands" | "chat_customization" | "font" | "font_custom" | "glass_transparency"),
                     "{} has an unknown path {path}",
                     row.title
                 );
@@ -674,7 +674,7 @@ mod tests {
 
     #[test]
     fn notice_rows_follow_the_notice_list() {
-        for platform in ["desktop", "android"] {
+        for platform in ["desktop", "android", "ios"] {
             for notice in crate::services::notice_types::for_platform(platform) {
                 let row = rows().iter().find(|r| r.paths.contains(&notice.setting)).unwrap_or_else(|| panic!("no row for {}", notice.id));
                 assert_eq!((row.page.as_str(), row.section.as_str(), row.title.as_str()), ("notifications", "Small notices", notice.title.as_str()));
@@ -689,6 +689,16 @@ mod tests {
         };
         assert!(titles(&search_on("copied", 5, false, &android)).contains(&"Copied"));
         assert!(!titles(&search_on("welcome back", 5, false, &android)).contains(&"Welcome back"));
+        let iphone = |n: &str| match n.strip_prefix("notice:") {
+            Some(id) => crate::services::notice_types::shows_on(id, "ios"),
+            None => true,
+        };
+        for title in ["Drop claimed", "Copied"] {
+            assert!(titles(&search_on(&title.to_lowercase(), 5, true, &iphone)).contains(&title), "{title} on iPhone");
+        }
+        for title in ["Welcome back", "Quality changes", "Stream restarted", "Resumed video"] {
+            assert!(!titles(&search_on(&title.to_lowercase(), 5, true, &iphone)).contains(&title), "{title} on iPhone");
+        }
     }
 
     #[test]
@@ -814,16 +824,256 @@ mod tests {
     }
 
     #[test]
-    fn app_language_is_searchable_on_android_and_hidden_on_ios() {
+    fn app_language_is_searchable_on_android_and_ios() {
         for query in ["App language", "langue"] {
-            let hit = search_on(query, 3, false, &nothing);
-            assert_eq!(hit.first().map(|r| r.title.as_str()), Some("App language"), "query {query}");
-            assert_eq!((hit[0].page.as_str(), hit[0].section.as_str()), ("theme", "Language"));
-            let ios_hit = search_on(query, 3, true, &nothing);
-            assert!(
-                ios_hit.iter().all(|r| r.title != "App language"),
-                "App language should be hidden on iOS for query {query}"
+            for ios in [false, true] {
+                let hit = search_on(query, 3, ios, &nothing);
+                assert_eq!(
+                    hit.first().map(|r| r.title.as_str()),
+                    Some("App language"),
+                    "query {query} (ios={ios})"
+                );
+                assert_eq!(
+                    (hit[0].page.as_str(), hit[0].section.as_str()),
+                    ("theme", "Language")
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn small_chat_settings_are_searchable_on_all_platforms() {
+        let hype = rows().iter().find(|r| r.paths == ["chat_design.show_hype_train"]).expect("Hype Train bar");
+        assert_eq!((hype.page.as_str(), hype.section.as_str(), hype.title.as_str()), ("chat", "Hype Train", "Hype Train bar"));
+        assert!(!hype.nested);
+        assert!(!hype.hidden_on_ios);
+
+        let confetti = rows().iter().find(|r| r.paths == ["chat_design.hype_confetti"]).expect("Level-up confetti");
+        let cleanup = rows().iter().find(|r| r.paths == ["chat_design.confetti_auto_clear"]).expect("Confetti cleanup");
+        assert!(!confetti.nested);
+        assert!(!cleanup.nested);
+
+        let emote_tab = rows().iter().find(|r| r.paths == ["chat_input.default_emote_tab"]).expect("Default emote tab");
+        assert_eq!((emote_tab.page.as_str(), emote_tab.section.as_str(), emote_tab.title.as_str()), ("chat", "Chat Input", "Default emote tab"));
+        assert!(!emote_tab.nested);
+        assert!(!emote_tab.hidden_on_ios);
+
+        let bits = rows().iter().find(|r| r.paths == ["chat_input.hide_bits_balance"]).expect("Hide bits balance");
+        assert_eq!((bits.page.as_str(), bits.section.as_str(), bits.title.as_str()), ("chat", "Chat Input", "Hide bits balance"));
+        assert!(bits.nested);
+        assert_eq!(bits.under.as_deref(), Some("Wallet balance"));
+        assert!(!bits.hidden_on_ios);
+
+        for ios in [false, true] {
+            assert_eq!(search_on("hype train bar", 3, ios, &nothing)[0].title, "Hype Train bar");
+            assert_eq!(search_on("default emote tab", 3, ios, &nothing)[0].title, "Default emote tab");
+            assert_eq!(search_on("hide bits balance", 3, ios, &nothing)[0].title, "Hide bits balance");
+        }
+    }
+
+    #[test]
+    fn repeated_messages_rows_show_on_ios() {
+        let repeat_rows: Vec<_> = rows()
+            .iter()
+            .filter(|r| r.paths.iter().any(|p| p.starts_with("message_repeat.")))
+            .collect();
+        assert_eq!(repeat_rows.len(), 7);
+        for row in &repeat_rows {
+            assert!(!row.hidden_on_ios, "{} is hidden on iOS", row.paths[0]);
+        }
+        for ios in [false, true] {
+            for query in ["repeated", "copypasta"] {
+                let hit = search_on(query, 3, ios, &nothing);
+                assert_eq!(hit[0].paths, ["message_repeat.mode"], "{query} on ios={ios}");
+                assert_eq!(hit[0].title, "Collapse repeats", "{query} on ios={ios}");
+            }
+        }
+    }
+
+    #[test]
+    fn chat_profiles_row_is_phone_compatible_and_searchable() {
+        let profile_rows: Vec<_> = rows()
+            .iter()
+            .filter(|r| r.paths.iter().any(|p| p.starts_with("chat_profiles.")))
+            .collect();
+        assert_eq!(profile_rows.len(), 1);
+        let row = profile_rows[0];
+        assert_eq!((row.page.as_str(), row.section.as_str(), row.title.as_str()), ("chat", "Chat Profiles", "Chat profiles"));
+        assert_eq!(row.paths, ["chat_profiles.active_id", "chat_profiles.profiles"]);
+        assert!(!row.hidden_on_ios);
+        let lower_detail = row.detail.to_lowercase();
+        assert!(!lower_detail.contains("click"));
+        assert!(!lower_detail.contains("hover"));
+        for ios in [false, true] {
+            let hit = search_on("chat profiles", 3, ios, &nothing);
+            assert_eq!(hit[0].title, "Chat profiles", "ios={ios}");
+        }
+    }
+
+    #[test]
+    fn chat_translation_row_is_phone_compatible_and_searchable() {
+        let translation_rows: Vec<_> = rows()
+            .iter()
+            .filter(|r| r.paths.iter().any(|p| p.starts_with("chat_translation.")))
+            .collect();
+        assert_eq!(translation_rows.len(), 1);
+        let row = translation_rows[0];
+        assert_eq!(
+            (row.page.as_str(), row.section.as_str(), row.title.as_str()),
+            ("chat", "Chat Translation", "Chat translation")
+        );
+        assert_eq!(
+            row.paths,
+            [
+                "chat_translation.target_language",
+                "chat_translation.auto_translate_global",
+                "chat_translation.auto_translate_channels",
+                "chat_translation.auto_translate_from",
+                "chat_translation.auto_translate_languages",
+                "chat_translation.show_translate_button"
+            ]
+        );
+        assert!(!row.hidden_on_ios);
+        let lower_detail = row.detail.to_lowercase();
+        assert!(!lower_detail.contains("click"));
+        assert!(!lower_detail.contains("hover"));
+        for ios in [false, true] {
+            let hit = search_on("chat translation", 3, ios, &nothing);
+            assert_eq!(hit[0].title, "Chat translation", "ios={ios}");
+        }
+    }
+
+    #[test]
+    fn emote_colon_match_mode_and_blur_unlisted_rows_are_cataloged() {
+        let colon_mode = rows()
+            .iter()
+            .find(|r| r.paths.iter().any(|p| p == "chat_input.emote_colon_match_mode"))
+            .expect("emote_colon_match_mode row");
+        assert!(colon_mode.nested);
+        assert_eq!(colon_mode.under.as_deref(), Some("Emotes"));
+        assert!(!colon_mode.hidden_on_ios);
+
+        let blur = rows()
+            .iter()
+            .find(|r| r.paths.iter().any(|p| p == "chat_design.blur_unlisted_7tv_emotes"))
+            .expect("blur_unlisted_7tv_emotes row");
+        assert!(!blur.nested);
+        assert!(!blur.hidden_on_ios);
+        let lower_detail = blur.detail.to_lowercase();
+        assert!(!lower_detail.contains("click"));
+        assert!(!lower_detail.contains("hover"));
+
+        let defaults = crate::commands::settings_fields::default_settings_value();
+        assert_eq!(defaults["chat_input"]["emote_colon_match_mode"], serde_json::json!("includes"));
+        assert_eq!(defaults["chat_design"]["blur_unlisted_7tv_emotes"], serde_json::json!(false));
+
+        for ios in [false, true] {
+            let hit = search_on("blur unlisted 7tv", 3, ios, &nothing);
+            assert_eq!(hit[0].paths, ["chat_design.blur_unlisted_7tv_emotes"], "ios={ios}");
+        }
+    }
+
+    #[test]
+    fn streamnook_highlight_rows_are_phone_compatible_and_searchable() {
+        let tier = rows()
+            .iter()
+            .find(|r| r.paths == ["chat_highlights.streamnook_tier_highlights"])
+            .expect("streamnook_tier_highlights row");
+        assert_eq!(
+            (tier.page.as_str(), tier.section.as_str(), tier.title.as_str()),
+            ("chat", "StreamNook", "Tier highlights")
+        );
+        assert!(!tier.nested);
+        assert!(!tier.hidden_on_ios);
+
+        let alerts = rows()
+            .iter()
+            .find(|r| r.paths == ["chat_highlights.streamnook_user_notify"])
+            .expect("streamnook_user_notify row");
+        assert_eq!(
+            (alerts.page.as_str(), alerts.section.as_str(), alerts.title.as_str()),
+            ("chat", "StreamNook", "StreamNook user alerts")
+        );
+        assert!(!alerts.nested);
+        assert!(!alerts.hidden_on_ios);
+
+        for row in [tier, alerts] {
+            let lower = row.detail.to_lowercase();
+            assert!(!lower.contains("click"));
+            assert!(!lower.contains("hover"));
+            assert!(!lower.contains("dynamic island"));
+        }
+
+        let defaults = crate::commands::settings_fields::default_settings_value();
+        assert_eq!(defaults["chat_highlights"]["streamnook_tier_highlights"], serde_json::json!(false));
+        assert_eq!(defaults["chat_highlights"]["streamnook_user_notify"], serde_json::json!("off"));
+
+        for ios in [false, true] {
+            assert_eq!(search_on("ethereal", 3, ios, &nothing)[0].title, "Tier highlights", "ios={ios}");
+            assert_eq!(search_on("streamnook user alerts", 3, ios, &nothing)[0].title, "StreamNook user alerts", "ios={ios}");
+        }
+    }
+
+    #[test]
+    fn chat_background_row_is_phone_compatible_and_searchable() {
+        let row = rows()
+            .iter()
+            .find(|r| r.paths == ["chat_design.chat_background"])
+            .expect("chat_background row");
+        assert_eq!(
+            (row.page.as_str(), row.section.as_str(), row.title.as_str()),
+            ("chat", "Message Layout", "Chat background")
+        );
+        assert!(!row.nested);
+        assert!(!row.hidden_on_ios);
+        let lower = row.detail.to_lowercase();
+        assert!(!lower.contains("click"));
+        assert!(!lower.contains("hover"));
+        assert!(!lower.contains("dynamic island"));
+
+        let defaults = crate::commands::settings_fields::default_settings_value();
+        assert_eq!(defaults["chat_design"]["chat_background"], serde_json::json!("default"));
+
+        for ios in [false, true] {
+            let hit = search_on("chat background", 3, ios, &nothing);
+            assert_eq!(hit[0].title, "Chat background", "ios={ios}");
+        }
+    }
+
+    #[test]
+    fn padding_style_modifier_text_and_batching_rows_are_cataloged() {
+        let expected = [
+            ("chat_design.padding_style", "Message Layout", "Padding style"),
+            ("chat_design.show_emote_modifier_text", "Emote Effects", "Show emote modifier text"),
+            ("chat_render.batch_duration_ms", "Chat Behavior", "Message batching"),
+        ];
+        for (path, section, title) in expected {
+            let row = rows()
+                .iter()
+                .find(|r| r.paths == [path])
+                .unwrap_or_else(|| panic!("missing catalog row for {path}"));
+            assert_eq!((row.page.as_str(), row.section.as_str(), row.title.as_str()), ("chat", section, title));
+            assert!(!row.nested);
+            assert!(!row.hidden_on_ios);
+            let lower = row.detail.to_lowercase();
+            assert!(!lower.contains("click"));
+            assert!(!lower.contains("hover"));
+            assert!(!lower.contains("dynamic island"));
+        }
+
+        let defaults = crate::commands::settings_fields::default_settings_value();
+        assert_eq!(defaults["chat_design"]["padding_style"], serde_json::json!("cozy"));
+        assert_eq!(defaults["chat_design"]["show_emote_modifier_text"], serde_json::json!(false));
+        assert_eq!(defaults["chat_render"]["batch_duration_ms"], serde_json::json!(0));
+
+        for ios in [false, true] {
+            assert_eq!(search_on("padding style", 3, ios, &nothing)[0].title, "Padding style", "ios={ios}");
+            assert_eq!(
+                search_on("show emote modifier text", 3, ios, &nothing)[0].title,
+                "Show emote modifier text",
+                "ios={ios}"
             );
+            assert_eq!(search_on("message batching", 3, ios, &nothing)[0].title, "Message batching", "ios={ios}");
         }
     }
 }

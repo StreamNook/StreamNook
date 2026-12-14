@@ -1,19 +1,15 @@
 // 7TV badges and paints, as the webview renders them.
 //
 // Which cosmetics a chatter wears is resolved in Rust
-// (services/seventv_cosmetics_resolver.rs): one batch queue, one cache and one
-// definitions catalog for every window. What stays here is what only the
-// webview can do: point cosmetics at their on-disk copies (cacheFileUrl), ask
-// for new ones to be cached, and pick badge image URLs.
+// (services/seventv_cosmetics_resolver.rs). What stays here is what only the
+// webview can do: point cosmetics at their on-disk copies, ask for new ones to
+// be cached, and pick badge image URLs.
 import { invoke } from '@tauri-apps/api/core';
 import { cacheFileUrl } from '../utils/cacheFileUrl';
 
 import { Logger } from '../utils/logger';
 import { forgetAssetRequests, onAssetsCached, requestAssetCaching } from './assetCacheQueue';
 import { primeSevenTvPicture, type SevenTvPicture } from './sevenTvPictures';
-// The paint → CSS engine + its v4 paint types now live in the standalone,
-// Tauri-free `paintStyle` module so the hosted overlay page can share the exact
-// same rendering. Re-exported here so existing importers stay unchanged.
 import type { PaintV4 } from './paintStyle';
 export { computePaintStyle, pickPaintLayerImage } from './paintStyle';
 export type { PaintShadowMode } from './paintStyle';
@@ -56,13 +52,10 @@ export interface UserCosmeticsResult {
   stale?: boolean;
 }
 
-// Cache for cosmetic file paths (id -> localPath) to avoid repeated IPC calls
 let cachedCosmeticFiles: Record<string, string> | null = null;
-// Whether the disk listing has been read successfully. Split out from
-// `cachedCosmeticFiles === null` because that sentinel was doing two jobs at
-// once: "we have not loaded from disk yet" and "we have nothing memoized". A
-// download that finished before the listing arrived therefore had nowhere to
-// record itself and got re-queued forever, at a manifest write each time.
+// Separate from `cachedCosmeticFiles === null`: "not loaded from disk yet" and
+// "nothing memoized" are different states, and a download that lands before the
+// listing needs somewhere to record itself.
 let cosmeticFilesLoadedFromDisk = false;
 
 let filesInitializationPromise: Promise<void> | null = null;
@@ -80,7 +73,6 @@ onAssetsCached('cosmetic', {
   },
 });
 
-// Queue a cosmetic for lazy caching - called when actually displayed
 export function queueCosmeticForCaching(id: string, url: string) {
   if (cachedCosmeticFiles?.[id]) return;
   requestAssetCaching('cosmetic', id, url);
@@ -127,10 +119,7 @@ function ensureCosmeticFileListing(): Promise<void> | null {
         cosmeticFilesLoadedFromDisk = true;
       } catch (e) {
         Logger.warn('Failed to get cached cosmetic files:', e);
-        // Leave the flag false so the next cosmetic resolve retries. A transient
-        // failure here (e.g. the shared Rust file cache contended while another
-        // window is also hitting it) used to poison the cache as {} forever,
-        // which left 7TV paints/badges broken until an app restart. Whatever is
+        // Leave the flag false so the next cosmetic resolve retries. Whatever is
         // already memoized stays: it came from real downloads, not from disk.
       } finally {
         filesInitializationPromise = null;
@@ -140,8 +129,6 @@ function ensureCosmeticFileListing(): Promise<void> | null {
   return filesInitializationPromise;
 }
 
-// What a chatter wears on 7TV. Rust batches, caches and resolves it for every
-// window; this only points the result at cosmetics already on disk.
 export async function getUserCosmetics(twitchId: string): Promise<UserCosmeticsResult> {
   const listing = ensureCosmeticFileListing();
   const result = await invoke<UserCosmeticsResult>('seventv_user_cosmetics', { id: twitchId }).catch((error) => {
@@ -150,8 +137,6 @@ export async function getUserCosmetics(twitchId: string): Promise<UserCosmeticsR
   });
   if (listing) await listing;
   applyLocalFiles(result.data, cachedCosmeticFiles || {});
-  // The same answer names their 7TV picture: every avatar surface reads it
-  // from here instead of asking again.
   if (!result.hardFail) primeSevenTvPicture(twitchId, result.data.profilePicture);
   return result;
 }
@@ -200,10 +185,6 @@ export async function fetchUserInventory(
   }
 }
 
-// Compute paint style layers
-// (paint → CSS engine moved to ./paintStyle — see the re-exports near the top)
-
-// Get badge image URL (7TV v4 badges need to be fetched from CDN).
 // The .webp suffix is REQUIRED — 7TV's CDN serves animated badges as
 // animated WebP at that path. Without the extension the CDN returns a
 // default/static representation, breaking animation on badges like the
@@ -245,10 +226,8 @@ export const getBadgeImageUrl = (badge: BadgeV4, still = false): string => {
   return pickBadgeImage(badge.images, 4) ?? `https://cdn.7tv.app/badge/${badge.id}/4x.webp`;
 };
 
-// Get all resolution URLs for a 7TV badge (for srcSet)
 export const getBadgeImageUrls = (badge: BadgeV4): { url1x: string; url2x: string; url3x: string; url4x: string } => {
   if (badge.localUrl) {
-    // If we have a local URL, use it for all resolutions
     return { url1x: badge.localUrl, url2x: badge.localUrl, url3x: badge.localUrl, url4x: badge.localUrl };
   }
   const legacy = `https://cdn.7tv.app/badge/${badge.id}`;
@@ -260,8 +239,6 @@ export const getBadgeImageUrls = (badge: BadgeV4): { url1x: string; url2x: strin
   };
 };
 
-// Get badge URLs with fallback priority (highest to lowest resolution)
-// Used when 4x may 404 - tries 3x, 2x, 1x as fallbacks
 export const getBadgeFallbackUrls = (badgeId: string): string[] => {
   const baseUrl = `https://cdn.7tv.app/badge/${badgeId}`;
   return [
@@ -274,8 +251,6 @@ export const getBadgeFallbackUrls = (badgeId: string): string[] => {
 
 export function clearUserCache() {
   void invoke('seventv_clear_cosmetics').catch(() => {});
-  // Also clear the file cache so it re-fetches. Both halves: the map itself and
-  // the flag that says we have read the disk listing.
   cachedCosmeticFiles = null;
   cosmeticFilesLoadedFromDisk = false;
   forgetAssetRequests('cosmetic');

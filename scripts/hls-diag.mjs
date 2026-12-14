@@ -1,12 +1,8 @@
 #!/usr/bin/env node
 /**
- * HLS Segment Diagnostic Tool
- *
+ * HLS segment diagnostic: downloads live Twitch segments via Streamlink and
+ * measures real timing. Results go to scripts/hls-report.txt.
  * Usage: node scripts/hls-diag.mjs <channel_name> [segment_count]
- *
- * Fetches a live Twitch HLS stream via Streamlink, parses the playlist,
- * downloads segments, and measures real timing data. Results are written
- * to scripts/hls-report.txt
  */
 
 import { execSync } from 'child_process';
@@ -53,7 +49,6 @@ async function fetchTimed(url) {
   return { size: buf.byteLength, timeMs: elapsed };
 }
 
-// ─── Step 1: Get stream URL ───
 log(`=== HLS Segment Diagnostic: ${channel} ===`);
 log(`Segments to download: ${segmentCount}`);
 log('');
@@ -73,7 +68,6 @@ try {
   process.exit(1);
 }
 
-// ─── Step 2: Fetch playlist ───
 log('');
 log('Step 2: Fetching playlist...');
 let playlistText;
@@ -85,7 +79,6 @@ try {
   process.exit(1);
 }
 
-// Determine if this is a master or media playlist
 const isMaster = playlistText.includes('#EXT-X-STREAM-INF');
 let mediaPlaylistUrl = streamUrl;
 let mediaPlaylist = playlistText;
@@ -99,7 +92,7 @@ if (isMaster) {
       const url = mLines[i + 1]?.trim();
       if (url && !url.startsWith('#')) {
         bestUrl = url.startsWith('http') ? url : new URL(url, streamUrl).href;
-        break; // First variant is usually best quality
+        break;
       }
     }
   }
@@ -117,7 +110,6 @@ if (isMaster) {
   log('Got media playlist directly');
 }
 
-// ─── Step 3: Parse playlist ───
 log('');
 log('Step 3: Parsing playlist...');
 
@@ -160,12 +152,10 @@ segments.forEach((s, i) => {
 const totalPlaylistDuration = segments.reduce((a, s) => a + s.duration, 0);
 log(`Total playlist span: ${totalPlaylistDuration.toFixed(2)}s`);
 
-// With liveSyncDuration config
-const liveSyncDuration = 4; // current low-latency config
+const liveSyncDuration = 4;
 log(`liveSyncDuration config: ${liveSyncDuration}s`);
 log(`→ HLS.js would start playback at ~${liveSyncDuration}s behind live edge`);
 
-// ─── Step 4: Download and measure ───
 log('');
 const toDownload = Math.min(segmentCount, segments.length);
 log(`Step 4: Downloading ${toDownload} segments (sequentially, simulating player cold start)...`);
@@ -220,7 +210,6 @@ for (let i = 0; i < toDownload; i++) {
   }
 }
 
-// ─── Step 5: Summary ───
 log('');
 log('═'.repeat(80));
 log('SUMMARY & RECOMMENDATION');
@@ -240,12 +229,10 @@ if (results.length > 0) {
   log(`Download:     avg=${avgDl.toFixed(0)}ms per segment`);
   log('');
 
-  // liveSyncDurationCount impact
   log(`If using liveSyncDurationCount=3 × TARGETDURATION=${targetDuration}s → ${3 * targetDuration}s behind live`);
   log(`If using liveSyncDuration=4 (absolute)                              → 4s behind live`);
   log('');
 
-  // Find safe play point
   log('Buffer surplus timeline (surplus = buffered_time - wall_clock_time):');
   for (const r of results) {
     const bar = '█'.repeat(Math.max(0, Math.round(r.surplus * 5)));
@@ -253,7 +240,6 @@ if (results.length > 0) {
     log(`  After seg ${r.i}: surplus=${sign}${r.surplus.toFixed(2)}s | cumBuf=${r.cumBuf.toFixed(2)}s in ${r.cumDlSec.toFixed(2)}s wall | ${bar}`);
   }
 
-  // Find where surplus exceeds one segment duration (safe to play)
   const safeIdx = results.findIndex(r => r.surplus > maxDur);
   log('');
   if (safeIdx >= 0) {

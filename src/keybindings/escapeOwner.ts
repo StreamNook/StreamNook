@@ -9,8 +9,6 @@
 // settings button, the bar's menus' triggers), its chat column and the title
 // bar, which holds the Island's door. Text fields never get here: the key
 // dispatcher leaves bare keys to them.
-//
-// Pure over a small slice of the DOM so it can be tested without one.
 
 const POPUPS = '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], [aria-modal="true"]';
 const OPEN_TRIGGERS = '[aria-expanded="true"]';
@@ -30,7 +28,6 @@ interface OwnerDocument {
 
 const shown = (el: OwnerElement): boolean => el.getClientRects().length > 0;
 
-/** The popup is what the viewer sees at its own centre, not something above it. */
 const onTop = (doc: OwnerDocument, el: OwnerElement): boolean => {
   const r = el.getBoundingClientRect();
   if (r.width <= 0 || r.height <= 0) return false;

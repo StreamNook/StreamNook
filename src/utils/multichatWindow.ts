@@ -1,14 +1,7 @@
-// Helper for spawning a StreamNook MultiChat popout window. Uses Tauri's
-// WebviewWindow with the same index.html as the main app, routed via the
-// `#/multichat` hash so main.tsx renders the MultiChatWindow shell instead
-// of the regular App.
-//
-// Single-popout model: the popout is a singleton keyed by `WINDOW_LABEL`. If
-// one already exists, a second `openMultiChatWindow` call focuses it (and,
-// when a channel is provided, emits `multichat-add-channel` so the existing
-// window appends the new channel as a tab). Storage uses a stable id
-// (`WINDOW_ID`) so closing and reopening restores the same tab set instead
-// of leaving an orphan localStorage record per session.
+// Helper for spawning a StreamNook MultiChat popout window: the main app's
+// index.html routed via the `#/multichat` hash. The popout is a singleton keyed
+// by `WINDOW_LABEL`; a second call focuses it and emits `multichat-add-channel`
+// so it appends the channel as a tab.
 
 import { Logger } from './logger';
 
@@ -86,7 +79,6 @@ export async function openMultiChatWindow(options: OpenMultiChatOptions = {}): P
     const { invoke } = await import('@tauri-apps/api/core');
     const { emit } = await import('@tauri-apps/api/event');
 
-    // Which MultiChat windows exist right now (labels `multichat-<id>`).
     const openIds = new Set<string>();
     try {
       for (const w of await WebviewWindow.getAll()) {
@@ -97,8 +89,6 @@ export async function openMultiChatWindow(options: OpenMultiChatOptions = {}): P
     }
     cleanupOrphanStorage(openIds);
 
-    // Target window: the default (focus + add if it exists) or the first free
-    // extra id when the caller asked for a separate window.
     let windowId = WINDOW_ID;
     if (options.newWindow) {
       let n = 2;
@@ -138,7 +128,6 @@ export async function openMultiChatWindow(options: OpenMultiChatOptions = {}): P
         Logger.warn('[MultiChat] focus existing popout failed:', err);
       }
       if (options.replace) {
-        // Replace the popout's whole tab set with exactly this list.
         try {
           await emit('multichat-set-channels', { channels: channelList });
         } catch (err) {
@@ -186,9 +175,6 @@ export async function openMultiChatWindow(options: OpenMultiChatOptions = {}): P
   }
 }
 
-// Expose on window during development so the popout can be triggered from
-// devtools while the UI button is still being designed. Safe in production
-// since the function only spawns a known-label window with our own origin.
 if (typeof window !== 'undefined') {
   (window as unknown as { openMultiChatWindow: typeof openMultiChatWindow }).openMultiChatWindow =
     openMultiChatWindow;

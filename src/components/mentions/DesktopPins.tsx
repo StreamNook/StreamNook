@@ -1,7 +1,5 @@
-// The pinned mentions of one desktop chat surface (SN-284): registers the
-// surface with Rust, reads its answer and draws the block. Mounted by the chat
-// widget in the pinned message's slot, so the pins and the channel's pin share
-// one place.
+// The pinned mentions of one desktop chat surface (SN-284), mounted in the pinned
+// message's slot so the pins and the channel's pin share one place.
 
 import { memo, useCallback, useEffect, useMemo } from 'react';
 import { MentionPinsBlock, type PinsForm } from './MentionPins';
@@ -17,15 +15,12 @@ import type { PinRoomRef } from '../../utils/pinSurfaces';
 import type { MentionPin } from '../../types';
 import type { ProviderId } from '../../types/providers';
 
-/** The platforms a pin on a desktop surface can be opened for. */
 const DESKTOP_OPENS = ['twitch', 'kick', 'youtube', 'tiktok'];
 
 export interface DesktopPinsProps {
   /** `main-chat`, `dock`, `pane:<...>`, `main-provider`, `blended`. */
   surfaceId: string;
-  /** The chats this surface shows. */
   rooms: PinRoomRef[];
-  /** The pane the viewer is acting in. */
   active: boolean;
   chatViewActive: boolean;
   searchOpen: boolean;
@@ -33,20 +28,18 @@ export interface DesktopPinsProps {
   form?: PinsForm;
   height?: number;
   moreCards?: number;
-  /** A pin of this surface's own chat: scroll to it. */
   onOpenOwn: (pin: MentionPin) => void;
+  /** One-click reply to an own-chat pin without jumping chat (SN-814). */
+  onReply?: (pin: MentionPin) => void;
   onMeasure?: (m: { form: PinsForm; height: number }) => void;
   /** The answer, for a host that lays its stack out around the pins. */
   onPins?: (pins: readonly MentionPin[]) => void;
   className?: string;
-  /** The pins as the `mention_pins` card of the top-of-chat stack: Rust's slot
-   *  gives the form, the height and the folded-card count, and the block's
-   *  drawn heights go back to the stack's cache. */
+  /** The pins as the `mention_pins` card of the top-of-chat stack. */
   stack?: StackCardControl;
   measure?: (kind: StackKind, form: 'strip' | 'open' | 'line', height: number) => void;
 }
 
-/** Hooks half: the surface and its answer. */
 export function useDesktopPins(p: Pick<DesktopPinsProps, 'surfaceId' | 'rooms' | 'active' | 'chatViewActive' | 'searchOpen'>) {
   const shown = useDesktopChatShown({ chatViewActive: p.chatViewActive, searchOpen: p.searchOpen });
   const roomsKey = JSON.stringify(p.rooms);
@@ -68,8 +61,7 @@ export function useDesktopPins(p: Pick<DesktopPinsProps, 'surfaceId' | 'rooms' |
   return { shown, reportVisible, ...answer };
 }
 
-/** A press on a pin's name opens that chat's card: the pin's own channel,
- *  never the surface's, and with no moderator context. */
+/** Uses the pin's own channel, never the surface's, and no moderator context. */
 export function openPinnedProfile(pin: MentionPin, e: React.MouseEvent): void {
   const row = pin.row;
   void openProfilePopup({
@@ -102,8 +94,6 @@ function DesktopPinsView(props: DesktopPinsProps) {
   }, [pins, onPins]);
   const { stack, measure } = props;
   const onPresence = stack?.onPresence;
-  // The card has something to show while there are pins; the stack hides it
-  // (no slot) while chat search is open or another view replaces chat.
   const present = pins.length > 0 && !props.searchOpen;
   useEffect(() => {
     onPresence?.(present ? 'pins' : null);
@@ -117,10 +107,8 @@ function DesktopPinsView(props: DesktopPinsProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the host's callback is read on each measure
     [measure, props.onMeasure],
   );
-  // The stack is hidden while chat search is open (its results own the top).
   if (!present) return null;
   if (stack) {
-    // No slot (not placed, or folded into the count of another card): nothing drawn.
     if (!stack.placed || stack.form === 'folded') return null;
     return (
       <StackCard kind="mention_pins" control={stack} className="w-full">
@@ -133,6 +121,7 @@ function DesktopPinsView(props: DesktopPinsProps) {
           reportVisible={reportVisible}
           onOpenOwn={openOwn}
           onOpenOther={openOther}
+          onReply={props.onReply}
           onUsernameClick={openPinnedProfile}
           onMeasure={onMeasure}
           className={props.className}
@@ -150,6 +139,7 @@ function DesktopPinsView(props: DesktopPinsProps) {
       reportVisible={reportVisible}
       onOpenOwn={openOwn}
       onOpenOther={openOther}
+      onReply={props.onReply}
       onUsernameClick={openPinnedProfile}
       onMeasure={props.onMeasure}
       className={props.className ?? 'max-h-[40vh]'}

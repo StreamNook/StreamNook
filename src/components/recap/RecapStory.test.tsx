@@ -1,9 +1,6 @@
 // @vitest-environment happy-dom
-// The desktop Recap story (B2a): the chrome whitelist (S3-M2, X4-M1, X4-m1),
-// every close trigger (S2-M1, S2-M4, S3-m3, S3-m4, X4-m6, account), the key
-// table (S3-M4), focus (X4-m5), stale year answers (S-M8), the thank-you
-// video's hold (D14, D22), media refresh once, the top clip over the story,
-// click zones and swipe (D15), and the share card (D17).
+// The desktop Recap story: chrome whitelist, close triggers, keys, focus, stale year answers,
+// the thank-you video's hold, media refresh, click zones and swipe, and the share card.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MotionGlobalConfig } from 'framer-motion';
@@ -77,8 +74,6 @@ import type { TwitchUser } from '../../types';
 import type { RecapStory as Story, RecapStoryAnswer } from '../../types/recap';
 import RecapStory from './RecapStory';
 
-// ---- Fixtures ----------------------------------------------------------------
-
 const user = (id: string): TwitchUser => ({ access_token: 't', username: id, user_id: id });
 const aBadge: BadgeRef = { provider: 'twitch', id: 'clover/1', title: 'Clover', art: [] };
 
@@ -130,8 +125,6 @@ const CHROME = `
   <div data-clip-modal id="clipmodal"><button id="clipclose">Close clip</button></div>
   <div data-home-scroll id="homescroll"><input id="search" /><button id="opener">Open Recap</button></div>
   <div id="app"></div>`;
-
-// ---- Harness -----------------------------------------------------------------
 
 let root: Root;
 let props = { homeVisible: true, changelogOpen: false };
@@ -247,8 +240,6 @@ function click(el: Element, init: MouseEventInit = {}) {
 
 const next = () => key(card(), 'ArrowRight');
 
-// ---- Whitelist ---------------------------------------------------------------
-
 describe('a press outside closes the story; window chrome does not (D21)', () => {
   it.each([
     ['a nav-strip button', 'nav', false],
@@ -280,8 +271,6 @@ describe('a press outside closes the story; window chrome does not (D21)', () =>
     expect(isOpen()).toBe(false);
   });
 });
-
-// ---- Close triggers ----------------------------------------------------------
 
 describe('the story closes itself', () => {
   it.each([
@@ -325,8 +314,6 @@ describe('the story closes itself', () => {
     expect(isOpen()).toBe(true);
   });
 });
-
-// ---- Keys --------------------------------------------------------------------
 
 describe('the key table (S3-M4)', () => {
   it('a clicked chip keeps Right: it advances', async () => {
@@ -413,8 +400,6 @@ describe('the key table (S3-M4)', () => {
   });
 });
 
-// ---- Focus -------------------------------------------------------------------
-
 describe('focus (X4-m5, S2-m3)', () => {
   it('moves into the story when it opens', async () => {
     await open();
@@ -445,8 +430,6 @@ describe('focus (X4-m5, S2-m3)', () => {
   });
 });
 
-// ---- Years -------------------------------------------------------------------
-
 describe('year chips', () => {
   it('a late answer for a year no longer asked is dropped (S-M8)', async () => {
     await open();
@@ -468,8 +451,6 @@ describe('year chips', () => {
     expect(kind()).toBe('intro');
   });
 });
-
-// ---- The thank-you video -----------------------------------------------------
 
 describe('the thank-you video (D14, D22)', () => {
   it('has explicit controls, never autoplays, webm then mp4', async () => {
@@ -525,8 +506,6 @@ describe('the thank-you video (D14, D22)', () => {
     expect(pause).toHaveBeenCalled();
   });
 });
-
-// ---- Media, the top clip, zones and swipe ------------------------------------
 
 describe('media and the top clip', () => {
   it('a broken thumbnail or video asks Rust for fresh links once per year', async () => {
@@ -630,8 +609,6 @@ describe('click zones and swipe (D15)', () => {
     expect(kind()).toBe('community');
   });
 });
-
-// ---- Share -------------------------------------------------------------------
 
 describe('the share card (D17)', () => {
   it('offers Copy image, Save image and Copy link on desktop', async () => {
@@ -844,8 +821,6 @@ describe('the share card (D17)', () => {
   });
 });
 
-// ---- State cards -------------------------------------------------------------
-
 describe('answers that are not a story', () => {
   it('another account: "Sign in again" closes the story first, then signs in (S3-m2)', async () => {
     let openAtLogin: boolean | null = null;
@@ -879,8 +854,6 @@ describe('answers that are not a story', () => {
     expect(kind()).toBe('not_ready');
   });
 });
-
-// ---- The haul and the meme wall -------------------------------------------
 
 describe('the haul and the meme wall', () => {
   const streamnook = {

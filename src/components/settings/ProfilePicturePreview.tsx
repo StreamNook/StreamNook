@@ -15,12 +15,9 @@ import sampleMoving64 from '../../assets/streamnook-badge-gold-animated-64.webp'
 import sampleMoving128 from '../../assets/streamnook-badge-gold-animated.webp';
 import samplePlatform from '../../assets/streamnook-logo-128.webp';
 
-// The "Profile pictures" source and its "Animation" choice, drawn with the
-// real avatar on the two kinds of surface the animation treats differently: a
-// list row (Sidebar, Home, whispers) and a focal card (profile card, pins, the
-// channel header). The viewer's own pictures are used when their 7TV one
-// moves; otherwise a sample whose platform picture is the StreamNook logo and
-// whose 7TV picture is the moving gold badge.
+// The "Profile pictures" source and "Animation" choice, drawn on a list row and a focal
+// card, the two surfaces the animation treats differently. The viewer's own pictures are
+// used when their 7TV one moves; otherwise a sample.
 
 const SAMPLE_ID = 'streamnook:profile-picture-sample';
 const SAMPLE: SevenTvPicture = {

@@ -106,14 +106,36 @@ describe('the hype train card', () => {
     expect(host.querySelectorAll('[data-banner]')).toHaveLength(2);
   });
 
-  it('gives its slot back as the last train ends', () => {
+  it('keeps its slot while the last train fades, then gives it back', async () => {
     const ids: Array<string | null> = [];
     const stack = control({ onPresence: (id) => ids.push(id) });
     act(() => root.render(<HypeStackCard trains={[train('a')]} stack={stack} />));
     act(() => root.render(<HypeStackCard trains={[]} stack={stack} />));
-    expect(ids).toContain('a');
+    expect(ids.at(-1)).toBe('a');
+    expect(card()).not.toBeNull();
+    await act(async () => void (await new Promise((r) => setTimeout(r, 1200))));
     expect(ids.at(-1)).toBeNull();
     expect(card()).toBeNull();
+  });
+
+  it('a train saved as its card fades stands again on the same card', async () => {
+    const ids: Array<string | null> = [];
+    const stack = control({ onPresence: (id) => ids.push(id) });
+    act(() => root.render(<HypeStackCard trains={[train('a')]} stack={stack} />));
+    act(() => root.render(<HypeStackCard trains={[]} stack={stack} />));
+    act(() => root.render(<HypeStackCard trains={[train('a')]} stack={stack} />));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 1200))));
+    expect(ids.at(-1)).toBe('a');
+    expect(card()).not.toBeNull();
+    expect(host.querySelectorAll('[data-stack-card="hype"]')).toHaveLength(1);
+  });
+
+  it('goes at once when another card takes its place', () => {
+    const ids: Array<string | null> = [];
+    const stack = control({ onPresence: (id) => ids.push(id), marks: [{ kind: 'poll', note: null, active: false, onPress: () => {} }] });
+    act(() => root.render(<HypeStackCard trains={[train('a')]} stack={stack} />));
+    act(() => root.render(<HypeStackCard trains={[]} stack={stack} />));
+    expect(ids.at(-1)).toBeNull();
   });
 });
 
@@ -228,11 +250,12 @@ describe('the desktop chat widget', () => {
 
   it('the combined feed and the pane ids follow the design', () => {
     const blended = src('src/components/multichat/BlendedChatPane.tsx');
-    expect(blended).toContain("useChatTopStack(feedEl, { surface:");
+    expect(blended).toMatch(/useChatTopStack\(feedEl, \{\s*surface: 'blended'/);
     expect(blended).not.toMatch(/<HypeTrainBanner/);
     const win = src('src/components/multichat/MultiChatWindow.tsx');
     expect(win).toContain('surfaceId={`pane:${l.id}`}');
-    expect(win).toContain('surfaceId={`pane:${entryKey(entry)}`}');
+    expect(win).toContain('const paneKey = entryKey(entry);');
+    expect(win).toContain('surfaceId={`pane:${paneKey}`}');
   });
 });
 

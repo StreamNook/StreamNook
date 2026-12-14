@@ -1,15 +1,11 @@
 // One time-ordered feed merged from several chat slices, whichever platforms
-// they are on.
+// they are on. The returned object's IDENTITY is stable on any tick that changed
+// nothing, so memoized rows and the message list bail instead of re-rendering.
 //
-// Extracted from BlendedChatPane so the main chat panel can show the same merged
-// feed without a second implementation. There must only ever be one: this merge
-// has already been tuned once (it used to re-derive and re-sort the whole feed on
-// every frame any source got a message, which pins the single webview main thread
-// and visibly stutters a clip played over the feed), and a copy would drift from
-// the tuned original the first time either side changed.
-//
-// The returned object's IDENTITY is stable on any tick that changed nothing, so
-// memoized rows and the message list bail instead of re-rendering.
+// Re-deriving and re-sorting the whole feed on every frame any source gets a
+// message pins the single webview main thread and stutters a clip played over
+// the feed, so the merge below is incremental. BlendedChatPane and the main chat
+// panel share this one merge; a copy would drift from the tuned original.
 
 import { useMemo, useRef } from 'react';
 import { useChatConnectionStore, sliceLookupKey, getActiveHistoryMax, useSliceViewers } from '../stores/chatConnectionStore';
@@ -66,7 +62,6 @@ export function useBlendedChatSource<T extends ChatSource>(
       return sum + (s.revisionByChannel[sliceLookupKey(sourceProviderOf(c), c.channel)] ?? 0);
     }, 0),
   );
-  // Every source is on screen in the merged feed: none is held back.
   useSliceViewers(channels.map((c) => sliceLookupKey(sourceProviderOf(c), c.channel)));
 
   // Incremental, append-only merge. The feed is ordered by FIRST-seen arrival and
@@ -127,12 +122,12 @@ export function useBlendedChatSource<T extends ChatSource>(
       idToChannel.delete(id);
     };
 
-    let structuralChange = false; // appended/removed -> messages identity must change
-    let refChange = false; // an on-screen row's reference upgraded in place
+    let structuralChange = false;
+    let refChange = false;
 
     // One pass over the open slices: record presence, queue newcomers, refresh
     // in-place upgrades. Newcomers are gathered in store-iteration order so that
-    // equal-timestamp ties resolve the same way the old full-rebuild did. This
+    // equal-timestamp ties resolve deterministically. This
     // reconcile is idempotent (driven off the slices, keyed by id), so React 18
     // StrictMode's double-invoke in dev is a harmless no-op the second time.
     const present = new Set<string>();

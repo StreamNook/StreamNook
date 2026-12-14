@@ -775,6 +775,7 @@ mod tests {
         assert!(!s.begin_ban_join(&room, next, now + Duration::from_secs(1)));
         assert!(s.begin_ban_join(&room, next, now + Duration::from_secs(30)));
         // Second consecutive probe backs off to 60s, third to 120s, capped at 600s.
+        assert!(!s.finish(&room, next, None, false));
         let third = s.begin(&room, true).unwrap();
         assert!(!s.begin_ban_join(&room, third, now + Duration::from_secs(30 + 30)));
         assert!(s.begin_ban_join(&room, third, now + Duration::from_secs(30 + 60)));

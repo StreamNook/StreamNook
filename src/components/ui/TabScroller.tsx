@@ -1,17 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTooltipStore } from '../../stores/TooltipStore';
 
-/** How far the row fades at an edge with tabs scrolled behind it. */
 export const TAB_FADE_PX = 24;
 
 /**
- * A row of tabs that scrolls sideways with no scrollbar: a bar under a row of
- * pills is chrome, not information. Overflow shows as a fade on each edge that
- * has tabs behind it, a vertical mouse wheel scrolls the row, and the active
- * tab (the child carrying `data-tab-key={activeKey}`) is kept in view, clear
- * of the fade.
- *
- * It takes only the width its tabs need, so buttons placed after it follow
- * the last tab while the tabs fit.
+ * Scrolls sideways with no scrollbar. The active tab (the child carrying
+ * `data-tab-key={activeKey}`) is kept in view, clear of the edge fades. It takes
+ * only the width its tabs need, so buttons placed after it follow the last tab
+ * while the tabs fit.
  */
 export function TabScroller({
   activeKey,
@@ -19,18 +15,20 @@ export function TabScroller({
   className = '',
   onOverflowChange,
   unfolded = false,
+  fitLabel,
   children,
 }: {
   activeKey: string | null;
-  /** The number of tabs, so a tab added past the edge is scrolled to. */
+  /** Lets a tab added past the edge be scrolled to. */
   count: number;
   className?: string;
-  /** Told whether the tabs are wider than the row, whenever that changes. */
   onOverflowChange?: (overflowing: boolean) => void;
   /** Stop scrolling and let the tabs wrap (the caller wraps its tab row and
    *  places this element). Overflow is not re-measured meanwhile: unfolded,
    *  the tabs always fit, which would read as "no longer overflowing". */
   unfolded?: boolean;
+  /** Inside the chat bar: the bar gives up its free savings before these tabs scroll. */
+  fitLabel?: boolean;
   children: ReactNode;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -59,15 +57,14 @@ export function TabScroller({
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
-    // Re-measure when the row resizes or the tabs change width (added,
-    // removed, renamed). A vertical mouse wheel turns into a sideways scroll;
-    // trackpads already send deltaX, so only a mostly-vertical wheel is taken.
+    // Trackpads already send deltaX, so only a mostly-vertical wheel is turned sideways.
     const observer = new ResizeObserver(measureEdges);
     observer.observe(el);
     if (el.firstElementChild) observer.observe(el.firstElementChild);
     const onWheel = (e: WheelEvent) => {
       if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
       e.preventDefault();
+      useTooltipStore.getState().hideTooltip();
       el.scrollLeft += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
     };
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -85,20 +82,36 @@ export function TabScroller({
     if (!el) return;
     const t = tab.getBoundingClientRect();
     const s = el.getBoundingClientRect();
-    // Only where a fade is actually drawn: an edge with nothing behind it has none.
-    if (t.left < s.left + TAB_FADE_PX && el.scrollLeft > 1) {
-      el.scrollBy({ left: t.left - s.left - TAB_FADE_PX, behavior: 'smooth' });
-    } else if (t.right > s.right - TAB_FADE_PX && el.scrollLeft + el.clientWidth < el.scrollWidth - 1) {
-      el.scrollBy({ left: t.right - s.right + TAB_FADE_PX, behavior: 'smooth' });
+    const clear = Math.min(TAB_FADE_PX, Math.max(0, (s.width - t.width) / 2));
+    const fromLeft = t.left - s.left - clear;
+    const fromRight = Math.min(t.right - s.right + clear, fromLeft);
+    if (fromLeft < -1 && el.scrollLeft > 1) {
+      el.scrollBy({ left: fromLeft, behavior: 'smooth' });
+    } else if (fromRight > 1 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1) {
+      el.scrollBy({ left: fromRight, behavior: 'smooth' });
     }
   }, []);
-  // A tab added past the right edge becomes the active one: bring it into view,
-  // clear of the fade, instead of leaving it scrolled out of sight.
+  // A tab that opens its name once active, or a row that narrows around it, still ends
+  // up whole; a row the viewer has scrolled stays where they left it.
+  const viewerScrolled = useRef(false);
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el || !activeKey) return;
     const tab = el.querySelector<HTMLElement>(`[data-tab-key="${CSS.escape(activeKey)}"]`);
-    if (tab) bringIntoView(tab);
+    if (!tab) return;
+    viewerScrolled.current = false;
+    bringIntoView(tab);
+    const follow = () => {
+      if (!viewerScrolled.current && !unfoldedRef.current) bringIntoView(tab);
+    };
+    const observer = new ResizeObserver(follow);
+    observer.observe(tab);
+    observer.observe(el);
+    el.addEventListener('scrollend', follow);
+    return () => {
+      observer.disconnect();
+      el.removeEventListener('scrollend', follow);
+    };
   }, [activeKey, count, bringIntoView]);
   const edgeMask =
     edges.left || edges.right
@@ -112,8 +125,15 @@ export function TabScroller({
   return (
     <div
       ref={scrollerRef}
-      onScroll={measureEdges}
+      onScroll={() => {
+        measureEdges();
+        useTooltipStore.getState().hideTooltip();
+      }}
+      onWheel={() => (viewerScrolled.current = true)}
+      onTouchMove={() => (viewerScrolled.current = true)}
+      onFocus={() => (viewerScrolled.current = true)}
       data-tab-scroller
+      data-fit-label={fitLabel || undefined}
       className={`flex min-w-0 flex-initial items-center overflow-x-auto ${className}`}
       style={
         unfolded

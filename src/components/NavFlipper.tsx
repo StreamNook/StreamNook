@@ -21,33 +21,10 @@ function tagBackLabel(to: TagPageReturn): string {
   }
 }
 
-/** The app's one navigation control: back and forward, in the title bar,
- *  wherever you happen to be.
- *
- *  It replaces a single button that swapped its own icon with the state — a
- *  house when you could leave, a TV when you could come back — and a separate
- *  floating back arrow that lived over the category hero. Both worked, and both
- *  had to be READ before they could be used: the same pixels meant different
- *  things depending on where you already were, and the second one moved
- *  depending on which view you were in. A flipper's halves never change
- *  meaning, and this one never changes place.
- *
- *  The path it walks, outermost first:
- *
- *      browse  <->  category  <->  (Home)  <->  stream
- *
- *  Another platform's category (Kick), drilled into on its Categories tab, is
- *  the category step too. The Tag page (SN-298) is one more step in from
- *  wherever it was opened: back leaves it for there, forward re-enters it.
- *
- *  Back always steps out, forward always steps back in, and the two retrace
- *  the same route. The rules live in `navigateBack` / `navigateForward` on the
- *  store rather than here, because Home owns the category and the player owns
- *  the stream, and a control in the title bar can see neither.
- *
- *  The unavailable half stays in place rather than disappearing, so the control
- *  never changes width and the live half never slides out from under the
- *  pointer between clicks. */
+/** The app's one navigation control: back and forward in the title bar.
+ *  Path, outermost first: browse <-> category <-> (Home) <-> stream, with the
+ *  Tag page (SN-298) one step in from wherever it was opened.
+ *  The unavailable half stays in place so the control never changes width. */
 const NavFlipper = () => {
   // Actions are stable for the store's lifetime, so take them without
   // subscribing; state goes through a shallow-compared selector.

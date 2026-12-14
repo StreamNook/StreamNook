@@ -95,6 +95,8 @@
           "view": {
             "badges": [
               {
+                "id": "subscriber/12",
+                "large_url": "https://badges.test/subscriber/12/4",
                 "provider": "twitch",
                 "rank": 0,
                 "source": "platform",
@@ -102,6 +104,8 @@
                 "url": "https://badges.test/subscriber/12/2"
               },
               {
+                "id": "premium/1",
+                "large_url": "https://badges.test/premium/1/4",
                 "provider": "twitch",
                 "rank": 0,
                 "source": "platform",
@@ -230,6 +234,8 @@
           "view": {
             "badges": [
               {
+                "id": "moderator/1",
+                "large_url": "https://badges.test/moderator/1/4",
                 "provider": "twitch",
                 "rank": 0,
                 "role": true,
@@ -433,6 +439,8 @@
           "view": {
             "badges": [
               {
+                "id": "subscriber/12",
+                "large_url": "https://badges.test/subscriber/12/4",
                 "provider": "twitch",
                 "rank": 0,
                 "source": "platform",
@@ -440,6 +448,8 @@
                 "url": "https://badges.test/subscriber/12/2"
               },
               {
+                "id": "premium/1",
+                "large_url": "https://badges.test/premium/1/4",
                 "provider": "twitch",
                 "rank": 0,
                 "source": "platform",
@@ -582,6 +592,8 @@
           "view": {
             "badges": [
               {
+                "id": "subscriber/12",
+                "large_url": "https://badges.test/subscriber/12/4",
                 "provider": "twitch",
                 "rank": 0,
                 "source": "platform",
@@ -589,6 +601,8 @@
                 "url": "https://badges.test/subscriber/12/2"
               },
               {
+                "id": "premium/1",
+                "large_url": "https://badges.test/premium/1/4",
                 "provider": "twitch",
                 "rank": 0,
                 "source": "platform",
@@ -684,6 +698,8 @@
           "view": {
             "badges": [
               {
+                "id": "bits/100",
+                "large_url": "https://badges.test/bits/100/4",
                 "provider": "twitch",
                 "rank": 0,
                 "source": "platform",
@@ -803,6 +819,8 @@
           "view": {
             "badges": [
               {
+                "id": "subscriber/3",
+                "large_url": "https://badges.test/subscriber/3/4",
                 "provider": "twitch",
                 "rank": 0,
                 "source": "platform",
@@ -1003,6 +1021,8 @@
           "view": {
             "badges": [
               {
+                "id": "subscriber/12",
+                "large_url": "https://badges.test/subscriber/12/4",
                 "provider": "twitch",
                 "rank": 0,
                 "source": "platform",
@@ -1010,6 +1030,8 @@
                 "url": "https://badges.test/subscriber/12/2"
               },
               {
+                "id": "premium/1",
+                "large_url": "https://badges.test/premium/1/4",
                 "provider": "twitch",
                 "rank": 0,
                 "source": "platform",
@@ -2213,6 +2235,7 @@
           "view": {
             "badges": [
               {
+                "id": "subscriber/3",
                 "provider": "kick",
                 "rank": 0,
                 "source": "platform",
@@ -2220,6 +2243,7 @@
                 "url": "https://files.kick.com/badges/sub3.png"
               },
               {
+                "id": "moderator",
                 "provider": "kick",
                 "rank": 0,
                 "role": true,
@@ -2362,6 +2386,7 @@
           "view": {
             "badges": [
               {
+                "id": "member/6",
                 "provider": "youtube",
                 "rank": 0,
                 "source": "platform",
@@ -2454,6 +2479,7 @@
           "view": {
             "badges": [
               {
+                "id": "tiktok/1",
                 "provider": "tiktok",
                 "rank": 0,
                 "source": "platform",
@@ -4345,6 +4371,8 @@
           "view": {
             "badges": [
               {
+                "id": "subscriber/12",
+                "large_url": "https://badges.test/subscriber/12/4",
                 "provider": "twitch",
                 "rank": 0,
                 "source": "platform",
@@ -4352,6 +4380,8 @@
                 "url": "https://badges.test/subscriber/12/2"
               },
               {
+                "id": "premium/1",
+                "large_url": "https://badges.test/premium/1/4",
                 "provider": "twitch",
                 "rank": 0,
                 "source": "platform",

@@ -19,6 +19,8 @@ export interface LiveSource {
 export interface LiveRow {
   live: boolean;
   viewer_count: number | null;
+  category?: string | null;
+  title?: string | null;
 }
 
 export interface SourceLive {
@@ -31,6 +33,8 @@ export interface SourceLive {
   /** False until Rust has answered for this source at all. An unknown source
    *  shows neither live nor offline. */
   known: boolean;
+  category?: string;
+  title?: string;
 }
 
 export function sourceKey(src: LiveSource): string {
@@ -45,16 +49,23 @@ export function liveStats(sources: LiveSource[], rows: Readonly<Record<string, L
     const name = src.channelName || src.channel;
     const row = rows[key];
     if (!row) return { key, name, provider, count: null, isLive: false, known: false };
-    return { key, name, provider, count: row.live ? row.viewer_count : null, isLive: row.live, known: true };
+    return {
+      key,
+      name,
+      provider,
+      count: row.live ? row.viewer_count : null,
+      isLive: row.live,
+      known: true,
+      category: row.live ? row.category?.trim() || undefined : undefined,
+      title: row.live ? row.title?.trim() || undefined : undefined,
+    };
   });
 }
 
-/** Total viewers across the live sources. */
 export function totalViewers(stats: SourceLive[]): number {
   return stats.reduce((sum, s) => sum + (s.isLive && s.count ? s.count : 0), 0);
 }
 
-/** The word a tab's tooltip and accessible label carry for its live state. */
 export function liveWord(live: SourceLive | undefined): 'Live' | 'Offline' | null {
   if (!live || !live.known) return null;
   return live.isLive ? 'Live' : 'Offline';

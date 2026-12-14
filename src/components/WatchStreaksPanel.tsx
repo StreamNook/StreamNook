@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../stores/AppStore';
 import { isTwitchStream } from '../utils/streamProvider';
 import { WatchStreakFlame } from './icons/WatchStreakFlame';
+import { StreakMark } from './ui/StreakMark';
 import { Logger } from '../utils/logger';
 import type { TwitchStream } from '../types';
 
@@ -36,15 +37,12 @@ export interface WatchStreaksState {
   claim: (channelId: string, milestoneId: string) => Promise<void>;
 }
 
-/**
- * Fetches active & claimable Twitch watch streaks across live followed channels
- * for the Notification Center's Streaks tab (SN-769).
- */
 export function useWatchStreaks(enabled: boolean): WatchStreaksState {
-  const { isAuthenticated, followedStreams, watchStreaks } = useAppStore(
+  const { isAuthenticated, followedStreams, favoriteLiveStreams, watchStreaks } = useAppStore(
     useShallow((s) => ({
       isAuthenticated: s.isAuthenticated,
       followedStreams: s.followedStreams,
+      favoriteLiveStreams: s.following.favorites,
       watchStreaks: s.watchStreaks,
     })),
   );
@@ -55,10 +53,14 @@ export function useWatchStreaks(enabled: boolean): WatchStreaksState {
   const [claimedIds, setClaimedIds] = useState<Record<string, boolean>>({});
   const [claimError, setClaimError] = useState<string | null>(null);
 
-  const liveTwitchStreams = useMemo(
-    () => followedStreams.filter((s) => isTwitchStream(s) && !!s.user_id),
-    [followedStreams],
-  );
+  const liveTwitchStreams = useMemo(() => {
+    const seen = new Set<string>();
+    return [...followedStreams, ...favoriteLiveStreams].filter((s) => {
+      if (!isTwitchStream(s) || !s.user_id || seen.has(s.user_id)) return false;
+      seen.add(s.user_id);
+      return true;
+    });
+  }, [followedStreams, favoriteLiveStreams]);
   const liveIdsKey = useMemo(
     () => liveTwitchStreams.map((s) => s.user_id).sort().join(','),
     [liveTwitchStreams],
@@ -168,10 +170,7 @@ export function useWatchStreaks(enabled: boolean): WatchStreaksState {
   };
 }
 
-/**
- * Notification Center body for the Streaks tab.
- * Styled to match `.sn-notif-row` and `.sn-notif-empty-ring` in DynamicIsland.
- */
+/** Styled to match `.sn-notif-row` and `.sn-notif-empty-ring` in DynamicIsland. */
 export function WatchStreaksList({
   state,
   onSelectStream,
@@ -189,10 +188,10 @@ export function WatchStreaksList({
         </span>
         <div className="space-y-1">
           <span className="block text-[13px] font-medium text-textSecondary">
-            {loading ? 'Checking live followed channels...' : 'No active streaks right now'}
+            {loading ? 'Checking live followed and favorite channels...' : 'No active streaks right now'}
           </span>
           <span className="block text-[11.5px] text-white/40 max-w-[260px]">
-            Active streaks for live followed channels appear here so you can claim them in one click.
+            Active streaks for live followed and favorite channels appear here so you can claim them in one click.
           </span>
         </div>
       </div>
@@ -226,7 +225,7 @@ export function WatchStreaksList({
                 onSelectStream(row.stream);
               }
             }}
-            className={`sn-notif-row group cursor-pointer ${row.canShare ? 'sn-notif-row--unread' : ''}`}
+            className={`sn-notif-row group cursor-pointer [&>*]:!opacity-100 ${row.canShare ? 'sn-notif-row--unread' : ''}`}
           >
             <div className="relative flex-shrink-0">
               {row.stream.profile_image_url ? (
@@ -246,11 +245,9 @@ export function WatchStreaksList({
               <div className="truncate text-[13.5px] font-semibold text-white group-hover:text-accent transition-colors">
                 {displayName}
               </div>
-              <div className="flex items-center gap-1 text-[12px] text-white/55">
-                <WatchStreakFlame size={12} className="text-highlight-orange flex-shrink-0" />
-                <span className="tabular-nums font-medium text-white/75">
-                  {row.count} stream streak
-                </span>
+              <div className="flex items-center text-[12px] text-white/75">
+                <StreakMark count={row.count} size={12} ground="dark" className="!text-[12px] !gap-1" />
+                <span className="truncate" aria-hidden>-stream watch streak</span>
               </div>
             </div>
 
@@ -272,12 +269,12 @@ export function WatchStreaksList({
                   )}
                 </button>
               ) : wasClaimed ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-300">
+                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-[#6EE7B7]">
                   <Check size={11} />
                   Shared
                 </span>
               ) : (
-                <span className="text-[11px] font-medium text-white/40 px-1">
+                <span className="inline-flex items-center rounded-md bg-white/10 px-2 py-1 text-[11px] font-semibold text-white/85">
                   Active
                 </span>
               )}

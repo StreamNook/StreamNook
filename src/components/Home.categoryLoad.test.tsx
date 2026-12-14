@@ -278,7 +278,6 @@ describe('Home with a category that has no name yet', () => {
     await answer(lastCall('get_videos_by_game'), [[], null]);
     expect(text()).toContain('No videos exist for this category.');
 
-    // Each of these read the empty name before: "No one is streaming ."
     expect(text()).not.toMatch(/streaming \.| {2}| yet\.\s*yet|for \./);
   });
 
@@ -347,7 +346,6 @@ describe('Home with a category that has no name yet', () => {
     expect((searchBox() as HTMLInputElement).value).toBe('speedrun');
 
     // The box clears when the category changes, and the category is its id.
-    // Keyed on the name, as it was, this would clear it.
     await open({ ...ALPHA, name: 'Alpha Remastered' });
     expect((searchBox() as HTMLInputElement).value).toBe('speedrun');
 

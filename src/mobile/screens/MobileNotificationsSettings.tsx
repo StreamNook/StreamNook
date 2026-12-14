@@ -1,16 +1,6 @@
-// Mobile notification settings.
-//
-// The desktop panel is built around in-window delivery (toasts, the Dynamic
-// Island, positioning and edge offsets), none of which exist on a phone: the
-// system shade is the only surface that works when the app is backgrounded.
-// So this is its own panel over the SAME persisted settings fields.
-//
-// Three things silence notifications and only one of them is the runtime
-// permission. The app can be switched off wholesale in system settings, and a
-// single category can sit at IMPORTANCE_NONE, and the notification plugin can
-// see neither. A panel that reports only the permission is how someone ends up
-// being told everything is fine while they receive nothing, so all three are
-// read here and each one names its own fix.
+// Mobile notification settings: its own panel over the SAME persisted settings
+// fields as the desktop panel, which is built around in-window delivery that a
+// phone lacks (the system shade is the only surface that works backgrounded).
 import React, { createElement, useCallback, useEffect, useState } from 'react';
 import { ArrowSquareOut } from 'phosphor-react';
 import { BatteryWarning, BellRing, ChevronRight, Send, TriangleAlert } from 'lucide-react';
@@ -261,7 +251,6 @@ const MobileNotificationsSettings: React.FC = () => {
     await patch({ [key]: on } as Partial<LiveNotificationSettings>);
     if (on && permission !== 'granted' && permission !== 'blocked') await requestPermission();
   };
-  // The master switch asks the same way, when it brings back a type that is on.
   const toggleMaster = async () => {
     const on = !masterOn;
     await patch({ enabled: on });
@@ -525,9 +514,6 @@ const MobileNotificationsSettings: React.FC = () => {
   );
 };
 
-/** A state the page reports rather than a setting (a missing permission, a
- *  battery limit): its glyph and name on one line, what it means under the
- *  name, and the buttons that fix it under that, in the rows' text column. */
 const StatusBlock: React.FC<{
   icon: React.ReactNode;
   title: string;

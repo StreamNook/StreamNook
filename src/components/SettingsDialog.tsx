@@ -13,6 +13,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useScrimClose } from './settings/scrimClose';
+import { edgeFade, readEdges } from './chat/edgeFade';
 // Panels are lazy: exactly one renders at a time, so the whole settings tree
 // (the heaviest source directory in the app) stays out of the dialog's chunk
 // and each tab loads on first visit (or prefetches on hover/idle while open).
@@ -54,6 +55,7 @@ import { Tooltip } from './ui/Tooltip';
 import { requestChangelog } from '../utils/changelogEvents';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { useT } from '../i18n';
+import { openPluginTarget } from '../utils/pluginSearch';
 
 const SETTINGS_PAGE_KEY: Record<SettingsPageId, string> = {
   Profile: 'settings-page-profile',
@@ -113,6 +115,7 @@ const SettingsDialog = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [signOutConfirm, setSignOutConfirm] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
   const cancelScrollRef = useRef<(() => void) | null>(null);
   const lastHandledSeqRef = useRef<number>(0);
   // Closes only for a press that began and ended on the backdrop: a badge row
@@ -242,6 +245,10 @@ const SettingsDialog = () => {
   const handleResultSelect = (entry: SettingsIndexEntry) => {
     cancelActiveScroll();
     setSearchQuery('');
+    if (entry.plugin) {
+      openPluginTarget(entry.plugin);
+      return;
+    }
     const target = resolveSettingsTarget(entry.tab, entry.section, entry.sectionId);
     setActivePage(target.page);
     if (entry.sectionId === DISCORD_EDITOR_SECTION && features.discordRpc) {
@@ -268,13 +275,13 @@ const SettingsDialog = () => {
       return;
     }
     if (settingsNavSeq === lastHandledSeqRef.current) return;
-    lastHandledSeqRef.current = settingsNavSeq;
 
     let live = true;
     const isRowDeepLink = Boolean(settingsInitialRow && !settingsInitialRow.startsWith('rule:'));
 
     queueMicrotask(() => {
       if (!live) return;
+      lastHandledSeqRef.current = settingsNavSeq;
       setSearchQuery('');
       if (isRowDeepLink && settingsInitialRow) {
         // A link in the update notes names a row: land on it the way a search hit
@@ -699,7 +706,9 @@ const SettingsDialog = () => {
               <motion.div
                 layoutScroll
                 ref={contentRef}
-                className="scrollbar-thin flex-1 overflow-y-auto px-8 pb-8"
+                style={edgeFade({ top: scrolled, bottom: false })}
+                onScroll={(e) => setScrolled(readEdges(e.currentTarget).top)}
+                className="scrollbar-thin flex-1 overflow-y-auto px-8 pb-8 [scrollbar-gutter:stable]"
               >
                <div className="flex items-start gap-8">
                 <div className="min-w-0 flex-1">

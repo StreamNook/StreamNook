@@ -1,16 +1,7 @@
-// Update checking for the sideloaded Android build.
-//
-// There is no store to do this for us. The APK is downloaded from
-// streamnook.app, so nothing tells a user a newer build exists unless the app
-// asks - and until now nothing did: `/api/v1/update-android` has been serving a
-// manifest that no client ever read.
-//
-// The flow is deliberately hands-off. We do NOT download or install anything:
-// we open the same public download URL in the browser, and Android's package
-// installer takes over from there (the manifest ships REQUEST_INSTALL_PACKAGES
-// for exactly that). Downloading an APK ourselves would mean owning storage,
-// permissions, integrity checking and the installer intent, to arrive at the
-// same place the browser reaches on its own.
+// Update checking for the sideloaded Android build: the APK comes from
+// streamnook.app, so nothing tells a user a newer build exists unless the app asks.
+// Hands-off: we open the public download URL in the browser and Android's package
+// installer takes over (the manifest ships REQUEST_INSTALL_PACKAGES for that).
 import { invoke } from '@tauri-apps/api/core';
 import type { AndroidRelease } from '../types';
 import { Logger } from '../utils/logger';
@@ -26,11 +17,6 @@ const DOWNLOAD_URL = 'https://streamnook.app/download/android';
  * is the DESKTOP number. Android's version comes from the `tauri.android.conf.json`
  * override, and that override never reaches Cargo: it feeds the generated
  * tauri.properties and Gradle's versionName only.
- *
- * That mismatch made the first update check useless in the quietest possible
- * way. It compared latest 0.1.1 against "current" 8.3.9, concluded there was
- * nothing newer, and returned null - no error, no log, just a row that never
- * appeared.
  *
  * `getVersion()` reads the Tauri config version, and the CLI merges the
  * platform config before embedding it, so on Android it is the Android number.
@@ -64,7 +50,6 @@ function isNewer(latest: string, current: string): boolean {
   return false;
 }
 
-/** Returns the update when one is available, otherwise null. Never throws. */
 export async function checkForAndroidUpdate(): Promise<AndroidUpdate | null> {
   try {
     const current = await getAppVersion();
@@ -74,8 +59,7 @@ export async function checkForAndroidUpdate(): Promise<AndroidUpdate | null> {
     // the documented "no build published yet" state, not a failure.
     const m = await invoke<AndroidRelease | null>('get_android_changelog');
     // Logged at warn because Logger.debug is silenced by default and a phone
-    // has no devtools. This is the line that would have caught the version
-    // mismatch immediately instead of costing a release.
+    // has no devtools.
     Logger.warn(`[Update] running ${current}, published ${m?.version ?? 'none'}`);
     if (!m?.version || !isNewer(m.version, current)) return null;
     return { current, latest: m.version, size: m.size ?? undefined };
@@ -91,9 +75,7 @@ export async function checkForAndroidUpdate(): Promise<AndroidUpdate | null> {
  * Hands off to the browser, which hands off to Android's package installer.
  *
  * Returns whether the handoff was accepted, so a refusal can be said out loud.
- * This used to swallow the failure, and since the shell plugin's `open` cannot
- * work on Android at all (see `openExternal`), the update button did nothing
- * and said nothing, for everyone, every time.
+ * The shell plugin's `open` cannot work on Android at all (see `openExternal`).
  */
 export async function openAndroidUpdate(): Promise<boolean> {
   return openExternal(DOWNLOAD_URL);

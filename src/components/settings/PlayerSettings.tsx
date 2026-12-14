@@ -4,6 +4,7 @@ import { settingsOnceLoaded } from '../../utils/settingsOnceLoaded';
 import { restartApp } from '../../utils/restartApp';
 import { Dropdown } from '../ui/Dropdown';
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
 // Shared panel: both shells render it, so a platform branch here is legitimate.
 // Hides rows whose backing feature does not exist on Android.
 import { IS_LINUX, IS_MAC, IS_MOBILE } from '../../utils/platform';
@@ -126,6 +127,7 @@ const FillPreview = ({ on }: { on: boolean }) => {
 };
 
 const PlayerSettings = () => {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const { updateSettings } = useAppStore.getState();
   const resetFor = useSettingReset();
@@ -146,11 +148,14 @@ const PlayerSettings = () => {
   const autoSwitchRaid = autoSwitch?.auto_redirect_on_raid ?? true;
   const autoSwitchOfflineChat = autoSwitch?.stay_in_offline_chat ?? false;
   const autoSwitchPriority = autoSwitch?.priority_channels ?? [];
+  const streamQueue = settings.stream_queue;
+  const queueAdvanceOnOffline = streamQueue?.advance_on_offline ?? true;
+  const queueAdvanceOnCategory = streamQueue?.advance_on_category_change ?? false;
+  const queueSkipOffline = streamQueue?.skip_offline ?? true;
   const [priorityDraft, setPriorityDraft] = useState('');
   const followedStreams = useAppStore((s) => s.followedStreams);
   const videoPlayer = settings.video_player;
 
-  // Patch a few top-level video_player fields at once.
   const setVideoPlayer = (patch: Partial<typeof videoPlayer>) => {
     updateSettings({ ...settings, video_player: { ...videoPlayer, ...patch } });
   };
@@ -186,9 +191,8 @@ const PlayerSettings = () => {
   // The row description says so rather than leaving it to be discovered.
   const revealNeedsShift = aboutRevealNeedsShift(videoPlayer);
 
-  // Audio boost: a compressor + makeup-gain stage on the player audio. Merge the
-  // persisted values over the shared defaults so a missing/partial object still
-  // renders, and write the whole object back (it persists as one nested field).
+  // Persisted values merge over the shared defaults so a partial object still renders;
+  // the whole object is written back (it persists as one nested field).
   const audioBoost = { ...DEFAULT_AUDIO_BOOST, ...(videoPlayer?.audio_boost ?? {}) };
   const setAudioBoost = (patch: Partial<typeof audioBoost>) => {
     updateSettings({
@@ -196,11 +200,9 @@ const PlayerSettings = () => {
       video_player: { ...videoPlayer, audio_boost: { ...audioBoost, ...patch } },
     });
   };
-  // Shared fader descriptors (Boost first, then the five compressor params).
   const boostFaders = audioBoostFaderDefs(audioBoost);
 
-  // Song identification: capture length + retry count. Merge persisted over
-  // defaults and write the whole nested object back, mirroring audio boost.
+  // Written back whole, like audio boost.
   const songId = { ...DEFAULT_SONG_ID, ...(videoPlayer?.song_id ?? {}) };
   const setSongId = (patch: Partial<typeof songId>) => {
     updateSettings({
@@ -219,6 +221,19 @@ const PlayerSettings = () => {
         auto_redirect_on_raid: autoSwitchRaid,
         stay_in_offline_chat: autoSwitchOfflineChat,
         priority_channels: autoSwitchPriority,
+        ...patch,
+      },
+    });
+  };
+
+  const setStreamQueue = (patch: Partial<NonNullable<typeof streamQueue>>) => {
+    updateSettings({
+      ...settings,
+      stream_queue: {
+        items: streamQueue?.items ?? [],
+        advance_on_offline: queueAdvanceOnOffline,
+        advance_on_category_change: queueAdvanceOnCategory,
+        skip_offline: queueSkipOffline,
         ...patch,
       },
     });
@@ -263,8 +278,10 @@ const PlayerSettings = () => {
     // The phones share one section gap; the desktop keeps its wider one.
     <div className={IS_MOBILE ? 'space-y-6' : 'space-y-8'}>
       <p className="text-sm text-textSecondary px-1">
-        Most player controls (volume, quality, playback speed) are available directly in the video player.
-        These settings control advanced streaming behavior.
+        {t.or(
+          'settings-player-controls-hint',
+          'Most player controls (volume, quality, playback speed) are available directly in the video player. These settings control advanced streaming behavior.',
+        )}
       </p>
 
       {/* Desktop only. These toggle buttons in VideoPlayer's overlay, which the
@@ -444,6 +461,42 @@ const PlayerSettings = () => {
             <Toggle
               enabled={autoSwitchRaid}
               onChange={() => setAutoSwitch({ auto_redirect_on_raid: !autoSwitchRaid })}
+            />
+          }
+        />
+
+        <SettingsRow
+          title="Advance queue when stream ends"
+          onReset={resetFor(['stream_queue.advance_on_offline', true])}
+          description="Automatically load the next channel in your Stream Queue when the current stream goes offline."
+          control={
+            <Toggle
+              enabled={queueAdvanceOnOffline}
+              onChange={() => setStreamQueue({ advance_on_offline: !queueAdvanceOnOffline })}
+            />
+          }
+        />
+
+        <SettingsRow
+          title="Switch queue if category changes"
+          onReset={resetFor(['stream_queue.advance_on_category_change', false])}
+          description="Automatically advance to the next channel in your Stream Queue if the streamer switches to a different game or category."
+          control={
+            <Toggle
+              enabled={queueAdvanceOnCategory}
+              onChange={() => setStreamQueue({ advance_on_category_change: !queueAdvanceOnCategory })}
+            />
+          }
+        />
+
+        <SettingsRow
+          title="Skip offline queued streams"
+          onReset={resetFor(['stream_queue.skip_offline', true])}
+          description="Pass over offline channels in your Stream Queue until a live stream is found, leaving offline entries in place."
+          control={
+            <Toggle
+              enabled={queueSkipOffline}
+              onChange={() => setStreamQueue({ skip_offline: !queueSkipOffline })}
             />
           }
         />
@@ -1136,13 +1189,6 @@ const PlayerSettings = () => {
       </SettingsSection>
       )}
 
-      {/* Desktop only, for now. `applyAudioBoost` is called from exactly one
-          place - VideoPlayer.tsx - and the phone renders MobilePlayer, so every
-          control in here was inert on Android. Worth WIRING rather than
-          dropping at some point: phone speakers are quiet and this is the
-          setting that would help most. It is a small change (call
-          applyAudioBoost on the mobile <video> the same way), just not one to
-          make blind inside a settings audit. */}
       {!IS_MOBILE && (
       <SettingsSection
         id="settings-section-audio-boost"

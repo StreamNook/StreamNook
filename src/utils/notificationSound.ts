@@ -32,11 +32,8 @@ export const BUILT_IN_SOUNDS: SoundId[] = [
   'morse', 'pager', 'flip', 'arcade', 'gadget', 'ringtone', 'granvals',
 ];
 
-/** One note of a retro tone: pitch in Hz, start and length in seconds. */
 type Note = [hz: number, at: number, len: number];
 
-/** The retro set: short phone and handheld style beeps, each a run of plain
- *  notes on one waveform. */
 const RETRO: Record<RetroId, { wave: OscillatorType; notes: Note[] }> = {
   // "SMS" in Morse: ... -- ...
   morse: (() => {
@@ -165,7 +162,6 @@ function runWithRunningContext(ctx: AudioContext, play: (running: AudioContext) 
   play(ctx);
 }
 
-/** Any sound reference: a built-in tone id or a custom `file:<id>`. */
 export type SoundRef = SoundId | string;
 
 /** A volume setting (percent of the sound's own level, 0-200) as a gain
@@ -216,8 +212,6 @@ function playFile(id: string, path: string, scale: number): void {
       if (active.error || name === 'NotSupportedError') {
         if (fileAudio.get(id) === active) fileAudio.delete(id);
       }
-      // If a custom sound file is missing, blocked by asset scope, or failed
-      // to decode, fall back to a soft built-in tone instead of silent pings.
       if (name !== 'NotAllowedError') {
         playSound('boop', Math.round(scale * 100));
       }
@@ -363,10 +357,8 @@ export function playTestNotificationSound(
   playSound(prefs.sound_type || 'boop', prefs.sound_volume);
 }
 
-// Per-key cooldown tracking. Skipping plays inside the cooldown window avoids
-// audio spam in fast chats where the same phrase matches many messages in a
-// row. The key is caller-defined (typically a phrase id) so different keys
-// don't share a cooldown.
+// Skipping plays inside the cooldown avoids audio spam in fast chats where one phrase
+// matches many messages in a row; different keys never share a cooldown.
 const lastPlayedAt = new Map<string, number>();
 const DEFAULT_COOLDOWN_MS = 3000;
 // Older messages (history backfill, reconnect replay) shouldn't fire sounds —
@@ -378,7 +370,6 @@ export interface SoundPlayOptions {
   key: string;
   soundId: SoundRef | null | undefined;
   cooldownMs?: number;
-  /** True when the message came from history backfill rather than live IRC. */
   fromBackfill?: boolean;
   /** Local arrival clock stamped by Rust (`received_at_ms`); immune to NTP skew. */
   receivedAtMs?: number | null;
@@ -395,7 +386,6 @@ export function playSoundThrottled({
   sentAtMs,
 }: SoundPlayOptions): void {
   if (!soundId || fromBackfill) return;
-  // Streamer mode: no pings on stream.
   if (isStreamerModeActive()) return;
   const ageAnchor =
     receivedAtMs != null && Number.isFinite(receivedAtMs)

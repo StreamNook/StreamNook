@@ -5,6 +5,9 @@
  * this only words them.
  */
 
+import { tOr } from '../i18n';
+import { formatWhen } from './formatWhen';
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -20,23 +23,36 @@ export function agoLabel(iso: string | null | undefined, now: number = Date.now(
   const t = parse(iso);
   if (t === null) return null;
   const diff = Math.max(0, now - t);
-  if (diff < MINUTE) return 'just now';
-  if (diff < HOUR) return `${Math.floor(diff / MINUTE)}m ago`;
-  if (diff < DAY) return `${Math.floor(diff / HOUR)}h ago`;
-  if (diff < 2 * DAY) return 'yesterday';
-  if (diff < 30 * DAY) return `${Math.floor(diff / DAY)}d ago`;
-  if (diff < 365 * DAY) return `${Math.floor(diff / (30 * DAY))}mo ago`;
-  return `${Math.floor(diff / (365 * DAY))}y ago`;
+  if (diff < MINUTE) return tOr('time-just-now', 'just now');
+  if (diff < HOUR) {
+    const n = Math.floor(diff / MINUTE);
+    return tOr('time-minutes-ago', `${n}m ago`, { count: n });
+  }
+  if (diff < DAY) {
+    const n = Math.floor(diff / HOUR);
+    return tOr('time-hours-ago', `${n}h ago`, { count: n });
+  }
+  if (diff < 2 * DAY) return tOr('time-yesterday', 'yesterday');
+  if (diff < 30 * DAY) {
+    const n = Math.floor(diff / DAY);
+    return tOr('time-days-ago', `${n}d ago`, { count: n });
+  }
+  if (diff < 365 * DAY) {
+    const n = Math.floor(diff / (30 * DAY));
+    return tOr('time-months-ago', `${n}mo ago`, { count: n });
+  }
+  const n = Math.floor(diff / (365 * DAY));
+  return tOr('time-years-ago', `${n}y ago`, { count: n });
 }
 
 /** "Last live 3h ago", or "Offline" when the time is unknown. */
 export function lastLiveLabel(iso: string | null | undefined, now: number = Date.now()): string {
   const ago = agoLabel(iso, now);
-  return ago ? `Last live ${ago}` : 'Offline';
+  return ago ? tOr('home-last-live', `Last live ${ago}`, { ago }) : tOr('home-offline', 'Offline');
 }
 
 function clock(t: number): string {
-  return new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return formatWhen(new Date(t), undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
 function dayStart(t: number): number {
@@ -53,7 +69,7 @@ export function nextStreamLabel(iso: string | null | undefined, now: number = Da
   const days = Math.round((dayStart(t) - dayStart(now)) / DAY);
   if (days === 0) return `Today at ${clock(t)}`;
   if (days === 1) return `Tomorrow at ${clock(t)}`;
-  const weekday = new Date(t).toLocaleDateString(undefined, { weekday: 'short' });
+  const weekday = formatWhen(new Date(t), undefined, { weekday: 'short' });
   return `${weekday} at ${clock(t)}`;
 }
 

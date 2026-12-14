@@ -63,6 +63,11 @@ const CSS_ROWS: Record<string, Row> = {
   },
   'styles/globals.css|.update-pill': { d: 'rest', cover: '.update-pill' },
   'styles/globals.css|.sn-bulb-rainbow stop': { d: 'rests-ok' },
+  'styles/globals.css|.nook-tab': { d: 'instant-ok' },
+  'styles/globals.css|.sn-deck--pulse': {
+    d: 'instant-ok',
+    why: 'a 180 ms press bump on the emote button that starts and ends at scale 1; Performance mode and Motion Off drop it',
+  },
   'styles/globals.css|.sn-aurora-1': { d: 'rest', cover: '.sn-aurora-1' },
   'styles/globals.css|.sn-aurora-2': { d: 'rest', cover: '.sn-aurora-2' },
   'styles/globals.css|.animate-heart-drop': { d: 'instant-ok' },
@@ -213,6 +218,8 @@ const CSS_ROWS: Record<string, Row> = {
   // A preview's rim lighting up after a change; at once it is simply no rim.
   'styles/globals.css|.sn-preview-changed': { d: 'instant-ok' },
   'styles/globals.css|.sn-preview-scene': { d: 'instant-ok' },
+  'styles/globals.css|.sn-translated': { d: 'instant-ok' },
+  'styles/globals.css|.sn-translating': { d: 'instant-ok' },
   'styles/globals.css|.chest-attention': { d: 'rests-ok' },
   'styles/globals.css|.sn-ffz-anim-rainbow': { d: 'content', cover: FFZ },
   'styles/globals.css|.sn-ffz-anim-shake': { d: 'content', cover: FFZ },
@@ -258,6 +265,7 @@ const PULSE_LOADER_FILES = new Set([
   'components/badge/MissingNowStrip.tsx',
   'components/BadgeDetailOverlay.tsx',
   'components/ChannelPointsMenu.tsx',
+  'components/chat/ChatTranslateButton.tsx',
   'components/Home.tsx',
   'components/modroom/ModRoomPane.tsx',
   'components/SocialLinks.tsx',

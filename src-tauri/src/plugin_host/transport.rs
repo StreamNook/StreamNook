@@ -3,21 +3,62 @@
 
 use anyhow::{anyhow, bail, Result};
 use serde_json::Value;
+use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::time::{timeout, Instant};
 
 /// Frames above this size are a protocol violation (4 MiB).
 pub const MAX_FRAME_BYTES: usize = 4 * 1024 * 1024;
 
-/// Writes one framed JSON-RPC envelope.
-pub async fn write_frame<W: AsyncWrite + Unpin>(writer: &mut W, message: &Value) -> Result<()> {
+/// A frame goes out in pieces of this size, each with its own patience, so a
+/// large frame to a slow reader never reads as a stuck one.
+const WRITE_STEP: usize = 32 * 1024;
+
+/// The reader took nothing for longer than the caller would wait. Part of the
+/// frame may be in the pipe, so nothing more can be written to it.
+#[derive(Debug)]
+pub struct ReaderStalled;
+
+impl std::fmt::Display for ReaderStalled {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the reader stopped taking input")
+    }
+}
+
+impl std::error::Error for ReaderStalled {}
+
+/// Writes one framed JSON-RPC envelope. Each time the reader takes nothing for
+/// `patience`, `keep_waiting` says whether to go on, given how long it has been.
+pub async fn write_frame<W: AsyncWrite + Unpin>(
+    writer: &mut W,
+    message: &Value,
+    patience: Duration,
+    keep_waiting: impl Fn(Duration) -> bool,
+) -> Result<()> {
     let body = serde_json::to_vec(message)?;
     if body.len() > MAX_FRAME_BYTES {
         bail!("outgoing frame exceeds {MAX_FRAME_BYTES} bytes");
     }
-    let header = format!("Content-Length: {}\r\n\r\n", body.len());
-    writer.write_all(header.as_bytes()).await?;
-    writer.write_all(&body).await?;
-    writer.flush().await?;
+    let mut frame = format!("Content-Length: {}\r\n\r\n", body.len()).into_bytes();
+    frame.extend_from_slice(&body);
+    for piece in frame.chunks(WRITE_STEP) {
+        let began = Instant::now();
+        let step = async {
+            writer.write_all(piece).await?;
+            writer.flush().await
+        };
+        tokio::pin!(step);
+        loop {
+            match timeout(patience, step.as_mut()).await {
+                Ok(written) => {
+                    written?;
+                    break;
+                }
+                Err(_) if keep_waiting(began.elapsed()) => {}
+                Err(_) => return Err(ReaderStalled.into()),
+            }
+        }
+    }
     Ok(())
 }
 

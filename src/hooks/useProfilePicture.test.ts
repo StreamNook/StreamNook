@@ -1,9 +1,3 @@
-// Run with: npm test
-//
-// The "Profile pictures" source as the hooks apply it. The hooks are called as
-// plain functions with the store and the picture memo stubbed, so what is
-// checked is the wiring: on the Twitch source the picture memo is asked about
-// no id at all, so nothing reaches Rust or 7TV.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SevenTvPicture } from '../services/sevenTvPictures';
 

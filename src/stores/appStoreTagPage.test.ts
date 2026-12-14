@@ -74,14 +74,12 @@ describe('opening the Tag page', () => {
   });
 
   it('leaves the player full screen first', () => {
-    // Fails without the choreography: the page opened under the full screen player.
     useAppStore.setState({ isPlayerFullscreen: true });
     get().openTagPage(['Speedrun']);
     expect(leave).toHaveBeenCalledTimes(1);
   });
 
   it('switches another platform to Twitch and keeps All', () => {
-    // Fails without the switch: Kick's view showed a Twitch-only page.
     useAppStore.setState({ activePlatform: 'kick' });
     get().openTagPage(['Speedrun']);
     expect(get().activePlatform).toBe('twitch');

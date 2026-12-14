@@ -1,32 +1,17 @@
-// The pinned mentions at the top of a chat (SN-284 v2). Rust decides which
-// mentions are pinned, where each lives, how long it counts down and what its
-// row looks like; a surface draws the stack it is given, oldest at the top and
-// the newest at the bottom, each pin the real row of the chat it was said in
-// (the shell's own `ChatMessage` in its pinned variant, outside the chat list).
-//
-// - A pin of another chat carries a channel mark above its row.
-// - A press on the row opens it (`onOpenOwn` scrolls to it in this chat,
-//   `onOpenOther` opens the Mentions inbox at it); X closes one; Clear all sits
-//   on the count line and closes every pin the count names, by the ids that
-//   were drawn when the press began.
-// - While the pointer moved here in the last 2 seconds, or a finger is down,
-//   nothing is removed or moved (`pinsHold.ts`).
-// - The pins in view are reported (`reportVisible`) so Rust counts only what
-//   the viewer can see.
-// - The forms come from Rust's stack layout: `full` (every row, scrolling
-//   inside, newest in view), `floor` (the newest row and the count),
-//   `count_line` (one line with the count inline).
+// The pinned mentions at the top of a chat (SN-284 v2). Rust decides which mentions
+// are pinned, how long each counts down and what its row looks like; this draws the
+// stack it is given. While the pointer moved here in the last 2 seconds, or a finger
+// is down, nothing is removed or moved (`pinsHold.ts`).
 
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { X } from 'phosphor-react';
+import { ArrowBendUpLeft, X } from 'phosphor-react';
 import ChatMessage from '../ChatMessage';
 import { ProviderLogo } from '../ProviderLogo';
 import { Tooltip } from '../ui/Tooltip';
 import { useAppStore } from '../../stores/AppStore';
 import { useChatUserStore } from '../../stores/chatUserStore';
 import { NameColorToneContext } from '../../hooks/useNameColor';
-import { releaseRowImagesOnUnmount } from '../../utils/releaseImages';
 import { observeOffscreen } from '../../utils/offscreenPause';
 import { cosmeticsKey } from '../../utils/chatterIdentity';
 import { OVER_VIDEO_CLASS, useOverVideoStyle, useThemeDark } from '../../mobile/chat/overVideo';
@@ -46,9 +31,7 @@ const dismissIds = (ids: string[], undo: () => void) => {
   });
 };
 
-/** Warms the chatter store for a pin's author the way a chat row's list does,
- *  with the pin's own channel (never the surface's): the paint, 7TV badge and
- *  third-party badges of someone who has not chatted in this window load. */
+/** Uses the pin's own channel, never the surface's. */
 export function useWarmPinChatter(pin: MentionPin, warm: boolean): void {
   const row = pin.row;
   const key = row?.user_id ? cosmeticsKey(row.user_id, (row.provider ?? 'twitch') as ProviderId) : null;
@@ -69,7 +52,6 @@ export function useWarmPinChatter(pin: MentionPin, warm: boolean): void {
   }, [warm, key, row, channelId, channelName, pin.entry.sender_login, pin.entry.sender_name]);
 }
 
-/** A small dot for the clock: counting, or held while the viewer is away. */
 function ClockDot({ clock }: { clock: MentionPin['clock'] }) {
   if (clock === 'none') return null;
   const dot = (
@@ -91,28 +73,23 @@ function ClockDot({ clock }: { clock: MentionPin['clock'] }) {
 interface PinRowProps {
   pin: MentionPin;
   phone: boolean;
-  /** Draw the chatter store warm-up (never for the settings preview). */
   warm: boolean;
   onOpen: (pin: MentionPin) => void;
   onDismiss: (pin: MentionPin) => void;
+  onReply?: (pin: MentionPin) => void;
   onUsernameClick?: (pin: MentionPin, e: React.MouseEvent) => void;
 }
 
-/** One pin: its channel mark, its real row, its clock and X. */
-const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onUsernameClick }: PinRowProps) {
+const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onReply, onUsernameClick }: PinRowProps) {
   useWarmPinChatter(pin, warm);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const stop = observeOffscreen(el);
-    const release = releaseRowImagesOnUnmount(el);
-    return () => {
-      stop();
-      release?.();
-    };
+    return observeOffscreen(el);
   }, []);
   const mark = pin.channel_mark;
+  const showReply = !!onReply && !mark;
   const info = useMemo(
     () => ({ rev: pin.rev, dayLabel: pin.day ? dayLabelFor(pin.entry.at_ms) : null }),
     [pin.rev, pin.day, pin.entry.at_ms],
@@ -142,11 +119,17 @@ const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onUse
         role="button"
         tabIndex={0}
         aria-label={`${pin.entry.sender_name || pin.entry.sender_login} ${reply ? 'replied to you' : 'mentioned you'}. Open it`}
-        // The row's own right padding makes room for the clock, the run count and X (their
-        // widths and the inset, plus a little air), so a row's tint (a gift's wash) runs to the
+        // The row's own right padding makes room for the reply button, clock, run count and X
+        // (their widths and the inset, plus a little air), so a row's tint runs to the
         // card's edge and no word ever runs under the controls.
         className={`cursor-pointer ${
-          phone ? (pin.run > 1 ? '[&>*]:!pr-[78px]' : '[&>*]:!pr-[54px]') : pin.run > 1 ? '[&>*]:!pr-[70px]' : '[&>*]:!pr-[46px]'
+          showReply
+            ? phone
+              ? pin.run > 1 ? '[&>*]:!pr-[114px]' : '[&>*]:!pr-[90px]'
+              : pin.run > 1 ? '[&>*]:!pr-[98px]' : '[&>*]:!pr-[74px]'
+            : phone
+              ? pin.run > 1 ? '[&>*]:!pr-[78px]' : '[&>*]:!pr-[54px]'
+              : pin.run > 1 ? '[&>*]:!pr-[70px]' : '[&>*]:!pr-[46px]'
         }`}
         onClick={(e) => {
           if ((e.target as HTMLElement).closest('a, button, input')) return;
@@ -174,6 +157,21 @@ const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onUse
       <div className={`absolute right-1.5 flex items-center gap-1.5 ${mark ? 'top-[26px]' : 'top-1.5'}`}>
         {pin.run > 1 && <span className="text-[11px] font-semibold tabular-nums text-textMuted">×{pin.run}</span>}
         <ClockDot clock={pin.clock} />
+        {showReply && (
+          <Tooltip content="Reply" side="top">
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => onReply(pin)}
+              aria-label={`Reply to ${pin.entry.sender_name || pin.entry.sender_login}`}
+              className={`flex items-center justify-center rounded-lg text-textSecondary/70 transition-colors hover:bg-white/10 hover:text-textPrimary ${
+                phone ? 'h-8 w-8' : 'h-6 w-6'
+              }`}
+            >
+              <ArrowBendUpLeft size={13} weight="bold" />
+            </button>
+          </Tooltip>
+        )}
         <button
           type="button"
           // A tap here never takes the keyboard down mid-reply.
@@ -192,9 +190,8 @@ const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onUse
 });
 
 export interface MentionPinsBlockProps {
-  /** Rust's answer for this surface, oldest first. */
+  /** Oldest first. */
   pins: readonly MentionPin[];
-  /** How the stack draws this card. */
   form: PinsForm;
   /** The slot's height from the stack; the block never grows past it. */
   height?: number;
@@ -205,22 +202,19 @@ export interface MentionPinsBlockProps {
   phone?: boolean;
   /** Chat drawn over the video: dark ink and backing in every theme. */
   overVideo?: boolean;
-  /** The pin's chat is this surface's chat: scroll to it. */
   onOpenOwn: (pin: MentionPin) => void;
-  /** Another chat's pin: open the Mentions inbox at it. */
   onOpenOther: (pin: MentionPin) => void;
+  /** One-click reply to an own-chat pin without jumping or pausing chat (SN-814). */
+  onReply?: (pin: MentionPin) => void;
   /** The pins in view changed (every id; empty when not shown). */
   reportVisible?: (ids: string[]) => void;
-  /** A press on a pin's name, with the pin's own chat. */
   onUsernameClick?: (pin: MentionPin, e: React.MouseEvent) => void;
-  /** Warm the chatter store (false for the settings preview). */
+  /** False for the settings preview. */
   warm?: boolean;
-  /** Reports the block's drawn heights per form to the stack's cache. */
   onMeasure?: (m: { form: PinsForm; height: number }) => void;
   className?: string;
 }
 
-/** The pins block: a stack of real rows with a count line. */
 export function MentionPinsBlock({
   pins: live,
   form,
@@ -231,6 +225,7 @@ export function MentionPinsBlock({
   overVideo = false,
   onOpenOwn,
   onOpenOther,
+  onReply,
   reportVisible,
   onUsernameClick,
   warm = true,
@@ -240,7 +235,6 @@ export function MentionPinsBlock({
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // ---- hold ---------------------------------------------------------------
   const [frozen, setFrozen] = useState<MentionPin[] | null>(null);
   const liveRef = useRef(live);
   liveRef.current = live;
@@ -279,7 +273,6 @@ export function MentionPinsBlock({
   }, [frozen, release]);
   useEffect(() => () => clearTimeout(holdTimer.current), []);
 
-  // ---- X ------------------------------------------------------------------
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const shownPins = useMemo(() => {
     const base = frozen ? mergeHeld(frozen, live) : live;
@@ -295,7 +288,6 @@ export function MentionPinsBlock({
       }),
     );
   }, []);
-  // Ids Rust no longer pins leave the set as it grows.
   useEffect(() => {
     setGone((prev) => {
       if (prev.size === 0) return prev;
@@ -308,15 +300,12 @@ export function MentionPinsBlock({
   // Clear all takes the ids drawn when the press began, so a pin that lands
   // between the press and the click is never closed unseen.
   const clearIds = useRef<string[]>([]);
-  // A press that began on the button; the keyboard (no press) closes what is drawn now.
-  // Either way the press is spent: the next one starts from nothing.
   const clearAll = () => {
     const ids = clearIds.current.length ? clearIds.current : shownPins.map((p) => p.entry.id);
     clearIds.current = [];
     putAway(ids);
   };
 
-  // ---- what is in view ----------------------------------------------------
   const drawn = form === 'full' ? shownPins : form === 'count_line' ? [] : shownPins.slice(-1);
   const drawnKey = drawn.map((p) => p.entry.id).join('|');
   useEffect(() => {
@@ -350,11 +339,9 @@ export function MentionPinsBlock({
     return () => io.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- drawnKey stands for `drawn`
   }, [shown, drawnKey, reportVisible]);
-  // Not mounted any more: nothing of it is in view.
   useEffect(() => () => reportVisible?.([]), [reportVisible]);
 
   const shownPinsLength = shownPins.length;
-  // ---- the newest stays in view -------------------------------------------
   const lastId = shownPins[shownPins.length - 1]?.entry.id;
   const stuckToEnd = useRef(true);
   const frozenRef = useRef(frozen);
@@ -380,7 +367,6 @@ export function MentionPinsBlock({
     syncEdges();
   }, [lastId, form, frozen, shownPins.length, syncEdges]);
 
-  // ---- measuring (the stack keeps the last height of each form) -----------
   // The list pans only when its rows overflow, and only from a touch that starts
   // on a row; otherwise a touch on it is just a tap and never a scroll.
   useEffect(() => {
@@ -488,6 +474,7 @@ export function MentionPinsBlock({
       warm={warm}
       onOpen={open}
       onDismiss={(p) => putAway([p.entry.id])}
+      onReply={onReply}
       onUsernameClick={onUsernameClick}
     />
   );

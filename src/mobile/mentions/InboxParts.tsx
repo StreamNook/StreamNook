@@ -2,6 +2,7 @@
 // the kind's mark on it, and a message with its emotes.
 import React, { useState } from 'react';
 import { AtSign, Gift, Highlighter, MessageCircle, Reply } from 'lucide-react';
+import { useAppStore } from '../../stores/AppStore';
 import type { MentionEntry, MentionPart } from '../../types';
 import type { FaceInfo } from './inboxModel';
 
@@ -58,29 +59,70 @@ export const InboxFace: React.FC<{ face: FaceInfo; avatar: string | null; size: 
 /** Words and emotes in order, emotes at the text's height; the plain text when
  *  there are no parts. */
 export const InboxParts: React.FC<{ parts: MentionPart[]; text: string; emote: number }> = ({ parts, text, emote }) => {
+  const blurUnlisted = useAppStore((s) => s.settings.chat_design?.blur_unlisted_7tv_emotes ?? false);
+  const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   if (!parts.length) return <>{text}</>;
+  const reveal = (key: string) => {
+    setRevealed((prev) => {
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+  };
   return (
     <>
-      {parts.map((p, i) =>
-        p.type === 'emote' ? (
-          <img
-            key={i}
-            src={p.url}
-            alt={p.name}
-            title={p.name}
-            draggable={false}
-            className="inline-block align-middle -my-1 mx-px object-contain"
-            style={{ height: emote, maxWidth: emote * 3 }}
-          />
-        ) : (
-          <React.Fragment key={i}>{p.text}</React.Fragment>
-        ),
-      )}
+      {parts.map((p, i) => {
+        if (p.type === 'emote') {
+          const revealKey = `${i}-${p.name}-${p.url}`;
+          const isBlurred = blurUnlisted && Boolean(p.is_unlisted) && !revealed.has(revealKey);
+          if (isBlurred) {
+            return (
+              <span
+                key={i}
+                role="button"
+                tabIndex={0}
+                data-unlisted-blurred="true"
+                aria-label={`Reveal unlisted 7TV emote ${p.name}`}
+                className="inline-flex items-center justify-center align-middle -my-1 mx-px overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  reveal(revealKey);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    reveal(revealKey);
+                  }
+                }}
+              >
+                <img
+                  src={p.url}
+                  alt={p.name}
+                  draggable={false}
+                  className="inline-block align-middle object-contain"
+                  style={{ height: emote, maxWidth: emote * 3, filter: 'blur(5px)', transform: 'scale(1.08)' }}
+                />
+              </span>
+            );
+          }
+          return (
+            <img
+              key={i}
+              src={p.url}
+              alt={p.name}
+              draggable={false}
+              className="inline-block align-middle -my-1 mx-px object-contain"
+              style={{ height: emote, maxWidth: emote * 3 }}
+            />
+          );
+        }
+        return <React.Fragment key={i}>{p.text}</React.Fragment>;
+      })}
     </>
   );
 };
 
-/** A mention as the chat drew it, or the line for one a moderator deleted. */
 export const InboxMessage: React.FC<{ entry: MentionEntry; emote: number }> = ({ entry, emote }) => {
   if (entry.removed) return <span className="italic text-textMuted">Message deleted by a moderator</span>;
   return <InboxParts parts={entry.parts ?? []} text={entry.text} emote={emote} />;

@@ -6,7 +6,7 @@
 //
 // Rows that never pass the Rust rule engine (VOD replay, a raw IRC string the
 // backend could not parse, an optimistic local row) carry no stamp and show
-// their display name, the value they showed before the stamp existed.
+// their display name.
 //
 // Nicknames are saved and looked up under ONE key, built here for both sides:
 // the bare user id for Twitch, `provider:id` for every other platform (the
@@ -36,7 +36,6 @@ export function rowOverrideKey(row: { provider?: ProviderId; tags: Map<string, s
   return overrideKey(chatterId(row), chatterProvider(row));
 }
 
-/** The author name before the viewer's nickname override. */
 export function rowBaseName(row: NamedRow): string {
   return row.metadata?.shown_name || row.tags.get('display-name') || row.displayName || row.username;
 }
@@ -49,7 +48,6 @@ export function rowSenderNames(row: NamedRow): string[] {
   return names.filter((n, i): n is string => !!n && names.indexOf(n) === i);
 }
 
-/** `text` without a leading author name (any of `names`, case-insensitive). */
 export function stripLeadingName(text: string, names: readonly (string | undefined)[]): string {
   const lower = text.toLowerCase();
   // Longest first, so "mochi_panda" is not cut down by a shorter alias.

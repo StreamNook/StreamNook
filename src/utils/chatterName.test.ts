@@ -86,7 +86,6 @@ describe('a saved nickname for a localized chatter', () => {
     ['msg-id', 'resub'],
   ]);
 
-  // The id each surface hands the card when this chatter is clicked.
   const savePaths: Record<string, string | undefined> = {
     'plain row': chatterId(plain),
     'watch-streak card': chatterId(streak),

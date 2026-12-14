@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // Whether a moving profile picture is seen, driven end to end through the
 // shared watcher with a fake document: the observer reports, the covering
 // layers come and go through the events that announce them, and the picture

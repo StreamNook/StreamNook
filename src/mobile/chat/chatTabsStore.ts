@@ -1,14 +1,7 @@
-// Open chat tabs: the strip under the player and the Chats screen.
-//
-// The tab rules live in Rust (`services/chat_tabs.rs`), shared with the iPhone
-// app: the stream tab is first and not closable, a room already open is never
-// opened twice, closing the room on screen falls back to the first one left,
-// and every stream the player starts puts its own tab on screen. Rooms you open
-// yourself are your chats: Rust saves them per account, restores them at
-// launch and joins them on the first look at the Chats screen (or when a
-// stream starts). This store mirrors Rust's list (from each command's answer
-// and the `chat-tabs` event, newest revision wins) and applies the connections
-// each change asks for.
+// Open chat tabs: the strip under the player and the Chats screen. The tab
+// rules live in Rust (`services/chat_tabs.rs`), shared with the iPhone app;
+// this store mirrors Rust's list (each command's answer and the `chat-tabs`
+// event, newest revision wins) and applies the connections each change asks for.
 //
 // Every tab holds its own reference on the shared IRC connection via
 // chatConnectionStore's `acquireChannel`/`releaseChannel`, which is
@@ -31,7 +24,6 @@ export interface ChatTab {
   /** Slice key in chatConnectionStore's space: bare lowercased login for Twitch,
    *  `kick:slug` otherwise. Unique per tab, and what useChannelChat reads. */
   channel: string;
-  /** Platform the room is on. */
   provider: ProviderId;
   /** The bare name the platform addresses the room by (login or slug). What
    *  acquire/release, emote loads and sending take. */
@@ -40,7 +32,6 @@ export interface ChatTab {
    *  null on other platforms: a Kick id is numeric too, and passed to Helix it
    *  names an unrelated Twitch account. */
   channelId: string | null;
-  /** Display name for the tab label. */
   label: string;
   /** Channel avatar for the tab. Absent falls back to an initial. */
   avatar?: string | null;
@@ -53,15 +44,11 @@ export interface ChatTab {
   /** Live now; null until the room's live line has answered. */
   live: boolean | null;
   viewerCount: number | null;
-  /** Mentions of you here not read yet. */
   mentions: number;
 }
 
-/** Whether the rooms are joined: restored and waiting for a first look,
- *  joined, or left after a while in the background. */
 export type ChatConnection = 'idle' | 'connected' | 'parked';
 
-/** A tab as Rust sends it. */
 interface RustTab {
   channel: string;
   provider: ProviderId;
@@ -98,7 +85,6 @@ interface ChatTabsState {
   tabs: ChatTab[];
   activeChannel: string | null;
   connection: ChatConnection;
-  /** Unread mentions across every tab: the Chats tab's badge. */
   mentionTotal: number;
   /** Android leaves every room after this long in the background with no player. */
   parkAfterSecs: number;
@@ -106,7 +92,6 @@ interface ChatTabsState {
   keepAwakeIdleSecs: number;
   /** Rust's revision of the list shown, so an older answer never wins. */
   revision: number;
-  /** Bumped per channel to force a chat reload. */
   reloadNonce: Record<string, number>;
 
   /** Point the stream-following tab at a new channel. `focus`: the viewer
@@ -137,13 +122,11 @@ interface ChatTabsState {
   removeTab: (channel: string) => void;
   setActive: (channel: string) => void;
   reload: (channel: string) => void;
-  /** Reads the saved chats (at launch: Rust restores them, not joined yet). */
   load: () => void;
   /** Joins every chat not joined yet: the Chats screen's first look. With
    *  `resume`, the return from the background: Rust joins a parked list only.
    *  Settles once the answer is applied (its joins started, see `settleJoins`). */
   connect: (opts?: { resume?: boolean }) => Promise<void>;
-  /** Leaves every chat after a while in the background (refused under a stream). */
   park: () => void;
   /** Keeps the stream's chat after the player closes, or lets it close with it.
    *  Answers true once Rust's list shows the room so, false otherwise. */
@@ -172,7 +155,6 @@ function room(channel: string, channelId: string | null, label: string, avatar?:
 
 let listening = false;
 
-/** Joins a tab change started that have not settled. */
 const pendingJoins = new Set<Promise<unknown>>();
 
 /** Waits, at most `capMs`, for every room a tab change asked to join to be
@@ -193,7 +175,6 @@ export async function settleJoins(capMs: number): Promise<void> {
 }
 
 export const useChatTabsStore = create<ChatTabsState>((set, get) => {
-  /** Shows Rust's list unless a newer one is already on screen. */
   const mirror = (view: RustView | null | undefined) => {
     if (!view || view.revision < get().revision) return;
     set({
@@ -207,7 +188,6 @@ export const useChatTabsStore = create<ChatTabsState>((set, get) => {
     });
   };
 
-  /** Mirrors the change, then leaves and joins the rooms it names. */
   const apply = (change: RustChange | null | undefined) => {
     if (!change) return;
     mirror(change);
@@ -301,9 +281,6 @@ export const useChatTabsStore = create<ChatTabsState>((set, get) => {
         ...(focus && channel ? { focus: true } : {}),
       }),
 
-    // Rust saves the choice and moves the stream tab to that platform's room
-    // (or back to the watched one with null); the answer's joins and leaves
-    // are applied like any other tab change.
     setChatFrom: (provider, channel, member) =>
       change('chat_tabs_set_chat_from', { provider, channel, member }),
 
@@ -314,7 +291,6 @@ export const useChatTabsStore = create<ChatTabsState>((set, get) => {
 
     setActive: (channel) => {
       follow();
-      // Shown at once; Rust's answer confirms it (or puts back a room that is gone).
       const key = channel.toLowerCase();
       if (get().tabs.some((t) => t.channel === key)) set({ activeChannel: key });
       void send<RustChange>('chat_tabs_set_active', { channel })

@@ -1,17 +1,16 @@
-// Settings > Chat's pinned chat preview (unlabelled: it is simply chat). Rust
-// builds each scene's rows from real Twitch chat lines through the path a live
-// line takes (services/chat_preview.rs: parse, your rules, the row view), and
-// the REAL chat row (ChatMessage) draws them inside the same column chat uses.
-// So a cheer, a raid, an emote or a reply looks here exactly as chat draws it,
-// and every setting shows the moment it is saved. The rows follow the section
-// being read (names and badges, events, mentions, links, emotes, hidden
-// messages, highlights). The made-up chatters' 7TV cosmetics (not part of a
-// chat line) come from the overlay builder's samples through
-// PreviewChattersContext, never the chat-user store real chat completes from.
+// Settings > Chat's pinned chat preview. Rust builds each scene's rows through
+// the path a live line takes (services/chat_preview.rs), and the REAL chat row
+// draws them, so every setting shows exactly as chat draws it the moment it is
+// saved. The made-up chatters' 7TV cosmetics come from the overlay builder's
+// samples through PreviewChattersContext, never the chat-user store.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ScrollbarMarks } from '../chat/ScrollbarMarks';
 import { collectMarks, FALLBACK_MARK_KINDS } from '../chat/scrollbarMarkLayout';
 import { IS_MAC } from '../../utils/platform';
+import { chatBackgroundAttr } from '../../utils/chatBackground';
+import type { ChatBackgroundStyle } from '../../types';
+import type { ChatPaddingStyle } from '../../utils/chatLayoutUtils';
+import { EffectiveChatSettingsContext, useEffectiveChatSettings } from '../chat/chatProfileContextStore';
 import { invoke } from '@tauri-apps/api/core';
 import ChatMessage from '../ChatMessage';
 import { useAppStore } from '../../stores/AppStore';
@@ -40,7 +39,6 @@ import { useChatTopStack } from '../chat/chatTopStack';
 
 type Moderation = { type: 'timeout' | 'ban' | 'deleted'; duration?: number };
 
-/** Rust's answer (services/chat_preview.rs PreviewChat). */
 interface PreviewChat {
   rows: BackendChatMessage[];
   poll: PollView | null;
@@ -79,6 +77,7 @@ const SCENE_OF: Record<string, Scene> = {
   'Highlight Phrases': 'highlights',
   'Username Highlights': 'highlights',
   'Badge Highlights': 'highlights',
+  StreamNook: 'highlights',
 };
 
 /** What moderation did to a sample row (chat learns it from CLEARMSG and
@@ -147,9 +146,25 @@ const SWALLOW = {
  * hover buttons your settings choose, built by chat's own hooks; nothing in
  * it can be pressed.
  */
-export function LiveChatPreview({ moderation = false }: { moderation?: boolean } = {}) {
+export function LiveChatPreview({
+  moderation = false,
+  backgroundPreview = null,
+  paddingPreview = null,
+}: {
+  moderation?: boolean;
+  backgroundPreview?: ChatBackgroundStyle | null;
+  paddingPreview?: ChatPaddingStyle | null;
+} = {}) {
   const settings = useAppStore((s) => s.settings);
   const design = settings.chat_design;
+  const effective = useEffectiveChatSettings();
+  const rowSettings = useMemo(
+    () =>
+      paddingPreview && effective.chatDesign
+        ? { ...effective, chatDesign: { ...effective.chatDesign, padding_style: paddingPreview } }
+        : null,
+    [effective, paddingPreview],
+  );
   const user = useAppStore((s) => s.currentUser);
   const section = useSectionInView();
   const scene: Scene = (section && SCENE_OF[section]) || 'conversation';
@@ -293,7 +308,6 @@ export function LiveChatPreview({ moderation = false }: { moderation?: boolean }
       ),
     [rows, marksOn, markKinds],
   );
-  // Like chat, the list sits on its newest line.
   const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -327,7 +341,12 @@ export function LiveChatPreview({ moderation = false }: { moderation?: boolean }
     // The chat panel's own surface (the app's chat column is plain
     // bg-background, square, unframed) at the default chat width, so lines wrap
     // where chat's do.
-    <div ref={setColumn} className="relative w-full max-w-[402px] overflow-hidden bg-background" {...(moderation ? SWALLOW : {})}>
+    <div
+      ref={setColumn}
+      className="relative w-full max-w-[402px] overflow-hidden bg-background"
+      data-chat-bg={chatBackgroundAttr(backgroundPreview ?? design?.chat_background)}
+      {...(moderation ? SWALLOW : {})}
+    >
       <PinnedBar
         pins={preview.pins}
         expanded={pinOpen}
@@ -351,6 +370,7 @@ export function LiveChatPreview({ moderation = false }: { moderation?: boolean }
           {showPolls && preview.poll && <PollOverlay key="poll" previewView={preview.poll} stack={topStack.control.poll} />}
         </ChatOverlayStack>
       )}
+      <EffectiveChatSettingsContext.Provider value={rowSettings}>
       <PreviewChattersContext.Provider value={chatters}>
         {/* Chat's own scrolling list (ChatMessageList's scroll root classes),
             as tall as the window allows, on its newest line. */}
@@ -398,6 +418,7 @@ export function LiveChatPreview({ moderation = false }: { moderation?: boolean }
           emotesReady={badgesReady}
         />
       </PreviewChattersContext.Provider>
+      </EffectiveChatSettingsContext.Provider>
       {changed && <span key={sig} aria-hidden className="sn-preview-changed pointer-events-none absolute inset-0" />}
     </div>
   );

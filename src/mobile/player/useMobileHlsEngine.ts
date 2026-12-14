@@ -22,10 +22,6 @@
 // steps are coarse enough to hear), so without something holding the playhead
 // it drifts further behind across a session. It only ever nudges playbackRate,
 // never seeks; seeking a live stream toward the edge mid-playback freezes it.
-//
-// Before these landed the phone had none of the three, which is why the Low
-// Latency setting appeared to do nothing at all: the backend was serving the
-// right thing and the player was ignoring it.
 import { useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import { invoke } from '@tauri-apps/api/core';
@@ -76,7 +72,6 @@ export type MobilePlayerFailure = 'network' | 'media' | 'stall' | 'timeout' | 'u
 // A failure is retried a set number of times and then shown, never looped: the
 // low-latency route falls back to whole segments once, then the player is
 // rebuilt twice (after 1 s, then 2 s) before the error and its Retry appear.
-// hls.js's own recovery used to run forever under an endless loading mark.
 const MAX_RELOADS = 2;
 // A rebuffer that makes no progress for this long is a dead stream, not a slow
 // one. Without it a relay that keeps answering with nothing new held the

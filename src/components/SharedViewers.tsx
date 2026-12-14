@@ -11,14 +11,9 @@ import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from './ui/glazeButtons';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { IMG_DECODING } from '../utils/platform';
 
-// Twitch's Shared Viewership, presented as its own thing rather than folded
-// into the viewer count: the others' faces and "Together" beside the channel's
-// name on cards and rows, the same capsule in the chat header, both opening who
-// the channel is streaming with. A card whose channel shares its chat outside
-// such a group gets the same credit with a chat mark and "Shared chat". Rust
-// decides who is in a group (live members only), orders them (the channel
-// itself first, then by their own viewers) and keeps the counts current; this
-// only draws it and hands clicks on.
+// Twitch's Shared Viewership as its own credit ("Together", or "Shared chat" outside a group)
+// beside the channel's name and in the chat header. Rust decides who is in a group, orders
+// it and keeps the counts; this only draws it and hands clicks on.
 
 const STACK_MAX = 3;
 const OPEN_DELAY_MS = 150;
@@ -27,7 +22,6 @@ const POPOVER_WIDTH = 272;
 const EDGE = 8;
 
 function Avatar({ member, size }: { member: Collaborator; size: number }) {
-  // Shared Viewership is Twitch-only, so `user_id` is a Twitch id.
   return member.avatar_url ? (
     <SevenTvAvatar
       cosmeticsId={member.user_id}
@@ -213,13 +207,7 @@ function MultiNookActions({ collab, onDone }: { collab: ChannelGroup; onDone: ()
   );
 }
 
-/**
- * Who a channel is streaming with: the group's faces and combined count, each
- * member with their own count, a member's row switching to their stream
- * (`onOpenChannel`) and, where the window has a MultiNook grid
- * (`allowMultiNook`), the whole group into it. The popover and the phone's
- * sheet both draw this.
- */
+/** Who a channel is streaming with. The popover and the phone's sheet both draw this. */
 export function TogetherPanel({
   collab,
   onOpenChannel,
@@ -279,12 +267,7 @@ export function TogetherPanel({
   );
 }
 
-/**
- * The trigger that opens the panel on hover or click. `name` is the credit
- * beside a stream card's channel name (the card underneath stays clickable, so
- * nothing here reaches it); `header` is the "Together" capsule in the chat
- * header and the title bar, glass inside their glass.
- */
+/** The trigger that opens the panel on hover or click, as a credit beside a channel's name. */
 export function TogetherChip({
   collab,
   variant,
@@ -292,7 +275,8 @@ export function TogetherChip({
   allowMultiNook = false,
 }: {
   collab: ChannelGroup;
-  variant: 'name' | 'header';
+  /** `video` sits over moving pictures, so it is dark glass and white on every theme. */
+  variant: 'name' | 'video';
   onOpenChannel?: (login: string) => void;
   allowMultiNook?: boolean;
 }) {
@@ -349,17 +333,13 @@ export function TogetherChip({
     : null;
 
   const trigger =
-    variant === 'name' ? (
-      <NameCredit collab={collab} lit={` transition-colors hover:bg-white/[0.18]${anchor ? ' !bg-white/[0.18]' : ''}`} />
+    variant === 'video' ? (
+      <NameCredit
+        collab={collab}
+        lit={` border border-white/15 !text-white transition-colors hover:!bg-black/45 ${anchor ? '!bg-black/45' : '!bg-black/30'}`}
+      />
     ) : (
-      // The chat header's scale: a 26px capsule of the flat glaze, 18px faces,
-      // 11.5px semibold, like every other object in that row.
-      <span
-        className={`chrome-glaze chrome-glaze--flat chat-header-capsule gap-1.5 pl-1 pr-2.5 font-semibold text-textPrimary transition-[filter] hover:brightness-125${anchor ? ' brightness-125' : ''}`}
-      >
-        <CollabAvatarStack collab={collab} size={18} />
-        <span className="chat-header-badge-label">Together</span>
-      </span>
+      <NameCredit collab={collab} lit={` transition-colors hover:bg-white/[0.18]${anchor ? ' !bg-white/[0.18]' : ''}`} />
     );
 
   return (

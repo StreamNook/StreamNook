@@ -39,6 +39,8 @@ export interface HereDrop {
   pending: boolean;
   /** Minutes in, but the game account is not linked: Connect opens the campaign's `link_url`. */
   connect: boolean;
+  /** Twitch grants it only once the game account is linked; its minutes still count. */
+  needs_link?: boolean;
   /** Minutes in, but Twitch has not granted the claim and there is no page to link; the auto-claim tries again later. */
   watched: boolean;
   /** Watching cannot earn it yet: it needs an earlier reward first (`detail` says which). Never the lead. */
@@ -65,9 +67,16 @@ export interface HereCampaign {
   started: boolean;
   /** The game's page to link the account, for Connect. */
   link_url: string | null;
+  /** Not linked, with a page to link it, and a reward that needs it: said up front with Connect. */
+  needs_link?: boolean;
+  /** Rust's line shown beside Connect when `needs_link`. */
+  link_prompt?: string | null;
   cumulative_minutes: number;
   drops: HereDrop[];
 }
+
+/** What a reward reads once its minutes are in while the game account it needs is not linked. */
+export const WATCHED_LINK_TO_CLAIM = 'Watched · link to claim';
 
 /** Rust `watch_drops::WatchDrops`. An empty `channel_id` is the empty view. */
 export interface WatchDrops {
@@ -85,6 +94,7 @@ export interface WatchDrops {
   stall_episode: number;
   /** The viewer tucked the lip away; Rust clears it when something is worth showing. */
   lip_hidden: boolean;
+  inventory_stale?: boolean;
 }
 
 export interface WatchDropsSnapshot {
@@ -100,7 +110,6 @@ let readers = 0;
 let generation = 0;
 let unlisten: (() => void) | null = null;
 
-/** Takes `next` when it is newer than what is held. True when it was taken. */
 export function applyWatchDrops(next: WatchDropsSnapshot | null | undefined): boolean {
   if (!next || !next.view) return false;
   if (current && next.rev <= current.rev) return false;
@@ -164,16 +173,13 @@ const subscribeNothing = (): (() => void) => () => {};
  *  chat with the setting off holds no listener. */
 export const subscribeFor = (enabled: boolean) => (enabled ? subscribe : subscribeNothing);
 
-/** The drops model while `enabled`, else null. */
 export function useWatchDrops(enabled = true): WatchDropsSnapshot | null {
   const getter = enabled ? getWatchDrops : getNothing;
   return useSyncExternalStore(subscribeFor(enabled), getter, getter);
 }
 
-/** For tests: how many readers hold the listener. */
 export const watchDropsReaders = (): number => readers;
 
-/** For tests only. */
 export function resetWatchDropsForTest(): void {
   current = null;
   changeListeners.clear();

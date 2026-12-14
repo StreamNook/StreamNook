@@ -1,24 +1,8 @@
-// Turning something a person typed or pasted into (provider, channel).
-//
-// Two shapes exist on purpose, and conflating them breaks one of the callers:
-//
-//   parseYouTubeLink       - LINKS ONLY. For inputs where a bare word must stay
-//                            a Twitch login, like the MultiChat add box: if a
-//                            typed "xqc" resolved as a YouTube handle it would
-//                            hijack every Twitch channel added by name.
-//   parseYouTubeIdentifier - links, @handles and UC ids. For inputs where the
-//                            platform is already known, like the overlay's
-//                            source picker or adding a YouTube channel to a
-//                            streamer's links: there is nothing to hijack, and
-//                            making someone paste a full URL when they know the
-//                            handle is busywork.
-//
-// TikTok comes in the same two shapes (parseTikTokLink, parseTikTokIdentifier)
-// for the same reason.
-//
-// One YouTube link can't be read offline: a legacy /c/NAME or /user/NAME link
-// comes back as its path, and services/channelLookup.ts asks YouTube which
-// channel it is before anything is stored.
+// Turning something typed or pasted into (provider, channel). The Link parsers
+// take links only, so a typed "xqc" stays a Twitch login instead of becoming a
+// YouTube handle; the Identifier parsers also take handles and ids, for inputs
+// where the platform is already known. A legacy /c/ or /user/ link comes back as
+// its path, and services/channelLookup.ts resolves it before anything is stored.
 
 import type { ProviderId } from '../types/providers';
 
@@ -110,7 +94,6 @@ export function parseTikTokIdentifier(input: string): string | null {
   return /^[A-Za-z0-9_.]+$/.test(bare) ? bare : null;
 }
 
-/** A Kick slug from a pasted link or a `kick:`/`kick/` prefix. */
 export function parseKickLink(input: string): string | null {
   const s = input.trim();
   const m =
@@ -136,7 +119,6 @@ export function kickSlugHasTwoSpellings(slug: string): boolean {
   return /[_-]/.test(slug);
 }
 
-/** A Twitch login from a pasted link or a `twitch:` prefix. */
 export function parseTwitchLink(input: string): string | null {
   const s = input.trim();
   const m =
@@ -175,7 +157,6 @@ export function linkPlatformOf(input: string): ProviderId | null {
   return parseTikTokLink(s) ? 'tiktok' : null;
 }
 
-/** A Twitch login: letters, digits and underscores, at most 25 characters. */
 export function isTwitchLogin(s: string): boolean {
   return /^[a-z0-9_]{1,25}$/i.test(s);
 }

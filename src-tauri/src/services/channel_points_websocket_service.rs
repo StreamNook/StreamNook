@@ -25,6 +25,44 @@ use crate::services::twitch_limits::{
 
 const PUBSUB_URL: &str = "wss://pubsub-edge.twitch.tv";
 
+/// Twitch closes a socket that sends no PING for five minutes.
+const PING_EVERY: Duration = Duration::from_secs(240);
+/// Twitch answers every PING within seconds, so a socket silent for a whole
+/// ping cycle and this much more is dead, whatever the operating system says.
+const SILENT_AFTER: Duration = Duration::from_secs(240 + 30);
+const RECONNECT_AFTER: Duration = Duration::from_secs(60);
+
+/// Runs `connect` again and again, `RECONNECT_AFTER` apart. Each run ends with
+/// its socket and buffers let go before the wait starts.
+async fn keep_connected<F, Fut>(index: usize, connect: F)
+where
+    F: Fn() -> Fut,
+    Fut: std::future::Future<Output = Result<()>>,
+{
+    loop {
+        if let Err(e) = connect().await {
+            error!("WebSocket connection {} failed: {}", index, e);
+        }
+        tokio::time::sleep(RECONNECT_AFTER).await;
+        debug!("Attempting to reconnect WebSocket #{}...", index);
+    }
+}
+
+/// The socket's next frame, or why there will be none: it closed, failed, or
+/// has been silent since `heard` for `SILENT_AFTER`.
+async fn next_frame<S, E>(read: &mut S, heard: tokio::time::Instant) -> std::result::Result<Message, String>
+where
+    S: futures_util::Stream<Item = std::result::Result<Message, E>> + Unpin,
+    E: std::fmt::Display,
+{
+    match tokio::time::timeout_at(heard + SILENT_AFTER, read.next()).await {
+        Ok(Some(Ok(Message::Close(_)))) | Ok(None) => Err("closed by server".to_string()),
+        Ok(Some(Ok(message))) => Ok(message),
+        Ok(Some(Err(e))) => Err(e.to_string()),
+        Err(_) => Err("silent past its ping".to_string()),
+    }
+}
+
 /// A bonus-chest claim reaches the page twice: Twitch pushes it as a
 /// `points-earned` (reason `CLAIM`) on `community-points-user-v1`, and
 /// `claim_channel_points` emits the same `channel-points-earned` itself after
@@ -112,9 +150,8 @@ pub struct ChannelPointsWebSocketService {
     active_viewing_channels: Arc<RwLock<HashSet<String>>>,
     /// JoinHandles for the outer-spawned reader tasks (one per WS connection).
     /// Stored so `disconnect_all` can actually terminate them. Without this,
-    /// the recursive reconnect at the end of `handle_connection` keeps the
-    /// task alive past disconnect, causing stacked "ghost" connections to
-    /// receive the same PubSub events 2-3 times.
+    /// `keep_connected` would keep the task alive past disconnect, causing
+    /// stacked "ghost" connections to receive the same PubSub events 2-3 times.
     reader_task_handles: Arc<TokioMutex<Vec<JoinHandle<()>>>>,
     /// JoinHandle for the singleton ping-keeper task. Used to avoid spawning
     /// a duplicate keeper on each connect_to_channels call, and to terminate
@@ -327,21 +364,20 @@ impl ChannelPointsWebSocketService {
             let scope = self.scope;
 
             let handle = tokio::spawn(async move {
-                if let Err(e) = Self::handle_connection(
-                    connection_id.clone(),
-                    topics,
-                    auth_token,
-                    connections,
-                    app_handle_clone,
-                    index,
-                    channel_mappings,
-                    active_viewing_channels,
-                    scope,
-                )
+                keep_connected(index, || {
+                    Self::handle_connection(
+                        &connection_id,
+                        &topics,
+                        &auth_token,
+                        &connections,
+                        &app_handle_clone,
+                        index,
+                        &channel_mappings,
+                        &active_viewing_channels,
+                        scope,
+                    )
+                })
                 .await
-                {
-                    error!("WebSocket connection {} failed: {}", index, e);
-                }
             });
             self.reader_task_handles.lock().await.push(handle);
         }
@@ -403,16 +439,17 @@ impl ChannelPointsWebSocketService {
         topics
     }
 
-    /// Handle a single WebSocket connection
+    /// One WebSocket connection, from connecting until it closes, fails or
+    /// goes silent.
     async fn handle_connection(
-        connection_id: String,
-        topics: Vec<String>,
-        auth_token: String,
-        connections: Arc<RwLock<Vec<WebSocketConnection>>>,
-        app_handle: AppHandle,
+        connection_id: &str,
+        topics: &[String],
+        auth_token: &str,
+        connections: &Arc<RwLock<Vec<WebSocketConnection>>>,
+        app_handle: &AppHandle,
         index: usize,
-        channel_mappings: Arc<RwLock<HashMap<String, ChannelMapping>>>,
-        active_viewing_channels: Arc<RwLock<HashSet<String>>>,
+        channel_mappings: &Arc<RwLock<HashMap<String, ChannelMapping>>>,
+        active_viewing_channels: &Arc<RwLock<HashSet<String>>>,
         scope: SocketScope,
     ) -> Result<()> {
         debug!(
@@ -483,117 +520,80 @@ impl ChannelPointsWebSocketService {
         // a frame was dropped, so count them and shout rather than fail quiet.
         let expected_acks = frames.len();
         let listen_acks = Arc::new(AtomicUsize::new(0));
-        let acks_probe = listen_acks.clone();
-        let subscribe_watchdog = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_secs(15)).await;
-            let got = acks_probe.load(Ordering::Relaxed);
-            if got < expected_acks {
-                error!(
-                    "WebSocket #{} only {}/{} LISTEN batches acknowledged.                      Twitch silently drops an oversized LISTEN frame, so these                      topics are subscribed to NOTHING. Lower                      PUBSUB_LISTEN_TOPICS_PER_FRAME (currently {}).",
-                    index, got, expected_acks, PUBSUB_LISTEN_TOPICS_PER_FRAME
-                );
-            }
-        });
+        let ack_check = tokio::time::sleep(Duration::from_secs(15));
+        tokio::pin!(ack_check);
+        let mut acks_checked = false;
 
-        let connections_ping = connections.clone();
-        let connection_id_ping = connection_id.clone();
+        let mut ping = interval(PING_EVERY);
+        ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        ping.tick().await; // Skip first immediate tick
 
-        // Spawn ping task to keep connection alive
-        let ping_task = tokio::spawn(async move {
-            let mut ping_interval = interval(Duration::from_secs(240)); // Ping every 4 minutes
-            ping_interval.tick().await; // Skip first immediate tick
-
-            loop {
-                ping_interval.tick().await;
-
-                let ping_message = json!({
-                    "type": "PING"
-                });
-
-                if let Err(e) = write.send(Message::text(ping_message.to_string())).await {
-                    error!("WebSocket #{} failed to send PING: {}", index, e);
-                    break;
-                }
-
-                // Update last ping time
-                {
-                    let mut conns = connections_ping.write().await;
-                    if let Some(conn) = conns.iter_mut().find(|c| c.id == connection_id_ping) {
-                        conn.last_ping = Utc::now();
-                    }
-                }
-
-                debug!("WebSocket #{} sent PING", index);
-            }
-        });
-
-        // Handle incoming messages
-        let mut should_reconnect = false;
-        while let Some(msg) = read.next().await {
-            match msg {
-                Ok(Message::Text(text)) => {
+        // Everything the connection needs runs in this one loop, so ending it,
+        // or aborting the task it runs in, lets go of both halves of the socket.
+        let mut heard = tokio::time::Instant::now();
+        loop {
+            tokio::select! {
+                frame = next_frame(&mut read, heard) => {
+                    heard = tokio::time::Instant::now();
+                    let text = match frame {
+                        Ok(Message::Text(text)) => text,
+                        Ok(_) => continue,
+                        Err(why) => {
+                            debug!("WebSocket #{} ended: {}", index, why);
+                            break;
+                        }
+                    };
                     if let Ok(pubsub_msg) = serde_json::from_str::<PubSubMessage>(&text) {
                         Self::handle_pubsub_message(
                             pubsub_msg,
-                            &app_handle,
-                            &connections,
-                            &connection_id,
+                            app_handle,
+                            connections,
+                            connection_id,
                             index,
-                            &channel_mappings,
-                            &active_viewing_channels,
+                            channel_mappings,
+                            active_viewing_channels,
                             &listen_acks,
                             scope,
                         )
                         .await;
                     }
                 }
-                Ok(Message::Close(_)) => {
-                    debug!("WebSocket #{} closed by server", index);
-                    should_reconnect = true;
-                    break;
+                _ = ping.tick() => {
+                    let ping_message = json!({ "type": "PING" });
+                    if let Err(e) = write.send(Message::text(ping_message.to_string())).await {
+                        error!("WebSocket #{} failed to send PING: {}", index, e);
+                        break;
+                    }
+                    {
+                        let mut conns = connections.write().await;
+                        if let Some(conn) = conns.iter_mut().find(|c| c.id == connection_id) {
+                            conn.last_ping = Utc::now();
+                        }
+                    }
+                    debug!("WebSocket #{} sent PING", index);
                 }
-                Err(e) => {
-                    error!("WebSocket #{} error: {}", index, e);
-                    should_reconnect = true;
-                    break;
+                _ = &mut ack_check, if !acks_checked => {
+                    acks_checked = true;
+                    let got = listen_acks.load(Ordering::Relaxed);
+                    if got < expected_acks {
+                        error!(
+                            "WebSocket #{} only {}/{} LISTEN batches acknowledged. \
+                             Twitch silently drops an oversized LISTEN frame, so these \
+                             topics are subscribed to NOTHING. Lower \
+                             PUBSUB_LISTEN_TOPICS_PER_FRAME (currently {}).",
+                            index, got, expected_acks, PUBSUB_LISTEN_TOPICS_PER_FRAME
+                        );
+                    }
                 }
-                _ => {}
             }
         }
-
-        // Signal ping task to stop
-        ping_task.abort();
-        subscribe_watchdog.abort();
 
         // Mark as disconnected
-        {
-            let mut conns = connections.write().await;
-            if let Some(conn) = conns.iter_mut().find(|c| c.id == connection_id) {
-                conn.is_connected = false;
-            }
+        let mut conns = connections.write().await;
+        if let Some(conn) = conns.iter_mut().find(|c| c.id == connection_id) {
+            conn.is_connected = false;
         }
-
-        // Attempt reconnection after delay if needed
-        if should_reconnect {
-            tokio::time::sleep(Duration::from_secs(60)).await;
-            debug!("Attempting to reconnect WebSocket #{}...", index);
-
-            // Recursively reconnect
-            Box::pin(Self::handle_connection(
-                connection_id,
-                topics,
-                auth_token,
-                connections,
-                app_handle,
-                index,
-                channel_mappings,
-                active_viewing_channels,
-                scope,
-            ))
-            .await
-        } else {
-            Ok(())
-        }
+        Ok(())
     }
 
     /// Handle incoming PubSub messages
@@ -1583,9 +1583,8 @@ impl ChannelPointsWebSocketService {
     }
 
     /// Disconnect all WebSocket connections. Aborts the spawned reader tasks
-    /// AND the ping keeper — without this, the recursive reconnect path at
-    /// the bottom of `handle_connection` keeps the task alive past disconnect,
-    /// causing stacked "ghost" sockets to keep firing PubSub events on the
+    /// AND the ping keeper. Without this, `keep_connected` would keep the task
+    /// alive past disconnect, causing stacked "ghost" sockets to keep firing PubSub events on the
     /// next connect_to_channels call.
     pub async fn disconnect_all(&self) {
         // Abort all reader tasks.
@@ -1694,6 +1693,59 @@ impl ChannelPointsWebSocketService {
                 Ok(None)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod reconnect_tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn each_socket_is_let_go_before_the_next_one_opens() {
+        let open = Arc::new(AtomicUsize::new(0));
+        let opened = Arc::new(AtomicUsize::new(0));
+        struct Socket(Arc<AtomicUsize>);
+        impl Drop for Socket {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        let connect = || {
+            let (open, opened) = (open.clone(), opened.clone());
+            async move {
+                assert_eq!(open.fetch_add(1, Ordering::SeqCst), 0, "the last socket is still held");
+                let _socket = Socket(open);
+                let nth = opened.fetch_add(1, Ordering::SeqCst);
+                if nth == 1 {
+                    anyhow::bail!("offline");
+                }
+                Ok(())
+            }
+        };
+        let ten_minutes = Duration::from_secs(600) + Duration::from_secs(1);
+        assert!(tokio::time::timeout(ten_minutes, keep_connected(0, connect)).await.is_err());
+        assert_eq!(opened.load(Ordering::SeqCst), 11, "a failed reconnect is tried again");
+        assert_eq!(open.load(Ordering::SeqCst), 0);
+    }
+
+    type Frame = std::result::Result<Message, String>;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_socket_is_given_up_only_after_a_whole_ping_cycle() {
+        let start = tokio::time::Instant::now();
+        let mut silent = futures_util::stream::pending::<Frame>();
+        assert!(next_frame(&mut silent, start).await.is_err());
+        assert!(start.elapsed() >= SILENT_AFTER && SILENT_AFTER > PING_EVERY);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_frame_waiting_after_a_long_stall_is_still_read() {
+        let start = tokio::time::Instant::now();
+        tokio::time::advance(SILENT_AFTER * 2).await;
+        let mut read = futures_util::stream::iter(vec![Frame::Ok(Message::text("hi")), Frame::Ok(Message::Close(None))]);
+        assert!(next_frame(&mut read, start).await.is_ok());
+        assert!(next_frame(&mut read, start).await.is_err(), "a close ends it");
+        assert!(next_frame(&mut read, start).await.is_err(), "so does the end of the stream");
     }
 }
 

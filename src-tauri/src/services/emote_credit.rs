@@ -806,6 +806,7 @@ mod tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         };
         assert_eq!(held_from(CreditProvider::Bttv, &e, false).kind_label, Some("Global emote"));
         e.emote_type = None;

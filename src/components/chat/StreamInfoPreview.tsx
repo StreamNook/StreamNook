@@ -5,7 +5,7 @@
 // chip); the row is the sidebar's row as `Sidebar.tsx` draws it. Offline, the
 // card's preview well shows the category's box art over a blurred copy of
 // itself and an Offline chip, since Twitch has no live picture to show.
-import { Broadcast, UsersThree } from 'phosphor-react';
+import { UsersThree } from 'phosphor-react';
 import StreamTitleWithEmojis from '../StreamTitleWithEmojis';
 import { CardChip } from '../ui/CardChip';
 import { formatStreamUptime } from '../../utils/chatCommands';
@@ -133,7 +133,7 @@ export function CompactCardPreview({ preview }: { preview: Preview }) {
 }
 
 /** The sidebar's row for this channel while it is live, as `Sidebar.tsx`
- *  draws it expanded: picture with the live dot, name, category, and the
+ *  draws it expanded: picture, name, category, and the live dot + viewer
  *  count at the right. The sidebar lists only live channels, so offline it
  *  still shows the live row (without a count), as it will look once live. */
 export function SidebarRowPreview({ preview }: { preview: Preview }) {
@@ -142,7 +142,6 @@ export function SidebarRowPreview({ preview }: { preview: Preview }) {
     <div className="flex items-center gap-2 rounded border-l-2 border-transparent px-2 py-1.5">
       <div className="relative flex-shrink-0">
         <Avatar url={preview.avatar_url} px={32} />
-        <div className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-background bg-live" />
       </div>
       <div className="min-w-0 flex-1 overflow-hidden">
         <div className="flex items-center gap-1">
@@ -152,8 +151,11 @@ export function SidebarRowPreview({ preview }: { preview: Preview }) {
         <div className="truncate text-xs text-textMuted">{preview.category_name || 'Just Chatting'}</div>
       </div>
       {live && preview.viewer_count != null && (
-        <div className="flex h-5 flex-shrink-0 items-center gap-1 self-start text-xs text-textSecondary">
-          <Broadcast size={10} weight="bold" className="text-live" />
+        <div
+          className="flex h-5 flex-shrink-0 items-center gap-1.5 self-start text-xs tabular-nums text-textSecondary"
+          aria-label={`Live, ${preview.viewer_count.toLocaleString()} viewers`}
+        >
+          <span className="blend-live-dot" aria-hidden />
           <span>{formatViewerCount(preview.viewer_count)}</span>
         </div>
       )}

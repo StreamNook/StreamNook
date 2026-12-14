@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { useAppStore } from '../stores/AppStore';
 import { usemultiNookStore } from '../stores/multiNookStore';
 import { IS_MOBILE } from '../utils/platform';
@@ -29,7 +30,6 @@ export const useTitleBarAutoHide = (): boolean => {
   const hideWhileWatchingChosen = useAppStore(
     (s) => s.settings.video_player?.hide_title_bar_while_watching === true,
   );
-  // Vertical screens keeps only the video and chat on screen by default.
   const verticalHides = useVerticalHidesTitleBar();
   const hideWhileWatching = hideWhileWatchingChosen || verticalHides;
   const watching = useAppStore((s) =>
@@ -56,3 +56,25 @@ export const useTitleBarLifted = (ownPageOpen = false): boolean => {
     pageOpen: pageOpen || ownPageOpen,
   });
 };
+
+// Tracks whether an auto-hidden title bar is currently popped out so hover
+// sidebars and hover chat drawers clear its 40px band instead of overlapping
+// in the top corners (SN-809).
+let autoRevealed = false;
+const autoRevealedListeners = new Set<() => void>();
+
+export function setTitleBarAutoRevealed(revealed: boolean): void {
+  if (autoRevealed === revealed) return;
+  autoRevealed = revealed;
+  for (const fn of autoRevealedListeners) fn();
+}
+
+const subscribeAutoRevealed = (listener: () => void) => {
+  autoRevealedListeners.add(listener);
+  return () => {
+    autoRevealedListeners.delete(listener);
+  };
+};
+
+export const useTitleBarAutoRevealed = (): boolean =>
+  useSyncExternalStore(subscribeAutoRevealed, () => autoRevealed, () => false);

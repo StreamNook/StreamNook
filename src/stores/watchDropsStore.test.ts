@@ -86,7 +86,6 @@ describe('watch drops store', () => {
     expect(getWatchDrops()?.view.login).toBe('next');
     release();
     expect(h.unlisten).toHaveBeenCalledTimes(1);
-    // With nobody following, the copy would only go stale: it goes with the listener.
     expect(getWatchDrops()).toBeNull();
   });
 

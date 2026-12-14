@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useLayoutEffect, useState } from 'react';
 import { Check, Clock, Package, Square, Heart, DollarSign } from 'lucide-react';
 import type { UnifiedGame, DropProgress, DropProgressStatus } from '../../types';
 import { Tooltip } from '../ui/Tooltip';
@@ -8,7 +8,7 @@ import { CardChip } from '../ui/CardChip';
 
 interface GameCardProps {
     game: UnifiedGame;
-    allGames: UnifiedGame[]; // All games for global drop metadata lookup
+    allGames: UnifiedGame[];
     progress: DropProgress[];
     dropProgress: DropProgressStatus | null;
     isSelected: boolean;
@@ -18,7 +18,6 @@ interface GameCardProps {
     onToggleFavorite?: (gameName: string) => void;
 }
 
-// Helper to format time remaining
 function formatTimeRemaining(minutes: number): string {
     if (minutes <= 0) return '0m';
     const hours = Math.floor(minutes / 60);
@@ -27,6 +26,68 @@ function formatTimeRemaining(minutes: number): string {
         return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
     }
     return `${mins}m`;
+}
+
+interface DropReward {
+    benefitImage: string;
+    benefitName: string;
+    gameName: string;
+}
+
+/** A list every card reads is indexed once, when one first needs it. */
+function indexOnce<K extends object, V>(build: (list: K) => V): (list: K) => V {
+    const built = new WeakMap<K, V>();
+    return (list) => {
+        let index = built.get(list);
+        if (index === undefined) {
+            index = build(list);
+            built.set(list, index);
+        }
+        return index;
+    };
+}
+
+const dropRewardsOf = indexOnce((games: UnifiedGame[]) => {
+    const rewards = new Map<string, DropReward>();
+    for (const game of games) {
+        const campaigns = [...game.active_campaigns, ...game.inventory_items.map((item) => item.campaign)];
+        for (const campaign of campaigns) {
+            for (const drop of campaign.time_based_drops) {
+                rewards.set(drop.id, {
+                    benefitImage: drop.benefit_edges?.[0]?.image_url || '',
+                    benefitName: drop.benefit_edges?.[0]?.name || drop.name,
+                    gameName: game.name,
+                });
+            }
+        }
+    }
+    return rewards;
+});
+
+const progressByDrop = indexOnce((progress: DropProgress[]) => {
+    const byDrop = new Map<string, DropProgress>();
+    for (const p of progress) if (!byDrop.has(p.drop_id)) byDrop.set(p.drop_id, p);
+    return byDrop;
+});
+
+const BOX_ART_SIZE = '600x800';
+
+/** Twitch's box art at the size a card draws. A larger picture costs four times the memory on
+ *  every card. GQL links carry fixed dimensions, Helix links carry placeholders. */
+export function cardBoxArt(url: string | undefined): string {
+    if (!url) return `https://static-cdn.jtvnw.net/ttv-static/404_boxart-${BOX_ART_SIZE}.jpg`;
+    return url
+        .replace('{width}x{height}', BOX_ART_SIZE)
+        .replace(/-\d+x\d+\.(jpg|png|jpeg|webp)/i, `-${BOX_ART_SIZE}.$1`);
+}
+
+const TITLE_PX = 14;
+const TITLE_MIN_PX = 9;
+
+/** The largest half-pixel size at which a title measured at full size fits its box. */
+export function fittedTitleSize(boxWidth: number, textWidth: number): number {
+    if (textWidth <= boxWidth || textWidth === 0) return TITLE_PX;
+    return Math.max(TITLE_MIN_PX, Math.floor((TITLE_PX * boxWidth * 2) / textWidth) / 2);
 }
 
 export default function GameCard({
@@ -45,38 +106,13 @@ export default function GameCard({
     const externalDropsProvider = useAppStore((s) => s.externalDropsProvider);
     const titleRef = useRef<HTMLHeadingElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
-    const [fontSize, setFontSize] = useState(14); // Start with default size in px
+    const [fontSize, setFontSize] = useState(14);
 
-    // Check if this game is currently being collected
-    // Use case-insensitive comparison and also check the game's active flag
     const isDropProgressing = dropProgress?.active && (
         game.active ||
         dropProgress.current_drop?.game_name?.toLowerCase() === game.name?.toLowerCase() ||
         dropProgress.current_channel?.game_name?.toLowerCase() === game.name?.toLowerCase()
     );
-
-    // Build a global drop map from ALL games for metadata lookup
-    const globalDropMap = new Map<string, { benefitImage: string; benefitName: string; gameName: string }>();
-    allGames.forEach(g => {
-        g.active_campaigns.forEach(campaign => {
-            campaign.time_based_drops.forEach(drop => {
-                globalDropMap.set(drop.id, {
-                    benefitImage: drop.benefit_edges?.[0]?.image_url || '',
-                    benefitName: drop.benefit_edges?.[0]?.name || drop.name,
-                    gameName: g.name
-                });
-            });
-        });
-        g.inventory_items.forEach(item => {
-            item.campaign.time_based_drops.forEach(drop => {
-                globalDropMap.set(drop.id, {
-                    benefitImage: drop.benefit_edges?.[0]?.image_url || '',
-                    benefitName: drop.benefit_edges?.[0]?.name || drop.name,
-                    gameName: g.name
-                });
-            });
-        });
-    });
 
     // Derive the automation drop to display through the shared rule so this card,
     // the title-bar badge, and the detail panel never disagree: the backend
@@ -88,7 +124,7 @@ export default function GameCard({
         if (!isDropProgressing) return null;
         const display = deriveDropProgressDisplay(dropProgress, progress);
         if (!display) return null;
-        const metadata = globalDropMap.get(display.dropId);
+        const metadata = dropRewardsOf(allGames).get(display.dropId);
         return {
             dropId: display.dropId,
             current: display.currentMinutes,
@@ -98,7 +134,6 @@ export default function GameCard({
         };
     })();
 
-    // Automation progress from best drop
     const collectProgress = isDropProgressing && bestDrop
         ? {
             current: bestDrop.current,
@@ -106,36 +141,11 @@ export default function GameCard({
         }
         : null;
 
-    // Get the benefit image/name from best drop
     const collectDropBenefitImage = bestDrop?.benefitImage;
     const collectDropBenefitName = bestDrop?.benefitName || dropProgress?.current_drop?.drop_name || 'Drop';
 
-    // Transform box art URL to high resolution (1200x1600)
-    // GQL API returns URLs with fixed dimensions (e.g., "52x72"), not placeholders
-    // Helix API returns URLs with {width}x{height} placeholders
-    // We need to handle both cases
-    const getHighResBoxArt = (url: string | undefined): string => {
-        if (!url) return 'https://static-cdn.jtvnw.net/ttv-static/404_boxart-1200x1600.jpg';
+    const boxArtUrl = cardBoxArt(game.box_art_url);
 
-        // If URL has placeholders (Helix style), replace them
-        if (url.includes('{width}') && url.includes('{height}')) {
-            return url.replace('{width}', '1200').replace('{height}', '1600');
-        }
-
-        // If URL has fixed dimensions (GQL style), replace them with high res
-        // Pattern: -WIDTHxHEIGHT.jpg or -WIDTHxHEIGHT.png
-        const fixedDimensionPattern = /-\d+x\d+\.(jpg|png|jpeg|webp)/i;
-        if (fixedDimensionPattern.test(url)) {
-            return url.replace(fixedDimensionPattern, '-1200x1600.$1');
-        }
-
-        // Fallback: return as-is
-        return url;
-    };
-
-    const boxArtUrl = getHighResBoxArt(game.box_art_url);
-
-    // Calculate claimable drops count and overall progress
     // IMPORTANT: Prefer per-drop embedded progress (drop.progress) because it comes directly
     // from the CampaignDetails GQL `timeBasedDrops.self` and is accurate even when the
     // separate `progress[]` array hasn't been populated yet.
@@ -145,7 +155,7 @@ export default function GameCard({
     let totalMinutesRequired = 0;
 
     const getProgressForDrop = (dropId: string, embedded?: DropProgress) => {
-        return progress.find(p => p.drop_id === dropId) || embedded || null;
+        return progressByDrop(progress).get(dropId) || embedded || null;
     };
 
     game.active_campaigns.forEach(campaign => {
@@ -154,7 +164,6 @@ export default function GameCard({
             if (!prog) return;
 
             const required = prog.required_minutes_watched || drop.required_minutes_watched || 0;
-            // If claimed, treat it as fully completed for summary purposes
             const current = prog.is_claimed ? required : (prog.current_minutes_watched || 0);
 
             if (required > 0) {
@@ -162,8 +171,7 @@ export default function GameCard({
                 totalMinutesWatched += Math.min(current, required);
             }
 
-            // Claimable = 100% watched but not claimed
-            if (!prog.is_claimed && required > 0 && current >= required) {
+            if (!prog.is_claimed && !drop.needs_link && required > 0 && current >= required) {
                 claimableCount++;
             } else if (!prog.is_claimed && current > 0 && required > 0 && current < required) {
                 inProgressCount++;
@@ -171,56 +179,54 @@ export default function GameCard({
         });
     });
 
-    // Use automation progress if available, otherwise use calculated progress
     const progressPercent = collectProgress
         ? Math.min(100, Math.round((collectProgress.current / collectProgress.required) * 100))
         : totalMinutesRequired > 0
             ? Math.min(100, Math.round((totalMinutesWatched / totalMinutesRequired) * 100))
             : 0;
 
-    // Calculate time remaining for current automation drop
     const timeRemaining = collectProgress
         ? Math.max(0, collectProgress.required - collectProgress.current)
         : 0;
 
-    // Count total active drops and categorize by type
     let timeBasedDropCount = 0;
     let paidDropCount = 0;
+    let earnableCampaignCount = 0;
     game.active_campaigns.forEach(campaign => {
+        let campaignHasEarnable = false;
         campaign.time_based_drops.forEach(drop => {
+            if (drop.obtains_container) return;
+            const prog = getProgressForDrop(drop.id, drop.progress);
             const required = drop.required_minutes_watched || 0;
+            const requiredSubs = drop.required_subs ?? 0;
+            const hasProgress = Boolean(
+                prog && (prog.is_claimed || prog.current_minutes_watched > 0 || prog.twitch_progress),
+            );
             if (required > 0) {
                 timeBasedDropCount++;
-            } else {
-                // Drops with 0 required minutes are subscription/paid drops
+                campaignHasEarnable = true;
+            } else if (requiredSubs > 0) {
                 paidDropCount++;
+                campaignHasEarnable = true;
+            } else if (hasProgress) {
+                campaignHasEarnable = true;
             }
         });
+        if (campaignHasEarnable) earnableCampaignCount++;
     });
     const totalActiveDrops = timeBasedDropCount + paidDropCount;
+    const eventOnlyCampaignCount = earnableCampaignCount === 0 ? game.active_campaigns.length : 0;
 
-    // Count campaigns
-    const campaignCount = game.active_campaigns.length;
-
-    // Dynamic font sizing effect - shrinks font to fit without wrapping.
     // Measures the title's own (flex) box, which already excludes the favorite
     // heart beside it, so the name only shrinks when it genuinely overflows.
-    useEffect(() => {
+    useLayoutEffect(() => {
         const titleEl = titleRef.current;
         if (!titleEl) return;
-
-        // Reset to max size to measure
-        let currentSize = 14;
-        titleEl.style.fontSize = `${currentSize}px`;
-
-        // Shrink font until the text fits its box or we hit the minimum
-        const minSize = 9;
-        while (titleEl.scrollWidth > titleEl.clientWidth && currentSize > minSize) {
-            currentSize -= 0.5;
-            titleEl.style.fontSize = `${currentSize}px`;
-        }
-
-        setFontSize(currentSize);
+        const full = `${TITLE_PX}px`;
+        if (titleEl.style.fontSize !== full) titleEl.style.fontSize = full;
+        const size = fittedTitleSize(titleEl.clientWidth, titleEl.scrollWidth);
+        if (size !== TITLE_PX) titleEl.style.fontSize = `${size}px`;
+        setFontSize(size);
     }, [game.name]);
 
     return (
@@ -231,7 +237,6 @@ export default function GameCard({
                 ${isDropProgressing ? 'ring-2 ring-accent-neon automation-shimmer-overlay' : ''}
             `}
         >
-            {/* Image Container */}
             <div className="relative overflow-hidden">
                 <img
                     src={boxArtUrl}
@@ -240,9 +245,7 @@ export default function GameCard({
                     loading="lazy"
                 />
 
-                {/* Top-Left: Status Badges - READY (claimable) or DONE (fully earned) */}
                 <div className="absolute top-2 left-2 z-10 flex flex-col gap-1.5">
-                    {/* Claimable badge */}
                     {claimableCount > 0 && (
                         <CardChip kind="ready" size="lg">
                             <Check size={14} className="text-white" />
@@ -260,7 +263,6 @@ export default function GameCard({
                     )}
                 </div>
 
-                {/* Top-Right: Inventory badge */}
                 {game.inventory_items.length > 0 && (
                     <div className="absolute top-2 right-2 z-10 w-7 h-7 rounded-full glass-panel flex items-center justify-center border border-highlight-purple/40 bg-highlight-purple/30">
                         <Package size={14} className="text-white" />
@@ -269,9 +271,7 @@ export default function GameCard({
 
             </div>
 
-            {/* Chin Section */}
             <div className="p-2" ref={containerRef}>
-                {/* Title row: game name (auto-sized to fit) + favorite heart beside it */}
                 <div className="flex items-center gap-1.5">
                     <Tooltip content={game.name} delay={400} side="bottom">
                         <h3
@@ -304,12 +304,9 @@ export default function GameCard({
                     </Tooltip>
                 </div>
 
-                {/* Automation State: Show progress info with drop reward */}
                 {isDropProgressing ? (
                     <div className="mt-1.5 space-y-1.5">
-                        {/* Drop reward info row */}
                         <div className="flex items-center gap-2">
-                            {/* Drop reward image */}
                             {collectDropBenefitImage && (
                                 <img
                                     src={collectDropBenefitImage}
@@ -318,13 +315,11 @@ export default function GameCard({
                                 />
                             )}
                             <div className="flex-1 min-w-0 space-y-1">
-                                {/* Drop name */}
                                 <Tooltip content={collectDropBenefitName} delay={300} side="top">
                                     <p className="text-[10px] text-accent-neon truncate w-fit max-w-full">
                                         {collectDropBenefitName}
                                     </p>
                                 </Tooltip>
-                                {/* Progress bar with stop button */}
                                 <div className="flex items-center gap-1.5">
                                     <div className="flex-1 h-1.5 bg-black/30 rounded-full overflow-hidden">
                                         <div
@@ -350,7 +345,6 @@ export default function GameCard({
                             </div>
                         </div>
 
-                        {/* Progress info row */}
                         <div className="flex items-center justify-between text-[10px]">
                             <span className="text-accent-neon font-semibold">
                                 {progressPercent}%
@@ -362,7 +356,6 @@ export default function GameCard({
                         </div>
                     </div>
                 ) : (
-                    /* Normal State: Show campaign/drop info with Collect All button */
                     <div className="flex items-center justify-between mt-0.5">
                         {game.all_drops_claimed ? (
                             /* Fully earned — show the finished state instead of the
@@ -373,22 +366,24 @@ export default function GameCard({
                             </span>
                         ) : (
                         <div className="flex items-center gap-2 text-textSecondary text-xs min-w-0">
-                            {/* Campaign count */}
-                            {campaignCount > 0 && (
+                            {earnableCampaignCount > 0 && (
                                 <span className="text-accent">
-                                    {campaignCount} campaign{campaignCount !== 1 ? 's' : ''}
+                                    {earnableCampaignCount} campaign{earnableCampaignCount !== 1 ? 's' : ''}
+                                </span>
+                            )}
+                            {eventOnlyCampaignCount > 0 && (
+                                <span className="text-textMuted">
+                                    {eventOnlyCampaignCount} event
                                 </span>
                             )}
 
-                            {/* Active drops count */}
-                            {totalActiveDrops > 0 && campaignCount > 0 && (
+                            {totalActiveDrops > 0 && earnableCampaignCount > 0 && (
                                 <span className="text-textMuted">•</span>
                             )}
                             {totalActiveDrops > 0 && (
                                 <span>{totalActiveDrops} drop{totalActiveDrops !== 1 ? 's' : ''}</span>
                             )}
 
-                            {/* In Progress indicator (time-based drops with progress) */}
                             {inProgressCount > 0 && (
                                 <Tooltip content="Drops in progress" delay={200} side="bottom">
                                     <span className="flex items-center gap-0.5 text-warning">
@@ -398,7 +393,6 @@ export default function GameCard({
                                 </Tooltip>
                             )}
 
-                            {/* Time-based drops indicator (only show if not showing in-progress) */}
                             {inProgressCount === 0 && timeBasedDropCount > 0 && (
                                 <Tooltip content={`${timeBasedDropCount} time-based drop${timeBasedDropCount !== 1 ? 's' : ''}`} delay={200} side="bottom">
                                     <span className="flex items-center gap-0.5 text-info">
@@ -408,7 +402,6 @@ export default function GameCard({
                                 </Tooltip>
                             )}
 
-                            {/* Paid/subscription drops indicator */}
                             {paidDropCount > 0 && (
                                 <Tooltip content={`${paidDropCount} subscription/paid drop${paidDropCount !== 1 ? 's' : ''}`} delay={200} side="bottom">
                                     <span className="flex items-center gap-0.5 text-success">
@@ -418,7 +411,6 @@ export default function GameCard({
                                 </Tooltip>
                             )}
 
-                            {/* Claimed count (only show if no active drops) */}
                             {game.total_claimed > 0 && !totalActiveDrops && (
                                 <span className="text-highlight-purple">
                                     {game.total_claimed} collected
@@ -426,8 +418,6 @@ export default function GameCard({
                             )}
                         </div>
                         )}
-
-                        {/* Collect All button removed - users can click into game details to start automation specific campaigns */}
                     </div>
                 )}
             </div>

@@ -1,13 +1,12 @@
-// Settings > Automations. One raised card says whether rules run and holds this
-// device's away; then the reminders, the rules, what they did (with Try a
-// message), and the limits every rule shares, folded behind their summary. A
-// rule opens its editor in place of the page. Rust owns the rules and every
-// write to them (the automations commands); the limits are ordinary settings,
-// written field by field. Phones show the same page.
+// Settings > Automations: the status card, reminders, rules, activity log and
+// the limits every rule shares. A rule opens its editor in place of the page.
+// Rust owns the rules and every write to them (the automations commands); the
+// limits are ordinary settings. Phones show the same page.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Coffee, Plus, SlidersHorizontal } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
-import { SETTINGS_REVEAL_EVENT, SegmentedSelect, SettingsRow, SettingsSection, sectionIdFromLabel } from './_primitives';
+import { SettingsSection, SettingsRow, SegmentedSelect, SETTINGS_REVEAL_EVENT, sectionIdFromLabel } from './_primitives';
+import { useT, type TranslateFn } from '../../i18n';
 import { InlineSlider, SubControl, SubControls } from '../plugins/settingsPageKit';
 import { Toggle } from '../ui/Toggle';
 import { EntryInput } from './entryInput';
@@ -33,6 +32,7 @@ import RuleList, { RuleHeaderActions, TemplatePicker } from './automations/RuleL
 import ActivityCard from './automations/ActivityLog';
 import { RemindersGroup } from './automations/RemindersGroup';
 import { RuleEditor } from './automations/RuleEditor';
+import { DropsAutomationLink } from './automations/DropsAutomationLink';
 import {
   ErrorLine,
   FIELD,
@@ -75,12 +75,14 @@ const ON_RAISED_FIELD =
   '[html[data-theme-tone=light]_&]:!bg-white/80 [html[data-theme-tone=light]_&]:placeholder:!text-textSecondary';
 
 /** Where rules can run, said once for this platform. */
-function whereRulesRun(closeToTray: CloseToTrayMode): string {
-  if (IS_MOBILE) return 'Rules run while StreamNook is open on this phone.';
+function whereRulesRun(closeToTray: CloseToTrayMode, t: TranslateFn): string {
+  if (IS_MOBILE) return t.or('automations-where-mobile', 'Rules run while StreamNook is open on this phone.');
   if (closeToTray === 'always') {
-    return IS_MAC ? 'Rules keep running from the menu bar.' : 'Rules keep running from the tray.';
+    return IS_MAC
+      ? t.or('automations-where-mac-menu-bar', 'Rules keep running from the menu bar.')
+      : t.or('automations-where-tray', 'Rules keep running from the tray.');
   }
-  return 'Rules run while StreamNook is open.';
+  return t.or('automations-where-open', 'Rules run while StreamNook is open.');
 }
 
 /** A rule open in the editor: a stored one, or a new one not saved yet. */
@@ -90,6 +92,7 @@ type Editing = { kind: 'rule'; id: string } | { kind: 'new'; rule: AutomationRul
  *  The rows stay in the page while folded, so a settings search can find one:
  *  landing on a folded row opens the card. */
 function LimitsCard({ summary, children }: { summary: string; children: ReactNode }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -112,7 +115,7 @@ function LimitsCard({ summary, children }: { summary: string; children: ReactNod
         </span>
         <span className="min-w-0 flex-1">
           <span className={`block ${IS_MOBILE ? 'text-[15px]' : 'text-[14px]'} font-medium text-textPrimary`}>
-            Limits and this device
+            {t.or('automations-limits-title', 'Limits and this device')}
           </span>
           {!open && <span className="mt-0.5 block text-[12px] leading-relaxed text-textSecondary">{summary}</span>}
         </span>
@@ -127,6 +130,7 @@ function LimitsCard({ summary, children }: { summary: string; children: ReactNod
 }
 
 const AutomationsSettings = () => {
+  const t = useT();
   const status = useAutomationStatusStore((s) => s.status);
   const prefs = useAppStore((s) => s.settings.automation_prefs);
   const closeToTray = useAppStore((s) => s.settings.close_to_tray ?? 'with-popouts');
@@ -203,9 +207,9 @@ const AutomationsSettings = () => {
   };
 
   const waiting = status?.outage
-    ? "Can't reach StreamNook right now; rules wait."
+    ? t.or('automations-outage', "Can't reach StreamNook right now; rules wait.")
     : status?.busy
-      ? 'StreamNook is busy; rules wait a moment.'
+      ? t.or('automations-busy', 'StreamNook is busy; rules wait a moment.')
       : null;
   const kept = status && run !== 'off' && status.chats_kept.length > 0 ? status.chats_kept.length : 0;
 
@@ -234,11 +238,32 @@ const AutomationsSettings = () => {
     );
   }
 
+  const runTitle =
+    run === 'off'
+      ? t.or('automations-run-off-title', RUN_TITLES.off)
+      : run === 'test'
+        ? t.or('automations-run-test-title', RUN_TITLES.test)
+        : t.or('automations-run-on-title', RUN_TITLES.on);
+  const runWords =
+    run === 'off'
+      ? t.or('automations-run-off-desc', RUN_WORDS.off)
+      : run === 'test'
+        ? t.or('automations-run-test-desc', RUN_WORDS.test)
+        : t.or('automations-run-on-desc', RUN_WORDS.on);
+  const runOptions = RUN_OPTIONS.map((opt) => ({
+    ...opt,
+    label: t.or(`automations-run-opt-${opt.value}`, opt.label),
+  }));
+
   const limitsSummary = [
-    `${spm} messages a minute`,
-    `${whisperDay} whispers a day`,
-    other ? 'other channels too' : 'your channels only',
-    notes ? 'chat notes on' : 'chat notes off',
+    t.or('automations-limits-spm', `${spm} messages a minute`, { count: spm }),
+    t.or('automations-limits-whispers', `${whisperDay} whispers a day`, { count: whisperDay }),
+    other
+      ? t.or('automations-limits-other-channels', 'other channels too')
+      : t.or('automations-limits-own-channels', 'your channels only'),
+    notes
+      ? t.or('automations-limits-notes-on', 'chat notes on')
+      : t.or('automations-limits-notes-off', 'chat notes off'),
     status?.device_name ? `"${status.device_name}"` : null,
   ]
     .filter(Boolean)
@@ -254,12 +279,14 @@ const AutomationsSettings = () => {
                 <RunDot run={run} />
               </span>
               <div className="min-w-0 flex-1">
-                <div className={`${IS_MOBILE ? 'text-[16px]' : 'text-[15px]'} font-semibold text-textPrimary`}>{RUN_TITLES[run]}</div>
-                <p className={`mt-0.5 ${HINT}`}>{RUN_WORDS[run]}</p>
+                <div className={`${IS_MOBILE ? 'text-[16px]' : 'text-[15px]'} font-semibold text-textPrimary`}>{runTitle}</div>
+                <p className={`mt-0.5 ${HINT}`}>{runWords}</p>
                 {waiting && <WarnLine className="mt-1.5">{waiting}</WarnLine>}
                 {kept > 0 && (
                   <Note className="mt-1.5">
-                    Rules keep {kept} {kept === 1 ? 'chat' : 'chats'} open to listen in.
+                    {kept === 1
+                      ? t.or('automations-kept-chats-one', 'Rules keep 1 chat open to listen in.')
+                      : t.or('automations-kept-chats-many', `Rules keep ${kept} chats open to listen in.`, { count: kept })}
                   </Note>
                 )}
                 {problem && <ErrorLine className="mt-1.5">{problem}</ErrorLine>}
@@ -267,7 +294,7 @@ const AutomationsSettings = () => {
               <div className={UNDER_TEXT}>
                 <SegmentedSelect
                   value={run}
-                  options={RUN_OPTIONS}
+                  options={runOptions}
                   fullWidth={IS_MOBILE}
                   onChange={(state) => act(automationsApi.setRun(state))}
                 />
@@ -279,34 +306,36 @@ const AutomationsSettings = () => {
               </span>
               <div className="min-w-0 flex-1">
                 <div className={`${IS_MOBILE ? 'text-[15px]' : 'text-[14px]'} font-medium text-textPrimary`}>
-                  {away ? `Away for ${spanText(away.since_ms, now)}` : 'Away'}
+                  {away
+                    ? t.or('automations-away-for', `Away for ${spanText(away.since_ms, now)}`, { span: spanText(away.since_ms, now) })
+                    : t.or('automations-away', 'Away')}
                 </div>
                 <p className={`mt-0.5 ${HINT}`}>
                   {away
                     ? `"${away.message}"`
-                    : 'Rules marked "Only while you\'re away" answer for you. /afk and /back work too.'}
+                    : t.or('automations-away-desc', 'Rules marked "Only while you\'re away" answer for you. /afk and /back work too.')}
                 </p>
               </div>
               <div className={`flex items-center gap-2 ${UNDER_TEXT}`}>
                 {away ? (
                   <button type="button" onClick={() => act(automationsApi.setAway(null))} className={QUIET_BUTTON}>
-                    I'm back
+                    {t.or('automations-im-back', "I'm back")}
                   </button>
                 ) : (
                   <>
                     <input
                       value={awayText}
                       maxLength={200}
-                      aria-label="Away message"
+                      aria-label={t.or('automations-away-message', 'Away message')}
                       onChange={(e) => setAwayText(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') setAway();
                       }}
-                      placeholder={lastAway || DEFAULT_AWAY_MESSAGE}
+                      placeholder={lastAway || t.or('automations-away-default', DEFAULT_AWAY_MESSAGE)}
                       className={`${IS_MOBILE ? `${INPUT} min-w-0 flex-1` : `${FIELD} w-52`} ${ON_RAISED_FIELD}`}
                     />
                     <button type="button" onClick={setAway} className={QUIET_BUTTON}>
-                      Set away
+                      {t.or('automations-set-away', 'Set away')}
                     </button>
                   </>
                 )}
@@ -314,7 +343,7 @@ const AutomationsSettings = () => {
             </div>
           </div>
           <Note className={IS_MOBILE ? 'px-4 pt-2.5' : 'px-1 pt-2.5'}>
-            {whereRulesRun(closeToTray)} On more than one device, the first to see something answers.
+            {whereRulesRun(closeToTray, t)} {t.or('automations-multi-device-note', 'On more than one device, the first to see something answers.')}
           </Note>
         </div>
       </SettingsSection>
@@ -327,7 +356,7 @@ const AutomationsSettings = () => {
         actions={
           <button type="button" onClick={() => openSettings('Chat', 'reminders')} className={GHOST_BUTTON}>
             <Plus size={14} />
-            New reminder
+            {t.or('automations-new-reminder', 'New reminder')}
           </button>
         }
         bare
@@ -365,7 +394,7 @@ const AutomationsSettings = () => {
         />
       </SettingsSection>
 
-      <SettingsSection label="Activity" shownLabel="What your rules did" bare>
+      <SettingsSection label="Activity" shownLabel={t.or('automations-what-your-rules-did', 'What your rules did')} bare>
         <ActivityCard now={now} status={status} />
       </SettingsSection>
 
@@ -450,6 +479,8 @@ const AutomationsSettings = () => {
           />
         </LimitsCard>
       </SettingsSection>
+
+      <DropsAutomationLink />
     </div>
   );
 };

@@ -1,11 +1,9 @@
-// Badge window display helpers.
-//
-// Resolving a badge's earn window (campaign timestamps, stamps in the copy,
-// prose like "Dec 19 – Jan 01") lives in Rust, services/badge_window.rs; the
-// runs it produces are read against the clock by windowStatusAt in
-// services/badgeStanding.ts. What remains here is formatting for display.
+// Badge window display helpers. Resolving a badge's earn window lives in Rust,
+// services/badge_window.rs; the runs it produces are read against the clock by
+// windowStatusAt in services/badgeStanding.ts.
 
 import type { WindowRun } from '../services/badgeStanding';
+import { formatWhen } from './formatWhen';
 
 export type BadgeWindowStatus = 'available' | 'coming-soon' | 'expired';
 
@@ -105,7 +103,7 @@ export function formatBadgeDateInfo(dateInfo?: string | null, now: number = Date
     .replace(new RegExp(ISO_STAMP, 'g'), (stamp) => {
       const date = new Date(/[Zz]$/.test(stamp) ? stamp : `${stamp}Z`);
       if (isNaN(date.getTime())) return stamp;
-      return date.toLocaleString(undefined, {
+      return formatWhen(date, undefined, {
         month: 'short',
         day: 'numeric',
         ...(date.getFullYear() === currentYear ? {} : { year: 'numeric' }),

@@ -1,21 +1,7 @@
 // Cover colors fitted to the live theme. Rust keeps each cover's colors
 // (services/song_id/cover_tint.rs): OKLCH `main` and `second`, or `main: null`
-// for a gray cover. This fits them to the surface a song is drawn on:
-//
-// - a wash of the cover's hue (not its light) over the surface, every layer
-//   scaled by one factor `k`, the most that keeps every muted word as readable
-//   as the theme makes it, at every checked point of the surface as it is
-//   really painted (the flyout's tertiary base, its secondary layer, its top
-//   light, a hovered tile);
-// - the cover's ink, its hue at a lightness that reads 4.5:1 everywhere on
-//   the wash, for accent words and marks;
-// - a list row's hover tint: the cover's hue at the light of the theme's own
-//   hover, so a row lifts as much as it does today, in its cover's color.
-//
-// The heavy part (the cover's swatches) ran once in Rust. This is styling,
-// so it lives where the theme's resolved CSS lives, and it is cheap: per size
-// the points and each layer's falloff at them are computed once, and a fit is
-// then only compositing, bounded by an operation count.
+// for a gray cover. This fits them to the surface a song is drawn on: a wash
+// of the cover's hue, the cover's ink for accents, and a list row's hover tint.
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { subscribeTheme, themeVersion } from '../themes';
@@ -33,8 +19,6 @@ export interface CoverTint {
   second: Lch | null;
 }
 
-// ---------------------------------------------------------------- color math
-
 const toLinExact = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const toEnc = (v: number): number => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 
@@ -49,7 +33,6 @@ function toLin(c255: number): number {
   return LIN[i] + (LIN[i + 1] - LIN[i]) * (x - i);
 }
 
-/** WCAG relative luminance. */
 export function luminance(r: number, g: number, b: number): number {
   return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
 }
@@ -57,7 +40,6 @@ export function luminance(r: number, g: number, b: number): number {
 /** WCAG contrast ratio of two luminances. */
 const contrastOf = (x: number, y: number): number => (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 
-/** WCAG contrast ratio of two colors. */
 export function contrast(a: Rgb, b: Rgb): number {
   return contrastOf(luminance(a[0], a[1], a[2]), luminance(b[0], b[1], b[2]));
 }
@@ -67,7 +49,6 @@ export function over(top: Rgb, a: number, under: Rgb): Rgb {
   return [under[0] + (top[0] - under[0]) * a, under[1] + (top[1] - under[1]) * a, under[2] + (top[2] - under[2]) * a];
 }
 
-/** OKLCH of an sRGB color. */
 export function lchOf([r8, g8, b8]: Rgb): Lch {
   const r = toLinExact(r8 / 255);
   const g = toLinExact(g8 / 255);
@@ -146,13 +127,11 @@ const rgbaCss = ([r, g, b]: Rgb, a: number): string =>
 
 const WHITE: Rgb = [255, 255, 255];
 
-// ---------------------------------------------------------------- the surface
-
 /** White over the top of a flyout: the first stop of `.glass-flyout`'s top
- *  light in globals.css (a test reads the file to keep them equal). */
+ *  light in globals.css. */
 export const TOP_LIGHT = 0.05;
 /** White over a hovered `.glass-tile`: the first stop of its hover gradient
- *  in globals.css (the same test). */
+ *  in globals.css. */
 export const TILE_LIGHT = 0.07;
 
 /** Where a song is drawn: the desktop's flyout (the Your songs modal and the
@@ -180,11 +159,9 @@ export interface Surface {
 /** A hover when a theme names none: a faint white. */
 const DEFAULT_HOVER: Rgba = [255, 255, 255, 0.06];
 
-/** The plain surface: the base with its secondary layer. */
 const plainOf = (s: Surface): Rgb => (s.secondary ? over(rgbOf(s.secondary), s.secondary[3], s.base) : s.base);
 const rgbOf = (c: Rgba): Rgb => [c[0], c[1], c[2]];
 
-/** A surface from its painted colors, the way readSurface builds one. */
 export function makeSurface(
   kind: SurfaceKind,
   base: Rgb,
@@ -214,8 +191,6 @@ const FALLBACK = makeSurface('flyout', [26, 26, 27], [255, 255, 255, 0.03], [151
 
 const surfaces = new Map<SurfaceKind, { version: number; surface: Surface }>();
 
-/** The live theme's surface of this kind, read through probes once per theme
- *  version. */
 export function readSurface(kind: SurfaceKind): Surface {
   const version = themeVersion();
   const kept = surfaces.get(kind);
@@ -246,8 +221,6 @@ export function readSurface(kind: SurfaceKind): Surface {
   surfaces.set(kind, { version, surface });
   return surface;
 }
-
-// ---------------------------------------------------------------- the wash
 
 /** One radial layer of a wash, in fractions of its surface: center, radii,
  *  its alpha at the center at k = 1, and which of the cover's colors. */
@@ -296,7 +269,6 @@ export interface Fit {
   layers: LayerDef[];
   /** The fill's alpha at k = 1. */
   fill: number;
-  /** The cover's ink, as a CSS color. */
   ink: string;
   inkRgb: Rgb;
   /** The main color for a cover's shadow. */
@@ -319,7 +291,6 @@ export interface FitOptions {
 const DARK_WASH_LUMINANCE = 0.97;
 const DARK_DEEP_LUMINANCE = 0.8;
 
-/** The lightness at which this chroma and hue has luminance `y`. */
 function lightnessAt(y: number, c: number, h: number): number {
   let lo = 0;
   let hi = 1;
@@ -358,7 +329,6 @@ function toned(main: Lch, second: Lch | null, plain: Rgb, light: boolean): Fit['
   };
 }
 
-/** The contrast muted text has over `c`. */
 function mutedRatio(muted: Rgba, c: Rgb): number {
   const a = muted[3];
   const tr = c[0] + (muted[0] - c[0]) * a;
@@ -397,8 +367,6 @@ function geometry(w: number, h: number, layers: LayerDef[]): Geometry {
   if (kept) return kept;
   const xs: number[] = [];
   const ys: number[] = [];
-  // A grid every 20 px with the edges and corners, and every layer's center
-  // brought inside the box.
   const ax = axis(w);
   const ay = axis(h);
   for (const x of ax) {
@@ -516,8 +484,7 @@ export function fitTint(
     k = lo;
   }
 
-  // Ink: the main hue, at the lightness that keeps 4.5:1 on the wash's worst
-  // base (the lightest on a dark theme, the darkest on a light one).
+  // The wash's worst base is the lightest on a dark theme, the darkest on a light one.
   const worst = bases.reduce((a, b) => {
     const la = luminance(...over(WHITE, a.after, a.under));
     const lb = luminance(...over(WHITE, b.after, b.under));
@@ -585,7 +552,6 @@ export function washBackground(
   return parts.join(', ');
 }
 
-/** A row tint's chroma: `clamp(source * 2, ROW_CHROMA_MIN, ROW_CHROMA_MAX)`. */
 const ROW_CHROMA_MIN = 0.06;
 const ROW_CHROMA_MAX = 0.15;
 /** A cover under this chroma reads as gray, and so does a tint the screen can
@@ -611,7 +577,6 @@ export function rowTint(tint: CoverTint | null | undefined, s: Surface): string 
   if (!main || main[1] < ROW_SOURCE_GRAY) return null;
   const plain = plainOf(s);
   const unders = s.topLight > 0 ? [plain, over(WHITE, s.topLight, plain)] : [plain];
-  // Today's hover, where it is painted.
   const hovers = unders.map((u) => over(rgbOf(s.hover), s.hover[3], u));
   const needs = hovers.map((h) => Math.min(NEED_MAX, mutedRatio(s.muted, h)));
   // The light the tint takes: the hover's, at the base where the words read
@@ -630,8 +595,6 @@ export function rowTint(tint: CoverTint | null | undefined, s: Surface): string 
   }
   return null;
 }
-
-// ---------------------------------------------------------------- the hook
 
 /** A size change waits this long to settle before the wash is fitted again;
  *  meanwhile the last fit's layers (fractions of the box) are drawn as they are. */
@@ -678,7 +641,6 @@ export function useCoverFit(
   onTile = false,
 ): Fit | null {
   const version = useSyncExternalStore(subscribeTheme, themeVersion, serverVersion);
-  // A size not measured yet reads as none.
   const w = Number.isFinite(width) ? width : 0;
   const h = Number.isFinite(height) ? height : 0;
   const [settled, setSettled] = useState<Size>(() => ({ w, h }));
@@ -700,9 +662,6 @@ export function useCoverFit(
   }, [key, version, kind, size.w, size.h, layers, onTile]);
 }
 
-// ---------------------------------------------------------------- for tests
-
-/** One layer of a CSS background as emitted here. */
 export type ParsedLayer =
   | {
       kind: 'radial';
@@ -720,7 +679,6 @@ export type ParsedLayer =
   | { kind: 'fill'; rgb: Rgb; alpha: number }
   | { kind: 'other'; text: string };
 
-/** Split at commas outside parentheses. */
 function topLevel(s: string): string[] {
   const out: string[] = [];
   let depth = 0;

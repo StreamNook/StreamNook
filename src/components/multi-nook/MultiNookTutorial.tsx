@@ -56,7 +56,7 @@ const TUTORIAL_DATA: Record<string, TutorialCardData> = {
     id: 'tutorial::dock',
     icon: <Minimize2 className="w-5 h-5 text-emerald-400" />,
     title: 'Docking',
-    desc: 'Try it here: drag this card up to the toolbar. A docked stream keeps playing out of the way until you drag it back onto the grid.',
+    desc: 'Try it here: drag this card up to the toolbar. A docked stream keeps playing as a tab up there. Click its tab to bring it up, or drag it back onto the grid.',
     colorClass: 'text-emerald-400',
   },
   'tutorial::chat': {

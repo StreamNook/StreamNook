@@ -71,7 +71,6 @@ pub struct Catalog {
 
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 pub struct Titles {
     pub hours: String,
     pub hours_unit: String,
@@ -87,7 +86,6 @@ pub struct Titles {
 
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 pub struct StatDef {
     pub key: String,
     pub label: String,
@@ -161,7 +159,6 @@ pub enum RuleDef {
 
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 pub struct Window {
     pub from_m: u32,
     pub from_d: u32,
@@ -171,7 +168,6 @@ pub struct Window {
 
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 pub struct AccoladeDef {
     pub id: String,
     pub label: String,
@@ -404,7 +400,6 @@ pub fn roast_is_eligible(line: &str, hours: f64) -> bool {
 /// (the public view never reads them).
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 pub struct WallInput {
     pub messages: u64,
     pub hours: f64,
@@ -1389,17 +1384,33 @@ async fn emote_totals(id: &str) -> Part<(u64, u64)> {
     }
 }
 
-/// Profiles counted this session, so reopening one does not count again.
-static COUNTED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+/// What this session has counted, and the batch endpoint's twelve-hour marks.
+static VIEWS: LazyLock<Mutex<crate::services::view_marks::Seen>> =
+    LazyLock::new(|| Mutex::new(crate::services::view_marks::Seen::default()));
 
-/// Count one view of someone else's profile (never your own, once a session),
-/// answering the new total. A failed count may try again on the next open.
-async fn count_view(member_id: &str) -> Option<u64> {
+/// A member id as Twitch writes it: one to fifteen digits.
+pub(crate) fn plausible_member_id(id: &str) -> bool {
+    (1..=15).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Count one view of someone else's profile, answering the new total (None when
+/// it was not counted). With the batch switch off for the viewer: once a session
+/// per member, through the public function, and a failed count may try again on
+/// the next open. On: once per twelve hours per viewer and member, with the
+/// viewer's own sign-in. A view counted either way is not counted the other.
+pub(crate) async fn count_view(member_id: &str) -> Option<u64> {
     let viewer = crate::services::account_roster::twitch_user_id()?;
     if viewer == member_id {
         return None;
     }
-    let first = COUNTED.lock().ok()?.get_or_insert_with(HashSet::new).insert(member_id.to_string());
+    let now = crate::services::boot_clock::seconds();
+    if crate::services::client_config::member_counts_now(&viewer) {
+        let total =
+            crate::services::view_marks::count(crate::services::member_stats::real_sender(), &VIEWS, now, &viewer, member_id).await;
+        note_view(&viewer, member_id, total);
+        return total;
+    }
+    let first = VIEWS.lock().ok()?.begin_today(&viewer, member_id, now);
     if !first {
         return None;
     }
@@ -1407,12 +1418,42 @@ async fn count_view(member_id: &str) -> Option<u64> {
         Ok(total) => total.as_u64(),
         Err(e) => {
             log::debug!("[MemberProfile] view not counted: {e}");
-            if let Ok(mut g) = COUNTED.lock() {
-                g.get_or_insert_with(HashSet::new).remove(member_id);
+            if let Ok(mut g) = VIEWS.lock() {
+                g.forget_today(member_id);
             }
             None
         }
     }
+}
+
+fn note_view(viewer: &str, member_id: &str, total: Option<u64>) {
+    if crate::services::client_config::member_counts_listed(viewer) {
+        log::info!("[MemberProfile] view of {member_id} answered {total:?}");
+    }
+}
+
+type PartTimes = Mutex<Vec<(&'static str, u64)>>;
+
+async fn timed<T>(parts: &PartTimes, name: &'static str, work: impl std::future::Future<Output = T>) -> T {
+    let started = std::time::Instant::now();
+    let out = work.await;
+    if let Ok(mut held) = parts.lock() {
+        held.push((name, started.elapsed().as_millis() as u64));
+    }
+    out
+}
+
+fn parts_line(parts: &[(&str, u64)]) -> String {
+    parts.iter().map(|(name, ms)| format!("{name}={ms}ms")).collect::<Vec<_>>().join(" ")
+}
+
+fn log_parts(member_id: &str, parts: &PartTimes) {
+    let Some(viewer) = crate::services::account_roster::twitch_user_id() else { return };
+    if !crate::services::client_config::member_counts_listed(&viewer) {
+        return;
+    }
+    let held = parts.lock().map(|g| g.clone()).unwrap_or_default();
+    log::info!("[MemberProfile] parts for {member_id}: {}", parts_line(&held));
 }
 
 /// How a member's reads ended.
@@ -1438,26 +1479,32 @@ pub async fn member_reads(member_id: &str, login: &str) -> MemberRead {
     let equipment_query = format!("select=slot,cosmetic_slug&twitch_user_id=eq.{id}");
     let emotes_query =
         format!("select=emote_id,emote_name,provider,image_url,count&twitch_user_id=eq.{id}&order=count.desc&limit={EMOTES_READ}");
+    let parts: PartTimes = Mutex::new(Vec::new());
     let (prefs, stats, favorite, saved, equipment, emotes, ivr, totals, counted) = tokio::join!(
-        crate::services::member_theme::try_profile_prefs(member_id),
-        first_row("user_stats", format!("select=*&user_id=eq.{id}")),
-        first_row(
-            "user_channel_watch",
-            format!("select=channel_login,channel_name,minutes&twitch_user_id=eq.{id}&order=minutes.desc&limit=1"),
+        timed(&parts, "prefs", crate::services::member_theme::try_profile_prefs(member_id)),
+        timed(&parts, "stats", first_row("user_stats", format!("select=*&user_id=eq.{id}"))),
+        timed(
+            &parts,
+            "favorite",
+            first_row(
+                "user_channel_watch",
+                format!("select=channel_login,channel_name,minutes&twitch_user_id=eq.{id}&order=minutes.desc&limit=1"),
+            ),
         ),
-        crate::services::profile_view::accolades(member_id),
-        crate::services::streamnook_backend::select("user_cosmetic_equipment", &equipment_query),
-        crate::services::streamnook_backend::select("user_emote_usage", &emotes_query),
-        async {
+        timed(&parts, "saved", crate::services::profile_view::accolades(member_id)),
+        timed(&parts, "equipment", crate::services::streamnook_backend::select("user_cosmetic_equipment", &equipment_query)),
+        timed(&parts, "emotes", crate::services::streamnook_backend::select("user_emote_usage", &emotes_query)),
+        timed(&parts, "ivr", async {
             if login.is_empty() {
                 Err("no login to ask about".to_string())
             } else {
                 crate::services::ivr::user_summary(login).await
             }
-        },
-        emote_totals(&id),
-        count_view(member_id),
+        }),
+        timed(&parts, "totals", emote_totals(&id)),
+        timed(&parts, "count", count_view(member_id)),
     );
+    log_parts(member_id, &parts);
     let prefs = match prefs {
         Ok(prefs) => prefs,
         Err(e) => {
@@ -1562,6 +1609,60 @@ mod tests {
 
     fn catalog() -> Catalog {
         Catalog::parse(TEST_CATALOG_JSON).expect("the test catalog")
+    }
+
+    fn live_source() -> String {
+        let src = include_str!("member_profile.rs").replace("\r\n", "\n");
+        src[..src.find("#[cfg(test)]\npub(crate) const TEST_CATALOG_JSON").expect("the test constants")].to_string()
+    }
+
+    fn fn_body(src: &str, sig: &str) -> String {
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig}"));
+        src[start..start + src[start..].find("\n}\n").expect("end")].to_string()
+    }
+
+    #[test]
+    fn parts_are_logged_as_name_and_milliseconds_in_the_order_they_finished() {
+        assert_eq!(parts_line(&[("stats", 12), ("prefs", 40)]), "stats=12ms prefs=40ms");
+        assert_eq!(parts_line(&[]), "");
+    }
+
+    #[test]
+    fn a_member_id_is_one_to_fifteen_ascii_digits() {
+        for ok in ["1", "247942662", "123456789012345"] {
+            assert!(plausible_member_id(ok), "{ok}");
+        }
+        for bad in ["", "abc", "12a", "1234567890123456", " 1", "1 ", "-1", "١٢٣"] {
+            assert!(!plausible_member_id(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn every_part_of_a_sheet_read_is_timed_and_logged_at_info_only_for_listed_members() {
+        let src = live_source();
+        let reads = fn_body(&src, "pub async fn member_reads(");
+        for name in ["prefs", "stats", "favorite", "saved", "equipment", "emotes", "ivr", "totals", "count"] {
+            assert!(reads.contains(&format!("timed(&parts, \"{name}\",")) || reads.contains(&format!("\"{name}\",")), "{name}");
+        }
+        assert!(reads.find("log_parts(member_id, &parts)").unwrap() < reads.find("let prefs = match prefs").unwrap());
+        let log = fn_body(&src, "fn log_parts(");
+        assert!(log.find("member_counts_listed(&viewer)").unwrap() < log.find("log::info!(").unwrap());
+        let note = fn_body(&src, "fn note_view(");
+        assert!(note.find("member_counts_listed(viewer)").unwrap() < note.find("log::info!(").unwrap());
+        assert_eq!(src.matches("log::info!(\"[MemberProfile]").count(), 2, "the parts line and the view line, both gated");
+        assert!(!src.contains("debug!(\"[MemberProfile] parts") && !src.contains("debug!(\"[MemberProfile] view of"));
+    }
+
+    #[test]
+    fn the_view_count_stays_in_the_join_and_today_s_path_is_unchanged_with_the_switch_off() {
+        let src = live_source();
+        assert!(fn_body(&src, "pub async fn member_reads(").contains("count_view(member_id)"));
+        let count = fn_body(&src, "pub(crate) async fn count_view(");
+        let off_at = count.find("begin_today").unwrap();
+        let (on, off) = count.split_at(off_at);
+        assert!(on.contains("member_counts_now(&viewer)") && on.contains("view_marks::count(") && !on.contains("increment_profile_view"));
+        assert!(off.contains("\"increment_profile_view\"") && off.contains("forget_today(member_id)"));
+        assert!(count.find("viewer == member_id").unwrap() < count.find("member_counts_now").unwrap());
     }
 
     fn utc() -> Zone {
@@ -2079,7 +2180,6 @@ mod tests {
     fn the_shared_wall_cases_pass_on_the_rust_side() {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
-        #[allow(dead_code)]
         struct Case {
             name: String,
             own: bool,
@@ -2090,7 +2190,6 @@ mod tests {
         }
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
-        #[allow(dead_code)]
         struct Cases {
             v: u32,
             cases: Vec<Case>,
@@ -2144,7 +2243,6 @@ mod tests {
         }
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
-        #[allow(dead_code)]
         struct Case {
             name: String,
             hours: f64,
@@ -2154,7 +2252,6 @@ mod tests {
         }
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
-        #[allow(dead_code)]
         struct Cases {
             v: u32,
             cases: Vec<Case>,

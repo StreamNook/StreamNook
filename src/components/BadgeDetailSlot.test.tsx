@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 MotionGlobalConfig.skipAnimations = true;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(async () => undefined) }));
 vi.mock('@tauri-apps/api/event', () => ({
   listen: vi.fn(async () => () => {}),
   emit: vi.fn(async () => {}),
@@ -196,7 +196,6 @@ afterEach(() => {
 });
 
 describe('BadgeDetailSlot, a badge link on its placeholder', () => {
-  // Fails if the placeholder lives in BadgesOverlay (which a placeholder unmounts) or the detail waits for the read.
   it('opens the loading body in the detail frame at once, with no Badges list behind it', async () => {
     await mount();
     await act0(() => A().openLink('clover', '2'));
@@ -204,14 +203,12 @@ describe('BadgeDetailSlot, a badge link on its placeholder', () => {
     expect(q('[data-testid="badges-overlay"]')).toBeNull();
     expect(text()).toContain('Loading badge');
     expect(text()).toContain('Twitch Chat Badge');
-    // Fails if the title row still reads a badge: the placeholder frame holds no h2.
     expect(host.querySelectorAll('h2')).toHaveLength(0);
     expect(q('button[aria-label="Back to badges"]')).not.toBeNull();
     expect(q('button[aria-label="Close"]')).not.toBeNull();
     expect(host.querySelectorAll('button')).toHaveLength(2);
   });
 
-  // Fails if the frame unmounts and remounts when the badge arrives (a jump), or the title row is missing after it.
   it('a hit fills the same frame in place', async () => {
     await mount();
     await act0(() => A().openLink('clover', '2'));
@@ -236,7 +233,6 @@ describe('BadgeDetailSlot, a badge link on its placeholder', () => {
     expect(text()).not.toContain('Try again');
   });
 
-  // Fails if a failed read says "not found", or the failed body has no Try again.
   it('a failed read says it could not load and offers Try again, which goes back to loading and answers again', async () => {
     await mount();
     await act0(() => A().openLink('clover', '2'));
@@ -254,7 +250,6 @@ describe('BadgeDetailSlot, a badge link on its placeholder', () => {
     expect(q('h2')?.textContent).toBe('Clover 2');
   });
 
-  // Fails if pressing Try again swaps the failed line for the loading body: the button would unmount and focus would be lost.
   it('Try again keeps the failed line and its button mounted, aria-disabled and focused, until the answer lands', async () => {
     await mount();
     await act0(() => A().openLink('clover', '2'));
@@ -270,16 +265,13 @@ describe('BadgeDetailSlot, a badge link on its placeholder', () => {
     expect(document.activeElement).toBe(button);
     expect(text()).toContain(BADGE_LOAD_FAILED_TEXT);
     expect(text()).not.toContain('Loading badge');
-    // A second press while the read is out does nothing.
     await act0(() => button.click());
     expect(A().retried).toHaveLength(1);
-    // The answer lands: a failed answer puts the button back to enabled, the same node.
     await act0(() => A().answer('clover/2', 2, failed));
     expect(host.querySelector('button[type="button"]')).toBe(button);
     expect(button.getAttribute('aria-disabled')).toBe('false');
   });
 
-  // Fails if a retry's answer can be overwritten by the read before it.
   it('an answer for the read before a Try again writes nothing over the retry', async () => {
     await mount();
     await act0(() => A().openLink('clover', '2'));
@@ -291,7 +283,6 @@ describe('BadgeDetailSlot, a badge link on its placeholder', () => {
     expect(A().state().selected).toEqual({ kind: 'link', key: 'clover/2', state: 'loading', read: 2, retry: true });
   });
 
-  // Fails if a late hit cannot fill a placeholder the 6 s timer already failed.
   it('a late hit for the same key and read fills a failed placeholder', async () => {
     await mount();
     await act0(() => A().openLink('clover', '2'));
@@ -302,7 +293,6 @@ describe('BadgeDetailSlot, a badge link on its placeholder', () => {
     expect(q('h2')?.textContent).toBe('Clover 2');
   });
 
-  // Fails if the first link's answer lands on the second link's placeholder.
   it('a second badge link during the read: the first answer writes nothing', async () => {
     await mount();
     await act0(() => A().openLink('clover', '2'));
@@ -313,7 +303,6 @@ describe('BadgeDetailSlot, a badge link on its placeholder', () => {
     expect(A().state().selected).toEqual({ kind: 'link', key: 'other/1', state: 'loading', read: 2 });
   });
 
-  // Fails if the answer reopens a detail the person closed.
   it('the person closing the detail during the read: the answer opens nothing', async () => {
     await mount();
     await act0(() => A().openLink('clover', '2'));
@@ -325,7 +314,6 @@ describe('BadgeDetailSlot, a badge link on its placeholder', () => {
     expect(q('[data-testid="badges-overlay"]')).toBeNull();
   });
 
-  // Fails if a category link's closeAppLayers leaves the placeholder able to reopen.
   it('a category link (closeAppLayers) before the answer: the answer mounts no detail', async () => {
     await mount();
     await act0(() => A().openLink('clover', '2'));
@@ -336,7 +324,6 @@ describe('BadgeDetailSlot, a badge link on its placeholder', () => {
     expect(q('.liquid-glass-panel')).toBeNull();
   });
 
-  // Fails if the real lookup never reaches the slot: openBadgeLink, resolveBadgeLink and applyBadgeAnswer end to end.
   it('a cached hit through the real lookup fills the placeholder', async () => {
     vi.mocked(invoke).mockImplementation(async (cmd: string) => {
       if (cmd === 'get_cached_global_badges') return { data: [{ set_id: 'clover', versions: [badge('2')] }] };
@@ -386,7 +373,6 @@ describe('BadgeDetailSlot, the finished detail', () => {
 });
 
 describe('makeCloseLinkSheet', () => {
-  // Fails with the old setSelectedBadge(null) alone: the Badges list (showBadgesOverlay still true) comes back over the new stream.
   it('a watch link after a badge link leaves neither the detail nor the Badges list mounted', async () => {
     await mount();
     await act0(() => A().openLink('clover', '2'));
@@ -398,7 +384,6 @@ describe('makeCloseLinkSheet', () => {
     expect(A().state()).toEqual({ selected: null, overlay: false });
   });
 
-  // Fails without the third call: a spotlight card left open would stay over the stream the watch link starts.
   it('closes the badge spotlight too', () => {
     openBadgeSpotlight({ provider: 'ffz', id: '1', title: 'Clover', art: [] });
     expect(useBadgeSpotlightStore.getState().badge).not.toBeNull();
@@ -406,7 +391,6 @@ describe('makeCloseLinkSheet', () => {
     expect(useBadgeSpotlightStore.getState().badge).toBeNull();
   });
 
-  // Fails if either setter is not called.
   it('calls both setters', () => {
     const setSelectedBadge = vi.fn();
     const setShowBadgesOverlay = vi.fn();

@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // Readable name colors steer toward whatever the names sit on. On an OBS
 // overlay that is the bubble, the solid panel, or the stream under the text
 // shadow, in that order.

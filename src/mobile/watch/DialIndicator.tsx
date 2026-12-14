@@ -24,7 +24,6 @@ const iconFor = (axis: DialAxis, value: number) => {
   return value < 0.5 ? SpeakerLow : SpeakerHigh;
 };
 
-/** The words in the percent slot: the level, or Auto. */
 const readoutText = (dial: DialReading) => (dial.auto ? 'Auto' : `${Math.round(dial.value * 100)}%`);
 
 export const DialIndicator: React.FC<{ dial: DialReading | null }> = ({ dial }) => {
@@ -51,8 +50,6 @@ export const DialIndicator: React.FC<{ dial: DialReading | null }> = ({ dial }) 
             aria-label={`${dial.axis === 'brightness' ? 'Brightness' : 'Volume'} ${readoutText(dial)}`}
           >
             {React.createElement(iconFor(dial.axis, level), { size: 20, weight: 'fill' })}
-            {/* A short track rather than a number alone: the eye reads position
-                faster than it reads digits while the hand is still moving. */}
             <div className="relative w-28 h-[3px] rounded-full bg-white/25 overflow-hidden">
               <div
                 className="absolute inset-y-0 left-0 rounded-full bg-accent"

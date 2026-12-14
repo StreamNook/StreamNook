@@ -13,6 +13,12 @@ export const STILL_MS = 350;
 export const TAP_AGAIN_MS = 500;
 export const TAP_AGAIN_PX = 16;
 
+export const HELD_SLACK_PX = 12;
+
+export function heldRowMoved(beforeTop: number, afterTop: number): boolean {
+  return Math.abs(afterTop - beforeTop) > HELD_SLACK_PX;
+}
+
 /** A row's edges on screen. */
 export interface Edges {
   top: number;

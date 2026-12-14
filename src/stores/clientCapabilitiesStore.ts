@@ -50,7 +50,7 @@ const inTauri = (): boolean =>
 
 let loaded = false;
 
-/** Read the answer once per window. Safe to call from every boot path. */
+/** Safe to call from every boot path. */
 export function loadClientCapabilities(): void {
   if (loaded || !inTauri()) return;
   loaded = true;

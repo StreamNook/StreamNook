@@ -1,15 +1,6 @@
-// Tap a name in chat, see who they are, in the same shape as your own card:
-// their Atmosphere behind the whole sheet (their rank's aura when they wear
-// none), their picture with no marks on it, their name in their paint, the
-// badges they wear (their StreamNook badge last, as chat sets it), their paint and
-// Atmosphere as chips, a plate linking to their StreamNook page, their sub in
-// this room, every badge they have under its platform's mark, and what they
-// said this session. Under their sub, the viewer's own note and name color, and
-// in a room the viewer moderates, Moderate and History (ChatterTools).
+// Tap a name in chat, see who they are, in the same shape as your own card.
 //
-// Rust builds the sheet (`user_profile_sheet`, services/profile_view.rs): the
-// badge groups merged and deduped per provider, the worn paint, the Helix
-// picture and StreamNook membership, cached per person and room. The same
+// Rust builds the sheet (`user_profile_sheet`, services/profile_view.rs). The same
 // answer draws the iPhone's native sheet, so the two cannot drift; this lays it
 // out.
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
@@ -18,7 +9,9 @@ import { listen } from '@tauri-apps/api/event';
 import { historyKey } from '../../utils/chatterIdentity';
 import type { ProfileBadge, ProfileSheetView } from '../../types/profileView';
 import { FallbackImage } from '../../components/FallbackImage';
+import { useAppStore } from '../../stores/AppStore';
 import { MobileSheet } from '../ui/MobileSheet';
+import { SegmentedControl, type Segment } from '../ui/SegmentedControl';
 import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { Logger } from '../../utils/logger';
 import {
@@ -45,6 +38,11 @@ import { useHoldStill } from './useHoldStill';
 import { useFlat, useLowPower } from '../../utils/lowPower';
 import { WatchSection } from '../../components/profile/watch/WatchSection';
 import { useWatchSection } from '../../components/profile/watch/useWatchSection';
+
+const PROFILE_TABS: Segment<'profile' | 'messages'>[] = [
+  { value: 'profile', label: 'Profile' },
+  { value: 'messages', label: 'Messages' },
+];
 
 const SheetWatchSection: React.FC<{ userId: string; displayName: string; active: boolean }> = ({
   userId,
@@ -77,7 +75,6 @@ export interface SheetUser {
   badges?: WornBadge[];
 }
 
-/** One row of what this person has said this session. */
 interface HistoryRow {
   id: string;
   content: string;
@@ -153,9 +150,7 @@ const BadgeGrid: React.FC<{
   onToggle: () => void;
   onPick: (b: ProfileBadge) => void;
   onImageFailed: (b: ProfileBadge) => void;
-  /** A badge's panel is open under this group. */
   panelOpen: boolean;
-  /** A tap outside the group puts the panel away. */
   onPanelClose: () => void;
   children?: React.ReactNode;
 }> = ({ title, badges, open, onToggle, onPick, onImageFailed, panelOpen, onPanelClose, children }) => {
@@ -266,15 +261,15 @@ const ProfileBody: React.FC<{
 }> = ({ user, open, channelId, channelName, onClose }) => {
   // Rust's answer: its cached copy first (a reopen paints at once), then fresh.
   const [sheet, setSheet] = useState<ProfileSheetView | null>(null);
-  // The badge whose name shows, and the group it was tapped in.
   const [picked, setPicked] = useState<{ badge: ProfileBadge; group: string } | null>(null);
-  // Groups opened past their first two rows.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   // The body stays mounted through the slide-out, so a reopen of the same
   // person starts every group collapsed again here (adjust-state-in-render).
   // One id per presentation of this sheet (Rust keeps a member's roast line
   // steady for one id and rolls a new one for the next), and whether this
   // presentation has had its fresh answer yet (the page plate's slot waits on it).
+  const opensMessages = useAppStore((s) => s.settings.chat_design?.user_card_opens_messages === true);
+  const [pickedTab, setPickedTab] = useState<'profile' | 'messages' | null>(null);
   const [openId, setOpenId] = useState(newOpenId);
   const [freshAnswered, setFreshAnswered] = useState(false);
   const [wasOpen, setWasOpen] = useState(open);
@@ -283,16 +278,19 @@ const ProfileBody: React.FC<{
     if (open) {
       setExpanded(new Set());
       setPicked(null);
+      setPickedTab(null);
       setOpenId(newOpenId());
       setFreshAnswered(false);
     }
   }
+  const hasMessagesTab = Boolean(channelName);
+  const activeTab: 'profile' | 'messages' = hasMessagesTab
+    ? (pickedTab ?? (opensMessages ? 'messages' : 'profile'))
+    : 'profile';
   // null until the store has answered, so "nothing yet" is never painted
   // over a list that is still on its way.
   const [history, setHistory] = useState<HistoryRow[] | null>(null);
   const [standing, setStanding] = useState<SubStanding | null>(null);
-  // Badge art that failed every url it had. Those tiles are dropped, and a
-  // group left with none is dropped with its heading.
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
   const markImageFailed = useCallback((b: ProfileBadge) => {
     const key = badgeImageKey(b);
@@ -423,7 +421,6 @@ const ProfileBody: React.FC<{
     .map((group) => ({ ...group, badges: drawable(group.badges) }))
     .filter((group) => group.badges.length > 0);
   const relics = drawable(sheet?.member_profile?.relics ?? []);
-  // Closing a group drops a picked badge it no longer shows.
   const toggleGroup = (title: string, badges: ProfileBadge[]) => {
     const next = new Set(expanded);
     if (next.delete(title)) {
@@ -455,7 +452,6 @@ const ProfileBody: React.FC<{
   const login =
     sheet?.shown_login ??
     (!sheet && user.username.toLowerCase() !== user.displayName.toLowerCase() ? user.username : null);
-  // The badges they wear (bundled art drawn from the app, failed art dropped).
   const worn = drawable(sheet?.worn ?? []);
   // The look behind the whole sheet: their Atmosphere when the registry can
   // resolve it, else their rank's aura. A Frame wraps the hero.
@@ -547,67 +543,73 @@ const ProfileBody: React.FC<{
           {sheet?.frame && <FrameOverlay frame={sheet.frame} />}
         </div>
 
-        {/* A member's sheet follows the desktop member card: their relics,
-            every badge they have (StreamNook first), then the hours, their
-            Twitch and lifetime sections, top emotes and accolades, and only
-            then this room. Anyone else's has this room first, then badges. */}
-        {member && (
-          <>
-            <RelicShowcase relics={relics} accent={sheet?.accent} onImageFailed={markImageFailed} />
-            {badges}
-            <MemberSections profile={member} accent={sheet?.accent} />
-          </>
-        )}
-
-        {standing && (
-          <div className="mt-4">
-            <SubStandingRow standing={standing} badgeArt={wornSubBadgeArt(wornBadges)} size="sheet" />
+        {hasMessagesTab && (
+          <div className="mt-3">
+            <SegmentedControl
+              label="Profile sections"
+              segments={PROFILE_TABS}
+              value={activeTab}
+              onChange={setPickedTab}
+              fill
+            />
           </div>
         )}
 
-        {/* The viewer's own note and name color for them, and Moderate and
-            History where the viewer moderates (Rust decides who may be). */}
-        {userId && (
-          <ChatterTools
-            userId={userId}
-            login={username}
-            displayName={user.displayName}
-            channelId={channelId}
-            channelName={channelName}
-          />
+        {hasMessagesTab && activeTab === 'messages' && (
+          <div className="mt-4">
+            <SectionHeader
+              title="Recent messages"
+              detail={history && history.length > 0 ? String(history.length) : null}
+              className="mb-2"
+            />
+            {history === null ? null : history.length === 0 ? (
+              <div className="text-[12.5px] text-textMuted">Nothing from them in this chat yet.</div>
+            ) : (
+              <ul className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-2.5 gap-y-1.5">
+                {[...history].reverse().map((row) => (
+                  <li key={row.id} className="col-span-2 grid grid-cols-subgrid text-[14px] leading-snug">
+                    <span className="whitespace-nowrap tabular-nums text-textMuted text-[12px] pt-[2px]">
+                      {clock(row.at)}
+                    </span>
+                    <span className="min-w-0 break-words text-textPrimary">{row.content}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
 
-        {!member && badges}
+        {activeTab === 'profile' && (
+          <>
+            {member && (
+              <>
+                <RelicShowcase relics={relics} accent={sheet?.accent} onImageFailed={markImageFailed} />
+                {badges}
+                <MemberSections profile={member} accent={sheet?.accent} />
+              </>
+            )}
 
-        {/* Newest first: what they said last is what you opened the sheet
-            for, so it sits at the top without scrolling. Plain text: the point
-            is what was said, and an emote's code says that as well as its
-            picture. */}
-        <div className="mt-5">
-          <SectionHeader
-            title="Recent messages"
-            detail={history && history.length > 0 ? String(history.length) : null}
-            className="mb-2"
-          />
-          {history === null ? null : history.length === 0 ? (
-            <div className="text-[12.5px] text-textMuted">Nothing from them in this chat yet.</div>
-          ) : (
-            // One column for every row's time, as wide as the widest one
-            // ("12:34 PM" on a 12-hour phone, "12:34" on a 24-hour one), so
-            // a time never wraps and the messages start on one line.
-            <ul className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-2.5 gap-y-1.5">
-              {[...history].reverse().map((row) => (
-                <li key={row.id} className="col-span-2 grid grid-cols-subgrid text-[14px] leading-snug">
-                  <span className="whitespace-nowrap tabular-nums text-textMuted text-[12px] pt-[2px]">
-                    {clock(row.at)}
-                  </span>
-                  <span className="min-w-0 break-words text-textPrimary">{row.content}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <SheetWatchSection userId={userId} displayName={user.displayName} active={open} />
+            {standing && (
+              <div className="mt-4">
+                <SubStandingRow standing={standing} badgeArt={wornSubBadgeArt(wornBadges)} size="sheet" />
+              </div>
+            )}
+
+            {userId && (
+              <ChatterTools
+                userId={userId}
+                login={username}
+                displayName={user.displayName}
+                channelId={channelId}
+                channelName={channelName}
+              />
+            )}
+
+            {!member && badges}
+
+            <SheetWatchSection userId={userId} displayName={user.displayName} active={open} />
+          </>
+        )}
       </div>
     </MobileSheet>
   );

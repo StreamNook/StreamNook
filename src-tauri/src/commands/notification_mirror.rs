@@ -613,6 +613,7 @@ async fn send_chat_reply(
         broadcaster_id,
         None,
         None,
+        None,
     )
     .await
     .map_err(|e| e.to_string())

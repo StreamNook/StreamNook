@@ -137,7 +137,6 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
 
   return (
     <div className="h-full flex flex-col min-w-0">
-      {/* Workspace header */}
       <div className="px-4 pt-3 pb-2 border-b border-borderSubtle shrink-0">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -148,7 +147,6 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
               </div>
             )}
           </div>
-          {/* Segment tabs */}
           <div className="flex items-center gap-1 bg-glass rounded-lg p-0.5 shrink-0">
             {tabs.filter((t) => t.show).map((t) => {
               const active = tab === t.id;
@@ -168,7 +166,6 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
           </div>
         </div>
 
-        {/* Working-set selector + capacity + add (Emotes tab only) */}
         {tab === 'emotes' && (
           <div className="flex items-center justify-between gap-3 mt-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -227,7 +224,6 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
         )}
       </div>
 
-      {/* Tab content */}
       <div className="flex-1 min-h-0 relative">
         {tab === 'emotes' && (
           sets === null ? (
@@ -278,7 +274,6 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
           <EditorsPanel channel={channel} />
         )}
 
-        {/* Add-emotes drawer */}
         {addOpen && workingSet && (
           <AddEmotesDrawer
             setId={workingSet.id}
@@ -291,7 +286,6 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
           />
         )}
 
-        {/* Emote detail (over everything, from grid or search) */}
         {detail && (
           <EmoteDetail
             ctx={detail}

@@ -5,9 +5,7 @@ import type { CustomSound } from '../types';
 
 const NO_CUSTOM: CustomSound[] = [];
 
-/** A sound picker's choices: the built-in tones, then the viewer's own sounds,
- *  so custom sounds show up in every picker. `noneLabel` adds an "off" choice
- *  whose value is the empty string. */
+/** `noneLabel` adds an "off" choice whose value is the empty string. */
 export function useSoundOptions({ defaultId, noneLabel }: { defaultId?: SoundId; noneLabel?: string } = {}) {
   const custom = useAppStore((s) => s.settings.chat_highlights?.custom_sounds ?? NO_CUSTOM);
   return useMemo(

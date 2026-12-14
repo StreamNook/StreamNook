@@ -22,7 +22,9 @@
 //! `flags.similar`, `reward.title`, `reward.cost`) evaluate to their empty
 //! value and `validate_filter` lists them so the editor can say so.
 
-use crate::models::chat_layout::{BuiltInStamp, ChatMessage, HighlightStamp, ScrollbarMark};
+use crate::models::chat_layout::{
+    BuiltInStamp, ChatMessage, HighlightStamp, ScrollbarMark, StreamnookTierStamp,
+};
 use crate::models::settings::Settings;
 use crate::services::mention_match::{find_mention, MatchOptions, MentionTarget, NameHit};
 use sn_mention_rule::judge::{is_known_bot, is_reply_to, Identity, KNOWN_BOTS};
@@ -56,6 +58,8 @@ struct HighlightPhrase {
     color: String,
     #[serde(default)]
     sound_id: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_sound_volume")]
+    sound_volume: Option<u32>,
     #[serde(default)]
     cooldown_seconds: Option<f64>,
     #[serde(default)]
@@ -74,6 +78,8 @@ struct HighlightUser {
     color: String,
     #[serde(default)]
     sound_id: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_sound_volume")]
+    sound_volume: Option<u32>,
     #[serde(default)]
     cooldown_seconds: Option<f64>,
     #[serde(default)]
@@ -92,6 +98,8 @@ struct HighlightBadge {
     color: String,
     #[serde(default)]
     sound_id: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_sound_volume")]
+    sound_volume: Option<u32>,
     #[serde(default)]
     cooldown_seconds: Option<f64>,
     #[serde(default)]
@@ -128,6 +136,8 @@ struct ChatHighlightSettings {
     users: Vec<HighlightUser>,
     #[serde(default)]
     badges: Vec<HighlightBadge>,
+    #[serde(default, deserialize_with = "deserialize_bool_lenient")]
+    streamnook_tier_highlights: bool,
 }
 
 #[derive(Deserialize, Default, Clone)]
@@ -199,6 +209,24 @@ fn default_true() -> bool {
     true
 }
 
+fn deserialize_bool_lenient<'de, D>(d: D) -> Result<bool, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let val = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(val.and_then(|v| v.as_bool()).unwrap_or(false))
+}
+
+fn deserialize_sound_volume<'de, D>(d: D) -> Result<Option<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let val = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(val
+        .and_then(|v| v.as_f64().filter(|n| n.is_finite()))
+        .map(|n| n.round().clamp(0.0, 200.0) as u32))
+}
+
 const DEFAULT_COOLDOWN_SECONDS: f64 = 3.0;
 /// The built-in tones; `BUILT_IN_SOUNDS` in src/utils/notificationSound.ts
 /// lists the same ids (checked by its test).
@@ -235,6 +263,7 @@ struct RuleMeta {
     id: String,
     color: String,
     sound_id: Option<String>,
+    sound_volume: Option<u32>,
     cooldown_ms: u64,
     hold: bool,
 }
@@ -257,7 +286,6 @@ pub struct CompiledFilter {
     expr: Expr,
 }
 
-#[derive(Default)]
 pub struct CompiledRules {
     /// Every enabled phrase pattern in list order, evaluated as one set.
     phrase_set: Option<RegexSet>,
@@ -269,6 +297,7 @@ pub struct CompiledRules {
     returning: BuiltIn,
     self_message: BuiltIn,
     raider: BuiltIn,
+    streamnook_tier_highlights: bool,
     hide_bots: bool,
     hidden_global: HashSet<String>,
     hidden_per_channel: HashMap<String, HashSet<String>>,
@@ -278,6 +307,7 @@ pub struct CompiledRules {
     /// Their logins, for clearing rows already on screen.
     hidden_account_logins: HashSet<String>,
     ignore_set: Option<RegexSet>,
+    command_set: Option<RegexSet>,
     pub filters: Vec<CompiledFilter>,
     /// Patterns that failed to compile, for the settings UI.
     pub errors: Vec<RuleError>,
@@ -288,6 +318,36 @@ pub struct CompiledRules {
     reply_color: String,
     /// Which of your names count as a mention (`settings.mentions`).
     pub mention_opts: crate::services::mention_match::MatchOptions,
+}
+
+impl Default for CompiledRules {
+    fn default() -> Self {
+        let default_cmd_patterns = compile_command_patterns(&[]);
+        CompiledRules {
+            phrase_set: None,
+            phrase_meta: Vec::new(),
+            users: HashMap::new(),
+            badges: Vec::new(),
+            first_time: BuiltIn::default(),
+            returning: BuiltIn::default(),
+            self_message: BuiltIn::default(),
+            raider: BuiltIn::default(),
+            streamnook_tier_highlights: false,
+            hide_bots: false,
+            hidden_global: HashSet::new(),
+            hidden_per_channel: HashMap::new(),
+            hidden_accounts: HashSet::new(),
+            hidden_account_logins: HashSet::new(),
+            ignore_set: None,
+            command_set: RegexSet::new(&default_cmd_patterns).ok(),
+            filters: Vec::new(),
+            errors: Vec::new(),
+            history_cap: 0,
+            mention_color: String::new(),
+            reply_color: String::new(),
+            mention_opts: MatchOptions::default(),
+        }
+    }
 }
 
 impl Default for BuiltIn {
@@ -312,6 +372,35 @@ pub const MAX_HISTORY_CAP: usize = 5000;
 
 fn escape_regex(s: &str) -> String {
     regex::escape(s)
+}
+
+fn compile_command_patterns(command_filters: &[CommandFilter]) -> Vec<String> {
+    let filters: Vec<&CommandFilter> = command_filters
+        .iter()
+        .filter(|f| !f.value.trim().is_empty())
+        .collect();
+    let default_prefix = CommandFilter {
+        value: "!".to_string(),
+        mode: "prefix".to_string(),
+    };
+    let effective: Vec<&CommandFilter> = if filters.is_empty() {
+        vec![&default_prefix]
+    } else {
+        filters
+    };
+    let mut out = Vec::with_capacity(effective.len());
+    for f in effective {
+        let escaped = escape_regex(f.value.trim());
+        let pat = if f.mode == "exact" {
+            format!(r"(?i:^\s*{}(?:\s|$))", escaped)
+        } else {
+            format!(r"(?i:^\s*{})", escaped)
+        };
+        if Regex::new(&pat).is_ok() {
+            out.push(pat);
+        }
+    }
+    out
 }
 
 /// Build the Rust pattern for a phrase-style rule (highlight or ignore),
@@ -393,6 +482,7 @@ impl CompiledRules {
                         id: p.id.clone(),
                         color: p.color.clone(),
                         sound_id: normalize_sound(&p.sound_id),
+                        sound_volume: p.sound_volume.map(|v| v.min(200)),
                         cooldown_ms: cooldown_ms(p.cooldown_seconds),
                         hold: p.hold,
                     });
@@ -434,6 +524,7 @@ impl CompiledRules {
                 id: u.id.clone(),
                 color: u.color.clone(),
                 sound_id: normalize_sound(&u.sound_id),
+                sound_volume: u.sound_volume.map(|v| v.min(200)),
                 cooldown_ms: cooldown_ms(u.cooldown_seconds),
                 hold: u.hold,
             });
@@ -459,6 +550,7 @@ impl CompiledRules {
                     id: b.id.clone(),
                     color: b.color.clone(),
                     sound_id: normalize_sound(&b.sound_id),
+                    sound_volume: b.sound_volume.map(|v| v.min(200)),
                     cooldown_ms: cooldown_ms(b.cooldown_seconds),
                     hold: b.hold,
                 },
@@ -504,32 +596,14 @@ impl CompiledRules {
                 }),
             }
         }
+        let command_patterns = compile_command_patterns(&cf.command_filters);
+        let command_set = if command_patterns.is_empty() {
+            None
+        } else {
+            RegexSet::new(&command_patterns).ok()
+        };
         if cf.hide_commands {
-            let filters: Vec<&CommandFilter> = cf
-                .command_filters
-                .iter()
-                .filter(|f| !f.value.trim().is_empty())
-                .collect();
-            let default_prefix = CommandFilter {
-                value: "!".to_string(),
-                mode: "prefix".to_string(),
-            };
-            let effective: Vec<&CommandFilter> = if filters.is_empty() {
-                vec![&default_prefix]
-            } else {
-                filters
-            };
-            for f in effective {
-                let escaped = escape_regex(f.value.trim());
-                let pat = if f.mode == "exact" {
-                    format!(r"(?i:^\s*{}(?:\s|$))", escaped)
-                } else {
-                    format!(r"(?i:^\s*{})", escaped)
-                };
-                if Regex::new(&pat).is_ok() {
-                    ignore_patterns.push(pat);
-                }
-            }
+            ignore_patterns.extend(command_patterns);
         }
         let ignore_set = if ignore_patterns.is_empty() {
             None
@@ -570,12 +644,14 @@ impl CompiledRules {
             returning: built_in(&bi.returning_chatter, false, "#22d3ee"),
             self_message: built_in(&bi.self_message, false, "#facc15"),
             raider: built_in(&bi.raider, false, "#ef4444"),
+            streamnook_tier_highlights: hl.streamnook_tier_highlights,
             hide_bots: cf.hide_bots,
             hidden_global,
             hidden_per_channel,
             hidden_accounts: HashSet::new(),
             hidden_account_logins: HashSet::new(),
             ignore_set,
+            command_set,
             filters,
             errors,
             history_cap,
@@ -634,6 +710,16 @@ const SUB_TYPES: &[&str] = &[
 pub const LOCAL_MOD_FILTER: &str = "local:mod";
 pub const LOCAL_SUB_FILTER: &str = "local:sub";
 pub const LOCAL_ASCII_FILTER: &str = "local:ascii";
+pub const LOCAL_BOT_FILTER: &str = "local:bot";
+pub const LOCAL_CMD_FILTER: &str = "local:cmd";
+
+fn is_bot_chatter(facts: &MessageFacts<'_>) -> bool {
+    is_known_bot(&facts.login, &facts.display_lower)
+        || facts
+            .badge_names
+            .iter()
+            .any(|b| b == "bot" || b == "bot-badge" || b == "chat-bot")
+}
 
 pub fn local_view_ids(facts: &MessageFacts<'_>) -> Vec<String> {
     let has = |name: &str| facts.badge_names.iter().any(|b| b == name);
@@ -1008,6 +1094,18 @@ fn platform_own_cell() -> &'static RwLock<HashMap<String, Identity>> {
 
 pub struct ChatRules;
 
+/// A sound attached to a matched highlight rule (phrase, user, or badge),
+/// carried on `Verdict` even when a mention or reply suppressed the visual
+/// highlight so Rust's single-winner `mention_ping` can play it (and fall back
+/// to it when `mention_sound` is off) without double-firing or self-pinging.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HighlightSound {
+    pub rule_id: String,
+    pub sound_id: String,
+    pub cooldown_ms: u64,
+    pub sound_volume: Option<u32>,
+}
+
 pub struct Verdict {
     /// The message must not reach any window.
     pub drop: bool,
@@ -1023,6 +1121,9 @@ pub struct Verdict {
     /// A gift notice that gives the viewer a sub (`gift_to_me`). It counts
     /// as a mention too, so the row wears the mention highlight.
     pub gift_to_me: bool,
+    /// Sound from the first matching highlight rule on another user's message,
+    /// kept even when `mentioned || reply_to_me` suppressed visual highlight.
+    pub highlight_sound: Option<HighlightSound>,
 }
 
 /// Full result of one evaluation, applied to the message after the borrowed
@@ -1035,7 +1136,9 @@ struct Evaluation {
     reply_to_me: bool,
     is_own: bool,
     highlight: Option<HighlightStamp>,
+    highlight_sound: Option<HighlightSound>,
     built_in: Option<BuiltInStamp>,
+    streamnook_tier: Option<StreamnookTierStamp>,
     filter_ids: Vec<String>,
     suspicious: Option<String>,
     scrollbar_mark: Option<ScrollbarMark>,
@@ -1051,7 +1154,9 @@ impl Evaluation {
             reply_to_me: false,
             is_own: false,
             highlight: None,
+            highlight_sound: None,
             built_in: None,
+            streamnook_tier: None,
             filter_ids: Vec::new(),
             suspicious: None,
             scrollbar_mark: None,
@@ -1067,6 +1172,7 @@ impl Evaluation {
             name_hit: self.name_hit,
             phrase_hit: self.highlight.as_ref().is_some_and(|h| h.kind == "phrase"),
             gift_to_me: self.gift_to_me,
+            highlight_sound: self.highlight_sound.clone(),
         }
     }
 }
@@ -1120,7 +1226,11 @@ impl ChatRules {
     /// (login, user id) of the IRC account, for mention and self detection.
     pub fn set_own_identity(login: &str, user_id: &str) {
         if let Ok(mut g) = own_cell().write() {
-            *g = Some((login.to_lowercase(), user_id.to_string()));
+            if login.is_empty() && user_id.is_empty() {
+                *g = None;
+            } else {
+                *g = Some((login.to_lowercase(), user_id.to_string()));
+            }
         }
         // A new account starts with only its login; its display name follows.
         if let Ok(mut g) = own_target_cell().write() {
@@ -1368,6 +1478,7 @@ impl ChatRules {
         msg.metadata.is_own = ev.is_own;
         msg.metadata.highlight = ev.highlight;
         msg.metadata.built_in = ev.built_in;
+        msg.metadata.streamnook_tier = ev.streamnook_tier;
         msg.metadata.filter_ids = ev.filter_ids;
         msg.metadata.suspicious = ev.suspicious;
         msg.metadata.scrollbar_mark = ev.scrollbar_mark;
@@ -1402,7 +1513,7 @@ impl ChatRules {
         // 1. Ignores. Own messages are exempt so hiding yourself can never
         //    eat your sends (same rule the JS gate had).
         if !is_own {
-            if rules.hide_bots && is_known_bot(&facts.login, &facts.display_lower) {
+            if rules.hide_bots && is_bot_chatter(facts) {
                 return Evaluation::dropped();
             }
             if facts.twitch && is_twitch_blocked(facts.user_id) {
@@ -1469,26 +1580,27 @@ impl ChatRules {
             };
 
         // 3. Highlight rules: phrase, then user, then badge; first wins. A
-        //    mention or reply suppresses them so sound and animation never
-        //    double-fire (mirrors the retired JS matcher).
-        let mut highlight: Option<HighlightStamp> = None;
-        if !mentioned && !reply_to_me && !rules.is_empty_highlights() {
+        //    mention or reply suppresses the visual highlight stamp so two
+        //    tints never collide, but we still capture any sound attached to a
+        //    matched rule on another user's message so `mention_ping` can fall
+        //    back to it when `mention_sound` is off (never on your own sends).
+        let mut matched_rule: Option<(&'static str, &RuleMeta)> = None;
+        if !rules.is_empty_highlights() {
             if let Some(set) = &rules.phrase_set {
                 if let Some(idx) = set.matches(facts.content).iter().next() {
-                    let m = &rules.phrase_meta[idx];
-                    highlight = Some(stamp("phrase", m));
+                    matched_rule = Some(("phrase", &rules.phrase_meta[idx]));
                 }
             }
-            if highlight.is_none() && !rules.users.is_empty() {
+            if matched_rule.is_none() && !rules.users.is_empty() {
                 let m = rules
                     .users
                     .get(&facts.display_lower)
                     .or_else(|| rules.users.get(&facts.login));
                 if let Some(m) = m {
-                    highlight = Some(stamp("user", m));
+                    matched_rule = Some(("user", m));
                 }
             }
-            if highlight.is_none() && !rules.badges.is_empty() {
+            if matched_rule.is_none() && !rules.badges.is_empty() {
                 'outer: for b in &rules.badges {
                     for k in &facts.badge_keys {
                         let hit = if b.wildcard {
@@ -1497,13 +1609,30 @@ impl ChatRules {
                             k == &b.key
                         };
                         if hit {
-                            highlight = Some(stamp("badge", &b.meta));
+                            matched_rule = Some(("badge", &b.meta));
                             break 'outer;
                         }
                     }
                 }
             }
         }
+        let mut highlight: Option<HighlightStamp> = if !mentioned && !reply_to_me {
+            matched_rule.map(|(kind, m)| stamp(kind, m))
+        } else {
+            None
+        };
+        let highlight_sound: Option<HighlightSound> = if !is_own {
+            matched_rule.and_then(|(_, m)| {
+                m.sound_id.as_ref().map(|sound_id| HighlightSound {
+                    rule_id: m.id.clone(),
+                    sound_id: sound_id.clone(),
+                    cooldown_ms: m.cooldown_ms,
+                    sound_volume: m.sound_volume,
+                })
+            })
+        } else {
+            None
+        };
 
         // 3b. Automation highlights (P3): after the badge highlights, only for
         //     a row nothing else highlighted, never your own message and never
@@ -1541,6 +1670,48 @@ impl ChatRules {
             None
         };
 
+        let streamnook_tier = if rules.streamnook_tier_highlights
+            && (facts.flags
+                & (F_SYSTEM
+                    | F_SUB
+                    | F_RAID
+                    | F_STREAK
+                    | F_CHEER
+                    | F_REDEEMED
+                    | F_HIGHLIGHTED
+                    | F_SHARED))
+                == 0
+            && facts.msg_type.is_empty()
+            && facts.announcement.is_none()
+            && facts.suspicious.is_none()
+            && !mentioned
+            && !reply_to_me
+            && highlight.is_none()
+            && built_in.is_none()
+        {
+            match crate::services::streamnook_alert::resolve_visible_member(&facts.provider, facts.user_id) {
+                crate::services::streamnook_alert::MemberLookup::Hit(member_id, number) => {
+                    if matches!(number, 1..=10) && !crate::services::chat_row_view::own_badge_hidden(&member_id) {
+                        let tier = crate::services::profile_view::member_rank(number).tier;
+                        let color = if number == 1 { "#A78BFA" } else { "#FBBF24" };
+                        Some(StreamnookTierStamp {
+                            tier,
+                            color: color.to_string(),
+                        })
+                    } else {
+                        None
+                    }
+                }
+                crate::services::streamnook_alert::MemberLookup::Uncached(key) => {
+                    crate::services::streamnook_alert::enqueue_alias_key(key);
+                    None
+                }
+                crate::services::streamnook_alert::MemberLookup::MissCached => None,
+            }
+        } else {
+            None
+        };
+
         // 5. Saved filters: every enabled one, ids of the matches.
         let mut filter_ids = Vec::new();
         if !rules.filters.is_empty() {
@@ -1553,6 +1724,18 @@ impl ChatRules {
         }
 
         filter_ids.extend(local_view_ids(facts));
+        if !is_own && (facts.flags & F_SYSTEM == 0) {
+            if is_bot_chatter(facts) {
+                filter_ids.push(LOCAL_BOT_FILTER.to_string());
+            }
+            if rules
+                .command_set
+                .as_ref()
+                .is_some_and(|set| set.is_match(facts.content))
+            {
+                filter_ids.push(LOCAL_CMD_FILTER.to_string());
+            }
+        }
 
         let scrollbar_mark = scrollbar_mark(facts, rules, mentioned, reply_to_me, &highlight);
 
@@ -1564,7 +1747,9 @@ impl ChatRules {
             reply_to_me,
             is_own,
             highlight,
+            highlight_sound,
             built_in,
+            streamnook_tier,
             filter_ids,
             suspicious: facts.suspicious.clone(),
             scrollbar_mark,
@@ -2672,6 +2857,7 @@ mod tests {
                 modifier_flags: None,
                 is_personal: None,
                 local_path: None,
+                is_unlisted: false,
             }];
             m
         };
@@ -3404,5 +3590,345 @@ mod tests {
         shared.shared_chat = true;
         assert!(stamped(vec![shared], &mut partner));
         set_automation_highlights(vec![]);
+    }
+
+    #[test]
+    fn mention_preserves_highlight_sound_and_own_message_never_pings() {
+        let _id_lock = ChatRules::own_identity_test_lock();
+        ChatRules::set_own_identity("zoox_", "999");
+        let rules = rules_from(
+            r##"{"phrases":[{"id":"p1","pattern":"zoox_","enabled":true,"color":"#ff0000","sound_id":"boop"}]}"##,
+            "{}",
+            "{}",
+        );
+        // Another chatter mentioning @ZoOx_ suppresses visual highlight but keeps highlight_sound for fallback.
+        let mut from_other = msg("br_winters", "@ZoOx_ did pings fix for you");
+        from_other.user_id = "123".into();
+        let v_other = eval_with(&rules, &mut from_other);
+        assert!(v_other.mentioned);
+        assert!(!v_other.matched_highlight);
+        assert_eq!(v_other.highlight_sound.as_ref().map(|h| h.sound_id.as_str()), Some("boop"));
+
+        // Own message typing @zoOx_ never triggers highlight_sound.
+        let mut from_self = msg("zoox_", "@zoOx_");
+        from_self.user_id = "999".into();
+        let v_self = eval_with(&rules, &mut from_self);
+        assert!(!v_self.mentioned);
+        assert!(v_self.highlight_sound.is_none());
+        ChatRules::set_own_identity("", "");
+    }
+
+    #[test]
+    fn highlight_sound_carries_volume_for_phrase_user_and_badge_rules() {
+        let rules = rules_from(
+            r##"{
+                "phrases":[{"id":"p1","pattern":"alpha","enabled":true,"color":"#111","sound_id":"boop","sound_volume":65}],
+                "users":[{"id":"u1","username":"alice","enabled":true,"color":"#222","sound_id":"tick","sound_volume":150}],
+                "badges":[{"id":"b1","badge_key":"subscriber/*","enabled":true,"color":"#333","sound_id":"gentle","sound_volume":0}]
+            }"##,
+            "{}",
+            "{}",
+        );
+
+        let mut phrase_msg = msg("carol", "alpha here");
+        phrase_msg.badges.clear();
+        let vp = eval_with(&rules, &mut phrase_msg);
+        assert_eq!(vp.highlight_sound.as_ref().and_then(|h| h.sound_volume), Some(65));
+
+        let mut user_msg = msg("alice", "plain text");
+        user_msg.badges.clear();
+        let vu = eval_with(&rules, &mut user_msg);
+        assert_eq!(vu.highlight_sound.as_ref().and_then(|h| h.sound_volume), Some(150));
+
+        let mut badge_msg = msg("carol", "plain text");
+        let vb = eval_with(&rules, &mut badge_msg);
+        assert_eq!(vb.highlight_sound.as_ref().and_then(|h| h.sound_volume), Some(0));
+    }
+
+    #[test]
+    fn lenient_sound_volume_deserialization_keeps_all_rules_intact() {
+        let rules = rules_from(
+            r##"{
+                "phrases":[
+                    {"id":"p_float","pattern":"f75","enabled":true,"color":"#111","sound_id":"boop","sound_volume":75.5},
+                    {"id":"p_whole","pattern":"f100","enabled":true,"color":"#111","sound_id":"boop","sound_volume":100.0},
+                    {"id":"p_neg","pattern":"fneg","enabled":true,"color":"#111","sound_id":"boop","sound_volume":-10},
+                    {"id":"p_over","pattern":"fover","enabled":true,"color":"#111","sound_id":"boop","sound_volume":250},
+                    {"id":"p_str","pattern":"fstr","enabled":true,"color":"#111","sound_id":"boop","sound_volume":"100"},
+                    {"id":"p_null","pattern":"fnull","enabled":true,"color":"#111","sound_id":"boop","sound_volume":null}
+                ],
+                "users":[
+                    {"id":"u_bad","username":"badvol","enabled":true,"color":"#222","sound_id":"tick","sound_volume":true},
+                    {"id":"u_good","username":"goodvol","enabled":true,"color":"#222","sound_id":"tick","sound_volume":120}
+                ],
+                "badges":[
+                    {"id":"b_bad","badge_key":"moderator/1","enabled":true,"color":"#333","sound_id":"gentle","sound_volume":{}},
+                    {"id":"b_good","badge_key":"subscriber/*","enabled":true,"color":"#333","sound_id":"gentle","sound_volume":85.4}
+                ]
+            }"##,
+            "{}",
+            "{}",
+        );
+
+        let check_phrase = |text: &str, expected: Option<u32>| {
+            let mut m = msg("carol", text);
+            m.badges.clear();
+            let v = eval_with(&rules, &mut m);
+            let hs = v.highlight_sound.expect("phrase sound should still compile");
+            assert_eq!(hs.sound_volume, expected, "phrase text={text}");
+        };
+        check_phrase("f75", Some(76));
+        check_phrase("f100", Some(100));
+        check_phrase("fneg", Some(0));
+        check_phrase("fover", Some(200));
+        check_phrase("fstr", None);
+        check_phrase("fnull", None);
+
+        let mut u_bad = msg("badvol", "hi");
+        u_bad.badges.clear();
+        assert_eq!(eval_with(&rules, &mut u_bad).highlight_sound.unwrap().sound_volume, None);
+
+        let mut u_good = msg("goodvol", "hi");
+        u_good.badges.clear();
+        assert_eq!(eval_with(&rules, &mut u_good).highlight_sound.unwrap().sound_volume, Some(120));
+
+        let mut b_good = msg("carol", "hi");
+        assert_eq!(eval_with(&rules, &mut b_good).highlight_sound.unwrap().sound_volume, Some(85));
+    }
+
+    #[test]
+    fn stamps_local_bot_and_cmd_non_destructively_and_exempts_own_and_system() {
+        let _id_lock = ChatRules::own_identity_test_lock();
+        ChatRules::set_own_identity("nightbot", "own-1");
+
+        let rules = rules_from("{}", r#"{"hide_bots":false,"hide_commands":false}"#, "{}");
+
+        let mut known_bot = msg("nightbot", "hello chat");
+        known_bot.user_id = "other-1".into();
+        let v_bot = eval_with(&rules, &mut known_bot);
+        assert!(!v_bot.drop);
+        assert!(known_bot.metadata.filter_ids.contains(&LOCAL_BOT_FILTER.to_string()));
+        assert!(!known_bot.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+
+        let mut badged_bot = msg("customhelper", "hello chat");
+        badged_bot.user_id = "other-2".into();
+        badged_bot.badges = vec![crate::models::chat_layout::Badge {
+            name: "bot-badge".into(),
+            version: "1".into(),
+            image_url_1x: None,
+            image_url_2x: None,
+            image_url_4x: None,
+            title: None,
+            description: None,
+        }];
+        eval_with(&rules, &mut badged_bot);
+        assert!(badged_bot.metadata.filter_ids.contains(&LOCAL_BOT_FILTER.to_string()));
+
+        let mut cmd_msg = msg("alice", "!drops");
+        cmd_msg.user_id = "other-3".into();
+        eval_with(&rules, &mut cmd_msg);
+        assert!(cmd_msg.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+        assert!(!cmd_msg.metadata.filter_ids.contains(&LOCAL_BOT_FILTER.to_string()));
+
+        let default_rules = CompiledRules::default();
+        let mut default_cmd = msg("alice", "!uptime");
+        default_cmd.user_id = "other-4".into();
+        eval_with(&default_rules, &mut default_cmd);
+        assert!(default_cmd.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+
+        let custom_rules = rules_from(
+            "{}",
+            r#"{"hide_commands":false,"command_filters":[{"value":"?help","mode":"exact"}]}"#,
+            "{}",
+        );
+        let mut custom_hit = msg("alice", "?help now");
+        custom_hit.user_id = "other-5".into();
+        eval_with(&custom_rules, &mut custom_hit);
+        assert!(custom_hit.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+        let mut custom_miss = msg("alice", "!drops");
+        custom_miss.user_id = "other-6".into();
+        eval_with(&custom_rules, &mut custom_miss);
+        assert!(!custom_miss.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+
+        let mut own_msg = msg("nightbot", "!drops");
+        own_msg.user_id = "own-1".into();
+        eval_with(&rules, &mut own_msg);
+        assert!(!own_msg.metadata.filter_ids.contains(&LOCAL_BOT_FILTER.to_string()));
+        assert!(!own_msg.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+
+        let mut sys_msg = msg("nightbot", "");
+        sys_msg.user_id = "other-7".into();
+        sys_msg.metadata.msg_type = Some("resub".into());
+        sys_msg.metadata.system_message = Some("nightbot subscribed".into());
+        eval_with(&rules, &mut sys_msg);
+        assert!(!sys_msg.metadata.filter_ids.contains(&LOCAL_BOT_FILTER.to_string()));
+        assert!(!sys_msg.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+
+        let mut tw_sys_msg = msg("nightbot", "!notice");
+        tw_sys_msg.user_id = "tw-system".into();
+        eval_with(&rules, &mut tw_sys_msg);
+        assert!(!tw_sys_msg.metadata.filter_ids.contains(&LOCAL_BOT_FILTER.to_string()));
+        assert!(!tw_sys_msg.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+
+        let global_bot_rules = rules_from("{}", r#"{"hide_bots":true}"#, "{}");
+        let mut badged_drop = msg("customhelper", "hi");
+        badged_drop.user_id = "other-8".into();
+        badged_drop.badges = vec![crate::models::chat_layout::Badge {
+            name: "chat-bot".into(),
+            version: "1".into(),
+            image_url_1x: None,
+            image_url_2x: None,
+            image_url_4x: None,
+            title: None,
+            description: None,
+        }];
+        assert!(eval_with(&global_bot_rules, &mut badged_drop).drop);
+
+        ChatRules::set_own_identity("", "");
+    }
+
+    #[test]
+    fn streamnook_tier_highlights_stamps_ethereal_and_mythic_only_with_strict_guards() {
+        let _own = ChatRules::own_identity_test_lock();
+        let _reg = crate::services::cosmetics_registry::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        ChatRules::set_own_identity("viewer", "500");
+        crate::services::cosmetics_registry::set_for_test(
+            &[("101", 1), ("102", 10), ("103", 11), ("500", 2)],
+            vec![],
+            &[],
+            &[],
+            vec![],
+        );
+
+        let rules_off = rules_from("{}", "{}", "{}");
+        let mut m_off = msg("eth", "hello");
+        m_off.user_id = "101".into();
+        let v_off = eval_with(&rules_off, &mut m_off);
+        assert!(m_off.metadata.streamnook_tier.is_none());
+        assert!(!v_off.matched_highlight);
+
+        let rules_on = rules_from(r#"{"streamnook_tier_highlights":true}"#, "{}", "{}");
+
+        let mut m1 = msg("eth", "hello");
+        m1.user_id = "101".into();
+        let v1 = eval_with(&rules_on, &mut m1);
+        assert_eq!(
+            m1.metadata.streamnook_tier,
+            Some(StreamnookTierStamp { tier: "ethereal".into(), color: "#A78BFA".into() })
+        );
+        assert!(!v1.matched_highlight);
+        assert!(v1.highlight_sound.is_none());
+
+        let mut m10 = msg("myth", "hello");
+        m10.user_id = "102".into();
+        let v10 = eval_with(&rules_on, &mut m10);
+        assert_eq!(
+            m10.metadata.streamnook_tier,
+            Some(StreamnookTierStamp { tier: "mythic".into(), color: "#FBBF24".into() })
+        );
+        assert!(!v10.matched_highlight);
+
+        let mut m11 = msg("asc", "hello");
+        m11.user_id = "103".into();
+        eval_with(&rules_on, &mut m11);
+        assert!(m11.metadata.streamnook_tier.is_none());
+
+        crate::services::cosmetics_registry::set_badge_off_for_test(&["101"]);
+        let mut m_hidden = msg("eth", "hello");
+        m_hidden.user_id = "101".into();
+        eval_with(&rules_on, &mut m_hidden);
+        assert!(m_hidden.metadata.streamnook_tier.is_none());
+        crate::services::cosmetics_registry::set_badge_off_for_test(&[]);
+
+        crate::services::cosmetics_registry::set_cosmetics_loaded_for_test(false);
+        let mut m_unloaded = msg("eth", "hello");
+        m_unloaded.user_id = "101".into();
+        eval_with(&rules_on, &mut m_unloaded);
+        assert!(m_unloaded.metadata.streamnook_tier.is_none());
+        crate::services::cosmetics_registry::set_cosmetics_loaded_for_test(true);
+
+        let mut m_cheer = msg("eth", "cheer100");
+        m_cheer.user_id = "101".into();
+        m_cheer.metadata.bits_amount = Some(100);
+        eval_with(&rules_on, &mut m_cheer);
+        assert!(m_cheer.metadata.streamnook_tier.is_none());
+
+        let mut m_shared = msg("eth", "hi");
+        m_shared.user_id = "101".into();
+        m_shared.metadata.is_from_shared_chat = true;
+        eval_with(&rules_on, &mut m_shared);
+        assert!(m_shared.metadata.streamnook_tier.is_none());
+
+        let mut m_first = msg("eth", "first!");
+        m_first.user_id = "101".into();
+        m_first.metadata.is_first_message = true;
+        eval_with(&rules_on, &mut m_first);
+        assert!(m_first.metadata.built_in.is_some());
+        assert!(m_first.metadata.streamnook_tier.is_none());
+
+        let mut m_mention = msg("eth", "@viewer hi");
+        m_mention.user_id = "101".into();
+        eval_with(&rules_on, &mut m_mention);
+        assert!(m_mention.metadata.is_mentioned);
+        assert!(m_mention.metadata.streamnook_tier.is_none());
+
+        let mut m_announce = msg("eth", "announcement");
+        m_announce.user_id = "101".into();
+        m_announce.tags.insert("msg-id".into(), "announcement".into());
+        eval_with(&rules_on, &mut m_announce);
+        assert!(m_announce.metadata.streamnook_tier.is_none());
+
+        let mut m_sub = msg("eth", "subbed");
+        m_sub.user_id = "101".into();
+        m_sub.metadata.msg_type = Some("sub".into());
+        eval_with(&rules_on, &mut m_sub);
+        assert!(m_sub.metadata.streamnook_tier.is_none());
+
+        let null_hl_rules = rules_from(
+            r##"{"streamnook_tier_highlights":null,"phrases":[{"id":"p1","pattern":"hello","enabled":true,"color":"#ff0000"}]}"##,
+            "{}",
+            "{}",
+        );
+        let mut m_null = msg("eth", "hello");
+        m_null.user_id = "101".into();
+        eval_with(&null_hl_rules, &mut m_null);
+        assert!(m_null.metadata.highlight.is_some());
+        assert!(m_null.metadata.streamnook_tier.is_none());
+
+        let bad_type_rules = rules_from(
+            r##"{"streamnook_tier_highlights":"yes","phrases":[{"id":"p2","pattern":"hello","enabled":true,"color":"#ff0000"}]}"##,
+            "{}",
+            "{}",
+        );
+        let mut m_bad = msg("eth", "hello");
+        m_bad.user_id = "101".into();
+        eval_with(&bad_type_rules, &mut m_bad);
+        assert!(m_bad.metadata.highlight.is_some());
+        assert!(m_bad.metadata.streamnook_tier.is_none());
+
+        let mut own_badge_off = Settings::default();
+        own_badge_off.chat_design.show_own_streamnook_badge = false;
+        crate::services::chat_row_view::refresh(&own_badge_off);
+        crate::services::chat_row_view::set_own_accounts(vec!["500".into()]);
+        let mut m_own_hidden = msg("viewer", "my own msg");
+        m_own_hidden.user_id = "500".into();
+        eval_with(&rules_on, &mut m_own_hidden);
+        assert!(m_own_hidden.metadata.streamnook_tier.is_none());
+
+        let mut own_badge_on = Settings::default();
+        own_badge_on.chat_design.show_own_streamnook_badge = true;
+        crate::services::chat_row_view::refresh(&own_badge_on);
+        let mut m_own_shown = msg("viewer", "my own msg");
+        m_own_shown.user_id = "500".into();
+        eval_with(&rules_on, &mut m_own_shown);
+        assert_eq!(
+            m_own_shown.metadata.streamnook_tier,
+            Some(StreamnookTierStamp { tier: "mythic".into(), color: "#FBBF24".into() })
+        );
+        crate::services::chat_row_view::set_own_accounts(Vec::new());
+
+        ChatRules::set_own_identity("", "");
     }
 }

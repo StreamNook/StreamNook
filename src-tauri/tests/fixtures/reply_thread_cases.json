@@ -1,0 +1,384 @@
+{
+  "real_id_cases": [
+    { "id": "", "expected": false },
+    { "id": "local-123-abc", "expected": false },
+    { "id": "kick-local-456-xyz", "expected": false },
+    { "id": "msg-1", "expected": true },
+    { "id": "not-local-1", "expected": true },
+    { "id": "kick-real-99", "expected": true }
+  ],
+  "plan_cases": [
+    {
+      "name": "single_reply_with_root_in_history_skips_drawer",
+      "request": {
+        "messages": [
+          { "id": "root-1", "parent_msg_id": null, "thread_root_id": null },
+          { "id": "r1", "parent_msg_id": "root-1", "thread_root_id": "root-1" }
+        ],
+        "parent_msg_id": "root-1",
+        "thread_root_id": "root-1",
+        "previous_root_id": null,
+        "previous_reply_ids": []
+      },
+      "expected": {
+        "root_id": "root-1",
+        "root_in_history": true,
+        "keep_previous_root": false,
+        "should_open_drawer": false,
+        "replies": [
+          { "id": "r1", "in_history": true }
+        ]
+      }
+    },
+    {
+      "name": "two_replies_with_root_in_history_opens_drawer",
+      "request": {
+        "messages": [
+          { "id": "root-1", "parent_msg_id": null, "thread_root_id": null },
+          { "id": "r1", "parent_msg_id": "root-1", "thread_root_id": "root-1" },
+          { "id": "r2", "parent_msg_id": "root-1", "thread_root_id": "root-1" }
+        ],
+        "parent_msg_id": "root-1",
+        "thread_root_id": "root-1",
+        "previous_root_id": null,
+        "previous_reply_ids": []
+      },
+      "expected": {
+        "root_id": "root-1",
+        "root_in_history": true,
+        "keep_previous_root": false,
+        "should_open_drawer": true,
+        "replies": [
+          { "id": "r1", "in_history": true },
+          { "id": "r2", "in_history": true }
+        ]
+      }
+    },
+    {
+      "name": "scrolled_out_root_opens_drawer",
+      "request": {
+        "messages": [
+          { "id": "r1", "parent_msg_id": "gone-root", "thread_root_id": "gone-root" }
+        ],
+        "parent_msg_id": "gone-root",
+        "thread_root_id": "gone-root",
+        "previous_root_id": null,
+        "previous_reply_ids": []
+      },
+      "expected": {
+        "root_id": "gone-root",
+        "root_in_history": false,
+        "keep_previous_root": false,
+        "should_open_drawer": true,
+        "replies": [
+          { "id": "r1", "in_history": true }
+        ]
+      }
+    },
+    {
+      "name": "nested_reply_chain_includes_clicked_middle_parent",
+      "request": {
+        "messages": [
+          { "id": "root-1", "parent_msg_id": null, "thread_root_id": null },
+          { "id": "r1", "parent_msg_id": "root-1", "thread_root_id": null },
+          { "id": "r2", "parent_msg_id": "r1", "thread_root_id": "root-1" }
+        ],
+        "parent_msg_id": "r1",
+        "thread_root_id": "root-1",
+        "previous_root_id": null,
+        "previous_reply_ids": []
+      },
+      "expected": {
+        "root_id": "root-1",
+        "root_in_history": true,
+        "keep_previous_root": false,
+        "should_open_drawer": true,
+        "replies": [
+          { "id": "r1", "in_history": true },
+          { "id": "r2", "in_history": true }
+        ]
+      }
+    },
+    {
+      "name": "nested_parent_without_root_tag_is_still_included_by_parent_id",
+      "request": {
+        "messages": [
+          { "id": "root-1", "parent_msg_id": null, "thread_root_id": null },
+          { "id": "r1", "parent_msg_id": null, "thread_root_id": null },
+          { "id": "r2", "parent_msg_id": "r1", "thread_root_id": "root-1" }
+        ],
+        "parent_msg_id": "r1",
+        "thread_root_id": "root-1",
+        "previous_root_id": null,
+        "previous_reply_ids": []
+      },
+      "expected": {
+        "root_id": "root-1",
+        "root_in_history": true,
+        "keep_previous_root": false,
+        "should_open_drawer": true,
+        "replies": [
+          { "id": "r1", "in_history": true },
+          { "id": "r2", "in_history": true }
+        ]
+      }
+    },
+    {
+      "name": "scrolled_out_replies_stay_ahead_of_live_and_exclude_root_and_duplicates",
+      "request": {
+        "messages": [
+          { "id": "r2", "parent_msg_id": "root-1", "thread_root_id": "root-1" },
+          { "id": "r3", "parent_msg_id": "root-1", "thread_root_id": "root-1" },
+          { "id": "r3", "parent_msg_id": "root-1", "thread_root_id": "root-1" }
+        ],
+        "parent_msg_id": "root-1",
+        "thread_root_id": "root-1",
+        "previous_root_id": "root-1",
+        "previous_reply_ids": ["root-1", "r1", "r1", "r2"]
+      },
+      "expected": {
+        "root_id": "root-1",
+        "root_in_history": false,
+        "keep_previous_root": true,
+        "should_open_drawer": true,
+        "replies": [
+          { "id": "r1", "in_history": false },
+          { "id": "r2", "in_history": true },
+          { "id": "r3", "in_history": true }
+        ]
+      }
+    },
+    {
+      "name": "local_optimistic_echo_replaced_never_kept_as_scrolled_out",
+      "request": {
+        "messages": [
+          { "id": "root-1", "parent_msg_id": null, "thread_root_id": null },
+          { "id": "real-1", "parent_msg_id": "root-1", "thread_root_id": "root-1" }
+        ],
+        "parent_msg_id": "root-1",
+        "thread_root_id": "root-1",
+        "previous_root_id": "root-1",
+        "previous_reply_ids": ["local-123-abc"]
+      },
+      "expected": {
+        "root_id": "root-1",
+        "root_in_history": true,
+        "keep_previous_root": false,
+        "should_open_drawer": false,
+        "replies": [
+          { "id": "real-1", "in_history": true }
+        ]
+      }
+    },
+    {
+      "name": "kick_local_optimistic_echo_replaced_never_kept_as_scrolled_out",
+      "request": {
+        "messages": [
+          { "id": "root-1", "parent_msg_id": null, "thread_root_id": null },
+          { "id": "kick-real-1", "parent_msg_id": "root-1", "thread_root_id": "root-1" }
+        ],
+        "parent_msg_id": "root-1",
+        "thread_root_id": "root-1",
+        "previous_root_id": "root-1",
+        "previous_reply_ids": ["kick-local-99-xyz"]
+      },
+      "expected": {
+        "root_id": "root-1",
+        "root_in_history": true,
+        "keep_previous_root": false,
+        "should_open_drawer": false,
+        "replies": [
+          { "id": "kick-real-1", "in_history": true }
+        ]
+      }
+    },
+    {
+      "name": "provisional_rows_refused_and_evicted_are_dropped",
+      "request": {
+        "messages": [
+          { "id": "root-1", "parent_msg_id": null, "thread_root_id": null },
+          { "id": "r1", "parent_msg_id": "root-1", "thread_root_id": "root-1" }
+        ],
+        "parent_msg_id": "root-1",
+        "thread_root_id": "root-1",
+        "previous_root_id": "root-1",
+        "previous_reply_ids": ["r1", "local-9-x", "kick-local-7-y"]
+      },
+      "expected": {
+        "root_id": "root-1",
+        "root_in_history": true,
+        "keep_previous_root": false,
+        "should_open_drawer": false,
+        "replies": [
+          { "id": "r1", "in_history": true }
+        ]
+      }
+    },
+    {
+      "name": "empty_optional_strings_normalize_like_null",
+      "request": {
+        "messages": [
+          { "id": "", "parent_msg_id": "", "thread_root_id": "" },
+          { "id": "root-1", "parent_msg_id": "", "thread_root_id": "" },
+          { "id": "r1", "parent_msg_id": "root-1", "thread_root_id": "" }
+        ],
+        "parent_msg_id": "root-1",
+        "thread_root_id": "",
+        "previous_root_id": "",
+        "previous_reply_ids": []
+      },
+      "expected": {
+        "root_id": "root-1",
+        "root_in_history": true,
+        "keep_previous_root": false,
+        "should_open_drawer": false,
+        "replies": [
+          { "id": "r1", "in_history": true }
+        ]
+      }
+    },
+    {
+      "name": "empty_parent_and_empty_thread_root_returns_empty_drawer_plan",
+      "request": {
+        "messages": [
+          { "id": "root-1", "parent_msg_id": "", "thread_root_id": "" }
+        ],
+        "parent_msg_id": "",
+        "thread_root_id": "",
+        "previous_root_id": null,
+        "previous_reply_ids": []
+      },
+      "expected": {
+        "root_id": "",
+        "root_in_history": false,
+        "keep_previous_root": false,
+        "should_open_drawer": true,
+        "replies": []
+      }
+    },
+    {
+      "name": "different_previous_root_does_not_merge_old_replies",
+      "request": {
+        "messages": [
+          { "id": "r2", "parent_msg_id": "root-2", "thread_root_id": "root-2" }
+        ],
+        "parent_msg_id": "root-2",
+        "thread_root_id": "root-2",
+        "previous_root_id": "root-1",
+        "previous_reply_ids": ["r1"]
+      },
+      "expected": {
+        "root_id": "root-2",
+        "root_in_history": false,
+        "keep_previous_root": false,
+        "should_open_drawer": true,
+        "replies": [
+          { "id": "r2", "in_history": true }
+        ]
+      }
+    }
+  ],
+  "multi_tick_cases": [
+    {
+      "name": "three_tick_live_merge_keeps_scrolled_out_root_across_ticks_2_and_3",
+      "parent_msg_id": "root-1",
+      "thread_root_id": "root-1",
+      "ticks": [
+        {
+          "messages": [
+            { "id": "root-1", "parent_msg_id": null, "thread_root_id": null },
+            { "id": "r1", "parent_msg_id": "root-1", "thread_root_id": "root-1" }
+          ],
+          "expected": {
+            "root_id": "root-1",
+            "root_in_history": true,
+            "keep_previous_root": false,
+            "should_open_drawer": false,
+            "replies": [
+              { "id": "r1", "in_history": true }
+            ]
+          }
+        },
+        {
+          "messages": [
+            { "id": "r1", "parent_msg_id": "root-1", "thread_root_id": "root-1" },
+            { "id": "r2", "parent_msg_id": "root-1", "thread_root_id": "root-1" }
+          ],
+          "expected": {
+            "root_id": "root-1",
+            "root_in_history": false,
+            "keep_previous_root": true,
+            "should_open_drawer": true,
+            "replies": [
+              { "id": "r1", "in_history": true },
+              { "id": "r2", "in_history": true }
+            ]
+          }
+        },
+        {
+          "messages": [
+            { "id": "r2", "parent_msg_id": "root-1", "thread_root_id": "root-1" },
+            { "id": "r3", "parent_msg_id": "root-1", "thread_root_id": "root-1" }
+          ],
+          "expected": {
+            "root_id": "root-1",
+            "root_in_history": false,
+            "keep_previous_root": true,
+            "should_open_drawer": true,
+            "replies": [
+              { "id": "r1", "in_history": false },
+              { "id": "r2", "in_history": true },
+              { "id": "r3", "in_history": true }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "root_cases": [
+    {
+      "name": "root_message_with_direct_reply_returns_root_id",
+      "messages": [
+        { "id": "root-1", "parent_msg_id": null, "thread_root_id": null },
+        { "id": "r1", "parent_msg_id": "root-1", "thread_root_id": "root-1" }
+      ],
+      "message_id": "root-1",
+      "expected": "root-1"
+    },
+    {
+      "name": "mid_thread_reply_with_child_returns_thread_root",
+      "messages": [
+        { "id": "root-1", "parent_msg_id": null, "thread_root_id": null },
+        { "id": "r1", "parent_msg_id": "root-1", "thread_root_id": "root-1" },
+        { "id": "r2", "parent_msg_id": "r1", "thread_root_id": "root-1" }
+      ],
+      "message_id": "r1",
+      "expected": "root-1"
+    },
+    {
+      "name": "unreplied_message_returns_null",
+      "messages": [
+        { "id": "root-1", "parent_msg_id": null, "thread_root_id": null },
+        { "id": "r1", "parent_msg_id": "root-1", "thread_root_id": "root-1" }
+      ],
+      "message_id": "r1",
+      "expected": null
+    },
+    {
+      "name": "self_referencing_message_is_not_replied",
+      "messages": [
+        { "id": "m1", "parent_msg_id": "m1", "thread_root_id": "m1" }
+      ],
+      "message_id": "m1",
+      "expected": null
+    },
+    {
+      "name": "empty_message_id_returns_null",
+      "messages": [
+        { "id": "r1", "parent_msg_id": "", "thread_root_id": "" }
+      ],
+      "message_id": "",
+      "expected": null
+    }
+  ]
+}

@@ -72,9 +72,18 @@ pub(crate) fn clear_entitlement_caches() {
 
 /// POST an inline GQL query with the viewer's web cookie; return the JSON body.
 pub(crate) async fn gql_query(oauth_token: &str, body: serde_json::Value) -> Result<serde_json::Value> {
+    gql_query_within(oauth_token, body, Duration::from_secs(8)).await
+}
+
+pub(crate) async fn gql_query_within(
+    oauth_token: &str,
+    body: serde_json::Value,
+    timeout: Duration,
+) -> Result<serde_json::Value> {
     let client = web_client();
     let resp: serde_json::Value = client
         .post("https://gql.twitch.tv/gql")
+        .timeout(timeout)
         .header("Authorization", format!("OAuth {}", oauth_token))
         .header("Client-ID", TWITCH_WEB_CLIENT_ID)
         .json(&body)
@@ -87,71 +96,118 @@ pub(crate) async fn gql_query(oauth_token: &str, body: serde_json::Value) -> Res
     Ok(resp)
 }
 
-/// Account-wide Turbo status (`currentUser.hasTurbo`). Cached per OAuth token
-/// for `TURBO_TTL`. A Turbo account is ad-free on EVERY channel via the
-/// authenticated stream.
-pub(crate) async fn account_has_turbo(oauth_token: &str) -> bool {
-    {
-        let lock = TURBO_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-        if let Some((val, at)) = lock.lock().unwrap().get(oauth_token).copied() {
-            if at.elapsed() < TURBO_TTL {
-                return val;
-            }
+/// What Twitch said about an entitlement: a definite answer, or nothing usable
+/// (a failed request, an `errors` body, a non-JSON body).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Verdict {
+    Yes,
+    No,
+    Unknown,
+}
+
+const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(3);
+const ATTEMPT_GAP: Duration = Duration::from_millis(400);
+const STALE_DEFINITE_MAX: Duration = Duration::from_secs(24 * 3600);
+
+pub(crate) fn turbo_verdict(body: &serde_json::Value) -> Verdict {
+    match body.pointer("/data/currentUser/hasTurbo").and_then(|x| x.as_bool()) {
+        Some(true) => Verdict::Yes,
+        Some(false) => Verdict::No,
+        None => Verdict::Unknown,
+    }
+}
+
+pub(crate) fn sub_verdict(body: &serde_json::Value) -> Verdict {
+    match body.pointer("/data/user/self/subscriptionBenefit") {
+        Some(x) if x.is_null() => Verdict::No,
+        Some(_) => Verdict::Yes,
+        None => Verdict::Unknown,
+    }
+}
+
+/// One entitlement lookup: a fresh cached verdict wins; otherwise up to two
+/// tries `gap` apart. Only a definite answer is cached. When both tries come
+/// back Unknown, the last definite verdict for this key stands if it is under
+/// 24 hours old; with none, the answer stays Unknown.
+async fn settle<K, F, Fut>(
+    cache: &Mutex<HashMap<K, (bool, Instant)>>,
+    key: K,
+    ttl: Duration,
+    gap: Duration,
+    stale_max: Duration,
+    mut attempt: F,
+) -> Verdict
+where
+    K: std::hash::Hash + Eq,
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Verdict>,
+{
+    let as_verdict = |yes: bool| if yes { Verdict::Yes } else { Verdict::No };
+    if let Some((val, at)) = cache.lock().unwrap().get(&key).copied() {
+        if at.elapsed() < ttl {
+            return as_verdict(val);
         }
     }
-    let body = serde_json::json!({ "query": "query{currentUser{hasTurbo}}" });
-    let turbo = match gql_query(oauth_token, body).await {
-        Ok(v) => v
-            .pointer("/data/currentUser/hasTurbo")
-            .and_then(|x| x.as_bool())
-            .unwrap_or(false),
-        Err(e) => {
-            warn!("[AuthProxy] hasTurbo query failed: {}", e);
-            false
+    for round in 0..2 {
+        if round > 0 {
+            tokio::time::sleep(gap).await;
         }
-    };
-    TURBO_CACHE
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-        .unwrap()
-        .insert(oauth_token.to_string(), (turbo, Instant::now()));
-    turbo
+        let verdict = attempt().await;
+        if verdict != Verdict::Unknown {
+            cache.lock().unwrap().insert(key, (verdict == Verdict::Yes, Instant::now()));
+            return verdict;
+        }
+    }
+    match cache.lock().unwrap().get(&key).copied() {
+        Some((val, at)) if at.elapsed() < stale_max => as_verdict(val),
+        _ => Verdict::Unknown,
+    }
+}
+
+async fn ask_twitch(oauth_token: &str, body: serde_json::Value, what: &str) -> Option<serde_json::Value> {
+    match gql_query_within(oauth_token, body, ATTEMPT_TIMEOUT).await {
+        Ok(v) => Some(v),
+        Err(e) => {
+            warn!("[AuthProxy] {what} query failed: {e}");
+            None
+        }
+    }
+}
+
+/// Account-wide Turbo status (`currentUser.hasTurbo`). A definite answer is
+/// cached per OAuth token for `TURBO_TTL`. A Turbo account is ad-free on EVERY
+/// channel via the authenticated stream.
+pub(crate) async fn account_turbo(oauth_token: &str) -> Verdict {
+    let cache = TURBO_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    settle(cache, oauth_token.to_string(), TURBO_TTL, ATTEMPT_GAP, STALE_DEFINITE_MAX, || async move {
+        let body = serde_json::json!({ "query": "query{currentUser{hasTurbo}}" });
+        match ask_twitch(oauth_token, body, "hasTurbo").await {
+            Some(v) => turbo_verdict(&v),
+            None => Verdict::Unknown,
+        }
+    })
+    .await
 }
 
 /// Whether the viewer has an active sub to `channel`
-/// (`user.self.subscriptionBenefit` non-null). Cached per channel for `SUB_TTL`.
-/// A subbed channel is ad-free via the authenticated stream — same usher
-/// mechanism as Turbo, scoped to that channel.
-pub(crate) async fn is_subscribed(channel: &str, oauth_token: &str) -> bool {
+/// (`user.self.subscriptionBenefit` non-null). A definite answer is cached per
+/// token and channel for `SUB_TTL`. A subbed channel is ad-free via the
+/// authenticated stream, the same usher mechanism as Turbo, scoped to that
+/// channel.
+pub(crate) async fn channel_subscription(channel: &str, oauth_token: &str) -> Verdict {
+    let cache = SUB_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     let key = (oauth_token.to_string(), channel.to_string());
-    {
-        let lock = SUB_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-        if let Some((val, at)) = lock.lock().unwrap().get(&key).copied() {
-            if at.elapsed() < SUB_TTL {
-                return val;
-            }
+    settle(cache, key, SUB_TTL, ATTEMPT_GAP, STALE_DEFINITE_MAX, || async move {
+        let body = serde_json::json!({
+            "query": "query($l:String!){user(login:$l){self{subscriptionBenefit{id}}}}",
+            "variables": { "l": channel }
+        });
+        match ask_twitch(oauth_token, body, "sub-status").await {
+            Some(v) => sub_verdict(&v),
+            None => Verdict::Unknown,
         }
-    }
-    let body = serde_json::json!({
-        "query": "query($l:String!){user(login:$l){self{subscriptionBenefit{id}}}}",
-        "variables": { "l": channel }
-    });
-    let subbed = match gql_query(oauth_token, body).await {
-        Ok(v) => v
-            .pointer("/data/user/self/subscriptionBenefit")
-            .map(|x| !x.is_null())
-            .unwrap_or(false),
-        Err(e) => {
-            warn!("[AuthProxy] sub-status query for {} failed: {}", channel, e);
-            false
-        }
-    };
-    SUB_CACHE
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-        .unwrap()
-        .insert(key, (subbed, Instant::now()));
-    subbed
+    })
+    .await
 }
 
 /// How a channel's playback resolved, surfaced to the UI (so it can say
@@ -172,6 +228,10 @@ pub struct PlaybackStatus {
     /// (SN-40). Absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// True when Twitch gave no usable answer about Turbo or a sub, so the
+    /// start was routed as a non-entitled one. Never sent to the UI.
+    #[serde(skip)]
+    pub entitlement_unknown: bool,
 }
 
 static STATUS: OnceCell<Mutex<HashMap<String, PlaybackStatus>>> = OnceCell::new();
@@ -270,20 +330,21 @@ pub(crate) async fn fetch_auth_master(channel: &str, oauth_token: Option<&str>) 
 /// on the same token, fetched alongside v1 rather than after it. Only a
 /// phone's solo start asks: tiles, Cast, the ad pivot, the soaks and the
 /// desktop never fetch v2. The v1 master is byte-identical either way.
+/// Debug-build switch `STREAMNOOK_FORCE_ANON_PLAYBACK=1`: playback is fetched
+/// anonymously and the Turbo/sub check is skipped, so an ad-free account
+/// (Turbo or a sub) sees what un-entitled viewers get and the Ad-Free plugin
+/// path can be exercised. Release builds never honor it.
+pub(crate) fn force_anon_playback() -> bool {
+    cfg!(debug_assertions)
+        && std::env::var("STREAMNOOK_FORCE_ANON_PLAYBACK").is_ok_and(|v| v != "0" && !v.is_empty())
+}
+
 pub(crate) async fn fetch_auth_masters(
     channel: &str,
     oauth_token: Option<&str>,
     want_dual: bool,
 ) -> Result<(String, Option<DualFetch>)> {
-    // Dev switch: drop the viewer credential so the playback token carries no
-    // entitlement. Lets an ad-free account (Turbo/sub) reproduce what un-
-    // entitled viewers receive — server-side ad splices in particular — which
-    // is otherwise untestable from such an account. Set
-    // STREAMNOOK_FORCE_ANON_PLAYBACK=1 in the dev shell; never set in release.
-    let oauth_token = if std::env::var("STREAMNOOK_FORCE_ANON_PLAYBACK")
-        .map(|v| v != "0" && !v.is_empty())
-        .unwrap_or(false)
-    {
+    let oauth_token = if force_anon_playback() {
         warn!("[AuthProxy] STREAMNOOK_FORCE_ANON_PLAYBACK set: requesting {channel} anonymously");
         None
     } else {
@@ -646,5 +707,74 @@ https://r/1080.m3u8\n";
         assert_eq!(tr::quality_names_on(true, &v), phone);
         assert_eq!(tr::quality_names_on(false, &v), desktop);
         assert_eq!(tr::quality_names(&v), if cfg!(mobile) { phone } else { desktop });
+    }
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    type TestCache = Mutex<HashMap<String, (bool, Instant)>>;
+
+    async fn settle_aged(
+        cache: &TestCache,
+        script: Vec<Verdict>,
+        ttl: Duration,
+        stale_max: Duration,
+    ) -> (Verdict, usize) {
+        let calls = AtomicUsize::new(0);
+        let verdict = settle(cache, "tok".to_string(), ttl, Duration::ZERO, stale_max, || {
+            let i = calls.fetch_add(1, Ordering::SeqCst);
+            let answer = script.get(i).copied().unwrap_or(Verdict::Unknown);
+            async move { answer }
+        })
+        .await;
+        (verdict, calls.load(Ordering::SeqCst))
+    }
+
+    async fn settle_script(cache: &TestCache, script: Vec<Verdict>) -> (Verdict, usize) {
+        settle_aged(cache, script, Duration::from_secs(60), STALE_DEFINITE_MAX).await
+    }
+
+    #[test]
+    fn verdicts_read_the_gql_bodies() {
+        let j = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
+        assert_eq!(turbo_verdict(&j(r#"{"data":{"currentUser":{"hasTurbo":true}}}"#)), Verdict::Yes);
+        assert_eq!(turbo_verdict(&j(r#"{"data":{"currentUser":{"hasTurbo":false}}}"#)), Verdict::No);
+        assert_eq!(turbo_verdict(&j(r#"{"errors":[{"message":"x"}]}"#)), Verdict::Unknown);
+        assert_eq!(turbo_verdict(&j(r#"{"data":{"currentUser":null}}"#)), Verdict::Unknown);
+        let sub = r#"{"data":{"user":{"self":{"subscriptionBenefit":{"id":"1"}}}}}"#;
+        assert_eq!(sub_verdict(&j(sub)), Verdict::Yes);
+        let none = r#"{"data":{"user":{"self":{"subscriptionBenefit":null}}}}"#;
+        assert_eq!(sub_verdict(&j(none)), Verdict::No);
+        assert_eq!(sub_verdict(&j(r#"{"errors":[{"message":"x"}]}"#)), Verdict::Unknown);
+    }
+
+    #[tokio::test]
+    async fn a_failed_lookup_is_not_cached() {
+        let cache = TestCache::default();
+        let (verdict, calls) = settle_script(&cache, vec![]).await;
+        assert_eq!((verdict, calls), (Verdict::Unknown, 2));
+        assert!(cache.lock().unwrap().is_empty());
+        let (verdict, calls) = settle_script(&cache, vec![Verdict::Yes]).await;
+        assert_eq!((verdict, calls), (Verdict::Yes, 1), "the next lookup asks again");
+    }
+
+    #[tokio::test]
+    async fn one_failure_then_success_is_entitled() {
+        let cache = TestCache::default();
+        let (verdict, calls) = settle_script(&cache, vec![Verdict::Unknown, Verdict::Yes]).await;
+        assert_eq!((verdict, calls), (Verdict::Yes, 2));
+        let (verdict, calls) = settle_script(&cache, vec![]).await;
+        assert_eq!((verdict, calls), (Verdict::Yes, 0), "a fresh definite answer is served from the cache");
+    }
+
+    #[tokio::test]
+    async fn unknown_returns_the_last_definite_verdict() {
+        let cache = TestCache::default();
+        cache.lock().unwrap().insert("tok".into(), (true, Instant::now()));
+        let (verdict, calls) = settle_aged(&cache, vec![], Duration::ZERO, STALE_DEFINITE_MAX).await;
+        assert_eq!((verdict, calls), (Verdict::Yes, 2), "past its TTL it asks, then falls back");
+        let (verdict, _) = settle_aged(&cache, vec![], Duration::ZERO, Duration::ZERO).await;
+        assert_eq!(verdict, Verdict::Unknown, "a verdict over 24 hours old no longer stands");
+        let (verdict, _) = settle_aged(&cache, vec![Verdict::No], Duration::ZERO, Duration::ZERO).await;
+        assert_eq!(verdict, Verdict::No);
     }
 }

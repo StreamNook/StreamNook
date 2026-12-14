@@ -1,18 +1,7 @@
-// Global keybinding dispatcher.
-//
-// Mounted once per window. A single capture-phase keydown listener resolves the
-// active context (global, and player when a stream is mounted), matches the
-// pressed chord against effective bindings, and fires the first runnable match.
-// A `deferred` match (a key the page answers too, like Esc) is left alone in
-// that pass and run at the very end of the press instead, once the page has
-// had the key, and only if nothing on the way marked it handled.
-//
-// Safety rules that make single-key binds (M, F, Space) usable in a chat app:
-//   - stands down while the settings recorder is capturing,
-//   - stands down while the command palette or settings dialog is open (they
-//     own their own keys),
-//   - never fires a bind without a Ctrl/Alt/Meta modifier while the user is
-//     typing in an input/textarea/contentEditable.
+// Global keybinding dispatcher, mounted once per window. A single capture-phase
+// keydown listener matches the pressed chord against the effective bindings of
+// the active contexts and fires the first runnable match. A `deferred` match
+// runs at the very end of the press, only if nothing marked the key handled.
 
 import { useEffect } from 'react';
 import { useAppStore } from '../stores/AppStore';
@@ -22,14 +11,12 @@ import { getEffectiveBindings, getOverrides } from './registry';
 import { eventToCanonical, isModifierEvent } from './chord';
 import { isPlayerControllable } from './playerControls';
 import { getChatModController } from './chatModController';
+import { getGlobalChatSearchController } from './globalChatSearchController';
 import { isRecordingKeybind } from './recorderState';
 import type { BindableCommand, KeybindContext } from './types';
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  // isContentEditable is true for any node inside an editable region, so this
-  // covers nested rich-text editors. closest() catches the rare case where the
-  // event target is a wrapper around an input. Mirrors App.tsx's input guard.
   if (target.isContentEditable) return true;
   const tag = target.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
@@ -47,7 +34,6 @@ function activeContexts(): Set<KeybindContext> {
   const s = useAppStore.getState();
   const set = new Set<KeybindContext>(['global']);
   if (s.currentStream && isPlayerControllable()) set.add('player');
-  // chatPane carries moderation keys; only live for moderators/broadcasters.
   if (getChatModController()?.isModerator()) set.add('chatPane');
   return set;
 }
@@ -88,8 +74,6 @@ function runAfterPage(target: KeyTarget, e: KeyboardEvent, cmd: BindableCommand)
   target.addEventListener('keydown', late, { once: true });
 }
 
-/** The capture-phase keydown handler, built once per window. `target` is the
- *  window it listens on, where deferred matches wait for the end of the press. */
 export function createKeybindingDispatcher(target: KeyTarget): (e: KeyboardEvent) => void {
   const onKeyDown = (e: KeyboardEvent) => {
     if (isRecordingKeybind()) return;
@@ -118,7 +102,8 @@ export function createKeybindingDispatcher(target: KeyTarget): (e: KeyboardEvent
       state.profileModalUser ||
       !!state.clipModal ||
       !!state.recapStory ||
-      !!useClipSessionStore.getState().state.view
+      !!useClipSessionStore.getState().state.view ||
+      getGlobalChatSearchController()?.isOpen() === true
     ) {
       return;
     }
@@ -145,8 +130,6 @@ export function createKeybindingDispatcher(target: KeyTarget): (e: KeyboardEvent
         if (cmd.reserved || !cmd.run || cmd.context !== ctx) continue;
         if (cmd.isAvailable && !cmd.isAvailable()) continue;
         if (!getEffectiveBindings(cmd, overrides).includes(canonical)) continue;
-        // Matched, but the page answers this key too: leave it alone and
-        // run at the end of the press if nothing claims it first.
         if (cmd.deferred) {
           runAfterPage(target, e, cmd);
           return;

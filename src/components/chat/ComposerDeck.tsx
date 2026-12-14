@@ -4,7 +4,7 @@
 // component). The composer says when the box may teach (`HintGate`); these
 // pick the hint and the face and draw the hint layer over the empty field.
 import type { CSSProperties, Ref } from 'react';
-import { useEmoteMoment } from '../../hooks/useEmoteMoment';
+import { useEmoteMoment, type MomentEmote } from '../../hooks/useEmoteMoment';
 import type { ProviderId } from '../../types/providers';
 import { ComposerHintLayer } from './ComposerHintLayer';
 import {
@@ -42,6 +42,7 @@ function DeckButton({
   label: string;
   buttonRef?: Ref<HTMLButtonElement>;
   onClick?: () => void;
+  onShiftClickMoment?: (moment: MomentEmote) => void;
   onMouseLeave?: () => void;
 }) {
   const moment = useEmoteMoment(room?.provider ?? null, room?.channel ?? null);
@@ -63,6 +64,7 @@ export function ComposerDeck({
   layerStyle,
   buttonRef,
   onClick,
+  onShiftClickMoment,
   onMouseLeave,
 }: {
   showButton: boolean;
@@ -80,6 +82,7 @@ export function ComposerDeck({
   layerStyle?: CSSProperties;
   buttonRef?: Ref<HTMLButtonElement>;
   onClick?: () => void;
+  onShiftClickMoment?: (moment: MomentEmote) => void;
   onMouseLeave?: () => void;
 }) {
   // The GIF hint points at the button's menu: without the button it is only
@@ -101,6 +104,7 @@ export function ComposerDeck({
           label={label}
           buttonRef={buttonRef}
           onClick={onClick}
+          onShiftClickMoment={onShiftClickMoment}
           onMouseLeave={onMouseLeave}
         />
       )}

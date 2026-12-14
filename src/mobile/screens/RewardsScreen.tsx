@@ -1,8 +1,5 @@
 // Rewards: drops and badges, the two things you earn by watching.
 //
-// Named Activity until it was pointed out that the word describes neither of
-// the things on it. Both tabs are collections of rewards, so the tab says that.
-//
 // Both segments are built in Rust and shared with the iPhone app: the Drops
 // segment (`get_rewards_drops`, services/rewards_drops.rs: grouping, order,
 // search, every row's words) and the badge wall (`get_badge_wall`,
@@ -48,6 +45,8 @@ import { Logger } from '../../utils/logger';
 import type { TwitchCategory } from '../../types';
 import { resolveWatchPlaces, type PlaceChannel, type WatchPlaces } from '../../services/watchPlaces';
 import { PlaceCategoryCard, PlaceChannelCard } from '../rewards/WatchPlaceCards';
+import { CampaignLinkMark, CampaignLinkToClaim } from '../rewards/CampaignLinkMarks';
+import { InventoryStalePill } from '../../components/drops/InventoryStalePill';
 
 type RewardsTab = 'drops' | 'badges';
 const REWARDS_TABS: { value: RewardsTab; label: string }[] = [
@@ -125,7 +124,6 @@ let approvalAskedThisRun = false;
 /** The placeholder a badge link opens at once, in desktop's slot shape: the key, where its read stands, the read's
  *  number, and the Try again mark of a read the person started. */
 type LinkedBadgeSheet = Extract<SelectedBadge, { kind: 'link' }>;
-/** What the badge sheet shows: a tile, or a link's placeholder until its read fills it. */
 type BadgeDetail = BadgeTile | LinkedBadgeSheet;
 type LinkReadAnswer = { kind: 'tile'; tile: BadgeTile } | { kind: 'link'; key: string; state: 'missing' | 'failed' };
 
@@ -590,7 +588,6 @@ export const RewardsScreen: React.FC = () => {
       else next.add(key);
       return next;
     });
-  // A search opens everything it matched.
   const isGroupOpen = (key: string) => !!q || openGroups.has(key) || key === focusGroup;
 
   const inProgressGroups = drops?.in_progress ?? [];
@@ -607,8 +604,8 @@ export const RewardsScreen: React.FC = () => {
     // A campaign tapped while typing a search opens, and the keyboard goes.
     <div className="flex-1 min-h-0 flex flex-col" data-taps-through-keyboard="">
       {/* The same header as Following and Browse, so the title sits on one
-          baseline on every tab. Drops and Badges sit beside it (Brandon: in the
-          title row, so the row under it goes and the content moves up). */}
+          baseline on every tab. Drops and Badges sit beside it in the
+          title row, so the row under it goes and the content moves up. */}
       <ScreenHeader title="Rewards">
         <TitleSegments<RewardsTab> label="Rewards" segments={REWARDS_TABS} value={tab} onChange={setTab} />
       </ScreenHeader>
@@ -717,6 +714,7 @@ export const RewardsScreen: React.FC = () => {
                 placeholder="Search games or campaigns"
                 className="mb-1"
               />
+              {drops.inventory_stale && <InventoryStalePill className="mt-2" />}
 
               {drops.no_match ? (
                 // A search that found nothing anywhere says so once, rather
@@ -763,6 +761,7 @@ export const RewardsScreen: React.FC = () => {
                                     style={{ width: `${card.percent}%` }}
                                   />
                                 </div>
+                                <CampaignLinkToClaim card={card} />
                               </div>
                             </div>
                           ))}
@@ -812,7 +811,7 @@ export const RewardsScreen: React.FC = () => {
                                 <div className="flex-1 min-w-0 flex flex-col justify-center">
                                   <div className="flex items-center gap-2">
                                     <span className="text-[13.5px] font-medium text-textPrimary truncate">{card.name}</span>
-                                    {card.needs_link && <Warning size={14} className="text-warning shrink-0" />}
+                                    <CampaignLinkMark card={card} />
                                   </div>
                                   <div className="text-[11.5px] text-textMuted mt-1">{card.detail}</div>
                                 </div>
@@ -854,7 +853,6 @@ export const RewardsScreen: React.FC = () => {
         </div>
       </PullToRefresh>
 
-      {/* Badge detail: art, status, how it is earned and when. */}
       <MobileSheet open={!!badgeDetail} onClose={() => setBadgeDetail(null)} maxHeightFraction={0.8}>
         {isLinkSheet(badgeDetail) && (
           <LinkedBadgeBody sheet={badgeDetail} onRetry={() => retryBadgeLink(badgeDetail.key)} />
@@ -980,7 +978,6 @@ export const RewardsScreen: React.FC = () => {
             <div className="flex flex-col items-center gap-1 text-center pt-2 pb-2">
               <h2 className="text-[16px] font-semibold text-textPrimary leading-snug">{campaignDetail.name}</h2>
               <div className="text-[12.5px] text-textMuted tabular-nums">
-                {/* The game opens its category when the campaign counts in one. */}
                 {campaignDetail.find_stream && campaignDetail.game_name ? (
                   <button
                     onClick={() => browsePlace(campaignDetail.find_stream!)}
@@ -996,10 +993,7 @@ export const RewardsScreen: React.FC = () => {
               </div>
             </div>
 
-            {/* Twitch will not credit watch time until the game account is
-                linked, so saying this up front is the difference between a
-                wasted evening and a working one. */}
-            {campaignDetail.needs_link && (
+            {campaignDetail.needs_link && campaignDetail.link_prompt && (
               <button
                 onClick={() => {
                   const url = campaignDetail.link_url;
@@ -1013,13 +1007,12 @@ export const RewardsScreen: React.FC = () => {
               >
                 <Warning size={16} className="text-warning shrink-0" />
                 <span className="flex-1 text-[12.5px] text-textSecondary leading-snug">
-                  Your game account is not linked, so this campaign will not earn yet.
+                  {campaignDetail.link_prompt}
                 </span>
                 {campaignDetail.link_url && <ArrowSquareOut size={14} className="text-textMuted shrink-0" />}
               </button>
             )}
 
-            {/* Who is live on it now, a stream card each. */}
             {liveInCampaign.length > 0 && (
               <div className="flex flex-col gap-1.5 my-1.5">
                 {/* On the cards' content edge (their px-3). */}
@@ -1030,7 +1023,6 @@ export const RewardsScreen: React.FC = () => {
               </div>
             )}
 
-            {/* Where it can be earned: collapsed, each name a row to tap and watch. */}
             {campaignDetail.channels.length > 0 &&
               (() => {
                 const channelsOpen = channelsOpenFor === campaignDetail.id;

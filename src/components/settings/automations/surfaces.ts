@@ -1,7 +1,6 @@
 // The two card surfaces of the automations page, per platform.
 import { IS_MOBILE } from '../../../utils/platform';
 
-/** A group's card: the settings slab on the desktop, the phone's solid group card. */
 export const CARD = IS_MOBILE ? 'sn-group-card' : 'settings-card';
 
 /** The one card that steps above the rest: what is running right now. An

@@ -1,11 +1,8 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The title bar's full-screen helpers, end to end through their real DOM and
-// Tauri seams: which clicks leave the player's full screen, how the exit is
-// made, and what a press on the bar does in and out of full screen. The pure
-// rules underneath are covered in titleBarTuck.test.ts; this file covers the
-// wiring around them.
+// The title bar's full-screen helpers through their real DOM and Tauri seams; the pure rules
+// underneath are covered in titleBarTuck.test.ts.
 
 const h = vi.hoisted(() => {
   const invoke = vi.fn((_cmd: string, _args?: unknown) => Promise.resolve());

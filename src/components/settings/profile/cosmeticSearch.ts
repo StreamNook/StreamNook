@@ -11,7 +11,7 @@ const fold = (s: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/** Whether a cosmetic's name matches the search (an empty search matches all). */
+/** An empty search matches all. */
 export function matchesCosmetic(name: string | null | undefined, query: string): boolean {
   if (!query) return true;
   return fold(name ?? '').includes(fold(query));

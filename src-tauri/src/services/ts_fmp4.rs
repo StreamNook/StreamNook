@@ -1402,7 +1402,6 @@ pub(crate) fn unity_matrix() -> [u8; 36] {
     m
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_trak(
     track_id: u32,
     dims: (u16, u16),

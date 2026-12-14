@@ -39,7 +39,6 @@ beforeEach(() => {
 
 describe('openBadgeSpotlight while the app boots', () => {
   it('tells Rust the page acted, once, with the stamp it has heard, and opens the card', async () => {
-    // Fails against the old store: opening the card notes nothing.
     openBadgeSpotlight(badge);
     await noticeWorkSettled();
     expect(superseded()).toHaveLength(1);

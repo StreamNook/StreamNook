@@ -18,12 +18,11 @@ export type LinkCardShape =
   | 'instagram'
   | 'generic';
 
-// Message segment types - matches Rust MessageSegment enum
 export type MessageSegment =
   | { type: 'text'; content: string }
   // `local_path`: the emote's disk file at this window's 7TV size, on history
   // rows (Rust stamps it; absent otherwise).
-  | { type: 'emote'; content: string; emote_id?: string; emote_url: string; is_zero_width?: boolean; modifier_flags?: number; is_personal?: boolean; local_path?: string }
+  | { type: 'emote'; content: string; emote_id?: string; emote_url: string; is_zero_width?: boolean; modifier_flags?: number; is_personal?: boolean; local_path?: string; is_unlisted?: boolean }
   | { type: 'emoji'; content: string; emoji_url: string }
   // `card`: the preview card kind this link's shape all but always gets; absent
   // when it may have none. `label`: the short form a row prints when links are
@@ -32,13 +31,11 @@ export type MessageSegment =
   // `@name`, cut out of the text in Rust: `content` as typed ("@Call of Duty"),
   // `login` the chatter it names.
   | { type: 'mention'; content: string; login: string }
-  // Cheermote segment for animated bits (e.g., Cheer500)
   | { type: 'cheermote'; content: string; prefix: string; bits: number; tier: string; color: string; cheermote_url: string }
   // Twitch chat GIF (GIPHY-backed). `content` is the bracketed description the
   // message text carries at the GIF's span; the URL must be used as sent.
   | { type: 'gif'; content: string; gif_id: string; gif_url: string };
 
-// Reply information parsed from IRC tags - matches Rust ReplyInfo
 export interface BackendReplyInfo {
   parent_msg_id: string;
   parent_display_name: string;
@@ -51,35 +48,21 @@ export interface BackendReplyInfo {
   parent_segments?: MessageSegment[];
 }
 
-// Pre-computed message metadata - THE ENDGAME
-// All these fields are computed in Rust to eliminate frontend processing
 export interface MessageMetadata {
-  /** Whether this is an ACTION message (/me command) */
   is_action: boolean;
-  /** Whether this message mentions the current user (set by frontend context) */
   is_mentioned: boolean;
-  /** Whether this is the user's first message in the channel */
   is_first_message: boolean;
-  /** Pre-formatted timestamp string (e.g., "3:45 PM") */
   formatted_timestamp?: string;
-  /** Pre-formatted timestamp with seconds (e.g., "3:45:30 PM") */
   formatted_timestamp_with_seconds?: string;
-  /** Reply information if this is a reply message */
   reply_info?: BackendReplyInfo;
-  /** Source room ID for shared chat messages */
   source_room_id?: string;
-  /** Whether this message is from shared chat (different from current room) */
   is_from_shared_chat: boolean;
-  /** Message type for special messages (sub, resub, subgift, etc.) */
   msg_type?: string;
-  /** Bits amount if this is a cheer message */
   bits_amount?: number;
-  /** System message for subscriptions/donations */
   system_message?: string;
   /** True when the Rust rule engine evaluated this message: the fields below
    *  are authoritative and the row runs no matcher of its own. */
   rules_evaluated?: boolean;
-  /** The message replies to one of ours. */
   is_reply_to_me?: boolean;
   /** The signed-in account sent it, on whichever platform the row is from. */
   is_own?: boolean;
@@ -87,11 +70,11 @@ export interface MessageMetadata {
   highlight?: HighlightStamp;
   /** Built-in event tint (raid, returning chatter, first message, self). */
   built_in?: BuiltInStamp;
+  streamnook_tier?: StreamnookTierStamp;
   /** Ids of the user's saved filters this message satisfies. */
   filter_ids?: string[];
   /** Sender's low-trust status in this channel (moderators only). */
   suspicious?: 'monitored' | 'restricted' | string;
-  /** Row came from a history backfill rather than live delivery. */
   from_backfill?: boolean;
   /** The author's name as every row type shows it, stamped by Rust (the
    *  viewer's nickname override is applied on top at render). */
@@ -104,7 +87,6 @@ export interface MessageMetadata {
   /** The chat buffer keeps this row past its natural scroll-off for a while
    *  (Rust `chat_row_view::retained`). Absent when false. */
   retain?: boolean;
-  /** The tick this row puts on the chat scrollbar, stamped by Rust. */
   scrollbar_mark?: ScrollbarMarkStamp;
 }
 
@@ -121,14 +103,12 @@ export type ScrollbarMarkKind =
   | 'raid'
   | 'first_time';
 
-/** A row's scrollbar tick, stamped by the Rust rule engine. */
 export interface ScrollbarMarkStamp {
   kind: ScrollbarMarkKind;
   /** The row's own tint colour; absent means the kind's theme colour. */
   color?: string;
 }
 
-/** A matched highlight rule, stamped by the Rust rule engine. */
 export interface HighlightStamp {
   rule_id: string;
   kind: 'phrase' | 'user' | 'badge' | 'automation';
@@ -139,11 +119,30 @@ export interface HighlightStamp {
   hold?: boolean;
 }
 
-/** A built-in event highlight, stamped by the Rust rule engine. */
 export interface BuiltInStamp {
   kind: 'raider' | 'returning' | 'first_time' | 'self';
   color: string;
   label: string;
+}
+
+export interface StreamnookTierStamp {
+  tier: 'ethereal' | 'mythic' | string;
+  color: string;
+}
+
+/** An own row's send state, with what a Resend or Put in box needs. */
+export interface OwnSendState {
+  state: 'sending' | 'unconfirmed' | 'refused' | 'held';
+  /** Why Twitch did not post it, in plain words (refused rows). */
+  reason?: string;
+  /** The chat key the line was sent to. */
+  channel: string;
+  /** The line as it was sent. */
+  text: string;
+  /** The message it replied to, or null. */
+  replyTo: string | null;
+  /** A moderator turned it down: the row offers Put in box, never Resend. */
+  putOnly?: boolean;
 }
 
 export interface BackendChatMessage {
@@ -153,6 +152,10 @@ export interface BackendChatMessage {
    *  message back, so this row is the lasting one: USERSTATE repaints its badges
    *  and colour, and the Helix id replaces its provisional `local-` id. */
   own_optimistic?: boolean;
+  /** Where an own row stands when Twitch has not simply taken it: still
+   *  waiting on Twitch, unanswered for long enough that it may not have posted,
+   *  or refused. Absent on an ordinary row. */
+  own_send?: OwnSendState;
   username: string;
   display_name: string;
   color?: string;
@@ -184,10 +187,7 @@ export interface BackendChatMessage {
    *  (a pinned mention from a chat this window never joined): drawn as they are,
    *  never looked up in this window's badge cache. */
   badges_resolved?: boolean;
-  // Pre-parsed segments from Rust (Phase 3.1 - The Endgame)
   segments?: MessageSegment[];
-  // Pre-computed metadata - THE ENDGAME
-  // All message analysis done in Rust, frontend just renders
   metadata?: MessageMetadata;
   // Local-only: the "/song" result card (album art + clickable service links).
   songCard?: SongMatch;
@@ -195,7 +195,6 @@ export interface BackendChatMessage {
   automodHeld?: HeldRowData;
 }
 
-// Frontend-facing reply info (camelCase for consistency)
 export interface ReplyInfo {
   parentMsgId: string;
   parentDisplayName: string;
@@ -228,14 +227,11 @@ export const parseMessage = (raw: string | BackendChatMessage, channelId?: strin
 };
 
 const parseMessageUncached = (raw: string | BackendChatMessage, channelId?: string) => {
-  // Check if it's a backend message object
   if (typeof raw !== 'string') {
     const tags = new Map<string, string>(Object.entries(raw.tags));
 
-    // Reconstruct badge string from the array
     const badgeStr = raw.badges.map(b => `${b.name}/${b.version}`).join(',');
-    
-    // Use parseBadges to enrich with metadata from cache
+
     const sourceRoomId = raw.metadata?.source_room_id || tags.get('source-room-id');
     const effectiveChannelId = sourceRoomId || channelId;
     // Non-Twitch providers carry their own badge images (baked URLs, or for Kick
@@ -304,10 +300,8 @@ const parseMessageUncached = (raw: string | BackendChatMessage, channelId?: stri
       }
     }
 
-    // PHASE 3.1 - THE ENDGAME: Use pre-computed reply info from Rust
     let replyInfo: ReplyInfo | undefined;
     if (raw.metadata?.reply_info) {
-      // Convert from Rust snake_case to frontend camelCase
       const ri = raw.metadata.reply_info;
       replyInfo = {
         parentMsgId: ri.parent_msg_id,
@@ -319,7 +313,6 @@ const parseMessageUncached = (raw: string | BackendChatMessage, channelId?: stri
         parentSegments: ri.parent_segments,
       };
     } else {
-      // Fallback: parse from tags (legacy support)
       const replyParentMsgId = tags.get('reply-parent-msg-id');
       if (replyParentMsgId) {
         replyInfo = {
@@ -332,17 +325,14 @@ const parseMessageUncached = (raw: string | BackendChatMessage, channelId?: stri
       }
     }
 
-    // PHASE 3.1 - Use pre-computed is_action from Rust metadata
     let isAction = raw.metadata?.is_action ?? false;
     let content = raw.content;
-    
-    // Fallback check if metadata not available
+
     if (!raw.metadata && content.startsWith('\u0001ACTION ') && content.endsWith('\u0001')) {
       isAction = true;
       content = content.slice(8, -1);
     }
 
-    // Remove redundant @mention from reply messages
     // The UI already shows reply context, so the leading @username is redundant
     if (replyInfo && replyInfo.parentUserLogin) {
       const mentionPattern = new RegExp(`^@${replyInfo.parentUserLogin}\\s*`, 'i');
@@ -367,9 +357,8 @@ const parseMessageUncached = (raw: string | BackendChatMessage, channelId?: stri
       emotes: tags.get('emotes') || '',
       replyInfo,
       isAction,
-      layout: raw.layout, // Pass layout through
-      segments: raw.segments, // Pass pre-parsed segments through (Phase 3.1)
-      // Pass pre-computed metadata through (Phase 3.1 - THE ENDGAME)
+      layout: raw.layout,
+      segments: raw.segments,
       metadata: raw.metadata,
       // The composite source key ("youtube:slug", "kick:slug", or a bare Twitch
       // login). The non-Twitch mod commands need the slug to resolve the channel.
@@ -377,12 +366,9 @@ const parseMessageUncached = (raw: string | BackendChatMessage, channelId?: stri
     };
   }
 
-  // Legacy string parsing logic
-  // Parse IRC tags, username, content, etc.
   const tags = new Map<string, string>();
   let message = (raw as string).trim();
 
-  // Parse tags if present
   if (raw.startsWith('@')) {
     const tagEnd = raw.indexOf(' ');
     const tagStr = raw.slice(1, tagEnd);
@@ -395,7 +381,6 @@ const parseMessageUncached = (raw: string | BackendChatMessage, channelId?: stri
     message = raw.slice(tagEnd + 1).trim();
   }
 
-  // Check if this is a USERNOTICE (subscription, etc.)
   const isUserNotice = message.includes('USERNOTICE');
 
   // Parse IRC message format: :user!user@user.tmi.twitch.tv PRIVMSG #channel :message
@@ -413,38 +398,29 @@ const parseMessageUncached = (raw: string | BackendChatMessage, channelId?: stri
   }
   if (!username) username = tags.get('display-name')?.toLowerCase() || 'unknown';
 
-  // Extract the actual message content
   let content = '';
   let isAction = false;
   if (isUserNotice) {
-    // For USERNOTICE, content comes after USERNOTICE #channel [:]
     const contentMatch = message.match(/USERNOTICE\s+#\S+\s+:?(.*)$/);
     content = contentMatch ? contentMatch[1] : message;
   } else {
-    // For PRIVMSG, content comes after PRIVMSG #channel [:]
     const contentMatch = message.match(/PRIVMSG\s+#\S+\s+:?(.*)$/);
     content = contentMatch ? contentMatch[1] : message;
 
-    // Check if this is an ACTION message (like /me command)
     if (content.startsWith('\u0001ACTION ') && content.endsWith('\u0001')) {
       isAction = true;
-      // Strip the ACTION wrapper
       content = content.slice(8, -1);
     }
   }
 
-  // Parse badges using the badge service
-  // For shared chat messages, prefer source-badges over badges
   const sourceBadgeStr = tags.get('source-badges');
   const badgeStr = sourceBadgeStr || tags.get('badges') || '';
 
-  // For shared chat, use source-room-id for badge lookup
   const sourceRoomId = tags.get('source-room-id');
   const effectiveChannelId = sourceRoomId || channelId;
 
   const badgeData = parseBadges(badgeStr, effectiveChannelId);
 
-  // Parse reply information if present
   let replyInfo: ReplyInfo | undefined;
   const replyParentMsgId = tags.get('reply-parent-msg-id');
   if (replyParentMsgId) {
@@ -461,8 +437,6 @@ const parseMessageUncached = (raw: string | BackendChatMessage, channelId?: stri
       parentUserLogin,
     };
 
-    // Remove redundant @mention from reply messages
-    // The UI already shows reply context, so the leading @username is redundant
     if (parentUserLogin) {
       const mentionPattern = new RegExp(`^@${parentUserLogin}\\s*`, 'i');
       content = content.replace(mentionPattern, '').trim();
@@ -475,7 +449,7 @@ const parseMessageUncached = (raw: string | BackendChatMessage, channelId?: stri
     displayName: tags.get('display-name'),
     provider: undefined as ProviderId | undefined,
     content,
-    color: tags.get('color') || '#9147FF', // Twitch purple as default
+    color: tags.get('color') || '#9147FF',
     badges: badgeData,
     emotes: tags.get('emotes') || '',
     replyInfo,

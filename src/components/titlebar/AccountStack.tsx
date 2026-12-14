@@ -1,22 +1,6 @@
-// Who StreamNook is signed in as, at a glance, from the title bar.
-//
-// The Profile button grew into this: your Twitch picture stays the face, and
-// when more than one platform account is connected their marks fan out beside
-// it, so "Twitch and YouTube" is visible without opening Settings. Only the
-// platform accounts you watch and chat as get a mark. 7TV, a credential that
-// serves a feature, lives in the flyout alone. The Drops approval is not shown
-// at all: Twitch sign-in asks for it, and whatever needs it asks in place.
-//
-// Everything shown comes from the roster Rust builds (services/account_roster.rs)
-// and pushes on change; nothing here decides who is connected.
-//
-// The flyout also opens Your clips (components/clips/MyClipsPanelHost), the
-// clips this account made.
-//
-// Hovering opens the flyout; clicking goes straight to Settings > Profile, as
-// the Profile button always did. Connect flows are never run from here except
-// the Twitch sign-in StreamNook itself asked for: while Rust holds a reason for
-// it, the button says "Sign in again" and a click starts the normal sign-in.
+// Who StreamNook is signed in as, from the title bar: the Twitch picture plus a mark per other platform account.
+// Everything shown comes from the roster Rust builds (services/account_roster.rs); nothing here decides who is connected.
+// Hovering opens the flyout, clicking goes to Settings > Profile; no connect flow runs here except the Twitch sign-in Rust asks for.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -39,13 +23,9 @@ const accountSevenTvId = (a: RosterAccount | undefined): string | null =>
 
 const FLYOUT_WIDTH = 252;
 
-/** The connected platforms' marks in one row on the picture's center line,
- *  each overlapping the last a little. The "All platforms" deck's cards and
- *  glyph size, but not its diagonal: stepped down beside a round face it read
- *  as a lopsided clump with a hole above its last mark, and the gap after it
- *  looked three times the gap before it (Brandon 2026-12-04: "the spacing is
- *  weird"). The row keeps a fixed span, so a fourth platform tightens the step
- *  rather than widening the button. */
+/** The "All platforms" deck's cards and glyph size laid in a row on the picture's center
+ *  line (its diagonal looked lopsided beside a round face). The row keeps a fixed span,
+ *  so a fourth platform tightens the step rather than widening the button. */
 function ConnectedDeck({ accounts }: { accounts: RosterAccount[] }) {
   const { card, glyph } = deckGeometry(16, accounts.length);
   const n = accounts.length;
@@ -65,7 +45,6 @@ function ConnectedDeck({ accounts }: { accounts: RosterAccount[] }) {
   );
 }
 
-/** The row's step between marks, and its widest span in cards. */
 const ROW_STEP = 11;
 const ROW_SPAN = 2.6;
 
@@ -95,12 +74,16 @@ export default function AccountStack() {
   const roster = useAccountRosterStore((s) => s.roster);
   const openSettings = useAppStore((s) => s.openSettings);
   const loginToTwitch = useAppStore((s) => s.loginToTwitch);
+  const isCommandPaletteOpen = useAppStore((s) => s.isCommandPaletteOpen);
   // The picture already on screen before the roster's first read lands, so the
   // face never blinks to a placeholder at boot.
   const fallbackAvatar = useAppStore((s) => (s.isAuthenticated ? s.currentUser?.profile_image_url : null));
   const fallbackId = useAppStore((s) => (s.isAuthenticated ? s.currentUser?.user_id : null));
 
   const [open, setOpen] = useState(false);
+  if (isCommandPaletteOpen && open) {
+    setOpen(false);
+  }
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const anchorRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -116,6 +99,11 @@ export default function AccountStack() {
     closeTimer.current = setTimeout(() => setOpen(false), 180);
   };
   useEffect(() => cancelClose, []);
+
+  useEffect(() => {
+    if (!isCommandPaletteOpen) return;
+    cancelClose();
+  }, [isCommandPaletteOpen]);
 
   // Portalled to <body> to escape the title bar's stacking context, hung from
   // the anchor's right edge since this sits at the right of the bar.
@@ -189,11 +177,13 @@ export default function AccountStack() {
     <div
       className="relative"
       onMouseEnter={() => {
+        if (isCommandPaletteOpen) return;
         cancelClose();
         setOpen(true);
       }}
       onMouseLeave={scheduleClose}
       onFocus={() => {
+        if (isCommandPaletteOpen) return;
         cancelClose();
         setOpen(true);
       }}

@@ -1,24 +1,15 @@
 import { invoke } from '@tauri-apps/api/core';
 
 /**
- * Thin wrapper over the Rust cross-platform identity cache.
- *
- * Rust owns the cache and the network, so the main window, every MultiChat
- * popout and the phone all share one copy. That matters twice over: it keeps a
- * popout from paying its own lookups, and it means a "nobody has claimed this"
- * answer outlives any single window's chat store, which is the answer for almost
- * every chatter.
+ * Thin wrapper over the Rust cross-platform identity cache, shared by every
+ * window so a "nobody has claimed this" answer outlives any one chat store.
  */
 
 /**
- * Which StreamNook member, if any, is behind each chat key.
- *
  * Keys follow the chat convention (`kick:12345`, `youtube:UCabc`); bare Twitch
- * ids need no translation and are ignored. Unclaimed keys are simply absent
- * from the result, which is the ordinary case rather than an error.
+ * ids are ignored. Unclaimed keys are simply absent from the result.
  */
 export interface MemberResolution {
-  /** Chat key -> the member's Twitch id, for every key that has a claim. */
   resolved: Record<string, string>;
   /**
    * Keys that were NOT answered: the request failed, the circuit breaker is
@@ -72,11 +63,9 @@ export function normaliseResolution(raw: unknown, keys: string[]): MemberResolut
 }
 
 /**
- * Forget every cached claim.
- *
- * Called after the local user links or unlinks a platform account. Their own
- * claim just changed, and a "nobody" cached moments earlier would otherwise keep
- * their badge off their own messages until the app restarted.
+ * Called after the local user links or unlinks a platform account: a "nobody"
+ * cached moments earlier would otherwise keep their badge off their own
+ * messages until the app restarted.
  */
 export async function invalidateMemberAliases(): Promise<void> {
   try {

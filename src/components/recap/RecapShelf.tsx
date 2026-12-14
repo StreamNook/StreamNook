@@ -1,11 +1,7 @@
-// Where your Twitch Recap years live outside the story. Each year keeps its
-// own two colors everywhere it shows. Two pieces, desktop and phone alike:
-// - the season card: while the newest year is news (Rust's `fresh`, 1
-//   December to 15 January) a card in the year's colors leads the profile
-//   (desktop) or the You tab (phone), one press from the story;
-// - the years: every year, any day, kept quiet. On desktop that is a row of
-//   chips at the foot of the Your Twitch card; the phone has a list row.
-// Rust says which years there are (`recap_shelf`); with none, nothing shows.
+// Where your Twitch Recap years live outside the story: the season card while
+// the newest year is news (Rust's `fresh`), and a quiet chip or row per year.
+// Desktop and phone alike. Rust says which years there are (`recap_shelf`);
+// with none, nothing shows.
 import { ChevronRight } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
 import { TwitchGlyph } from '../ui/TwitchGlyph';

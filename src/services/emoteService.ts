@@ -1,4 +1,4 @@
-// Simplified emote service - now a thin wrapper around Rust backend
+// Emote service: a thin wrapper around the Rust backend.
 import { invoke } from '@tauri-apps/api/core';
 import { cacheFileUrl } from '../utils/cacheFileUrl';
 
@@ -7,6 +7,7 @@ import { onAssetsCached, requestAssetCaching, setAssetCacheBurst, forgetAssetReq
 import { IS_MOBILE } from '../utils/platform';
 import { listsByPrecedence } from '../utils/emotePrecedence';
 import { boundedSet } from '../utils/boundedMap';
+import { sevenTvEmoteUrl, type SevenTvTier } from '../utils/staticEmoteUrl';
 export interface Emote {
   id: string;
   name: string;
@@ -16,9 +17,7 @@ export interface Emote {
   localUrl?: string;
   /** Type of emote: "globals", "subscriptions", "bitstier", "follower", "channelpoints", etc. */
   emote_type?: string;
-  /** Owner/broadcaster ID for subscription emotes */
   owner_id?: string;
-  /** Owner/author display name for emote attribution */
   owner_name?: string;
   /** The emote's own name when the set shows it under an alias (7TV). */
   original_name?: string;
@@ -39,6 +38,7 @@ export interface Emote {
   /** What to put in the composer when it differs from the display name. YouTube
    *  unicode emoji insert the literal character; everything else inserts `name`. */
   insertText?: string;
+  isUnlisted?: boolean;
 }
 
 export interface EmoteSet {
@@ -115,12 +115,12 @@ export function enhanceRustEmotes(emotes: any[], tier: EmoteTier = inlineEmoteTi
       isZeroWidth: zeroWidth,
       modifierFlags: emote.modifier_flags ?? emote.modifierFlags,
       ffzSubOnly: emote.ffz_sub_only ?? emote.ffzSubOnly,
+      isUnlisted: Boolean(emote.is_unlisted ?? emote.isUnlisted),
       localUrl: localPath ? cacheFileUrl(localPath) : undefined,
     } as Emote;
   });
 }
 
-// --- Per-DPI emote sizing -------------------------------------------------
 // 7TV serves discrete size tiers (1x..4x). We cache AND render the smallest
 // tier that still looks crisp at the display's pixel density, so the on-disk
 // copy matches what is on screen and disk-first render can never soften an
@@ -129,9 +129,8 @@ export function enhanceRustEmotes(emotes: any[], tier: EmoteTier = inlineEmoteTi
 // the tier is memoized and reset on resize so moving the window to a
 // different-density monitor re-picks the right size and caches it fresh.
 // 7TV serves 1x=32px, 2x=64px, 3x=96px, 4x=128px (verified against
-// 7tv.io/v3/emote-sets/global). `3x` was missing from this union, which is part
-// of why the mobile ladder had nowhere sensible to land.
-export type EmoteTier = '1x' | '2x' | '3x' | '4x';
+// 7tv.io/v3/emote-sets/global).
+export type EmoteTier = SevenTvTier;
 
 const TIER_PX: Record<EmoteTier, number> = { '1x': 32, '2x': 64, '3x': 96, '4x': 128 };
 const TIER_ORDER: EmoteTier[] = ['1x', '2x', '3x', '4x'];
@@ -167,13 +166,10 @@ export function inlineEmoteTier(): EmoteTier {
   if (IS_MOBILE) {
     // Pick the smallest tier that actually covers the rendered glyph.
     //
-    // The old rule was `dpr > 2 -> 4x`, written for retina desktops, and on a
-    // phone it was badly wrong: a modern handset reports DPR 3 or 4, so EVERY
-    // 7TV emote was fetched as a 128px ANIMATED AVIF and then scaled down to a
-    // ~28px glyph. Chromium decodes animated AVIF in software (dav1d), per
-    // frame, per visible instance - so a busy channel decoded tens of 128px
-    // animations continuously to draw thumbnails. One of the larger
-    // contributors to the phone running hot.
+    // A modern handset reports DPR 3 or 4, so a desktop-style `dpr > 2 -> 4x`
+    // rule would fetch EVERY 7TV emote as a 128px animation and scale it down
+    // to a ~28px glyph. Chromium decodes animated images in software, per
+    // frame, which runs the phone hot.
     //
     // Deriving from the real pixel need also self-corrects: at DPR 4 (this
     // panel's QHD+ mode) or a large emote_scale it picks 4x again, because at
@@ -199,9 +195,8 @@ try {
   /* non-DOM context */
 }
 
-/** CDN URL for a 7TV emote at a given size tier. */
 export function sevenTvTierUrl(id: string, tier: EmoteTier = inlineEmoteTier()): string {
-  return `https://cdn.7tv.app/emote/${id}/${tier}.avif`;
+  return sevenTvEmoteUrl(id, tier);
 }
 
 /**
@@ -253,9 +248,8 @@ export function getCachedEmoteUrl(
 ): string | undefined {
   const path =
     cachedEmoteFiles.get(emoteCacheKey(id, provider, tier)) ??
-    // Kick emotes in chat used to be cached under the bare id. Reading that
-    // file serves it instead of downloading and storing the image a second
-    // time under `kick-<id>`.
+    // Kick emotes cached under the bare id are served too, instead of
+    // downloading and storing the image a second time under `kick-<id>`.
     (provider === 'kick' ? cachedEmoteFiles.get(id) : undefined);
   return path ? cacheFileUrl(path) : undefined;
 }
@@ -454,7 +448,6 @@ export function youTubeChannelEmojiRows(list: YouTubeChannelEmoji[]): Emote[] {
     name: e.name,
     url: e.url,
     provider: 'youtube' as const,
-    // Custom channel emoji lead the grid; YouTube's own set follows.
     emote_type: e.is_global ? 'youtube' : 'custom',
     locked: e.locked,
     lockedLabel: e.locked ? 'Members only' : undefined,
@@ -466,9 +459,6 @@ export function youTubeChannelEmojiRows(list: YouTubeChannelEmoji[]): Emote[] {
   }));
 }
 
-/**
- * Get a specific emote by name from the Rust cache
- */
 export async function getEmoteByName(channelId: string | null, emoteName: string): Promise<Emote | null> {
   const tier = inlineEmoteTier();
   try {
@@ -484,16 +474,13 @@ export async function getEmoteByName(channelId: string | null, emoteName: string
   }
 }
 
-/**
- * Clear the emote cache (both Rust and local file cache)
- */
 export async function clearEmoteCache() {
   cachedEmoteFiles.clear();
   forgetAssetRequests('emote');
 
   try {
     await invoke('clear_emote_cache');
-    await invoke('clear_cache'); // Also clear disk cache
+    await invoke('clear_cache');
     Logger.debug('[EmoteService] Cleared all emote caches');
   } catch (e) {
     Logger.warn('[EmoteService] Failed to clear emote cache:', e);

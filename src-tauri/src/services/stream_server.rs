@@ -381,6 +381,20 @@ impl SoloUpstream {
     }
 }
 
+/// Counts the upstreams installed, so a stop can tell that a start came in
+/// beside it.
+static SOLO_INSTALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Lets go of the stopped stream's segments and re-signer. `installs` is the
+/// count when the stop began: a start that installed its own since owns both.
+async fn release_stopped_upstream(installs: u64) {
+    let mut refresher = REFRESHER.lock().await;
+    if SOLO_INSTALLS.load(std::sync::atomic::Ordering::SeqCst) == installs {
+        *refresher = None;
+        clear_pseg(&PSEG);
+    }
+}
+
 /// Put `upstream` in place for the relay, with the start lock held.
 async fn install_solo_upstream(upstream: SoloUpstream) -> Result<()> {
     if let Some(current) = &upstream.session {
@@ -388,6 +402,7 @@ async fn install_solo_upstream(upstream: SoloUpstream) -> Result<()> {
             anyhow::bail!("the stream this start belongs to is no longer playing");
         }
     }
+    SOLO_INSTALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     set_upstream_profile(upstream.profile);
     set_manifest_refresher(upstream.refresher).await;
     Ok(())
@@ -489,13 +504,22 @@ impl PsegMap {
         idx
     }
 
+    /// Keeps a downloaded body, unless the map was cleared since the download
+    /// began: its stream is gone and nothing will ask for it.
+    fn keep(&mut self, index: u32, bytes: bytes::Bytes) {
+        if !self.by_index.contains_key(&index) {
+            return;
+        }
+        self.cache.insert(index, bytes);
+        self.trim_cache(index);
+    }
+
     /// Drop prefetched bodies the player has moved past. Bytes are the expensive
     /// thing here, so this window is much tighter than the URL map's: a live
     /// playlist only ever references a handful of segments at once.
     fn trim_cache(&mut self, newest: u32) {
         const KEEP: u32 = 8;
-        let cutoff = newest.saturating_sub(KEEP);
-        self.cache.retain(|k, _| *k > cutoff);
+        self.cache.retain(|k, _| k.saturating_add(KEEP) > newest);
     }
 }
 
@@ -541,8 +565,7 @@ fn prefetch_segment_in(map: &SharedPseg, index: u32, adapt: &str) {
         if let Ok(mut m) = map.lock() {
             m.inflight.remove(&index);
             if let Some(bytes) = fetched {
-                m.cache.insert(index, bytes);
-                m.trim_cache(index);
+                m.keep(index, bytes);
             }
         }
     });
@@ -623,8 +646,7 @@ pub(crate) async fn serve_pseg_for(
             Ok(bytes) => {
                 transfer.finish(bytes.len() as u64);
                 if let Ok(mut m) = map.lock() {
-                    m.cache.insert(index, bytes.clone());
-                    m.trim_cache(index);
+                    m.keep(index, bytes.clone());
                 }
                 media_response(bytes)
             }
@@ -797,6 +819,7 @@ pub fn set_app_handle(handle: crate::rt::AppHandle) {
 /// restart does not, which keeps a swap held across it.
 pub fn set_solo_session(channel: Option<String>) {
     *PENDING_SOLO_SWAP.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *PENDING_SOLO_META.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *SOLO_CHANNEL.lock().unwrap_or_else(|e| e.into_inner()) = channel;
 }
 
@@ -823,25 +846,66 @@ pub async fn swap_upstream(playlist_url: String) -> Result<()> {
     swap_upstream_at(playlist_url, solo_parked()).await
 }
 
+/// What a swap says about the source it lands on, carried in the `ad-pivot`
+/// event so the player's note follows the new source.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SwapMeta {
+    pub mode: String,
+    pub entitled: bool,
+}
+
+/// `swap_upstream` for a swap that names its source (a hand-back to the core
+/// resolver or a re-adoption by a plugin).
+pub async fn swap_upstream_with(playlist_url: String, meta: SwapMeta) -> Result<()> {
+    swap_upstream_at_with(playlist_url, solo_parked(), Some(meta)).await
+}
+
 /// `swap_upstream`, given whether the stream is parked.
 async fn swap_upstream_at(playlist_url: String, parked: bool) -> Result<()> {
+    swap_upstream_at_with(playlist_url, parked, None).await
+}
+
+async fn swap_upstream_at_with(playlist_url: String, parked: bool, meta: Option<SwapMeta>) -> Result<()> {
     if !solo_session_active() {
         return Err(anyhow::anyhow!("no live solo relay session"));
     }
     let to_apply = {
         let mut slot = PENDING_SOLO_SWAP.lock().unwrap_or_else(|e| e.into_inner());
-        crate::services::ll_origin::hold_swap_if_parked(&mut slot, parked, playlist_url)
+        let mut held_meta = PENDING_SOLO_META.lock().unwrap_or_else(|e| e.into_inner());
+        let applied = crate::services::ll_origin::hold_swap_if_parked(&mut slot, parked, playlist_url);
+        *held_meta = if applied.is_none() { meta.clone() } else { None };
+        applied
     };
     let Some(playlist_url) = to_apply else {
         info!("[StreamServer] upstream swap held until playback resumes");
         return Ok(());
     };
-    swap_upstream_now(playlist_url).await
+    swap_upstream_now(playlist_url, meta).await
+}
+
+/// The `ad-pivot` event payload for a swap.
+pub fn pivot_payload(url: &str, channel: &str, meta: Option<&SwapMeta>) -> serde_json::Value {
+    let mut payload = serde_json::json!({ "url": url, "channel": channel });
+    if let (Some(meta), Some(map)) = (meta, payload.as_object_mut()) {
+        map.insert("mode".into(), serde_json::json!(meta.mode));
+        map.insert("entitled".into(), serde_json::json!(meta.entitled));
+    }
+    payload
+}
+
+/// The upstream playlist the solo relay serves right now.
+pub async fn solo_upstream() -> Option<String> {
+    PROXY_URL.lock().await.clone()
+}
+
+/// The app handle the relay emits through, once setup stored it.
+pub fn app_handle() -> Option<crate::rt::AppHandle> {
+    APP_HANDLE.get().cloned()
 }
 
 /// The swap itself: point the relay at `playlist_url` and tell the player to
 /// reload onto it.
-async fn swap_upstream_now(playlist_url: String) -> Result<()> {
+async fn swap_upstream_now(playlist_url: String, meta: Option<SwapMeta>) -> Result<()> {
     let channel = SOLO_CHANNEL
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -850,10 +914,7 @@ async fn swap_upstream_now(playlist_url: String) -> Result<()> {
     let port = StreamServer::start_proxy_server(playlist_url).await?;
     if let Some(app) = APP_HANDLE.get() {
         let url = crate::commands::streaming::local_player_url(port);
-        let _ = app.emit(
-            "ad-pivot",
-            serde_json::json!({ "url": url, "channel": channel }),
-        );
+        let _ = app.emit("ad-pivot", pivot_payload(&url, &channel, meta.as_ref()));
     }
     info!(
         "[StreamServer] {} upstream swapped by a playback plugin",
@@ -978,20 +1039,25 @@ pub(crate) fn note_solo_playlist_request() {
 /// player loads again (`run_pending_solo_swap`).
 static PENDING_SOLO_SWAP: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
+/// What the held swap says about its source, applied with it.
+static PENDING_SOLO_META: std::sync::Mutex<Option<SwapMeta>> = std::sync::Mutex::new(None);
+
 /// The swap held while the solo stream was parked, taken once it no longer is.
 /// A stream that is still parked keeps it.
-fn take_pending_solo_swap() -> Option<String> {
+fn take_pending_solo_swap() -> Option<(String, Option<SwapMeta>)> {
     let mut slot = PENDING_SOLO_SWAP.lock().unwrap_or_else(|e| e.into_inner());
-    crate::services::ll_origin::take_held_swap(&mut slot, solo_parked())
+    let url = crate::services::ll_origin::take_held_swap(&mut slot, solo_parked())?;
+    let meta = PENDING_SOLO_META.lock().unwrap_or_else(|e| e.into_inner()).take();
+    Some((url, meta))
 }
 
 /// Apply the swap held while the solo stream was parked, now that a player is
 /// loading again. Spawned, so the request that woke it is not delayed; the
 /// player reloads through the swap's normal `ad-pivot` event.
 fn run_pending_solo_swap() {
-    let Some(url) = take_pending_solo_swap() else { return };
+    let Some((url, meta)) = take_pending_solo_swap() else { return };
     tokio::spawn(async move {
-        if let Err(e) = swap_upstream_now(url).await {
+        if let Err(e) = swap_upstream_now(url, meta).await {
             warn!("[StreamServer] held upstream swap failed: {}", e);
         }
     });
@@ -1487,8 +1553,7 @@ impl StreamServer {
                             .and_then(|s| s.parse::<u32>().ok())
                         {
                             if let Ok(mut m) = pseg_map().lock() {
-                                m.cache.insert(index, bytes.clone());
-                                m.trim_cache(index);
+                                m.keep(index, bytes.clone());
                             }
                         }
                         media_response(bytes)
@@ -1608,6 +1673,10 @@ impl StreamServer {
                 // straight from the CDN and they never come back through here).
                 let generic = upstream_profile() == UpstreamProfile::GenericHls;
                 if generic {
+                    // Stopped while this was fetched: its segments are not wanted.
+                    if proxy_url.lock().await.is_none() {
+                        return Ok(empty_cors(404));
+                    }
                     let work = crate::services::ad_detect::retarget_playlist(text)
                         .unwrap_or_else(|| text.to_string());
                     // Absolute segment URLs would be fetched straight from the
@@ -1803,11 +1872,13 @@ impl StreamServer {
     }
 
     pub async fn stop() -> Result<()> {
+        let installs = SOLO_INSTALLS.load(std::sync::atomic::Ordering::SeqCst);
         if let Some(handle) = SERVER_HANDLE.lock().await.take() {
             handle.abort();
         }
         *PROXY_URL.lock().await = None;
         *CURRENT_PORT.lock().await = None;
+        release_stopped_upstream(installs).await;
         reset_ad_state();
         set_solo_session(None);
         crate::services::link_adapt::end(crate::services::link_adapt::SOLO);
@@ -2075,6 +2146,63 @@ mod relay_rewrite_tests {
         });
     }
 
+    fn pseg_held(index: u32) -> (bool, bool) {
+        let m = pseg_map().lock().unwrap();
+        (m.cache.contains_key(&index), m.by_index.contains_key(&index))
+    }
+
+    fn fill_pseg() -> u32 {
+        let mut m = pseg_map().lock().unwrap();
+        let index = m.intern("https://example.test/seg/1.ts");
+        m.keep(index, bytes::Bytes::from_static(b"segment"));
+        index
+    }
+
+    fn a_refresher() -> Refresher {
+        Arc::new(|| Box::pin(async { None }) as futures::future::BoxFuture<'static, Option<String>>)
+    }
+
+    #[test]
+    fn a_stop_lets_the_streams_segments_and_re_signer_go() {
+        let _state = solo_state();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            set_manifest_refresher(Some(a_refresher())).await;
+            let segment = fill_pseg();
+            assert_eq!(pseg_held(segment), (true, true));
+
+            StreamServer::stop().await.unwrap();
+            assert_eq!(pseg_held(segment), (false, false));
+            assert!(REFRESHER.lock().await.is_none());
+
+            pseg_map().lock().unwrap().keep(segment, bytes::Bytes::from_static(b"late"));
+            assert!(!pseg_held(segment).0, "a download finishing after the stop is not kept");
+        });
+    }
+
+    #[test]
+    fn a_start_beside_a_stop_keeps_its_own_segments_and_re_signer() {
+        let _state = solo_state();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let installs = SOLO_INSTALLS.load(std::sync::atomic::Ordering::SeqCst);
+            install_solo_upstream(SoloUpstream {
+                profile: UpstreamProfile::GenericHls,
+                refresher: Some(a_refresher()),
+                session: None,
+            })
+            .await
+            .unwrap();
+            let segment = fill_pseg();
+
+            release_stopped_upstream(installs).await;
+            assert_eq!(pseg_held(segment), (true, true));
+            assert!(REFRESHER.lock().await.is_some());
+
+            install_solo_upstream(SoloUpstream::twitch()).await.unwrap();
+        });
+    }
+
     #[test]
     fn a_restart_gate_lets_a_loading_player_restart_a_parked_origin_only() {
         let restart = |loading: bool, origin_parked: bool| {
@@ -2159,7 +2287,7 @@ mod relay_rewrite_tests {
 
         // A player loads again: the take hands it over once.
         note_solo_plain_request_at(crate::services::ll_origin::mono_ms());
-        assert_eq!(take_pending_solo_swap().as_deref(), Some(url.as_str()));
+        assert_eq!(take_pending_solo_swap().map(|(u, _)| u).as_deref(), Some(url.as_str()));
         assert_eq!(take_pending_solo_swap(), None);
 
         // Held again, a stop (or a new start) drops it.
@@ -2173,6 +2301,43 @@ mod relay_rewrite_tests {
         assert!(held().is_none());
 
         note_solo_plain_request_at(0);
+    }
+
+    #[test]
+    fn a_held_swap_keeps_its_mode_and_entitled() {
+        let _state = solo_state();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let url = "https://example.test/direct.m3u8".to_string();
+        let meta = SwapMeta { mode: "turbo".to_string(), entitled: true };
+
+        set_solo_session(Some("somechannel".to_string()));
+        rt.block_on(swap_upstream_at_with(url.clone(), true, Some(meta.clone()))).unwrap();
+
+        note_solo_plain_request_at(crate::services::ll_origin::mono_ms());
+        assert_eq!(take_pending_solo_swap(), Some((url.clone(), Some(meta))));
+
+        rt.block_on(swap_upstream_at_with(url.clone(), true, Some(SwapMeta { mode: "plugin".into(), entitled: false })))
+            .unwrap();
+        rt.block_on(swap_upstream_at(url, true)).unwrap();
+        note_solo_plain_request_at(crate::services::ll_origin::mono_ms());
+        assert_eq!(take_pending_solo_swap().map(|(_, m)| m), Some(None));
+
+        set_solo_session(None);
+        note_solo_plain_request_at(0);
+    }
+
+    #[test]
+    fn the_pivot_payload_names_the_source_only_when_the_swap_does() {
+        let plain = pivot_payload("http://localhost:1/s.m3u8", "somechannel", None);
+        assert!(plain.get("mode").is_none() && plain.get("entitled").is_none());
+        let named = pivot_payload(
+            "http://localhost:1/s.m3u8",
+            "somechannel",
+            Some(&SwapMeta { mode: "auth-only".into(), entitled: false }),
+        );
+        assert_eq!(named["mode"], "auth-only");
+        assert_eq!(named["entitled"], false);
+        assert_eq!(named["channel"], "somechannel");
     }
 
     #[test]

@@ -11,7 +11,6 @@ import { makeKey } from './providerKey';
 // would read the saved copy and could lag an add still being saved. Who is in
 // the group, and that each member is live, comes from Rust.
 
-/** Members of a group not already tiles in the MultiNook grid. */
 export function collabMissingFromGrid(
   collab: ChannelGroup,
   slots: { provider?: ProviderId; channelLogin: string }[],

@@ -1,18 +1,7 @@
-// Alternating chat row backgrounds ("Alternating backgrounds", the
-// `.chat-striped` list), decided once per message instead of by position.
-//
-// The stripe used to be `:nth-child(even)`. A busy chat trims its oldest row
-// at its cap on almost every flush, which moves every other row's position by
-// one, so every row of the list flipped its background and the browser had to
-// re-style the whole list each time. With six busy chats in MultiNook's Sliced
-// layout that was the largest cost left on the page thread (measured
-// 2026-12-02: 68 fps with the stripes against 164 without). A row now keeps
-// the stripe it was first drawn with. Trimming changes nothing for the rows
-// that stay, and the stripes no longer shift under the reader's eye.
-//
-// New rows below the rows already striped take the opposite of the row above;
-// history loaded above them takes the opposite of the row below, so the seam
-// between history and live rows alternates too.
+// Alternating chat row backgrounds (`.chat-striped`), decided once per message, not by position:
+// a busy chat trims its oldest row on almost every flush, so `:nth-child(even)` flipped every row
+// and re-styled the whole list (six MultiNook chats: 68 fps against 164, measured 2026-12-02).
+// New rows take the opposite of the row above; history loaded above takes the opposite of the row below.
 
 /** A drawn row: the message (string or object) and its id when it has one. */
 export interface StripeRow {

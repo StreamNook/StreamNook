@@ -9,6 +9,7 @@ import {
   planPrefs,
   sevenTvBadgesStep,
   sevenTvCountsStep,
+  settleProfileViews,
   type FirstPaint,
   type FirstPaintCard,
   type LivePaint,
@@ -191,7 +192,6 @@ describe('the live 7TV read steps', () => {
     bttvPro: null,
   };
 
-  // What the hook does with a first-paint plan: merge its partial fields.
   const merge = <T extends object>(prev: T, part: Partial<T> | undefined): T => (part ? { ...prev, ...part } : prev);
 
   const emptyRow: Row = { seventv: null, twitch: null, thirdParty: [], bttvPro: null };
@@ -363,5 +363,55 @@ describe('planNamePaint', () => {
 
   it('an answered read with a paint sets it', () => {
     expect(planNamePaint({ answered: true, paintStyle: style })).toEqual({ set: true, value: style });
+  });
+});
+
+describe('settleProfileViews', () => {
+  const later = <T>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  };
+
+  it('shows the read total first and the counted total when it lands', async () => {
+    const shown: Array<number | null> = [];
+    const read = later<number | null>();
+    const count = later<number | null>();
+    const done = settleProfileViews(count.promise, read.promise, (n) => shown.push(n));
+    read.resolve(41);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(shown).toEqual([41]);
+    count.resolve(42);
+    await done;
+    expect(shown).toEqual([41, 42]);
+  });
+
+  it('never replaces a shown count with a later read', async () => {
+    const shown: Array<number | null> = [];
+    const read = later<number | null>();
+    const count = later<number | null>();
+    const done = settleProfileViews(count.promise, read.promise, (n) => shown.push(n));
+    count.resolve(42);
+    await Promise.resolve();
+    await Promise.resolve();
+    read.resolve(41);
+    await done;
+    expect(shown).toEqual([42]);
+  });
+
+  it('shows the read total when the view was not counted', async () => {
+    const shown: Array<number | null> = [];
+    await settleProfileViews(Promise.resolve(null), Promise.resolve(7), (n) => shown.push(n));
+    expect(shown).toEqual([7]);
+  });
+
+  it('only reads when this open counts nothing, and shows an unknown total as null', async () => {
+    const shown: Array<number | null> = [];
+    await settleProfileViews(null, Promise.resolve(7), (n) => shown.push(n));
+    await settleProfileViews(null, Promise.resolve(null), (n) => shown.push(n));
+    expect(shown).toEqual([7, null]);
   });
 });

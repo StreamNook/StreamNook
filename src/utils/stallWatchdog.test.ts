@@ -10,7 +10,6 @@ import {
   wedgedOnBuffer,
 } from './stallWatchdog';
 
-/** A media element with settable playhead and state, and counted listeners. */
 function fakeVideo() {
   const listeners = new Map<string, Set<() => void>>();
   return {
@@ -120,7 +119,6 @@ describe('watchStalls', () => {
 });
 
 describe('wedgedOnBuffer', () => {
-  /** A media element at `currentTime` holding the given buffered ranges. */
   const media = (over: Partial<{ paused: boolean; readyState: number; currentTime: number }>, ranges: [number, number][]) => ({
     paused: false,
     readyState: 1,
@@ -262,7 +260,6 @@ describe('watchFirstMedia', () => {
         finished += 1;
       },
     });
-    /** Move the clock to `to`, running every check due on the way. */
     const runTo = (to: number) => {
       while (pending && dueAt <= to) {
         t = dueAt;
@@ -365,7 +362,6 @@ describe('the player and the store wire them', () => {
   const read = (path: string) => readFileSync(resolve(root, path), 'utf8').replace(/\r\n/g, '\n');
   const player = read('src/components/VideoPlayer.tsx');
   const store = read('src/stores/AppStore.ts');
-  /** The text from `start` up to the first `end` after it. */
   const slice = (src: string, start: string, end: string) => {
     const a = src.indexOf(start);
     expect(a, start).toBeGreaterThan(-1);

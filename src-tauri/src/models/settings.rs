@@ -367,6 +367,12 @@ pub struct ChatDesignSettings {
     pub show_dividers: bool,
     pub alternating_backgrounds: bool,
     pub message_spacing: u32,    // 0-20 pixels
+    #[serde(default = "default_padding_style", deserialize_with = "deserialize_padding_style")]
+    pub padding_style: String,
+    /// The pattern behind chat messages: one of `CHAT_BACKGROUNDS`. Anything
+    /// else (null, a number, an unknown name) reads as "default".
+    #[serde(default = "default_chat_background", deserialize_with = "deserialize_chat_background")]
+    pub chat_background: String,
     pub font_size: u32,          // 10-20 pixels
     pub font_weight: u32,        // 300-700
     pub mention_color: String,   // Hex color for @ mentions
@@ -425,6 +431,10 @@ pub struct ChatDesignSettings {
     /// a settings file saved before it existed.
     #[serde(default = "default_true")]
     pub fundraiser_card: bool,
+    /// The Hype Train progress bar at the top of chat while a hype train runs.
+    /// Default true, also for a settings file saved before it existed.
+    #[serde(default = "default_true")]
+    pub show_hype_train: bool,
     /// Twitch chat GIF size multiplier on the 80px base height, held to
     /// `GIF_SCALE_MIN..=GIF_SCALE_MAX` on every load and save. Default 1.
     #[serde(default = "default_gif_scale", deserialize_with = "deserialize_gif_scale")]
@@ -464,6 +474,8 @@ pub struct ChatDesignSettings {
     pub ffz_emote_effects: bool,
     #[serde(default = "default_true")]
     pub bttv_emote_modifiers: bool,
+    #[serde(default)]
+    pub show_emote_modifier_text: bool,
     /// Render the last emote of a "Gigantify an Emote" power-up message
     /// (msg-id gigantified-emote-message) at 4x below the message body.
     #[serde(default = "default_true")]
@@ -597,6 +609,8 @@ pub struct ChatDesignSettings {
     pub emoji_style: String, // system | apple | google | twitter | facebook
     #[serde(default = "default_true")]
     pub show_personal_emotes: bool,
+    #[serde(default)]
+    pub blur_unlisted_7tv_emotes: bool,
     #[serde(default = "default_giant_emote_align")]
     pub giant_emote_align: String, // left | center | right | inline
     #[serde(default = "default_true")]
@@ -621,7 +635,7 @@ pub struct ChatDesignSettings {
     pub pinned_start_collapsed: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polls_start_collapsed: Option<bool>,
-    /// Live predictions open collapsed to their strip (default false).
+    /// Live predictions wait as a strip (absent: on for desktop, off for the phones).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub predictions_start_collapsed: Option<bool>,
     /// Show confetti bursts when a Hype Train levels up (default true, SN-789).
@@ -846,15 +860,52 @@ fn default_pinned_collapsed_style() -> String {
     "bar".to_string()
 }
 
+fn default_padding_style() -> String {
+    "cozy".to_string()
+}
+
+fn deserialize_padding_style<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    match raw.as_str() {
+        Some("cozy") => Ok("cozy".to_string()),
+        Some("compact") => Ok("compact".to_string()),
+        Some("twitch") => Ok("twitch".to_string()),
+        _ => Ok(default_padding_style()),
+    }
+}
+
+pub const CHAT_BACKGROUNDS: &[&str] = &["default", "gradient", "dots", "grid", "mesh", "vignette"];
+
+fn default_chat_background() -> String {
+    "default".to_string()
+}
+
+fn deserialize_chat_background<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    let name = raw.as_str().map(|s| s.trim().to_lowercase());
+    Ok(match name {
+        Some(name) if CHAT_BACKGROUNDS.contains(&name.as_str()) => name,
+        _ => default_chat_background(),
+    })
+}
+
 impl Default for ChatDesignSettings {
     fn default() -> Self {
         Self {
             show_dividers: false,
             alternating_backgrounds: false,
+            chat_background: default_chat_background(),
             // Twitch's own chat, measured: 14px text, 4px above and below each
             // message (spacing 8 renders as 8 / 2 per side). Emotes are 2em, so
             // 14px text also gives Twitch's 28px emotes.
             message_spacing: 8,
+            padding_style: default_padding_style(),
             font_size: 14,
             font_weight: 400,
             mention_color: "#ff4444".to_string(),
@@ -873,6 +924,7 @@ impl Default for ChatDesignSettings {
             show_chat_gifs: true,
             show_drops_in_chat: true,
             fundraiser_card: true,
+            show_hype_train: true,
             gif_scale: default_gif_scale(),
             backfill_opacity: default_backfill_opacity(),
             emote_margin: 0.125,
@@ -886,6 +938,7 @@ impl Default for ChatDesignSettings {
             emote_words_scale: default_emote_words_scale(),
             ffz_emote_effects: true,
             bttv_emote_modifiers: true,
+            show_emote_modifier_text: false,
             giant_emotes: true,
             user_card_opens_messages: false,
             seventv_emote_notices: true,
@@ -909,6 +962,7 @@ impl Default for ChatDesignSettings {
             message_entrance: default_message_entrance(),
             emoji_style: default_emoji_style(),
             show_personal_emotes: true,
+            blur_unlisted_7tv_emotes: false,
             giant_emote_align: default_giant_emote_align(),
             show_avatars: true,
             show_at_sign: false,
@@ -1202,6 +1256,153 @@ impl Default for AutoSwitchSettings {
     }
 }
 
+pub const MAX_QUEUE_ITEMS: usize = 50;
+pub const PLAYABLE_QUEUE_PROVIDERS: [&str; 4] = ["twitch", "kick", "youtube", "tiktok"];
+
+fn default_provider_twitch() -> String {
+    "twitch".to_string()
+}
+
+pub fn is_playable_queue_provider(provider: &str) -> bool {
+    let lower = provider.trim().to_ascii_lowercase();
+    PLAYABLE_QUEUE_PROVIDERS.contains(&lower.as_str())
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct QueuedStream {
+    #[serde(default = "default_provider_twitch")]
+    pub provider: String,
+    pub login: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_image_url: Option<String>,
+    #[serde(default)]
+    pub added_at_ms: u64,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct StreamQueueSettings {
+    pub items: Vec<QueuedStream>,
+    pub advance_on_offline: bool,
+    pub advance_on_category_change: bool,
+    pub skip_offline: bool,
+}
+
+impl Default for StreamQueueSettings {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            advance_on_offline: true,
+            advance_on_category_change: false,
+            skip_offline: true,
+        }
+    }
+}
+
+pub fn sanitize_queued_stream(mut item: QueuedStream) -> Option<QueuedStream> {
+    let raw_provider = item.provider.trim();
+    let provider = if raw_provider.is_empty() {
+        "twitch".to_string()
+    } else {
+        raw_provider.to_ascii_lowercase()
+    };
+    if !PLAYABLE_QUEUE_PROVIDERS.contains(&provider.as_str()) {
+        return None;
+    }
+    let user_id = item
+        .user_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+    let mut login = crate::services::providers::key::normalize_channel(&provider, &item.login);
+    if provider == "youtube" {
+        if let Some(uid) = user_id.as_deref() {
+            if uid.starts_with("UC") && !login.starts_with("UC") {
+                login = uid.to_string();
+            }
+        }
+    }
+    if login.is_empty() {
+        return None;
+    }
+    item.provider = provider;
+    item.login = login;
+    item.user_id = user_id;
+    item.user_name = item
+        .user_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+    item.profile_image_url = item
+        .profile_image_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+    Some(item)
+}
+
+impl<'de> Deserialize<'de> for StreamQueueSettings {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        struct RawStreamQueueSettings {
+            #[serde(default)]
+            items: Vec<QueuedStream>,
+            #[serde(default = "default_true")]
+            advance_on_offline: bool,
+            #[serde(default)]
+            advance_on_category_change: bool,
+            #[serde(default = "default_true")]
+            skip_offline: bool,
+        }
+
+        let raw = RawStreamQueueSettings::deserialize(deserializer)?;
+        let mut seen = std::collections::HashSet::new();
+        let mut items = Vec::new();
+        for item in raw.items {
+            let Some(clean) = sanitize_queued_stream(item) else {
+                continue;
+            };
+            let primary = crate::services::providers::key::stream_key(&clean.provider, &clean.login)
+                .to_ascii_lowercase();
+            let alt = (clean.provider == "youtube")
+                .then(|| {
+                    clean
+                        .user_id
+                        .as_deref()
+                        .map(|u| crate::services::providers::key::stream_key("youtube", u).to_ascii_lowercase())
+                })
+                .flatten();
+            if seen.contains(&primary) || alt.as_ref().is_some_and(|k| seen.contains(k)) {
+                continue;
+            }
+            seen.insert(primary);
+            if let Some(alt_key) = alt {
+                seen.insert(alt_key);
+            }
+            items.push(clean);
+            if items.len() >= MAX_QUEUE_ITEMS {
+                break;
+            }
+        }
+        Ok(Self {
+            items,
+            advance_on_offline: raw.advance_on_offline,
+            advance_on_category_change: raw.advance_on_category_change,
+            skip_offline: raw.skip_offline,
+        })
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct CompactViewPreset {
     pub id: String,
@@ -1220,61 +1421,125 @@ pub struct CompactViewSettings {
     pub custom_presets: Vec<CompactViewPreset>,
 }
 
-/// How MultiNook arranges its tiles.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum MultiNookLayoutMode {
-    /// Every tile the same size.
     #[default]
     Grid,
-    /// The first tile large, the rest in a strip below it.
     MainRow,
-    /// The first tile large, the rest in a strip beside it.
     MainColumn,
-    /// Every tile a slice with its own chat under it.
     Sliced,
+    Pip,
 }
 
-/// The MultiNook layout. Read leniently (see its `Deserialize`): settings load
-/// as ONE parse, so a value this build does not know must never fail the file.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct MultiNookPipRect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+}
+
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct MultiNookLayout {
     pub mode: MultiNookLayoutMode,
-    /// The small tiles' strip as a share of the stage: its height for
-    /// `MainRow`, its width for `MainColumn`.
     pub strip_share: f64,
-    /// Small tiles play at about this height at most (480 = 480p), or their
-    /// own quality when `None`. Main layouts only.
     pub small_quality_cap: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub col_weights: Option<Vec<f64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub row_weights: Option<Vec<f64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slice_video_share: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pip_rects: Option<std::collections::BTreeMap<String, MultiNookPipRect>>,
 }
 
 impl MultiNookLayout {
     pub const MIN_SHARE: f64 = 0.15;
-    pub const MAX_SHARE: f64 = 0.40;
+    pub const MAX_SHARE: f64 = 0.60;
     pub const DEFAULT_SHARE: f64 = 0.25;
-    /// The heights the small-tile cap may take.
     pub const CAPS: [u32; 3] = [720, 480, 360];
+    pub const MIN_TRACK_WEIGHT: f64 = 0.12;
+    pub const MAX_TRACKS: usize = 12;
+    pub const MIN_SLICE_VIDEO_SHARE: f64 = 0.08;
+    pub const MAX_SLICE_VIDEO_SHARE: f64 = 0.75;
+    pub const MIN_PIP_W: f64 = 0.04;
+    pub const MAX_PIP_W: f64 = 0.65;
+    pub const MAX_PIP_RECTS: usize = 25;
 
-    /// Whether a tile in this spot plays under the cap. Grid and Sliced have
-    /// no small tiles.
     pub fn caps_small_tiles(&self) -> Option<u32> {
         match self.mode {
             MultiNookLayoutMode::Grid | MultiNookLayoutMode::Sliced => None,
             _ => self.small_quality_cap,
         }
     }
+
+    pub fn project_weights(raw: &[f64]) -> Option<Vec<f64>> {
+        let n = raw.len();
+        if n < 2 || n > Self::MAX_TRACKS || raw.iter().any(|x| !x.is_finite() || *x <= 0.0) {
+            return None;
+        }
+        let min_w = Self::MIN_TRACK_WEIGHT.min(0.5 / n as f64);
+        let sum: f64 = raw.iter().sum();
+        if !sum.is_finite() || sum <= 0.0 {
+            return None;
+        }
+        let mut w: Vec<f64> = if (sum - 1.0).abs() <= 1e-15 {
+            raw.to_vec()
+        } else {
+            raw.iter().map(|x| x / sum).collect()
+        };
+        let mut pinned = vec![false; n];
+        for _ in 0..n {
+            let mut newly_pinned = false;
+            for i in 0..n {
+                if !pinned[i] && w[i] <= min_w + 1e-12 {
+                    pinned[i] = true;
+                    w[i] = min_w;
+                    newly_pinned = true;
+                }
+            }
+            if !newly_pinned {
+                break;
+            }
+            let pinned_count = pinned.iter().filter(|&&p| p).count();
+            let rem = 1.0 - (pinned_count as f64) * min_w;
+            let unpinned_sum: f64 = (0..n).filter(|&i| !pinned[i]).map(|i| w[i]).sum();
+            if !unpinned_sum.is_finite() || unpinned_sum <= 0.0 {
+                break;
+            }
+            let scale = rem / unpinned_sum;
+            for i in 0..n {
+                if !pinned[i] {
+                    w[i] *= scale;
+                }
+            }
+        }
+        Some(w)
+    }
+
+    fn parse_weights(val: Option<&serde_json::Value>) -> Option<Vec<f64>> {
+        let arr = val?.as_array()?;
+        let nums: Option<Vec<f64>> = arr.iter().map(|x| x.as_f64()).collect();
+        Self::project_weights(&nums?)
+    }
 }
 
 impl Default for MultiNookLayout {
     fn default() -> Self {
-        Self { mode: MultiNookLayoutMode::Grid, strip_share: Self::DEFAULT_SHARE, small_quality_cap: None }
+        Self {
+            mode: MultiNookLayoutMode::Grid,
+            strip_share: Self::DEFAULT_SHARE,
+            small_quality_cap: None,
+            col_weights: None,
+            row_weights: None,
+            slice_video_share: None,
+            pip_rects: None,
+        }
     }
 }
 
 impl<'de> Deserialize<'de> for MultiNookLayout {
-    /// Field by field, each falling back on its own: an unknown mode (a newer
-    /// build's, or a hand edit) reads as Grid, a share is clamped, a cap that
-    /// is not one of `CAPS` reads as none.
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let v = serde_json::Value::deserialize(d)?;
         let mut out = Self::default();
@@ -1289,6 +1554,45 @@ impl<'de> Deserialize<'de> for MultiNookLayout {
             .and_then(|x| x.as_u64())
             .and_then(|x| u32::try_from(x).ok())
             .filter(|x| Self::CAPS.contains(x));
+        out.col_weights = Self::parse_weights(v.get("col_weights"));
+        out.row_weights = Self::parse_weights(v.get("row_weights"));
+        out.slice_video_share = v
+            .get("slice_video_share")
+            .and_then(|x| x.as_f64())
+            .filter(|x| x.is_finite())
+            .map(|x| x.clamp(Self::MIN_SLICE_VIDEO_SHARE, Self::MAX_SLICE_VIDEO_SHARE));
+        if let Some(obj) = v.get("pip_rects").and_then(|x| x.as_object()) {
+            let mut map = std::collections::BTreeMap::new();
+            for (k, val) in obj {
+                if map.len() >= Self::MAX_PIP_RECTS {
+                    break;
+                }
+                if k.is_empty() {
+                    continue;
+                }
+                let Some(rect_obj) = val.as_object() else {
+                    continue;
+                };
+                let (Some(x), Some(y), Some(w)) = (
+                    rect_obj.get("x").and_then(|n| n.as_f64()).filter(|n| n.is_finite()),
+                    rect_obj.get("y").and_then(|n| n.as_f64()).filter(|n| n.is_finite()),
+                    rect_obj.get("w").and_then(|n| n.as_f64()).filter(|n| n.is_finite()),
+                ) else {
+                    continue;
+                };
+                map.insert(
+                    k.clone(),
+                    MultiNookPipRect {
+                        x: x.clamp(0.0, 1.0),
+                        y: y.clamp(0.0, 1.0),
+                        w: w.clamp(Self::MIN_PIP_W, Self::MAX_PIP_W),
+                    },
+                );
+            }
+            if !map.is_empty() {
+                out.pip_rects = Some(map);
+            }
+        }
         Ok(out)
     }
 }
@@ -1382,6 +1686,14 @@ pub struct Settings {
     /// Edited only through `set_evolution_closed`.
     #[serde(default)]
     pub evolution_closed: Vec<String>,
+    /// When the Pokémon being evolved has its minutes for the day, the next one
+    /// that can still earn takes its place (`services::evolution::keep_swapping`).
+    #[serde(default = "default_true")]
+    pub evolution_auto_swap: bool,
+    /// The line the viewer picked on each track, which goes first each day.
+    /// Written only by `set_evolution_home`.
+    #[serde(default)]
+    pub evolution_home: std::collections::HashMap<String, String>,
     #[serde(default)]
     pub chat_design: ChatDesignSettings,
     #[serde(default)]
@@ -1390,6 +1702,8 @@ pub struct Settings {
     pub last_seen_version: Option<String>,
     #[serde(default)]
     pub auto_switch: AutoSwitchSettings,
+    #[serde(default)]
+    pub stream_queue: StreamQueueSettings,
     #[serde(default = "default_theme")]
     pub theme: String,
     /// Interface font id (see FONT_OPTIONS on the frontend). Persisted so the
@@ -1446,11 +1760,21 @@ pub struct Settings {
     pub multi_nook_slots: Vec<MultiNookSlot>,
     #[serde(default)]
     pub multi_nook_chat_hidden: bool,
+    /// Sliced only: the MultiNook toolbar slides away until pointed at, and
+    /// each slice's chat header folds to one line. Off unless chosen, and
+    /// never part of a preset's layout.
+    #[serde(default)]
+    pub multi_nook_tuck_bars: bool,
     /// Set once saved grid tiles at the old fixed 50% have moved to the
     /// player's Start volume. Absent on older files (false), so the move runs
     /// once there; `Default` is true, so a fresh install never runs it.
     #[serde(default)]
     pub multi_nook_start_volume_adopted: bool,
+    /// Set once polls and predictions stopped opening by themselves on this install.
+    /// Any chat setting used to save the old `false` for both, a value nobody chose;
+    /// `adopt_vote_cards_once` clears it one time.
+    #[serde(default)]
+    pub vote_cards_adopted: bool,
     /// How the MultiNook tiles are arranged (grid, or one main tile with the
     /// rest small).
     #[serde(default)]
@@ -1540,6 +1864,13 @@ pub struct Settings {
     /// field by field like any preference.
     #[serde(default)]
     pub automation_prefs: AutomationPrefs,
+    #[serde(default, deserialize_with = "lenient_chat_profiles")]
+    pub chat_profiles: ChatProfilesSettings,
+    #[serde(default, deserialize_with = "lenient_chat_translation")]
+    pub chat_translation: ChatTranslationSettings,
+    /// What the bar above chat shows, in order. Absent: the usual set. With "hidden" in it: no bar.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_string_list")]
+    pub chat_header: Option<Vec<String>>,
     /// Catch-all for preference groups the frontend manages but this struct does
     /// not model field-by-field: highlight phrases, custom chat commands,
     /// moderation prefs, custom themes, the OLED accent, and any future ones.
@@ -1748,6 +2079,8 @@ pub struct ChatInputSettings {
     /// (3+ characters) on desktop, without requiring a leading `:` (SN-764).
     #[serde(default)]
     pub emote_suggest_on_type: bool,
+    #[serde(default = "default_true")]
+    pub emote_picker_live_search: bool,
     /// The composer keys this struct does not name (placeholder, buttons,
     /// spellcheck, tab completion, ...), kept verbatim.
     #[serde(flatten)]
@@ -1765,6 +2098,7 @@ impl Default for ChatInputSettings {
             match_chat_font_size: false,
             show_emote_preview: true,
             emote_suggest_on_type: false,
+            emote_picker_live_search: true,
             extra: HashMap::new(),
         }
     }
@@ -1815,6 +2149,160 @@ impl Default for ImageUploaderSettings {
     }
 }
 
+pub const MAX_CLOSET_LOOKS: usize = 25;
+const MAX_CLOSET_LOOK_ID_LEN: usize = 64;
+const MAX_CLOSET_LOOK_NAME_LEN: usize = 40;
+
+fn default_keep<T>() -> ClosetChoice<T> {
+    ClosetChoice::Keep
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "mode", content = "value", rename_all = "camelCase")]
+pub enum ClosetChoice<T> {
+    Keep,
+    Clear,
+    Set(T),
+}
+
+impl<T> Default for ClosetChoice<T> {
+    fn default() -> Self {
+        Self::Keep
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ClosetTwitchBadge {
+    pub set_id: String,
+    pub version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ClosetSeventvCosmetic {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CosmeticLook {
+    pub id: String,
+    pub name: String,
+    #[serde(default = "default_keep")]
+    pub twitch_badge: ClosetChoice<ClosetTwitchBadge>,
+    #[serde(default = "default_keep")]
+    pub seventv_badge: ClosetChoice<ClosetSeventvCosmetic>,
+    #[serde(default = "default_keep")]
+    pub seventv_paint: ClosetChoice<ClosetSeventvCosmetic>,
+    #[serde(default = "default_keep")]
+    pub chat_color: ClosetChoice<String>,
+    #[serde(default = "default_keep")]
+    pub streamnook_badge: ClosetChoice<String>,
+    #[serde(default)]
+    pub created_at_ms: u64,
+    #[serde(default)]
+    pub updated_at_ms: u64,
+}
+
+fn trim_non_empty(raw: Option<String>) -> Option<String> {
+    raw.and_then(|s| {
+        let t = s.trim();
+        if t.is_empty() { None } else { Some(t.to_string()) }
+    })
+}
+
+fn sanitize_seventv_choice(choice: ClosetChoice<ClosetSeventvCosmetic>) -> ClosetChoice<ClosetSeventvCosmetic> {
+    match choice {
+        ClosetChoice::Keep => ClosetChoice::Keep,
+        ClosetChoice::Clear => ClosetChoice::Clear,
+        ClosetChoice::Set(mut c) => {
+            c.id = c.id.trim().to_string();
+            if c.id.is_empty() {
+                ClosetChoice::Keep
+            } else {
+                c.name = trim_non_empty(c.name);
+                c.image_url = trim_non_empty(c.image_url);
+                ClosetChoice::Set(c)
+            }
+        }
+    }
+}
+
+pub fn sanitize_cosmetic_look(mut look: CosmeticLook) -> Option<CosmeticLook> {
+    let id: String = look.id.trim().chars().take(MAX_CLOSET_LOOK_ID_LEN).collect();
+    let name: String = look.name.trim().chars().take(MAX_CLOSET_LOOK_NAME_LEN).collect();
+    if id.is_empty() || name.is_empty() {
+        return None;
+    }
+    look.id = id;
+    look.name = name;
+    look.twitch_badge = match look.twitch_badge {
+        ClosetChoice::Keep | ClosetChoice::Clear => ClosetChoice::Keep,
+        ClosetChoice::Set(mut b) => {
+            b.set_id = b.set_id.trim().to_string();
+            b.version = b.version.trim().to_string();
+            if b.set_id.is_empty() {
+                ClosetChoice::Keep
+            } else {
+                b.title = trim_non_empty(b.title);
+                b.image_url = trim_non_empty(b.image_url);
+                ClosetChoice::Set(b)
+            }
+        }
+    };
+    look.seventv_badge = sanitize_seventv_choice(look.seventv_badge);
+    look.seventv_paint = sanitize_seventv_choice(look.seventv_paint);
+    look.chat_color = match look.chat_color {
+        ClosetChoice::Keep | ClosetChoice::Clear => ClosetChoice::Keep,
+        ClosetChoice::Set(raw) => {
+            let normalized = crate::services::profile_view::normalize_twitch_chat_color(&raw);
+            if normalized.is_empty() {
+                ClosetChoice::Keep
+            } else {
+                ClosetChoice::Set(normalized)
+            }
+        }
+    };
+    look.streamnook_badge = match look.streamnook_badge {
+        ClosetChoice::Keep => ClosetChoice::Keep,
+        ClosetChoice::Clear => ClosetChoice::Clear,
+        ClosetChoice::Set(slug) => {
+            let trimmed = slug.trim().to_string();
+            if trimmed.is_empty() {
+                ClosetChoice::Keep
+            } else {
+                ClosetChoice::Set(trimmed)
+            }
+        }
+    };
+    Some(look)
+}
+
+pub fn sanitize_cosmetic_looks(looks: Vec<CosmeticLook>) -> Vec<CosmeticLook> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::with_capacity(looks.len().min(MAX_CLOSET_LOOKS));
+    for raw in looks {
+        if out.len() >= MAX_CLOSET_LOOKS {
+            break;
+        }
+        if let Some(clean) = sanitize_cosmetic_look(raw) {
+            if seen.insert(clean.id.clone()) {
+                out.push(clean);
+            }
+        }
+    }
+    out
+}
+
 /// 7TV cosmetic display. Mirrors the frontend `CosmeticsSettings`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(from = "CosmeticsSettingsFile")]
@@ -1829,6 +2317,8 @@ pub struct CosmeticsSettings {
     /// When a 7TV picture moves: "always", "hover" (focal surfaces move,
     /// lists on hover) or "never". Separate from the Motion setting.
     pub profile_picture_animation: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub looks: Vec<CosmeticLook>,
     /// Keys the frontend adds to this group before this struct names them.
     #[serde(flatten)]
     pub extra: HashMap<String, serde_json::Value>,
@@ -1850,6 +2340,7 @@ impl Default for CosmeticsSettings {
             paint_shadows: None,
             profile_picture_source: PROFILE_PICTURE_SOURCE_SEVENTV.to_string(),
             profile_picture_animation: "always".to_string(),
+            looks: Vec::new(),
             extra: HashMap::new(),
         }
     }
@@ -1865,12 +2356,14 @@ struct CosmeticsSettingsFile {
     profile_picture_source: Option<String>,
     seventv_profile_pictures: Option<bool>,
     profile_picture_animation: Option<String>,
+    #[serde(default)]
+    looks: Vec<serde_json::Value>,
     #[serde(flatten)]
     extra: HashMap<String, serde_json::Value>,
 }
 
 impl From<CosmeticsSettingsFile> for CosmeticsSettings {
-    fn from(file: CosmeticsSettingsFile) -> Self {
+    fn from(mut file: CosmeticsSettingsFile) -> Self {
         let defaults = Self::default();
         let source = match file.profile_picture_source.as_deref() {
             Some(PROFILE_PICTURE_SOURCE_TWITCH) => PROFILE_PICTURE_SOURCE_TWITCH,
@@ -1878,10 +2371,18 @@ impl From<CosmeticsSettingsFile> for CosmeticsSettings {
             None if file.seventv_profile_pictures == Some(false) => PROFILE_PICTURE_SOURCE_TWITCH,
             None => PROFILE_PICTURE_SOURCE_SEVENTV,
         };
+        file.extra.remove("looks");
+        let parsed_looks: Vec<CosmeticLook> = file
+            .looks
+            .into_iter()
+            .filter_map(|v| serde_json::from_value::<CosmeticLook>(v).ok())
+            .collect();
+        let looks = sanitize_cosmetic_looks(parsed_looks);
         Self {
             paint_shadows: file.paint_shadows,
             profile_picture_source: source.to_string(),
             profile_picture_animation: file.profile_picture_animation.unwrap_or(defaults.profile_picture_animation),
+            looks,
             extra: file.extra,
         }
     }
@@ -2221,6 +2722,8 @@ impl Default for Settings {
             hidden_channels: vec![],
             hidden_channel_defaults: HiddenRealms::default(),
             evolution_closed: vec![],
+            evolution_auto_swap: true,
+            evolution_home: std::collections::HashMap::new(),
             provider_follows: vec![],
             youtube_chat_view: YouTubeChatView::default(),
             channel_links: vec![],
@@ -2236,6 +2739,7 @@ impl Default for Settings {
             live_notifications: LiveNotificationSettings::default(),
             last_seen_version: None,
             auto_switch: AutoSwitchSettings::default(),
+            stream_queue: StreamQueueSettings::default(),
             theme: default_theme(),
             font: None,
             font_custom: None,
@@ -2250,7 +2754,9 @@ impl Default for Settings {
             error_reporting_enabled: true, // Diagnostics enabled by default
             multi_nook_slots: Vec::new(),
             multi_nook_chat_hidden: false,
+            multi_nook_tuck_bars: false,
             multi_nook_start_volume_adopted: true,
+            vote_cards_adopted: true,
             multi_nook_layout: MultiNookLayout::default(),
             show_mod_logs: false,
             keybindings: HashMap::new(),
@@ -2260,9 +2766,444 @@ impl Default for Settings {
             performance_still_chat: false,
             automations: Automations::default(),
             automation_prefs: AutomationPrefs::default(),
+            chat_profiles: ChatProfilesSettings::default(),
+            chat_translation: ChatTranslationSettings::default(),
+            chat_header: None,
             extra: HashMap::new(),
         }
     }
+}
+
+pub const CHAT_PROFILE_FONT_SIZE_MIN: u32 = 10;
+pub const CHAT_PROFILE_FONT_SIZE_MAX: u32 = 28;
+pub const CHAT_PROFILE_SPACING_MIN: u32 = 0;
+pub const CHAT_PROFILE_SPACING_MAX: u32 = 24;
+
+fn default_chat_profile_icon() -> String {
+    "sliders".to_string()
+}
+
+fn lenient_opt_bool<'de, D>(deserializer: D) -> Result<Option<bool>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(raw.as_bool())
+}
+
+fn lenient_opt_u32_clamped<'de, D>(deserializer: D, min: u32, max: u32) -> Result<Option<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(raw
+        .as_f64()
+        .filter(|v| v.is_finite())
+        .map(|v| v.round().clamp(min as f64, max as f64) as u32))
+}
+
+fn lenient_opt_font_size<'de, D>(deserializer: D) -> Result<Option<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    lenient_opt_u32_clamped(deserializer, CHAT_PROFILE_FONT_SIZE_MIN, CHAT_PROFILE_FONT_SIZE_MAX)
+}
+
+fn lenient_opt_message_spacing<'de, D>(deserializer: D) -> Result<Option<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    lenient_opt_u32_clamped(deserializer, CHAT_PROFILE_SPACING_MIN, CHAT_PROFILE_SPACING_MAX)
+}
+
+fn lenient_opt_string_enum<'de, D>(deserializer: D, allowed: &[&str]) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(raw
+        .as_str()
+        .filter(|s| allowed.contains(s))
+        .map(str::to_string))
+}
+
+fn lenient_opt_animate_emotes<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    lenient_opt_string_enum(deserializer, &["always", "hover", "never"])
+}
+
+fn lenient_opt_emote_words<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    lenient_opt_string_enum(deserializer, &["off", "under", "after", "chips"])
+}
+
+fn lenient_opt_deleted_style<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    lenient_opt_string_enum(deserializer, &["strikethrough", "hidden", "dimmed", "italic", "keep"])
+}
+
+fn lenient_opt_repeat_mode<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    lenient_opt_string_enum(deserializer, &["off", "collapse", "label"])
+}
+
+fn lenient_opt_highlight_display_style<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    lenient_opt_string_enum(deserializer, &["standard", "solid", "minimal", "none"])
+}
+
+fn lenient_opt_non_empty_string<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(raw
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string))
+}
+
+fn lenient_opt_string_list<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(raw.as_array().map(|items| {
+        items
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect()
+    }))
+}
+
+fn lenient_chat_profile_overrides<'de, D>(deserializer: D) -> Result<ChatProfileOverrides, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    if !raw.is_object() {
+        return Ok(ChatProfileOverrides::default());
+    }
+    Ok(serde_json::from_value(raw).unwrap_or_default())
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct ChatProfileOverrides {
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_font_size")]
+    pub font_size: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_message_spacing")]
+    pub message_spacing: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub show_timestamps: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub show_badges: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_animate_emotes")]
+    pub animate_emotes: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_emote_words")]
+    pub emote_words: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_deleted_style")]
+    pub deleted_message_style: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_repeat_mode")]
+    pub repeat_mode: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub show_hype_train: Option<bool>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_opt_highlight_display_style"
+    )]
+    pub highlight_display_style: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub hide_shared_chat: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_string_list")]
+    pub hidden_provider_events: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub show_mod_messages: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub mod_line_buttons: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub mute_highlight_sounds: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub hide_bots: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub hide_commands: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_non_empty_string")]
+    pub filter_preset: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct ChatProfile {
+    pub id: String,
+    pub name: String,
+    #[serde(default = "default_chat_profile_icon")]
+    pub icon: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_non_empty_string")]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub builtin: bool,
+    #[serde(default, deserialize_with = "lenient_chat_profile_overrides")]
+    pub overrides: ChatProfileOverrides,
+}
+
+impl Default for ChatProfile {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            icon: default_chat_profile_icon(),
+            color: None,
+            builtin: false,
+            overrides: ChatProfileOverrides::default(),
+        }
+    }
+}
+
+pub fn default_chat_profiles() -> Vec<ChatProfile> {
+    vec![
+        ChatProfile {
+            id: "watching".to_string(),
+            name: "Watching".to_string(),
+            icon: "eye".to_string(),
+            color: None,
+            builtin: true,
+            overrides: ChatProfileOverrides {
+                hide_bots: Some(true),
+                hide_commands: Some(true),
+                repeat_mode: Some("collapse".to_string()),
+                ..ChatProfileOverrides::default()
+            },
+        },
+        ChatProfile {
+            id: "streaming".to_string(),
+            name: "Streaming".to_string(),
+            icon: "broadcast".to_string(),
+            color: None,
+            builtin: true,
+            overrides: ChatProfileOverrides {
+                font_size: Some(16),
+                hide_bots: Some(true),
+                hide_commands: Some(true),
+                deleted_message_style: Some("hidden".to_string()),
+                repeat_mode: Some("collapse".to_string()),
+                mute_highlight_sounds: Some(true),
+                ..ChatProfileOverrides::default()
+            },
+        },
+        ChatProfile {
+            id: "modding".to_string(),
+            name: "Modding".to_string(),
+            icon: "shield".to_string(),
+            color: None,
+            builtin: true,
+            overrides: ChatProfileOverrides {
+                show_timestamps: Some(true),
+                deleted_message_style: Some("strikethrough".to_string()),
+                repeat_mode: Some("off".to_string()),
+                mod_line_buttons: Some(true),
+                show_mod_messages: Some(true),
+                ..ChatProfileOverrides::default()
+            },
+        },
+        ChatProfile {
+            id: "fast".to_string(),
+            name: "Fast Chat".to_string(),
+            icon: "lightning".to_string(),
+            color: None,
+            builtin: true,
+            overrides: ChatProfileOverrides {
+                repeat_mode: Some("collapse".to_string()),
+                hide_bots: Some(true),
+                hide_commands: Some(true),
+                animate_emotes: Some("never".to_string()),
+                show_hype_train: Some(false),
+                ..ChatProfileOverrides::default()
+            },
+        },
+    ]
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ChatProfilesSettings {
+    pub active_id: Option<String>,
+    pub auto_streaming_profile_id: Option<String>,
+    pub profiles: Vec<ChatProfile>,
+}
+
+impl Default for ChatProfilesSettings {
+    fn default() -> Self {
+        Self {
+            active_id: None,
+            auto_streaming_profile_id: None,
+            profiles: default_chat_profiles(),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for ChatProfilesSettings {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = serde_json::Value::deserialize(deserializer)?;
+        let Some(obj) = raw.as_object() else {
+            return Ok(Self::default());
+        };
+        let active_id = obj
+            .get("active_id")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let auto_streaming_profile_id = obj
+            .get("auto_streaming_profile_id")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let profiles = match obj.get("profiles") {
+            None | Some(serde_json::Value::Null) => default_chat_profiles(),
+            Some(serde_json::Value::Array(items)) => items
+                .iter()
+                .filter(|item| item.is_object())
+                .filter_map(|item| serde_json::from_value::<ChatProfile>(item.clone()).ok())
+                .filter_map(|mut p| {
+                    let id = p.id.trim().to_string();
+                    let name = p.name.trim().to_string();
+                    if id.is_empty() || name.is_empty() {
+                        return None;
+                    }
+                    p.id = id;
+                    p.name = name;
+                    if p.icon.trim().is_empty() {
+                        p.icon = default_chat_profile_icon();
+                    }
+                    Some(p)
+                })
+                .collect(),
+            Some(_) => default_chat_profiles(),
+        };
+        Ok(Self {
+            active_id,
+            auto_streaming_profile_id,
+            profiles,
+        })
+    }
+}
+
+fn lenient_chat_profiles<'de, D>(deserializer: D) -> Result<ChatProfilesSettings, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    ChatProfilesSettings::deserialize(deserializer)
+}
+
+/// Which languages auto-translate touches. A click on one message ignores it.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TranslateFrom {
+    #[default]
+    Every,
+    Only,
+    Except,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ChatTranslationSettings {
+    pub target_language: String,
+    pub auto_translate_global: bool,
+    pub auto_translate_channels: Vec<String>,
+    pub auto_translate_from: TranslateFrom,
+    /// The languages `auto_translate_from` is about, as catalog codes.
+    pub auto_translate_languages: Vec<String>,
+    pub show_translate_button: bool,
+}
+
+impl Default for ChatTranslationSettings {
+    fn default() -> Self {
+        Self {
+            target_language: "en".to_string(),
+            auto_translate_global: false,
+            auto_translate_channels: Vec::new(),
+            auto_translate_from: TranslateFrom::Every,
+            auto_translate_languages: Vec::new(),
+            show_translate_button: true,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for ChatTranslationSettings {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = serde_json::Value::deserialize(deserializer)?;
+        let Some(obj) = raw.as_object() else {
+            return Ok(Self::default());
+        };
+        let target_language = obj
+            .get("target_language")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| Self::default().target_language);
+        let auto_translate_global = obj
+            .get("auto_translate_global")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let auto_translate_channels = match obj.get("auto_translate_channels") {
+            Some(serde_json::Value::Array(items)) => {
+                let mut normalized = Vec::new();
+                for item in items {
+                    let Some(raw_ch) = item.as_str() else {
+                        continue;
+                    };
+                    let ch = raw_ch.trim().to_ascii_lowercase();
+                    if !ch.is_empty() && !normalized.contains(&ch) {
+                        normalized.push(ch);
+                    }
+                }
+                normalized
+            }
+            _ => Vec::new(),
+        };
+        let auto_translate_from = obj
+            .get("auto_translate_from")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        let mut auto_translate_languages: Vec<String> = Vec::new();
+        for code in obj.get("auto_translate_languages").and_then(|v| v.as_array()).into_iter().flatten() {
+            let Some(code) = code.as_str().map(str::trim) else { continue };
+            if !code.is_empty() && !auto_translate_languages.iter().any(|held| held == code) {
+                auto_translate_languages.push(code.to_string());
+            }
+        }
+        let show_translate_button = obj
+            .get("show_translate_button")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        Ok(Self {
+            target_language,
+            auto_translate_global,
+            auto_translate_channels,
+            auto_translate_from,
+            auto_translate_languages,
+            show_translate_button,
+        })
+    }
+}
+
+fn lenient_chat_translation<'de, D>(deserializer: D) -> Result<ChatTranslationSettings, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    ChatTranslationSettings::deserialize(deserializer)
 }
 
 /// One channel entry in the chat-logging allowlist. The shape matches the
@@ -2570,6 +3511,9 @@ impl Settings {
         // `chat_design` copy never moves or turns them back.
         self.chat_design.badge_order = authoritative.chat_design.badge_order.clone();
         self.chat_design.hidden_badge_providers = authoritative.chat_design.hidden_badge_providers.clone();
+        self.stream_queue.items = authoritative.stream_queue.items.clone();
+        self.cosmetics.looks = authoritative.cosmetics.looks.clone();
+        self.evolution_home = authoritative.evolution_home.clone();
     }
 
     /// The Pin mentions stamp (SN-284): set to `now_ms` when the saved switch
@@ -2652,6 +3596,18 @@ impl Settings {
             self.video_player.experimental_low_latency = true;
             self.video_player.low_latency_engine_defaulted = true;
         }
+    }
+
+    /// One-time clearing of a poll or prediction saved as opening by itself (see
+    /// `vote_cards_adopted`), so both follow the shell's own default.
+    pub fn adopt_vote_cards_once(&mut self) {
+        if self.vote_cards_adopted {
+            return;
+        }
+        for saved in [&mut self.chat_design.polls_start_collapsed, &mut self.chat_design.predictions_start_collapsed] {
+            *saved = saved.filter(|collapsed| *collapsed);
+        }
+        self.vote_cards_adopted = true;
     }
 
     /// One-time move of saved MultiNook tiles from the old fixed 50% to the
@@ -2871,6 +3827,26 @@ mod backup_persistence_tests {
         let mut parsed: Settings = serde_json::from_value(json).expect("parse");
         parsed.enable_low_latency_engine_once();
         assert!(parsed.video_player.experimental_low_latency);
+    }
+
+    #[test]
+    fn a_saved_open_vote_card_is_cleared_once_and_a_later_choice_stays() {
+        assert!(Settings::default().vote_cards_adopted);
+
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize");
+        value.as_object_mut().expect("settings is an object").remove("vote_cards_adopted");
+        value["chat_design"]["polls_start_collapsed"] = serde_json::json!(false);
+        value["chat_design"]["predictions_start_collapsed"] = serde_json::json!(true);
+        let mut old: Settings = serde_json::from_value(value).expect("parse");
+        assert!(!old.vote_cards_adopted);
+        old.adopt_vote_cards_once();
+        assert_eq!(old.chat_design.polls_start_collapsed, None);
+        assert_eq!(old.chat_design.predictions_start_collapsed, Some(true));
+        assert!(old.vote_cards_adopted);
+
+        old.chat_design.polls_start_collapsed = Some(false);
+        old.adopt_vote_cards_once();
+        assert_eq!(old.chat_design.polls_start_collapsed, Some(false));
     }
 
     #[test]
@@ -3821,6 +4797,58 @@ mod backup_persistence_tests {
     }
 
     #[test]
+    fn chat_background_defaults_and_normalizes_anything_invalid() {
+        let block = |extra: &str| {
+            format!(
+                r##"{{"show_dividers":false,"alternating_backgrounds":false,"message_spacing":8,"font_size":14,"font_weight":400,"mention_color":"#ff4444","reply_color":"#ff6b6b","mention_animation":true{extra}}}"##
+            )
+        };
+        let read = |extra: &str| -> String {
+            serde_json::from_str::<ChatDesignSettings>(&block(extra))
+                .expect("loads")
+                .chat_background
+        };
+        assert_eq!(read(""), "default");
+        assert_eq!(read(r#","chat_background":"mesh""#), "mesh");
+        assert_eq!(read(r#","chat_background":" Vignette ""#), "vignette");
+        assert_eq!(read(r#","chat_background":"wallpaper""#), "default");
+        assert_eq!(read(r#","chat_background":null"#), "default");
+        assert_eq!(read(r#","chat_background":7"#), "default");
+        assert_eq!(ChatDesignSettings::default().chat_background, "default");
+        assert_eq!(ChatDesignSettings::first_run().chat_background, "default");
+        for name in CHAT_BACKGROUNDS {
+            assert_eq!(read(&format!(r#","chat_background":"{name}""#)), *name);
+        }
+
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize defaults");
+        value["chat_design"]["chat_background"] = serde_json::json!("grid");
+        let parsed: Settings = serde_json::from_value(value).expect("deserialize");
+        assert_eq!(parsed.chat_design.chat_background, "grid");
+        let again = serde_json::to_value(&parsed).expect("re-serialize");
+        assert_eq!(again["chat_design"]["chat_background"], serde_json::json!("grid"));
+    }
+
+    #[test]
+    fn show_hype_train_defaults_on_for_a_file_without_it() {
+        let old: ChatDesignSettings = serde_json::from_str(
+            r##"{"show_dividers":false,"alternating_backgrounds":false,"message_spacing":8,"font_size":14,"font_weight":400,"mention_color":"#ff4444","reply_color":"#ff6b6b","mention_animation":true}"##,
+        )
+        .expect("an old chat_design block loads");
+        assert!(old.show_hype_train);
+        assert!(ChatDesignSettings::default().show_hype_train);
+        assert!(ChatDesignSettings::first_run().show_hype_train);
+
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize defaults");
+        let design = value["chat_design"].as_object_mut().expect("chat_design object");
+        assert_eq!(design.get("show_hype_train"), Some(&serde_json::json!(true)));
+        design.insert("show_hype_train".into(), serde_json::json!(false));
+        let parsed: Settings = serde_json::from_value(value).expect("deserialize");
+        assert!(!parsed.chat_design.show_hype_train);
+        let again = serde_json::to_value(&parsed).expect("re-serialize");
+        assert_eq!(again["chat_design"]["show_hype_train"], serde_json::json!(false));
+    }
+
+    #[test]
     fn default_settings_round_trip_with_empty_extra() {
         let original = Settings::default();
         let json = serde_json::to_string(&original).expect("serialize");
@@ -3888,6 +4916,7 @@ mod backup_persistence_tests {
             mode: MultiNookLayoutMode::MainColumn,
             strip_share: 0.3,
             small_quality_cap: Some(480),
+            ..Default::default()
         };
         let json = serde_json::to_string(&s).unwrap();
         assert!(json.contains("\"mode\":\"main_column\""));
@@ -3899,15 +4928,134 @@ mod backup_persistence_tests {
     }
 
     #[test]
+    fn multi_nook_tuck_bars_reads_false_when_absent_and_round_trips() {
+        assert!(!Settings::default().multi_nook_tuck_bars);
+        let mut v = serde_json::to_value(Settings::default()).unwrap();
+        v.as_object_mut().unwrap().remove("multi_nook_tuck_bars");
+        let parsed: Settings = serde_json::from_value(v).expect("an older file still loads");
+        assert!(!parsed.multi_nook_tuck_bars);
+
+        let mut s = Settings::default();
+        s.multi_nook_tuck_bars = true;
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(back.multi_nook_tuck_bars);
+    }
+
+    #[test]
     fn a_sliced_layout_round_trips_and_caps_nothing() {
         let mut s = Settings::default();
-        s.multi_nook_layout =
-            MultiNookLayout { mode: MultiNookLayoutMode::Sliced, strip_share: 0.25, small_quality_cap: Some(360) };
+        s.multi_nook_layout = MultiNookLayout {
+            mode: MultiNookLayoutMode::Sliced,
+            strip_share: 0.25,
+            small_quality_cap: Some(360),
+            ..Default::default()
+        };
         let json = serde_json::to_string(&s).unwrap();
         assert!(json.contains("\"mode\":\"sliced\""));
         let back: Settings = serde_json::from_str(&json).unwrap();
         assert_eq!(back.multi_nook_layout.mode, MultiNookLayoutMode::Sliced);
         assert_eq!(back.multi_nook_layout.caps_small_tiles(), None, "slices are all the same size");
+    }
+
+    #[test]
+    fn multi_nook_layout_pip_round_trips_and_caps_small_tiles() {
+        let mut pip_rects = std::collections::BTreeMap::new();
+        pip_rects.insert("twitch:alpha".to_string(), MultiNookPipRect { x: 0.72, y: 0.68, w: 0.24 });
+        let mut s = Settings::default();
+        s.multi_nook_layout = MultiNookLayout {
+            mode: MultiNookLayoutMode::Pip,
+            strip_share: 0.55,
+            small_quality_cap: Some(480),
+            pip_rects: Some(pip_rects),
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(json.contains("\"mode\":\"pip\""));
+        let back: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.multi_nook_layout, s.multi_nook_layout);
+        assert_eq!(back.multi_nook_layout.caps_small_tiles(), Some(480));
+        assert_eq!(MultiNookLayout::MAX_SHARE, 0.60);
+    }
+
+    #[test]
+    fn multi_nook_layout_default_serializes_no_extra_keys() {
+        let v = serde_json::to_value(Settings::default()).unwrap();
+        let obj = v["multi_nook_layout"].as_object().unwrap();
+        let mut keys: Vec<&str> = obj.keys().map(|k| k.as_str()).collect();
+        keys.sort();
+        assert_eq!(keys, vec!["mode", "small_quality_cap", "strip_share"]);
+    }
+
+    #[test]
+    fn multi_nook_layout_water_filling_weights_floor_and_idempotency() {
+        let extreme = vec![0.001, 0.001, 0.001, 0.002, 0.995];
+        let once = MultiNookLayout::project_weights(&extreme).expect("valid extreme weights");
+        let twice = MultiNookLayout::project_weights(&once).expect("idempotent");
+        let min_w = MultiNookLayout::MIN_TRACK_WEIGHT.min(0.5 / 5.0);
+        assert!((once.iter().sum::<f64>() - 1.0).abs() < 1e-9);
+        for (a, b) in once.iter().zip(twice.iter()) {
+            assert!(*a >= min_w - 1e-12, "weight {a} below floor {min_w}");
+            assert!((a - b).abs() < 1e-12, "not idempotent: {a} vs {b}");
+        }
+
+        let cascading = vec![0.01, 0.13, 0.86];
+        let proj = MultiNookLayout::project_weights(&cascading).expect("valid cascading weights");
+        assert!((proj.iter().sum::<f64>() - 1.0).abs() < 1e-9);
+        for w in &proj {
+            assert!(*w >= MultiNookLayout::MIN_TRACK_WEIGHT - 1e-12);
+        }
+        let proj2 = MultiNookLayout::project_weights(&proj).expect("idempotent cascading");
+        for (a, b) in proj.iter().zip(proj2.iter()) {
+            assert!((a - b).abs() < 1e-12);
+        }
+
+        let seven: Vec<f64> = vec![1.0; 7];
+        assert_eq!(MultiNookLayout::project_weights(&seven).unwrap().len(), 7);
+        let twelve: Vec<f64> = vec![1.0; 12];
+        assert_eq!(MultiNookLayout::project_weights(&twelve).unwrap().len(), 12);
+        let thirteen: Vec<f64> = vec![1.0; 13];
+        assert!(MultiNookLayout::project_weights(&thirteen).is_none());
+        assert!(MultiNookLayout::project_weights(&[1.0]).is_none());
+        assert!(MultiNookLayout::project_weights(&[0.5, -0.5]).is_none());
+        assert!(MultiNookLayout::project_weights(&[0.5, f64::NAN]).is_none());
+    }
+
+    #[test]
+    fn multi_nook_layout_clamps_slice_share_and_isolates_bad_pip_rects() {
+        let mut v = serde_json::to_value(Settings::default()).unwrap();
+        v["multi_nook_layout"] = serde_json::json!({
+            "mode": "sliced",
+            "strip_share": 0.60,
+            "slice_video_share": 0.99,
+            "col_weights": [0.001, 0.001, 0.001, 0.002, 0.995],
+            "row_weights": [0.3, 0.7],
+            "pip_rects": {
+                "twitch:good": { "x": -0.2, "y": 1.5, "w": 0.01 },
+                "twitch:wide": { "x": 0.25, "y": 0.25, "w": 0.95 },
+                "twitch:bad": { "x": "oops", "y": 0.2, "w": 0.2 },
+                "": { "x": 0.1, "y": 0.1, "w": 0.2 }
+            }
+        });
+        let parsed: Settings = serde_json::from_value(v).unwrap();
+        assert_eq!(parsed.multi_nook_layout.strip_share, 0.60);
+        assert_eq!(parsed.multi_nook_layout.slice_video_share, Some(MultiNookLayout::MAX_SLICE_VIDEO_SHARE));
+        assert_eq!(parsed.multi_nook_layout.col_weights.as_ref().unwrap().len(), 5);
+        assert_eq!(parsed.multi_nook_layout.row_weights.as_ref().unwrap().len(), 2);
+        let rects = parsed.multi_nook_layout.pip_rects.as_ref().unwrap();
+        assert_eq!(rects.len(), 2);
+        assert_eq!(rects.get("twitch:good"), Some(&MultiNookPipRect { x: 0.0, y: 1.0, w: MultiNookLayout::MIN_PIP_W }));
+        assert_eq!(rects.get("twitch:wide"), Some(&MultiNookPipRect { x: 0.25, y: 0.25, w: MultiNookLayout::MAX_PIP_W }));
+        assert!(rects.get("twitch:bad").is_none());
+
+        let mut v2 = serde_json::to_value(Settings::default()).unwrap();
+        v2["multi_nook_layout"] = serde_json::json!({
+            "mode": "sliced",
+            "slice_video_share": 0.01,
+            "pip_rects": { "bad": "not-an-object" }
+        });
+        let parsed2: Settings = serde_json::from_value(v2).unwrap();
+        assert_eq!(parsed2.multi_nook_layout.slice_video_share, Some(MultiNookLayout::MIN_SLICE_VIDEO_SHARE));
+        assert!(parsed2.multi_nook_layout.pip_rects.is_none());
     }
 
     #[test]
@@ -4092,6 +5240,91 @@ mod backup_persistence_tests {
         fr["app_language"] = serde_json::json!(" fr ");
         let s: Settings = serde_json::from_value(fr).expect("valid language loads");
         assert_eq!(s.app_language.as_deref(), Some("fr"));
+    }
+
+    #[test]
+    fn cosmetics_looks_round_trip_sanitize_and_protect() {
+        let default_json = serde_json::to_value(Settings::default()).unwrap();
+        assert!(default_json["cosmetics"].get("looks").is_none());
+
+        let look = CosmeticLook {
+            id: "look-1".into(),
+            name: "Neon Night".into(),
+            twitch_badge: ClosetChoice::Set(ClosetTwitchBadge {
+                set_id: "glhf-pledge".into(),
+                version: "1".into(),
+                title: Some("GLHF".into()),
+                image_url: None,
+            }),
+            seventv_badge: ClosetChoice::Clear,
+            seventv_paint: ClosetChoice::Set(ClosetSeventvCosmetic {
+                id: "paint-1".into(),
+                name: Some("Neon".into()),
+                image_url: None,
+            }),
+            chat_color: ClosetChoice::Set("#1E90FF".into()),
+            streamnook_badge: ClosetChoice::Set("founder".into()),
+            created_at_ms: 100,
+            updated_at_ms: 200,
+        };
+        let mut s = Settings::default();
+        s.cosmetics.looks = vec![look];
+        let mut v = serde_json::to_value(&s).unwrap();
+        v["cosmetics"]["looks"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({ "broken": true }));
+        let parsed: Settings = serde_json::from_value(v).expect("malformed entry never fails load");
+        assert_eq!(parsed.cosmetics.looks.len(), 1);
+        assert_eq!(parsed.cosmetics.looks[0].id, "look-1");
+        assert_eq!(parsed.cosmetics.looks[0].chat_color, ClosetChoice::Set("dodger_blue".into()));
+        assert!(!parsed.cosmetics.extra.contains_key("looks"));
+
+        let mut stale = Settings::default();
+        stale.adopt_backend_owned(&parsed);
+        assert_eq!(stale.cosmetics.looks, parsed.cosmetics.looks);
+    }
+
+    #[test]
+    fn padding_style_and_emote_modifier_text_round_trip() {
+        let base = serde_json::to_value(ChatDesignSettings::default()).unwrap();
+
+        let mut missing = base.clone();
+        missing.as_object_mut().unwrap().remove("padding_style");
+        missing.as_object_mut().unwrap().remove("show_emote_modifier_text");
+        let parsed_missing: ChatDesignSettings = serde_json::from_value(missing).unwrap();
+        assert_eq!(parsed_missing.padding_style, "cozy");
+        assert!(!parsed_missing.show_emote_modifier_text);
+
+        for invalid in [
+            serde_json::Value::Null,
+            serde_json::json!(123),
+            serde_json::json!(true),
+            serde_json::json!("ultra-dense"),
+        ] {
+            let mut v = base.clone();
+            v["padding_style"] = invalid;
+            let parsed: ChatDesignSettings = serde_json::from_value(v).unwrap();
+            assert_eq!(parsed.padding_style, "cozy");
+        }
+
+        for valid in ["cozy", "compact", "twitch"] {
+            let mut v = base.clone();
+            v["padding_style"] = serde_json::json!(valid);
+            v["show_emote_modifier_text"] = serde_json::json!(true);
+            let parsed: ChatDesignSettings = serde_json::from_value(v).unwrap();
+            assert_eq!(parsed.padding_style, valid);
+            assert!(parsed.show_emote_modifier_text);
+        }
+    }
+
+    #[test]
+    fn chat_input_emote_picker_live_search_defaults_true() {
+        assert!(ChatInputSettings::default().emote_picker_live_search);
+        let empty: ChatInputSettings = serde_json::from_str("{}").unwrap();
+        assert!(empty.emote_picker_live_search);
+        let disabled: ChatInputSettings = serde_json::from_str(r#"{"emote_picker_live_search": false}"#).unwrap();
+        assert!(!disabled.emote_picker_live_search);
     }
 }
 

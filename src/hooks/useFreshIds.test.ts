@@ -1,5 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
 import { describe, expect, it } from 'vitest';
 import { freshAgainst } from './useFreshIds';
 

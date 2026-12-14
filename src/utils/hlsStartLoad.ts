@@ -9,7 +9,6 @@ import type Hls from 'hls.js';
  */
 export const HLS_START_CONFIG = { autoStartLoad: false } as const;
 
-/** A pause park, as far as the start decision needs it. */
 export type LoadPark = { readonly loadStopped: boolean } | null | undefined;
 
 /**

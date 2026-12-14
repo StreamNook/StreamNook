@@ -1,10 +1,6 @@
-// What identifies a FAVOURITE, and how to dedupe a list of them.
-//
-// A favourite is a personal watchlist entry: it works whether or not you follow
-// the channel, which means the backend has to be able to ask the platform "is
-// this one live" from the stored key alone. So the key is not "whatever names
-// this row" — it is the identifier that platform's live check actually accepts,
-// and that differs per platform. See `favoriteIdOf`.
+// What identifies a FAVOURITE, and how to dedupe a list of them. A favourite works whether
+// or not you follow the channel, so its key is the identifier that platform's live check
+// accepts, which differs per platform. See `favoriteIdOf`.
 
 import type { TwitchStream } from '../types';
 import { makeKey } from './providerKey.ts';

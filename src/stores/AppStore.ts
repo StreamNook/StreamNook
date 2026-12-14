@@ -4,10 +4,12 @@ import { listen, emit } from '@tauri-apps/api/event';
 import type { Settings, TwitchUser, TwitchStream, UserInfo, TwitchCategory, HypeTrainData, ModLogEvent, DropProgressStatus, VodStartInfo, LiveRewindInfo, HomeSnapshot, HomeSnapshotUpdate, HypeTrainBulkStatus, HypeTrainLookData, ContinueWatchingItem, FollowingLists, Collaboration, SharedChat, OfflineRoom, RecapHomeCard } from '../types';
 import { trackActivity } from '../services/logService';
 import { Logger, setDiagnosticsEnabled } from '../utils/logger';
+import { useInstalledPlugins } from './installedPluginsStore';
 import { noticeHidden, type NoticeId } from '../utils/notices';
 import { getAppVersion } from '../utils/appVersion';
 // Direct import (not via the keybindings index) to avoid a storecommands cycle.
 import { playheadSecs } from '../keybindings/playerControls';
+import { getGlobalChatSearchController } from '../keybindings/globalChatSearchController';
 import { qualitiesEquivalent, qualityLabel } from '../utils/quality';
 import { compactChatPlacement } from '../utils/compactView';
 import { reportCodecPreference } from '../utils/codecPreference';
@@ -42,6 +44,9 @@ import {
   type LinkedCategory,
 } from '../utils/linkedCategory';
 import { useBadgeSpotlightStore } from './badgeSpotlightStore';
+import { usePluginChanges } from './pluginChangesStore';
+import { useContextMenuStore } from './contextMenuStore';
+import { useTooltipStore } from './TooltipStore';
 import {
   availableAfter,
   holdsLate,
@@ -126,7 +131,6 @@ export type AdSource = {
   reason?: string;
 };
 
-/** Derive the player ad-source note from a stream start result. */
 function adSourceFrom(result: StreamStartResult): AdSource | null {
   if (!result.mode) return null;
   const source: AdSource = { mode: result.mode, entitled: !!result.entitled, region: result.proxy_region };
@@ -137,22 +141,19 @@ function adSourceFrom(result: StreamStartResult): AdSource | null {
 
 /**
  * Log when the resolver fell back to a different quality because the saved
- * preference wasn't offered for this stream. No longer toasts: that fired on
- * nearly every stream and was overbearing. The player surfaces the fallback as
- * part of its unobtrusive top-left stream note instead. Silent when the two are
+ * preference wasn't offered for this stream. The player surfaces the fallback as
+ * part of its unobtrusive top-left stream note. Silent when the two are
  * equivalent (e.g. "480" vs "480p30"), which is just a naming difference.
  */
 function logQualityFallback(requested: string | undefined, actual: string | undefined) {
   // A start before settings load (a launch link) asks with no quality: the
-  // stream is fine, and there is no preference to have fallen back from. This
-  // used to throw on `.trim()` and fail the whole start.
+  // stream is fine, and there is no preference to have fallen back from.
   if (!requested || !actual || qualitiesEquivalent(requested, actual)) return;
   Logger.info(`[Stream] Quality fallback: ${requested} -> ${actual}`);
 }
 
 export interface Toast {
   id: number;
-  /** A short heading drawn above the message. */
   title?: string;
   message: string | React.ReactNode;
   type: 'info' | 'success' | 'warning' | 'error' | 'live' | 'channel_points';
@@ -167,6 +168,20 @@ export interface Toast {
 }
 
 export type SettingsTab = 'Profile' | 'Interface' | 'Player' | 'Chat' | 'Moderation' | 'Overlay' | 'Theme' | 'Integrations' | 'Plugins' | 'Notifications' | 'Automations' | 'Cache' | 'Command Palette' | 'Keybindings' | 'Backup' | 'Support' | 'Analytics';
+
+export type MarketplaceTab = 'discover' | 'installed' | 'sources';
+
+export interface MarketplaceOpenOptions {
+  tab?: MarketplaceTab;
+  pluginId?: string;
+  detail?: boolean;
+  expand?: string;
+}
+
+export interface MarketplaceRequest extends MarketplaceOpenOptions {
+  tab: MarketplaceTab;
+  seq: number;
+}
 
 export type HomeTab = 'following' | 'recommended' | 'browse' | 'search' | 'category' | 'tag';
 
@@ -246,7 +261,6 @@ export function clipSourceOf(clip: {
   };
 }
 
-// Types for drops data - matches backend DropCampaign struct
 export interface DropCampaign {
   id: string;
   name: string;
@@ -273,13 +287,9 @@ export interface DropCampaign {
 }
 
 interface DropsCache {
-  // All campaigns for reference
   campaigns: DropCampaign[];
-  // Map from game_id to campaigns (can have multiple per game)
   byGameId: Map<string, DropCampaign[]>;
-  // Map from game_name (lowercase) to campaigns
   byGameName: Map<string, DropCampaign[]>;
-  // Timestamp when data was last fetched
   lastFetchedAt: number;
 }
 
@@ -489,16 +499,12 @@ export interface AppState {
   // Monotonic counter bumped on every openSettings(...) call so SettingsDialog
   // handles repeat deep links and same-page top-resets once per request.
   settingsNavSeq: number;
-  // Twitch user_id of the member whose public StreamNook profile is open in
-  // the draggable viewer overlay, or null when closed.
   profileViewerUserId: string | null;
-  // When set, the viewer is showing the CURRENT user's own profile as a LIVE
-  // preview of what others see while they edit it in Settings. The overlay
-  // PREFERS these values over its fetched/local state so edits reflect
-  // instantly. null = a normal view (another member, or no preview). Cleared
-  // whenever the viewer closes or opens a different (non-preview) profile.
-  // `badgeRevision` is a bump counter: incrementing it makes the overlay
-  // re-resolve the worn-badge row (a loadout edit) without a full reload.
+  // Set while the viewer shows the current user's own profile as a live preview
+  // of their Settings edits; the overlay prefers these values over its fetched
+  // state. Cleared when the viewer closes or opens a different profile.
+  // `badgeRevision` is a bump counter that makes the overlay re-resolve the
+  // worn-badge row without a full reload.
   profileViewerPreview: {
     hiddenSections: string[];
     profileTheme: string;
@@ -515,6 +521,16 @@ export interface AppState {
   showLiveStreamsOverlay: boolean;
   showMarketplaceOverlay: boolean;
   setShowMarketplaceOverlay: (show: boolean) => void;
+  /** What the next Marketplace open should land on; PluginsSettings reads and clears it. */
+  marketplaceRequest: MarketplaceRequest | null;
+  openMarketplace: (opts?: MarketplaceOpenOptions) => void;
+  clearMarketplaceRequest: () => void;
+  /** A Drops tab the next Drops open should land on; DropsCenter reads and clears it. */
+  dropsTabRequest: 'settings' | null;
+  openDrops: (opts?: { tab?: 'settings' }) => void;
+  clearDropsTabRequest: () => void;
+  /** Takes the person to where a plugin lives: its home, or its Installed card. */
+  openPluginHome: (pluginId: string) => void;
   showDropsOverlay: boolean;
   /**
    * Latches true the first time the user opens the drops overlay this session.
@@ -603,7 +619,6 @@ export interface AppState {
   /** The login of a stream whose streamer dropped and is being waited out
    *  (Rust decides; the player says so), or null. */
   streamReconnecting: string | null;
-  // Track when raid redirect occurred to prevent auto-switch from overriding
   profileModalUser: TwitchStream | null;
   setProfileModalUser: (user: TwitchStream | null) => void;
   /** Which tab the streamer profile modal opens on (About by default; the
@@ -611,7 +626,6 @@ export interface AppState {
   profileModalInitialTab: 'about' | 'clips' | 'videos';
   /** Open the streamer profile modal directly on its Clips/VODs view. */
   openStreamerMedia: (user: TwitchStream) => void;
-  // Navigation state for deep linking
   homeActiveTab: HomeTab;
   /** Which platform the app is scoped to. `all` is the unified cross-platform
    *  view; a provider id makes the sidebar, Home and search that platform's.
@@ -648,8 +662,7 @@ export interface AppState {
    *  they survive Home unmounting under the player; Home clears them on leaving
    *  the category. */
   homeCategoryTags: { key: string; tags: string[] };
-  
-  // Media sorting and filtering state
+
   clipsPeriod: string;
   videosSort: string;
   videosPeriod: string;
@@ -659,16 +672,13 @@ export interface AppState {
   setVideosPeriod: (period: string) => void;
   setMediaSearchQuery: (query: string) => void;
 
-  // Category cache
   cachedTopGames: TwitchCategory[];
   cachedGamesCursor: string | null;
   cachedHasMoreGames: boolean;
   cachedTopGamesTimestamp: number;
   dropsSearchTerm: string;
-  // Centralized drops cache
   dropsCache: DropsCache | null;
   isLoadingDropsCache: boolean;
-  // Hype Train state
   currentHypeTrain: HypeTrainData | null;
   setCurrentHypeTrain: (train: HypeTrainData | null) => void;
   // Hype Train status for stream badges (channel_id -> { level, isGolden })
@@ -757,21 +767,17 @@ export interface AppState {
   applyTransientQuality: (quality: string) => Promise<void>;
   /** Apply a backend ad auto-pivot: the relay already hot-swapped to a clean
    *  region, so point the player at the fresh URL to resync cleanly. */
-  applyAdPivot: (url: string, region?: string) => void;
+  applyAdPivot: (url: string, region?: string, source?: { mode?: string; entitled?: boolean }) => void;
   /** Follow Rust's link governor for the solo player: show the rendition
    *  "Auto" plays, and reload when the relay restarted on another one. */
   applyLinkAdapt: (adapt: PlaybackAdapt) => void;
   openSettings: (initialTab?: SettingsTab, initialSection?: string, initialRow?: string) => void;
   closeSettings: () => void;
   closeProfileViewer: () => void;
-  // Open the viewer in LIVE-PREVIEW mode for the current user's own profile,
-  // seeding it with the values currently being edited in Settings.
   openProfilePreview: (
     userId: string,
     override: { hiddenSections: string[]; profileTheme: string },
   ) => void;
-  // Merge a partial edit into the active preview override (no-op when no
-  // preview is open). `bumpBadges` re-resolves the worn-badge row.
   updateProfilePreview: (
     partial: { hiddenSections?: string[]; profileTheme?: string; bumpBadges?: boolean },
   ) => void;
@@ -815,7 +821,6 @@ export interface AppState {
   checkAuthStatus: () => Promise<void>;
   toggleHome: () => void;
   exitStream: (options?: { preserveBackend?: boolean }) => Promise<void>;
-  // Navigation actions for deep linking
   setHomeActiveTab: (tab: HomeTab) => void;
   setActivePlatform: (platform: ProviderId | 'all') => void;
   setHomeSelectedCategory: (category: TwitchCategory | null) => void;
@@ -865,19 +870,16 @@ export interface AppState {
   setSearchReturnTab: (tab: HomeTab) => void;
   setHomeCategoryTab: (tab: 'live' | 'clips' | 'videos') => void;
   setHomeCategoryTags: (key: string, tags: string[]) => void;
-  
-  // Category cache actions
+
   setCachedTopGames: (games: TwitchCategory[], cursor: string | null, hasMore: boolean) => void;
   appendCachedTopGames: (games: TwitchCategory[], cursor: string | null, hasMore: boolean) => void;
   setDropsSearchTerm: (term: string) => void;
   navigateToHomeTab: (tab: HomeTab, category?: TwitchCategory) => void;
   navigateToCategoryByName: (categoryName: string) => Promise<void>;
   openDropsWithSearch: (searchTerm: string) => void;
-  // Centralized drops cache actions
   loadActiveDropsCache: (forceRefresh?: boolean) => Promise<void>;
   getDropsCampaignByGameId: (gameId: string) => DropCampaign | undefined;
   getDropsCampaignByGameName: (gameName: string) => DropCampaign | undefined;
-  // Mod Logs State
   modLogs: ModLogEvent[];
   /** Channels whose persisted history has already been merged in this session (avoids re-loading). */
   loadedModLogChannels: Set<string>;
@@ -888,8 +890,6 @@ export interface AppState {
   pruneModLogsToChannels: (activeChannels: string[]) => void;
   clearModLogs: () => void;
 }
-
-// Flags to ensure we only show session toasts once per app session
 
 /** Newest-first, in-memory ceiling across channels. */
 const MOD_LOG_CAP = 300;
@@ -903,7 +903,6 @@ const MOD_LOG_RETRY_SECONDS = [1, 2, 4, 8, 16, 30];
 const modLogLoadOwner = new Map<string, number>();
 let modLogLoadCount = 0;
 
-/** Replace the entry with the same id in place, or put it on top. */
 const upsertModLog =(logs: ModLogEvent[], entry: ModLogEvent): ModLogEvent[] => {
   const index = logs.findIndex((l) => l.id === entry.id);
   if (index === -1) return [entry, ...logs].slice(0, MOD_LOG_CAP);
@@ -918,7 +917,6 @@ let hasShownWelcomeBackToast = false;
 /** The next profile read while a held session's profile is out of reach. */
 let heldSessionRecheck: ReturnType<typeof setTimeout> | null = null;
 
-// The boot veil's fade-out (App.tsx), so a greeting waits for it to finish.
 const BOOT_VEIL_FADE_MS = 450;
 
 /** Run `task` once boot has visibly finished: the boot veil gone and the main
@@ -946,8 +944,6 @@ function whenBootSettled(task: () => void): void {
   });
 }
 
-// --- Watch session ------------------------------------------------------
-//
 // What the main window watches is a session Rust owns (services/watch_session.rs):
 // the watched channel's EventSub subscription, the hype-train poll, Discord
 // presence, raid redirects, the offline confirmation and the auto-switch pick,
@@ -955,7 +951,6 @@ function whenBootSettled(task: () => void): void {
 // store tells it what is playing and acts on what it decides; the player and
 // the chat panes stay here.
 
-/** Why the player reloaded a live stream by itself (see `note_playback_reload`). */
 export type AutoReloadReason = 'stall' | 'no-buffer' | 'gave-up' | 'wedge';
 
 type StoreSet = (partial: Partial<AppState>) => void;
@@ -966,7 +961,6 @@ interface OfflineNotice {
   error: boolean;
 }
 
-/** What Rust decided about a stream that looked offline. */
 type OfflineDecision =
   | { action: 'nothing'; why: string; ended?: boolean }
   | { action: 'still_live' }
@@ -984,7 +978,30 @@ export function raidFollowAllowed(s: Pick<AppState, 'currentStream' | 'streamUrl
   return !!s.currentStream && (!!s.streamUrl || s.isLoading);
 }
 
-/** Subscribe once to the session's events, in the window that plays streams. */
+interface QueueAdvanceEvent {
+  reason: 'category_change';
+  from_login: string;
+  old_game: string;
+  new_game: string;
+  stream: TwitchStream;
+  notice?: OfflineNotice | null;
+}
+
+export function canApplyQueueAdvance(
+  s: Pick<AppState, 'currentMediaType' | 'vodPlayback' | 'currentStream' | 'streamUrl' | 'isLoading' | 'streamOpenSeq'>,
+  fromLogin: string,
+  savedSeq: number,
+): boolean {
+  return (
+    !(isMultiNookActiveHook?.() ?? false) &&
+    s.currentMediaType === 'live' &&
+    !s.vodPlayback &&
+    s.currentStream?.user_login?.toLowerCase() === fromLogin.toLowerCase() &&
+    s.streamOpenSeq === savedSeq &&
+    raidFollowAllowed(s)
+  );
+}
+
 function ensureWatchSessionListeners(set: StoreSet, get: StoreGet): void {
   if (watchSessionListening) return;
   watchSessionListening = true;
@@ -998,7 +1015,6 @@ function ensureWatchSessionListeners(set: StoreSet, get: StoreGet): void {
     if (IS_MOBILE && !raidFollowAllowed(get())) return;
     Logger.debug(`[WatchSession] Raid detected, joining ${target.user_login}`);
     get().addToast(`Raid starting! Joining ${target.user_login}...`, 'info');
-    // Long enough to read the notice before the stream changes under it.
     await new Promise((resolve) => setTimeout(resolve, 1500));
     if (IS_MOBILE && !raidFollowAllowed(get())) {
       Logger.debug('[WatchSession] Stream closed during the raid notice; not following');
@@ -1011,6 +1027,19 @@ function ensureWatchSessionListeners(set: StoreSet, get: StoreGet): void {
     void get().handleStreamOffline();
   });
 
+  void listen<QueueAdvanceEvent>('watch-session://queue-advance', async (event) => {
+    const payload = event.payload;
+    if (!payload?.stream || !payload.from_login) return;
+    const savedOpenSeq = get().streamOpenSeq;
+    if (!canApplyQueueAdvance(get(), payload.from_login, savedOpenSeq)) return;
+    if (payload.notice?.message) {
+      get().addToast(payload.notice.message, payload.notice.error ? 'error' : 'info');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    if (!canApplyQueueAdvance(get(), payload.from_login, savedOpenSeq)) return;
+    await get().startStream(payload.stream.user_login, payload.stream);
+  });
+
   // Phones (SN-40): the v2 usher answered after the start returned. Applied
   // only for the start it names (applyLateView).
   if (IS_MOBILE) {
@@ -1021,7 +1050,6 @@ function ensureWatchSessionListeners(set: StoreSet, get: StoreGet): void {
     });
   }
 
-  // How many are waiting in the open offline room's chat (Rust, each minute).
   void listen<{ login: string; count: number }>('watch-session://waiting', (event) => {
     const { offlineRoom } = get();
     if (!offlineRoom || offlineRoom.login !== event.payload.login.toLowerCase()) return;
@@ -1048,7 +1076,6 @@ function ensureWatchSessionListeners(set: StoreSet, get: StoreGet): void {
     }
     Logger.info(`[WatchSession] Offline room joining its now-live stream: ${live.user_login}`);
     set({ offlineRoomLive: live, offlineRoomJoining: true });
-    // You were here, waiting, when it started.
     void import('../utils/offlineAccolades')
       .then((m) => m.earnOfflineAccolade(m.WORTH_THE_WAIT_ACCOLADE_ID))
       .catch(() => {});
@@ -1083,7 +1110,6 @@ function ensureWatchSessionListeners(set: StoreSet, get: StoreGet): void {
     }
   });
 
-  // The watched channel's hype train (the session asks Rust to watch it).
   void listen<{ login: string; train: HypeTrainData | null }>('hype-train://update', (event) => {
     const current = get().currentStream;
     if (!current || streamProvider(current) !== 'twitch') return;
@@ -1095,7 +1121,6 @@ function ensureWatchSessionListeners(set: StoreSet, get: StoreGet): void {
     set({ isAutoSwitching: event.payload });
   });
 
-  // A dropped streamer is being waited out on the same stream (Rust).
   void listen<{ login: string; waiting: boolean }>('watch-session://reconnecting', (event) => {
     set({ streamReconnecting: event.payload.waiting ? event.payload.login : null });
   });
@@ -1120,7 +1145,6 @@ function ensureWatchSessionListeners(set: StoreSet, get: StoreGet): void {
   });
 }
 
-/** Carry out what Rust decided about a stream that looked offline. */
 async function applyOfflineDecision(
   decision: OfflineDecision,
   ended: TwitchStream,
@@ -1153,16 +1177,13 @@ async function applyOfflineDecision(
       await get().restartStream({ quiet: true, reason: 'gave-up' });
       return;
     case 'notify':
-      // The stream is confirmed over: its pause and the own-channel memory end with it.
       clearPauseIntent('main');
       forgetOwnChannel();
       say(decision.notice);
       return;
     case 'offline_chat':
-      // The stream ended: its pause and the own-channel memory end with it.
       clearPauseIntent('main');
       forgetOwnChannel();
-      // Stop the video but not the chat, then settle into offline chat.
       await invoke('stop_stream').catch((e) => Logger.warn('[AutoSwitch] Error stopping stream video:', e));
       setTimeout(() => {
         void get().startOfflineChat(ended.user_login, ended);
@@ -1170,7 +1191,6 @@ async function applyOfflineDecision(
       return;
     case 'stop':
     case 'switch_to':
-      // A provider stream that really ended goes back Home with a note.
       if (decision.action === 'stop' && streamProvider(ended) !== 'twitch') {
         // Phone: the picture ends, the room does not. The band says so and
         // chat keeps running until the viewer leaves; no toast, the band is
@@ -1178,6 +1198,7 @@ async function applyOfflineDecision(
         if (IS_MOBILE) {
           const name = ended.user_name || ended.user_login;
           await keepProviderChat(ended, `${name} went offline. Chat keeps running.`, set);
+          say(decision.notice);
           return;
         }
         await get().stopStream();
@@ -1187,7 +1208,6 @@ async function applyOfflineDecision(
       }
       set({ isAutoSwitching: true });
       try {
-        // The relay, the watch session, drops and channel points (services/watch_start.rs).
         await invoke('watch_stop', { preserveBackend: false }).catch((e) => Logger.warn('[AutoSwitch] Error stopping stream:', e));
         await invoke('stop_chat').catch((e) => Logger.warn('[AutoSwitch] Error stopping chat:', e));
         clearPauseIntent('main');
@@ -1195,7 +1215,6 @@ async function applyOfflineDecision(
         set({ streamUrl: null, activeQuality: null, availableQualities: [], sourceQuality: null, adSource: null, currentStream: null, currentMediaType: null });
         say(decision.notice);
         if (decision.action === 'stop') return;
-        // A beat between the old stream closing and the new one opening.
         await new Promise((resolve) => setTimeout(resolve, 500));
         await get().startStream(decision.stream.user_login, decision.stream);
         Logger.debug(`[AutoSwitch] Switched to ${decision.stream.user_name}`);
@@ -1209,8 +1228,6 @@ async function applyOfflineDecision(
   }
 }
 
-// --- Non-Twitch stream session -------------------------------------------
-//
 // A provider stream has none of Twitch's session machinery (EventSub, drops,
 // the watch heartbeat, hype trains), so it carries its own small amount of it:
 // the chat slice it acquired, and a poll that stands in for `stream.offline`.
@@ -1234,11 +1251,9 @@ let twitchStartSeq = 0;
 // waits for it, so a late swap can never land on top of the relay a newer
 // start owns, and never stops a relay it does not own. See applyTransientQuality.
 let transientSwapInFlight: Promise<void> | null = null;
-// Each requested swap takes a number; only the latest one is worth running.
-// A lock/unlock burst on the phone used to fire three re-resolves that landed
-// in one tick and applied in ARRIVAL order, with the stale audio-only URL
-// winning over the restore issued after it, and every one of them a full relay
-// restart and player rebuild.
+// Each requested swap takes a number; only the latest one is worth running,
+// because every swap is a full relay restart and player rebuild and swaps
+// resolving out of order let a stale audio-only URL win over the restore.
 let transientSwapSeq = 0;
 // The restart that is running. A second restart asked for meanwhile is that
 // one, so two relay cycles never overlap.
@@ -1264,12 +1279,21 @@ let stopInFlight: Promise<void> | null = null;
 async function settleStop(): Promise<void> {
   while (stopInFlight) await stopInFlight.catch(() => {});
 }
+/** Optional hook registered by `multiNookStore` on load so solo starts can exit
+ *  MultiNook synchronously when idle (zero extra microtasks) and await teardown
+ *  only when MultiNook is actually open (SN-787). */
+let exitMultiNookIfActiveHook: (() => Promise<void> | void | null) | null = null;
+export function registerMultiNookExitHook(fn: () => Promise<void> | void | null): void {
+  exitMultiNookIfActiveHook = fn;
+}
+let isMultiNookActiveHook: (() => boolean) | null = null;
+export function registerMultiNookActiveHook(fn: () => boolean): void {
+  isMultiNookActiveHook = fn;
+}
 /** The most recent rewind / back-to-live swap, so a superseded swap only
  *  releases the loader freeze it set itself. */
 let lastSwapSeq = 0;
 
-// --- Vertical view (SN-40), phones only --------------------------------------
-//
 // Which picture a phone start asks for and what it was served. The rules are
 // the shared ones (mobile/watch/verticalView.ts, the iPhone's SNKit twin);
 // this is only their state. Desktop never sends a view and never writes any
@@ -1291,7 +1315,6 @@ let postureTimer: ReturnType<typeof setTimeout> | null = null;
 let adsNoteTimer: ReturnType<typeof setTimeout> | null = null;
 /** A turn settles before it can restart anything (the iPhone's 400 ms). */
 const POSTURE_SETTLE_MS = 400;
-/** How long the note by the pill stays. */
 const ADS_NOTE_MS = 5000;
 
 /** The view a phone start asks for now: Landscape while the phone is turned
@@ -1308,7 +1331,6 @@ function startView(get: StoreGet): StreamView | null | undefined {
   return IS_MOBILE ? wantedViewNow(get) : undefined;
 }
 
-/** `args` with the `view` a start sends; untouched when there is none to send. */
 function withView<T extends object>(args: T, view: StreamView | null | undefined): T {
   return view === undefined ? args : { ...args, view };
 }
@@ -1397,7 +1419,6 @@ function queueViewStep(step: () => Promise<void>): Promise<void> {
   return run;
 }
 
-/** A Twitch stream (live, a rewind, a VOD) is playing on the main player. */
 function playsTwitch(s: AppState): boolean {
   return !!s.currentStream && !!s.streamUrl && s.streamUrl !== 'offline' && streamProvider(s.currentStream) === 'twitch';
 }
@@ -1625,14 +1646,11 @@ async function startProviderStream(
   const seq = ++providerStartSeq;
   const superseded = () => seq !== providerStartSeq;
   const loadTicket = ++startLoadSeq;
-  // Another channel starts the vertical view over (SN-40, phones).
   if (!isSameChannel(get().currentStream, provider, channel)) resetViewSession(set);
   showSwitchAtOnce(provider, channel, seed, set, get);
   set({ isLoading: true, streamOpenSeq: get().streamOpenSeq + 1 });
   trackActivity(`Started watching: ${key}`);
 
-  // Tear down the previous provider stream's chat. Drops and channel points
-  // letting go of a Twitch channel before is Rust's (services/watch_start.rs).
   await teardownProviderSession();
 
   // Chat through the shared provider path. The main window is a real consumer
@@ -1741,9 +1759,6 @@ async function startProviderStream(
     });
 
     await acquireChat(info);
-
-    // Presence, and the live check standing in for Twitch's `stream.offline`,
-    // are the watch session's, which `watch_start` already started.
   } catch (e) {
     if (superseded()) return;
     // A stream the platform serves only to a signed-in account (an 18+ TikTok
@@ -1767,7 +1782,6 @@ async function startProviderStream(
           })();
         },
       });
-      // The phone keeps the room up under the offer, rather than closing on it.
       await keepChatOnFailure(true);
       return;
     }
@@ -1782,8 +1796,6 @@ async function startProviderStream(
   }
 }
 
-/** Stop the provider offline poll and release the main window's provider chat
- *  slice. Safe to call when no provider stream is active. */
 async function teardownProviderSession(): Promise<void> {
   if (mainProviderChatKey) {
     const key = mainProviderChatKey;
@@ -1798,12 +1810,6 @@ async function teardownProviderSession(): Promise<void> {
   }
 }
 
-// Watch streak batch fetches are HEAVY — Twitch GraphQL with one sub-query
-// per channel (28 sub-queries for a typical followed list), the response is
-// a large JSON. `loadFollowedStreams` is called from 10+ call sites that
-// cascade at startup, so without this guard the fetch fires 3-4× back-to-back
-// for the same data. Cache for 1 hour; refetch only after that.
-
 // Sidebar and Home both fetch followed/recommended streams on mount with no
 // guard, so boot fires each fetch twice. In-flight dedupe (concurrent callers
 // share one promise) plus a short TTL (back-to-back callers skip) collapse it.
@@ -1813,9 +1819,7 @@ let recommendedInFlight: Promise<void> | null = null;
 let recommendedFetchedAt = 0;
 const STREAMS_GUARD_TTL_MS = 10_000;
 
-// --- Rust-owned Home snapshot (src-tauri/src/services/home_snapshot.rs) -----
-//
-// Rust polls followed live (60 s, shared with live notifications), the offline
+// Rust (services/home_snapshot.rs) polls followed live (60 s, shared with live notifications), the offline
 // roster (10 min), recommended (5 min while a Home is mounted) and hype trains
 // (30 s), builds the Discover lists (Home's unified grid, the Sidebar's second
 // section) while a surface shows them, and emits `home-snapshot` with a section
@@ -1844,8 +1848,6 @@ function sendHomeClaim(command: string, args: Record<string, unknown>): void {
     .catch((e) => Logger.warn(`[HomeSnapshot] ${command} failed:`, e));
 }
 
-/** Tell Rust a Home mounted or unmounted in this window, and whether it shows
- *  every platform at once (`set_home_mounted` in services/home_snapshot.rs). */
 export function announceHome(mounted: boolean, unified: boolean): void {
   sendHomeClaim('set_home_mounted', { mounted, unified });
 }
@@ -1857,8 +1859,6 @@ export function announceSidebar(scope: string | null): void {
   sendHomeClaim('set_home_sidebar', { scope });
 }
 
-/** Ask Rust to refetch the directories behind the Discover lists on screen,
- *  where due (15 s floor over there). The lists follow as each lands. */
 export function refreshDiscover(): void {
   void invoke('refresh_home_section', { section: 'discover' }).catch(() => {});
 }
@@ -1875,8 +1875,6 @@ function ensureHomeSnapshotListener(): Promise<unknown> {
   return homeSnapshotListener;
 }
 
-/** Register the `home-snapshot` listener once per window and hydrate the
- *  store from the current snapshot. Idempotent; safe from any window. */
 export function ensureHomeSnapshotSync(): Promise<void> {
   if (!homeSnapshotHydration) {
     // Listening first: a push sent between the read and the listener would be
@@ -1892,8 +1890,6 @@ export function ensureHomeSnapshotSync(): Promise<void> {
   return homeSnapshotHydration;
 }
 
-/** The store fields one applied Following list set changes: the lists, their
- *  revision, and the favorite labels when the favorites moved. */
 function followingFields(
   s: Pick<AppState, 'following' | 'favoritePending' | 'favoriteVersion'>,
   next: FollowingLists,
@@ -1905,7 +1901,6 @@ function followingFields(
     { ids: s.following.favorite_ids ?? [], list: s.following.favorites_list ?? [] },
     { ids, list },
   );
-  // Every applied list settles the presses its revision holds.
   const settled = settlePending(s.favoritePending, rev);
   return {
     following: { ...next, favorite_ids: ids, favorites_list: list },
@@ -2034,6 +2029,40 @@ export const useAppStore = create<AppState>((set, get) => ({
   showLiveStreamsOverlay: false,
   showMarketplaceOverlay: false,
   setShowMarketplaceOverlay: (show: boolean) => set({ showMarketplaceOverlay: show }),
+  marketplaceRequest: null,
+  openMarketplace: (opts) => {
+    get().closeLayersOverHome();
+    set((state) => ({
+      showMarketplaceOverlay: true,
+      marketplaceRequest: {
+        tab: opts?.tab ?? 'discover',
+        pluginId: opts?.pluginId,
+        detail: opts?.detail,
+        expand: opts?.expand,
+        seq: (state.marketplaceRequest?.seq ?? 0) + 1,
+      },
+    }));
+  },
+  clearMarketplaceRequest: () => set({ marketplaceRequest: null }),
+  dropsTabRequest: null,
+  openDrops: (opts) => {
+    get().closeLayersOverHome();
+    get().setShowDropsOverlay(true);
+    set({ dropsTabRequest: opts?.tab ?? null });
+  },
+  clearDropsTabRequest: () => set({ dropsTabRequest: null }),
+  openPluginHome: (pluginId) => {
+    const plugin = useInstalledPlugins.getState().plugins.find((p) => p.id === pluginId);
+    const slot = plugin?.home?.slot;
+    if (slot === 'drops.settings') {
+      get().openDrops({ tab: 'settings' });
+    } else if (slot === 'integrations.settings') {
+      get().closeLayersOverHome();
+      get().openSettings('Integrations', `plugin-${pluginId}`);
+    } else {
+      get().openMarketplace({ tab: 'installed', expand: pluginId });
+    }
+  },
   showDropsOverlay: false,
   dropsOverlayEverOpened: false,
   showBadgesOverlay: false,
@@ -2073,12 +2102,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   toasts: [],
   isAutoSwitching: false,
   streamReconnecting: null,
-  // Track when raid redirect occurred to prevent auto-switch from overriding
   profileModalUser: null,
   profileModalInitialTab: 'about',
   setProfileModalUser: (user) => set({ profileModalUser: user, profileModalInitialTab: 'about' }),
   openStreamerMedia: (user) => set({ profileModalUser: user, profileModalInitialTab: 'clips' }),
-  // Navigation state for deep linking
   homeActiveTab: 'following' as HomeTab,
   activePlatform: 'all' as ProviderId | 'all',
   homeSelectedCategory: null,
@@ -2093,7 +2120,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   homeCategoryTab: 'live' as 'live' | 'clips' | 'videos',
   homeCategoryTags: { key: '', tags: [] },
 
-  // Media sorting and filtering state
   clipsPeriod: 'all',
   videosSort: 'time',
   videosPeriod: 'all',
@@ -2102,8 +2128,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setVideosSort: (sort: string) => set({ videosSort: sort }),
   setVideosPeriod: (period: string) => set({ videosPeriod: period }),
   setMediaSearchQuery: (query: string) => set({ mediaSearchQuery: query }),
-  
-  // Category cache init
+
   cachedTopGames: [],
   cachedGamesCursor: null,
   cachedHasMoreGames: true,
@@ -2154,8 +2179,6 @@ export const useAppStore = create<AppState>((set, get) => ({
           return;
         } catch (e) {
           Logger.warn(`[ModLogs] Failed to load history for ${key}:`, e);
-          // The history never arrived: ask again after a growing wait, until it
-          // does or the channel closes.
           if (!isCurrent()) return;
           const seconds = MOD_LOG_RETRY_SECONDS[Math.min(attempt, MOD_LOG_RETRY_SECONDS.length - 1)];
           await new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));
@@ -2191,13 +2214,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
   dropsSearchTerm: '',
-  // Centralized drops cache
   dropsCache: null,
   isLoadingDropsCache: false,
-  // Hype Train state
   currentHypeTrain: null,
   setCurrentHypeTrain: (train) => set({ currentHypeTrain: train }),
-  // Hype Train status for stream badges
   activeHypeTrainChannels: new Map(),
   applyHomeSnapshot: (snapshot) => {
     if (snapshot.followed_live_at !== null) {
@@ -2414,17 +2434,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     if (options?.islandOnly) return;
 
-    // Gate the minor "action feedback" toasts (copy, follow, mod result,
-    // quality change, login, etc.) behind the user's notification settings.
-    // A muted user should not get popped at for routine confirmations.
-    //   - error / warning: ALWAYS surface. A failed or blocked action must
-    //     never be silently swallowed, regardless of the toggles.
-    //   - everything else (success / info / live / channel_points): only when
-    //     notifications are enabled AND the Toast surface is on.
-    // The passive notifications (went-live, whisper, drop, badge...) already
-    // pass this gate, because DynamicIsland only routes them here when those
-    // same toggles are on, so this is a no-op for them and a real gate for the
-    // ~80 direct action callers that previously ignored the settings entirely.
+    // A muted user is not popped at for routine confirmations, but an error or
+    // warning always surfaces. The passive notifications already pass this
+    // gate (DynamicIsland only routes them here when the same toggles are on).
     if (!alwaysShow) {
       if (ln && (ln.enabled === false || ln.use_toast === false)) {
         return;
@@ -2433,8 +2445,6 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     const id = options?.id ?? Date.now() + Math.random();
     const createdAt = Date.now();
-    // Live toasts get longer duration (8 seconds), others get 5 seconds; a
-    // sticky one has none and stays until it is dismissed or removed by id.
     const duration = options?.sticky ? 0 : type === 'live' ? 8000 : 5000;
 
     // A live toast, or one carrying an action (Undo), leaves its timer to the
@@ -2477,7 +2487,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       settleFirstSettings(null);
       throw e;
     }
-    // Ensure cache settings have defaults if not present
     if (!settings.cache) {
       settings.cache = { enabled: true, expiry_days: 7 };
     }
@@ -2495,8 +2504,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       // watch must not count it as one.
       runAsAutomatic(() => set({ activePlatform: savedPlatform }));
     }
-    // The retired second OLED theme moves to OLED in Rust when settings load
-    // (Settings::retire_oled_v2), so every shell gets it.
     const state = get();
     if (state.isTheaterMode) {
       // Compact View hides chat unless the viewer keeps it there.
@@ -2508,8 +2515,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     } else {
       set({ settings, chatPlacement: settings.chat_placement });
     }
-    // Stores that need a slice of the settings at boot wait on this instead
-    // of reading the file again (utils/settingsOnceLoaded.ts).
     settleFirstSettings(settings);
 
     // This window's own logger. Rust applies the saved setting to its logging
@@ -2562,7 +2567,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ settings: next, chatPlacement: next.chat_placement });
     }
 
-    // This window's own logger; the save above already reached Rust's.
     if (newSettings.error_reporting_enabled !== oldSettings.error_reporting_enabled) {
       setDiagnosticsEnabled(newSettings.error_reporting_enabled !== false);
     }
@@ -2689,11 +2693,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       const { settings, stopStream, currentStream } = get();
 
-      // Ensure exact channel termination
       if (currentStream) {
         await stopStream();
       }
-      // A VOD or clip is new media: its vertical view starts over (phones).
       resetViewSession(set);
       const asked = startView(get);
       const result = await invoke<StreamStartResult>('start_stream', withView({ url: url, quality: settings.quality }, asked));
@@ -2705,10 +2707,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       const clipSource = type === 'clip' ? (result.clip_source ?? info.clip_source) : undefined;
       const canClipReplay = !!clipSource?.video_id && clipSource?.vod_offset != null;
 
-      // VODs carry their owner login (TwitchVideo.user_login). Binding it lets
-      // the chat panel offer replay + a live-chat toggle. The live IRC connect
-      // stays gated behind the replay/live toggle in ChatWidget, so setting a
-      // login here does NOT auto-join live chat. A clip only binds one when it can
+      // Binding the owner login lets the chat panel offer replay + a live-chat
+      // toggle. The live IRC connect stays gated behind that toggle in
+      // ChatWidget, so setting a login here does NOT auto-join live chat. A clip only binds one when it can
       // actually replay: binding it otherwise would make the connect effect join the
       // channel's LIVE chat during a clip, which nobody asked for.
       const vodOwnerLogin =
@@ -2728,10 +2729,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         game_id: result.category?.id || undefined,
         game_name: result.category?.name ?? '',
         thumbnail_url: info.thumbnail_url || '',
-        // Filled in by the lookup below. Neither TwitchVideo nor TwitchClip carries the
-        // broadcaster's avatar, and leaving it blank is why a VOD or clip showed no
-        // profile picture while a live stream (which gets it from the stream payload)
-        // always did.
+        // Filled in by the lookup below: neither TwitchVideo nor TwitchClip carries the
+        // broadcaster's avatar.
         profile_image_url: '',
         started_at: info.created_at || new Date().toISOString(),
       };
@@ -2760,10 +2759,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         streamOriginCategory: get().homeSelectedCategory || null,
       });
 
-      // Resolve the broadcaster's avatar and patch it in. Fire-and-forget: playback and
-      // chat must never wait on it, and a failure just leaves the picture blank as
-      // before. Guarded on the session still being the same media, so a fast
-      // clip-to-clip switch can't stamp the previous streamer's avatar.
+      // Fire-and-forget: playback and chat must never wait on it, and a failure
+      // just leaves the picture blank. Guarded on the session still being the
+      // same media, so a fast clip-to-clip switch can't stamp the previous streamer's avatar.
       const avatarKey = parsedInfo.user_id || vodOwnerLogin;
       if (avatarKey && !parsedInfo.profile_image_url) {
         const wantUrl = url;
@@ -2783,9 +2781,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         })();
       }
 
-      // Start synced chat replay for VODs. The vod id comes from the url
-      // (/videos/<id>); the owner login keys the channel's emote set. Replay is
-      // read-only and drives the chat panel until the user toggles to live.
+      // The owner login keys the channel's emote set; replay is read-only and
+      // drives the chat panel until the user toggles to live.
       if (type === 'video') {
         const vodId = url.match(/\/videos\/(\d+)/)?.[1] ?? null;
         if (vodId) {
@@ -2848,8 +2845,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         ),
       );
       const s = get();
-      // Superseded (a newer swap or start) or switched away while resolving:
-      // the relay now serves something else, drop this result.
       if (seq !== twitchStartSeq || s.currentStream?.user_login !== channel || s.currentMediaType !== 'live') {
         if (seq === lastSwapSeq) set({ isRestartingStream: false });
         return;
@@ -2923,16 +2918,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   stopStream: async (options) => {
     const preserveBackend = options?.preserveBackend ?? false;
     trackActivity('Stopped stream');
-    // Stopping the stream drops the viewer's pause and the own-channel memory.
     clearPauseIntent('main');
     forgetOwnChannel();
-    // Starts wait for this close to finish (settleStop).
     let finishStop: () => void = () => {};
     const stopping = new Promise<void>((resolve) => {
       finishStop = resolve;
     });
     stopInFlight = stopping;
-    // Tear down any VOD chat replay session (no-op if none is active).
     import('./vodReplayStore')
       .then((m) => m.stopVodReplay())
       .catch(() => {});
@@ -2985,11 +2977,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         const stopped = await invoke<boolean>('stop_chat').catch(() => false);
 
         // Drop the per-chatter store (mention list + each talker's paint/badge
-        // data). It is otherwise only cleared on a channel SWITCH, so a plain
-        // exit left every user from the last channel resident. Releasing it here
-        // means a full exit actually frees that reference. Only then: the store
-        // is shared by every chat this page shows, so clearing it under a chat
-        // that stays open strips its rows' paints and badges.
+        // data) only on a full exit: the store is shared by every chat this page
+        // shows, so clearing it under a chat that stays open strips its rows'
+        // paints and badges.
         if (stopped) {
           try {
             const { useChatUserStore } = await import('./chatUserStore');
@@ -3036,7 +3026,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     Logger.info(`[Stream] Restarting stream for ${currentStream.user_login}...`);
     trackActivity('Restarted stream');
 
-    // Save current stream info
     const channel = currentStream.user_login;
     const streamInfo = { ...currentStream };
     const quality = settings.quality;
@@ -3120,8 +3109,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     
     // A swap still resolving must land before the relay is cycled under it.
     await settleTransientSwap();
-    // The stream the caller saw has been replaced (by that swap or another):
-    // there is nothing left to recover.
     if (options?.ifUrl && get().streamUrl !== options.ifUrl) {
       release();
       return;
@@ -3135,13 +3122,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       // window churns non-fatal errors (fragGap "GAP tag found", empty loads).
       set({ isRestartingStream: true });
 
-      // Stop the current stream (but don't clean up everything)
       await invoke('stop_stream');
 
-      // Small delay to ensure clean stop
       await new Promise(resolve => setTimeout(resolve, 300));
-      
-      // Restart with the same channel
+
       const url = `https://twitch.tv/${channel}`;
       Logger.debug(`[Stream] Restarting: ${url} at quality: ${quality}`);
       
@@ -3155,7 +3139,6 @@ export const useAppStore = create<AppState>((set, get) => ({
 
       set({ streamUrl: result.url, activeQuality: result.quality, adSource: adSourceFrom(result), availableQualities: result.available ?? [], sourceQuality: result.source_quality ?? null, playbackKind: 'hls', currentStream: streamInfo, vodPlayback: null, liveRewind: null, isRestartingStream: false });
 
-      // Show toast notification
       if (!quiet) get().addToast('Stream restarted with new settings', 'success', undefined, { notice: 'stream_restarted' });
     } catch (e) {
       Logger.error('[Stream] Failed to restart:', e);
@@ -3178,9 +3161,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         Logger.warn('[Stream] Liveness check after failed restart errored:', checkError);
       }
 
-      get().addToast('Failed to restart stream', 'error');
+      if (!quiet) get().addToast('Failed to restart stream', 'error');
 
-      // Try to recover by starting fresh
       try {
         await get().startStream(channel, streamInfo);
       } catch (retryError) {
@@ -3236,9 +3218,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       const { currentMediaType, originalMediaUrl } = get();
       // The backend dispatches on this URL, so it has to name the real platform.
-      // Hardcoding twitch.tv here sent a YouTube video id (or a Kick slug) into
-      // the Twitch resolver, where it could only fail. Same branch as
-      // changeStreamQuality below.
+      // Same branch as changeStreamQuality below.
       const provider = streamProvider(currentStream);
       const liveUrl =
         provider === 'twitch'
@@ -3256,17 +3236,22 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  applyAdPivot: (url, region) => {
+  applyAdPivot: (url, region, source) => {
     // A pivot for a stream that is already closed must not revive it.
     if (!get().streamUrl) return;
-    // A resolution-owning plugin already swapped the relay's upstream
-    // (set_upstream); pointing the player at the fresh localhost URL re-inits
-    // hls.js on the clean source (same mechanism as a quality change).
+    // The relay's upstream was already swapped; pointing the player at the
+    // fresh localhost URL re-inits hls.js on the new source (same mechanism as
+    // a quality change). A swap that names its source replaces the note's
+    // source; otherwise the note keeps its own, and a stream with none gets none.
     const cur = get().adSource;
     Logger.info(`[AdPivot] reloading player on the swapped upstream${region ? ` (${region})` : ''}`);
     set({
       streamUrl: url,
-      adSource: cur ? { ...cur, region } : { mode: 'plugin', entitled: false, region },
+      adSource: source?.mode
+        ? { mode: source.mode, entitled: !!source.entitled, region }
+        : cur
+          ? { ...cur, region }
+          : null,
     });
   },
 
@@ -3331,11 +3316,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         // v2 usher and never changes the picture.
         const asked = IS_MOBILE ? (get().streamView ?? wantedViewNow(get)) : undefined;
         const result = await invoke<StreamStartResult>('start_stream', withView({ url: targetUrl, quality }, asked));
-        // start_stream brought the relay up for `login`. Closing PiP with its X fires visibilitychange (this
-        // downshift) and sn:pip-closed (exitStream) in the same instant, and the
-        // late swap used to remount the player on an audio-only URL with
-        // currentStream already null: audio, no overlay, no card, nothing on
-        // screen saying so.
+        // start_stream brought the relay up for `login`. Closing PiP with its X fires
+        // visibilitychange (this downshift) and sn:pip-closed (exitStream) in the
+        // same instant, so the swap can land with currentStream already null.
         const now = get();
         const verdict = transientSwapVerdict({
           seqAtStart: seq,
@@ -3423,7 +3406,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       const newSettings = { ...get().settings, quality: quality };
       await patchSettings({ quality });
 
-      // The playhead before the new quality's URL, so the player begins there.
       const vod = result.vod ?? get().vodPlayback;
       const keepsPlace = at != null && !!vod;
       set({
@@ -3474,7 +3456,6 @@ export const useAppStore = create<AppState>((set, get) => ({
           if (vodPlays) {
             result = await reloadVodInView(set, get, 'change_stream_view', view);
           } else {
-            // Live, or a rewind playing the broadcast's recording at its playhead.
             const channel = s.currentStream.user_login;
             const rewind = s.liveRewind;
             const at = rewind ? playheadSecs() : null;
@@ -3538,19 +3519,19 @@ export const useAppStore = create<AppState>((set, get) => ({
     const automatic = isAutomatic();
     // While booting, a start the person made drops the link that is still waiting.
     if (get().isBooting && isMainWindow()) noteBootAction(invoke);
-    // A close still running (Home shows before it ends) finishes first.
     await settleStop();
+    // Joining a solo stream (e.g. from a live notification) exits MultiNook so
+    // the solo player is visible and interactive instead of buried behind the grid (SN-787).
+    const exitMultiNook = exitMultiNookIfActiveHook?.();
+    if (exitMultiNook) await exitMultiNook.catch(() => {});
     // A live start ends any VOD/clip chat replay, on every provider. This is the
-    // one entry that never went through stopStream (playMedia does), so a VOD
-    // or offline-chat session followed by a sidebar click, or the "just went
-    // live" wake-up, left the replay engine ticking against the LIVE player and
-    // the VOD Chat / Live Chat toggle painted over a live room.
+    // one entry that does not go through stopStream (playMedia does), so a stale
+    // replay would keep ticking against the LIVE player.
     import('./vodReplayStore')
       .then((m) => m.stopVodReplay())
       .catch(() => {});
-    // `channel` may be a bare Twitch login (every legacy caller) or a composite
-    // `provider:channel` key. Callers holding a row pass the provider on the row
-    // itself, so nothing that already worked has to change.
+    // `channel` may be a bare Twitch login or a composite `provider:channel`
+    // key; a caller holding a row passes the provider on the row itself.
     const parsed = parseKey(channel);
     const provider = providedStreamInfo?.provider ?? parsed.provider;
     if (provider !== 'twitch') {
@@ -3563,7 +3544,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     channel = parsed.channel;
 
-    // Phone: the new channel's header now, the old video gone now.
     const loadTicket = ++startLoadSeq;
     // Another channel (or the live stream after its VOD or room) starts the
     // vertical view over (SN-40, phones); the same live channel keeps its pick.
@@ -3573,8 +3553,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     showSwitchAtOnce('twitch', channel, providedStreamInfo, set, get);
     set({ streamOpenSeq: get().streamOpenSeq + 1 });
 
-    // Leaving a provider stream for a Twitch one: drop its chat + offline poll
-    // before the Twitch session sets up its own.
     await teardownProviderSession();
 
     const seq = ++twitchStartSeq;
@@ -3582,20 +3560,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ isLoading: true });
     trackActivity(`Started watching: ${channel}`);
 
-    // Chat is started BEFORE playback and never depends on it. It used to sit
-    // after start_stream inside the same try, so any playback failure (an
-    // offline channel, a usher hiccup) skipped chat entirely and left the user
-    // with nothing. Placed after teardownProviderSession above, which drops the
-    // previous provider's chat, and kept claim:false because the widget's
-    // acquireChannel registers the real consumer; a claim here has no matching
-    // release, so it would pin the channel's refcount above its consumer count
-    // and the room could never PART after the stream closes.
+    // Chat is started BEFORE playback and never depends on it, so a playback
+    // failure (an offline channel, a usher hiccup) still leaves chat. It stays
+    // claim:false because the widget's acquireChannel registers the real
+    // consumer; a claim here has no matching release, so it would pin the
+    // channel's refcount above its consumer count and the room could never PART
+    // after the stream closes.
     if (get().isAuthenticated && !skipChatRefresh) {
       try {
         await invoke('start_chat', { channel, claim: false });
       } catch (e) {
         Logger.warn('Could not start chat:', e);
-        // Chat connection failed, but stream can still work
       }
     } else if (skipChatRefresh) {
       Logger.debug(`[Stream] Skipping chat refresh for ${channel} (Seamless Auto-Switch enabled)`);
@@ -3615,7 +3590,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       // An audio-only swap still resolving would otherwise land AFTER this
       // start and re-point the relay at the channel we just left.
       await settleTransientSwap();
-      // The watch session's events must be heard before Rust starts it.
       ensureWatchSessionListeners(set, get);
       // One Rust call resolves the relay, completes the row (Following's own
       // row, else this seed with its gaps filled by one lookup, never a
@@ -3636,8 +3610,6 @@ export const useAppStore = create<AppState>((set, get) => ({
           asked,
         ),
       );
-      // A newer start (or a stop) won while this one resolved: Rust touched
-      // nothing, and neither does the store.
       if (started.superseded || superseded() || !started.row) return;
       const result = preResolved ?? started.stream;
       if (!result) throw new Error('No stream to play');
@@ -3689,7 +3661,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         // about playback rather than claiming the channel is offline.
         live = true;
       }
-      // Offline needs no toast: the room's own screen says so.
       if (live) get().addToast("Couldn't play this stream, showing chat only", 'error');
       try {
         await keepAutomatic(automatic, () => get().startOfflineChat(channel, providedStreamInfo, { chatOnly: live }));
@@ -3707,18 +3678,19 @@ export const useAppStore = create<AppState>((set, get) => ({
     const automatic = isAutomatic();
     // While booting, a start the person made drops the link that is still waiting.
     if (get().isBooting && isMainWindow()) noteBootAction(invoke);
-    // A close still running (Home shows before it ends) finishes first.
     await settleStop();
+    // Joining a solo stream (e.g. from a live notification) exits MultiNook so
+    // the solo player is visible and interactive instead of buried behind the grid (SN-787).
+    const exitMultiNook = exitMultiNookIfActiveHook?.();
+    if (exitMultiNook) await exitMultiNook.catch(() => {});
     // Shares the Twitch start sequence: a newer stream start or room open wins,
     // and this one then touches nothing.
     const seq = ++twitchStartSeq;
     const superseded = () => seq !== twitchStartSeq;
     const login = parseKey(channel).channel;
-    // A room plays nothing: its vertical view starts over (SN-40, phones).
     resetViewSession(set);
     set({ isLoading: true });
     trackActivity(`Joined offline chat: ${login}`);
-    // A replay from whatever played before must not keep driving the panel.
     import('./vodReplayStore')
       .then((m) => m.stopVodReplay())
       .catch(() => {});
@@ -3805,7 +3777,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       resetViewSession(set);
       const asked = startView(get);
       const result = await invoke<StreamStartResult>('start_stream', withView({ url, quality: requestedQuality }, asked));
-      // Left the room while it resolved.
       if (get().offlineRoom !== room || get().currentMediaType !== 'offline_chat') return;
       logQualityFallback(requestedQuality, result.quality);
       applyViewResult(set, get, result, asked);
@@ -3823,8 +3794,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         currentStream: cs ? { ...cs, title: vod.title, game_name: vod.category || cs.game_name, started_at: vod.created_at, tags: undefined } : cs,
         streamOpenSeq: get().streamOpenSeq + 1,
       });
-      // The VOD's own chat (synced replay) by default, with the toggle back to
-      // the channel's live chat.
       import('./vodReplayStore')
         .then((m) => m.beginVodReplay(vod.id, room.login))
         .catch((e) => Logger.warn('[Offline room] could not start VOD replay:', e));
@@ -3894,7 +3863,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   updateProfilePreview: (partial) => {
     const cur = get().profileViewerPreview;
-    if (!cur) return; // preview not open — safe no-op
+    if (!cur) return;
     set({
       profileViewerPreview: {
         hiddenSections: partial.hiddenSections ?? cur.hiddenSections,
@@ -3905,12 +3874,20 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   openCommandPalette: (seed?: string) => {
     if (get().isCommandPaletteOpen) return;
+    useContextMenuStore.getState().closeMenu();
+    useTooltipStore.getState().hideTooltip();
     trackActivity('Opened Command Palette');
     set({ isCommandPaletteOpen: true, commandPaletteOpenedAt: Date.now(), commandPaletteSeed: seed ?? '' });
   },
-  closeCommandPalette: () => set({ isCommandPaletteOpen: false }),
+  closeCommandPalette: () => {
+    useContextMenuStore.getState().closeMenu();
+    useTooltipStore.getState().hideTooltip();
+    set({ isCommandPaletteOpen: false });
+  },
   toggleCommandPalette: () => {
     const isOpen = get().isCommandPaletteOpen;
+    useContextMenuStore.getState().closeMenu();
+    useTooltipStore.getState().hideTooltip();
     if (!isOpen) trackActivity('Opened Command Palette');
     set(isOpen ? { isCommandPaletteOpen: false } : { isCommandPaletteOpen: true, commandPaletteOpenedAt: Date.now(), commandPaletteSeed: '' });
   },
@@ -3931,7 +3908,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   setShowBadgesOverlay: (show: boolean) => {
     if (show) trackActivity('Opened Badges');
-    // Clear initial deep-link state when closing
     set({
       showBadgesOverlay: show,
       badgesOverlayInitialPaintId: show ? get().badgesOverlayInitialPaintId : null,
@@ -3993,7 +3969,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   setShowWhispersOverlay: (show: boolean) => {
     if (show) trackActivity('Opened Whispers');
     set({ showWhispersOverlay: show });
-    // Clear target user when closing
     if (!show) set({ whisperTargetUser: null });
   },
   openSongs: (focus = null) => {
@@ -4027,15 +4002,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     trackActivity(newTheaterMode ? 'Enabled Theater Mode' : 'Disabled Theater Mode');
 
     if (newTheaterMode) {
-      // Entering Compact View - save the chat placement and hide chat, unless
-      // the viewer keeps chat in Compact View.
       set({
         isTheaterMode: true,
         originalChatPlacement: state.chatPlacement,
         chatPlacement: compactChatPlacement(state.chatPlacement, state.settings.keep_chat_in_compact === true),
       });
     } else {
-      // Exiting theater mode - restore original chat placement
       set({
         isTheaterMode: false,
         chatPlacement: state.originalChatPlacement || 'right'
@@ -4083,7 +4055,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ isLoading: true });
       Logger.debug('Starting Twitch Device Code login...');
 
-      // Use Device Code flow
       const [verificationUri, userCode] = await invoke('twitch_login') as [string, string];
 
       Logger.debug('Device code received:', userCode);
@@ -4091,7 +4062,6 @@ export const useAppStore = create<AppState>((set, get) => ({
 
       set({ twitchLoginCode: { userCode, verificationUri } });
 
-      // Show the user code to the user
       get().addToast(`Enter code ${userCode} at twitch.tv/activate`, 'info');
 
       const isMobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -4121,7 +4091,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
       }
 
-      // Listen for login completion event from backend
       const { listen } = await import('@tauri-apps/api/event');
 
       // Set only on Android, where the login overlay can be dismissed by the
@@ -4141,7 +4110,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         const needsApproval = !(await invoke<boolean>('is_drops_authenticated').catch(() => true));
         if (needsApproval) removeCancelListener?.();
 
-        // Dismiss the in-app login overlay
         try {
           if (isMobile) {
             if (!needsApproval) await invoke('close_mobile_login');
@@ -4161,35 +4129,29 @@ export const useAppStore = create<AppState>((set, get) => ({
             });
         }
 
-        // After successful login, check auth status FIRST
         await get().checkAuthStatus();
 
-        // Then show success message and load streams
         get().addToast('Login successful! You are now authenticated with Twitch.', 'success');
         await get().loadFollowedStreams();
 
         set({ isLoading: false, deviceCodeInfo: null, twitchLoginCode: null });
 
-        // Bring the app window to focus after successful login
         try {
           await invoke('focus_window');
         } catch (e) {
           Logger.warn('Could not focus window:', e);
         }
 
-        // Clean up listener
         unlisten();
         removeCancelListener?.();
       });
 
-      // Also listen for login errors
       const unlistenError = await listen('twitch-login-error', async (event) => {
         Logger.error('Login error event received:', event.payload);
         const errorMessage = String(event.payload);
         get().addToast(`Login failed: ${errorMessage}`, 'error');
         set({ isLoading: false, deviceCodeInfo: null, twitchLoginCode: null });
 
-        // Also dismiss the login overlay on error
         try {
           if (isMobile) {
             await invoke('close_mobile_login');
@@ -4249,10 +4211,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  // Re-establish the watched identity after the primary slot's token changed
-  // (an account switch or a sign-out that promoted another account). Mirrors the
-  // post-login refresh: re-read who we are, reload follows + the account list,
-  // and reconnect chat so the IRC connection re-auths as the new identity.
   reestablishIdentityAfterSwitch: async () => {
     await get().checkAuthStatus();
     await get().loadFollowedStreams();
@@ -4290,11 +4248,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       const { signOutActiveAccount } = await import('../services/accountService');
       const promoted = await signOutActiveAccount();
       if (promoted) {
-        // Signing out the main landed us on a linked account instead of fully out.
         await get().reestablishIdentityAfterSwitch();
         get().addToast(`Signed out. Now watching as @${promoted.login}`, 'success');
       } else {
-        // That was the last account: a full sign-out.
         set({ isAuthenticated: false, currentUser: null, followedStreams: [] });
         get().addToast('Successfully signed out from Twitch', 'success');
       }
@@ -4307,7 +4263,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   checkAuthStatus: async () => {
     let hasCredentials = false;
     let authErrorMsg = '';
-    // A check now answers for any read that was waiting on the network.
     if (heldSessionRecheck) {
       clearTimeout(heldSessionRecheck);
       heldSessionRecheck = null;
@@ -4348,7 +4303,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       // Twitch can take a moment to answer.
       const userInfo = await readProfile(() => invoke<UserInfo>('get_user_info'));
       const user: TwitchUser = {
-        access_token: '', // We don't need to expose this
+        access_token: '',
         username: userInfo.login,
         user_id: userInfo.id,
         login: userInfo.login,
@@ -4358,8 +4313,6 @@ export const useAppStore = create<AppState>((set, get) => ({
 
       set({ isAuthenticated: true, currentUser: user });
 
-      // FFZ subscriber status for effect-emote composition gating (cached
-      // backend-side, so periodic auth checks re-invoking this are cheap).
       invoke<{ is_subwoofer: boolean }>('ffz_local_user_status')
         .then((s) => set({ ffzIsSubwoofer: !!s?.is_subwoofer }))
         .catch(() => set({ ffzIsSubwoofer: false }));
@@ -4391,7 +4344,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         );
       }
     } catch (e) {
-      // Check if user was previously authenticated (session expired)
       const wasAuthenticated = get().isAuthenticated;
       const previousUser = get().currentUser;
       authErrorMsg = e instanceof Error ? e.message : String(e);
@@ -4418,18 +4370,15 @@ export const useAppStore = create<AppState>((set, get) => ({
         return;
       }
 
-      // If it fails, we're not authenticated
       set({ isAuthenticated: false, currentUser: null, followedStreams: [] });
 
-      // Proactively notify the user if they lost their session. A scope upgrade
-      // is useTwitchSignInPrompt's to announce, from the reason Rust holds.
+      // A scope upgrade is useTwitchSignInPrompt's to announce, from the reason Rust holds.
       if (isMissingScopes) {
         Logger.info('[Auth] Twitch needs a new sign-in; the sign-in prompt covers it');
       } else if (isNetworkError) {
         // No stored sign-in to keep, and the network failed too: nothing to tell them.
         Logger.warn('[Auth] Network error during auth check, failing gracefully:', authErrorMsg);
       } else if (wasAuthenticated && previousUser) {
-        // They were actively using the app and the session functionally died (like 401 Unauthorized)
         get().addToast(
           'Your session has expired. Please log in again to continue.',
           'warning',
@@ -4439,9 +4388,6 @@ export const useAppStore = create<AppState>((set, get) => ({
           }
         );
       } else if (hasCredentials && authErrorMsg !== 'No stored credentials') {
-        // They booted up the app with a token on disk (or held it through a
-        // network failure without a profile yet), but it was definitively
-        // invalid/expired
         get().addToast(
           'Your login session expired while away. Please log in again.',
           'warning',
@@ -4464,7 +4410,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   exitStream: async (options) => {
     trackActivity('Exited stream');
     const state = get();
-    // Exit theater mode if active so window restores to normal size
     if (state.isTheaterMode) {
       state.toggleTheaterMode();
     }
@@ -4478,18 +4423,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  // Navigation actions for deep linking
   navigateBack: () => {
     const s = get();
     // Outermost step first. Leaving the stream lands you on Home exactly where
     // you left it, so a second press can keep going out from there.
     if (!s.isHomeActive && s.streamUrl) {
       trackActivity('Opened Home');
-      // Land back on the tab you left rather than a fixed one — this is a back
-      // button, and restoring where you were is its whole job. The one
-      // exception is Following with nothing signed in, which is an empty page
-      // by construction; the control that preceded this redirected around it
-      // and losing that would be a regression.
+      // Land back on the tab you left, except Following with nothing signed
+      // in, which is an empty page by construction.
       const strandedOnFollowing = s.homeActiveTab === 'following' && !s.isAuthenticated;
       set(strandedOnFollowing ? { isHomeActive: true, homeActiveTab: 'recommended' as HomeTab } : { isHomeActive: true });
       return;
@@ -4515,7 +4456,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
       return;
     }
-    // Another platform's category is the same step, on its Categories tab.
     if (s.homeActiveTab === 'browse' && s.homeProviderCategory) {
       set({ homeLastExitedProviderCategory: s.homeProviderCategory, homeProviderCategory: null });
     }
@@ -4576,9 +4516,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     const leavesTags = platform !== 'all' && platform !== 'twitch';
     const back = tagReturnTarget(s.homeTagReturn, s.isAuthenticated);
     const backTab: HomeTab = back.tab === 'category' ? 'browse' : back.tab;
-    // Leaving a platform drops its drill-down state, so returning later opens
-    // on that platform's top level rather than a stale category.
-    // Every drill-down and forward step belongs to the platform being left.
+    // Every drill-down and forward step belongs to the platform being left, so
+    // returning later opens on its top level rather than a stale category.
     set({
       activePlatform: platform,
       homeSelectedCategory: null,
@@ -4621,7 +4560,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     // window's own exit: it also covers a MultiNook tile, and unlike a toggle it
     // cannot re-enter full screen while the store flag is still catching up.
     if (get().isPlayerFullscreen) exitPlayerFullscreen();
-    // A category Rust already counted brings its art and viewer count along.
     const known = target.kind === 'provider'
       ? get().otherCategories.find((c) => c.provider === target.category.provider && c.id === target.category.id)
       : undefined;
@@ -4690,12 +4628,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Leave compact view the way exitStream does: the window is smaller there.
     if (get().isTheaterMode) get().toggleTheaterMode();
     get().closeLayersOverHome();
-    // A link is always a fresh attempt for an id whose last answer failed.
     forgetFailedLinkedCategory(id);
     const selected = get().homeSelectedCategory;
     const bare: TwitchCategory = { id, name: '', box_art_url: '' };
-    // The category already shown keeps its name, and a stored answer names the
-    // copy at once; only an id nobody has answered for opens nameless.
     const category =
       selected && selected.id === id && selected.name !== ''
         ? selected
@@ -4753,12 +4688,16 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (s.myClipsOpen) s.closeMyClips();
     if (s.emoteSpotlight !== null) s.setEmoteSpotlight(null);
     if (s.isCommandPaletteOpen) s.closeCommandPalette();
+    const globalSearch = getGlobalChatSearchController();
+    if (globalSearch?.isOpen()) globalSearch.close();
     if (s.profileModalUser !== null) s.setProfileModalUser(null);
     if (s.clipModal !== null) s.closeClipModal();
     if (s.vodModal !== null) s.closeVodModal();
     if (s.recapStory !== null) s.closeRecapStory();
     const spotlight = useBadgeSpotlightStore.getState();
     if (spotlight.badge !== null) spotlight.close();
+    const pluginChanges = usePluginChanges.getState();
+    if (pluginChanges.target !== null) pluginChanges.close();
   },
 
   setSearchReturnTab: (tab: HomeTab) => {
@@ -4807,7 +4746,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       homeActiveTab: tab,
       homeSelectedCategory: category || null,
       isHomeActive: true,
-      // Close any overlays
       showBadgesOverlay: false,
       showDropsOverlay: false,
     });
@@ -4824,7 +4762,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       box_art_url: '',
     };
 
-    // Navigate to the category view - Home.tsx will load streams by game name
     set({
       homeActiveTab: 'category',
       homeSelectedCategory: partialCategory,
@@ -4845,14 +4782,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
-  // Centralized drops cache loading with 15-minute cache duration
   loadActiveDropsCache: async (forceRefresh = false) => {
     const { dropsCache, isLoadingDropsCache } = get();
 
-    // Don't reload if already loading
     if (isLoadingDropsCache) return;
 
-    // Check if cache is still valid
     if (!forceRefresh && dropsCache) {
       const cacheAge = Date.now() - dropsCache.lastFetchedAt;
       if (cacheAge < DROPS_CACHE_DURATION) {
@@ -4864,7 +4798,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ isLoadingDropsCache: true });
 
     try {
-      // Use get_active_drop_campaigns which returns all 117+ active campaigns
       const campaigns = await invoke<DropCampaign[]>('get_active_drop_campaigns');
 
       if (campaigns && campaigns.length > 0) {
@@ -4872,13 +4805,11 @@ export const useAppStore = create<AppState>((set, get) => ({
         const byGameName = new Map<string, DropCampaign[]>();
 
         for (const campaign of campaigns) {
-          // Index by game_id (can have multiple campaigns per game)
           if (campaign.game_id) {
             const existing = byGameId.get(campaign.game_id) || [];
             existing.push(campaign);
             byGameId.set(campaign.game_id, existing);
           }
-          // Index by game_name (lowercase for case-insensitive lookup)
           if (campaign.game_name) {
             const key = campaign.game_name.toLowerCase();
             const existing = byGameName.get(key) || [];
@@ -4916,13 +4847,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  // Returns the first campaign for a game (for displaying indicator)
   getDropsCampaignByGameId: (gameId: string) => {
     const campaigns = get().dropsCache?.byGameId.get(gameId);
     return campaigns?.[0];
   },
 
-  // Returns the first campaign for a game name (case-insensitive)
   getDropsCampaignByGameName: (gameName: string) => {
     const campaigns = get().dropsCache?.byGameName.get(gameName.toLowerCase());
     return campaigns?.[0];
@@ -4933,7 +4862,6 @@ export const useAppStore = create<AppState>((set, get) => ({
 // whether or not a screen shows the copy: fill the nameless copies the store holds.
 onLateLinkedCategory((id, category) => useAppStore.getState().fillLinkedCategory(id, category));
 
-/** Runs a hand-over start under the automatic flag when the start that hands over was automatic. */
 function keepAutomatic<T>(automatic: boolean, fn: () => T): T {
   return automatic ? runAsAutomatic(fn) : fn();
 }

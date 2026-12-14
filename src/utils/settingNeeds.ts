@@ -1,10 +1,6 @@
-// Which optional settings rows this window can offer right now.
-//
-// A row that exists only for some accounts (it is drawn once Rust has the data
-// behind it) is named here by a need. The settings search drops an entry whose
-// need is not met, so a result never leads to a row that is not on the page.
-// The version counter lets a memo that holds search results run again when a
-// need flips.
+// Which optional settings rows this window can offer right now. The settings search drops an
+// entry whose need is not met, so a result never leads to a row that is not on the page; the
+// version counter lets a memo holding search results run again when a need flips.
 import { useSyncExternalStore } from 'react';
 
 const met = new Map<string, boolean>();

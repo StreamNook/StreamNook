@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 const URL: &str = "https://streamnook.app/api/v1/cosmetics/progress";
 const KEEP: Duration = Duration::from_secs(60);
 
-/// One row of the server's answer.
+/// One row of the server's watch-time answer.
 #[derive(Deserialize, Clone, Debug)]
 struct Row {
     badge: String,
@@ -33,15 +33,40 @@ struct Row {
     earned: bool,
 }
 
+/// One row of the server's subscriber-tenure answer (SN-819).
+#[derive(Deserialize, Clone, Debug)]
+struct TenureRow {
+    badge: String,
+    name: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    art: Option<String>,
+    months: u32,
+    goal: u32,
+    #[serde(default)]
+    earned: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ProgressKind {
+    #[default]
+    Watch,
+    Tenure,
+}
+
 /// A badge still to earn, as every surface draws it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct BadgeProgress {
+    #[serde(default)]
+    pub kind: ProgressKind,
     pub badge: String,
     pub name: String,
     pub description: Option<String>,
     /// The badge's art URL (the catalog's), for surfaces that list badges not owned.
     pub art: Option<String>,
-    /// Watched so far in the window, capped at the goal.
+    /// Watched minutes (or subscribed months for `Tenure`), capped at the goal.
     pub minutes: u32,
     pub goal: u32,
     /// 0..=1, for the bar.
@@ -49,12 +74,11 @@ pub struct BadgeProgress {
     /// False when more watching is needed than the window has time left; the
     /// row then draws dimmed, with no bar, after every reachable one.
     pub reachable: bool,
-    /// "3 h 12 m of 5 h".
+    /// "3 h 12 m of 5 h" or "4 of 6 months".
     pub label: String,
-    /// "20 days left", "5 hours left", "Ends within the hour"; for an
-    /// unreachable badge, why it cannot be had this time.
+    /// "20 days left", "2 more months to unlock", or why an unreachable badge cannot be had.
     pub detail: String,
-    pub ends_at: DateTime<Utc>,
+    pub ends_at: Option<DateTime<Utc>>,
 }
 
 fn hours(minutes: u32) -> String {
@@ -81,8 +105,18 @@ fn time_left(ends_at: DateTime<Utc>, now: DateTime<Utc>) -> String {
     }
 }
 
-/// The server's rows as the surfaces draw them: unearned only, reachable ones
-/// first (closest to done leading), then the ones out of reach.
+fn months_detail(months: u32, goal: u32) -> String {
+    let remaining = goal.saturating_sub(months);
+    match remaining {
+        0 => "Unlock ready".to_string(),
+        1 => "1 more month to unlock".to_string(),
+        n => format!("{n} more months to unlock"),
+    }
+}
+
+/// The server's rows as the surfaces draw them: unearned only, reachable watch
+/// badges first (closest to done leading), then unreachable watch badges, then
+/// unearned subscriber-tenure milestones ordered by goal (SN-819).
 pub fn shape(raw: &serde_json::Value, now: DateTime<Utc>) -> Vec<BadgeProgress> {
     let rows: Vec<Row> = raw
         .get("progress")
@@ -97,6 +131,7 @@ pub fn shape(raw: &serde_json::Value, now: DateTime<Utc>) -> Vec<BadgeProgress> 
             let needed = i64::from(r.goal - minutes);
             let reachable = needed <= (r.ends_at - now).num_minutes();
             BadgeProgress {
+                kind: ProgressKind::Watch,
                 fraction: f64::from(minutes) / f64::from(r.goal),
                 label: format!("{} of {}", hours(minutes), hours(r.goal)),
                 detail: if reachable {
@@ -111,7 +146,7 @@ pub fn shape(raw: &serde_json::Value, now: DateTime<Utc>) -> Vec<BadgeProgress> 
                 minutes,
                 goal: r.goal,
                 reachable,
-                ends_at: r.ends_at,
+                ends_at: Some(r.ends_at),
             }
         })
         .collect();
@@ -121,6 +156,35 @@ pub fn shape(raw: &serde_json::Value, now: DateTime<Utc>) -> Vec<BadgeProgress> 
             .then(b.fraction.partial_cmp(&a.fraction).unwrap_or(std::cmp::Ordering::Equal))
             .then(a.ends_at.cmp(&b.ends_at))
     });
+
+    let tenure_rows: Vec<TenureRow> = raw
+        .get("tenure")
+        .and_then(|p| p.as_array())
+        .map(|a| a.iter().filter_map(|r| serde_json::from_value(r.clone()).ok()).collect())
+        .unwrap_or_default();
+    let mut tenure: Vec<BadgeProgress> = tenure_rows
+        .into_iter()
+        .filter(|r| !r.earned && r.goal > 0)
+        .map(|r| {
+            let months = r.months.min(r.goal);
+            BadgeProgress {
+                kind: ProgressKind::Tenure,
+                fraction: f64::from(months) / f64::from(r.goal),
+                label: format!("{months} of {} months", r.goal),
+                detail: months_detail(months, r.goal),
+                badge: r.badge,
+                name: r.name,
+                description: r.description,
+                art: r.art.filter(|a| a.starts_with("https://")),
+                minutes: months,
+                goal: r.goal,
+                reachable: true,
+                ends_at: None,
+            }
+        })
+        .collect();
+    tenure.sort_by_key(|t| t.goal);
+    out.extend(tenure);
     out
 }
 
@@ -220,5 +284,29 @@ mod tests {
         assert_eq!(out[0].label, "5 m of 1 h");
         assert_eq!(out[0].detail, "12 hours left");
         assert_eq!(shape(&json!({}), now), Vec::new());
+    }
+
+    #[test]
+    fn tenure_milestones_shape_months_and_skip_earned() {
+        let now = at("2026-12-06T00:00:00Z");
+        let out = shape(
+            &json!({
+                "progress": [],
+                "tenure": [
+                    { "badge": "streamnook-mobius", "name": "Möbius", "months": 5, "goal": 3, "earned": true },
+                    { "badge": "streamnook-mirage", "name": "Mirage", "months": 5, "goal": 6, "earned": false },
+                    { "badge": "streamnook-penrose", "name": "Penrose", "months": 5, "goal": 12, "earned": false },
+                ]
+            }),
+            now,
+        );
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].kind, ProgressKind::Tenure);
+        assert_eq!(out[0].badge, "streamnook-mirage");
+        assert_eq!(out[0].label, "5 of 6 months");
+        assert_eq!(out[0].detail, "1 more month to unlock");
+        assert!((out[0].fraction - (5.0 / 6.0)).abs() < 1e-9);
+        assert_eq!(out[1].badge, "streamnook-penrose");
+        assert_eq!(out[1].detail, "7 more months to unlock");
     }
 }

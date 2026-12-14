@@ -1,9 +1,7 @@
-// Mount point for the badge spotlight card and the emote card (an emote
-// clicked in chat). Every window that shows badges
-// (main, the MultiChat popout, the chat overlay, profile-card windows) renders
-// one, because each window has its own store: a host missing from a window
-// makes every badge click there do nothing. The card's code loads on the first
-// click, not at window start.
+// Mount point for the badge spotlight card and the emote card. Every window that
+// shows badges renders one, because each window has its own store: a host missing
+// from a window makes every badge click there do nothing. The card's code loads
+// on the first click, not at window start.
 import { lazy, Suspense } from 'react';
 import { useBadgeSpotlightStore } from '../stores/badgeSpotlightStore';
 import { useEmoteCardStore } from '../stores/emoteCardStore';

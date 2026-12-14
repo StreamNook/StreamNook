@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useSyncExternalStore, useDeferredValue, type CSSProperties } from 'react';
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore, useDeferredValue, type CSSProperties } from 'react';
 import { useFreshIds } from '../../hooks/useFreshIds';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -87,6 +87,17 @@ import { RecapProfileSeason } from '../recap/RecapShelf';
 import { useBadgeProgress } from '../../services/badgeProgress';
 import { BadgeProgressBar, BadgeProgressLines } from '../badge/BadgeProgressBar';
 import { ProfileChatPreview } from './profile/ProfileChatPreview';
+import { ClosetSection } from './profile/ClosetSection';
+import {
+  ensureCosmeticsClosetStarted,
+  NAMED_TWITCH_CHAT_COLORS,
+  normalizeTwitchChatColor,
+  twitchChatColorHex,
+  useCosmeticsClosetStore,
+  type ClosetApplyResult,
+} from '../../stores/cosmeticsClosetStore';
+import { usePicksStore } from '../../mobile/profile/picksStore';
+import type { ExternalPickerView, NamedChatColor, StreamNookPickerView } from '../../types/profileView';
 import { BADGE_GRID, CardTitle, CosmeticSearch, CustomizeGroup, PAINT_GRID, SubTitle } from './profile/CustomizeParts';
 import { matchesCosmetic } from './profile/cosmeticSearch';
 import { setHoveredTheme } from './profile/profilePreview';
@@ -132,10 +143,6 @@ const extractTwitchBadgeImageId = (imageUrl: string): string | null => {
 };
 
 
-// Selection indicator for the loadout pickers — a flat checkmark chip in the
-// item's top-right corner (replaces the old status dot). `accent` for Twitch /
-// StreamNook selections, the 7TV blue for 7TV cosmetics. Intentionally flat:
-// border + solid fill, no glow or ring.
 const CheckChip = ({ tone = 'accent' }: { tone?: 'accent' | 'seventv' }) => (
   <div
     className={`absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full border border-background flex items-center justify-center ${
@@ -146,8 +153,6 @@ const CheckChip = ({ tone = 'accent' }: { tone?: 'accent' | 'seventv' }) => (
   </div>
 );
 
-// The lock on a badge you have not earned yet. Amber like the tier chips on
-// the theme rows, so "locked" reads the same way everywhere on this tab.
 const LockChip = () => (
   <div className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full border border-background bg-[#2a2418]">
     <Lock size={8} strokeWidth={3} className="text-amber-300/90" />
@@ -170,30 +175,48 @@ const ProfileSettings = () => {
   const [seededProfile] = useState(() => readOwnProfileCache(currentUser?.user_id));
   const profileCardRef = useRef<HTMLDivElement>(null);
   const [isSharing, setIsSharing] = useState(false);
-  // Inner Profile sub-tab. Overview (stats showcase) is the default landing
-  // view; Customize holds the identity editor that used to be the whole pane.
   const [profileTab, setProfileTab] = useState<'overview' | 'customize'>('overview');
-  // Capture-progress UI state. `captureStage` drives which sub-component
-  // shows: 'recording' = determinate bar tied to elapsed/estimated; one
-  // 'finalizing' = indeterminate spinner once the wall-clock has caught
-  // up to the source-animation duration (encode phase). null = idle.
+  const settingsInitialSection = useAppStore((s) => s.settingsInitialSection);
+  const settingsNavSeq = useAppStore((s) => s.settingsNavSeq);
+  const lastHandledSeqRef = useRef(-1);
+  useEffect(() => {
+    if (!settingsInitialSection?.startsWith('customize')) return;
+    if (lastHandledSeqRef.current === settingsNavSeq) return;
+    lastHandledSeqRef.current = settingsNavSeq;
+    const targetId = settingsInitialSection;
+    setProfileTab('customize');
+    useAppStore.setState({ settingsInitialSection: null });
+    requestAnimationFrame(() => {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, [settingsInitialSection, settingsNavSeq]);
+  const picksExt = usePicksStore((s) => s.ext);
+  const picksSn = usePicksStore((s) => s.sn);
+  const [localChatColor, setLocalChatColor] = useState<string | null>(null);
+  const twitchChatColor = picksExt?.chat_color ?? localChatColor ?? null;
+  const [updatingChatColor, setUpdatingChatColor] = useState<string | null>(null);
+  const lastSyncedClosetRef = useRef<ClosetApplyResult | null>(null);
+  useEffect(() => {
+    ensureCosmeticsClosetStarted();
+    return usePicksStore.subscribe((state, prev) => {
+      if (state.ext?.chat_color && state.ext.chat_color !== prev.ext?.chat_color) {
+        setLocalChatColor(null);
+      }
+    });
+  }, []);
+  useEffect(() => {
+    if (profileTab !== 'customize' || !currentUser?.user_id) return;
+    void usePicksStore.getState().loadPicks({
+      userId: currentUser.user_id,
+      login: currentUser.login || currentUser.username || '',
+      displayName: currentUser.display_name || currentUser.login || '',
+    });
+  }, [profileTab, currentUser?.user_id, currentUser?.login, currentUser?.username, currentUser?.display_name]);
   const [captureStage, setCaptureStage] = useState<'recording' | 'finalizing' | null>(
     null,
   );
   const [captureProgress, setCaptureProgress] = useState(0);
-  // Tracks whether the rendered profile card contains anything that
-  // would actually benefit from an animated capture (CSS animations on
-  // the StreamNook tier glow, animated 7TV paints, animated badges or
-  // emotes). Drives whether the "animated" share button is enabled.
-  // Detection re-runs whenever the inputs that affect card rendering
-  // change — see the useEffect further down.
   const [hasAnimatedElements, setHasAnimatedElements] = useState(false);
-  // Portal target inside SettingsDialog's hero row (the right-side slot
-  // alongside the "Profile" title). We render the share buttons into that
-  // slot instead of inline above the card, so the controls sit at the
-  // same vertical level as the hero text and don't push any layout down.
-  // Looked up after mount because the dialog hero renders before this
-  // child does — null until the effect runs.
   const [heroActionsTarget, setHeroActionsTarget] = useState<HTMLElement | null>(null);
   useEffect(() => {
     setHeroActionsTarget(document.getElementById('settings-hero-actions'));
@@ -219,8 +242,6 @@ const ProfileSettings = () => {
     ? getOwnedCosmeticSlugs(currentUser.user_id)
     : new Set<string>();
   const ownedCosmetics = cosmeticsCatalog.filter((c) => ownedCosmeticSlugs.has(c.slug));
-  // Only badges are equippable in the badge slot; relics/frames live in their own
-  // slots, so keep non-badge kinds out of the badge picker below.
   const ownedBadges = ownedCosmetics.filter((c) => c.kind === 'badge');
   // Badges that exist but are not yours yet. Shown locked after your own, so
   // the whole collection is visible; staged/owner-only rows stay out of it.
@@ -232,7 +253,6 @@ const ProfileSettings = () => {
   const activeCosmeticSlug = currentUser?.user_id
     ? getActiveCosmeticSlug(currentUser.user_id)
     : null;
-  // Taken off with the None tile: no StreamNook badge at all.
   const snBadgeOff = isStreamNookBadgeOff(currentUser?.user_id);
   // Exactly one tile is lit: None, the worn badge, or the plain mark a member
   // wears until they pick one (as the phones' picker lights it).
@@ -275,12 +295,9 @@ const ProfileSettings = () => {
   const [cardSlot, setCardSlot] = useState<HTMLDivElement | null>(null);
   const placeCard = (card: React.ReactElement) =>
     cardInColumn ? (cardSlot ? createPortal(card, cardSlot) : null) : card;
-  // Live 7TV global emotes for the mock chat message (fetched once, cached).
   const [previewEmotes, setPreviewEmotes] = useState<PreviewEmote[]>([]);
   useEffect(() => { getPreviewEmotes().then(setPreviewEmotes).catch(() => {}); }, []);
-  // Sections the member has hidden from their public profile.
   const [hiddenSecs, setHiddenSecs] = useState<string[]>(() => seededProfile?.hiddenSections ?? []);
-  // Whether our atmosphere also paints behind our chat messages.
   const [chatAtmosphere, setChatAtmosphereState] = useState(true);
   const [loadoutLoaded, setLoadoutLoaded] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
@@ -389,11 +406,8 @@ const ProfileSettings = () => {
     let inventoryRetries = 0;
 
     const loadProfile = async () => {
-      // INSTANT FIRST PAINT: render the cached profile synchronously, before any
-      // network wait. The 7TV auth validate below is a round-trip to 7TV, and it
-      // used to run FIRST — so even a warm cache took a couple seconds to show an
-      // unthemed card before everything popped in. Now the cache paints
-      // immediately; we only show the loading state when nothing is cached yet.
+      // The cached profile paints synchronously, before the 7TV auth round-trip;
+      // the loading state shows only when nothing is cached yet.
       const cachedProfile = getProfileFromMemoryCache(currentUser.user_id);
       if (cachedProfile && mountedRef.current) {
         applyProfileData(cachedProfile);
@@ -448,9 +462,6 @@ const ProfileSettings = () => {
     return () => clearTimeout(inventoryRetry);
   }, [isAuthenticated, currentUser]);
 
-  // Load this member's saved loadout (which third-party badges they've chosen
-  // to display). Drives the checkmarks in the "Other Badges" picker, the card
-  // preview, and what other StreamNook clients render in chat.
   useEffect(() => {
     if (!currentUser?.user_id) return;
     getIdentityWithCache(currentUser.user_id)
@@ -486,8 +497,6 @@ const ProfileSettings = () => {
     updateProfilePreview({ bumpBadges: true }); // re-resolve the preview's badge row
   }, [loadoutLoaded, chatIdentityBadges, loadout.badges, loadout.customized, currentUser?.user_id]);
 
-  // Load the "use my 7TV paint as my profile theme" preference + premium status
-  // (the paint theme is a premium / supporter feature).
   useEffect(() => {
     if (!currentUser?.user_id) return;
     getProfilePrefs(currentUser.user_id)
@@ -581,9 +590,6 @@ const ProfileSettings = () => {
     openProfilePreview(currentUser.user_id, { hiddenSections: hiddenSecs, profileTheme });
   };
 
-  // Resolve YOUR BTTV Pro badge so it can be offered as a toggle in the picker
-  // below. Pro is WebSocket-only and not in the server-resolved third-party list,
-  // so we fetch it on its own; null means no Pro (toggle hidden).
   useEffect(() => {
     if (!currentUser?.user_id) return;
     let cancelled = false;
@@ -849,6 +855,144 @@ const ProfileSettings = () => {
     }
   };
 
+  const handleSelectChatColor = async (named: NamedChatColor) => {
+    if (!currentUser?.user_id || updatingChatColor) return;
+    if (twitchChatColor?.toLowerCase() === named.hex.toLowerCase()) return;
+    const prev = twitchChatColor;
+    setLocalChatColor(named.hex);
+    setUpdatingChatColor(named.value);
+    usePicksStore.getState().patchExt((e) => ({ ...e, chat_color: named.hex }));
+    try {
+      await invoke('update_user_chat_color', {
+        targetUserId: currentUser.user_id,
+        color: normalizeTwitchChatColor(named.value),
+      });
+    } catch (err) {
+      setLocalChatColor(prev);
+      usePicksStore.getState().patchExt((e) => ({ ...e, chat_color: prev ?? undefined }));
+      addToast(`Could not update chat color: ${String(err)}`, 'error');
+    } finally {
+      if (mountedRef.current) setUpdatingChatColor(null);
+    }
+  };
+
+  const allSeventvPaintsRef = useRef(allSeventvPaints);
+  useEffect(() => {
+    allSeventvPaintsRef.current = allSeventvPaints;
+  }, [allSeventvPaints]);
+
+  const handleClosetApplied = useCallback((res: ClosetApplyResult) => {
+    if (lastSyncedClosetRef.current === res) return;
+    lastSyncedClosetRef.current = res;
+    if (res.twitchBadge) {
+      const tb = res.twitchBadge;
+      setChatIdentityBadges((prev) =>
+        prev.map((b) => ({
+          ...b,
+          is_selected: b.id === tb.setId && b.version === tb.version,
+        })),
+      );
+    }
+    if (res.seventvPaint.status === 'cleared') {
+      setSeventvPaint(null);
+      setAllSeventvPaints((prev) => prev.map((p) => ({ ...p, selected: false })));
+    } else if (res.seventvPaint.status === 'set') {
+      const pid = res.seventvPaint.id;
+      const found =
+        allSeventvPaintsRef.current.find((p) => p.id === pid) ??
+        (res.seventvPaint.def as SevenTVPaint | undefined) ??
+        null;
+      if (found) setSeventvPaint(found);
+      setAllSeventvPaints((prev) => prev.map((p) => ({ ...p, selected: p.id === pid })));
+    }
+    if (res.seventvBadge.status === 'cleared') {
+      setSeventvBadges((prev) => prev.map((b) => ({ ...b, selected: false })));
+      useAppStore.getState().updateProfilePreview({ bumpBadges: true });
+    } else if (res.seventvBadge.status === 'set') {
+      const bid = res.seventvBadge.id;
+      setSeventvBadges((prev) => prev.map((b) => ({ ...b, selected: b.id === bid })));
+      useAppStore.getState().updateProfilePreview({ bumpBadges: true });
+    }
+    if (res.chatColor) {
+      const hex = twitchChatColorHex(res.chatColor) ?? res.chatColor;
+      setLocalChatColor(hex);
+    }
+  }, []);
+
+  useEffect(() => {
+    const uid = currentUser?.user_id;
+    if (!uid) return;
+    return useCosmeticsClosetStore.subscribe((state, prev) => {
+      const res = state.lastResult;
+      if (!res || res === prev.lastResult || res.userId !== uid) return;
+      handleClosetApplied(res);
+    });
+  }, [currentUser?.user_id, handleClosetApplied]);
+
+  const closetExtView: ExternalPickerView = {
+    seventv_signed_in: seventvAuthConnected || Boolean(picksExt?.seventv_signed_in),
+    seventv_user_id: seventvUserId ?? picksExt?.seventv_user_id,
+    paints:
+      allSeventvPaints.length > 0
+        ? allSeventvPaints.map((p) => ({
+            id: p.id,
+            name: p.name,
+            def: p as never,
+            worn: Boolean((p as { selected?: boolean }).selected || seventvPaint?.id === p.id),
+            cannot_wear: !canWear(p),
+          }))
+        : (picksExt?.paints ?? []),
+    seventv_badges:
+      seventvBadges.length > 0
+        ? seventvBadges.map((b) => ({
+            badge: {
+              id: b.id,
+              name: b.name,
+              title: b.tooltip || b.name,
+              url: getBadgeImageUrls(b as never).url4x || '',
+              fallbacks: getBadgeFallbackUrls(b.id).slice(1),
+            },
+            worn: Boolean((b as { selected?: boolean }).selected),
+            cannot_wear: !canWear(b),
+          }))
+        : (picksExt?.seventv_badges ?? []),
+    drops_signed_in: picksExt?.drops_signed_in ?? chatIdentityBadges.length > 0,
+    twitch_selectable:
+      chatIdentityBadges.length > 0 ? chatIdentityBadges : (picksExt?.twitch_selectable ?? []),
+    twitch_earned: picksExt?.twitch_earned ?? [],
+    chat_clients: picksExt?.chat_clients ?? [],
+    chat_color: twitchChatColor ?? undefined,
+    named_colors:
+      picksExt?.named_colors && picksExt.named_colors.length > 0
+        ? picksExt.named_colors
+        : [...NAMED_TWITCH_CHAT_COLORS],
+  };
+
+  const closetSnView: StreamNookPickerView | null = picksSn
+    ? {
+        ...picksSn,
+        badge_hidden: snBadgeOff,
+        badges: picksSn.badges.map((b) => ({
+          ...b,
+          worn: !snBadgeOff && b.slug === wornSnSlug,
+        })),
+      }
+    : streamNookUserNumber !== null
+      ? {
+          badges: ownedBadges.map((c) => ({
+            slug: c.slug,
+            name: c.name,
+            image_url: resolveCosmeticAsset(c, { chatSize: true }) ?? undefined,
+            worn: !snBadgeOff && c.slug === wornSnSlug,
+          })),
+          badge_hidden: snBadgeOff,
+          atmospheres: [],
+          theme: profileTheme,
+          show_chat_toggle: true,
+          chat_atmosphere: chatAtmosphere,
+        }
+      : null;
+
   const handleOpen7TVCosmetics = async () => {
     if (!seventvUserId) return;
     const { open } = await import('@tauri-apps/plugin-shell');
@@ -867,10 +1011,6 @@ const ProfileSettings = () => {
     setCaptureStage('recording');
     setCaptureProgress(0);
 
-    // Fresh pull before capture: clear the cosmetics memory cache and
-    // re-fetch so the card reflects current backend state, not whatever
-    // was cached from an earlier session. Cheap if data hasn't actually
-    // changed (network round-trips, but no DOM work if results match).
     if (currentUser?.user_id) {
       try {
         clearCosmeticsMemoryCache();
@@ -908,8 +1048,6 @@ const ProfileSettings = () => {
       requestAnimationFrame(() => requestAnimationFrame(() => r())),
     );
 
-    // Subscribe to the diagnostic stats event so we can include actual
-    // achieved frame count / fps in the success toast.
     type CaptureStats = {
       frame_count: number;
       capture_ms: number;
@@ -925,12 +1063,6 @@ const ProfileSettings = () => {
       },
     );
 
-    // Progress UI driver. We know the recording phase runs for
-    // `expectedDuration` (the source animation cycle, capped at the WebP
-    // max). Past that, capture is done and the encode phase starts — we
-    // flip to the indeterminate 'finalizing' spinner so the user knows
-    // something is still happening but doesn't see a stalled progress
-    // bar.
     const expectedDuration = estimateCaptureDurationMs(profileCardRef.current);
     const progressStart = Date.now();
     const progressInterval = window.setInterval(() => {
@@ -985,7 +1117,6 @@ const ProfileSettings = () => {
   const selectedGlobalBadge = chatIdentityBadges.find((b) => b.is_selected);
   const selected7TVBadge = seventvBadges.find((b: any) => b.selected);
 
-  // ── Third-party loadout (the cross-client "what shows in chat" selection) ──
   // Show-all by default (`customized === false`): an un-curated member wears
   // every third-party badge their chat apps give them (one per category,
   // excluding owned-only and opt-in BTTV Pro), matching non-members in chat.
@@ -1425,11 +1556,11 @@ const ProfileSettings = () => {
               cardInColumn ? 'col-start-2 row-start-1 justify-self-end min-w-[96px]' : 'min-w-[120px]'
             }`}
           >
-            <div className="text-[9px] uppercase tracking-[0.36em] font-medium text-white/35 mb-3">
+            <div className="text-[9px] uppercase tracking-[0.36em] font-medium text-textMuted/70 mb-3">
               StreamNook
             </div>
             <div className="flex items-baseline justify-center gap-1.5 mb-3">
-              <span className="text-[11px] text-white/30 font-light leading-none">Nº</span>
+              <span className="text-[11px] text-textMuted/70 font-light leading-none">Nº</span>
               <span className={tier.numberClassName}>{streamNookUserNumber}</span>
               <span className="text-[11px] font-light leading-none invisible" aria-hidden="true">
                 Nº
@@ -1452,7 +1583,7 @@ const ProfileSettings = () => {
           <button
             type="button"
             onClick={showLivePreview}
-            className="flex-shrink-0 inline-flex items-center rounded-md bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25"
+            className="flex-shrink-0 inline-flex items-center rounded-md bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 [html[data-theme-tone=light]_&]:bg-emerald-600/15 [html[data-theme-tone=light]_&]:text-emerald-800 [html[data-theme-tone=light]_&]:hover:bg-emerald-600/25"
           >
             Show live preview
           </button>
@@ -1532,7 +1663,7 @@ const ProfileSettings = () => {
             <button
               type="button"
               onClick={showLivePreview}
-              className="flex-shrink-0 inline-flex items-center rounded-md bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25"
+              className="flex-shrink-0 inline-flex items-center rounded-md bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 [html[data-theme-tone=light]_&]:bg-emerald-600/15 [html[data-theme-tone=light]_&]:text-emerald-800 [html[data-theme-tone=light]_&]:hover:bg-emerald-600/25"
             >
               Show live preview
             </button>
@@ -1579,6 +1710,7 @@ const ProfileSettings = () => {
               thirdParty={shownThirdParty}
               displayName={currentUser.display_name || currentUser.login || ''}
               paint={seventvPaint}
+              chatColor={twitchChatColor}
               emotes={previewEmotes}
             />
             {/* The sections, a jump away, with the one in view lit: a big
@@ -1588,6 +1720,16 @@ const ProfileSettings = () => {
             </div>
           </aside>
           <div className="min-w-0 space-y-4 xl:order-1">
+      {currentUser?.user_id && (
+        <ClosetSection
+          userId={currentUser.user_id}
+          login={currentUser.login || currentUser.username || ''}
+          ext={closetExtView}
+          sn={closetSnView}
+          isMember={streamNookUserNumber !== null}
+          onApplied={handleClosetApplied}
+        />
+      )}
       <CustomizeGroup
         title="Badges and paints"
         note="Pick what shows beside your name in chat."
@@ -1876,6 +2018,49 @@ const ProfileSettings = () => {
             {isFetchingIdentity ? 'Loading badges...' : 'No badges available'}
           </p>
         )}
+
+        <div className="mt-4 border-t border-borderSubtle pt-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-textMuted">
+              Chat color
+            </span>
+            {twitchChatColor &&
+              !NAMED_TWITCH_CHAT_COLORS.some((c) => c.hex.toLowerCase() === twitchChatColor.toLowerCase()) && (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-textSecondary">
+                  <span
+                    className="inline-block h-3 w-3 rounded-full border border-borderSubtle"
+                    style={{ backgroundColor: twitchChatColor }}
+                  />
+                  Custom {twitchChatColor}
+                </span>
+              )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(picksExt?.named_colors && picksExt.named_colors.length > 0
+              ? picksExt.named_colors
+              : NAMED_TWITCH_CHAT_COLORS
+            ).map((named) => {
+              const selected = twitchChatColor?.toLowerCase() === named.hex.toLowerCase();
+              return (
+                <Tooltip key={named.value} content={named.label} side="top">
+                  <button
+                    type="button"
+                    disabled={Boolean(updatingChatColor)}
+                    onClick={() => void handleSelectChatColor(named)}
+                    aria-label={named.label}
+                    aria-pressed={selected}
+                    className={`h-6 w-6 rounded-full border transition-transform hover:scale-110 ${
+                      selected
+                        ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface'
+                        : 'border-borderSubtle'
+                    }`}
+                    style={{ backgroundColor: named.hex }}
+                  />
+                </Tooltip>
+              );
+            })}
+          </div>
+        </div>
       </section>
       )}
 

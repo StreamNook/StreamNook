@@ -1,8 +1,6 @@
 // Lightweight quick-add modal shown when a 7TV emote is left-clicked in chat.
-// It is standalone: it does NOT open the full 7TV Emotes overlay. It loads the
-// channels you can edit for its cross-channel add picker. If you're not
-// connected to 7TV, the modal shows a Connect button that opens the 7TV login
-// and reloads once you're signed in.
+// Standalone: it does not open the full 7TV Emotes overlay. Without a 7TV
+// connection it shows a Connect button that opens the 7TV login.
 import { useCallback, useEffect, useState } from 'react';
 import { useEmoteCardStore } from '../stores/emoteCardStore';
 import { invoke } from '@tauri-apps/api/core';
@@ -36,8 +34,6 @@ export default function EmoteSpotlight() {
       const list = await getEditableChannels(undefined, true);
       setChannels(list.filter((c) => c.inviteState === 'ACCEPTED' && c.perms.manageEmotes));
     } catch {
-      // Token rejected / network error: treat as not connected. The modal shows
-      // the Connect button and the emote info either way.
       setChannels([]);
     } finally {
       setLoading(false);
@@ -50,7 +46,6 @@ export default function EmoteSpotlight() {
     load();
   }, [spotlight, load]);
 
-  // Reload when a 7TV login completes (the Connect button opens that window).
   useEffect(() => {
     if (!spotlight) return;
     let un: (() => void) | undefined;

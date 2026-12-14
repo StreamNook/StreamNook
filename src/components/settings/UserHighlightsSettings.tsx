@@ -3,8 +3,12 @@ import { invoke } from '@tauri-apps/api/core';
 import { Plus, Trash2 } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
+import { IS_MOBILE } from '../../utils/platform';
 import { SettingsSection } from './_primitives';
+import { HighlightSoundRow } from './HighlightSoundRow';
 import type { HighlightUser } from '../../types';
+
+const DEFAULT_COOLDOWN_SECONDS = 3;
 
 /** One edit to the stored user highlights; Rust makes new entries and stores
  *  logins trimmed and lowercased. Answers the list as stored, or null when
@@ -30,6 +34,22 @@ const UserHighlightsSettings = () => {
     return stored?.find((u) => u.id === id)?.[field];
   };
 
+  const saveCooldown = (id: string) => async (text: string) => {
+    const raw = parseInt(text, 10);
+    const stored = await editUsers({
+      op: 'update',
+      id,
+      patch: { cooldown_seconds: Number.isFinite(raw) ? raw : DEFAULT_COOLDOWN_SECONDS },
+    });
+    const seconds = stored?.find((u) => u.id === id)?.cooldown_seconds;
+    return seconds === undefined ? undefined : String(seconds);
+  };
+
+  const saveVolume = (id: string) => async (volume: number) => {
+    const stored = await editUsers({ op: 'update', id, patch: { sound_volume: volume } });
+    if (stored) await useAppStore.getState().loadSettings().catch(() => {});
+  };
+
   const removeUser = (id: string) => void editUsers({ op: 'remove', id });
 
   return (
@@ -53,7 +73,7 @@ const UserHighlightsSettings = () => {
         )}
 
         {users.map((u) => (
-          <div key={u.id} className="bg-glass/30 rounded-lg p-3">
+          <div key={u.id} className="bg-glass/30 rounded-lg p-3 space-y-2">
             <div className="flex items-center gap-2">
               <button
                 onClick={() => patchUser(u.id, { enabled: !u.enabled })}
@@ -95,7 +115,7 @@ const UserHighlightsSettings = () => {
               </button>
             </div>
 
-            <div className="flex items-center gap-4 pl-11 pt-2 text-xs text-textSecondary">
+            <div className={`flex items-center gap-4 ${IS_MOBILE ? 'pl-0' : 'pl-11'} text-xs text-textSecondary`}>
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
                   type="checkbox"
@@ -106,6 +126,16 @@ const UserHighlightsSettings = () => {
                 Keep tinted
               </label>
             </div>
+
+            <HighlightSoundRow
+              soundId={u.sound_id}
+              soundVolume={u.sound_volume}
+              cooldownSeconds={u.cooldown_seconds}
+              onSoundChange={(next) => patchUser(u.id, { sound_id: next })}
+              onVolumeCommit={saveVolume(u.id)}
+              onCooldownSave={saveCooldown(u.id)}
+              labelPrefix="User highlight"
+            />
           </div>
         ))}
 

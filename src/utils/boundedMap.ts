@@ -12,11 +12,7 @@ export function boundedSet<K, V>(map: Map<K, V>, key: K, value: V, max: number):
   map.set(key, value);
 }
 
-/**
- * Add to a module-level Set with a hard size cap, evicting the oldest-inserted
- * value first when the set is full and the value is new (Set iteration order is
- * insertion order). Same eviction order as boundedSet.
- */
+/** The Set twin of boundedSet, with the same eviction order. */
 export function boundedAdd<V>(set: Set<V>, value: V, max: number): void {
   if (!set.has(value) && set.size >= max) {
     const oldest = set.values().next();

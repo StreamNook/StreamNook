@@ -1,7 +1,5 @@
 /**
- * The colour arithmetic behind the immersive light. A frame of pixels goes in,
- * the colours for each edge come out; nothing here knows what a video element
- * is, which is why it lives apart from the hook that drives it.
+ * The colour arithmetic behind the immersive light: a frame of pixels in, the colours for each edge out.
  *
  * This answers a different question from `services::media_glow` in Rust, and
  * the two must not be collapsed into one. Rust answers "what colour IS this
@@ -149,11 +147,7 @@ export function cssColour(c: Rgb): string {
   return `rgb(${v(c.r)} ${v(c.g)} ${v(c.b)})`;
 }
 
-/** Everything one frame yields. Split from the readback so the whole
- *  per-frame extraction is one pure function over a pixel buffer: that is the
- *  part worth testing, and it needs neither a DOM nor a decoder to run.
- *
- *  Thirds rather than halves vertically: the middle of a frame is usually the
+/** Thirds rather than halves vertically: the middle of a frame is usually the
  *  subject and the least like either edge, so excluding it keeps the top and
  *  bottom readings distinct instead of both drifting toward the centre. */
 export interface FrameColours {

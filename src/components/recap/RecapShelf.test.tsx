@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
-// Where the Recap years show outside the story. Desktop: the newest year's
-// card leads the profile only while Rust calls it fresh (its season), and
-// every year sits as a chip in Your Twitch; a press opens that year's story.
-// Phone: the same season card on the You tab, and one list row that opens the
-// newest year. With no years (or signed out), none of it is there.
+// Where the Recap years show outside the story: the newest year's card leads
+// the profile only while Rust calls it fresh, every year is a chip in Your
+// Twitch, and the phone has the same card plus one list row. With no years
+// (or signed out), none of it is there.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

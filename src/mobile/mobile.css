@@ -13,7 +13,6 @@
   flex-direction: column;
   overflow: hidden;
   font-size: 14px;
-  /* 56: icons only (five tabs left no room for labels), a 44 px pill inside. */
   --sn-tabbar-h: 56px;
   --sn-safe-t: var(--sn-inset-t, env(safe-area-inset-top, 0px));
   --sn-safe-r: var(--sn-inset-r, env(safe-area-inset-right, 0px));
@@ -71,7 +70,6 @@ body:has(.sn-mobile) .glass-input:focus {
     0 0 0 0.5px rgba(0, 0, 0, 0.4);
 }
 
-/* Focus is a brighter rim, not a trench. */
 body:has(.sn-mobile) .glass-input:focus-within,
 body:has(.sn-mobile) .glass-input:focus {
   box-shadow:
@@ -80,7 +78,6 @@ body:has(.sn-mobile) .glass-input:focus {
     0 0 0 0.5px rgba(0, 0, 0, 0.4);
 }
 
-/* Screen container between the safe top and the tab bar. */
 .sn-mobile-screen {
   flex: 1;
   min-height: 0;
@@ -164,7 +161,6 @@ body:has(.sn-mobile) .glass-input:focus {
   }
 }
 
-/* Minimum touch target for interactive rows/buttons in the mobile tree. */
 .sn-touch {
   min-height: 44px;
   min-width: 44px;
@@ -230,11 +226,7 @@ html[data-motion='reduced'] .sn-mobile .sn-turn-video {
 
 /* Bottom clearance for scroll content that runs behind the floating pill tab
    bar. The bar sits at `safe-b + 14px` and is `--sn-tabbar-h` tall, so it ends
-   at `safe-b + 70px`; everything past that is breathing room.
-   Was +34px, which left only 20px of daylight — enough on a long list, but the
-   You screen ends in the Sign out row and is barely taller than the viewport,
-   so at rest the row sat right against the bar and looked tucked underneath it.
-   +64px gives a clear gap and makes it obvious the row is a row, not chrome. */
+   at `safe-b + 70px`; everything past that is breathing room. */
 .sn-tabbar-clearance {
   padding-bottom: calc(var(--sn-tabbar-h, 56px) + var(--sn-safe-b, 0px) + 64px);
 }
@@ -278,22 +270,40 @@ html[data-motion='reduced'] .sn-mobile .sn-turn-video {
   transform: translateX(6%);
 }
 
-/* Concentric corners on the stream cards. The preview sits 8px inside the
-   card, so its corner is the card's minus 8px in the same corner shape, and
-   the two curves share a center. A 4px preview inside an 8px (or 24px
-   squircle) card read as two unrelated shapes. Round cards are 18px here, a
-   step softer than desktop's 8px; the squircle keeps desktop's 24px. */
+/* Concentric corners on the stream cards. The preview sits 6px inside the
+   card padding plus .glass-panel's 1px border (7px physical inset), so its
+   corner is the card's minus 7px in the same corner shape and both curves
+   share a center. Round cards are 16px (9px preview); squircle are 22px. */
 .sn-mobile .media-card {
-  --media-card-radius: 18px;
+  --media-card-radius: 16px;
 }
 @supports (corner-shape: squircle) {
   .sn-mobile .media-card {
-    --media-card-radius: 24px;
+    --media-card-radius: 22px;
   }
 }
 .sn-mobile .media-card .sn-card-thumb {
-  border-radius: calc(var(--media-card-radius) - 8px);
+  border-radius: calc(var(--media-card-radius) - 7px);
   corner-shape: var(--media-card-corner);
+}
+
+/* Favorites glass heart + count tokens: luminous pink glass on dark themes,
+   deepened rose ink on light themes so both meet contrast on pale surfaces. */
+.sn-mobile {
+  --sn-heart-fill-top: rgba(255, 255, 255, 0.4);
+  --sn-heart-fill-mid: rgba(236, 72, 153, 0.2);
+  --sn-heart-fill-bot: rgba(236, 72, 153, 0.6);
+  --sn-heart-stroke-top: rgba(255, 255, 255, 0.8);
+  --sn-heart-stroke-bot: rgba(255, 255, 255, 0.1);
+  --sn-fav-count: color-mix(in srgb, var(--color-highlight-pink) 58%, var(--color-text-secondary));
+}
+:root[data-theme-tone='light'] .sn-mobile {
+  --sn-heart-fill-top: rgba(244, 114, 182, 0.55);
+  --sn-heart-fill-mid: rgba(219, 39, 119, 0.78);
+  --sn-heart-fill-bot: rgba(190, 24, 93, 0.92);
+  --sn-heart-stroke-top: rgba(157, 23, 77, 0.6);
+  --sn-heart-stroke-bot: rgba(157, 23, 77, 0.3);
+  --sn-fav-count: color-mix(in srgb, var(--color-highlight-pink) 42%, black);
 }
 
 /* One tile of the badge wall. Several hundred of these mount at once; with
@@ -618,18 +628,15 @@ html[data-theme-tone="light"] .sn-inbox-badge--plain {
     inset 0 0 0 1px color-mix(in srgb, var(--color-unread) 60%, transparent),
     0 0 0 2px rgba(0, 0, 0, 0.55);
 }
-/* The kind's mark on a face's corner. */
 .sn-inbox-kind {
   background: var(--color-background-tertiary);
   color: var(--color-accent-on-surface, var(--color-accent));
   box-shadow: 0 0 0 1.5px var(--color-background-secondary);
 }
-/* A one-line snippet fades at its end instead of an ellipsis. */
 .sn-inbox-fade-end {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
 }
-/* The list runs under a soft fade at its foot. */
 .sn-inbox-list {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
@@ -656,6 +663,14 @@ html[data-theme-tone="light"] .sn-inbox-badge--plain {
   --color-background-tertiary: #1a1a1b;
   --color-border: rgba(151, 177, 185, 0.3);
   --color-border-subtle: rgba(151, 177, 185, 0.1);
+}
+.sn-dark-ink .sn-segment-track,
+:root[data-theme-tone='light'] .sn-dark-ink .sn-segment-track {
+  background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)), #1a1a1b;
+}
+.sn-dark-ink .sn-segment-track .glaze-selected,
+:root[data-theme-tone='light'] .sn-dark-ink .sn-segment-track .glaze-selected {
+  background-color: rgba(255, 255, 255, 0.14);
 }
 /* A rank's own color on its number and name: bright on a dark sheet, deepened
    on a light theme so gold and the pale ranks still read, bright again under an

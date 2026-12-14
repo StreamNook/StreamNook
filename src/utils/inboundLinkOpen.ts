@@ -5,7 +5,6 @@
 
 import { Logger } from './logger';
 
-/** What a link names, as Rust serializes it (`InboundLink`). */
 export type InboundLinkTarget =
   | { kind: 'watch'; key: string }
   | { kind: 'badge'; setId: string; version: string }
@@ -14,13 +13,11 @@ export type InboundLinkTarget =
 /** Rust emits this with the stored link's stamp (a number) for every link. */
 export const INBOUND_LINK_EVENT = 'streamnook:link';
 
-/** What the category lookup answers (`CategoryAnswer` in Rust). */
 export type CategoryAnswer =
   | { state: 'found'; id: string; name: string; box_art_url: string; viewer_count: number | null }
   | { state: 'missing' }
   | { state: 'unreachable' };
 
-/** Read a link from Rust's JSON; null when it is not one. */
 export function readInboundLink(raw: unknown): InboundLinkTarget | null {
   if (!raw || typeof raw !== 'object') return null;
   const link = raw as Record<string, unknown>;
@@ -49,7 +46,6 @@ export function readTakenLink(raw: unknown): { link: InboundLinkTarget; at: numb
   return read ? { link: read, at } : null;
 }
 
-/** Read the category lookup's answer; null when it is not one. */
 export function readCategoryAnswer(raw: unknown): CategoryAnswer | null {
   if (!raw || typeof raw !== 'object') return null;
   const answer = raw as Record<string, unknown>;
@@ -70,15 +66,11 @@ export function readCategoryAnswer(raw: unknown): CategoryAnswer | null {
   };
 }
 
-/** What `openInboundLink` needs from the shell; stubbed in tests. */
 export interface InboundLinkDeps {
-  /** Starts the stream a watch link names. */
   startStream: (key: string) => void;
   /** Closes a badge sheet or placeholder, so it cannot stay over a new stream. */
   closeLinkSheet: () => void;
-  /** Opens the badge a badge link names. */
   openBadge: (setId: string, version: string) => void;
-  /** Closes the shell's own layers that sit over the screens. */
   closeAppLayers: () => void;
   /** Opens the category screen for an id, nameless; the screen names itself. */
   openCategory: (id: string) => void;
@@ -114,11 +106,9 @@ export function clearHeldLink(): void {
  * (a category screen resolves its own nameless id).
  */
 export function openInboundLink(link: InboundLinkTarget, deps: InboundLinkDeps): void {
-  // A newer open replaces a link that was only waiting.
   clearHeldLink();
   switch (link.kind) {
     case 'watch':
-      // An open badge sheet would otherwise stay over the stream.
       deps.closeLinkSheet();
       deps.startStream(link.key);
       return;
@@ -220,7 +210,6 @@ export function startLinkDrain(deps: {
  *  clock; 0 when unknown). */
 export type PhoneTap = { kind: 'whisper' | 'mention' | 'channel'; value: string; at: number };
 
-/** What the phone's doors need from the shell; stubbed in tests. */
 export interface PhoneLinkDoorDeps {
   /** True while a badge or category link must wait: the app is in picture in picture or not visible. */
   shouldHold: () => boolean;
@@ -234,14 +223,11 @@ export interface PhoneLinkDoorDeps {
 }
 
 export interface PhoneLinkDoors {
-  /** A link taken from the slot, with the moment it arrived. */
   onLink: (link: InboundLinkTarget, at?: number) => void;
   channelTap: (login: string, at?: number) => void;
   mentionTap: (id: string, at?: number) => void;
   whisperTap: (key: string, at?: number) => void;
-  /** The tap this mount took from the activity, if any. */
   mountTap: (tap: PhoneTap | null) => void;
-  /** Runs the mount's tap, then the one link drain; returns its cleanup. */
   mountDrain: (opts: { tap: PhoneTap | null; listen: LinkListen; take: () => Promise<unknown> }) => () => void;
   /** Opens the held link once the app is back (visible and out of picture in picture). */
   release: () => void;

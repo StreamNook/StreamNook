@@ -3,7 +3,6 @@
 // chat stacks this window has mounted, which of them are on screen and which
 // pins are in view. This keeps that map and sends it in one debounced call.
 //
-// Rules (PLAN 4a/4b):
 // - `page` is this document (`performance.timeOrigin`); `seq` orders its calls
 //   and survives a hot reload (`import.meta.hot.data`). Rust drops older ones.
 // - Every mount has its own token; an unmount removes only its own entry, so a
@@ -20,7 +19,6 @@ export interface PinRoomRef {
   channel: string;
 }
 
-/** What one mounted stack says about itself (Rust `SurfaceIn`, minus the token). */
 export interface PinSurfaceSpec {
   /** `main-chat`, `dock`, `pane:<leaf id>`, `pane:<entryKey>`, `main-provider`,
    *  `blended`, `phone-watch`, `phone-chats`. */
@@ -94,7 +92,6 @@ export function createPinSurfaceRegistry(deps: PinSurfaceRegistryDeps) {
     [...surfaces.entries()].map(([token, s]) => ({
       ...s,
       token,
-      // Nothing is in view on a surface that is not shown.
       visible: s.shown ? s.visible.slice(0, VISIBLE_MAX) : [],
     }));
 
@@ -123,7 +120,6 @@ export function createPinSurfaceRegistry(deps: PinSurfaceRegistryDeps) {
       surfaces.set(token, spec);
       queue();
     },
-    /** Merge changes into one mount's entry; sends only when something changed. */
     update(token: string, patch: Partial<PinSurfaceSpec>): void {
       const prev = surfaces.get(token);
       if (!prev) return;
@@ -132,7 +128,6 @@ export function createPinSurfaceRegistry(deps: PinSurfaceRegistryDeps) {
       surfaces.set(token, next);
       queue();
     },
-    /** Removes this mount's entry only. */
     unregister(token: string): void {
       if (surfaces.delete(token)) queue();
     },
@@ -158,14 +153,9 @@ export function createPinSurfaceRegistry(deps: PinSurfaceRegistryDeps) {
     },
     isEnabled: () => enabled,
     size: () => surfaces.size,
-    /** Test and debug read. */
     peek: () => snapshot(),
   };
 }
-
-// ---------------------------------------------------------------------------
-// This window's registry
-// ---------------------------------------------------------------------------
 
 const hotData = (import.meta as unknown as { hot?: { data: Record<string, unknown> } }).hot?.data;
 

@@ -91,7 +91,6 @@ export function useChatterLook({ provider, userId, name, login, shownName, color
     });
   }, [key, inStore, provider, name, login, color]);
 
-  // Membership loads after first paint; re-render when it lands.
   useSyncExternalStore(subscribeStreamNookRegistryVersion, getStreamNookRegistryVersion, getStreamNookRegistryVersion);
 
   const showBadges = useAppStore((s) => s.settings.chat_design?.show_badges);
@@ -113,8 +112,6 @@ export function useChatterLook({ provider, userId, name, login, shownName, color
     [showBadges, showThirdParty, hiddenProviders, twitchBadges, seventvBadgeRaw, thirdPartyAll],
   );
 
-  // Battery Saver or Freeze emotes draws the paint's first frame
-  // (utils/lowPower), as chat rows do.
   const stillPaint = useStillChat();
   const baseColor = adjustNameColor(getColorOverride(key, overrides) ?? (color || storeColor || null));
   const nameStyle = useMemo<CSSProperties>(() => {

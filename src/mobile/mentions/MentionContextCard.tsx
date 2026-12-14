@@ -13,7 +13,6 @@ import { dismissContextCard, KIND_LABEL, type MentionEntry } from './mentionInbo
 
 export const MentionContextCard: React.FC<{
   entry: MentionEntry;
-  /** The card's slot in the stack; absent, it draws as the standalone card. */
   stack?: StackCardControl;
   measure?: (kind: StackKind, form: 'strip' | 'open' | 'line', height: number) => void;
   /** Whether the card opens once as it appears. False where opening it would move
@@ -32,7 +31,6 @@ export const MentionContextCard: React.FC<{
     openedFor.current = entry.id;
     if (!isOpen) toggle?.();
   }, [autoOpen, placed, isOpen, toggle, entry.id]);
-  // Rust hands over the readable color the chat row shows.
   const color = entry.sender_color ?? undefined;
   const when = agoLabel(new Date(entry.at_ms).toISOString()) ?? '';
   const rootRef = React.useRef<HTMLDivElement>(null);

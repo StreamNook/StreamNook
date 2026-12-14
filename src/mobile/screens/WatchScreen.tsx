@@ -1,20 +1,7 @@
-// The watch layer.
-//
-// Portrait full: 16:9 player band + the desktop-identity chat header (blurred
-// overlay with stream info, pinned strip, HypeTrainBanner) + chat, with the
-// poll and prediction cards mounted over the chat like desktop.
-// Landscape: immersive full-bleed player (system bars hidden) + chat toggle.
-//
-// SHRINKING IS ONE CONCEPT WITH TWO BACKINGS. The viewer sees one thing, a
-// small floating player, reached by dragging the band down, by the minimize
-// control, or by pressing back:
-//   - inside the app it is the mini box, so the tab shell stays live behind it
-//     and browsing continues with the stream playing (tap to expand, X to
-//     close);
-//   - leave the app and the OS takes over with system PiP, which floats over
-//     every app but necessarily takes StreamNook's own UI off screen, since a
-//     single activity IS the PiP window.
-// Nothing in the UI calls system PiP directly. It is what leaving the app does.
+// The watch layer: portrait is a 16:9 player band over the desktop-identity chat
+// header and chat; landscape is an immersive full-bleed player with a chat toggle.
+// Shrinking is one concept with two backings: the mini box inside the app, and
+// system PiP when leaving it. Nothing in the UI calls system PiP directly.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AnimatePresence,
@@ -26,6 +13,7 @@ import {
 } from 'framer-motion';
 import { SpeakerHigh, SpeakerSlash, X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
+import { useEffectiveChatSettings } from '../../components/chat/chatProfileContextStore';
 import { backTakenBeforePlayer, useMobileNavStore } from '../navStore';
 import { useRoomPins } from '../chat/useRoomPins';
 import { useChatTabsStore } from '../chat/chatTabsStore';
@@ -142,27 +130,11 @@ const MINI_GUTTER = 16;
 // (56 px, icons only, riding 14 px above the gesture strip).
 const BOTTOM_GAP = 104;
 
-// Where the mini player is ALLOWED to be.
-//
-// This exists because of a bug with a very specific shape: minimize to the mini
-// player, then swipe up to leave the app, and the box flew to the top of the
-// screen, clipped off, and was never reachable again - and because the WebView
-// is never torn down (unconsumed back is moveTaskToBack, the home swipe
-// auto-enters PiP), it stayed stranded across what looks to the viewer like an
-// app restart.
-//
-// Three defects fed it:
-//   1. The release snap clamped y from ONE SIDE only (a bare Math.min), so any
-//      short viewport drove y negative. The drag path was two-sided; the release
-//      path was not.
-//   2. The bounds were hardcoded 12 / 104 and inset-blind, so at the top the
-//      56x56 close-X quadrant sat under the status bar and could not be tapped.
-//   3. Nothing re-clamped the stored position when the viewport CHANGED, and a
-//      gesture-nav home swipe auto-enters PiP, which resizes the activity to
-//      roughly 213x120 CSS px MID-GESTURE. The snap then ran against that
-//      viewport: y = min(pos.y, 120 - 113 - 104) = -97.
-//
-// So there is now ONE clamp, every writer goes through it, and it takes insets.
+// Where the mini player is ALLOWED to be: the one clamp every writer goes
+// through. It is two-sided and takes insets, so a viewport that shrinks
+// mid-gesture (a gesture-nav home swipe auto-enters PiP and resizes the activity
+// to about 213x120 CSS px) cannot strand the box off screen, because the
+// WebView is never torn down and a bad position would survive an app restart.
 function clampMini(
   x: number,
   y: number,
@@ -184,8 +156,7 @@ function clampMini(
   const bottom = Math.max(floor, ins.bottom + ins.gestureBottom + EDGE_GAP);
 
   // Math.max applied LAST, so that on a viewport too small to satisfy both
-  // bounds the box lands at the top-left edge rather than off-screen. Getting
-  // this order wrong is exactly how defect 1 above shipped.
+  // bounds the box lands at the top-left edge rather than off-screen.
   return {
     x: Math.max(left, Math.min(vw - boxW - right, x)),
     y: Math.max(top, Math.min(vh - boxH - bottom, y)),
@@ -193,7 +164,6 @@ function clampMini(
 }
 
 const TAP_SLOP_PX = 8;
-// Over the video only the mentions pinned for you are asked of the stack.
 const PINS_ONLY: readonly StackKind[] = ['mention_pins'];
 // The lower third over the video: every card but the fundraiser, which waits
 // for the grown chat (a strip with Donate over a stream is one line too many).
@@ -230,8 +200,6 @@ export const WatchScreen: React.FC = () => {
   const playerMode = useMobileNavStore((s) => s.playerMode);
   const setPlayerMode = useMobileNavStore((s) => s.setPlayerMode);
   const shape = useWindowShape();
-  // Landscape chat starts as the person last left it (fullscreen_chat.landscape_open):
-  // shown beside the stream until they hide it. setLandscapeChat below saves each change.
   const [landscapeChat, setLandscapeChatShown] = useState(
     () => useAppStore.getState().settings.fullscreen_chat?.landscape_open ?? true,
   );
@@ -243,12 +211,15 @@ export const WatchScreen: React.FC = () => {
   // The hype train's level-up confetti, thrown over the chat column as on
   // desktop (ChatWidget): some lands on the composer's controls and stays
   // until a finger brushes or taps it off. `burst` counts level-ups.
-  const hypeConfettiEnabled = useAppStore((s) => s.settings.chat_design?.hype_confetti ?? true);
+  const { showHypeTrain, hypeConfettiEnabled } = useEffectiveChatSettings();
   const [hypeConfetti, setHypeConfetti] = useState<{ burst: number; golden: boolean; colors: string[] } | null>(null);
-  const throwHypeConfetti = useCallback((golden: boolean, colors: string[]) => {
-    if (useAppStore.getState().settings.chat_design?.hype_confetti === false) return;
-    setHypeConfetti((prev) => ({ burst: (prev?.burst ?? 0) + 1, golden, colors }));
-  }, []);
+  const throwHypeConfetti = useCallback(
+    (golden: boolean, colors: string[]) => {
+      if (!hypeConfettiEnabled) return;
+      setHypeConfetti((prev) => ({ burst: (prev?.burst ?? 0) + 1, golden, colors }));
+    },
+    [hypeConfettiEnabled],
+  );
   const hypeConfettiDone = useCallback(() => setHypeConfetti(null), []);
   const confettiClearAfter = useConfettiClearMs();
   const [pip, setPip] = useState(false);
@@ -258,7 +229,6 @@ export const WatchScreen: React.FC = () => {
   // The chat column, whose height caps the top-of-chat stack (Rust lays it out
   // further down, once the layout is known).
   const [chatColumnEl, setChatColumnEl] = useState<HTMLDivElement | null>(null);
-  // Where the floating stack ends, from the top of the list: the list's spacer.
   const [stackBottom, setStackBottom] = useState(0);
   const chatTabsOpen = useChatTabsStore((s) => s.tabs.length > 0);
   const viewingStreamChat = useViewingStreamChat();
@@ -266,7 +236,6 @@ export const WatchScreen: React.FC = () => {
   // numeric user_id; a Kick id would name an unrelated Twitch channel.
   const streamScoped = viewingStreamChat && isTwitchStream(currentStream);
   const chatChannelId = useActiveChatChannelId();
-  // An opened mention older than its chat's history, pinned over that chat.
   const mentionCard = useMentionsStore((s) => s.contextCard);
   const activeChatRoom = useChatTabsStore((s) => s.activeChannel);
   const showMentionCard = !!mentionCard && mentionCard.room === activeChatRoom;
@@ -281,13 +250,11 @@ export const WatchScreen: React.FC = () => {
   // the stack's layout).
   const showPolls = useAppStore((s) => s.settings.show_polls) !== false;
   const showPredictions = useAppStore((s) => s.settings.show_predictions) !== false;
-  // The dial being turned right now (brightness or volume), for the readout.
   const [dial, setDial] = useState<DialReading | null>(null);
   const dialHide = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The pinch's readout ("Zoomed to fill" / "Fit to screen"). It shares the dial
   // readout's spot and timer, so the two never show at once.
   const [zoomNote, setZoomNote] = useState<boolean | null>(null);
-  // Every finger on the band (bandTouches.ts): pinches and resting thumbs.
   const [touches] = useState(createBandTouches);
   // The zoom surface a pinch began on; a player replaced mid-pinch ends it with
   // no write.
@@ -318,9 +285,8 @@ export const WatchScreen: React.FC = () => {
       readInsets(),
     ),
   );
-  // How far through the shrink preview the finger currently is: 0 is full, 1 is
-  // the mini box. This is what makes a HALF drag a real, reversible state
-  // instead of the no-op it used to be.
+  // How far through the shrink preview the finger is: 0 is full, 1 is the mini
+  // box, so a half drag is a real, reversible state.
   const [shrink, setShrink] = useState(0);
   const [dragging, setDragging] = useState(false);
   const suppressClick = useRef(false);
@@ -370,8 +336,6 @@ export const WatchScreen: React.FC = () => {
     };
   } | null>(null);
 
-  // One visibility flag for the whole layer (computed here because the mode
-  // derivation below needs it; consumed by the AnimatePresence at the bottom).
   const show = !!streamUrl || isLoading;
 
   // A FRESH open always enters full, from the very first painted frame. The
@@ -516,7 +480,6 @@ export const WatchScreen: React.FC = () => {
   const miniBox = useMemo(() => miniSize(tallBox), [tallBox]);
   // The PiP window's shape follows the picture, however the phone is held.
   const pipTall = playingHere && (tallMedia === 'live' || tallMedia === 'vod') && tallPicture(streamPortrait, measuredPortrait);
-  // The tall picture's height at rest and the lower third over its bottom.
   const tallInsets = useMemo(() => insetsFor(viewport), [viewport]);
   const tallBandH = bandHeight(viewport.w, viewport.h, tallInsets.top, tallInsets.bottom);
   const tallLowerH = lowerHeight(tallBandH);
@@ -547,8 +510,7 @@ export const WatchScreen: React.FC = () => {
 
   // Side by side is decided by AVAILABLE WIDTH, not by orientation. An unfolded
   // Z Fold is about 840x757 — an aspect ratio near 1.1 — so asking "portrait or
-  // landscape" there gives an answer that means nothing, and the old check handed
-  // a big tablet-shaped screen the phone's stacked layout.
+  // landscape" there gives an answer that means nothing.
   // A vertical hinge says WHERE to split if we split left/right. It does not say
   // that we should. The crease on an unfolded Fold sits at the middle, so
   // honouring it gives the player ~420dp of width: a 236dp-tall video stranded
@@ -568,8 +530,6 @@ export const WatchScreen: React.FC = () => {
   // pillarbox bars for a big picture. That is the viewer's call, so `auto` is
   // just the starting point and an explicit choice always wins.
   const autoColumns = sideFits && (!stackFits || sideVideoH >= stackVideoH);
-  // Offer the switch only where both actually work; below that there is nothing
-  // to choose between.
   const canChooseLayout = shape.largeScreen && sideFits && stackFits;
   // Only a genuinely large screen re-decides (smallest side, see useWindowShape:
   // an ordinary phone is 900dp wide on its side and is still a phone). A phone
@@ -629,7 +589,6 @@ export const WatchScreen: React.FC = () => {
     if (patch.width != null) setOverlayWidthLive(null);
     if (patch.opacity != null) setOverlayOpacityLive(null);
   }, []);
-  // Shows or hides landscape chat and remembers it, so the next stream starts the same way.
   const setLandscapeChat = useCallback(
     (on: boolean) => {
       setLandscapeChatShown(on);
@@ -663,8 +622,6 @@ export const WatchScreen: React.FC = () => {
   // Resizable only where there is genuinely a trade to make. On a phone the
   // 16:9 band is simply right, and there is no surplus to hand to chat.
   const resizable = shape.largeScreen && !mini && !pip;
-  // The axis the divider travels along, and the natural split it starts from:
-  // a 16:9 player with chat taking whatever is left.
   const axisLen = chatBeside ? shape.w : shape.h;
   const naturalPlayer = chatBeside ? shape.splitX : (shape.w * 9) / 16;
   const MIN_CHAT = chatBeside ? 260 : 150;
@@ -709,28 +666,12 @@ export const WatchScreen: React.FC = () => {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // The clamp is applied at RENDER, not stored back into state.
-  //
-  // That distinction is the whole fix for the stranded mini player. `miniPos`
-  // keeps the position the viewer last dragged to; `miniRect` is where the box
-  // is actually allowed to be given the CURRENT viewport. Deriving instead of
-  // syncing means a hostile viewport can never be persisted:
-  //
-  //   - A gesture-nav home swipe auto-enters PiP and resizes the activity to
-  //     ~213x120 mid-gesture. Deriving clamps for that frame and then, the
-  //     instant the real viewport returns, resolves back to the right place.
-  //     Nothing bad is ever written down, so nothing outlives the transition -
-  //     which matters because the WebView is never torn down (unconsumed back is
-  //     moveTaskToBack, and PiP preserves the whole tree), so a bad stored value
-  //     survives every "restart" a viewer can actually perform.
-  //   - Rotation and fold posture get the same treatment for free. Previously a
-  //     landscape x could leave the box entirely off the right edge in portrait
-  //     with nothing left on screen to grab.
-  //
-  // Insets are memoized on the viewport rather than read every render:
-  // getComputedStyle forces a style resolve, so the insets are read inside this
-  // memo rather than every render: they can only have changed when the viewport
-  // did, and the viewport is already a dependency of the clamp itself.
+  // The clamp is applied at render, not stored back into state: `miniPos` keeps
+  // the position last dragged to, `miniClamped` is where the box may be in the
+  // CURRENT viewport. A transient viewport (the PiP-entering home swipe, a
+  // rotation, a fold posture) is then never persisted, and the box resolves back
+  // when the real viewport returns. The insets are read inside this memo because
+  // getComputedStyle forces a style resolve and they only change with the viewport.
   // Shown higher over the Chats tab while a chat is open there, so the box
   // never covers its composer; the stored spot is kept for the other tabs.
   const overChatsComposer = useMobileNavStore((s) => s.activeTab === 'chats') && chatTabsOpen;
@@ -1175,19 +1116,10 @@ export const WatchScreen: React.FC = () => {
     };
   }, [touches, endSingleWithoutDecision]);
 
-  // ONE gesture on the band, serving both drags, bound UNCONDITIONALLY.
-  //
-  // This used to be two handler sets swapped by `mini` mid-gesture, and every
-  // symptom of the "half drag glitches" bug came out of that swap: the in-flight
-  // touch never got a matching pointerdown, so the mini handlers early-returned,
-  // `dragging` could strand at true and kill every later animation, and a
-  // synthesized click landed on a stale `moved` flag and bounced straight back
-  // to full. There was also no touchcancel binding, so a gesture the OS stole
-  // (edge swipe, shade pull) left the start point live and the NEXT touch was
-  // measured against it.
-  //
-  // `kind` is decided once at pointerdown and never re-read, so a mode change
-  // mid-gesture cannot reroute a drag that is already in flight.
+  // ONE gesture on the band, serving both drags, bound UNCONDITIONALLY: handlers
+  // swapped by `mini` mid-gesture miss the in-flight touch's pointerdown and
+  // strand `dragging`. `kind` is decided once at pointerdown and never re-read,
+  // so a mode change mid-gesture cannot reroute a drag already in flight.
   const onBandPointerDown = useCallback(
     (e: React.PointerEvent) => {
       // A press inside a sheet the player opened bubbles here through React's
@@ -1199,8 +1131,7 @@ export const WatchScreen: React.FC = () => {
         { pinchable: zoomable && !!surface, fill: surface?.fillScale() ?? 1, startFill: surface?.isOn() ?? false },
       );
       if (touch.kind === 'ignore') {
-        // A press in a sheet clears a stale swallow, as every band press did
-        // before, so the sheet's first tap is never eaten.
+        // A press in a sheet clears a stale swallow, so the sheet's first tap is never eaten.
         if (!own) suppressClick.current = false;
         return;
       }
@@ -1340,7 +1271,7 @@ export const WatchScreen: React.FC = () => {
         kind: mini ? 'move' : 'shrink',
         x: e.clientX,
         y: e.clientY,
-        // miniRect, not miniPos: the drag has to start from where the box
+        // miniClamped, not miniPos: the drag has to start from where the box
         // actually IS on screen. If a previous viewport left the stored position
         // out of bounds, the rendered box is the clamped one, and measuring the
         // drag from the stale origin would make it jump on the first move.
@@ -1455,8 +1386,6 @@ export const WatchScreen: React.FC = () => {
           if (r.width > 0 && r.height > 0) setChatFreeze({ w: r.width, h: r.height });
         }
       }
-      // Everything below moves the layer, so nothing happens until the gesture
-      // has committed to being a drag rather than a tap.
       if (!g.moved) return;
       if (g.kind === 'swipe') {
         const dtx = e.timeStamp - g.lastT;
@@ -1636,8 +1565,6 @@ export const WatchScreen: React.FC = () => {
           setPlayerMode('full');
           return;
         }
-        // Snap to whichever side the player ended up closest to.
-        //
         // Skipped entirely while the activity is in PiP. A gesture-nav home
         // swipe auto-enters PiP and resizes the viewport MID-GESTURE, so without
         // this guard the snap below runs against a ~213x120 window and parks the
@@ -1679,9 +1606,8 @@ export const WatchScreen: React.FC = () => {
   );
 
   // The OS took the gesture (edge swipe, notification shade, an incoming call).
-  // Unwind without deciding anything: a cancel is not a tap and not a commit.
-  // The old code bound nothing here at all, which is what left a dead start
-  // point live for the NEXT touch to be measured against.
+  // Unwind without deciding anything: a cancel is not a tap and not a commit, and
+  // the start point must not stay live for the NEXT touch to be measured against.
   const onBandPointerCancel = useCallback((e: React.PointerEvent) => {
     const touch = touches.cancel(e.pointerId);
     if (touch.kind === 'pinch-cancel') {
@@ -1731,24 +1657,11 @@ export const WatchScreen: React.FC = () => {
     [],
   );
 
-  // NOTE: `show` is computed near the top of the component (the mode
-  // derivation needs it). There used to be a separate full-screen loading
-  // return here (a giant centered logo) that was swapped wholesale for the
-  // player tree the moment the URL landed — the "big logo snaps into the
-  // player" jank. Now the SAME tree renders from the first loading frame: the
-  // player band shows the logo at band size, chat mounts beneath, and the URL
-  // arriving changes nothing structural.
-
-  // ONE TREE FOR EVERY MODE. This used to be three separate `return`s (PiP,
-  // landscape, portrait) and that was the reason rotating or entering PiP
-  // reloaded the stream: React reconciles by position and type, so swapping the
-  // root subtree unmounted MobilePlayer, and with it the <video> element and the
-  // hls.js instance, then built a fresh one. Portrait full <-> mini was always
-  // smooth for the opposite reason, and now every mode gets that property.
-  //
-  // The rule this render has to keep: the ancestor chain from the root down to
-  // <MobilePlayer> is IDENTICAL in all four modes. Modes may change classes,
-  // styles and geometry, never structure. Conditional SIBLINGS are fine.
+  // ONE TREE FOR EVERY MODE, loading frame included. React reconciles by position
+  // and type, so swapping the root subtree would unmount MobilePlayer and reload
+  // the <video> element and the hls.js instance. The ancestor chain from the root
+  // down to <MobilePlayer> must be IDENTICAL in every mode: modes may change
+  // classes, styles and geometry, never structure. Conditional SIBLINGS are fine.
   // Geometry of the whole layer. PiP and side-by-side fill the screen; mini is a
   // draggable box; stacked is the viewport. Mid-drag it is the INTERPOLATION
   // between full and mini, which is the whole point: the player follows the
@@ -1817,44 +1730,18 @@ export const WatchScreen: React.FC = () => {
           // it. The video is object-contain either way, so a band shorter than
           // 16:9 pillarboxes instead of cropping or stretching.
           //
-          // Stacked, video meets chat at a hard edge, and the player should
-          // read as floating above it. Two deliberate choices:
-          //
-          // The rim is ACCENT-tinted, not a white hairline. Every divider in
-          // the shell (chat tabs, settings rows, composer, pinned) already uses
-          // borderSubtle, so a faint white line here just looked like one more
-          // list divider in a place that is not a list. color-mix keeps it
-          // tracking whichever of the themes is active.
-          //
-          // The cast is layered and ACCENT-TINTED rather than black. Measured on
-          // device, the chat column sits at rgb(13,12,13): a black shadow over
-          // that paints nothing at all. It was present in computed style and
-          // completely invisible. On a near-black surface a raised edge has to
-          // be described by light, not by darkening, so this is a dispersed
-          // bloom in the theme's accent, widening and fading across three
-          // layers.
-          //
-          // z-20, not z-10, and that is the whole reason this is visible. The
-          // chat header (drop bar / pinned strip) is `absolute` at the top of
-          // the chat column at z-10 with a 90%-opaque background and a 64px
-          // backdrop blur. Tied on z-index and later in the DOM, it won, and it
-          // painted over the cast: an OPAQUE RED test shadow came back as
-          // rgb(26,12,13), about 5% of red. Nothing about the shadow was ever
-          // weak; it was being covered by a panel that only exists while a drop
-          // or a pin is showing, which is why it looked intermittent.
-          // A SEPARATOR, not a wash. The wide 64px third layer was reaching far
-          // enough down the chat column to tint everything under the player,
-          // which is what made it read as a glow no matter how low the alpha
-          // went. Two tight layers instead, dying out within ~24px, so the
-          // effect is confined to the edge it is describing.
+          // Stacked, the player floats above chat: an ACCENT-tinted rim (the
+          // shell's dividers are all borderSubtle) and a layered, accent-tinted
+          // cast, because a black shadow over the near-black chat column
+          // (rgb(13,12,13)) paints nothing. Two tight layers dying out within
+          // ~24px keep it a separator, not a wash.
           //
           // z-10, below the chat header's z-20: the pinned card and drop bar
           // float ON the cast rather than being washed by it.
           // min-h-0 is load-bearing: without it the flex item's min-height:auto
           // lets the CONTENT overrule aspect-video. The video's 1x1 placeholder
           // poster gives it a SQUARE intrinsic ratio until metadata arrives, so
-          // the loading band rendered w-full x w-full and then lurched down to
-          // 16:9 on the first frame (measured on device: 361px -> 204px).
+          // the loading band lurched from 361px to 204px on the first frame.
           `w-full relative shrink-0 min-h-0 z-10 border-b border-[color-mix(in_srgb,var(--color-accent)_14%,transparent)] shadow-[0_3px_8px_-2px_color-mix(in_srgb,var(--color-accent)_10%,transparent),0_8px_18px_-8px_color-mix(in_srgb,var(--color-accent)_6%,transparent)] ${
             resizable || tabletop ? '' : 'aspect-video'
           }`;
@@ -1916,6 +1803,10 @@ export const WatchScreen: React.FC = () => {
     sideBySide,
   });
   const chatOutOfSight = pinSurface.chatOutOfSight;
+  const setWatchChatSurface = useMobileNavStore((s) => s.setWatchChatSurface);
+  useEffect(() => {
+    setWatchChatSurface({ watchChatVisible: !chatOutOfSight, inPip: pip });
+  }, [chatOutOfSight, pip, setWatchChatSurface]);
   const mentionPins = usePhonePins({
     surfaceId: 'phone-watch',
     room: activeChatRoom ?? null,
@@ -1938,16 +1829,14 @@ export const WatchScreen: React.FC = () => {
     <motion.div
       key="watch-layer"
       // In system PiP the OS hands the WHOLE ACTIVITY to its window, so whatever
-      // full-screen panel happened to be open paints inside it. SettingsScreen
-      // and CosmeticsScreen are `z-50` and mount AFTER this layer in MobileApp,
-      // so tied on z-index they won the paint order and the PiP window showed
-      // settings instead of the video. This value must stay above every overlay
-      // screen (z-50) and above MobileSheet's body-level portal (z-[9000]).
+      // full-screen panel is open paints inside it. SettingsScreen and
+      // CosmeticsScreen are `z-50` and mount AFTER this layer in MobileApp, so
+      // this value must stay above every overlay screen (z-50) and above
+      // MobileSheet's body-level portal (z-[9000]).
       //
-      // The layer rises in on open and drops away on close instead of popping.
-      // This wrapper carries only that and takes no touches itself: the layer
-      // inside it owns the geometry and the scale model's transform, which a `y`
-      // on the same element would fight.
+      // This wrapper only animates the layer in and out and takes no touches: the
+      // layer inside owns the geometry and the scale model's transform, which a
+      // `y` on the same element would fight.
       className={`fixed inset-0 pointer-events-none ${pip ? 'z-[9500]' : 'z-40'}`}
       initial={{ opacity: 0, y: 40 }}
       animate={{ opacity: 1, y: 0 }}
@@ -2026,11 +1915,9 @@ export const WatchScreen: React.FC = () => {
           //
           // touch-action is STATIC, not toggled by mode. Chromium fixes a
           // gesture's disposition at touchstart and never re-reads the property
-          // mid-gesture (see the note in chat/useLongPressDrag.ts), so the old
-          // `mini ? 'none' : undefined` only ever applied AFTER the drag that
-          // needed it. Nothing under the band scrolls, so `none` is safe here,
-          // in every mode: landscape needs it too, for the brightness and
-          // volume dials.
+          // mid-gesture (see the note in chat/useLongPressDrag.ts). Nothing
+          // under the band scrolls, so `none` is safe in every mode, and
+          // landscape needs it for the brightness and volume dials.
           style={{
             // Mid-shrink the explicit resizable height is dropped, so the band
             // falls back to `aspect-video` and scales with the layer instead of
@@ -2154,23 +2041,18 @@ export const WatchScreen: React.FC = () => {
               <div className="absolute inset-0 z-10" />
               {/* Two corner controls, the ENTIRE corner each: the top-right
                   closes, the bottom-left mutes; a tap anywhere else expands. A
-                  corner-hugging circle on a small floating box fails twice
-                  over: half the finger pad spills outside the box (the layer
-                  clips, so those taps hit whatever is underneath), and the rest
-                  competes with the expand surface. 56px is the box's full
-                  height-half, and the 32px circle just marks where it lives. */}
+                  corner-hugging circle on a small floating box spills half its
+                  finger pad outside the box (the layer clips, so those taps hit
+                  whatever is underneath). 56px is the box's full height-half, and
+                  the 32px circle just marks where it lives. */}
               <button
                 className="absolute top-0 right-0 z-20 w-14 h-14 flex items-start justify-end p-1.5"
                 aria-label="Close stream"
                 onPointerDown={(e) => {
-                  // A new tap clears any stale trailing-click suppression. The
-                  // band normally does this in ITS pointerdown, but this button
-                  // stops propagation (so a tap here never starts a drag) —
-                  // making it the one control that could not reset the flag.
-                  // On touch, the swipe that CREATES the mini box arms the
-                  // suppressor and produces no trailing click to consume it,
-                  // so the very next X tap was always swallowed: the reported
-                  // "first tap focuses, second tap closes".
+                  // A new tap clears any stale trailing-click suppression: the band
+                  // normally does it in ITS pointerdown, but this button stops
+                  // propagation. On touch, the swipe that CREATES the mini box arms
+                  // the suppressor and produces no trailing click to consume it.
                   suppressClick.current = false;
                   e.stopPropagation();
                 }}
@@ -2226,7 +2108,6 @@ export const WatchScreen: React.FC = () => {
           )}
         </motion.div>
 
-        {/* The offline room's card sits under the band, never over the art. */}
         {offlineChin && <MobileOfflineChin />}
 
         {/* Between the panes, so its parent rect is the container the drag
@@ -2316,7 +2197,6 @@ export const WatchScreen: React.FC = () => {
               clearAfterMs={confettiClearAfter}
             />
           )}
-          {/* The grown chat's handle (SN-40): a tap or a drag down folds it. */}
           {verticalGrown && (
             <VerticalChatHandle
               onPointerDown={onBandPointerDown}
@@ -2362,14 +2242,12 @@ export const WatchScreen: React.FC = () => {
             }
             topInset={stackBottom}
             top={
-              // The top-of-chat stack (SN-284), floating over the list in Rust's order: the
-              // hype train, the poll and prediction (exactly the desktop components: they
-              // self-fetch off the channel, either can be turned off, stream scoped), the
-              // channel's pinned message, the mention you just opened and the mentions
-              // pinned for you. Drops progress is not a card here: it is the lip on the
-              // composer (MobileDropsLip). The landscape column is for reading the room, so
-              // the stream's own cards stay out of it; the mentions pinned for you belong to
-              // the room, so they show there too, in the dark ink.
+              // The top-of-chat stack (SN-284), floating over the list in Rust's order.
+              // The poll and prediction are exactly the desktop components. Drops progress
+              // is not a card here: it is the lip on the composer (MobileDropsLip). The
+              // landscape column is for reading the room, so the stream's own cards stay
+              // out of it; the mentions pinned for you belong to the room, so they show
+              // there too, in the dark ink.
               <ChatOverlayStack
                 top={6}
                 phone
@@ -2383,7 +2261,7 @@ export const WatchScreen: React.FC = () => {
                   // reading: shown over another room's chat it would be credited to the
                   // wrong channel. One compact strip, in the lower third too.
                   <HypeStackCard
-                    trains={streamScoped && currentHypeTrain ? [currentHypeTrain] : NO_TRAINS}
+                    trains={showHypeTrain && streamScoped && currentHypeTrain ? [currentHypeTrain] : NO_TRAINS}
                     stack={stackControl.hype}
                     measure={topStack.measure}
                     compact

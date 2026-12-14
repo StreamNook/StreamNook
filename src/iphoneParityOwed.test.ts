@@ -2,9 +2,7 @@
 // SN-298: an Android release refuses while the iPhone app still owes work.
 // scripts/iphone-parity-owed.js reads src/iphoneParityOwed.json, and
 // scripts/android-build.sh runs it first in release mode. Every child run
-// starts from an env with SN_IPHONE_PARITY_OVERRIDE removed, so a variable left
-// in the shell running the tests never changes an answer.
-// Fails without: no script, so a release with owed iPhone work is never stopped.
+// removes SN_IPHONE_PARITY_OVERRIDE from its env, so the shell never changes an answer.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

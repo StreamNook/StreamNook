@@ -1,13 +1,9 @@
 // Readable username colors.
 //
-// Twitch lets a chatter pick any color, and on a dark chat a navy or maroon
-// name is a smudge. `hsl_loop` walks the color's lightness toward the readable
-// side of a YIQ brightness check, a tenth of the remaining distance per step,
-// until it passes (or twenty steps, whichever first). Hue and saturation are
-// untouched, so the name still reads as "that person's color", just visible.
-// On a light theme the same walk runs the other way.
-//
-// Pure, cached and cheap: chat calls this once per rendered name.
+// `hsl_loop` walks a chatter's color lightness toward the readable side of a
+// YIQ brightness check (a tenth of the remaining distance per step, at most
+// twenty), keeping hue and saturation; on a light theme the walk runs the other
+// way. Pure and cached: chat calls this once per rendered name.
 
 export type NameColorAdjustment = 'off' | 'hsl_loop';
 

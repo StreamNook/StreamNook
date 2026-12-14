@@ -104,6 +104,7 @@
     "linkColor": "#00ffaa",
     "linkUnderline": false,
     "showPersonalEmotes": false,
+    "blurUnlisted7tvEmotes": true,
     "eventTemplates": {
       "subscription": "{username} subscribed for {months} months!",
       "gift": "{username} gifted {count} subs",

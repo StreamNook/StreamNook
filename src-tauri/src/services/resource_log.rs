@@ -148,6 +148,10 @@ fn cache_summary(app: &AppHandle) -> String {
         pair(crate::services::mod_log_storage_service::cache_counts())
     ));
     parts.push(format!("7tv_subs={}", n(crate::services::seventv_eventapi::sub_count())));
+    parts.push(format!(
+        "7tv_wearers={}",
+        n(crate::services::seventv_cosmetics_resolver::wearer_count())
+    ));
     // Which other-platform chats are actually open, so a report of "it is still
     // loading a source I turned off" is settled from the log.
     for (id, count) in crate::services::providers::open_channel_counts() {
@@ -435,7 +439,6 @@ mod imp {
     ///
     /// Returns `None` for a process this does not recognise, leaving
     /// `build_tree` to fall back to its own Plugin/Other reasoning.
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     fn kind_from_name(name: &str) -> Option<Kind> {
         // `ps` reports these as bare bundle executables, lowercased by
         // `platform::process`.
@@ -473,7 +476,6 @@ mod imp {
     /// parent: a child of the sandboxed zygote is a renderer, a child of the
     /// unsandboxed one (`--no-zygote-sandbox`) is the GPU process. A zygote
     /// itself (parent is the browser) is a webview process of no other kind.
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     fn kind_from_cmdline(own: &str, parent: Option<&str>) -> Option<Kind> {
         fn type_of(cmdline: &str) -> Option<&str> {
             cmdline.split('\0').find_map(|arg| arg.strip_prefix("--type="))

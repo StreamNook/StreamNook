@@ -237,7 +237,6 @@ export const MobileSheet: React.FC<MobileSheetProps> = ({ open, onClose, onBack,
   const popSheet = useMobileNavStore((s) => s.popSheet);
   const back = onBack ?? onClose;
 
-  // Register in the Android back-button stack while open (external store sync).
   useEffect(() => {
     if (!open) return;
     pushSheet(sheetId);

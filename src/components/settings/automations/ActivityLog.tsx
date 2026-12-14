@@ -1,9 +1,7 @@
-// What your rules did, in one card with two tabs. Activity: what rules did,
-// would do in Test, and skipped, newest first, grouped Today and Earlier, with
-// a filter and Clear; the newest few show until "Show all activity". New
-// entries arrive while the page is open: Rust sends them only to the windows
-// watching, so this window listens to its own events. Try a message runs a
-// sample against every rule (TryIt).
+// What your rules did, in one card with two tabs: the activity log (newest
+// first, grouped Today and Earlier) and Try a message (TryIt), which runs a
+// sample against every rule. Rust sends new entries only to the windows
+// watching, so this window listens to its own events.
 import { useEffect, useEffectEvent, useState } from 'react';
 import { Check, ChevronRight, CircleSlash, FlaskConical, History, MonitorSmartphone, Trash2, type LucideIcon } from 'lucide-react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
@@ -27,6 +25,7 @@ import {
 } from '../../../utils/automations';
 import TryIt from './TryIt';
 import { CARD, DANGER_BUTTON, ErrorLine, GHOST_BUTTON, LIGHT_OK, LIGHT_WARN, META, QUIET_BUTTON } from './parts';
+import { useT } from '../../../i18n';
 
 const FILTERS: { value: AutomationActivityFilter; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -59,7 +58,8 @@ const MORE_LINK =
   'inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[13px] font-medium text-accent-on-surface transition-colors hover:bg-textPrimary/[0.06]';
 
 function EntryRow({ entry, earlier }: { entry: AutomationActivityEntry; earlier: boolean }) {
-  const tag = entry.rule_id.startsWith('reminder:') ? 'Reminder' : null;
+  const t = useT();
+  const tag = entry.rule_id.startsWith('reminder:') ? t.or('automations-activity-reminder-tag', 'Reminder') : null;
   const where = [tag, entry.rule_name, entry.channel ? chatLabel(entry.channel) : null].filter(Boolean).join(' · ');
   const mark = KIND_MARK[entry.kind];
   const Mark = mark.icon;
@@ -96,6 +96,7 @@ function Day({ title, entries, earlier }: { title: string; entries: AutomationAc
 }
 
 function ActivityTab({ now, filter }: { now: number; filter: AutomationActivityFilter }) {
+  const t = useT();
   const [entries, setEntries] = useState<AutomationActivityEntry[]>([]);
   const [more, setMore] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -181,20 +182,22 @@ function ActivityTab({ now, filter }: { now: number; filter: AutomationActivityF
     <div>
       {problem && <ErrorLine className="px-4 pt-3">{problem}</ErrorLine>}
       {loaded && entries.length === 0 && !problem && (
-        <p className="px-4 py-6 text-center text-[13px] text-textSecondary">{EMPTY[filter]}</p>
+        <p className="px-4 py-6 text-center text-[13px] text-textSecondary">
+          {t.or(`automations-activity-empty-${filter}`, EMPTY[filter])}
+        </p>
       )}
-      {today.length > 0 && <Day title="Today" entries={today} earlier={false} />}
-      {earlier.length > 0 && <Day title="Earlier" entries={earlier} earlier />}
+      {today.length > 0 && <Day title={t.or('automations-activity-today', 'Today')} entries={today} earlier={false} />}
+      {earlier.length > 0 && <Day title={t.or('automations-activity-earlier', 'Earlier')} entries={earlier} earlier />}
       {entries.length > 0 && (
         <div className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--settings-hairline,color-mix(in_srgb,var(--color-border-subtle)_55%,transparent))] px-2.5 py-1.5">
           {hidden > 0 ? (
             <button type="button" onClick={() => setAll(true)} className={MORE_LINK}>
-              Show all activity
+              {t.or('automations-activity-show-all', 'Show all activity')}
               <ChevronRight size={14} />
             </button>
           ) : more ? (
             <button type="button" onClick={loadMore} className={MORE_LINK}>
-              Show older
+              {t.or('automations-activity-show-older', 'Show older')}
               <ChevronRight size={14} />
             </button>
           ) : (
@@ -203,16 +206,16 @@ function ActivityTab({ now, filter }: { now: number; filter: AutomationActivityF
           {confirmClear ? (
             <span className="flex items-center gap-1.5">
               <button type="button" onClick={clear} className={DANGER_BUTTON}>
-                Clear all activity
+                {t.or('automations-activity-clear-all', 'Clear all activity')}
               </button>
               <button type="button" onClick={() => setConfirmClear(false)} className={QUIET_BUTTON}>
-                Keep it
+                {t.or('automations-activity-keep-it', 'Keep it')}
               </button>
             </span>
           ) : (
             <button type="button" onClick={() => setConfirmClear(true)} className={GHOST_BUTTON}>
               <Trash2 size={13} />
-              Clear
+              {t.or('automations-activity-clear', 'Clear')}
             </button>
           )}
         </div>
@@ -229,30 +232,35 @@ const TABS: { value: Tab; label: string; icon: LucideIcon }[] = [
 ];
 
 export default function ActivityCard({ now, status }: { now: number; status: AutomationStatus | null }) {
+  const t = useT();
   const [tab, setTab] = useState<Tab>('activity');
   const [filter, setFilter] = useState<AutomationActivityFilter>('all');
+  const filterOptions = FILTERS.map((f) => ({
+    ...f,
+    label: t.or(`automations-activity-filter-${f.value}`, f.label),
+  }));
   return (
     <div className={CARD}>
       <div
         role="tablist"
         className="flex items-center gap-1 border-b border-[color:var(--settings-hairline,color-mix(in_srgb,var(--color-border-subtle)_55%,transparent))] p-1.5"
       >
-        {TABS.map((t) => {
-          const Icon = t.icon;
-          const on = tab === t.value;
+        {TABS.map((item) => {
+          const Icon = item.icon;
+          const on = tab === item.value;
           return (
             <button
-              key={t.value}
+              key={item.value}
               type="button"
               role="tab"
               aria-selected={on}
-              onClick={() => setTab(t.value)}
+              onClick={() => setTab(item.value)}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors ${
                 IS_MOBILE ? 'min-h-[40px]' : 'py-1.5'
               } ${on ? 'bg-textPrimary/[0.09] text-textPrimary' : 'text-textSecondary hover:text-textPrimary'}`}
             >
               <Icon size={14} aria-hidden />
-              {t.label}
+              {t.or(`automations-tab-${item.value}`, item.label)}
             </button>
           );
         })}
@@ -260,10 +268,10 @@ export default function ActivityCard({ now, status }: { now: number; status: Aut
           <div className="ml-auto">
             <Dropdown
               value={filter}
-              options={FILTERS}
+              options={filterOptions}
               onChange={setFilter}
               align="right"
-              ariaLabel="Show"
+              ariaLabel={t.or('automations-activity-show', 'Show')}
               className="!py-1 text-[12.5px]"
             />
           </div>

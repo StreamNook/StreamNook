@@ -15,7 +15,6 @@ import { MediaRowButton } from '../ui/MediaRowButton';
 import { MobileSheet } from '../ui/MobileSheet';
 import { Logger } from '../../utils/logger';
 
-/** One row of `my_clips_list` (Rust `MyClipRow`). */
 interface MyClip {
   slug: string;
   title: string;
@@ -33,7 +32,6 @@ interface MyClip {
 
 const MY_CLIPS_CHANGED = 'my-clips://changed';
 
-/** Rust's list into `set`; a failed read keeps what shows (or shows none). */
 function readClips(set: React.Dispatch<React.SetStateAction<MyClip[] | null>>): Promise<void> {
   return invoke<MyClip[]>('my_clips_list').then(set, (e: unknown) => {
     Logger.warn('[MyClips] could not read Your clips:', e);
@@ -128,13 +126,15 @@ const MyClipsList: React.FC = () => {
         <EmptyNote text="No clips yet" hint="Clips you make while watching show up here." />
       )}
       {!!clips?.length && (
-        <div className="flex flex-col gap-3.5 px-4 py-2">
+        <div className="flex flex-col gap-2.5 px-4 py-2">
           {clips.map((clip) => (
             <MediaRowButton
               key={clip.slug}
               thumbnailUrl={clip.thumbnailUrl}
               title={clip.title}
-              lines={[`${clip.channelName || clip.channelLogin} · ${clip.ageLabel}`, clip.lengthLabel]}
+              kind="clip"
+              durationLabel={clip.lengthLabel}
+              lines={[`${clip.channelName || clip.channelLogin} · ${clip.ageLabel}`]}
               onOpen={() => play(clip)}
               onHold={() => setHeld(clip)}
             />

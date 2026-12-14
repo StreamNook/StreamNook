@@ -1,13 +1,7 @@
 /**
- * What a live player does with a pause. A paused hls.js keeps polling the
- * playlist, downloading parts and re-seeking the paused element to live, so
- * two seconds into a pause loading stops (the phones' rule,
- * mobile/player/useMobileHlsEngine.ts). A play within the live window resumes
- * loading at the paused frame; past it loading resumes too and the caller
- * moves the playhead to the live edge (utils/liveResync.ts).
- *
- * Pause intents outlive a player instance: a restart, an ad pivot or a quality
- * change rebuilds the player, and the rebuilt one must stay paused.
+ * What a live player does with a pause: a paused hls.js keeps downloading, so loading stops
+ * after two seconds, and a play past the live window moves the playhead to the live edge
+ * (utils/liveResync.ts). Pause intents outlive a player instance, so a rebuilt player stays paused.
  */
 
 /** A live pause this long stops the player's downloads. */
@@ -32,7 +26,6 @@ export interface PauseParkTimings {
   resyncMs: number;
 }
 
-/** The spans in force: the defaults, or a test run's override. */
 export function pauseParkTimings(): PauseParkTimings {
   const timings: PauseParkTimings = { stopLoadMs: STOP_LOAD_AFTER_PAUSE_MS, resyncMs: RESYNC_AFTER_PAUSE_MS };
   try {
@@ -127,7 +120,6 @@ export interface PausePark {
    *  it had stopped, and the caller moves the playhead to the edge. 'none':
    *  nothing to do. */
   play(now?: number): PlayOutcome;
-  /** The player is going away. */
   dispose(): void;
   readonly loadStopped: boolean;
 }
@@ -247,7 +239,6 @@ export function heldPause(scope: string, key: string | null): PauseIntent | null
   return null;
 }
 
-/** The pause recorded in `scope`, whatever its channel, without changing it. */
 export function pauseIntentOf(scope: string): PauseIntent | null {
   return intents.get(scope) ?? null;
 }
@@ -272,12 +263,10 @@ export function holdOwnChannel(key: string, at = Date.now()): boolean {
  *  paused a second time after the viewer pressed play. */
 const heldTiles = new Set<string>();
 
-/** The own-channel pause was applied to tile `id`. */
 export function markTileHeld(id: string): void {
   heldTiles.add(id);
 }
 
-/** Whether tile `id` already had its own-channel pause applied. */
 export function isTileHeld(id: string): boolean {
   return heldTiles.has(id);
 }
@@ -302,7 +291,6 @@ export function tileStreamEnded(slot: { offline?: boolean; loadError?: boolean }
   return !!slot?.offline && !!slot.loadError;
 }
 
-/** Tiles (slot ids) that hold a live pause, for a snapshot. */
 export function pausedTileIds(): string[] {
   const ids: string[] = [];
   for (const [scope, intent] of intents) {
@@ -311,7 +299,6 @@ export function pausedTileIds(): string[] {
   return ids;
 }
 
-/** Tiles (slot ids) whose own-channel pause was applied, for a snapshot. */
 export function heldTileIds(): string[] {
   return [...heldTiles];
 }

@@ -64,11 +64,9 @@ function getScriptPolicy() {
   return scriptPolicy;
 }
 
-/** Indirect eval, so the snippet runs in global scope, via a policy if required. */
 function runScript(source) {
   const policy = getScriptPolicy();
   const payload = policy ? policy.createScript(source) : source;
-  // eslint-disable-next-line no-eval
   return (0, eval)(payload);
 }
 
@@ -153,7 +151,6 @@ function loadInterpreter(source, hash, globalName) {
   return ran();
 }
 
-/** Mint a PO token bound to `contentBinding`. */
 async function mintToken(contentBinding) {
   const raw = await getChallenge({
     requestKey: WAA_REQUEST_KEY,
@@ -238,15 +235,10 @@ async function warmFor(videoId, fresh) {
 }
 
 async function resolve(videoId, minHeight, fresh) {
-  // Only getInfo is re-run per rotation; everything above it is reused.
-  //
   // `fresh` rebuilds the whole session (visitor data + PO token + player). The
   // reused parts do not expire on the rotation timescale, but they DO eventually
   // go stale, and when they do every url this returns is signed with a dead
-  // credential and 403s on first fetch. Without a way to discard it, the warm
-  // session was terminal: playback fell back to HLS (capped at 1080p) and stayed
-  // there until the video changed or the app restarted, which is exactly what
-  // "1440p is offered but never applies" looked like.
+  // credential and 403s on first fetch.
   const { yt } = await warmFor(videoId, fresh);
 
   let info;

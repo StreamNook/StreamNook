@@ -8,6 +8,7 @@
 // nothing.
 
 import { useState, useEffect, useCallback } from 'react';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { invoke } from '@tauri-apps/api/core';
 import { canEarnHere } from './channelEarnable';
 import { X, Radio, Loader2, Users } from 'lucide-react';
@@ -88,6 +89,7 @@ export default function ChannelPickerModal({
   actionLabel = 'Watch',
   onPick,
 }: ChannelPickerModalProps) {
+  useEscapeToClose(isOpen, onClose, { depth: 2 });
   const [channels, setChannels] = useState<PickableChannel[]>([]);
   const [eligibleIds, setEligibleIds] = useState<Set<string> | null>(null);
   const [isLoading, setIsLoading] = useState(true);

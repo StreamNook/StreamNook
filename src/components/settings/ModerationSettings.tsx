@@ -3,6 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
 import { SettingsSection, SettingsRow, SegmentedSelect } from './_primitives';
+import { Dropdown } from '../ui/Dropdown';
+import { getProfilesList } from '../../utils/chatProfiles';
 import { SubControl, SubControls } from '../plugins/settingsPageKit';
 import { MOD_LOG_CATEGORIES, MOD_LOG_STYLES, highlightContainerStyle } from '../../utils/modLogCategories';
 import { Tooltip } from '../ui/Tooltip';
@@ -42,7 +44,6 @@ function edgeOf(slider: unknown, line: unknown): ModEdge {
 
 const hoverOf = (style: unknown) => style !== 'none';
 
-/** One plain sentence per edge, so the row says what the picked one does. */
 const EDGE_DESCRIPTION: Record<ModEdge, string> = {
   slider: 'Press the dotted handle on a message\'s left edge and drag right: Delete, then longer timeouts, then Ban, which waits for a short pause. Let go to apply. Drag back, move off the message or press Esc to cancel.',
   buttons: 'Delete, a timeout and Ban as small buttons at the start of a message, one click each. Scroll over the timeout to make it longer or shorter.',
@@ -144,6 +145,35 @@ const ModerationSettings = () => {
             ]}
           />
         </SettingsRow>
+        {!IS_MOBILE && (
+          <SettingsRow
+            title="Auto-switch profile when live"
+            description="Switches to a chat profile by itself while OBS, Streamlabs or Prism Live Studio is running, even with Streamer Mode off."
+          >
+            <Dropdown
+              ariaLabel="Auto-switch profile when live"
+              value={settings.chat_profiles?.auto_streaming_profile_id ?? ''}
+              onChange={(val) =>
+                updateSettings({
+                  ...settings,
+                  chat_profiles: {
+                    active_id: settings.chat_profiles?.active_id ?? null,
+                    auto_streaming_profile_id: val || null,
+                    profiles: getProfilesList(settings.chat_profiles),
+                  },
+                })
+              }
+              options={[
+                { value: '', label: 'Off' },
+                ...getProfilesList(settings.chat_profiles).map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                })),
+              ]}
+              className="w-full"
+            />
+          </SettingsRow>
+        )}
       </SettingsSection>
 
       <SettingsSection

@@ -1,21 +1,19 @@
-// SN-296: the profile surfaces follow the viewer's badge order. The user
-// card's badge panel orders its provider groups by it (Homies at the smaller
-// rank of its two tiers, Other at the unknown rank, BTTV Pro inside BetterTTV),
-// and the member hero orders its worn row by it, keeping today's order at the
-// default.
+// SN-296: the profile surfaces follow the viewer's badge order. The user card's badge panel orders
+// its provider groups by it (Homies at the smaller rank of its two tiers, Other at the unknown
+// rank, BTTV Pro inside BetterTTV), and the member hero orders its worn row by it, keeping the
+// default order unchanged.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { badgeGroupRank, orderBadgeGroups, orderHeroBadges, sortGroupBadges } from './badgeGroupOrder';
 import { BADGE_TIER_DEFAULT_ORDER, DEFAULT_BADGE_ORDER_RANK, badgeTierId, moveTier, rankForStored } from '../../utils/badgeOrder';
 
-const GROUPS = ['platform', '7tv', 'ffz', 'bttv', 'chatterino', 'homies', 'moltorino', 'limerino', 'jilchat', 'bchat', 'chatsen', 'chatty', 'dankchat', 'other', 'streamnook'].map(
+const GROUPS = ['platform', '7tv', 'ffz', 'bttv', 'chatterino', 'homies', 'moltorino', 'limerino', 'jilchat', 'bchat', 'chatsen', 'chatty', 'dankchat', 'badgehq', 'chatlee', 'other', 'streamnook'].map(
   (key) => ({ key }),
 );
 const keys = (list: { key: string }[]) => list.map((g) => g.key);
 
 describe('orderBadgeGroups', () => {
-  // Fails without the change: there is no function; the panel's JSX order is fixed.
   it('keeps the old panel order at the default order', () => {
     expect(keys(orderBadgeGroups(GROUPS, DEFAULT_BADGE_ORDER_RANK))).toEqual(keys(GROUPS));
   });
@@ -25,7 +23,7 @@ describe('orderBadgeGroups', () => {
     const out = keys(orderBadgeGroups(GROUPS, rank));
     expect(out.slice(0, 3)).toEqual(['streamnook', 'platform', '7tv']);
     // Other stays right after the rightmost chat client.
-    expect(out.indexOf('other')).toBe(out.indexOf('dankchat') + 1);
+    expect(out.indexOf('other')).toBe(out.indexOf('chatlee') + 1);
   });
 
   it('places Homies at the smaller rank of its role and custom tiers', () => {
@@ -34,7 +32,7 @@ describe('orderBadgeGroups', () => {
     expect(keys(orderBadgeGroups(GROUPS, customFirst))[0]).toBe('homies');
     expect(badgeGroupRank('homies', customFirst)).toBe(0);
     // Homies roles moved last: the group still sits where the custom tier does.
-    const rolesLast = rankForStored(moveTier(BADGE_TIER_DEFAULT_ORDER, 'homies', 14));
+    const rolesLast = rankForStored(moveTier(BADGE_TIER_DEFAULT_ORDER, 'homies', 16));
     expect(badgeGroupRank('homies', rolesLast)).toBe(rolesLast.rankOf('homies-custom'));
   });
 
@@ -74,13 +72,10 @@ describe('orderHeroBadges', () => {
     { tier: 'streamnook', key: 'sn' },
   ];
 
-  // Fails without the default skip: sorting at the default order would move
-  // BTTV Pro next to the BetterTTV badge for every viewer.
   it('keeps the hero order at the default order, BTTV Pro after the other add-ons', () => {
     expect(keys(orderHeroBadges(ITEMS, DEFAULT_BADGE_ORDER_RANK))).toEqual(keys(ITEMS));
   });
 
-  // Fails without the change: the hero draws in a fixed JSX order.
   it('sorts by tier for any other order, BTTV Pro staying inside the BetterTTV tier', () => {
     const bttvFirst = rankForStored(moveTier(BADGE_TIER_DEFAULT_ORDER, 'bttv', 0));
     expect(keys(orderHeroBadges(ITEMS, bttvFirst))).toEqual(['tp-bttv', 'bttvpro', 'tw', '7tv', 'tp-ffz', 'tp-chatterino', 'sn']);

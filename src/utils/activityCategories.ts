@@ -67,7 +67,6 @@ export function labelForKind(kind: ActivityKind): string {
   return KIND_LABEL[kind] ?? 'event';
 }
 
-// Faint fill + clean border, matching the mod-log "box" highlight recipe.
 export function activityHighlightStyle(color: string): CSSProperties {
   return { backgroundColor: `${color}14`, borderColor: `${color}66` };
 }

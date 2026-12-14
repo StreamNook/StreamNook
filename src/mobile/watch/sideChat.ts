@@ -2,9 +2,8 @@
 // narrow it may go, and when its message bar folds to a button (SN-268).
 //
 // A phone on its side is about 2.2 times as wide as it is tall, so a 16:9
-// picture at full height leaves roughly a sixth of the width beside it. The
-// column could not go under 240 before, which kept the picture short of full
-// height on most phones; 140 lets it fill the height with chat still readable
+// picture at full height leaves roughly a sixth of the width beside it, so a
+// floor of 140 lets the picture fill the height with chat still readable
 // beside it. The desktop's full screen overlay keeps its own floor of 240.
 
 /** The narrowest the phone's side chat goes, in px. */

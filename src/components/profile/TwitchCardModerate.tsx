@@ -1,8 +1,5 @@
-// The desktop user card's Twitch moderator section. Rust decides every button
-// and word (services/chatter_card.rs): the four timeout lengths, Ban or Unban
-// in one slot, Warn when the sign-in may warn, the viewer's own buttons, the
-// low-trust line with its treatments, and the history. The card asks twice:
-// first without the history so the buttons draw at once, then with it, which
+// The desktop user card's Twitch moderator section. Rust decides every button and word (services/chatter_card.rs).
+// The card asks twice: first without the history so the buttons draw at once, then with it, which
 // swaps Ban for Unban or Lift timeout in place and fills the history below.
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { listen } from '@tauri-apps/api/event';

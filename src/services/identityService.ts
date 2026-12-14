@@ -1,12 +1,7 @@
-// StreamNook Identity loadout — frontend client for the shared, cross-client
-// badge selection served by our Identity API (/api/v1/identity), proxied
-// through Rust commands (the write needs the Twitch token, which lives in Rust).
-//
-// The loadout is a member's chosen subset of badges to display as their
-// StreamNook presence. v1 governs which third-party badges (BTTV/FFZ/Chatterino
-// /Homies/Chatsen/Chatty/DankChat) are promoted into chat + the profile card.
-// Keys are provider-agnostic: `<provider>:<id>` (and `7tv:<id>` / `twitch:<set>/<ver>`
-// are reserved for later). `customized=false` ⇒ show everything (the default).
+// StreamNook Identity loadout: frontend client for the shared badge selection
+// served by our Identity API (/api/v1/identity), proxied through Rust commands
+// (the write needs the Twitch token, which lives in Rust). Keys are
+// `<provider>:<id>`; `customized=false` shows everything (the default).
 
 import { invoke } from '@tauri-apps/api/core';
 import { boundedSet } from '../utils/boundedMap';
@@ -20,7 +15,7 @@ export interface IdentityLoadout {
   updated_at: string | null;
 }
 
-const TTL = 5 * 60 * 1000; // 5 minutes
+const TTL = 5 * 60 * 1000;
 const IDENTITY_CACHE_MAX = 1000;
 const cache = new Map<string, { data: IdentityLoadout; ts: number }>();
 const pending = new Map<string, Promise<IdentityLoadout>>();
@@ -127,7 +122,6 @@ export const isIdentityFallback = (value: unknown): boolean =>
 // shorter retry would multiply the requests to a server that is already down.
 // The profile card does not need it sooner; it marks the part unanswered.
 
-/** Synchronous cache peek — null if not loaded yet. */
 export function getIdentityFromMemoryCache(userId: string): IdentityLoadout | null {
   const hit = cache.get(userId);
   return hit ? hit.data : null;
@@ -165,7 +159,6 @@ export async function getIdentityWithCache(userId: string): Promise<IdentityLoad
   return p;
 }
 
-// ── Resolved (all-in-one) bundle ────────────────────────────────────────────
 // One call returns the member's selected badges already resolved to images
 // (server-side, ownership-checked) + their live 7TV badge/paint. Chat uses this
 // for StreamNook users instead of resolving every provider locally.
@@ -198,7 +191,7 @@ const defaultResolved = (userId: string): ResolvedIdentity => ({
 
 // Listeners notified (with the affected userId) whenever a resolved bundle is
 // fetched or cleared, so a surface holding a copy (chat) can re-resolve and
-// repaint. The resolved analogue of the loadout listeners near the top.
+// repaint.
 const resolvedListeners = new Set<(userId: string) => void>();
 const notifyResolved = (userId: string) => {
   resolvedListeners.forEach((l) => l(userId));
@@ -212,7 +205,6 @@ export const subscribeResolvedIdentity = (cb: (userId: string) => void): (() => 
   return () => resolvedListeners.delete(cb);
 };
 
-/** Synchronous peek at the resolved bundle — null if it hasn't been fetched yet. */
 export function getResolvedIdentityFromCache(userId: string): ResolvedIdentity | null {
   const hit = resolvedCache.get(userId);
   return hit ? hit.data : null;
@@ -226,7 +218,7 @@ export function clearResolvedIdentity(userId: string): void {
 
 /**
  * Seed the resolved-bundle cache directly from an authoritative write response.
- * The identity write now returns the server-resolved bundle, so the member's own
+ * The identity write returns the server-resolved bundle, so the member's own
  * chat row can repaint with the just-saved selection WITHOUT re-reading the
  * `?resolve=1` endpoint (edge-cached ~60s, which would serve the pre-write value
  * and make the change look like it didn't take). notifyResolved fires so chat
@@ -278,10 +270,9 @@ export async function setIdentity(
   customized: boolean,
   accountId?: string,
 ): Promise<void> {
-  // Optimistic local loadout update. We deliberately do NOT clearResolvedIdentity
-  // here: clearing it would make chat immediately re-read the edge-cached
-  // resolve endpoint and re-cache the PRE-write bundle (the exact stale-read this
-  // change avoids). The resolved bundle is updated below from the write itself.
+  // Do NOT clearResolvedIdentity here: chat would immediately re-read the
+  // edge-cached resolve endpoint and re-cache the PRE-write bundle. The resolved
+  // bundle is updated below from the write itself.
   publish(userId, { twitch_user_id: userId, customized, badges, paint, updated_at: null });
   try {
     // `accountId` routes the write through that linked account's token (the
@@ -296,12 +287,10 @@ export async function setIdentity(
     const id = loadout.twitch_user_id || userId;
     publish(id, loadout);
     if (resolved) {
-      // Authoritative resolved bundle from the write — seed the cache directly,
-      // no racy re-read of the edge-cached endpoint.
       setResolvedIdentityFromWrite(id, resolved);
     } else {
-      // Older backend without resolved-on-write: fall back to the clear+re-fetch
-      // (still correct, just subject to the ~60s cache it used to be).
+      // Older backend without resolved-on-write: clear and re-fetch, which is
+      // subject to the ~60s edge cache.
       clearResolvedIdentity(id);
     }
   } catch (e) {

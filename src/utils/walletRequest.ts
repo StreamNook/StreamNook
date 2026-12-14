@@ -13,7 +13,6 @@ export function requestWallet(login: string): void {
   window.dispatchEvent(new CustomEvent(WALLET_REQUEST_EVENT));
 }
 
-/** True once, for the chat showing `login`, while a request for it waits. */
 export function takeWalletRequest(login: string | undefined): boolean {
   if (!pending || !login) return false;
   if (Date.now() - pending.at > HOLD_MS) {
@@ -25,7 +24,6 @@ export function takeWalletRequest(login: string | undefined): boolean {
   return true;
 }
 
-/** Calls `fn` on each new request; returns the unsubscribe. */
 export function onWalletRequest(fn: () => void): () => void {
   window.addEventListener(WALLET_REQUEST_EVENT, fn);
   return () => window.removeEventListener(WALLET_REQUEST_EVENT, fn);

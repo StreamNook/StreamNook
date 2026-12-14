@@ -79,6 +79,10 @@ pub struct WatchHeartbeatService {
     drops_outcome: AtomicU8,
     points_outcome: AtomicU8,
     secondary_outcome: AtomicU8,
+    /// Whether the on-screen stream last reported drops (`OUTCOME_OK`) or held
+    /// them for Autopilot (`OUTCOME_YIELDED`).
+    #[cfg(desktop)]
+    slot_outcome: AtomicU8,
     /// Woken whenever what the segment traffic follows may have changed
     /// (target or playing), so drop_playback waits instead of polling.
     follow_changed: tokio::sync::Notify,
@@ -125,6 +129,8 @@ impl WatchHeartbeatService {
             drops_outcome: AtomicU8::new(OUTCOME_UNKNOWN),
             points_outcome: AtomicU8::new(OUTCOME_UNKNOWN),
             secondary_outcome: AtomicU8::new(OUTCOME_UNKNOWN),
+            #[cfg(desktop)]
+            slot_outcome: AtomicU8::new(OUTCOME_UNKNOWN),
             follow_changed: tokio::sync::Notify::new(),
             resolve_lock: tokio::sync::Mutex::new(()),
         }
@@ -225,6 +231,7 @@ impl WatchHeartbeatService {
         self.playing.store(true, Ordering::SeqCst);
         self.follow_changed.notify_one();
         crate::services::watch_drops::poke();
+        self.announce_viewer();
         previous
     }
 
@@ -276,6 +283,7 @@ impl WatchHeartbeatService {
             .store(OUTCOME_UNKNOWN, Ordering::Relaxed);
         self.follow_changed.notify_one();
         crate::services::watch_drops::poke();
+        self.announce_viewer();
         previous
     }
 
@@ -287,16 +295,74 @@ impl WatchHeartbeatService {
             info!("[Heartbeat] main player playing={playing}");
             self.follow_changed.notify_one();
             crate::services::watch_drops::poke();
+            self.announce_viewer();
         }
     }
 
-    /// The channel on screen while it plays, which segment traffic follows.
-    async fn playing_login(&self) -> Option<String> {
+    /// The channel on screen while it plays: its id and login.
+    async fn playing_channel(&self) -> Option<(String, String)> {
         if !self.playing.load(Ordering::SeqCst) {
             return None;
         }
-        self.target.read().await.as_ref().map(|t| t.login.clone())
+        self.target
+            .read()
+            .await
+            .as_ref()
+            .map(|t| (t.channel_id.clone(), t.login.clone()))
     }
+
+    /// The channel on screen while it plays and its stream may report drop
+    /// time, which segment traffic follows.
+    async fn drop_reporting_login(&self) -> Option<String> {
+        let (channel_id, login) = self.playing_channel().await?;
+        self.reports_drops(&channel_id, &login).await.then_some(login)
+    }
+
+    /// Wakes whatever follows the on-screen channel to judge it again.
+    pub fn wake_follow(&self) {
+        self.follow_changed.notify_one();
+    }
+
+    /// Whether the on-screen stream reports drop time now: false while Autopilot
+    /// collects elsewhere and this stream earns nothing itself. Phones always
+    /// report. Logged once per change.
+    async fn reports_drops(&self, channel_id: &str, login: &str) -> bool {
+        #[cfg(desktop)]
+        if let Some(app) = self.app.get() {
+            let verdict = crate::services::drop_slot::reports_drops_now(app, channel_id, login).await;
+            let outcome = if verdict.reports { OUTCOME_OK } else { OUTCOME_YIELDED };
+            let before = self.slot_outcome.swap(outcome, Ordering::Relaxed);
+            if before != outcome {
+                if !verdict.reports {
+                    if verdict.game.is_empty() {
+                        info!("[Heartbeat] drops held for Autopilot");
+                    } else {
+                        info!(
+                            "[Heartbeat] drops held for Autopilot while it collects {}",
+                            verdict.game
+                        );
+                    }
+                } else if before == OUTCOME_YIELDED {
+                    info!("[Heartbeat] drops reporting again for {login}");
+                }
+            }
+            return verdict.reports;
+        }
+        let _ = (channel_id, login);
+        true
+    }
+
+    #[cfg(desktop)]
+    fn announce_viewer(&self) {
+        if let Some(app) = self.app.get().cloned() {
+            tauri::async_runtime::spawn(async move {
+                crate::plugin_host::events::push_viewer_watching(&app, false).await;
+            });
+        }
+    }
+
+    #[cfg(not(desktop))]
+    fn announce_viewer(&self) {}
 
     async fn tick(&self) {
         self.tick_primary().await;
@@ -334,25 +400,29 @@ impl WatchHeartbeatService {
 
         // Each result is logged at info once per change, so a release build
         // shows when reporting starts, stops being accepted, or fails.
-        match self
-            .send_minute_watched(&target, &broadcast_id, &token)
-            .await
-        {
-            Ok(true) => {
-                if changed(&self.drops_outcome, OUTCOME_OK) {
-                    info!("[Heartbeat] drops minute-watched accepted for {} ({})", target.login, target.channel_id);
+        if self.reports_drops(&target.channel_id, &target.login).await {
+            match self
+                .send_minute_watched(&target, &broadcast_id, &token)
+                .await
+            {
+                Ok(true) => {
+                    if changed(&self.drops_outcome, OUTCOME_OK) {
+                        info!("[Heartbeat] drops minute-watched accepted for {} ({})", target.login, target.channel_id);
+                    }
+                }
+                Ok(false) => {
+                    if changed(&self.drops_outcome, OUTCOME_REFUSED) {
+                        info!("[Heartbeat] drops minute-watched not accepted for {}", target.login);
+                    }
+                }
+                Err(e) => {
+                    if changed(&self.drops_outcome, OUTCOME_FAILED) {
+                        warn!("[Heartbeat] send failed for {}: {e}", target.login);
+                    }
                 }
             }
-            Ok(false) => {
-                if changed(&self.drops_outcome, OUTCOME_REFUSED) {
-                    info!("[Heartbeat] drops minute-watched not accepted for {}", target.login);
-                }
-            }
-            Err(e) => {
-                if changed(&self.drops_outcome, OUTCOME_FAILED) {
-                    warn!("[Heartbeat] send failed for {}: {e}", target.login);
-                }
-            }
+        } else {
+            self.drops_outcome.store(OUTCOME_YIELDED, Ordering::Relaxed);
         }
 
         match self
@@ -774,7 +844,7 @@ impl WatchHeartbeatService {
 
 impl crate::services::drop_playback::Follow for WatchHeartbeatService {
     async fn following(&self) -> Option<String> {
-        self.playing_login().await
+        self.drop_reporting_login().await
     }
 
     async fn changed(&self) {
@@ -823,5 +893,52 @@ mod tests {
         svc.clear_target().await;
         assert!(svc.target.read().await.is_none());
         assert!(svc.secondary_target.read().await.is_none());
+    }
+
+    fn fn_body(src: &str, signature: &str, until: &str) -> String {
+        let from = src.find(signature).unwrap_or_else(|| panic!("`{signature}` not found"));
+        let rest = &src[from..];
+        let to = rest[signature.len()..]
+            .find(until)
+            .map(|i| i + signature.len())
+            .unwrap_or_else(|| panic!("`{until}` not found after `{signature}`"));
+        rest[..to].to_string()
+    }
+
+    #[test]
+    fn the_drop_shaped_send_and_the_segment_follow_read_the_same_gate() {
+        let src = include_str!("watch_heartbeat_service.rs").replace("\r\n", "\n");
+        let send = fn_body(&src, "async fn tick_primary(", "async fn tick_secondary(");
+        let send_at = send.find(".send_minute_watched(").expect("the drop-shaped send");
+        let gate_at = send.find("self.reports_drops(").expect("tick_primary reads the gate");
+        assert!(gate_at < send_at, "the gate decides before the drop-shaped send");
+
+        let follow = fn_body(&src, "async fn following(", "async fn changed(");
+        assert!(follow.contains("self.drop_reporting_login()"));
+        let reading = fn_body(&src, "async fn drop_reporting_login(", "pub fn wake_follow(");
+        assert!(reading.contains("self.reports_drops("));
+
+        let gate = fn_body(&src, "async fn reports_drops(", "fn announce_viewer(");
+        assert!(gate.contains("drop_slot::reports_drops_now("));
+    }
+
+    #[test]
+    fn the_points_report_never_waits_on_the_gate() {
+        let src = include_str!("watch_heartbeat_service.rs").replace("\r\n", "\n");
+        let send = fn_body(&src, "async fn tick_primary(", "async fn tick_secondary(");
+        let legacy_at = send.find(".send_minute_watched_legacy(").expect("the points send");
+        let gate_end = send.find("self.drops_outcome.store(OUTCOME_YIELDED").expect("the held branch");
+        assert!(gate_end < legacy_at, "the points send follows the gated block, outside it");
+    }
+
+    #[tokio::test]
+    async fn without_an_app_the_stream_reports_and_wake_follow_is_harmless() {
+        let svc = WatchHeartbeatService::new();
+        assert!(svc.reports_drops("1", "ludwig").await);
+        svc.wake_follow();
+        svc.set_target("1".into(), "ludwig".into()).await;
+        assert_eq!(svc.drop_reporting_login().await.as_deref(), Some("ludwig"));
+        svc.set_playing(false);
+        assert_eq!(svc.drop_reporting_login().await, None);
     }
 }

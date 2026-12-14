@@ -1,15 +1,8 @@
 /**
  * When the title bar tucks away, as pure decisions so they can be tested.
- *
- * Two layers, kept apart on purpose:
- *
- * - `titleBarAutoHides` is the LAYOUT mode. While it holds, nothing reserves
- *   the bar's 40px: the player, MultiNook and chat run to the top edge, and the
- *   bar overlays them when it comes back. It changes only when the viewer
- *   starts or stops watching, never on hover, so revealing the bar never moves
- *   anything underneath it.
- * - `titleBarTucked` is the momentary state inside that mode: out of sight
- *   unless the pointer brought it back or something in it is in use.
+ * `titleBarAutoHides` is the layout mode and never changes on hover, so showing
+ * the bar moves nothing under it; `titleBarTucked` is the momentary state
+ * inside that mode.
  */
 
 export interface TitleBarAutoHideInput {
@@ -82,11 +75,9 @@ export const PAGES_OVER_PLAYER = [
 
 type PageFlags = { [K in (typeof PAGES_OVER_PLAYER)[number]]?: unknown };
 
-/** Whether something in `PAGES_OVER_PLAYER` went from closed to open between two store states. */
 export const opensPageOverPlayer = (prev: PageFlags, next: PageFlags): boolean =>
   PAGES_OVER_PLAYER.some((key) => !prev[key] && !!next[key]);
 
-/** Whether anything in `PAGES_OVER_PLAYER` is open. */
 export const pageOverPlayerOpen = (state: PageFlags): boolean =>
   PAGES_OVER_PLAYER.some((key) => !!state[key]);
 
@@ -178,7 +169,6 @@ export const barClickExitsPlayerFullscreen = ({
   keepsFullscreen: boolean;
 }): boolean => playerFullscreen && actionable && !opensMenu && !keepsFullscreen;
 
-/** The bar's height while it reserves its row, in CSS pixels. */
 export const TITLE_BAR_HEIGHT_PX = 40;
 
 /**

@@ -24,8 +24,7 @@
 // pressed is the row acted on, and a tap's click lands on the row it came down
 // on: a plain lift leaves the thaw to the list, which waits for that click. It
 // listens on the list element natively and keeps its own state, so a moving
-// finger re-renders this overlay and nothing else: the pane's re-render storms
-// are what once dropped chat swipes. A non-passive touchmove stops the list
+// finger re-renders this overlay and nothing else. A non-passive touchmove stops the list
 // scrolling under the pull, and stops the list's own touch handler, so a swipe
 // never pauses chat.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
@@ -223,7 +222,8 @@ export function SwipeModerator({
       rest = null;
     };
     const resting = () => rest != null && !rest.armed;
-    /** The press ends. With `apply` (the finger came up) an armed step or reply runs. */
+    /** The press ends. With `apply` an armed step or reply runs: the finger came up, or the system
+     *  took the touch from an armed reply (`onCancel` never applies a mod step). */
     const end = (apply: boolean) => {
       const p = press;
       press = null;
@@ -490,14 +490,19 @@ export function SwipeModerator({
       if (!press || e.pointerId !== press.id) return;
       const s = press.slider;
       if (kind === 'mod' && s && rowRect) offRow = e.clientY < rowRect.top - s.leash || e.clientY > rowRect.bottom + s.leash;
-      if (kind === 'mod') trace(`released: ${!offRow && !resting() && step != null ? 'ran the armed step' : 'cancelled'}`);
+      if (kind === 'mod') trace(`ended by lift: ${!offRow && !resting() && step != null ? 'ran the armed step' : 'cancelled'}`);
+      else if (kind === 'reply') trace(`ended by lift: ${drag.armed ? 'started the reply' : 'cancelled'}`);
       end(true);
     };
     const onCancel = (e: PointerEvent) => {
       if (press && e.pointerId !== press.id) return;
-      // The browser took the touch for a pan of its own: the rows' pan-y should have stopped that.
+      // The system took the touch: a pan of the browser's own (the rows' pan-y should stop that), or
+      // Android's edge Back gesture. A lit reply arrow promised the reply, so an armed reply starts
+      // as on a lift; a mod step is destructive and never runs on a cancel.
+      const replyArmed = kind === 'reply' && drag.armed;
       if (press?.target || kind === 'reply') trace('the browser took the touch (pointercancel)');
-      end(false);
+      if (kind) trace(`ended by cancel: ${replyArmed ? 'started the armed reply' : kind === 'mod' ? 'dropped the mod step' : 'cancelled'}`);
+      end(replyArmed);
     };
     const onTouchMove = (e: TouchEvent) => {
       if (!kind) return;

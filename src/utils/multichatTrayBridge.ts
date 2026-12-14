@@ -1,14 +1,7 @@
-// Main-window-only bridge to two Rust-side events:
-//
-//  - `tray-open-multichat`: tray menu "Open MultiChat" → spawn an empty popout.
-//  - `main-hiding-to-tray`: main window's close button was intercepted because
-//    popouts are open. Before the window actually hides we shut down the
-//    stream so the user isn't paying for Streamlink + video decoding + audio
-//    while they're in "chat-only" mode. Chat stays alive because the popouts
-//    need it — we deliberately do NOT call `stop_chat` here.
-//
-// Every listener here is main-window only and gates on the window's label, so
-// popouts, the chat overlay, the emote menu and plugin windows ignore them.
+// Main-window-only bridge for tray and popout events. When the main window hides to the tray
+// the stream shuts down so chat-only mode costs no video decoding, but chat stays alive
+// because popouts need it, so `stop_chat` is deliberately not called.
+// Popouts, the chat overlay, the emote menu and plugin windows ignore these listeners.
 
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
@@ -74,10 +67,6 @@ async function stopStreamButKeepChat(): Promise<void> {
   Logger.debug('[TrayBridge] Stream stopped + main closed; chat preserved in popouts');
 }
 
-// Per-popout-window channel ownership — windowLabel → set of channel logins.
-// Each popout emits its full channel set on every change; we replace this
-// window's entry and recompute the aggregate so the main app can know "is
-// channel X open in any popout?" in O(1).
 const popoutChannelMap = new Map<string, Set<string>>();
 
 async function pushAggregateToStore() {
@@ -111,9 +100,6 @@ if (isMain) {
         void stopStreamButKeepChat();
       });
 
-      // Popout windows emit this on every channel-list change. Replace this
-      // window's entry and push the new aggregate into AppStore so the
-      // main-app chat panel knows which channels are owned by popouts.
       await listen<{ windowLabel: string; channels: string[] }>(
         'multichat-popout-channels',
         (event) => {
@@ -173,7 +159,6 @@ if (isMain) {
         useAppStore.getState().openBadgesWithPaint(paintId);
       });
 
-      // An emote creator chip clicked in a popout or the chat overlay.
       await listen<{ id?: unknown; login?: unknown; displayName?: unknown; avatarUrl?: unknown }>('open-twitch-profile', async (event) => {
         const p = event.payload ?? {};
         const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -195,8 +180,7 @@ if (isMain) {
         useAppStore.getState().openBadgesOnStreamNook(slug);
       });
 
-      // A badge clicked on a chat message in a popout (Twitch/BTTV/etc.). The badges
-      // overlay lives only here in main, so show main + open the badge's detail.
+      // The badges overlay lives only in main.
       await listen<{ badge: unknown; setId: string }>('open-badge-detail', async (event) => {
         Logger.debug('[TrayBridge] open-badge-detail received', event.payload);
         await showAndFocusMain();
@@ -216,17 +200,8 @@ if (isMain) {
         useAppStore.getState().openBadgesWithTarget(event.payload);
       });
 
-
-      // Restore-to-main flow: popout asks main to show itself + start watching
-      // a channel. Used by:
-      //   - Restore-to-main button (single-tab popouts) — popout closes itself
-      //     after firing.
-      //   - Tab right-click → "Watch in main app" — popout removes just that
-      //     tab and keeps running.
-      // Either way main is responsible for un-hiding (if tray-hidden) and
-      // calling startStream. The popout's auto-hide-main behavior takes over
-      // immediately after if it still owns the channel, so this flow is
-      // explicitly "no, main should own this channel from now on."
+      // The popout's auto-hide-main behavior takes over right after if it still owns the
+      // channel, so this flow means main owns the channel from now on.
       await listen<{ channel: string; channelId?: string; channelName?: string }>(
         'watch-channel-in-main',
         async (event) => {
@@ -250,9 +225,7 @@ if (isMain) {
         },
       );
 
-      // Twitch clip/VOD playback routed from a popout chat. The popout has no
-      // video player, so a clip/VOD link-preview card there emits this (via
-      // `utils/playTwitchMediaInMain.ts`); main un-hides, focuses, and plays.
+      // A popout has no video player, so its clip/VOD link cards route playback here.
       await listen<{ type: 'clip' | 'video'; url: string; info: MediaInfo }>(
         'play-twitch-media-in-main',
         async (event) => {

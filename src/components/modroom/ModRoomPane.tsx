@@ -48,6 +48,7 @@ import { parseEmojisSync, getAppleEmojiUrl } from '../../services/emojiService';
 import type { EmoteSet } from '../../services/emoteService';
 import { emoteWordMap, parseTextSegments, useTextEmotes, type EmoteWordMap } from '../../utils/emoteText';
 import { useOwnBadgeHidden } from '../../hooks/useOwnStreamNookBadge';
+import { formatWhen } from '../../utils/formatWhen';
 
 interface ModRoomPaneProps {
   channelId: string;
@@ -104,7 +105,6 @@ function ensureUser(userId: string, login: string) {
   ensureAtmosphereResolved(userId);
 }
 
-// ----- emote/emoji tokenizer ------------------------------------------------
 
 type BodySeg =
   | { kind: 'text'; text: string }
@@ -213,7 +213,7 @@ function dayLabel(ts: number): string {
   if (d.toDateString() === today.toDateString()) return 'Today';
   const yesterday = new Date(today.getTime() - 86_400_000);
   if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return formatWhen(d, [], { month: 'short', day: 'numeric' });
 }
 
 const HairlineDivider = ({ label, accent }: { label: string; accent?: boolean }) => (
@@ -224,7 +224,6 @@ const HairlineDivider = ({ label, accent }: { label: string; accent?: boolean })
   </div>
 );
 
-// ----- one message row, decorated like live chat ----------------------------
 
 const ModRoomMessageRow = ({
   m,
@@ -295,7 +294,7 @@ const ModRoomMessageRow = ({
   const bodyEmotes = useTextEmotes({ provider: 'twitch', channel: channelLogin }, bodyTexts, emotes);
   const words = bodyEmotes(body);
   const segments = useMemo(() => (locked ? [] : tokenizeBody(body, words, embedded)), [body, locked, words, embedded]);
-  const time = useMemo(() => new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), [m.ts]);
+  const time = useMemo(() => formatWhen(new Date(m.ts), [], { hour: '2-digit', minute: '2-digit' }), [m.ts]);
   const nameStyle: CSSProperties | undefined = paint
     ? computePaintStyle(paint, storeColor || undefined, paintShadowMode)
     : undefined;
@@ -419,7 +418,6 @@ const ModRoomMessageRow = ({
   );
 };
 
-// ----- the pane -------------------------------------------------------------
 
 const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClick }: ModRoomPaneProps) => {
   const session = useModRoomStore((s) => s.sessions[channelId]);
@@ -721,7 +719,6 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
     return { text: d.text, attachment: d.attachment, reply: d.reply, emotes: d.emotes, locked: false };
   };
 
-  // ----- @mention autocomplete ------------------------------------------------
 
   const mentionMatch = /(^|\s)@(\w*)$/.exec(draft);
   const mentionCandidates = useMemo(() => {
@@ -788,7 +785,6 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
     }
   };
 
-  // ----- gated states -----------------------------------------------------------
 
   if (denial === 'needs_connect') {
     return (

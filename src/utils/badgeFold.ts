@@ -19,7 +19,6 @@ export const DEFAULT_BADGE_FOLD_LIMIT = 0;
 const ROLE_SETS = new Set(rules.role_sets);
 const PLATFORM_PROVIDERS = new Set(rules.platform_providers);
 
-/** A badge's kind from its provider key and (for platform badges) its set name. */
 export function foldKind(provider: string, setName: string): FoldKind {
   const p = provider.toLowerCase();
   if (p === '7tv') return 'seventv';

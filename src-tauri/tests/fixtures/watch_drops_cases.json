@@ -108,6 +108,16 @@
     "ts": { "drop_id": "tU", "campaign_id": "cU", "current_minutes": 20, "required_minutes": 60, "cumulative": 20 }
   },
   {
+    "name": "a_campaign_needing_a_link_never_outranks_one_that_can_be_earned",
+    "campaigns": [
+      { "id": "cL", "game": "Rust", "name": "A needs a link", "linked": false, "link": "https://example.test/link", "tiers": [ { "id": "tL", "need": 60, "have": 50 } ] },
+      { "id": "cE", "game": "Rust", "name": "B can be earned", "tiers": [ { "id": "tE", "need": 60, "have": 10 } ] }
+    ],
+    "rust": { "lead": "tE", "lead_shown": 10, "lead_ready": false, "complete": false, "listed": ["cE", "cL"], "more": 1 },
+    "differs": "", "via_pick": false,
+    "ts": { "note": "Rust only: the reward that needs a linked game account ranks after one that can be had" }
+  },
+  {
     "name": "a_cross_category_drop_accruing_here_is_listed_and_leads",
     "campaigns": [ { "id": "cX", "game": "Pokemon", "has_category": false, "in_list": false, "accruing": true, "tiers": [ { "id": "tx", "need": 60, "have": 20 } ] } ],
     "rust": { "lead": "tx", "lead_shown": 20, "lead_ready": false, "complete": false, "listed": ["cX"], "more": 0 },

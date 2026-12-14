@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // The overlay builder runs in the app AND on streamnook.app, synced one way from
 // this repo. It only works there if nothing it reaches imports Tauri or an
 // app-only store. This walks every runtime import reachable from the builder and

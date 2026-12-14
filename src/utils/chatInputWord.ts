@@ -1,20 +1,7 @@
+import type { EmoteProviderId } from '../components/chat/EmoteProviderLogo';
+
 /**
- * Find the start/end indices of the word at the cursor position in a string.
- * A word is a contiguous run of non-space characters.
- *
- * Examples (cursor marked with |):
- *   "hello| world"        -> [0, 5]   ("hello")
- *   "hello |world"        -> [6, 11]  ("world")
- *   "Kappa| HeyGuys"      -> [0, 5]   ("Kappa")
- *   "abc def gh|ij klm"   -> [8, 12]  ("ghij")
- */
-/**
- * Put `insert` in place of the selection `start..end` (a bare caret when they
- * match), spaced from its neighbours: a space before it unless the text
- * before already ends in whitespace (or is empty), and one after unless the
- * text after already starts with a space. Returns the new text and the caret
- * just past the inserted word and its trailing space. Out-of-range positions
- * are clamped, so a stale selection can never cut the text.
+ * Out-of-range positions are clamped, so a stale selection can never cut the text.
  *
  * A web link already in the text as its own word is not added again: an
  * uploaded image's link goes in the box when the upload finishes, so a tap on
@@ -78,12 +65,13 @@ export interface EmoteTabCandidate {
     name: string;
     url: string;
     localUrl?: string;
-    provider: 'twitch' | 'bttv' | '7tv' | 'ffz' | 'kick' | 'youtube';
+    provider: EmoteProviderId;
     isZeroWidth?: boolean;
     /** FFZ modifier bitmask; present only on FFZ modifier emotes */
     modifierFlags?: number;
     /** FFZ effect composable only by FFZ subscribers */
     ffzSubOnly?: boolean;
+    isUnlisted?: boolean;
   };
   /** Set for chatter completions; the value is prefixed with @ if user typed @-prefix */
   chatter?: { username: string; displayName: string };
@@ -100,10 +88,8 @@ export function wordBeforeCaret(value: string, caret: number): { start: number; 
   return { start, text: value.slice(start, caret) };
 }
 
-/** The DOM id of one emote-list option, for the textarea's aria-activedescendant. */
 export const emoteOptionId = (listId: string, index: number) => `${listId}-opt-${index}`;
 
-/** Move `index` by `delta` through a list of `length`, wrapping both ways. */
 export function wrapIndex(index: number, delta: number, length: number): number {
   if (length <= 0) return 0;
   return (((index + delta) % length) + length) % length;
@@ -119,7 +105,6 @@ export function wrapIndex(index: number, delta: number, length: number): number 
  *   "hi :lo|"  -> { anchor: 3, query: 'lo' }
  *   "12:30|"   -> null
  */
-/** The letters of the classic emoticons (`:D`, `:P`, `:O`, `:S`, `:X`). */
 const EMOTICON_LETTERS = new Set(['D', 'd', 'P', 'p', 'O', 'o', 'S', 's', 'X', 'x']);
 
 export function emoteSearchTrigger(
@@ -135,15 +120,11 @@ export function emoteSearchTrigger(
   return { anchor: start, query };
 }
 
-// --- Spell-check tokenizing ------------------------------------------------
-//
 // Twitch chat is mostly words the dictionary has never heard of: emotes,
 // logins, commands, cheers. Flagging those would bury the one real typo in a
 // wall of red, so a token has to earn its way INTO the checker rather than out
-// of it. Everything here is pure text work — the emote set, the chatter list
-// and the user's own dictionary are consulted separately (see utils/spellcheck).
+// of it.
 
-/** One candidate word plus where it sits in the source text. */
 export interface SpellToken {
   word: string;
   start: number;
@@ -155,15 +136,10 @@ export interface SpellToken {
  *  punctuation, so replacing the word leaves the punctuation alone. */
 const isLetter = (c: string): boolean => /\p{L}/u.test(c);
 
-/** Decide whether a raw whitespace-delimited chunk is worth spell checking.
- *  `raw` is the untrimmed chunk (leading @ and / still attached); `word` is the
- *  letter-trimmed core. */
 function isCheckable(raw: string, word: string): boolean {
-  // Too short to be a meaningful typo, and short words are where the false
-  // positives cluster (gg, ez, o7).
+  // Short words are where the false positives cluster (gg, ez, o7).
   if (word.length < 3) return false;
 
-  // Mentions, channels, slash commands, bot commands, emoji shortcodes, cheers.
   if (/^[@#/!:$]/.test(raw)) return false;
 
   // Logins and emote variants almost always carry a digit or an underscore.
@@ -188,8 +164,6 @@ function isCheckable(raw: string, word: string): boolean {
 }
 
 /**
- * Split text into the words worth spell checking, with their offsets.
- *
  * Splits on ALL whitespace (not just spaces) because the composer accepts
  * newlines via Shift+Enter.
  *
@@ -220,8 +194,6 @@ export function tokenizeForSpellcheck(text: string): SpellToken[] {
 }
 
 /**
- * The word the user right-clicked, or null when that spot isn't checkable.
- *
  * A single-word selection wins (right-clicking inside a selection leaves it
  * intact); otherwise the caret decides. Deliberately does NOT reuse
  * `getWordRange`: that one breaks on spaces only, so a word after a Shift+Enter
@@ -234,8 +206,6 @@ export function getSpellcheckTarget(
 ): SpellToken | null {
   const tokens = tokenizeForSpellcheck(text);
 
-  // Selection first: find the token that covers it exactly enough to be "the
-  // word the user highlighted".
   if (selectionEnd > selectionStart) {
     const selected = tokens.find(
       (t) => selectionStart >= t.start && selectionEnd <= t.end,
@@ -265,8 +235,6 @@ export function replaceInputRange(
   el.focus();
 
   if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
-    // contenteditable and friends: no value property to drive, so fall back to
-    // the editing command.
     document.execCommand('insertText', false, text);
     return;
   }

@@ -6,7 +6,6 @@ import { useTooltipStore } from './TooltipStore';
 export interface EmoteCardTarget {
   provider: string;
   id: string;
-  /** The name it was shown under in chat. */
   name: string;
   /** The image chat drew, the fallback when the large one fails. */
   url: string;

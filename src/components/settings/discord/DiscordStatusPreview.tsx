@@ -1,8 +1,6 @@
 // The Discord profile card and member-list row, drawn from the activity Rust
-// built for Discord (services/discord_presence.rs `PreviewModel`) and the
-// viewer's own Discord look (services/discord_look.rs). Nothing here decides
-// what the status says or which picture is shown; it only lays them out the
-// way Discord does and picks the moving or still frame (discordPreviewLook).
+// built for Discord (services/discord_presence.rs `PreviewModel`). Nothing here
+// decides what the status says; it only lays it out the way Discord does.
 // The colors are Discord's own dark theme: this is a picture of Discord.
 
 import { useState, type CSSProperties } from 'react';
@@ -58,7 +56,6 @@ export interface PreviewServerTag {
   badge: string | null;
 }
 
-/** The viewer's Discord look, resolved by Rust. */
 export interface PreviewLook {
   banner: LookPair | null;
   /** The banner area's color when there is no banner picture. */
@@ -198,7 +195,6 @@ function Nameplate({ plate, animate }: { plate: PreviewNameplate; animate: boole
   );
 }
 
-/** The server tag the viewer wears, after the name. */
 function ServerTag({ tag }: { tag: PreviewServerTag }) {
   return (
     <span className="inline-flex h-[18px] flex-none items-center gap-1 rounded-[5px] bg-[rgba(8,8,12,0.6)] px-1.5 text-[11px] font-semibold leading-4 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]">
@@ -224,7 +220,6 @@ export function DiscordStatusPreview({ model, now }: { model: PreviewModel | nul
 
   return (
     <div className="flex w-[340px] flex-col gap-3 select-none" style={{ color: TEXT }}>
-      {/* The profile card a friend opens. */}
       <div className="overflow-hidden rounded-[12px] shadow-[0_8px_24px_rgba(0,0,0,0.35)]" style={{ background: CARD_BG }}>
         <Banner look={look} animate={card} />
         <div className="relative px-4 pb-4">
@@ -335,7 +330,6 @@ export function DiscordStatusPreview({ model, now }: { model: PreviewModel | nul
         </div>
       </div>
 
-      {/* The member list row everyone in a server sees. */}
       <div
         className="relative flex items-center gap-3 overflow-hidden rounded-[8px] px-3 py-2"
         style={{ background: PANEL_BG }}

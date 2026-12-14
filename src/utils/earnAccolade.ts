@@ -13,7 +13,6 @@ const storage = (): Storage | null => {
   }
 };
 
-/** Ask Rust to save a client-attested accolade for the signed-in account, then say so once. */
 export const earnClientAccolade = createEarner({
   userId: () => {
     const { isAuthenticated, currentUser } = useAppStore.getState();

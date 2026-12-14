@@ -1,6 +1,7 @@
 //! Per-channel chat state (viewers, channel points, pinned messages) and
 //! per-user history watches, owned by Rust. See `services::channel_state`.
 
+use crate::rt::Window;
 use crate::services::channel_state;
 use crate::services::user_message_history_service::UserMessageHistoryService;
 
@@ -8,17 +9,18 @@ use crate::services::user_message_history_service::UserMessageHistoryService;
 /// caller can paint before the first `channel-state` event.
 #[tauri::command]
 pub async fn watch_channel_state(
+    window: Window,
     login: String,
     channel_id: String,
     live_only: Option<bool>,
 ) -> Result<channel_state::ChannelState, String> {
-    Ok(channel_state::watch(&login, &channel_id, live_only.unwrap_or(false)).await)
+    Ok(channel_state::watch_from(window.label(), &login, &channel_id, live_only.unwrap_or(false)).await)
 }
 
 /// A window stopped showing chat for `login`.
 #[tauri::command]
-pub async fn unwatch_channel_state(login: String, live_only: Option<bool>) -> Result<(), String> {
-    channel_state::unwatch(&login, live_only.unwrap_or(false)).await;
+pub async fn unwatch_channel_state(window: Window, login: String, live_only: Option<bool>) -> Result<(), String> {
+    channel_state::unwatch_from(window.label(), &login, live_only.unwrap_or(false)).await;
     Ok(())
 }
 

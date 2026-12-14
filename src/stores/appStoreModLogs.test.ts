@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The mod-log history of a channel is loaded once per open. A load that fails
-// (Rust could not read the saved history) retries on its own, after 1, 2, 4, 8,
-// 16 and then 30 seconds, until it succeeds or the channel closes.
-
 const invokeMock = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
 vi.mock('@tauri-apps/api/event', () => ({
@@ -52,7 +48,6 @@ describe('loadModLogsForChannel', () => {
 
     await vi.advanceTimersByTimeAsync(0);
     expect(loadCalls()).toBe(1);
-    // The channel stays marked loaded while the retries run, so a re-render does not start another load.
     expect(useAppStore.getState().loadedModLogChannels.has('chan')).toBe(true);
     await vi.advanceTimersByTimeAsync(1000);
     expect(loadCalls()).toBe(2);
@@ -62,7 +57,6 @@ describe('loadModLogsForChannel', () => {
     expect(loadCalls()).toBe(3);
     expect(useAppStore.getState().loadedModLogChannels.has('chan')).toBe(true);
     expect(useAppStore.getState().modLogs.map((l) => l.id)).toEqual(['a1']);
-    // A load that succeeded is not repeated.
     await vi.advanceTimersByTimeAsync(120_000);
     expect(loadCalls()).toBe(3);
   });

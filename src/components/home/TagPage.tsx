@@ -1,11 +1,8 @@
 // The Tag page (SN-298): live streams carrying every picked tag, across all
-// categories. Home renders it on its 'tag' tab and lends its card renderer, so
-// a card here is the card everywhere else; each card's own tag chips toggle
-// that tag on this page. The header has a fixed height and nothing in it moves
-// the grid: one chip line that scrolls sideways, the "Add a tag" slot at its
-// right end (the suggestion dropdown's containing block, drawn over the grid)
-// and a hint slot whose words fade in and out. Only the list is keyed on the
-// tags, so removing a chip or picking a suggestion never drops the field.
+// categories. Home lends its card renderer, so a card here is the card
+// everywhere else. The header has a fixed height and nothing in it moves the
+// grid; only the list is keyed on the tags, so removing a chip or picking a
+// suggestion never drops the field.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { Plus, Tag as TagIcon, X } from 'lucide-react';

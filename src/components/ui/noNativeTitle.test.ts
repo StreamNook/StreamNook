@@ -20,7 +20,6 @@ import ts from 'typescript';
 
 const src = resolve(__dirname, '..', '..');
 const SKIP_DIRS = new Set(['mobile']);
-// Props types that take the DOM attribute set.
 const DOM_PROPS = /\b(?:[A-Za-z]*HTMLAttributes|ComponentProps(?:WithoutRef|WithRef)?<\s*['"][a-z]+['"]|SVGProps)\b/;
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -40,7 +39,6 @@ const parsed = walk(src).map((file) => {
   return { file, text, sf: ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX) };
 });
 
-/** Components whose props take DOM attributes without leaving out `title`. */
 function domForwarders(): Set<string> {
   const names = new Set<string>();
   for (const { sf } of parsed) {
@@ -48,7 +46,6 @@ function domForwarders(): Set<string> {
       const first = fn.parameters[0];
       if (!/^[A-Z]/.test(name) || !first) return;
       let typeText = `${first.type?.getText(sf) ?? ''} ${extra}`;
-      // Props types declared in the same file, one level deep.
       for (const id of new Set(typeText.match(/\b[A-Z]\w*/g) ?? [])) {
         for (const s of sf.statements) {
           if ((ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s)) && s.name.text === id) {

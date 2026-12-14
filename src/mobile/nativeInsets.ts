@@ -58,11 +58,8 @@ export interface ResolvedInsets {
 }
 
 /**
- * Numeric insets, for layout math that cannot be expressed in CSS.
- *
- * The floating mini player is the caller that needs this: its clamp has to keep
- * the box out of the status bar AND out of the system gesture strips, and that
- * clamp is arithmetic on a drag position rather than a style.
+ * Numeric insets, for layout math that cannot be expressed in CSS (the mini
+ * player's drag clamp).
  *
  * Reads the CSS vars rather than the bridge directly, so it picks up whichever
  * source last wrote them (MainActivity's push, or applyNativeInsetsOnce after a

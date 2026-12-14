@@ -2,15 +2,8 @@
 // the Notifications Test button) and the offline room's three (the DVD logo
 // landing in a corner, a rare golden frog, being there when the stream starts).
 // Rust saves them (`grant_own_accolade`, for the signed-in account only); this
-// decides when to ask and when to say so. Pure apart from what it is handed, so
-// the rules are tested without a screen:
-//  - an id already announced for this account is not asked again;
-//  - while a request for an id is running, a second one is not started;
-//  - the announce waits until Rust has said yes, and a failed request leaves it
-//    undone, so the next moment asks again;
-//  - the toast says so only when Rust newly saved the accolade: one it already
-//    held was earned (and told) somewhere else, so it joins the announced set
-//    without a word.
+// decides when to ask and when to say so, and toasts only when Rust newly saved
+// one (an already-held accolade was told somewhere else).
 import { NOTIF_CLICK_THRESHOLD, RESTLESS_ACCOLADE_ID } from './notifAchievement';
 import { PERFECT_CORNER_ACCOLADE_ID, SHINY_ACCOLADE_ID, WORTH_THE_WAIT_ACCOLADE_ID } from './offlineAccoladeIds';
 
@@ -25,7 +18,6 @@ export const CLIENT_ACCOLADE_TOASTS: Readonly<Record<string, string>> = {
 /** Restless is earned from the threshold click on, so a missed grant is retried on every click after it. */
 export const restlessReached = (clicks: number): boolean => clicks >= NOTIF_CLICK_THRESHOLD;
 
-/** The ids announced on this device, per account. */
 export interface AnnouncedStore {
   read(userId: string): ReadonlySet<string>;
   add(userId: string, id: string): void;
@@ -77,7 +69,6 @@ export function storageAnnouncedStore(
 }
 
 export interface EarnDeps {
-  /** The signed-in account's id, or null when signed out. */
   userId: () => string | null;
   /** Asks Rust to save the accolade. Resolves when Rust answered Ok (true: newly saved, false: already held, so already told); rejects when it did not. */
   grant: (id: string) => Promise<boolean>;

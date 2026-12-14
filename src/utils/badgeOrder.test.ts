@@ -3,7 +3,6 @@
 // The viewer's badge order (SN-296): the resolver, ranks, tiers and the move /
 // swap projection run the shared cases in badgeTierOrder.json, which Rust's
 // services/badge_order.rs runs too, so the two sides can never disagree.
-// Fails without the change: none of these exports or the case file exist.
 import { describe, expect, it } from 'vitest';
 import tierOrder from './badgeTierOrder.json';
 import {
@@ -60,11 +59,11 @@ const cases = tierOrder as unknown as {
 const D = BADGE_TIER_DEFAULT_ORDER;
 
 describe('the default order', () => {
-  it('is the JSON list: platform, 7TV, the 12 chat clients, StreamNook', () => {
+  it('is the JSON list: platform, 7TV, the 14 chat clients, StreamNook', () => {
     expect([...D]).toEqual(cases.default_order);
-    expect(D).toHaveLength(15);
-    expect([D[0], D[1], D[14]]).toEqual(['platform', '7tv', 'streamnook']);
-    expect(BADGE_CHAT_CLIENT_TIERS).toHaveLength(12);
+    expect(D).toHaveLength(17);
+    expect([D[0], D[1], D[16]]).toEqual(['platform', '7tv', 'streamnook']);
+    expect(BADGE_CHAT_CLIENT_TIERS).toHaveLength(14);
     expect(BADGE_CHAT_CLIENT_TIERS).not.toContain('platform');
     expect(D.indexOf('homies-custom') + 1).toBe(D.indexOf('homies'));
   });
@@ -72,9 +71,9 @@ describe('the default order', () => {
   it('ranks 2 x the place, and an unknown provider right after the rightmost chat client', () => {
     expect(DEFAULT_BADGE_ORDER_RANK.isDefault).toBe(true);
     expect(DEFAULT_BADGE_ORDER_RANK.rankOf('platform')).toBe(0);
-    expect(DEFAULT_BADGE_ORDER_RANK.rankOf('streamnook')).toBe(28);
-    expect(DEFAULT_BADGE_ORDER_RANK.unknown).toBe(27);
-    expect(DEFAULT_BADGE_ORDER_RANK.rankOf('some-new-client')).toBe(27);
+    expect(DEFAULT_BADGE_ORDER_RANK.rankOf('streamnook')).toBe(32);
+    expect(DEFAULT_BADGE_ORDER_RANK.unknown).toBe(31);
+    expect(DEFAULT_BADGE_ORDER_RANK.rankOf('some-new-client')).toBe(31);
     expect(DEFAULT_BADGE_ORDER_RANK.key).toBe(D.join(','));
   });
 });
@@ -127,7 +126,7 @@ describe('badgeTierId', () => {
 describe('moveTier, swapTiers, sortByTier', () => {
   it('move clamps and copies; an absent id changes nothing', () => {
     expect(moveTier(D, '7tv', 0).slice(0, 2)).toEqual(['7tv', 'platform']);
-    expect(moveTier(D, 'platform', 99)[14]).toBe('platform');
+    expect(moveTier(D, 'platform', 99)[16]).toBe('platform');
     expect(moveTier(D, 'platform', -3)[0]).toBe('platform');
     expect(moveTier(D, 'zzz', 0)).toEqual([...D]);
     expect(moveTier(D, '7tv', 0)).not.toBe(D);
@@ -135,7 +134,7 @@ describe('moveTier, swapTiers, sortByTier', () => {
 
   it('swap trades two places; one id or an absent id changes nothing', () => {
     const s = swapTiers(D, '7tv', 'streamnook');
-    expect([s[1], s[14]]).toEqual(['streamnook', '7tv']);
+    expect([s[1], s[16]]).toEqual(['streamnook', '7tv']);
     expect(swapTiers(D, 'ffz', 'ffz')).toEqual([...D]);
     expect(swapTiers(D, 'ffz', 'zzz')).toEqual([...D]);
   });

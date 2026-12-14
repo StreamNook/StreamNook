@@ -17,19 +17,10 @@ import type { AutomationDotState } from '../../utils/automations';
  *  tabs. Keep in sync with the strip's own style below. */
 export const CHAT_TAB_STRIP_H = 45;
 
-/** Whether the strip is currently taking up space. */
 export function useChatTabsVisible(): boolean {
   return useChatTabsStore((s) => s.tabs.length >= 2);
 }
 
-/**
- * True when the chat on screen belongs to the stream that is playing.
- *
- * Anything sourced from `currentStream` — hype train, drop progress, polls,
- * predictions — is about the STREAM, while the chat below it is about the active
- * TAB. Those are the same thing only while this returns true; otherwise showing
- * them over another room's chat attributes them to the wrong channel.
- */
 /**
  * The numeric channel id of the chat currently on screen.
  *

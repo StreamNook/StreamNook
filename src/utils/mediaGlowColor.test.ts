@@ -13,7 +13,6 @@ import {
   type Rgb,
 } from './mediaGlowColor';
 
-/** A frame of solid colour, in the readback's exact shape. */
 function solid(r: number, g: number, b: number): Uint8ClampedArray {
   const d = new Uint8ClampedArray(VW * VH * 4);
   for (let i = 0; i < d.length; i += 4) {
@@ -25,8 +24,6 @@ function solid(r: number, g: number, b: number): Uint8ClampedArray {
   return d;
 }
 
-/** A frame painted by a function of pixel position, so a test can describe the
- *  picture rather than the buffer. */
 function paint(f: (x: number, y: number) => [number, number, number]): Uint8ClampedArray {
   const d = new Uint8ClampedArray(VW * VH * 4);
   for (let y = 0; y < VH; y++) {

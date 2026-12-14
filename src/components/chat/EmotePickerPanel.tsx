@@ -16,10 +16,13 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { motion } from 'framer-motion';
-import { Clock, ExternalLink, Image as ImageIcon, Lock, Settings, Smile, SquareSlash, Star } from 'lucide-react';
+import { usePickerKeepWarm } from './pickerKeepWarm';
+import { Clock, ExternalLink, Flame, Image as ImageIcon, Lock, Settings, Smile, SquareSlash, Star } from 'lucide-react';
+import { ChatCircle, X } from 'phosphor-react';
 import { Tooltip } from '../ui/Tooltip';
 import EmoteProviderLogo from './EmoteProviderLogo';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import {
   type Emote,
   type EmoteSet,
@@ -71,14 +74,17 @@ import { CommandBrowser, type CommandBrowserProps } from './CommandMenu';
 import ImageUploadSection from './ImageUploadSection';
 import { useFitAbove } from '../../hooks/useFitAbove';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { MenuSwitcher, type MenuSwitcherTab } from './MenuSwitcher';
-import { hasNoStillFrame, markNoStillFrame, staticEmoteUrl } from '../../utils/staticEmoteUrl';
+import { hasNoStillFrame, markNoStillFrame, sevenTvLadder, sevenTvSrcSet, staticEmoteUrl } from '../../utils/staticEmoteUrl';
 import { useStillChat } from '../../utils/lowPower';
 import { fitAmount } from '../../utils/fitNumber';
 import { fitHeaderDensity } from './fitHeaderDensity';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
-
-type ProviderTab = 'twitch' | 'bttv' | '7tv' | 'ffz' | 'favorites' | 'emoji' | 'kick' | 'youtube' | 'gifs';
+import {
+  resolveDefaultEmoteTab,
+  type EmoteProviderTab as ProviderTab,
+} from './defaultEmoteTab';
 /** While searching, the tabs filter the results: `all` is every source. */
 type SearchScope = 'all' | ProviderTab;
 type EmoteSource = Emote['provider'];
@@ -93,7 +99,7 @@ const SEARCH_EMOJI_IN_ALL = 24;
  *  one built from the row (a personal 7TV emote is in no channel set). */
 function rowToEmote(row: EmoteMatchRow, held: Map<string, Emote>): Emote {
   const known = held.get(`${row.provider}:${row.id}`);
-  if (known) return known;
+  if (known) return row.isUnlisted && !known.isUnlisted ? { ...known, isUnlisted: true } : known;
   return {
     id: row.id,
     name: row.name,
@@ -109,6 +115,7 @@ function rowToEmote(row: EmoteMatchRow, held: Map<string, Emote>): Emote {
     animated: row.animated,
     insertText: row.insertText,
     ffzSubOnly: row.locked || undefined,
+    isUnlisted: row.isUnlisted,
   };
 }
 
@@ -126,7 +133,15 @@ function localSearch(emotes: EmoteSet | null, query: string): EmoteMatchResult {
         total++;
         counts[source] = (counts[source] ?? 0) + 1;
         if (rows.length < SEARCH_LIMIT) {
-          rows.push({ id: e.id, name: e.name, url: e.url, provider: source, sourceLabel: '', sourceDetail: '' });
+          rows.push({
+            id: e.id,
+            name: e.name,
+            url: e.url,
+            provider: source,
+            sourceLabel: '',
+            sourceDetail: '',
+            isUnlisted: e.isUnlisted,
+          });
         }
       }
     }
@@ -142,22 +157,25 @@ function widthSpan(e: Emote): string {
 
 /** A bigger image for a hover card where the provider has one. */
 function hoverImageUrl(emote: Emote): string {
-  if (emote.provider === '7tv') return `https://cdn.7tv.app/emote/${emote.id}/4x.avif`;
+  if (emote.provider === '7tv') return sevenTvTierUrl(emote.id, '4x');
   if (emote.provider === 'twitch') return emote.url.replace(/\/1\.0$/, '/3.0');
   return emote.localUrl || emote.url;
 }
 
-/** What leads a section header on the phone: the tab's provider logo, a clock
- *  on Recently used, a star on the rest of Favorites. The logo already names
- *  the provider, so the header keeps only the section's own title beside it.
- *  FrankerFaceZ's brand is white, so it takes the text color and reads in
- *  both themes. */
 function SectionMark({ tab, sectionKey }: { tab: ProviderTab; sectionKey: string }) {
-  if (tab === 'favorites') {
-    return sectionKey === 'recent' ? (
-      <Clock className="w-[11px] h-[11px] shrink-0" strokeWidth={2.75} aria-hidden="true" />
+  if (tab === 'recent') {
+    return sectionKey === 'most_used' ? (
+      <Flame
+        className="w-[11px] h-[11px] shrink-0 text-orange-400 [html[data-theme-tone=light]_&]:text-orange-600"
+        aria-hidden
+      />
     ) : (
-      <Star className="w-[11px] h-[11px] shrink-0 text-yellow-400" fill="currentColor" strokeWidth={0} aria-hidden="true" />
+      <Clock className="w-[11px] h-[11px] shrink-0 text-textSecondary" aria-hidden />
+    );
+  }
+  if (tab === 'favorites') {
+    return (
+      <Star className="w-[11px] h-[11px] shrink-0 text-yellow-400 fill-yellow-400" aria-hidden />
     );
   }
   if (tab === 'emoji' || tab === 'gifs') return null;
@@ -169,6 +187,7 @@ function SectionMark({ tab, sectionKey }: { tab: ProviderTab; sectionKey: string
 interface ReplacedBy {
   id: string;
   url: string;
+  is_unlisted?: boolean;
 }
 
 /** One picker cell as Rust sends it (`emote_picker.rs`), shaped for the page. */
@@ -259,6 +278,83 @@ const EmoteGridItem = memo(
       ? staticEmoteUrl(is7tv ? sevenTvTierUrl(emote.id, emoteTier) : emote.url)
       : liveSrc;
     const hoverPreviewSize = useAppStore((s) => s.settings.chat_design?.emote_hover_size) ?? 96;
+    const blurUnlisted7tv = useAppStore((s) => s.settings.chat_design?.blur_unlisted_7tv_emotes ?? false);
+    const isUnlistedBlurred = blurUnlisted7tv && Boolean(emote.isUnlisted);
+    const isReplacedByUnlistedBlurred = blurUnlisted7tv && Boolean(replacedBy?.is_unlisted);
+
+    const previewImg = (
+      <img
+        src={hoverImageUrl(emote)}
+        alt={emote.name}
+        className={`w-auto object-contain mx-auto drop-shadow-md${isUnlistedBlurred ? ' blur-[8px] scale-110' : ''}`}
+        style={{ height: hoverPreviewSize, maxWidth: hoverPreviewSize * 2, ...staticModifierStyle(emote.modifierFlags) }}
+        onError={(e) => {
+          const t = e.currentTarget;
+          if (emote.provider === 'twitch' && t.src !== emote.url) {
+            t.src = emote.url;
+            return;
+          }
+          if (emote.provider === '7tv') {
+            const ladder = sevenTvLadder(emote.id);
+            let step = Number(t.dataset.fb || '0');
+            while (step < ladder.length && ladder[step] === t.src) step++;
+            if (step < ladder.length) {
+              t.dataset.fb = String(step + 1);
+              t.src = ladder[step];
+              return;
+            }
+            if (emote.localUrl && t.src !== emote.localUrl) t.src = emote.localUrl;
+          }
+        }}
+      />
+    );
+
+    const tileImg = (
+      <img
+        src={gridSrc}
+        srcSet={is7tv && !emote.localUrl && !showStill ? sevenTvSrcSet(emote.id, {}, ['1x', '2x']) : undefined}
+        alt={emote.name}
+        loading="lazy"
+        decoding={IMG_DECODING}
+        referrerPolicy="no-referrer"
+        className={`max-h-8 w-auto max-w-full object-contain ${
+          isModifier
+            ? 'drop-shadow-[0_0_3px_color-mix(in_srgb,#c084fc_60%,transparent)]'
+            : emote.isZeroWidth
+              ? 'drop-shadow-[0_0_3px_color-mix(in_srgb,var(--color-warning)_60%,transparent)]'
+              : ''
+        }${isUnlistedBlurred ? ' blur-[5px] scale-105' : ''}`}
+        onLoad={(e) => {
+          const t = e.currentTarget;
+          delete t.dataset.fb;
+          t.style.opacity = '';
+        }}
+        onError={(e) => {
+          const t = e.currentTarget;
+          if (!t.isConnected) return;
+          if (showStill && t.src !== liveSrc) {
+            markNoStillFrame(emote.provider, emote.id);
+            t.src = liveSrc;
+            return;
+          }
+          if (is7tv) {
+            t.srcset = '';
+            const ladder = sevenTvLadder(emote.id, ['2x', '1x', '3x', '4x']);
+            let step = Number(t.dataset.fb || '0');
+            while (step < ladder.length && ladder[step] === t.src) step++;
+            if (step < ladder.length) {
+              t.dataset.fb = String(step + 1);
+              t.src = ladder[step];
+              return;
+            }
+            t.style.opacity = '0.3';
+            return;
+          }
+          if (emote.localUrl && t.src !== emote.url) t.src = emote.url;
+          else t.style.opacity = '0.3';
+        }}
+      />
+    );
 
     return (
       <Tooltip
@@ -266,33 +362,13 @@ const EmoteGridItem = memo(
         delay={200}
         content={
           <div className="flex flex-col items-center gap-1.5 py-0.5">
-            <img
-              src={hoverImageUrl(emote)}
-              alt={emote.name}
-              className="w-auto object-contain mx-auto drop-shadow-md"
-              style={{ height: hoverPreviewSize, maxWidth: hoverPreviewSize * 2, ...staticModifierStyle(emote.modifierFlags) }}
-              onError={(e) => {
-                const t = e.currentTarget;
-                if (emote.provider === 'twitch' && t.src !== emote.url) {
-                  t.src = emote.url;
-                  return;
-                }
-                if (emote.provider === '7tv') {
-                  const ladder = ['4x', '3x', '2x', '1x'].flatMap((s) => [
-                    `https://cdn.7tv.app/emote/${emote.id}/${s}.avif`,
-                    `https://cdn.7tv.app/emote/${emote.id}/${s}.webp`,
-                  ]);
-                  let step = Number(t.dataset.fb || '0');
-                  while (step < ladder.length && ladder[step] === t.src) step++;
-                  if (step < ladder.length) {
-                    t.dataset.fb = String(step + 1);
-                    t.src = ladder[step];
-                    return;
-                  }
-                  if (emote.localUrl && t.src !== emote.localUrl) t.src = emote.localUrl;
-                }
-              }}
-            />
+            {isUnlistedBlurred ? (
+              <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
+                {previewImg}
+              </span>
+            ) : (
+              previewImg
+            )}
             <div className="text-center flex flex-col items-center gap-0.5">
               <span className="font-bold text-[13px] leading-tight">{emote.name}</span>
               <EmoteCreditLine
@@ -304,6 +380,11 @@ const EmoteGridItem = memo(
                 channelLogin={channelLogin}
                 channelId={channelId}
               />
+              {isUnlistedBlurred && (
+                <span className="text-[9px] font-bold tracking-wider uppercase text-textMuted mt-0.5">
+                  Unlisted
+                </span>
+              )}
               {isModifier ? (
                 <span className="text-[9px] font-bold tracking-wider uppercase text-purple-300 mt-0.5 mix-blend-screen drop-shadow-sm">
                   {isPrefixModifier
@@ -329,7 +410,13 @@ const EmoteGridItem = memo(
               )}
               {replacedBy && (
                 <span className="flex items-center gap-1 mt-1 text-[10px] leading-tight text-white/70">
-                  <img src={replacedBy.url} alt="" className="h-4 w-auto object-contain" />
+                  {isReplacedByUnlistedBlurred ? (
+                    <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
+                      <img src={replacedBy.url} alt="" className="h-4 w-auto object-contain blur-[4px] scale-110" />
+                    </span>
+                  ) : (
+                    <img src={replacedBy.url} alt="" className="h-4 w-auto object-contain" />
+                  )}
                   Your personal {emote.name} shows instead
                 </span>
               )}
@@ -354,55 +441,13 @@ const EmoteGridItem = memo(
                   : ''
             } ${lockedSub ? 'opacity-40 cursor-not-allowed' : replacedBy ? 'opacity-50' : ''}`}
           >
-            <img
-              src={gridSrc}
-              srcSet={is7tv && !emote.localUrl && !showStill ? `https://cdn.7tv.app/emote/${emote.id}/1x.avif 1x, https://cdn.7tv.app/emote/${emote.id}/2x.avif 2x` : undefined}
-              alt={emote.name}
-              loading="lazy"
-              decoding={IMG_DECODING}
-              referrerPolicy="no-referrer"
-              className={`max-h-8 w-auto max-w-full object-contain ${
-                isModifier
-                  ? 'drop-shadow-[0_0_3px_color-mix(in_srgb,#c084fc_60%,transparent)]'
-                  : emote.isZeroWidth
-                    ? 'drop-shadow-[0_0_3px_color-mix(in_srgb,var(--color-warning)_60%,transparent)]'
-                    : ''
-              }`}
-              onLoad={(e) => {
-                // A good load ends any fallback run, so failures from earlier
-                // scrolls never add up to a faded emote.
-                const t = e.currentTarget;
-                delete t.dataset.fb;
-                t.style.opacity = '';
-              }}
-              onError={(e) => {
-                const t = e.currentTarget;
-                if (showStill && t.src !== liveSrc) {
-                  // No first frame published: the emote does not animate.
-                  markNoStillFrame(emote.provider, emote.id);
-                  t.src = liveSrc;
-                  return;
-                }
-                if (is7tv) {
-                  t.srcset = '';
-                  const ladder = ['2x', '1x', '3x', '4x'].flatMap((s) => [
-                    `https://cdn.7tv.app/emote/${emote.id}/${s}.avif`,
-                    `https://cdn.7tv.app/emote/${emote.id}/${s}.webp`,
-                  ]);
-                  let step = Number(t.dataset.fb || '0');
-                  while (step < ladder.length && ladder[step] === t.src) step++;
-                  if (step < ladder.length) {
-                    t.dataset.fb = String(step + 1);
-                    t.src = ladder[step];
-                    return;
-                  }
-                  t.style.opacity = '0.3';
-                  return;
-                }
-                if (emote.localUrl && t.src !== emote.url) t.src = emote.url;
-                else t.style.opacity = '0.3';
-              }}
-            />
+            {isUnlistedBlurred ? (
+              <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
+                {tileImg}
+              </span>
+            ) : (
+              tileImg
+            )}
           </button>
           {lockedSub && (
             <Lock className="absolute bottom-0.5 right-0.5 w-3 h-3 text-white/60 pointer-events-none" />
@@ -526,6 +571,12 @@ export interface EmotePickerPanelProps {
   onClose: () => void;
   /** The button that opens it: pressing it is its own toggle, not an outside press. */
   ignoreRef?: RefObject<HTMLElement | null>;
+  /** The chat composer element: clicking or typing inside it keeps the picker open. */
+  composerRef?: RefObject<HTMLElement | null>;
+  /** Live search term mirrored from the chat composer when the picker's own search is empty. */
+  externalQuery?: string;
+  /** Stops mirroring the composer word until the next keystroke. */
+  onDismissExternalQuery?: () => void;
   emotes: EmoteSet | null;
   isTwitch: boolean;
   isKick: boolean;
@@ -539,7 +590,7 @@ export interface EmotePickerPanelProps {
   channelId?: string;
   channelLogin?: string;
   isLoadingEmotes?: boolean;
-  onInsert: (text: string) => void;
+  onInsert: (text: string, meta?: { fromExternalQuery?: boolean }) => void;
   onManageEmotes?: () => void;
   /** Moves the menu into a window of its own beside the chat. Absent where
    *  it cannot pop out (a phone, or already popped out). */
@@ -571,10 +622,13 @@ const DEFAULT_PANEL_CLASS =
 const HOST_PANEL_FILL =
   'color-mix(in srgb, var(--color-background) calc(95% + (1 - var(--glass-strength, 1)) * 5%), transparent)';
 
-export function EmotePickerPanel({
+function EmotePickerPanelView({
   open,
   onClose,
   ignoreRef,
+  composerRef,
+  externalQuery,
+  onDismissExternalQuery,
   emotes,
   isTwitch,
   isKick,
@@ -591,6 +645,16 @@ export function EmotePickerPanel({
   gifs: gifsSection = true,
   images = false,
 }: EmotePickerPanelProps) {
+  const pickerProvider = isWhisper ? 'whisper' : isTwitch ? 'twitch' : isKick ? 'kick' : isYouTube ? 'youtube' : null;
+  const defaultEmoteTab = useAppStore((s) => s.settings.chat_input?.default_emote_tab);
+  const resolvedDefault = resolveDefaultEmoteTab(defaultEmoteTab, {
+    isWhisper,
+    isTwitch,
+    isKick,
+    isYouTube,
+    hasPickerProvider: !!pickerProvider,
+  });
+
   const [mounted, setMounted] = useState(open);
   const [fullyClosed, setFullyClosed] = useState(!open);
   // Opening mounts the panel and cancels "fully closed" during render
@@ -600,6 +664,7 @@ export function EmotePickerPanel({
   const [detour, setDetour] = useState<'commands' | 'images' | null>(null);
   const showImages = useAppStore((s) => s.settings.chat_input?.image_uploader?.show_in_menu) ?? true;
   const imagesOn = images && showImages;
+  const coldOpening = open && !seenOpen && !mounted;
   if (open !== seenOpen) {
     setSeenOpen(open);
     if (open) {
@@ -608,12 +673,20 @@ export function EmotePickerPanel({
       setDetour(null);
     }
   }
+  const releasePicker = useCallback(() => setMounted(false), []);
+  usePickerKeepWarm(mounted && !open && fullyClosed, releasePicker);
 
-  const [selectedProvider, setSelectedProvider] = useState<ProviderTab>(
-    isWhisper ? '7tv' : isTwitch ? 'twitch' : isKick ? 'kick' : isYouTube ? 'youtube' : 'emoji',
-  );
+  const [selectedProvider, setSelectedProvider] = useState<ProviderTab>(resolvedDefault);
   // The emote tab to come back to from GIFs.
-  const [lastEmoteTab, setLastEmoteTab] = useState<ProviderTab>(selectedProvider);
+  const [lastEmoteTab, setLastEmoteTab] = useState<ProviderTab>(resolvedDefault);
+  const [seenDefault, setSeenDefault] = useState<ProviderTab>(resolvedDefault);
+  const [seenProvider, setSeenProvider] = useState(pickerProvider);
+  if (resolvedDefault !== seenDefault || pickerProvider !== seenProvider || coldOpening) {
+    setSeenDefault(resolvedDefault);
+    setSeenProvider(pickerProvider);
+    setSelectedProvider(resolvedDefault);
+    setLastEmoteTab(resolvedDefault);
+  }
   const [searchQuery, setSearchQuery] = useState('');
   // Typing searches every source at once; the tabs then filter the results.
   const [searchScope, setSearchScope] = useState<SearchScope>('all');
@@ -625,9 +698,6 @@ export function EmotePickerPanel({
   // next one lands, so narrowing a search never flickers.
   const [searchResult, setSearchResult] = useState<(EmoteMatchResult & { query: string }) | null>(null);
   const onSearchChange = (next: string) => {
-    // A fresh search looks everywhere, except from the Emoji tab, where the
-    // person is plainly after an emoji.
-    if (!searchQuery.trim() && next.trim()) setSearchScope(selectedProvider === 'emoji' ? 'emoji' : 'all');
     setSearchQuery(next);
   };
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -636,7 +706,9 @@ export function EmotePickerPanel({
   const panelRef = useRef<HTMLDivElement>(null);
   useFitAbove(panelRef, open && !className, PANEL_MAX_PX);
   // A press anywhere else closes it, the expanded Commands dialog included as inside.
-  const markInside = useOutsidePress(open, [panelRef, ignoreRef], onClose);
+  const markInside = useOutsidePress(open, [panelRef, ignoreRef, composerRef], onClose);
+  const hostOwnsEscape = !!className;
+  useEscapeToClose(open && !hostOwnsEscape, onClose);
   // Emotes animate only while the list is at rest, like the chat's own
   // "Animate emotes" setting allows: during a scroll every cell going past
   // draws its first frame, so a fling never decodes hundreds of animations.
@@ -661,6 +733,7 @@ export function EmotePickerPanel({
   }, [mounted]);
   const animateGrid = !lowPower && animateSetting === 'always' && scrollSettled;
   const hoverPreviewSize = useAppStore((s) => s.settings.chat_design?.emote_hover_size) ?? 96;
+  const blurUnlisted7tv = useAppStore((s) => s.settings.chat_design?.blur_unlisted_7tv_emotes ?? false);
 
   // ── Twitch chat GIFs ───────────────────────────────────────────────────────
   // Eligibility is Twitch's call (the server-side Tier 2/3 gate), so the tab
@@ -748,15 +821,51 @@ export function EmotePickerPanel({
   // (`emote_picker`), asked again whenever the tab, the search, the room's set
   // or your favorites change. YouTube emoji are not in Rust's set yet, so the
   // YouTube tab still groups its own below.
-  const pickerProvider = isWhisper ? 'whisper' : isTwitch ? 'twitch' : isKick ? 'kick' : isYouTube ? 'youtube' : null;
+  type Section = 'emotes' | 'gifs' | 'images' | 'commands';
+  const section: Section =
+    detour === 'commands' && commands
+      ? 'commands'
+      : detour === 'images' && imagesOn
+        ? 'images'
+        : selectedProvider === 'gifs'
+          ? 'gifs'
+          : 'emotes';
+  const ownQuery = searchQuery.trim();
+  const trimmedExternalQuery = externalQuery?.trim() ?? '';
+  const usingExternalQuery = !ownQuery && trimmedExternalQuery.length > 0 && section === 'emotes';
+  const effectiveQuery = ownQuery || (usingExternalQuery ? trimmedExternalQuery : '');
+  const [seenEffectiveQuery, setSeenEffectiveQuery] = useState(effectiveQuery);
+  if (effectiveQuery !== seenEffectiveQuery) {
+    const wasEmpty = seenEffectiveQuery.length === 0;
+    setSeenEffectiveQuery(effectiveQuery);
+    if (wasEmpty && effectiveQuery.length > 0) {
+      setSearchScope(selectedProvider === 'emoji' ? 'emoji' : 'all');
+    }
+  }
+
   const rustTab = selectedProvider !== 'emoji' && selectedProvider !== 'gifs' && selectedProvider !== 'youtube';
-  const trimmedQuery = searchQuery.trim();
-  // A typed query searches every source (below), so the tab's own answer is
-  // only ever asked for unfiltered.
-  const searching = trimmedQuery.length > 0 && selectedProvider !== 'gifs';
-  const pickerQuery = rustTab && !searching ? searchQuery : '';
+  const searching = effectiveQuery.length > 0 && selectedProvider !== 'gifs';
+  const pickerQuery = rustTab && !searching ? effectiveQuery : '';
   const [favoritesVersion, setFavoritesVersion] = useState(0);
-  const pickerKey = `${pickerProvider}|${channelLogin ?? ''}|${channelId ?? ''}|${rustTab ? selectedProvider : ''}|${pickerQuery}|${favoritesVersion}`;
+  const [usageVersion, setUsageVersion] = useState(0);
+  useEffect(() => {
+    if (!open || !pickerProvider) return;
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen('emote-usage-updated', () => {
+      if (!cancelled) setUsageVersion((v) => v + 1);
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [open, pickerProvider]);
+  const pickerKey = `${pickerProvider}|${channelLogin ?? ''}|${channelId ?? ''}|${rustTab ? selectedProvider : ''}|${pickerQuery}|${favoritesVersion}|${pickerProvider ? usageVersion : 0}`;
   const [picker, setPicker] = useState<{ key: string; answer: PickerAnswer } | null>(null);
   useEffect(() => {
     if (!open || !pickerProvider || (!channelLogin && !isWhisper)) return;
@@ -799,19 +908,19 @@ export function EmotePickerPanel({
     let alive = true;
     const timer = setTimeout(() => {
       const ask = matchTarget
-        ? matchEmotes(matchTarget, trimmedQuery, 'search', { limit: SEARCH_LIMIT, picker: true })
+        ? matchEmotes(matchTarget, effectiveQuery, 'search', { limit: SEARCH_LIMIT, picker: true })
         : Promise.resolve(null);
       void ask.then((res) => {
         if (!alive) return;
-        const result = res && res.ready ? res : localSearch(emotes, trimmedQuery);
-        setSearchResult({ ...result, query: trimmedQuery });
+        const result = res && res.ready ? res : localSearch(emotes, effectiveQuery);
+        setSearchResult({ ...result, query: effectiveQuery });
       });
     }, 40);
     return () => {
       alive = false;
       clearTimeout(timer);
     };
-  }, [open, searching, trimmedQuery, matchTarget, emotes]);
+  }, [open, searching, effectiveQuery, matchTarget, emotes]);
 
   // Channel emotes your own 7TV personal emote of the same name replaces when
   // you type them, so the search results can say so (the tabs' cells carry it
@@ -864,7 +973,7 @@ export function EmotePickerPanel({
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-  }, [selectedProvider, searchQuery]);
+  }, [selectedProvider, effectiveQuery]);
 
   const [emojiData, setEmojiData] = useState<EmojiData | null>(emojiDataCache);
   useEffect(() => {
@@ -886,7 +995,7 @@ export function EmotePickerPanel({
   // itself when one is pasted in. Categories left empty are dropped.
   const emojiSections = useMemo((): [string, string[]][] => {
     if (!emojiData) return [];
-    const query = searchQuery.trim().toLowerCase();
+    const query = effectiveQuery.toLowerCase();
     return Object.entries(emojiData.EMOJI_CATEGORIES)
       .map(([category, emojis]): [string, string[]] =>
         !query || category.toLowerCase().includes(query)
@@ -901,7 +1010,7 @@ export function EmotePickerPanel({
             ],
       )
       .filter(([, emojis]) => emojis.length > 0);
-  }, [emojiData, searchQuery]);
+  }, [emojiData, effectiveQuery]);
   // The same matches as one list, for the cross-source search results.
   const filteredEmojis = useMemo(
     () => emojiSections.flatMap(([category, emojis]) => emojis.map((emoji) => ({ emoji, category }))),
@@ -924,10 +1033,10 @@ export function EmotePickerPanel({
   const youtubeEmotes = useMemo((): Emote[] => {
     if (selectedProvider !== 'youtube') return [];
     const all = emotes?.youtube ?? [];
-    if (!searchQuery) return all;
-    const query = searchQuery.toLowerCase();
+    if (!effectiveQuery) return all;
+    const query = effectiveQuery.toLowerCase();
     return all.filter((e) => e.name.toLowerCase().includes(query));
-  }, [selectedProvider, emotes, searchQuery]);
+  }, [selectedProvider, emotes, effectiveQuery]);
 
   // Two sections, fixed order: the channel's own emoji first (the reason anyone
   // opens this tab), then YouTube's shared live-chat set. `emote_type` is set
@@ -969,9 +1078,7 @@ export function EmotePickerPanel({
     [],
   );
 
-  // Unmount once the close animation finishes so closed chat panes release all
-  // IntersectionObservers, ResizeObservers, and decoded emote/GIF DOM nodes.
-  if (!mounted || (!open && fullyClosed)) return null;
+  if (!mounted && !open) return null;
 
   // Each source's tab wears ITS OWN brand color when active, rather than one
   // green for all of them. Green happens to read as Kick, which made the YouTube
@@ -992,7 +1099,7 @@ export function EmotePickerPanel({
       ? `flex-1 min-w-0 py-1.5 flex flex-col items-center justify-center gap-0.5 ${active ? 'bg-white/[0.08] text-white [&_.sn-emote-tab-count]:text-white' : 'text-textMuted'}`
       : `flex-1 h-7 flex items-center justify-center gap-1 ${active ? `${ACCENT_BUTTON} !text-xs` : `${GLAZE_PILL} text-xs`}`;
   /** A tab's number. On the phone it sits under the mark, white when selected. */
-  const countClass = IS_MOBILE ? 'sn-emote-tab-count text-[10px] leading-3 tabular-nums' : 'sn-emote-tab-count text-[10px] opacity-70';
+  const countClass = IS_MOBILE ? 'sn-emote-tab-count text-[10px] leading-3 tabular-nums' : 'sn-emote-tab-count text-[10px]';
   /** Sections stack closer on the phone and start at the top, as the iPhone's. */
   const listClass = IS_MOBILE ? 'flex flex-col gap-2' : 'flex flex-col gap-4 pt-2';
   /** Inline color for an active tab; undefined leaves the class-driven default.
@@ -1029,15 +1136,6 @@ export function EmotePickerPanel({
     return rustTabCount(tab);
   };
 
-  type Section = 'emotes' | 'gifs' | 'images' | 'commands';
-  const section: Section =
-    detour === 'commands' && commands
-      ? 'commands'
-      : detour === 'images' && imagesOn
-        ? 'images'
-        : selectedProvider === 'gifs'
-          ? 'gifs'
-          : 'emotes';
   const pickSection = (next: Section) => {
     setDetour(next === 'commands' || next === 'images' ? next : null);
     if (next === 'gifs' && selectedProvider !== 'gifs') {
@@ -1083,7 +1181,7 @@ export function EmotePickerPanel({
   const renderEmojiButton = (emoji: string, key: string) => (
     <Tooltip key={key} content={emoji}>
       <button
-        onClick={() => onInsert(emoji)}
+        onClick={() => onInsert(emoji, { fromExternalQuery: usingExternalQuery })}
         // An emoji with no image falls back to its character (onError below).
         // On the phone that text gets the image's 24px box, not the panel's
         // inherited size.
@@ -1126,10 +1224,19 @@ export function EmotePickerPanel({
     }
     if ((!showEmotes || searchEmotes.length === 0) && emoji.length === 0) {
       return (
-        <div className="flex items-center justify-center h-32 px-6">
+        <div className="flex flex-col items-center justify-center gap-2 h-32 px-6">
           <p className="text-xs text-textSecondary text-center leading-relaxed">
-            {searchScope === 'emoji' ? 'No emoji found' : `No emotes found for "${trimmedQuery}"`}
+            {searchScope === 'emoji' ? `No emoji found for "${effectiveQuery}"` : `No emotes found for "${effectiveQuery}"`}
           </p>
+          {searchScope !== 'all' && tabCount('all') > 0 && (
+            <button
+              type="button"
+              onClick={() => setSearchScope('all')}
+              className="rounded-full px-3 py-1 text-xs font-medium text-textPrimary bg-white/[0.06] hover:bg-white/[0.1] transition-colors"
+            >
+              Show {fitAmount(tabCount('all'))} from every tab
+            </button>
+          )}
         </div>
       );
     }
@@ -1159,7 +1266,7 @@ export function EmotePickerPanel({
                           isFavorited={isFavorited}
                           still={still}
                           replacedBy={emote.provider !== 'twitch' ? overrides?.get(emote.name) : undefined}
-                          onInsert={() => onInsert(emote.insertText ?? emote.name)}
+                          onInsert={() => onInsert(emote.insertText ?? emote.name, { fromExternalQuery: usingExternalQuery })}
                           onToggleFavorite={() => void toggleFavorite(emote, isFavorited)}
                           channelLogin={channelLogin}
                           channelId={channelId}
@@ -1228,7 +1335,7 @@ export function EmotePickerPanel({
       }}
     >
       {section === 'commands' && commands && <CommandBrowser {...commands} onClose={onClose} />}
-      {section === 'images' && <ImageUploadSection onInsert={onInsert} />}
+      {section === 'images' && <ImageUploadSection onInsert={(link) => onInsert(link)} />}
       {/* Kept mounted (only hidden) under Commands and Images, so the grid's
           scroll listener and lazy blocks survive a trip there and back. */}
       <div
@@ -1248,13 +1355,32 @@ export function EmotePickerPanel({
               compact
             />
           ) : (
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder={selectedProvider === 'gifs' ? 'Search GIFs...' : 'Search emotes...'}
-              className="flex-1 min-w-0 glass-input text-xs px-3 py-1.5 placeholder-textSecondary"
-            />
+            <div className="relative flex-1 min-w-0">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder={selectedProvider === 'gifs' ? 'Search GIFs...' : 'Search emotes...'}
+                className={`w-full min-w-0 glass-input text-xs px-3 py-1.5 placeholder-textSecondary ${usingExternalQuery ? 'pr-28' : ''}`}
+              />
+              {usingExternalQuery && (
+                <span
+                  data-testid="live-picker-search-chip"
+                  className="absolute right-1.5 top-1/2 flex max-w-[45%] -translate-y-1/2 items-center gap-1 rounded-md bg-glass-raised/95 ring-1 ring-accent/40 py-0.5 pl-1.5 pr-0.5 text-[11px] font-medium text-textPrimary"
+                >
+                  <ChatCircle size={12} weight="fill" className="shrink-0 text-accent" aria-hidden />
+                  <span className="truncate">{trimmedExternalQuery}</span>
+                  <button
+                    type="button"
+                    aria-label="Stop filtering from chat"
+                    onClick={onDismissExternalQuery}
+                    className="grid h-4 w-4 shrink-0 place-items-center rounded text-textSecondary transition-colors hover:text-textPrimary"
+                  >
+                    <X size={10} weight="bold" aria-hidden />
+                  </button>
+                </span>
+              )}
+            </div>
           )}
           {onPopOut && (
             <Tooltip content="Pop out" side="top">
@@ -1288,6 +1414,24 @@ export function EmotePickerPanel({
               <button onClick={() => setSearchScope('all')} className={tabClass(activeTab === 'all')} style={tabStyle(activeTab === 'all')}>
                 <span className="text-[11px] font-semibold leading-4">All</span>
                 <span className={countClass}>{fitAmount(tabCount('all'))}</span>
+              </button>
+            </Tooltip>
+          )}
+          {!searching && !!pickerProvider && (
+            <Tooltip content={`Recent (${tabCount('recent')})`} side="top">
+              <button
+                onClick={() => pickTab('recent')}
+                aria-label="Recent"
+                className={tabClass(activeTab === 'recent')}
+                style={tabStyle(activeTab === 'recent')}
+              >
+                <Clock
+                  size={IS_MOBILE ? 16 : 15}
+                  strokeWidth={2}
+                  className={IS_MOBILE && activeTab === 'recent' ? 'text-accent' : ''}
+                  aria-hidden
+                />
+                <span className={countClass}>{fitAmount(tabCount('recent'))}</span>
               </button>
             </Tooltip>
           )}
@@ -1484,18 +1628,33 @@ export function EmotePickerPanel({
         ) : isLoadingEmotes || waitingForRust || (rustTab && answer && !answer.ready) ? (
           <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">Loading emotes...</p></div>
         ) : groups.length === 0 ? (
-          <div className="flex items-center justify-center h-32 px-6">
-            <p className="text-xs text-textSecondary text-center leading-relaxed">
-              {selectedProvider === 'youtube' && !searchQuery
-                ? // Say why it is empty rather than letting it read as broken.
-                  // The full set comes off the live_chat page, which YouTube only
-                  // serves to a signed-in viewer (its picker is an authoring
-                  // feature). Signed out, the list can still fill in from emoji
-                  // actually posted in chat, so both halves are worth saying.
-                  'Connect your YouTube account to see this channel’s emoji. Until then, only emoji posted in chat appear here.'
-                : 'No emotes found'}
-            </p>
-          </div>
+          selectedProvider === 'recent' ? (
+            <div className="flex flex-col items-center justify-center h-32 px-6 gap-1.5 text-center">
+              <Clock size={20} strokeWidth={1.75} className="text-textSecondary opacity-60" aria-hidden />
+              <p className="text-xs font-medium text-textPrimary">No recent emotes yet</p>
+              <p className="text-[11px] text-textSecondary leading-relaxed">
+                Emotes you send in chat appear here.
+              </p>
+            </div>
+          ) : selectedProvider === 'favorites' ? (
+            <div className="flex flex-col items-center justify-center h-32 px-6 gap-1.5 text-center">
+              <Star size={20} strokeWidth={1.75} className="text-textSecondary opacity-60" aria-hidden />
+              <p className="text-xs font-medium text-textPrimary">No favorites yet</p>
+              <p className="text-[11px] text-textSecondary leading-relaxed">
+                {IS_MOBILE
+                  ? 'Your favorite emotes appear here.'
+                  : 'Hover an emote and click the star to save it here.'}
+              </p>
+            </div>
+          ) : (
+            <div className="flex items-center justify-center h-32 px-6">
+              <p className="text-xs text-textSecondary text-center leading-relaxed">
+                {selectedProvider === 'youtube' && !effectiveQuery
+                  ? 'Connect your YouTube account to see this channel’s emoji. Until then, only emoji posted in chat appear here.'
+                  : 'No emotes found'}
+              </p>
+            </div>
+          )
         ) : namedCells ? (
           <div className={listClass}>
             {groups.map((group) => ({ groupKey: group.key, group: { name: group.title, emotes: group.emotes } })).map(({ groupKey, group }) => (
@@ -1521,10 +1680,40 @@ export function EmotePickerPanel({
                       {(still) =>
                         block.map((emote, idx) => {
                           const isFavorited = isFavoriteEmote(emote.id);
+                          const isUnlistedBlurred = blurUnlisted7tv && Boolean(emote.isUnlisted);
                           const drawStill = still && emote.animated !== false && !hasNoStillFrame(emote.provider, emote.id);
                           const liveSrc = drawStill
                             ? staticEmoteUrl(emote.url)
                             : getCachedEmoteUrl(emote.id, emote.provider) || emote.localUrl || emote.url;
+                          const hoverPreview = (
+                            <img
+                              src={hoverImageUrl(emote)}
+                              alt={emote.name}
+                              className={`w-auto object-contain mx-auto drop-shadow-md${isUnlistedBlurred ? ' blur-[8px] scale-110' : ''}`}
+                              style={{ height: hoverPreviewSize, maxWidth: hoverPreviewSize * 2 }}
+                              onError={(e) => {
+                                const t = e.currentTarget;
+                                if (t.src !== emote.url) t.src = emote.url;
+                              }}
+                            />
+                          );
+                          const cellImg = (
+                            <img
+                              src={liveSrc}
+                              alt={emote.name}
+                              loading="lazy"
+                              decoding={IMG_DECODING}
+                              referrerPolicy="no-referrer"
+                              crossOrigin="anonymous"
+                              className={`w-8 h-8 object-contain${isUnlistedBlurred ? ' blur-[5px] scale-105' : ''}`}
+                              onError={(e) => {
+                                const target = e.currentTarget;
+                                if (drawStill) markNoStillFrame(emote.provider, emote.id);
+                                if (target.src !== emote.url) target.src = emote.url;
+                                else target.style.display = 'none';
+                              }}
+                            />
+                          );
                           return (
                             <div key={`${groupKey}-${emote.provider}-${emote.id}-${idx}`} className="relative group">
                               <Tooltip
@@ -1532,16 +1721,13 @@ export function EmotePickerPanel({
                                 delay={200}
                                 content={
                                   <div className="flex flex-col items-center gap-1.5 py-0.5">
-                                    <img
-                                      src={hoverImageUrl(emote)}
-                                      alt={emote.name}
-                                      className="w-auto object-contain mx-auto drop-shadow-md"
-                                      style={{ height: hoverPreviewSize, maxWidth: hoverPreviewSize * 2 }}
-                                      onError={(e) => {
-                                        const t = e.currentTarget;
-                                        if (t.src !== emote.url) t.src = emote.url;
-                                      }}
-                                    />
+                                    {isUnlistedBlurred ? (
+                                      <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
+                                        {hoverPreview}
+                                      </span>
+                                    ) : (
+                                      hoverPreview
+                                    )}
                                     <div className="text-center flex flex-col items-center gap-0.5">
                                       <span className="font-bold text-[13px] leading-tight">{emote.name}</span>
                                       <EmoteCreditLine
@@ -1553,26 +1739,23 @@ export function EmotePickerPanel({
                                         channelLogin={channelLogin}
                                         channelId={channelId}
                                       />
+                                      {isUnlistedBlurred && (
+                                        <span className="text-[9px] font-bold tracking-wider uppercase text-textMuted mt-0.5">
+                                          Unlisted
+                                        </span>
+                                      )}
                                     </div>
                                   </div>
                                 }
                               >
-                                <button onClick={() => onInsert(emote.insertText ?? emote.name)} className="flex flex-col items-center gap-1 p-1.5 hover:bg-glass rounded transition-colors w-full">
-                                  <img
-                                    src={liveSrc}
-                                    alt={emote.name}
-                                    loading="lazy"
-                                    decoding={IMG_DECODING}
-                                    referrerPolicy="no-referrer"
-                                    crossOrigin="anonymous"
-                                    className="w-8 h-8 object-contain"
-                                    onError={(e) => {
-                                      const target = e.currentTarget;
-                                      if (drawStill) markNoStillFrame(emote.provider, emote.id);
-                                      if (target.src !== emote.url) target.src = emote.url;
-                                      else target.style.display = 'none';
-                                    }}
-                                  />
+                                <button onClick={() => onInsert(emote.insertText ?? emote.name, { fromExternalQuery: usingExternalQuery })} className="flex flex-col items-center gap-1 p-1.5 hover:bg-glass rounded transition-colors w-full">
+                                  {isUnlistedBlurred ? (
+                                    <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
+                                      {cellImg}
+                                    </span>
+                                  ) : (
+                                    cellImg
+                                  )}
                                   {!IS_MOBILE && (
                                     <span className="text-xs text-textSecondary truncate w-full text-center">{emote.name}</span>
                                   )}
@@ -1633,7 +1816,7 @@ export function EmotePickerPanel({
                                 isFavorited={isFavorited}
                                 still={still}
                                 replacedBy={emote.replaced_by}
-                                onInsert={() => onInsert(emote.insertText ?? emote.name)}
+                                onInsert={() => onInsert(emote.insertText ?? emote.name, { fromExternalQuery: usingExternalQuery })}
                                 onToggleFavorite={() => void toggleFavorite(emote, isFavorited)}
                                 channelLogin={channelLogin}
                                 channelId={channelId}
@@ -1654,3 +1837,5 @@ export function EmotePickerPanel({
     </motion.div>
   );
 }
+
+export const EmotePickerPanel = memo(EmotePickerPanelView);

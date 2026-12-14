@@ -27,7 +27,6 @@ const NotificationsStep: React.FC<Props> = ({ types, choices, onChoose }) => {
   const t = useT();
   const [delivery, setDelivery] = useState<NotifyDelivery | null>(null);
   const awayOn = useAppStore((s) => s.settings.mentions?.away_alerts === true);
-  // Bumped after a prompt, and read again on return from Android's settings.
   const [readToken, setReadToken] = useState(0);
 
   useEffect(() => {
@@ -99,7 +98,6 @@ const NotificationsStep: React.FC<Props> = ({ types, choices, onChoose }) => {
               onClick={() => void choose(type, !on)}
               className="sn-touch w-full flex items-start gap-3 py-2.5 text-left active:opacity-70"
             >
-              {/* Glyph and switch sit on the title's line, as the settings rows place them. */}
               <GroupIcon>
                 {createElement(settingIcon('Notify me about', type.title), {
                   size: GROUP_ICON,
