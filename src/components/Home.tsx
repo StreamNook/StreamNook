@@ -1575,7 +1575,12 @@ const Home = () => {
                     // Rust drops the rows that do not name the query and ranks
                     // the rest on one scale, so the channel itself leads
                     // whichever platform answers first.
-                    setSearchResults(mergeSearchBatches(platforms, found));
+                    const merged = mergeSearchBatches(platforms, found);
+                    setSearchResults(merged);
+                    // Clear the primary loading spinner as soon as the first
+                    // non-empty batch lands (usually Twitch), while slower
+                    // platforms continue merging in the background (SN-181).
+                    if (merged.length > 0) setIsSearching(false);
                 });
             }
             setRecentSearches(addRecentSearch(searchScope, q, usedMode));
@@ -2483,14 +2488,12 @@ const Home = () => {
                                                             Better no action than a broken one. */}
                                                         {streamProvider(user) === 'twitch' && (
                                                         <div
-                                                            role="button"
-                                                            tabIndex={0}
-                                                            aria-label={`Open ${user.user_name}'s chat${offlineStreak > 0 ? `, ${offlineStreak}-stream watch streak` : ''}`}
                                                             onClick={() => openOfflineRoom(user)}
-                                                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openOfflineRoom(user); } }}
-                                                            className="absolute inset-0 bg-[#0c0c0d]/90 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 flex items-center justify-center gap-2 z-10 cursor-pointer"
+                                                            className="absolute inset-0 bg-[#0c0c0d]/90 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-all duration-200 flex items-center justify-center gap-2 z-10 cursor-pointer"
                                                         >
                                                             <button
+                                                                type="button"
+                                                                aria-label={`Open ${user.user_name}'s chat${offlineStreak > 0 ? `, ${offlineStreak}-stream watch streak` : ''}`}
                                                                 onClick={(e) => {
                                                                     e.stopPropagation();
                                                                     openOfflineRoom(user);
@@ -2504,6 +2507,8 @@ const Home = () => {
                                                             </button>
                                                             <Tooltip content="Watch the latest broadcast" side="top">
                                                                 <button
+                                                                    type="button"
+                                                                    aria-label={`Watch ${user.user_name}'s latest broadcast`}
                                                                     onClick={(e) => {
                                                                         e.stopPropagation();
                                                                         openOfflineRoom(user, true);
@@ -2517,6 +2522,8 @@ const Home = () => {
 
                                                             <Tooltip content="Profile" side="top">
                                                                 <button
+                                                                    type="button"
+                                                                    aria-label={`View ${user.user_name}'s profile`}
                                                                     onClick={(e) => {
                                                                         e.stopPropagation();
                                                                         setProfileModalUser(user);
@@ -4408,38 +4415,103 @@ const Home = () => {
                                             </h3>
                                         </div>
                                         <div className="flex flex-wrap gap-3 px-2 pb-6 relative z-0">
-                                            {offlineSearchResults.map((user) => (
-                                                <button
-                                                    key={user.id}
-                                                    onClick={() => setProfileModalUser(user)}
-                                                    data-avatar-hover=""
-                                                    className="flex items-center gap-3 px-3 py-2 rounded-xl glass-panel !backdrop-blur-none hover:bg-white/[0.05] border border-borderSubtle hover:border-accent/40 transition-colors text-left shadow-sm group w-[180px] sm:w-[200px]"
-                                                >
-                                                    <div className="w-10 h-10 rounded-full bg-glass flex items-center justify-center overflow-hidden ring-1 ring-borderSubtle group-hover:ring-accent/40 flex-shrink-0">
-                                                        {user.thumbnail_url ? (
-                                                            <SevenTvAvatar
-                                                                cosmeticsId={sevenTvIdForStream(user)}
-                                                                px={40}
-                                                                motion="hover"
-                                                                hoverScope="[data-avatar-hover]"
-                                                                src={user.thumbnail_url}
-                                                                alt={user.user_name}
-                                                                className="w-full h-full object-cover"
-                                                            />
-                                                        ) : (
-                                                            <User size={14} className="text-textSecondary" />
+                                            {offlineSearchResults.map((user) => {
+                                                const isTwitchOffline = streamProvider(user) === 'twitch';
+                                                return (
+                                                    <div
+                                                        key={user.id}
+                                                        data-avatar-hover=""
+                                                        onClick={() => (isTwitchOffline ? openOfflineRoom(user) : setProfileModalUser(user))}
+                                                        role={!isTwitchOffline ? 'button' : undefined}
+                                                        tabIndex={!isTwitchOffline ? 0 : undefined}
+                                                        onKeyDown={
+                                                            !isTwitchOffline
+                                                                ? (e) => {
+                                                                      if (e.target !== e.currentTarget) return;
+                                                                      if (e.key === 'Enter' || e.key === ' ') {
+                                                                          e.preventDefault();
+                                                                          setProfileModalUser(user);
+                                                                      }
+                                                                  }
+                                                                : undefined
+                                                        }
+                                                        className="relative overflow-hidden flex items-center gap-3 px-3 py-2 rounded-xl glass-panel !backdrop-blur-none hover:bg-white/[0.05] border border-borderSubtle hover:border-accent/40 transition-colors text-left shadow-sm group w-[180px] sm:w-[200px] cursor-pointer"
+                                                    >
+                                                        <div className="w-10 h-10 rounded-full bg-glass flex items-center justify-center overflow-hidden ring-1 ring-borderSubtle group-hover:ring-accent/40 flex-shrink-0">
+                                                            {user.thumbnail_url ? (
+                                                                <SevenTvAvatar
+                                                                    cosmeticsId={sevenTvIdForStream(user)}
+                                                                    px={40}
+                                                                    motion="hover"
+                                                                    hoverScope="[data-avatar-hover]"
+                                                                    src={user.thumbnail_url}
+                                                                    alt={user.user_name}
+                                                                    className="w-full h-full object-cover"
+                                                                />
+                                                            ) : (
+                                                                <User size={14} className="text-textSecondary" />
+                                                            )}
+                                                        </div>
+                                                        <div className="flex-1 min-w-0">
+                                                            <h4 className="text-sm font-semibold text-textPrimary truncate group-hover:text-accent transition-colors">
+                                                                {user.user_name}
+                                                            </h4>
+                                                            <p className="text-[10px] text-textSecondary truncate">
+                                                                {user.game_name || 'Channel'}
+                                                            </p>
+                                                        </div>
+                                                        {isTwitchOffline && (
+                                                            <div
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    openOfflineRoom(user);
+                                                                }}
+                                                                className="absolute inset-0 bg-[#0c0c0d]/90 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-all duration-200 flex items-center justify-center gap-1.5 z-10 cursor-pointer"
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    aria-label={`Open ${user.user_name}'s chat`}
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        openOfflineRoom(user);
+                                                                    }}
+                                                                    className="no-live-blur px-2.5 py-1 rounded-lg glass-button text-[11px] font-bold text-white hover:bg-white/20 transition-all border border-transparent shadow-lg flex items-center gap-1"
+                                                                >
+                                                                    <MessageSquare size={12} strokeWidth={2.5} />
+                                                                    <span>Chat</span>
+                                                                </button>
+                                                                <Tooltip content="Watch the latest broadcast" side="top">
+                                                                    <button
+                                                                        type="button"
+                                                                        aria-label={`Watch ${user.user_name}'s latest broadcast`}
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            openOfflineRoom(user, true);
+                                                                        }}
+                                                                        className="no-live-blur px-2 py-1 rounded-lg glass-button text-[11px] font-bold text-textSecondary hover:text-textPrimary hover:bg-white/20 transition-all border border-transparent shadow-lg flex items-center gap-1"
+                                                                    >
+                                                                        <Play size={12} strokeWidth={2.5} />
+                                                                        <span>VOD</span>
+                                                                    </button>
+                                                                </Tooltip>
+                                                                <Tooltip content="Profile" side="top">
+                                                                    <button
+                                                                        type="button"
+                                                                        aria-label={`View ${user.user_name}'s profile`}
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            setProfileModalUser(user);
+                                                                        }}
+                                                                        className="no-live-blur p-1.5 rounded-lg glass-button text-textSecondary hover:text-textPrimary hover:bg-white/20 transition-all border border-transparent shadow-lg"
+                                                                    >
+                                                                        <User size={12} strokeWidth={2.5} />
+                                                                    </button>
+                                                                </Tooltip>
+                                                            </div>
                                                         )}
                                                     </div>
-                                                    <div className="flex-1 min-w-0">
-                                                        <h4 className="text-sm font-semibold text-textPrimary truncate group-hover:text-accent transition-colors">
-                                                            {user.user_name}
-                                                        </h4>
-                                                        <p className="text-[10px] text-textSecondary truncate">
-                                                            {user.game_name || 'Channel'}
-                                                        </p>
-                                                    </div>
-                                                </button>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     </div>
                                 )}

@@ -1248,6 +1248,19 @@ let providerStartSeq = 0;
 // take up to a minute to give up) must not clobber whatever the user switched
 // to in the meantime.
 let twitchStartSeq = 0;
+// Monotonic token guarding fire-and-forget dynamic imports of vodReplayStore:
+// any live start, restart, stop, or offline-room close bumps this synchronously
+// so an in-flight beginVodReplay import from a prior VOD/clip cannot arm replay
+// over a live stream (SN-544).
+let vodReplayEpoch = 0;
+function stopVodReplaySoon(): void {
+  const epoch = ++vodReplayEpoch;
+  import('./vodReplayStore')
+    .then((m) => {
+      if (vodReplayEpoch === epoch) m.stopVodReplay();
+    })
+    .catch(() => {});
+}
 // The audio-only swap that may still be resolving. A start, restart or stop
 // waits for it, so a late swap can never land on top of the relay a newer
 // start owns, and never stops a relay it does not own. See applyTransientQuality.
@@ -2789,8 +2802,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         const vodId = url.match(/\/videos\/(\d+)/)?.[1] ?? null;
         if (vodId) {
           const login = vodOwnerLogin;
+          const epoch = ++vodReplayEpoch;
           import('./vodReplayStore')
-            .then((m) => m.beginVodReplay(vodId, login))
+            .then((m) => {
+              if (vodReplayEpoch !== epoch || get().currentMediaType !== 'video') return;
+              m.beginVodReplay(vodId, login);
+            })
             .catch((e) => Logger.warn('[playMedia] could not start VOD replay:', e));
         }
       } else if (canClipReplay && clipSource) {
@@ -2800,8 +2817,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         const duration = clipSource.duration;
         const videoId = clipSource.video_id as string;
         const login = vodOwnerLogin;
+        const epoch = ++vodReplayEpoch;
         import('./vodReplayStore')
-          .then((m) => m.beginVodReplay(videoId, login, m.clipReplayWindow(vodOffset, duration)))
+          .then((m) => {
+            if (vodReplayEpoch !== epoch || get().currentMediaType !== 'clip') return;
+            m.beginVodReplay(videoId, login, m.clipReplayWindow(vodOffset, duration));
+          })
           .catch((e) => Logger.warn('[playMedia] could not start clip chat replay:', e));
       }
 
@@ -2889,6 +2910,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         return;
       }
       applyViewResult(set, get, result, asked);
+      stopVodReplaySoon();
       set({
         streamUrl: result.url,
         activeQuality: result.quality,
@@ -2927,9 +2949,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       finishStop = resolve;
     });
     stopInFlight = stopping;
-    import('./vodReplayStore')
-      .then((m) => m.stopVodReplay())
-      .catch(() => {});
+    stopVodReplaySoon();
     import('../utils/soloPopout')
       .then((m) => m.closeSoloPopout())
       .catch(() => {});
@@ -3030,6 +3050,9 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     Logger.info(`[Stream] Restarting stream for ${currentStream.user_login}...`);
     trackActivity('Restarted stream');
+    // A live restart must never leave a prior VOD/clip replay session active
+    // alongside the restarted live stream (SN-544).
+    stopVodReplaySoon();
 
     const channel = currentStream.user_login;
     const streamInfo = { ...currentStream };
@@ -3532,9 +3555,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     // A live start ends any VOD/clip chat replay, on every provider. This is the
     // one entry that does not go through stopStream (playMedia does), so a stale
     // replay would keep ticking against the LIVE player.
-    import('./vodReplayStore')
-      .then((m) => m.stopVodReplay())
-      .catch(() => {});
+    stopVodReplaySoon();
     // `channel` may be a bare Twitch login or a composite `provider:channel`
     // key; a caller holding a row passes the provider on the row itself.
     const parsed = parseKey(channel);
@@ -3571,7 +3592,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     // consumer; a claim here has no matching release, so it would pin the
     // channel's refcount above its consumer count and the room could never PART
     // after the stream closes.
-    if (get().isAuthenticated && !skipChatRefresh) {
+    if (!skipChatRefresh) {
       try {
         await invoke('start_chat', { channel, claim: false });
       } catch (e) {
@@ -3696,9 +3717,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     resetViewSession(set);
     set({ isLoading: true });
     trackActivity(`Joined offline chat: ${login}`);
-    import('./vodReplayStore')
-      .then((m) => m.stopVodReplay())
-      .catch(() => {});
+    stopVodReplaySoon();
     import('../utils/soloPopout')
       .then((m) => m.closeSoloPopout())
       .catch(() => {});
@@ -3752,13 +3771,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
       // Warm up the chat bridge. claim:false for the same reason as the live
       // path: ChatWidget's acquireChannel registers the real consumer, and an
-      // unreleased claim here would keep the room joined forever.
-      if (get().isAuthenticated) {
-        try {
-          await invoke('start_chat', { channel: login, claim: false });
-        } catch (e) {
-          Logger.warn(`[Offline room] Could not connect chat for ${login}:`, e);
-        }
+      // unreleased claim here would keep the room joined forever. Works signed
+      // out too (Rust connects anonymously as justinfan).
+      try {
+        await invoke('start_chat', { channel: login, claim: false });
+      } catch (e) {
+        Logger.warn(`[Offline room] Could not connect chat for ${login}:`, e);
       }
       if (superseded()) return;
 
@@ -3802,8 +3820,20 @@ export const useAppStore = create<AppState>((set, get) => ({
         currentStream: cs ? { ...cs, title: vod.title, game_name: vod.category || cs.game_name, started_at: vod.created_at, tags: undefined } : cs,
         streamOpenSeq: get().streamOpenSeq + 1,
       });
+      const epoch = ++vodReplayEpoch;
       import('./vodReplayStore')
-        .then((m) => m.beginVodReplay(vod.id, room.login))
+        .then((m) => {
+          const cur = get();
+          if (
+            vodReplayEpoch !== epoch ||
+            cur.offlineRoom !== room ||
+            cur.currentMediaType !== 'offline_chat' ||
+            cur.streamUrl === 'offline'
+          ) {
+            return;
+          }
+          m.beginVodReplay(vod.id, room.login);
+        })
         .catch((e) => Logger.warn('[Offline room] could not start VOD replay:', e));
     } catch (e) {
       Logger.warn('[Offline room] Could not play the latest broadcast:', e);
@@ -3821,9 +3851,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   leaveOfflineRoomVod: async () => {
     if (get().currentMediaType !== 'offline_chat' || get().streamUrl === 'offline') return;
-    import('./vodReplayStore')
-      .then((m) => m.stopVodReplay())
-      .catch(() => {});
+    stopVodReplaySoon();
     import('../utils/soloPopout')
       .then((m) => m.closeSoloPopout())
       .catch(() => {});
@@ -4225,6 +4253,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       // sign-in silently continues as whoever just left.
       if (IS_MOBILE) await invoke('clear_mobile_login_cookies').catch(() => {});
       set({ isAuthenticated: false, currentUser: null, followedStreams: [] });
+      // Drop the authenticated IRC socket immediately so open rooms switch to
+      // anonymous read-only mode and clear the signed-out identity/block list (SN-181).
+      void import('./chatConnectionStore')
+        .then(({ rebuildTwitchChat }) => rebuildTwitchChat('signed out', true))
+        .catch(() => {});
 
       get().addToast('Successfully logged out from Twitch', 'success');
     } catch (e) {
@@ -4274,6 +4307,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         get().addToast(`Signed out. Now watching as @${promoted.login}`, 'success');
       } else {
         set({ isAuthenticated: false, currentUser: null, followedStreams: [] });
+        void import('./chatConnectionStore')
+          .then(({ rebuildTwitchChat }) => rebuildTwitchChat('signed out', true))
+          .catch(() => {});
         get().addToast('Successfully signed out from Twitch', 'success');
       }
     } catch (e) {

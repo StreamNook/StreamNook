@@ -199,8 +199,10 @@ const MobileChatInputImpl: React.FC<Props> = ({
   const t = useT();
   const folded = !!fold && !fold.open;
   const currentUser = useAppStore((s) => s.currentUser);
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const chatInput = useAppStore((s) => s.settings.chat_input);
   const isTwitch = provider === 'twitch';
+  const needsTwitchSignIn = isTwitch && !isAuthenticated;
   const notice = gating.restriction;
   const restriction = notice?.message;
   const detailsDescription = [
@@ -567,9 +569,13 @@ const MobileChatInputImpl: React.FC<Props> = ({
       return;
     }
     if (!currentUser) {
-      // Signed in with the profile still on its way (a session kept through a
-      // network failure): keep the draft and say why, never drop it silently.
-      if (useAppStore.getState().isAuthenticated) failed('your Twitch profile is still loading');
+      // Signed in with the profile still on its way, or signed out (anonymous
+      // read-only chat): keep the draft and say why, never drop it silently.
+      failed(
+        useAppStore.getState().isAuthenticated
+          ? 'your Twitch profile is still loading'
+          : 'sign in to Twitch to send messages',
+      );
       return;
     }
     const identity = {
@@ -755,7 +761,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
   const hintGate = phoneHints({
     gifs: deckGifs,
     plainPrompt:
-      !restriction && !gating.warning && !shareArmed && !gating.blocked && slowWait <= 0 && !hidePlaceholder && !roomModes?.prompt && !needsKickSignIn,
+      !restriction && !gating.warning && !shareArmed && !gating.blocked && slowWait <= 0 && !hidePlaceholder && !roomModes?.prompt && !needsKickSignIn && !needsTwitchSignIn,
     empty: text === '',
     typing,
     motionMode,
@@ -1011,6 +1017,13 @@ const MobileChatInputImpl: React.FC<Props> = ({
             >
               {kickBusy ? 'Waiting for you to sign in' : 'Sign in to Kick to chat'}
             </button>
+          ) : needsTwitchSignIn ? (
+            <button
+              onClick={() => void useAppStore.getState().loginToTwitch()}
+              className="flex-1 min-w-0 min-h-9 py-1 text-left text-[15px] font-medium text-accent"
+            >
+              Sign in to Twitch to chat
+            </button>
           ) : (
             <div className="relative flex-1 min-w-0 flex items-center">
             <textarea
@@ -1062,7 +1075,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
             />
             </div>
           )}
-          {!needsKickSignIn && !restriction &&
+          {!needsKickSignIn && !needsTwitchSignIn && !restriction &&
             (charCount >= COUNTER_FROM ? (
               <span
                 className={`shrink-0 h-9 flex items-center px-1 text-[12px] font-medium tabular-nums ${

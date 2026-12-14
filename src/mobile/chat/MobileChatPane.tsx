@@ -232,6 +232,8 @@ const MobileChatPaneInner: React.FC<{
   // Rust in step with the player (as on desktop and the iPhone), with the
   // switch back to the channel's live chat. Replay is read-only.
   const currentMediaType = useAppStore((s) => s.currentMediaType);
+  const currentStreamUrl = useAppStore((s) => s.streamUrl);
+  const currentVodPlayback = useAppStore((s) => s.vodPlayback);
   const replayActive = useVodReplayStore((s) => s.active);
   const replayShowing = useVodReplayStore((s) => s.showing);
   const replayError = useVodReplayStore((s) => s.error);
@@ -239,7 +241,12 @@ const MobileChatPaneInner: React.FC<{
     surface === 'watch' &&
     replayActive &&
     !!activeTab?.pinnedToStream &&
-    (currentMediaType === 'video' || currentMediaType === 'clip' || currentMediaType === 'offline_chat');
+    (currentMediaType === 'video' ||
+      currentMediaType === 'clip' ||
+      (currentMediaType === 'offline_chat' &&
+        Boolean(currentVodPlayback) &&
+        Boolean(currentStreamUrl) &&
+        currentStreamUrl !== 'offline'));
   const replayOn = vodHere && replayShowing === 'replay';
   const noSend = readOnly || replayOn;
   const replayChat = useVodReplaySnapshot();
@@ -349,6 +356,7 @@ const MobileChatPaneInner: React.FC<{
   // What the reply rule reads of this room's composer (replySwipe.ts `canReplyTo`): a swipe that
   // ticks where no reply can be typed would be a lie.
   const kickConnected = usePlatformAccountStore((s) => s.kick.connected);
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const readOnlyComposer = noSend || !!restriction;
   const composer = useMemo<ComposerState>(
     () => ({
@@ -356,8 +364,9 @@ const MobileChatPaneInner: React.FC<{
       blocked: gating.blocked,
       warning: !!gating.warning,
       kickSignedOut: activeProvider === 'kick' && !kickConnected,
+      twitchSignedOut: activeProvider === 'twitch' && !isAuthenticated,
     }),
-    [readOnlyComposer, gating.blocked, gating.warning, activeProvider, kickConnected],
+    [readOnlyComposer, gating.blocked, gating.warning, activeProvider, kickConnected, isAuthenticated],
   );
   // The room's own platform threads replies (YouTube and TikTok send a reply as a plain line).
   // Never on the lower third's inert rows (SN-40).

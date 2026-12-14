@@ -1292,17 +1292,23 @@ const ChatWidgetInner = ({
   // select it as the message source when in replay mode. Replay is read-only.
   // Read before the replay seam below, which gates on it.
   const currentMediaType = useAppStore((s) => s.currentMediaType);
+  const currentStreamUrl = useAppStore((s) => s.streamUrl);
+  const currentVodPlayback = useAppStore((s) => s.vodPlayback);
   const replayChat = useVodReplaySnapshot();
   const replayActive = useVodReplayStore((s) => s.active);
-  // The toggle is available whenever a VOD replay session exists — started for a
+  // The toggle is available whenever a VOD replay session exists - started for a
   // VOD opened from the Videos list OR via the offline-channel button. Never in
   // popouts (they always show their own live channel), and never over a LIVE
-  // room: the store flag is cleared by startStream, but if a session ever
-  // outlives its media again, the media type is the fact that cannot lie.
+  // room or an idle offline room without an active VOD playing (SN-544).
   const isVodReplay =
     !channelOverride &&
     replayActive &&
-    (currentMediaType === 'video' || currentMediaType === 'clip' || currentMediaType === 'offline_chat');
+    (currentMediaType === 'video' ||
+      currentMediaType === 'clip' ||
+      (currentMediaType === 'offline_chat' &&
+        Boolean(currentVodPlayback) &&
+        Boolean(currentStreamUrl) &&
+        currentStreamUrl !== 'offline'));
   // The VOD Chat / Live Chat switch lives in the replay store, shared with the
   // phone's chat pane; a new VOD always starts on replay, and switching back to
   // replay catches up to the playhead at once.
@@ -2487,13 +2493,14 @@ const ChatWidgetInner = ({
     ? otherRestriction
     : primaryRestriction;
   const restrictionNoticeId = useId();
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
+  const twitchSignedOut = isTwitch && !isAuthenticated;
   const canSendHere =
     !isReplayReadOnly &&
-    (isTwitch ||
+    ((isTwitch && isAuthenticated) ||
       (provider === 'kick' && kickConnected) ||
       (provider === 'youtube' && youtubeConnected) ||
       (provider === 'tiktok' && tiktokConnected));
-  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const momentSecondaryRestriction = useChatRestriction(secondarySender ? twitchRoom : null, secondarySender?.user_id);
   const momentRestriction = secondarySender ? momentSecondaryRestriction : primaryRestriction;
   const momentSubOnlyBlocked = isTwitch && isSubOnly && !canBypassSubOnly;
@@ -2532,7 +2539,8 @@ const ChatWidgetInner = ({
   // what it cannot do. A platform whose account is only not connected yet
   // keeps the composer and asks for the sign-in.
   const composerHidden =
-    isReplayReadOnly || (!canSendHere && provider !== 'kick' && provider !== 'youtube' && provider !== 'tiktok');
+    isReplayReadOnly ||
+    (!canSendHere && !isTwitch && provider !== 'kick' && provider !== 'youtube' && provider !== 'tiktok');
   // The room's chat modes, worded by Rust (services/room_modes.rs) and shipped
   // on the ROOMSTATE frame, for every platform that reports them. One place
   // shows them, the viewer's pick: a chip at the field's end that stays while
@@ -4721,8 +4729,13 @@ const ChatWidgetInner = ({
     // Signed in, with the profile still on its way (a session kept through a
     // network failure at launch): the draft stays and the toast says why,
     // as the phone's composer does. Never a silent drop.
-    if (isTwitch && !currentUser && useAppStore.getState().isAuthenticated && messageInput.trim() && isConnected) {
-      useAppStore.getState().addToast('Not sent: your Twitch profile is still loading.', 'warning');
+    if (isTwitch && !currentUser && messageInput.trim() && isConnected) {
+      useAppStore.getState().addToast(
+        useAppStore.getState().isAuthenticated
+          ? 'Not sent: your Twitch profile is still loading.'
+          : 'Sign in to Twitch to send messages in chat.',
+        useAppStore.getState().isAuthenticated ? 'warning' : 'info',
+      );
       return;
     }
     if ((messageInput.trim() || isWatchStreakMode || isResubMode) && isConnected && senderReady) {
@@ -7972,6 +7985,19 @@ const ChatWidgetInner = ({
               <div className="mt-2 flex items-center justify-end gap-2.5">
                 <span className="min-w-0 text-right text-[11px] leading-[14px] text-textMuted">
                   {signInReasonText(twitchSignInOwedFor)}
+                </span>
+                <PlatformLoginButton
+                  provider="twitch"
+                  onClick={() => void useAppStore.getState().loginToTwitch()}
+                  label="Sign in"
+                  size="sm"
+                />
+              </div>
+            )}
+            {isMainSurface && twitchSignedOut && !twitchSignInOwedFor && (
+              <div className="mt-2 flex items-center justify-end gap-2.5">
+                <span className="min-w-0 text-right text-[11px] leading-[14px] text-textMuted">
+                  Sign in to Twitch to chat
                 </span>
                 <PlatformLoginButton
                   provider="twitch"

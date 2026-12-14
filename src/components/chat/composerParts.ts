@@ -54,7 +54,9 @@ export function composerLook(
   const roomModePrompt = roomModesAsPrompt ? (roomModes?.prompt ?? null) : null;
   const roomModePromptShort = roomModesAsPrompt ? (roomModes?.prompt_short ?? null) : null;
   const full = !s.canSend
-    ? s.provider === 'kick'
+    ? s.provider === 'twitch'
+      ? translate('chat-signin-banner')
+      : s.provider === 'kick'
       ? translate('chat-connect-kick')
       : s.provider === 'youtube'
       ? translate('chat-connect-youtube')

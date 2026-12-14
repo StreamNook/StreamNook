@@ -55,14 +55,15 @@ async function mount(others: { channel: string; channelName: string; provider?: 
   const root = createRoot(rootEl);
   vi.mocked(useChatRestrictions).mockReturnValue(new Map());
   const previousUser = useAppStore.getState().currentUser;
-  useAppStore.setState({ currentUser: { username: 'viewer', user_id: '1', access_token: '' } });
+  const previousAuth = useAppStore.getState().isAuthenticated;
+  useAppStore.setState({ isAuthenticated: true, currentUser: { username: 'viewer', user_id: '1', access_token: '' } });
   const send = vi.spyOn(outgoing, 'sendToSource').mockResolvedValue(undefined);
   await act(async () => root.render(<BlendedChatPane channels={[alpha, ...others]} />));
   const input = rootEl.querySelector('input')!;
   const done = () => {
     act(() => root.unmount());
     rootEl.remove();
-    useAppStore.setState({ currentUser: previousUser });
+    useAppStore.setState({ currentUser: previousUser, isAuthenticated: previousAuth });
     send.mockRestore();
   };
   return { rootEl, input, send, alpha, done };

@@ -3366,7 +3366,8 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   if (isSubscription) {
     const messageId = parsed.tags.get('id') || `sub-${parsed.username}-${parsed.tags.get('tmi-sent-ts') ?? ''}`;
 
-    const subMsgId = parsed.tags.get('msg-id');
+    const rawSubMsgId = parsed.tags.get('msg-id');
+    const subMsgId = (rawSubMsgId === 'sharedchatnotice' ? sourceMsgId : undefined) || rawSubMsgId;
     const msgParamRecipientDisplayName = parsed.tags.get('msg-param-recipient-display-name');
     const msgParamSubPlan = parsed.tags.get('msg-param-sub-plan');
     const msgParamMonths = parsed.tags.get('msg-param-cumulative-months') || parsed.tags.get('msg-param-months');
@@ -3439,9 +3440,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               style={{ fontSize: `${chatDesign?.font_size ?? 14}px` }}
             >
               {renderBadges()}
-              <Tooltip content="Click to view profile" side="top">
+              <Tooltip content="Click to view profile" side="top" requirePointerMove disabled={!onUsernameClick}>
                 <span
-                  className="font-bold cursor-pointer hover:underline"
+                  className={onUsernameClick ? 'font-bold cursor-pointer hover:underline' : 'font-bold'}
                   style={usernameStyle}
                   onClick={(e) => {
                     if (userId && onUsernameClick) {
@@ -3493,24 +3494,24 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
 
     if (!displayMessage) {
       // Fallback messages if system-msg is not available
-      if (msgId === 'sub') {
+      if (subMsgId === 'sub') {
         displayMessage = `${parsed.username} subscribed!`;
-      } else if (msgId === 'resub') {
+      } else if (subMsgId === 'resub') {
         displayMessage = `${parsed.username} subscribed for ${msgParamMonths} months!`;
-      } else if (msgId === 'subgift') {
+      } else if (subMsgId === 'subgift') {
         displayMessage = `${parsed.username} gifted a subscription to ${msgParamRecipientDisplayName}!`;
-      } else if (msgId === 'submysterygift') {
+      } else if (subMsgId === 'submysterygift') {
         displayMessage = `${parsed.username} is gifting ${msgParamMassGiftCount} subscriptions to the community!`;
-      } else if (msgId === 'anonsubmysterygift') {
+      } else if (subMsgId === 'anonsubmysterygift') {
         displayMessage = `An anonymous user is gifting ${msgParamMassGiftCount} subscriptions to the community!`;
-      } else if (msgId === 'anonsubgift') {
+      } else if (subMsgId === 'anonsubgift') {
         displayMessage = `An anonymous user gifted a subscription to ${msgParamRecipientDisplayName}!`;
       } else {
         displayMessage = `${parsed.username} subscribed!`;
       }
     }
     // The viewer's own wording wins when every token it names is present.
-    const subTemplate = eventTemplateFor(categoryOf(msgId) === 'gift' ? 'gift' : 'subscription');
+    const subTemplate = eventTemplateFor(categoryOf(subMsgId) === 'gift' ? 'gift' : 'subscription');
     if (subTemplate) displayMessage = subTemplate;
 
     const eventPad = calculateChatRowPadding(chatDesign?.message_spacing ?? 8, chatDesign?.padding_style);
@@ -3800,6 +3801,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   const canTranslate =
     !IS_MOBILE &&
     !pinned &&
+    Boolean(onMessageCopy || onUsernameRightClick) &&
     showTranslateButton &&
     hasTranslatableText &&
     !!translationKey;
@@ -4495,7 +4497,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                   nameStyle={nameStyle}
                   separator={isRewardEventRow ? 'none' : nameSeparator}
                   accentColor={prefixAccentColor}
-                  interactive
+                  interactive={Boolean(onUsernameClick)}
                   onClick={(e) => {
                     const userId = clickUserId;
                     const displayName = parsed.displayName || parsed.tags.get('display-name') || parsed.username;
@@ -4628,7 +4630,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         <div
           data-no-drag="true"
           data-row-dock="true"
-          className="absolute top-px right-2 z-[50] max-w-[calc(100%-16px)] opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 p-0.5 rounded-lg backdrop-blur-md border border-white/10 shadow-[0_4px_12px_rgba(0,0,0,0.4)]"
+          className="absolute top-px right-2 z-[50] max-w-[calc(100%-16px)] opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-opacity flex items-center gap-0.5 p-0.5 rounded-lg backdrop-blur-md border border-white/10 shadow-[0_4px_12px_rgba(0,0,0,0.4)]"
           // It sits over the message's end, so the text under it must not
           // show through; fully opaque at 0% glassiness.
           style={{ backgroundColor: 'color-mix(in srgb, var(--color-background-tertiary) calc(95% + (1 - var(--glass-strength, 1)) * 5%), transparent)' }}

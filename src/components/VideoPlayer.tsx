@@ -3911,7 +3911,7 @@ const VideoPlayer = () => {
     // Enter the grid BEFORE tearing down the solo stream so the chat hook never
     // sees the channel disappear (MultiNook's active slot is this same channel).
     if (!usemultiNookStore.getState().isMultiNookActive) {
-      usemultiNookStore.getState().toggleMultiNook();
+      await usemultiNookStore.getState().toggleMultiNook();
     }
 
     // Stop only the solo video proxy and clear its state. preserveBackend keeps

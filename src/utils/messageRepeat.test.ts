@@ -320,3 +320,23 @@ test('exempts paid Bits cheers by metadata bits_amount or tags bits', () => {
   assert.equal(projected.repeats.get('b2'), undefined);
   assert.equal(projected.repeats.get('b3')?.count, 2);
 });
+
+test('exempts channel-point redemptions and Twitch msg-id tagged rows from repeat collapse (SN-530)', () => {
+  const msgs = [
+    makeMsg({ id: 'r1', user_id: '1', username: 'alice', content: 'hydrate', timestamp: '1700000001000', tags: { 'custom-reward-id': 'rew-1' } }),
+    makeMsg({ id: 'r2', user_id: '2', username: 'bob', content: 'hydrate', timestamp: '1700000002000', tags: { 'sn-reward-title': 'Hydrate' } }),
+    makeMsg({ id: 'r3', user_id: '3', username: 'carol', content: 'hydrate', timestamp: '1700000003000', tags: { 'msg-id': 'highlighted-message' } }),
+    makeMsg({ id: 'p1', user_id: '4', username: 'dave', content: 'hydrate', timestamp: '1700000004000' }),
+    makeMsg({ id: 'p2', user_id: '5', username: 'eve', content: 'hydrate', timestamp: '1700000005000' }),
+  ];
+
+  const projected = projectMessageRepeats(msgs, { settings: { mode: 'collapse' } });
+  assert.deepEqual(
+    projected.visible.map((m) => (typeof m === 'string' ? m : m.id)),
+    ['r1', 'r2', 'r3', 'p1'],
+  );
+  assert.equal(projected.repeats.get('r1'), undefined);
+  assert.equal(projected.repeats.get('r2'), undefined);
+  assert.equal(projected.repeats.get('r3'), undefined);
+  assert.equal(projected.repeats.get('p1')?.count, 2);
+});

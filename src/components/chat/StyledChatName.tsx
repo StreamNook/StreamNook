@@ -124,7 +124,7 @@ export function StyledChatName({
           the message replies, and the row's Reply button says so (SN-264). A
           member's own card still shows here. */}
       {interactive && tooltip ? (
-        <Tooltip content={tooltip} side="top" delay={120} containerClassName={tooltipClassName}>
+        <Tooltip content={tooltip} side="top" delay={120} requirePointerMove containerClassName={tooltipClassName}>
           {nameSpan}
         </Tooltip>
       ) : (

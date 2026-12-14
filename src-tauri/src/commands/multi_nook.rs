@@ -337,6 +337,20 @@ pub(crate) fn same_codec_family(a: Option<&str>, b: Option<&str>) -> bool {
     }
 }
 
+/// True when a tile resolve error looks transient (network/5xx) rather than a
+/// definitive offline/restricted answer that should fail fast without retrying.
+fn is_transient_tile_error(e: &anyhow::Error) -> bool {
+    let msg = format!("{e:#}").to_ascii_lowercase();
+    !(msg.contains("usher returned 404")
+        || msg.contains("not live")
+        || msg.contains("offline")
+        || msg.contains("subscriber-only")
+        || msg.contains("restricted")
+        || msg.contains("banned")
+        || msg.contains("suspended")
+        || msg.contains("does not exist"))
+}
+
 /// Resolve one Twitch tile at `quality`, through a resolution-owning plugin
 /// when one takes it, exactly as the solo player resolves.
 async fn resolve_twitch_tile(
@@ -351,17 +365,25 @@ async fn resolve_twitch_tile(
         channel_from_url(url).ok_or_else(|| format!("Unrecognized Twitch URL: {}", url))?;
     let oauth = state.twitch_auth.get_token().await.ok();
 
-    // MultiNook resolves each tile with a SINGLE attempt (retry_delay = 0). Unlike
-    // the solo player, a grid tile is expected to be live, so the solo path's
-    // retry-until-live loop is wrong here: it would keep an offline channel
-    // hammering usher / GQL every `retry_streams` seconds for the full
-    // `stream_timeout` budget (60s by default), saturating the network and
-    // stalling the OTHER tiles' playback. Failing fast lets an offline tile show
-    // its overlay right away; the per-tile Retry button (frontend) covers the
-    // rare "channel just went live" case. `stream_timeout` is still passed as
-    // the budget but is moot at retry_delay = 0 (single attempt).
-    let core =
+    // MultiNook fails fast on offline channels (`usher returned 404`) so an
+    // offline tile does not hammer usher/GQL for the full `stream_timeout`.
+    // For a transient network or 5xx hiccup, allow one brief retry so adding a
+    // live tile does not immediately land on an error card.
+    let first =
         tr::resolve_live_resilient(&channel, oauth.as_deref(), quality, 0, stream_timeout).await;
+    let core = match first {
+        Ok(r) => Ok(r),
+        Err(ref e) if is_transient_tile_error(e) => {
+            log::debug!(
+                "[MultiNook] {} transient resolve failure ({}); retrying once",
+                channel,
+                e
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            tr::resolve_live_resilient(&channel, oauth.as_deref(), quality, 0, stream_timeout).await
+        }
+        Err(e) => Err(e),
+    };
 
     // Same hand-off as the solo player: a resolution-owning plugin takes the
     // non-entitled tile when installed, addressed by this tile's stream id.

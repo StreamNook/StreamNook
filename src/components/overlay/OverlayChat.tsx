@@ -34,7 +34,7 @@ import { ProviderIcon } from './ProviderIcon';
 import { isTrustedSender, isUploadedImage } from './uploadedImage';
 import { AtmosphereChatWash } from './AtmosphereChatWash';
 import { convertMoneyInText, loadRates, ratesReady } from './currency';
-import { giftBombOriginOf, isGiftBombAnnouncement, isGiftBombChild } from '../../utils/giftBombCollapse';
+import { effectiveMsgType, giftBombOriginOf, isGiftBombAnnouncement, isGiftBombChild } from '../../utils/giftBombCollapse';
 import { adjustNameColor } from '../../utils/nameColor';
 import { badgeFoldLimit, foldBadges, foldKind, type FoldKind } from '../../utils/badgeFold';
 import { fitCount } from '../../utils/fitNumber';
@@ -735,7 +735,7 @@ const drawsUploadedImages = (style: OverlayStyle, m: OverlayMessage): boolean =>
 const collapseGiftBombs = (messages: OverlayMessage[]): OverlayMessage[] => {
   const bombs = new Set<string>();
   for (const m of messages) {
-    const mt = m.metadata?.msg_type || m.tags?.['msg-id'];
+    const mt = effectiveMsgType(m);
     if (isGiftBombAnnouncement(mt)) {
       const o = giftBombOriginOf(m.tags);
       if (o) bombs.add(o);
@@ -743,7 +743,7 @@ const collapseGiftBombs = (messages: OverlayMessage[]): OverlayMessage[] => {
   }
   if (bombs.size === 0) return messages;
   return messages.filter((m) => {
-    const mt = m.metadata?.msg_type || m.tags?.['msg-id'];
+    const mt = effectiveMsgType(m);
     if (isGiftBombChild(mt)) {
       const o = giftBombOriginOf(m.tags);
       if (o && bombs.has(o)) return false;

@@ -5,11 +5,11 @@ import { CSS } from '@dnd-kit/utilities';
 import { isGridVisible, usemultiNookStore } from '../../stores/multiNookStore';
 import { useTutorialStore } from '../../stores/tutorialStore';
 import { makeKey } from '../../utils/providerKey';
-import { GRID_PICKER_PROVIDERS, gridRefusal } from '../../types/providers';
+import { GRID_PICKER_PROVIDERS, gridRefusal, type ProviderId } from '../../types/providers';
 import { Plus, Maximize2, Minimize2, MessageSquare, MessageSquareOff, Loader2, X, ArrowLeft, RefreshCcw, ShieldCheck, Search, Radio, Volume2, VolumeX, Eye, EyeOff } from 'lucide-react';
 import { Tooltip } from '../ui/Tooltip';
 import { useAppStore } from '../../stores/AppStore';
-import { ChannelItem, useChannelSearch, itemKey, parseTypedChannel } from './channelSearch';
+import { ChannelItem, useChannelSearch, itemKey, parseTypedChannel, isWatchUrl } from './channelSearch';
 import { ChannelResultRow } from './ChannelResultRow';
 import MultiNookPresets from './MultiNookPresets';
 import MultiNookLayoutPicker from './MultiNookLayoutPicker';
@@ -97,15 +97,16 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
   const [isAdding, setIsAdding] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
-  // Channels already in the grid, excluded from every list so you can't add a
-  // duplicate. Keyed COMPOSITE (provider:login), matching the store's slotKey:
-  // a bare login would make one Twitch tile hide the same-named Kick channel,
-  // which is exactly the pair the composite key exists to keep apart.
+  // Channels already visible in the grid, excluded from every list so you can't add a
+  // duplicate. Docked or popped-out slots stay searchable so picking them restores or
+  // focuses them instead of dead-ending on "already in the view" (SN-543).
   //
   // Deliberately NOT wrapped in useMemo: react-hooks/preserve-manual-memoization
   // rejects memoizing on `slots` here and is an error in this repo, so a fresh
   // Set per render is the shape the lint allows.
-  const existingKeys = new Set(slots.map((s) => makeKey(s.provider ?? 'twitch', s.channelLogin)));
+  const existingKeys = new Set(
+    slots.filter(isGridVisible).map((s) => makeKey(s.provider ?? 'twitch', s.channelLogin)),
+  );
 
   // Shared finder: live following + debounced multi-platform search + keyboard nav.
   const {
@@ -171,6 +172,37 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
     setIsAdding(false);
   };
 
+  const pastedUrl = isWatchUrl(searchInput);
+  const parsedTyped = query ? parseTypedChannel(searchInput) : null;
+  const typedKey = parsedTyped ? makeKey(parsedTyped.provider, parsedTyped.channel) : null;
+  const typedAlreadyInGrid = Boolean(typedKey && existingKeys.has(typedKey));
+  const typedExistingSlot = typedKey
+    ? slots.find((s) => makeKey(s.provider ?? 'twitch', s.channelLogin) === typedKey) ?? null
+    : null;
+  const directTyped =
+    parsedTyped &&
+    typedKey &&
+    !typedAlreadyInGrid &&
+    (!isSearching || pastedUrl) &&
+    !gridRefusal(parsedTyped.provider) &&
+    !visibleItems.some((it) => itemKey(it) === typedKey)
+      ? parsedTyped
+      : null;
+  const directTypedVerb = typedExistingSlot?.isMinimized
+    ? 'Restore'
+    : typedExistingSlot?.poppedOut
+      ? 'Focus popout'
+      : 'Add';
+  const totalNavigable = visibleItems.length + (directTyped ? 1 : 0);
+
+  const handleAddDirectTyped = async (typed: { provider: ProviderId; channel: string }) => {
+    if (isAdding) return;
+    setIsAdding(true);
+    await addSlot(typed.channel, typed.provider);
+    closeSearch();
+    setIsAdding(false);
+  };
+
   const handleKeyDown = async (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -179,7 +211,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setHighlightIndex(i => Math.min(i + 1, Math.max(visibleItems.length - 1, 0)));
+      setHighlightIndex(i => Math.min(i + 1, Math.max(totalNavigable - 1, 0)));
       return;
     }
     if (e.key === 'ArrowUp') {
@@ -188,6 +220,17 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
       return;
     }
     if (e.key === 'Enter') {
+      if (isAdding) return;
+      if (pastedUrl && parsedTyped) {
+        e.preventDefault();
+        await handleAddDirectTyped(parsedTyped);
+        return;
+      }
+      if (directTyped && highlightIndex === visibleItems.length) {
+        e.preventDefault();
+        await handleAddDirectTyped(directTyped);
+        return;
+      }
       const target = visibleItems[highlightIndex];
       if (target) {
         e.preventDefault();
@@ -203,10 +246,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
           return;
         }
         e.preventDefault();
-        setIsAdding(true);
-        await addSlot(typed.channel, typed.provider);
-        closeSearch();
-        setIsAdding(false);
+        await handleAddDirectTyped(typed);
       }
     }
   };
@@ -457,19 +497,46 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                       </>
                     )}
 
+                    {/* Direct-add row when the exact typed channel or pasted URL is not in the fuzzy results */}
+                    {directTyped && (
+                      <div className={visibleItems.length > 0 ? 'mt-1 pt-1 border-t border-white/10' : ''}>
+                        <button
+                          type="button"
+                          disabled={isAdding}
+                          onMouseEnter={() => setHighlightIndex(visibleItems.length)}
+                          onClick={() => handleAddDirectTyped(directTyped)}
+                          className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-xs transition-colors ${
+                            highlightIndex === visibleItems.length
+                              ? 'bg-white/12 text-textPrimary'
+                              : 'text-textSecondary hover:bg-white/8 hover:text-textPrimary'
+                          }`}
+                        >
+                          <Plus size={13} className="text-accent shrink-0" />
+                          <span className="truncate font-medium">
+                            {directTypedVerb} <span className="text-textPrimary font-semibold">{directTyped.channel}</span>
+                            {directTyped.provider !== 'twitch' ? ` (${directTyped.provider})` : ''}
+                          </span>
+                        </button>
+                      </div>
+                    )}
+
                     {/* Empty states */}
                     {visibleItems.length === 0 && (
                       query ? (
-                        isSearching ? (
+                        isSearching && !directTyped ? (
                           <div className="px-4 py-5 flex items-center justify-center gap-2.5">
                             <Loader2 size={14} className="text-accent animate-spin" />
                             <span className="text-xs text-textSecondary font-medium">Searching...</span>
                           </div>
-                        ) : (
+                        ) : !directTyped ? (
                           <div className="px-4 py-5 text-center">
-                            <span className="text-xs text-textMuted">No channels found for "{searchInput}"</span>
+                            <span className="text-xs text-textMuted">
+                              {typedAlreadyInGrid && parsedTyped
+                                ? `${parsedTyped.channel} is already in the grid`
+                                : `No channels found for "${searchInput}"`}
+                            </span>
                           </div>
-                        )
+                        ) : null
                       ) : (
                         <div className="px-4 py-5 text-center">
                           <span className="text-xs text-textMuted">

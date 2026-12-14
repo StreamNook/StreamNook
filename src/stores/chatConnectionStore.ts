@@ -45,7 +45,7 @@ import { fetchAllEmotes, fetchKickChannelEmotes, fetchYouTubeChannelEmotes, enha
 import { Logger } from '../utils/logger';
 import { useAppStore } from './AppStore';
 import { useGiftBombStore, type GiftRecipient } from './giftBombStore';
-import { giftBombOriginOf, isGiftBombAnnouncement, isGiftBombChild, isGiftToViewer } from '../utils/giftBombCollapse';
+import { effectiveMsgType, giftBombOriginOf, isGiftBombAnnouncement, isGiftBombChild, isGiftToViewer } from '../utils/giftBombCollapse';
 import type { SongMatch } from '../utils/songId';
 import type { SeventvEmoteChange } from '../components/overlay/overlayConfig';
 import type { BackendChatMessage, OwnSendState } from '../services/twitchChat';
@@ -475,7 +475,7 @@ const MAX_TRACKED_BOMB_ORIGINS = 200;
 
 function bufferedGiftChildInfo(m: any): { origin: string; recipient?: GiftRecipient } | null {
   if (!m || typeof m !== 'object') return null;
-  const mt = m.metadata?.msg_type || m.tags?.['msg-id'];
+  const mt = effectiveMsgType(m);
   if (!isGiftBombChild(mt) || isGiftToViewer(m)) return null;
   const origin = giftBombOriginOf(m.tags);
   if (!origin) return null;
@@ -492,8 +492,8 @@ function bufferedGiftChildInfo(m: any): { origin: string; recipient?: GiftRecipi
 }
 
 // When an announcement arrives after some of its children, pull those children
-// back out of both the live buffer and the pending flush queue and fold their
-// recipients into the card. Returns how many rows were removed.
+// back out of the live buffer, held history buffer, and pending flush queue,
+// and fold their recipients into the card. Returns how many rows were removed.
 function foldBufferedGiftChildren(slice: ChannelSlice, origin: string): number {
   const store = useGiftBombStore.getState();
   let removed = 0;
@@ -512,9 +512,53 @@ function foldBufferedGiftChildren(slice: ChannelSlice, origin: string): number {
   const live = slice.messages.slice();
   scrub(live);
   if (live.length !== slice.messages.length) slice.messages = live;
+  if (slice.historyHold?.held.length) scrub(slice.historyHold.held);
   const pending = pendingByChannel.get(slice.channel);
   if (pending) scrub(pending);
   return removed;
+}
+
+function noteGiftBombOrigin(origin: string, massGiftCountRaw?: string): void {
+  announcedGiftBombOrigins.add(origin);
+  if (announcedGiftBombOrigins.size > MAX_TRACKED_BOMB_ORIGINS) {
+    const oldest = announcedGiftBombOrigins.values().next().value;
+    if (oldest !== undefined) announcedGiftBombOrigins.delete(oldest);
+  }
+  const n = parseInt(massGiftCountRaw ?? '', 10);
+  useGiftBombStore.getState().noteAnnouncement(origin, Number.isFinite(n) ? n : undefined);
+}
+
+function collapseHistoryGiftBombs(rows: any[], slice: ChannelSlice): any[] {
+  if (!(useAppStore.getState().settings.collapse_gift_subs ?? true)) return rows;
+  const bombOrigins = new Set<string>();
+  const scanForAnnouncements = (arr: any[]) => {
+    for (const m of arr) {
+      if (!m || typeof m !== 'object' || m.provider !== 'twitch') continue;
+      const mt = effectiveMsgType(m);
+      if (!isGiftBombAnnouncement(mt)) continue;
+      const origin = giftBombOriginOf(m.tags);
+      if (!origin) continue;
+      bombOrigins.add(origin);
+      noteGiftBombOrigin(origin, m.tags?.['msg-param-mass-gift-count']);
+    }
+  };
+  scanForAnnouncements(rows);
+  scanForAnnouncements(slice.messages);
+  if (slice.historyHold?.held.length) scanForAnnouncements(slice.historyHold.held);
+  if (bombOrigins.size === 0 && announcedGiftBombOrigins.size === 0) return rows;
+
+  const store = useGiftBombStore.getState();
+  for (const origin of bombOrigins) {
+    foldBufferedGiftChildren(slice, origin);
+  }
+  return rows.filter((m) => {
+    if (!m || typeof m !== 'object' || m.provider !== 'twitch') return true;
+    const info = bufferedGiftChildInfo(m);
+    if (!info) return true;
+    if (!bombOrigins.has(info.origin) && !announcedGiftBombOrigins.has(info.origin)) return true;
+    if (info.recipient) store.addRecipient(info.origin, info.recipient);
+    return false;
+  });
 }
 
 function notifyEmoteSubscribers(channelKey: string) {
@@ -2481,17 +2525,19 @@ async function preloadChannel(
         filtered.push(row ? withHistorySegments(msg, row) : msg);
       }
 
+      const collapsedHistory = collapseHistoryGiftBombs(filtered, slice);
+
       // Initial load prepends (history belongs above the live stream that
       // raced in during the fetch). A post-outage backfill inserts each gap
       // message chronologically instead, so the hole fills in place between
       // the pre-outage rows, the disconnect marker, and post-reconnect live
       // rows.
       if (mode === 'backfill') {
-        insertChronological(slice, filtered);
-        slice.clearedUserContexts = applyClearedContextsToRows(slice.clearedUserContexts, filtered);
+        insertChronological(slice, collapsedHistory);
+        slice.clearedUserContexts = applyClearedContextsToRows(slice.clearedUserContexts, collapsedHistory);
       } else {
-        const newest = filtered.slice(-FIRST_PAINT_HISTORY_ROWS);
-        deferred.rows = filtered.slice(0, filtered.length - newest.length);
+        const newest = collapsedHistory.slice(-FIRST_PAINT_HISTORY_ROWS);
+        deferred.rows = collapsedHistory.slice(0, collapsedHistory.length - newest.length);
         deferred.slice = slice;
         slice.messages = [...newest, ...slice.messages];
         slice.clearedUserContexts = applyClearedContextsToRows(slice.clearedUserContexts, newest);
@@ -3627,16 +3673,10 @@ function appendStructuredMessage(slice: ChannelSlice, parsed: any) {
   let giftBombChildSuppressed = false;
   if (parsed.provider === 'twitch' && (useAppStore.getState().settings.collapse_gift_subs ?? true)) {
     const t = (parsed.tags ?? {}) as Record<string, string>;
-    const mt = parsed.metadata?.msg_type || t['msg-id'];
+    const mt = effectiveMsgType(parsed);
     const origin = giftBombOriginOf(t);
     if (origin && isGiftBombAnnouncement(mt)) {
-      announcedGiftBombOrigins.add(origin);
-      if (announcedGiftBombOrigins.size > MAX_TRACKED_BOMB_ORIGINS) {
-        const oldest = announcedGiftBombOrigins.values().next().value;
-        if (oldest !== undefined) announcedGiftBombOrigins.delete(oldest);
-      }
-      const n = parseInt(t['msg-param-mass-gift-count'] ?? '', 10);
-      useGiftBombStore.getState().noteAnnouncement(origin, Number.isFinite(n) ? n : undefined);
+      noteGiftBombOrigin(origin, t['msg-param-mass-gift-count']);
       if (foldBufferedGiftChildren(slice, origin) > 0) bumpRevisionFor([slice.channel]);
     } else if (origin && isGiftBombChild(mt) && announcedGiftBombOrigins.has(origin) && !isGiftToViewer(parsed)) {
       const rid = t['msg-param-recipient-id'] || '';
@@ -3677,7 +3717,7 @@ function appendStructuredMessage(slice: ChannelSlice, parsed: any) {
   if (pk) {
     const tags = (parsed.tags ?? {}) as Record<string, string>;
     const channelKey = makeKey(pk.provider, pk.channel);
-    const eventMsgType = parsed.metadata?.msg_type;
+    const eventMsgType = effectiveMsgType(parsed);
     if (eventMsgType) {
       // Sub detail lives in the USERNOTICE msg-param tags (Twitch). Kick events
       // don't carry these, so they come through undefined and the row just omits
@@ -3802,7 +3842,9 @@ function handleRawIrcString(raw: string) {
       'sub',
       'resub',
       'subgift',
+      'anonsubgift',
       'submysterygift',
+      'anonsubmysterygift',
       'giftpaidupgrade',
       'primepaidupgrade',
       'anongiftpaidupgrade',

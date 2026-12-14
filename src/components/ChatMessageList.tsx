@@ -344,7 +344,7 @@ interface ChatMessageListProps {
    *  the touch, so a sideways drag never pauses chat (`touchPauseIntent`). Absent everywhere else,
    *  where any downward move pauses. */
   touchPauseRatio?: () => number | undefined;
-  onUsernameClick: (
+  onUsernameClick?: (
     userId: string,
     username: string,
     displayName: string,
@@ -352,14 +352,14 @@ interface ChatMessageListProps {
     badges: Array<{ key: string; info: Record<string, unknown> }>,
     event: React.MouseEvent
   ) => void;
-  onReplyClick: (parentMsgId: string, context?: ReplyClickContext) => void;
+  onReplyClick?: (parentMsgId: string, context?: ReplyClickContext) => void;
   onMessageCopy?: (content: string) => void;
   onEmoteRightClick: (emoteName: string) => void;
   /** The phone's emote sheet (ChatMessage `onEmoteOpen`). Must keep one identity: rows ignore a
    *  new callback. */
   onEmoteOpen?: (shown: EmoteCardTarget, stack: EmoteCardTarget[]) => void;
-  onUsernameRightClick: (messageId: string, username: string) => void;
-  onBadgeClick: (badgeKey: string, badgeInfo: Record<string, unknown>) => void;
+  onUsernameRightClick?: (messageId: string, username: string) => void;
+  onBadgeClick?: (badgeKey: string, badgeInfo: Record<string, unknown>) => void;
   highlightedMessageId: string | null;
   /** Message id with the persistent keyboard-moderation focus ring (or null). */
   modFocusId?: string | null;

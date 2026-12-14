@@ -116,12 +116,19 @@ export function ChatOverlayStack({
     >
       {/* One glass backing behind the whole column, a sibling of the cards (never their
           ancestor, so each card keeps its own blur): the 4 px gaps between cards show it
-          instead of half-cut chat rows, and the group reads as one layer. */}
-      <div data-stack-backing="" aria-hidden className="pointer-events-none absolute inset-0 -z-10" style={STACK_BACKING_STYLE} />
+          instead of half-cut chat rows, and the group reads as one layer. Capture pointer
+          events whenever the stack has height so hovering or clicking the translucent
+          layer cannot leak through to a chat row underneath (SN-548). */}
+      <div
+        data-stack-backing=""
+        aria-hidden
+        className={`${height > 0 ? 'pointer-events-auto' : 'pointer-events-none'} absolute inset-0 -z-10`}
+        style={STACK_BACKING_STYLE}
+      />
       {/* The gap between the header and the first card: the chat's own ground, so no sliver
           of a half-scrolled row shows through it. */}
       {floating && !IS_MOBILE && height > 0 && (
-        <div data-stack-backing="" data-stack-gap="" aria-hidden className="pointer-events-none absolute -inset-x-2 -top-2 -z-20 h-3 bg-background" />
+        <div data-stack-backing="" data-stack-gap="" aria-hidden className="pointer-events-auto absolute -inset-x-2 -top-2 -z-20 h-3 bg-background" />
       )}
       {children}
       {more && more.count > 0 && (
@@ -129,7 +136,7 @@ export function ChatOverlayStack({
           data-stack-more=""
           // Last in the column whatever order the cards were given.
           style={{ ...BANNER_STYLE, order: 99, minHeight: more.height }}
-          className={`${GLAZE_BANNER} pointer-events-none relative flex shrink-0 items-center justify-center px-3 text-[11.5px] font-semibold leading-4 tabular-nums text-textSecondary`}
+          className={`${GLAZE_BANNER} pointer-events-auto relative flex shrink-0 items-center justify-center px-3 text-[11.5px] font-semibold leading-4 tabular-nums text-textSecondary`}
         >
           {more.count} more {more.count === 1 ? 'card' : 'cards'}
         </div>

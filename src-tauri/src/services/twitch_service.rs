@@ -4720,7 +4720,7 @@ impl TwitchService {
                 "operationName": "StreamNookSearchChannels",
                 "query": format!(
                     "query StreamNookSearchChannels($query: String!, $login: String!) {{ \
-                     searchUsers(userQuery: $query, first: 60) {{ edges {{ node {{ {fields} }} }} }} \
+                     searchUsers(userQuery: $query, first: 25) {{ edges {{ node {{ {fields} }} }} }} \
                      exact: user(login: $login) {{ {fields} }} }}"
                 ),
                 "variables": { "query": trimmed, "login": login },
@@ -4730,7 +4730,7 @@ impl TwitchService {
                 "operationName": "StreamNookSearchChannels",
                 "query": format!(
                     "query StreamNookSearchChannels($query: String!) {{ \
-                     searchUsers(userQuery: $query, first: 60) {{ edges {{ node {{ {fields} }} }} }} }}"
+                     searchUsers(userQuery: $query, first: 25) {{ edges {{ node {{ {fields} }} }} }} }}"
                 ),
                 "variables": { "query": trimmed },
             })

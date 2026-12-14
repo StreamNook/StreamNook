@@ -25,12 +25,12 @@ import { ACCENT_BUTTON, ACCENT_FILL, DANGER_FILL, GLAZE_PILL } from '../ui/glaze
 import { useMultiNookPresetsStore, slotToPresetChannel } from '../../stores/multiNookPresetsStore';
 import { currentNookLayout, usemultiNookStore } from '../../stores/multiNookStore';
 import { MultiNookLayout, MultiNookPreset, MultiNookPresetChannel, MultiNookPresetIcon } from '../../types';
-import { ChannelItem, useChannelSearch, DEFAULT_AVATAR, itemKey, parseTypedChannel } from './channelSearch';
+import { ChannelItem, useChannelSearch, DEFAULT_AVATAR, itemKey, parseTypedChannel, isWatchUrl } from './channelSearch';
 import { ChannelResultRow } from './ChannelResultRow';
 import { Logger } from '../../utils/logger';
 import { useTuckHold } from './tuckReveal';
 import { makeKey } from '../../utils/providerKey';
-import { GRID_PICKER_PROVIDERS, gridRefusal } from '../../types/providers';
+import { GRID_PICKER_PROVIDERS, gridRefusal, type ProviderId } from '../../types/providers';
 import { SevenTvAvatar } from '../SevenTvAvatar';
 import { slotSevenTvId } from './slotSevenTvId';
 
@@ -599,15 +599,48 @@ const PresetEditorView: React.FC<{
     channelInputRef.current?.focus({ preventScroll: true });
   };
 
+  const pastedUrl = isWatchUrl(searchInput);
+  const parsedTyped = query ? parseTypedChannel(searchInput) : null;
+  const typedKey = parsedTyped ? makeKey(parsedTyped.provider, parsedTyped.channel) : null;
+  const directTyped =
+    parsedTyped &&
+    typedKey &&
+    !exclude.has(typedKey) &&
+    (!isSearching || pastedUrl) &&
+    !gridRefusal(parsedTyped.provider) &&
+    !visibleItems.some((it) => itemKey(it) === typedKey)
+      ? parsedTyped
+      : null;
+  const totalNavigable = visibleItems.length + (directTyped ? 1 : 0);
+
+  const handleAddDirectTyped = (typed: { provider: ProviderId; channel: string }) => {
+    if (gridRefusal(typed.provider)) return;
+    addChannel({
+      provider: typed.provider === 'twitch' ? undefined : typed.provider,
+      channelLogin: typed.channel,
+      channelName: typed.channel,
+    });
+    setSearchInput('');
+    channelInputRef.current?.focus({ preventScroll: true });
+  };
+
   const handleSearchKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setHighlightIndex((i) => Math.min(i + 1, Math.max(visibleItems.length - 1, 0)));
+      setHighlightIndex((i) => Math.min(i + 1, Math.max(totalNavigable - 1, 0)));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setHighlightIndex((i) => Math.max(i - 1, 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      if (pastedUrl && parsedTyped) {
+        handleAddDirectTyped(parsedTyped);
+        return;
+      }
+      if (directTyped && highlightIndex === visibleItems.length) {
+        handleAddDirectTyped(directTyped);
+        return;
+      }
       const target = visibleItems[highlightIndex];
       if (target) {
         handleSelectChannel(target);
@@ -618,12 +651,7 @@ const PresetEditorView: React.FC<{
         // Twitch channel literally named "kick:xqc".
         const typed = parseTypedChannel(searchInput);
         if (!typed) return;
-        addChannel({
-          provider: typed.provider === 'twitch' ? undefined : typed.provider,
-          channelLogin: typed.channel,
-          channelName: typed.channel,
-        });
-        setSearchInput('');
+        handleAddDirectTyped(typed);
       }
     }
   };
@@ -800,7 +828,28 @@ const PresetEditorView: React.FC<{
               </>
             )}
 
-            {visibleItems.length === 0 && (
+            {directTyped && (
+              <div className={visibleItems.length > 0 ? 'mt-1 pt-1 border-t border-white/10' : ''}>
+                <button
+                  type="button"
+                  onMouseEnter={() => setHighlightIndex(visibleItems.length)}
+                  onClick={() => handleAddDirectTyped(directTyped)}
+                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-xs transition-colors ${
+                    highlightIndex === visibleItems.length
+                      ? 'bg-white/12 text-textPrimary'
+                      : 'text-textSecondary hover:bg-white/8 hover:text-textPrimary'
+                  }`}
+                >
+                  <Plus size={13} className="text-accent shrink-0" />
+                  <span className="truncate font-medium">
+                    Add <span className="text-textPrimary font-semibold">{directTyped.channel}</span>
+                    {directTyped.provider !== 'twitch' ? ` (${directTyped.provider})` : ''}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {visibleItems.length === 0 && !directTyped && (
               <div className="px-4 py-3 text-center">
                 <span className="text-[12px] text-textMuted">
                   {query

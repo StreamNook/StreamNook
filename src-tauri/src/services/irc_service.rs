@@ -243,6 +243,7 @@ static JOIN_TRACKER: OnceLock<Mutex<JoinTracker>> = OnceLock::new();
 static JOIN_PENDING_HINT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static IRC_JOINWATCH_ABORT: OnceLock<Mutex<Option<tokio::task::AbortHandle>>> = OnceLock::new();
 static LAST_JOIN_DROP_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static IRC_ANONYMOUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 struct PendingJoin {
     deadline_ms: u64,
@@ -673,6 +674,22 @@ fn sign_in_ended(e: &anyhow::Error) -> bool {
         e.chain().find_map(|c| c.downcast_ref::<TokenError>()),
         Some(TokenError::Refused)
     )
+}
+
+fn is_signed_out(e: &anyhow::Error) -> bool {
+    matches!(
+        e.chain().find_map(|c| c.downcast_ref::<TokenError>()),
+        Some(TokenError::NoToken)
+    )
+}
+
+fn anonymous_nick() -> String {
+    let suffix = 10_000 + (mono_ms() % 89_999);
+    format!("justinfan{}", suffix)
+}
+
+fn is_anonymous_nick(nick: &str) -> bool {
+    nick.to_ascii_lowercase().starts_with("justinfan")
 }
 
 // ":tmi.twitch.tv RECONNECT" as the command token. Strips a tag prefix
@@ -2293,7 +2310,11 @@ impl IrcService {
                 Self::ensure_local_ws_bridge().await?;
             }
             let existing_port = *get_ws_port().lock().await;
-            if irc_alive && ws_alive {
+            let was_anon = IRC_ANONYMOUS.load(std::sync::atomic::Ordering::Relaxed);
+            let token_state = TwitchService::get_token().await;
+            let auth_mode_changed = (was_anon && token_state.is_ok())
+                || (!was_anon && matches!(token_state, Err(ref e) if is_signed_out(e)));
+            if irc_alive && ws_alive && !auth_mode_changed {
                 if let Some(port) = existing_port {
                     let key = channel.to_lowercase();
                     // `join_channel` is claim-aware: it records this window in
@@ -2339,6 +2360,18 @@ impl IrcService {
             }
         }
 
+        let was_anon = IRC_ANONYMOUS.load(std::sync::atomic::Ordering::Relaxed);
+        let token_state = TwitchService::get_token().await;
+        let auth_mode_changed = (was_anon && token_state.is_ok())
+            || (!was_anon && matches!(token_state, Err(ref e) if is_signed_out(e)));
+        let (preserved_channels, preserved_consumers) = if auth_mode_changed {
+            let channels = get_current_channels().lock().await.clone();
+            let consumers = get_channel_consumers().lock().await.clone();
+            (channels, consumers)
+        } else {
+            (HashSet::new(), HashMap::new())
+        };
+
         // Stop any partially-alive remnants before fresh setup. When the WS
         // bridge is healthy (dead-IRC restart) or a non-Twitch provider is
         // using it, only clear the Twitch IRC remnants - a full stop() would
@@ -2361,10 +2394,13 @@ impl IrcService {
 
         // Store current channel (lowercased so set lookups match IRC frames,
         // which always carry lowercase channel names).
-        get_current_channels()
-            .lock()
-            .await
-            .insert(channel.to_lowercase());
+        {
+            let mut channels = get_current_channels().lock().await;
+            for ch in preserved_channels {
+                channels.insert(ch);
+            }
+            channels.insert(channel.to_lowercase());
+        }
 
         // Clear all per-channel caches on a fresh start. stop() also clears these,
         // but be defensive in case start() is called without a preceding stop().
@@ -2386,8 +2422,14 @@ impl IrcService {
             let mut consumers = get_channel_consumers().lock().await;
             consumers.clear();
             ensured_clear_all();
+            for (ch, wins) in preserved_consumers {
+                consumers.insert(ch, wins);
+            }
             if claim {
-                consumers.insert(channel.to_lowercase(), HashSet::from([window.to_string()]));
+                consumers
+                    .entry(channel.to_lowercase())
+                    .or_default()
+                    .insert(window.to_string());
                 crate::services::chat_recovery::note(channel, window, true);
             }
         }
@@ -2401,39 +2443,57 @@ impl IrcService {
         }
         crate::services::account_automations::on_claims_reset();
 
-        // Fast fail for the caller; the supervisor re-fetches per attempt.
-        if TwitchService::get_token().await.is_err() {
-            return Err(anyhow::anyhow!(
-                "Not authenticated. Please log in to Twitch first."
-            ));
-        }
+        // Allow signed-out viewers to read Twitch chat anonymously via
+        // `PASS SCHMOOPIIE` / `NICK justinfan<digits>` when no token is stored.
+        let username = match TwitchService::get_token().await {
+            Ok(_) => {
+                let user_info = TwitchService::get_user_info().await?;
+                IRC_ANONYMOUS.store(false, std::sync::atomic::Ordering::Relaxed);
+                debug!("[IRC Chat] User: {} ({})", user_info.login, user_info.id);
 
-        // Get user info
-        let user_info = TwitchService::get_user_info().await?;
-
-        debug!("[IRC Chat] User: {} ({})", user_info.login, user_info.id);
-
-        *get_own_identity().lock().await = Some((user_info.login.clone(), user_info.id.clone()));
-        ChatRules::set_own_identity(&user_info.login, &user_info.id);
-        ChatRules::set_own_display_name(&user_info.display_name);
-        // SN-289: this account's Twitch blocks hide those people's rows, as on
-        // Twitch. Cleared first so a switched account never keeps the last one's
-        // list; a failed read leaves it empty (nobody hidden) and logs why.
-        crate::services::chat_rules::set_twitch_blocked(Vec::new());
-        let blocks_for = user_info.id.clone();
-        tokio::spawn(async move {
-            match TwitchService::get_blocked_user_ids().await {
-                Ok(ids) => {
-                    // Still the same account when the read lands.
-                    let same = TwitchService::get_user_info().await.map(|u| u.id == blocks_for).unwrap_or(false);
-                    if same {
-                        debug!("[IRC Chat] {} blocked users hidden", ids.len());
-                        crate::services::chat_rules::set_twitch_blocked(ids);
+                *get_own_identity().lock().await =
+                    Some((user_info.login.clone(), user_info.id.clone()));
+                ChatRules::set_own_identity(&user_info.login, &user_info.id);
+                ChatRules::set_own_display_name(&user_info.display_name);
+                // SN-289: this account's Twitch blocks hide those people's rows, as on
+                // Twitch. Cleared first so a switched account never keeps the last one's
+                // list; a failed read leaves it empty (nobody hidden) and logs why.
+                crate::services::chat_rules::set_twitch_blocked(Vec::new());
+                let blocks_for = user_info.id.clone();
+                tokio::spawn(async move {
+                    match TwitchService::get_blocked_user_ids().await {
+                        Ok(ids) => {
+                            // Still the same account when the read lands.
+                            let same = TwitchService::get_user_info()
+                                .await
+                                .map(|u| u.id == blocks_for)
+                                .unwrap_or(false);
+                            if same {
+                                debug!("[IRC Chat] {} blocked users hidden", ids.len());
+                                crate::services::chat_rules::set_twitch_blocked(ids);
+                            }
+                        }
+                        Err(e) => warn!("[IRC Chat] Could not read the Twitch block list: {}", e),
                     }
-                }
-                Err(e) => warn!("[IRC Chat] Could not read the Twitch block list: {}", e),
+                });
+                user_info.login
             }
-        });
+            Err(e) if is_signed_out(&e) => {
+                let anon = anonymous_nick();
+                IRC_ANONYMOUS.store(true, std::sync::atomic::Ordering::Relaxed);
+                *get_own_identity().lock().await = None;
+                ChatRules::set_own_identity("", "");
+                ChatRules::set_own_display_name("");
+                crate::services::chat_rules::set_twitch_blocked(Vec::new());
+                debug!("[IRC Chat] Starting anonymous read-only IRC session as {}", anon);
+                anon
+            }
+            Err(_) => {
+                return Err(anyhow::anyhow!(
+                    "Not authenticated. Please log in to Twitch first."
+                ));
+            }
+        };
 
         // Bring up (or reuse) the local WS bridge that fans parsed messages to
         // the frontend. Extracted into ensure_local_ws_bridge so non-Twitch
@@ -2441,7 +2501,7 @@ impl IrcService {
         let port = Self::ensure_local_ws_bridge().await?;
         // Fail fast if bring-up didn't leave a broadcaster; the session itself
         // resolves the CURRENT broadcaster at every send (send_to_bridge), so
-        // this handle is deliberately not passed down — a bridge rebuilt
+        // this handle is deliberately not passed down - a bridge rebuilt
         // mid-session must not strand the supervisor on a dead sender.
         if Self::broadcaster().await.is_none() {
             return Err(anyhow::anyhow!(
@@ -2450,7 +2510,6 @@ impl IrcService {
         }
 
         // Start IRC connection
-        let username = user_info.login.clone();
         let initial_channel = channel.to_string();
 
         let irc_handle = tokio::spawn(async move {
@@ -2496,8 +2555,66 @@ impl IrcService {
                 Some(bad) => TwitchService::get_token_after_reject(&bad).await,
                 None => TwitchService::get_token().await,
             };
-            let token = match fetched {
-                Ok(t) => t,
+            let (session_user, session_token) = match fetched {
+                Ok(t) => {
+                    IRC_ANONYMOUS.store(false, std::sync::atomic::Ordering::Relaxed);
+                    let login = if is_anonymous_nick(username) {
+                        match TwitchService::get_user_info().await {
+                            Ok(info) => {
+                                *get_own_identity().lock().await =
+                                    Some((info.login.clone(), info.id.clone()));
+                                ChatRules::set_own_identity(&info.login, &info.id);
+                                ChatRules::set_own_display_name(&info.display_name);
+                                crate::services::chat_rules::set_twitch_blocked(Vec::new());
+                                let blocks_for = info.id.clone();
+                                tokio::spawn(async move {
+                                    match TwitchService::get_blocked_user_ids().await {
+                                        Ok(ids) => {
+                                            let same = TwitchService::get_user_info()
+                                                .await
+                                                .map(|u| u.id == blocks_for)
+                                                .unwrap_or(false);
+                                            if same {
+                                                crate::services::chat_rules::set_twitch_blocked(ids);
+                                            }
+                                        }
+                                        Err(e) => warn!(
+                                            "[IRC Chat] Could not read the Twitch block list: {}",
+                                            e
+                                        ),
+                                    }
+                                });
+                                info.login
+                            }
+                            Err(_) => {
+                                // Couldn't resolve login yet; stay anonymous for this attempt
+                                // rather than sending an oauth token under a justinfan nick.
+                                IRC_ANONYMOUS.store(true, std::sync::atomic::Ordering::Relaxed);
+                                username.to_string()
+                            }
+                        }
+                    } else {
+                        username.to_string()
+                    };
+                    if is_anonymous_nick(&login) {
+                        (login, None)
+                    } else {
+                        (login, Some(t))
+                    }
+                }
+                Err(e) if is_signed_out(&e) => {
+                    IRC_ANONYMOUS.store(true, std::sync::atomic::Ordering::Relaxed);
+                    *get_own_identity().lock().await = None;
+                    ChatRules::set_own_identity("", "");
+                    ChatRules::set_own_display_name("");
+                    crate::services::chat_rules::set_twitch_blocked(Vec::new());
+                    let anon = if is_anonymous_nick(username) {
+                        username.to_string()
+                    } else {
+                        anonymous_nick()
+                    };
+                    (anon, None)
+                }
                 Err(e) if sign_in_ended(&e) => {
                     consecutive_failures = consecutive_failures.saturating_add(1);
                     record_lifecycle(&format!("Twitch sign-in ended: {}", e));
@@ -2531,8 +2648,8 @@ impl IrcService {
 
             let session_started = mono_ms();
             let outcome = Self::irc_session(
-                username,
-                &token,
+                &session_user,
+                session_token.as_deref(),
                 initial_channel,
                 &emote_service,
             )
@@ -2608,10 +2725,15 @@ impl IrcService {
                     .await;
                     d
                 }
+                Err(SessionError::Auth(e)) if session_token.is_none() => {
+                    consecutive_failures = consecutive_failures.saturating_add(1);
+                    record_lifecycle(&format!("anonymous IRC login rejected: {}; retrying", e));
+                    reconnect_delay(consecutive_failures, false)
+                }
                 Err(SessionError::Auth(e)) if !renewed_after_reject => {
                     consecutive_failures = consecutive_failures.saturating_add(1);
                     renewed_after_reject = true;
-                    rejected = Some(token);
+                    rejected = session_token;
                     record_lifecycle(&format!("authentication rejected: {}; renewing the token", e));
                     reconnect_delay(consecutive_failures, false)
                 }
@@ -2638,7 +2760,7 @@ impl IrcService {
     // session later dropped (normal reconnect); Err = it never established.
     async fn irc_session(
         username: &str,
-        token: &str,
+        token: Option<&str>,
         initial_channel: &str,
         emote_service: &Arc<tokio::sync::RwLock<EmoteService>>,
     ) -> std::result::Result<SessionEnd, SessionError> {
@@ -2698,13 +2820,22 @@ impl IrcService {
             // Step 3: Now authenticate with PASS and NICK
             {
                 let mut w = writer.lock().await;
-                // IRC requires "oauth:" prefix for the password
-                let auth_token = format!("oauth:{}", token);
-
-                debug!("[IRC Chat] Authenticating with username: {}", username);
-
-                w.send_line(&format!("PASS {}\r\n", auth_token)).await?;
-                w.send_line(&format!("NICK {}\r\n", username.to_lowercase())).await?;
+                if let Some(tok) = token.filter(|_| !is_anonymous_nick(username)) {
+                    // IRC requires "oauth:" prefix for the password
+                    let auth_token = format!("oauth:{}", tok);
+                    debug!("[IRC Chat] Authenticating with username: {}", username);
+                    w.send_line(&format!("PASS {}\r\n", auth_token)).await?;
+                    w.send_line(&format!("NICK {}\r\n", username.to_lowercase())).await?;
+                } else {
+                    let anon = if is_anonymous_nick(username) {
+                        username.to_lowercase()
+                    } else {
+                        anonymous_nick()
+                    };
+                    debug!("[IRC Chat] Connecting anonymously as: {}", anon);
+                    w.send_line("PASS SCHMOOPIIE\r\n").await?;
+                    w.send_line(&format!("NICK {}\r\n", anon)).await?;
+                }
             }
 
             // Step 4: Wait for authentication confirmation
@@ -3302,7 +3433,7 @@ impl IrcService {
                     height: 100.0, // Larger placeholder for subscription messages
                     width: 0.0,
                     has_reply: false,
-                    is_first_message: false,
+                    is_first_message: chat_msg.metadata.is_first_message,
                 };
 
                 debug!(
@@ -3980,6 +4111,12 @@ impl IrcService {
         target_channel: Option<&str>,
         local_id: Option<&str>,
     ) -> Result<()> {
+        if IRC_ANONYMOUS.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(anyhow::anyhow!(
+                "Sign in to Twitch to send messages in chat."
+            ));
+        }
+
         // Resolve the target channel without locking the channel set across the
         // send. Falls back to "the only currently-joined channel" when the caller
         // didn't supply one (legacy single-channel callers); otherwise uses the
@@ -6148,11 +6285,22 @@ impl IrcService {
         // System message (the auto-generated subscription message)
         let system_message = tag_map.get("system-msg").map(|s| unescape_irc_tag(s));
 
+        let is_first_message = tag_map
+            .get("first-msg")
+            .map(|v| *v == "1")
+            .unwrap_or(false)
+            || matches!(msg_type.as_deref(), Some("user-intro"))
+            || (matches!(msg_type.as_deref(), Some("ritual"))
+                && tag_map
+                    .get("msg-param-ritual-name")
+                    .map(|v| *v == "new_chatter")
+                    .unwrap_or(false));
+
         // Build metadata
         let metadata = MessageMetadata {
             is_action: false,
             is_mentioned: false,
-            is_first_message: false,
+            is_first_message,
             formatted_timestamp,
             formatted_timestamp_with_seconds,
             reply_info: None,
@@ -6197,7 +6345,7 @@ impl IrcService {
                 height: 0.0,
                 width: 0.0,
                 has_reply: false,
-                is_first_message: false,
+                is_first_message,
             },
             segments,
             metadata,
@@ -6277,8 +6425,8 @@ impl IrcService {
                 chat_msg.layout = LayoutResult {
                     height: 0.0,
                     width: 0.0,
-                    has_reply: false,
-                    is_first_message: false,
+                    has_reply: chat_msg.metadata.reply_info.is_some(),
+                    is_first_message: chat_msg.metadata.is_first_message,
                 };
 
                 // Same rules as live rows: a hidden user's backfill is hidden
@@ -6473,6 +6621,7 @@ impl IrcService {
         // Clear IRC writer
         *get_irc_writer().lock().await = None;
         retire_own_lines().await;
+        IRC_ANONYMOUS.store(false, std::sync::atomic::Ordering::Relaxed);
 
         // Stop WS server. This stops it accepting; the page sockets it already
         // serves are closed at the end, once everything below is cleared.
@@ -6546,6 +6695,7 @@ impl IrcService {
         abort_keepalive_tasks().await;
         *get_irc_writer().lock().await = None;
         retire_own_lines().await;
+        IRC_ANONYMOUS.store(false, std::sync::atomic::Ordering::Relaxed);
         let held: HashSet<String> = std::mem::take(&mut *get_current_channels().lock().await);
         tracker_clear().await;
         Self::keep_emote_tables_for(&held).await;
@@ -7911,6 +8061,42 @@ mod tests {
         assert!(!sign_in_ended(&TokenError::VaultUnavailable.into_error("busy")));
         assert!(!sign_in_ended(&anyhow::anyhow!("connect failed")));
         assert!(SIGN_IN_ENDED_WARNING.starts_with("CONNECTION_WARNING:"));
+    }
+
+    #[test]
+    fn signed_out_error_and_anonymous_nick_detection() {
+        assert!(is_signed_out(&TokenError::NoToken.into_error("signed out")));
+        assert!(!is_signed_out(&TokenError::Refused.into_error("expired")));
+        assert!(!is_signed_out(&TokenError::Unreachable.into_error("network")));
+        let nick = anonymous_nick();
+        assert!(is_anonymous_nick(&nick));
+        assert!(nick.len() == "justinfan".len() + 5);
+        assert!(!is_anonymous_nick("brandon"));
+    }
+
+    #[test]
+    fn usernotice_and_backfill_preserve_first_message_flag() {
+        let intro = "@badge-info=;badges=;color=#FF0000;display-name=Newbie;id=u1;login=newbie;msg-id=user-intro;room-id=1;tmi-sent-ts=1700000000000;user-id=99 :tmi.twitch.tv USERNOTICE #chan :hi everyone!";
+        let parsed = IrcService::parse_usernotice(intro).expect("user-intro parsed");
+        assert!(parsed.metadata.is_first_message);
+        assert!(parsed.layout.is_first_message);
+
+        let ritual = "@badge-info=;badges=;color=#FF0000;display-name=Newbie2;id=u2;login=newbie2;msg-id=ritual;msg-param-ritual-name=new_chatter;room-id=1;tmi-sent-ts=1700000000000;user-id=100 :tmi.twitch.tv USERNOTICE #chan :first time here";
+        let parsed_ritual = IrcService::parse_usernotice(ritual).expect("ritual parsed");
+        assert!(parsed_ritual.metadata.is_first_message);
+        assert!(parsed_ritual.layout.is_first_message);
+
+        let first_privmsg = "@badge-info=;badges=;color=#FF0000;display-name=First;first-msg=1;id=p1;room-id=1;tmi-sent-ts=1700000000000;user-id=101 :first!first@first.tmi.twitch.tv PRIVMSG #chan :hello";
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let hist = rt.block_on(IrcService::parse_historical_messages(vec![
+            first_privmsg.to_string(),
+            intro.to_string(),
+        ]));
+        assert_eq!(hist.len(), 2);
+        assert!(hist[0].metadata.is_first_message);
+        assert!(hist[0].layout.is_first_message);
+        assert!(hist[1].metadata.is_first_message);
+        assert!(hist[1].layout.is_first_message);
     }
 
     #[test]

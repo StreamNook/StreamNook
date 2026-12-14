@@ -1090,14 +1090,23 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       return;
     }
 
-    if (get().slots.length >= 25) {
-      useAppStore.getState().addToast('Maximum of 25 streams reached', 'warning');
+    const addKey = channelKey(channelLogin, provider);
+    const existing = get().slots.find((s) => slotKey(s) === addKey);
+    if (existing) {
+      if (existing.isMinimized) {
+        get().undockSlot(existing.id);
+        return;
+      }
+      if (existing.poppedOut) {
+        await get().focusPopoutSlot(existing.id);
+        return;
+      }
+      useAppStore.getState().addToast(`${channelLogin} is already in the view`, 'info');
       return;
     }
-    
-    const addKey = channelKey(channelLogin, provider);
-    if (get().slots.some((s) => slotKey(s) === addKey)) {
-      useAppStore.getState().addToast(`${channelLogin} is already in the view`, 'info');
+
+    if (get().slots.length >= 25) {
+      useAppStore.getState().addToast('Maximum of 25 streams reached', 'warning');
       return;
     }
 

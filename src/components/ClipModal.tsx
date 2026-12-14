@@ -23,6 +23,7 @@ import {
   clipReplayWindow,
   restoreReplaySession,
   snapshotReplaySession,
+  stopVodReplay,
   useVodReplaySnapshot,
   useVodReplayStore,
   type ReplaySession,
@@ -322,7 +323,21 @@ function ClipModalInner({
       ...clipReplayWindow(clipSource?.vod_offset ?? 0, clipSource?.duration),
       getTime: () => videoRef.current?.currentTime ?? null,
     });
-    return () => restoreReplaySession(previous);
+    return () => {
+      const s = useAppStore.getState();
+      const canRestoreVod =
+        s.currentMediaType === 'video' ||
+        s.currentMediaType === 'clip' ||
+        (s.currentMediaType === 'offline_chat' &&
+          Boolean(s.vodPlayback) &&
+          Boolean(s.streamUrl) &&
+          s.streamUrl !== 'offline');
+      if (!canRestoreVod) {
+        stopVodReplay();
+        return;
+      }
+      restoreReplaySession(previous);
+    };
   }, [
     showChat,
     hasClipSource,

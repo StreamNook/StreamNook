@@ -99,7 +99,7 @@ pub fn view_of(poll: &Value, now_ms: i64) -> Option<PollView> {
                 .filter_map(|c| {
                     Some((
                         c["id"].as_str().filter(|s| !s.is_empty())?.to_string(),
-                        c["title"].as_str().unwrap_or("").to_string(),
+                        c["title"].as_str().map(one_line).unwrap_or_default(),
                         c["total_votes"].as_i64().unwrap_or(0).max(0),
                     ))
                 })
@@ -257,7 +257,10 @@ mod tests {
     fn the_question_reads_as_one_clean_line() {
         let mut p = poll("ACTIVE", 10_000, None);
         p["title"] = json!("  Which boss\n next?   ");
-        assert_eq!(view_of(&p, NOW).unwrap().title, "Which boss next?");
+        p["choices"][0]["title"] = json!("  Malenia\n\tBlade  ");
+        let v = view_of(&p, NOW).unwrap();
+        assert_eq!(v.title, "Which boss next?");
+        assert_eq!(v.choices[0].title, "Malenia Blade");
     }
 
     #[test]

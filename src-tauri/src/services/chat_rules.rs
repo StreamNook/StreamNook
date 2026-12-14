@@ -328,7 +328,10 @@ impl Default for CompiledRules {
             phrase_meta: Vec::new(),
             users: HashMap::new(),
             badges: Vec::new(),
-            first_time: BuiltIn::default(),
+            first_time: BuiltIn {
+                enabled: true,
+                color: "#a855f7".into(),
+            },
             returning: BuiltIn::default(),
             self_message: BuiltIn::default(),
             raider: BuiltIn::default(),
@@ -836,7 +839,13 @@ impl<'a> MessageFacts<'a> {
         if msg.metadata.is_action {
             flags |= F_ACTION;
         }
-        if msg.metadata.is_first_message || tag("first-msg") == "1" {
+        if msg.metadata.is_first_message
+            || tag("first-msg") == "1"
+            || msg_type == "user-intro"
+            || msg_id_tag == "user-intro"
+            || ((msg_type == "ritual" || msg_id_tag == "ritual")
+                && tag("msg-param-ritual-name") == "new_chatter")
+        {
             flags |= F_FIRST;
         }
         if tag("returning-chatter") == "1" {

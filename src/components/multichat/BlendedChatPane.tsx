@@ -831,26 +831,26 @@ function BlendedChatPaneInner({
   const canSendTo = useCallback(
     (c: BlendedChannel) => {
       const p = provOf(c);
-      if (p === 'twitch') return !restrictionFor(c);
+      if (p === 'twitch') return isAuthenticated && !restrictionFor(c);
       if (p === 'kick') return kickConnected;
       if (p === 'youtube') return youtubeConnected;
       if (p === 'tiktok') return tiktokConnected;
       return false;
     },
-    [kickConnected, youtubeConnected, tiktokConnected, restrictionFor],
+    [isAuthenticated, kickConnected, youtubeConnected, tiktokConnected, restrictionFor],
   );
   // The per-source picker badge: 'login' (connect to send), 'readonly' (no send
   // path at all), or null (good to go).
   const sendStatus = useCallback(
     (c: BlendedChannel): 'login' | 'readonly' | null => {
       const p = provOf(c);
-      if (p === 'twitch') return null;
+      if (p === 'twitch') return isAuthenticated ? null : 'login';
       if (p === 'kick') return kickConnected ? null : 'login';
       if (p === 'youtube') return youtubeConnected ? null : 'login';
       if (p === 'tiktok') return tiktokConnected ? null : 'login';
       return 'readonly';
     },
-    [kickConnected, youtubeConnected, tiktokConnected],
+    [isAuthenticated, kickConnected, youtubeConnected, tiktokConnected],
   );
   const sendableSelected = useMemo(() => selected.filter(canSendTo), [selected, canSendTo]);
   const restrictedTargets = (replyingTo ? [replyingTo.channel] : selected).filter((c) => restrictionFor(c));
@@ -1205,12 +1205,12 @@ function BlendedChatPaneInner({
           isPaused={paused}
           onScroll={onScroll}
           onPauseIntent={onPauseIntent}
-          onUsernameClick={handleUsernameClick}
-          onReplyClick={handleReplyClick}
-          onMessageCopy={handleMessageCopy}
+          onUsernameClick={readOnly ? undefined : handleUsernameClick}
+          onReplyClick={readOnly ? undefined : handleReplyClick}
+          onMessageCopy={readOnly ? undefined : handleMessageCopy}
           onEmoteRightClick={noop}
-          onUsernameRightClick={handleUsernameRightClick}
-          onBadgeClick={handleBadgeClick}
+          onUsernameRightClick={readOnly ? undefined : handleUsernameRightClick}
+          onBadgeClick={readOnly ? undefined : handleBadgeClick}
           highlightedMessageId={highlightedMessageId}
           deletedMessageIds={deletedMessageIds}
           clearedUserContexts={clearedUserContexts}

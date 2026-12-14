@@ -2350,16 +2350,103 @@ impl EmoteService {
                             // The same payload carries the channel's own
                             // moderator / VIP badge art.
                             crate::services::ffz_room_badges::note_room_payload(&json);
+                            let mut embedded_set_ids: std::collections::HashSet<String> =
+                                std::collections::HashSet::new();
+                            let mut seen_emote_ids: std::collections::HashSet<String> =
+                                emotes.iter().map(|e| e.id.clone()).collect();
                             if let Some(sets) = json.get("sets").and_then(|v| v.as_object()) {
-                                for (_set_id, set_data) in sets {
+                                for (set_id, set_data) in sets {
+                                    embedded_set_ids.insert(set_id.clone());
                                     if let Some(emoticons) =
                                         set_data.get("emoticons").and_then(|v| v.as_array())
                                     {
                                         for item in emoticons {
                                             if let Some(emote) = Self::parse_ffz_emoticon(item, false)
                                             {
-                                                emotes.push(emote);
+                                                if seen_emote_ids.insert(emote.id.clone()) {
+                                                    emotes.push(emote);
+                                                }
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                            // Fetch any additional FFZ set ids referenced on the room
+                            // (`extra_sets` or `sets`) that were not embedded in `json["sets"]`.
+                            const MAX_FFZ_EXTRA_SETS: usize = 16;
+                            let mut extra_ids: Vec<String> = Vec::new();
+                            if let Some(room) = json.get("room") {
+                                for field in ["extra_sets", "sets"] {
+                                    if let Some(arr) = room.get(field).and_then(|v| v.as_array()) {
+                                        for entry in arr {
+                                            let id_str = entry
+                                                .as_i64()
+                                                .filter(|n| *n > 0)
+                                                .map(|n| n.to_string())
+                                                .or_else(|| entry.as_u64().filter(|n| *n > 0).map(|n| n.to_string()))
+                                                .or_else(|| {
+                                                    entry
+                                                        .as_str()
+                                                        .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+                                                        .map(|s| s.to_string())
+                                                });
+                                            if let Some(sid) = id_str {
+                                                if !embedded_set_ids.contains(&sid)
+                                                    && !extra_ids.contains(&sid)
+                                                    && extra_ids.len() < MAX_FFZ_EXTRA_SETS
+                                                {
+                                                    extra_ids.push(sid);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if !extra_ids.is_empty() {
+                                let fetches = extra_ids.into_iter().map(|sid| {
+                                    let client = self.client.clone();
+                                    async move {
+                                        let set_url = format!("https://api.frankerfacez.com/v1/set/{}", sid);
+                                        (sid, client.get(&set_url).send().await)
+                                    }
+                                });
+                                let results = futures::future::join_all(fetches).await;
+                                for (sid, res) in results {
+                                    match res {
+                                        Ok(set_resp) if set_resp.status().is_success() => {
+                                            match set_resp.json::<serde_json::Value>().await {
+                                                Ok(set_json) => {
+                                                    if let Some(emoticons) = set_json
+                                                        .pointer("/set/emoticons")
+                                                        .and_then(|v| v.as_array())
+                                                    {
+                                                        for item in emoticons {
+                                                            if let Some(emote) =
+                                                                Self::parse_ffz_emoticon(item, false)
+                                                            {
+                                                                if seen_emote_ids.insert(emote.id.clone()) {
+                                                                    emotes.push(emote);
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                Err(e) => {
+                                                    warn!("[EmoteService] FFZ extra set {} payload did not parse: {}", sid, e);
+                                                    complete = false;
+                                                }
+                                            }
+                                        }
+                                        Ok(set_resp) if set_resp.status() == reqwest::StatusCode::NOT_FOUND => {
+                                            // Deleted or retired add-on set: definitive empty answer.
+                                        }
+                                        Ok(set_resp) => {
+                                            warn!("[EmoteService] FFZ extra set {}: status {}", sid, set_resp.status());
+                                            complete = false;
+                                        }
+                                        Err(e) => {
+                                            warn!("[EmoteService] FFZ extra set {} request failed: {}", sid, e);
+                                            complete = false;
                                         }
                                     }
                                 }
@@ -2371,10 +2458,14 @@ impl EmoteService {
                         }
                     }
                 }
-                // The channel has no FFZ room: a definitive empty answer.
+                // The channel has no FFZ room: a definitive empty answer when queried by
+                // stable Twitch id. A login-only fallback 404s on renamed channels, so
+                // leave `complete = false` to retry once `twitch_id` is known.
                 Ok(response) if response.status() == reqwest::StatusCode::NOT_FOUND => {
                     if let Some(id) = twitch_id.as_deref() {
                         crate::services::ffz_room_badges::note_no_room(id);
+                    } else {
+                        complete = false;
                     }
                 }
                 Ok(response) => {

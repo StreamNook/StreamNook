@@ -146,6 +146,37 @@ describe('parseTypedChannel', () => {
   it('trims surrounding whitespace', () => {
     expect(parseTypedChannel('  xqc  ')).toEqual({ provider: 'twitch', channel: 'xqc' });
   });
+
+  it('accepts pasted watch URLs and leading @ handles (SN-543)', () => {
+    expect(parseTypedChannel('@xqc')).toEqual({ provider: 'twitch', channel: 'xqc' });
+    expect(parseTypedChannel('https://www.twitch.tv/CaseOh_?referrer=raid')).toEqual({
+      provider: 'twitch',
+      channel: 'caseoh_',
+    });
+    expect(parseTypedChannel('twitch.tv/caedrel')).toEqual({ provider: 'twitch', channel: 'caedrel' });
+    expect(parseTypedChannel('https://kick.com/SomeSlug')).toEqual({ provider: 'kick', channel: 'someslug' });
+    expect(parseTypedChannel('https://www.youtube.com/watch?v=AGr94tpNVkw&t=12')).toEqual({
+      provider: 'youtube',
+      channel: 'AGr94tpNVkw',
+    });
+    expect(parseTypedChannel('https://youtu.be/AGr94tpNVkw')).toEqual({
+      provider: 'youtube',
+      channel: 'AGr94tpNVkw',
+    });
+    expect(parseTypedChannel('https://www.youtube.com/@SomeCreator')).toEqual({
+      provider: 'youtube',
+      channel: '@SomeCreator',
+    });
+    expect(parseTypedChannel('https://www.twitch.tv/videos/123456')).toBeNull();
+    expect(parseTypedChannel('https://youtube.com/watch?list=PL123&tv=abcdef')).toBeNull();
+  });
+
+  it('rejects multi-word phrases and invalid channel characters (SN-543)', () => {
+    expect(parseTypedChannel('kai cenat')).toBeNull();
+    expect(parseTypedChannel('just chatting')).toBeNull();
+    expect(parseTypedChannel('???')).toBeNull();
+    expect(parseTypedChannel('xqc!')).toBeNull();
+  });
 });
 
 describe('row construction', () => {

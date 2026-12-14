@@ -2199,27 +2199,39 @@ const UserProfileCard = ({
         </AnimatePresence>
 
         <div
-          // glass-exempt: the atmosphere card body; an atmosphere keeps its own glass.
-          ref={scrollBodyRef}
-          className={`relative z-[1] flex-1 overflow-y-auto min-h-0 scrollbar-thin ${
-            isMemberCard && memberView.effectiveTheme?.atmosphere?.kind === 'nookmas-scene'
-              ? 'bg-[rgba(9,9,13,0.32)] sn-nookmas-profile-body'
-              : isMemberCard && memberView.hasAtmosphere
-                ? 'bg-[rgba(10,10,14,0.58)] backdrop-blur-[44px]'
-                : ''
-          }`}
+          className="relative z-[1] flex-1 min-h-0 flex flex-col"
           style={
             isMemberCard && memberView.hasAtmosphere && memberView.effectiveTheme?.atmosphere?.kind !== 'nookmas-scene'
               ? ({ '--glass-strength': '0.45' } as React.CSSProperties)
               : undefined
           }
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            // Re-pin only when parked within a line or two of the bottom, so
-            // scrolling up to read older history stops the live auto-scroll.
-            stickBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-          }}
         >
+          {/* Keep backdrop blur / atmospheric scrim on a non-scrolling sibling layer
+              behind the scroller so WebView2 never loses composited wheel scrolling
+              on member profile cards (SN-518). */}
+          {isMemberCard && memberView.effectiveTheme?.atmosphere?.kind === 'nookmas-scene' ? (
+            <div aria-hidden className="pointer-events-none absolute inset-0 bg-[rgba(9,9,13,0.32)]" />
+          ) : isMemberCard && memberView.hasAtmosphere ? (
+            <div
+              // glass-exempt: the atmosphere card body; an atmosphere keeps its own glass.
+              aria-hidden
+              className="pointer-events-none absolute inset-0 bg-[rgba(10,10,14,0.58)] backdrop-blur-[44px]"
+            />
+          ) : null}
+          <div
+            ref={scrollBodyRef}
+            className={`relative z-[1] flex-1 overflow-y-auto min-h-0 scrollbar-thin ${
+              isMemberCard && memberView.effectiveTheme?.atmosphere?.kind === 'nookmas-scene'
+                ? 'sn-nookmas-profile-body'
+                : ''
+            }`}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              // Re-pin only when parked within a line or two of the bottom, so
+              // scrolling up to read older history stops the live auto-scroll.
+              stickBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+            }}
+          >
           <motion.div
             className={`px-4 space-y-4 ${
               !showMessages && isMemberCard && memberView.effectiveTheme?.atmosphere?.kind === 'nookmas-scene' ? 'pb-40' : 'pb-4'
@@ -2791,6 +2803,7 @@ const UserProfileCard = ({
               </AnimatePresence>
             </div>
           </motion.div>
+          </div>
         </div>
       </div>
     </>

@@ -115,11 +115,12 @@ export interface ComposerState {
   /** A moderator's warning not acknowledged yet. */
   warning: boolean;
   kickSignedOut: boolean;
+  twitchSignedOut?: boolean;
 }
 
 /** Whether a reply can start in this room. Emote-only counts: the emote menu types there. */
 export function composerTakesText(c: ComposerState): boolean {
-  return !c.readOnly && (c.blocked == null || c.blocked === 'emote_only') && !c.warning && !c.kickSignedOut;
+  return !c.readOnly && (c.blocked == null || c.blocked === 'emote_only') && !c.warning && !c.kickSignedOut && !c.twitchSignedOut;
 }
 
 /** The one reply rule: the swipe, the hold menu's Reply and the hint all follow it. */

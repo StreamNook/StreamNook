@@ -160,6 +160,9 @@ export function projectMessageRepeats(
 
     if (
       Boolean(m.metadata?.msg_type) ||
+      Boolean(m.tags?.['custom-reward-id']) ||
+      Boolean(m.tags?.['sn-reward-title']) ||
+      Boolean(m.tags?.['msg-id']) ||
       m.username === 'System' ||
       Boolean(m.id?.startsWith('system-')) ||
       Boolean(m.automodHeld) ||
