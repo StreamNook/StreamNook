@@ -1967,16 +1967,23 @@ impl DropsService {
         debug!("Applying filters to {} campaigns", all_campaigns.len());
 
         for campaign in all_campaigns {
-            // Skip excluded games
-            if settings.excluded_games.contains(&campaign.game_name) {
+            // Skip excluded games (case-insensitive)
+            if settings
+                .excluded_games
+                .iter()
+                .any(|g| g.eq_ignore_ascii_case(&campaign.game_name))
+            {
                 debug!("  Filtered out: {} (excluded)", campaign.game_name);
                 continue;
             }
 
-            // Apply priority mode filter
+            // Apply priority mode filter (case-insensitive)
             if settings.priority_mode == PriorityMode::PriorityOnly
                 && !settings.priority_games.is_empty()
-                && !settings.priority_games.contains(&campaign.game_name)
+                && !settings
+                    .priority_games
+                    .iter()
+                    .any(|g| g.eq_ignore_ascii_case(&campaign.game_name))
             {
                 debug!(
                     "  Filtered out: {} (not in priority list)",

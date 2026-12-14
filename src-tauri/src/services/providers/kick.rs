@@ -56,7 +56,65 @@ const PONG_TIMEOUT_SECS: u64 = 30;
 /// How long the read loop waits for the next frame: the idle mark, or the pong
 /// deadline once a ping is out.
 fn read_wait(ping_out: bool) -> Duration {
-    Duration::from_secs(if ping_out { PONG_TIMEOUT_SECS } else { READ_TIMEOUT_SECS })
+    read_wait_with_idle(ping_out, READ_TIMEOUT_SECS)
+}
+
+fn read_wait_with_idle(ping_out: bool, idle_secs: u64) -> Duration {
+    Duration::from_secs(if ping_out { PONG_TIMEOUT_SECS } else { idle_secs })
+}
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+const SUBSCRIBE_CONFIRM_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Parse a Pusher `data` field that may be either an object or a double-encoded JSON string.
+fn parse_pusher_data(frame: &Value) -> Option<Value> {
+    match frame.get("data")? {
+        Value::String(s) => serde_json::from_str::<Value>(s).ok(),
+        other @ Value::Object(_) => Some(other.clone()),
+        _ => None,
+    }
+}
+
+/// Extract a Pusher numeric error code from a `pusher:error` frame's `data`.
+fn pusher_error_code(frame: &Value) -> Option<u16> {
+    let data = parse_pusher_data(frame)?;
+    let code = data.get("code")?;
+    code.as_u64()
+        .or_else(|| code.as_str().and_then(|s| s.parse::<u64>().ok()))
+        .and_then(|n| u16::try_from(n).ok())
+}
+
+/// Whether a `pusher:error` frame requires tearing down and reconnecting the
+/// Kick chatroom socket. Per Pusher WS v7, 4000-4299 are connection-fatal or
+/// reconnect codes; >= 4300 or `None` after chatroom subscribe are non-fatal
+/// unless explicitly scoped to the chatroom channel itself (SN-741).
+fn is_fatal_pusher_error(
+    code: Option<u16>,
+    sub_confirmed: bool,
+    frame_channel: Option<&str>,
+    chatroom_channel: &str,
+) -> bool {
+    if code.is_some_and(|c| (4000..4300).contains(&c)) {
+        return true;
+    }
+    if !sub_confirmed {
+        return true;
+    }
+    frame_channel.is_some_and(|ch| ch == chatroom_channel)
+}
+
+/// Whether a Pusher frame confirms subscription to `chatroom_channel`.
+/// Raw Pusher WS v7 sends `pusher_internal:subscription_succeeded` over the
+/// wire (SDKs translate that to `pusher:subscription_succeeded`).
+fn is_chatroom_sub_confirmed(frame: &Value, chatroom_channel: &str) -> bool {
+    let event = frame.get("event").and_then(|e| e.as_str()).unwrap_or("");
+    let channel = frame.get("channel").and_then(|c| c.as_str());
+    channel == Some(chatroom_channel)
+        && (matches!(
+            event,
+            "pusher_internal:subscription_succeeded" | "pusher:subscription_succeeded"
+        ) || event.starts_with("App\\Events\\"))
 }
 
 /// Wakes every Kick socket to ping at once (see `probe_sockets`).
@@ -160,16 +218,32 @@ impl ChatProvider for KickProvider {
         {
             let mut conns = self.conns.lock().await;
             if let Some(conn) = conns.get_mut(&slug) {
-                // Already connected or connecting: just record the new consumer.
-                conn.consumers.insert(window.to_string());
-                return Ok(());
+                let dead = conn.task.as_ref().is_some_and(|t| t.is_finished());
+                if !dead {
+                    // Already connected or connecting: record the consumer and probe
+                    // open sockets so a silent/wedged Pusher connection recycles (SN-741).
+                    conn.consumers.insert(window.to_string());
+                    if conn.task.is_some() {
+                        probe_sockets();
+                    }
+                    return Ok(());
+                }
+                // A previous stream task exited unexpectedly: release its stale
+                // resources and keep existing consumers while respawning below.
+                let mut consumers = conns.remove(&slug).map(|c| c.consumers).unwrap_or_default();
+                dec_bridge_users();
+                kick_emotes::release(&slug);
+                consumers.insert(window.to_string());
+                conns.insert(slug.clone(), Connection { consumers, task: None });
+                kick_emotes::open(&slug);
+            } else {
+                // Reserve the slot (task None) before the slow resolve so a concurrent
+                // connect for this slug doesn't spin a second resolver webview.
+                let mut consumers = HashSet::new();
+                consumers.insert(window.to_string());
+                conns.insert(slug.clone(), Connection { consumers, task: None });
+                kick_emotes::open(&slug);
             }
-            // Reserve the slot (task None) before the slow resolve so a concurrent
-            // connect for this slug doesn't spin a second resolver webview.
-            let mut consumers = HashSet::new();
-            consumers.insert(window.to_string());
-            conns.insert(slug.clone(), Connection { consumers, task: None });
-            kick_emotes::open(&slug);
         }
 
         // Count this pending connection as a bridge user IMMEDIATELY - before the
@@ -1298,16 +1372,29 @@ async fn run_connection(slug: String, chatroom_id: u64) {
     }
 }
 
+async fn send_ws_with_timeout<S>(write: &mut S, msg: Message) -> Result<()>
+where
+    S: SinkExt<Message, Error = tokio_tungstenite::tungstenite::Error> + Unpin,
+{
+    timeout(WRITE_TIMEOUT, write.send(msg))
+        .await
+        .map_err(|_| anyhow!("pusher write timed out"))?
+        .map_err(|e| anyhow!("pusher write failed: {e}"))
+}
+
 async fn connect_and_stream(chatroom_id: u64, channel_id: Option<u64>, channel_key: &str) -> Result<()> {
     let (app_key, cluster) = pusher_app().await;
-    let (ws, _) = connect_async(pusher_url(&app_key, &cluster)).await?;
+    let (ws, _) = timeout(CONNECT_TIMEOUT, connect_async(pusher_url(&app_key, &cluster)))
+        .await
+        .map_err(|_| anyhow!("pusher connect timed out"))??;
     let (mut write, mut read) = ws.split();
 
+    let chatroom_channel = format!("chatrooms.{}.v2", chatroom_id);
     let subscribe = json!({
         "event": "pusher:subscribe",
-        "data": { "channel": format!("chatrooms.{}.v2", chatroom_id) }
+        "data": { "channel": chatroom_channel }
     });
-    write.send(Message::text(subscribe.to_string())).await?;
+    send_ws_with_timeout(&mut write, Message::text(subscribe.to_string())).await?;
 
     // Also join the channel-scoped socket, which carries the broadcaster events the
     // chatroom socket doesn't: new followers, hosts/raids, and stream live/offline.
@@ -1317,15 +1404,31 @@ async fn connect_and_stream(chatroom_id: u64, channel_id: Option<u64>, channel_k
     if let Some(cid) = channel_id {
         for ch in [format!("channel.{}", cid), format!("channel_{}", cid)] {
             let sub = json!({ "event": "pusher:subscribe", "data": { "channel": ch } });
-            let _ = write.send(Message::text(sub.to_string())).await;
+            let _ = send_ws_with_timeout(&mut write, Message::text(sub.to_string())).await;
         }
     }
 
     // A ping is out with nothing back yet (see PONG_TIMEOUT_SECS).
     let mut ping_out = false;
+    let mut idle_secs = READ_TIMEOUT_SECS;
+    let mut sub_confirmed = false;
+    let sub_deadline = Instant::now() + SUBSCRIBE_CONFIRM_TIMEOUT;
     loop {
+        let wait_dur = if !sub_confirmed {
+            let rem = sub_deadline.saturating_duration_since(Instant::now());
+            if rem.is_zero() {
+                return Err(anyhow!(
+                    "chatroom subscription {} was not confirmed within {}s",
+                    chatroom_channel,
+                    SUBSCRIBE_CONFIRM_TIMEOUT.as_secs()
+                ));
+            }
+            read_wait_with_idle(ping_out, idle_secs).min(rem)
+        } else {
+            read_wait_with_idle(ping_out, idle_secs)
+        };
         let next = tokio::select! {
-            next = timeout(read_wait(ping_out), read.next()) => next.map_err(|_| ()),
+            next = timeout(wait_dur, read.next()) => next.map_err(|_| ()),
             _ = PROBE.notified(), if !ping_out => Err(()),
         };
         // Anything that arrives proves the socket alive, the pong included.
@@ -1336,12 +1439,18 @@ async fn connect_and_stream(chatroom_id: u64, channel_id: Option<u64>, channel_k
             // Idle, or the app came back: a Pusher ping. Still unanswered at
             // the pong deadline, the socket is dead and the caller reconnects.
             Err(()) => {
+                if !sub_confirmed && Instant::now() >= sub_deadline {
+                    return Err(anyhow!(
+                        "chatroom subscription {} timed out without confirmation",
+                        chatroom_channel
+                    ));
+                }
                 if ping_out {
                     log::warn!("[Kick] {} sent nothing back in {}s after a ping; reconnecting", channel_key, PONG_TIMEOUT_SECS);
                     return Ok(());
                 }
                 let ping = json!({ "event": "pusher:ping", "data": {} });
-                if write.send(Message::text(ping.to_string())).await.is_err() {
+                if send_ws_with_timeout(&mut write, Message::text(ping.to_string())).await.is_err() {
                     return Ok(());
                 }
                 ping_out = true;
@@ -1351,20 +1460,54 @@ async fn connect_and_stream(chatroom_id: u64, channel_id: Option<u64>, channel_k
                 let Ok(frame) = serde_json::from_str::<Value>(&txt) else {
                     continue;
                 };
+                if !sub_confirmed && is_chatroom_sub_confirmed(&frame, &chatroom_channel) {
+                    sub_confirmed = true;
+                }
                 match frame.get("event").and_then(|e| e.as_str()).unwrap_or("") {
+                    "pusher:connection_established" => {
+                        if let Some(data) = parse_pusher_data(&frame) {
+                            if let Some(secs) = data.get("activity_timeout").and_then(|v| v.as_u64()) {
+                                // Ping slightly ahead of Pusher's advertised idle timeout.
+                                idle_secs = secs.saturating_sub(15).clamp(30, READ_TIMEOUT_SECS);
+                            }
+                        }
+                    }
+                    "pusher_internal:subscription_succeeded" | "pusher:subscription_succeeded" => {
+                        // Already marked `sub_confirmed` above when channel matches.
+                    }
                     "pusher:ping" => {
                         let pong = json!({ "event": "pusher:pong", "data": {} });
-                        let _ = write.send(Message::text(pong.to_string())).await;
+                        if send_ws_with_timeout(&mut write, Message::text(pong.to_string())).await.is_err() {
+                            return Ok(());
+                        }
                     }
                     "pusher:error" => {
-                        log::warn!("[Kick] pusher error: {}", frame.get("data").unwrap_or(&Value::Null));
-                    }
-                    "pusher:subscription_error" => {
+                        let code = pusher_error_code(&frame);
+                        let frame_ch = frame.get("channel").and_then(|c| c.as_str());
                         log::warn!(
-                            "[Kick] subscription refused on {}: {}",
-                            frame.get("channel").and_then(|c| c.as_str()).unwrap_or("?"),
+                            "[Kick] pusher error on {} (code={:?}, ch={:?}): {}",
+                            channel_key,
+                            code,
+                            frame_ch,
                             frame.get("data").unwrap_or(&Value::Null)
                         );
+                        if code.is_some_and(|c| (4000..4100).contains(&c)) {
+                            *pusher_app_cache().lock().unwrap() = None;
+                        }
+                        if is_fatal_pusher_error(code, sub_confirmed, frame_ch, &chatroom_channel) {
+                            return Err(anyhow!("pusher error {:?} on {}", code, channel_key));
+                        }
+                    }
+                    "pusher:subscription_error" => {
+                        let ch = frame.get("channel").and_then(|c| c.as_str()).unwrap_or("?");
+                        log::warn!(
+                            "[Kick] subscription refused on {}: {}",
+                            ch,
+                            frame.get("data").unwrap_or(&Value::Null)
+                        );
+                        if ch == chatroom_channel || ch == "?" {
+                            return Err(anyhow!("chatroom subscription refused on {}", ch));
+                        }
                     }
                     "App\\Events\\ChatMessageEvent" => {
                         if let Some(msg) = parse_chat_message(&frame, channel_key) {
@@ -1454,7 +1597,9 @@ async fn connect_and_stream(chatroom_id: u64, channel_id: Option<u64>, channel_k
                 }
             }
             Ok(Some(Ok(Message::Ping(p)))) => {
-                let _ = write.send(Message::Pong(p)).await;
+                if send_ws_with_timeout(&mut write, Message::Pong(p)).await.is_err() {
+                    return Ok(());
+                }
             }
             Ok(Some(Ok(Message::Close(frame)))) => {
                 // Pusher's 4000-4099 closes are app-level refusals (retired key,
@@ -2984,5 +3129,35 @@ mod roomstate_tests {
         assert_eq!(out["subs_only"], false);
         assert_eq!(out["followers_only"], -1);
         assert_eq!(out["emote_only"], false);
+    }
+
+    #[test]
+    fn pusher_error_code_reads_object_and_encoded_string_payloads() {
+        let obj = serde_json::json!({ "event": "pusher:error", "data": { "code": 4001, "message": "App key not found" } });
+        let txt = serde_json::json!({ "event": "pusher:error", "data": "{\"code\":4200,\"message\":\"reconnect\"}" });
+        assert_eq!(pusher_error_code(&obj), Some(4001));
+        assert_eq!(pusher_error_code(&txt), Some(4200));
+    }
+
+    #[test]
+    fn pusher_internal_subscription_succeeded_and_error_classification() {
+        let wire = serde_json::json!({
+            "event": "pusher_internal:subscription_succeeded",
+            "channel": "chatrooms.12345.v2",
+            "data": "{}"
+        });
+        assert!(is_chatroom_sub_confirmed(&wire, "chatrooms.12345.v2"));
+        assert!(!is_chatroom_sub_confirmed(&wire, "chatrooms.99999.v2"));
+        let aux = serde_json::json!({
+            "event": "pusher_internal:subscription_succeeded",
+            "channel": "channel.12345",
+            "data": "{}"
+        });
+        assert!(!is_chatroom_sub_confirmed(&aux, "chatrooms.12345.v2"));
+        assert!(is_fatal_pusher_error(Some(4001), true, None, "chatrooms.12345.v2"));
+        assert!(is_fatal_pusher_error(Some(4200), true, None, "chatrooms.12345.v2"));
+        assert!(!is_fatal_pusher_error(Some(4301), true, Some("channel.12345"), "chatrooms.12345.v2"));
+        assert!(!is_fatal_pusher_error(None, true, None, "chatrooms.12345.v2"));
+        assert!(is_fatal_pusher_error(None, false, None, "chatrooms.12345.v2"));
     }
 }

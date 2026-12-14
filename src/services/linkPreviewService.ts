@@ -104,7 +104,7 @@ export function isTrustedHost(host: string, userTrusted: readonly string[] = [])
 
 export function trustableHost(rawUrl: string): string | null {
   try {
-    const u = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`);
+    const u = new URL(/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`);
     return u.hostname.replace(/^www\./, '').toLowerCase() || null;
   } catch {
     return null;
@@ -167,7 +167,7 @@ export function previewUrlsFromLinks(
 /** The host stays fully visible so the label is never misleading about where the link goes. */
 export function prettyUrlLabel(raw: string, maxLen = 40): string {
   try {
-    const u = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
+    const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
     const host = u.hostname.replace(/^www\./, '');
     const rest = (u.pathname === '/' ? '' : u.pathname) + u.search + u.hash;
     const full = host + rest;

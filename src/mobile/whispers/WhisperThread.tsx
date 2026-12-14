@@ -371,6 +371,8 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
                 login={meta.user_login}
                 color={meta.color ?? undefined}
                 badges={meta.badges}
+                fold
+                badgeClassName="max-w-[40%]"
                 nameClassName="font-bold truncate min-w-0"
               />
             )}

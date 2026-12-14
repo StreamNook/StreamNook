@@ -406,7 +406,14 @@ async fn drop_games(state: &State<'_, AppState>) -> Vec<crate::services::game_su
     };
     let mut games: Vec<GameSuggestion> = Vec::new();
     for c in campaigns.iter().filter(|c| !c.game_name.trim().is_empty()) {
-        match games.iter_mut().find(|g| g.name.eq_ignore_ascii_case(&c.game_name)) {
+        let existing = games.iter_mut().find(|g| {
+            if !c.game_id.is_empty() {
+                g.id == c.game_id
+            } else {
+                g.name.eq_ignore_ascii_case(&c.game_name)
+            }
+        });
+        match existing {
             Some(g) => {
                 g.drop_campaigns += 1;
                 if g.box_art_url.is_empty() {

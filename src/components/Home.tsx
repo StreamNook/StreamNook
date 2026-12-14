@@ -1058,9 +1058,9 @@ const Home = () => {
             })
             .finally(() => { if (isCurrentLoad('streams', key, streamsToken)) setIsLoadingCategoryStreams(false); });
 
-        // The header is looked up by name, so a click with no name waits for one.
+        // The header is looked up by id + name, so a click with no name waits for one.
         if (!category.name) return;
-        invoke('get_category_info', { gameName: category.name })
+        invoke('get_category_info', category.id ? { gameName: category.name, gameId: category.id } : { gameName: category.name })
             .then(details => { if (isCurrentLoad('details', key, detailsToken)) setCategoryDetails(details as CategoryInfo | null); })
             .catch(e => { if (isCurrentLoad('details', key, detailsToken)) Logger.error('Failed to load category details:', e); })
             .finally(() => { if (isCurrentLoad('details', key, detailsToken)) setIsLoadingCategoryDetails(false); });
@@ -1155,7 +1155,7 @@ const Home = () => {
                     // followers, tags) is fetched here too.
                     const detailsToken = startCategoryLoad('details');
                     setIsLoadingCategoryDetails(true);
-                    invoke('get_category_info', { gameName: selectedCategory.name })
+                    invoke('get_category_info', selectedCategory.id ? { gameName: selectedCategory.name, gameId: selectedCategory.id } : { gameName: selectedCategory.name })
                         .then(details => { if (isCurrentLoad('details', key, detailsToken)) setCategoryDetails(details as CategoryInfo | null); })
                         .catch(e => { if (isCurrentLoad('details', key, detailsToken)) Logger.error('Failed to load category details:', e); })
                         .finally(() => { if (isCurrentLoad('details', key, detailsToken)) setIsLoadingCategoryDetails(false); });
@@ -2729,6 +2729,12 @@ const Home = () => {
     // details load, and also while the name that the details wait for is on its
     // way; a problem line replaces them all.
     const detailsPending = (isLoadingCategoryDetails || categoryNameless) && !categoryProblem;
+    // Ignore stale/mismatched CategoryInfo when two games share a name (SN-569).
+    const matchedCategoryDetails =
+        categoryDetails &&
+        (!selectedCategory?.id || !categoryDetails.id || categoryDetails.id === selectedCategory.id)
+            ? categoryDetails
+            : null;
     const handleRetryCategory = () => {
         if (!selectedCategory?.id || categoryRetrying) return;
         const id = selectedCategory.id;
@@ -3298,12 +3304,12 @@ const Home = () => {
                         className="flex gap-4 sm:gap-6 w-full max-w-[900px] items-start pb-6 mt-2 ml-[56px] relative z-10"
                     >
                         <div className="flex-shrink-0">
-                            <div className={`w-[108px] h-[144px] sm:w-[144px] sm:h-[192px] bg-white/5 rounded-xl overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,0.6)] border border-white/10 flex items-center justify-center ${detailsPending && !categoryDetails?.boxArtUrl && !selectedCategory?.box_art_url ? 'animate-pulse' : ''}`}>
-                                {(categoryDetails?.boxArtUrl || selectedCategory?.box_art_url) ? (
+                            <div className={`w-[108px] h-[144px] sm:w-[144px] sm:h-[192px] bg-white/5 rounded-xl overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,0.6)] border border-white/10 flex items-center justify-center ${detailsPending && !matchedCategoryDetails?.boxArtUrl && !selectedCategory?.box_art_url ? 'animate-pulse' : ''}`}>
+                                {(matchedCategoryDetails?.boxArtUrl || selectedCategory?.box_art_url) ? (
                                     <img 
-                                        src={getGameBoxArt(categoryDetails?.boxArtUrl || selectedCategory.box_art_url)} 
+                                        src={getGameBoxArt(matchedCategoryDetails?.boxArtUrl || selectedCategory.box_art_url)} 
                                         alt={selectedCategory.name}
-                                        className={`w-full h-full object-cover transition-opacity duration-300 ${isLoadingCategoryDetails && !categoryDetails?.boxArtUrl ? 'opacity-50' : 'opacity-100'}`}
+                                        className={`w-full h-full object-cover transition-opacity duration-300 ${isLoadingCategoryDetails && !matchedCategoryDetails?.boxArtUrl ? 'opacity-50' : 'opacity-100'}`}
                                         loading="lazy"
                                     />
                                 ) : (
@@ -3340,9 +3346,9 @@ const Home = () => {
                                         <span className="sr-only">Loading category</span>
                                     </h1>
                                 ) : (
-                                    <Tooltip content={categoryDetails?.displayName || selectedCategory.name} side="bottom">
+                                    <Tooltip content={matchedCategoryDetails?.displayName || selectedCategory.name} side="bottom">
                                         <h1 className="min-w-0 flex-1 text-2xl sm:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-textPrimary to-textSecondary truncate leading-tight">
-                                            {categoryDetails?.displayName || selectedCategory.name}
+                                            {matchedCategoryDetails?.displayName || selectedCategory.name}
                                         </h1>
                                     </Tooltip>
                                 )}
@@ -3388,11 +3394,11 @@ const Home = () => {
                                         <span role="status" className="sr-only">{categoryShareCopied ? 'Link copied!' : ''}</span>
                                     </>
                                 )}
-                               {categoryDetails?.followersCount != null && (
+                               {matchedCategoryDetails?.followersCount != null && (
                                     <div className="glass-badge flex items-center gap-1.5 whitespace-nowrap !bg-white/5 backdrop-blur-md px-2.5 py-1 shrink-0">
                                         <Users size={12} className="text-accent" />
                                         <span className="text-[11px] font-bold text-textPrimary tracking-wide">
-                                            {new Intl.NumberFormat('en-US', { notation: "compact", compactDisplay: "short" }).format(categoryDetails.followersCount)} Followers
+                                            {new Intl.NumberFormat('en-US', { notation: "compact", compactDisplay: "short" }).format(matchedCategoryDetails.followersCount)} Followers
                                         </span>
                                     </div>
                                 )}
@@ -3421,8 +3427,8 @@ const Home = () => {
                                         <div className="h-5 w-20 bg-white/5 rounded-full animate-pulse px-2"></div>
                                         <div className="h-5 w-14 bg-white/5 rounded-full animate-pulse px-2"></div>
                                     </>
-                                ) : categoryDetails?.tags && categoryDetails.tags.length > 0 ? (
-                                    categoryDetails.tags.slice(0, 5).map(tag => (
+                                ) : matchedCategoryDetails?.tags && matchedCategoryDetails.tags.length > 0 ? (
+                                    matchedCategoryDetails.tags.slice(0, 5).map(tag => (
                                         <span key={tag.id} className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-textSecondary truncate max-w-[150px] shadow-sm tracking-wide">
                                             {tag.localizedName}
                                         </span>
@@ -3436,7 +3442,7 @@ const Home = () => {
                                          <div className="h-3 bg-white/10 rounded w-full animate-pulse"></div>
                                          <div className="h-3 bg-white/10 rounded w-5/6 animate-pulse"></div>
                                      </div>
-                                ) : categoryDetails?.description ? (
+                                ) : matchedCategoryDetails?.description ? (
                                     <div className="relative">
                                         <motion.div 
                                             initial={false}
@@ -3450,10 +3456,10 @@ const Home = () => {
                                             className="overflow-hidden"
                                         >
                                             <p className={`text-[13px] sm:text-[14px] text-textSecondary/90 font-medium leading-[24px] ${isDescriptionClamped ? 'line-clamp-2' : ''}`}>
-                                                {categoryDetails.description}
+                                                {matchedCategoryDetails.description}
                                             </p>
                                         </motion.div>
-                                        {!isDescriptionExpanded && categoryDetails.description.length > 100 && (
+                                        {!isDescriptionExpanded && matchedCategoryDetails.description.length > 100 && (
                                             <div className="mt-1 flex items-center justify-start pointer-events-none">
                                                 <button 
                                                     onClick={(e) => { 

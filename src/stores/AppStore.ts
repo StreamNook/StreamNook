@@ -4147,6 +4147,11 @@ export const useAppStore = create<AppState>((set, get) => ({
         void import('./chatConnectionStore')
           .then(({ rebuildTwitchChat }) => rebuildTwitchChat('signed in', true))
           .catch(() => {});
+        // Refresh the linked accounts list so the Accounts UI reflects the
+        // signed-in primary immediately after re-login (SN-731).
+        void import('./sendAccountStore')
+          .then(({ useSendAccountStore }) => useSendAccountStore.getState().loadAccounts())
+          .catch(() => {});
 
         get().addToast('Login successful! You are now authenticated with Twitch.', 'success');
         await get().loadFollowedStreams();

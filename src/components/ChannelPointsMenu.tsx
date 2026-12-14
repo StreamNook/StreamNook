@@ -870,13 +870,19 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
                             text={status}
                             reason={reward.availability.reason}
                             className="mt-0.5 !text-[11.5px]"
-                            title={reward.availability.detail ?? undefined}
+                            title={
+                              about && reward.availability.detail
+                                ? `${reward.availability.detail} - ${about}`
+                                : (reward.availability.detail ?? about ?? undefined)
+                            }
                           />
                         ) : about || takesText ? (
-                          <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[11.5px] leading-snug text-textMuted">
-                            {takesText && <MessageSquareText size={11} className="flex-shrink-0" aria-label="Asks for a message" />}
-                            <span className="truncate">{about ?? 'Asks for a message'}</span>
-                          </span>
+                          <Tooltip content={about ?? 'Asks for a message'} delay={450} describe>
+                            <span className="mt-0.5 flex min-w-0 items-start gap-1 text-[11.5px] leading-snug text-textMuted">
+                              {takesText && <MessageSquareText size={11} className="mt-0.5 flex-shrink-0" aria-label="Asks for a message" />}
+                              <span className="line-clamp-2 break-words">{about ?? 'Asks for a message'}</span>
+                            </span>
+                          </Tooltip>
                         ) : null}
                       </span>
 

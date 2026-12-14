@@ -790,6 +790,7 @@ fn group(n: i64) -> String {
 pub fn built_in_description(reward_type: &str) -> Option<&'static str> {
     Some(match reward_type {
         "CHOSEN_MODIFIED_SUB_EMOTE_UNLOCK" => "Effects include black and white, flipped and sunglasses",
+        "SINGLE_MESSAGE_BYPASS_SUB_MODE" => "Send a message even when subscriber-only chat is on",
         _ => return None,
     })
 }

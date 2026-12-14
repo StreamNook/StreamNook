@@ -83,12 +83,25 @@ pub fn rank(
     matched.sort_by(|(ra, a), (rb, b)| ra.cmp(rb).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
 
     let mut out: Vec<GameSuggestion> = matched.into_iter().map(|(_, g)| g.clone()).collect();
-    let mut seen: HashSet<String> = out.iter().map(|g| g.name.to_lowercase()).collect();
+    let dedupe_key = |g: &GameSuggestion| {
+        if !g.id.is_empty() {
+            format!("id:{}", g.id)
+        } else {
+            format!("name:{}", g.name.to_lowercase())
+        }
+    };
+    let mut seen: HashSet<String> = out.iter().map(dedupe_key).collect();
     for g in searched {
-        if seen.insert(g.name.to_lowercase()) {
+        if seen.insert(dedupe_key(&g)) {
             let drops = drop_games
                 .iter()
-                .find(|d| d.id == g.id || d.name.eq_ignore_ascii_case(&g.name))
+                .find(|d| {
+                    if !g.id.is_empty() && !d.id.is_empty() {
+                        d.id == g.id
+                    } else {
+                        d.name.eq_ignore_ascii_case(&g.name)
+                    }
+                })
                 .map_or(0, |d| d.drop_campaigns);
             out.push(GameSuggestion { drop_campaigns: drops, ..g });
         }

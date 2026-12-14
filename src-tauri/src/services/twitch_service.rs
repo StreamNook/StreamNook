@@ -4382,14 +4382,21 @@ impl TwitchService {
 
     pub async fn get_category_info(
         game_name: &str,
+        game_id: Option<&str>,
     ) -> Result<Option<crate::models::stream::CategoryInfo>> {
         let client = crate::services::http::client().clone();
-        let query = "query($name: String!) { game(name: $name) { id name displayName description followersCount boxArtURL tags(tagType: CONTENT) { id localizedName } } }";
-
-        let body = serde_json::json!({
-            "query": query,
-            "variables": { "name": game_name }
-        });
+        let trimmed_id = game_id.map(str::trim).filter(|id| !id.is_empty());
+        let body = if let Some(id) = trimmed_id {
+            serde_json::json!({
+                "query": "query($id: ID!) { game(id: $id) { id name displayName description followersCount boxArtURL tags(tagType: CONTENT) { id localizedName } } }",
+                "variables": { "id": id }
+            })
+        } else {
+            serde_json::json!({
+                "query": "query($name: String!) { game(name: $name) { id name displayName description followersCount boxArtURL tags(tagType: CONTENT) { id localizedName } } }",
+                "variables": { "name": game_name }
+            })
+        };
 
         let response = client
             .post("https://gql.twitch.tv/gql")
@@ -4402,7 +4409,25 @@ impl TwitchService {
         let status = response.status().as_u16();
         let value: serde_json::Value =
             if response.status().is_success() { response.json().await? } else { serde_json::Value::Null };
-        category_info_from(status, value)
+        let parsed = category_info_from(status, value)?;
+        // If Twitch returned null for an unfamiliar/non-Twitch id, fall back to name.
+        if parsed.is_none() && trimmed_id.is_some() && !game_name.trim().is_empty() {
+            let fallback_body = serde_json::json!({
+                "query": "query($name: String!) { game(name: $name) { id name displayName description followersCount boxArtURL tags(tagType: CONTENT) { id localizedName } } }",
+                "variables": { "name": game_name }
+            });
+            let resp = client
+                .post("https://gql.twitch.tv/gql")
+                .header("Client-Id", TWITCH_GQL_CLIENT_ID)
+                .json(&fallback_body)
+                .send()
+                .await?;
+            let fb_status = resp.status().as_u16();
+            let fb_val: serde_json::Value =
+                if resp.status().is_success() { resp.json().await? } else { serde_json::Value::Null };
+            return category_info_from(fb_status, fb_val);
+        }
+        Ok(parsed)
     }
 
     /// Live streams in a category filtered by freeform tags, server-side, via

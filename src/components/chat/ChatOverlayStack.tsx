@@ -121,7 +121,7 @@ export function ChatOverlayStack({
       {/* The gap between the header and the first card: the chat's own ground, so no sliver
           of a half-scrolled row shows through it. */}
       {floating && !IS_MOBILE && height > 0 && (
-        <div data-stack-backing="" aria-hidden className="pointer-events-none absolute -inset-x-2 -top-2 -z-20 h-3 bg-background" />
+        <div data-stack-backing="" data-stack-gap="" aria-hidden className="pointer-events-none absolute -inset-x-2 -top-2 -z-20 h-3 bg-background" />
       )}
       {children}
       {more && more.count > 0 && (

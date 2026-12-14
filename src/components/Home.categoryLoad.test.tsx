@@ -308,7 +308,7 @@ describe('Home with a category that has no name yet', () => {
     await open(RUST);
 
     expect(callsOf('get_streams_by_game')).toHaveLength(1);
-    expect(callsOf('get_category_info').map((c) => c.args)).toEqual([{ gameName: 'Rust' }]);
+    expect(callsOf('get_category_info').map((c) => c.args)).toEqual([{ gameName: 'Rust', gameId: '509658' }]);
     expect(titleBar()!.textContent).toBe('Rust');
     expect(searchBox()).not.toBeNull();
     expect(buttonNamed('Favorite')).toBeDefined();

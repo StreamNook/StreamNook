@@ -9938,6 +9938,52 @@ html[data-motion="reduced"] .sn-ffz-anim-leave {
   background-image: none !important;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
 }
+/* Fullscreen highlights, event notifications, stripes, and top-stack cards
+   (polls, predictions, pins, hype train) honor --fs-chat-opacity instead of
+   painting opaque var(--color-background) slabs over the video (SN-565, SN-551). */
+.chat-fullscreen-overlay :is(
+  .highlight-message-gradient,
+  .highlight-message-solid,
+  .highlight-message-edge,
+  .subscription-gradient,
+  .donation-gradient,
+  .bits-gradient,
+  .watchstreak-gradient,
+  .raid-gradient
+),
+.chat-fullscreen-overlay :is(
+  .highlight-message-gradient,
+  .highlight-message-solid,
+  .highlight-message-edge,
+  .subscription-gradient,
+  .donation-gradient,
+  .bits-gradient,
+  .watchstreak-gradient,
+  .raid-gradient
+):hover {
+  background-color: transparent !important;
+  --flash-rest: transparent;
+}
+.chat-fullscreen-overlay .chat-striped > .chat-message-row[data-stripe] {
+  background-color: color-mix(in srgb, var(--color-surface) var(--fs-chat-opacity, 55%), transparent);
+}
+/* Keep the stack wrapper transparent (avoiding double-stacked alpha inside cards)
+   and scale interactive poll/prediction/pin cards with --fs-chat-opacity down to a
+   38% contrast floor so controls remain legible over bright video (SN-565). */
+.chat-fullscreen-overlay [data-stack-backing],
+.chat-fullscreen-overlay [data-stack-gap] {
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.chat-fullscreen-overlay [data-chat-top-stack] .chrome-glaze {
+  background-color: color-mix(in srgb, var(--color-background-tertiary) max(var(--fs-chat-opacity, 55%), 38%), transparent) !important;
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, rgba(255, 255, 255, 0.08) max(var(--fs-chat-opacity, 55%), 38%), transparent),
+    transparent 45%
+  ) !important;
+}
 
 /* ---------------------------------------------------------------------------
    Chat overlay window (#/chat-overlay). The window itself is transparent; this
@@ -10013,6 +10059,43 @@ html[data-motion="reduced"] .sn-ffz-anim-leave {
 }
 .sn-overlay-feed .chat-striped > .chat-message-row[data-stripe] {
   background-color: color-mix(in srgb, var(--color-surface) calc(var(--sn-overlay-alpha) * 100%), transparent);
+}
+.sn-overlay-feed :is(
+  .highlight-message-gradient,
+  .highlight-message-solid,
+  .highlight-message-edge,
+  .subscription-gradient,
+  .donation-gradient,
+  .bits-gradient,
+  .watchstreak-gradient,
+  .raid-gradient
+),
+.sn-overlay-feed :is(
+  .highlight-message-gradient,
+  .highlight-message-solid,
+  .highlight-message-edge,
+  .subscription-gradient,
+  .donation-gradient,
+  .bits-gradient,
+  .watchstreak-gradient,
+  .raid-gradient
+):hover {
+  background-color: transparent !important;
+  --flash-rest: transparent;
+}
+.sn-overlay-feed [data-stack-backing],
+.sn-overlay-feed [data-stack-gap] {
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.sn-overlay-feed [data-chat-top-stack] .chrome-glaze {
+  background-color: color-mix(in srgb, var(--color-background-tertiary) calc(max(var(--sn-overlay-alpha), 0.38) * 100%), transparent) !important;
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, calc(0.08 * max(var(--sn-overlay-alpha), 0.38))),
+    transparent 45%
+  ) !important;
 }
 .sn-overlay-feed .overflow-y-auto::-webkit-scrollbar {
   width: 6px;

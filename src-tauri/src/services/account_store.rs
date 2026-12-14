@@ -441,13 +441,15 @@ impl AccountStore {
     pub async fn add_secondary(token: StorableToken) -> Result<StoredAccount> {
         let info = TwitchService::get_user_info_with_token(&token.access_token).await?;
 
-        // Don't allow the primary to also be added as a secondary.
-        if let Some(primary) = Self::primary() {
-            if primary.user_id == info.id {
-                return Err(anyhow::anyhow!(
-                    "That account is already signed in as your primary."
-                ));
-            }
+        // Don't allow the primary to also be added as a secondary — check both
+        // the persisted registry and the live signed-in roster identity (SN-731).
+        if Self::primary().is_some_and(|p| p.user_id == info.id)
+            || crate::services::account_roster::twitch_user_id()
+                .is_some_and(|id| id == info.id)
+        {
+            return Err(anyhow::anyhow!(
+                "That account is already signed in as your primary."
+            ));
         }
 
         Self::store_secondary_token(&info.id, &token)?;
@@ -496,6 +498,7 @@ impl AccountStore {
     /// linked account rather than deleted. Always best-effort: any failure is
     /// logged and swallowed so login is never broken.
     pub async fn reconcile_primary(validated_user_id: &str, validated_login: Option<&str>) {
+        let gen = TwitchService::account_generation();
         let accounts = Self::list();
         if accounts.iter().any(|a| a.is_primary && a.user_id == validated_user_id) {
             Self::keep_primary(accounts, validated_user_id, validated_login).await;
@@ -510,7 +513,19 @@ impl AccountStore {
                 return;
             }
         };
-        Self::record_primary(accounts, info);
+        if TwitchService::account_generation() != gen {
+            debug!("[accounts] account changed during startup reconcile; skipping stale write");
+            return;
+        }
+        // Re-read the registry after the await so concurrent account edits are never clobbered (SN-731).
+        let fresh_accounts = Self::list();
+        let new_id = info.id.clone();
+        Self::record_primary(fresh_accounts, info);
+        if let Ok(token) = TwitchService::load_primary_token().await {
+            if TwitchService::account_generation() == gen {
+                let _ = Self::store_secondary_token(&new_id, &token);
+            }
+        }
     }
 
     /// A sign-in door just put `token` in the primary slot and moved the account
@@ -535,7 +550,11 @@ impl AccountStore {
         if accounts.iter().any(|a| a.is_primary && a.user_id == info.id) {
             Self::keep_primary(accounts, &info.id, Some(&info.login)).await;
         } else {
+            let new_id = info.id.clone();
             Self::record_primary(accounts, info);
+            // Mirror the newly signed-in primary's token immediately so a future
+            // account switch demotes it losslessly without waiting for a restart.
+            let _ = Self::store_secondary_token(&new_id, token);
         }
     }
 

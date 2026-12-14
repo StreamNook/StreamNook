@@ -448,6 +448,28 @@ html[data-motion='reduced'] .sn-mobile .sn-turn-video {
     inset 1px 0 0 0 rgba(255, 255, 255, 0.1),
     0 0 40px -10px rgba(0, 0, 0, 0.6);
 }
+/* Mobile landscape overlay honors --fs-chat-opacity for highlight/event cards
+   and top-stack banners, matching desktop fullscreen (SN-565, SN-551). */
+.sn-mobile .sn-chat-overlay :is(
+  .highlight-message-gradient,
+  .highlight-message-solid,
+  .highlight-message-edge,
+  .subscription-gradient,
+  .donation-gradient,
+  .bits-gradient,
+  .watchstreak-gradient,
+  .raid-gradient
+) {
+  background-color: transparent !important;
+  --flash-rest: transparent;
+}
+.sn-mobile .sn-chat-overlay [data-stack-backing],
+.sn-mobile .sn-chat-overlay [data-stack-gap] {
+  background-color: transparent !important;
+}
+.sn-mobile .sn-chat-overlay [data-chat-top-stack] .chrome-glaze {
+  background-color: color-mix(in srgb, var(--color-background-tertiary) max(var(--fs-chat-opacity, 55%), 38%), transparent) !important;
+}
 /* The tall layout's lower third (SN-40): chat over a tall picture, each row on
    its own soft backing that hugs its text, in the theme's background at the
    landscape overlay's opacity (--fs-chat-opacity, set on the chat column), the

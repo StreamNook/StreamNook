@@ -1771,7 +1771,24 @@ function startHealthCheck() {
       staleNudgeAtMs = null;
 
       const { handleStreamOffline, currentStream, isAutoSwitching } = useAppStore.getState();
-      if (!currentStream || isAutoSwitching) return;
+      if (isAutoSwitching) return;
+      const openProviderSlices = Array.from(
+        useChatConnectionStore.getState().channels.values(),
+      ).filter((s) => s.provider !== 'twitch');
+      if (openProviderSlices.length > 0) {
+        // Probe every open non-Twitch provider chat (e.g. Kick Pusher sockets
+        // in solo or MultiNook) using the bare channel slug so a silent/wedged
+        // upstream recycles cleanly without spawning bogus resolves (SN-741).
+        for (const slice of openProviderSlices) {
+          invoke('provider_chat_connect', {
+            provider: slice.provider,
+            channel: parseKey(slice.channel).channel,
+          }).catch(() => {});
+        }
+      }
+      if (!currentStream) {
+        return;
+      }
       // `check_stream_online` is Helix, so it would look up a same-named TWITCH
       // channel for a Kick/YouTube/TikTok stream and answer about the wrong
       // thing entirely. Provider streams have their own liveness poll in

@@ -1203,7 +1203,7 @@ fn conversation_bar_message(initial: Option<&Value>) -> Option<String> {
 /// live video off a channel browse shell, which carries no reliable "this one is
 /// live" marker: the live stream is normally surfaced at the top, but a channel
 /// trailer or pinned upload can precede it, so the caller probes the first few.
-fn candidate_video_ids(html: &str, max: usize) -> Vec<String> {
+pub(super) fn candidate_video_ids(html: &str, max: usize) -> Vec<String> {
     let marker = "\"videoId\":\"";
     let mut out: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -1224,7 +1224,7 @@ fn candidate_video_ids(html: &str, max: usize) -> Vec<String> {
 /// Whether a scraped watch page is a stream that is live right now (not an ended
 /// broadcast's VOD, whose replay chat we must not attach to). Used to gate the
 /// /watch?v= fallback so a browse shell's non-live grid item is rejected.
-fn is_currently_live(html: &str) -> bool {
+pub(super) fn is_currently_live(html: &str) -> bool {
     extract_json(html, "ytInitialPlayerResponse")
         .as_ref()
         .map(|p| {
@@ -1250,52 +1250,74 @@ fn is_currently_live(html: &str) -> bool {
 /// that happens we recover candidate video ids from the browse page and re-fetch their
 /// watch pages directly, accepting the first one that is live right now.
 async fn resolve_live_video(http: &reqwest::Client, identifier: &str) -> Result<Resolved> {
-    let html = fetch_youtube_html(http, &live_page_url(identifier), identifier).await?;
-    match parse_watch_page(http, &html, identifier).await? {
-        WatchOutcome::Resolved(resolved) => return Ok(resolved),
-        WatchOutcome::BrowseShell => {}
+    let live_url = live_page_url(identifier);
+    let html = fetch_youtube_html(http, &live_url, identifier).await?;
+    let mut initial_err: Option<anyhow::Error> = None;
+    match parse_watch_page(http, &html, identifier).await {
+        Ok(WatchOutcome::Resolved(resolved)) => return Ok(resolved),
+        Ok(WatchOutcome::BrowseShell) => {}
+        Err(e) => {
+            // If /live is already genuinely live (e.g. members-only or chat disabled),
+            // surface that real error immediately; if /live landed on an upcoming
+            // waiting room (not currently live), fall through to /live candidates +
+            // /streams so chat stays aligned with video on multi-live channels (SN-718).
+            if is_currently_live(&html) {
+                return Err(e);
+            }
+            initial_err = Some(e);
+        }
     }
 
-    // /live handed us the channel browse shell instead of the live watch page. The
-    // browse page has no reliable "this video is live" marker, so probe the first few
-    // distinct video ids (the live stream is normally at the top, but a trailer/pinned
-    // upload can precede it). Accept the first that is live now — its watch page always
-    // carries the chat token; the is-live gate stops us attaching to a past stream's
-    // replay chat when a non-live grid item comes first.
+    // /live handed us a browse shell or a non-live upcoming waiting room. Probe
+    // distinct candidate video ids from /live first, then /streams if none is live.
     let not_live = || {
         anyhow!(
             "'{}' isn't live right now (or its chat is unavailable)",
             identifier
         )
     };
-    let candidates = candidate_video_ids(&html, 3);
-    if candidates.is_empty() {
-        return Err(not_live());
-    }
-    for vid in candidates {
-        let watch_url = format!("https://www.youtube.com/watch?v={}", vid);
-        let Ok(watch_html) = fetch_youtube_html(http, &watch_url, identifier).await else {
-            continue;
-        };
-        if !is_currently_live(&watch_html) {
-            continue;
+    let mut candidates = candidate_video_ids(&html, 5);
+    let probe = |vids: Vec<String>| async move {
+        for vid in vids {
+            let watch_url = format!("https://www.youtube.com/watch?v={}", vid);
+            let Ok(watch_html) = fetch_youtube_html(http, &watch_url, identifier).await else {
+                continue;
+            };
+            if !is_currently_live(&watch_html) {
+                continue;
+            }
+            match parse_watch_page(http, &watch_html, identifier).await {
+                Ok(WatchOutcome::Resolved(resolved)) => {
+                    log::info!(
+                        "[YouTube] '{}' chat resolved via /watch?v={} after /live browse/upcoming probe",
+                        identifier,
+                        vid
+                    );
+                    return Ok(Some(resolved));
+                }
+                Ok(WatchOutcome::BrowseShell) => continue,
+                Err(e) => return Err(e),
+            }
         }
-        match parse_watch_page(http, &watch_html, identifier).await {
-            Ok(WatchOutcome::Resolved(resolved)) => {
-                log::info!(
-                    "[YouTube] '{}' resolved via /watch?v={} after /live returned a browse shell",
-                    identifier,
-                    vid
-                );
+        Ok(None)
+    };
+    if let Some(resolved) = probe(candidates.clone()).await? {
+        return Ok(resolved);
+    }
+    if let Some(base) = live_url.strip_suffix("/live") {
+        let streams_url = format!("{base}/streams");
+        if let Ok(streams_html) = fetch_youtube_html(http, &streams_url, identifier).await {
+            let unseen: Vec<String> = candidate_video_ids(&streams_html, 5)
+                .into_iter()
+                .filter(|v| !candidates.contains(v))
+                .collect();
+            candidates.extend(unseen.iter().cloned());
+            if let Some(resolved) = probe(unseen).await? {
                 return Ok(resolved);
             }
-            // A live candidate whose watch page still won't parse (e.g. members-only
-            // playability): surface that reason rather than a misleading "not live".
-            Ok(WatchOutcome::BrowseShell) => continue,
-            Err(e) => return Err(e),
         }
     }
-    Err(not_live())
+    Err(initial_err.unwrap_or_else(not_live))
 }
 
 /// The watch page's bootstrap live-chat continuation — the token get_live_chat
@@ -1819,16 +1841,20 @@ impl SeenIds {
     }
 }
 
-/// The renderer id of an `addChatItemAction`, used to suppress a replayed backlog.
-/// Moderation actions carry no item id and are never suppressed.
+/// The renderer id of an `addChatItemAction` or `replaceChatItemAction`, used
+/// to suppress a replayed backlog. Moderation actions and held-message
+/// `liveChatPlaceholderItemRenderer` placeholders carry no item id so they
+/// never poison `seen` before a mod approves the held message (SN-667).
 fn action_item_id(action: &Value) -> Option<&str> {
-    action
-        .pointer("/addChatItemAction/item")?
-        .as_object()?
-        .values()
-        .next()?
-        .get("id")?
-        .as_str()
+    let item = action
+        .pointer("/addChatItemAction/item")
+        .or_else(|| action.pointer("/replaceChatItemAction/replacementItem"))?;
+    let map = item.as_object()?;
+    let (renderer_key, renderer) = map.iter().next()?;
+    if renderer_key == "liveChatPlaceholderItemRenderer" {
+        return None;
+    }
+    renderer.get("id")?.as_str()
 }
 
 /// Stream forever: run the live chat poll, and if it ends (stream over / token
@@ -2098,7 +2124,10 @@ fn action_keys(action: &Value) -> Vec<String> {
 }
 
 async fn process_action(action: &Value, channel_key: &str, backlog: bool) {
-    if let Some(item) = action.pointer("/addChatItemAction/item") {
+    if let Some(item) = action
+        .pointer("/addChatItemAction/item")
+        .or_else(|| action.pointer("/replaceChatItemAction/replacementItem"))
+    {
         if let Some(mut msg) = parse_item(item, channel_key) {
             msg.metadata.from_backfill = backlog;
             // Confirms a send whose answer came back without its posted row.
@@ -3633,6 +3662,22 @@ mod parity_tests {
         let msg = parse_membership(&new_member, "youtube:chan");
         assert_eq!(msg.tags.get("msg-id").map(String::as_str), Some("membership"));
         assert!(msg.tags.get("msg-param-milestone").is_none());
+    }
+
+    #[test]
+    fn action_item_id_skips_placeholders_and_reads_replacements() {
+        let placeholder = json!({
+            "addChatItemAction": {
+                "item": { "liveChatPlaceholderItemRenderer": { "id": "held-42" } }
+            }
+        });
+        assert_eq!(action_item_id(&placeholder), None);
+        let approved = json!({
+            "replaceChatItemAction": {
+                "replacementItem": { "liveChatTextMessageRenderer": { "id": "held-42" } }
+            }
+        });
+        assert_eq!(action_item_id(&approved), Some("held-42"));
     }
 }
 

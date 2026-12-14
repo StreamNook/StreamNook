@@ -127,9 +127,10 @@ impl LiveNotificationService {
             Err(_) => None,
         };
 
-        // Get game image if game name is available
-        let game_image = if !stream.game_name.is_empty() {
-            Self::get_game_box_art(&stream.game_name).await.ok()
+        // Get game image using game_id when available so same-named games never
+        // share one cover (SN-569).
+        let game_image = if !stream.game_id.is_empty() || !stream.game_name.is_empty() {
+            Self::get_game_box_art(&stream.game_id, &stream.game_name).await.ok()
         } else {
             None
         };
@@ -161,15 +162,22 @@ impl LiveNotificationService {
         Ok(())
     }
 
-    async fn get_game_box_art(game_name: &str) -> Result<String> {
+    async fn get_game_box_art(game_id: &str, game_name: &str) -> Result<String> {
         let token = TwitchService::get_token().await?;
         let client = crate::services::http::client().clone();
 
-        // Search for the game
-        let url = format!(
-            "https://api.twitch.tv/helix/games?name={}",
-            urlencoding::encode(game_name)
-        );
+        // Prefer unambiguous game_id lookup; fall back to name when id is absent.
+        let url = if !game_id.trim().is_empty() {
+            format!(
+                "https://api.twitch.tv/helix/games?id={}",
+                urlencoding::encode(game_id.trim())
+            )
+        } else {
+            format!(
+                "https://api.twitch.tv/helix/games?name={}",
+                urlencoding::encode(game_name)
+            )
+        };
 
         let response = client
             .get(&url)

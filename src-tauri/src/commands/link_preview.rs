@@ -88,9 +88,11 @@ pub(crate) static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
 
 #[tauri::command]
 pub async fn fetch_link_preview(url: String) -> Result<LinkPreview, String> {
-    // Only ever touch http(s). Guards against `javascript:` / `file:` / `data:`
-    // and other schemes the regex on the frontend shouldn't pass anyway.
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
+    // Only ever touch http(s), case-insensitively so mobile auto-capitalized
+    // links like `Https://clips.twitch.tv/...` still embed cleanly (SN-536).
+    let is_http = url.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://"))
+        || url.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://"));
+    if !is_http {
         return Err("Unsupported URL scheme".to_string());
     }
 
@@ -736,92 +738,91 @@ async fn giphy_preview(url: &str) -> Result<LinkPreview, String> {
 
 // --- Twitch clips ----------------------------------------------------------
 
-static TWITCH_CLIP_RE: LazyLock<Regex> = LazyLock::new(|| {
-    // clips.twitch.tv/<slug>, clips.twitch.tv/embed?clip=<slug>,
-    // (www.|m.)twitch.tv/<channel>/clip/<slug>, twitch.tv/clip/<slug>.
-    // Clip slugs are [A-Za-z0-9_-]; the optional channel segment has no hyphens.
-    Regex::new(
-        r"(?:clips\.twitch\.tv/(?:embed\?clip=)?|twitch\.tv/(?:[A-Za-z0-9_]{1,25}/)?clip/)([A-Za-z0-9_-]+)",
-    )
-    .expect("twitch clip regex")
-});
-
-fn twitch_clip_id(url: &str) -> Option<String> {
-    if !url.contains("twitch.tv") {
-        return None;
-    }
-    TWITCH_CLIP_RE
-        .captures(url)
-        .and_then(|c| c.get(1))
-        .map(|m| m.as_str().to_string())
+fn is_valid_clip_slug(s: &str) -> bool {
+    !s.is_empty()
+        && !s.eq_ignore_ascii_case("embed")
+        && !s.eq_ignore_ascii_case("create")
+        && !s.eq_ignore_ascii_case("clip")
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// Resolve a Twitch clip via Helix `/clips?id=`. A plain OG scrape of a clip page
-/// only yields Twitch's generic "world's leading video platform" boilerplate
-/// (the page is client-rendered), so we ask the API directly. Reuses the logged-
-/// in user's token — they're in chat, so they have one. Any failure (not logged
-/// in, network, deleted clip) falls back to the generic scrape, which is exactly
-/// the prior behavior, so this never regresses an existing card.
-async fn twitch_clip_preview(url: &str, clip_id: &str) -> Result<LinkPreview, String> {
-    let token = match TwitchService::get_token().await {
-        Ok(t) => t,
-        Err(e) => {
-            debug!("[LinkPreview] twitch clip: no token ({})", e);
-            return fetch_generic(url).await;
-        }
-    };
+pub(crate) fn twitch_clip_id(url: &str) -> Option<String> {
+    let parsed = url::Url::parse(url).ok()?;
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    let segments: Vec<&str> = parsed
+        .path_segments()?
+        .filter(|s| !s.is_empty())
+        .collect();
 
-    let resp = match CLIENT
-        .get("https://api.twitch.tv/helix/clips")
-        .query(&[("id", clip_id)])
-        .header(reqwest::header::AUTHORIZATION, format!("Bearer {}", token))
-        .header("Client-Id", env!("TWITCH_APP_CLIENT_ID"))
+    if host == "clips.twitch.tv" {
+        if segments.first().is_some_and(|s| s.eq_ignore_ascii_case("embed")) {
+            let slug = parsed
+                .query_pairs()
+                .find(|(k, _)| k.eq_ignore_ascii_case("clip"))
+                .map(|(_, v)| v.into_owned())?;
+            return is_valid_clip_slug(&slug).then_some(slug);
+        }
+        if segments.first().is_some_and(|s| s.eq_ignore_ascii_case("clip")) {
+            let slug = *segments.get(1)?;
+            return is_valid_clip_slug(slug).then(|| slug.to_string());
+        }
+        let slug = *segments.first()?;
+        return is_valid_clip_slug(slug).then(|| slug.to_string());
+    }
+
+    if host == "twitch.tv" || host == "www.twitch.tv" || host == "m.twitch.tv" {
+        let clip_idx = segments.iter().position(|s| s.eq_ignore_ascii_case("clip"))?;
+        // Either twitch.tv/clip/<slug> (idx 0) or twitch.tv/<channel>/clip/<slug> (idx 1)
+        if clip_idx > 1 {
+            return None;
+        }
+        let slug = *segments.get(clip_idx + 1)?;
+        return is_valid_clip_slug(slug).then(|| slug.to_string());
+    }
+
+    None
+}
+
+async fn twitch_clip_gql_preview(url: &str, clip_id: &str) -> Option<LinkPreview> {
+    let body = serde_json::json!({
+        "query": "query ClipPreview($slug: ID!) { clip(slug: $slug) { slug title viewCount durationSeconds thumbnailURL broadcaster { displayName login } curator { displayName } } }",
+        "variables": { "slug": clip_id }
+    });
+    let resp = CLIENT
+        .post("https://gql.twitch.tv/gql")
+        .header("Client-Id", env!("TWITCH_WEB_CLIENT_ID"))
+        .json(&body)
         .send()
         .await
-    {
-        Ok(r) if r.status().is_success() => r,
-        Ok(r) => {
-            debug!("[LinkPreview] twitch clips status {}", r.status());
-            return fetch_generic(url).await;
-        }
-        Err(e) => {
-            debug!("[LinkPreview] twitch clips error: {}", e);
-            return fetch_generic(url).await;
-        }
-    };
-
-    let json: serde_json::Value = match resp.json().await {
-        Ok(j) => j,
-        Err(_) => return fetch_generic(url).await,
-    };
-
-    // data[] is empty for a deleted/invalid clip — let the generic path try.
-    let clip = match json
-        .get("data")
-        .and_then(|d| d.as_array())
-        .and_then(|arr| arr.first())
-    {
-        Some(c) => c,
-        None => return fetch_generic(url).await,
-    };
-
-    let str_field = |key: &str| {
-        clip.get(key)
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let json: serde_json::Value = resp.json().await.ok()?;
+    let clip = json.get("data")?.get("clip")?;
+    if clip.is_null() {
+        return None;
+    }
+    let str_field = |val: &serde_json::Value, key: &str| {
+        val.get(key)
             .and_then(|v| v.as_str())
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(|s| s.to_string())
     };
-
-    let title = str_field("title").map(|s| truncate(&s, 300));
-    let broadcaster = str_field("broadcaster_name");
-    // "Clipped by X" goes in the description line.
-    let description = str_field("creator_name").map(|c| format!("Clipped by {}", c));
-    let image = str_field("thumbnail_url");
-    let view_count = clip.get("view_count").and_then(|v| v.as_u64());
-    let duration = clip.get("duration").and_then(|v| v.as_f64());
-
-    Ok(LinkPreview {
+    let title = str_field(clip, "title").map(|s| truncate(&s, 300));
+    let broadcaster = clip
+        .get("broadcaster")
+        .and_then(|b| str_field(b, "displayName").or_else(|| str_field(b, "login")));
+    let description = clip
+        .get("curator")
+        .and_then(|c| str_field(c, "displayName"))
+        .map(|c| format!("Clipped by {}", c));
+    let image = str_field(clip, "thumbnailURL");
+    let view_count = clip.get("viewCount").and_then(|v| v.as_u64());
+    let duration = clip.get("durationSeconds").and_then(|v| v.as_f64());
+    Some(LinkPreview {
         url: url.to_string(),
         kind: "clip".to_string(),
         title,
@@ -838,6 +839,82 @@ async fn twitch_clip_preview(url: &str, clip_id: &str) -> Result<LinkPreview, St
         width: None,
         height: None,
     })
+}
+
+/// Resolve a Twitch clip via Helix `/clips?id=`, falling back to keyless Twitch
+/// GQL `clip(slug:)` for signed-out viewers or Helix hiccups before falling back
+/// to generic OG scrape (SN-536).
+async fn twitch_clip_preview(url: &str, clip_id: &str) -> Result<LinkPreview, String> {
+    let token = match TwitchService::get_token().await {
+        Ok(t) => Some(t),
+        Err(e) => {
+            debug!("[LinkPreview] twitch clip: no token ({}), trying GQL", e);
+            None
+        }
+    };
+
+    if let Some(token) = token {
+        if let Ok(resp) = CLIENT
+            .get("https://api.twitch.tv/helix/clips")
+            .query(&[("id", clip_id)])
+            .header(reqwest::header::AUTHORIZATION, format!("Bearer {}", token))
+            .header("Client-Id", env!("TWITCH_APP_CLIENT_ID"))
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(json) = resp.json::<serde_json::Value>().await {
+                    if let Some(clip) = json
+                        .get("data")
+                        .and_then(|d| d.as_array())
+                        .and_then(|arr| arr.first())
+                    {
+                        let str_field = |key: &str| {
+                            clip.get(key)
+                                .and_then(|v| v.as_str())
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                                .map(|s| s.to_string())
+                        };
+
+                        let title = str_field("title").map(|s| truncate(&s, 300));
+                        let broadcaster = str_field("broadcaster_name");
+                        // "Clipped by X" goes in the description line.
+                        let description = str_field("creator_name").map(|c| format!("Clipped by {}", c));
+                        let image = str_field("thumbnail_url");
+                        let view_count = clip.get("view_count").and_then(|v| v.as_u64());
+                        let duration = clip.get("duration").and_then(|v| v.as_f64());
+
+                        return Ok(LinkPreview {
+                            url: url.to_string(),
+                            kind: "clip".to_string(),
+                            title,
+                            description,
+                            image,
+                            site_name: Some("Twitch".to_string()),
+                            author: broadcaster,
+                            author_avatar: None,
+                            video_id: Some(clip_id.to_string()),
+                            view_count,
+                            duration,
+                            online_count: None,
+                            member_count: None,
+                            width: None,
+                            height: None,
+                        });
+                    }
+                }
+            } else {
+                debug!("[LinkPreview] twitch clips status {}", resp.status());
+            }
+        }
+    }
+
+    if let Some(preview) = twitch_clip_gql_preview(url, clip_id).await {
+        return Ok(preview);
+    }
+
+    fetch_generic(url).await
 }
 
 // --- Twitch VODs -----------------------------------------------------------
@@ -2389,5 +2466,31 @@ mod tests {
     fn a_card_that_never_had_a_picture_is_left_alone() {
         let bare = card(None, None, None);
         assert_eq!(public_pictures(bare.clone()), Ok(bare));
+    }
+
+    #[test]
+    fn twitch_clip_id_handles_all_url_shapes_and_underscores() {
+        assert_eq!(
+            twitch_clip_id("https://clips.twitch.tv/FunClip-abc123_").as_deref(),
+            Some("FunClip-abc123_")
+        );
+        assert_eq!(
+            twitch_clip_id("https://CLIPS.TWITCH.TV/clip/FunClip-abc123_").as_deref(),
+            Some("FunClip-abc123_")
+        );
+        assert_eq!(
+            twitch_clip_id("https://clips.twitch.tv/embed?parent=example.com&clip=FunClip-abc123_").as_deref(),
+            Some("FunClip-abc123_")
+        );
+        assert_eq!(
+            twitch_clip_id("https://m.Twitch.tv/streamer/CLIP/FunClip-abc123_?filter=clips").as_deref(),
+            Some("FunClip-abc123_")
+        );
+        assert_eq!(
+            twitch_clip_id("https://www.twitch.tv/clip/FunClip-abc123_").as_deref(),
+            Some("FunClip-abc123_")
+        );
+        assert_eq!(twitch_clip_id("https://clips.twitch.tv/embed?parent=example.com"), None);
+        assert_eq!(twitch_clip_id("https://clips.twitch.tv/create"), None);
     }
 }

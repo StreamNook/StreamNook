@@ -1366,21 +1366,47 @@ pub fn vod_id_from_url(url: &str) -> Option<String> {
     }
 }
 
-/// Extract a clip slug from either `clips.twitch.tv/SLUG` or
-/// `twitch.tv/<channel>/clip/SLUG` (with optional query/fragment).
+/// Extract a clip slug from `clips.twitch.tv/SLUG`, `clips.twitch.tv/clip/SLUG`,
+/// `clips.twitch.tv/embed?...&clip=SLUG`, `(www.|m.)twitch.tv/<channel>/clip/SLUG`,
+/// or `(www.|m.)twitch.tv/clip/SLUG` (case-insensitive host/path, preserving slug case).
 pub fn clip_slug_from_url(url: &str) -> Option<String> {
-    let raw = url
-        .split("clips.twitch.tv/")
-        .nth(1)
-        .or_else(|| url.split("/clip/").nth(1))?;
-    let slug = raw.split(['/', '?', '#']).next()?.trim();
-    // Guard against the `clips.twitch.tv/embed?clip=...` shape landing here as
-    // "embed"; that form carries the slug in the query and isn't handled.
-    if slug.is_empty() || slug.eq_ignore_ascii_case("embed") {
-        None
-    } else {
-        Some(slug.to_string())
+    let parsed = url::Url::parse(url)
+        .or_else(|_| url::Url::parse(&format!("https://{url}")))
+        .ok()?;
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    let segments: Vec<&str> = parsed
+        .path_segments()?
+        .filter(|s| !s.is_empty())
+        .collect();
+    let valid = |s: &str| {
+        !s.is_empty()
+            && !s.eq_ignore_ascii_case("embed")
+            && !s.eq_ignore_ascii_case("create")
+            && !s.eq_ignore_ascii_case("clip")
+    };
+    if host == "clips.twitch.tv" {
+        if segments.first().is_some_and(|s| s.eq_ignore_ascii_case("embed")) {
+            let slug = parsed
+                .query_pairs()
+                .find(|(k, _)| k.eq_ignore_ascii_case("clip"))
+                .map(|(_, v)| v.into_owned())?;
+            return valid(&slug).then_some(slug);
+        }
+        if segments.first().is_some_and(|s| s.eq_ignore_ascii_case("clip")) {
+            let slug = *segments.get(1)?;
+            return valid(slug).then(|| slug.to_string());
+        }
+        let slug = *segments.first()?;
+        return valid(slug).then(|| slug.to_string());
     }
+    if host == "twitch.tv" || host == "www.twitch.tv" || host == "m.twitch.tv" {
+        let clip_idx = segments.iter().position(|s| s.eq_ignore_ascii_case("clip"))?;
+        if clip_idx <= 1 {
+            let slug = *segments.get(clip_idx + 1)?;
+            return valid(slug).then(|| slug.to_string());
+        }
+    }
+    None
 }
 
 /// GQL `PlaybackAccessToken` (VOD variant) → usher `/vod/{id}` master playlist.

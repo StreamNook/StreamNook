@@ -25,7 +25,9 @@ use std::sync::OnceLock;
 
 /// Punctuation that belongs to the sentence, not to the link: "see test.fr."
 /// and "(example.com)". Stripped from the end and re-emitted as text.
-const TRAILING: &[char] = &['.', ',', '!', '?', ':', ';', '\'', '"', ')', ']', '}', '>', '*', '_'];
+/// Underscore `_` is intentionally NOT here: base64url Twitch clip slugs and
+/// YouTube video IDs frequently end in `_` (SN-536).
+const TRAILING: &[char] = &['.', ',', '!', '?', ':', ';', '\'', '"', ')', ']', '}', '>', '*'];
 
 /// Every ISO 3166-1 alpha-2 country code, plus the generic TLDs that actually
 /// turn up in chat. Not exhaustive for new gTLDs on purpose: an unknown label
@@ -134,10 +136,14 @@ pub fn split_link(word: &str) -> Option<(&str, &str)> {
 }
 
 /// The href for a link's visible text. A schemeless link is assumed https,
-/// which is what every browser address bar does now.
+/// which is what every browser address bar does now. Uppercase schemes like
+/// `Https://` or `HTTPS://` are normalized to lowercase while preserving path
+/// case (e.g. Twitch clip slugs) (SN-536).
 pub fn link_url(link: &str) -> String {
-    if has_scheme(link) {
-        link.to_string()
+    if let Some(rest) = link.get(..8).filter(|p| p.eq_ignore_ascii_case("https://")).map(|_| &link[8..]) {
+        format!("https://{}", rest)
+    } else if let Some(rest) = link.get(..7).filter(|p| p.eq_ignore_ascii_case("http://")).map(|_| &link[7..]) {
+        format!("http://{}", rest)
     } else {
         format!("https://{}", link)
     }
@@ -211,6 +217,10 @@ mod tests {
         assert_eq!(link_of("(example.com)"), None); // leading paren is part of the host check
         assert_eq!(link_of("example.com),"), Some(("example.com", "),")));
         assert_eq!(link_of("https://example.com!"), Some(("https://example.com", "!")));
+        assert_eq!(
+            link_of("https://www.twitch.tv/streamer/clip/ClipSlug-abc123XYZ_"),
+            Some(("https://www.twitch.tv/streamer/clip/ClipSlug-abc123XYZ_", ""))
+        );
     }
 
     #[test]
@@ -245,6 +255,10 @@ mod tests {
     fn tld_matching_ignores_case() {
         assert_eq!(link_of("Example.COM"), Some(("Example.COM", "")));
         assert_eq!(link_of("HTTPS://example.com"), Some(("HTTPS://example.com", "")));
+        assert_eq!(
+            link_url("Https://clips.twitch.tv/FunClip-abc123_"),
+            "https://clips.twitch.tv/FunClip-abc123_"
+        );
     }
 
     #[test]

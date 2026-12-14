@@ -125,7 +125,10 @@ impl YouTubeSource {
 
 /// Resolve an identifier (`@handle`, `UC…`, or a video id) to the live video id.
 /// A bare 11-character id is already one; anything else needs the channel's live
-/// page, which redirects to the current broadcast.
+/// page, which redirects to the current broadcast. When `/live` returns a channel
+/// browse shell or a scheduled waiting room on a multi-stream brand channel (e.g.
+/// `@PlayStation`, SN-718), probe candidate video ids from `/live` and `/streams`
+/// and return the first watch page that is genuinely live right now.
 async fn live_video_id(identifier: &str) -> Result<String> {
     let looks_like_video = identifier.len() == 11
         && identifier
@@ -136,21 +139,87 @@ async fn live_video_id(identifier: &str) -> Result<String> {
     }
     let url = youtube::live_page_url(identifier);
     let html = youtube::fetch_youtube_html(&HTTP, &url, identifier).await?;
+    let mut upcoming_msg: Option<String> = None;
+    let mut first_vid: Option<String> = None;
     // The live page embeds the current broadcast's id in its player response.
     if let Some(player) = youtube::extract_json(&html, "ytInitialPlayerResponse") {
+        first_vid = player
+            .pointer("/videoDetails/videoId")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
         // ...but "the current broadcast" includes one that has not started.
-        // /live serves a channel's SCHEDULED stream too, and that waiting room
-        // is a real watch page with a real video id, so returning it sent a
-        // dead id down the whole resolve path to fail as an opaque
-        // "couldn't resolve a YouTube stream for 'UC...': This live event will
-        // begin in a few moments". The page we just fetched already says so;
-        // read it here and answer in plain words instead.
+        // /live serves a channel's SCHEDULED stream too; remember the message so
+        // if no other stream on the channel is live right now we still answer
+        // in plain words instead of an opaque resolve failure.
         if let Some(msg) = not_started_yet(&player, identifier) {
-            return Err(anyhow!("{}", msg));
+            upcoming_msg = Some(msg);
+        } else if let Some(id) = first_vid.clone() {
+            return Ok(id);
         }
-        if let Some(id) = player.pointer("/videoDetails/videoId").and_then(|v| v.as_str()) {
-            return Ok(id.to_string());
+    }
+
+    // Helper that probes a slice of candidate video ids concurrently and returns
+    // the first one (in document order) that is genuinely live right now.
+    async fn probe_live_candidates(
+        candidates: &[String],
+        skip_vid: Option<&str>,
+        identifier: &str,
+    ) -> Option<String> {
+        let filtered: Vec<String> = candidates
+            .iter()
+            .filter(|v| skip_vid != Some(v.as_str()))
+            .cloned()
+            .collect();
+        if filtered.is_empty() {
+            return None;
         }
+        let checks = futures_util::future::join_all(filtered.iter().map(|vid| async move {
+            let watch_url = format!("https://www.youtube.com/watch?v={}", vid);
+            let watch_html = youtube::fetch_youtube_html(&HTTP, &watch_url, identifier)
+                .await
+                .ok()?;
+            if !youtube::is_currently_live(&watch_html) {
+                return None;
+            }
+            if let Some(player) = youtube::extract_json(&watch_html, "ytInitialPlayerResponse") {
+                if not_started_yet(&player, identifier).is_some() {
+                    return None;
+                }
+            }
+            Some(vid.clone())
+        }))
+        .await;
+        checks.into_iter().flatten().next()
+    }
+
+    // Fallback for browse shells and multi-live brand channels where /live
+    // either landed on the channel shell (which often lists trailers/uploads
+    // first) or picked an upcoming waiting room while another broadcast is
+    // already live (SN-718). Always probe /streams when /live candidates yield
+    // no live broadcast.
+    let skip = upcoming_msg.as_ref().and(first_vid.as_deref());
+    let live_candidates = youtube::candidate_video_ids(&html, 5);
+    if let Some(vid) = probe_live_candidates(&live_candidates, skip, identifier).await {
+        log::info!("[YouTube] '{}' resolved live video {} via /live browse probe", identifier, vid);
+        return Ok(vid);
+    }
+
+    if let Some(base) = url.strip_suffix("/live") {
+        let streams_url = format!("{base}/streams");
+        if let Ok(streams_html) = youtube::fetch_youtube_html(&HTTP, &streams_url, identifier).await {
+            let unseen: Vec<String> = youtube::candidate_video_ids(&streams_html, 5)
+                .into_iter()
+                .filter(|v| !live_candidates.contains(v))
+                .collect();
+            if let Some(vid) = probe_live_candidates(&unseen, skip, identifier).await {
+                log::info!("[YouTube] '{}' resolved live video {} via /streams probe", identifier, vid);
+                return Ok(vid);
+            }
+        }
+    }
+
+    if let Some(msg) = upcoming_msg {
+        return Err(anyhow!("{}", msg));
     }
     // Channel pages without a live broadcast fall back to their first video,
     // which is NOT what "watch this channel" means — so treat it as offline.
@@ -300,6 +369,7 @@ fn is_age_gate(reason: &str) -> bool {
         || r.contains("age-restricted")
         || r.contains("age_verification_required")
         || r.contains("age_check_required")
+        || r.contains("content_check_required")
 }
 
 // ---------------------------------------------------------------------------
@@ -1350,6 +1420,7 @@ impl StreamSource for YouTubeSource {
         }
 
         let mut last_error = None;
+        let mut saw_age_gate = false;
         for client in CLIENTS {
             let player = match player_response(&video_id, client).await {
                 Ok(p) => p,
@@ -1374,9 +1445,14 @@ impl StreamSource for YouTubeSource {
             // going; only report one if the whole table is exhausted.
             if let Some(reason) = playability_error(&player) {
                 log::debug!("[YouTube] {} refused '{}': {}", client.name, video_id, reason);
+                let age = is_age_gate(&reason);
+                if age {
+                    saw_age_gate = true;
+                }
                 // Keep the first reason that sounds like a property of the VIDEO
-                // rather than of the client, since that is the useful message.
-                if last_error.is_none() || is_content_refusal(&reason) {
+                // rather than of the client, and never let a generic embed error
+                // overwrite an age-gate refusal before resolve_authed runs (SN-718).
+                if age || last_error.is_none() || (!saw_age_gate && is_content_refusal(&reason)) {
                     last_error = Some(reason);
                 }
                 continue;
@@ -1384,7 +1460,9 @@ impl StreamSource for YouTubeSource {
             match hls_playback(channel, &video_id, client.name, &player, quality).await {
                 Ok(resolved) => return Ok(resolved),
                 Err(e) => {
-                    last_error = Some(e.to_string());
+                    if !saw_age_gate {
+                        last_error = Some(e.to_string());
+                    }
                     continue;
                 }
             }
@@ -1395,7 +1473,7 @@ impl StreamSource for YouTubeSource {
         // anonymous table above never carries the session (and its first two
         // clients would ignore it anyway), so this is a second, smaller table
         // tried only when the video is gated and there is a session to send.
-        if is_age_gate(&reason) {
+        if saw_age_gate || is_age_gate(&reason) {
             if !crate::services::youtube_auth_service::is_connected() {
                 return Err(anyhow!(
                     "'{}' is age-restricted. Connect YouTube in Settings → Profile → Accounts to watch it",

@@ -1169,8 +1169,9 @@ pub async fn twitch_logout(state: State<'_, AppState>) -> Result<(), String> {
 #[tauri::command]
 pub async fn get_category_info(
     game_name: String,
+    game_id: Option<String>,
 ) -> Result<Option<crate::models::stream::CategoryInfo>, String> {
-    crate::services::category_tags::category_info(&game_name).await
+    crate::services::category_tags::category_info_for(&game_name, game_id.as_deref()).await
 }
 
 /// Clear WebView2 browsing data (cookies, cache, etc.) to force re-login
