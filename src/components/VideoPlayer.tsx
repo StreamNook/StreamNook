@@ -4069,20 +4069,26 @@ const VideoPlayer = () => {
         </div>
       )}
 
-      <video
-        ref={videoRef}
-        className="w-full h-full"
-        style={{
-          width: '100%',
-          height: '100%',
-          objectFit: 'contain',
-          // Deliberately NOT letterboxStyle. `object-fit: contain` only leaves
-          // the bars transparent if the element itself paints nothing there,
-          // and the container already paints the identical background — so
-          // this looks the same and lets the immersive layers show through.
-        }}
-        playsInline
-        onLoadedMetadata={(e) => {
+      {/* Static, unkeyed, stacking-context-free host for Plyr's imperative
+          reparenting of <video> into .plyr > .plyr__video-wrapper. Isolating
+          <video> here guarantees React never calls insertBefore(..., videoEl)
+          on containerRef when conditional siblings like .sn-immersive-clip
+          unmount and remount (Ticket #0009). */}
+      <div data-plyr-host className="w-full h-full min-w-0 min-h-0 flex items-center justify-center">
+        <video
+          ref={videoRef}
+          className="w-full h-full"
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'contain',
+            // Deliberately NOT letterboxStyle. `object-fit: contain` only leaves
+            // the bars transparent if the element itself paints nothing there,
+            // and the container already paints the identical background - so
+            // this looks the same and lets the immersive layers show through.
+          }}
+          playsInline
+          onLoadedMetadata={(e) => {
           const video = e.target as HTMLVideoElement;
           Logger.debug(`[Video] Metadata loaded: ${video.videoWidth}x${video.videoHeight}`);
           if (!Hls?.isSupported() && video.canPlayType('application/vnd.apple.mpegurl')) {
@@ -4119,7 +4125,8 @@ const VideoPlayer = () => {
           // finishing keeps earning uninterrupted.
           invoke('report_player_state', { state: 'playing' }).catch(() => {});
         }}
-      />
+        />
+      </div>
 
       <AnimatePresence>
         {streamUrl === 'offline' && currentMediaType === 'offline_chat' && <OfflineRoomScreen />}

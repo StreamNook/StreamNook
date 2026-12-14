@@ -664,19 +664,23 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
         isMaximized ? 'cursor-default' : 'cursor-pointer'
       }`}
     >
-      <video
-        ref={videoRef}
-        className="w-full h-full"
-        // `cover` trims a little off a landscape broadcast so the tile has no
-        // dead bars, which is right for every 16:9 source. For a PORTRAIT one
-        // it is not a trim: the cell keeps a slice about a third of the picture
-        // wide and throws the rest away. Those sources get `contain` instead.
-        style={{
-          backgroundColor: '#000',
-          objectFit: isMaximized || isPortrait ? 'contain' : 'cover',
-        }}
-        playsInline
-      />
+      {/* Static, unkeyed, stacking-context-free host isolating Plyr's
+          imperative reparenting of <video> from sibling reconciliation. */}
+      <div data-plyr-host className="w-full h-full min-w-0 min-h-0 flex items-center justify-center">
+        <video
+          ref={videoRef}
+          className="w-full h-full"
+          // `cover` trims a little off a landscape broadcast so the tile has no
+          // dead bars, which is right for every 16:9 source. For a PORTRAIT one
+          // it is not a trim: the cell keeps a slice about a third of the picture
+          // wide and throws the rest away. Those sources get `contain` instead.
+          style={{
+            backgroundColor: '#000',
+            objectFit: isMaximized || isPortrait ? 'contain' : 'cover',
+          }}
+          playsInline
+        />
+      </div>
 
       {/* Loading & Error States */}
       {(isLoading || isBuffering) && !error && !loadError && !raid && (

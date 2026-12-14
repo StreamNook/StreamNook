@@ -647,15 +647,19 @@ const NookPopoutWindow: React.FC = () => {
       }
       className="video-player-container relative w-screen h-screen overflow-hidden bg-black flex items-center justify-center select-none [&_.plyr]:w-full [&_.plyr]:h-full [&_.plyr]:absolute [&_.plyr]:inset-0"
     >
-      <video
-        ref={videoRef}
-        className="w-full h-full"
-        style={{
-          backgroundColor: '#000',
-          objectFit: 'contain',
-        }}
-        playsInline
-      />
+      {/* Static, unkeyed, stacking-context-free host isolating Plyr's
+          imperative reparenting of <video> from sibling reconciliation. */}
+      <div data-plyr-host className="w-full h-full min-w-0 min-h-0 flex items-center justify-center">
+        <video
+          ref={videoRef}
+          className="w-full h-full"
+          style={{
+            backgroundColor: '#000',
+            objectFit: 'contain',
+          }}
+          playsInline
+        />
+      </div>
 
       {(isLoading || isBuffering) && !error && !seed?.loadError && !seed?.raid && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/50 backdrop-blur-sm z-10 pointer-events-none">

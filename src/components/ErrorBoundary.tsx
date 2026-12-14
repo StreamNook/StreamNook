@@ -44,14 +44,20 @@ class ErrorBoundary extends Component<Props, State> {
 
     componentDidCatch(error: Error, errorInfo: ErrorInfo) {
         const componentName = this.props.componentName || 'Component';
+        const isObj = error != null && typeof error === 'object';
+        const errName = isObj && typeof error.name === 'string' ? error.name : '';
+        const errMsg = isObj && typeof error.message === 'string' ? error.message : '';
+        const errorSummary = errName && errMsg
+            ? `${errName}: ${errMsg}`
+            : errMsg || errName || String(error);
 
         if (this.props.reportToLogService) {
             // Log as error so it gets captured by logService and written to the local crash log
-            Logger.error(`[${componentName}] Critical error caught by boundary:`, error);
+            Logger.error(`[${componentName}] Critical error caught by boundary: ${errorSummary}`, error);
             Logger.error(`[${componentName}] Component stack:`, errorInfo.componentStack);
         } else {
             // Log as warn (not error) so handled boundary errors don't fill the local crash log
-            Logger.warn(`[${componentName}] Error caught and handled by boundary:`, error.message || error.toString());
+            Logger.warn(`[${componentName}] Error caught and handled by boundary: ${errorSummary}`, error);
             Logger.warn(`[${componentName}] Component stack:`, errorInfo.componentStack);
         }
         this.props.onError?.();

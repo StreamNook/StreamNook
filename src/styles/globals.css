@@ -7075,6 +7075,15 @@ html[data-sn-still-chat] [class*="sn-bttv-anim-"] {
   z-index: var(--sn-z-player-fs) !important;
 }
 
+/* Keep fullscreen letterbox bars solid black even while Immersive glow is on
+   so docked chat or the titlebar never bleed through behind the fixed player. */
+.video-player-container[data-immersive="true"] .plyr--fullscreen-fallback,
+.video-player-container[data-immersive="true"] .plyr--fullscreen-fallback .plyr__video-wrapper,
+.video-player-container[data-immersive="true"] .plyr--fullscreen-fallback .plyr__poster,
+.video-player-container[data-immersive="true"] .plyr--fullscreen-fallback video {
+  background: #000;
+}
+
 /* Full screen chat "Keep beside video" (SN-764): shift the fullscreen video
    container aside so chat sits next to the picture instead of covering it. */
 html[data-fs-chat-push="right"] .video-player-container .plyr--fullscreen-fallback {
@@ -7155,7 +7164,9 @@ html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fal
    Autoprefixer deletes a rule that still carries the outdated
    :-webkit-full-screen when a later rule uses :fullscreen, again taking every
    other selector in its list along. */
-.plyr--fullscreen-active ~ .subscribe-overlay {
+.plyr--fullscreen-active ~ .subscribe-overlay,
+.video-player-container:has(.plyr--fullscreen-active) .subscribe-overlay,
+.video-player-container:has(.plyr--fullscreen-fallback) .subscribe-overlay {
   position: fixed;
   top: 12px;
   right: 12px;
@@ -7163,14 +7174,17 @@ html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fal
 }
 
 .video-player-container:fullscreen .subscribe-overlay,
-.plyr:fullscreen ~ .subscribe-overlay {
+.plyr:fullscreen ~ .subscribe-overlay,
+.video-player-container:has(.plyr:fullscreen) .subscribe-overlay {
   position: fixed;
   top: 12px;
   right: 12px;
   z-index: var(--sn-z-player-fs-badge);
 }
 
-.plyr--fullscreen-active ~ .stream-title-overlay {
+.plyr--fullscreen-active ~ .stream-title-overlay,
+.video-player-container:has(.plyr--fullscreen-active) .stream-title-overlay,
+.video-player-container:has(.plyr--fullscreen-fallback) .stream-title-overlay {
   position: fixed;
   top: 0;
   left: 0;
@@ -7178,8 +7192,27 @@ html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fal
   z-index: var(--sn-z-player-fs-title);
 }
 
+/* Shift lifted fullscreen overlays clear of pushed fullscreen chat ("Keep beside video"). */
+html[data-fs-chat-push="right"] .video-player-container:has(.plyr--fullscreen-fallback) .subscribe-overlay {
+  right: calc(var(--fs-chat-width, 340px) + 12px);
+}
+html[data-fs-chat-push="right"] .video-player-container:has(.plyr--fullscreen-fallback) .stream-title-overlay {
+  right: var(--fs-chat-width, 340px);
+}
+html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fallback) .stream-title-overlay {
+  left: var(--fs-chat-width, 340px);
+}
+
+/* When Plyr hides controls on idle in fullscreen, also hide hover-driven tile
+   title overlays (e.g. MultiNookCell group-hover) so the bar does not stick. */
+.video-player-container:has(.plyr--fullscreen-fallback.plyr--hide-controls) .stream-title-overlay {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .video-player-container:fullscreen .stream-title-overlay,
-.plyr:fullscreen ~ .stream-title-overlay {
+.plyr:fullscreen ~ .stream-title-overlay,
+.video-player-container:has(.plyr:fullscreen) .stream-title-overlay {
   position: fixed;
   top: 0;
   left: 0;
