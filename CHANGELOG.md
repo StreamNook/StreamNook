@@ -1,3 +1,85 @@
+## [8.11.0] - 2026-12-13
+
+## New: Chat Profiles, On-Device Translation, and MultiNook Control
+> Build switchable Chat Profiles with their own bot filters, command hiding, and layouts, translate messages right on your device, and drag-resize, picture-in-picture, or pop out MultiNook streams into their own windows. This update also trims long-session memory use and lands 37 community-reported features and fixes.
+
+---
+
+### Everywhere
+
+#### Features
+- Chat Profiles: build custom or preset profiles (Watching, Streaming, Modding, Fast Chat) that toggle hidden bots, hidden commands, chat filter presets, repeat collapsing, shared chat, event rows, font size, and mod buttons, then switch per chat pane or automatically when you go live.
+- On-device chat translation: translate messages right on your device with Firefox's local translation models, pre-downloaded language packs, a single translation mark, and a quick way to view the original text.
+- Global chat search and repeat collapsing: search across all open chats at once with one-click filter presets, and collapse repeat messages without losing them via `/localr9k`.
+- Closet looks: save and switch cosmetic looks alongside Chat Profiles straight from the chat bar.
+- Themed chat backgrounds: choose soft glow, dot grid, fine grid, aurora mesh, or vignette tuned per theme so chat text stays readable, with hover previews in settings. Requested by Pears (SN-830).
+- Watch streaks on favorites: save watch streaks on your favorite channels whether they are live or offline and refresh them as soon as you favorite a channel or it goes live. Requested by Necroniks (SN-822).
+- BadgeHQ and Chatlee badges: display third-party badges from BadgeHQ and Chatlee in chat (right before your StreamNook badge) and in the [Badges](streamnook://open/badges) view. Requested by SpaceBoyInfinite (SN-261), groy person (SN-292), SpaceBoyInfinite (SN-834), and Tanzic (SN-837).
+- Recent emotes and Unicode emoji fill: the emote picker adds a Recent tab that remembers the emotes you use most, and colon autocomplete now includes standard Unicode emoji. Requested by Porter (SN-832).
+- Slow-mode draft retention: keep your chat draft in the box during Twitch slow mode and re-arm the countdown when Twitch refuses an early send. Requested by Porter (SN-821).
+- Highlight volumes and StreamNook alerts: set per-rule sound volume for phrase, user, and badge highlights, and enable StreamNook tier highlights and cross-channel user alerts.
+- More chat controls: customize chat padding, toggle emote modifier text, batch busy chats, hide your Bits balance, pick your default emote picker tab, and toggle the Hype Train bar in settings.
+- Automatic daily Pokémon swap: once a holiday evolution line finishes its daily minutes, the next line you can start takes its turn automatically.
+- Calmer chat header: live polls and predictions fold down to one line until opened, stacked chat cards share one row, and the live dot moves from sidebar avatars next to viewer counts.
+
+#### Bug Fixes
+- Refused and held chat messages: messages Twitch rejects or holds for AutoMod no longer disappear silently. Failed sends come back with Twitch's reason and per-room retry, AutoMod holds stay marked for moderator review, and linked accounts stop resending lines that may already have posted. Reported by Porter (SN-844).
+- Live reply threads: reply threads update live as new replies arrive, render emotes, put you straight into reply mode, and stop jumping back to the top when opened. Reported by Porter (SN-827).
+- Linked-account drop warnings: campaigns that require a linked game account now say Link account to claim up front across the [Drops center](streamnook://open/drops) and chat progress bar instead of looking like they are earning. Reported by Teddy (SN-847).
+- Frozen stream recovery: streams keep recovering after a failed restart and show a Stream stopped card with a Reload button if playback cannot resume, while automatic restarts stay quiet. Reported by Porter (SN-839).
+- Followed Kick playback links: expired Kick stream links re-sign automatically before opening and explain clearly if Kick still refuses playback. Reported by Porter (SN-846).
+- Settings translations and key collisions: finished missing translations across all six languages and fixed 28 setting key collisions that showed the wrong description or raw template text. Reported by Robits (SN-816) and Jonas (SN-818).
+- Profile chat history emotes: user profile chat history now renders personal emotes and stacks zero-width emote combos cleanly. Reported by PieterVMB (SN-815).
+- Membership months and sub-tenure progress: Membership shows your real total months subscribed instead of 0, and sub-tenure badges show progress bars and tooltips. Reported by Jonas (SN-817) and zoox (SN-819).
+- Badge drop-event links: category links on badge details appear only when they resolve to a real campaign or channel. Reported by vital (SN-835).
+- Hype Train ending state: finished Hype Trains clear once instead of reappearing empty right after ending.
+- Accurate Ad-Free status notes: the player status note reflects what Ad-Free Playback is doing and follows source switches, and a Twitch hiccup is no longer remembered as missing Turbo or a subscription.
+
+#### Performance
+- Lower long-session memory: scrolled-out chat rows, closed windows, tab bars, and stream cards are released, 7TV emotes load as WebP, and caches and the local emote folder enforce size limits.
+- Faster page opens: [Home](streamnook://open/home), [Badges](streamnook://open/badges), chat, and [Drops](streamnook://open/drops) cards open on the first screenful first, share date formatters, skip repeated fetches for finalized badges, and load box art at card size.
+
+#### Contributors
+- Code contributions: KillaBoi (PR #255, slow-mode chat drafts).
+- First-time contributors: EliotEnright, Jeay, Tanzic, Teddy, and Yopstick.
+- Returning contributors: Bbtc100, groy person, Jonas, leo, Necroniks, Pears, PieterVMB, Porter, Robits, SpaceBoyInfinite, Vervaticus, vital, and zoox.
+
+### Windows and macOS
+
+#### Features
+- MultiNook split resizing and in-stage PiP: drag split dividers to resize streams and drop any stream into an in-stage picture-in-picture overlay. Requested by Porter (SN-813).
+- MultiNook stream pop-outs: pop individual MultiNook streams out into standalone desktop windows. Requested by Porter (SN-831).
+- MultiNook uptime and docked tabs: MultiNook tiles and side chats show live stream uptime, docked streams appear as streamer-colored tabs, and chat tabs merge into the main chat bar. Requested by Bbtc100 (SN-828).
+- Auto-advancing Stream Queue: build a queue of streams that automatically moves to the next channel when the current stream goes offline or switches categories. Requested by Pears (SN-842).
+- Quick trending emote: shift-click the emote button to send the channel's trending emote right away. Requested by Porter (SN-820).
+- Selection search and 7TV tools: select chat text and choose Search Google from the context menu, blur unlisted 7TV emotes per chat, search the emote picker live, and run inline 7TV editor commands. Requested by Porter (SN-833).
+- Continuous hover pause: keep chat paused for as long as your pointer stays hovered over it. Requested by EliotEnright (SN-838).
+- Reply on pinned mentions: own pinned mentions now include a Reply button. Requested by Porter (SN-814).
+- Customizable chat bar and MultiChat tools: arrange which buttons sit in the chat header, use the split shared composer and timestamp sync scroll in [MultiChat](streamnook://open/multichat), hover MultiChat tabs for channel info cards, and search across platforms in the unified `Ctrl+K` Command Palette.
+- Integrated plugin controls and updates: plugin controls live in their matching settings sections, appear in settings search, show changelogs before updating, preserve your settings, and restart automatically after updating.
+
+#### Bug Fixes
+- Unmute after notification join: joining a stream from a notification no longer leaves the player stuck muted. Reported by Yopstick (SN-787).
+- Mention and highlight sound deduplication: mention, reply, and highlight sounds play once per message across mounted panes, and highlight phrases still ping when the mention sound is off.
+- Auto-hide title bar clearance: the auto-hide title bar tucks away cleanly on outside clicks and stays clear of the hover sidebar and chat drawers. Reported by Porter (SN-809).
+- Chat tab activation and MultiNook switching: chat tabs respond on the first press, and switching MultiNook chats ignores stale solo stream state. Reported by Porter (SN-810).
+- Sliced title bar readout: the title bar readout no longer loops into an error in Sliced layout. Reported by Jeay (SN-812).
+- Notification Center layering: Notification Center opens above player chips and folds away whenever a modal or the Command Palette opens. Reported by Vervaticus (SN-824).
+- Shift+Enter new lines: pressing Shift+Enter in the chatbox adds one new line instead of two and keeps the character counter clear. Reported by PieterVMB (SN-825).
+- Sliced chat switching speed: moving between Sliced chats re-renders only the two chats that changed. Reported by leo (SN-826).
+- Make room for chat in Sliced layout: turn on Make room for chat to tuck the MultiNook toolbar and fold per-slot chat headers down to a single hover-expanding line. Reported by Porter (SN-845).
+- Pop-out user card default tab: pop-out user cards open straight to Messages when the Messages first setting is enabled. Reported by Porter (SN-829).
+- Idle emote picker and Escape layering: the emote picker opens on the first click after sitting idle, and Escape closes open panels one layer at a time. Reported by PieterVMB (SN-823).
+- MultiNook ad-blocking handoff: promoting a MultiNook tile to the main player keeps its ad blocking active, and stopping or updating a playback plugin hands streams back cleanly instead of freezing playback.
+- Light-theme plugin pages and chat docking: plugin pages read clearly on light themes and open in the right section, and hiding, showing, or moving chat keeps its message history without shifting the layout.
+- Listener cleanup and MultiChat search: closing the Drops or Twitch window early cleans up its listeners, and MultiChat panes fill their space again with working add-channel search results.
+
+### Android
+
+#### Bug Fixes
+- Reply swipe and emote picker: a reply swipe that lights up now starts the reply reliably, and the emote picker reopens cleanly. Reported by PieterVMB (SN-823).
+- Mobile player notes and card polish: the phone's player note follows playback source switches, and stream, favorite, clip, and VOD cards match desktop spacing.
+
 ## [8.10.0] - 2026-12-05
 
 ### Everywhere
