@@ -11,7 +11,7 @@
 //! frames are `{"t":"history","drops":[{badge}]}` and
 //! `{"t":"drop","id","ts","badge"}`; a text `ping` is answered with `pong`.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
@@ -44,6 +44,9 @@ const STARTUP_DELAY: Duration = Duration::from_secs(2);
 
 static SOCKET_UP: AtomicBool = AtomicBool::new(false);
 static STARTED: AtomicBool = AtomicBool::new(false);
+static LAST_MANUAL_REFRESH_MS: AtomicI64 = AtomicI64::new(0);
+/// Cooldown between explicit manual refreshes of `latest.json` (SN-855).
+const MANUAL_REFRESH_COOLDOWN_MS: i64 = 10_000;
 
 /// Which frames are the catch-up (the first poll of a session, the first
 /// `history` frame of a socket) and which are live.
@@ -173,6 +176,25 @@ async fn poll_once(app: &AppHandle) {
     if let Some(drops) = drops {
         ingest(app, drops, origin, false).await;
     }
+}
+
+/// Cooldown-guarded manual refresh of `latest.json` so pressing Refresh in the
+/// Rewards/Badges view pulls newly enriched drops and earn windows immediately
+/// without waiting for the 15-minute background reconcile poll (SN-855).
+pub(crate) async fn refresh_now(app: &AppHandle) -> bool {
+    let now = chrono::Utc::now().timestamp_millis();
+    let prev = LAST_MANUAL_REFRESH_MS.load(Ordering::Acquire);
+    if prev > 0 && now.saturating_sub(prev) < MANUAL_REFRESH_COOLDOWN_MS {
+        return false;
+    }
+    if LAST_MANUAL_REFRESH_MS
+        .compare_exchange(prev, now, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return false;
+    }
+    poll_once(app).await;
+    true
 }
 
 /// One socket session: connect, ping on a timer, hand every frame to ingest.

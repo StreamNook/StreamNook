@@ -47,4 +47,27 @@ describe('TooltipStore.updateContent', () => {
     expect(fireA).not.toHaveBeenCalled();
     expect(fireB).not.toHaveBeenCalled();
   });
+
+  it('keeps card and default tooltip slots visible simultaneously (SN-903)', () => {
+    const s = useTooltipStore.getState();
+    s.showTooltip('card-1', 'Stream Preview', rect, 'right', 'card-class', undefined, 'card');
+    s.showTooltip('badge-1', 'Watch streak: 5', rect, 'top');
+
+    const state = useTooltipStore.getState();
+    expect(state.card.isVisible).toBe(true);
+    expect(state.card.content).toBe('Stream Preview');
+    expect(state.isVisible).toBe(true);
+    expect(state.content).toBe('Watch streak: 5');
+
+    // Hiding the nested badge tooltip leaves the card slot open.
+    s.hideTooltip('badge-1');
+    expect(useTooltipStore.getState().isVisible).toBe(false);
+    expect(useTooltipStore.getState().card.isVisible).toBe(true);
+
+    // Hiding with no id closes both slots.
+    s.showTooltip('badge-2', 'Drops enabled', rect, 'top');
+    s.hideTooltip();
+    expect(useTooltipStore.getState().isVisible).toBe(false);
+    expect(useTooltipStore.getState().card.isVisible).toBe(false);
+  });
 });

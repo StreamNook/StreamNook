@@ -170,6 +170,8 @@ const StreamItem = memo(({
             containerClassName={STREAM_HOVER_CARD_CLASS}
             delay={300}
             side="right"
+            slot="card"
+            suppressPointerFocus
         >
             <div
                 aria-label={`${stream.user_name} - ${stream.title}`}
@@ -312,7 +314,7 @@ const StreamItem = memo(({
                         <span>{formatViewerCount(stream.viewer_count)}</span>
                     </div>
                     {showFavorite ? (
-                        <Tooltip content={isFavorite ? 'Remove from favorites' : 'Add to favorites'} delay={200} side="top">
+                        <Tooltip content={isFavorite ? 'Remove from favorites' : 'Add to favorites'} delay={200} side="top" suppressPointerFocus>
                             <button
                                 onClick={(e) => onFavoriteClick(e, stream)}
                                 aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}

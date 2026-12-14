@@ -1170,7 +1170,7 @@ async fn song_says_it_is_listening_only_on_android() {
 async fn phones_get_a_profile_sheet_and_a_local_clear() {
     let fake = Fake::new();
     let o = dispatch(ctx(&fake, "chan", Platform::Ios), "/usercard @Bob".into(), 0).await;
-    assert_eq!(o.ui, Some(Ui::OpenUserCard { user_id: "7".into(), login: "bob".into(), display_name: "Bob".into() }));
+    assert_eq!(o.ui, Some(Ui::OpenUserCard { user_id: "7".into(), login: "bob".into(), display_name: "Bob".into(), color: None }));
     let o = dispatch(ctx(&fake, "chan", Platform::Ios), "/user".into(), 0).await;
     assert_eq!(toast(&o, ToastKind::Info), vec!["Usage: /user <user>"]);
     let o = dispatch(ctx(&fake, "chan", Platform::Ios), "/clearchat".into(), 0).await;
@@ -1801,7 +1801,7 @@ fn notices_are_local_notice_frames() {
 fn the_outcome_serializes_in_the_documented_shape() {
     let mut o = Outcome::handled();
     o.ok("Banned bob");
-    o.ui = Some(Ui::OpenUserCard { user_id: "7".into(), login: "bob".into(), display_name: "Bob".into() });
+    o.ui = Some(Ui::OpenUserCard { user_id: "7".into(), login: "bob".into(), display_name: "Bob".into(), color: None });
     assert_eq!(
         serde_json::to_value(&o).unwrap(),
         json!({

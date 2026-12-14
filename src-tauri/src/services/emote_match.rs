@@ -260,12 +260,7 @@ pub fn is_short_word(word: &str) -> bool {
 /// Whether the viewer asked for suggestions only after a colon
 /// (chat_input.emote_suggest_colon_only, off unless turned on).
 pub fn colon_only_of(settings: &Settings) -> bool {
-    settings
-        .chat_input
-        .extra
-        .get("emote_suggest_colon_only")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false)
+    settings.chat_input.emote_suggest_colon_only
 }
 
 /// Whether `word` asks for emotes with a colon: `:` then a letter, digit or
@@ -287,8 +282,9 @@ pub fn is_colon_word(word: &str) -> bool {
 
 /// Whether `match_emote_tokens` answers this ask. Only the fill menu is gated:
 /// with "Only after a colon" on, a colon word (emotes) or an `@` word
-/// (chatters) still asks and a plain word gets nothing. The Tab cycle and the
-/// emote menu's search always answer.
+/// (chatters) still asks and a plain word gets nothing. The Tab cycle, desktop
+/// suggest-on-type (gated by its own desktop setting), and the emote menu's
+/// search always answer.
 pub fn fill_gate(profile: Option<&str>, word: &str, colon_only: bool) -> bool {
     profile != Some("fill") || !colon_only || is_colon_word(word) || word.starts_with('@')
 }
@@ -813,7 +809,7 @@ impl<'a> Collector<'a> {
         let globals = self.ctx.seventv_globals;
         self.offer(slot, &e.name, &e.id, e.ffz_sub_only.unwrap_or(false), || {
             let global = match slot {
-                Slot::Twitch => twitch_type_is_global(e.emote_type.as_deref()),
+                Slot::Twitch => twitch_type_is_global(e.emote_type.as_deref(), e.owner_id.as_deref()),
                 Slot::SevenTv => {
                     globals.contains(&e.id) || e.emote_type.as_deref() == Some(PERSONAL_EMOTE_TYPE)
                 }
@@ -1076,8 +1072,15 @@ fn starts_word(name: &[u8], i: usize) -> bool {
 }
 
 /// Emote types from Twitch's user-emotes endpoint that every account has.
-fn twitch_type_is_global(t: Option<&str>) -> bool {
-    matches!(t, None | Some("" | "globals" | "smilies" | "twofactor" | "owl2019" | "none"))
+/// A `"none"` or empty type with a real non-`"0"` `owner_id` belongs to that
+/// channel, not Twitch globals (SN-857).
+fn twitch_type_is_global(t: Option<&str>, owner_id: Option<&str>) -> bool {
+    let has_real_owner = owner_id.is_some_and(|o| !o.is_empty() && o != "0");
+    match t {
+        Some("none" | "") => !has_real_owner,
+        None | Some("globals" | "smilies" | "twofactor" | "owl2019") => true,
+        _ => false,
+    }
 }
 
 /// Kick's shared sets, as opposed to a channel's own emotes.
@@ -1097,6 +1100,8 @@ fn source_label(slot: Slot, seed: &Seed) -> &'static str {
             Some("prime") => "Prime",
             Some("turbo") => "Turbo",
             Some("rewards" | "limitedtime") => "Reward",
+            Some("none" | "") if !seed.global && seed.own => "Channel",
+            Some("none" | "") if !seed.global => "Twitch",
             _ => "Twitch Global",
         },
         Slot::SevenTv if seed.emote_type.as_deref() == Some(PERSONAL_EMOTE_TYPE) => "7TV Personal",
@@ -1911,10 +1916,14 @@ mod tests {
         for word in ["lul", "l", ":", ":D", ":)", "12:30", "https://x.tv", "::lo", ""] {
             assert!(!fill_gate(fill, word, true), "on: {word}");
         }
-        // Only the fill menu: the Tab cycle and the emote menu's search always answer.
-        for profile in [Some("cycle"), Some("search"), None] {
+        // Only the fill menu: the Tab cycle, desktop suggest, and search always answer.
+        for profile in [Some("cycle"), Some("suggest"), Some("search"), None] {
             assert!(fill_gate(profile, "lul", true), "{profile:?}");
         }
+        // SN-857: "none" with a real channel owner is a channel emote, not global.
+        assert!(!twitch_type_is_global(Some("none"), Some("42")));
+        assert!(twitch_type_is_global(Some("none"), Some("0")));
+        assert!(twitch_type_is_global(Some("none"), None));
     }
 
     #[test]

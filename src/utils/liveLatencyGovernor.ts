@@ -128,6 +128,8 @@ export interface LatencyGovernorOptions {
    */
   gain?: number;
   label?: string;
+  /** When true, the viewer deliberately scrubbed behind live; hold 1.0x instead of catching up. */
+  isPausedByUser?: () => boolean;
   /** Optional debug logger (callers pass their own to avoid a logger dependency here). */
   log?: (msg: string) => void;
 }
@@ -197,9 +199,10 @@ export function startLatencyGovernor(
     const band = bandOf();
     const fb = forwardBuffer(video);
 
-    // A very large forward buffer means the user scrubbed back into the DVR window;
-    // leave it to them (Go Live snaps back to live).
-    if (fb > target + dvrSlack) {
+    // A deliberate user rewind or very large forward buffer means the viewer
+    // wants to stay behind live; leave it to them (Go Live snaps back to live).
+    if (options.isPausedByUser?.() || fb > target + dvrSlack) {
+      catchingUp = false;
       resetRate();
       return;
     }

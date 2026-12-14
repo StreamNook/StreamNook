@@ -80,6 +80,42 @@ import { missingCodecsWords, missingTwitchCodecs } from '../utils/codecPreferenc
 /** Whether this run already checked the video engine for Twitch's decoders. */
 let codecsWarned = false;
 
+// Module-scoped so <VideoPlayer key={streamUrl} /> remounts (quality switch,
+// ad break, live-to-VOD rewind) keep the active stream's adjusted volume and
+// any queued ArrowLeft rewind seconds (SN-900, SN-910).
+const soloSessionAudio: { key: string | null; volume: number; lastNonZero: number } = {
+  key: null,
+  volume: 0.5,
+  lastNonZero: 0.5,
+};
+let pendingLiveRewind: {
+  channel: string;
+  behindSecs: number;
+  timer: ReturnType<typeof setTimeout> | null;
+} | null = null;
+let rewindInFlightChannel: string | null = null;
+let queuedLiveRewind: { channel: string; secs: number } | null = null;
+
+function cancelPendingLiveRewind() {
+  if (pendingLiveRewind?.timer) clearTimeout(pendingLiveRewind.timer);
+  pendingLiveRewind = null;
+}
+
+function launchLiveRewind(channel: string, behindSecs: number) {
+  rewindInFlightChannel = channel;
+  void useAppStore
+    .getState()
+    .rewindLive({ behindSecs })
+    .finally(() => {
+      if (rewindInFlightChannel === channel) {
+        rewindInFlightChannel = null;
+        if (!useAppStore.getState().liveRewind && queuedLiveRewind?.channel === channel) {
+          queuedLiveRewind = null;
+        }
+      }
+    });
+}
+
 /** A backward scrub on a live stream smaller than this is treated as a
  *  nudge, not a rewind request. */
 const LIVE_SCRUB_HANDOFF_SECS = 3;
@@ -605,6 +641,29 @@ const VideoPlayer = () => {
     volume: playerSettings.volume,
     muted: playerSettings.muted,
   });
+  // Tracks the configured Start volume separately from the live player slider
+  // so muting/unmuting never snaps an adjusted stream volume back to Start volume,
+  // while dragging Start volume in Settings still updates the active player (SN-900).
+  const lastStartVolumeRef = useRef<number>(playerSettings.volume);
+  const resolveAudioSessionKey = () => {
+    const s = useAppStore.getState();
+    if ((s.currentMediaType === 'live' || s.liveRewind) && s.currentStream) {
+      return `live:${streamProvider(s.currentStream)}:${s.currentStream.user_login.toLowerCase()}`;
+    }
+    if (s.originalMediaUrl) return `${s.currentMediaType}:${s.originalMediaUrl}`;
+    if (s.streamUrl && s.streamUrl !== 'offline') return `${s.currentMediaType}:${s.streamUrl}`;
+    return null;
+  };
+  const recordSessionVolume = (v: number) => {
+    soloSessionAudio.volume = v;
+    if (v > 0) soloSessionAudio.lastNonZero = v;
+  };
+  const unmuteFallbackVolume = () =>
+    soloSessionAudio.lastNonZero > 0
+      ? soloSessionAudio.lastNonZero
+      : playerSettingsRef.current.volume > 0
+        ? playerSettingsRef.current.volume
+        : 0.5;
   const bufferGateTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const onPlayingRef = useRef<(() => void) | null>(null);
   const onLoadedMetadataRef = useRef<(() => void) | null>(null);
@@ -1079,8 +1138,24 @@ const VideoPlayer = () => {
 
     if (streamUrl === 'offline') {
       Logger.debug('[Media] Stream is offline, skipping player creation');
+      soloSessionAudio.key = null;
       return;
     }
+
+    // Start volume applies whenever opening a fresh stream/channel/VOD; mid-stream
+    // rebuilds (quality switch, ad break, live rewind) keep the current session volume (SN-900).
+    const audioKey = resolveAudioSessionKey();
+    const sameAudioSession = Boolean(audioKey && soloSessionAudio.key === audioKey);
+    const initialVolume = sameAudioSession
+      ? soloSessionAudio.volume
+      : currentSettings.volume;
+    soloSessionAudio.key = audioKey;
+    soloSessionAudio.volume = initialVolume;
+    soloSessionAudio.lastNonZero = sameAudioSession
+      ? soloSessionAudio.lastNonZero
+      : initialVolume > 0
+        ? initialVolume
+        : 0.5;
 
     let urlWithoutQuery = streamUrl.toLowerCase();
     const queryIndex = urlWithoutQuery.indexOf('?');
@@ -1101,7 +1176,7 @@ const VideoPlayer = () => {
       // Native <video> avoids all of this — no DOM moves, no surface loss.
       video.controls = true;
       video.src = streamUrl;
-      video.volume = currentSettings.volume;
+      video.volume = initialVolume;
       video.muted = soloStartMuted(currentSettings.muted);
       lastSyncedAudioRef.current = { volume: video.volume, muted: video.muted };
       video.load();
@@ -1109,13 +1184,15 @@ const VideoPlayer = () => {
       const onVolumeChange = () => {
         const wasMuted = (lastSyncedAudioRef.current?.muted ?? false) || autoplayMutedRef.current;
         if (wasMuted && !video.muted && video.volume === 0) {
-          const restored = playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+          const restored = unmuteFallbackVolume();
+          recordSessionVolume(restored);
           lastSyncedAudioRef.current = { volume: restored, muted: false };
           video.volume = restored;
           return;
         }
         if (autoplayMutedRef.current) {
           if (video.muted) {
+            recordSessionVolume(video.volume);
             lastSyncedAudioRef.current = { volume: video.volume, muted: true };
             return;
           }
@@ -1123,6 +1200,7 @@ const VideoPlayer = () => {
         }
         const v = video.volume;
         const m = video.muted;
+        recordSessionVolume(v);
         lastSyncedAudioRef.current = { volume: v, muted: m };
         if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
         volumeDebounceRef.current = setTimeout(() => persistPlayerVolume(v, m), 300);
@@ -1334,8 +1412,19 @@ const VideoPlayer = () => {
         liveSyncOnStallIncrease: 0,
         liveDurationInfinity: !isVodPlayback, // Live is endless; a VOD (even one still recording) has a real, growing duration
         // Where a VOD begins: the stored resume position or a live rewind's
-        // mapped broadcast position. -1 (live) lets hls.js pick the edge.
-        startPosition: isVodPlayback ? (vodStart?.start_position_secs ?? 0) : -1,
+        // mapped broadcast position (minus any ArrowLeft taps queued while the
+        // live->VOD swap was in flight). -1 (live) lets hls.js pick the edge.
+        startPosition: (() => {
+          if (!isVodPlayback) return -1;
+          const basePos = vodStart?.start_position_secs ?? 0;
+          const rw = useAppStore.getState().liveRewind;
+          if (rw && queuedLiveRewind && queuedLiveRewind.channel === rw.channel.toLowerCase()) {
+            const extra = queuedLiveRewind.secs;
+            queuedLiveRewind = null;
+            return Math.max(0, basePos - extra);
+          }
+          return basePos;
+        })(),
         manifestLoadingTimeOut: 10000,
         manifestLoadingMaxRetry: 3,
         manifestLoadingRetryDelay: 1000,
@@ -1491,6 +1580,7 @@ const VideoPlayer = () => {
             slowRate: 0.97,
             tickMs: 500,
             rampStep: 0.01,
+            isPausedByUser: () => deliberateBehindRef.current,
             log: Logger.debug,
           })
         : startLatencyGovernor(hls, video, {
@@ -1512,6 +1602,7 @@ const VideoPlayer = () => {
             // low-latency profile above uses `rampStep` to avoid. Left off for
             // Twitch (segmentSeconds stays 0 there), whose tuning is unchanged.
             rampStep: () => (segmentSeconds > 0 ? 0.01 : 0),
+            isPausedByUser: () => deliberateBehindRef.current,
             log: Logger.debug,
           });
 
@@ -1723,7 +1814,9 @@ const VideoPlayer = () => {
             // is downloaded ahead of the playhead), not the advertised edge.
             over = 0;
             frozen = 0;
-            deliberateBehindRef.current = false;
+            if (fwd <= cushion + 1.5) {
+              deliberateBehindRef.current = false;
+            }
           }
         }, 2000);
       }
@@ -1778,7 +1871,7 @@ const VideoPlayer = () => {
             },
             autoplay: false, // Gate controls playback start — wait for enough buffer
             muted: soloStartMuted(currentSettings.muted),
-            volume: currentSettings.volume,
+            volume: initialVolume,
             invertTime: false,
             // Player hotkeys are owned by StreamNook's unified keybinding
             // engine (src/keybindings), not Plyr. Disabling Plyr's own keyboard
@@ -1835,7 +1928,7 @@ const VideoPlayer = () => {
           }
 
           // Muted while a hold is on: a rebuild never plays over a clip.
-          playerRef.current.volume = currentSettings.volume;
+          playerRef.current.volume = initialVolume;
           playerRef.current.muted = soloStartMuted(currentSettings.muted);
           lastSyncedAudioRef.current = { volume: playerRef.current.volume, muted: playerRef.current.muted };
 
@@ -1874,19 +1967,21 @@ const VideoPlayer = () => {
             // Unmuting at 0 volume would leave Plyr's mute button visually stuck pressed (SN-787).
             // Only restore on a real muted -> unmuted transition so scrolling/dragging down to 0% stays at 0% (SN-920).
             if (wasMuted && !newMuted && newVolume === 0) {
-              const restored =
-                playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+              const restored = unmuteFallbackVolume();
+              recordSessionVolume(restored);
               lastSyncedAudioRef.current = { volume: restored, muted: false };
               playerRef.current.volume = restored;
               return;
             }
             if (autoplayMutedRef.current) {
               if (newMuted) {
+                recordSessionVolume(newVolume);
                 lastSyncedAudioRef.current = { volume: newVolume, muted: true };
                 return;
               }
               autoplayMutedRef.current = false;
             }
+            recordSessionVolume(newVolume);
             lastSyncedAudioRef.current = { volume: newVolume, muted: newMuted };
 
             if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
@@ -2621,7 +2716,7 @@ const VideoPlayer = () => {
         },
         autoplay: currentSettings.autoplay,
         muted: soloStartMuted(currentSettings.muted),
-        volume: currentSettings.volume,
+        volume: initialVolume,
         invertTime: false,
         keyboard: { focused: true, global: true },
         tooltips: { controls: true, seek: true },
@@ -2643,7 +2738,7 @@ const VideoPlayer = () => {
 
       playerRef.current = player;
       setTimelineHost(containerRef.current?.querySelector<HTMLElement>('.plyr__progress') ?? null);
-      playerRef.current.volume = currentSettings.volume;
+      playerRef.current.volume = initialVolume;
       playerRef.current.muted = soloStartMuted(currentSettings.muted);
       lastSyncedAudioRef.current = { volume: playerRef.current.volume, muted: playerRef.current.muted };
 
@@ -2657,19 +2752,21 @@ const VideoPlayer = () => {
         const newMuted = playerRef.current.muted;
         const wasMuted = (lastSyncedAudioRef.current?.muted ?? false) || autoplayMutedRef.current;
         if (wasMuted && !newMuted && newVolume === 0) {
-          const restored =
-            playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+          const restored = unmuteFallbackVolume();
+          recordSessionVolume(restored);
           lastSyncedAudioRef.current = { volume: restored, muted: false };
           playerRef.current.volume = restored;
           return;
         }
         if (autoplayMutedRef.current) {
           if (newMuted) {
+            recordSessionVolume(newVolume);
             lastSyncedAudioRef.current = { volume: newVolume, muted: true };
             return;
           }
           autoplayMutedRef.current = false;
         }
+        recordSessionVolume(newVolume);
         lastSyncedAudioRef.current = { volume: newVolume, muted: newMuted };
 
         if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
@@ -2834,11 +2931,17 @@ const VideoPlayer = () => {
       // React 18 StrictMode double-fires effects (mount → cleanup → mount). If the video is
       // actively decoding when Plyr moves it in the DOM, WebView2's hardware decoder loses its
       // DirectComposition surface — resulting in audio-only playback (black/frozen frame).
+      const nextUrl = useAppStore.getState().streamUrl;
+      if (!nextUrl || nextUrl === 'offline') {
+        soloSessionAudio.key = null;
+        cancelPendingLiveRewind();
+        queuedLiveRewind = null;
+      }
+
       if (playerRef.current) {
         // A switch to another stream builds the next player right after this
         // cleanup (the player is keyed on its URL); stopping the stream (no
         // URL) or going offline does not.
-        const nextUrl = useAppStore.getState().streamUrl;
         handOffPlayerFullscreen(playerRef.current, { nextPlayerComing: !!nextUrl && nextUrl !== 'offline' });
         if (videoElement) {
           videoElement.pause();
@@ -2891,25 +2994,44 @@ const VideoPlayer = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streamUrl, updateLiveTimeDisplay]);
 
-  // Update volume when settings change externally (still muted while a hold is on).
-  // Skip values that match what this player just applied/persisted so an async
-  // settings save echo cannot revert an in-flight user unmute click (SN-787).
+  // Update volume when Start volume or muted changes externally (still muted while a hold is on).
+  // Compare Start volume against lastStartVolumeRef so persisting muted never snaps an
+  // in-session player slider change back to Start volume (SN-787, SN-900).
   useEffect(() => {
+    const startVolumeChanged = lastStartVolumeRef.current !== playerSettings.volume;
+    lastStartVolumeRef.current = playerSettings.volume;
     const prev = lastSyncedAudioRef.current;
-    const volumeChanged = prev.volume !== playerSettings.volume;
     const mutedChanged = prev.muted !== playerSettings.muted;
-    lastSyncedAudioRef.current = { volume: playerSettings.volume, muted: playerSettings.muted };
-    if (!playerRef.current) return;
-    if (volumeChanged && playerRef.current.volume !== playerSettings.volume) {
-      playerRef.current.volume = playerSettings.volume;
+    if (startVolumeChanged) {
+      recordSessionVolume(playerSettings.volume);
+    }
+    lastSyncedAudioRef.current = {
+      volume: startVolumeChanged ? playerSettings.volume : prev.volume,
+      muted: playerSettings.muted,
+    };
+    const target = playerRef.current ?? videoRef.current;
+    if (!target) return;
+    if (startVolumeChanged && target.volume !== playerSettings.volume) {
+      target.volume = playerSettings.volume;
     }
     if (mutedChanged && !autoplayMutedRef.current) {
       const targetMuted = soloStartMuted(playerSettings.muted);
-      if (playerRef.current.muted !== targetMuted) {
-        playerRef.current.muted = targetMuted;
+      if (target.muted !== targetMuted) {
+        target.muted = targetMuted;
       }
     }
   }, [playerSettings.volume, playerSettings.muted]);
+
+  // Clear pending live-rewind debounce/queue if the viewer switches channels (SN-910).
+  const activeChannelLogin = currentStream?.user_login?.toLowerCase() ?? null;
+  useEffect(() => {
+    if (pendingLiveRewind && pendingLiveRewind.channel !== activeChannelLogin) {
+      cancelPendingLiveRewind();
+    }
+    if (queuedLiveRewind && queuedLiveRewind.channel !== activeChannelLogin) {
+      queuedLiveRewind = null;
+    }
+  }, [activeChannelLogin]);
 
   // The cushion is baked into the hls.js instance at construction, so a restart
   // is the only way to apply the toggle in BOTH directions: loosening (on -> off)
@@ -2948,8 +3070,9 @@ const VideoPlayer = () => {
       toggleMute: () => {
         const p = playerRef.current;
         if (!p) return;
-        const fallback = playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+        const fallback = unmuteFallbackVolume();
         const next = toggleVolumeMute(p, fallback);
+        recordSessionVolume(next.volume);
         lastSyncedAudioRef.current = { volume: next.volume, muted: next.muted };
       },
       toggleFullscreen: () => playerRef.current?.fullscreen.toggle(),
@@ -2963,8 +3086,94 @@ const VideoPlayer = () => {
         const p = playerRef.current;
         if (p) stepVolume(p, -1, WHEEL_VOLUME_STEP);
       },
-      seekForward: () => playerRef.current?.forward(10),
-      seekBackward: () => playerRef.current?.rewind(10),
+      seekForward: () => {
+        cancelPendingLiveRewind();
+        const p = playerRef.current;
+        if (!p) return;
+        p.forward(10);
+        const v = videoRef.current;
+        if (v && deliberateBehindRef.current && v.buffered.length > 0) {
+          const edge = v.buffered.end(v.buffered.length - 1);
+          if (edge - v.currentTime <= 3) deliberateBehindRef.current = false;
+        }
+      },
+      seekBackward: () => {
+        const STEP = 10;
+        const store = useAppStore.getState();
+        const isLive = store.currentMediaType === 'live' && !store.liveRewind;
+        const channelLogin = store.currentStream?.user_login?.toLowerCase() ?? null;
+        const isLiveTwitch =
+          isLive &&
+          channelLogin !== null &&
+          store.currentStream != null &&
+          streamProvider(store.currentStream) === 'twitch';
+
+        if (!isLiveTwitch) {
+          if (isLive) deliberateBehindRef.current = true;
+          playerRef.current?.rewind(STEP);
+          return;
+        }
+
+        if (rewindInFlightChannel === channelLogin) {
+          queuedLiveRewind = {
+            channel: channelLogin,
+            secs: (queuedLiveRewind?.channel === channelLogin ? queuedLiveRewind.secs : 0) + STEP,
+          };
+          return;
+        }
+        if (store.isRestartingStream) return;
+
+        if (pendingLiveRewind && pendingLiveRewind.channel === channelLogin) {
+          if (pendingLiveRewind.timer) clearTimeout(pendingLiveRewind.timer);
+          pendingLiveRewind.behindSecs += STEP;
+          const targetBehind = pendingLiveRewind.behindSecs;
+          pendingLiveRewind.timer = setTimeout(() => {
+            pendingLiveRewind = null;
+            launchLiveRewind(channelLogin, targetBehind);
+          }, 280);
+          return;
+        }
+
+        const video = videoRef.current;
+        if (!video) {
+          playerRef.current?.rewind(STEP);
+          return;
+        }
+        const b = video.buffered;
+        const edge = b.length > 0 ? b.end(b.length - 1) : video.currentTime;
+        const held = b.length > 0 ? b.start(0) : 0;
+        const desired = video.currentTime - STEP;
+        if (b.length > 0 && desired > held + 0.5 && edge - desired < LIVE_DVR_MAX_BEHIND_SECS) {
+          deliberateBehindRef.current = true;
+          video.currentTime = desired;
+          return;
+        }
+
+        if (store.liveRewindAvailable === false) {
+          const clampFloor = Math.max(held + 0.5, edge - LIVE_DVR_MAX_BEHIND_SECS + 1);
+          if (b.length > 0 && video.currentTime > clampFloor + 0.5) {
+            deliberateBehindRef.current = true;
+            video.currentTime = clampFloor;
+            return;
+          }
+          store.addToast(
+            store.liveRewindReason ??
+              `${store.currentStream?.user_name || 'This channel'} has VODs turned off, so the broadcast can't be rewound`,
+            'info',
+          );
+          return;
+        }
+
+        const initialBehind = Math.max(edge - desired, 45);
+        pendingLiveRewind = {
+          channel: channelLogin,
+          behindSecs: initialBehind,
+          timer: setTimeout(() => {
+            pendingLiveRewind = null;
+            launchLiveRewind(channelLogin, initialBehind);
+          }, 280),
+        };
+      },
       togglePip: () => {
         const p = playerRef.current;
         if (!p) return;
@@ -2986,7 +3195,10 @@ const VideoPlayer = () => {
         const i = SPEEDS.indexOf(p.speed);
         p.speed = SPEEDS[Math.max(0, (i < 0 ? 3 : i) - 1)];
       },
-      goLive: () => liveActionRef.current(),
+      goLive: () => {
+        cancelPendingLiveRewind();
+        liveActionRef.current();
+      },
     };
     registerPlayerControls(controls);
     return () => registerPlayerControls(null);
@@ -3078,8 +3290,9 @@ const VideoPlayer = () => {
       if (!target) return;
       e.preventDefault();
       e.stopPropagation();
-      const fallback = playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+      const fallback = unmuteFallbackVolume();
       const next = toggleVolumeMute(target, fallback);
+      recordSessionVolume(next.volume);
       lastSyncedAudioRef.current = { volume: next.volume, muted: next.muted };
       showOsd(next.volume, next.muted);
     };
@@ -3094,8 +3307,9 @@ const VideoPlayer = () => {
       if (!target || target.muted || target.volume > 0) return;
       e.preventDefault();
       e.stopPropagation();
-      const fallback = playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+      const fallback = unmuteFallbackVolume();
       const next = toggleVolumeMute(target, fallback);
+      recordSessionVolume(next.volume);
       lastSyncedAudioRef.current = { volume: next.volume, muted: next.muted };
       showOsd(next.volume, next.muted);
     };

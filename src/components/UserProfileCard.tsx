@@ -711,8 +711,26 @@ const UserProfileCard = ({
   // Keyed by the chatter they describe, so switching chatters needs no reset:
   // a stale entry simply stops matching.
   const [early, setEarly] = useState<{ userId: string; twitch?: TwitchUserProfile; seventv?: SevenTVCosmetics }>({ userId: '' });
+  const [resolvedColor, setResolvedColor] = useState<{ userId: string; color: string } | null>(null);
   const earlyTwitch = early.userId === userId ? early.twitch ?? null : null;
   const earlySeventv = early.userId === userId ? early.seventv ?? null : null;
+
+  // When opened via /user or /usercard without a cached chat color, look up the
+  // user's actual Twitch chat color instead of forcing default purple (SN-856).
+  useEffect(() => {
+    if (provider !== 'twitch' || color || !userId) return;
+    let cancelled = false;
+    invoke<Record<string, string>>('get_user_chat_colors', { userIds: [userId] })
+      .then((colors) => {
+        if (cancelled) return;
+        const found = colors?.[userId]?.trim();
+        if (found) setResolvedColor({ userId, color: found });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [provider, color, userId]);
   const [settledFor, setSettledFor] = useState<string | null>(null);
   // What chat already resolved for this chatter (the worn paint and 7TV
   // badge), so the name is painted on the first frame.
@@ -1301,7 +1319,9 @@ const UserProfileCard = ({
   }, [cachedProfile?.seventvCosmetics, profileData?.seventv_cosmetics, earlySeventv, wornCosmetics]);
 
   const adjustNameColor = useNameColorAdjust();
-  const shownColor = adjustNameColor(color) ?? color;
+  const effectiveColor =
+    color || (resolvedColor?.userId === userId ? resolvedColor.color : '') || '#9147FF';
+  const shownColor = adjustNameColor(effectiveColor) ?? effectiveColor;
   const usernameStyle = useMemo(() =>
     selectedPaint ? computePaintStyle(selectedPaint as any, shownColor) : { color: shownColor },
     [selectedPaint, shownColor]
@@ -1599,11 +1619,11 @@ const UserProfileCard = ({
         backgroundPosition: 'center',
       } as const;
     }
-    const accent = color || '#9146FF';
+    const accent = effectiveColor;
     return {
       backgroundImage: `linear-gradient(135deg, ${accent}40 0%, ${accent}10 50%, color-mix(in srgb, var(--color-accent) 13%, transparent) 100%)`,
     } as const;
-  }, [twitchProfile?.banner_image_url, twitchProfile?.offline_image_url, kickProfile?.banner_url, youtubeProfile?.banner_url, color]);
+  }, [twitchProfile?.banner_image_url, twitchProfile?.offline_image_url, kickProfile?.banner_url, youtubeProfile?.banner_url, effectiveColor]);
 
   type TimelineEntry = { ts: number; content: string; id?: string };
 
@@ -1739,7 +1759,7 @@ const UserProfileCard = ({
           </span>
         </Tooltip>
       )}
-      {selectedPaint && <PaintChip paint={selectedPaint as never} color={color} />}
+      {selectedPaint && <PaintChip paint={selectedPaint as never} color={effectiveColor} />}
       {seventvUserId && cardPrefs?.show_seventv_link !== false && <SevenTvProfileButton seventvUserId={seventvUserId} />}
     </>
   );
@@ -2297,7 +2317,7 @@ const UserProfileCard = ({
                                     <span className="text-[10px] text-textSecondary/60 tabular-nums shrink-0 mt-px">
                                       {formatTime(e.ts)}
                                     </span>
-                                    <span className="text-[13px] font-semibold shrink-0" style={{ color }}>
+                                    <span className="text-[13px] font-semibold shrink-0" style={{ color: shownColor }}>
                                       {displayName}:
                                     </span>
                                     <span className="text-[13px] text-textPrimary break-words leading-snug min-w-0">
@@ -2579,7 +2599,7 @@ const UserProfileCard = ({
                 userId={overrideKey(userId, provider || 'twitch')}
                 username={username}
                 displayName={displayName}
-                twitchColor={color}
+                twitchColor={effectiveColor}
               />
             )}
 

@@ -26,6 +26,7 @@ pub const SYNC_EVENT: &str = "badge-wall-sync";
 pub const MISSING_COLLAPSED: usize = 4;
 
 static BACKFILL_STARTED: AtomicBool = AtomicBool::new(false);
+static FORCE_REFRESH_RUNNING: AtomicBool = AtomicBool::new(false);
 static SYNC_LEFT: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -711,7 +712,15 @@ pub async fn get(app: &crate::rt::AppHandle, sort: Sort, force: bool) -> BadgeWa
     }
     let owned_count = built.iter().filter(|(t, _)| t.owned).count();
     let total = built.len();
+    let forced_candidates = if force {
+        force_refresh_candidates(&built, &metadata)
+    } else {
+        Vec::new()
+    };
     start_backfill(app);
+    if force && !forced_candidates.is_empty() {
+        start_forced_refresh(app, forced_candidates);
+    }
     wake_at_next_change(app, standing.next_change_ms, now);
     BadgeWall {
         loading: false,
@@ -764,6 +773,120 @@ fn start_backfill(app: &crate::rt::AppHandle) {
         for (i, batch) in missing.chunks(5).enumerate() {
             let fetches = batch.iter().map(|(set, version)| {
                 crate::commands::badge_metadata::fetch_badge_metadata(set.clone(), version.clone(), None)
+            });
+            futures::future::join_all(fetches).await;
+            let left = total.saturating_sub(((i + 1) * 5) as u32);
+            SYNC_LEFT.store(left, Ordering::Release);
+            let _ = app.emit(SYNC_EVENT, serde_json::json!({ "left": left }));
+        }
+        SYNC_LEFT.store(0, Ordering::Release);
+        let _ = app.emit("badge-standing-changed", ());
+    });
+}
+
+/// Badges whose cached metadata should be re-fetched on an explicit manual
+/// refresh (SN-855): missing or stale cache entries, plus the newest unowned
+/// badges that still have no resolved earn window (or are coming soon), so
+/// newly opened badges leave the greyed-out state without re-scraping hundreds
+/// of historical permanent badges.
+fn force_refresh_candidates(
+    built: &[(BadgeTile, Rank)],
+    metadata: &HashMap<String, UniversalCacheEntry>,
+) -> Vec<(String, String)> {
+    const RECENT_UNRESOLVED_LIMIT: usize = 24;
+    const TOTAL_LIMIT: usize = 30;
+
+    let mut ordered: Vec<&(BadgeTile, Rank)> = built.iter().collect();
+    ordered.sort_by(|(ta, ra), (tb, rb)| {
+        ra.order
+            .cmp(&rb.order)
+            .then_with(|| tb.added_ms.cmp(&ta.added_ms))
+            .then_with(|| ta.title.cmp(&tb.title))
+    });
+
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut seen: HashSet<(String, String)> = HashSet::new();
+    fn push_tile(
+        tile: &BadgeTile,
+        out: &mut Vec<(String, String)>,
+        seen: &mut HashSet<(String, String)>,
+        limit: usize,
+    ) {
+        for raw_key in &tile.keys {
+            if out.len() >= limit {
+                return;
+            }
+            if let Some((set_id, version)) = raw_key.split_once('/') {
+                let pair = (set_id.to_string(), version.to_string());
+                if seen.insert(pair.clone()) {
+                    out.push(pair);
+                }
+            }
+        }
+    }
+
+    for (tile, _) in &ordered {
+        if out.len() >= TOTAL_LIMIT {
+            break;
+        }
+        let needs_cache_refresh = tile.keys.iter().any(|raw_key| {
+            let Some((set_id, version)) = raw_key.split_once('/') else { return false };
+            match metadata.get(&metadata_key(set_id, version)) {
+                None => true,
+                Some(entry) => crate::commands::badge_metadata::needs_another_fetch(
+                    &entry.metadata.source,
+                    &entry.data,
+                ),
+            }
+        });
+        if needs_cache_refresh {
+            push_tile(tile, &mut out, &mut seen, TOTAL_LIMIT);
+        }
+    }
+
+    let mut inspected_recent = 0usize;
+    for (tile, _) in &ordered {
+        if out.len() >= TOTAL_LIMIT || inspected_recent >= RECENT_UNRESOLVED_LIMIT {
+            break;
+        }
+        if tile.owned {
+            continue;
+        }
+        inspected_recent += 1;
+        if tile.status.is_none() || tile.status.as_deref() == Some("coming-soon") {
+            push_tile(tile, &mut out, &mut seen, TOTAL_LIMIT);
+        }
+    }
+    out
+}
+
+/// Re-scrape `candidates` with `force = Some(true)` and announce when done so
+/// manual pull-to-refresh is never blocked by the one-shot `BACKFILL_STARTED`
+/// latch (SN-855).
+fn start_forced_refresh(app: &crate::rt::AppHandle, candidates: Vec<(String, String)>) {
+    if FORCE_REFRESH_RUNNING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        struct ResetGuard;
+        impl Drop for ResetGuard {
+            fn drop(&mut self) {
+                FORCE_REFRESH_RUNNING.store(false, Ordering::Release);
+            }
+        }
+        let _guard = ResetGuard;
+        use tauri::Emitter;
+        let total = candidates.len() as u32;
+        SYNC_LEFT.store(total, Ordering::Release);
+        let _ = app.emit(SYNC_EVENT, serde_json::json!({ "left": total }));
+        for (i, batch) in candidates.chunks(5).enumerate() {
+            let fetches = batch.iter().map(|(set, version)| {
+                crate::commands::badge_metadata::fetch_badge_metadata(
+                    set.clone(),
+                    version.clone(),
+                    Some(true),
+                )
             });
             futures::future::join_all(fetches).await;
             let left = total.saturating_sub(((i + 1) * 5) as u32);
@@ -1099,5 +1222,43 @@ mod tests {
         let body = body_of("pub async fn get(");
         assert!(body.contains("&standing.added, &standing.art, &owned, now)"));
         assert!(body.contains("&again.added, &again.art, &owned, now)"));
+    }
+
+    #[test]
+    fn force_refresh_candidates_picks_missing_and_recent_unresolved_badges() {
+        let owned: HashSet<&str> = HashSet::from(["other/1"]);
+        let built = tiles(&catalogue(), &HashMap::new(), &HashMap::new(), &HashMap::new(), &HashMap::new(), &owned, 0);
+        // With empty metadata cache, every uncached tile version is a candidate.
+        let all_missing = force_refresh_candidates(&built, &HashMap::new());
+        assert!(all_missing.contains(&("glhf".into(), "2".into())));
+        assert!(all_missing.contains(&("other".into(), "1".into())));
+
+        // Even when cached as socket-enrichment with no resolved window, unowned
+        // recent tiles with status == None are still included on forced refresh (SN-855).
+        let unowned_built = tiles(&catalogue(), &HashMap::new(), &HashMap::new(), &HashMap::new(), &HashMap::new(), &HashSet::new(), 0);
+        let mut meta = HashMap::new();
+        for (set_id, ver) in [("glhf", "1"), ("glhf", "2"), ("other", "1")] {
+            let k = metadata_key(set_id, ver);
+            meta.insert(
+                k.clone(),
+                universal_cache_service::UniversalCacheEntry {
+                    id: k,
+                    cache_type: CacheType::Badge,
+                    data: serde_json::json!({ "more_info": "Watch any channel", "usage_stats": "100 users" }),
+                    metadata: universal_cache_service::CacheMetadata {
+                        timestamp: 0,
+                        expiry_days: 0,
+                        source: crate::commands::badge_metadata::ENRICHMENT_SOURCE.into(),
+                        version: 1,
+                    },
+                    position: None,
+                },
+            );
+        }
+        let cached_unresolved = force_refresh_candidates(&unowned_built, &meta);
+        assert!(cached_unresolved.contains(&("glhf".into(), "2".into())));
+        // Owned tiles with cached enrichment are skipped on forced refresh.
+        let owned_cached = force_refresh_candidates(&built, &meta);
+        assert!(!owned_cached.contains(&("glhf".into(), "2".into())));
     }
 }

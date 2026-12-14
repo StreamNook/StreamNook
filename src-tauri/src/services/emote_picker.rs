@@ -276,10 +276,10 @@ fn twitch_sections(emotes: Vec<PickerEmote>, ctx: &Context<'_>) -> Vec<PickerSec
     for pe in emotes {
         let e = &pe.emote;
         let kind = e.emote_type.as_deref().unwrap_or("globals");
-        let owner = e.owner_id.as_deref().filter(|o| !o.is_empty());
+        let owner = e.owner_id.as_deref().filter(|o| !o.is_empty() && *o != "0");
         let (key, title) = match (kind, owner) {
             ("globals", _) | (_, None) => ("globals".to_string(), "Global Emotes".to_string()),
-            ("subscriptions", Some(o)) => (
+            ("subscriptions" | "none" | "", Some(o)) => (
                 format!("sub-{o}"),
                 ctx.owner_names.get(o).cloned().unwrap_or_else(|| format!("Channel {o}")),
             ),
@@ -498,8 +498,8 @@ pub fn subscription_owners(set: &EmoteSet) -> Vec<String> {
     let mut ids: Vec<String> = set
         .twitch
         .iter()
-        .filter(|e| e.emote_type.as_deref() == Some("subscriptions"))
-        .filter_map(|e| e.owner_id.clone().filter(|o| !o.is_empty()))
+        .filter(|e| matches!(e.emote_type.as_deref(), Some("subscriptions" | "none" | "")))
+        .filter_map(|e| e.owner_id.clone().filter(|o| !o.is_empty() && o != "0"))
         .collect();
     ids.sort();
     ids.dedup();
@@ -803,6 +803,30 @@ mod tests {
         c.room = Room::Other;
         let other = build(Some(&set), &c, None, "");
         assert_eq!(other.tabs.iter().map(|t| t.id).collect::<Vec<_>>(), vec!["recent", "favorites", "7tv"]);
+    }
+
+    #[test]
+    fn twitch_none_type_with_real_owner_groups_with_channel_never_none_section() {
+        let mut set = EmoteSet::new();
+        set.twitch = vec![
+            twitch("e1", "ChanEmote", "none", Some("42")),
+            twitch("e2", "ZeroOwner", "none", Some("0")),
+            twitch("e3", "NoOwner", "none", None),
+            twitch("e4", "SubEmote", "subscriptions", Some("42")),
+        ];
+        assert_eq!(subscription_owners(&set), vec!["42"]);
+        let mut names = HashMap::new();
+        names.insert("42".to_string(), "Channel42".to_string());
+        let c = ctx(&names, &[]);
+        let answer = build(Some(&set), &c, Some(Tab::Twitch), "");
+        assert!(!titles(&answer).iter().any(|t| t.eq_ignore_ascii_case("none")));
+        let chan_sec = answer.sections.iter().find(|s| s.key == "sub-42").expect("sub-42 section");
+        assert_eq!(chan_sec.title, "Channel42");
+        let chan_ids: Vec<&str> = chan_sec.emotes.iter().map(|e| e.emote.id.as_str()).collect();
+        assert!(chan_ids.contains(&"e1") && chan_ids.contains(&"e4"));
+        let globals_sec = answer.sections.iter().find(|s| s.key == "globals").expect("globals section");
+        let global_ids: Vec<&str> = globals_sec.emotes.iter().map(|e| e.emote.id.as_str()).collect();
+        assert!(global_ids.contains(&"e2") && global_ids.contains(&"e3"));
     }
 }
 

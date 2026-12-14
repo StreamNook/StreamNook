@@ -62,15 +62,17 @@ export function releaseSoloHoldMute(): boolean | null {
   return useAppStore.getState().settings.video_player.muted;
 }
 
-/** Saves the solo player's volume and mute (every player path's `volumechange`). While a hold is
- *  on, or the hold's mute is still on the element, the viewer's saved mute stays as it is; the
- *  volume is saved either way. */
-export function persistPlayerVolume(volume: number, muted: boolean): void {
+/** Saves the solo player's mute state (every player path's `volumechange`).
+ *  `settings.video_player.volume` is the user's configured Start volume
+ *  (Settings > Player > Playback) and must NOT be overwritten by mid-stream
+ *  volume adjustments (SN-900). While a hold is on, or the hold's mute is still
+ *  on the element, the viewer's saved mute stays as it is. */
+export function persistPlayerVolume(_volume: number, muted: boolean): void {
   const { settings, updateSettings } = useAppStore.getState();
   const current = settings.video_player;
   const keepMuted = soloHoldMuted || isMediaHeld() ? current.muted : muted;
-  if (current.volume !== volume || current.muted !== keepMuted) {
-    updateSettings({ ...settings, video_player: { ...current, volume, muted: keepMuted } });
+  if (current.muted !== keepMuted) {
+    updateSettings({ ...settings, video_player: { ...current, muted: keepMuted } });
   }
 }
 

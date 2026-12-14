@@ -656,7 +656,7 @@ const TitleBar = () => {
   // The tucked MultiNook toolbar comes and goes with the bar: while it is in
   // use (a menu, a drag, keyboard focus, the pointer in its strip) the bar
   // stays out above it.
-  const tuckHeld = useTuckHeldStore((s) => s.held);
+  const tuckHeld = useTuckHeldStore((s) => s.held || s.menus > 0);
   const barTucked = titleBarTucked({
     autoHides: tucks,
     revealed: barRevealed,
@@ -676,13 +676,36 @@ const TitleBar = () => {
     if (!tucks || barTucked) return;
     const isInsideBar = (node: EventTarget | null) =>
       (node instanceof Node && !!barRef.current?.contains(node)) || insideTuckSlide(node);
-    const onOutsidePointer = (e: PointerEvent) => {
-      if (isInsideBar(e.target)) return;
+    const isInsideChatPanel = (node: EventTarget | null) =>
+      node instanceof Element && !!node.closest('[data-chat-panel="true"]');
+    let pendingDismiss: (() => void) | null = null;
+    const clearPendingDismiss = () => {
+      if (!pendingDismiss) return;
+      window.removeEventListener('pointerup', pendingDismiss);
+      window.removeEventListener('pointercancel', pendingDismiss);
+      pendingDismiss = null;
+    };
+    const dismissBar = () => {
+      clearPendingDismiss();
       setBarKeyboardFocus(false);
       if (!barMenuOpen && !tuckHeld) {
         cancelTuck();
         setBarRevealed(false);
       }
+    };
+    const onOutsidePointer = (e: PointerEvent) => {
+      if (isInsideBar(e.target)) return;
+      // Clicking inside the docked chat panel (e.g. NookChatTabs) must not drop
+      // its pt-10 clearance on pointerdown, which would slide the tab 40px up
+      // before pointerup/click completes (SN-927/SN-928/SN-884).
+      if (isInsideChatPanel(e.target)) {
+        clearPendingDismiss();
+        pendingDismiss = dismissBar;
+        window.addEventListener('pointerup', pendingDismiss, { once: true, passive: true });
+        window.addEventListener('pointercancel', pendingDismiss, { once: true, passive: true });
+        return;
+      }
+      dismissBar();
     };
     const onOutsideKey = (e: KeyboardEvent) => {
       if (isInsideBar(e.target)) return;
@@ -698,6 +721,7 @@ const TitleBar = () => {
     window.addEventListener('pointerdown', onOutsidePointer, { capture: true, passive: true });
     window.addEventListener('keydown', onOutsideKey, { capture: true, passive: true });
     return () => {
+      clearPendingDismiss();
       window.removeEventListener('pointerdown', onOutsidePointer, { capture: true });
       window.removeEventListener('keydown', onOutsideKey, { capture: true });
     };

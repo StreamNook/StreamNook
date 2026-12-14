@@ -32,6 +32,42 @@ fn pending_web_login() -> &'static std::sync::Mutex<Option<(String, std::time::I
 
 /// How recently someone must have chatted to count as present in a viewers list.
 const CHATTED_RECENTLY_MS: i64 = 30 * 60 * 1000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChatterRole {
+    Broadcaster,
+    Moderator,
+    Vip,
+    Viewer,
+}
+
+/// Infer a viewer-list role bucket from a chatter's latest non-shared badge
+/// keys (format `"name/version"`, lowercased) so historical chatters keep their
+/// broadcaster/mod/VIP role (SN-898).
+pub(crate) fn role_from_badge_keys(
+    badge_keys: &[String],
+    login: &str,
+    channel_login: &str,
+) -> ChatterRole {
+    if !channel_login.is_empty() && login.eq_ignore_ascii_case(channel_login) {
+        return ChatterRole::Broadcaster;
+    }
+    let mut is_vip = false;
+    for key in badge_keys {
+        let name = key.split('/').next().unwrap_or(key.as_str());
+        match name {
+            "broadcaster" => return ChatterRole::Broadcaster,
+            "moderator" | "lead_moderator" | "staff" => return ChatterRole::Moderator,
+            "vip" => is_vip = true,
+            _ => {}
+        }
+    }
+    if is_vip {
+        ChatterRole::Vip
+    } else {
+        ChatterRole::Viewer
+    }
+}
 // Adding ANY scope here invalidates every stored token at once (see the
 // missing-scopes branch in verify_token_health, which calls AccountStore::
 // reset_all). That makes a scope change a one-time, whole-user-base re-auth, so
@@ -6823,10 +6859,10 @@ impl TwitchService {
                 })
                 .unwrap_or_default()
         };
-        let broadcaster = logins_of("broadcasters");
+        let mut broadcaster = logins_of("broadcasters");
         let mut moderators = logins_of("moderators");
         moderators.extend(logins_of("staff"));
-        let vips = logins_of("vips");
+        let mut vips = logins_of("vips");
         // Chat bots (Twitch lists them on their own) are present like viewers.
         let mut viewers = logins_of("viewers");
         viewers.extend(logins_of("chatbots"));
@@ -6854,20 +6890,69 @@ impl TwitchService {
                 }
             }
         }
-        // Twitch lists at most 100 viewers, so everyone seen chatting here in
-        // the last half hour joins them, with the id and name their messages
-        // carried.
+        // Use full local history ring for role promotion of already-listed
+        // viewers (catching mods/VIPs who spoke >30m ago in slow rooms), while
+        // keeping the 30-minute window for adding unlisted chatters (SN-898).
         let since_ms = chrono::Utc::now().timestamp_millis() - CHATTED_RECENTLY_MS;
-        let listed_logins: std::collections::HashSet<String> =
-            broadcaster.iter().chain(&moderators).chain(&vips).chain(&viewers).cloned().collect();
-        for (login, id, display) in
-            crate::services::chat_history::ChatHistory::recent_chatters(channel_login, since_ms)
-        {
-            if listed_logins.contains(&login) {
+        let all_history = crate::services::chat_history::ChatHistory::recent_chatters_with_badges(
+            channel_login,
+            0,
+        );
+        let mut history_roles: HashMap<String, ChatterRole> = HashMap::with_capacity(all_history.len());
+        for c in &all_history {
+            history_roles.insert(
+                c.login.clone(),
+                role_from_badge_keys(&c.badge_keys, &c.login, channel_login),
+            );
+        }
+        if !history_roles.is_empty() {
+            let mut promoted_broadcaster: Vec<String> = Vec::new();
+            let mut promoted_mods: Vec<String> = Vec::new();
+            let mut promoted_vips: Vec<String> = Vec::new();
+            viewers.retain(|login| match history_roles.get(login).copied() {
+                Some(ChatterRole::Broadcaster) => {
+                    promoted_broadcaster.push(login.clone());
+                    false
+                }
+                Some(ChatterRole::Moderator) => {
+                    promoted_mods.push(login.clone());
+                    false
+                }
+                Some(ChatterRole::Vip) => {
+                    promoted_vips.push(login.clone());
+                    false
+                }
+                _ => true,
+            });
+            broadcaster.extend(promoted_broadcaster);
+            moderators.extend(promoted_mods);
+            vips.extend(promoted_vips);
+        }
+        let recent = crate::services::chat_history::ChatHistory::recent_chatters_with_badges(
+            channel_login,
+            since_ms,
+        );
+        let mut listed_logins: std::collections::HashSet<String> = broadcaster
+            .iter()
+            .chain(&moderators)
+            .chain(&vips)
+            .chain(&viewers)
+            .cloned()
+            .collect();
+        for c in recent {
+            if !listed_logins.insert(c.login.clone()) {
                 continue;
             }
-            names.entry(login.clone()).or_insert((id, if display.is_empty() { login.clone() } else { display }));
-            viewers.push(login);
+            names.entry(c.login.clone()).or_insert((
+                c.user_id,
+                if c.display.is_empty() { c.login.clone() } else { c.display },
+            ));
+            match history_roles.get(&c.login).copied().unwrap_or(ChatterRole::Viewer) {
+                ChatterRole::Broadcaster => broadcaster.push(c.login),
+                ChatterRole::Moderator => moderators.push(c.login),
+                ChatterRole::Vip => vips.push(c.login),
+                ChatterRole::Viewer => viewers.push(c.login),
+            }
         }
 
         let entry = |login: &String| {
@@ -6879,13 +6964,17 @@ impl TwitchService {
             v.dedup();
             v
         };
+        let broadcaster = sorted(broadcaster);
+        let moderators = sorted(moderators);
+        let vips = sorted(vips);
+        let viewers = sorted(viewers);
         let listed = broadcaster.len() + moderators.len() + vips.len() + viewers.len();
         let total = chatters.get("count").and_then(|c| c.as_u64()).unwrap_or(listed as u64) as usize;
         Ok(serde_json::json!({
             "broadcaster": broadcaster.iter().map(entry).collect::<Vec<_>>(),
-            "moderators": sorted(moderators).iter().map(entry).collect::<Vec<_>>(),
-            "vips": sorted(vips).iter().map(entry).collect::<Vec<_>>(),
-            "viewers": sorted(viewers).iter().map(entry).collect::<Vec<_>>(),
+            "moderators": moderators.iter().map(entry).collect::<Vec<_>>(),
+            "vips": vips.iter().map(entry).collect::<Vec<_>>(),
+            "viewers": viewers.iter().map(entry).collect::<Vec<_>>(),
             "total": total.max(listed),
             "truncated": listed < total,
         }))
@@ -7008,6 +7097,24 @@ impl TwitchService {
                         vip_logins.insert(login.to_lowercase());
                     }
                 }
+            }
+        }
+
+        // Supplement role sets from the full local chat history ring so mods
+        // and VIPs who spoke before join still land in the right bucket when
+        // the GQL role list is incomplete or failed (SN-898).
+        for c in crate::services::chat_history::ChatHistory::recent_chatters_with_badges(
+            channel_login,
+            0,
+        ) {
+            match role_from_badge_keys(&c.badge_keys, &c.login, channel_login) {
+                ChatterRole::Moderator => {
+                    mod_logins.insert(c.login);
+                }
+                ChatterRole::Vip => {
+                    vip_logins.insert(c.login);
+                }
+                ChatterRole::Broadcaster | ChatterRole::Viewer => {}
             }
         }
 
@@ -9671,5 +9778,37 @@ mod tag_stream_tests {
         });
         let err = custom_rewards_engine(&Client::new(), &base, "stale", "100").await.unwrap_err();
         assert!(matches!(err, RewardsError::Status(401, _)));
+    }
+
+    #[test]
+    fn role_from_badge_keys_classifies_historical_chatter_roles() {
+        assert_eq!(
+            role_from_badge_keys(&["subscriber/1".into()], "Streamer", "streamer"),
+            ChatterRole::Broadcaster
+        );
+        assert_eq!(
+            role_from_badge_keys(&["broadcaster/1".into()], "other", "streamer"),
+            ChatterRole::Broadcaster
+        );
+        assert_eq!(
+            role_from_badge_keys(&["moderator/1".into(), "vip/1".into()], "modguy", "streamer"),
+            ChatterRole::Moderator
+        );
+        assert_eq!(
+            role_from_badge_keys(&["lead_moderator/1".into()], "leadmod", "streamer"),
+            ChatterRole::Moderator
+        );
+        assert_eq!(
+            role_from_badge_keys(&["staff/1".into()], "twitchstaff", "streamer"),
+            ChatterRole::Moderator
+        );
+        assert_eq!(
+            role_from_badge_keys(&["vip/1".into(), "subscriber/6".into()], "vipuser", "streamer"),
+            ChatterRole::Vip
+        );
+        assert_eq!(
+            role_from_badge_keys(&["subscriber/12".into()], "viewer", "streamer"),
+            ChatterRole::Viewer
+        );
     }
 }

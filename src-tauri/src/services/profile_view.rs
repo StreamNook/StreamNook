@@ -901,7 +901,13 @@ fn merge_soft(mut new: Soft, cached: Option<&Soft>) -> Soft {
 /// part that failed takes the cached sheet's last answer.
 async fn fetch_and_build(req: SheetRequest, key: &str) -> Built {
     let user_id = req.user_id.as_str();
-    let (badges, (inventory, full_inventory), helix, pictures, look, read, loadout, bttv) = tokio::join!(
+    let known_color = req
+        .color
+        .clone()
+        .filter(|c| !c.trim().is_empty())
+        .or_else(|| crate::services::chat_row_view::seen_color(&req.login));
+    let need_chat_color = known_color.is_none() && !req.user_id.is_empty();
+    let (badges, (inventory, full_inventory), helix, pictures, look, read, loadout, bttv, fetched_color) = tokio::join!(
         crate::commands::badge_service::get_user_badges_with_earned_unified(
             req.user_id.clone(),
             req.login.clone(),
@@ -923,6 +929,16 @@ async fn fetch_and_build(req: SheetRequest, key: &str) -> Built {
         member_profile::member_reads(user_id, &req.login),
         loadout_part(user_id),
         bttv_part(user_id),
+        async {
+            if need_chat_color {
+                crate::services::twitch_service::TwitchService::get_user_chat_colors(vec![req.user_id.clone()])
+                    .await
+                    .remove(&req.user_id)
+                    .filter(|c| !c.trim().is_empty())
+            } else {
+                None
+            }
+        },
     );
     let badges = badges.map_err(|e| log::debug!("[ProfileView] badges unavailable: {e}")).ok();
     // Only the full inventory counts what they own; the worn-only fallback does not.
@@ -962,11 +978,11 @@ async fn fetch_and_build(req: SheetRequest, key: &str) -> Built {
         paint,
         helix: helix.ok(),
         picture: pictures.get(user_id).cloned().flatten().and_then(|p| pick_avatar(&p, 56.0, 3.0, true)),
-        // A sheet opened from a mention carries no color; chat has usually seen it.
+        // A sheet opened from a mention or /user carries no color; chat has
+        // usually seen it, and otherwise Twitch's chat/color endpoint supplies it (SN-856).
         name_color: crate::services::chat_row_view::readable_color(Some(
-            req.color
-                .clone()
-                .or_else(|| crate::services::chat_row_view::seen_color(&req.login))
+            known_color
+                .or(fetched_color)
                 .as_deref()
                 .unwrap_or("#9147FF"),
         )),

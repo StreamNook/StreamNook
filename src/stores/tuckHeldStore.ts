@@ -27,14 +27,21 @@ export function openTuckMenu(): () => void {
   return () => useTuckHeldStore.setState((s) => ({ menus: Math.max(0, s.menus - 1) }));
 }
 
+export function tuckSlideEls(): HTMLElement[] {
+  return typeof document === 'undefined'
+    ? []
+    : Array.from(document.querySelectorAll<HTMLElement>('[data-tuck-slide]'));
+}
+
 export function tuckSlideEl(): HTMLElement | null {
-  return typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('[data-tuck-slide]');
+  return tuckSlideEls()[0] ?? null;
 }
 
 export function insideTuckSlide(node: EventTarget | null): boolean {
-  return node instanceof Node && !!tuckSlideEl()?.contains(node);
+  if (!(node instanceof Node)) return false;
+  return tuckSlideEls().some((el) => el.contains(node));
 }
 
 export function tuckSlideHovered(): boolean {
-  return !!tuckSlideEl()?.matches(':hover');
+  return tuckSlideEls().some((el) => el.matches(':hover'));
 }

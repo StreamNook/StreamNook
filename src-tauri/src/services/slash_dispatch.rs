@@ -99,7 +99,13 @@ pub struct Toast {
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Ui {
-    OpenUserCard { user_id: String, login: String, display_name: String },
+    OpenUserCard {
+        user_id: String,
+        login: String,
+        display_name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
+    },
     ClearLocalChat,
     OpenPollComposer { channel: String, composer: String },
     /// Clip the room the line was typed in (`channel` is its login, `kick:slug` for Kick),
@@ -1868,7 +1874,24 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
             }
             let username = strip_first_at(c.arg(0));
             match user_or_why(b, &username, format!("User {username} not found")).await {
-                Ok(u) => o.ui = Some(Ui::OpenUserCard { user_id: u.id, login: u.login, display_name: u.display_name }),
+                Ok(u) => {
+                    let color = crate::services::chat_row_view::seen_color(&u.login).or_else(|| None);
+                    let color = match color {
+                        Some(c) if !c.trim().is_empty() => Some(c),
+                        _ => b
+                            .invoke("get_user_chat_colors", json!({ "userIds": [&u.id] }))
+                            .await
+                            .ok()
+                            .and_then(|v| v.get(&u.id).and_then(|c| c.as_str()).map(String::from))
+                            .filter(|c| !c.trim().is_empty()),
+                    };
+                    o.ui = Some(Ui::OpenUserCard {
+                        user_id: u.id,
+                        login: u.login,
+                        display_name: u.display_name,
+                        color,
+                    });
+                }
                 Err(why) => o.err(why),
             }
         }

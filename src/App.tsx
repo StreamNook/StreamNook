@@ -2512,6 +2512,7 @@ function App() {
                         >
                           <div
                             {...fsPanelLift}
+                            data-chat-panel="true"
                             className={`h-full flex flex-col transition-[padding-top] duration-200 ${titleBarAutoHides && titleBarAutoRevealed ? 'pt-10' : ''} ${fsPanelClass}`}
                             style={fsPanelVars ?? { width: `${chatSize}px` }}
                           >
@@ -2576,7 +2577,7 @@ function App() {
                       <div
                         data-chat-panel="true"
                         {...fsPanelLift}
-                        className={`flex-shrink-0 flex flex-col h-full overflow-hidden bg-background ${fsPanelClass}`}
+                        className={`flex-shrink-0 flex flex-col h-full overflow-hidden bg-background transition-[padding-top] duration-200 ${isSideChat && titleBarAutoHides && titleBarAutoRevealed ? 'pt-10' : ''} ${fsPanelClass}`}
                         style={fsPanelVars ?? (isVerticalLayout ? { height: 'auto', flex: '1 1 0%', minHeight: 0 } : { [isSideChat ? 'width' : 'height']: `${chatSize}px` })}
                       >
                         {fsOverlayActive && (

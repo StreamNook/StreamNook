@@ -3801,12 +3801,12 @@ const ChatWidgetInner = ({
     return () => window.removeEventListener('streamnook-prefill-command', handler);
   }, [currentStream?.user_login, provider]);
 
-  // /usercard — open the profile card from a slash command via a synthetic
+  // /usercard - open the profile card from a slash command via a synthetic
   // mouse-event stub (handleUsernameClick only reads clientX/Y in its fallback
   // path, which rarely fires for users who can already open the app).
   useEffect(() => {
     const handler = (raw: Event) => {
-      const e = raw as CustomEvent<{ userId: string; username: string; displayName: string }>;
+      const e = raw as CustomEvent<{ userId: string; username: string; displayName: string; color?: string }>;
       if (!e.detail?.userId) return;
       const fakeEvent = {
         clientX: window.innerWidth / 2,
@@ -3814,7 +3814,16 @@ const ChatWidgetInner = ({
       } as unknown as React.MouseEvent;
       // Call through the ref so we always use the latest closure (current
       // channel context), not the one captured when this listener mounted.
-      handleUsernameClickRef.current?.(e.detail.userId, e.detail.username, e.detail.displayName, '#9147FF', [], fakeEvent);
+      // Pass resolved Twitch color when available; empty string lets
+      // UserProfileCard fetch the user's real color instead of forcing purple (SN-856).
+      handleUsernameClickRef.current?.(
+        e.detail.userId,
+        e.detail.username,
+        e.detail.displayName,
+        e.detail.color || '',
+        [],
+        fakeEvent,
+      );
     };
     window.addEventListener('streamnook-open-user-card', handler);
     return () => window.removeEventListener('streamnook-open-user-card', handler);
@@ -5302,10 +5311,30 @@ const ChatWidgetInner = ({
     ? Math.max(11, Math.min(28, effectiveChat.chatDesign?.font_size ?? 14))
     : undefined;
   const showComposerEmotePreview = !IS_MOBILE && (settings.chat_input?.show_emote_preview ?? true);
-  const composerEmotes = useMemo(
+  const rawComposerEmotes = useMemo(
     () => (showComposerEmotePreview ? extractComposerEmotes(messageInput, emotes) : []),
     [showComposerEmotePreview, messageInput, emotes],
   );
+  // Wait briefly when the last word is still unfinished (no trailing space) so
+  // typing normal English words like "Do you" does not flash a short emote like
+  // "yo" mid-word and bounce the composer height (SN-904).
+  const [settledComposerEmotes, setSettledComposerEmotes] = useState(rawComposerEmotes);
+  useEffect(() => {
+    // Apply clears, removals, or completed words (trailing whitespace) right
+    // away; only debounce additions mid-word so typing "Do you" through "Do yo"
+    // never flashes a short emote and bounces the composer (SN-904).
+    if (
+      rawComposerEmotes.length === 0 ||
+      rawComposerEmotes.length < settledComposerEmotes.length ||
+      /\s$/.test(messageInput)
+    ) {
+      setSettledComposerEmotes(rawComposerEmotes);
+      return;
+    }
+    const timer = window.setTimeout(() => setSettledComposerEmotes(rawComposerEmotes), 220);
+    return () => window.clearTimeout(timer);
+  }, [rawComposerEmotes, settledComposerEmotes.length, messageInput]);
+  const composerEmotes = showComposerEmotePreview ? settledComposerEmotes : [];
 
   const showLengthCounter = composerLengthCounterShows(composerLength);
   const composerPaddingBottom = showLengthCounter ? '4px' : '8px';

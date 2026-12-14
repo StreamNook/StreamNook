@@ -49,6 +49,7 @@ import {
   type TilePlace,
 } from './nookLayout';
 import {
+  TITLE_BAR_H,
   dockBandPlacement,
   holdOverlaps,
   sameOverlaps,
@@ -836,15 +837,29 @@ export const MultiNookView: React.FC = () => {
     };
   }, [tucked]);
 
-  // The top row's tile controls move down out from under a shown toolbar; a
-  // tile keeps its offset until the pointer leaves it.
+  // The top row's tile controls move down out from under a shown toolbar (tucked
+  // or shifted down to clear an auto-revealed TitleBar); a tile keeps its offset
+  // until the pointer leaves it.
+  const untuckedClearsTitleBar = !tucked && titleBarAutoHides && titleBarShown;
+  const overlapActive = tucked || titleBarAutoHides;
   const [pointerTile, setPointerTile] = useState<string | null>(null);
-  const targetOverlaps = useMemo(
-    () => tileOverlapsFor(placeById, { tucked, shown: reveal.shown, placement, stagePad: STAGE_PAD, dragId }),
-    [placeById, tucked, reveal.shown, placement, dragId],
-  );
+  const targetOverlaps = useMemo(() => {
+    const base = tileOverlapsFor(placeById, { tucked, shown: reveal.shown, placement, stagePad: STAGE_PAD, dragId });
+    if (!untuckedClearsTitleBar) return base;
+    const out: Record<string, number> = { ...base };
+    if (isMaximizing && maximizedSlotId && maximizedSlotId !== dragId) {
+      out[maximizedSlotId] = Math.max(out[maximizedSlotId] ?? 0, TITLE_BAR_H);
+      return out;
+    }
+    for (const [id, place] of placeById) {
+      if (!place || id === dragId) continue;
+      const px = Math.max(0, TITLE_BAR_H - (STAGE_PAD + place.y));
+      if (px > (out[id] ?? 0)) out[id] = px;
+    }
+    return out;
+  }, [placeById, tucked, reveal.shown, placement, dragId, untuckedClearsTitleBar, isMaximizing, maximizedSlotId]);
   const [tileOverlaps, setTileOverlaps] = useState<Record<string, number>>({});
-  const nextOverlaps = holdOverlaps(tileOverlaps, targetOverlaps, tucked ? pointerTile : null);
+  const nextOverlaps = holdOverlaps(tileOverlaps, targetOverlaps, overlapActive ? pointerTile : null);
   if (!sameOverlaps(nextOverlaps, tileOverlaps)) setTileOverlaps(nextOverlaps);
   const onStagePointerOver = (e: React.PointerEvent) => {
     const tile = (e.target as Element).closest?.('[data-nook-tile]')?.getAttribute('data-nook-tile') ?? null;
@@ -909,6 +924,7 @@ export const MultiNookView: React.FC = () => {
           isDragging={showDockZone}
           dockDropId={DOCK_DROP_ID}
           dockedPrefix={DOCKED_PREFIX}
+          clearTitleBar={untuckedClearsTitleBar}
           tuck={
             tucked
               ? { shown: reveal.shown, top: placement.top, dockTop: dockPlacement.top, animate: tuckAnimate }
@@ -952,8 +968,8 @@ export const MultiNookView: React.FC = () => {
         <div
           className={`flex-1 w-full relative overflow-hidden ${isMaximizing ? '' : 'p-2'}`}
           ref={containerRef}
-          onPointerOver={tucked ? onStagePointerOver : undefined}
-          onPointerLeave={tucked ? () => setPointerTile(null) : undefined}
+          onPointerOver={overlapActive ? onStagePointerOver : undefined}
+          onPointerLeave={overlapActive ? () => setPointerTile(null) : undefined}
         >
           {visibleSlots.length === 0 && !showUndockZone ? (
             trayCount > 0 ? (
@@ -1043,7 +1059,7 @@ export const MultiNookView: React.FC = () => {
                         sizeTier={isThisMaximized ? 'full' : (place?.tier ?? 'full')}
                         hideUptime={!isThisMaximized && (place ? place.w < 395 : false)}
                         canMakeMain={(mainLayout || layout.mode === 'pip') && !isMaximizing && !!place && !place.main}
-                        tuckOverlap={tucked ? (tileOverlaps[slot.id] ?? 0) : undefined}
+                        tuckOverlap={overlapActive ? (tileOverlaps[slot.id] ?? 0) : undefined}
                         snapLayout={isResizingLayout}
                         isPipOverlay={isPipOverlay}
                         onPipMoveStart={handlePipMoveStart}

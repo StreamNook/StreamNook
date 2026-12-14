@@ -714,9 +714,9 @@ const MobileChatPaneInner: React.FC<{
   const [hiddenRows, setHiddenRows] = useState<{ channel: string; ids: ReadonlySet<string> } | null>(null);
   useEffect(() => {
     const openCard = (e: Event) => {
-      const d = (e as CustomEvent<{ userId?: string; username?: string; displayName?: string }>).detail;
+      const d = (e as CustomEvent<{ userId?: string; username?: string; displayName?: string; color?: string }>).detail;
       if (!isTwitchRoom || !d?.userId || !d.username) return;
-      setSheetUser({ userId: d.userId, username: d.username, displayName: d.displayName ?? d.username, color: '' });
+      setSheetUser({ userId: d.userId, username: d.username, displayName: d.displayName ?? d.username, color: d.color ?? '' });
     };
     const clearRows = (e: Event) => {
       if (!activeChannel) return;

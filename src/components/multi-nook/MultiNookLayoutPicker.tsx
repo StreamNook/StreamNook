@@ -189,10 +189,17 @@ export default function MultiNookLayoutPicker() {
     };
     if (!hasPlacedRef.current) place();
     const frame = requestAnimationFrame(place);
+    const settleTimer = window.setTimeout(place, 220);
     window.addEventListener('resize', place);
+    const onTransitionEnd = (e: TransitionEvent) => {
+      if (e.propertyName === 'transform') place();
+    };
+    window.addEventListener('transitionend', onTransitionEnd, true);
     return () => {
       cancelAnimationFrame(frame);
+      window.clearTimeout(settleTimer);
       window.removeEventListener('resize', place);
+      window.removeEventListener('transitionend', onTransitionEnd, true);
     };
   }, [isOpen, tuckBars, layout.mode]);
 
@@ -238,6 +245,7 @@ export default function MultiNookLayoutPicker() {
           role="dialog"
           aria-label="Layout"
           data-sn-owns-keys=""
+          data-tuck-slide=""
           onPointerDownCapture={markInside}
           className="glass-flyout w-[34.5rem] max-w-[calc(100vw-24px)] !p-3"
           style={{

@@ -287,12 +287,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
       }),
     [],
   );
-  const loadStanding = (force = false) => {
+  const loadStanding = (force = false) =>
     applyStanding(getBadgeStanding(force)).catch((err) => {
       setStandingFailed(true);
       Logger.warn('[BadgesOverlay] Badge standing unavailable:', err);
     });
-  };
   // An account switch while the gallery is open: nothing in Rust announces it, so drop
   // the previous account's standing here and read again (the pre-switch answer, if still
   // in flight, is dropped by `applyStanding`). The first run is the mount, which already
@@ -1082,6 +1081,10 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
 
       await checkAndFetchMissingMetadata();
 
+      // Recompute badge standing after forced metadata refreshes land in cache
+      // so newly available earn windows immediately un-grey tiles (SN-855).
+      await loadStanding(true);
+
     } catch (err) {
       Logger.error('Failed to refresh badges:', err);
       setError('Failed to refresh badges. Please try again.');
@@ -1101,8 +1104,15 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     let uncachedBadges: BadgeWithMetadata[] = [];
 
     if (forceRefresh) {
-      Logger.debug('[BadgesOverlay] Force refresh requested, fetching ALL badge metadata from BadgeBase...');
-      uncachedBadges = [...badgeList];
+      Logger.debug('[BadgesOverlay] Force refresh requested, fetching badge metadata (newest first)...');
+      // Scrape newest badges first so newly available badges un-grey within the
+      // first batch instead of waiting for hundreds of historical badges (SN-855).
+      const added = orderStanding?.added;
+      uncachedBadges = [...badgeList].sort((a, b) => {
+        const oa = added?.[`${a.set_id}/${a.id}`]?.order ?? -1;
+        const ob = added?.[`${b.set_id}/${b.id}`]?.order ?? -1;
+        return oa - ob;
+      });
     } else {
       Logger.debug('[BadgesOverlay] Batch loading all badge cache...');
       try {
@@ -1170,6 +1180,9 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
           badgebase_info: metadataCache[`${badge.set_id}/${badge.id}`]
         }));
         setBadgesWithMetadata(updatedBadges);
+        if (forceRefresh && (i === 0 || (i / batchSize) % 4 === 3)) {
+          void loadStanding(false);
+        }
       }
     }
 

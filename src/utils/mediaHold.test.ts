@@ -118,11 +118,12 @@ describe('the solo player keeps the viewer\'s saved mute through a hold', () => 
     expect(savedMuted()).toBe(false);
   });
 
-  it('saves a volume change made during a hold, without the hold\'s mute', () => {
+  it('preserves Start volume on mid-stream volume changes and ignores hold mute (SN-900)', () => {
     playingClip();
     noteSoloHoldMute();
     persistPlayerVolume(0.3, true);
-    expect(saves).toEqual([{ volume: 0.3, muted: false }]);
+    expect(saves).toEqual([]);
+    expect(useAppStore.getState().settings.video_player.volume).toBe(0.5);
   });
 
   it('a player rebuilt during a hold starts muted and gets the saved mute back after (X4-m3)', () => {

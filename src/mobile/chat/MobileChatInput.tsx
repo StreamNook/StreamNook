@@ -28,7 +28,7 @@ import { SplitWalletGlyph, WalletChestGlyph } from '../../components/chat/SplitW
 import { ChannelPointsIcon } from '../../components/ChannelPointsIcon';
 import { useChannelPoints } from './useChannelPoints';
 import { MobileEmoteCarousel } from './MobileEmoteCarousel';
-import { getWordRange, insertAtCaret, replaceInputRange, type EmoteTabCandidate } from '../../utils/chatInputWord';
+import { emoteSearchTrigger, getWordRange, insertAtCaret, replaceInputRange, type EmoteTabCandidate } from '../../utils/chatInputWord';
 import { matchEmoteFill, rowsToTabCandidates, createRequestSeq } from '../../services/emoteMatch';
 import { ComposerMenuSheet } from './ComposerMenuSheet';
 import { useT } from '../../i18n';
@@ -694,8 +694,11 @@ const MobileChatInputImpl: React.FC<Props> = ({
   // reply for an older word is never shown.
   const [answered, setAnswered] = useState<{ word: string; items: EmoteTabCandidate[] }>({ word: '', items: [] });
   const [suggestSeq] = useState(createRequestSeq);
+  const colonOnly = chatInput?.emote_suggest_colon_only ?? false;
+  const wordAllowedForFill =
+    !colonOnly || word.startsWith('@') || emoteSearchTrigger(word, word.length) !== null;
   useEffect(() => {
-    if (!word || !channel) return;
+    if (!word || !channel || !wordAllowedForFill) return;
     const n = suggestSeq.next();
     void matchEmoteFill({ provider, channel, channelId }, word).then((res) => {
       if (!suggestSeq.isCurrent(n)) return;
@@ -707,10 +710,12 @@ const MobileChatInputImpl: React.FC<Props> = ({
     channelId,
     provider,
     suggestSeq,
+    wordAllowedForFill,
+    chatInput?.emote_suggest_colon_only,
     chatInput?.emote_colon_match_mode,
     chatInput?.emote_tab_complete_match_mode,
   ]);
-  const suggestions = word && answered.word === word ? answered.items : [];
+  const suggestions = word && wordAllowedForFill && answered.word === word ? answered.items : [];
 
   // What the empty field says: why you cannot send when a mode stops you, the
   // slow-mode wait, else "Send a message" (nothing when Settings hides it). A

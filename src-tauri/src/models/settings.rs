@@ -2079,6 +2079,9 @@ pub struct ChatInputSettings {
     /// (3+ characters) on desktop, without requiring a leading `:` (SN-764).
     #[serde(default)]
     pub emote_suggest_on_type: bool,
+    /// Only suggest emotes when prefixed with `:` (or `@` for chatters) (SN-904).
+    #[serde(default)]
+    pub emote_suggest_colon_only: bool,
     #[serde(default = "default_true")]
     pub emote_picker_live_search: bool,
     /// The composer keys this struct does not name (placeholder, buttons,
@@ -2098,6 +2101,7 @@ impl Default for ChatInputSettings {
             match_chat_font_size: false,
             show_emote_preview: true,
             emote_suggest_on_type: false,
+            emote_suggest_colon_only: false,
             emote_picker_live_search: true,
             extra: HashMap::new(),
         }

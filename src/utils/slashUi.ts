@@ -10,7 +10,7 @@ import { injectSystemMessage, systemSourceFor } from '../stores/chatConnectionSt
 import { Logger } from './logger';
 
 export type SlashUi =
-  | { kind: 'open_user_card'; user_id: string; login: string; display_name: string }
+  | { kind: 'open_user_card'; user_id: string; login: string; display_name: string; color?: string | null }
   | { kind: 'clear_local_chat' }
   | { kind: 'open_poll_composer'; channel: string; composer: 'poll' | 'prediction' }
   | { kind: 'create_clip'; channel: string; channel_id: string; title: string }
@@ -110,7 +110,12 @@ export async function applySlashUi(ui: SlashUi, channel: string, channelId: stri
         // The active pane (main chat or a MultiChat window) decides where.
         window.dispatchEvent(
           new CustomEvent('streamnook-open-user-card', {
-            detail: { userId: ui.user_id, username: ui.login, displayName: ui.display_name },
+            detail: {
+              userId: ui.user_id,
+              username: ui.login,
+              displayName: ui.display_name,
+              color: ui.color ?? undefined,
+            },
           }),
         );
         return;

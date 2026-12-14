@@ -128,7 +128,15 @@ function StreamTab({
   );
 }
 
-export function NookStreamTabs({ dockedPrefix, landing }: { dockedPrefix: string; landing: 'none' | 'ready' | 'over' }) {
+export function NookStreamTabs({
+  dockedPrefix,
+  landing,
+  clearTitleBar,
+}: {
+  dockedPrefix: string;
+  landing: 'none' | 'ready' | 'over';
+  clearTitleBar?: boolean;
+}) {
   const { slots, maximizedSlotId, swapDockedSlot, toggleFocusSlot, focusPopoutSlot } = usemultiNookStore(
     useShallow((s) => ({
       slots: s.slots,
@@ -197,7 +205,7 @@ export function NookStreamTabs({ dockedPrefix, landing }: { dockedPrefix: string
 
   return (
     <>
-      <div role="group" aria-label="MultiNook streams" className="chrome-glaze nook-tabs pointer-events-auto">
+      <div role="group" aria-label="MultiNook streams" data-tuck-slide={clearTitleBar ? '' : undefined} className="chrome-glaze nook-tabs pointer-events-auto">
         <TabScroller activeKey={tabbed ? (front?.id ?? null) : null} count={slots.length}>
           <div className="flex min-w-0 flex-1 items-center gap-0.5">
             {tabbed && slots.map(tabFor)}

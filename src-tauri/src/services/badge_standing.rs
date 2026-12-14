@@ -1142,6 +1142,13 @@ fn refresh_stale_catalogue(app: &crate::rt::AppHandle) {
 pub async fn get_standing(app: &crate::rt::AppHandle, force: bool) -> BadgeStanding {
     if force {
         refresh_stale_catalogue(app);
+        // Trigger a background relay latest.json refresh without blocking the
+        // cache-first standing read; ingest_badges broadcasts badge-standing-changed
+        // when new drops or earn windows arrive (SN-855).
+        let feed_app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            crate::services::badge_feed::refresh_now(&feed_app).await;
+        });
     }
     let now = now_ms();
     let primary = AccountStore::primary();

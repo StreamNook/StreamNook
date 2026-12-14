@@ -32,6 +32,9 @@ interface MultiNookToolbarProps {
   isDragging?: boolean;
   dockDropId?: string;
   dockedPrefix?: string;
+  /** Shift an untucked toolbar down by the titlebar height while an auto-hidden
+   *  TitleBar is revealed, so the two bars never overlap or steal clicks (SN-927/928/884). */
+  clearTitleBar?: boolean;
   tuck?: ToolbarTuck;
   /** The sliding part while tucked. */
   tuckSlideRef?: React.Ref<HTMLDivElement>;
@@ -41,6 +44,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
   isDragging = false,
   dockDropId = 'dock-drop-zone',
   dockedPrefix = 'docked::',
+  clearTitleBar = false,
   tuck,
   tuckSlideRef,
 }) => {
@@ -235,13 +239,16 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
   const strip = (
       <div
         ref={tuck ? undefined : setDockRef}
-        className={`nook-toolbar relative h-11 bg-transparent px-3 ${tuck ? 'pointer-events-none' : ''}`}
+        className={`nook-toolbar relative h-11 bg-transparent px-3 ${tuck || clearTitleBar ? 'pointer-events-none' : ''}`}
       >
         {/* Leaving the grid, either way round: Browse keeps every tile playing
             behind Home, Exit stops them. Two ways out of one surface, so they
             share a cluster and a hairline separates them. */}
         <div className="flex justify-self-start">
-          <div className="chrome-glaze titlebar-icon-group shrink-0 pointer-events-auto">
+          <div
+            data-tuck-slide={clearTitleBar ? '' : undefined}
+            className="chrome-glaze titlebar-icon-group shrink-0 pointer-events-auto"
+          >
             {slots.length > 0 ? (
               <>
                 <Tooltip content="Browse without stopping the streams" delay={200} side="bottom">
@@ -282,9 +289,13 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
           <NookStreamTabs
             dockedPrefix={dockedPrefix}
             landing={!isDragging || tuck ? 'none' : isOver ? 'over' : 'ready'}
+            clearTitleBar={clearTitleBar}
           />
           {slots.length === 0 && isTutorialDocked && (
-            <div className="flex items-center gap-2 flex-1 overflow-x-auto scrollbar-none mask-edges py-1 pointer-events-auto">
+            <div
+              data-tuck-slide={clearTitleBar ? '' : undefined}
+              className="flex items-center gap-2 flex-1 overflow-x-auto scrollbar-none mask-edges py-1 pointer-events-auto"
+            >
                 <TutorialDockPill onUndock={() => setTutorialDocked(false)} />
               </div>
           )}
@@ -296,7 +307,10 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
             (resync, mute all), decide what is shown beside them (mod logs,
             chat). The cluster is one surface so the eleven-ish controls read as
             a toolkit rather than as a row of loose buttons. */}
-        <div className="chrome-glaze titlebar-icon-group relative z-30 justify-self-end pointer-events-auto">
+        <div
+          data-tuck-slide={clearTitleBar ? '' : undefined}
+          className="chrome-glaze titlebar-icon-group relative z-30 justify-self-end pointer-events-auto"
+        >
           {/* Add Stream — Collapsible search */}
           <div ref={searchContainerRef} className="relative">
             {/* Collapsed, this is one more icon in the cluster and wears no
@@ -583,8 +597,20 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
       <div
         ref={tuck ? tuckSlideRef : undefined}
         data-tuck-slide={tuck ? '' : undefined}
-        className={tuck ? 'pointer-events-none absolute inset-x-0 top-0 z-30' : 'relative z-[35]'}
-        style={tuck ? tuckSlideStyle(tuck) : ({ WebkitAppRegion: 'no-drag' } as React.CSSProperties)}
+        className={
+          tuck
+            ? 'pointer-events-none absolute inset-x-0 top-0 z-30'
+            : `${clearTitleBar ? 'pointer-events-none ' : ''}relative z-[35]`
+        }
+        style={
+          tuck
+            ? tuckSlideStyle(tuck)
+            : ({
+                transform: clearTitleBar ? 'translateY(40px)' : 'translateY(0px)',
+                transition: 'transform 200ms ease-out',
+                WebkitAppRegion: 'no-drag',
+              } as React.CSSProperties)
+        }
       >
         {strip}
       </div>

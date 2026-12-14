@@ -134,6 +134,13 @@ impl TauriBackend {
         let app = self.app.clone();
         match cmd {
             "get_user_by_login" => to(tw::get_user_by_login(s(&a, "login")).await),
+            "get_user_chat_colors" => {
+                let ids: Vec<String> = a["userIds"]
+                    .as_array()
+                    .map(|arr| arr.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                    .unwrap_or_default();
+                to(tw::get_user_chat_colors(ids).await)
+            }
             // Bans, timeouts, unbans and deletes go through the one moderation
             // door every surface uses (`services::moderation`).
             "ban_user" => {

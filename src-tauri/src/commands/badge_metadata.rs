@@ -254,6 +254,33 @@ pub struct BadgeMetadataCached {
     pub enrichment: Option<serde_json::Value>,
 }
 
+/// Whether a cached badge metadata entry already resolves an earn window.
+pub fn enrichment_has_window(info: &BadgeMetadataCached) -> bool {
+    crate::services::badge_window::resolve_added(
+        info.more_info.as_deref(),
+        info.enrichment.as_ref(),
+        info.date_added.as_deref(),
+    )
+    .is_some()
+}
+
+/// Whether a forced refresh should re-scrape an `ENRICHMENT_SOURCE` entry:
+/// true when it has no resolved earn window or is still `ComingSoon`, so a
+/// badge whose earn window just opened or moved updates out of greyed-out state (SN-855).
+pub fn enrichment_needs_force_refresh(info: &BadgeMetadataCached, now_ms: i64) -> bool {
+    match crate::services::badge_window::resolve_added(
+        info.more_info.as_deref(),
+        info.enrichment.as_ref(),
+        info.date_added.as_deref(),
+    ) {
+        None => true,
+        Some(resolved) => matches!(
+            crate::services::badge_window::status_at(&resolved.runs, now_ms),
+            crate::services::badge_window::WindowStatus::ComingSoon
+        ),
+    }
+}
+
 /// Fetch additional badge metadata information
 #[tauri::command]
 pub async fn fetch_badge_metadata(
@@ -270,29 +297,37 @@ pub async fn fetch_badge_metadata(
         badge_set_id, badge_version
     );
 
-    // Relay enrichment is richer than the scrape, so it wins even over a force
-    // refresh. Checked ahead of the force branch so the gallery's refresh
-    // button cannot scrape over it.
+    let should_force = force.unwrap_or(false);
+    let mut fallback_enrichment: Option<BadgeMetadataCached> = None;
+
+    // Relay enrichment is richer than the scrape, so it wins when it already
+    // carries an earn window (or on non-forced reads). On an explicit manual
+    // refresh (`force == Some(true)`), an enrichment entry with NO resolved
+    // window falls through to re-scrape BadgeBase so newly available badges
+    // update out of greyed-out state (SN-855).
     if let Ok(Some(cached)) = get_cached_item(CacheType::Badge, &cache_key).await {
         if cached.metadata.source == ENRICHMENT_SOURCE {
             if let Ok(cached_info) = serde_json::from_value::<BadgeMetadataCached>(cached.data) {
-                let more_info = cached_info
-                    .more_info
-                    .map(|m| without_blurb(&m, cached_info.enrichment.as_ref()))
-                    .filter(|m| !m.trim().is_empty());
-                return Ok(BadgeMetadata {
-                    date_added: cached_info.date_added,
-                    usage_stats: cached_info.usage_stats,
-                    more_info,
-                    enrichment: cached_info.enrichment,
-                    info_url: url,
-                });
+                let now_ms = chrono::Utc::now().timestamp_millis();
+                if !should_force || !enrichment_needs_force_refresh(&cached_info, now_ms) {
+                    let more_info = cached_info
+                        .more_info
+                        .map(|m| without_blurb(&m, cached_info.enrichment.as_ref()))
+                        .filter(|m| !m.trim().is_empty());
+                    return Ok(BadgeMetadata {
+                        date_added: cached_info.date_added,
+                        usage_stats: cached_info.usage_stats,
+                        more_info,
+                        enrichment: cached_info.enrichment,
+                        info_url: url,
+                    });
+                }
+                fallback_enrichment = Some(cached_info);
             }
         }
     }
 
     // Check universal cache first (unless force refresh is requested)
-    let should_force = force.unwrap_or(false);
     if !should_force {
         debug!("[BadgeMetadata] Checking cache for: {}", cache_key);
         if let Ok(Some(cached)) = get_cached_item(CacheType::Badge, &cache_key).await {
@@ -323,11 +358,49 @@ pub async fn fetch_badge_metadata(
         debug!("[BadgeMetadata] Force refresh requested for: {}", cache_key);
     }
 
-    let cached_info = scrape_badgebase(&url).await?;
-    let (date_added, usage_stats, more_info) = (
+    let scraped = match scrape_badgebase(&url).await {
+        Ok(info) => info,
+        Err(err) => {
+            if let Some(prev) = fallback_enrichment {
+                let more_info = prev
+                    .more_info
+                    .map(|m| without_blurb(&m, prev.enrichment.as_ref()))
+                    .filter(|m| !m.trim().is_empty());
+                return Ok(BadgeMetadata {
+                    date_added: prev.date_added,
+                    usage_stats: prev.usage_stats,
+                    more_info,
+                    enrichment: prev.enrichment,
+                    info_url: url,
+                });
+            }
+            return Err(err);
+        }
+    };
+
+    let (cached_info, cache_source) = if let Some(prev) = fallback_enrichment {
+        // Keep richer relay copy unless the BadgeBase scrape brought a real
+        // earn window or the relay entry had no more_info at all (SN-855).
+        let keep_scraped_more = enrichment_has_window(&scraped) || prev.more_info.is_none();
+        let merged = BadgeMetadataCached {
+            date_added: scraped.date_added.or(prev.date_added),
+            usage_stats: scraped.usage_stats.or(prev.usage_stats),
+            more_info: if keep_scraped_more {
+                scraped.more_info.or(prev.more_info)
+            } else {
+                prev.more_info
+            },
+            enrichment: prev.enrichment,
+        };
+        (merged, ENRICHMENT_SOURCE.to_string())
+    } else {
+        (scraped, "badgebase".to_string())
+    };
+    let (date_added, usage_stats, more_info, enrichment) = (
         cached_info.date_added.clone(),
         cached_info.usage_stats.clone(),
         cached_info.more_info.clone(),
+        cached_info.enrichment.clone(),
     );
 
     // Cache the result permanently (expiry_days = 0 means never expire)
@@ -336,7 +409,7 @@ pub async fn fetch_badge_metadata(
             CacheType::Badge,
             cache_key,
             json_value,
-            "badgebase".to_string(),
+            cache_source,
             0, // Never expire
         )
         .await;
@@ -344,11 +417,14 @@ pub async fn fetch_badge_metadata(
     }
 
     // Return full info with URL
+    let shown_more_info = more_info
+        .map(|m| without_blurb(&m, enrichment.as_ref()))
+        .filter(|m| !m.trim().is_empty());
     Ok(BadgeMetadata {
         date_added,
         usage_stats,
-        more_info,
-        enrichment: None,
+        more_info: shown_more_info,
+        enrichment,
         info_url: url,
     })
 }
@@ -913,5 +989,37 @@ mod tests {
     fn date_info_alone_never_makes_an_entry() {
         // Stored, the bare dates would outrank badgebase's copy for good.
         assert_eq!(enrichment_duration_line(&json!({}), Some(RANGE)), None);
+    }
+
+    #[test]
+    fn enrichment_has_window_distinguishes_resolved_from_unresolved() {
+        let without_window = BadgeMetadataCached {
+            date_added: Some("7 October 2026".into()),
+            usage_stats: None,
+            more_info: Some("Watch any eligible stream.".into()),
+            enrichment: Some(json!({ "action": "Watch any eligible stream." })),
+        };
+        assert!(!enrichment_has_window(&without_window));
+
+        let with_window = BadgeMetadataCached {
+            date_added: Some("7 October 2026".into()),
+            usage_stats: None,
+            more_info: None,
+            enrichment: Some(json!({
+                "starts_utc": "2026-10-01T08:00:00Z",
+                "ends_utc": "2026-10-29T07:59:00Z",
+            })),
+        };
+        assert!(enrichment_has_window(&with_window));
+        // Before window start (ComingSoon) -> still re-scrapes on force refresh.
+        let before_ms = chrono::DateTime::parse_from_rfc3339("2026-09-25T00:00:00Z")
+            .unwrap()
+            .timestamp_millis();
+        let during_ms = chrono::DateTime::parse_from_rfc3339("2026-10-15T00:00:00Z")
+            .unwrap()
+            .timestamp_millis();
+        assert!(enrichment_needs_force_refresh(&without_window, during_ms));
+        assert!(enrichment_needs_force_refresh(&with_window, before_ms));
+        assert!(!enrichment_needs_force_refresh(&with_window, during_ms));
     }
 }

@@ -15,7 +15,7 @@ const ProfileCardPage = () => {
   const userId = params.get('userId') || '';
   const username = params.get('username') || '';
   const displayName = params.get('displayName') || '';
-  const color = params.get('color') || '#9146FF';
+  const color = params.get('color') || '';
   const badgesStr = params.get('badges') || '[]';
   const badges = JSON.parse(badgesStr);
   const channelId = params.get('channelId') || '';

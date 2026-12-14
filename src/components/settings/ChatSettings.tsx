@@ -800,11 +800,13 @@ const ChatSettings = ({
       user_card: { ...settings.user_card, ...patch },
     });
 
-  const setInput = (patch: Partial<NonNullable<typeof settings.chat_input>>) =>
+  const setInput = (patch: Partial<NonNullable<typeof settings.chat_input>>) => {
+    const latest = useAppStore.getState().settings;
     updateSettings({
-      ...settings,
-      chat_input: { ...settings.chat_input, ...patch },
+      ...latest,
+      chat_input: { ...latest.chat_input, ...patch },
     });
+  };
   // Beside the name on the desktop; full width under it on the phone, like the
   // phone's other choices, so it lines up with the Show gains line under it.
   const walletChoice = (
