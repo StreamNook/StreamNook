@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type Hls from 'hls.js';
 import { Activity, Radio, X } from 'lucide-react';
-import { behindLiveFromEdge } from '../utils/latency';
+import {
+  classifyLatencyHealth,
+  computeBufferSeconds,
+  computeLiveLatencySeconds,
+  type HlsLatencySource,
+} from '../utils/streamBarLatency';
 import { useAppStore, type AdSource } from '../stores/AppStore';
 import { usePlaybackStatus, liveStatusFor } from '../stores/playbackStatus';
 import { statsSourceLabel } from '../utils/adNote';
@@ -61,12 +66,7 @@ function readMetrics(
   const m: Metrics = { ...EMPTY };
 
   if (video) {
-    try {
-      const b = video.buffered;
-      if (b.length > 0) m.bufferSec = Math.max(0, b.end(b.length - 1) - video.currentTime);
-    } catch {
-      /* buffered can throw if the element is mid-teardown */
-    }
+    m.bufferSec = computeBufferSeconds(video);
     if (typeof video.playbackRate === 'number') m.playbackRate = video.playbackRate;
     try {
       const q = video.getVideoPlaybackQuality?.();
@@ -140,27 +140,9 @@ function readMetrics(
     if (typeof hls.bandwidthEstimate === 'number' && hls.bandwidthEstimate > 0) {
       m.bandwidthMbps = hls.bandwidthEstimate / 1_000_000;
     }
-    // "Behind live" = seconds behind the broadcaster as heard. On the parts
-    // tier that is the edge distance plus the measured delay of the origin's
-    // edge (the same figure the governor targets); the other tiers show the
-    // edge distance. Never the programme date: it is the broadcaster's clock
-    // and can sit tens of seconds off real time.
-    let lat: number | null = null;
-    const hlsLat = typeof hls.latency === 'number' && hls.latency > 0 ? hls.latency : null;
-    const playingDate = hls.playingDate;
-    const pdtLat = playingDate ? (Date.now() - playingDate.getTime()) / 1000 : null;
-    const pathHint = (hls as unknown as { __snPathHint?: string }).__snPathHint;
-    if (pathHint === 'll' && hlsLat != null) {
-      lat = behindLiveFromEdge(hlsLat);
-    } else if (hlsLat != null) {
-      lat = hlsLat;
-    } else if (pdtLat != null && pdtLat > 0.2 && pdtLat < 60) {
-      lat = pdtLat;
-    } else if (lvl?.details && video) {
-      const edge = lvl.details.edge;
-      if (Number.isFinite(edge)) lat = Math.max(0, edge - video.currentTime);
-    }
-    m.latency = lat;
+    // "Behind live" = seconds behind the broadcaster as heard. Shared with the
+    // stream-bar latency pill so both readouts agree on the exact same figure.
+    m.latency = computeLiveLatencySeconds(hls as unknown as HlsLatencySource, video);
     const sync = hls.config.liveSyncDuration;
     if (typeof sync === 'number' && Number.isFinite(sync)) m.syncTarget = sync;
   }
@@ -175,9 +157,9 @@ function readMetrics(
 // healthy non-LL channels permanently amber.
 function latencyClass(latency: number | null, syncTarget: number | null): string {
   if (latency == null) return 'text-textPrimary';
-  const target = syncTarget ?? 4;
-  if (latency <= target + 3) return 'text-emerald-400';
-  if (latency <= target + 6) return 'text-amber-400';
+  const health = classifyLatencyHealth(latency, syncTarget, false);
+  if (health === 'healthy') return 'text-emerald-400';
+  if (health === 'drifting') return 'text-amber-400';
   return 'text-red-400';
 }
 
@@ -347,7 +329,7 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
       // Opt this panel out of the player's wheel/middle-click volume handling —
       // it's a draggable HUD, not part of the video surface.
       data-no-wheel-volume
-      className={`player-fs-popover absolute z-50 w-56 pointer-events-auto ${pos ? '' : 'bottom-16 left-4'}`}
+      className={`player-fs-popover absolute z-50 w-56 pointer-events-auto ${pos ? '' : 'bottom-24 left-4'}`}
       style={pos ? { left: pos.x, top: pos.y } : undefined}
     >
       <div className="stats-hud px-3.5 py-3 text-xs text-textPrimary">

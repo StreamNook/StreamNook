@@ -6542,9 +6542,17 @@ const ChatWidgetInner = ({
     popout: popOutItem ? undefined : 'Shows on the chat beside the stream',
     closet: isTwitch && isAuthenticated ? undefined : isTwitch ? 'Sign in to Twitch to use it' : 'Shows in Twitch chats',
   };
+  const activeChannelDisplayName =
+    (channelOverride ? channelOverride.user_name : currentStream?.user_name) || dropsChannel.login || undefined;
   const lookPanel = (id: LookPanel, control: PopoverControl) =>
     id === 'identity' ? (
-      <ChatIdentityPopover variant="header" control={control} />
+      <ChatIdentityPopover
+        variant="header"
+        control={control}
+        channelLogin={dropsChannel.login || undefined}
+        channelId={dropsChannel.channelId || undefined}
+        channelDisplayName={activeChannelDisplayName}
+      />
     ) : id === 'profiles' ? (
       <ChatProfilePopover control={control} />
     ) : (
@@ -6567,7 +6575,11 @@ const ChatWidgetInner = ({
     ),
     closet: canDressUp && (
       <span className={swapClass}>
-        <ChatIdentityPopover />
+        <ChatIdentityPopover
+          channelLogin={dropsChannel.login || undefined}
+          channelId={dropsChannel.channelId || undefined}
+          channelDisplayName={activeChannelDisplayName}
+        />
       </span>
     ),
     look: (

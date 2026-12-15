@@ -815,10 +815,20 @@ function BlendedChatPaneInner({
   const selected = useMemo(() => channels.filter(isOn), [channels, isOn]);
   const accountId = useAppStore((s) => s.currentUser?.user_id);
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
-  const twitchRooms = useMemo(
-    () => readOnly ? [] : channels.filter((c) => provOf(c) === 'twitch').map((c) => c.channel),
+  const twitchChannels = useMemo(
+    () => (readOnly ? [] : channels.filter((c) => provOf(c) === 'twitch')),
     [channels, readOnly],
   );
+  const twitchRooms = useMemo(
+    () => twitchChannels.map((c) => c.channel),
+    [twitchChannels],
+  );
+  const activeIdentityTwitchChannel = useMemo(() => {
+    const selectedTwitch = selected.filter((c) => provOf(c) === 'twitch');
+    if (selectedTwitch.length === 1) return selectedTwitch[0];
+    if (twitchChannels.length === 1) return twitchChannels[0];
+    return null;
+  }, [selected, twitchChannels]);
   const restrictions = useChatRestrictions(twitchRooms, accountId);
   const restrictionFor = useCallback(
     (c: BlendedChannel) => provOf(c) === 'twitch' ? restrictions.get(twitchRoomLogin(c.channel)) : undefined,
@@ -1156,7 +1166,17 @@ function BlendedChatPaneInner({
               Blended chat · {channels.length} {channels.length === 1 ? 'room' : 'rooms'}
             </span>
             <div className="flex shrink-0 items-center gap-1.5">
-              {twitchRooms.length > 0 && isAuthenticated && Boolean(accountId) && <ChatIdentityPopover variant="bar" />}
+              {twitchRooms.length > 0 && isAuthenticated && Boolean(accountId) && (
+                <ChatIdentityPopover
+                  variant="bar"
+                  channelLogin={
+                    activeIdentityTwitchChannel
+                      ? twitchRoomLogin(activeIdentityTwitchChannel.channel)
+                      : undefined
+                  }
+                  channelDisplayName={activeIdentityTwitchChannel?.channelName}
+                />
+              )}
               <ChatProfilePopover variant="bar" />
               <ChatFilterPopover
                 channelKey="blended"

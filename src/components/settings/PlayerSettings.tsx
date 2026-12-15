@@ -1040,6 +1040,26 @@ const PlayerSettings = () => {
           }
         />
 
+        {!IS_MOBILE && (
+          <SettingsRow
+            title="Stream-bar latency pill"
+            onReset={resetFor(['video_player.show_stream_bar_latency', true])}
+            description="Shows live latency right next to the LIVE button on the player bar. Click to jump live, or Shift+click / right-click to toggle stats."
+            control={
+              <Toggle
+                enabled={videoPlayer?.show_stream_bar_latency ?? true}
+                onChange={() => {
+                  const next = !(videoPlayer?.show_stream_bar_latency ?? true);
+                  updateSettings({
+                    ...settings,
+                    video_player: { ...videoPlayer, show_stream_bar_latency: next },
+                  });
+                }}
+              />
+            }
+          />
+        )}
+
         <SettingsRow
           title={`Buffer: ${videoPlayer?.max_buffer_length ?? 120}s`}
           onReset={resetFor(['video_player.max_buffer_length', 120])}

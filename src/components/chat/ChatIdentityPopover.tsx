@@ -4,7 +4,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
-import { ArrowSquareOut, CoatHanger, MagnifyingGlass, Prohibit, X } from 'phosphor-react';
+import {
+  ArrowCounterClockwise,
+  ArrowSquareOut,
+  CaretDown,
+  CaretUp,
+  CoatHanger,
+  Globe,
+  MagnifyingGlass,
+  Prohibit,
+  UserCircle,
+  X,
+} from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import {
   buildQuickSeventvBadgeSelection,
@@ -23,9 +34,22 @@ import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { usePopoverTrigger, type PopoverControl } from './usePopoverTrigger';
 import { useTooltipStore } from '../../stores/TooltipStore';
 import { openProfileCustomizeInMain } from '../../utils/openProfileCustomizeInMain';
+import { exitPlayerFullscreen } from '../../utils/windowFullscreen';
+import { rankForStored, sortByTier } from '../../utils/badgeOrder';
 import { Tooltip } from '../ui/Tooltip';
 import { FallbackImage } from '../FallbackImage';
 import type { ChatIdentityBadge, ExternalPickerView, NamedChatColor } from '../../types/profileView';
+import {
+  applyOptimisticAuthorityBadge,
+  applyOptimisticChannelBadge,
+  formatChannelBadgeError,
+  getCachedChannelBadges,
+  isApprovalClosedError,
+  isChannelBadgesResult,
+  normalizeChannelLogin,
+  setCachedChannelBadges,
+  type ChannelBadgesResult,
+} from '../../utils/channelBadgesCache';
 
 const POPOVER_WIDTH = 336;
 const LIGHT_WARN =
@@ -35,6 +59,12 @@ export interface ChatIdentityPopoverProps {
   /** Opened from another button, which it hangs from; it draws none of its own. */
   control?: PopoverControl;
   variant?: 'header' | 'bar';
+  /** Active Twitch channel login when opened inside a channel chat. */
+  channelLogin?: string | null;
+  /** Active Twitch channel numeric ID when already known. */
+  channelId?: string | null;
+  /** Optional display label for the active channel (defaults to channelLogin). */
+  channelDisplayName?: string | null;
 }
 
 interface PopoverCoords {
@@ -51,16 +81,41 @@ function computeCoords(el: HTMLElement | null): PopoverCoords {
   return { top, left: Math.round(left) };
 }
 
-export default function ChatIdentityPopover({ variant = 'header', control }: ChatIdentityPopoverProps) {
+export default function ChatIdentityPopover({
+  variant = 'header',
+  control,
+  channelLogin,
+  channelId,
+  channelDisplayName,
+}: ChatIdentityPopoverProps) {
   const [tab, setTab] = useState<'closet' | 'swap'>('closet');
   const [coords, setCoords] = useState<PopoverCoords>({ top: 48, left: 8 });
   const { open, setOpen, triggerRef } = usePopoverTrigger(control, (from) => setCoords(computeCoords(from)));
   const [swapQuery, setSwapQuery] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [showAllChannelOverrides, setShowAllChannelOverrides] = useState(false);
+  const [channelReloadSeq, setChannelReloadSeq] = useState(0);
+  const normalizedChannel = normalizeChannelLogin(channelLogin);
+  const channelLabel = (channelDisplayName || channelLogin || '').trim().replace(/^#+/, '');
+  const [channelState, setChannelState] = useState<{
+    userId: string;
+    login: string;
+    settledKey: string;
+    error: string | null;
+    data: ChannelBadgesResult | null;
+  }>({
+    userId: '',
+    login: '',
+    settledKey: '',
+    error: null,
+    data: null,
+  });
+  const channelMutationSeqRef = useRef(0);
   const popoverRef = useRef<HTMLDivElement>(null);
 
   const currentUser = useAppStore((s) => s.currentUser);
   const shadowMode = useAppStore((s) => s.settings.cosmetics?.paint_shadows) ?? 'all';
+  const storedBadgeOrder = useAppStore((s) => s.settings.chat_design?.badge_order);
   const looks = useCosmeticsClosetStore((s) => s.looks);
   const ext = usePicksStore((s) => s.ext);
   const sn = usePicksStore((s) => s.sn);
@@ -68,6 +123,8 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
   const userId = currentUser?.user_id ?? '';
   const login = currentUser?.login || currentUser?.username || '';
   const displayName = currentUser?.display_name || login || 'You';
+  const channelFetchKey =
+    open && userId && normalizedChannel ? `${userId}:${normalizedChannel}:${channelReloadSeq}` : '';
 
   useEffect(() => {
     ensureCosmeticsClosetStarted();
@@ -78,9 +135,54 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
     void usePicksStore.getState().loadPicks({ userId, login, displayName });
   }, [open, userId, login, displayName]);
 
+  useEffect(() => {
+    if (!channelFetchKey || !normalizedChannel || !userId) return;
+    let cancelled = false;
+    const mutationSeq = channelMutationSeqRef.current;
+    const cached = getCachedChannelBadges(userId, normalizedChannel);
+    void invoke<unknown>('fetch_channel_identity_badges', {
+      channelLogin: normalizedChannel,
+    })
+      .then((res) => {
+        if (cancelled || channelMutationSeqRef.current !== mutationSeq) return;
+        if (isChannelBadgesResult(res)) {
+          setCachedChannelBadges(userId, normalizedChannel, res);
+          setChannelState({
+            userId,
+            login: normalizedChannel,
+            settledKey: channelFetchKey,
+            error: null,
+            data: res,
+          });
+        } else {
+          setChannelState((prev) => ({
+            userId,
+            login: normalizedChannel,
+            settledKey: channelFetchKey,
+            error: null,
+            data: prev.userId === userId && prev.login === normalizedChannel ? prev.data : cached,
+          }));
+        }
+      })
+      .catch((err) => {
+        if (cancelled || channelMutationSeqRef.current !== mutationSeq) return;
+        setChannelState((prev) => ({
+          userId,
+          login: normalizedChannel,
+          settledKey: channelFetchKey,
+          error: String(err),
+          data: prev.userId === userId && prev.login === normalizedChannel ? prev.data : cached,
+        }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [channelFetchKey, normalizedChannel, userId]);
+
   const close = useCallback(() => {
     setOpen(false);
     setSwapQuery('');
+    setShowAllChannelOverrides(false);
   }, []);
 
   const markInside = useOutsidePress(open, [triggerRef, popoverRef], close);
@@ -146,6 +248,30 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
     () => ext?.twitch_selectable.find((b) => b.is_selected) ?? null,
     [ext],
   );
+  const channelData =
+    normalizedChannel && userId
+      ? (channelState.userId === userId && channelState.login === normalizedChannel
+          ? channelState.data
+          : null) ?? getCachedChannelBadges(userId, normalizedChannel)
+      : null;
+  const channelError =
+    channelState.userId === userId &&
+    channelState.login === normalizedChannel &&
+    channelState.settledKey === channelFetchKey
+      ? channelState.error
+      : null;
+  const channelLoading = Boolean(
+    channelFetchKey && !channelData && !channelError && channelState.settledKey !== channelFetchKey,
+  );
+  const wornChannelBadge = useMemo(
+    () => channelData?.badges.find((b) => b.is_selected) ?? null,
+    [channelData],
+  );
+  const wornAuthorityBadge = useMemo(
+    () => channelData?.authority_badges.find((b) => b.is_selected) ?? null,
+    [channelData],
+  );
+  const previewTwitchBadge = wornChannelBadge ?? wornTwitchBadge;
   const wornSnBadge = useMemo(
     () => (sn && !sn.badge_hidden ? sn.badges.find((b) => b.worn) ?? null : null),
     [sn],
@@ -166,6 +292,39 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
   }, [ext, namedColors]);
 
   const filterTerm = swapQuery.trim().toLowerCase();
+  const channelExclusiveSet = useMemo(
+    () => new Set(channelData?.channel_exclusive_ids ?? []),
+    [channelData],
+  );
+  const filteredChannelBadges = useMemo(() => {
+    const list = channelData?.badges ?? [];
+    if (!filterTerm) return list;
+    return list.filter(
+      (b) => b.title.toLowerCase().includes(filterTerm) || b.id.toLowerCase().includes(filterTerm),
+    );
+  }, [channelData, filterTerm]);
+  const channelPrimaryBadges = useMemo(
+    () =>
+      filteredChannelBadges.filter(
+        (b) => b.is_selected || channelExclusiveSet.has(b.id),
+      ),
+    [filteredChannelBadges, channelExclusiveSet],
+  );
+  const channelOverrideBadges = useMemo(
+    () =>
+      filteredChannelBadges.filter(
+        (b) => !b.is_selected && !channelExclusiveSet.has(b.id),
+      ),
+    [filteredChannelBadges, channelExclusiveSet],
+  );
+  const filteredAuthorityBadges = useMemo(() => {
+    const list = channelData?.authority_badges ?? [];
+    if (!filterTerm) return list;
+    return list.filter(
+      (b) => b.title.toLowerCase().includes(filterTerm) || b.id.toLowerCase().includes(filterTerm),
+    );
+  }, [channelData, filterTerm]);
+
   const filteredTwitchBadges = useMemo(() => {
     const list = ext?.twitch_selectable ?? [];
     if (!filterTerm) return list;
@@ -285,10 +444,169 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
     }
   };
 
+  const handleQuickChannelBadge = async (badge: ChatIdentityBadge | null) => {
+    const targetChannelId = channelData?.channel_id || channelId || '';
+    const targetLogin = normalizedChannel;
+    const targetUserId = userId;
+    if (!targetLogin || !targetUserId || !channelData || !targetChannelId || busyKey) return;
+    if (badge === null && !channelData.has_override) return;
+    if (badge !== null && badge.is_selected) return;
+
+    const before = channelData;
+    const optimistic = applyOptimisticChannelBadge(before, badge);
+    const myBusyKey = badge ? `ch:${badge.id}/${badge.version}` : 'ch:global';
+    channelMutationSeqRef.current += 1;
+    setBusyKey(myBusyKey);
+    setCachedChannelBadges(targetUserId, targetLogin, optimistic);
+    setChannelState({
+      userId: targetUserId,
+      login: targetLogin,
+      settledKey: channelFetchKey,
+      error: null,
+      data: optimistic,
+    });
+    try {
+      await invoke('update_channel_chat_identity', {
+        channelId: targetChannelId,
+        badgeId: badge ? badge.id : '',
+        badgeVersion: badge ? badge.version : '',
+        authority: false,
+      });
+    } catch (err) {
+      setCachedChannelBadges(targetUserId, targetLogin, before);
+      setChannelState((prev) =>
+        prev.userId === targetUserId && prev.login === targetLogin
+          ? { ...prev, data: before }
+          : prev,
+      );
+      if (!isApprovalClosedError(err)) {
+        useAppStore
+          .getState()
+          .addToast(formatChannelBadgeError(err, 'Could not switch channel badge'), 'error');
+      }
+    } finally {
+      setBusyKey((cur) => (cur === myBusyKey ? null : cur));
+    }
+  };
+
+  const handleQuickAuthorityBadge = async (badge: ChatIdentityBadge) => {
+    const targetChannelId = channelData?.channel_id || channelId || '';
+    const targetLogin = normalizedChannel;
+    const targetUserId = userId;
+    if (!targetLogin || !targetUserId || !channelData || !targetChannelId || badge.is_selected || busyKey) return;
+
+    const before = channelData;
+    const optimistic = applyOptimisticAuthorityBadge(before, badge);
+    const myBusyKey = `auth:${badge.id}/${badge.version}`;
+    channelMutationSeqRef.current += 1;
+    setBusyKey(myBusyKey);
+    setCachedChannelBadges(targetUserId, targetLogin, optimistic);
+    setChannelState({
+      userId: targetUserId,
+      login: targetLogin,
+      settledKey: channelFetchKey,
+      error: null,
+      data: optimistic,
+    });
+    try {
+      await invoke('update_channel_chat_identity', {
+        channelId: targetChannelId,
+        badgeId: badge.id,
+        badgeVersion: badge.version,
+        authority: true,
+      });
+    } catch (err) {
+      setCachedChannelBadges(targetUserId, targetLogin, before);
+      setChannelState((prev) =>
+        prev.userId === targetUserId && prev.login === targetLogin
+          ? { ...prev, data: before }
+          : prev,
+      );
+      if (!isApprovalClosedError(err)) {
+        useAppStore
+          .getState()
+          .addToast(formatChannelBadgeError(err, 'Could not switch role badge'), 'error');
+      }
+    } finally {
+      setBusyKey((cur) => (cur === myBusyKey ? null : cur));
+    }
+  };
+
+  const handleConnectDrops = () => {
+    close();
+    if (useAppStore.getState().isPlayerFullscreen) {
+      exitPlayerFullscreen();
+    }
+    useAppStore.getState().openDrops({ tab: 'settings' });
+  };
+
   const handleManageCustomize = () => {
     close();
     openProfileCustomizeInMain('customize-closet');
   };
+
+  const handleEditProfile = () => {
+    close();
+    openProfileCustomizeInMain('customize');
+  };
+
+  const orderedPreviewBadges = useMemo(() => {
+    const items: Array<{ tier: string; key: string; node: React.ReactNode }> = [];
+    if (wornAuthorityBadge) {
+      items.push({
+        tier: 'platform',
+        key: `auth:${wornAuthorityBadge.id}/${wornAuthorityBadge.version}`,
+        node: (
+          <img
+            src={wornAuthorityBadge.image_url}
+            alt={wornAuthorityBadge.title}
+            className="h-4 w-4 shrink-0 object-contain"
+          />
+        ),
+      });
+    }
+    if (previewTwitchBadge) {
+      items.push({
+        tier: 'platform',
+        key: `tw:${previewTwitchBadge.id}/${previewTwitchBadge.version}`,
+        node: (
+          <img
+            src={previewTwitchBadge.image_url}
+            alt={previewTwitchBadge.title}
+            className="h-4 w-4 shrink-0 object-contain"
+          />
+        ),
+      });
+    }
+    if (wornSeventvBadge) {
+      items.push({
+        tier: '7tv',
+        key: `7tv:${wornSeventvBadge.badge.id}`,
+        node: (
+          <FallbackImage
+            src={wornSeventvBadge.badge.url}
+            fallbackUrls={wornSeventvBadge.badge.fallbacks}
+            alt={wornSeventvBadge.badge.title}
+            className="h-4 w-4 shrink-0 object-contain"
+          />
+        ),
+      });
+    }
+    if (wornSnBadge?.image_url) {
+      items.push({
+        tier: 'streamnook',
+        key: `sn:${wornSnBadge.name}`,
+        node: (
+          <img
+            src={wornSnBadge.image_url}
+            alt={wornSnBadge.name}
+            className="h-4 w-4 shrink-0 object-contain"
+          />
+        ),
+      });
+    }
+    return sortByTier(items, rankForStored(storedBadgeOrder));
+  }, [wornAuthorityBadge, previewTwitchBadge, wornSeventvBadge, wornSnBadge, storedBadgeOrder]);
 
   const triggerButton = (
     <Tooltip content="Closet: change your look" side="bottom" disabled={open} suppressPointerFocus>
@@ -362,7 +680,7 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
                     type="button"
                     onClick={close}
                     aria-label="Close chat identity popover"
-                    className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
+                    className="-mr-1 grid h-5 w-5 shrink-0 place-items-center rounded-md text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
                   >
                     <X size={11} weight="bold" aria-hidden />
                   </button>
@@ -375,28 +693,11 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
                       : 'border-borderSubtle bg-textPrimary/[0.04]'
                   }`}
                 >
-                  {wornTwitchBadge && (
-                    <img
-                      src={wornTwitchBadge.image_url}
-                      alt={wornTwitchBadge.title}
-                      className="h-4 w-4 shrink-0 object-contain"
-                    />
-                  )}
-                  {wornSeventvBadge && (
-                    <FallbackImage
-                      src={wornSeventvBadge.badge.url}
-                      fallbackUrls={wornSeventvBadge.badge.fallbacks}
-                      alt={wornSeventvBadge.badge.title}
-                      className="h-4 w-4 shrink-0 object-contain"
-                    />
-                  )}
-                  {wornSnBadge?.image_url && (
-                    <img
-                      src={wornSnBadge.image_url}
-                      alt={wornSnBadge.name}
-                      className="h-4 w-4 shrink-0 object-contain"
-                    />
-                  )}
+                  {orderedPreviewBadges.map((item) => (
+                    <span key={item.key} className="inline-flex shrink-0 items-center">
+                      {item.node}
+                    </span>
+                  ))}
                   <span className="min-w-0 truncate">
                     <span
                       className="font-semibold"
@@ -456,17 +757,6 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
                 {tab === 'closet' ? (
                   <div className="space-y-2">
                     <ClosetLooks userId={userId} login={login} displayName={displayName} fallbackColor={activeColorHex} />
-
-                    <div className="border-t border-borderSubtle pt-2">
-                      <button
-                        type="button"
-                        onClick={handleManageCustomize}
-                        className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs font-medium text-textSecondary transition-colors hover:bg-textPrimary/[0.06] hover:text-textPrimary"
-                      >
-                        <span>Manage in Customize</span>
-                        <ArrowSquareOut size={13} aria-hidden />
-                      </button>
-                    </div>
                   </div>
                 ) : (
                   <div className="space-y-2.5">
@@ -497,14 +787,221 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
                     </div>
 
                     <div className="custom-scrollbar max-h-72 space-y-3 overflow-y-auto pr-0.5">
+                      {normalizedChannel && (
+                        <div
+                          data-testid="channel-badges-section"
+                          className="rounded-lg border border-borderSubtle bg-textPrimary/[0.025] p-2"
+                        >
+                          <div className="mb-1.5 flex items-center justify-between gap-2 text-[10.5px] font-semibold tracking-wider text-textMuted">
+                            <span className="truncate">
+                              <span className="uppercase">This channel</span>
+                              <span className="normal-case font-medium tracking-normal text-textSecondary">
+                                {' '}· #{channelLabel}
+                              </span>
+                            </span>
+                            {channelData && !channelData.drops_signed_in ? (
+                              <span className={`shrink-0 normal-case font-normal tracking-normal text-warning ${LIGHT_WARN}`}>
+                                Drops sign-in needed
+                              </span>
+                            ) : channelData?.has_override ? (
+                              <span className="shrink-0 rounded border border-accent/35 bg-accent/10 px-1.5 py-[1px] text-[10px] font-medium leading-tight normal-case tracking-normal text-textPrimary">
+                                Custom
+                              </span>
+                            ) : channelData ? (
+                              <span className="shrink-0 text-[10px] font-normal normal-case tracking-normal text-textMuted">
+                                Using global
+                              </span>
+                            ) : null}
+                          </div>
+
+                          {channelLoading ? (
+                            <div className="grid grid-cols-6 gap-1" aria-label="Loading channel badges">
+                              {Array.from({ length: 6 }).map((_, idx) => (
+                                <div
+                                  key={idx}
+                                  className="h-9 rounded-lg border border-borderSubtle bg-textPrimary/[0.04]"
+                                />
+                              ))}
+                            </div>
+                          ) : channelError && !channelData ? (
+                            <div className="flex items-center justify-between gap-2 rounded-lg border border-borderSubtle bg-textPrimary/[0.03] px-2.5 py-2 text-[11px] text-textSecondary">
+                              <span className="truncate">Could not load #{channelLabel} badges.</span>
+                              <button
+                                type="button"
+                                onClick={() => setChannelReloadSeq((n) => n + 1)}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-borderSubtle px-2 py-0.5 text-[11px] font-medium text-textPrimary transition-colors hover:bg-textPrimary/[0.08]"
+                              >
+                                <ArrowCounterClockwise size={11} aria-hidden />
+                                <span>Retry</span>
+                              </button>
+                            </div>
+                          ) : channelData && !channelData.drops_signed_in ? (
+                            <div className="flex items-center justify-between gap-2 text-[11px] text-textMuted">
+                              <span className="min-w-0">Sign in to Drops to pick a badge for #{channelLabel}.</span>
+                              <button
+                                type="button"
+                                onClick={handleConnectDrops}
+                                className="shrink-0 rounded-md border border-borderSubtle bg-textPrimary/[0.04] px-2 py-1 text-[11px] font-medium text-textPrimary transition-colors hover:bg-textPrimary/[0.10]"
+                              >
+                                Connect
+                              </button>
+                            </div>
+                          ) : channelData ? (
+                            <div className="space-y-2">
+                              {filteredAuthorityBadges.length > 0 && (
+                                <div>
+                                  <div className="mb-1 text-[10px] font-medium text-textMuted">
+                                    Channel role
+                                  </div>
+                                  <div className="grid grid-cols-6 gap-1">
+                                    {filteredAuthorityBadges.map((badge) => (
+                                      <Tooltip
+                                        key={`auth:${badge.id}/${badge.version}`}
+                                        content={badge.title}
+                                        side="top"
+                                      >
+                                        <button
+                                          type="button"
+                                          disabled={Boolean(busyKey)}
+                                          onClick={() => void handleQuickAuthorityBadge(badge)}
+                                          aria-label={`Role badge: ${badge.title}`}
+                                          aria-pressed={badge.is_selected}
+                                          className={`grid h-9 place-items-center rounded-lg border transition-colors ${
+                                            badge.is_selected
+                                              ? 'border-accent/50 bg-accent/15'
+                                              : 'border-borderSubtle bg-textPrimary/[0.03] hover:bg-textPrimary/[0.07]'
+                                          }`}
+                                        >
+                                          <img
+                                            src={badge.image_url}
+                                            alt={badge.title}
+                                            className="h-5 w-5 object-contain"
+                                          />
+                                        </button>
+                                      </Tooltip>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {filteredChannelBadges.length > 0 ? (
+                                <div className="space-y-1.5">
+                                  {filteredAuthorityBadges.length > 0 && (
+                                    <div className="text-[10px] font-medium text-textMuted">
+                                      Channel badge
+                                    </div>
+                                  )}
+                                  {(filterTerm || showAllChannelOverrides || channelPrimaryBadges.length > 0) ? (
+                                    <div className="grid grid-cols-6 gap-1">
+                                      <Tooltip
+                                        content={`Use global Twitch badge in #${channelLabel}`}
+                                        side="top"
+                                      >
+                                        <button
+                                          type="button"
+                                          disabled={Boolean(busyKey)}
+                                          onClick={() => void handleQuickChannelBadge(null)}
+                                          aria-label={`Use global badge in ${channelLabel}`}
+                                          aria-pressed={!channelData.has_override}
+                                          className={`flex h-9 flex-col items-center justify-center gap-0.5 rounded-lg border transition-colors ${
+                                            !channelData.has_override
+                                              ? 'border-accent/50 bg-accent/15 text-textPrimary'
+                                              : 'border-borderSubtle bg-textPrimary/[0.03] text-textMuted hover:bg-textPrimary/[0.07] hover:text-textPrimary'
+                                          }`}
+                                        >
+                                          <Globe size={13} aria-hidden />
+                                          <span className="text-[8.5px] font-medium leading-none">Global</span>
+                                        </button>
+                                      </Tooltip>
+
+                                      {(filterTerm || showAllChannelOverrides
+                                        ? filteredChannelBadges
+                                        : channelPrimaryBadges
+                                      ).map((badge) => {
+                                        const isChannelOnly = channelExclusiveSet.has(badge.id);
+                                        return (
+                                          <Tooltip
+                                            key={`ch:${badge.id}/${badge.version}`}
+                                            content={
+                                              isChannelOnly
+                                                ? `${badge.title} · #${channelLabel}`
+                                                : `${badge.title} (only in #${channelLabel})`
+                                            }
+                                            side="top"
+                                          >
+                                            <button
+                                              type="button"
+                                              disabled={Boolean(busyKey)}
+                                              onClick={() => void handleQuickChannelBadge(badge)}
+                                              aria-label={`${badge.title} in ${channelLabel}`}
+                                              aria-pressed={badge.is_selected}
+                                              className={`grid h-9 place-items-center rounded-lg border transition-colors ${
+                                                badge.is_selected
+                                                  ? 'border-accent/50 bg-accent/15'
+                                                  : 'border-borderSubtle bg-textPrimary/[0.03] hover:bg-textPrimary/[0.07]'
+                                              }`}
+                                            >
+                                              <img
+                                                src={badge.image_url}
+                                                alt={badge.title}
+                                                className="h-5 w-5 object-contain"
+                                              />
+                                            </button>
+                                          </Tooltip>
+                                        );
+                                      })}
+                                    </div>
+                                  ) : (
+                                    <p className="text-[11px] text-textMuted">
+                                      Using your global badge. No channel-specific badges earned in #{channelLabel} yet.
+                                    </p>
+                                  )}
+
+                                  {!filterTerm && channelOverrideBadges.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowAllChannelOverrides((v) => !v)}
+                                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-borderSubtle bg-textPrimary/[0.03] px-2.5 py-1.5 text-left text-[11px] font-medium text-textSecondary transition-colors hover:bg-textPrimary/[0.07] hover:text-textPrimary"
+                                    >
+                                      <span className="min-w-0 truncate">
+                                        {showAllChannelOverrides
+                                          ? `Hide global overrides for #${channelLabel}`
+                                          : `Pick a different badge just for #${channelLabel} (${channelOverrideBadges.length})`}
+                                      </span>
+                                      {showAllChannelOverrides ? (
+                                        <CaretUp size={12} className="shrink-0" aria-hidden />
+                                      ) : (
+                                        <CaretDown size={12} className="shrink-0" aria-hidden />
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
+                              ) : (
+                                <p className="text-[11px] text-textMuted">
+                                  {filterTerm
+                                    ? `No matching badges for #${channelLabel}.`
+                                    : `No channel badges earned in #${channelLabel} yet.`}
+                                </p>
+                              )}
+                            </div>
+                          ) : null}
+                        </div>
+                      )}
+
                       <div>
-                        <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
-                          <span>Twitch badge</span>
-                          {!ext?.drops_signed_in && (
-                            <span className={`normal-case font-normal text-warning ${LIGHT_WARN}`}>
+                        <div className="mb-1.5 flex items-center justify-between gap-2 text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
+                          <span className="truncate">
+                            {normalizedChannel ? 'Global Twitch badge' : 'Twitch badge'}
+                          </span>
+                          {!ext?.drops_signed_in ? (
+                            <span className={`shrink-0 normal-case font-normal tracking-normal text-warning ${LIGHT_WARN}`}>
                               Drops sign-in needed
                             </span>
-                          )}
+                          ) : normalizedChannel && channelData?.has_override ? (
+                            <span className="max-w-[55%] shrink-0 truncate text-[10px] font-normal normal-case tracking-normal text-textMuted">
+                              Overridden in #{channelLabel}
+                            </span>
+                          ) : null}
                         </div>
                         {filteredTwitchBadges.length > 0 ? (
                           <div className="grid grid-cols-6 gap-1">
@@ -682,6 +1179,25 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
                     </div>
                   </div>
                 )}
+
+                <div className="mt-2.5 grid grid-cols-2 gap-1.5 border-t border-borderSubtle pt-2">
+                  <button
+                    type="button"
+                    onClick={handleEditProfile}
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-borderSubtle bg-textPrimary/[0.03] px-2 py-1.5 text-xs font-medium text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
+                  >
+                    <UserCircle size={14} aria-hidden />
+                    <span>Edit profile</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleManageCustomize}
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-borderSubtle bg-textPrimary/[0.03] px-2 py-1.5 text-xs font-medium text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
+                  >
+                    <span>Manage Closet</span>
+                    <ArrowSquareOut size={14} aria-hidden />
+                  </button>
+                </div>
               </motion.div>
             )}
           </AnimatePresence>,

@@ -119,6 +119,10 @@ export interface VideoPlayerSettings {
    *  through, opening each recording where you left. Only applies while
    *  resume_vod_playback is on. Default false. Typed in Rust. */
   continue_watching_live?: boolean;
+  /** Show the live latency pill next to the LIVE button on the desktop player
+   *  control bar. Click jumps to live; Shift+click or right-click toggles the
+   *  stats overlay. Default true. Typed in Rust. */
+  show_stream_bar_latency?: boolean;
 }
 
 export interface CacheSettings {

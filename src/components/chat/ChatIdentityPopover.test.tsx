@@ -28,6 +28,7 @@ import {
   type CosmeticLook,
 } from '../../stores/cosmeticsClosetStore';
 import { usePicksStore } from '../../mobile/profile/picksStore';
+import { clearChannelBadgesCacheForTest, type ChannelBadgesResult } from '../../utils/channelBadgesCache';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -48,6 +49,7 @@ const SAMPLE_EXT: ExternalPickerView = {
 beforeEach(() => {
   invokeMock.mockReset();
   resetCosmeticsClosetStartedForTest();
+  clearChannelBadgesCacheForTest();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -188,5 +190,288 @@ describe('ChatIdentityPopover', () => {
     expect(focusSpy).toHaveBeenCalledTimes(1);
 
     loadPicksSpy.mockRestore();
+  });
+
+  it('loads per-channel Twitch badges, updates optimistically, rolls back on error, and opens Edit profile', async () => {
+    const loadPicksSpy = vi.spyOn(usePicksStore.getState(), 'loadPicks').mockResolvedValue();
+    const openSettingsSpy = vi.spyOn(useAppStore.getState(), 'openSettings').mockImplementation(() => {});
+    const addToastSpy = vi.spyOn(useAppStore.getState(), 'addToast');
+    usePicksStore.setState({
+      ext: {
+        ...SAMPLE_EXT,
+        drops_signed_in: true,
+        twitch_selectable: [
+          {
+            id: 'turbo',
+            version: '1',
+            title: 'Turbo',
+            image_url: 'https://cdn/turbo/3',
+            is_selected: true,
+          },
+        ],
+      },
+    });
+
+    const channelPayload: ChannelBadgesResult = {
+      channel_id: '71092938',
+      channel_login: 'xqc',
+      drops_signed_in: true,
+      has_override: false,
+      badges: [
+        {
+          id: 'subscriber',
+          version: '12',
+          title: '1-Year Subscriber',
+          image_url: 'https://cdn/sub12/3',
+          is_selected: false,
+        },
+        {
+          id: 'turbo',
+          version: '1',
+          title: 'Turbo',
+          image_url: 'https://cdn/turbo/3',
+          is_selected: false,
+        },
+      ],
+      channel_exclusive_ids: ['subscriber'],
+      authority_badges: [
+        {
+          id: 'vip',
+          version: '1',
+          title: 'VIP',
+          image_url: 'https://cdn/vip/3',
+          is_selected: true,
+        },
+      ],
+    };
+
+    let failNextUpdate = false;
+    invokeMock.mockImplementation(async (cmd: unknown) => {
+      if (cmd === 'fetch_channel_identity_badges') return channelPayload;
+      if (cmd === 'update_channel_chat_identity') {
+        if (failNextUpdate) throw new Error('Twitch refused');
+        return { success: true, message: 'Channel badge updated', badge_id: 'subscriber' };
+      }
+      return [];
+    });
+
+    await act(async () => {
+      root.render(<ChatIdentityPopover channelLogin="xQc" channelId="71092938" channelDisplayName="xQc" />);
+    });
+
+    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Closet and badges"]')!;
+    await act(async () => {
+      trigger.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Closet and badges"]')!;
+    const swapTab = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).find(
+      (b) => b.textContent?.includes('One at a time'),
+    )!;
+    await act(async () => {
+      swapTab.click();
+    });
+
+    expect(dialog.textContent).toContain('This channel · #xQc');
+    expect(dialog.textContent).toContain('Using global');
+
+    const subBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="1-Year Subscriber in xQc"]')!;
+    await act(async () => {
+      subBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('update_channel_chat_identity', {
+      channelId: '71092938',
+      badgeId: 'subscriber',
+      badgeVersion: '12',
+      authority: false,
+    });
+    expect(dialog.textContent).toContain('Custom');
+    expect(subBtn.getAttribute('aria-pressed')).toBe('true');
+
+    // Revert back to global fails -> should roll back optimistically and toast
+    failNextUpdate = true;
+    const globalBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Use global badge in xQc"]')!;
+    await act(async () => {
+      globalBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(invokeMock).toHaveBeenCalledWith('update_channel_chat_identity', {
+      channelId: '71092938',
+      badgeId: '',
+      badgeVersion: '',
+      authority: false,
+    });
+    expect(addToastSpy).toHaveBeenCalledWith(expect.stringContaining('Could not switch channel badge'), 'error');
+    expect(dialog.textContent).toContain('Custom');
+
+    // Quick Edit profile shortcut opens Profile -> Customize
+    const editProfileBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.includes('Edit profile'),
+    )!;
+    await act(async () => {
+      editProfileBtn.click();
+    });
+    expect(openSettingsSpy).toHaveBeenCalledWith('Profile', 'customize');
+
+    loadPicksSpy.mockRestore();
+    openSettingsSpy.mockRestore();
+    addToastSpy.mockRestore();
+  });
+
+  it('scopes channel badge cache by userId, fences stale fetches against mutations, shows loading on Retry, and maps NEEDS_DROPS_AUTH cleanly', async () => {
+    const loadPicksSpy = vi.spyOn(usePicksStore.getState(), 'loadPicks').mockResolvedValue();
+    const addToastSpy = vi.spyOn(useAppStore.getState(), 'addToast');
+    usePicksStore.setState({ ext: { ...SAMPLE_EXT, drops_signed_in: true } });
+
+    const u1Payload: ChannelBadgesResult = {
+      channel_id: '71092938',
+      channel_login: 'xqc',
+      drops_signed_in: true,
+      has_override: false,
+      badges: [
+        {
+          id: 'subscriber',
+          version: '12',
+          title: '1-Year Subscriber',
+          image_url: 'https://cdn/sub12/3',
+          is_selected: false,
+        },
+      ],
+      channel_exclusive_ids: ['subscriber'],
+      authority_badges: [],
+    };
+    const u2Payload: ChannelBadgesResult = {
+      channel_id: '71092938',
+      channel_login: 'xqc',
+      drops_signed_in: true,
+      has_override: false,
+      badges: [],
+      channel_exclusive_ids: [],
+      authority_badges: [],
+    };
+
+    let fetchCount = 0;
+    let resolveDeferredFetch: ((v: ChannelBadgesResult) => void) | null = null;
+    invokeMock.mockImplementation(async (cmd: unknown) => {
+      if (cmd === 'fetch_channel_identity_badges') {
+        fetchCount += 1;
+        if (fetchCount === 1) return u1Payload;
+        if (fetchCount === 2) {
+          return await new Promise<ChannelBadgesResult>((resolve) => {
+            resolveDeferredFetch = resolve;
+          });
+        }
+        if (fetchCount === 3) throw new Error('HTTP 500');
+        if (fetchCount === 4) {
+          return await new Promise<ChannelBadgesResult>(() => {});
+        }
+        return u2Payload;
+      }
+      if (cmd === 'update_channel_chat_identity') {
+        return { success: true, message: 'ok', badge_id: 'subscriber' };
+      }
+      return [];
+    });
+
+    await act(async () => {
+      root.render(<ChatIdentityPopover channelLogin="xQc" channelDisplayName="xQc" />);
+    });
+
+    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Closet and badges"]')!;
+    await act(async () => {
+      trigger.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    // Close and reopen on cached channel -> triggers background fetch #2 while cached u1 data is shown
+    await act(async () => {
+      document.body.querySelector<HTMLButtonElement>('button[aria-label="Close chat identity popover"]')!.click();
+    });
+    await act(async () => {
+      trigger.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Closet and badges"]')!;
+    const swapTab = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).find(
+      (b) => b.textContent?.includes('One at a time'),
+    )!;
+    await act(async () => {
+      swapTab.click();
+    });
+
+    // Click subscriber while background fetch #2 is still in flight
+    const subBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="1-Year Subscriber in xQc"]')!;
+    await act(async () => {
+      subBtn.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(dialog.textContent).toContain('Custom');
+
+    // Now stale pre-mutation fetch #2 resolves -> must NOT overwrite Custom back to Using global
+    await act(async () => {
+      resolveDeferredFetch?.(u1Payload);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(dialog.textContent).toContain('Custom');
+
+    // Switch account from u1 to u2 -> u1 cached badges must NOT leak; fetch #3 rejects -> Retry shows skeleton
+    await act(async () => {
+      useAppStore.setState({
+        currentUser: {
+          user_id: 'u2',
+          login: 'alt_account',
+          username: 'alt_account',
+          display_name: 'alt_account',
+        } as never,
+      });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(dialog.querySelector('button[aria-label="1-Year Subscriber in xQc"]')).toBeNull();
+    expect(dialog.textContent).toContain('Could not load #xQc badges.');
+
+    const retryBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.includes('Retry'),
+    )!;
+    await act(async () => {
+      retryBtn.click();
+    });
+    expect(dialog.querySelector('[aria-label="Loading channel badges"]')).not.toBeNull();
+    expect(dialog.textContent).not.toContain('Could not load #xQc badges.');
+
+    // Verify NEEDS_DROPS_AUTH maps to friendly message and APPROVAL_CLOSED stays quiet
+    clearChannelBadgesCacheForTest();
+    useAppStore.setState({
+      currentUser: { user_id: 'u3', login: 'third', username: 'third', display_name: 'third' } as never,
+    });
+    let updateErr = 'NEEDS_DROPS_AUTH';
+    invokeMock.mockImplementation(async (cmd: unknown) => {
+      if (cmd === 'fetch_channel_identity_badges') return u1Payload;
+      if (cmd === 'update_channel_chat_identity') throw new Error(updateErr);
+      return [];
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    const subBtn3 = dialog.querySelector<HTMLButtonElement>('button[aria-label="1-Year Subscriber in xQc"]')!;
+    await act(async () => {
+      subBtn3.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(addToastSpy).toHaveBeenCalledWith('Connect Twitch Drops to change channel badges.', 'error');
+
+    addToastSpy.mockClear();
+    updateErr = 'APPROVAL_CLOSED';
+    await act(async () => {
+      subBtn3.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(addToastSpy).not.toHaveBeenCalled();
+
+    loadPicksSpy.mockRestore();
+    addToastSpy.mockRestore();
   });
 });

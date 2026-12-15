@@ -1,6 +1,7 @@
 // Open Settings -> Profile -> Customize (Closet section) from either the main window or a MultiChat popout.
 
 import { useAppStore } from '../stores/AppStore';
+import { exitPlayerFullscreen } from './windowFullscreen';
 import { Logger } from './logger';
 
 function isPopoutWindow(): boolean {
@@ -23,6 +24,9 @@ export function openProfileCustomizeInMain(section = 'customize-closet'): void {
         Logger.error('[openProfileCustomizeInMain] failed to emit to main:', err);
       });
     return;
+  }
+  if (useAppStore.getState().isPlayerFullscreen) {
+    exitPlayerFullscreen();
   }
   useAppStore.getState().openSettings('Profile', section);
 }

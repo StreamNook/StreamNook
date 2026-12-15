@@ -799,6 +799,8 @@ allow = [
   "get_eventsub_session_id",
   "fetch_chat_identity_badges",
   "update_chat_identity",
+  "fetch_channel_identity_badges",
+  "update_channel_chat_identity",
   "receive_badge_data",
   "receive_update_result",
   "get_streamnook_identity",

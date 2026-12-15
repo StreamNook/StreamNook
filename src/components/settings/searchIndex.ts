@@ -371,6 +371,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Player',
     section: 'Latency & Buffering',
     sectionId: 'settings-section-latency',
+    title: 'Stream-bar latency pill',
+    description: 'Shows live latency beside the LIVE button on the player bar with health state and click-to-jump-live. Live delay, latency readout, stream bar stats.'
+  },
+  {
+    tab: 'Player',
+    section: 'Latency & Buffering',
+    sectionId: 'settings-section-latency',
     title: 'Buffer',
     description: 'How much video the player keeps loaded ahead of playback; more is steadier on a shaky connection but adds delay. Previously "Buffer up to a set length".'
   },

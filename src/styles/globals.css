@@ -6618,6 +6618,141 @@ html[data-fs-chat-available] .video-player-container .plyr--fullscreen-fallback 
   opacity: 0.5;
 }
 
+/* Stream-bar live latency pill (injected directly after .sn-live-btn).
+   Zero compositor animations (watching gate), tabular numerals + fixed min-width
+   so decimal ticks never shift adjacent controls, color-coded health dot synced
+   with PlayerStatsOverlay thresholds. */
+.video-player-container .plyr__control.sn-latency-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  min-width: 58px;
+  padding: 0 7px;
+  margin-left: 2px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.video-player-container .plyr__control.sn-latency-pill[hidden] {
+  display: none;
+}
+.video-player-container .plyr__control.sn-latency-pill:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  text-shadow: none;
+}
+.video-player-container .plyr__control.sn-latency-pill:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.sn-latency-pill__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: #34d399;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="healthy"] .sn-latency-pill__dot {
+  background: #34d399;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="paused"] {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.78);
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="paused"] .sn-latency-pill__dot {
+  background: rgba(255, 255, 255, 0.55);
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="paused"]:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.13);
+  color: #ffffff;
+  text-shadow: none;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="drifting"] {
+  border-color: rgba(251, 191, 36, 0.34);
+  background: rgba(251, 191, 36, 0.11);
+  color: #fde68a;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="drifting"] .sn-latency-pill__dot {
+  background: #fbbf24;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="drifting"]:hover {
+  border-color: rgba(251, 191, 36, 0.54);
+  background: rgba(251, 191, 36, 0.2);
+  color: #fef3c7;
+  text-shadow: none;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="buffering"] {
+  border-color: rgba(248, 113, 113, 0.38);
+  background: rgba(248, 113, 113, 0.14);
+  color: #fecaca;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="buffering"] .sn-latency-pill__dot {
+  background: #f87171;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="buffering"]:hover {
+  border-color: rgba(248, 113, 113, 0.58);
+  background: rgba(248, 113, 113, 0.24);
+  color: #fee2e2;
+  text-shadow: none;
+}
+.video-player-container .plyr__control.sn-latency-pill .plyr__tooltip {
+  left: 50%;
+  transform: translate(-50%, 6px) scale(0.94);
+  transform-origin: 50% 100%;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  text-align: left;
+  width: max-content;
+  max-width: 360px;
+  color: rgba(255, 255, 255, 0.94);
+  background: color-mix(in srgb, #141418 calc(92% + (1 - var(--glass-strength, 1)) * 8%), transparent);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.video-player-container .plyr__control.sn-latency-pill .plyr__tooltip::before {
+  left: 50%;
+  transform: translateX(-50%);
+  border-top-color: #141418;
+}
+.video-player-container .plyr__control.sn-latency-pill:hover .plyr__tooltip,
+.video-player-container .plyr__control.sn-latency-pill:focus-visible .plyr__tooltip {
+  transform: translate(-50%, 0) scale(1);
+}
+.sn-latency-tip__row {
+  display: block;
+  white-space: nowrap;
+}
+.sn-latency-tip__hint {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 10.5px;
+}
+/* Keep PiP and narrow player bars uncluttered for essential transport controls. */
+.video-player-container[data-pip-overlay="true"] .plyr__control.sn-latency-pill,
+.video-player-container .plyr__control.sn-latency-pill[data-narrow="true"] {
+  display: none;
+}
+@media (max-width: 560px) {
+  .video-player-container .plyr__control.sn-latency-pill {
+    display: none;
+  }
+}
+
 /* ===== Watching gate =====
    `data-watching` is set on <html> while a stream is actually on screen (see
    App.tsx). Decorative chrome animations are the app's character while you are
@@ -6915,13 +7050,13 @@ html[data-sn-still-chat] [class*="sn-bttv-anim-"] {
 
 /* Tooltip */
 .video-player-container .plyr__tooltip {
-  background: color-mix(in srgb, #000 calc(85% + (1 - var(--glass-strength, 1)) * 15%), transparent);
+  background: color-mix(in srgb, #141418 calc(92% + (1 - var(--glass-strength, 1)) * 8%), transparent);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--color-border-light);
-  border-radius: 4px;
-  color: var(--color-text-primary);
-  font-size: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 12px;
 }
 
 /* The settings menu (gear) wears the glaze flyout like every other menu in the

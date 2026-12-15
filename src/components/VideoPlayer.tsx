@@ -48,6 +48,12 @@ import { isCodecFailure } from '../utils/codecFailure';
 import BroadcastTimeline from './BroadcastTimeline';
 import VodMutedMarks from './VodMutedMarks';
 import { exactSeekPointer, injectPlyrControl } from '../utils/plyrControls';
+import {
+  buildLatencySnapshot,
+  LATENCY_PILL_HTML,
+  paintLatencyPill,
+  type HlsLatencySource,
+} from '../utils/streamBarLatency';
 import { attachFineScrub } from '../utils/plyrFineScrub';
 import { pickStoryboardVariant, storyboardToPlyrThumbnails, type PlyrThumbnailSet } from '../utils/storyboard';
 import { useCurrentChapter } from '../hooks/useCurrentChapter';
@@ -367,8 +373,14 @@ const VideoPlayer = () => {
       return next;
     });
   }, []);
+  const toggleStatsRef = useRef(toggleStats);
+  toggleStatsRef.current = toggleStats;
   const showStatsRef = useRef(showStats);
   showStatsRef.current = showStats;
+  const showStreamBarLatency = useAppStore((s) => s.settings.video_player?.show_stream_bar_latency ?? true);
+  const latencyPillNodeRef = useRef<HTMLButtonElement | null>(null);
+  const latencyComputedAtRef = useRef(0);
+  const lastLatencyBufferingRef = useRef(false);
   const overlayTimerRef = useRef<NodeJS.Timeout | null>(null);
   const OVERLAY_HIDE_DELAY = 2600; // Match Plyr's native control hide timing (2.6s)
 
@@ -590,6 +602,112 @@ const VideoPlayer = () => {
     liveStateRef.current = 'behind';
     if (btn) paintLiveButton(btn, 'behind');
   }, [liveRewind, playerReady]);
+
+  const statsAvailable =
+    currentMediaType === 'live' && !liveRewind && !!streamUrl && streamUrl !== 'offline';
+
+  // Live latency pill beside LIVE: glanceable tabular seconds behind live with
+  // color-coded health state. Left-click jumps to live; Shift+click, right-click,
+  // or Shift+Enter/Shift+Space toggles the full stats overlay. Painted directly
+  // on DOM nodes inside updateLiveTimeDisplay (zero React re-renders per frame).
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!playerReady || !statsAvailable || !showStreamBarLatency || !container) {
+      if (latencyPillNodeRef.current) {
+        latencyPillNodeRef.current.remove();
+        latencyPillNodeRef.current = null;
+      }
+      container?.querySelector('[data-streamnook-latency]')?.remove();
+      return;
+    }
+    let insertedBtn: HTMLButtonElement | null = null;
+    let narrowObserver: ResizeObserver | null = null;
+    const syncNarrow = (btn: HTMLButtonElement) => {
+      const next = container.clientWidth > 0 && container.clientWidth <= 560 ? 'true' : 'false';
+      if (btn.dataset.narrow !== next) btn.dataset.narrow = next;
+    };
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleStatsRef.current();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.shiftKey && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleStatsRef.current();
+      }
+    };
+    const cancel = injectPlyrControl(container, {
+      attr: 'data-streamnook-latency',
+      className: 'sn-latency-pill',
+      html: LATENCY_PILL_HTML,
+      onClick: (e) => {
+        if (e.shiftKey) {
+          toggleStatsRef.current();
+        } else {
+          liveActionRef.current();
+        }
+      },
+      place: (controls) => {
+        const liveBtn = controls.querySelector('[data-streamnook-live]');
+        if (liveBtn) return { after: liveBtn };
+        const times = controls.querySelectorAll(':scope > .plyr__time');
+        const last = times[times.length - 1];
+        if (last) return { after: last };
+        const progress = controls.querySelector('.plyr__progress__container');
+        return progress ? { after: progress } : null;
+      },
+      onInserted: (btn) => {
+        insertedBtn = btn;
+        btn.hidden = true;
+        syncNarrow(btn);
+        if (typeof ResizeObserver !== 'undefined') {
+          narrowObserver = new ResizeObserver(() => syncNarrow(btn));
+          narrowObserver.observe(container);
+        }
+        btn.addEventListener('contextmenu', onContextMenu);
+        btn.addEventListener('keydown', onKeyDown);
+        latencyPillNodeRef.current = btn;
+        latencyComputedAtRef.current = 0;
+        const snap = buildLatencySnapshot({
+          hls: hlsRef.current as unknown as HlsLatencySource | null,
+          video: videoRef.current,
+          buffering: bufferingRef.current,
+          paused: videoRef.current?.paused ?? false,
+          statsOpen: showStatsRef.current,
+        });
+        paintLatencyPill(btn, snap);
+      },
+    });
+    return () => {
+      cancel();
+      narrowObserver?.disconnect();
+      if (insertedBtn) {
+        insertedBtn.removeEventListener('contextmenu', onContextMenu);
+        insertedBtn.removeEventListener('keydown', onKeyDown);
+        insertedBtn.remove();
+      } else {
+        container.querySelector('[data-streamnook-latency]')?.remove();
+      }
+      if (latencyPillNodeRef.current === insertedBtn) {
+        latencyPillNodeRef.current = null;
+      }
+    };
+  }, [playerReady, statsAvailable, showStreamBarLatency]);
+
+  useEffect(() => {
+    const pill = latencyPillNodeRef.current;
+    if (!pill || !pill.isConnected) return;
+    const snap = buildLatencySnapshot({
+      hls: hlsRef.current as unknown as HlsLatencySource | null,
+      video: videoRef.current,
+      buffering: bufferingRef.current,
+      paused: videoRef.current?.paused ?? false,
+      statsOpen: showStats,
+    });
+    paintLatencyPill(pill, snap);
+  }, [showStats]);
 
   // Capture phase so it runs before the player's own pointer handlers; the
   // toggle itself is excluded so it can open and close the panel cleanly.
@@ -1081,6 +1199,27 @@ const VideoPlayer = () => {
         }
         const btn = liveBtnNodeRef.current;
         if (btn && btn.isConnected) paintLiveButton(btn, nextState);
+
+        let latencyPill = latencyPillNodeRef.current;
+        if (!latencyPill || !latencyPill.isConnected) {
+          latencyPill = container.querySelector<HTMLButtonElement>('[data-streamnook-latency]');
+          latencyPillNodeRef.current = latencyPill;
+        }
+        if (latencyPill) {
+          const bufferingChanged = lastLatencyBufferingRef.current !== bufferingRef.current;
+          if (bufferingChanged || now - latencyComputedAtRef.current >= 900) {
+            lastLatencyBufferingRef.current = bufferingRef.current;
+            latencyComputedAtRef.current = now;
+            const snap = buildLatencySnapshot({
+              hls: hlsRef.current as unknown as HlsLatencySource | null,
+              video,
+              buffering: bufferingRef.current,
+              paused: video.paused,
+              statsOpen: showStatsRef.current,
+            });
+            paintLatencyPill(latencyPill, snap);
+          }
+        }
       }
       const nextText = liveTextRef.current;
       // Behind the edge the readout is the broadcast timestamp. Written here
@@ -2960,8 +3099,12 @@ const VideoPlayer = () => {
     // Play, pause and seeks change what the readout says, so they recompute at
     // once instead of waiting for the next tick; every event re-checks the tick.
     const wakeLiveTime = (e: Event) => {
+      if (e.type === 'pause') {
+        bufferingRef.current = false;
+      }
       if (liveWake(e.type).recompute) {
         liveTextComputedAtRef.current = 0;
+        latencyComputedAtRef.current = 0;
         updateLiveTimeDisplay();
       }
       syncLiveTick();
@@ -2971,6 +3114,7 @@ const VideoPlayer = () => {
     const offLiveVisibility = onWindowVisibility(() => {
       if (!isWindowHidden()) {
         liveTextComputedAtRef.current = 0;
+        latencyComputedAtRef.current = 0;
         updateLiveTimeDisplay();
       }
       syncLiveTick();
@@ -3659,8 +3803,6 @@ const VideoPlayer = () => {
     if (!value) return;
     value.textContent = qualityLabel(autoQuality ? 'auto' : (activeQuality ?? settings.quality), autoQuality, undefined, sourceQuality);
   }, [autoQuality, activeQuality, settings.quality, sourceQuality]);
-
-  const statsAvailable = currentMediaType === 'live' && !liveRewind && !!streamUrl && streamUrl !== 'offline';
 
   // The menu DOM can appear after this fires, so retry until it exists.
   useEffect(() => {

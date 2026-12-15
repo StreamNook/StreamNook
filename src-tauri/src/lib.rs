@@ -3197,6 +3197,8 @@ pub fn run() {
             fetch_chat_identity_badges,
             #[cfg(desktop)]
             update_chat_identity,
+            fetch_channel_identity_badges,
+            update_channel_chat_identity,
             #[cfg(desktop)]
             receive_badge_data,
             #[cfg(desktop)]

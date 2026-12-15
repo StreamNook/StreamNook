@@ -1694,7 +1694,7 @@ const ProfileSettings = () => {
       {profileTab === 'customize' && (
         // Wide window: the cosmetics on the left, the chat preview held in
         // view on the right while you browse. Narrower: the preview leads.
-        <div ref={customizeRef} className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(320px,402px)]">
+        <div id="customize" ref={customizeRef} className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(320px,402px)]">
           <aside className="xl:sticky xl:top-2 xl:order-2">
             <div ref={setCardSlot} className="mb-5" />
             <ProfileChatPreview

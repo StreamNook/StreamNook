@@ -267,6 +267,11 @@ pub struct VideoPlayerSettings {
     /// keeps it through every other save), read only by the core.
     #[serde(default)]
     pub vertical_view: bool,
+    /// Desktop player control bar: show the live latency pill next to the LIVE
+    /// button (e.g. `1.8s` with health state, click to jump live, Shift+click
+    /// or right-click to toggle stats). On by default.
+    #[serde(default = "default_true")]
+    pub show_stream_bar_latency: bool,
 }
 
 fn default_background_mode() -> String {
@@ -321,6 +326,7 @@ impl Default for VideoPlayerSettings {
             zoom_to_fill: false,
             swipe_dials: true,
             vertical_view: false,
+            show_stream_bar_latency: true,
         }
     }
 }
