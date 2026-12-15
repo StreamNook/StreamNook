@@ -7,7 +7,7 @@
 // unmount, which AnimatePresence handles and a CSS transition cannot. The
 // app-wide MotionScope already supplies framer's reducedMotion, so the Motion
 // setting governs this for free.
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useMobileNavStore } from '../navStore';
@@ -62,7 +62,9 @@ const SETTLE = { type: 'spring', stiffness: 560, damping: 42, mass: 0.7 } as con
 
 // Inner surface owns the drag state; it unmounts when the sheet closes, so
 // drag position resets naturally without any state-sync effect.
-const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
+const SheetSurface: React.FC<
+  Omit<MobileSheetProps, 'open'> & { openSeq: number; openRef: React.MutableRefObject<boolean> }
+> = ({
   onClose,
   title,
   titleRight,
@@ -72,13 +74,13 @@ const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
   flush = false,
   backdrop,
   cover = false,
+  openSeq,
+  openRef,
 }) => {
-  const [dragY, setDragY] = useState(0);
+  const dragWrapRef = useRef<HTMLDivElement>(null);
+  const dragYRef = useRef(0);
+  const closeResetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cap = `min(calc(100dvh * ${maxHeightFraction}), calc(100dvh - var(--sn-kb, 0px) - ${SAFE_T} - 12px))`;
-  // Mirrors dragStart as STATE because the transition is chosen during render: a
-  // finger drag must track 1:1 with no easing, a release should spring. Reading
-  // the ref in render would not re-render when the drag begins.
-  const [dragging, setDragging] = useState(false);
   const dragStart = useRef<number | null>(null);
   // Content that has scrolled under the handle fades out (.sn-fade-top) rather
   // than meeting it with a hard edge. At rest there is no fade. Only the flip
@@ -88,26 +90,71 @@ const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
     setScrolled(e.currentTarget.scrollTop > 1);
   }, []);
 
+  const resetDrag = useCallback((animate = false) => {
+    dragStart.current = null;
+    dragYRef.current = 0;
+    if (closeResetTimer.current !== null) {
+      clearTimeout(closeResetTimer.current);
+      closeResetTimer.current = null;
+    }
+    if (dragWrapRef.current) {
+      dragWrapRef.current.style.transition = animate ? 'transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1)' : 'none';
+      dragWrapRef.current.style.transform = '';
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    resetDrag(false);
+  }, [openSeq, resetDrag]);
+
+  useEffect(() => {
+    return () => {
+      if (closeResetTimer.current !== null) {
+        clearTimeout(closeResetTimer.current);
+        closeResetTimer.current = null;
+      }
+    };
+  }, []);
+
   const onPointerDown = useCallback((e: React.PointerEvent) => {
+    if (closeResetTimer.current !== null) {
+      clearTimeout(closeResetTimer.current);
+      closeResetTimer.current = null;
+    }
     dragStart.current = e.clientY;
-    setDragging(true);
+    dragYRef.current = 0;
+    if (dragWrapRef.current) dragWrapRef.current.style.transition = 'none';
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }, []);
 
   const onPointerMove = useCallback((e: React.PointerEvent) => {
     if (dragStart.current === null) return;
-    setDragY(Math.max(0, e.clientY - dragStart.current));
+    const nextY = Math.max(0, e.clientY - dragStart.current);
+    dragYRef.current = nextY;
+    if (dragWrapRef.current) {
+      dragWrapRef.current.style.transform = nextY > 0 ? `translate3d(0, ${nextY}px, 0)` : '';
+    }
   }, []);
 
   const onPointerUp = useCallback(() => {
     if (dragStart.current === null) return;
     dragStart.current = null;
-    setDragging(false);
-    setDragY((y) => {
-      if (y > DISMISS_DISTANCE) onClose();
-      return 0;
-    });
-  }, [onClose]);
+    const releasedY = dragYRef.current;
+    if (releasedY > DISMISS_DISTANCE) {
+      onClose();
+      closeResetTimer.current = setTimeout(() => {
+        closeResetTimer.current = null;
+        if (openRef.current) resetDrag(true);
+      }, 180);
+      return;
+    }
+    resetDrag(true);
+  }, [onClose, openRef, resetDrag]);
+
+  const onPointerCancel = useCallback(() => {
+    if (dragStart.current === null) return;
+    resetDrag(true);
+  }, [resetDrag]);
 
   return (
     // Root is a motion element so AnimatePresence waits for this whole subtree's
@@ -133,13 +180,14 @@ const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
         }}
         onClick={onClose}
       />
+      <div ref={dragWrapRef} className="absolute inset-0 pointer-events-none">
       <motion.div
         // Capped and centred rather than edge to edge: a sheet stretched across a
         // tablet or an unfolded Fold puts its controls a hand-span apart.
         className={
           cover
-            ? 'absolute inset-0 w-full bg-background flex flex-col isolate'
-            : 'absolute inset-x-0 bottom-0 mx-auto w-full max-w-[640px] glass-modal rounded-b-none flex flex-col isolate'
+            ? 'pointer-events-auto absolute inset-0 w-full bg-background flex flex-col isolate'
+            : 'pointer-events-auto absolute inset-x-0 bottom-0 mx-auto w-full max-w-[640px] glass-modal rounded-b-none flex flex-col isolate'
         }
         data-sheet-cover={cover ? '' : undefined}
         // Rides the soft keyboard. The app draws edge to edge, so the viewport
@@ -164,9 +212,9 @@ const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
               }
         }
         initial={{ y: '100%' }}
-        animate={{ y: dragY }}
+        animate={{ y: 0 }}
         exit={{ y: '100%' }}
-        transition={dragging ? { duration: 0 } : SETTLE}
+        transition={SETTLE}
       >
         {backdrop && (
           <div
@@ -185,7 +233,7 @@ const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
+            onPointerCancel={onPointerCancel}
           >
             <div className="w-9 h-1 rounded-full bg-textMuted/40" />
             {/* The sheet title the iPhone uses, 16/600: at 14 it read as a
@@ -227,6 +275,7 @@ const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
           {children}
         </div>
       </motion.div>
+      </div>
     </motion.div>
   );
 };
@@ -263,11 +312,22 @@ export const MobileSheet: React.FC<MobileSheetProps> = ({ open, onClose: onClose
     };
   }, [open, sheetId, pushSheet, popSheet]);
 
+  const openRef = useRef(open);
+  useLayoutEffect(() => {
+    openRef.current = open;
+  }, [open]);
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [openSeq, setOpenSeq] = useState(open ? 1 : 0);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) setOpenSeq((s) => s + 1);
+  }
+
   // The portal stays mounted so AnimatePresence has somewhere to play the exit.
   // An empty portal container costs nothing.
   return createPortal(
     <AnimatePresence onExitComplete={onExited}>
-      {open && <SheetSurface key="sheet" onClose={onCloseProp} {...rest} />}
+      {open && <SheetSurface key="sheet" openSeq={openSeq} openRef={openRef} onClose={onCloseProp} {...rest} />}
     </AnimatePresence>,
     document.body,
   );

@@ -187,7 +187,14 @@ const MobileApp: React.FC = () => {
       ],
       { duration: 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
     );
-  });
+  }, [chatsRise, chatsShown, shellHidden]);
+
+  useEffect(() => {
+    document.body.dataset.snMobile = 'true';
+    return () => {
+      delete document.body.dataset.snMobile;
+    };
+  }, []);
 
   useEffect(() => installBackHandler(), []);
   useEffect(() => {

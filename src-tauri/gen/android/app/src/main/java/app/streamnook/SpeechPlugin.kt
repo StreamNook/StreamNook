@@ -37,8 +37,10 @@ class SpeechPlugin(private val activity: Activity) : Plugin(activity) {
   private var ready = false
   private var starting = false
   private var failedAt = 0L
+  private var engineGeneration = 0
   private var counter = 0
   private val waiting = ArrayList<Pair<String, Invoke>>()
+  private val initTimeoutTask = Runnable { if (!ready && failedAt == 0L) fail() }
 
   @Command
   fun speak(invoke: Invoke) {
@@ -47,6 +49,7 @@ class SpeechPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   private fun enqueue(text: String, invoke: Invoke) {
+    if (activity.isFinishing || activity.isDestroyed) return answer(invoke, false)
     if (failedAt != 0L) {
       if (System.currentTimeMillis() - failedAt < RETRY_MS) return answer(invoke, false)
       // Time to try the engine again.
@@ -56,6 +59,10 @@ class SpeechPlugin(private val activity: Activity) : Plugin(activity) {
     if (ready) {
       say(text, invoke)
     } else {
+      if (waiting.size >= MAX_WAITING) {
+        val dropped = waiting.removeAt(0)
+        answer(dropped.second, false)
+      }
       waiting.add(Pair(text, invoke))
       start()
     }
@@ -64,15 +71,18 @@ class SpeechPlugin(private val activity: Activity) : Plugin(activity) {
   private fun start() {
     if (starting) return
     starting = true
-    tts = TextToSpeech(activity.applicationContext) { status -> main.post { onInit(status) } }
+    val gen = ++engineGeneration
+    tts = TextToSpeech(activity.applicationContext) { status -> main.post { onInit(status, gen) } }
     // An engine that never answers fails the waiting lines instead of hanging them.
-    main.postDelayed({ if (!ready && failedAt == 0L) fail() }, INIT_TIMEOUT_MS)
+    main.removeCallbacks(initTimeoutTask)
+    main.postDelayed(initTimeoutTask, INIT_TIMEOUT_MS)
   }
 
-  private fun onInit(status: Int) {
-    if (failedAt != 0L) return
+  private fun onInit(status: Int, gen: Int) {
+    if (gen != engineGeneration || failedAt != 0L) return
+    main.removeCallbacks(initTimeoutTask)
     val engine = tts
-    if (status != TextToSpeech.SUCCESS || engine == null) return fail()
+    if (status != TextToSpeech.SUCCESS || engine == null || activity.isFinishing || activity.isDestroyed) return fail()
     val language = engine.setLanguage(Locale.getDefault())
     if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) return fail()
     ready = true
@@ -89,8 +99,11 @@ class SpeechPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   private fun fail() {
+    engineGeneration++
+    main.removeCallbacks(initTimeoutTask)
     failedAt = System.currentTimeMillis()
     ready = false
+    starting = false
     tts?.shutdown()
     tts = null
     val lines = ArrayList(waiting)
@@ -105,5 +118,6 @@ class SpeechPlugin(private val activity: Activity) : Plugin(activity) {
   companion object {
     private const val INIT_TIMEOUT_MS = 10_000L
     private const val RETRY_MS = 60_000L
+    private const val MAX_WAITING = 16
   }
 }

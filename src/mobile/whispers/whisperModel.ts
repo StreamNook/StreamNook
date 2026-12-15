@@ -269,10 +269,20 @@ export function threadItems(messages: StoredWhisperMessage[], nowMs: number): Th
 // closed by a link (or by Back) brings its words back when it opens again.
 // Kept for the page's life; an account change clears it (whisperInbox).
 const drafts = new Map<string, string>();
+const MAX_DRAFTS = 64;
 // Where a re-keyed conversation's draft went: Rust files a new conversation's
 // first send under Twitch's own key and reports the old one as `replaced_key`.
 const forwards = new Map<string, string>();
+const MAX_FORWARD_ENTRIES = 128;
 const MAX_FORWARDS = 8;
+
+function capMap<K, V>(map: Map<K, V>, limit: number): void {
+  while (map.size > limit) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
 
 /** The drafts key for one account's conversation. Twitch user ids are digits,
  *  so the first colon always ends the owner. */
@@ -302,8 +312,11 @@ export function getWhisperDraft(key: string): string {
 /** Keep the composer's text; an empty text forgets it. */
 export function setWhisperDraft(key: string, text: string): void {
   const home = latestDraftKey(key);
-  if (text) drafts.set(home, text);
-  else drafts.delete(home);
+  drafts.delete(home);
+  if (text) {
+    drafts.set(home, text);
+    capMap(drafts, MAX_DRAFTS);
+  }
 }
 
 export function clearWhisperDraft(key: string): void {
@@ -315,11 +328,15 @@ export function clearWhisperDraft(key: string): void {
  *  empty value is never written. */
 export function forwardWhisperDraft(from: string, to: string): void {
   if (from === to) return;
+  forwards.delete(from);
   forwards.set(from, to);
+  capMap(forwards, MAX_FORWARD_ENTRIES);
   const text = drafts.get(from);
   if (text) {
-    drafts.set(to, text);
     drafts.delete(from);
+    drafts.delete(to);
+    drafts.set(to, text);
+    capMap(drafts, MAX_DRAFTS);
   }
 }
 

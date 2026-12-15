@@ -10,6 +10,11 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
@@ -55,6 +60,25 @@ object NotifyRenderer {
     val nowMs = System.currentTimeMillis()
     val alertedInBatch = HashSet<String>()
 
+    // Fetch distinct notification avatars concurrently (capped at 4 at a time)
+    // before posting so multi-channel go-live bursts do not serialize HTTP RTTs.
+    val avatarKeys = items.mapNotNull { item ->
+      item.avatar?.takeIf { it.isNotEmpty() }?.let { url -> url to (item.channel == NotifyChannels.LIVE) }
+    }.distinct()
+    val avatarBitmaps: Map<Pair<String, Boolean>, Bitmap?> = if (avatarKeys.isEmpty()) {
+      emptyMap()
+    } else {
+      val gate = Semaphore(4)
+      coroutineScope {
+        avatarKeys.map { key ->
+          async {
+            val bmp = gate.withPermit { loadBitmap(key.first, twitchOnly = key.second) }
+            key to bmp
+          }
+        }.awaitAll().toMap()
+      }
+    }
+
     for (item in items) {
       val intent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -95,7 +119,9 @@ object NotifyRenderer {
         .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
         .setSilent(!shouldAlert)
         .setContentIntent(pending)
-      loadBitmap(item.avatar, twitchOnly = item.channel == NotifyChannels.LIVE)?.let { builder.setLargeIcon(it) }
+      item.avatar?.takeIf { it.isNotEmpty() }?.let { url ->
+        avatarBitmaps[url to (item.channel == NotifyChannels.LIVE)]?.let { builder.setLargeIcon(it) }
+      }
 
       // Keyed on the item, so a second notification for the same channel or
       // badge replaces the first rather than stacking a duplicate.
@@ -158,7 +184,7 @@ object NotifyRenderer {
           }
         }
         // Null when the bytes are not an image: the notification goes out without one.
-        BitmapFactory.decodeByteArray(bytes.toByteArray(), 0, bytes.size())
+        NotifyFaces.decodeSampled(bytes.toByteArray(), targetPx = 256)
       } catch (e: Exception) {
         Log.w(TAG, "avatar fetch failed", e)
         null

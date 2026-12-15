@@ -3,7 +3,7 @@
 // shown only while a finger is dialing and for a beat after it lifts, so the
 // final value can be read. It never takes a touch: the band underneath owns
 // the gesture.
-import React from 'react';
+import React, { forwardRef, useImperativeHandle, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowsInSimple, ArrowsOutSimple, SpeakerHigh, SpeakerLow, SpeakerNone, Sun, SunDim } from 'phosphor-react';
 
@@ -93,3 +93,22 @@ export const ZoomIndicator: React.FC<{ fill: boolean | null }> = ({ fill }) => (
     )}
   </AnimatePresence>
 );
+
+export interface WatchHudHandle {
+  setDial: (reading: DialReading | null) => void;
+  setZoomNote: (fill: boolean | null) => void;
+}
+
+/** Isolates high-frequency dial/zoom readout updates from WatchScreen. */
+export const WatchHudOverlay = forwardRef<WatchHudHandle>((_, ref) => {
+  const [dial, setDial] = useState<DialReading | null>(null);
+  const [zoomNote, setZoomNote] = useState<boolean | null>(null);
+  useImperativeHandle(ref, () => ({ setDial, setZoomNote }), []);
+  return (
+    <>
+      <DialIndicator dial={dial} />
+      <ZoomIndicator fill={zoomNote} />
+    </>
+  );
+});
+WatchHudOverlay.displayName = 'WatchHudOverlay';

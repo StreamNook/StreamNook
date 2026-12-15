@@ -252,7 +252,7 @@ const Trim: React.FC<{
   const gripS = useRef<HTMLDivElement | null>(null);
   const gripE = useRef<HTMLDivElement | null>(null);
   const labelRef = useRef<HTMLSpanElement | null>(null);
-  const dragRef = useRef<{ grip: Grip; pointerId: number; x0: number; s0: number; e0: number } | null>(null);
+  const dragRef = useRef<{ grip: Grip; pointerId: number; x0: number; s0: number; e0: number; trackWidth: number } | null>(null);
   const movedRef = useRef<{ start: number; end: number } | null>(null);
   const frameRef = useRef<number | null>(null);
 
@@ -278,23 +278,27 @@ const Trim: React.FC<{
     const d = dragRef.current;
     if (!d) return;
     dragRef.current = null;
+    const pendingFrame = frameRef.current != null;
     if (frameRef.current != null) cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
     const moved = movedRef.current;
     movedRef.current = null;
     if (!moved) return;
+    if (pendingFrame) {
+      paint(moved.start, moved.end);
+      seek(d.grip === 'end' ? moved.end : moved.start);
+    }
     setLocal({ ...moved, until: Number.MAX_SAFE_INTEGER });
     void sendClipDraft(id, moved).then((answer) =>
       setLocal((now) => (now && now.until === Number.MAX_SAFE_INTEGER ? { ...now, until: answer || 1 } : now)),
     );
-  }, [id]);
+  }, [id, paint, seek]);
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const d = dragRef.current;
-      const track = trackRef.current;
-      if (!d || !track || e.pointerId !== d.pointerId) return;
-      const delta = ((e.clientX - d.x0) / track.getBoundingClientRect().width) * window_;
+      if (!d || d.trackWidth <= 0 || e.pointerId !== d.pointerId) return;
+      const delta = ((e.clientX - d.x0) / d.trackWidth) * window_;
       const [s, en] = drag(d.grip, d.s0, d.e0, delta, window_);
       movedRef.current = { start: s, end: en };
       if (frameRef.current == null) {
@@ -318,6 +322,12 @@ const Trim: React.FC<{
     window.addEventListener('resize', onLeave);
     document.addEventListener('visibilitychange', onLeave);
     return () => {
+      if (frameRef.current != null) {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+      dragRef.current = null;
+      movedRef.current = null;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
@@ -342,7 +352,7 @@ const Trim: React.FC<{
     surfaceRef.current?.setPointerCapture?.(e.pointerId);
     videoRef.current?.pause();
     stopSelection();
-    dragRef.current = { grip, pointerId: e.pointerId, x0: e.clientX, s0: start, e0: end };
+    dragRef.current = { grip, pointerId: e.pointerId, x0: e.clientX, s0: start, e0: end, trackWidth: r.width };
     movedRef.current = null;
   };
 

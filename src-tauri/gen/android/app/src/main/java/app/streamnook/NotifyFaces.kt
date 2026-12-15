@@ -105,18 +105,32 @@ internal object NotifyFaces {
   }
 
   /**
+   * Decoded near [targetPx] via power-of-two `inSampleSize` so full-resolution
+   * source art never allocates multi-megabyte bitmaps in memory.
+   */
+  fun decodeSampled(bytes: ByteArray, targetPx: Int): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val sample = sampleSizeFor(bounds.outWidth, bounds.outHeight, targetPx)
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+  }
+
+  internal fun sampleSizeFor(width: Int, height: Int, targetPx: Int): Int {
+    if (width <= 0 || height <= 0 || targetPx <= 0) return 1
+    var sample = 1
+    while (minOf(width, height) / (sample * 2) >= targetPx) sample *= 2
+    return sample
+  }
+
+  /**
    * Decoded at roughly [SIZE] (a power-of-two sample first, so a large source
    * never lands in memory whole), cropped to its centered square, then scaled
    * down to [SIZE] when still larger.
    */
   private fun decode(bytes: ByteArray): Bitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-    var sample = 1
-    while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= SIZE) sample *= 2
-    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+    val decoded = decodeSampled(bytes, targetPx = SIZE) ?: return null
     val edge = minOf(decoded.width, decoded.height)
     val square = if (decoded.width == decoded.height) {
       decoded

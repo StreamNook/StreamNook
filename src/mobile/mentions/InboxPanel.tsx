@@ -387,17 +387,22 @@ export const InboxPanel: React.FC<{
       .finally(() => setLoadingMore(false));
   }, [view, loadingMore, filter]);
 
+  const loadMoreRef = useRef(loadMore);
+  useEffect(() => {
+    loadMoreRef.current = loadMore;
+  }, [loadMore]);
+
   // The scroller is this panel's own div, or the pull-to-refresh's on the
   // screen; either way it is in `scrollRef` by the time effects run.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const onScroll = () => {
-      if (el.scrollHeight - el.scrollTop - el.clientHeight < 300) loadMore();
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 300) loadMoreRef.current();
     };
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
-  }, [loadMore, variant]);
+  }, [variant]);
 
   const pick = (f: InboxFilterId) => {
     if (f === filter) return;

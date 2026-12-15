@@ -19,8 +19,13 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import android.util.LruCache
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.concurrent.thread
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Keeps StreamNook's audio alive while the screen is off, and puts real
@@ -134,6 +139,11 @@ class MediaPlaybackService : Service() {
   private var playing: Boolean = true
   private var art: Bitmap? = null
   private var artUrl: String? = null
+  private val artGeneration = AtomicInteger(0)
+  private val artCache = LruCache<String, Bitmap>(6)
+  private val artExecutor = Executors.newSingleThreadExecutor { runnable ->
+    Thread(runnable, "sn-media-art").apply { isDaemon = true }
+  }
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -195,7 +205,13 @@ class MediaPlaybackService : Service() {
         artist = intent.getStringExtra(EXTRA_ARTIST) ?: artist
         playing = intent.getBooleanExtra(EXTRA_PLAYING, playing)
         val url = intent.getStringExtra(EXTRA_ART_URL)
-        if (!url.isNullOrEmpty() && url != artUrl) {
+        if (url.isNullOrEmpty()) {
+          if (artUrl != null || art != null) {
+            artGeneration.incrementAndGet()
+            artUrl = null
+            art = null
+          }
+        } else if (url != artUrl) {
           artUrl = url
           loadArt(url)
         }
@@ -242,6 +258,9 @@ class MediaPlaybackService : Service() {
   /** Drop the notification and the foreground state together, then stop. */
   private fun standDown() {
     isRunning = false
+    artGeneration.incrementAndGet()
+    art = null
+    artUrl = null
     syncWakeLock(false)
     stopForeground(STOP_FOREGROUND_REMOVE)
     stopSelf()
@@ -282,6 +301,11 @@ class MediaPlaybackService : Service() {
     isRunning = false
     webWanted = false
     castWanted = false
+    artGeneration.incrementAndGet()
+    art = null
+    artUrl = null
+    artCache.evictAll()
+    artExecutor.shutdownNow()
     syncWakeLock(false)
     wakeLock = null
     session?.isActive = false
@@ -443,24 +467,61 @@ class MediaPlaybackService : Service() {
    * anything it cannot decode, and the whole thing is wrapped anyway.
    */
   private fun loadArt(url: String) {
-    thread(isDaemon = true) {
-      val bmp = try {
-        URL(url).openStream().use { BitmapFactory.decodeStream(it) }
-      } catch (_: Exception) {
-        null
+    val generation = artGeneration.incrementAndGet()
+    artCache.get(url)?.let { cached ->
+      if (!cached.isRecycled) {
+        art = cached
+        return
       }
+      artCache.remove(url)
+    }
+    art = null
+    artExecutor.execute {
+      val bmp = fetchSampledArt(url)
       if (bmp != null) {
-        art = bmp
-        // Re-push on the main thread; the session and notification manager both
-        // want it and we are on a worker here.
+        artCache.put(url, bmp)
         android.os.Handler(mainLooper).post {
-          if (isRunning) {
+          if (isRunning && artGeneration.get() == generation && artUrl == url) {
+            art = bmp
             pushSession()
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             nm?.notify(NOTIFICATION_ID, buildNotification())
           }
         }
       }
+    }
+  }
+
+  private fun fetchSampledArt(raw: String): Bitmap? {
+    val target = AvatarRules.parse(raw) ?: return null
+    var conn: HttpURLConnection? = null
+    return try {
+      conn = (target.openConnection() as HttpURLConnection).apply {
+        connectTimeout = AvatarRules.TIMEOUT_MS
+        readTimeout = AvatarRules.TIMEOUT_MS
+        instanceFollowRedirects = true
+        useCaches = false
+      }
+      if (conn.responseCode != HttpURLConnection.HTTP_OK) return null
+      if (conn.contentType?.lowercase()?.startsWith("image/") != true) return null
+      if (conn.contentLengthLong > AvatarRules.MAX_BYTES) return null
+      val deadline = SystemClock.elapsedRealtime() + AvatarRules.TIMEOUT_MS
+      val bytes = ByteArrayOutputStream()
+      conn.inputStream.use { input ->
+        val buf = ByteArray(16 * 1024)
+        while (true) {
+          val n = input.read(buf)
+          if (n < 0) break
+          bytes.write(buf, 0, n)
+          if (bytes.size() > AvatarRules.MAX_BYTES || SystemClock.elapsedRealtime() > deadline) return null
+        }
+      }
+      val data = bytes.toByteArray()
+      NotifyFaces.decodeSampled(data, targetPx = 256)
+    } catch (_: Throwable) {
+      null
+    } finally {
+      conn?.disconnect()
     }
   }
 

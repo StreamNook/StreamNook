@@ -10,9 +10,16 @@
 -keep class app.streamnook.TwitchLoginPlugin { *; }
 -keep class app.streamnook.CastPlugin { *; }
 -keep class app.streamnook.MentionNotifyPlugin { *; }
+-keep class app.streamnook.SpeechPlugin { *; }
 -keep class app.streamnook.CastLoadArgs { *; }
 -keep class app.streamnook.CastControlArgs { *; }
 -keep class app.streamnook.TvShowArgs { *; }
+-keep class app.streamnook.SpeakArgs { *; }
+-keep class app.streamnook.OpenLoginArgs { *; }
+-keep class app.streamnook.CookieUrlArgs { *; }
+-keep class app.streamnook.ExpireCookiesArgs { *; }
+-keep class app.streamnook.FileHandoffArgs { *; }
+-keep class app.streamnook.MintArgs { *; }
 
 # The Cast SDK instantiates its options provider from the class name in the
 # manifest's OPTIONS_PROVIDER_CLASS_NAME entry.
