@@ -187,12 +187,17 @@ export function useMobileBoot(): void {
       // paint on frame one. Mirrors the desktop block in App.tsx.
       const { currentUser, isAuthenticated } = useAppStore.getState();
       if (isAuthenticated && currentUser?.user_id) {
-        const { registerOwnCosmeticAccounts, revalidateOwnCosmetics, getFullProfileWithFallback } =
-          await import('../../services/cosmeticsCache');
-        const { seedOwnIdentitiesFromCache, getResolvedIdentity, getIdentityWithCache } =
-          await import('../../services/identityService');
-        const { registerOwnAtmospheres } = await import('../../stores/chatUserStore');
-        const { listAccounts } = await import('../../services/accountService');
+        const [
+          { registerOwnCosmeticAccounts, revalidateOwnCosmetics, getFullProfileWithFallback },
+          { seedOwnIdentitiesFromCache, getResolvedIdentity, getIdentityWithCache },
+          { registerOwnAtmospheres },
+          { listAccounts },
+        ] = await Promise.all([
+          import('../../services/cosmeticsCache'),
+          import('../../services/identityService'),
+          import('../../stores/chatUserStore'),
+          import('../../services/accountService'),
+        ]);
         const selfId = currentUser.user_id;
         const selfLogin = currentUser.login || currentUser.username;
 
@@ -236,62 +241,47 @@ export function useMobileBoot(): void {
         }
       }
 
-      // Live 7TV emote-set updates + cosmetics pushed from the Rust EventAPI socket.
-      await addListener<EmoteSetUpdatePayload>('7tv://emote-set-update', (event) => {
-        void handleSeventvEmoteSetUpdate(event.payload);
-      });
-      await addListener<CosmeticUpdatePayload>('7tv://cosmetic-update', (event) => {
-        void handleSeventvCosmeticUpdate(event.payload);
-      });
-
-      // Ad auto-pivot: backend re-resolved a clean player URL; applying it
-      // changes streamUrl, which the mobile hls engine reloads from.
-      await addListener<{ url: string; region?: string; channel?: string; mode?: string; entitled?: boolean }>('ad-pivot', (event) => {
-        const { url, region, mode, entitled } = event.payload;
-        if (url) useAppStore.getState().applyAdPivot(url, region, { mode, entitled });
-      });
-
-      // The core's link governor moved the rendition or the cushion (a phone
-      // on a poor link). A URL means the relay restarted and the player
-      // reloads on it; otherwise the engine picks the cushion up by itself.
-      await addListener<PlaybackAdapt>('playback-adapt', (event) => {
-        applyPlaybackAdapt(event.payload);
-      });
+      await Promise.all([
+        addListener<EmoteSetUpdatePayload>('7tv://emote-set-update', (event) => {
+          void handleSeventvEmoteSetUpdate(event.payload);
+        }),
+        addListener<CosmeticUpdatePayload>('7tv://cosmetic-update', (event) => {
+          void handleSeventvCosmeticUpdate(event.payload);
+        }),
+        addListener<{ url: string; region?: string; channel?: string; mode?: string; entitled?: boolean }>('ad-pivot', (event) => {
+          const { url, region, mode, entitled } = event.payload;
+          if (url) useAppStore.getState().applyAdPivot(url, region, { mode, entitled });
+        }),
+        addListener<PlaybackAdapt>('playback-adapt', (event) => {
+          applyPlaybackAdapt(event.payload);
+        }),
+      ]);
       // Phone Auto starts no higher than cellular carries: Rust hears the
       // network kind now and on every change.
       addCleanup(watchNetworkKind());
 
-      // Follow/unfollow actions elsewhere ask the shell to refresh the list.
-      await addListener<void>('refresh-following-list', () => {
-        void useAppStore.getState().loadFollowedStreams();
-      });
-
-      // Kick follows. The app keeps its own list (Kick exposes none to us) and
-      // Rust's provider_live_service owns liveness, pushing provider-live-update.
-      // The initial pull only paints what it already knows. Mirrors App.tsx.
-      void useFollowsStore.getState().hydrate();
-      void useFollowsStore.getState().refreshLive();
-      await addListener<{ provider: ProviderId; streams: ProviderStreamRow[] }>(
-        'provider-live-update',
-        (event) => {
-          useFollowsStore.getState().setProviderLive(event.payload.provider, event.payload.streams ?? []);
-        },
-      );
-      // Rust re-read the Kick follow list (a follow made on kick.com).
-      await addListener<{ follows: ProviderFollow[] }>('provider-follows-changed', (event) => {
-        useFollowsStore.setState({ follows: event.payload.follows ?? [] });
-      });
-      // The Kick stream being watched ended, reported the moment the backend
-      // learns it. Without this the player froze on its last frame until the
-      // slower liveness poll agreed. Same match as desktop.
-      await addListener<{ provider: ProviderId; channel: string }>('provider-stream-offline', (event) => {
-        const watching = useAppStore.getState().currentStream;
-        if (!watching) return;
-        const sameChannel =
-          (watching.user_login || '').toLowerCase() === (event.payload.channel || '').toLowerCase();
-        if (streamProvider(watching) !== event.payload.provider || !sameChannel) return;
-        void useAppStore.getState().handleStreamOffline();
-      });
+      await Promise.all([
+        addListener<void>('refresh-following-list', () => {
+          void useAppStore.getState().loadFollowedStreams();
+        }),
+        addListener<{ provider: ProviderId; streams: ProviderStreamRow[] }>(
+          'provider-live-update',
+          (event) => {
+            useFollowsStore.getState().setProviderLive(event.payload.provider, event.payload.streams ?? []);
+          },
+        ),
+        addListener<{ follows: ProviderFollow[] }>('provider-follows-changed', (event) => {
+          useFollowsStore.setState({ follows: event.payload.follows ?? [] });
+        }),
+        addListener<{ provider: ProviderId; channel: string }>('provider-stream-offline', (event) => {
+          const watching = useAppStore.getState().currentStream;
+          if (!watching) return;
+          const sameChannel =
+            (watching.user_login || '').toLowerCase() === (event.payload.channel || '').toLowerCase();
+          if (streamProvider(watching) !== event.payload.provider || !sameChannel) return;
+          void useAppStore.getState().handleStreamOffline();
+        }),
+      ]);
 
       // ---- System notifications -------------------------------------------
       //
@@ -451,52 +441,52 @@ export function useMobileBoot(): void {
       // once. One notification each; there are rarely more than a couple. The
       // id is the same key the background worker hashes, so however many lanes
       // see a badge, the shade holds one row for it.
-      await addListener<
-        Array<{
-          badge_set_id?: string;
-          badge_version?: string;
-          badge_name: string;
-          badge_image_url?: string;
-          badge_description?: string;
-        }>
-      >('badge-notification', (event) => {
-        const prefs = notifyPrefs();
-        if (prefs?.enabled === false || prefs?.show_badge_notifications === false) return;
-        for (const badge of event.payload ?? []) {
-          void postSystemNotification({
-            id: stableNotifyId(`badge:${badge.badge_set_id}-v${badge.badge_version}`),
-            title: `New badge: ${badge.badge_name}`,
-            body: badge.badge_description,
-            channelId: NOTIFY_CHANNEL.badges,
-          });
-        }
-      });
-
-      await addListener<{ drop_name?: string; campaign_name?: string }>('drop-ready', (event) => {
-        const prefs = notifyPrefs();
-        if (prefs?.enabled === false || prefs?.show_drops_notifications === false) return;
-        const d = event.payload;
-        void postSystemNotification({
-          title: 'Drop ready to claim',
-          body: [d?.drop_name, d?.campaign_name].filter(Boolean).join(' · ') || undefined,
-          channelId: NOTIFY_CHANNEL.drops,
-        });
-      });
-
-      await addListener<{ benefit_name?: string; campaign_name?: string }>(
-        'drop-claimed',
-        (event) => {
+      await Promise.all([
+        addListener<
+          Array<{
+            badge_set_id?: string;
+            badge_version?: string;
+            badge_name: string;
+            badge_image_url?: string;
+            badge_description?: string;
+          }>
+        >('badge-notification', (event) => {
+          const prefs = notifyPrefs();
+          if (prefs?.enabled === false || prefs?.show_badge_notifications === false) return;
+          for (const badge of event.payload ?? []) {
+            void postSystemNotification({
+              id: stableNotifyId(`badge:${badge.badge_set_id}-v${badge.badge_version}`),
+              title: `New badge: ${badge.badge_name}`,
+              body: badge.badge_description,
+              channelId: NOTIFY_CHANNEL.badges,
+            });
+          }
+        }),
+        addListener<{ drop_name?: string; campaign_name?: string }>('drop-ready', (event) => {
           const prefs = notifyPrefs();
           if (prefs?.enabled === false || prefs?.show_drops_notifications === false) return;
-          if (noticeHidden(prefs, 'drop_claimed')) return;
           const d = event.payload;
           void postSystemNotification({
-            title: 'Drop claimed',
-            body: [d?.benefit_name, d?.campaign_name].filter(Boolean).join(' · ') || undefined,
+            title: 'Drop ready to claim',
+            body: [d?.drop_name, d?.campaign_name].filter(Boolean).join(' · ') || undefined,
             channelId: NOTIFY_CHANNEL.drops,
           });
-        },
-      );
+        }),
+        addListener<{ benefit_name?: string; campaign_name?: string }>(
+          'drop-claimed',
+          (event) => {
+            const prefs = notifyPrefs();
+            if (prefs?.enabled === false || prefs?.show_drops_notifications === false) return;
+            if (noticeHidden(prefs, 'drop_claimed')) return;
+            const d = event.payload;
+            void postSystemNotification({
+              title: 'Drop claimed',
+              body: [d?.benefit_name, d?.campaign_name].filter(Boolean).join(' · ') || undefined,
+              channelId: NOTIFY_CHANNEL.drops,
+            });
+          },
+        ),
+      ]);
 
       // Supabase presence + the server-driven registries (membership, cosmetics
       // catalog + ownership, atmospheres). Without these the cosmetics surfaces

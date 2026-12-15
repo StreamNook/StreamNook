@@ -23,6 +23,7 @@ use jni::JNIEnv;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use crate::services::app_paths;
 use crate::services::live_poll::poll::{notif_flag, read_settings};
@@ -31,6 +32,20 @@ use crate::services::twitch_service::TwitchService;
 // The live check itself, its `notify_state.json` record and the lock around
 // it are shared with the iPhone in `services::live_poll`; this file keeps what
 // only Android does with them (JNI, badges, avatars, notification channels).
+
+static WORKER_RUNTIME: OnceLock<Option<tokio::runtime::Runtime>> = OnceLock::new();
+
+fn worker_runtime() -> Option<&'static tokio::runtime::Runtime> {
+    WORKER_RUNTIME
+        .get_or_init(|| {
+            tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .ok()
+        })
+        .as_ref()
+}
 
 /// Badge drops, from the same edge-cached feed the app polls as its socket
 /// fallback (`src/services/badgeSocketService.ts`).
@@ -266,12 +281,9 @@ pub extern "system" fn Java_app_streamnook_NotifyBridge_pollOnce<'local>(
     // it, since both sides end up at the same directory.
     app_paths::set_base(base);
 
-    let runtime = match tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    {
-        Ok(rt) => rt,
-        Err(_) => return empty(&mut env),
+    let runtime = match worker_runtime() {
+        Some(rt) => rt,
+        None => return empty(&mut env),
     };
 
     let items = runtime.block_on(collect_all());
@@ -284,7 +296,6 @@ pub extern "system" fn Java_app_streamnook_NotifyBridge_pollOnce<'local>(
     // as seen is written at once, so the app would skip the drop as unchanged
     // and never learn its window: missing badges that never read Available.
     let _ = crate::services::universal_cache_service::flush_manifest_now();
-    drop(runtime);
     let json = serde_json::to_string(&items).unwrap_or_else(|_| "[]".to_string());
     match env.new_string(json) {
         Ok(s) => s.into_raw(),
@@ -668,7 +679,7 @@ fn reply_whisper(
     if let Some(base) = resolve_base(candidate) {
         app_paths::set_base(base);
     }
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+    let Some(runtime) = worker_runtime() else {
         return "Failed to send message. Please try again.".into();
     };
     runtime

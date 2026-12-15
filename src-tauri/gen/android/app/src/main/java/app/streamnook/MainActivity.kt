@@ -62,6 +62,8 @@ class MainActivity : TauriActivity() {
   // `SNInsets` bridge (covers boot and page reloads, when the pushed CSS vars
   // have not been applied to the fresh document yet).
   @Volatile private var insetsJson: String = "{}"
+  private var lastPushedInsetsJson: String = ""
+  private var lastExclusionRects: List<Rect>? = null
   private var displayListener: DisplayManager.DisplayListener? = null
   private var screenReceiver: BroadcastReceiver? = null
   private var powerSaveReceiver: BroadcastReceiver? = null
@@ -1133,7 +1135,7 @@ class MainActivity : TauriActivity() {
     } else if (isForwardedLink(intent)) {
       val data = intent?.data
       if (isUnsupportedWebLink(data) && data != null && bounceToExternalBrowser(data)) {
-        setIntent(Intent(intent).apply { data = null })
+        setIntent(Intent(intent).apply { setData(null) })
         if (isTaskRoot) finish()
       } else {
         val stamped = stampedLink(intent)
@@ -1430,29 +1432,41 @@ class MainActivity : TauriActivity() {
       applyBackExclusion()
       fun px(v: Int): Int = (v / density).toInt()
       val kb = maxOf(0, px(ime.bottom) - px(bars.bottom))
-      insetsJson = JSONObject()
-        .put("top", px(bars.top))
-        .put("right", px(bars.right))
-        .put("bottom", px(bars.bottom))
-        .put("left", px(bars.left))
+      val topInset = px(bars.top)
+      val rightInset = px(bars.right)
+      val bottomInset = px(bars.bottom)
+      val leftInset = px(bars.left)
+      val gestLeft = px(gest.left)
+      val gestRight = px(gest.right)
+      val mandTop = px(mand.top)
+      val mandBottom = px(mand.bottom)
+      val nextJson = JSONObject()
+        .put("top", topInset)
+        .put("right", rightInset)
+        .put("bottom", bottomInset)
+        .put("left", leftInset)
         .put("kb", kb)
-        .put("gestureLeft", px(gest.left))
-        .put("gestureRight", px(gest.right))
-        .put("gestureTop", px(mand.top))
-        .put("gestureBottom", px(mand.bottom))
+        .put("gestureLeft", gestLeft)
+        .put("gestureRight", gestRight)
+        .put("gestureTop", mandTop)
+        .put("gestureBottom", mandBottom)
         .toString()
-      val js = "(function(){var d=document.documentElement,s=d.style;" +
-        "s.setProperty('--sn-inset-t','${px(bars.top)}px');" +
-        "s.setProperty('--sn-inset-r','${px(bars.right)}px');" +
-        "s.setProperty('--sn-inset-b','${px(bars.bottom)}px');" +
-        "s.setProperty('--sn-kb','${kb}px');" +
-        "s.setProperty('--sn-inset-l','${px(bars.left)}px');" +
-        "s.setProperty('--sn-gesture-l','${px(gest.left)}px');" +
-        "s.setProperty('--sn-gesture-r','${px(gest.right)}px');" +
-        "s.setProperty('--sn-gesture-t','${px(mand.top)}px');" +
-        "s.setProperty('--sn-gesture-b','${px(mand.bottom)}px');" +
-        "d.dataset.snNativeInsets='true';})()"
-      view.post { (view as WebView).evaluateJavascript(js, null) }
+      insetsJson = nextJson
+      if (nextJson != lastPushedInsetsJson) {
+        lastPushedInsetsJson = nextJson
+        val js = "(function(){var d=document.documentElement,s=d.style;" +
+          "s.setProperty('--sn-inset-t','${topInset}px');" +
+          "s.setProperty('--sn-inset-r','${rightInset}px');" +
+          "s.setProperty('--sn-inset-b','${bottomInset}px');" +
+          "s.setProperty('--sn-kb','${kb}px');" +
+          "s.setProperty('--sn-inset-l','${leftInset}px');" +
+          "s.setProperty('--sn-gesture-l','${gestLeft}px');" +
+          "s.setProperty('--sn-gesture-r','${gestRight}px');" +
+          "s.setProperty('--sn-gesture-t','${mandTop}px');" +
+          "s.setProperty('--sn-gesture-b','${mandBottom}px');" +
+          "d.dataset.snNativeInsets='true';})()"
+        view.post { (view as WebView).evaluateJavascript(js, null) }
+      }
       insets
     }
     ViewCompat.requestApplyInsets(webView)
@@ -1467,7 +1481,10 @@ class MainActivity : TauriActivity() {
   private fun applyBackExclusion() {
     val view = webView ?: return
     if (view.width == 0 || view.height == 0) {
-      ViewCompat.setSystemGestureExclusionRects(view, emptyList())
+      if (lastExclusionRects?.isNotEmpty() == true) {
+        lastExclusionRects = emptyList()
+        ViewCompat.setSystemGestureExclusionRects(view, emptyList())
+      }
       return
     }
     val density = resources.displayMetrics.density
@@ -1498,6 +1515,8 @@ class MainActivity : TauriActivity() {
       addChatSide(true, chat.leftTopCss, chat.leftBottomCss)
       addChatSide(false, chat.rightTopCss, chat.rightBottomCss)
     }
+    if (rects == lastExclusionRects) return
+    lastExclusionRects = rects.toList()
     ViewCompat.setSystemGestureExclusionRects(view, rects)
   }
 

@@ -258,10 +258,10 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
         enableWorker: true,
         lowLatencyMode: ll,
         startFragPrefetch: false,
-        backBufferLength: 30,
-        maxBufferLength: current?.max_buffer_length || 30,
-        maxMaxBufferLength: current?.max_buffer_length || 120,
-        maxBufferSize: 60 * 1000 * 1000,
+        backBufferLength: 20,
+        maxBufferLength: current?.max_buffer_length || 20,
+        maxMaxBufferLength: current?.max_buffer_length || 45,
+        maxBufferSize: 30 * 1000 * 1000,
         maxBufferHole: 0.5,
         highBufferWatchdogPeriod: 2,
         nudgeOffset: 0.2,
@@ -740,7 +740,7 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
         let lastCt = -1;
         let lastRecover = 0;
         behindLiveWatchdog = window.setInterval(() => {
-          if (!live() || frozen || !firstFrame) return;
+          if (document.hidden || !live() || frozen || !firstFrame) return;
           if (video.paused || video.seeking) {
             over = 0;
             stuck = 0;

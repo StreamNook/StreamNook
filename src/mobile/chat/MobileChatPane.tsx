@@ -747,6 +747,11 @@ const MobileChatPaneInner: React.FC<{
     [isTwitchRoom],
   );
 
+  const messagesRef = useRef(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
   // Slash command page actions (utils/slashUi.ts). /usercard and /user open the
   // profile sheet; /clearmessages hides what this room shows right now (visual
   // only: new rows still arrive, and another room is untouched).
@@ -761,7 +766,7 @@ const MobileChatPaneInner: React.FC<{
       if (!activeChannel) return;
       if (!acceptsComposerEvent((e as CustomEvent<PaneEventDetail>).detail, paneSource, null)) return;
       const ids = new Set<string>();
-      for (const message of messages) {
+      for (const message of messagesRef.current) {
         const id = getMessageId(message);
         if (id) ids.add(id);
       }
@@ -773,7 +778,7 @@ const MobileChatPaneInner: React.FC<{
       window.removeEventListener('streamnook-open-user-card', openCard);
       window.removeEventListener('streamnook-clear-local-chat', clearRows);
     };
-  }, [isTwitchRoom, activeChannel, messages, getMessageId, paneSource]);
+  }, [isTwitchRoom, activeChannel, getMessageId, paneSource]);
   const heldKey = isModerator && activeChannel ? activeChannel.toLowerCase() : '';
   const heldNow = useAutomodStore((s) => (heldKey ? s.held[heldKey] : undefined));
   const decidedNow = useAutomodStore((s) => (heldKey ? s.decided[heldKey] : undefined));

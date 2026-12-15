@@ -19,6 +19,7 @@ import { Logger } from '../../utils/logger';
 import { EmotePickerPanel, useSwappingSmiley } from '../../components/chat/EmotePickerPanel';
 import { CheerBar } from '../../components/chat/CheerBar';
 import { TimeoutDetails } from '../../components/chat/TimeoutDetails';
+import { capRoomDrafts } from './chatDrafts';
 import type { RestrictionNotice } from '../../hooks/useChatRestriction';
 import { useTwitchSlowMode } from '../../hooks/useTwitchSlowMode';
 import { isPacedChatLine } from '../../stores/chatSlowModeStore';
@@ -277,8 +278,13 @@ const MobileChatInputImpl: React.FC<Props> = ({
     const value = typeof next === 'function' ? next(prev) : next;
     if (value === prev) return;
     const out = { ...current };
-    if (value) out[key] = { text: value };
-    else delete out[key];
+    if (value) {
+      delete out[key];
+      out[key] = { text: value };
+      capRoomDrafts(out, key);
+    } else {
+      delete out[key];
+    }
     draftsRef.current = out;
     editsRef.current[key] = (editsRef.current[key] ?? 0) + 1;
     setDrafts(out);
@@ -313,6 +319,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
           if (held.trim() && held.trim() !== line.text.trim()) return 'kept';
           const restored = { text: held.trim() ? held : line.text };
           const out = { ...draftsRef.current, [key]: restored };
+          capRoomDrafts(out, key);
           draftsRef.current = out;
           editsRef.current[key] = (editsRef.current[key] ?? 0) + 1;
           setDrafts(out);
@@ -799,25 +806,46 @@ const MobileChatInputImpl: React.FC<Props> = ({
   useEffect(() => {
     const el = inputRef.current;
     if (!el) return;
-    const read = () => {
+    let padX = 0;
+    let font = '';
+    let styleDirty = true;
+    const syncStyle = () => {
       const style = getComputedStyle(el);
-      const textWidth = el.clientWidth - parseFloat(style.paddingLeft || '0') - parseFloat(style.paddingRight || '0');
+      padX = parseFloat(style.paddingLeft || '0') + parseFloat(style.paddingRight || '0');
+      font = style.font;
+      styleDirty = false;
+    };
+    const read = () => {
+      if (styleDirty) syncStyle();
+      const textWidth = el.clientWidth - padX;
       setFieldBox((prev) =>
-        prev.width === textWidth && prev.font === style.font ? prev : { width: textWidth, font: style.font },
+        prev.width === textWidth && prev.font === font ? prev : { width: textWidth, font },
       );
       // Typing hides the tray anyway, so the bar's resting width is not on
       // screen to judge by; the call waits for the keyboard to go.
       if (document.activeElement === el) return;
       const w = el.clientWidth;
-      setTrayFolded((folded) =>
-        folded ? w - TRAY_ROOM < FIELD_MIN_PX + FOLD_HYSTERESIS_PX : w < FIELD_MIN_PX,
+      setTrayFolded((prev) =>
+        prev ? w - TRAY_ROOM < FIELD_MIN_PX + FOLD_HYSTERESIS_PX : w < FIELD_MIN_PX,
       );
+    };
+    const invalidateStyle = () => {
+      styleDirty = true;
+      read();
     };
     read();
     const observer = new ResizeObserver(read);
     observer.observe(el);
-    return () => observer.disconnect();
-  }, [folded]);
+    const rootObserver =
+      typeof MutationObserver !== 'undefined' ? new MutationObserver(invalidateStyle) : null;
+    rootObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+    document.fonts?.addEventListener?.('loadingdone', invalidateStyle);
+    return () => {
+      observer.disconnect();
+      rootObserver?.disconnect();
+      document.fonts?.removeEventListener?.('loadingdone', invalidateStyle);
+    };
+  }, [folded, hideEmoteButton]);
   // Send is always the right end's job; the swap setting decides which of the
   // tray and the chat menu sits left. A narrow bar folds the tray away.
   const leftEnd: 'tray' | 'menu' | null = trayFolded ? null : trayRight ? 'menu' : 'tray';

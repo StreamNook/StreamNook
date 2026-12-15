@@ -548,7 +548,6 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun getCookies(invoke: Invoke) {
-        CookieManager.getInstance().flush()
         val cookies = CookieManager.getInstance().getCookie("https://www.twitch.tv") ?: ""
         val ret = JSObject()
         ret.put("cookies", cookies)
@@ -560,7 +559,6 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun getCookiesFor(invoke: Invoke) {
         val args = invoke.parseArgs(CookieUrlArgs::class.java)
-        CookieManager.getInstance().flush()
         val cookies = CookieManager.getInstance().getCookie(args.url) ?: ""
         val ret = JSObject()
         ret.put("cookies", cookies)
@@ -621,8 +619,10 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
             val cache = activity.cacheDir.canonicalFile
             var file = java.io.File(args.path).canonicalFile
             if (!file.path.startsWith(cache.path + java.io.File.separator)) {
-                val copy = java.io.File(java.io.File(cache, "shared"), args.name)
-                copy.parentFile?.mkdirs()
+                val sharedDir = java.io.File(cache, "shared")
+                sharedDir.mkdirs()
+                pruneSharedDir(sharedDir)
+                val copy = java.io.File(sharedDir, args.name)
                 file.copyTo(copy, overwrite = true)
                 file = copy
             }
@@ -1105,6 +1105,7 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun dismiss() {
         stopStorageWatch()
+        CookieManager.getInstance().flush()
         overlay?.let { o ->
             (o.parent as? ViewGroup)?.removeView(o)
         }
@@ -1117,4 +1118,25 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun dp(v: Int): Int =
         (v * activity.resources.displayMetrics.density).toInt()
+
+    companion object {
+        internal fun pruneSharedDir(sharedDir: java.io.File, nowMs: Long = System.currentTimeMillis()) {
+            val files = sharedDir.listFiles()?.filter { it.isFile } ?: return
+            val cutoffMs = nowMs - 24L * 60L * 60L * 1000L
+            val kept = ArrayList<java.io.File>(files.size)
+            for (entry in files) {
+                if (entry.lastModified() < cutoffMs) {
+                    entry.delete()
+                } else {
+                    kept.add(entry)
+                }
+            }
+            if (kept.size > 5) {
+                kept.sortBy { it.lastModified() }
+                for (i in 0 until kept.size - 5) {
+                    kept[i].delete()
+                }
+            }
+        }
+    }
 }

@@ -28,6 +28,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Executors
 
 /**
  * Posts a mention notification the Rust core already decided to show
@@ -42,6 +43,11 @@ import org.json.JSONObject
  */
 @TauriPlugin
 class MentionNotifyPlugin(private val activity: Activity) : Plugin(activity) {
+  companion object {
+    private val workerExecutor = Executors.newFixedThreadPool(2) { runnable ->
+      Thread(runnable, "sn-notify-plugin").apply { isDaemon = true }
+    }
+  }
   @Command
   fun post(invoke: Invoke) {
     val a = invoke.getArgs()
@@ -66,9 +72,8 @@ class MentionNotifyPlugin(private val activity: Activity) : Plugin(activity) {
     )
     invoke.resolve()
     val context = activity.applicationContext
-    // Off the caller's thread: the pictures are fetched first, and posting is
-    // never worth blocking the chat lane that emitted the event.
-    Thread { MentionNotifier.post(context, item) }.start()
+    // Off the caller's thread via a bounded pool so chat/mention bursts never spawn unbounded threads.
+    workerExecutor.execute { MentionNotifier.post(context, item) }
   }
 
   /**
@@ -97,7 +102,7 @@ class MentionNotifyPlugin(private val activity: Activity) : Plugin(activity) {
       unread = meta.optInt("unread_count", 0),
     )
     val context = activity.applicationContext
-    Thread { WhisperNotifier.post(context, item) }.start()
+    workerExecutor.execute { WhisperNotifier.post(context, item) }
   }
 
   /**
@@ -112,7 +117,7 @@ class MentionNotifyPlugin(private val activity: Activity) : Plugin(activity) {
     val known = a.optJSONArray("known").stringSet()
     invoke.resolve()
     val context = activity.applicationContext
-    Thread { MentionNotifier.settle(context, unread, known) }.start()
+    workerExecutor.execute { MentionNotifier.settle(context, unread, known) }
   }
 
   /** Whisper conversations read in the app: `read_keys`, or every one not in `unread_keys`. */
@@ -123,7 +128,7 @@ class MentionNotifyPlugin(private val activity: Activity) : Plugin(activity) {
     val unread = if (a.has("unread_keys")) a.optJSONArray("unread_keys").stringSet() else null
     invoke.resolve()
     val context = activity.applicationContext
-    Thread { WhisperNotifier.settle(context, read, unread) }.start()
+    workerExecutor.execute { WhisperNotifier.settle(context, read, unread) }
   }
 
   @Command
@@ -143,9 +148,9 @@ class MentionNotifyPlugin(private val activity: Activity) : Plugin(activity) {
     if (foregroundNonPip) return
     if (room.isEmpty() || openKey.isEmpty() || displayName.isEmpty()) return
     val context = activity.applicationContext
-    Thread {
+    workerExecutor.execute {
       try {
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return@Thread
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return@execute
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         NotifyChannels.ensure(nm)
         val notifId = "sn-alert:$room".hashCode()
@@ -175,7 +180,7 @@ class MentionNotifyPlugin(private val activity: Activity) : Plugin(activity) {
       } catch (e: Exception) {
         Log.w(NotifyRenderer.TAG, "streamnook user alert notification failed", e)
       }
-    }.start()
+    }
   }
 }
 
