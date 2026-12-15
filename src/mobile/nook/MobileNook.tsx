@@ -179,7 +179,8 @@ export const MobileNook: React.FC = () => {
           paddingTop: 'var(--sn-safe-t, 0px)',
           paddingLeft: 'var(--sn-safe-l, 0px)',
           paddingRight: 'var(--sn-safe-r, 0px)',
-          paddingBottom: 'var(--sn-safe-b, 0px)',
+          // The keyboard's height too, so the message box stays above it.
+          paddingBottom: 'calc(var(--sn-kb, 0px) + var(--sn-safe-b, 0px))',
         }}
       >
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
