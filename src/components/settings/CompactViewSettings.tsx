@@ -8,6 +8,10 @@ import { useSettingReset } from './settingReset';
 import type { CompactViewPreset } from '../../types';
 import { useT } from '../../i18n';
 
+function nextCustomPresetId(): string {
+  return `custom-${Date.now()}`;
+}
+
 /** `children` are rows that belong to Compact View but live elsewhere in
  *  settings state (Keep on top), drawn as a card above the size presets. */
 const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
@@ -46,7 +50,7 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
     }
     
     const newPreset: CompactViewPreset = {
-      id: `custom-${Date.now()}`,
+      id: nextCustomPresetId(),
       name: customName.trim() || `Custom ${width}x${height}`,
       width,
       height,

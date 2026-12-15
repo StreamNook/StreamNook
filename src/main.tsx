@@ -292,8 +292,7 @@ function ClearChunkReloadFlag() {
   return null;
 }
 
-const paint = () => {
-  root.render(
+const paint = () => root.render(
     <React.StrictMode>
       <MotionScope>
         <RootChunkErrorBoundary>
@@ -313,7 +312,6 @@ const paint = () => {
       </MotionScope>
     </React.StrictMode>,
   );
-};
 // Android learns the cached-art server first, so no row starts on the asset
 // protocol and switches. Every window also hydrates active localization before
 // first paint (at most 300 ms); desktop waits on Performance mode in parallel.

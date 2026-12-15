@@ -125,6 +125,24 @@ export const setChatIdentityCache = (cache: ChatIdentityCache | null) => {
   chatIdentityCache = cache;
 };
 
+function startCaptureProgressTimer(
+  expectedDuration: number,
+  isMounted: () => boolean,
+  onPct: (pct: number) => void,
+  onFinalizing: () => void,
+): number {
+  const start = Date.now();
+  return window.setInterval(() => {
+    if (!isMounted()) return;
+    const elapsed = Date.now() - start;
+    if (elapsed < expectedDuration) {
+      onPct(Math.min(99, Math.round((elapsed / expectedDuration) * 100)));
+    } else {
+      onFinalizing();
+    }
+  }, 50);
+}
+
 interface ChatIdentityBadge {
   id: string;
   version: string;
@@ -1064,17 +1082,12 @@ const ProfileSettings = () => {
     );
 
     const expectedDuration = estimateCaptureDurationMs(profileCardRef.current);
-    const progressStart = Date.now();
-    const progressInterval = window.setInterval(() => {
-      if (!mountedRef.current) return;
-      const elapsed = Date.now() - progressStart;
-      if (elapsed < expectedDuration) {
-        const pct = Math.min(99, Math.round((elapsed / expectedDuration) * 100));
-        setCaptureProgress(pct);
-      } else {
-        setCaptureStage((s) => (s === 'recording' ? 'finalizing' : s));
-      }
-    }, 50);
+    const progressInterval = startCaptureProgressTimer(
+      expectedDuration,
+      () => mountedRef.current,
+      setCaptureProgress,
+      () => setCaptureStage((s) => (s === 'recording' ? 'finalizing' : s)),
+    );
 
     try {
       const result = await captureProfileCard(profileCardRef.current, { mode });

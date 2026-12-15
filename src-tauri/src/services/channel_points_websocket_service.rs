@@ -59,7 +59,7 @@ where
     let nudge = resume_nudge();
     let mut consecutive_failures: u32 = 0;
     loop {
-        let started = Instant::now();
+        let started = tokio::time::Instant::now();
         let epoch_before = RESUME_EPOCH.load(Ordering::Acquire);
         if let Err(e) = connect().await {
             error!("WebSocket connection {} failed: {}", index, e);
@@ -1781,10 +1781,32 @@ mod reconnect_tests {
                 Ok(())
             }
         };
+        // Zero-duration connects step 10s -> 30s -> 60s... = 12 opens within 601s
+        // (at 0, 10, 40, 100, ..., 580s), letting each socket drop before reopening.
         let ten_minutes = Duration::from_secs(600) + Duration::from_secs(1);
         assert!(tokio::time::timeout(ten_minutes, keep_connected(0, connect)).await.is_err());
-        assert_eq!(opened.load(Ordering::SeqCst), 11, "a failed reconnect is tried again");
+        assert_eq!(opened.load(Ordering::SeqCst), 12, "a failed reconnect is tried again");
         assert_eq!(open.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn healthy_session_resets_backoff_to_fast_reconnect() {
+        let opened = Arc::new(AtomicUsize::new(0));
+        let connect = || {
+            let opened = opened.clone();
+            async move {
+                let nth = opened.fetch_add(1, Ordering::SeqCst);
+                if nth == 0 {
+                    // Stay connected past the 15s healthy threshold so the next wait is 2s.
+                    tokio::time::sleep(Duration::from_secs(16)).await;
+                }
+                Ok(())
+            }
+        };
+        // t=0..16s (call 0) + 2s fast reconnect -> call 1 at 18s -> +10s -> call 2 at 28s.
+        let window = Duration::from_secs(20);
+        assert!(tokio::time::timeout(window, keep_connected(0, connect)).await.is_err());
+        assert_eq!(opened.load(Ordering::SeqCst), 2, "healthy disconnect reconnects after 2s, rapid drops step to 10s");
     }
 
     type Frame = std::result::Result<Message, String>;
