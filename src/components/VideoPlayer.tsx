@@ -38,6 +38,7 @@ import { PlayerTogether } from './PlayerTogether';
 import StreamTitleWithEmojis from './StreamTitleWithEmojis';
 import PlayerTagLine from './PlayerTagLine';
 import PlayerStatsOverlay from './PlayerStatsOverlay';
+import { loadStatsOverlayOpen, saveStatsOverlayOpen } from '../utils/statsOverlayState';
 import OfflineRoomScreen, { OfflineRoomLivePill } from './OfflineRoomScreen';
 import { useVodProgressReporter } from '../hooks/useVodProgressReporter';
 import { skipMutedTarget, useMutedSegmentNotice } from '../hooks/useMutedSegmentNotice';
@@ -356,8 +357,16 @@ const VideoPlayer = () => {
   // before Plyr exists, and a ref alone would never re-fire the effect.
   const [playerReady, setPlayerReady] = useState(false);
   const [showOverlay, setShowOverlay] = useState(false);
-  // The ref lets the settings-menu injection read the latest value.
-  const [showStats, setShowStats] = useState(false);
+  // The ref lets the settings-menu injection read the latest value; persisted
+  // in localStorage so stats stay open across stream refreshes and switches.
+  const [showStats, setShowStats] = useState<boolean>(loadStatsOverlayOpen);
+  const toggleStats = useCallback(() => {
+    setShowStats((prev) => {
+      const next = !prev;
+      saveStatsOverlayOpen(next);
+      return next;
+    });
+  }, []);
   const showStatsRef = useRef(showStats);
   showStatsRef.current = showStats;
   const overlayTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -3651,11 +3660,17 @@ const VideoPlayer = () => {
     value.textContent = qualityLabel(autoQuality ? 'auto' : (activeQuality ?? settings.quality), autoQuality, undefined, sourceQuality);
   }, [autoQuality, activeQuality, settings.quality, sourceQuality]);
 
+  const statsAvailable = currentMediaType === 'live' && !liveRewind && !!streamUrl && streamUrl !== 'offline';
+
   // The menu DOM can appear after this fires, so retry until it exists.
   useEffect(() => {
     if (!playerReady) return;
     const container = containerRef.current;
     if (!container) return;
+    if (!statsAvailable) {
+      container.querySelector('[data-streamnook-stats]')?.remove();
+      return;
+    }
     let attempts = 0;
     let cancelled = false;
     const inject = () => {
@@ -3672,14 +3687,14 @@ const VideoPlayer = () => {
       item.setAttribute('type', 'button');
       item.setAttribute('role', 'menuitem');
       item.innerHTML = `<span>Stats<span class="plyr__menu__value" data-stats-value>${showStatsRef.current ? 'On' : 'Off'}</span></span>`;
-      item.addEventListener('click', () => setShowStats((s) => !s));
+      item.addEventListener('click', toggleStats);
       settingsHome.appendChild(item);
     };
     inject();
     return () => {
       cancelled = true;
     };
-  }, [playerReady]);
+  }, [playerReady, statsAvailable, toggleStats]);
 
   useEffect(() => {
     const span = containerRef.current?.querySelector('[data-streamnook-stats] [data-stats-value]');
@@ -4034,10 +4049,13 @@ const VideoPlayer = () => {
   // under it.
   const headerCompact = headerFit.density > 0;
   const headerInsets = headerTitleInsets(headerFit.density, headerFit.row);
-  // When the title bar tucks and drops down over the video, keep the stream
-  // title overlay clear of its 40px strip so the two never fight for drags or clicks (SN-768).
+  // When the title bar tucks and drops down over the video (Theater mode,
+  // auto-hide, or player fullscreen), keep both top overlays clear of its 40px
+  // strip so they stay aligned and never fight the bar for clicks (SN-768, GitHub #259).
   const titleBarAutoHides = useTitleBarAutoHide();
-  const overlayTopPad = (titleBarAutoHides ? 40 : 12) + headerInsets.top;
+  const isPlayerFullscreen = useAppStore((s) => s.isPlayerFullscreen);
+  const clearsFloatingBar = titleBarAutoHides || isPlayerFullscreen;
+  const overlayTopPad = (clearsFloatingBar ? 40 : 12) + headerInsets.top;
 
   return (
     <div
@@ -4463,12 +4481,12 @@ const VideoPlayer = () => {
         />
       )}
 
-      {currentMediaType === 'live' && !liveRewind && streamUrl && streamUrl !== 'offline' && (
+      {statsAvailable && (
         <PlayerStatsOverlay
           hlsRef={hlsRef}
           videoRef={videoRef}
           open={showStats}
-          onToggle={() => setShowStats((s) => !s)}
+          onToggle={toggleStats}
           onGoLive={goLive}
           adSource={adSource}
         />
@@ -4483,8 +4501,10 @@ const VideoPlayer = () => {
             transition={{ duration: 0.3, ease: 'easeInOut' }}
             // One line, never wrapped or squeezed: each button keeps its own
             // size and the row gives way by going icon-only instead (SN-757).
+            // Clear the 40px strip whenever the floating title bar tucks over
+            // the player (Theater mode, auto-hide, or player fullscreen; GitHub #259).
             ref={setHeaderRowEl}
-            className="subscribe-overlay absolute top-3 right-3 z-50 flex items-center gap-2 whitespace-nowrap [&>*]:shrink-0"
+            className={`subscribe-overlay absolute ${clearsFloatingBar ? 'top-10' : 'top-3'} right-3 z-50 flex items-center gap-2 whitespace-nowrap [&>*]:shrink-0`}
           >
           {/* Live alerts, left of Follow so its arrival never moves Follow.
               It rides the Follow overlay option. */}
@@ -4839,6 +4859,8 @@ export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string
 /** The streamer dropped and Rust is waiting it out on the same stream: say so
  *  over the last frame, the way the platform's own player keeps you there. */
 function StreamReconnectingPill() {
+  const titleBarAutoHides = useTitleBarAutoHide();
+  const isPlayerFullscreen = useAppStore((s) => s.isPlayerFullscreen);
   const name = useAppStore((s) => {
     const watching = s.currentStream;
     if (!watching || !s.streamReconnecting || watching.user_login !== s.streamReconnecting) return null;
@@ -4853,7 +4875,7 @@ function StreamReconnectingPill() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="glass-flyout pointer-events-none absolute left-1/2 top-3 z-50 flex -translate-x-1/2 items-center gap-2 text-xs font-medium text-textPrimary"
+          className={`glass-flyout pointer-events-none absolute left-1/2 ${titleBarAutoHides || isPlayerFullscreen ? 'top-10' : 'top-3'} z-50 flex -translate-x-1/2 items-center gap-2 text-xs font-medium text-textPrimary`}
           style={{ borderRadius: 999, padding: '6px 12px' }}
         >
           <Loader2 aria-hidden className="h-3 w-3 shrink-0 animate-spin text-textSecondary" />

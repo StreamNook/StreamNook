@@ -676,8 +676,8 @@ const TitleBar = () => {
     if (!tucks || barTucked) return;
     const isInsideBar = (node: EventTarget | null) =>
       (node instanceof Node && !!barRef.current?.contains(node)) || insideTuckSlide(node);
-    const isInsideChatPanel = (node: EventTarget | null) =>
-      node instanceof Element && !!node.closest('[data-chat-panel="true"]');
+    const isInsideClearingPanel = (node: EventTarget | null) =>
+      node instanceof Element && !!node.closest('[data-chat-panel="true"], .sn-sidebar-panel');
     let pendingDismiss: (() => void) | null = null;
     const clearPendingDismiss = () => {
       if (!pendingDismiss) return;
@@ -695,10 +695,10 @@ const TitleBar = () => {
     };
     const onOutsidePointer = (e: PointerEvent) => {
       if (isInsideBar(e.target)) return;
-      // Clicking inside the docked chat panel (e.g. NookChatTabs) must not drop
-      // its pt-10 clearance on pointerdown, which would slide the tab 40px up
-      // before pointerup/click completes (SN-927/SN-928/SN-884).
-      if (isInsideChatPanel(e.target)) {
+      // Clicking inside a panel that clears the revealed title bar (docked chat
+      // or Sidebar) must not drop its 40px clearance on pointerdown, which would
+      // slide the target 40px upward before pointerup/click completes (SN-927/SN-928/GitHub #259).
+      if (isInsideClearingPanel(e.target)) {
         clearPendingDismiss();
         pendingDismiss = dismissBar;
         window.addEventListener('pointerup', pendingDismiss, { once: true, passive: true });

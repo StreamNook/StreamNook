@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, createElement, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { CircleHelp, RotateCcw, type LucideIcon } from 'lucide-react';
 import { Tooltip } from '../ui/Tooltip';
 import { Toggle } from '../ui/Toggle';
@@ -696,6 +696,8 @@ export const SegmentedSelect = <T extends string>({
  * option's mark and name with its switch at the end. Settings never use a
  * cluster of toggle chips for this (they read unclearly); this is the one way.
  */
+const useDomLayoutEffect = typeof document !== 'undefined' ? useLayoutEffect : useEffect;
+
 export function SwitchList({
   items,
   isOn,
@@ -709,9 +711,29 @@ export function SwitchList({
   disabled?: boolean;
 }) {
   const pt = usePrimitiveT();
+  const listRef = useRef<HTMLDivElement>(null);
+  const isLong = items.length >= 6;
+  useDomLayoutEffect(() => {
+    const node = listRef.current;
+    const row = node?.closest('.settings-row');
+    if (!row) return;
+    row.toggleAttribute('data-long-list', !!row.querySelector('[data-switch-list][data-long-list]'));
+    return () => {
+      const others = Array.from(row.querySelectorAll('[data-switch-list][data-long-list]')).filter(
+        (el) => el !== node,
+      );
+      row.toggleAttribute('data-long-list', others.length > 0);
+    };
+  }, [isLong]);
   return (
-    // data-switch-list lets a host lay a long list across columns line by line.
-    <div data-switch-list="" className={`flex w-full flex-col ${disabled ? 'pointer-events-none opacity-50' : ''}`}>
+    // data-switch-list + data-long-list let a host lay a long list across columns
+    // line by line without an expensive `:has([data-switch-list] > :nth-child(6))`.
+    <div
+      ref={listRef}
+      data-switch-list=""
+      data-long-list={isLong ? '' : undefined}
+      className={`flex w-full flex-col ${disabled ? 'pointer-events-none opacity-50' : ''}`}
+    >
       {items.map((item) => {
         const displayLabel = pt(`settings-opt-${slugifyKey(item.label)}`, item.label);
         return (

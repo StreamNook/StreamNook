@@ -22,7 +22,7 @@ const css = readFileSync(resolve(__dirname, '../styles/globals.css'), 'utf8').re
 const player = readFileSync(resolve(__dirname, '../components/VideoPlayer.tsx'), 'utf8');
 
 function chipClass(): number {
-  const value = Number(player.match(/className="subscribe-overlay [^"]*\bz-(\d+)\b/)?.[1]);
+  const value = Number(player.match(/className=\{?["'`]subscribe-overlay [^"`\r\n]*\bz-(\d+)\b/)?.[1]);
   expect(Number.isFinite(value), 'the Resubscribe chip row moved; point this test at it').toBe(true);
   return value;
 }

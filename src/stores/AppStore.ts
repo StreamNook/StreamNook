@@ -26,6 +26,7 @@ import { buildProviderUrl, streamProvider } from '../utils/streamProvider';
 import { categoryNavigation, categorySelectionKey, type StreamCategoryTarget } from '../utils/streamCategory';
 import { MAX_PAGE_TAGS, normalizePageTags } from '../utils/streamTags';
 import { signInRequiredFrom } from '../utils/signInRequired';
+import { randomUuid } from '../utils/randomUuid';
 import { transientSwapVerdict } from '../utils/transientSwap';
 import type { PlaybackAdapt } from '../utils/linkAdapt';
 import { WATCHABLE_PROVIDERS, type ProviderId, type ProviderCategory } from '../types/providers';
@@ -1881,7 +1882,7 @@ let homeSnapshotHydration: Promise<void> | null = null;
 /** Names this page (JS context) in Rust's claims. A reload runs no React
  *  cleanup, so the surfaces of the page before it never say they left; Rust
  *  drops their claims when a claim arrives from a new page. */
-const homePageContext = crypto.randomUUID();
+const homePageContext = randomUuid();
 /** Claims go out one at a time, in the order they were made, and only once
  *  this window is listening: a claim can make Rust emit a list straight away,
  *  and an emit that beats the listener is lost. */

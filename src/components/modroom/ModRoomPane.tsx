@@ -29,6 +29,7 @@ import { useSpellcheck } from '../../hooks/useSpellcheck';
 import { useEmotePalette, type PaletteChannel } from '../../hooks/useEmotePalette';
 import { insertAtCaret } from '../../utils/chatInputWord';
 import { warmSpellcheck } from '../../utils/spellcheck';
+import { randomUuid } from '../../utils/randomUuid';
 import { AtmosphereBackground } from '../AtmosphereBackground';
 import { MajorCologneChrome } from '../MajorCologneChrome';
 import { MAJOR_COLOGNE_THEME_ID } from '../../services/cologneEvent';
@@ -593,7 +594,7 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
       // the key is missing, so this is just defense in depth.
       if (!key) return false;
       const clipped = text.slice(0, MAX_DRAFT); // insertEmote bypasses the textarea maxLength
-      const nonce = crypto.randomUUID();
+      const nonce = randomUuid();
       const refs = await collectEmoteRefs(clipped, channelLogin, emotes);
       const token = await encryptPayload(clipped, attachment, reply ?? undefined, nonce, refs);
       if (!token) return false;

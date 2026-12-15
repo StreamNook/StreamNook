@@ -3613,10 +3613,10 @@ html[data-theme-tone='light'] .settings-card {
      and leaving the one before it half empty; its heading stays with its first
      lines and never fewer than two lines are left at the end. Short lists (the
      four platforms) stay whole. */
-  [data-section-tabs] section[data-settings-section] > .settings-card .settings-row:has([data-switch-list] > :nth-child(6)) {
+  [data-section-tabs] section[data-settings-section] > .settings-card .settings-row[data-long-list] {
     break-inside: auto;
   }
-  [data-section-tabs] .settings-row:has([data-switch-list] > :nth-child(6)) > :first-child {
+  [data-section-tabs] .settings-row[data-long-list] > :first-child {
     break-after: avoid;
   }
   [data-section-tabs] [data-switch-list] > * {
@@ -7168,7 +7168,6 @@ html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fal
 .video-player-container:has(.plyr--fullscreen-active) .subscribe-overlay,
 .video-player-container:has(.plyr--fullscreen-fallback) .subscribe-overlay {
   position: fixed;
-  top: 12px;
   right: 12px;
   z-index: var(--sn-z-player-fs-badge);
 }
@@ -7177,7 +7176,6 @@ html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fal
 .plyr:fullscreen ~ .subscribe-overlay,
 .video-player-container:has(.plyr:fullscreen) .subscribe-overlay {
   position: fixed;
-  top: 12px;
   right: 12px;
   z-index: var(--sn-z-player-fs-badge);
 }
@@ -7223,7 +7221,6 @@ html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fal
 /* Alternative approach: Target elements when document has fullscreen element */
 :fullscreen .subscribe-overlay {
   position: fixed !important;
-  top: 12px !important;
   right: 12px !important;
   z-index: var(--sn-z-player-fs-badge) !important;
 }

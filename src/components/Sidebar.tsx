@@ -928,7 +928,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                 className={`
                     sn-sidebar-panel
                     ${onRight ? 'border-l' : 'border-r'} border-borderSubtle flex flex-col flex-shrink-0
-                    ${slidesIn ? 'transition-[top,width,min-width,opacity,transform,visibility]' : 'transition-[top,width,min-width,opacity,transform]'} duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]
+                    ${slidesIn ? 'transition-[top,padding-top,width,min-width,opacity,transform,visibility]' : 'transition-[top,padding-top,width,min-width,opacity,transform]'} duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]
                     ${isOverlay
                         // Overlay panels are position:fixed, so a percentage height
                         // resolves against the viewport. Anchoring top (below the
@@ -943,12 +943,11 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                         // when the hover bar pops out, clear its 40px band so they
                         // never overlap in the top corner (SN-809).
                         ? `fixed ${onRight ? 'right-0' : 'left-0'} ${titleBarAutoHides && !titleBarAutoRevealed ? 'top-0' : 'top-10'} bottom-0 z-50`
-                        // pt-10 clears the floating title bar, which no longer
-                        // reserves those 40px for anyone. Padding rather than a
-                        // margin so the panel's own backing still reaches the top
-                        // of the window and the left icon cluster has something to
-                        // sit on; only the content starts below the bar.
-                        : `relative h-full ${titleBarAutoHides ? '' : 'pt-10'}`
+                        // pt-10 clears the floating title bar when it is visible
+                        // (including when an auto-hidden bar pops back out on hover
+                        // or on Theater mode entry, GitHub #259). Padding rather than
+                        // margin keeps the panel's backing flush to the top edge.
+                        : `relative h-full ${titleBarAutoHides && !titleBarAutoRevealed ? '' : 'pt-10'}`
                     }
                 `}
                 // On Linux, hidden mode slides a full-width panel in and out

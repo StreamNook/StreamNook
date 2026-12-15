@@ -11,6 +11,7 @@ import { agoLabel, durationLabel, lastLiveLabel, nextStreamLabel } from '../util
 import { formatVodTime } from '../utils/vodProgress';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { Tooltip } from './ui/Tooltip';
+import { useTitleBarAutoHide } from '../hooks/useTitleBarAutoHide';
 
 /** Until a room answers (or for a channel with no room, like a Kick tile):
  *  the same FFZ emotes Rust falls back to. */
@@ -385,6 +386,8 @@ export function OfflineRoomLivePill() {
       startStream: s.startStream,
     })),
   );
+  const titleBarAutoHides = useTitleBarAutoHide();
+  const isPlayerFullscreen = useAppStore((s) => s.isPlayerFullscreen);
   return (
     <AnimatePresence>
       {show && live && (
@@ -395,7 +398,7 @@ export function OfflineRoomLivePill() {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           onClick={() => void startStream(live.user_login, live, true)}
-          className="glass-flyout absolute left-1/2 top-3 z-50 flex -translate-x-1/2 items-center gap-2 text-xs font-medium text-textPrimary"
+          className={`glass-flyout absolute left-1/2 ${titleBarAutoHides || isPlayerFullscreen ? 'top-10' : 'top-3'} z-50 flex -translate-x-1/2 items-center gap-2 text-xs font-medium text-textPrimary`}
           style={{ borderRadius: 999, padding: '6px 12px' }}
         >
           <span aria-hidden className="h-[7px] w-[7px] shrink-0 rounded-full bg-live" />

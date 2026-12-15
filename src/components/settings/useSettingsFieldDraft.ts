@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useAppStore } from '../../stores/AppStore';
+import { randomUuid } from '../../utils/randomUuid';
 import { setSettingsFields, type WriteOrder } from '../../utils/settingsFields';
 
 /**
@@ -24,7 +25,7 @@ export function useSettingsFieldDraft<T>(path: string): { draft: T | null; write
       const prev = lastRef.current;
       const order: WriteOrder = prev
         ? { stream: prev.stream, n: prev.n + 1 }
-        : { stream: `${path}:${crypto.randomUUID()}`, n: Date.now() + 1 };
+        : { stream: `${path}:${randomUuid()}`, n: Date.now() + 1 };
       lastRef.current = order;
       const settle = () => {
         if (lastRef.current === order) setDraft(null);

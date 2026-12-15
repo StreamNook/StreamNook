@@ -745,7 +745,7 @@ static KICK_META_AT: OnceLock<std::sync::Mutex<Capped<Instant>>> = OnceLock::new
 const PLAYBACK_FRESH_FALLBACK: Duration = Duration::from_secs(60);
 /// Seconds before a signed playback URL's `exp` at which it is already treated
 /// as stale, so the player never opens a URL that expires while it loads.
-const PLAYBACK_EXP_MARGIN_SECS: u64 = 15;
+pub(crate) const PLAYBACK_EXP_MARGIN_SECS: u64 = 15;
 
 fn meta_stamps() -> &'static std::sync::Mutex<Capped<Instant>> {
     KICK_META_AT.get_or_init(|| std::sync::Mutex::new(capped()))
@@ -755,7 +755,7 @@ fn meta_stamp(slug_lc: &str) -> Option<Instant> {
     meta_stamps().lock().ok().and_then(|mut m| m.get(slug_lc).copied())
 }
 
-fn unix_now() -> u64 {
+pub(crate) fn unix_now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -778,7 +778,7 @@ fn jwt_exp(token: &str) -> Option<u64> {
 
 /// The expiry of a signed playback URL: the `exp` of the first query value
 /// that is a readable JWT.
-fn signed_url_expiry(signed: &str) -> Option<u64> {
+pub(crate) fn signed_url_expiry(signed: &str) -> Option<u64> {
     let parsed = url::Url::parse(signed).ok()?;
     let exp = parsed.query_pairs().find_map(|(_, value)| jwt_exp(&value));
     exp
