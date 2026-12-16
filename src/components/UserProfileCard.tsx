@@ -74,7 +74,7 @@ import { thirdPartyBadgeRef } from '../utils/badgeSpotlight';
 import { armedFor, moderateWithToast } from '../services/moderation';
 import { TwitchCardModerate } from './profile/TwitchCardModerate';
 import { CardWatchSection } from './profile/CardWatchSection';
-import { initialProfileCardPosition } from './profile/cardPlacement';
+import { estimateProfileCardHeight, initialProfileCardPosition, placeRememberedInWindow, readInWindowSpot, rememberInWindowSpot } from './profile/cardPlacement';
 import { ARMED_DANGER_CLASS, useConfirmPress } from '../hooks/useConfirmPress';
 import { formatWhen } from '../utils/formatWhen';
 
@@ -956,6 +956,7 @@ const UserProfileCard = ({
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [cardPosition, setCardPosition] = useState({ x: 0, y: 0 });
   const cardRef = useRef<HTMLDivElement>(null);
+  const draggedToRef = useRef<{ x: number; y: number } | null>(null);
 
   // Scroll-driven collapsing header: the banner shrinks and darkens and the avatar
   // tucks up so the header gives way to content. The expanded (scrollY 0) values
@@ -1350,7 +1351,14 @@ const UserProfileCard = ({
 
   useEffect(() => {
     const cardWidth = isMemberCard ? MEMBER_CARD_WIDTH : PROFILE_CARD_WIDTH;
-    setCardPosition(initialProfileCardPosition(position, cardWidth, { height: window.innerHeight }, showMessages, isMemberCard));
+    const remembered = window.location.hash.startsWith('#/profile')
+      ? null
+      : placeRememberedInWindow(
+          readInWindowSpot(),
+          { width: cardWidth, height: estimateProfileCardHeight(window.innerHeight, showMessages, isMemberCard) },
+          { width: window.innerWidth, height: window.innerHeight },
+        );
+    setCardPosition(remembered ?? initialProfileCardPosition(position, cardWidth, { height: window.innerHeight }, showMessages, isMemberCard));
   }, [position, showMessages, isMemberCard]);
 
   // The guess above is only a first place. A card's real height runs well past
@@ -1393,12 +1401,18 @@ const UserProfileCard = ({
       const cardWidth = cardRef.current?.offsetWidth || PROFILE_CARD_WIDTH;
       const cardHeight = cardRef.current?.offsetHeight || 400;
       const padding = 10;
-      setCardPosition({
+      const next = {
         x: Math.max(padding, Math.min(e.clientX - dragOffset.x, window.innerWidth - cardWidth - padding)),
         y: Math.max(padding, Math.min(e.clientY - dragOffset.y, window.innerHeight - cardHeight - padding))
-      });
+      };
+      draggedToRef.current = next;
+      setCardPosition(next);
     };
-    const handleMouseUp = () => setIsDragging(false);
+    const handleMouseUp = () => {
+      setIsDragging(false);
+      if (draggedToRef.current && !window.location.hash.startsWith('#/profile')) rememberInWindowSpot(draggedToRef.current);
+      draggedToRef.current = null;
+    };
     if (isDragging) {
       document.addEventListener('mousemove', handleMouseMove);
       document.addEventListener('mouseup', handleMouseUp);

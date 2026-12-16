@@ -4,6 +4,7 @@ import { IS_LINUX } from './platform';
 import { historyKey } from './chatterIdentity';
 import { memberIdFor } from './memberIdentity';
 import { getStreamNookUserNumber } from '../services/supabaseService';
+import { placeRememberedPopup, readPopupSpot } from '../components/profile/cardPlacement';
 
 /**
  * Open the cursor-anchored user-profile popout window (the `/#/profile`
@@ -68,8 +69,9 @@ export async function openProfilePopup(opts: {
 
     // The monitor under the cursor, so a click on a secondary display anchors there.
     let monitor: Awaited<ReturnType<typeof currentMonitor>> = null;
+    let monitors: Awaited<ReturnType<typeof availableMonitors>> = [];
     try {
-      const monitors = await availableMonitors();
+      monitors = await availableMonitors();
       monitor =
         monitors.find(
           (m) =>
@@ -115,6 +117,12 @@ export async function openProfilePopup(opts: {
     } else {
       if (x < 0) x = cursorX + gapPx;
       if (y < 0) y = 0;
+    }
+
+    const remembered = placeRememberedPopup(readPopupSpot(), { width: cardW, height: cardH }, monitors, margin);
+    if (remembered) {
+      x = remembered.x;
+      y = remembered.y;
     }
 
     // NOT passed as the window's x/y options. Those are LOGICAL pixels, and Tauri
