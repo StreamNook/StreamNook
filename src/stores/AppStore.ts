@@ -7,6 +7,7 @@ import { Logger, setDiagnosticsEnabled } from '../utils/logger';
 import { useInstalledPlugins } from './installedPluginsStore';
 import { noticeHidden, type NoticeId } from '../utils/notices';
 import { getAppVersion } from '../utils/appVersion';
+import { carrySessionAudioToNextStream } from '../utils/sessionAudioCarry';
 // Direct import (not via the keybindings index) to avoid a storecommands cycle.
 import { playheadSecs } from '../keybindings/playerControls';
 import { getGlobalChatSearchController } from '../keybindings/globalChatSearchController';
@@ -1022,6 +1023,7 @@ function ensureWatchSessionListeners(set: StoreSet, get: StoreGet): void {
       Logger.debug('[WatchSession] Stream closed during the raid notice; not following');
       return;
     }
+    carrySessionAudioToNextStream();
     await get().startStream(target.user_login, target);
   });
 

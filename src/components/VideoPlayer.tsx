@@ -183,7 +183,9 @@ import { trackFragLoads, watchFirstMedia, watchStalls, watchWedge } from '../uti
 import { createRecovery, playerStillStuck } from '../utils/recovery';
 import { IS_MAC, isMainWindow } from '../utils/platform';
 import { useClipSessionStore } from '../stores/clipSessionStore';
+import { takeSessionAudioCarry } from '../utils/sessionAudioCarry';
 import {
+  isOwnMuteEcho,
   noteSoloHoldMute,
   persistPlayerVolume,
   releaseSoloHoldMute,
@@ -1312,7 +1314,8 @@ const VideoPlayer = () => {
     // Start volume applies whenever opening a fresh stream/channel/VOD; mid-stream
     // rebuilds (quality switch, ad break, live rewind) keep the current session volume (SN-900).
     const audioKey = resolveAudioSessionKey();
-    const sameAudioSession = Boolean(audioKey && soloSessionAudio.key === audioKey);
+    const carriedByRaid = takeSessionAudioCarry() && soloSessionAudio.key !== null;
+    const sameAudioSession = Boolean(audioKey && (soloSessionAudio.key === audioKey || carriedByRaid));
     const initialVolume = sameAudioSession
       ? soloSessionAudio.volume
       : currentSettings.volume;
@@ -3279,13 +3282,13 @@ const VideoPlayer = () => {
     const startVolumeChanged = lastStartVolumeRef.current !== playerSettings.volume;
     lastStartVolumeRef.current = playerSettings.volume;
     const prev = lastSyncedAudioRef.current;
-    const mutedChanged = prev.muted !== playerSettings.muted;
+    const mutedChanged = prev.muted !== playerSettings.muted && !isOwnMuteEcho(playerSettings.muted);
     if (startVolumeChanged) {
       recordSessionVolume(playerSettings.volume);
     }
     lastSyncedAudioRef.current = {
       volume: startVolumeChanged ? playerSettings.volume : prev.volume,
-      muted: playerSettings.muted,
+      muted: isOwnMuteEcho(playerSettings.muted) ? prev.muted : playerSettings.muted,
     };
     const target = playerRef.current ?? videoRef.current;
     if (!target) return;
