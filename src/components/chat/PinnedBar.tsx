@@ -3,7 +3,7 @@
 // one-line bar it folds to. Chat (ChatWidget) owns the pins, the fold and the
 // unpin; Settings > Chat's preview draws the same component with a sample pin.
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { StackCard } from './ChatOverlayStack';
 import { FadeScroller } from './FadeScroller';
 import { BANNER_STYLE, GLAZE_BANNER } from '../ui/glazeButtons';
@@ -98,6 +98,7 @@ export function PinnedBar({
   measure,
 }: PinnedBarProps) {
   const design = useAppStore((s) => s.settings.chat_design);
+  const openCardRef = useRef<HTMLDivElement>(null);
   const collapsedStyle = (design?.pinned_collapsed_style ?? 'bar') === 'hidden' ? 'hidden' : 'bar';
   const onPresence = stack?.onPresence;
   const stackId = pinnedStackId(pins, expanded, collapsedStyle);
@@ -137,6 +138,9 @@ export function PinnedBar({
             animate={{ opacity: 1, y: 0, scale: 1, height: 'auto' }}
             exit={{ opacity: 0, y: -8, scale: 0.98, height: 0 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            onAnimationStart={() => openCardRef.current?.setAttribute('data-stack-entering', '')}
+            onAnimationComplete={() => openCardRef.current?.removeAttribute('data-stack-entering')}
+            ref={openCardRef}
             // The emote, bits and mod menus' glass, blur and corners.
             className={`${GLAZE_BANNER} relative flex flex-col w-full ${stack ? "" : "max-w-sm mt-2"} pointer-events-auto overflow-hidden origin-top cursor-pointer`}
             style={{ ...BANNER_STYLE, maxHeight: cap > 0 ? cap : undefined }}

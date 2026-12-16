@@ -104,4 +104,33 @@ describe('StackCard measure (SN-503)', () => {
     act(() => observers.forEach((o) => o()));
     expect(measure).toHaveBeenLastCalledWith('channel_pin', 'strip', 34);
   });
+
+  it('reports an open card only once it has finished growing open, then at its full height (SN-899)', async () => {
+    const measure = vi.fn();
+    act(() =>
+      root.render(
+        <StackCard kind="channel_pin" control={control('open')} measure={measure}>
+          <div data-stack-form="open" data-stack-entering="" />
+        </StackCard>,
+      ),
+    );
+    const open = host.querySelector<HTMLElement>('[data-stack-form="open"]')!;
+    open.getBoundingClientRect = () => ({ height: 90 }) as DOMRect;
+    act(() => observers.forEach((o) => o()));
+    expect(measure).not.toHaveBeenCalled();
+    open.getBoundingClientRect = () => ({ height: 178 }) as DOMRect;
+    await act(async () => {
+      open.removeAttribute('data-stack-entering');
+      await Promise.resolve();
+    });
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(measure).toHaveBeenLastCalledWith('channel_pin', 'open', 178);
+  });
+
+  it('the channel pin marks its open card while it grows', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(`${process.cwd()}/src/components/chat/PinnedBar.tsx`, 'utf8');
+    expect(src).toMatch(/onAnimationStart=\{\(\) => openCardRef\.current\?\.setAttribute\('data-stack-entering', ''\)\}/);
+    expect(src).toMatch(/onAnimationComplete=\{\(\) => openCardRef\.current\?\.removeAttribute\('data-stack-entering'\)\}/);
+  });
 });

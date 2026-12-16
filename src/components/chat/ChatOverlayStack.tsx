@@ -182,7 +182,7 @@ export function StackCard({
   useEffect(() => {
     const el = ref.current;
     if (!el || !measure || folded || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => {
+    const measureNow = () => {
       // Capped, the box is shorter than its content: the content is what it measures.
       // A body scrolled inside a card held to a height: its hidden rows count too.
       // Only in the open form: a strip has no scrolled body, and the one there while
@@ -196,6 +196,7 @@ export function StackCard({
       // for the active form alone keeps the exiting sibling out of the height so
       // it can never poison Rust's strip cache and lock other cards shut.
       const target = el.querySelector<HTMLElement>(`[data-stack-form="${form}"]`) ?? el;
+      if (target.hasAttribute('data-stack-entering')) return;
       const hidden = open
         ? Array.from(target.querySelectorAll<HTMLElement>('[data-fade-scroll]')).reduce(
             (a, f) => a + Math.max(0, f.scrollHeight - f.clientHeight),
@@ -209,9 +210,15 @@ export function StackCard({
         ),
       );
       if (h > 0) measure(kind, form, h);
-    });
+    };
+    const ro = new ResizeObserver(measureNow);
     ro.observe(el);
-    return () => ro.disconnect();
+    const settled = new MutationObserver(measureNow);
+    settled.observe(el, { attributes: true, attributeFilter: ['data-stack-entering'], subtree: true });
+    return () => {
+      ro.disconnect();
+      settled.disconnect();
+    };
   }, [kind, form, folded, measure, scrollOpen]);
   const capped = scrollOpen && control.form === 'open' && control.height > 0;
   return (
