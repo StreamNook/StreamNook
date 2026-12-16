@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "last_sync": 1797292454,
+  "last_sync": 1797385452,
   "entries": {
     "global_badges": {
       "id": "global_badges",
@@ -8945,10 +8945,10 @@
             }
           ]
         },
-        "cached_at": 1797292450
+        "cached_at": 1797385450
       },
       "metadata": {
-        "timestamp": 1797292450,
+        "timestamp": 1797385450,
         "expiry_days": 7,
         "source": "twitch",
         "version": 1
@@ -18099,7 +18099,7 @@
         "more_info": "Scored Big is a limited-time global chat badge dedicated to the launch of the GTAVI. To earn it, you need to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the Grand Theft Auto VI category. Event duration: 2026-11-18T11:00:00Z – 2026-12-01T07:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. Other badges from this campaign: Purple Chain (free, watch day 1) Bronze Chain (free, watch day 2) Silver Chain (free, watch day 3) Gold Chain (free, watch day 4) Diamond Chain (free, watch day 5) Miami Chain (free, watch day 6) Bleed Miami (sub) Welcome 2 Miami (sub) Golden Iguana (for earning all of the badges listed above)"
       },
       "metadata": {
-        "timestamp": 1797292454,
+        "timestamp": 1797385452,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -19136,10 +19136,10 @@
       "data": {
         "date_added": "7 December 2026",
         "usage_stats": null,
-        "more_info": "The CUBE is a limited-time global chat badge dedicated to the The Game Awards 2026. To earn it, you need to watch The Game Awards 2026. Event period: presumably 2026-12-11T00:30:00Z – 2026-12-11T04:00:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement."
+        "more_info": "The CUBE is a limited-time global chat badge dedicated to the The Game Awards 2026. To earn it, you need to watch 45 minutes of any livestream in The Game Awards category during the campaign. Event period: 2026-12-11T00:30:00Z – 2026-12-11T04:29:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement."
       },
       "metadata": {
-        "timestamp": 1796750818,
+        "timestamp": 1797385452,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
