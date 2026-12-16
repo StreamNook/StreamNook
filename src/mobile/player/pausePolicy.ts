@@ -37,6 +37,13 @@ export function resyncOnResume(pausedAt: number | null, now: number, chosen = tr
   return now - pausedAt >= limit;
 }
 
+/** The behind-live watchdog after a pause that resumed in place: the distance
+ *  from live is the viewer's own place, not a drought, so the watchdog holds
+ *  off until the playhead is back near the edge (SN-248). */
+export function resumedPlaceHolds(resumedInPlace: boolean, behind: number, cushion: number): boolean {
+  return resumedInPlace && behind > cushion + 3;
+}
+
 export type SurfaceLossAction = 'none' | 'downshift' | 'pause';
 
 /** The player lost its surface (screen off, or hidden without PiP). Background

@@ -35,7 +35,7 @@ import { isCodecFailure } from '../../utils/codecFailure';
 import { createStallReporter, reportFirstFrame, reportLoad, reportSegment } from './linkAdapt';
 import { SEAM_MAX_SECS, learnedLLCushion, rememberLLCushion } from '../../utils/llCushion';
 import { streamProvider } from '../../utils/streamProvider';
-import { resyncOnResume } from './pausePolicy';
+import { resumedPlaceHolds, resyncOnResume } from './pausePolicy';
 import { unpauseBehaviorOf } from '../../utils/pausePark';
 import { takeViewerPause } from './viewerPause';
 import { isMainParked } from '../appPresence';
@@ -125,6 +125,7 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
     let fellBack = false;
     let reloads = 0;
     let behindLiveWatchdog: number | null = null;
+    let resumedInPlace = false;
     // Whether the core was already told this URL's codec failed to decode:
     // once per URL, so a fallback or a rebuild never asks again.
     let codecReported = false;
@@ -240,6 +241,7 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
 
     const build = (ll: boolean) => {
       lowLatency = ll;
+      resumedInPlace = false;
       const current = settingsRef.current;
       // The viewer's chosen distance behind live. On the parts path the edge
       // trails the broadcaster by a measured delay, so the edge target sits
@@ -522,11 +524,13 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
             )}s; rebuilding at the live edge`,
           );
           pausedAt = null;
+          resumedInPlace = false;
           teardownPlayer();
           setState('loading');
           build(lowLatency);
           return;
         }
+        if (pausedAt !== null) resumedInPlace = true;
         pausedAt = null;
         resumeLoad('play');
       };
@@ -756,7 +760,13 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
           const fwd = end - video.currentTime;
           const advanced = lastCt >= 0 && video.currentTime - lastCt > 0.05;
           lastCt = video.currentTime;
+          resumedInPlace = resumedPlaceHolds(resumedInPlace, fwd, cushion);
           if (fwd > cushion + 5 && fwd < 120) {
+            if (resumedInPlace) {
+              over = 0;
+              stuck = 0;
+              return;
+            }
             over += 1;
             stuck = 0;
             if (over >= 2 && Date.now() - lastRecover > 15000) {
