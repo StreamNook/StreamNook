@@ -119,8 +119,9 @@ export const isSystemRow = (m: BackendChatMessage): boolean => {
 export function moderatedIds(slice: {
   deletedMessageIds?: ReadonlySet<string>;
   clearedUserContexts?: ReadonlyMap<string, { affectedMessageIds: ReadonlySet<string> }>;
+  overlayRemovedIds?: ReadonlySet<string>;
 }): Set<string> {
-  const out = new Set<string>(slice.deletedMessageIds ?? []);
+  const out = new Set<string>([...(slice.deletedMessageIds ?? []), ...(slice.overlayRemovedIds ?? [])]);
   for (const entry of slice.clearedUserContexts?.values() ?? []) {
     for (const id of entry.affectedMessageIds) out.add(id);
   }

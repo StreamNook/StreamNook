@@ -222,6 +222,9 @@ interface ChannelSlice {
   roomState: RoomState;
   userBadges: string | null;
   deletedMessageIds: Set<string>;
+  /** Removed by a moderator while the viewer hides strikethrough marks: the chat
+   *  keeps showing these rows, the stream overlay still takes them down. */
+  overlayRemovedIds?: Set<string>;
   /** Marks added since `deletedMessageIds` was last pruned. */
   marksSincePrune: number;
   clearedUserContexts: Map<string, ClearedUserEntry>;
@@ -1019,6 +1022,18 @@ export function pruneDeletedMarks(
     i += 1;
   }
   return kept;
+}
+
+const OVERLAY_REMOVED_CAP = 500;
+
+export function rememberOverlayRemoval(slice: Pick<ChannelSlice, 'overlayRemovedIds'>, ids: Iterable<string>): void {
+  const next = new Set(slice.overlayRemovedIds);
+  for (const id of ids) next.add(id);
+  for (const oldest of next) {
+    if (next.size <= OVERLAY_REMOVED_CAP) break;
+    next.delete(oldest);
+  }
+  slice.overlayRemovedIds = next;
 }
 
 function markMessageDeleted(slice: ChannelSlice, id: string): void {
@@ -2883,7 +2898,8 @@ function handleWsMessage(raw: string) {
         const modSettings = useAppStore.getState().settings.moderation;
         const ignoreClear = modSettings?.ignore_clear_chat ?? false;
         const apply = (slice: ChannelSlice) => {
-          if (!ignoreClear) markMessageDeleted(slice, parsed.target_msg_id);
+          if (ignoreClear) rememberOverlayRemoval(slice, [parsed.target_msg_id]);
+          else markMessageDeleted(slice, parsed.target_msg_id);
         };
         if (ch) withSlice(ch, apply);
         else for (const s of useChatConnectionStore.getState().channels.values()) apply(s);
@@ -2958,7 +2974,6 @@ function handleWsMessage(raw: string) {
         const named = joinKey ? takePendingModEntry(joinKey) : null;
         const apply = (slice: ChannelSlice) => {
           if (!parsed.target_user_id) return; // full chat clear — UI doesn't track this today
-          if (ignoreClear) return; // user opted out of moderation strikethrough overlays
           const modType: 'timeout' | 'ban' =
             parsed.ban_duration !== undefined && parsed.ban_duration !== null
               ? 'timeout'
@@ -2974,6 +2989,10 @@ function handleWsMessage(raw: string) {
               typeof msg !== 'string' ? msg.id : msg.match?.(/(?:^|;)id=([^;]+)/)?.[1];
             if (msgId) present.add(msgId);
             if (msgUserId === parsed.target_user_id && msgId) affected.add(msgId);
+          }
+          if (ignoreClear) {
+            rememberOverlayRemoval(slice, affected);
+            return;
           }
           const rawTs = parsed.timestamp !== undefined ? Number(parsed.timestamp) : NaN;
           const clearedAtMs = Number.isFinite(rawTs) && rawTs > 0 ? rawTs : Date.now();
