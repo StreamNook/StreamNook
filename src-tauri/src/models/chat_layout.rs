@@ -250,6 +250,10 @@ pub struct MessageMetadata {
     /// System message for subscriptions/donations
     #[serde(skip_serializing_if = "Option::is_none")]
     pub system_message: Option<String>,
+    /// The emotes an Emote Chest share notice names, rarest first
+    /// (`legendary_emotes::pulls_from_tags`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legendary_pulls: Option<Vec<crate::services::legendary_emotes::LegendaryPull>>,
     /// True when the chat rule engine (services::chat_rules) has evaluated
     /// this message: the row treats the fields below as authoritative and
     /// runs no matcher of its own. False on optimistic local rows.

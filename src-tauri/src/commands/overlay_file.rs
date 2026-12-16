@@ -50,6 +50,7 @@ const EVENT_CATEGORIES: &[&str] = &[
     "redemption",
     "follow",
     "announcement",
+    "legendary",
 ];
 const ANIMATIONS: &[&str] = &["none", "sheen", "pulse", "chase"];
 const ALIGNS: &[&str] = &["left", "center", "right"];

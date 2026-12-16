@@ -6,7 +6,7 @@ import type { ProviderId } from '../../types/providers';
 import { badgeFoldLimit } from '../../utils/badgeFold';
 
 // A watch streak is a Milestone, never a Subscription.
-export type EventCategory = 'subscription' | 'gift' | 'raid' | 'cheer' | 'milestone' | 'redemption' | 'follow' | 'announcement';
+export type EventCategory = 'subscription' | 'gift' | 'raid' | 'cheer' | 'milestone' | 'redemption' | 'follow' | 'announcement' | 'legendary';
 
 export const EVENT_CATEGORIES: { id: EventCategory; label: string }[] = [
   { id: 'subscription', label: 'Subscriptions' },
@@ -17,6 +17,7 @@ export const EVENT_CATEGORIES: { id: EventCategory; label: string }[] = [
   { id: 'redemption', label: 'Channel points' },
   { id: 'follow', label: 'Follows' },
   { id: 'announcement', label: 'Announcements' },
+  { id: 'legendary', label: 'Emote Chests' },
 ];
 
 export type CheerDisplay = 'message' | 'event';
@@ -398,6 +399,9 @@ export interface EventTemplateContext {
   /** What that reward cost, in channel points, with thousands separators. */
   cost?: string;
 
+  /** The emotes pulled from an Emote Chest, space-separated. */
+  emotes?: string;
+
   /** Viewers brought by a raid. */
   viewers?: number;
 
@@ -445,6 +449,7 @@ export const EVENT_TEMPLATE_TOKENS: {
   { token: 'points', label: 'Channel points earned from a watch streak', example: '350', group: 'Milestones' },
   { token: 'reward', label: 'The reward they spent points on', example: 'Hydrate', group: 'Channel points' },
   { token: 'cost', label: 'What the reward cost in points', example: '5,000', group: 'Channel points' },
+  { token: 'emotes', label: 'The emotes pulled from the Emote Chest', example: 'PogChampDivine LULEpic', group: 'Emote Chests' },
   { token: 'channel', label: 'The channel it happened in', example: 'mathox', group: 'Context' },
   { token: 'platform', label: 'Which platform it came from', example: 'Twitch', group: 'Context' },
   { token: 'time', label: 'When it happened', example: '3:45 PM', group: 'Context' },
@@ -469,6 +474,7 @@ export const CATEGORY_DEFAULT_EXAMPLES: Record<EventCategory, string> = {
   redemption: 'redeemed Hydrate',
   follow: 'followed',
   announcement: 'we go live an hour early tomorrow',
+  legendary: 'Opened a chest and got 2 emote(s)!',
 };
 
 export const sampleContextFor = (category: EventCategory): EventTemplateContext => ({
@@ -489,6 +495,7 @@ export const CATEGORY_TEMPLATE_TOKENS: Record<EventCategory, (keyof EventTemplat
   redemption: ['reward', 'cost', ...COMMON_TOKENS],
   follow: [...COMMON_TOKENS],
   announcement: [...COMMON_TOKENS],
+  legendary: [...COMMON_TOKENS, 'emotes'],
 };
 
 export const EVENT_TEMPLATE_EXAMPLES: Record<EventCategory, string> = {
@@ -500,6 +507,7 @@ export const EVENT_TEMPLATE_EXAMPLES: Record<EventCategory, string> = {
   redemption: '{username} spent {cost} points on {reward}',
   follow: 'Welcome in, {username}!',
   announcement: '{username} says: {default}',
+  legendary: '{username} opened an Emote Chest: {emotes}',
 };
 
 const TOKEN_RE = /\{([a-zA-Z]+)\}/g;
@@ -532,7 +540,7 @@ export function sanitizeEventTemplates(raw: unknown): Partial<Record<EventCatego
 }
 
 export const PROVIDER_EVENT_CATEGORIES: Partial<Record<ProviderId, EventCategory[]>> = {
-  twitch: ['subscription', 'gift', 'cheer', 'raid', 'milestone', 'redemption', 'announcement'],
+  twitch: ['subscription', 'gift', 'cheer', 'raid', 'milestone', 'redemption', 'announcement', 'legendary'],
   kick: ['subscription', 'gift', 'follow', 'raid'],
   youtube: ['subscription', 'gift', 'cheer'],
   tiktok: ['gift', 'cheer', 'follow'],

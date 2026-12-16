@@ -2098,6 +2098,7 @@ pub(crate) const EVENT_CATEGORIES: &[(&str, &str)] = &[
     ("tiktok_share", "follow"),
     ("follow", "follow"),
     ("kick_follow", "follow"),
+    ("emotelevelingchestshare", "legendary"),
 ];
 
 /// A notice's chat event category by its msg-id / msg_type.
@@ -2128,6 +2129,7 @@ pub(crate) const RETAINED_MSG_IDS: &[&str] = &[
     "gigantified-emote-message",
     "animated-message",
     "skip-subs-mode-message",
+    "emotelevelingchestshare",
 ];
 
 /// Whether the chat buffer keeps this row past its natural scroll-off for a
@@ -2229,6 +2231,9 @@ mod tests {
         assert_eq!(event_key(&redeemed).as_deref(), Some("twitch:redemption"));
         assert_eq!(event_key(&notice("twitch", None, &[("custom-reward-id", "r1")], None)), None);
         assert_eq!(event_key(&notice("kick", None, &[("sn-reward-title", "Hydrate")], None)), None);
+        let chest = notice("twitch", Some("emotelevelingchestshare"), &[], None);
+        assert_eq!(event_key(&chest).as_deref(), Some("twitch:legendary"));
+        assert!(retained(&chest));
     }
 
     #[test]

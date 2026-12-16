@@ -23,6 +23,7 @@ const CATEGORY_OF: Record<string, EventCategory> = {
   viewermilestone: 'milestone', watchstreak: 'milestone', bitsbadgetier: 'milestone',
   charitydonation: 'cheer', cheer: 'cheer', bits: 'cheer', superchat: 'cheer', superticker: 'cheer', supersticker: 'cheer',
   tiktok_follow: 'follow', tiktok_share: 'follow', follow: 'follow', kick_follow: 'follow',
+  emotelevelingchestshare: 'legendary',
 };
 
 export function categoryOf(msgType: string | undefined | null): EventCategory | null {
@@ -84,6 +85,16 @@ const count = (v: string | undefined): number | undefined => {
 };
 const text = (v: string | undefined): string | undefined => (v && v.trim() ? v.trim() : undefined);
 
+/** The emote tokens an Emote Chest share notice names, in the notice's order, space-joined. */
+const chestEmotes = (tags: Map<string, string>): string | undefined => {
+  const tokens: string[] = [];
+  for (let n = 0; n < 10 && tags.get(`msg-param-emote-id-${n}`); n++) {
+    const token = text(tags.get(`msg-param-emote-token-${n}`));
+    if (token) tokens.push(token);
+  }
+  return tokens.length > 0 ? tokens.join(' ') : undefined;
+};
+
 /**
  * The values a wording template can use, read off a notice's IRC tags. Mirrors
  * the overlay's context so a template written for one works in the other.
@@ -120,6 +131,7 @@ export function chatEventTemplateContext(
     amount: undefined,
     viewers: count(tags.get('msg-param-viewerCount')),
     points: count(tags.get('msg-param-copoReward')),
+    emotes: category === 'legendary' ? chestEmotes(tags) : undefined,
     channel: extra.channel,
     platform,
     time: extra.time,

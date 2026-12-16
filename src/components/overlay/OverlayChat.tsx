@@ -383,6 +383,7 @@ const CATEGORY_OF: Record<string, EventCategory> = {
   viewermilestone: 'milestone', watchstreak: 'milestone', bitsbadgetier: 'milestone',
   charitydonation: 'cheer', cheer: 'cheer', bits: 'cheer', superchat: 'cheer', superticker: 'cheer', supersticker: 'cheer',
   tiktok_follow: 'follow', tiktok_share: 'follow', follow: 'follow', kick_follow: 'follow',
+  emotelevelingchestshare: 'legendary',
 };
 
 const categoryOf = (msgType?: string): EventCategory =>
@@ -482,6 +483,7 @@ const cheerGemUrl = (bits: number): string => {
 const CATEGORY_ICON: Record<EventCategory, typeof Gift> = {
   subscription: Star, gift: Gift, raid: Users, cheer: DollarSign,
   milestone: Flame, redemption: Sparkles, follow: Heart, announcement: Megaphone,
+  legendary: Sparkles,
 };
 
 // StreamNook event style — each category gets the app's own signature wash, so a
@@ -499,6 +501,7 @@ const CATEGORY_GRADIENT: Record<EventCategory, string> = {
   redemption: 'sn-ev-redemption',
   follow: 'sn-ev-follow',
   announcement: 'sn-ev-announcement',
+  legendary: 'sn-ev-subscription',
 };
 
 // Fallback text only when the platform sent no system-msg (rare — every provider

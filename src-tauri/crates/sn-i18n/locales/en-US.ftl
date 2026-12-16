@@ -2133,3 +2133,85 @@ emote-prefetch-result-downloaded =
     }
 emote-prefetch-result-cached = { $count } already cached
 emote-prefetch-scan-again = Scan again
+
+# Twitch Legendary Emotes. Tier words are Twitch's rarity names. "Emote Chest" is
+# Twitch's name for the box legendary emotes come from: never shorten it to
+# "chest" (Channel Points has bonus chests of its own).
+legendary-tier-uncommon = Uncommon
+legendary-tier-rare = Rare
+legendary-tier-epic = Epic
+legendary-tier-divine = Divine
+# Chat card when a chatter shares what they pulled. $name is the chatter.
+chat-legendary-share = { $name } opened an Emote Chest
+# Emote menu section titles.
+emote-picker-section-legendary = Legendary Emotes
+emote-picker-section-global = Global Emotes
+emote-picker-section-bits = Bits Emotes
+emote-picker-section-follower = Follower Emotes
+emote-picker-section-channel-points = Channel Points Emotes
+# A channel's sub emotes while its name is still loading. $id is the channel's number.
+emote-picker-section-channel = Channel { $id }
+# The viewer's own 7TV emotes.
+emote-picker-section-personal = Personal
+# Third-party emotes grouped by how wide the image is.
+emote-picker-section-standard = Standard
+emote-picker-section-wide = Wide
+emote-picker-section-ultra-wide = Ultra Wide
+emote-picker-section-most-used = Most used
+emote-picker-section-recent = Recently used
+# Emote hover and click cards: what kind of emote it is.
+emote-kind-sub = Sub emote
+emote-kind-follower = Follower emote
+emote-kind-bits = Bits emote
+emote-kind-channel-points = Channel Points emote
+emote-kind-hype-train = Hype Train emote
+emote-kind-prime = Prime emote
+emote-kind-turbo = Turbo emote
+emote-kind-global = Global emote
+emote-kind-reward = Reward emote
+emote-kind-legendary = Legendary emote
+# $tier is a tier word (legendary-tier-*).
+emote-kind-legendary-tier = Legendary emote · { $tier }
+emote-kind-personal = Personal emote
+emote-kind-channel = Channel emote
+# The same kinds with the site the emote comes from. $provider is Twitch, 7TV,
+# BetterTTV or FrankerFaceZ.
+emote-card-kind-sub = { $provider } sub emote
+emote-card-kind-follower = { $provider } follower emote
+emote-card-kind-bits = { $provider } Bits emote
+emote-card-kind-channel-points = { $provider } Channel Points emote
+emote-card-kind-hype-train = { $provider } Hype Train emote
+emote-card-kind-prime = { $provider } Prime emote
+emote-card-kind-turbo = { $provider } Turbo emote
+emote-card-kind-global = { $provider } global emote
+emote-card-kind-reward = { $provider } reward emote
+emote-card-kind-legendary = { $provider } Legendary emote
+emote-card-kind-legendary-tier = { $provider } Legendary emote · { $tier }
+emote-card-kind-personal = { $provider } personal emote
+emote-card-kind-channel = { $provider } channel emote
+# The channel shows the emote under its own name. $name is the emote's real name,
+# $kind the kind line above (emote-card-kind-*).
+emote-card-alias-of = Alias of { $name } · { $kind }
+# Button opening the emote's page. $site is 7TV, BetterTTV or FrankerFaceZ.
+emote-card-open-on = Open on { $site }
+# Where a creator's chip goes. $site is Twitch, 7TV, BetterTTV or FrankerFaceZ.
+emote-card-profile = { $site } profile
+emote-card-nobody-listed = { $site } doesn't list who made this one.
+# Small labels over a creator's chip: who drew it, who uploaded it, its Twitch channel.
+emote-card-role-artist = Art by
+emote-card-role-uploader = Made by
+emote-card-role-channel = From the channel
+# Event switches in Chat settings and the overlay builder, one per kind of chat event.
+chat-event-category-subscription = Subscriptions
+chat-event-category-gift = Gifts
+chat-event-category-raid = Raids
+chat-event-category-cheer = Bits & Super Chats
+chat-event-category-milestone = Milestones
+chat-event-category-redemption = Channel points
+chat-event-category-follow = Follows
+chat-event-category-announcement = Announcements
+chat-event-category-legendary = Emote Chests
+# The cheer switch as each platform names it.
+chat-event-category-twitch-cheer = Bits
+chat-event-category-youtube-cheer = Super Chats
+chat-event-category-tiktok-cheer = Coins

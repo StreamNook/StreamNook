@@ -5,11 +5,13 @@
 //! phones) draws this answer and groups nothing itself.
 //!
 //! Sections:
-//! - Twitch: "Global Emotes", one section per subscription owner titled with
+//! - Twitch: the viewer's own "Legendary Emotes" (rarest first, then by
+//!   family), "Global Emotes", one section per subscription owner titled with
 //!   the owner's display name ("Channel <id>" until it is known), "Bits
 //!   Emotes", "Follower Emotes", "Channel Points Emotes", then any other type
 //!   capitalized. The current channel's subscription section comes first, then
-//!   globals, channel points, other subscriptions, and the rest by title.
+//!   Legendary, globals, channel points, other subscriptions, and the rest by
+//!   title. Every fixed title is in the app's language.
 //! - 7TV, BetterTTV, FrankerFaceZ and Favorites: by width ("Standard" up to 48
 //!   px, 7 columns; "Wide" up to 80 px, 4; "Ultra Wide", 3), zero-width emotes
 //!   first, then narrower, then by name. 7TV leads with the viewer's own
@@ -23,14 +25,17 @@
 //! Search is a case-insensitive substring match on names inside the tab.
 //! Cells carry whether they are a favorite, locked (an FFZ subscriber effect
 //! for a viewer who is not an FFZ subscriber), `replaced_by` (the viewer's
-//! personal emote that stands in for a channel emote of the same name), and,
-//! as the sets hold them, zero-width and modifier flags.
+//! personal emote that stands in for a channel emote of the same name),
+//! `legendary` (a Legendary Emote's tier and family, on every tab), and, as
+//! the sets hold them, zero-width and modifier flags.
 
 use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
 use crate::services::emote_service::{Emote, EmoteSet};
+use crate::services::legendary_emotes::LegendaryMark;
+use sn_i18n::{FluentValue, Translator};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -111,6 +116,9 @@ pub struct PickerEmote {
     /// when this name is typed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replaced_by: Option<ReplacedBy>,
+    /// A Legendary Emote's rarity tier and family (`legendary_emotes`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub legendary: Option<LegendaryMark>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -258,6 +266,9 @@ fn cell(
             .then(|| replaced.get(e.name.as_str()))
             .flatten()
             .map(|mine| ReplacedBy { id: mine.id.clone(), url: mine.url.clone(), is_unlisted: mine.is_unlisted }),
+        legendary: matches!(e.provider, crate::services::emote_service::EmoteProvider::Twitch)
+            .then(|| crate::services::legendary_emotes::lookup(&e.id))
+            .flatten(),
     }
 }
 
@@ -269,8 +280,9 @@ fn capitalize(s: &str) -> String {
     }
 }
 
-/// Twitch emotes grouped by type and owner, in picker order.
-fn twitch_sections(emotes: Vec<PickerEmote>, ctx: &Context<'_>) -> Vec<PickerSection> {
+/// Twitch emotes grouped by type and owner, in picker order, the owned
+/// Legendary Emotes in a section of their own.
+fn twitch_sections(emotes: Vec<PickerEmote>, ctx: &Context<'_>, tr: &Translator) -> Vec<PickerSection> {
     let mut order: Vec<String> = Vec::new();
     let mut groups: HashMap<String, (String, Vec<PickerEmote>)> = HashMap::new();
     for pe in emotes {
@@ -278,14 +290,18 @@ fn twitch_sections(emotes: Vec<PickerEmote>, ctx: &Context<'_>) -> Vec<PickerSec
         let kind = e.emote_type.as_deref().unwrap_or("globals");
         let owner = e.owner_id.as_deref().filter(|o| !o.is_empty() && *o != "0");
         let (key, title) = match (kind, owner) {
-            ("globals", _) | (_, None) => ("globals".to_string(), "Global Emotes".to_string()),
+            _ if pe.legendary.is_some() => ("legendary".to_string(), tr.t("emote-picker-section-legendary")),
+            ("globals", _) | (_, None) => ("globals".to_string(), tr.t("emote-picker-section-global")),
             ("subscriptions" | "none" | "", Some(o)) => (
                 format!("sub-{o}"),
-                ctx.owner_names.get(o).cloned().unwrap_or_else(|| format!("Channel {o}")),
+                ctx.owner_names
+                    .get(o)
+                    .cloned()
+                    .unwrap_or_else(|| tr.t_args("emote-picker-section-channel", &[("id", FluentValue::from(o))])),
             ),
-            ("bitstier", _) => ("bits".to_string(), "Bits Emotes".to_string()),
-            ("follower", Some(o)) => (format!("follower-{o}"), "Follower Emotes".to_string()),
-            ("channelpoints", Some(o)) => (format!("points-{o}"), "Channel Points Emotes".to_string()),
+            ("bitstier", _) => ("bits".to_string(), tr.t("emote-picker-section-bits")),
+            ("follower", Some(o)) => (format!("follower-{o}"), tr.t("emote-picker-section-follower")),
+            ("channelpoints", Some(o)) => (format!("points-{o}"), tr.t("emote-picker-section-channel-points")),
             (other, _) => (other.to_string(), capitalize(other)),
         };
         if !groups.contains_key(&key) {
@@ -293,18 +309,23 @@ fn twitch_sections(emotes: Vec<PickerEmote>, ctx: &Context<'_>) -> Vec<PickerSec
         }
         groups.entry(key).or_insert_with(|| (title, Vec::new())).1.push(pe);
     }
+    if let Some((_, legendary)) = groups.get_mut("legendary") {
+        legendary.sort_by(legendary_order);
+    }
     let current = ctx.channel_id.map(|id| format!("sub-{id}"));
     let rank = |key: &str| -> u8 {
         if current.as_deref() == Some(key) {
             0
-        } else if key == "globals" {
+        } else if key == "legendary" {
             1
-        } else if key.starts_with("points-") {
+        } else if key == "globals" {
             2
-        } else if key.starts_with("sub-") {
+        } else if key.starts_with("points-") {
             3
-        } else {
+        } else if key.starts_with("sub-") {
             4
+        } else {
+            5
         }
     };
     order.sort_by(|a, b| {
@@ -323,13 +344,27 @@ fn twitch_sections(emotes: Vec<PickerEmote>, ctx: &Context<'_>) -> Vec<PickerSec
         .collect()
 }
 
+/// Rarest first (Divine, Epic, Rare, Uncommon), then by family ignoring case,
+/// then by name.
+fn legendary_order(a: &PickerEmote, b: &PickerEmote) -> std::cmp::Ordering {
+    let (Some(ma), Some(mb)) = (&a.legendary, &b.legendary) else {
+        return std::cmp::Ordering::Equal;
+    };
+    mb.tier
+        .cmp(&ma.tier)
+        .then_with(|| ma.family.to_lowercase().cmp(&mb.family.to_lowercase()))
+        .then_with(|| ma.family.cmp(&mb.family))
+        .then_with(|| a.emote.name.to_lowercase().cmp(&b.emote.name.to_lowercase()))
+        .then_with(|| a.emote.name.cmp(&b.emote.name))
+}
+
 /// Third-party emotes grouped by width, zero-width first, then narrower, then
 /// by name. Empty groups are left out.
-fn width_sections(emotes: Vec<PickerEmote>) -> Vec<PickerSection> {
+fn width_sections(emotes: Vec<PickerEmote>, tr: &Translator) -> Vec<PickerSection> {
     let mut groups: [(&str, &str, u8, Vec<PickerEmote>); 3] = [
-        ("standard", "Standard", 7, Vec::new()),
-        ("wide", "Wide", 4, Vec::new()),
-        ("ultrawide", "Ultra Wide", 3, Vec::new()),
+        ("standard", "emote-picker-section-standard", 7, Vec::new()),
+        ("wide", "emote-picker-section-wide", 4, Vec::new()),
+        ("ultrawide", "emote-picker-section-ultra-wide", 3, Vec::new()),
     ];
     for pe in emotes {
         let w = pe.emote.width.filter(|w| *w > 0).unwrap_or(DEFAULT_WIDTH);
@@ -345,7 +380,7 @@ fn width_sections(emotes: Vec<PickerEmote>) -> Vec<PickerSection> {
     groups
         .into_iter()
         .filter(|g| !g.3.is_empty())
-        .map(|(key, title, columns, mut emotes)| {
+        .map(|(key, title_key, columns, mut emotes)| {
             emotes.sort_by(|a, b| {
                 let za = a.emote.is_zero_width.unwrap_or(false);
                 let zb = b.emote.is_zero_width.unwrap_or(false);
@@ -356,7 +391,7 @@ fn width_sections(emotes: Vec<PickerEmote>) -> Vec<PickerSection> {
                     .then_with(|| a.emote.name.to_lowercase().cmp(&b.emote.name.to_lowercase()))
                     .then_with(|| a.emote.name.cmp(&b.emote.name))
             });
-            PickerSection { key: key.to_string(), title: title.to_string(), columns, emotes }
+            PickerSection { key: key.to_string(), title: tr.t(title_key), columns, emotes }
         })
         .collect()
 }
@@ -382,8 +417,19 @@ fn kick_sections(emotes: Vec<PickerEmote>) -> Vec<PickerSection> {
 }
 
 /// The picker for `tab` (falling back to the room's default tab when the room
-/// has no such tab), with `query` applied.
+/// has no such tab), with `query` applied, its titles in the app's language.
 pub fn build(set: Option<&EmoteSet>, ctx: &Context<'_>, tab: Option<Tab>, query: &str) -> PickerAnswer {
+    build_in(set, ctx, tab, query, &crate::services::i18n::translator())
+}
+
+/// `build`, with its titles in `tr`'s language.
+pub fn build_in(
+    set: Option<&EmoteSet>,
+    ctx: &Context<'_>,
+    tab: Option<Tab>,
+    query: &str,
+    tr: &Translator,
+) -> PickerAnswer {
     let tabs_here = ctx.room.tabs();
     let default_tab = match ctx.room {
         Room::Twitch => Tab::Twitch,
@@ -441,16 +487,21 @@ pub fn build(set: Option<&EmoteSet>, ctx: &Context<'_>, tab: Option<Tab>, query:
         .collect();
 
     let sections = match tab {
-        Tab::Twitch => twitch_sections(picked, ctx),
+        Tab::Twitch => twitch_sections(picked, ctx, tr),
         Tab::Kick => kick_sections(picked),
         Tab::SevenTv if ctx.room == Room::Twitch => {
             let (mine, rest): (Vec<_>, Vec<_>) =
                 picked.into_iter().partition(|pe| personal_ids.contains(pe.emote.id.as_str()));
             let mut out = Vec::new();
             if !mine.is_empty() {
-                out.push(PickerSection { key: "personal".into(), title: "Personal".into(), columns: 7, emotes: mine });
+                out.push(PickerSection {
+                    key: "personal".into(),
+                    title: tr.t("emote-picker-section-personal"),
+                    columns: 7,
+                    emotes: mine,
+                });
             }
-            out.extend(width_sections(rest));
+            out.extend(width_sections(rest, tr));
             out
         }
         Tab::Recent => {
@@ -464,7 +515,7 @@ pub fn build(set: Option<&EmoteSet>, ctx: &Context<'_>, tab: Option<Tab>, query:
             if !most_used.is_empty() {
                 out.push(PickerSection {
                     key: "most_used".into(),
-                    title: "Most used".into(),
+                    title: tr.t("emote-picker-section-most-used"),
                     columns: 7,
                     emotes: most_used,
                 });
@@ -478,15 +529,15 @@ pub fn build(set: Option<&EmoteSet>, ctx: &Context<'_>, tab: Option<Tab>, query:
             if !recent.is_empty() {
                 out.push(PickerSection {
                     key: "recent".into(),
-                    title: "Recently used".into(),
+                    title: tr.t("emote-picker-section-recent"),
                     columns: 7,
                     emotes: recent,
                 });
             }
             out
         }
-        Tab::Favorites => width_sections(picked),
-        _ => width_sections(picked),
+        Tab::Favorites => width_sections(picked, tr),
+        _ => width_sections(picked, tr),
     };
 
     PickerAnswer { ready, tabs, tab: tab.wire(), sections }
@@ -510,6 +561,7 @@ pub fn subscription_owners(set: &EmoteSet) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::services::emote_service::EmoteProvider;
+    use crate::services::legendary_emotes::{LegendaryMark, Tier};
 
     fn emote(provider: EmoteProvider, id: &str, name: &str) -> Emote {
         Emote {
@@ -827,6 +879,122 @@ mod tests {
         let globals_sec = answer.sections.iter().find(|s| s.key == "globals").expect("globals section");
         let global_ids: Vec<&str> = globals_sec.emotes.iter().map(|e| e.emote.id.as_str()).collect();
         assert!(global_ids.contains(&"e2") && global_ids.contains(&"e3"));
+    }
+
+    const POGCHAMP_UNCOMMON: &str = "emotesv2_95f5135618d04406a6314adf79735c64";
+
+    fn en() -> Translator {
+        Translator::new(sn_i18n::LocaleId::EnUs)
+    }
+
+    fn helix_untyped(id: &str, name: &str) -> Emote {
+        let mut e = twitch(id, name, "none", Some(""));
+        e.url = format!("https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/2.0");
+        e.animated = Some(false);
+        e
+    }
+
+    #[test]
+    fn an_owned_legendary_emote_sits_in_its_own_section_not_in_global() {
+        let mut set = EmoteSet::new();
+        set.twitch = vec![twitch("25", "Kappa", "globals", Some("0")), helix_untyped(POGCHAMP_UNCOMMON, "PogChampUncommon")];
+        let names = HashMap::new();
+        let a = build_in(Some(&set), &ctx(&names, &[]), Some(Tab::Twitch), "", &en());
+        assert_eq!(a.sections.iter().map(|s| s.key.as_str()).collect::<Vec<_>>(), vec!["legendary", "globals"]);
+        assert_eq!(a.sections[0].title, "Legendary Emotes");
+        assert_eq!(a.sections[0].columns, 7);
+        assert_eq!(a.sections[0].emotes[0].legendary, Some(LegendaryMark { tier: Tier::Uncommon, family: "PogChamp".into() }));
+        assert!(a.sections[1].emotes.iter().all(|c| c.legendary.is_none()));
+    }
+
+    #[test]
+    fn legendary_ranks_after_the_channel_and_lists_the_rarest_first() {
+        let mut set = EmoteSet::new();
+        set.twitch = vec![
+            twitch("b1", "bitsHi", "bitstier", Some("100")),
+            twitch("s2", "otherHi", "subscriptions", Some("200")),
+            helix_untyped("emotesv2_c4832af449b04d17a3bc2bcd972e0520", "ClapHandsUncommon"),
+            twitch("p1", "pointsHi", "channelpoints", Some("100")),
+            helix_untyped("emotesv2_ee8bbd6cde674bb7add3a7cd1366419b", "LULEpic"),
+            twitch("g1", "Kappa", "globals", None),
+            helix_untyped("emotesv2_7d9b976f733e41fab643a746f48b5b90", "WhoaFaceRare"),
+            helix_untyped("emotesv2_b2f558ef3e3148d9b6c5ef0a12e71b7c", "KappaEpic"),
+            twitch("s1", "chanHi", "subscriptions", Some("100")),
+            helix_untyped("emotesv2_3aa2f02d0443434e9b0d1f37158ffb07", "PogChampDivine"),
+        ];
+        let names: HashMap<String, String> = [("100".to_string(), "Chan".to_string())].into();
+        let a = build_in(Some(&set), &ctx(&names, &[]), Some(Tab::Twitch), "", &en());
+        assert_eq!(
+            a.sections.iter().map(|s| s.key.as_str()).collect::<Vec<_>>(),
+            vec!["sub-100", "legendary", "globals", "points-100", "sub-200", "bits"]
+        );
+        assert_eq!(
+            a.sections[1].emotes.iter().map(|c| c.emote.name.as_str()).collect::<Vec<_>>(),
+            vec!["PogChampDivine", "KappaEpic", "LULEpic", "WhoaFaceRare", "ClapHandsUncommon"]
+        );
+    }
+
+    #[test]
+    fn a_tier_word_alone_never_makes_an_emote_legendary() {
+        let mut set = EmoteSet::new();
+        set.twitch = vec![
+            helix_untyped("rc1", "RareCandy"),
+            helix_untyped("emotesv2_f00e0000000000000000000000000001", "FooEpic"),
+        ];
+        let names = HashMap::new();
+        let a = build_in(Some(&set), &ctx(&names, &[]), Some(Tab::Twitch), "", &en());
+        assert_eq!(titles(&a), vec!["Global Emotes"]);
+        assert_eq!(a.sections[0].emotes.len(), 2);
+        assert!(a.sections[0].emotes.iter().all(|c| c.legendary.is_none()));
+    }
+
+    #[test]
+    fn every_tab_that_shows_a_legendary_emote_marks_its_cell() {
+        let mut set = EmoteSet::new();
+        set.twitch = vec![helix_untyped(POGCHAMP_UNCOMMON, "PogChampUncommon")];
+        let names = HashMap::new();
+        let ids = vec![POGCHAMP_UNCOMMON.to_string()];
+        let mut c = ctx(&names, &ids);
+        c.recent = &ids;
+        let mark = Some(LegendaryMark { tier: Tier::Uncommon, family: "PogChamp".into() });
+        for tab in [Tab::Favorites, Tab::Recent, Tab::Twitch] {
+            let a = build_in(Some(&set), &c, Some(tab), "pogchamp", &en());
+            let cells: Vec<&PickerEmote> = a.sections.iter().flat_map(|s| s.emotes.iter()).collect();
+            assert_eq!(cells.len(), 1, "{tab:?}");
+            assert_eq!(cells[0].legendary, mark, "{tab:?}");
+        }
+    }
+
+    #[test]
+    fn the_legendary_cell_matches_the_shared_wire() {
+        let wire: serde_json::Value =
+            serde_json::from_str(include_str!("../../../src/services/legendaryWire.json")).unwrap();
+        let mut set = EmoteSet::new();
+        set.twitch = vec![helix_untyped(POGCHAMP_UNCOMMON, "PogChampUncommon")];
+        let names = HashMap::new();
+        let a = build_in(Some(&set), &ctx(&names, &[]), Some(Tab::Twitch), "", &en());
+        assert_eq!(serde_json::to_value(&a.sections[0].emotes[0]).unwrap(), wire["pickerCell"]);
+    }
+
+    #[test]
+    fn section_titles_are_in_the_app_language() {
+        let mut set = EmoteSet::new();
+        set.twitch = vec![
+            twitch("g1", "Kappa", "globals", None),
+            twitch("s3", "zedHi", "subscriptions", Some("300")),
+            helix_untyped(POGCHAMP_UNCOMMON, "PogChampUncommon"),
+        ];
+        set.seven_tv = vec![
+            wide(EmoteProvider::SevenTV, "a", "aStd", 32),
+            wide(EmoteProvider::SevenTV, "b", "bWide", 70),
+            wide(EmoteProvider::SevenTV, "c", "huge", 200),
+        ];
+        let names = HashMap::new();
+        let de = Translator::new(sn_i18n::LocaleId::De);
+        let twitch_tab = build_in(Some(&set), &ctx(&names, &[]), Some(Tab::Twitch), "", &de);
+        assert_eq!(titles(&twitch_tab), vec!["Legendäre Emotes", "Globale Emotes", "Kanal 300"]);
+        let seventv_tab = build_in(Some(&set), &ctx(&names, &[]), Some(Tab::SevenTv), "", &de);
+        assert_eq!(titles(&seventv_tab), vec!["Standard", "Breit", "Ultrabreit"]);
     }
 }
 

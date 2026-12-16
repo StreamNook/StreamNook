@@ -1879,6 +1879,7 @@ impl EmoteService {
         // The account's own smiley style, read now: a switch since this fetch
         // began is not undone by its older answer.
         crate::services::twitch_smilies::wear_own(&mut all_emotes);
+        crate::services::legendary_emotes::confirm_after_fetch(&all_emotes);
         Ok(all_emotes)
     }
 

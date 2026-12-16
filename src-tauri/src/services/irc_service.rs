@@ -6282,6 +6282,13 @@ impl IrcService {
             .or_else(|| tag_map.get("msg-id"))
             .map(|s| s.to_string());
 
+        let legendary_pulls = (msg_type.as_deref() == Some(crate::services::legendary_emotes::SHARE_MSG_ID))
+            .then(|| crate::services::legendary_emotes::pulls_from_tags(&tags_owned))
+            .flatten();
+        if let Some(pulls) = &legendary_pulls {
+            crate::services::legendary_emotes::note_shared_pulls(pulls);
+        }
+
         // System message (the auto-generated subscription message)
         let system_message = tag_map.get("system-msg").map(|s| unescape_irc_tag(s));
 
@@ -6309,6 +6316,7 @@ impl IrcService {
             msg_type,
             bits_amount: None,
             system_message,
+            legendary_pulls,
             ..Default::default()
         };
 
@@ -9700,5 +9708,60 @@ mod own_line_wiring_tests {
         assert!(send.contains("own_line_slot::write_own_line(line, async { get_irc_writer().lock().await.clone() }, deliver_own_line)"));
         assert!(send.contains("s.expire(&channel, seq,"));
         assert!(!send.contains("send_line("), "no write bypasses the slot");
+    }
+}
+
+#[cfg(test)]
+mod legendary_share_tests {
+    use super::*;
+    use crate::services::legendary_emotes::{LegendaryPull, Tier};
+
+    const FOUR_PULLS: &str = r"@badge-info=subscriber/26;badges=subscriber/24,sub-gifter/400;color=#9ACD32;display-name=ChestOpenerOne;emotes=;flags=;id=00000000-0000-4000-8000-000000000001;login=chest_opener_one;mod=0;msg-id=emotelevelingchestshare;msg-param-emote-id-0=emotesv2_32664d3b16e543d8a2c8fe2cb7011503;msg-param-emote-id-1=emotesv2_ee8bbd6cde674bb7add3a7cd1366419b;msg-param-emote-id-2=emotesv2_4168886a1cf64c2a841c7616d500747f;msg-param-emote-id-3=emotesv2_51289163f1d1484b92c0ea2dd68a8d3b;msg-param-emote-rarity-0=5;msg-param-emote-rarity-1=4;msg-param-emote-rarity-2=4;msg-param-emote-rarity-3=4;msg-param-emote-token-0=LULDivine;msg-param-emote-token-1=LULEpic;msg-param-emote-token-2=WhoaFaceEpic;msg-param-emote-token-3=PogChampEpic;room-id=200000001;subscriber=1;system-msg=Opened\sa\schest\sand\sgot\s4\semote(s)!;tmi-sent-ts=1797453436425;user-id=100000001;user-type=;vip=0 :tmi.twitch.tv USERNOTICE #example_room";
+
+    const SHARED_COPY: &str = r"@badge-info=;badges=premium/1;color=#3FC025;display-name=ChestOpenerTwo;emotes=;flags=;id=00000000-0000-4000-8000-000000000003;login=chest_opener_two;mod=0;msg-id=sharedchatnotice;msg-param-emote-id-0=emotesv2_4168886a1cf64c2a841c7616d500747f;msg-param-emote-rarity-0=4;msg-param-emote-token-0=WhoaFaceEpic;room-id=200000003;source-badge-info=subscriber/1;source-badges=subscriber/0,premium/1;source-id=00000000-0000-4000-8000-000000000002;source-msg-id=emotelevelingchestshare;source-only=0;source-room-id=200000002;subscriber=0;system-msg=Opened\sa\schest\sand\sgot\s1\semote(s)!;tmi-sent-ts=1797452946887;user-id=100000002;user-type=;vip=0 :tmi.twitch.tv USERNOTICE #example_partner";
+
+    fn pull(id: &str, token: &str, tier: Tier) -> LegendaryPull {
+        LegendaryPull { id: id.into(), token: token.into(), tier }
+    }
+
+    #[test]
+    fn a_chest_share_names_its_pulls_rarest_first() {
+        let msg = IrcService::parse_usernotice(FOUR_PULLS).expect("parses");
+        assert_eq!(msg.metadata.msg_type.as_deref(), Some("emotelevelingchestshare"));
+        assert_eq!(msg.metadata.system_message.as_deref(), Some("Opened a chest and got 4 emote(s)!"));
+        assert_eq!(
+            msg.metadata.legendary_pulls,
+            Some(vec![
+                pull("emotesv2_32664d3b16e543d8a2c8fe2cb7011503", "LULDivine", Tier::Divine),
+                pull("emotesv2_ee8bbd6cde674bb7add3a7cd1366419b", "LULEpic", Tier::Epic),
+                pull("emotesv2_4168886a1cf64c2a841c7616d500747f", "WhoaFaceEpic", Tier::Epic),
+                pull("emotesv2_51289163f1d1484b92c0ea2dd68a8d3b", "PogChampEpic", Tier::Epic),
+            ])
+        );
+        let wire: serde_json::Value =
+            serde_json::from_str(include_str!("../../../src/services/legendaryWire.json")).unwrap();
+        assert_eq!(serde_json::to_value(&msg.metadata.legendary_pulls).unwrap(), wire["pulls"]);
+        assert_eq!(crate::services::chat_row_view::event_key(&msg).as_deref(), Some("twitch:legendary"));
+        assert!(crate::services::chat_row_view::retained(&msg));
+    }
+
+    #[test]
+    fn a_shared_chat_copy_reads_its_source_kind() {
+        let msg = IrcService::parse_usernotice(SHARED_COPY).expect("parses");
+        assert_eq!(msg.metadata.msg_type.as_deref(), Some("emotelevelingchestshare"));
+        assert!(msg.metadata.is_from_shared_chat);
+        assert_eq!(
+            msg.metadata.legendary_pulls,
+            Some(vec![pull("emotesv2_4168886a1cf64c2a841c7616d500747f", "WhoaFaceEpic", Tier::Epic)])
+        );
+        assert_eq!(crate::services::chat_row_view::event_key(&msg).as_deref(), Some("twitch:legendary"));
+    }
+
+    #[test]
+    fn other_notices_carry_no_pulls() {
+        let sub = r"@badges=;color=;display-name=Subber;emotes=;id=lp9;login=subber;msg-id=sub;msg-param-emote-id-0=emotesv2_4168886a1cf64c2a841c7616d500747f;msg-param-emote-rarity-0=4;room-id=1;system-msg=Subber\ssubscribed.;tmi-sent-ts=1004;user-id=9 :tmi.twitch.tv USERNOTICE #chan";
+        let msg = IrcService::parse_usernotice(sub).expect("parses");
+        assert!(msg.metadata.legendary_pulls.is_none());
+        assert!(serde_json::to_value(&msg.metadata).unwrap().get("legendary_pulls").is_none());
     }
 }

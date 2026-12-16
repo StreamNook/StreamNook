@@ -22,6 +22,7 @@ const EVENT_MSG_IDS = new Set([
   'sub', 'resub', 'subgift', 'submysterygift', 'anonsubgift', 'anonsubmysterygift',
   'raid', 'unraid', 'viewermilestone', 'announcement', 'bitsbadgetier', 'charitydonation',
   'highlighted-message', 'gigantified-emote-message', 'animated-message', 'skip-subs-mode-message',
+  'emotelevelingchestshare',
 ]);
 
 export function isEventRow(m: any): boolean {

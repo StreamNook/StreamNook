@@ -368,6 +368,7 @@ pub fn chatter_rows(
             favorite: false,
             locked: false,
             is_unlisted: false,
+            legendary: None,
             login: Some(login.clone()),
         });
     }
@@ -605,6 +606,9 @@ pub struct Row {
     pub locked: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_unlisted: bool,
+    /// A Legendary Emote's rarity tier and family (`legendary_emotes`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub legendary: Option<crate::services::legendary_emotes::LegendaryMark>,
     /// A chatter row's login (provider `user`); absent on emote rows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub login: Option<String>,
@@ -1011,6 +1015,9 @@ impl<'a> Collector<'a> {
                 let replaces = h.is_personal() && replaced.contains(&h.name);
                 let label = if replaces { PERSONAL_REPLACES_LABEL } else { source_label(h.slot, &h.seed) };
                 let detail = if replaces { PERSONAL_REPLACES_DETAIL } else { source_detail(h.slot, &h.seed) };
+                let legendary = (h.slot == Slot::Twitch)
+                    .then(|| crate::services::legendary_emotes::lookup(&h.seed.id))
+                    .flatten();
                 Row {
                     slot: h.slot,
                     group: browse.then(|| GROUPS[group_rank(&h) as usize]),
@@ -1034,6 +1041,7 @@ impl<'a> Collector<'a> {
                     favorite: h.favorite,
                     locked: h.locked,
                     is_unlisted: h.seed.is_unlisted,
+                    legendary,
                     login: None,
                 }
             })
@@ -2020,6 +2028,7 @@ mod tests {
             favorite: false,
             locked: false,
             is_unlisted: false,
+            legendary: None,
             login: None,
         };
         let rows = chatter_rows("lul", std::slice::from_ref(&emote), false, &recent);
@@ -2273,5 +2282,32 @@ mod tests {
         let (rows, _) = c.finish();
         assert!(rows.iter().find(|r| r.name == "UnlistedOne").unwrap().is_unlisted);
         assert!(!rows.iter().find(|r| r.name == "ListedOne").unwrap().is_unlisted);
+    }
+
+    #[test]
+    fn a_legendary_row_carries_its_mark_on_the_shared_wire() {
+        let wire: serde_json::Value =
+            serde_json::from_str(include_str!("../../../src/services/legendaryWire.json")).unwrap();
+        let id = "emotesv2_95f5135618d04406a6314adf79735c64";
+        let mut pog = emote(EmoteProvider::Twitch, id, "PogChampUncommon", Some("none"), Some(""));
+        pog.url = format!("https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/2.0");
+        pog.animated = Some(false);
+        let mut s = EmoteSet::new();
+        s.twitch = vec![pog, emote(EmoteProvider::Twitch, "t1", "Kappa", Some("globals"), Some("0"))];
+        let favs = HashSet::new();
+        let globals = HashSet::new();
+        let run = |query: &str| {
+            let mut c = Collector::new(
+                Spec { query, profile: Profile::Search, order: Order::TwitchFirst, contains: false, limit: 50 },
+                Context { channel_id: Some("42"), favorites: &favs, seventv_globals: &globals, ffz_subwoofer: false },
+            );
+            c.offer_set(&s);
+            c.finish().0
+        };
+        let rows = run("PogChampU");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(serde_json::to_value(&rows[0]).unwrap(), wire["matchRow"]);
+        let plain = run("Kappa");
+        assert!(serde_json::to_value(&plain[0]).unwrap().get("legendary").is_none());
     }
 }

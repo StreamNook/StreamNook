@@ -57,4 +57,19 @@ describe('chat events', () => {
     // platform wording is used instead of a sentence with a hole in it.
     expect(renderEventTemplate('{username} gifted {count}', ctx)).toBeNull();
   });
+
+  it('names an Emote Chest share a legendary event and offers its emotes to a template', () => {
+    expect(categoryOf('emotelevelingchestshare')).toBe('legendary');
+    expect(eventKeyOf({ provider: 'twitch', tags: { 'msg-id': 'emotelevelingchestshare' } })).toBe('twitch:legendary');
+    const tags = new Map([
+      ['msg-param-emote-id-0', 'emotesv2_32664d3b16e543d8a2c8fe2cb7011503'],
+      ['msg-param-emote-token-0', 'LULDivine'],
+      ['msg-param-emote-id-1', 'emotesv2_ee8bbd6cde674bb7add3a7cd1366419b'],
+      ['msg-param-emote-token-1', 'LULEpic'],
+    ]);
+    const ctx = chatEventTemplateContext(tags, 'legendary', { username: 'opener', displayName: 'Opener' });
+    expect(ctx.emotes).toBe('LULDivine LULEpic');
+    expect(renderEventTemplate('{username} opened an Emote Chest: {emotes}', ctx)).toBe('Opener opened an Emote Chest: LULDivine LULEpic');
+    expect(chatEventTemplateContext(tags, 'subscription', {}).emotes).toBeUndefined();
+  });
 });

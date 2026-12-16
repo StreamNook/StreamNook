@@ -168,6 +168,16 @@ describe('chatTranslation utils', () => {
     ).toBe(false);
     expect(isTranslatableMessage(makeMsg('raid', 'raid', { tags: { 'msg-id': 'raid' } }))).toBe(false);
     expect(
+      isTranslatableMessage(makeMsg('chest', '', { tags: { 'msg-id': 'emotelevelingchestshare' } })),
+    ).toBe(false);
+    expect(
+      isTranslatableMessage(
+        makeMsg('chest-shared', '', {
+          tags: { 'msg-id': 'sharedchatnotice', 'source-msg-id': 'emotelevelingchestshare' },
+        }),
+      ),
+    ).toBe(false);
+    expect(
       isTranslatableMessage(makeMsg('rew', 'Hydrate', { tags: { 'sn-reward-title': 'Hydrate' } })),
     ).toBe(false);
     expect(resolveTranslationId(makeMsg('id-1', 'hi'), 'tag-1')).toBe('id-1');

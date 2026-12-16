@@ -31,11 +31,14 @@ use serde::Serialize;
 use tokio::sync::OnceCell;
 
 use crate::services::emote_service::{Emote, EmoteSet};
+use crate::services::legendary_emotes::LegendaryMark;
+use sn_i18n::{FluentValue, Translator};
 
 const CACHE_CAPACITY: usize = 512;
 /// A miss (unknown emote, failed request) is asked again after this long.
 const NEGATIVE_TTL: Duration = Duration::from_secs(10 * 60);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(6);
+const BATCH_TIMEOUT: Duration = Duration::from_secs(10);
 const WEB_CLIENT_ID: &str = env!("TWITCH_WEB_CLIENT_ID");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -94,6 +97,77 @@ impl CreditProvider {
     }
 }
 
+/// What kind of emote a card names. Cached as a kind, never as words, so a
+/// card is worded in the app's language when it is read (`apply_words`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CreditKind {
+    Sub,
+    Follower,
+    Bits,
+    ChannelPoints,
+    HypeTrain,
+    Prime,
+    Turbo,
+    Global,
+    Reward,
+    Legendary,
+    Personal,
+    Channel,
+}
+
+impl CreditKind {
+    pub const ALL: [CreditKind; 12] = [
+        CreditKind::Sub,
+        CreditKind::Follower,
+        CreditKind::Bits,
+        CreditKind::ChannelPoints,
+        CreditKind::HypeTrain,
+        CreditKind::Prime,
+        CreditKind::Turbo,
+        CreditKind::Global,
+        CreditKind::Reward,
+        CreditKind::Legendary,
+        CreditKind::Personal,
+        CreditKind::Channel,
+    ];
+
+    /// The kind on its own ("Sub emote").
+    pub fn label_key(self) -> &'static str {
+        match self {
+            CreditKind::Sub => "emote-kind-sub",
+            CreditKind::Follower => "emote-kind-follower",
+            CreditKind::Bits => "emote-kind-bits",
+            CreditKind::ChannelPoints => "emote-kind-channel-points",
+            CreditKind::HypeTrain => "emote-kind-hype-train",
+            CreditKind::Prime => "emote-kind-prime",
+            CreditKind::Turbo => "emote-kind-turbo",
+            CreditKind::Global => "emote-kind-global",
+            CreditKind::Reward => "emote-kind-reward",
+            CreditKind::Legendary => "emote-kind-legendary",
+            CreditKind::Personal => "emote-kind-personal",
+            CreditKind::Channel => "emote-kind-channel",
+        }
+    }
+
+    /// The kind with the provider's name, taking `$provider` ("Twitch sub emote").
+    pub fn card_key(self) -> &'static str {
+        match self {
+            CreditKind::Sub => "emote-card-kind-sub",
+            CreditKind::Follower => "emote-card-kind-follower",
+            CreditKind::Bits => "emote-card-kind-bits",
+            CreditKind::ChannelPoints => "emote-card-kind-channel-points",
+            CreditKind::HypeTrain => "emote-card-kind-hype-train",
+            CreditKind::Prime => "emote-card-kind-prime",
+            CreditKind::Turbo => "emote-card-kind-turbo",
+            CreditKind::Global => "emote-card-kind-global",
+            CreditKind::Reward => "emote-card-kind-reward",
+            CreditKind::Legendary => "emote-card-kind-legendary",
+            CreditKind::Personal => "emote-card-kind-personal",
+            CreditKind::Channel => "emote-card-kind-channel",
+        }
+    }
+}
+
 /// What the hover card shows under the emote's name, and (in detail mode) the
 /// creator chips and links the emote card shows when the emote is clicked.
 #[derive(Serialize, Debug, Clone, Default, PartialEq)]
@@ -108,9 +182,15 @@ pub struct EmoteCredit {
     /// The emote's own name when the channel shows it under an alias.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub original_name: Option<String>,
-    /// "Sub emote", "Global emote", "Channel emote", ...
+    /// What kind of emote it is, worded into `kind_label` when the answer is read.
+    #[serde(skip)]
+    pub kind: Option<CreditKind>,
+    /// The kind in the app's language: "Sub emote", "Legendary emote · Divine".
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub kind_label: Option<&'static str>,
+    pub kind_label: Option<String>,
+    /// A Legendary Emote's rarity tier and family.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub legendary: Option<LegendaryMark>,
     /// The people to credit, artist first, each with where their chip goes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub creators: Vec<Creator>,
@@ -140,23 +220,15 @@ pub struct Creator {
     pub avatar_url: Option<String>,
     pub link: CreatorLink,
     /// The small label over the chip: "Art by", "Made by", "From the channel".
-    pub role_label: &'static str,
+    pub role_label: String,
     /// Where the chip goes, in words: "Twitch profile", "7TV profile".
     pub destination: String,
 }
 
-/// One person on the card, with the words their chip shows.
+/// One person on the card. The words on their chip are put on by
+/// `creator_words` when the card is read, in the app's language.
 fn creator(role: &'static str, name: String, avatar_url: Option<String>, link: CreatorLink) -> Creator {
-    let role_label = match role {
-        "artist" => "Art by",
-        "channel" => "From the channel",
-        _ => "Made by",
-    };
-    let destination = match &link {
-        CreatorLink::Twitch { .. } => "Twitch profile".to_string(),
-        CreatorLink::Web { site, .. } => format!("{site} profile"),
-    };
-    Creator { role, name, avatar_url, link, role_label, destination }
+    Creator { role, name, avatar_url, link, role_label: String::new(), destination: String::new() }
 }
 
 /// Where a creator chip goes: a Twitch account opens StreamNook's own profile
@@ -426,47 +498,97 @@ pub async fn resolve(
         _ => None,
     };
     if let Some(h) = held {
-        if credit.kind_label.is_none() {
-            credit.kind_label = h.kind_label;
+        if credit.kind.is_none() {
+            credit.kind = h.kind;
         }
     }
-    if detail {
-        card_words(&mut credit, provider, definite);
+    if credit.kind == Some(CreditKind::Legendary) {
+        credit.owner_name = None;
+        credit.artist_name = None;
+        credit.creators.clear();
+        if credit.legendary.is_none() {
+            credit.legendary = crate::services::legendary_emotes::mark_for(Some(id), shown_name);
+        }
     }
+    apply_words(&mut credit, provider, definite, detail, &crate::services::i18n::translator());
     Some(credit)
 }
 
-/// The click card's words, once the alias and kind are settled for where the emote is shown (so
-/// they are never cached with the provider's answer).
-fn card_words(credit: &mut EmoteCredit, provider: CreditProvider, definite: bool) {
-    let label = provider.label();
-    let kind = match credit.kind_label {
-        Some(k) if !k.is_empty() => format!("{label} {}", kind_after_label(k)),
-        _ => label.to_string(),
-    };
-    credit.subtitle = Some(match &credit.original_name {
-        Some(own) => format!("Alias of {own} · {kind}"),
-        None => kind,
-    });
-    credit.page_label = credit.page_url.as_ref().map(|_| format!("Open on {label}"));
-    // Only when the provider named nobody at all: a named owner whose link failed the checks still
-    // shows on the hover line, so "nobody listed" would contradict it.
-    credit.empty_line = (definite && credit.creators.is_empty() && !credit.has_credit())
-        .then(|| format!("{label} doesn't list who made this one."));
+/// The card's words in `tr`'s language, put on after the cached answer is read
+/// so a language switch never serves old words: the kind on every card, and on
+/// the click card (`detail`) the subtitle, the page button, the "nobody listed"
+/// line and each creator chip's labels.
+fn apply_words(credit: &mut EmoteCredit, provider: CreditProvider, definite: bool, detail: bool, tr: &Translator) {
+    let label = credit.kind.map(|kind| kind_words(kind, credit.legendary.as_ref(), tr));
+    credit.kind_label = label;
+    if detail {
+        card_words(credit, provider, definite, tr);
+    }
 }
 
-/// A kind as it reads after the provider's name: a plain word is lowered ("Twitch sub emote"),
-/// Twitch's own product names keep their capitals ("Twitch Channel Points emote").
-fn kind_after_label(kind: &str) -> String {
-    const PRODUCTS: [&str; 5] = ["Bits ", "Channel Points ", "Hype Train ", "Prime ", "Turbo "];
-    if PRODUCTS.iter().any(|p| kind.starts_with(p)) {
-        return kind.to_string();
+fn tier_word(mark: Option<&LegendaryMark>, tr: &Translator) -> Option<String> {
+    mark.map(|m| tr.t(m.tier.word_key()))
+}
+
+/// The kind on its own: "Sub emote", "Legendary emote · Divine".
+fn kind_words(kind: CreditKind, mark: Option<&LegendaryMark>, tr: &Translator) -> String {
+    match (kind, tier_word(mark, tr)) {
+        (CreditKind::Legendary, Some(tier)) => {
+            tr.t_args("emote-kind-legendary-tier", &[("tier", FluentValue::from(tier))])
+        }
+        _ => tr.t(kind.label_key()),
     }
-    let mut chars = kind.chars();
-    match chars.next() {
-        Some(first) => format!("{}{}", first.to_lowercase(), chars.as_str()),
-        None => String::new(),
+}
+
+/// The kind after the provider's name: "Twitch sub emote", "Twitch Legendary emote · Divine".
+fn kind_subtitle(kind: CreditKind, mark: Option<&LegendaryMark>, provider: &str, tr: &Translator) -> String {
+    match (kind, tier_word(mark, tr)) {
+        (CreditKind::Legendary, Some(tier)) => tr.t_args(
+            "emote-card-kind-legendary-tier",
+            &[("provider", FluentValue::from(provider)), ("tier", FluentValue::from(tier))],
+        ),
+        _ => tr.t_args(kind.card_key(), &[("provider", FluentValue::from(provider))]),
     }
+}
+
+/// The click card's words. "Nobody listed" only when the provider answered and
+/// named nobody at all (a named owner whose link failed the checks still shows
+/// on the hover line), and never for a Legendary Emote, which has no maker to name.
+fn card_words(credit: &mut EmoteCredit, provider: CreditProvider, definite: bool, tr: &Translator) {
+    let label = provider.label();
+    let kind = match credit.kind {
+        Some(k) => kind_subtitle(k, credit.legendary.as_ref(), label, tr),
+        None => label.to_string(),
+    };
+    credit.subtitle = Some(match &credit.original_name {
+        Some(own) => tr.t_args(
+            "emote-card-alias-of",
+            &[("name", FluentValue::from(own.as_str())), ("kind", FluentValue::from(kind))],
+        ),
+        None => kind,
+    });
+    credit.page_label =
+        credit.page_url.as_ref().map(|_| tr.t_args("emote-card-open-on", &[("site", FluentValue::from(label))]));
+    let legendary = credit.kind == Some(CreditKind::Legendary);
+    credit.empty_line = (definite && !legendary && credit.creators.is_empty() && !credit.has_credit())
+        .then(|| tr.t_args("emote-card-nobody-listed", &[("site", FluentValue::from(label))]));
+    for person in &mut credit.creators {
+        creator_words(person, tr);
+    }
+}
+
+/// A creator chip's label ("Art by") and destination ("Twitch profile").
+fn creator_words(person: &mut Creator, tr: &Translator) {
+    person.role_label = tr.t(match person.role {
+        "artist" => "emote-card-role-artist",
+        "channel" => "emote-card-role-channel",
+        _ => "emote-card-role-uploader",
+    });
+    let site = match &person.link {
+        CreatorLink::Twitch { .. } => "Twitch",
+        CreatorLink::Web { site, .. } => *site,
+    };
+    person.destination = tr.t_args("emote-card-profile", &[("site", FluentValue::from(site))]);
 }
 
 /// An emote found in a set Rust holds, with where it sat.
@@ -474,7 +596,7 @@ fn kind_after_label(kind: &str) -> String {
 pub struct HeldEmote {
     pub owner_name: Option<String>,
     pub original_name: Option<String>,
-    pub kind_label: Option<&'static str>,
+    pub kind: Option<CreditKind>,
     /// The creator's id on the provider (7TV / BTTV id, FFZ name).
     pub owner_ref: Option<String>,
     /// The creator's Twitch id, where the set knows it (BetterTTV).
@@ -498,7 +620,7 @@ fn credit_from_held(provider: CreditProvider, h: &HeldEmote) -> EmoteCredit {
         owner_name: h.owner_name.clone(),
         artist_name: None,
         original_name: h.original_name.clone(),
-        kind_label: h.kind_label,
+        kind: h.kind,
         creators,
         page_url: None,
         ..Default::default()
@@ -523,36 +645,40 @@ pub fn held_from(provider: CreditProvider, e: &Emote, seventv_global: bool) -> H
         _ => e.emote_type.as_deref() == Some(crate::services::emote_match::GLOBAL_EMOTE_TYPE),
     };
     let personal = e.emote_type.as_deref() == Some(crate::services::emote_match::PERSONAL_EMOTE_TYPE);
-    let kind_label = if personal {
-        Some("Personal emote")
+    let kind = if personal {
+        Some(CreditKind::Personal)
+    } else if provider == CreditProvider::Twitch && crate::services::legendary_emotes::lookup(&e.id).is_some() {
+        Some(CreditKind::Legendary)
     } else if provider == CreditProvider::Twitch {
-        twitch_kind_label(e.emote_type.as_deref().unwrap_or_default())
+        twitch_kind(e.emote_type.as_deref().unwrap_or_default())
     } else if global {
-        Some("Global emote")
+        Some(CreditKind::Global)
     } else {
-        Some("Channel emote")
+        Some(CreditKind::Channel)
     };
     HeldEmote {
         owner_name: e.owner_name.clone(),
         original_name: e.original_name.clone(),
-        kind_label,
+        kind,
         owner_ref: e.owner_ref.clone(),
         owner_twitch_id: if provider == CreditProvider::Bttv { e.owner_id.clone() } else { None },
     }
 }
 
-/// Helix `emote_type` and GQL `type` name the same kinds in two spellings.
-fn twitch_kind_label(kind: &str) -> Option<&'static str> {
+/// Helix `emote_type` and GQL `type` name the same kinds in two spellings;
+/// GQL's `COLLECTIONS` is a Legendary Emote.
+fn twitch_kind(kind: &str) -> Option<CreditKind> {
     Some(match kind.to_ascii_lowercase().as_str() {
-        "subscriptions" => "Sub emote",
-        "follower" => "Follower emote",
-        "bitstier" | "bits_badge_tiers" => "Bits emote",
-        "channelpoints" | "channel_points" => "Channel Points emote",
-        "hypetrain" | "hype_train" => "Hype Train emote",
-        "prime" => "Prime emote",
-        "turbo" => "Turbo emote",
-        "globals" | "smilies" => "Global emote",
-        "limitedtime" | "limited_time" | "rewards" | "reward" => "Reward emote",
+        "subscriptions" => CreditKind::Sub,
+        "follower" => CreditKind::Follower,
+        "bitstier" | "bits_badge_tiers" => CreditKind::Bits,
+        "channelpoints" | "channel_points" => CreditKind::ChannelPoints,
+        "hypetrain" | "hype_train" => CreditKind::HypeTrain,
+        "prime" => CreditKind::Prime,
+        "turbo" => CreditKind::Turbo,
+        "globals" | "smilies" => CreditKind::Global,
+        "limitedtime" | "limited_time" | "rewards" | "reward" => CreditKind::Reward,
+        "collections" => CreditKind::Legendary,
         _ => return None,
     })
 }
@@ -595,7 +721,7 @@ pub(crate) fn parse_seventv(json: &serde_json::Value) -> EmoteCredit {
         owner_name,
         artist_name: None,
         original_name: non_empty(json.get("name")),
-        kind_label: None,
+        kind: None,
         creators,
         page_url: None,
         ..Default::default()
@@ -631,7 +757,7 @@ pub(crate) fn parse_ffz(json: &serde_json::Value) -> EmoteCredit {
         owner_name,
         artist_name,
         original_name: non_empty(e.get("name")),
-        kind_label: None,
+        kind: None,
         creators,
         page_url: None,
         ..Default::default()
@@ -682,6 +808,47 @@ async fn gql(operation: &str, query: &str, variables: serde_json::Value) -> Opti
     resp.json().await.ok()
 }
 
+/// One request asking Twitch about many emotes: a JSON array of the
+/// `StreamNookEmoteCredit` operation, one per id (anonymous, web client id).
+/// The answer per id in request order, or None when the request failed or
+/// the answer is not an array of the request's length.
+pub(crate) async fn twitch_emote_batch(ids: &[String]) -> Option<Vec<serde_json::Value>> {
+    if ids.is_empty() || ids.len() > crate::services::twitch_limits::GQL_MAX_BATCHED_OPERATIONS {
+        return None;
+    }
+    let body: Vec<serde_json::Value> = ids
+        .iter()
+        .map(|id| {
+            serde_json::json!({
+                "operationName": "StreamNookEmoteCredit",
+                "query": TWITCH_EMOTE_QUERY,
+                "variables": { "id": id },
+            })
+        })
+        .collect();
+    let resp = crate::services::http::client()
+        .post("https://gql.twitch.tv/gql")
+        .headers(gql_headers())
+        .timeout(BATCH_TIMEOUT)
+        .json(&body)
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    batch_answers(resp.json().await.ok()?, ids.len())
+}
+
+/// The elements of a batch answer, only when it is an array of `expected`
+/// elements (Twitch answers an oversized batch with one error object).
+pub(crate) fn batch_answers(answer: serde_json::Value, expected: usize) -> Option<Vec<serde_json::Value>> {
+    match answer {
+        serde_json::Value::Array(items) if items.len() == expected => Some(items),
+        _ => None,
+    }
+}
+
 const TWITCH_EMOTE_QUERY: &str = "query StreamNookEmoteCredit($id: ID!) { emote(id: $id) { id type \
      artist { id login displayName profileImageURL(width: 70) } \
      owner { id login displayName profileImageURL(width: 70) } } }";
@@ -710,7 +877,18 @@ async fn twitch_avatar(twitch_id: &str) -> Option<String> {
 
 pub(crate) fn parse_twitch(json: &serde_json::Value) -> Option<EmoteCredit> {
     let e = json.pointer("/data/emote").filter(|v| !v.is_null())?;
-    let name = |p: &str| non_empty(e.pointer(&format!("{p}/displayName"))).or_else(|| non_empty(e.pointer(&format!("{p}/login"))));
+    let kind = e.get("type").and_then(|v| v.as_str()).and_then(twitch_kind);
+    if kind == Some(CreditKind::Legendary) {
+        let id = non_empty(e.get("id"));
+        let token = non_empty(e.get("token"));
+        return Some(EmoteCredit {
+            provider: "twitch",
+            kind,
+            legendary: crate::services::legendary_emotes::mark_for(id.as_deref(), token.as_deref()),
+            ..Default::default()
+        });
+    }
+    let name =|p: &str| non_empty(e.pointer(&format!("{p}/displayName"))).or_else(|| non_empty(e.pointer(&format!("{p}/login"))));
     let mut creators = Vec::new();
     if let Some(artist) = e.get("artist").filter(|v| !v.is_null()) {
         creators.extend(twitch_creator("artist", artist));
@@ -723,7 +901,7 @@ pub(crate) fn parse_twitch(json: &serde_json::Value) -> Option<EmoteCredit> {
         owner_name: name("/owner"),
         artist_name: name("/artist"),
         original_name: None,
-        kind_label: e.get("type").and_then(|v| v.as_str()).and_then(twitch_kind_label),
+        kind,
         creators,
         page_url: None,
         ..Default::default()
@@ -780,9 +958,9 @@ mod tests {
         .unwrap();
         assert_eq!(c.owner_name.as_deref(), Some("pokimane"));
         assert_eq!(c.artist_name.as_deref(), Some("Seabii"));
-        assert_eq!(c.kind_label, Some("Sub emote"));
+        assert_eq!(c.kind, Some(CreditKind::Sub));
         let kappa = parse_twitch(&json!({ "data": { "emote": { "type": "GLOBALS", "owner": null, "artist": null } } })).unwrap();
-        assert_eq!(kappa.kind_label, Some("Global emote"));
+        assert_eq!(kappa.kind, Some(CreditKind::Global));
         assert!(kappa.owner_name.is_none());
         assert!(parse_twitch(&json!({ "data": { "emote": null } })).is_none());
     }
@@ -808,11 +986,11 @@ mod tests {
             animated: None,
             is_unlisted: false,
         };
-        assert_eq!(held_from(CreditProvider::Bttv, &e, false).kind_label, Some("Global emote"));
+        assert_eq!(held_from(CreditProvider::Bttv, &e, false).kind, Some(CreditKind::Global));
         e.emote_type = None;
         e.owner_name = Some("forsen".into());
         let h = held_from(CreditProvider::Bttv, &e, false);
-        assert_eq!(h.kind_label, Some("Channel emote"));
+        assert_eq!(h.kind, Some(CreditKind::Channel));
         assert_eq!(h.owner_name.as_deref(), Some("forsen"));
     }
 
@@ -875,7 +1053,7 @@ mod tests {
         let h = HeldEmote {
             owner_name: Some("NightDev".into()),
             original_name: None,
-            kind_label: Some("Channel emote"),
+            kind: Some(CreditKind::Channel),
             owner_ref: Some("5561169bd6b9d206222a8c19".into()),
             owner_twitch_id: Some("29045896".into()),
         };
@@ -897,7 +1075,7 @@ mod tests {
         HeldEmote {
             owner_name: h["owner_name"].as_str().map(String::from),
             original_name: h["original_name"].as_str().map(String::from),
-            kind_label: Some("Channel emote"),
+            kind: Some(CreditKind::Channel),
             owner_ref: h["owner_ref"].as_str().map(String::from),
             owner_twitch_id: h["owner_twitch_id"].as_str().map(String::from),
         }
@@ -940,18 +1118,18 @@ mod tests {
     fn twitch_card_words_match_the_wire() {
         let w = wire();
         let mut c = parse_twitch(&w["twitch"]["gql"]).unwrap();
-        card_words(&mut c, CreditProvider::Twitch, true);
+        apply_words(&mut c, CreditProvider::Twitch, true, true, &en());
         assert_eq!(serde_json::to_value(&c).unwrap(), w["twitch"]["wire"]);
     }
 
     #[test]
     fn a_failed_lookup_never_says_nobody_is_listed() {
         let mut c = EmoteCredit { provider: "7tv", page_url: Some("https://7tv.app/emotes/x".into()), ..Default::default() };
-        card_words(&mut c, CreditProvider::SevenTv, false);
+        apply_words(&mut c, CreditProvider::SevenTv, false, true, &en());
         assert_eq!(c.subtitle.as_deref(), Some("7TV"));
         assert_eq!(c.page_label.as_deref(), Some("Open on 7TV"));
         assert_eq!(c.empty_line, None);
-        card_words(&mut c, CreditProvider::SevenTv, true);
+        apply_words(&mut c, CreditProvider::SevenTv, true, true, &en());
         assert_eq!(c.empty_line.as_deref(), Some("7TV doesn't list who made this one."));
     }
 
@@ -959,34 +1137,39 @@ mod tests {
     fn a_named_owner_without_a_chip_is_never_called_nobody() {
         // The provider named someone, but no link passed the checks, so no chip was made.
         let mut c = EmoteCredit { provider: "7tv", owner_name: Some("Alpha".into()), ..Default::default() };
-        card_words(&mut c, CreditProvider::SevenTv, true);
+        apply_words(&mut c, CreditProvider::SevenTv, true, true, &en());
         assert!(c.creators.is_empty());
         assert_eq!(c.empty_line, None);
     }
 
     #[test]
     fn kind_words_keep_twitch_product_names() {
-        let words = |kind: &'static str| {
-            let mut c = EmoteCredit { provider: "twitch", kind_label: Some(kind), ..Default::default() };
-            card_words(&mut c, CreditProvider::Twitch, false);
+        let words = |kind: CreditKind| {
+            let mut c = EmoteCredit { provider: "twitch", kind: Some(kind), ..Default::default() };
+            apply_words(&mut c, CreditProvider::Twitch, false, true, &en());
             c.subtitle.unwrap()
         };
-        assert_eq!(words("Sub emote"), "Twitch sub emote");
-        assert_eq!(words("Global emote"), "Twitch global emote");
-        assert_eq!(words("Channel Points emote"), "Twitch Channel Points emote");
-        assert_eq!(words("Hype Train emote"), "Twitch Hype Train emote");
-        assert_eq!(words("Bits emote"), "Twitch Bits emote");
-        assert_eq!(words("Prime emote"), "Twitch Prime emote");
+        assert_eq!(words(CreditKind::Sub), "Twitch sub emote");
+        assert_eq!(words(CreditKind::Global), "Twitch global emote");
+        assert_eq!(words(CreditKind::ChannelPoints), "Twitch Channel Points emote");
+        assert_eq!(words(CreditKind::HypeTrain), "Twitch Hype Train emote");
+        assert_eq!(words(CreditKind::Bits), "Twitch Bits emote");
+        assert_eq!(words(CreditKind::Prime), "Twitch Prime emote");
+        assert_eq!(words(CreditKind::Legendary), "Twitch Legendary emote");
     }
 
     #[test]
     fn creator_words_name_the_role_and_the_destination() {
+        let worded = |mut person: Creator| {
+            creator_words(&mut person, &en());
+            (person.role_label, person.destination)
+        };
         let artist = creator("artist", "Seabii".into(), None, CreatorLink::Twitch { login: "seabii".into(), id: None });
-        assert_eq!((artist.role_label, artist.destination.as_str()), ("Art by", "Twitch profile"));
+        assert_eq!(worded(artist), ("Art by".to_string(), "Twitch profile".to_string()));
         let channel = creator("channel", "pokimane".into(), None, CreatorLink::Twitch { login: "pokimane".into(), id: None });
-        assert_eq!(channel.role_label, "From the channel");
+        assert_eq!(worded(channel).0, "From the channel");
         let uploader = creator("uploader", "Alpha".into(), None, CreatorLink::Web { url: "https://7tv.app/users/x".into(), site: "7TV" });
-        assert_eq!((uploader.role_label, uploader.destination.as_str()), ("Made by", "7TV profile"));
+        assert_eq!(worded(uploader), ("Made by".to_string(), "7TV profile".to_string()));
     }
 
     #[test]
@@ -995,5 +1178,56 @@ mod tests {
         assert_eq!(avatar(Some("javascript:alert(1)".into())), None);
         assert_eq!(avatar(Some("https://x/a b.png".into())), None);
         assert_eq!(avatar(None), None);
+    }
+
+    fn en() -> Translator {
+        Translator::new(sn_i18n::LocaleId::EnUs)
+    }
+
+    const POGCHAMP_DIVINE_GQL: &str = r#"{"data":{"emote":{"id":"emotesv2_3aa2f02d0443434e9b0d1f37158ffb07","token":"PogChampDivine","type":"COLLECTIONS","assetType":"ANIMATED","artist":null,"owner":{"login":"qa_tw_partner","displayName":"qa_TW_Partner"}}}}"#;
+
+    #[test]
+    fn a_legendary_emote_names_its_rarity_and_never_the_qa_account() {
+        use crate::services::legendary_emotes::Tier;
+        let json: serde_json::Value = serde_json::from_str(POGCHAMP_DIVINE_GQL).unwrap();
+        let parsed = parse_twitch(&json).unwrap();
+        assert!(parsed.creators.is_empty());
+        assert_eq!(parsed.owner_name, None);
+        assert_eq!(parsed.artist_name, None);
+        assert_eq!(parsed.kind, Some(CreditKind::Legendary));
+        assert_eq!(parsed.legendary, Some(LegendaryMark { tier: Tier::Divine, family: "PogChamp".into() }));
+
+        let mut c = parsed.clone();
+        apply_words(&mut c, CreditProvider::Twitch, true, true, &en());
+        assert_eq!(c.empty_line, None);
+        let wire: serde_json::Value =
+            serde_json::from_str(include_str!("../../../src/services/legendaryWire.json")).unwrap();
+        assert_eq!(serde_json::to_value(&c).unwrap(), wire["credit"]);
+
+        let mut de = parsed.clone();
+        apply_words(&mut de, CreditProvider::Twitch, true, true, &Translator::new(sn_i18n::LocaleId::De));
+        assert_eq!(de.kind_label.as_deref(), Some("Legendäres Emote · Göttlich"));
+        assert_eq!(de.subtitle.as_deref(), Some("Legendäres Twitch-Emote · Göttlich"));
+        let mut ja = parsed;
+        apply_words(&mut ja, CreditProvider::Twitch, true, true, &Translator::new(sn_i18n::LocaleId::Ja));
+        assert_eq!(ja.kind_label.as_deref(), Some("レジェンダリーエモート · ディバイン"));
+        assert_eq!(ja.subtitle.as_deref(), Some("Twitch のレジェンダリーエモート · ディバイン"));
+    }
+
+    #[test]
+    fn a_held_legendary_emote_is_legendary_before_twitch_answers() {
+        let e: Emote = serde_json::from_value(json!({
+            "id": "emotesv2_95f5135618d04406a6314adf79735c64", "name": "PogChampUncommon", "url": "",
+            "provider": "twitch", "emote_type": "none", "owner_id": ""
+        }))
+        .unwrap();
+        assert_eq!(held_from(CreditProvider::Twitch, &e, false).kind, Some(CreditKind::Legendary));
+    }
+
+    #[test]
+    fn a_batch_answer_counts_only_as_an_array_of_the_request_length() {
+        assert_eq!(batch_answers(json!([{}, {}]), 2).map(|a| a.len()), Some(2));
+        assert_eq!(batch_answers(json!([{}]), 2), None);
+        assert_eq!(batch_answers(json!({ "errors": [{ "message": "too many operations" }] }), 1), None);
     }
 }

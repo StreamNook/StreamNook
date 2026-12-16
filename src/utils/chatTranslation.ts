@@ -269,6 +269,7 @@ export function isTranslatableMessage(message: BackendChatMessage | string | nul
     return false;
   }
   if (msgId === 'raid' || sourceMsgId === 'raid') return false;
+  if (msgId === 'emotelevelingchestshare' || sourceMsgId === 'emotelevelingchestshare') return false;
   if (tags['sn-reward-title']) return false;
   const bits = tags.bits;
   if (bits && Number.parseInt(bits, 10) > 0) return false;
