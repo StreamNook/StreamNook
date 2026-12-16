@@ -270,6 +270,7 @@ export const RewardsScreen: React.FC = () => {
   // How the open badge is earned and where, from Rust (badge_earn.rs).
   const [badgeGuide, setBadgeGuide] = useState<{ key: string; guide: EarnGuide } | null>(null);
   const [drops, setDrops] = useState<RewardsDrops | null>(null);
+  const [firstLoadFailed, setFirstLoadFailed] = useState(false);
   const campaignDetail = useMemo<CampaignCard | null>(
     () =>
       campaignDetailId
@@ -404,6 +405,7 @@ export const RewardsScreen: React.FC = () => {
     const current = () => latestQuery.current.trim();
     try {
       const next = await getRewardsDrops(query, refresh);
+      setFirstLoadFailed(false);
       if (next.query === current()) {
         setDrops(next);
         return;
@@ -414,19 +416,7 @@ export const RewardsScreen: React.FC = () => {
     } catch (err) {
       Logger.warn('[Rewards] load failed:', err);
       if (query.trim() !== current()) return;
-      // Preserve previously loaded campaigns on transient refresh/network errors
-      // instead of wiping the screen back to "Approve on Twitch" (SN-585).
-      setDrops((prev) =>
-        prev ?? {
-          connected: false,
-          query: '',
-          in_progress: [],
-          available: [],
-          earned: [],
-          in_progress_empty: '',
-          no_match: '',
-        },
-      );
+      setFirstLoadFailed(true);
     }
   }, []);
 
@@ -724,8 +714,19 @@ export const RewardsScreen: React.FC = () => {
         </div>
         ) : (
         <div className="px-4 sn-tabbar-clearance">
-          {drops === null && (
+          {drops === null && !firstLoadFailed && (
             <div className="py-10 text-center text-sm text-textMuted">Loading drops…</div>
+          )}
+          {drops === null && firstLoadFailed && (
+            <button
+              onClick={() => {
+                setFirstLoadFailed(false);
+                void load(latestQuery.current, true);
+              }}
+              className="sn-touch w-full py-10 text-center text-sm text-textMuted"
+            >
+              Couldn't reach Twitch · Tap to try again
+            </button>
           )}
           {drops?.connected === false && (
             <div className="glass-panel p-4 mt-2">
