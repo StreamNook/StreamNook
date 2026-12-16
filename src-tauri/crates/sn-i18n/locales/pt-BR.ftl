@@ -1441,6 +1441,7 @@ settings-desc-even-a-favorite-you-do-e5d7 = Mesmo um favorito que você não seg
 settings-desc-even-for-a-channel-you-906f = Mesmo para um canal que você não estava assistindo no momento.
 settings-desc-highlight-a-users-first-ever-207e = Destaca a primeira mensagem de um usuário neste canal.
 settings-desc-highlight-a-users-first-ever-e03c = Destaca a primeira mensagem de um usuário neste canal (tag first-msg da Twitch). Já vem ativado por padrão com o degradê roxo; desative ou troque a cor aqui.
+settings-desc-highlight-someones-first-message-ever-13e7 = Destaca em roxo a primeira mensagem de alguém neste canal. Desative ou troque a cor aqui.
 settings-desc-highlight-messages-from-streamers-and-3f40 = Destaca mensagens de streamers e canais que você segue quando eles falam no chat.
 settings-desc-highlight-the-x-is-raiding-a57f = Destaca a linha de aviso "X está fazendo raid com Y espectadores" quando chega uma raid.
 settings-desc-highlight-users-coming-back-after-0efb = Destaca usuários que voltam depois de muito tempo ausentes (tag returning-chatter da Twitch).

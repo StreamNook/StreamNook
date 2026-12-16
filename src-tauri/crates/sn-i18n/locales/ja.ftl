@@ -1441,6 +1441,7 @@ settings-desc-even-a-favorite-you-do-e5d7 = Twitch でフォローしていな�
 settings-desc-even-for-a-channel-you-906f = その時点で視聴していないチャンネルでも通知します。
 settings-desc-highlight-a-users-first-ever-207e = そのチャンネルで初めて送信されたメッセージを強調表示します。
 settings-desc-highlight-a-users-first-ever-e03c = そのチャンネルで初めて送信されたメッセージを強調表示します（Twitch の first-msg タグ）。初期設定で紫のグラデーションが有効になっており、ここからオフにしたり色を変更できます。
+settings-desc-highlight-someones-first-message-ever-13e7 = このチャンネルで初めて送信されたメッセージを紫で強調表示します。ここからオフにしたり色を変更したりできます。
 settings-desc-highlight-messages-from-streamers-and-3f40 = フォロー中の配信者やチャンネルがチャットしたときに強調表示します。
 settings-desc-highlight-the-x-is-raiding-a57f = レイドが到着したときの「X が Y 人の視聴者とレイドしました」通知行を強調表示します。
 settings-desc-highlight-users-coming-back-after-0efb = 久しぶりにチャットへ戻ってきたユーザーを強調表示します（Twitch の returning-chatter タグ）。

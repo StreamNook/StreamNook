@@ -1482,6 +1482,7 @@ settings-desc-even-a-favorite-you-do-e5d7 = Even a favorite you do not follow on
 settings-desc-even-for-a-channel-you-906f = Even for a channel you were not watching at the time.
 settings-desc-highlight-a-users-first-ever-207e = Highlight a user's first ever message in this channel.
 settings-desc-highlight-a-users-first-ever-e03c = Highlight a user's first ever message in this channel (Twitch first-msg tag). Already on by default with the purple gradient; toggle off or re-color from here.
+settings-desc-highlight-someones-first-message-ever-13e7 = Highlight someone's first message ever in this channel, in purple. Turn it off or change the color here.
 settings-desc-highlight-messages-from-streamers-and-3f40 = Highlight messages from streamers and channels you follow when they chat.
 settings-desc-highlight-the-x-is-raiding-a57f = Highlight the "X is raiding with Y viewers" notice row when a raid lands.
 settings-desc-highlight-users-coming-back-after-0efb = Highlight users coming back after a long absence (Twitch returning-chatter tag).

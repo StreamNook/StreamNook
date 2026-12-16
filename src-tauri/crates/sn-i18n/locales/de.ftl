@@ -1381,6 +1381,7 @@ settings-desc-even-a-favorite-you-do-e5d7 = Auch bei einem Favoriten, dem du auf
 settings-desc-even-for-a-channel-you-906f = Auch für einen Kanal, den du zu dem Zeitpunkt nicht geschaut hast.
 settings-desc-highlight-a-users-first-ever-207e = Hebt die allererste Nachricht einer Person in diesem Kanal hervor.
 settings-desc-highlight-a-users-first-ever-e03c = Hebt die allererste Nachricht einer Person in diesem Kanal hervor (Twitch-Tag first-msg). Standardmäßig bereits mit lila Farbverlauf aktiv; hier ausschalten oder umfärben.
+settings-desc-highlight-someones-first-message-ever-13e7 = Hebt die allererste Nachricht einer Person in diesem Kanal lila hervor. Hier ausschalten oder umfärben.
 settings-desc-highlight-messages-from-streamers-and-3f40 = Hebt Nachrichten von Streamern und Kanälen hervor, denen du folgst, wenn sie im Chat schreiben.
 settings-desc-highlight-the-x-is-raiding-a57f = Hebt die Hinweiszeile „X raidet mit Y Zuschauern“ hervor, wenn ein Raid eintrifft.
 settings-desc-highlight-users-coming-back-after-0efb = Hebt Nutzer hervor, die nach längerer Abwesenheit zurückkehren (Twitch-Tag returning-chatter).
