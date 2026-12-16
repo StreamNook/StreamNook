@@ -10,8 +10,10 @@ import { Copy, ExternalLink, X } from 'lucide-react';
 import { CreatorChip } from './chat/CreatorChip';
 import { useAppStore } from '../stores/AppStore';
 import { useEmoteCardStore, type EmoteCardTarget } from '../stores/emoteCardStore';
+import { useLocale } from '../i18n';
 import { emoteLargeUrl, emoteProviderLabel, fetchEmoteCredit, type EmoteCredit } from '../services/emoteCredit';
 import { openExternal } from '../utils/openExternal';
+import { LegendaryName } from './chat/LegendaryName';
 
 const ART_PX = 112;
 /** How long the card waits for Rust before showing, so a normal answer lands
@@ -30,6 +32,7 @@ function Card({ emote, onClose }: { emote: EmoteCardTarget; onClose: () => void 
   const [settled, setSettled] = useState(false);
   const [lookupDone, setLookupDone] = useState(false);
   const [art, setArt] = useState(() => emoteLargeUrl(emote.provider, emote.id, emote.url));
+  const localeRevision = useLocale().revision;
 
   useEffect(() => {
     let live = true;
@@ -51,7 +54,7 @@ function Card({ emote, onClose }: { emote: EmoteCardTarget; onClose: () => void 
       live = false;
       window.clearTimeout(timer);
     };
-  }, [emote]);
+  }, [emote, localeRevision]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -114,7 +117,9 @@ function Card({ emote, onClose }: { emote: EmoteCardTarget; onClose: () => void 
         </span>
 
         <div className="mt-3 flex flex-col items-center gap-0.5">
-          <h2 className="text-lg font-semibold leading-tight text-textPrimary [overflow-wrap:anywhere]">{emote.name}</h2>
+          <h2 className="text-lg font-semibold leading-tight text-textPrimary [overflow-wrap:anywhere]">
+            <LegendaryName name={emote.name} legendary={credit?.legendary} />
+          </h2>
           <span className="text-xs text-textSecondary">{subtitle}</span>
         </div>
 

@@ -1,4 +1,5 @@
 import type { EmoteProviderId } from '../components/chat/EmoteProviderLogo';
+import type { LegendaryMark } from './legendaryName';
 
 /**
  * Out-of-range positions are clamped, so a stale selection can never cut the text.
@@ -72,6 +73,7 @@ export interface EmoteTabCandidate {
     /** FFZ effect composable only by FFZ subscribers */
     ffzSubOnly?: boolean;
     isUnlisted?: boolean;
+    legendary?: LegendaryMark;
   };
   /** Set for chatter completions; the value is prefixed with @ if user typed @-prefix */
   chatter?: { username: string; displayName: string };

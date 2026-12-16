@@ -3,6 +3,7 @@ import type { SongMatch } from '../utils/songId';
 import type { ProviderId } from '../types/providers';
 import { kickBadgeImage } from '../utils/kickBadges';
 import type { HeldRowData } from '../stores/automodStore';
+import type { LegendaryPull } from '../utils/legendaryName';
 
 /** The card kind a link's shape all but always gets (Rust `expected_card`), so
  *  its loading card holds exactly that card's room. */
@@ -88,6 +89,8 @@ export interface MessageMetadata {
    *  (Rust `chat_row_view::retained`). Absent when false. */
   retain?: boolean;
   scrollbar_mark?: ScrollbarMarkStamp;
+  /** The emotes an Emote Chest share pulled, rarest first (Rust parses the notice). */
+  legendary_pulls?: LegendaryPull[];
 }
 
 /** Kinds a chat row can be marked with on the scrollbar. Rust stamps every

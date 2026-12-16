@@ -9,6 +9,7 @@ import { useAppStore } from '../../stores/AppStore';
 import type { EmoteCardTarget } from '../../stores/emoteCardStore';
 import { fetchEmoteCredit, type EmoteCredit, type EmoteCreator } from '../../services/emoteCredit';
 import { EmoteSheetBody } from './EmoteSheetBody';
+import { useLocale } from '../../i18n';
 
 interface Props {
   open: boolean;
@@ -59,6 +60,7 @@ function Lookup({
   onOpenTwitch: (creator: EmoteCreator) => void;
 }) {
   const [answer, setAnswer] = useState<{ credit: EmoteCredit | null; done: boolean }>({ credit: null, done: false });
+  const localeRevision = useLocale().revision;
   useEffect(() => {
     let live = true;
     void fetchEmoteCredit({
@@ -74,7 +76,7 @@ function Lookup({
     return () => {
       live = false;
     };
-  }, [target]);
+  }, [target, localeRevision]);
   return (
     <EmoteSheetBody
       target={target}

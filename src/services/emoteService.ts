@@ -8,6 +8,7 @@ import { IS_MOBILE } from '../utils/platform';
 import { listsByPrecedence } from '../utils/emotePrecedence';
 import { boundedSet } from '../utils/boundedMap';
 import { sevenTvEmoteUrl, type SevenTvTier } from '../utils/staticEmoteUrl';
+import type { LegendaryMark } from '../utils/legendaryName';
 export interface Emote {
   id: string;
   name: string;
@@ -39,6 +40,8 @@ export interface Emote {
    *  unicode emoji insert the literal character; everything else inserts `name`. */
   insertText?: string;
   isUnlisted?: boolean;
+  /** A Legendary emote's rarity and family (Rust's registry); absent on every other emote. */
+  legendary?: LegendaryMark;
 }
 
 export interface EmoteSet {

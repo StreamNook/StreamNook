@@ -5259,6 +5259,69 @@ textarea:where(.glass-input)::placeholder {
   background-size: 100% 100%;
 }
 
+:root {
+  --legendary-uncommon-dark: #86efac;
+  --legendary-rare-dark: #a5d0fe;
+  --legendary-epic-dark: #dcbcfe;
+  --legendary-divine-dark: #fcd34d;
+  --legendary-uncommon-light: #125029;
+  --legendary-rare-light: #1e40af;
+  --legendary-epic-light: #6b21a8;
+  --legendary-divine-light: #733608;
+  --legendary-uncommon: var(--legendary-uncommon-dark);
+  --legendary-rare: var(--legendary-rare-dark);
+  --legendary-epic: var(--legendary-epic-dark);
+  --legendary-divine: var(--legendary-divine-dark);
+}
+html[data-theme-tone='light'] {
+  --legendary-uncommon: var(--legendary-uncommon-light);
+  --legendary-rare: var(--legendary-rare-light);
+  --legendary-epic: var(--legendary-epic-light);
+  --legendary-divine: var(--legendary-divine-light);
+}
+.sn-legendary-ring[data-tier='uncommon'],
+.sn-legendary-ink[data-tier='uncommon'] {
+  --sn-legendary-ink: var(--legendary-uncommon);
+}
+.sn-legendary-ring[data-tier='rare'],
+.sn-legendary-ink[data-tier='rare'] {
+  --sn-legendary-ink: var(--legendary-rare);
+}
+.sn-legendary-ring[data-tier='epic'],
+.sn-legendary-ink[data-tier='epic'] {
+  --sn-legendary-ink: var(--legendary-epic);
+}
+.sn-legendary-ring[data-tier='divine'],
+.sn-legendary-ink[data-tier='divine'] {
+  --sn-legendary-ink: var(--legendary-divine);
+}
+.sn-legendary-ink[data-tier] {
+  color: var(--sn-legendary-ink);
+}
+.sn-legendary-ring[data-tier] {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--sn-legendary-ink) 55%, transparent);
+}
+.legendary-gradient {
+  background-color: var(--color-background);
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-highlight-purple) 12%, transparent) 0%,
+    color-mix(in srgb, var(--color-highlight-blue) 8%, transparent) 50%,
+    color-mix(in srgb, var(--color-highlight-purple) 12%, transparent) 100%
+  );
+  background-size: 100% 100%;
+}
+.legendary-gradient:hover {
+  background-color: var(--color-background);
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-highlight-purple) 16%, transparent) 0%,
+    color-mix(in srgb, var(--color-highlight-blue) 10%, transparent) 50%,
+    color-mix(in srgb, var(--color-highlight-purple) 16%, transparent) 100%
+  );
+  background-size: 100% 100%;
+}
+
 /* Redemption style Solid and Edge (SN-281). Both paint with background-image
    (a flat one-stop gradient), as the banded style does, so the row's
    hover:bg-glass background-color never fights them. Edge draws its bar as an

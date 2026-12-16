@@ -3,6 +3,7 @@
 // and caches per emote; this is the typed bridge and nothing more.
 import { invoke } from '@tauri-apps/api/core';
 import { sevenTvEmoteUrl } from '../utils/staticEmoteUrl';
+import type { LegendaryMark } from '../utils/legendaryName';
 
 export interface EmoteCredit {
   provider: 'twitch' | '7tv' | 'bttv' | 'ffz';
@@ -24,6 +25,8 @@ export interface EmoteCredit {
   pageLabel?: string;
   /** Click card only, when the provider answered and credits nobody. */
   emptyLine?: string;
+  /** A Legendary emote's rarity and family; absent on every other emote. */
+  legendary?: LegendaryMark;
 }
 
 /** Where a creator chip goes. Rust builds every link from validated ids. */
@@ -72,6 +75,7 @@ interface WireCredit {
   subtitle?: string;
   page_label?: string;
   empty_line?: string;
+  legendary?: LegendaryMark;
 }
 
 /** The providers Rust can credit. Kick and YouTube emotes have no lookup. */
@@ -109,6 +113,7 @@ export async function fetchEmoteCredit(q: EmoteCreditQuery): Promise<EmoteCredit
       subtitle: c.subtitle,
       pageLabel: c.page_label,
       emptyLine: c.empty_line,
+      legendary: c.legendary,
     };
   } catch {
     return null;

@@ -1767,7 +1767,7 @@ export interface CommandFilter {
   mode: 'prefix' | 'exact';
 }
 
-export type ChatEventCategory = 'subscription' | 'gift' | 'raid' | 'cheer' | 'milestone' | 'follow' | 'announcement';
+export type ChatEventCategory = 'subscription' | 'gift' | 'raid' | 'cheer' | 'milestone' | 'follow' | 'announcement' | 'legendary';
 
 export interface ChatEventSettings {
   // 'cards' (default): the tinted event cards. 'outline': a ring in the event

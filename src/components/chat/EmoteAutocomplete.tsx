@@ -6,6 +6,7 @@ import { Tooltip } from '../ui/Tooltip';
 import EmoteThumb from './EmoteThumb';
 import EmoteProviderLogo from './EmoteProviderLogo';
 import { GLAZE_PILL } from '../ui/glazeButtons';
+import { LegendaryName, LegendaryTierWord } from './LegendaryName';
 
 interface EmoteAutocompleteProps {
   current: EmoteTabCandidate;
@@ -105,11 +106,17 @@ const EmoteAutocomplete: React.FC<EmoteAutocompleteProps> = ({ current, backward
 
       <div className="px-3.5 py-2 border-t border-white/[0.06] flex items-center justify-between">
         <span className="text-[12px] font-semibold text-white/85 truncate pr-2">
-          {current.name}
+          <LegendaryName name={current.name} legendary={current.emote?.legendary} />
           {current.emote && (
-            <span className="ml-2 inline-flex items-center gap-1 align-middle px-1.5 py-0.5 rounded bg-white/[0.05] text-[10px] font-normal leading-none text-white/55">
+            <span
+              className={`ml-2 inline-flex items-center gap-1 align-middle px-1.5 py-0.5 rounded text-[10px] font-normal leading-none text-white/55${current.emote.legendary ? '' : ' bg-white/[0.05]'}`}
+            >
               <EmoteProviderLogo provider={current.emote.provider} tinted className="w-3 h-3" />
-              {current.sourceDetail ?? current.emote.provider}
+              {current.emote.legendary ? (
+                <LegendaryTierWord tier={current.emote.legendary.tier} className="font-semibold" />
+              ) : (
+                (current.sourceDetail ?? current.emote.provider)
+              )}
             </span>
           )}
           {current.chatter && (

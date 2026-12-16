@@ -56,6 +56,7 @@ import {
   type PersonalOverride,
 } from '../../services/emoteMatch';
 import { EmoteCreditLine } from './EmoteCreditLine';
+import { useLocale } from '../../i18n';
 import {
   getGifPickerStatus,
   searchGifs,
@@ -99,7 +100,10 @@ const SEARCH_EMOJI_IN_ALL = 24;
  *  one built from the row (a personal 7TV emote is in no channel set). */
 function rowToEmote(row: EmoteMatchRow, held: Map<string, Emote>): Emote {
   const known = held.get(`${row.provider}:${row.id}`);
-  if (known) return row.isUnlisted && !known.isUnlisted ? { ...known, isUnlisted: true } : known;
+  if (known) {
+    const shown = row.isUnlisted && !known.isUnlisted ? { ...known, isUnlisted: true } : known;
+    return row.legendary && !shown.legendary ? { ...shown, legendary: row.legendary } : shown;
+  }
   return {
     id: row.id,
     name: row.name,
@@ -116,6 +120,7 @@ function rowToEmote(row: EmoteMatchRow, held: Map<string, Emote>): Emote {
     insertText: row.insertText,
     ffzSubOnly: row.locked || undefined,
     isUnlisted: row.isUnlisted,
+    legendary: row.legendary,
   };
 }
 
@@ -262,6 +267,7 @@ const EmoteGridItem = memo(
     // BetterTTV modifiers attach to the emote after them, FFZ ones to the
     // emote before, so the hint has to say which.
     const isPrefixModifier = ((emote.modifierFlags ?? 0) & MOD_PREFIX) !== 0;
+    const legendaryRing = !isModifier && !emote.isZeroWidth ? emote.legendary : undefined;
     // Visible but not composable. Two independent sources, one treatment:
     // subscriber-only FFZ effects (incoming messages still render for everyone),
     // and any emote the provider marked locked for this account (YouTube
@@ -370,11 +376,12 @@ const EmoteGridItem = memo(
               previewImg
             )}
             <div className="text-center flex flex-col items-center gap-0.5">
-              <span className="font-bold text-[13px] leading-tight">{emote.name}</span>
               <EmoteCreditLine
                 provider={emote.provider}
                 id={emote.id}
                 name={emote.name}
+                nameClassName="font-bold text-[13px] leading-tight"
+                legendary={emote.legendary}
                 ownerHint={emote.owner_name}
                 originalHint={emote.original_name}
                 channelLogin={channelLogin}
@@ -438,8 +445,11 @@ const EmoteGridItem = memo(
                 ? 'ring-1 ring-purple-400/50 bg-purple-400/10'
                 : emote.isZeroWidth
                   ? 'ring-1 ring-yellow-400/50 bg-yellow-400/10'
-                  : ''
+                  : legendaryRing
+                    ? 'sn-legendary-ring'
+                    : ''
             } ${lockedSub ? 'opacity-40 cursor-not-allowed' : replacedBy ? 'opacity-50' : ''}`}
+            data-tier={legendaryRing?.tier}
           >
             {isUnlistedBlurred ? (
               <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
@@ -848,24 +858,32 @@ function EmotePickerPanelView({
   const pickerQuery = rustTab && !searching ? effectiveQuery : '';
   const [favoritesVersion, setFavoritesVersion] = useState(0);
   const [usageVersion, setUsageVersion] = useState(0);
+  const [legendaryVersion, setLegendaryVersion] = useState(0);
+  const localeRevision = useLocale().revision;
   useEffect(() => {
     if (!open || !pickerProvider) return;
     let cancelled = false;
-    let unlisten: (() => void) | undefined;
+    const unlisteners: Array<() => void> = [];
+    const keep = (fn: () => void) => {
+      if (cancelled) fn();
+      else unlisteners.push(fn);
+    };
     void listen('emote-usage-updated', () => {
       if (!cancelled) setUsageVersion((v) => v + 1);
     })
-      .then((fn) => {
-        if (cancelled) fn();
-        else unlisten = fn;
-      })
+      .then(keep)
+      .catch(() => {});
+    void listen('legendary-emotes-updated', () => {
+      if (!cancelled) setLegendaryVersion((v) => v + 1);
+    })
+      .then(keep)
       .catch(() => {});
     return () => {
       cancelled = true;
-      unlisten?.();
+      for (const fn of unlisteners) fn();
     };
   }, [open, pickerProvider]);
-  const pickerKey = `${pickerProvider}|${channelLogin ?? ''}|${channelId ?? ''}|${rustTab ? selectedProvider : ''}|${pickerQuery}|${favoritesVersion}|${pickerProvider ? usageVersion : 0}`;
+  const pickerKey = `${pickerProvider}|${channelLogin ?? ''}|${channelId ?? ''}|${rustTab ? selectedProvider : ''}|${pickerQuery}|${favoritesVersion}|${pickerProvider ? usageVersion : 0}|${pickerProvider ? legendaryVersion : 0}|${localeRevision}`;
   const [picker, setPicker] = useState<{ key: string; answer: PickerAnswer } | null>(null);
   useEffect(() => {
     if (!open || !pickerProvider || (!channelLogin && !isWhisper)) return;
@@ -1729,11 +1747,12 @@ function EmotePickerPanelView({
                                       hoverPreview
                                     )}
                                     <div className="text-center flex flex-col items-center gap-0.5">
-                                      <span className="font-bold text-[13px] leading-tight">{emote.name}</span>
                                       <EmoteCreditLine
                                         provider={emote.provider}
                                         id={emote.id}
                                         name={emote.name}
+                                        nameClassName="font-bold text-[13px] leading-tight"
+                                        legendary={emote.legendary}
                                         ownerHint={emote.owner_name}
                                         originalHint={emote.original_name}
                                         channelLogin={channelLogin}
@@ -1748,7 +1767,11 @@ function EmotePickerPanelView({
                                   </div>
                                 }
                               >
-                                <button onClick={() => onInsert(emote.insertText ?? emote.name, { fromExternalQuery: usingExternalQuery })} className="flex flex-col items-center gap-1 p-1.5 hover:bg-glass rounded transition-colors w-full">
+                                <button
+                                  onClick={() => onInsert(emote.insertText ?? emote.name, { fromExternalQuery: usingExternalQuery })}
+                                  className={`flex flex-col items-center gap-1 p-1.5 hover:bg-glass rounded transition-colors w-full${emote.legendary ? ' sn-legendary-ring' : ''}`}
+                                  data-tier={emote.legendary?.tier}
+                                >
                                   {isUnlistedBlurred ? (
                                     <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
                                       {cellImg}

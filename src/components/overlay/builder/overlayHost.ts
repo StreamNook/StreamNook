@@ -4,7 +4,7 @@
 // Nothing in the builder imports Tauri; a test keeps it that way.
 
 import { createContext, useContext, type ComponentType } from 'react';
-import type { OverlayStyle } from '../overlayConfig';
+import type { EventCategory, OverlayStyle } from '../overlayConfig';
 import type { ImportedOverlayFile } from './profileSync';
 import type { ProviderId } from '../../../types/providers';
 
@@ -53,6 +53,9 @@ export interface OverlayHost {
    *  null. The site uses it for sources it can't preview signed out; its
    *  action (signing in) makes the line a button. Absent: no line. */
   livePreviewNote?(sources: OverlaySourceRef[]): LivePreviewNote | null;
+  /** A chat event category's name in the app's language. Absent: the
+   *  builder's English names (the site is English-only). */
+  eventCategoryLabel?(category: EventCategory, provider: ProviderId): string;
   /** The live-chat preview feed. `overlayId` is the published overlay being
    *  edited, when there is one (the site's relay feed is keyed by it). */
   LivePreview: ComponentType<{

@@ -11,6 +11,7 @@ import { CreatorChip } from '../../components/chat/CreatorChip';
 import type { EmoteCardTarget } from '../../stores/emoteCardStore';
 import { emoteLargeUrl, type EmoteCredit, type EmoteCreator } from '../../services/emoteCredit';
 import { openExternal } from '../../utils/openExternal';
+import { LegendaryName } from '../../components/chat/LegendaryName';
 
 /** Art box: the emote large enough to read, wide emotes keep their shape. */
 const ART_PX = 112;
@@ -49,7 +50,9 @@ export function EmoteSheetBody({ target, stack, credit, done, onClose, onSwitch,
           }}
         />
       </span>
-      <h2 className="mt-3 text-[18px] font-semibold leading-tight text-textPrimary [overflow-wrap:anywhere]">{target.name}</h2>
+      <h2 className="mt-3 text-[18px] font-semibold leading-tight text-textPrimary [overflow-wrap:anywhere]">
+        <LegendaryName name={target.name} legendary={credit?.legendary} />
+      </h2>
       {/* Held at its height from the first frame, so nothing moves when Rust's line lands. */}
       <p className="mt-1 min-h-[18px] max-w-full truncate text-[13px] leading-[18px] text-textSecondary">{done ? (credit?.subtitle ?? '') : ''}</p>
       {stack.length > 1 && (

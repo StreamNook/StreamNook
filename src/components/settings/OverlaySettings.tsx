@@ -11,6 +11,8 @@ import { OverlayBuilder } from '../overlay/builder/OverlayBuilder';
 import { OverlayHostProvider, type OverlayApiResponse, type OverlayHost } from '../overlay/builder/overlayHost';
 import type { ImportedOverlayFile } from '../overlay/builder/profileSync';
 import { lookupError, resolveKickSlug, resolveYouTubeIdentifier, youTubeChannelTitle } from '../../services/channelLookup';
+import { useT } from '../../i18n';
+import { eventCategoryLabel } from './eventCategoryLabel';
 
 interface ApiResult {
   status: number;
@@ -48,6 +50,7 @@ async function request(
 const OverlaySettings = () => {
   const accountId = useAppStore((s) => s.currentUser?.user_id ?? null);
   const loginToTwitch = useAppStore((s) => s.loginToTwitch);
+  const t = useT();
   const host = useMemo<OverlayHost>(
     () => ({
       accountId,
@@ -61,8 +64,9 @@ const OverlaySettings = () => {
       exportOverlayFile: (name, style) => invoke<string | null>('export_overlay_file', { name, style }),
       importOverlayFile: () => invoke<ImportedOverlayFile | null>('import_overlay_file'),
       LivePreview: LiveOverlayFeed,
+      eventCategoryLabel: (category, provider) => eventCategoryLabel(t, category, provider),
     }),
-    [accountId, loginToTwitch],
+    [accountId, loginToTwitch, t],
   );
   return (
     <OverlayHostProvider value={host}>

@@ -45,7 +45,8 @@ import { usePhonePrefs } from '../../mobile/phonePrefs';
 import { sideChatMin } from '../../mobile/watch/sideChat';
 import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { CURRENCY_OPTIONS } from '../../services/currencyService';
-import { EVENT_CATEGORIES, EVENT_TEMPLATE_EXAMPLES, PROVIDER_CATEGORY_LABELS, PROVIDER_EVENT_CATEGORIES } from '../overlay/overlayConfig';
+import { EVENT_TEMPLATE_EXAMPLES, PROVIDER_EVENT_CATEGORIES } from '../overlay/overlayConfig';
+import { eventCategoryLabel } from './eventCategoryLabel';
 import type {
   ChatBackgroundStyle,
   ChatEventCategory,
@@ -905,7 +906,7 @@ const ChatSettings = ({
               <SwitchList
                 items={(PROVIDER_EVENT_CATEGORIES[provider] ?? []).map((cat) => ({
                   id: `${provider}:${cat}`,
-                  label: PROVIDER_CATEGORY_LABELS[provider]?.[cat] ?? EVENT_CATEGORIES.find((c) => c.id === cat)?.label ?? cat,
+                  label: eventCategoryLabel(t, cat, provider),
                 }))}
                 isOn={(key) => !hiddenEvents.includes(key)}
                 onToggle={toggleHiddenEvent}
@@ -1018,10 +1019,10 @@ const ChatSettings = ({
         help="Tokens: {username} {tier} {months} {years} {streak} {recipient} {count} {bits} {viewers} {channel} {platform} {time} {default}. Leave a box empty to keep the platform's wording."
       >
         <div className="flex flex-col gap-2 w-full">
-          {(['subscription', 'gift', 'cheer', 'milestone'] as ChatEventCategory[]).map((cat) => (
+          {(['subscription', 'gift', 'cheer', 'milestone', 'legendary'] as ChatEventCategory[]).map((cat) => (
             <label key={cat} className="flex flex-col gap-1">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-textMuted">
-                {EVENT_CATEGORIES.find((c) => c.id === cat)?.label ?? cat}
+                {eventCategoryLabel(t, cat)}
               </span>
               <input
                 type="text"

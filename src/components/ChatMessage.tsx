@@ -83,6 +83,8 @@ import { NameColorToneContext, useNameColorAdjust } from '../hooks/useNameColor'
 import { vendorEmojiUrl } from '../services/emojiService';
 import { categoryOf, chatEventTemplateContext } from '../utils/chatEvents';
 import { renderEventTemplate } from './overlay/overlayConfig';
+import { LegendaryPullRow, LegendaryShareGlyph, LegendaryShareLine } from './chat/LegendaryPulls';
+import { rarestFirst, type LegendaryPull } from '../utils/legendaryName';
 import { convert as convertMoney, formatMoney, preloadRates, symbolToCode } from '../services/currencyService';
 import { LinkPreviewCard } from './chat/LinkPreviewCard';
 import { SongCard } from './chat/SongCard';
@@ -1951,12 +1953,12 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               }}
             />
             <div className="text-center flex flex-col items-center gap-0.5">
-              <span className="font-bold text-[13px] leading-tight">{segment.content}</span>
               {/* Who made it: looked up when this card opens, never per message. */}
               <EmoteCreditLine
                 provider={emoteProvider ?? ''}
                 id={segment.emoteId}
                 name={segment.content ?? ''}
+                nameClassName="font-bold text-[13px] leading-tight"
                 channelLogin={creditRoom?.login}
                 channelId={creditRoom?.id}
               />
@@ -2690,6 +2692,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   const isViewerMilestone = msgId === 'viewermilestone' || sourceMsgId === 'viewermilestone';
   const milestoneCategory = parsed.tags.get('msg-param-category');
   const isWatchStreak = isViewerMilestone && milestoneCategory === 'watch-streak';
+  const isLegendaryShare = msgId === 'emotelevelingchestshare' || sourceMsgId === 'emotelevelingchestshare';
 
   const isHighlightedMessage = msgId === 'highlighted-message' || sourceMsgId === 'highlighted-message';
 
@@ -2742,7 +2745,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // `{username}` is the name the card shows (nickname first), and `{default}`,
   // Twitch's own sentence, has its leading author name swapped for it: that
   // sentence names the chatter by raw login on some notices (watch streaks).
-  const eventTemplateFor = (category: 'subscription' | 'gift' | 'cheer' | 'milestone' | 'raid'): string | null => {
+  const eventTemplateFor = (category: 'subscription' | 'gift' | 'cheer' | 'milestone' | 'raid' | 'legendary'): string | null => {
     const template = chatEvents?.event_templates?.[category];
     if (!template) return null;
     const platformText = parsed.tags.get('system-msg')?.replace(/\\s/g, ' ');
@@ -3242,6 +3245,108 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                     {renderContent(contentWithEmotes)}
                   </p>
                 )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isLegendaryShare) {
+    const messageId = parsed.tags.get('id') || `legendary-${parsed.username}-${parsed.tags.get('tmi-sent-ts') ?? ''}`;
+    const displayName = parsed.displayName || parsed.tags.get('display-name') || parsed.username;
+    const pulls = rarestFirst(parsed.metadata?.legendary_pulls);
+    const customLine = eventTemplateFor('legendary');
+    const pullsStill =
+      stillEmotes || animateEmotes === 'never' || (!IS_MOBILE && animateEmotes === 'hover' && !rowHovering);
+    const fontPx = chatDesign?.font_size ?? 14;
+    const eventPad = calculateChatRowPadding(chatDesign?.message_spacing ?? 8, chatDesign?.padding_style);
+
+    const openPull = (pull: LegendaryPull, url: string) => {
+      const target: EmoteCardTarget = {
+        provider: 'twitch',
+        id: pull.id,
+        name: pull.token,
+        url,
+        channelLogin: creditRoom?.login,
+        channelId: creditRoom?.id,
+      };
+      if (onEmoteOpen) onEmoteOpen(target, [target]);
+      else openEmoteCard(target);
+    };
+
+    const badgesEl =
+      visibleBadges.length === 0 && !seventvBadge && thirdPartyBadges.length === 0 && !isSNSender ? null : (
+        <span className="sn-badge-strip mr-0.5">
+          <ChatBadgeIcons
+            twitchBadges={visibleBadges}
+            seventvBadge={seventvBadge}
+            thirdPartyBadges={thirdPartyBadges}
+            streamNookMemberId={isSNSender && snBadgeShown ? senderMemberId : null}
+            onBadgeClick={onBadgeClick}
+            foldLimit={foldLimit}
+            keyPrefix="ev-legendary"
+            rank={badgeRank}
+          />
+        </span>
+      );
+
+    const nameEl = (
+      <Tooltip content="Click to view profile" side="top">
+        <span
+          className="font-bold cursor-pointer hover:underline"
+          style={usernameStyle}
+          onClick={(e) => {
+            if (clickUserId && onUsernameClick) {
+              onUsernameClick(clickUserId, parsed.username, displayName, parsed.color, parsed.badges, e, clickProvider);
+            }
+          }}
+        >
+          <bdi>{effectiveDisplayName || displayName}</bdi>
+        </span>
+      </Tooltip>
+    );
+
+    return (
+      <div
+        key={messageId}
+        className={`border-t border-borderSubtle ${eventCardClass('legendary-gradient')}${sharedCardClass}`}
+        style={{
+          ...eventCardStyle,
+          ...sharedCardVars,
+          paddingLeft: `${eventPad.padX}px`,
+          paddingRight: `${eventPad.padX}px`,
+          paddingTop: `${eventPad.padY}px`,
+          paddingBottom: `${eventPad.padY}px`,
+        }}
+        onPointerEnter={
+          animateEmotes === 'hover'
+            ? (e) => {
+                if (e.pointerType !== 'touch') setRowHovering(true);
+              }
+            : undefined
+        }
+        onPointerLeave={animateEmotes === 'hover' ? () => setRowHovering(false) : undefined}
+      >
+        <div className="flex items-start gap-2.5">
+          <div className="flex flex-shrink-0 items-center" style={{ height: `${fontPx * 1.625}px` }}>
+            <LegendaryShareGlyph tier={pulls[0]?.tier} />
+          </div>
+          <div className="flex-1 min-w-0 flex flex-col" style={{ fontSize: `${fontPx}px` }}>
+            <p className="text-textPrimary font-semibold leading-relaxed flex items-center flex-wrap gap-1">
+              {sourceMarkEl}
+              {sharedCardFaceEl}
+              {badgesEl}
+              {customLine ? nameEl : <LegendaryShareLine name={nameEl} />}
+            </p>
+            {customLine && (
+              <p className="text-textSecondary mt-0.5 leading-relaxed break-words">
+                {stripLeadingName(customLine, [effectiveDisplayName, ...rowSenderNames(parsed)])}
+              </p>
+            )}
+            {pulls.length > 0 && <LegendaryPullRow pulls={pulls} still={pullsStill} onOpen={openPull} />}
+            {parsed.content && (
+              <p className="text-textPrimary mt-1 leading-relaxed break-words">{renderContent(contentWithEmotes)}</p>
+            )}
           </div>
         </div>
       </div>

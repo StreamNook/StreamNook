@@ -1540,7 +1540,8 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
     [sourceProviders],
   );
   const catLabel = (provider: ProviderId, id: string) =>
-    PROVIDER_CATEGORY_LABELS[provider]?.[id as EventCategory]
+    host.eventCategoryLabel?.(id as EventCategory, provider)
+      ?? PROVIDER_CATEGORY_LABELS[provider]?.[id as EventCategory]
       ?? EVENT_CATEGORIES.find((c) => c.id === id)?.label
       ?? id;
   const currencyOptions = useMemo(

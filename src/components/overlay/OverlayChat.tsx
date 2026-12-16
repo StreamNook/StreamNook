@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { KNOWN_BOTS, isChatBotBadge } from '../../utils/knownBots';
 import type { CSSProperties, HTMLAttributeReferrerPolicy, ReactNode } from 'react';
-import { Gift, Star, Users, Megaphone, DollarSign, Flame, Heart, Sparkles } from 'lucide-react';
+import { Gift, Star, Users, Megaphone, DollarSign, Flame, Heart, Sparkles, Gem } from 'lucide-react';
 import { computePaintStyle } from '../../services/paintStyle';
 import { PROVIDERS, type ProviderId } from '../../types/providers';
 import type { MessageSegment } from '../../services/twitchChat';
@@ -483,7 +483,7 @@ const cheerGemUrl = (bits: number): string => {
 const CATEGORY_ICON: Record<EventCategory, typeof Gift> = {
   subscription: Star, gift: Gift, raid: Users, cheer: DollarSign,
   milestone: Flame, redemption: Sparkles, follow: Heart, announcement: Megaphone,
-  legendary: Sparkles,
+  legendary: Gem,
 };
 
 // StreamNook event style — each category gets the app's own signature wash, so a
@@ -517,6 +517,37 @@ const eventFallback = (category: EventCategory, name: string): string => {
     case 'follow': return `${name} followed!`;
     default: return `${name} — event`;
   }
+};
+
+type OverlayLegendaryPull = NonNullable<NonNullable<OverlayMessage['metadata']>['legendary_pulls']>[number];
+type OverlayLegendaryTier = OverlayLegendaryPull['tier'];
+
+const LEGENDARY_TIER_INK: Record<'dark' | 'light', Record<OverlayLegendaryTier, string>> = {
+  dark: { uncommon: '#86efac', rare: '#a5d0fe', epic: '#dcbcfe', divine: '#fcd34d' },
+  light: { uncommon: '#125029', rare: '#1e40af', epic: '#6b21a8', divine: '#733608' },
+};
+
+const LEGENDARY_TIER_LABEL: Record<OverlayLegendaryTier, string> = {
+  uncommon: 'Uncommon',
+  rare: 'Rare',
+  epic: 'Epic',
+  divine: 'Divine',
+};
+
+const LEGENDARY_TIER_RANK: Record<OverlayLegendaryTier, number> = { uncommon: 1, rare: 2, epic: 3, divine: 4 };
+
+const legendaryPullsOf = (message: OverlayMessage): OverlayLegendaryPull[] =>
+  (message.metadata?.legendary_pulls ?? [])
+    .filter((pull) => !!pull?.id && Object.prototype.hasOwnProperty.call(LEGENDARY_TIER_RANK, pull.tier))
+    .map((pull, at) => ({ pull, at }))
+    .sort((a, b) => LEGENDARY_TIER_RANK[b.pull.tier] - LEGENDARY_TIER_RANK[a.pull.tier] || a.at - b.at)
+    .map(({ pull }) => pull);
+
+const legendaryTokensOf = (message: OverlayMessage): string | undefined => {
+  const tokens = legendaryPullsOf(message)
+    .map((pull) => pull.token)
+    .filter((token) => !!token);
+  return tokens.length > 0 ? tokens.join(' ') : undefined;
 };
 
 // ── Unicode emoji → one consistent style ────────────────────────────────────
@@ -871,6 +902,7 @@ const eventTemplateContext = (
 
     reward: tagText(t['sn-reward-title']),
     cost: tagCount(t['sn-reward-cost'])?.toLocaleString(),
+    emotes: category === 'legendary' ? legendaryTokensOf(message) : undefined,
 
     // The channel key is composite off Twitch ("youtube:slug"), so show the part
     // a viewer would recognize.
@@ -1343,7 +1375,11 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
     const streakPoints = isWatchStreak ? parseInt(message.tags?.['msg-param-copoReward'] || '0', 10) : 0;
     const finalAction = !templated && isWatchStreak && streakValue > 0
       ? `watched ${streakValue} consecutive streams and sparked a watch streak!`
-      : shownAction;
+      : !templated && category === 'legendary'
+        ? 'opened an Emote Chest'
+        : shownAction;
+    const legendaryPulls = category === 'legendary' ? legendaryPullsOf(message) : [];
+    const legendaryInk = LEGENDARY_TIER_INK[style.eventStyle === 'streamnook' || overlayBackdropIsDark(style) ? 'dark' : 'light'];
     // TikTok gifts carry the gift's own (often animated) image as an emote segment.
     // We drop TikTok's redundant TEXT body, but keep that image — it's the gift's
     // design — and render it inline on the event line.
@@ -1431,6 +1467,30 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
                 <OverlaySegment key={`gift-${i}`} segment={seg} style={style} emoteScale={Math.max(style.emoteScale, 1)} />
               ))}
             </div>
+            {legendaryPulls.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '0.3em 0.7em', marginTop: '0.3em' }}>
+                {legendaryPulls.map((pull, i) => (
+                  <span
+                    key={`${pull.id}-${i}`}
+                    style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: '0.15em', minWidth: 0 }}
+                  >
+                    <EmoteImg segment={{ type: 'emote', content: pull.token, emote_id: pull.id, emote_url: '' }} emoteScale={style.emoteScale} />
+                    <span
+                      style={{
+                        fontSize: '0.62em',
+                        fontWeight: 800,
+                        letterSpacing: '0.06em',
+                        textTransform: 'uppercase',
+                        lineHeight: 1,
+                        color: legendaryInk[pull.tier],
+                      }}
+                    >
+                      {LEGENDARY_TIER_LABEL[pull.tier]}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
             {hasBody && (
               // The message the subscriber typed WITH the event — a "drop" line: the
               // accent bar is pinned to the FAR LEFT (not flush against the text), with
