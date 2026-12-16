@@ -1790,6 +1790,7 @@ fn parse_chat_message(frame: &Value, channel_key: &str) -> Option<ChatMessage> {
                 parent_user_id: parent_id,
                 parent_user_login: parent_name.to_lowercase(),
                 parent_shown_name: String::new(),
+                parent_color: String::new(),
             }
         })
     } else {
