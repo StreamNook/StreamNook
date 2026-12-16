@@ -19,7 +19,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { helixGet } from '../../services/helix';
-import { Minus, X, CornersOut, CornersIn, ArrowLineLeft, ChatCircle, ArrowsDownUp, ChatText } from 'phosphor-react';
+import { Minus, X, CornersOut, CornersIn, ArrowLineLeft, ChatCircle, ArrowsDownUp, ChatText, WarningCircle } from 'phosphor-react';
 import { Activity, Settings, ShieldCheck, House } from 'lucide-react';
 import MultiChatPane from './MultiChatPane';
 import { ModLogsWidget } from '../chat/ModLogsWidget';
@@ -808,6 +808,10 @@ export default function MultiChatWindow() {
   const [addError, setAddError] = useState<string | null>(null);
   const [addBusy, setAddBusy] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
+  const showAddRef = useRef(showAdd);
+  useEffect(() => {
+    showAddRef.current = showAdd;
+  }, [showAdd]);
   const [modChannel, setModChannel] = useState<string | null>(null);
   const [modStatus, setModStatus] = useState<{
     memberCount: number;
@@ -1338,7 +1342,7 @@ export default function MultiChatWindow() {
             ? `No Twitch channel called "${login}". Check the spelling.`
             : `Couldn't add "${login}" right now. ${reason || 'Please try again.'}`;
           setAddError(msg);
-          useAppStore.getState().addToast(msg, 'error');
+          if (!showAddRef.current) useAppStore.getState().addToast(msg, 'error');
           return; // don't add a tab that will never connect
         }
         setChannels((prev) => [...prev, { channel: login, channelId, channelName, provider: 'twitch' }]);
@@ -2554,7 +2558,10 @@ export default function MultiChatWindow() {
           >
             <AddChannelPanel
               value={addInput}
-              onChange={setAddInput}
+              onChange={(value) => {
+                setAddInput(value);
+                setAddError(null);
+              }}
               provider={addProvider}
               onProviderChange={(p) => {
                 setAddProvider(p);
@@ -4265,7 +4272,7 @@ function AddChannelPanel({
   const isTwitch = provider === 'twitch';
   // Show the "add arbitrary channel" affordance for any query that doesn't exactly
   // match a followed channel (Twitch) — or any non-empty query (other providers).
-  const showArbitraryAdd = isTwitch ? !!query && !exactFollowedMatch : query.length > 0;
+  const showArbitraryAdd = !error && (isTwitch ? !!query && !exactFollowedMatch : query.length > 0);
 
   return (
     // Only Twitch shows the (tall, scrollable) live-following list, so cap + grow
@@ -4359,10 +4366,15 @@ function AddChannelPanel({
         </button>
       </div>
 
-      {error && <div className="px-3 pb-1.5 text-[11px] text-error">{error}</div>}
+      {error && (
+        <div className="flex items-start gap-1.5 px-3 pb-1.5 text-[11px] text-error">
+          <WarningCircle size={14} weight="bold" className="mt-px shrink-0" aria-hidden />
+          <span>{error}</span>
+        </div>
+      )}
 
       <div className={`overflow-y-auto scrollbar-thin px-1 pb-2 ${isTwitch ? 'min-h-0 flex-1' : ''}`}>
-        {isTwitch && filtered.length === 0 && offline.length === 0 && !showArbitraryAdd && (
+        {!error && isTwitch && filtered.length === 0 && offline.length === 0 && !showArbitraryAdd && (
           <div className="px-3 py-4 text-center text-[11px] text-textMuted">
             {followedStreams.length === 0
               ? 'No live channels in your following right now. Type a channel name and press Enter.'
@@ -4374,7 +4386,7 @@ function AddChannelPanel({
           <div className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">Live</div>
         )}
 
-        {!isTwitch && !showArbitraryAdd && (
+        {!error && !isTwitch && !showArbitraryAdd && (
           <div className="px-3 py-4 text-center text-[11px] text-textMuted">
             Type a {PROVIDERS[provider].label} channel name and press Enter.
           </div>
