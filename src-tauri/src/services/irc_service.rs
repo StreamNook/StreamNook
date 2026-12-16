@@ -5927,6 +5927,7 @@ impl IrcService {
                     .unwrap_or_default(),
                 parent_user_login: reply_parent_user_login.clone().unwrap_or_default(),
                 parent_shown_name: String::new(),
+                parent_color: String::new(),
             });
 
         // Strip redundant @mention from reply messages BEFORE parsing segments.

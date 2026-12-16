@@ -178,6 +178,11 @@ pub fn stamp(msg: &mut ChatMessage) {
         };
         reply.parent_shown_name =
             shown_name(&msg.provider, &reply.parent_user_login, &parent_display);
+        if reply.parent_color.is_empty() {
+            if let Some(color) = crate::services::chat_history::ChatHistory::last_color(&reply.parent_user_id) {
+                reply.parent_color = color;
+            }
+        }
     }
 
     crate::services::text_spans::apply_row(msg);
@@ -305,6 +310,39 @@ mod tests {
             reply.metadata.reply_info.unwrap().parent_shown_name,
             "親 (parent_login)"
         );
+    }
+
+    #[test]
+    fn reply_quotes_the_parent_in_the_color_their_rows_wear() {
+        use crate::services::chat_history::ChatHistory;
+        use crate::services::chat_rules::MessageFacts;
+        let mut parent = row("900021", "colored_parent", "ColoredParent", false);
+        parent.id = "colored-parent-row".into();
+        parent.channel = "#replycolortest".into();
+        parent.color = Some("#FF7F50".into());
+        parent.tags.insert("tmi-sent-ts".into(), "1".into());
+        ChatHistory::push(&parent, &MessageFacts::from_message(&parent), false, false);
+
+        let mut reply = row("900022", "child", "Child", false);
+        reply.metadata.reply_info = Some(ReplyInfo {
+            parent_msg_id: "colored-parent-row".into(),
+            parent_display_name: "ColoredParent".into(),
+            parent_user_id: "900021".into(),
+            parent_user_login: "colored_parent".into(),
+            ..Default::default()
+        });
+        stamp(&mut reply);
+        assert_eq!(reply.metadata.reply_info.as_ref().unwrap().parent_color, "#FF7F50");
+
+        let mut unknown = row("900023", "child2", "Child2", false);
+        unknown.metadata.reply_info = Some(ReplyInfo {
+            parent_msg_id: "p".into(),
+            parent_user_id: "900099".into(),
+            parent_user_login: "never_seen".into(),
+            ..Default::default()
+        });
+        stamp(&mut unknown);
+        assert_eq!(unknown.metadata.reply_info.unwrap().parent_color, "");
     }
 
     #[test]

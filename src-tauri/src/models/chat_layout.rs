@@ -205,6 +205,10 @@ pub struct ReplyInfo {
     /// The parent author's name as rows show it (`services::chatter_name`).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub parent_shown_name: String,
+    /// The parent author's chat color as their own rows wear it, for the
+    /// quoted name (`services::chatter_name`). Empty when never seen.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub parent_color: String,
     /// The quoted parent tokenized the way its own row would be: with the
     /// channel and platform it was said in. The page has only the home
     /// channel's sets, so in combined chat it could not do this for a reply

@@ -1031,6 +1031,7 @@ mod tests {
             parent_user_id: MINE.into(),
             parent_user_login: "mykick".into(),
             parent_shown_name: String::new(),
+            parent_color: String::new(),
         });
         assert_eq!(
             fired(&c, &from_provider(&reply).unwrap()),
