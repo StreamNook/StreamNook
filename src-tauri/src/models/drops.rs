@@ -505,10 +505,6 @@ pub struct DropsSettings {
     /// Power users can set this FALSE to reclaim the token for more efficient channel points collection
     #[serde(default = "default_true")]
     pub reserve_token_for_current_stream: bool,
-    /// When TRUE (default), automatically reserves token when user starts watching a stream
-    /// When FALSE, user must manually trigger reservation
-    #[serde(default = "default_true")]
-    pub auto_reserve_on_watch: bool,
     /// Channels the user wants to prioritize for background channel-points collection.
     /// When non-empty, rotation only selects from this list (falls back to all if none are live)
     #[serde(default, alias = "priority_farm_channels")]
@@ -584,7 +580,6 @@ impl Default for DropsSettings {
             favorite_games: Vec::new(),
             // Watch token allocation defaults (ON by default - matches Twitch native behavior)
             reserve_token_for_current_stream: true,
-            auto_reserve_on_watch: true,
             // Priority channels default (empty = rotate all followed)
             priority_channels: Vec::new(),
             // Prefer-favorites off by default (uses the priority list / all followed)

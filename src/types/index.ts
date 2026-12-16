@@ -179,7 +179,6 @@ export interface DropsSettings {
   priority_mode?: 'PriorityOnly' | 'EndingSoonest' | 'LowAvailFirst';
   watch_interval_seconds?: number;
   reserve_token_for_current_stream?: boolean; // Reserve one watch token for current stream (default: true)
-  auto_reserve_on_watch?: boolean; // Automatically reserve token when starting a stream (default: true)
   priority_channels?: PriorityChannel[]; // Channels to prioritize for channel points automation
   prefer_favorites?: boolean; // Collect your live favorited channels instead of the priority list (default: false)
   prefer_missing_badges?: boolean; // Work first on campaigns that award a badge you're missing (default: true)

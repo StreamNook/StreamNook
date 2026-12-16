@@ -65,7 +65,6 @@ interface DropsSettings {
     favorite_games: string[];  // UI-only, for sorting/tracking - doesn't affect automation
     // Watch token allocation settings
     reserve_token_for_current_stream?: boolean;
-    auto_reserve_on_watch?: boolean;
     priority_channels?: Array<{ channel_id: string; channel_login: string; display_name: string }>;
     prefer_missing_badges?: boolean;
     collect_missing_badges?: boolean;
