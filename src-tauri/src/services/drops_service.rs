@@ -238,6 +238,21 @@ pub(crate) enum ClaimOutcome {
     AlreadyClaimed,
 }
 
+fn campaign_status(
+    twitch_status: Option<&str>,
+    start_at: DateTime<Utc>,
+    end_at: DateTime<Utc>,
+    now: DateTime<Utc>,
+) -> CampaignStatus {
+    if twitch_status == Some("EXPIRED") || end_at < now {
+        CampaignStatus::Expired
+    } else if start_at > now {
+        CampaignStatus::Upcoming
+    } else {
+        CampaignStatus::Active
+    }
+}
+
 /// Map `data.claimDropRewards.status` onto an outcome.
 ///
 /// `None` means the claim did not take: either the payload carried no status
@@ -981,17 +996,12 @@ impl DropsService {
                 .map(|dt| dt.with_timezone(&Utc))
                 .unwrap_or_else(|| Utc::now() + chrono::Duration::days(365));
 
-            // Determine status
-            let status = if start_at > now {
-                upcoming_count += 1;
-                CampaignStatus::Upcoming
-            } else if end_at < now {
-                expired_count += 1;
-                CampaignStatus::Expired
-            } else {
-                active_count += 1;
-                CampaignStatus::Active
-            };
+            let status = campaign_status(campaign_json["status"].as_str(), start_at, end_at, now);
+            match status {
+                CampaignStatus::Upcoming => upcoming_count += 1,
+                CampaignStatus::Expired => expired_count += 1,
+                CampaignStatus::Active => active_count += 1,
+            }
 
             // Parse allowed channels (ACL)
             // A non-empty `allow.channels` list is an enforced allowlist unless
@@ -3427,6 +3437,18 @@ mod shared_inventory_tests {
         assert_eq!(refresh_since(None, now, 60, Some(fresh_claim)), fresh_claim + chrono::Duration::seconds(30));
         let too_new = now - chrono::Duration::seconds(5);
         assert_eq!(refresh_since(None, now, 60, Some(too_new)), now - chrono::Duration::seconds(60), "never a time not reached yet");
+    }
+
+    #[test]
+    fn a_campaign_twitch_ended_early_is_expired_whatever_its_end_date_says() {
+        let now = Utc::now();
+        let started = now - chrono::Duration::days(30);
+        let far_end = now + chrono::Duration::days(90);
+        assert_eq!(campaign_status(Some("EXPIRED"), started, far_end, now), CampaignStatus::Expired);
+        assert_eq!(campaign_status(Some("ACTIVE"), started, far_end, now), CampaignStatus::Active);
+        assert_eq!(campaign_status(None, started, far_end, now), CampaignStatus::Active);
+        assert_eq!(campaign_status(Some("ACTIVE"), started, now - chrono::Duration::days(1), now), CampaignStatus::Expired);
+        assert_eq!(campaign_status(Some("UPCOMING"), now + chrono::Duration::days(1), far_end, now), CampaignStatus::Upcoming);
     }
 
     #[test]
