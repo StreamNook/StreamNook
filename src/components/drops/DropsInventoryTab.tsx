@@ -572,6 +572,7 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
         (a, b) => Number(a.id in lockedDrops) - Number(b.id in lockedDrops),
     );
     const isExpired = item.status === 'Expired';
+    const endedEarly = isExpired && Date.parse(campaign.end_at) > Date.now();
     const link = connectLink(item);
 
     const formatDate = (dateString: string | Date) => {
@@ -590,7 +591,7 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
                 </div>
                 <div className="flex items-center gap-2 text-xs text-textMuted shrink-0">
                     <Clock size={12} />
-                    <span>{formatDate(campaign.start_at)} - {formatDate(campaign.end_at)}</span>
+                    <span>{formatDate(campaign.start_at)} - {endedEarly ? 'Ended early' : formatDate(campaign.end_at)}</span>
                 </div>
             </div>
 
