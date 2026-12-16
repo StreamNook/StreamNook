@@ -168,7 +168,7 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.18 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/25"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55"
     >
       <div className="absolute inset-0" onClick={onClose} />
 
@@ -182,7 +182,7 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
         <button
           onClick={onClose}
           aria-label={t('common-close')}
-          className="absolute top-3.5 right-3.5 z-10 p-1.5 text-textMuted hover:text-textPrimary hover:bg-white/[0.06] rounded-full transition-colors duration-150"
+          className="absolute top-9 right-3.5 z-10 p-1.5 text-textMuted hover:text-textPrimary hover:bg-white/[0.06] rounded-full transition-colors duration-150"
         >
           <X size={16} />
         </button>

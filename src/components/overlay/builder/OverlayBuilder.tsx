@@ -2364,7 +2364,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
             </div>
           </div>
           <span
-            className="pointer-events-none absolute bottom-2 right-2.5 rounded-md px-1.5 py-0.5 text-[10.5px] tabular-nums"
+            className="pointer-events-none absolute bottom-1 right-2 rounded-md px-1.5 py-0.5 text-[10.5px] tabular-nums"
             style={{ background: 'rgba(0,0,0,0.38)', color: 'rgba(255,255,255,0.72)' }}
           >
             {style.width} × {style.height}
@@ -2389,7 +2389,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
             ))}
         </div>
 
-        <p className="px-1 text-[12px] leading-relaxed text-textMuted">
+        <p className="px-1 text-[12px] leading-relaxed text-textMuted text-pretty">
           {previewMode === 'sample' ? 'Sample chat' : 'Live chat'} through the real overlay renderer. Backdrops change only this preview.
         </p>
       </div>

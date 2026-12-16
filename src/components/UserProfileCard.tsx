@@ -525,7 +525,7 @@ const NicknameEditor: React.FC<NicknameEditorProps> = ({ userId, username, displ
   return (
     <div className="space-y-1">
       {!isEditing ? (
-        <div className="flex items-center gap-2 px-1 py-1 text-xs text-textSecondary">
+        <div className="flex items-center gap-2 px-3 py-1 text-xs text-textSecondary">
           <span className="text-textMuted">Nickname:</span>
           {savedNickname ? (
             <>
@@ -556,7 +556,7 @@ const NicknameEditor: React.FC<NicknameEditorProps> = ({ userId, username, displ
           )}
         </div>
       ) : (
-        <div className="flex items-center gap-2 px-1 py-1">
+        <div className="flex items-center gap-2 px-3 py-1">
           <span className="text-xs text-textMuted">Nickname:</span>
           <input
             ref={inputRef}
@@ -582,7 +582,7 @@ const NicknameEditor: React.FC<NicknameEditorProps> = ({ userId, username, displ
         </div>
       )}
 
-      <div className="flex items-center gap-2 px-1 py-1 text-xs text-textSecondary">
+      <div className="flex items-center gap-2 px-3 py-1 text-xs text-textSecondary">
         <span className="text-textMuted">Color:</span>
         <input
           type="color"

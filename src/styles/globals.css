@@ -2131,7 +2131,7 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
   margin-left: -5px;
 }
 .blend-sources-mark.is-off > * {
-  opacity: 0.4;
+  opacity: 0.6;
   filter: grayscale(1);
 }
 

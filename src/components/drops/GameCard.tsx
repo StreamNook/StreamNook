@@ -367,7 +367,7 @@ export default function GameCard({
                         ) : (
                         <div className="flex items-center gap-2 text-textSecondary text-xs min-w-0">
                             {earnableCampaignCount > 0 && (
-                                <span className="text-accent">
+                                <span className="text-[color-mix(in_srgb,var(--color-accent)_75%,white)]">
                                     {earnableCampaignCount} campaign{earnableCampaignCount !== 1 ? 's' : ''}
                                 </span>
                             )}
