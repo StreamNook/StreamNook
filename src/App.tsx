@@ -18,7 +18,7 @@ import { OverlayEscape } from './components/OverlayEscape';
 import ChannelAboutReveal from './components/ChannelAboutReveal';
 import ChatWidget from './components/ChatWidget';
 import MainProviderChat from './components/MainProviderChat';
-import { activeChatSlot, isGridVisible } from './stores/multiNookStore';
+import { activeChatSlot, isGridVisible, slicesHaveOwnChat } from './stores/multiNookStore';
 import { streamProvider } from './utils/streamProvider';
 import { useFollowsStore, type ProviderStreamRow } from './stores/followsStore';
 import type { ProviderFollow } from './types';
@@ -436,9 +436,8 @@ function App() {
   );
   // Sliced gives every tile its own chat under it, so the shared panel steps
   // aside; it is back while one tile fills the space, which has no slice chat.
-  const nookSlicesHaveChat = usemultiNookStore(
-    (s) => s.slots.some(isGridVisible) && !s.slots.some((x) => x.id === s.maximizedSlotId && isGridVisible(x)),
-  ) && settings.multi_nook_layout?.mode === 'sliced';
+  const nookLayoutMode = settings.multi_nook_layout?.mode;
+  const nookSlicesHaveChat = usemultiNookStore((s) => slicesHaveOwnChat(s, nookLayoutMode));
   const slicesOwnChat = isMultiNookActive && nookSlicesHaveChat;
   const userChatHidden = usemultiNookStore((s) => s.isChatHidden);
   const isChatHidden = userChatHidden || nookSlicesHaveChat;

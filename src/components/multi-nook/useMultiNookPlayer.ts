@@ -41,6 +41,7 @@ import { createRecovery } from '../../utils/recovery';
 import { isViewerPlay, shouldKeepHeldPause } from './keepHeldPause';
 import { isMediaHeld, syncTileVolume } from '../../utils/mediaHold';
 import { formatUptimeClock } from '../../utils/streamStats';
+import { noteTierPlayed, noteTierStepDown } from '../../utils/tierRefusal';
 
 /** Whether the tile `streamId` plays the signed-in account's own Twitch
  *  channel, compared by login the way the Own channel shortcut finds it. */
@@ -740,6 +741,7 @@ export const useMultiNookPlayer = ({
       const markFirstFrame = () => {
         hasPlayedFirstFrame = true;
         prePlayFatalCount = 0;
+        noteTierPlayed(streamId, effectiveQualityRef.current);
       };
       video.addEventListener('playing', markFirstFrame, { once: true, signal: linkListeners.signal });
 
@@ -804,6 +806,7 @@ export const useMultiNookPlayer = ({
                     !currentQ || currentQ === 'best' || currentQ === 'auto' || /^1440|^2160/.test(currentQ);
                   if (canStepDown && (onStepDownQualityRef.current || slot)) {
                     Logger.warn(`[MultiNook-${streamId}] pre-play fatal on ${currentQ || 'best'}; stepping down to 1080p60`);
+                    noteTierStepDown(streamId);
                     if (onStepDownQualityRef.current) onStepDownQualityRef.current('1080p60');
                     else void usemultiNookStore.getState().changeSlotQuality(streamId, '1080p60');
                     return;

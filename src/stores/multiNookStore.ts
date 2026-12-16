@@ -14,6 +14,7 @@ import { sameTags } from '../utils/streamTags';
 import { isMainWindow } from '../utils/platform';
 import { noteBootAction } from '../utils/noticeReport';
 import type { PlaybackAdapt } from '../utils/linkAdapt';
+import { learnedTierCap } from '../utils/tierRefusal';
 
 /** Slot ids whose proxy start is currently in flight. The loader effect re-fires
  *  on every slots change, so this guards against re-invoking start_multi_nook for
@@ -26,7 +27,7 @@ export function defaultMultiNookQuality(slotQuality?: string): string {
   if (slotQuality) return slotQuality;
   const userQ = useAppStore.getState().settings.quality;
   if (userQ && userQ !== 'auto' && userQ !== 'best') return userQ;
-  return 'best';
+  return learnedTierCap() ?? 'best';
 }
 
 const inFlightStarts = new Map<string, string>();
@@ -53,6 +54,15 @@ function clearAllCategoryAdvanceTimers(): void {
 }
 
 export const isGridVisible = (s: MultiNookSlot): boolean => !s.isMinimized && !s.poppedOut;
+
+export function slicesHaveOwnChat(
+  nook: { slots: MultiNookSlot[]; maximizedSlotId: string | null },
+  layoutMode: string | undefined,
+): boolean {
+  if (layoutMode !== 'sliced') return false;
+  const filled = nook.slots.some((x) => x.id === nook.maximizedSlotId && isGridVisible(x));
+  return !filled && nook.slots.some(isGridVisible);
+}
 
 function buildPopoutSeed(slot: MultiNookSlot, allMuted: boolean, overrideMuted?: boolean): NookPopoutSeed {
   return {
