@@ -1,0 +1,53 @@
+// @vitest-environment happy-dom
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { EmoteMatchRow } from '../../services/emoteMatch';
+import EmoteSearchList from './EmoteSearchList';
+
+const LEGENDARY: EmoteMatchRow = {
+  id: 'emotesv2_95f5135618d04406a6314adf79735c64',
+  name: 'PogChampUncommon',
+  url: 'https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_95f5135618d04406a6314adf79735c64/default/dark/1.0',
+  provider: 'twitch',
+  sourceLabel: 'Twitch Global',
+  sourceDetail: 'Global',
+  matchAt: 0,
+  matchLen: 3,
+  legendary: { tier: 'uncommon', family: 'PogChamp' },
+};
+
+const PLAIN: EmoteMatchRow = {
+  id: '25',
+  name: 'Kappa',
+  url: 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1.0',
+  provider: 'twitch',
+  sourceLabel: 'Twitch Global',
+  sourceDetail: 'Global',
+};
+
+const render = (rows: EmoteMatchRow[]) =>
+  renderToStaticMarkup(
+    <EmoteSearchList
+      id="emote-list"
+      rows={rows}
+      total={rows.length}
+      ready
+      query="Pog"
+      selectedIndex={0}
+      onSelectedIndexChange={() => {}}
+      onSelect={() => {}}
+    />,
+  );
+
+describe('EmoteSearchList Legendary rows', () => {
+  it("shows a Legendary emote's rarity in its tier color where other rows say where they come from", () => {
+    const html = render([LEGENDARY, PLAIN]);
+    expect(html).toContain('<span class="sn-legendary-ink" data-tier="uncommon">Uncommon</span>');
+    expect(html).toContain('<span class="sn-legendary-ink font-semibold" data-tier="uncommon">Uncommon</span>');
+    expect(html.match(/>Global</g)).toHaveLength(1);
+  });
+
+  it('keeps the typed letters picked out inside the family name', () => {
+    expect(render([LEGENDARY])).toContain('<span class="text-textPrimary font-semibold">Pog</span>Champ');
+  });
+});

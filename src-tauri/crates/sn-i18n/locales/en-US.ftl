@@ -2201,6 +2201,12 @@ emote-card-nobody-listed = { $site } doesn't list who made this one.
 emote-card-role-artist = Art by
 emote-card-role-uploader = Made by
 emote-card-role-channel = From the channel
+# The emote hover card's lines: who drew, owns or added it, and an alias's real name.
+emote-hover-art-by = Art by { $name }
+emote-hover-from = From { $name }
+emote-hover-added-by = Added by { $name }
+emote-hover-by = by { $name }
+emote-hover-alias = Alias of { $name }
 # Event switches in Chat settings and the overlay builder, one per kind of chat event.
 chat-event-category-subscription = Subscriptions
 chat-event-category-gift = Gifts

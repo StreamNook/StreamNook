@@ -188,6 +188,12 @@ pub struct EmoteCredit {
     /// The kind in the app's language: "Sub emote", "Legendary emote · Divine".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind_label: Option<String>,
+    /// The hover card's first line in the app's language: "Art by Seabii", "From xqc", "Twitch".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hover_line: Option<String>,
+    /// The hover card's second line: "pokimane · Sub emote", "Alias of xqcTours · 7TV".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hover_detail: Option<String>,
     /// A Legendary Emote's rarity tier and family.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub legendary: Option<LegendaryMark>,
@@ -521,9 +527,52 @@ pub async fn resolve(
 fn apply_words(credit: &mut EmoteCredit, provider: CreditProvider, definite: bool, detail: bool, tr: &Translator) {
     let label = credit.kind.map(|kind| kind_words(kind, credit.legendary.as_ref(), tr));
     credit.kind_label = label;
+    hover_words(credit, provider, tr);
     if detail {
         card_words(credit, provider, definite, tr);
     }
+}
+
+fn named(tr: &Translator, key: &str, name: &str) -> String {
+    tr.t_args(key, &[("name", FluentValue::from(name))])
+}
+
+fn dot_joined(parts: &[&str]) -> String {
+    parts.iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(" · ")
+}
+
+/// The hover card's two lines: who made or owns it, then what it is and where it lives.
+/// A Twitch emote's owner is the channel it belongs to and its artist, where Twitch
+/// records one, is who drew it; elsewhere the owner is whoever added it.
+fn hover_words(credit: &mut EmoteCredit, provider: CreditProvider, tr: &Translator) {
+    let label = provider.label();
+    let kind = credit.kind_label.clone().unwrap_or_default();
+    let alias = credit.original_name.as_deref().map(|n| named(tr, "emote-hover-alias", n)).unwrap_or_default();
+    let owner = credit.owner_name.as_deref();
+    let artist = credit.artist_name.as_deref();
+    let (line, detail) = match (provider, artist, owner) {
+        (CreditProvider::Twitch, Some(a), _) => (
+            named(tr, "emote-hover-art-by", a),
+            dot_joined(&[owner.unwrap_or(""), if kind.is_empty() { label } else { kind.as_str() }]),
+        ),
+        (CreditProvider::Twitch, None, Some(o)) => (named(tr, "emote-hover-from", o), dot_joined(&[label, &kind])),
+        (CreditProvider::Twitch, None, None) => (label.to_string(), kind.clone()),
+        (_, Some(a), _) => {
+            let by = match owner {
+                Some(o) if o != a => named(tr, "emote-hover-added-by", o),
+                _ => String::new(),
+            };
+            let first = if alias.is_empty() { by.as_str() } else { alias.as_str() };
+            (named(tr, "emote-hover-art-by", a), dot_joined(&[first, label]))
+        }
+        (_, None, Some(o)) => {
+            let first = if alias.is_empty() { kind.as_str() } else { alias.as_str() };
+            (named(tr, "emote-hover-by", o), dot_joined(&[first, label]))
+        }
+        (_, None, None) => (label.to_string(), dot_joined(&[&alias, &kind])),
+    };
+    credit.hover_line = Some(line);
+    credit.hover_detail = Some(detail);
 }
 
 fn tier_word(mark: Option<&LegendaryMark>, tr: &Translator) -> Option<String> {
@@ -1212,6 +1261,41 @@ mod tests {
         apply_words(&mut ja, CreditProvider::Twitch, true, true, &Translator::new(sn_i18n::LocaleId::Ja));
         assert_eq!(ja.kind_label.as_deref(), Some("レジェンダリーエモート · ディバイン"));
         assert_eq!(ja.subtitle.as_deref(), Some("Twitch のレジェンダリーエモート · ディバイン"));
+    }
+
+    #[test]
+    fn the_hover_lines_are_in_the_app_language() {
+        let de = Translator::new(sn_i18n::LocaleId::De);
+        let mut twitch = EmoteCredit {
+            provider: "twitch",
+            owner_name: Some("pokimane".into()),
+            artist_name: Some("Seabii".into()),
+            kind: Some(CreditKind::Sub),
+            ..Default::default()
+        };
+        apply_words(&mut twitch, CreditProvider::Twitch, true, false, &de);
+        assert_eq!(twitch.hover_line.as_deref(), Some("Gezeichnet von Seabii"));
+        assert_eq!(twitch.hover_detail, Some(format!("pokimane · {}", twitch.kind_label.clone().unwrap())));
+
+        let mut channel = EmoteCredit { provider: "twitch", owner_name: Some("xqc".into()), kind: Some(CreditKind::Sub), ..Default::default() };
+        apply_words(&mut channel, CreditProvider::Twitch, true, false, &de);
+        assert_eq!(channel.hover_line.as_deref(), Some("Von xqc"));
+
+        let mut alias = EmoteCredit {
+            provider: "7tv",
+            owner_name: Some("Alpha".into()),
+            original_name: Some("xqcTours".into()),
+            kind: Some(CreditKind::Channel),
+            ..Default::default()
+        };
+        apply_words(&mut alias, CreditProvider::SevenTv, true, false, &de);
+        assert_eq!(alias.hover_line.as_deref(), Some("von Alpha"));
+        assert_eq!(alias.hover_detail.as_deref(), Some("Alias von xqcTours · 7TV"));
+
+        let mut ffz = EmoteCredit { provider: "ffz", owner_name: Some("Own".into()), artist_name: Some("Drawer".into()), ..Default::default() };
+        apply_words(&mut ffz, CreditProvider::Ffz, true, false, &en());
+        assert_eq!(ffz.hover_line.as_deref(), Some("Art by Drawer"));
+        assert_eq!(ffz.hover_detail.as_deref(), Some("Added by Own · FrankerFaceZ"));
     }
 
     #[test]

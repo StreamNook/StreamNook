@@ -14,6 +14,8 @@
   "credit": {
     "provider": "twitch",
     "kind_label": "Legendary emote · Divine",
+    "hover_line": "Twitch",
+    "hover_detail": "Legendary emote · Divine",
     "subtitle": "Twitch Legendary emote · Divine",
     "legendary": { "tier": "divine", "family": "PogChamp" }
   },

@@ -15,6 +15,9 @@ export interface EmoteCredit {
   originalName?: string;
   /** "Sub emote", "Global emote", "Channel emote", ... */
   kindLabel?: string;
+  /** Rust's hover card lines in the app's language ("Art by Seabii", "pokimane · Sub emote"). */
+  hoverLine?: string;
+  hoverDetail?: string;
   /** Click card only: the people to credit, artist first. */
   creators?: EmoteCreator[];
   /** Click card only: the emote's own page on its provider (not Twitch). */
@@ -63,6 +66,8 @@ interface WireCredit {
   artist_name?: string;
   original_name?: string;
   kind_label?: string;
+  hover_line?: string;
+  hover_detail?: string;
   creators?: {
     role: EmoteCreator['role'];
     name: string;
@@ -101,6 +106,8 @@ export async function fetchEmoteCredit(q: EmoteCreditQuery): Promise<EmoteCredit
       artistName: c.artist_name,
       originalName: c.original_name,
       kindLabel: c.kind_label,
+      hoverLine: c.hover_line,
+      hoverDetail: c.hover_detail,
       creators: c.creators?.map((p) => ({
         role: p.role,
         name: p.name,
@@ -136,23 +143,7 @@ export function emoteProviderLabel(provider: string): string {
 export function creditLines(provider: string, credit: EmoteCredit | null): [string, string] {
   const label = emoteProviderLabel(provider);
   if (!credit) return [label, ''];
-  const kind = credit.kindLabel ?? '';
-  const alias = credit.originalName ? `Alias of ${credit.originalName}` : '';
-  if (provider === 'twitch') {
-    // A Twitch emote's owner is the channel it belongs to; the artist, where
-    // Twitch records one, is who drew it.
-    if (credit.artistName) {
-      return [`Art by ${credit.artistName}`, [credit.ownerName, kind || label].filter(Boolean).join(' · ')];
-    }
-    if (credit.ownerName) return [`From ${credit.ownerName}`, [label, kind].filter(Boolean).join(' · ')];
-    return [label, kind];
-  }
-  if (credit.artistName) {
-    const by = credit.ownerName && credit.ownerName !== credit.artistName ? `Added by ${credit.ownerName}` : '';
-    return [`Art by ${credit.artistName}`, [alias || by, label].filter(Boolean).join(' · ')];
-  }
-  if (credit.ownerName) return [`by ${credit.ownerName}`, [alias || kind, label].filter(Boolean).join(' · ')];
-  return [label, [alias, kind].filter(Boolean).join(' · ')];
+  return [credit.hoverLine || label, credit.hoverDetail ?? credit.kindLabel ?? ''];
 }
 
 /** The biggest image each provider serves for an emote, for the click card. */

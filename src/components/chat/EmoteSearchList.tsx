@@ -7,6 +7,8 @@ import type { EmoteMatchRow } from '../../services/emoteMatch';
 import { emoteOptionId } from '../../utils/chatInputWord';
 import { GLAZE_PILL } from '../ui/glazeButtons';
 import { Tooltip } from '../ui/Tooltip';
+import { LegendaryTierWord } from './LegendaryName';
+import { splitLegendaryName } from '../../utils/legendaryName';
 
 interface EmoteSearchListProps {
   /** Listbox id; the textarea points at it with aria-controls. */
@@ -42,17 +44,32 @@ const Kbd: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </kbd>
 );
 
-/** The name with the typed text picked out, where Rust could place it. */
-const RowName: React.FC<{ row: EmoteMatchRow }> = ({ row }) => {
-  const { name, matchAt, matchLen } = row;
-  if (matchAt === undefined || !matchLen) {
-    return <>{name}</>;
-  }
+function picked(text: string, start: number, matchAt: number | undefined, matchLen: number | undefined): React.ReactNode {
+  if (matchAt === undefined || !matchLen) return text;
+  const from = Math.max(matchAt - start, 0);
+  const to = Math.min(matchAt + matchLen - start, text.length);
+  if (from >= to) return text;
   return (
     <>
-      {name.slice(0, matchAt)}
-      <span className="text-textPrimary font-semibold">{name.slice(matchAt, matchAt + matchLen)}</span>
-      {name.slice(matchAt + matchLen)}
+      {text.slice(0, from)}
+      <span className="text-textPrimary font-semibold">{text.slice(from, to)}</span>
+      {text.slice(to)}
+    </>
+  );
+}
+
+/** The name with the typed text picked out, where Rust could place it, and a
+ *  Legendary emote's rarity word in its tier's color. */
+const RowName: React.FC<{ row: EmoteMatchRow }> = ({ row }) => {
+  const { name, matchAt, matchLen, legendary } = row;
+  const split = legendary ? splitLegendaryName(name, legendary) : null;
+  if (!legendary || !split) return <>{picked(name, 0, matchAt, matchLen)}</>;
+  return (
+    <>
+      {picked(split.family, 0, matchAt, matchLen)}
+      <span className="sn-legendary-ink" data-tier={legendary.tier}>
+        {picked(split.suffix, split.family.length, matchAt, matchLen)}
+      </span>
     </>
   );
 };
@@ -169,9 +186,15 @@ const EmoteSearchList: React.FC<EmoteSearchListProps> = ({
                   <span className="flex-1 min-w-0 truncate text-[13px] text-textPrimary/80">
                     <RowName row={row} />
                   </span>
-                  <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-textPrimary/[0.06] text-[10px] leading-none text-textMuted">
+                  <span
+                    className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] leading-none text-textMuted${row.legendary ? '' : ' bg-textPrimary/[0.06]'}`}
+                  >
                     <EmoteProviderLogo provider={row.provider} tinted className="w-3 h-3" />
-                    {row.sourceDetail}
+                    {row.legendary ? (
+                      <LegendaryTierWord tier={row.legendary.tier} className="font-semibold" />
+                    ) : (
+                      row.sourceDetail
+                    )}
                   </span>
                 </div>
               </React.Fragment>

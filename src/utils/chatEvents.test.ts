@@ -72,4 +72,19 @@ describe('chat events', () => {
     expect(renderEventTemplate('{username} opened an Emote Chest: {emotes}', ctx)).toBe('Opener opened an Emote Chest: LULDivine LULEpic');
     expect(chatEventTemplateContext(tags, 'subscription', {}).emotes).toBeUndefined();
   });
+
+  it('lists the pulls rarest first whatever order the tags come in, like the card', () => {
+    const tags = new Map([
+      ['msg-param-emote-id-0', 'emotesv2_95f5135618d04406a6314adf79735c64'],
+      ['msg-param-emote-token-0', 'PogChampUncommon'],
+      ['msg-param-emote-rarity-0', '2'],
+      ['msg-param-emote-id-1', 'emotesv2_3aa2f02d0443434e9b0d1f37158ffb07'],
+      ['msg-param-emote-token-1', 'PogChampDivine'],
+      ['msg-param-emote-rarity-1', '5'],
+      ['msg-param-emote-id-2', 'emotesv2_ee8bbd6cde674bb7add3a7cd1366419b'],
+      ['msg-param-emote-token-2', 'LULEpic'],
+      ['msg-param-emote-rarity-2', 'EPIC'],
+    ]);
+    expect(chatEventTemplateContext(tags, 'legendary', {}).emotes).toBe('PogChampDivine LULEpic PogChampUncommon');
+  });
 });

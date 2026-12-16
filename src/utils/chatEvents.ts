@@ -85,14 +85,25 @@ const count = (v: string | undefined): number | undefined => {
 };
 const text = (v: string | undefined): string | undefined => (v && v.trim() ? v.trim() : undefined);
 
-/** The emote tokens an Emote Chest share notice names, in the notice's order, space-joined. */
+const TIER_WORD_RANK: Record<string, number> = { uncommon: 2, rare: 3, epic: 4, divine: 5 };
+
+const chestTierRank = (raw: string | undefined): number => {
+  const v = (raw ?? '').trim().toLowerCase();
+  if (/^[2-5]$/.test(v)) return Number(v);
+  const chest = /^chest_tier_([2-5])$/.exec(v);
+  if (chest) return Number(chest[1]);
+  return TIER_WORD_RANK[v] ?? 0;
+};
+
+/** The emote tokens an Emote Chest share notice names, rarest first like the card, space-joined. */
 const chestEmotes = (tags: Map<string, string>): string | undefined => {
-  const tokens: string[] = [];
+  const pulls: { token: string; rank: number }[] = [];
   for (let n = 0; n < 10 && tags.get(`msg-param-emote-id-${n}`); n++) {
     const token = text(tags.get(`msg-param-emote-token-${n}`));
-    if (token) tokens.push(token);
+    if (token) pulls.push({ token, rank: chestTierRank(tags.get(`msg-param-emote-rarity-${n}`)) });
   }
-  return tokens.length > 0 ? tokens.join(' ') : undefined;
+  pulls.sort((a, b) => b.rank - a.rank);
+  return pulls.length > 0 ? pulls.map((p) => p.token).join(' ') : undefined;
 };
 
 /**
