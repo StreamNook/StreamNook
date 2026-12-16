@@ -988,7 +988,10 @@ export function SplitInputRouter({
         : `#${pillEntry.channelName}`;
 
   const placeholder = activeReply
-    ? `Reply to @${activeReply.username.replace(/^@+/, '')} in #${activeReply.channel.channelName}...`
+    ? t('chat-reply-placeholder', {
+        user: activeReply.username.replace(/^@+/, ''),
+        channel: activeReply.channel.channelName,
+      })
     : armedShare
       ? t(armedShare === 'streak' ? 'chat-watch-streak' : 'chat-resub')
       : retryRooms && targets.length > 0

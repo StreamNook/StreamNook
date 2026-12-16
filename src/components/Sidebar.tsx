@@ -162,6 +162,7 @@ const StreamItem = memo(({
     onStreamClick,
     onFavoriteClick,
 }: StreamItemProps) => {
+    const t = useT();
     // A moving 7TV picture plays only while this row is pointed at.
     const [hovered, setHovered] = useState(false);
     return (
@@ -312,7 +313,7 @@ const StreamItem = memo(({
                         return (
                             <div
                                 className="flex h-5 items-center gap-1.5 text-xs tabular-nums text-textSecondary"
-                                aria-label={note ?? `Live, ${shownCount.toLocaleString()} viewers`}
+                                aria-label={note ?? t('viewers-live-aria', { count: shownCount })}
                             >
                                 <span className="blend-live-dot" aria-hidden />
                                 <span>{formatViewerCount(shownCount)}</span>

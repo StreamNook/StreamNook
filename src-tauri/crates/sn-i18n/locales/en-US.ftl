@@ -2053,3 +2053,82 @@ automations-not-acted-yet = Hasn't acted yet
 automations-acted-once = Acted once, last { $ago }
 automations-acted-many = Acted { $count } times, last { $ago }
 settings-desc-removes-ads-before-the-video-b51e = Removes ads before the video plays, so streams run a few seconds behind live.
+home-offline-chat = Chat
+home-offline-vod = VOD
+home-offline-vod-tip = Watch the latest broadcast
+home-offline-profile = Profile
+home-offline-chat-aria = Open { $user }'s chat
+home-offline-chat-streak-aria = Open { $user }'s chat, { $count }-stream watch streak
+home-offline-vod-aria = Watch { $user }'s latest broadcast
+home-offline-profile-aria = View { $user }'s profile
+viewers-count =
+    { $count ->
+        [one] { $count } viewer
+       *[other] { $count } viewers
+    }
+viewers-live-aria =
+    { $count ->
+        [one] Live, { $count } viewer
+       *[other] Live, { $count } viewers
+    }
+viewers-watching-now = Watching now
+viewers-together = { $total } watching together
+viewers-together-here = { $total } watching together ({ $here } here)
+chat-viewers-back = Back to chat
+chat-viewers-see-who = See who is watching
+chat-viewers-see-who-detail = { $detail } · See who is watching
+chat-viewers-list = Viewers list
+chat-viewers-list-detail = Viewers list ({ $detail })
+chat-toast-signin-send = Sign in to Twitch to send messages in chat.
+chat-toast-profile-loading = Not sent: your Twitch profile is still loading.
+chat-signin-twitch-to-chat = Sign in to Twitch to chat
+chat-reply-placeholder = Reply to @{ $user } in #{ $channel }...
+chat-not-sent = Not sent: { $why }
+chat-why-profile-loading = your Twitch profile is still loading
+chat-why-signin-send = sign in to Twitch to send messages
+chat-why-not-connected = chat is not connected
+chat-why-refused = the room refused it
+chat-retry = Retry
+chat-discard = Discard
+palette-chatter-seen = @{ $user } · seen in current chat
+browse-categories-retry = Could not load more categories · Tap to retry
+browse-categories-capped = Showing top { $count } categories · Use search to find more
+ad-free-note-turbo = A Turbo subscription or a sub to the channel is already ad-free through Twitch itself, and gives you the highest quality tiers. Those streams skip the relay.
+ad-free-note-latency = Expect to be a few seconds behind live while this is on. The ads are taken out through a public relay before the video reaches you, so Low Latency stays off.
+settings-section-good-to-know = Good to know
+settings-row-stream-bar-latency-pill = Stream-bar latency pill
+settings-row-stream-bar-latency-pill-desc = Shows live latency beside the LIVE button on the player bar with health state and click-to-jump-live. Live delay, latency readout, stream bar stats.
+settings-desc-shows-live-latency-right-next-384d = Shows live latency right next to the LIVE button on the player bar. Click to jump live, or Shift+click / right-click to toggle stats.
+emote-prefetch-scan = Scan follows
+emote-prefetch-scanning = Scanning your follows…
+emote-prefetch-channels-progress = { $done } / { $total } channels
+emote-prefetch-emotes-found =
+    { $count ->
+        [one] { $count } emote found
+       *[other] { $count } emotes found
+    }
+emote-prefetch-all-cached = All { $emotes } emotes across { $channels } channels are already cached.
+emote-prefetch-plan =
+    { $count ->
+        [one] { $count } emote to download (~{ $size }) across { $channels } channels. { $cached } already cached.
+       *[other] { $count } emotes to download (~{ $size }) across { $channels } channels. { $cached } already cached.
+    }
+emote-prefetch-download =
+    { $count ->
+        [one] Download { $count } emote
+       *[other] Download { $count } emotes
+    }
+emote-prefetch-rescan = Rescan
+emote-prefetch-downloading = Downloading emotes…
+emote-prefetch-stop = Stop
+emote-prefetch-failed = { $count } failed
+emote-prefetch-finished-errors = Finished with errors.
+emote-prefetch-complete = Prefetch complete.
+emote-prefetch-stopped = Stopped.
+emote-prefetch-result-downloaded =
+    { $count ->
+        [one] Downloaded { $count } emote
+       *[other] Downloaded { $count } emotes
+    }
+emote-prefetch-result-cached = { $count } already cached
+emote-prefetch-scan-again = Scan again

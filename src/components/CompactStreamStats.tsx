@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Timer, UsersThree } from 'phosphor-react';
+import { useT } from '../i18n';
 import { useAppStore } from '../stores/AppStore';
 import { unwatchChannel, useChannelState, watchChannel } from '../stores/channelStateStore';
 import { combinedViewerNote, displayedViewerCount } from '../utils/sharedViewers';
@@ -14,6 +15,7 @@ import { Tooltip } from './ui/Tooltip';
  * once a second.
  */
 const CompactStreamStats = () => {
+    const t = useT();
     const currentStream = useAppStore((s) => s.currentStream);
     const uptimeRef = useRef<HTMLSpanElement | null>(null);
 
@@ -58,10 +60,10 @@ const CompactStreamStats = () => {
     return (
         <>
             {viewerCount !== null && (
-                <Tooltip content={viewerNote ?? 'Watching now'} side="bottom">
+                <Tooltip content={viewerNote ?? t('viewers-watching-now')} side="bottom">
                     <div
                         className="flex items-center gap-1 text-xs text-textSecondary"
-                        aria-label={viewerNote ?? `${viewerCount.toLocaleString()} viewers`}
+                        aria-label={viewerNote ?? t('viewers-count', { count: viewerCount })}
                     >
                         <UsersThree size={13} weight="fill" />
                         <span className="tabular-nums">{viewerCount.toLocaleString()}</span>

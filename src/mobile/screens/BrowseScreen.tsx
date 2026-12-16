@@ -470,13 +470,13 @@ export const BrowseScreen: React.FC = () => {
                         onClick={() => void loadMoreCategories()}
                         className="glass-button px-4 py-2 text-[12.5px] font-medium text-textPrimary"
                       >
-                        Could not load more categories · Tap to retry
+                        {t('browse-categories-retry')}
                       </button>
                     </div>
                   )}
                   {!loadingMore && !hasMoreCategories && categories.length >= MAX_LOADED_CATEGORIES && (
                     <div className="py-4 text-center text-[12px] text-textMuted">
-                      Showing top {MAX_LOADED_CATEGORIES} categories · Use search to find more
+                      {t('browse-categories-capped', { count: MAX_LOADED_CATEGORIES })}
                     </div>
                   )}
                 </div>

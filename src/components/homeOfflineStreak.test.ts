@@ -15,6 +15,12 @@ describe('offline favorite watch streak label', () => {
   });
 
   it('adds the streak to the card label when there is one', () => {
-    expect(home).toContain("offlineStreak > 0 ? `, ${offlineStreak}-stream watch streak` : ''");
+    expect(home).toContain("offlineStreak > 0");
+    expect(home).toContain("t('home-offline-chat-streak-aria', { user: user.user_name, count: offlineStreak })");
+    const catalog = readFileSync(
+      join(__dirname, '..', '..', 'src-tauri', 'crates', 'sn-i18n', 'locales', 'en-US.ftl'),
+      'utf8',
+    );
+    expect(catalog).toMatch(/^home-offline-chat-streak-aria = .*\{ \$count \}-stream watch streak/m);
   });
 });

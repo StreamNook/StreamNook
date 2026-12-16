@@ -1664,7 +1664,7 @@ export function getRecentChatterItems(
       id: `chatter.${u.userId}`,
       section: 'Recent Chatters' as const,
       title: u.displayName || u.username,
-      subtitle: `@${u.username.replace(/^@+/, '')} · seen in current chat`,
+      subtitle: t('palette-chatter-seen', { user: u.username.replace(/^@+/, '') }),
       keywords: `${u.username} ${u.displayName}`.toLowerCase(),
       twitchUserId: isTwitch ? u.userId : undefined,
       icon: {

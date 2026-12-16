@@ -2012,3 +2012,86 @@ automations-not-acted-yet = Ainda não agiu
 automations-acted-once = Agiu 1 vez, última { $ago }
 automations-acted-many = Agiu { $count } vezes, última { $ago }
 settings-desc-removes-ads-before-the-video-b51e = Remove os anúncios antes de o vídeo tocar, então as transmissões ficam alguns segundos atrás do ao vivo.
+home-offline-chat = Chat
+home-offline-vod = VOD
+home-offline-vod-tip = Assistir à última transmissão
+home-offline-profile = Perfil
+home-offline-chat-aria = Abrir o chat de { $user }
+home-offline-chat-streak-aria = Abrir o chat de { $user }, sequência de { $count } transmissões assistidas
+home-offline-vod-aria = Assistir à última transmissão de { $user }
+home-offline-profile-aria = Ver o perfil de { $user }
+viewers-count =
+    { $count ->
+        [one] { $count } espectador
+       *[other] { $count } espectadores
+    }
+viewers-live-aria =
+    { $count ->
+        [one] Ao vivo, { $count } espectador
+       *[other] Ao vivo, { $count } espectadores
+    }
+viewers-watching-now = Assistindo agora
+viewers-together = { $total } assistindo juntos
+viewers-together-here = { $total } assistindo juntos ({ $here } aqui)
+chat-viewers-back = Voltar ao chat
+chat-viewers-see-who = Ver quem está assistindo
+chat-viewers-see-who-detail = { $detail } · Ver quem está assistindo
+chat-viewers-list = Lista de espectadores
+chat-viewers-list-detail = Lista de espectadores ({ $detail })
+chat-toast-signin-send = Entre na Twitch para enviar mensagens no chat.
+chat-toast-profile-loading = Não enviada: seu perfil da Twitch ainda está carregando.
+chat-signin-twitch-to-chat = Entre na Twitch para conversar no chat
+chat-reply-placeholder = Responder a @{ $user } em #{ $channel }...
+chat-not-sent = Não enviada: { $why }
+chat-why-profile-loading = seu perfil da Twitch ainda está carregando
+chat-why-signin-send = entre na Twitch para enviar mensagens
+chat-why-not-connected = o chat não está conectado
+chat-why-refused = a sala recusou
+chat-retry = Tentar novamente
+chat-discard = Descartar
+palette-chatter-seen = @{ $user } · visto no chat atual
+browse-categories-retry = Não foi possível carregar mais categorias · Toque para tentar novamente
+browse-categories-capped = Mostrando as { $count } principais categorias · Use a busca para encontrar mais
+ad-free-note-turbo = Uma assinatura Turbo ou uma inscrição no canal já deixa tudo sem anúncios pela própria Twitch e libera as qualidades mais altas. Essas transmissões não usam o relay.
+ad-free-note-latency = Espere ficar alguns segundos atrás do ao vivo enquanto isto estiver ativado. Os anúncios são removidos por um relay público antes de o vídeo chegar até você, por isso a baixa latência fica desativada.
+settings-section-good-to-know = Bom saber
+settings-row-stream-bar-latency-pill = Indicador de latência na barra da transmissão
+settings-row-stream-bar-latency-pill-desc = Mostra a latência ao vivo ao lado do botão LIVE na barra do player, com o estado e clique para voltar ao vivo. Atraso ao vivo, leitura de latência, estatísticas da barra da transmissão.
+settings-desc-shows-live-latency-right-next-384d = Mostra a latência ao vivo bem ao lado do botão LIVE na barra do player. Clique para voltar ao vivo, ou Shift+clique / clique direito para mostrar ou ocultar as estatísticas.
+emote-prefetch-scan = Analisar seguidos
+emote-prefetch-scanning = Analisando seus seguidos…
+emote-prefetch-channels-progress = { $done } / { $total } canais
+emote-prefetch-emotes-found =
+    { $count ->
+        [one] { $count } emote encontrado
+       *[other] { $count } emotes encontrados
+    }
+emote-prefetch-all-cached = Todos os { $emotes } emotes de { $channels } canais já estão em cache.
+emote-prefetch-plan =
+    { $count ->
+        [one] { $count } emote para baixar (~{ $size }) em { $channels } canais. { $cached } já em cache.
+       *[other] { $count } emotes para baixar (~{ $size }) em { $channels } canais. { $cached } já em cache.
+    }
+emote-prefetch-download =
+    { $count ->
+        [one] Baixar { $count } emote
+       *[other] Baixar { $count } emotes
+    }
+emote-prefetch-rescan = Analisar novamente
+emote-prefetch-downloading = Baixando emotes…
+emote-prefetch-stop = Parar
+emote-prefetch-failed =
+    { $count ->
+        [one] { $count } falhou
+       *[other] { $count } falharam
+    }
+emote-prefetch-finished-errors = Concluído com erros.
+emote-prefetch-complete = Pré-carregamento concluído.
+emote-prefetch-stopped = Parado.
+emote-prefetch-result-downloaded =
+    { $count ->
+        [one] { $count } emote baixado
+       *[other] { $count } emotes baixados
+    }
+emote-prefetch-result-cached = { $count } já em cache
+emote-prefetch-scan-again = Analisar de novo

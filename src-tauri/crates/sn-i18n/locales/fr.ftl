@@ -2012,3 +2012,86 @@ automations-not-acted-yet = N'a pas encore agi
 automations-acted-once = A agi 1 fois, dernière fois { $ago }
 automations-acted-many = A agi { $count } fois, dernière fois { $ago }
 settings-desc-removes-ads-before-the-video-b51e = Retire les publicités avant la lecture de la vidéo, donc les streams ont quelques secondes de retard sur le direct.
+home-offline-chat = Chat
+home-offline-vod = VOD
+home-offline-vod-tip = Regarder la dernière diffusion
+home-offline-profile = Profil
+home-offline-chat-aria = Ouvrir le chat de { $user }
+home-offline-chat-streak-aria = Ouvrir le chat de { $user }, série de visionnage de { $count } streams
+home-offline-vod-aria = Regarder la dernière diffusion de { $user }
+home-offline-profile-aria = Voir le profil de { $user }
+viewers-count =
+    { $count ->
+        [one] { $count } spectateur
+       *[other] { $count } spectateurs
+    }
+viewers-live-aria =
+    { $count ->
+        [one] En direct, { $count } spectateur
+       *[other] En direct, { $count } spectateurs
+    }
+viewers-watching-now = Regardent en ce moment
+viewers-together = { $total } regardent ensemble
+viewers-together-here = { $total } regardent ensemble ({ $here } ici)
+chat-viewers-back = Retour au chat
+chat-viewers-see-who = Voir qui regarde
+chat-viewers-see-who-detail = { $detail } · Voir qui regarde
+chat-viewers-list = Liste des spectateurs
+chat-viewers-list-detail = Liste des spectateurs ({ $detail })
+chat-toast-signin-send = Connectez-vous à Twitch pour envoyer des messages dans le chat.
+chat-toast-profile-loading = Non envoyé : votre profil Twitch est encore en cours de chargement.
+chat-signin-twitch-to-chat = Connectez-vous à Twitch pour chatter
+chat-reply-placeholder = Répondre à @{ $user } dans #{ $channel }...
+chat-not-sent = Non envoyé : { $why }
+chat-why-profile-loading = votre profil Twitch est encore en cours de chargement
+chat-why-signin-send = connectez-vous à Twitch pour envoyer des messages
+chat-why-not-connected = le chat n'est pas connecté
+chat-why-refused = le salon l'a refusé
+chat-retry = Réessayer
+chat-discard = Abandonner
+palette-chatter-seen = @{ $user } · vu dans le chat actuel
+browse-categories-retry = Impossible de charger plus de catégories · Appuyez pour réessayer
+browse-categories-capped = Affichage des { $count } premières catégories · Utilisez la recherche pour en trouver d'autres
+ad-free-note-turbo = Un abonnement Turbo ou un abonnement à la chaîne est déjà sans pub via Twitch lui-même, et vous donne accès aux qualités les plus élevées. Ces streams n'utilisent pas le relais.
+ad-free-note-latency = Attendez-vous à avoir quelques secondes de retard sur le direct tant que cette option est activée. Les pubs sont retirées par un relais public avant que la vidéo ne vous parvienne, c'est pourquoi la faible latence reste désactivée.
+settings-section-good-to-know = Bon à savoir
+settings-row-stream-bar-latency-pill = Pastille de latence dans la barre du stream
+settings-row-stream-bar-latency-pill-desc = Affiche la latence en direct à côté du bouton LIVE de la barre du lecteur, avec son état et un clic pour revenir au direct. Délai du direct, affichage de la latence, statistiques de la barre du stream.
+settings-desc-shows-live-latency-right-next-384d = Affiche la latence en direct juste à côté du bouton LIVE de la barre du lecteur. Cliquez pour revenir au direct, ou Maj+clic / clic droit pour afficher ou masquer les statistiques.
+emote-prefetch-scan = Analyser les suivis
+emote-prefetch-scanning = Analyse de vos suivis…
+emote-prefetch-channels-progress = { $done } / { $total } chaînes
+emote-prefetch-emotes-found =
+    { $count ->
+        [one] { $count } emote trouvée
+       *[other] { $count } emotes trouvées
+    }
+emote-prefetch-all-cached = Les { $emotes } emotes de { $channels } chaînes sont déjà en cache.
+emote-prefetch-plan =
+    { $count ->
+        [one] { $count } emote à télécharger (~{ $size }) sur { $channels } chaînes. { $cached } déjà en cache.
+       *[other] { $count } emotes à télécharger (~{ $size }) sur { $channels } chaînes. { $cached } déjà en cache.
+    }
+emote-prefetch-download =
+    { $count ->
+        [one] Télécharger { $count } emote
+       *[other] Télécharger { $count } emotes
+    }
+emote-prefetch-rescan = Réanalyser
+emote-prefetch-downloading = Téléchargement des emotes…
+emote-prefetch-stop = Arrêter
+emote-prefetch-failed =
+    { $count ->
+        [one] { $count } échec
+       *[other] { $count } échecs
+    }
+emote-prefetch-finished-errors = Terminé avec des erreurs.
+emote-prefetch-complete = Préchargement terminé.
+emote-prefetch-stopped = Arrêté.
+emote-prefetch-result-downloaded =
+    { $count ->
+        [one] { $count } emote téléchargée
+       *[other] { $count } emotes téléchargées
+    }
+emote-prefetch-result-cached = { $count } déjà en cache
+emote-prefetch-scan-again = Analyser à nouveau

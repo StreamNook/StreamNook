@@ -8,6 +8,7 @@
 // feature reports itself as on.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, MonitorPlay } from 'lucide-react';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { SettingsRow, SettingsSection } from '../../components/settings/_primitives';
 import { useSettingReset } from '../../components/settings/settingReset';
@@ -75,6 +76,7 @@ function describeSource(
 }
 
 const AdFreeSettings: React.FC = () => {
+  const t = useT();
   const video: Partial<VideoPlayerSettings> = useAppStore((s) => s.settings.video_player) ?? {};
   const adSource = useAppStore((s) => s.adSource);
   const resetFor = useSettingReset();
@@ -166,14 +168,8 @@ const AdFreeSettings: React.FC = () => {
 
           <SettingsSection label="Good to know">
             <div className="py-3 flex flex-col gap-2.5 text-[13px] leading-[18px] text-textSecondary">
-              <p>
-                A Turbo subscription or a sub to the channel is already ad-free through Twitch
-                itself, and gives you the highest quality tiers. Those streams skip the relay.
-              </p>
-              <p>
-                Expect to be a few seconds behind live while this is on. The ads are taken out
-                through a public relay before the video reaches you, so Low Latency stays off.
-              </p>
+              <p>{t('ad-free-note-turbo')}</p>
+              <p>{t('ad-free-note-latency')}</p>
             </div>
           </SettingsSection>
 

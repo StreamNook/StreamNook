@@ -341,6 +341,7 @@ function ViewersStat({
   live: boolean;
   detail?: string | null;
 }) {
+  const t = useT();
   const body = (
     <>
       {live && <LiveDot />}
@@ -348,10 +349,10 @@ function ViewersStat({
     </>
   );
   const toggleTip = open
-    ? 'Back to chat'
+    ? t('chat-viewers-back')
     : detail
-      ? `${detail} · See who is watching`
-      : 'See who is watching';
+      ? t('chat-viewers-see-who-detail', { detail })
+      : t('chat-viewers-see-who');
   return onToggle ? (
     <Tooltip content={toggleTip} side="bottom">
       <button
@@ -361,7 +362,7 @@ function ViewersStat({
           onToggle();
         }}
         className="chat-header-stat chat-header-stat--button pointer-events-auto"
-        aria-label={detail ? `Viewers list (${detail})` : 'Viewers list'}
+        aria-label={detail ? t('chat-viewers-list-detail', { detail }) : t('chat-viewers-list')}
         aria-pressed={open}
       >
         {body}
@@ -4752,8 +4753,8 @@ const ChatWidgetInner = ({
     if (isTwitch && !currentUser && messageInput.trim() && isConnected) {
       useAppStore.getState().addToast(
         useAppStore.getState().isAuthenticated
-          ? 'Not sent: your Twitch profile is still loading.'
-          : 'Sign in to Twitch to send messages in chat.',
+          ? t('chat-toast-profile-loading')
+          : t('chat-toast-signin-send'),
         useAppStore.getState().isAuthenticated ? 'warning' : 'info',
       );
       return;
@@ -5002,7 +5003,7 @@ const ChatWidgetInner = ({
     if (!rawName || provider === 'tiktok') return;
     if (twitchSignInOwed || momentRestriction || momentSubOnlyBlocked || !isConnected) return;
     if (isTwitch && !currentUser && useAppStore.getState().isAuthenticated) {
-      useAppStore.getState().addToast('Not sent: your Twitch profile is still loading.', 'warning');
+      useAppStore.getState().addToast(t('chat-toast-profile-loading'), 'warning');
       return;
     }
     if (!(isTwitch ? !!currentUser : canSendHere)) return;
@@ -8021,7 +8022,7 @@ const ChatWidgetInner = ({
                 <PlatformLoginButton
                   provider="twitch"
                   onClick={() => void useAppStore.getState().loginToTwitch()}
-                  label="Sign in"
+                  label={t('chat-connect-narrow')}
                   size="sm"
                 />
               </div>
@@ -8029,12 +8030,12 @@ const ChatWidgetInner = ({
             {isMainSurface && twitchSignedOut && !twitchSignInOwedFor && (
               <div className="mt-2 flex items-center justify-end gap-2.5">
                 <span className="min-w-0 text-right text-[11px] leading-[14px] text-textMuted">
-                  Sign in to Twitch to chat
+                  {t('chat-signin-twitch-to-chat')}
                 </span>
                 <PlatformLoginButton
                   provider="twitch"
                   onClick={() => void useAppStore.getState().loginToTwitch()}
-                  label="Sign in"
+                  label={t('chat-connect-narrow')}
                   size="sm"
                 />
               </div>

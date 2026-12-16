@@ -1,4 +1,5 @@
 import type { Collaboration, SharedChat, TwitchStream } from '../types';
+import { t } from '../i18n';
 import { isTwitchStream } from './streamProvider';
 
 /** What a card credits beside a channel's name: a Shared Viewership group
@@ -70,7 +71,7 @@ export function combinedViewerNote(
   if (!group || !isTogether(group) || group.shared_viewers <= 0) return null;
   const selfCount = group.members.find((m) => m.is_self)?.viewer_count ?? channelCount ?? null;
   if (selfCount != null && selfCount > 0 && selfCount < group.shared_viewers) {
-    return `${group.shared_viewers.toLocaleString()} watching together (${selfCount.toLocaleString()} here)`;
+    return t('viewers-together-here', { total: group.shared_viewers, here: selfCount });
   }
-  return `${group.shared_viewers.toLocaleString()} watching together`;
+  return t('viewers-together', { total: group.shared_viewers });
 }

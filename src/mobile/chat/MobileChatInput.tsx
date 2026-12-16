@@ -561,7 +561,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
           },
         );
         if (outcome && outcome.is_sent === false) {
-          failed(outcome.drop_reason || 'the room refused it');
+          failed(outcome.drop_reason || t('chat-why-refused'));
           return;
         }
         sent();
@@ -581,8 +581,8 @@ const MobileChatInputImpl: React.FC<Props> = ({
       // read-only chat): keep the draft and say why, never drop it silently.
       failed(
         useAppStore.getState().isAuthenticated
-          ? 'your Twitch profile is still loading'
-          : 'sign in to Twitch to send messages',
+          ? t('chat-why-profile-loading')
+          : t('chat-why-signin-send'),
       );
       return;
     }
@@ -670,14 +670,14 @@ const MobileChatInputImpl: React.FC<Props> = ({
         }
       }
       if (!outcome) {
-        failed('chat is not connected');
+        failed(t('chat-why-not-connected'));
         return;
       }
       // A line Twitch may have posted is never offered for Retry: its row
       // waits in chat for the echo and says so if none comes.
       if (outcome.is_sent === false && !outcome.unconfirmed && !outcome.held) {
         if ((outcome.slow_mode_wait_ms ?? 0) > 0) setFailureFor(key, null);
-        else failed(outcome.drop_reason || 'the room refused it');
+        else failed(outcome.drop_reason || t('chat-why-refused'));
         return;
       }
       sent();
@@ -932,19 +932,19 @@ const MobileChatInputImpl: React.FC<Props> = ({
       {shownFailure && !restriction && (
         <div className="flex items-center gap-1.5 px-3 pt-1.5 text-[12.5px]" role="alert">
           <WarningCircle size={14} weight="fill" className="shrink-0 text-warning" />
-          <span className="min-w-0 flex-1 line-clamp-2 text-textSecondary">Not sent: {shownFailure.why}</span>
+          <span className="min-w-0 flex-1 line-clamp-2 text-textSecondary">{t('chat-not-sent', { why: shownFailure.why })}</span>
           <button
             onClick={() => void send()}
             disabled={sending || slowWait > 0}
             className="shrink-0 px-1.5 py-1 font-semibold text-accent active:opacity-70 disabled:opacity-50"
           >
-            Retry
+            {t('chat-retry')}
           </button>
           <button
             onClick={discardFailure}
             className="shrink-0 px-1.5 py-1 text-textMuted active:text-textPrimary"
           >
-            Discard
+            {t('chat-discard')}
           </button>
         </div>
       )}
@@ -1051,7 +1051,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
               onClick={() => void useAppStore.getState().loginToTwitch()}
               className="flex-1 min-w-0 min-h-9 py-1 text-left text-[15px] font-medium text-accent"
             >
-              Sign in to Twitch to chat
+              {t('chat-signin-twitch-to-chat')}
             </button>
           ) : (
             <div className="relative flex-1 min-w-0 flex items-center">

@@ -12,6 +12,7 @@ import { isTwitchStream, streamProvider } from '../../utils/streamProvider';
 import { CardChip } from '../../components/ui/CardChip';
 import { HypeTrainChip, type HypeTrainBadgeInfo } from '../../components/ui/HypeTrainChip';
 import { TogetherTag } from '../../components/SharedViewers';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { combinedViewerNote, displayedViewerCount, groupFor } from '../../utils/sharedViewers';
 import { SevenTvAvatar } from '../../components/SevenTvAvatar';
@@ -51,6 +52,7 @@ export const MobileStreamCard: React.FC<{
    *  a line its pills toggle (card variant only). */
   tagFilter?: CardTagFilter;
 }> = ({ stream, hypeTrain, watchStreak, onPress, variant = 'card', showPlatform = true, showCategory = true, tagFilter }) => {
+  const t = useT();
   // The icon means "you can earn drops HERE", not "this game has drops".
   // There is deliberately no third state for "this category has drops but not
   // on this channel": that is a promise the channel cannot keep, and a card is
@@ -175,7 +177,7 @@ export const MobileStreamCard: React.FC<{
           <div className="flex items-center gap-2.5 text-[12px] leading-[15px]">
             <span
               className="inline-flex items-center gap-1 tabular-nums text-textMuted"
-              aria-label={viewerNote ?? `${shownViewers.toLocaleString()} viewers`}
+              aria-label={viewerNote ?? t('viewers-count', { count: shownViewers })}
             >
               <UsersThree size={12} weight="bold" className="shrink-0 opacity-80" aria-hidden />
               {shownViewers.toLocaleString()}
@@ -222,7 +224,7 @@ export const MobileStreamCard: React.FC<{
         <CardChip
           kind="neutral"
           className="absolute bottom-1.5 left-1.5 tabular-nums"
-          aria-label={viewerNote ?? `Live, ${shownViewers.toLocaleString()} viewers`}
+          aria-label={viewerNote ?? t('viewers-live-aria', { count: shownViewers })}
         >
           <span className="blend-live-dot" aria-hidden />
           {shownViewers.toLocaleString()}

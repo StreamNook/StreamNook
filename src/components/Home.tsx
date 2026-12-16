@@ -2164,7 +2164,7 @@ const Home = () => {
                                                                             <CardChip
                                                                                 kind="neutral"
                                                                                 className="tabular-nums"
-                                                                                aria-label={note ?? `Live, ${shownCount.toLocaleString()} viewers`}
+                                                                                aria-label={note ?? t('viewers-live-aria', { count: shownCount })}
                                                                             >
                                                                                 <span className="blend-live-dot" aria-hidden />
                                                                                 {shownCount.toLocaleString()}
@@ -2493,7 +2493,9 @@ const Home = () => {
                                                         >
                                                             <button
                                                                 type="button"
-                                                                aria-label={`Open ${user.user_name}'s chat${offlineStreak > 0 ? `, ${offlineStreak}-stream watch streak` : ''}`}
+                                                                aria-label={offlineStreak > 0
+                                                                    ? t('home-offline-chat-streak-aria', { user: user.user_name, count: offlineStreak })
+                                                                    : t('home-offline-chat-aria', { user: user.user_name })}
                                                                 onClick={(e) => {
                                                                     e.stopPropagation();
                                                                     openOfflineRoom(user);
@@ -2503,12 +2505,12 @@ const Home = () => {
                                                                 className="no-live-blur px-3 py-1.5 rounded-lg glass-button text-[12px] font-bold text-white hover:bg-white/20 transition-all border border-transparent shadow-lg flex items-center gap-1.5"
                                                             >
                                                                 <MessageSquare size={14} strokeWidth={2.5} />
-                                                                <span>Chat</span>
+                                                                <span>{t('home-offline-chat')}</span>
                                                             </button>
-                                                            <Tooltip content="Watch the latest broadcast" side="top">
+                                                            <Tooltip content={t('home-offline-vod-tip')} side="top">
                                                                 <button
                                                                     type="button"
-                                                                    aria-label={`Watch ${user.user_name}'s latest broadcast`}
+                                                                    aria-label={t('home-offline-vod-aria', { user: user.user_name })}
                                                                     onClick={(e) => {
                                                                         e.stopPropagation();
                                                                         openOfflineRoom(user, true);
@@ -2516,14 +2518,14 @@ const Home = () => {
                                                                     className="no-live-blur px-2.5 py-1.5 rounded-lg glass-button text-[12px] font-bold text-textSecondary hover:text-textPrimary hover:bg-white/20 transition-all border border-transparent shadow-lg flex items-center gap-1.5"
                                                                 >
                                                                     <Play size={14} strokeWidth={2.5} />
-                                                                    <span>VOD</span>
+                                                                    <span>{t('home-offline-vod')}</span>
                                                                 </button>
                                                             </Tooltip>
 
-                                                            <Tooltip content="Profile" side="top">
+                                                            <Tooltip content={t('home-offline-profile')} side="top">
                                                                 <button
                                                                     type="button"
-                                                                    aria-label={`View ${user.user_name}'s profile`}
+                                                                    aria-label={t('home-offline-profile-aria', { user: user.user_name })}
                                                                     onClick={(e) => {
                                                                         e.stopPropagation();
                                                                         setProfileModalUser(user);
@@ -3882,7 +3884,7 @@ const Home = () => {
                                                                             <CardChip
                                                                                 kind="neutral"
                                                                                 className="absolute bottom-1.5 left-1.5 tabular-nums"
-                                                                                aria-label={note ?? `Live, ${shownCount.toLocaleString()} viewers`}
+                                                                                aria-label={note ?? t('viewers-live-aria', { count: shownCount })}
                                                                             >
                                                                                 <span className="blend-live-dot" aria-hidden />
                                                                                 {shownCount.toLocaleString()}
@@ -4470,7 +4472,7 @@ const Home = () => {
                                                             >
                                                                 <button
                                                                     type="button"
-                                                                    aria-label={`Open ${user.user_name}'s chat`}
+                                                                    aria-label={t('home-offline-chat-aria', { user: user.user_name })}
                                                                     onClick={(e) => {
                                                                         e.stopPropagation();
                                                                         openOfflineRoom(user);
@@ -4478,12 +4480,12 @@ const Home = () => {
                                                                     className="no-live-blur px-2.5 py-1 rounded-lg glass-button text-[11px] font-bold text-white hover:bg-white/20 transition-all border border-transparent shadow-lg flex items-center gap-1"
                                                                 >
                                                                     <MessageSquare size={12} strokeWidth={2.5} />
-                                                                    <span>Chat</span>
+                                                                    <span>{t('home-offline-chat')}</span>
                                                                 </button>
-                                                                <Tooltip content="Watch the latest broadcast" side="top">
+                                                                <Tooltip content={t('home-offline-vod-tip')} side="top">
                                                                     <button
                                                                         type="button"
-                                                                        aria-label={`Watch ${user.user_name}'s latest broadcast`}
+                                                                        aria-label={t('home-offline-vod-aria', { user: user.user_name })}
                                                                         onClick={(e) => {
                                                                             e.stopPropagation();
                                                                             openOfflineRoom(user, true);
@@ -4491,13 +4493,13 @@ const Home = () => {
                                                                         className="no-live-blur px-2 py-1 rounded-lg glass-button text-[11px] font-bold text-textSecondary hover:text-textPrimary hover:bg-white/20 transition-all border border-transparent shadow-lg flex items-center gap-1"
                                                                     >
                                                                         <Play size={12} strokeWidth={2.5} />
-                                                                        <span>VOD</span>
+                                                                        <span>{t('home-offline-vod')}</span>
                                                                     </button>
                                                                 </Tooltip>
-                                                                <Tooltip content="Profile" side="top">
+                                                                <Tooltip content={t('home-offline-profile')} side="top">
                                                                     <button
                                                                         type="button"
-                                                                        aria-label={`View ${user.user_name}'s profile`}
+                                                                        aria-label={t('home-offline-profile-aria', { user: user.user_name })}
                                                                         onClick={(e) => {
                                                                             e.stopPropagation();
                                                                             setProfileModalUser(user);
