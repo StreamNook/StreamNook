@@ -119,7 +119,12 @@ export async function openProfilePopup(opts: {
       if (y < 0) y = 0;
     }
 
-    const remembered = placeRememberedPopup(readPopupSpot(), { width: cardW, height: cardH }, monitors, margin);
+    const remembered = placeRememberedPopup(
+      readPopupSpot(),
+      { width: cardW, height: cardH },
+      monitor ? [monitor] : monitors,
+      margin,
+    );
     if (remembered) {
       x = remembered.x;
       y = remembered.y;

@@ -57,13 +57,20 @@ describe('the profile card reopens where it was last dragged', () => {
     expect(placeRememberedInWindow(null, card, { width: 1000, height: 1000 })).toBeNull();
   });
 
+  it('opens beside the pointer when the click is on another monitor than the remembered spot', () => {
+    const left = { position: { x: 0, y: 0 }, size: { width: 1920, height: 1080 } };
+    const right = { position: { x: 1920, y: 0 }, size: { width: 1920, height: 1080 } };
+    expect(placeRememberedPopup({ x: 300, y: 200 }, card, [right], 8)).toBeNull();
+    expect(placeRememberedPopup({ x: 300, y: 200 }, card, [left], 8)).toEqual({ x: 300, y: 200 });
+  });
+
   it('wires the popup to save a user drag and to open there', () => {
     const page = read('src/pages/ProfileCardPage.tsx');
     expect(page).toContain('rememberPopupSpot');
     expect(page).toMatch(/userDragged = true;\s+await appWindow\.startDragging/);
     expect(page).toMatch(/if \(!userDragged\) return;/);
     const opener = read('src/utils/openProfilePopup.ts');
-    expect(opener).toContain('placeRememberedPopup(readPopupSpot()');
+    expect(opener).toMatch(/placeRememberedPopup\(\s*readPopupSpot\(\),[^;]*monitor \? \[monitor\] : monitors,/);
     const card = read('src/components/UserProfileCard.tsx');
     expect(card).toContain('rememberInWindowSpot(draggedToRef.current)');
     expect(card).toContain('readInWindowSpot()');
