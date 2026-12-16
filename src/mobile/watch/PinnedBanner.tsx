@@ -23,7 +23,7 @@ import { StackCard } from '../../components/chat/ChatOverlayStack';
 import { FadeScroller } from '../../components/chat/FadeScroller';
 import { BANNER_STYLE, GLAZE_BANNER } from '../../components/ui/glazeButtons';
 import { pinnedStackId } from '../../components/chat/PinnedBar';
-import type { StackCardControl, StackKind } from '../../components/chat/chatTopStack';
+import { openCardCap, type StackCardControl, type StackKind } from '../../components/chat/chatTopStack';
 
 export interface PinnedItem {
   id: string;
@@ -106,7 +106,7 @@ export const PinnedBanner: React.FC<Props> = ({
   if (pins.length === 0) return null;
   const [first, ...rest] = pins;
   // Held to the height Rust gave it, the glass takes that as its max-height and its body scrolls.
-  const cap = stack && stack.placed && stack.form === 'open' && stack.height > 0 ? stack.height : 0;
+  const cap = openCardCap(stack);
 
   // Hidden: nothing over chat while folded, as on the desktop. The composer
   // menu's "Pinned message" opens it (the desktop's is the pin in its header).

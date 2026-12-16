@@ -7,7 +7,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { StackCard } from './ChatOverlayStack';
 import { FadeScroller } from './FadeScroller';
 import { BANNER_STYLE, GLAZE_BANNER } from '../ui/glazeButtons';
-import { drawsCard, useCardNote, type StackCardControl, type StackKind } from './chatTopStack';
+import { drawsCard, openCardCap, useCardNote, type StackCardControl, type StackKind } from './chatTopStack';
 import { MARKS_ROOM } from './StackMarks';
 import { CaretDown } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
@@ -114,7 +114,7 @@ export function PinnedBar({
   const hasPins = pins.length > 0;
   // In the stack Rust's form decides which of the two the pin is.
   // Held to the height Rust gave it, the glass takes that as its max-height and its body scrolls.
-  const cap = stack && stack.placed && stack.form === 'open' && stack.height > 0 ? stack.height : 0;
+  const cap = openCardCap(stack);
   const showOpen = hasPins && (stack ? stack.placed && stack.form === 'open' : expanded);
   const showBar =
     hasPins &&

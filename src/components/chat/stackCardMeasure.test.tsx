@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../utils/lowPower', () => ({ usePerformanceQuiet: () => false }));
 
 import { StackCard } from './ChatOverlayStack';
-import type { StackCardControl, StackForm } from './chatTopStack';
+import { openCardCap, type StackCardControl, type StackForm } from './chatTopStack';
 
 let observers: Array<() => void> = [];
 class FakeResizeObserver {
@@ -125,6 +125,27 @@ describe('StackCard measure (SN-503)', () => {
     });
     expect(measure).toHaveBeenCalledTimes(1);
     expect(measure).toHaveBeenLastCalledWith('channel_pin', 'open', 178);
+  });
+
+  it('holds an open card Rust sized from its guess to the column, never to the guess (SN-899)', () => {
+    const open = { ...control('open'), height: 90 };
+    expect(openCardCap({ ...open, openMeasured: false, columnMax: 240 })).toBe(240);
+    expect(openCardCap({ ...open, openMeasured: false, columnMax: 0 })).toBe(0);
+    expect(openCardCap({ ...open, openMeasured: true, columnMax: 240 })).toBe(90);
+    expect(openCardCap(open)).toBe(90);
+    expect(openCardCap({ ...control('strip'), height: 36, openMeasured: false, columnMax: 240 })).toBe(0);
+    expect(openCardCap(undefined)).toBe(0);
+  });
+
+  it('the stack wrapper holds a first open card to the column, not to the guess (SN-899)', () => {
+    act(() =>
+      root.render(
+        <StackCard kind="channel_pin" control={{ ...control('open'), height: 90, openMeasured: false, columnMax: 240 }} scrollOpen>
+          <div data-stack-form="open" />
+        </StackCard>,
+      ),
+    );
+    expect(host.querySelector<HTMLElement>('[data-stack-card]')!.style.maxHeight).toBe('240px');
   });
 
   it('the channel pin marks its open card while it grows', async () => {

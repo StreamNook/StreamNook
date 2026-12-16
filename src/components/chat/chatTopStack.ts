@@ -147,6 +147,21 @@ export interface StackCardControl {
   marks?: StackMark[];
   /** What the card's own icon says when it is one. */
   onNote?: (note: StackNote | null) => void;
+  /** Rust sized the open form from a height this card measured, not from its guess. */
+  openMeasured?: boolean;
+  /** The most height the whole stack may take, 0 while the column is unmeasured. */
+  columnMax?: number;
+}
+
+/**
+ * The height an open card is held to, 0 for none. Opened before it was ever measured,
+ * Rust's height is a guess: held to it, a pin grew past it, shrank back to it, then
+ * popped to its real height once measured. Until then the column's share holds it.
+ */
+export function openCardCap(c: StackCardControl | undefined): number {
+  if (!c || !c.placed || c.form !== 'open' || c.height <= 0) return 0;
+  if (c.openMeasured !== false) return c.height;
+  return c.columnMax && c.columnMax > 0 ? Math.max(c.height, c.columnMax) : 0;
 }
 
 /** The room the icons take at the end of the lead card, in pixels. */
@@ -386,6 +401,7 @@ export function useChatTopStack(
   const [folded, setFolded] = useState<StackKind[]>([]);
   const [height, setHeight] = useState(0);
   const [layout, setLayout] = useState<StackLayout | null>(null);
+  const [answeredHeights, setAnsweredHeights] = useState<Partial<Record<StackKind, CardHeights>>>({});
   // Each card's last measured height per form, sent with every request.
   const [measured, setMeasured] = useState<Partial<Record<StackKind, CardHeights>>>({});
   const measuredRef = useRef(measured);
@@ -481,7 +497,9 @@ export function useChatTopStack(
     };
     invoke<StackLayout>('chat_top_stack', { request })
       .then((next) => {
-        if (live) setLayout(next);
+        if (!live) return;
+        setLayout(next);
+        setAnsweredHeights(measured);
       })
       .catch((err) => {
         // Without an answer every card still shows (the fundraiser steps out as
@@ -598,10 +616,19 @@ export function useChatTopStack(
     const lead = slots.find((s) => drawsCard(s.form))?.kind;
     return Object.fromEntries(
       KINDS.map((k) => {
-        return [k, { ...slotControl(slots, k), ...handlers[k], marks: k === lead ? marks : NO_MARKS }];
+        return [
+          k,
+          {
+            ...slotControl(slots, k),
+            ...handlers[k],
+            marks: k === lead ? marks : NO_MARKS,
+            openMeasured: (answeredHeights[k]?.open ?? 0) > 0,
+            columnMax: asked ? (layout?.max_height ?? 0) : 0,
+          },
+        ];
       }),
     ) as Record<StackKind, StackCardControl>;
-  }, [layout, handlers, asked, notes, row]);
+  }, [layout, answeredHeights, handlers, asked, notes, row]);
 
   return {
     control,

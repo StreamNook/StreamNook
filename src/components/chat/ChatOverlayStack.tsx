@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { useAppStore } from '../../stores/AppStore';
 import { usePerformanceQuiet } from '../../utils/lowPower';
 import { IS_MOBILE } from '../../utils/platform';
-import { drawsCard, type StackCardControl, type StackKind, type StackMore } from './chatTopStack';
+import { drawsCard, openCardCap, type StackCardControl, type StackKind, type StackMore } from './chatTopStack';
 import { StackMarks, marksStyle } from './StackMarks';
 import { stackBottomOf } from './stackSpacer';
 import { BANNER_STYLE, GLAZE_BANNER } from '../ui/glazeButtons';
@@ -220,7 +220,8 @@ export function StackCard({
       settled.disconnect();
     };
   }, [kind, form, folded, measure, scrollOpen]);
-  const capped = scrollOpen && control.form === 'open' && control.height > 0;
+  const openCap = scrollOpen ? openCardCap(control) : 0;
+  const capped = openCap > 0;
   return (
     <div
       ref={ref}
@@ -234,7 +235,7 @@ export function StackCard({
         // glass card inside and flatten that card's blur.
         capped ? 'overflow-y-auto overscroll-contain [&>*]:shrink-0' : ''
       } ${className}`}
-      style={{ order: control.order, maxHeight: capped ? control.height : undefined, ...marksStyle(control.marks) }}
+      style={{ order: control.order, maxHeight: capped ? openCap : undefined, ...marksStyle(control.marks) }}
     >
       {children}
       {!ownMarks && <StackMarks marks={control.marks} className="top-0 h-9" />}
