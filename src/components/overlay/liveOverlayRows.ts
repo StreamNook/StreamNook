@@ -113,3 +113,16 @@ export const isSystemRow = (m: BackendChatMessage): boolean => {
   const tags = m.tags as unknown;
   return tags instanceof Map && tags.get('user-id') === 'tw-system';
 };
+
+/** The ids a channel's moderators removed: single deletions plus every row
+ *  of a user who was timed out or banned. The overlay fades these out. */
+export function moderatedIds(slice: {
+  deletedMessageIds?: ReadonlySet<string>;
+  clearedUserContexts?: ReadonlyMap<string, { affectedMessageIds: ReadonlySet<string> }>;
+}): Set<string> {
+  const out = new Set<string>(slice.deletedMessageIds ?? []);
+  for (const entry of slice.clearedUserContexts?.values() ?? []) {
+    for (const id of entry.affectedMessageIds) out.add(id);
+  }
+  return out;
+}

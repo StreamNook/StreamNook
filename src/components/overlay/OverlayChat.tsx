@@ -1730,10 +1730,28 @@ const ENTRANCE_FRESH_MS = 1200;
 /** Rows that arrive together enter this far apart, at most ENTRANCE_STAGGER_MAX steps. */
 const ENTRANCE_STAGGER_MS = 30;
 const ENTRANCE_STAGGER_MAX = 8;
+/** A moderated row fades for this long (the 260 ms retract fade plus a beat), then leaves the list. */
+const RETRACT_FADE_MS = 400;
+
+/** A row sent longer ago than this is catch-up even when nothing flagged it:
+ *  a renderer that mounts onto a chat already holding rows (a YouTube source
+ *  joined mid-stream, the builder preview, a refreshed OBS page) sees them all
+ *  for the first time in one render, and playing the entrance on each is the
+ *  "all messages replay at once" burst. A live row is never this old on arrival
+ *  (a YouTube poll is at most ~2 s behind its newest row). */
+const CATCH_UP_AGE_MS = 15_000;
+const MIN_REAL_SENT_MS = 1_000_000_000_000;
+
+export function sentAtMs(m: OverlayMessage): number | null {
+  const tmi = Number(m.tags?.['tmi-sent-ts']);
+  const parsed = Number.isFinite(tmi) && tmi > 0 ? tmi : Date.parse(m.timestamp ?? '');
+  return Number.isFinite(parsed) && parsed >= MIN_REAL_SENT_MS ? parsed : null;
+}
 
 /** Which rows play their entrance now, and their delay. Catch-up rows
- *  (history, restored chat, a reconnect's refill: `from_backfill`) never do,
- *  the way the app's own chat shows its backfill. */
+ *  (history, restored chat, a reconnect's refill: `from_backfill`, or a row
+ *  sent long before it showed up) never do, the way the app's own chat shows
+ *  its backfill. */
 export function entranceDelays(
   list: OverlayMessage[],
   seenAt: Map<string, number>,
@@ -1741,11 +1759,19 @@ export function entranceDelays(
   nowMs: number,
 ): Map<string, number> {
   const out = new Map<string, number>();
+  const catchUpArrivals: number[] = [];
   for (const m of list) {
-    if (m.metadata?.from_backfill) continue;
+    const sent = sentAtMs(m);
+    if (m.metadata?.from_backfill || (sent !== null && nowMs - sent > CATCH_UP_AGE_MS)) {
+      const at = seenAt.get(m.id);
+      if (at !== undefined && nowMs - at <= ENTRANCE_FRESH_MS) catchUpArrivals.push(arrival.get(m.id) ?? 0);
+      continue;
+    }
     const at = seenAt.get(m.id);
     if (at === undefined || nowMs - at > ENTRANCE_FRESH_MS) continue;
-    out.set(m.id, Math.min(arrival.get(m.id) ?? 0, ENTRANCE_STAGGER_MAX) * ENTRANCE_STAGGER_MS);
+    const own = arrival.get(m.id) ?? 0;
+    const place = own - catchUpArrivals.filter((a) => a < own).length;
+    out.set(m.id, Math.min(Math.max(place, 0), ENTRANCE_STAGGER_MAX) * ENTRANCE_STAGGER_MS);
   }
   return out;
 }
@@ -1893,6 +1919,7 @@ export const OverlayChat = ({ messages, style: rawStyle, superSample = 1 }: { me
   const seenAtRef = useRef<Map<string, number>>(new Map());
   // Where each row came in among the rows that arrived with it (entranceDelays).
   const arrivalRef = useRef<Map<string, number>>(new Map());
+  const retractedAtRef = useRef<Map<string, number>>(new Map());
   const [expireTick, setExpireTick] = useState(0);
   useEffect(() => {
     if (ageSec <= 0) return;
@@ -1900,18 +1927,25 @@ export const OverlayChat = ({ messages, style: rawStyle, superSample = 1 }: { me
     return () => clearInterval(t);
   }, [ageSec]);
 
-  const { ordered, expiringIds, enterDelays } = useMemo(() => {
+  const { ordered, expiringIds, enterDelays, retracting } = useMemo(() => {
     void expireTick;
     const allowed = new Set(style.sources);
     const seen = seenAtRef.current;
     const nowMs = Date.now();
     const expiring = new Set<string>();
     const arrival = arrivalRef.current;
+    const retractedAt = retractedAtRef.current;
+    let retractingNow = false;
     let arrivals = 0;
     const list = collapseGiftBombs(messages).filter((m) => {
       if (!seen.has(m.id)) {
         seen.set(m.id, nowMs);
         arrival.set(m.id, arrivals++);
+      }
+      if (m.retracted) {
+        if (!retractedAt.has(m.id)) retractedAt.set(m.id, nowMs);
+        if (nowMs - (retractedAt.get(m.id) ?? nowMs) > RETRACT_FADE_MS) return false;
+        retractingNow = true;
       }
 
       if (ageSec > 0) {
@@ -1972,9 +2006,19 @@ export const OverlayChat = ({ messages, style: rawStyle, superSample = 1 }: { me
       for (const k of Array.from(seen.keys())) if (!keep.has(k)) seen.delete(k);
       for (const k of Array.from(arrival.keys())) if (!keep.has(k)) arrival.delete(k);
     }
-    return { ordered: list, expiringIds: expiring, enterDelays: entranceDelays(list, seen, arrival, nowMs) };
+    if (retractedAt.size > 2000) {
+      const keep = new Set(messages.map((m) => m.id));
+      for (const k of Array.from(retractedAt.keys())) if (!keep.has(k)) retractedAt.delete(k);
+    }
+    return { ordered: list, expiringIds: expiring, enterDelays: entranceDelays(list, seen, arrival, nowMs), retracting: retractingNow };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages, sourcesKey, style.hideBots, style.seventvEmoteChanges, hiddenKey, hiddenProviderKey, blockedKey, style.hideCommands, cmdFilterKey, phraseKey, style.hideLinkOnly, style.showUploadedImages, style.uploadedImagesFrom, ageSec, expireTick]);
+
+  useEffect(() => {
+    if (!retracting) return;
+    const t = setTimeout(() => setExpireTick((v) => v + 1), RETRACT_FADE_MS + 60);
+    return () => clearTimeout(t);
+  }, [retracting, expireTick]);
 
   const windowMsgs = ordered.slice(-count);
   const rendered = style.direction === 'newTop' ? windowMsgs.slice().reverse() : windowMsgs;
