@@ -100,10 +100,12 @@ export function createWheelAccumulator() {
  * mean scrolling DOWN on a muted player unmutes it. So the mute state is
  * asserted explicitly afterwards: scrolling up off a muted player unmutes it
  * (that's what the gesture means), scrolling down leaves it muted with its
- * level intact.
+ * level intact. The first notch up off a muted player brings back the level
+ * it was muted at; only the notches after it raise the volume (SN-942).
  */
 export function stepVolume(target: VolumeTarget, steps: number, step = WHEEL_VOLUME_STEP) {
-  const raw = target.volume + steps * step;
+  const unmuteSpends = target.muted && steps > 0 && target.volume > 0 ? 1 : 0;
+  const raw = target.volume + (steps - unmuteSpends) * step;
   const volume = Math.min(1, Math.max(0, Math.round(raw * 100) / 100));
   const muted = steps > 0 && volume > 0 ? false : target.muted;
 

@@ -37,7 +37,17 @@ describe('stepVolume', () => {
   it('unmutes when stepping volume up from muted, stays muted stepping down', () => {
     const target = { volume: 0.2, muted: true };
     expect(stepVolume(target, -1)).toEqual({ volume: 0.15, muted: true });
+    expect(stepVolume(target, 1)).toEqual({ volume: 0.15, muted: false });
     expect(stepVolume(target, 1)).toEqual({ volume: 0.2, muted: false });
+  });
+
+  it('one notch up off a mute brings back the muted level, not one step above it (SN-942)', () => {
+    const mutedAtFive = { volume: 0.05, muted: true };
+    expect(stepVolume(mutedAtFive, 1, 0.05)).toEqual({ volume: 0.05, muted: false });
+    const twoNotches = { volume: 0.05, muted: true };
+    expect(stepVolume(twoNotches, 2, 0.05)).toEqual({ volume: 0.1, muted: false });
+    const mutedAtZero = { volume: 0, muted: true };
+    expect(stepVolume(mutedAtZero, 1, 0.05)).toEqual({ volume: 0.05, muted: false });
   });
 
   it('restores audible volume in one click when toggling mute at 0% (SN-787 / SN-920)', () => {
