@@ -19,6 +19,9 @@ import { Logger } from '../../utils/logger';
 import { EmotePickerPanel, useSwappingSmiley } from '../../components/chat/EmotePickerPanel';
 import { CheerBar } from '../../components/chat/CheerBar';
 import { TimeoutDetails } from '../../components/chat/TimeoutDetails';
+import { ReplyContextCard } from '../../components/chat/ReplyContextCard';
+import { replyTint } from '../../components/chat/replyThread';
+import type { BackendChatMessage } from '../../services/twitchChat';
 import { capRoomDrafts } from './chatDrafts';
 import type { RestrictionNotice } from '../../hooks/useChatRestriction';
 import { useTwitchSlowMode } from '../../hooks/useTwitchSlowMode';
@@ -127,6 +130,8 @@ interface Props {
   roomModes?: RoomModeView | null;
   emotes: EmoteSet | null;
   replyTo?: { messageId: string; username: string } | null;
+  /** The answered message, when chat still holds it, for the reply bar's quote. */
+  replyRow?: BackendChatMessage | null;
   onCancelReply?: () => void;
   /** A send finished, with the reply it went out with: the pane clears the draft only if it is
    *  still that one. */
@@ -180,6 +185,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
   roomModes = null,
   emotes,
   replyTo,
+  replyRow = null,
   onCancelReply,
   onReplySent,
   focusRef,
@@ -752,9 +758,11 @@ const MobileChatInputImpl: React.FC<Props> = ({
       ? [`Slow mode: you can send again in ${slowWait}s`, `Send again in ${slowWait}s`]
       : hidePlaceholder
         ? []
-        : roomModes?.prompt
-          ? [roomModes.prompt, roomModes.prompt_short ?? roomModes.prompt]
-          : [t('chat-send-placeholder')];
+        : replyTo
+          ? [t('chat-reply-to', { name: replyTo.username.replace(/^@+/, '') }), t('chat-send-placeholder')]
+          : roomModes?.prompt
+            ? [roomModes.prompt, roomModes.prompt_short ?? roomModes.prompt]
+            : [t('chat-send-placeholder')];
   const placeholder = pickFittingText(placeholderWordings, fieldBox.width - 2, (t) => measureText(t, fieldBox.font));
   // The teaching placeholder, desktop's (chat/ComposerDeck): while the plain
   // prompt shows and the box is empty, some chats say "Search a GIF" instead
@@ -955,18 +963,13 @@ const MobileChatInputImpl: React.FC<Props> = ({
         </p>
       )}
       {replyTo && (
-        <div className="flex items-center gap-1.5 px-3 pt-1.5 text-[12.5px] text-textSecondary">
-          <span className="truncate">
-            Replying to <span className="font-semibold">@{replyTo.username.replace(/^@+/, '')}</span>
-          </span>
-          <button
-            onClick={onCancelReply}
-            className="ml-auto p-1.5 text-textMuted active:text-textPrimary"
-            aria-label="Cancel reply"
-          >
-            <X size={14} />
-          </button>
-        </div>
+        <ReplyContextCard
+          key={replyTo.messageId}
+          username={replyTo.username}
+          row={replyRow && replyRow.id === replyTo.messageId ? replyRow : null}
+          onCancel={() => onCancelReply?.()}
+          phone
+        />
       )}
       {/* sn-m-composer-row: the hype train's confetti lands on this row's
           controls (WatchScreen's ConfettiBurst `perchOn`). */}
@@ -1015,6 +1018,11 @@ const MobileChatInputImpl: React.FC<Props> = ({
             to its end), and the buttons stay on the last line. */}
         <div
           className={`glass-input flex-1 min-w-0 min-h-10 flex items-end gap-1 py-px pr-2 ${hideEmoteButton ? 'pl-3' : 'pl-1'}`}
+          style={
+            replyTo
+              ? { borderColor: `color-mix(in srgb, ${replyTint(replyRow?.color || replyRow?.tags?.color)} 45%, transparent)` }
+              : undefined
+          }
         >
           {!hideEmoteButton && !restriction && (
             <button

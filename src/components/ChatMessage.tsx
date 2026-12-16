@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, memo, useSyncExternalStore, useContext, type JSX } from 'react';
+import React, { useMemo, useState, useEffect, useRef, memo, useSyncExternalStore, useContext, type JSX } from 'react';
 import { PreviewChattersContext } from './chat/previewChatters';
 import { Gift } from 'lucide-react';
 import { parseBadges } from '../services/twitchBadges';
@@ -80,6 +80,17 @@ import { ProviderLogo } from './ProviderLogo';
 import { getDisplayedName, getColorOverride } from '../utils/userChatOverrides';
 import { overrideKey, rowOverrideKey, rowSenderNames, rowShownName, stripLeadingName, withShownSender } from '../utils/chatterName';
 import { NameColorToneContext, useNameColorAdjust } from '../hooks/useNameColor';
+import {
+  clearAnsweredRow,
+  isFreshArrival,
+  lightAnsweredRow,
+  quoteInk,
+  sameThreadLook,
+  themeBackground,
+  type ThreadLook,
+} from './chat/replyThread';
+import { tsOf } from '../hooks/useBlendedChatSource';
+import { t as translate } from '../i18n';
 import { vendorEmojiUrl } from '../services/emojiService';
 import { categoryOf, chatEventTemplateContext } from '../utils/chatEvents';
 import { renderEventTemplate } from './overlay/overlayConfig';
@@ -466,7 +477,7 @@ import { isThemeDark } from '../themes';
 
 import { Logger } from '../utils/logger';
 import { moderateWithToast, type ModRequest } from '../services/moderation';
-import { ArrowBendUpLeft, ChatTeardropText, Copy, PushPin, PushPinSlash, Translate } from 'phosphor-react';
+import { ArrowBendUpLeft, ChatTeardropText, ChatsCircle, Copy, PushPin, PushPinSlash, Translate } from 'phosphor-react';
 import type { ReplyClickContext } from '../utils/chatTriageHelpers';
 import { ModSlider } from './chat/ModSlider';
 import { HoverModButtons } from './chat/HoverModButtons';
@@ -536,6 +547,8 @@ interface ChatMessageProps {
    *  row, so it only changes when the setting does. */
   modLine?: LineButton[] | null;
   repeat?: RepeatEntry;
+  /** How the list drew this row's reply thread (chat/replyThread). */
+  thread?: ThreadLook;
 }
 
 // Resolution cache for @mentions of users NOT in the chat store. Without it,
@@ -741,6 +754,7 @@ const chatMessageAreEqual = (prevProps: ChatMessageProps, nextProps: ChatMessage
   // the set is genuinely replaced (first load, /refresh, 7TV EventAPI update).
   if (prevProps.emotes !== nextProps.emotes) return false;
   if (!sameRepeatEntry(prevProps.repeat, nextProps.repeat)) return false;
+  if (!sameThreadLook(prevProps.thread, nextProps.thread)) return false;
 
   // All other props (callbacks) can be ignored for re-render decisions
   // since they don't affect the visual output of the message
@@ -882,7 +896,7 @@ function UsernameWithCosmetics({
   );
 }
 
-const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsernameClick, onReplyClick, isHighlighted = false, moderationContext = null, onEmoteRightClick, onEmoteOpen, onMessageCopy, onUsernameRightClick, onBadgeClick, emotes, isModerator = false, broadcasterId, homeProvider = 'twitch', sourceMark, modLine = null, repeat }: ChatMessageProps) {
+const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsernameClick, onReplyClick, isHighlighted = false, moderationContext = null, onEmoteRightClick, onEmoteOpen, onMessageCopy, onUsernameRightClick, onBadgeClick, emotes, isModerator = false, broadcasterId, homeProvider = 'twitch', sourceMark, modLine = null, repeat, thread }: ChatMessageProps) {
   // Field selectors, NOT a whole-store subscription. This component is mounted
   // once per chat row, so subscribing to the entire store made every row
   // re-render on every unrelated store tick (hours-watched, viewer count, etc.).
@@ -1237,12 +1251,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // How a reply names its parent: the context line above the body (default),
   // an @name at the start of the body, or nothing at all.
   const replyStyle = chatDesign?.reply_style ?? 'full';
-  const replyMentionNode =
-    replyStyle === 'mention' && parsed.replyInfo ? (
-      <span className="font-semibold opacity-85">
-        @<bdi>{getDisplayedName(overrideKey(parsed.replyInfo.parentUserId, parsed.provider ?? 'twitch'), parsed.replyInfo.parentShownName || parsed.replyInfo.parentDisplayName, userOverrides).replace(/^@+/, '')}</bdi>{' '}
-      </span>
-    ) : null;
   const giantJustify =
     chatDesign?.giant_emote_align === 'left'
       ? 'justify-start'
@@ -1405,6 +1413,101 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       isReplyToMe: parsed.replyInfo?.parentUserId === currentUser.user_id,
     };
   }, [stamped, parsed.metadata, parsed.content, parsed.replyInfo, currentUser]);
+
+  // Thread line (chat/replyThread, styles/replyThread.css): the answered
+  // author by name, "You" when it is you, in their color.
+  const replyInfo = parsed.replyInfo;
+  const threadJoined = !!thread?.joinsAbove && replyStyle === 'full' && !pinned;
+  const threadDown = !!thread?.down && replyStyle === 'full' && !pinned;
+  const replyParentKey = replyInfo ? overrideKey(replyInfo.parentUserId, parsed.provider ?? 'twitch') : '';
+  const quotedName = replyInfo
+    ? isReplyToMe
+      ? translate('chat-reply-you')
+      : getDisplayedName(replyParentKey, replyInfo.parentShownName || replyInfo.parentDisplayName, userOverrides).replace(/^@+/, '')
+    : '';
+  const quotedBaseColor = replyInfo ? getColorOverride(replyParentKey, userOverrides) ?? replyInfo.parentColor : undefined;
+  const quotedInk = useMemo(() => {
+    if (!replyInfo || replyStyle === 'off') return undefined;
+    if (isReplyToMe) return 'var(--color-accent)';
+    const color = adjustNameColor(quotedBaseColor);
+    return color ? quoteInk(color, themeBackground()) : undefined;
+  }, [replyInfo, replyStyle, isReplyToMe, quotedBaseColor, adjustNameColor]);
+  const [replyArrives] = useState(
+    () =>
+      !!replyInfo &&
+      replyStyle !== 'off' &&
+      !pinned &&
+      isFreshArrival(parsed.tags.get('id') ?? '', tsOf(message), typeof message !== 'string' && !!message.metadata?.from_backfill),
+  );
+  const lightsParent = !!replyInfo?.parentMsgId && replyStyle !== 'off' && !pinned;
+  const parentLitRef = useRef(false);
+  const openRepliedMessage = () => {
+    if (!replyInfo) return;
+    onReplyClick?.(replyInfo.parentMsgId, {
+      threadParentMsgId: parsed.tags.get('reply-thread-parent-msg-id') || undefined,
+      parentDisplayName: replyInfo.parentShownName || replyInfo.parentDisplayName,
+      parentUserLogin: replyInfo.parentUserLogin || undefined,
+      parentMsgBody: replyInfo.parentMsgBody,
+      parentUserId: replyInfo.parentUserId || undefined,
+      clickedMsgId: parsed.tags.get('id') || undefined,
+    });
+  };
+  useEffect(() => () => {
+    if (parentLitRef.current) clearAnsweredRow();
+  }, []);
+  // The answered words, small: for the @username chip's hover card. Emotes
+  // as pictures, a hidden unlisted 7TV emote by its name.
+  const quotePreview = (segments: EmoteSegment[] | null, body: string) =>
+    segments
+      ? segments.map((seg, i) =>
+          (seg.type === 'emote' || seg.type === 'emoji') && (seg.emoteUrl || seg.emojiUrl) && !(blurUnlisted7tv && seg.isUnlisted) ? (
+            <img key={i} src={seg.emoteUrl || seg.emojiUrl} alt={seg.content} className="mx-px inline-block align-middle" style={{ height: '1.35em' }} />
+          ) : (
+            <span key={i}>{seg.content}</span>
+          ),
+        )
+      : body;
+  const parentGoneNote = <span className="italic text-textMuted">{translate('chat-reply-removed')}</span>;
+  const replyMentionNode =
+    replyStyle === 'mention' && replyInfo ? (
+      <>
+        <Tooltip
+          side="top"
+          slot="card"
+          requirePointerMove
+          describe
+          content={
+            <span className="block max-w-[260px] whitespace-normal text-left text-[12.5px] leading-[1.45]">
+              <span className="block font-semibold" style={{ color: quotedInk }}>{quotedName}</span>
+              <span className="block text-textSecondary">
+                {thread?.parentGone && !isModerator ? parentGoneNote : quotePreview(replyPreviewSegments, replyInfo.parentMsgBody)}
+              </span>
+            </span>
+          }
+        >
+          <button
+            type="button"
+            data-no-drag="true"
+            aria-label={translate('chat-reply-open', { name: quotedName })}
+            onClick={(e) => {
+              e.stopPropagation();
+              openRepliedMessage();
+            }}
+            className="sn-reply-chip mr-[3px] inline-flex max-w-[14ch] items-center gap-[3px] rounded-full px-[7px] align-middle font-semibold"
+            style={{
+              fontSize: '0.8em',
+              height: '1.55em',
+              marginTop: '-0.2em',
+              color: isReplyToMe ? 'var(--color-text-primary)' : quotedInk ?? 'var(--color-text-secondary)',
+              background: `color-mix(in srgb, ${isReplyToMe ? 'var(--color-accent)' : quotedBaseColor || 'var(--color-text-secondary)'} ${isReplyToMe ? 16 : 17}%, transparent)`,
+            }}
+          >
+            <ArrowBendUpLeft size="1.05em" weight="bold" aria-hidden className="shrink-0" />
+            <bdi className="min-w-0 truncate">{quotedName}</bdi>
+          </button>
+        </Tooltip>{' '}
+      </>
+    ) : null;
 
   // First matching phrase / user / badge rule, as stamped by Rust. Mentions
   // and replies suppress it there, so sound and animation never double-fire.
@@ -3895,6 +3998,10 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     paddingTop: `${rowPad.padY}px`,
     paddingBottom: `${rowPad.padY}px`,
   };
+  // The thread rail sits in the row's left gutter and hooks into the name.
+  const railLeft = Math.max(2, rowPad.padX - 8) - rowPad.padX;
+  const railWidth = Math.max(3, -railLeft - 3);
+  const threadLineMid = Math.round(((chatDesign?.font_size ?? 14) * 1.625) / 2);
 
   // Giant emote pluck for the main render path (the cheer branch above
   // computes its own).
@@ -4166,6 +4273,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         ...(cologne?.frame
           ? { paddingLeft: 18, paddingRight: 18, paddingTop: 7, paddingBottom: 7, minHeight: 36 }
           : {}),
+        ...(lightsParent && quotedInk ? ({ '--sn-lit': quotedInk } as React.CSSProperties) : {}),
       }}
       onContextMenu={handleRowContextMenu}
       onPointerEnter={
@@ -4178,14 +4286,29 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       // The hover dock and the slider mount on a real move over the row or a
       // touch on it. A row that slides under a still pointer gets a
       // pointerenter with neither, and mounted them for good on every row
-      // that passed under a resting mouse.
-      onPointerMove={hoverArmed ? undefined : () => setHoverArmed(true)}
+      // that passed under a resting mouse. A reply lights the message it
+      // answers on that same real move, never on a row sliding by.
+      onPointerMove={
+        hoverArmed && !lightsParent
+          ? undefined
+          : (e) => {
+              if (!hoverArmed) setHoverArmed(true);
+              if (lightsParent && !parentLitRef.current && e.pointerType !== 'touch' && replyInfo) {
+                parentLitRef.current = true;
+                lightAnsweredRow(e.currentTarget, replyInfo.parentMsgId, quotedInk);
+              }
+            }
+      }
       onPointerDown={hoverArmed ? undefined : () => setHoverArmed(true)}
       onPointerLeave={
-        animateEmotes === 'hover' || timeoutLengthsOpen
+        animateEmotes === 'hover' || timeoutLengthsOpen || lightsParent
           ? () => {
               setRowHovering(false);
               setTimeoutLengthsOpen(false);
+              if (parentLitRef.current) {
+                parentLitRef.current = false;
+                clearAnsweredRow();
+              }
             }
           : undefined
       }
@@ -4244,35 +4367,41 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           )}
         </RedemptionLabel>
       )}
-      {parsed.replyInfo && replyStyle === 'full' && (
-        <Tooltip content="Click to view parent message" side="top">
+      {parsed.replyInfo && replyStyle === 'full' && !threadJoined && (
           <div
-            className="mb-1 pl-2 border-l-2 border-textSecondary/40 cursor-pointer hover:border-textSecondary/60 transition-colors"
+            role="button"
+            tabIndex={0}
+            aria-label={translate('chat-reply-open', { name: quotedName })}
+            className={`sn-reply-quote relative cursor-pointer${replyArrives ? ' sn-arrive' : ''}`}
             // This line owns its own tap: `data-no-drag` marks it as a control the
             // phone's row gestures leave alone (the repo's convention, see the
             // mod-drag handles below and StyledChatName); inert on desktop.
             data-no-drag="true"
-            onClick={() =>
-              onReplyClick?.(parsed.replyInfo!.parentMsgId, {
-                threadParentMsgId: parsed.tags.get('reply-thread-parent-msg-id') || undefined,
-                parentDisplayName:
-                  parsed.replyInfo!.parentShownName || parsed.replyInfo!.parentDisplayName,
-                parentUserLogin: parsed.replyInfo!.parentUserLogin || undefined,
-                parentMsgBody: parsed.replyInfo!.parentMsgBody,
-                parentUserId: parsed.replyInfo!.parentUserId || undefined,
-                clickedMsgId: parsed.tags.get('id') || undefined,
-              })
-            }
+            onClick={openRepliedMessage}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                openRepliedMessage();
+              }
+            }}
+            style={{
+              paddingLeft: 27,
+              // Scaled with the chat font (~85% of it) instead of a fixed size.
+              fontSize: `${Math.round((chatDesign?.font_size ?? 14) * 0.85)}px`,
+              lineHeight: 1.45,
+              marginBottom: 1,
+            }}
           >
-            <div
-              className="flex items-center gap-1.5 text-textSecondary"
-              // Scale the reply preview with the chat font (~85% of it, matching the
-              // old text-xs at the default 14px) instead of a fixed size.
-              style={{ fontSize: `${Math.round((chatDesign?.font_size ?? 14) * 0.85)}px` }}
-            >
-              <ArrowBendUpLeft size="1.1em" weight="bold" aria-hidden className="flex-shrink-0" />
-              <span className="font-semibold"><bdi>{getDisplayedName(overrideKey(parsed.replyInfo.parentUserId, parsed.provider ?? 'twitch'), parsed.replyInfo.parentShownName || parsed.replyInfo.parentDisplayName, userOverrides)}</bdi></span>
-              <span className="truncate flex-1">
+            <span aria-hidden className="sn-elbow" />
+            <div className="sn-reply-quote-text flex min-w-0 items-baseline gap-[5px] overflow-hidden whitespace-nowrap">
+              <span
+                className={`shrink-0 font-semibold${isReplyToMe ? ' sn-you' : ''}`}
+                style={{ color: quotedInk ?? 'var(--color-text-secondary)' }}
+              >
+                <bdi>{quotedName}</bdi>
+              </span>
+              <span className={`sn-reply-body min-w-0 text-textSecondary transition-colors${thread?.parentGone && isModerator ? ' line-through decoration-textMuted/70' : ''}`}>
+                {thread?.parentGone && !isModerator ? parentGoneNote : (
                 <bdi>{replyPreviewSegments
                   ? groupSegments(replyPreviewSegments).map((item, i) => {
                       if (Array.isArray(item)) {
@@ -4425,13 +4554,27 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                       return item.content;
                     })
                   : parsed.replyInfo.parentMsgBody}</bdi>
+                )}
               </span>
             </div>
           </div>
-        </Tooltip>
       )}
 
-      <div>
+      <div className={threadJoined || threadDown ? 'relative' : undefined}>
+        {threadDown && (
+          <span
+            aria-hidden
+            className="sn-thread-rail sn-thread-down"
+            style={{ left: railLeft, width: railWidth, top: threadLineMid, bottom: -rowPad.padY }}
+          />
+        )}
+        {threadJoined && (
+          <span
+            aria-hidden
+            className={`sn-thread-rail sn-thread-up${replyArrives ? ' sn-arrive' : ''}`}
+            style={{ left: railLeft, width: railWidth, top: -rowPad.padY, height: rowPad.padY + threadLineMid + 1 }}
+          />
+        )}
         {/* Badges and Message content - inline flow so wrapped text starts at left edge.
             When the atmosphere asks for frost (chatFrost) this is one frosted
             block hugging the timestamp + badges + name + message, so the
@@ -4843,6 +4986,21 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           {/* The same reply a right click anywhere on the message starts, for
               those who would rather click. Its tooltip is where the shortcut is
               taught, in place of a tooltip over every name (SN-264). */}
+          {showNonModDockButtons && replyInfo && (threadJoined || replyStyle !== 'full') && (
+            <Tooltip content={translate('chat-reply-view-conversation')} side="top" requirePointerMove>
+              <button
+                type="button"
+                aria-label={translate('chat-reply-view-conversation')}
+                onClick={(e) => {
+                  e.preventDefault();
+                  openRepliedMessage();
+                }}
+                className="p-1 rounded-md text-textSecondary hover:text-textPrimary hover:bg-surface-hover transition-colors"
+              >
+                <ChatsCircle size={14} weight="bold" />
+              </button>
+            </Tooltip>
+          )}
           {showNonModDockButtons && canReply && (
             <Tooltip content={REPLY_TIP} side="top" requirePointerMove>
               <button

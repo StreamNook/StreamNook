@@ -75,6 +75,7 @@ import { sendToSource, SourceSendRefused, sourceRefusedNote } from '../utils/sen
 import { refreshChatFrom, setChatFrom } from '../stores/chatFromStore';
 import { varyRepeat } from '../utils/sentContent';
 import { ReplyContextCard } from './chat/ReplyContextCard';
+import { replyTint } from './chat/replyThread';
 import BlendBar, { type BlendView } from './chat/BlendBar';
 import { BlendSourcesButton } from './chat/BlendSourcesButton';
 import { historyKey as chatterHistoryKey } from '../utils/chatterIdentity';
@@ -2580,8 +2581,12 @@ const ChatWidgetInner = ({
   const { showEmoteButton, showPointsBalance, pointsBalanceInline, walletGains } = look;
   // The box's text cheers (Rust's live check): Send becomes the cheer.
   const composerCheer = useCheerDraft(isTwitch ? (channelOverride?.user_login ?? currentStream?.user_login) : null, messageInput);
-  const visiblePlaceholder = composerRestriction ? '' : look.placeholder;
-  const visiblePlaceholderNarrow = composerRestriction ? '' : look.placeholderNarrow;
+  const replyPrompt =
+    replyingTo && !isResubMode && !isWatchStreakMode
+      ? t('chat-reply-to', { name: replyingTo.username.replace(/^@+/, '') })
+      : null;
+  const visiblePlaceholder = composerRestriction ? '' : replyPrompt ?? look.placeholder;
+  const visiblePlaceholderNarrow = composerRestriction ? '' : replyPrompt ?? look.placeholderNarrow;
   // The teaching placeholder (chat/ComposerDeck) rests on the plain prompt
   // once the box has held anything, however it got there (typed, picked,
   // Tab, history), until you leave the composer: an active chatter never sees
@@ -7801,6 +7806,7 @@ const ChatWidgetInner = ({
                       watchStreak: isWatchStreakMode,
                       commandValid: commandState.isValid,
                       isCommand: commandState.isCommand,
+                      replyTint: replyingTo && !isResubMode ? replyTint(replyingTo.row?.color || replyingTo.row?.tags?.color) : undefined,
                     })}
                   >
                     <div className="relative flex w-full items-center">

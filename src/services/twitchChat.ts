@@ -45,6 +45,8 @@ export interface BackendReplyInfo {
   parent_user_login: string;
   /** The parent author's name as rows show it, stamped by Rust. */
   parent_shown_name?: string;
+  /** The parent author's chat color as their rows wear it, stamped by Rust. */
+  parent_color?: string;
   /** The quoted parent tokenized by Rust with the channel it was said in. */
   parent_segments?: MessageSegment[];
 }
@@ -206,6 +208,8 @@ export interface ReplyInfo {
   parentUserLogin: string;
   /** The parent author's shown name, when Rust stamped one. */
   parentShownName?: string;
+  /** The parent author's chat color, when Rust has seen them speak. */
+  parentColor?: string;
   /** Rust's segments for the quoted parent, when the row carries them. */
   parentSegments?: MessageSegment[];
 }
@@ -313,6 +317,7 @@ const parseMessageUncached = (raw: string | BackendChatMessage, channelId?: stri
         parentUserId: ri.parent_user_id,
         parentUserLogin: ri.parent_user_login,
         parentShownName: ri.parent_shown_name,
+        parentColor: ri.parent_color,
         parentSegments: ri.parent_segments,
       };
     } else {

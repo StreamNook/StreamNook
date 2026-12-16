@@ -625,8 +625,8 @@ describe('SplitInputRouter', () => {
         row: null,
       });
     });
-    expect(host.querySelector('[data-router-reply-banner]')?.textContent).toContain('@charlie');
-    expect(host.querySelector('[data-router-reply-banner]')?.textContent).toContain('#Alpha');
+    expect(host.querySelector('[data-router-reply-banner]')?.textContent).toContain('charlie');
+    expect(host.querySelector('[data-router-reply-banner]')?.textContent).toContain('Alpha');
   });
 
   it('renders Shared composer and Sync scroll toggles in MultiChatViewPicker when splitTools is passed', async () => {

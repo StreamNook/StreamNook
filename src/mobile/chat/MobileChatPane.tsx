@@ -884,6 +884,15 @@ const MobileChatPaneInner: React.FC<{
     localFilterIds,
     effectiveChat,
   ]);
+  // The answered row for the reply bar, looked up once per reply started.
+  const messagesNowRef = useRef(messages);
+  messagesNowRef.current = messages;
+  const replyMessageId = replyTo?.messageId ?? null;
+  const replyRow = useMemo(() => {
+    if (!replyMessageId) return null;
+    const hit = messagesNowRef.current.find((m) => typeof m !== 'string' && m.id === replyMessageId);
+    return typeof hit === 'object' ? (hit as BackendChatMessage) : null;
+  }, [replyMessageId]);
   const viewerUserId = currentUser?.user_id ?? null;
   const viewerLogin = (currentUser?.login || currentUser?.username)?.toLowerCase() ?? null;
   const repeatProjection = useMemo(
@@ -1920,6 +1929,7 @@ const MobileChatPaneInner: React.FC<{
           roomModes={roomModes}
           emotes={emotes}
           replyTo={replyTo}
+          replyRow={replyRow}
           onCancelReply={handleCancelReply}
           onReplySent={handleReplySent}
           focusRef={composerFocusRef}

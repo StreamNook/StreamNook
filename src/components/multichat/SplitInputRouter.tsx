@@ -12,7 +12,6 @@ import {
   useState,
 } from 'react';
 import {
-  ArrowBendUpLeft,
   Broadcast,
   CaretDown,
   Check,
@@ -25,6 +24,7 @@ import {
 import { ProviderMark } from '../ProviderLogo';
 import { Tooltip } from '../ui/Tooltip';
 import { TimeoutDetails } from '../chat/TimeoutDetails';
+import { ReplyContextCard } from '../chat/ReplyContextCard';
 import {
   subscribeOwnLines,
   useChatConnectionStore,
@@ -1043,27 +1043,13 @@ export function SplitInputRouter({
       )}
 
       {activeReply && (
-        <div
-          data-router-reply-banner=""
-          className="flex items-center justify-between gap-2 rounded-md border border-borderSubtle bg-surface px-2.5 py-1 text-xs text-textSecondary"
-        >
-          <span className="flex min-w-0 items-center gap-1.5 truncate">
-            <ArrowBendUpLeft size={13} weight="bold" className="shrink-0 text-accent" aria-hidden />
-            <span className="truncate">
-              Replying to <strong className="font-semibold text-textPrimary">@{activeReply.username.replace(/^@+/, '')}</strong> in{' '}
-              <span className="font-medium text-textPrimary">#{activeReply.channel.channelName}</span>
-            </span>
-          </span>
-          <Tooltip content="Cancel reply" side="top">
-            <button
-              type="button"
-              onClick={cancelReply}
-              aria-label="Cancel reply"
-              className="grid h-5 w-5 shrink-0 place-items-center rounded text-textMuted transition-colors hover:bg-secondary hover:text-textPrimary"
-            >
-              <X size={12} weight="bold" aria-hidden />
-            </button>
-          </Tooltip>
+        <div data-router-reply-banner="">
+          <ReplyContextCard
+            username={activeReply.username}
+            row={activeReply.row}
+            source={{ provider: activeReply.channel.provider ?? 'twitch', channelName: activeReply.channel.channelName }}
+            onCancel={cancelReply}
+          />
         </div>
       )}
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback, useMemo, Fragment, useSyncExt
 import { flushSync } from 'react-dom';
 import type { ReactNode, MouseEvent, CSSProperties, ChangeEvent, ClipboardEvent, KeyboardEvent } from 'react';
 import { ShieldCheck, Paperclip, CornerUpLeft, Pencil } from 'lucide-react';
-import { ArrowBendUpLeft, PaperPlaneTilt, PencilSimple, X as PhX } from 'phosphor-react';
+import { PaperPlaneTilt, PencilSimple, X as PhX } from 'phosphor-react';
 import { COMPOSER_STRIP, COMPOSER_STRIP_STYLE } from '../ui/glazeButtons';
 import { EmotePickerPanel, useSwappingSmiley } from '../chat/EmotePickerPanel';
 import { open as openExternal } from '@tauri-apps/plugin-shell';
@@ -25,6 +25,7 @@ import { useModRoomStore, type ResolvedPayload } from '../../stores/modRoomStore
 import { StreamNookBadge, MemberReveal, MEMBER_REVEAL_CARD_CLASS } from '../StreamNookBadge';
 import { Tooltip } from '../ui/Tooltip';
 import SpellcheckUnderlay from '../chat/SpellcheckUnderlay';
+import { ReplyContextCard } from '../chat/ReplyContextCard';
 import { useSpellcheck } from '../../hooks/useSpellcheck';
 import { useEmotePalette, type PaletteChannel } from '../../hooks/useEmotePalette';
 import { insertAtCaret } from '../../utils/chatInputWord';
@@ -329,10 +330,15 @@ const ModRoomMessageRow = ({
       ) : null}
       <div className={`relative z-10 ${pending && !sendFailed ? 'opacity-60' : ''}`}>
         {reply && (
-          <div className="mb-0.5 flex items-center gap-1 pl-1 text-[11px] text-textSecondary">
-            <CornerUpLeft size={11} className="shrink-0" />
-            <span className="shrink-0 font-semibold">{reply.login}</span>
-            <span className="truncate opacity-80">{reply.text}</span>
+          <div
+            className="sn-reply-quote relative"
+            style={{ paddingLeft: 27, fontSize: Math.round(fontSize * 0.85), lineHeight: 1.45, marginBottom: 1 }}
+          >
+            <span aria-hidden className="sn-elbow" />
+            <div className="sn-reply-quote-text flex min-w-0 items-baseline gap-[5px] overflow-hidden whitespace-nowrap">
+              <span className="shrink-0 font-semibold text-textSecondary">{reply.login}</span>
+              <span className="sn-reply-body min-w-0 text-textSecondary">{reply.text}</span>
+            </div>
           </div>
         )}
         <span>
@@ -968,35 +974,20 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
             ))}
           </div>
         )}
-        {(replyingTo || editing) && (
+        {replyingTo && !editing && (
+          <ReplyContextCard username={replyingTo.login} row={null} quote={replyingTo.text} onCancel={cancelComposer} />
+        )}
+        {editing && (
           // The composer strips' glaze; editing lights it in the warning color.
           <div
             className={COMPOSER_STRIP}
-            style={
-              editing
-                ? ({ ...COMPOSER_STRIP_STYLE, '--color-accent': 'var(--color-warning)' } as CSSProperties)
-                : COMPOSER_STRIP_STYLE
-            }
+            style={{ ...COMPOSER_STRIP_STYLE, '--color-accent': 'var(--color-warning)' } as CSSProperties}
           >
-            {editing ? (
-              <PencilSimple size={16} weight="bold" aria-hidden className="shrink-0 text-warning" />
-            ) : (
-              <ArrowBendUpLeft size={16} weight="bold" aria-hidden className="shrink-0 text-accent" />
-            )}
+            <PencilSimple size={16} weight="bold" aria-hidden className="shrink-0 text-warning" />
             <div className="min-w-0 flex-1">
               <div className="truncate text-[12.5px] leading-[18px]">
-                {editing ? (
-                  <span className="font-semibold text-warning">Editing message</span>
-                ) : (
-                  <>
-                    <span className="text-textSecondary">Replying to </span>
-                    <span className="font-bold text-accent">{replyingTo!.login}</span>
-                  </>
-                )}
+                <span className="font-semibold text-warning">Editing message</span>
               </div>
-              {replyingTo?.text && (
-                <div className="mt-0.5 truncate text-[12px] leading-[18px] text-textSecondary">{replyingTo.text}</div>
-              )}
             </div>
             <button
               type="button"

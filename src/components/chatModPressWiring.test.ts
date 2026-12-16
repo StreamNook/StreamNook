@@ -158,7 +158,10 @@ describe('the reason picker pauses chat', () => {
 describe('rows that slide under a still pointer stay as they are', () => {
   it('the dock and slider mount on a real move or a press', () => {
     const row = read('components/ChatMessage.tsx');
-    expect(row).toContain('onPointerMove={hoverArmed ? undefined : () => setHoverArmed(true)}');
+    expect(row).toMatch(/onPointerMove=\{\s*hoverArmed && !lightsParent\s*\? undefined\s*: \(e\) => \{\s*if \(!hoverArmed\) setHoverArmed\(true\);/);
+    // A reply lights the message it answers on that same real move.
+    expect(row).toMatch(/if \(!hoverArmed\) setHoverArmed\(true\);\s*if \(lightsParent && !parentLitRef\.current && e\.pointerType !== 'touch' && replyInfo\) \{/);
+    expect(row).not.toMatch(/onPointerEnter=\{[^}]*lightAnsweredRow/);
     expect(row).toContain('onPointerDown={hoverArmed ? undefined : () => setHoverArmed(true)}');
     expect(row).not.toMatch(/onPointerEnter=\{\(e\) => \{\s*if \(!hoverArmed\)/);
   });

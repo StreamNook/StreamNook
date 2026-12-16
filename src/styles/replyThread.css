@@ -1,0 +1,224 @@
+/* Replies drawn as a thread line (ChatMessage, ReplyContextCard, chat/replyThread.ts).
+
+   A reply's quote hangs from a thin elbow that rises from the start of its row;
+   a reply to the message right above it skips the quote and the two rows are
+   joined by a rail in the left gutter instead. Pointing at a reply lights the
+   message it answers in its author's color. New replies draw their line in
+   once; the composer's reply bar is revealed from the message box upward.
+   Every motion here is clip-path, opacity or transform on one row, and all of
+   it stops under Motion Off and Performance mode. */
+
+:root {
+  --sn-thread-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --sn-thread-ink: color-mix(in srgb, var(--color-text-secondary) 40%, var(--color-background));
+}
+
+.sn-elbow {
+  position: absolute;
+  pointer-events: none;
+  border-color: var(--sn-thread-ink);
+  border-style: solid;
+  border-width: 2px 0 0 2px;
+  border-top-left-radius: 7px;
+  transition: border-color 160ms var(--sn-thread-ease);
+}
+.sn-reply-quote .sn-elbow {
+  left: 9px;
+  top: 7px;
+  bottom: -2px;
+  width: 16px;
+}
+.sn-reply-quote:hover .sn-elbow,
+.sn-reply-quote:focus-visible .sn-elbow {
+  border-color: var(--sn-lit, var(--color-text-secondary));
+}
+.sn-reply-quote:hover .sn-reply-body,
+.sn-reply-quote:focus-visible .sn-reply-body {
+  color: var(--color-text-primary);
+}
+.sn-reply-quote:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+.sn-reply-quote-text {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+
+/* The rail between a reply and the message right above it: the upper row
+   carries the part below its name, the reply the part down to its own. */
+.sn-thread-rail {
+  position: absolute;
+  pointer-events: none;
+  border-color: var(--sn-thread-ink);
+  border-style: solid;
+  border-width: 0;
+  transition: border-color 160ms var(--sn-thread-ease);
+}
+.sn-thread-down {
+  border-left-width: 2px;
+  border-top-width: 2px;
+  border-top-left-radius: 5px;
+}
+.sn-thread-up {
+  border-left-width: 2px;
+  border-bottom-width: 2px;
+  border-bottom-left-radius: 5px;
+}
+.group:hover > .sn-thread-rail.sn-thread-up,
+.group:hover .sn-thread-up,
+.chat-message-row[data-sn-lit] .sn-thread-down {
+  border-color: var(--sn-lit, var(--color-text-secondary));
+}
+
+/* The message being answered, lit while its reply is pointed at. */
+@keyframes sn-lit-in {
+  from {
+    box-shadow:
+      inset 0 0 0 1px transparent,
+      inset 0 0 0 9999px transparent;
+  }
+}
+.chat-message-row[data-sn-lit] > .group {
+  border-radius: 8px;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--sn-lit) var(--sn-lit-ring, 16%), transparent),
+    inset 0 0 0 9999px color-mix(in srgb, var(--sn-lit) var(--sn-lit-wash, 9%), transparent);
+  animation: sn-lit-in 180ms var(--sn-thread-ease) both;
+}
+
+/* A new reply draws its line in, then its quote fades in beside it. */
+@keyframes sn-elbow-draw {
+  0% { clip-path: inset(100% calc(100% - 2px) 0 0); }
+  55% { clip-path: inset(0 calc(100% - 2px) 0 0); }
+  100% { clip-path: inset(0 0 0 0); }
+}
+@keyframes sn-thread-fade-in {
+  from { opacity: 0; transform: translateX(-5px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sn-rail-grow {
+  from { clip-path: inset(0 0 100% 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+.sn-arrive .sn-elbow {
+  animation: sn-elbow-draw 200ms var(--sn-thread-ease) both;
+}
+.sn-arrive .sn-reply-quote-text {
+  animation: sn-thread-fade-in 200ms var(--sn-thread-ease) 60ms both;
+}
+.sn-arrive.sn-thread-up {
+  animation: sn-rail-grow 170ms var(--sn-thread-ease) both;
+}
+
+/* "You": one soft light sweep across the word when a reply to you lands. */
+@keyframes sn-you-sweep {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+.sn-arrive .sn-you {
+  color: transparent !important;
+  -webkit-background-clip: text;
+  background-clip: text;
+  background-image: linear-gradient(
+    100deg,
+    var(--color-accent) 0 42%,
+    rgba(127, 231, 255, 0.25) 46%,
+    #ffffff 50%,
+    rgba(255, 122, 217, 0.25) 54%,
+    var(--color-accent) 58% 100%
+  );
+  background-size: 400% 100%;
+  animation: sn-you-sweep 650ms cubic-bezier(0.45, 0, 0.25, 1) 100ms both;
+}
+
+/* The @username look: the answered name as a small chip after the name. */
+@keyframes sn-chip-in {
+  from { opacity: 0; transform: scale(0.86); }
+  to { opacity: 1; transform: none; }
+}
+.sn-reply-chip {
+  transition: filter 140ms var(--sn-thread-ease);
+}
+.sn-reply-chip:hover,
+.sn-reply-chip:focus-visible {
+  filter: brightness(1.18);
+}
+.sn-reply-chip:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.sn-arrive .sn-reply-chip {
+  animation: sn-chip-in 200ms var(--sn-thread-ease) 40ms both;
+}
+
+/* The composer's reply bar: revealed from the message box upward, its elbow
+   drawn, then the words; folded back down when put away. */
+@keyframes sn-bar-reveal {
+  from { clip-path: inset(100% 0 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes sn-bar-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.sn-reply-bar .sn-elbow {
+  left: 5px;
+  top: 9px;
+  bottom: -7px;
+  width: 13px;
+}
+.sn-reply-bar[data-phone] .sn-elbow {
+  top: 10px;
+  bottom: -9px;
+}
+.sn-reply-bar[data-enter] {
+  animation: sn-bar-reveal 260ms var(--sn-thread-ease) both;
+}
+.sn-reply-bar[data-enter] .sn-elbow {
+  animation: sn-elbow-draw 260ms var(--sn-thread-ease) 60ms both;
+}
+.sn-reply-bar[data-enter] [data-bar-head] {
+  animation: sn-thread-fade-in 200ms var(--sn-thread-ease) 300ms both;
+}
+.sn-reply-bar[data-enter] [data-bar-cancel] {
+  animation: sn-bar-fade-in 160ms var(--sn-thread-ease) 180ms both;
+}
+.sn-reply-bar-quote[data-fits] {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.sn-reply-bar-quote {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+
+/* The message box takes the answered author's color while a reply is open. */
+.sn-reply-tint {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sn-reply-tint) 42%, transparent);
+  transition: box-shadow 220ms var(--sn-thread-ease);
+}
+
+html[data-motion='off'] :is(.sn-arrive, .sn-arrive *, .sn-reply-bar, .sn-reply-bar *),
+html[data-sn-perf] :is(.sn-arrive, .sn-arrive *, .sn-reply-bar, .sn-reply-bar *) {
+  animation: none !important;
+}
+html[data-motion='off'] .chat-message-row[data-sn-lit] > .group,
+html[data-sn-perf] .chat-message-row[data-sn-lit] > .group {
+  animation: none;
+}
+html[data-motion='off'] .sn-arrive .sn-you,
+html[data-sn-perf] .sn-arrive .sn-you {
+  color: var(--color-accent) !important;
+  background-image: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.sn-arrive, .sn-arrive *, .sn-reply-bar, .sn-reply-bar *) {
+    animation: none !important;
+  }
+  .sn-arrive .sn-you {
+    color: var(--color-accent) !important;
+    background-image: none;
+  }
+}

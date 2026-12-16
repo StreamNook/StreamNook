@@ -116,6 +116,8 @@ export function composerShellLook(o: {
   watchStreak: boolean;
   commandValid: boolean;
   isCommand: boolean;
+  /** While a reply is open, the answered author's color (chat/replyThread replyTint). */
+  replyTint?: string;
 }): { className: string; style: CSSProperties } {
   const className = `glass-input flex w-full flex-col transition-all duration-300 ${
     o.watchStreak
@@ -134,6 +136,8 @@ export function composerShellLook(o: {
           backgroundColor: 'rgba(255, 255, 255, 0.04)',
           borderColor: 'rgba(255, 255, 255, 0.2)',
         }
+      : o.replyTint && !o.watchStreak
+      ? { borderColor: `color-mix(in srgb, ${o.replyTint} 45%, transparent)` }
       : {};
   return { className, style };
 }

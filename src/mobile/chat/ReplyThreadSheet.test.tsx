@@ -431,11 +431,11 @@ describe('MobileChatPane auto-reply lifecycle & synchronous Reply focus', () => 
     });
 
     expect(document.body.textContent).toContain('Reply thread');
-    expect(host.textContent).toContain('@porter');
+    expect(host.querySelector('[data-reply-card]')?.textContent).toContain('Porter');
 
     const closeBtn = document.body.querySelector<HTMLButtonElement>('button[aria-label="Close reply thread"]')!;
     await act(async () => closeBtn.click());
-    expect(host.textContent).not.toContain('@porter');
+    expect(host.querySelector('[data-reply-card]')).toBeNull();
 
     await act(async () => {
       mockState.onReplyClick?.('root-1', {
@@ -445,7 +445,7 @@ describe('MobileChatPane auto-reply lifecycle & synchronous Reply focus', () => 
         parentMsgBody: 'origin',
       });
     });
-    expect(host.textContent).toContain('@porter');
+    expect(host.querySelector('[data-reply-card]')?.textContent).toContain('Porter');
 
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'typed while open');
@@ -453,7 +453,7 @@ describe('MobileChatPane auto-reply lifecycle & synchronous Reply focus', () => 
     });
     const closeBtn2 = document.body.querySelector<HTMLButtonElement>('button[aria-label="Close reply thread"]')!;
     await act(async () => closeBtn2.click());
-    expect(host.textContent).toContain('@porter');
+    expect(host.querySelector('[data-reply-card]')?.textContent).toContain('Porter');
 
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, '');
@@ -481,7 +481,7 @@ describe('MobileChatPane auto-reply lifecycle & synchronous Reply focus', () => 
       replyBtn.click();
     });
     expect(focusedDuringClick).toBe(true);
-    expect(host.textContent).toContain('@porter');
+    expect(host.querySelector('[data-reply-card]')?.textContent).toContain('Porter');
 
     await act(async () => {
       const cancelAgain = host.querySelector<HTMLButtonElement>('button[aria-label="Cancel reply"]');
@@ -495,7 +495,7 @@ describe('MobileChatPane auto-reply lifecycle & synchronous Reply focus', () => 
         parentMsgBody: 'origin',
       });
     });
-    expect(host.textContent).toContain('@porter');
+    expect(host.querySelector('[data-reply-card]')?.textContent).toContain('Porter');
 
     await act(async () => {
       useAppStore.setState({ currentMediaType: 'video' });
@@ -505,7 +505,7 @@ describe('MobileChatPane auto-reply lifecycle & synchronous Reply focus', () => 
       useVodReplayStore.setState({ active: false, showing: 'live', messages: [], version: 2 });
       useAppStore.setState({ currentMediaType: 'live' });
     });
-    expect(host.textContent).not.toContain('@porter');
+    expect(host.querySelector('[data-reply-card]')).toBeNull();
   });
 });
 

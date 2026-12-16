@@ -32,6 +32,7 @@ import { HoverPauseChip } from './chat/HoverPauseChip';
 import { useNewestFirst } from '../hooks/useFirstScreen';
 import { sameRepeatEntry, type RepeatEntry } from '../utils/messageRepeat';
 import { tsOf } from '../hooks/useBlendedChatSource';
+import { decideThreadJoin } from './chat/replyThread';
 import { findNearestTimestampIndex } from './multichat/splitSyncScroll';
 
 export interface ChatListScrollSyncApi {
@@ -141,6 +142,12 @@ interface MessageRowProps {
   /** The tinted row of the alternating backgrounds, fixed per message
    *  (utils/chatStripes). False when the list is not striped. */
   stripe: boolean;
+  /** A reply to this row is drawn right under it, joined by a rail. */
+  threadDown: boolean;
+  /** This reply answers the row right above it (chat/replyThread). */
+  joinsAbove: boolean;
+  /** The message this reply answers was deleted or its author timed out. */
+  replyParentGone: boolean;
   intrinsicSizeCSS: string;
   /** Blended feed: the platform logo ChatMessage draws in the name line. */
   sourceProvider: ProviderId | undefined;
@@ -178,6 +185,9 @@ const messageRowAreEqual = (prev: MessageRowProps, next: MessageRowProps): boole
   if (prev.isModFocus !== next.isModFocus) return false;
   if (prev.isNewest !== next.isNewest) return false;
   if (prev.stripe !== next.stripe) return false;
+  if (prev.threadDown !== next.threadDown) return false;
+  if (prev.joinsAbove !== next.joinsAbove) return false;
+  if (prev.replyParentGone !== next.replyParentGone) return false;
   if (prev.intrinsicSizeCSS !== next.intrinsicSizeCSS) return false;
   if (prev.sourceProvider !== next.sourceProvider) return false;
   if (prev.message !== next.message) {
@@ -209,6 +219,9 @@ const MessageRow = memo(function MessageRow({
   isModFocus,
   isNewest,
   stripe,
+  threadDown,
+  joinsAbove,
+  replyParentGone,
   intrinsicSizeCSS,
   sourceProvider,
   message,
@@ -301,6 +314,7 @@ const MessageRow = memo(function MessageRow({
         sourceMark={sourceProvider}
         modLine={modLine}
         repeat={repeat}
+        thread={threadDown || joinsAbove || replyParentGone ? { down: threadDown, joinsAbove, parentGone: replyParentGone } : undefined}
       />
       )}
       {typeof message !== 'string' && message.own_send && <OwnSendRow rowId={message.id} own={message.own_send} />}
@@ -1953,11 +1967,19 @@ const ChatMessageList = memo(function ChatMessageList({
   // loaded above live rows alternates across the seam.
   const striped = !!chatDesign?.alternating_backgrounds;
   const drawnRows: StripeRow[] = [];
+  // Thread line (chat/replyThread): a reply to the row drawn right above it
+  // joins that row with a rail, so the upper row learns it once both are drawn.
+  const threadsOn = (chatDesign?.reply_style ?? 'full') === 'full';
+  const threadDown = new Set<string>();
   const withStripes = (rows: (ReactElement<MessageRowProps> | null)[]) => {
-    if (!striped) return rows;
+    const threaded =
+      threadDown.size === 0
+        ? rows
+        : rows.map((el) => (el && el.props.messageId && threadDown.has(el.props.messageId) ? cloneElement(el, { threadDown: true }) : el));
+    if (!striped) return threaded;
     const stripes = stripesFor(drawnRows);
     let next = 0;
-    return rows.map((el) => (el ? cloneElement(el, { stripe: stripes[next++] }) : el));
+    return threaded.map((el) => (el ? cloneElement(el, { stripe: stripes[next++] }) : el));
   };
 
   // Scrollbar marks: Rust stamps which rows are marked; this keeps the ones the
@@ -2094,6 +2116,22 @@ const ChatMessageList = memo(function ChatMessageList({
               showSource && typeof message !== 'string'
                 ? ((message as BackendChatMessage).provider as ProviderId | undefined)
                 : undefined;
+            const replyInfo = typeof message !== 'string' ? message.metadata?.reply_info : undefined;
+            let joinsAbove = false;
+            let replyParentGone = false;
+            if (replyInfo && messageId) {
+              const parentId = replyInfo.parent_msg_id;
+              if (threadsOn) {
+                const rowAbove = drawnRows.length > 0 ? drawnRows[drawnRows.length - 1].id ?? undefined : undefined;
+                const plainRow = typeof message !== 'string' && !message.metadata?.is_first_message;
+                joinsAbove = decideThreadJoin(messageId, parentId, plainRow ? rowAbove : undefined);
+                if (joinsAbove) threadDown.add(parentId);
+              }
+              replyParentGone =
+                deletedStyle !== 'keep' &&
+                (deletedMessageIds.has(parentId) ||
+                  !!clearedUserContexts.get(replyInfo.parent_user_id)?.affectedMessageIds.has(parentId));
+            }
             // Its stripe is stamped once every drawn row is known (withStripes).
             drawnRows.push({ row: message, id: messageId });
             return (
@@ -2104,6 +2142,9 @@ const ChatMessageList = memo(function ChatMessageList({
                 isModFocus={!!modFocusId && messageId === modFocusId}
                 isNewest={index >= messages.length - NEWEST_ROWS_PAINTED}
                 stripe={false}
+                threadDown={false}
+                joinsAbove={joinsAbove}
+                replyParentGone={replyParentGone}
                 intrinsicSizeCSS={intrinsicSizeCSS}
                 sourceProvider={sourceProvider}
                 message={message}
