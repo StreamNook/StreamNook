@@ -19,8 +19,16 @@ export function usePageVisible(): boolean {
   return visible;
 }
 
+const WINDOWS_WITHOUT_HOME = /^#\/(multichat|chat-overlay|nook-popout|profile|plugin\/|emote-palette)/;
+
+/** Only the main window has a Home screen to veil its chat; a pop-out never
+ *  leaves the store's boot default of Home being up. */
+export function windowHasHomeScreen(hash: string = typeof window === 'undefined' ? '' : window.location.hash): boolean {
+  return !WINDOWS_WITHOUT_HOME.test(hash);
+}
+
 export function useDesktopChatShown(local: { chatViewActive: boolean; searchOpen: boolean }): boolean {
-  const homeActive = useAppStore((s) => s.isHomeActive);
+  const homeActive = useAppStore((s) => s.isHomeActive) && windowHasHomeScreen();
   const settingsOpen = useAppStore((s) => s.isSettingsOpen);
   const badgesOpen = useAppStore((s) => s.showBadgesOverlay);
   const whispersOpen = useAppStore((s) => s.showWhispersOverlay);
@@ -50,7 +58,7 @@ export function useDesktopChatShown(local: { chatViewActive: boolean; searchOpen
 }
 
 export function useDesktopMentionChatShown(): boolean {
-  const homeActive = useAppStore((s) => s.isHomeActive);
+  const homeActive = useAppStore((s) => s.isHomeActive) && windowHasHomeScreen();
   const settingsOpen = useAppStore((s) => s.isSettingsOpen);
   const badgesOpen = useAppStore((s) => s.showBadgesOverlay);
   const whispersOpen = useAppStore((s) => s.showWhispersOverlay);
