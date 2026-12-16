@@ -1951,3 +1951,4 @@ automations-span-hours = { $count } horas
 automations-not-acted-yet = Aún no ha actuado
 automations-acted-once = Actuó 1 vez, última { $ago }
 automations-acted-many = Actuó { $count } veces, última { $ago }
+settings-desc-removes-ads-before-the-video-b51e = Quita los anuncios antes de que se reproduzca el video, así que los streams van unos segundos por detrás del directo.

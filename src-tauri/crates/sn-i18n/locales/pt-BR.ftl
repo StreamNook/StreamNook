@@ -2011,3 +2011,4 @@ automations-span-hours = { $count } horas
 automations-not-acted-yet = Ainda não agiu
 automations-acted-once = Agiu 1 vez, última { $ago }
 automations-acted-many = Agiu { $count } vezes, última { $ago }
+settings-desc-removes-ads-before-the-video-b51e = Remove os anúncios antes de o vídeo tocar, então as transmissões ficam alguns segundos atrás do ao vivo.

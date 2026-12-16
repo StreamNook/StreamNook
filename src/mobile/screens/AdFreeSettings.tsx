@@ -150,7 +150,7 @@ const AdFreeSettings: React.FC = () => {
           title="Ad-free playback"
           description={
             on
-              ? 'Routes the playlist through a public relay and removes ad segments before the player sees them.'
+              ? 'Removes ads before the video plays, so streams run a few seconds behind live.'
               : 'Streams play exactly as Twitch serves them.'
           }
           onReset={resetFor(['video_player.ad_bypass_enabled', true])}
@@ -171,8 +171,8 @@ const AdFreeSettings: React.FC = () => {
                 itself, and gives you the highest quality tiers. Those streams skip the relay.
               </p>
               <p>
-                Low Latency stays off while this is on. Both want to build the playlist the player
-                reads, and only one of them can.
+                Expect to be a few seconds behind live while this is on. The ads are taken out
+                through a public relay before the video reaches you, so Low Latency stays off.
               </p>
             </div>
           </SettingsSection>

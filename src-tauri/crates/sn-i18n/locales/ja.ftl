@@ -2011,3 +2011,4 @@ automations-span-hours = { $count }時間
 automations-not-acted-yet = まだ実行されていません
 automations-acted-once = 1回実行（最終: { $ago }）
 automations-acted-many = { $count }回実行（最終: { $ago }）
+settings-desc-removes-ads-before-the-video-b51e = 動画の再生前に広告を取り除くため、配信はライブより数秒遅れます。

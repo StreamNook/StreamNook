@@ -2011,3 +2011,4 @@ automations-span-hours = { $count } heures
 automations-not-acted-yet = N'a pas encore agi
 automations-acted-once = A agi 1 fois, dernière fois { $ago }
 automations-acted-many = A agi { $count } fois, dernière fois { $ago }
+settings-desc-removes-ads-before-the-video-b51e = Retire les publicités avant la lecture de la vidéo, donc les streams ont quelques secondes de retard sur le direct.
