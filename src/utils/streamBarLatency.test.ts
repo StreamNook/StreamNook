@@ -87,8 +87,8 @@ describe('streamBarLatency', () => {
     expect(snap).not.toBeNull();
     expect(snap!.label).toBe('1.8s');
     expect(snap!.health).toBe('healthy');
-    expect(snap!.tooltipStatus).toBe('1.8s behind live · 3.4s buf · Target 2.0s');
-    expect(snap!.tooltipHint).toContain('Right-click or Shift+click: stats');
+    expect(snap!.tooltipStatus).toBe('1.8s behind live · 3.4s loaded ahead · aiming for 2.0s');
+    expect(snap!.tooltipHint).toBe('Click to jump to live · Right-click for stats');
 
     const openSnap = buildLatencySnapshot({
       hls: { latency: 9.2, config: { liveSyncDuration: 2 } },
@@ -111,6 +111,13 @@ describe('streamBarLatency', () => {
     expect(pausedSnap!.label).toBe('Paused');
     expect(pausedSnap!.buffering).toBe(false);
     expect(pausedSnap!.tooltipStatus).toContain('Paused');
+    expect(pausedSnap!.tooltipHint).toBe('Click to resume · Right-click for stats');
+  });
+
+  it('a click on the Paused pill resumes in place instead of jumping to live', async () => {
+    const { readFileSync } = await import('node:fs');
+    const player = readFileSync(`${process.cwd()}/src/components/VideoPlayer.tsx`, 'utf8');
+    expect(player).toMatch(/\} else if \(video\?\.paused\) \{\s+void video\.play\(\)\.catch\(\(\) => \{\}\);\s+\} else \{\s+liveActionRef\.current\(\);/);
   });
 
   it('paints structured tooltip rows and hides the DOM button idempotently', () => {
@@ -131,7 +138,7 @@ describe('streamBarLatency', () => {
     expect(btn.dataset.health).toBe('drifting');
     expect(btn.querySelector('.sn-latency-pill__value')?.textContent).toBe('6.5s');
     expect(btn.querySelector('[data-tip-status]')?.textContent).toContain('6.5s behind live');
-    expect(btn.querySelector('[data-tip-hint]')?.textContent).toContain('Right-click or Shift+click');
+    expect(btn.querySelector('[data-tip-hint]')?.textContent).toContain('Right-click for stats');
     expect(btn.getAttribute('aria-label')).toContain('6.5s behind live');
   });
 });

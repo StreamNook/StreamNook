@@ -144,15 +144,14 @@ export function buildLatencySnapshot(opts: {
     statusParts.push(`${label} behind live`);
   }
   if (buffer != null) {
-    statusParts.push(`${buffer.toFixed(1)}s buf`);
+    statusParts.push(`${buffer.toFixed(1)}s loaded ahead`);
   }
   if (syncTarget != null) {
-    statusParts.push(`Target ${syncTarget.toFixed(1)}s`);
+    statusParts.push(`aiming for ${syncTarget.toFixed(1)}s`);
   }
   const tooltipStatus = statusParts.join(' · ');
-  const tooltipHint = opts.statsOpen
-    ? 'Click: live · Right-click or Shift+click: hide stats'
-    : 'Click: live · Right-click or Shift+click: stats';
+  const clickHint = paused ? 'Click to resume' : 'Click to jump to live';
+  const tooltipHint = `${clickHint} · ${opts.statsOpen ? 'Right-click to hide stats' : 'Right-click for stats'}`;
   const tooltip = `${tooltipStatus}\n${tooltipHint}`;
   const ariaLabel = `Live latency ${statusParts.join(', ')}. ${tooltipHint}`;
 

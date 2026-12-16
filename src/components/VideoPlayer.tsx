@@ -645,8 +645,11 @@ const VideoPlayer = () => {
       className: 'sn-latency-pill',
       html: LATENCY_PILL_HTML,
       onClick: (e) => {
+        const video = container.querySelector('video');
         if (e.shiftKey) {
           toggleStatsRef.current();
+        } else if (video?.paused) {
+          void video.play().catch(() => {});
         } else {
           liveActionRef.current();
         }
