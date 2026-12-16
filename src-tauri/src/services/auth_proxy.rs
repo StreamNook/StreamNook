@@ -505,7 +505,13 @@ pub(crate) async fn fetch_auth_masters(
         // region-unlocked tiers on. authenticated == oauth_token.is_some().
         let oauth = oauth_token.expect("authenticated implies an oauth token");
         match recover_geo_blocked_master(channel, oauth).await {
-            Some(relay_master) => return Ok((splice_missing_tiers(&master, &relay_master), dual)),
+            Some(relay_master) => {
+                let spliced = splice_missing_tiers(&master, &relay_master);
+                if grafted_tier_answers(&spliced, &master).await {
+                    return Ok((spliced, dual));
+                }
+                log::debug!("[auth_proxy] {channel}: geo-unlocked tier did not answer from here; keeping the base tiers");
+            }
             None => log::debug!("[auth_proxy] {channel}: geo-unlock relay recover failed"),
         }
     }
@@ -707,6 +713,38 @@ fn splice_missing_tiers(base: &str, extra: &str) -> String {
     out
 }
 
+fn grafted_playlist_urls(spliced: &str, base: &str) -> Vec<String> {
+    let have: std::collections::HashSet<&str> = base.lines().map(str::trim).collect();
+    spliced
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#') && !have.contains(l))
+        .map(String::from)
+        .collect()
+}
+
+fn is_playable_media_playlist(body: &str) -> bool {
+    body.contains("#EXTM3U") && body.contains("#EXTINF")
+}
+
+async fn grafted_tier_answers(spliced: &str, base: &str) -> bool {
+    let Some(url) = grafted_playlist_urls(spliced, base).into_iter().next() else {
+        return true;
+    };
+    let Ok(resp) = crate::services::http::client()
+        .get(&url)
+        .timeout(std::time::Duration::from_secs(4))
+        .send()
+        .await
+    else {
+        return false;
+    };
+    if !resp.status().is_success() {
+        return false;
+    }
+    resp.text().await.map(|b| is_playable_media_playlist(&b)).unwrap_or(false)
+}
+
 /// Ask the relay to re-fetch `channel`'s master from an allowed region. AUTHZ_GEO
 /// is baked into the playback token when it is MINTED (by the mint request's IP),
 /// so the relay has to mint it in-region — which needs the viewer's login. We hand
@@ -785,6 +823,22 @@ https://r/1080.m3u8\n";
         assert!(v2.starts_with("https://usher.ttvnw.net/api/v2/channel/hls/zerator.m3u8?"), "{v2}");
         assert!(v2.ends_with("&multigroup_video=true"), "{v2}");
         assert!(v2.contains("&sig=SIG&token=%7B%22a%22%3A1%7D"), "same signature and token: {v2}");
+    }
+
+    #[test]
+    fn only_the_region_unlocked_tier_is_checked_before_it_is_offered() {
+        let spliced = splice_missing_tiers(VIEWER, REGION);
+        let graft = format!("{}?region=weur&u={}", QUALITY_MEDIA_URL, "https%3A%2F%2Fr%2F1440.m3u8");
+        assert_eq!(grafted_playlist_urls(&spliced, VIEWER), vec![graft]);
+        assert!(grafted_playlist_urls(VIEWER, VIEWER).is_empty(), "nothing grafted, nothing to check");
+    }
+
+    #[test]
+    fn a_refused_or_empty_unlocked_tier_is_not_offered() {
+        assert!(is_playable_media_playlist("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.000,live\nhttps://s/1.ts\n"));
+        assert!(!is_playable_media_playlist("#EXTM3U\n#EXT-X-TARGETDURATION:2\n"), "no segments");
+        assert!(!is_playable_media_playlist("<html>403 Forbidden</html>"), "an error page");
+        assert!(!is_playable_media_playlist(""));
     }
 
     /// Landscape golden (SN-40): the geo-spliced master keeps choosing what
