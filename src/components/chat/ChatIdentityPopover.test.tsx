@@ -20,6 +20,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 import ChatIdentityPopover from './ChatIdentityPopover';
+import { computeCoords } from './identityPopoverPlacement';
 import { useAppStore } from '../../stores/AppStore';
 import {
   NAMED_TWITCH_CHAT_COLORS,
@@ -309,7 +310,7 @@ describe('ChatIdentityPopover', () => {
 
     // Quick Edit profile shortcut opens Profile -> Customize
     const editProfileBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(
-      (b) => b.textContent?.includes('Edit profile'),
+      (b) => b.textContent?.includes('Customize profile'),
     )!;
     await act(async () => {
       editProfileBtn.click();
@@ -473,5 +474,26 @@ describe('ChatIdentityPopover', () => {
 
     loadPicksSpy.mockRestore();
     addToastSpy.mockRestore();
+  });
+});
+
+describe('ChatIdentityPopover placement', () => {
+  const rect = (left: number, width: number, top = 0, height = 30) =>
+    ({ left, right: left + width, width, top, bottom: top + height, height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+
+  it('stays inside the chat column instead of hanging over the video', () => {
+    const column = document.createElement('div');
+    column.setAttribute('data-chat-surface', '');
+    const trigger = document.createElement('button');
+    column.appendChild(trigger);
+    document.body.appendChild(column);
+    vi.spyOn(column, 'getBoundingClientRect').mockReturnValue(rect(1200, 400, 0, 900));
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(rect(1440, 28, 860));
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1920);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1000);
+    const { left } = computeCoords(trigger);
+    expect(left).toBeGreaterThanOrEqual(1208);
+    expect(left + 336).toBeLessThanOrEqual(1592);
+    column.remove();
   });
 });

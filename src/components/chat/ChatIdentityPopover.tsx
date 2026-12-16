@@ -50,8 +50,8 @@ import {
   setCachedChannelBadges,
   type ChannelBadgesResult,
 } from '../../utils/channelBadgesCache';
+import { computeCoords, POPOVER_WIDTH, type PopoverCoords } from './identityPopoverPlacement';
 
-const POPOVER_WIDTH = 336;
 const LIGHT_WARN =
   '[html[data-theme-tone=light]_&]:text-[color-mix(in_srgb,var(--color-warning)_52%,black)]';
 
@@ -65,20 +65,6 @@ export interface ChatIdentityPopoverProps {
   channelId?: string | null;
   /** Optional display label for the active channel (defaults to channelLogin). */
   channelDisplayName?: string | null;
-}
-
-interface PopoverCoords {
-  top: number;
-  left: number;
-}
-
-function computeCoords(el: HTMLElement | null): PopoverCoords {
-  if (!el) return { top: 48, left: 8 };
-  const r = el.getBoundingClientRect();
-  const width = Math.min(POPOVER_WIDTH, Math.max(240, window.innerWidth - 24));
-  const left = Math.max(12, Math.min(r.right - width, window.innerWidth - width - 12));
-  const top = Math.min(Math.round(r.bottom + 6), Math.max(12, window.innerHeight - 420));
-  return { top, left: Math.round(left) };
 }
 
 export default function ChatIdentityPopover({
@@ -733,7 +719,7 @@ export default function ChatIdentityPopover({
                     onClick={() => setTab('closet')}
                     className={`rounded-md px-2 py-1 text-xs font-medium transition-colors ${
                       tab === 'closet'
-                        ? 'bg-accent/15 text-accent-on-surface'
+                        ? 'bg-accent/15 text-textPrimary'
                         : 'text-textSecondary hover:text-textPrimary'
                     }`}
                   >
@@ -746,7 +732,7 @@ export default function ChatIdentityPopover({
                     onClick={() => setTab('swap')}
                     className={`rounded-md px-2 py-1 text-xs font-medium transition-colors ${
                       tab === 'swap'
-                        ? 'bg-accent/15 text-accent-on-surface'
+                        ? 'bg-accent/15 text-textPrimary'
                         : 'text-textSecondary hover:text-textPrimary'
                     }`}
                   >
@@ -790,7 +776,6 @@ export default function ChatIdentityPopover({
                       {normalizedChannel && (
                         <div
                           data-testid="channel-badges-section"
-                          className="rounded-lg border border-borderSubtle bg-textPrimary/[0.025] p-2"
                         >
                           <div className="mb-1.5 flex items-center justify-between gap-2 text-[10.5px] font-semibold tracking-wider text-textMuted">
                             <span className="truncate">
@@ -966,7 +951,7 @@ export default function ChatIdentityPopover({
                                       <span className="min-w-0 truncate">
                                         {showAllChannelOverrides
                                           ? `Hide global overrides for #${channelLabel}`
-                                          : `Pick a different badge just for #${channelLabel} (${channelOverrideBadges.length})`}
+                                          : `Badge for this channel only (${channelOverrideBadges.length})`}
                                       </span>
                                       {showAllChannelOverrides ? (
                                         <CaretUp size={12} className="shrink-0" aria-hidden />
@@ -1187,7 +1172,7 @@ export default function ChatIdentityPopover({
                     className="flex items-center justify-center gap-1.5 rounded-lg border border-borderSubtle bg-textPrimary/[0.03] px-2 py-1.5 text-xs font-medium text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
                   >
                     <UserCircle size={14} aria-hidden />
-                    <span>Edit profile</span>
+                    <span>Customize profile</span>
                   </button>
                   <button
                     type="button"

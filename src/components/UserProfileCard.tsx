@@ -526,7 +526,7 @@ const NicknameEditor: React.FC<NicknameEditorProps> = ({ userId, username, displ
     <div className="space-y-1">
       {!isEditing ? (
         <div className="flex items-center gap-2 px-3 py-1 text-xs text-textSecondary">
-          <span className="text-textMuted">Nickname:</span>
+          <span className="text-textMuted">Nickname</span>
           {savedNickname ? (
             <>
               <span className="text-textPrimary font-medium">{savedNickname}</span>
@@ -557,7 +557,7 @@ const NicknameEditor: React.FC<NicknameEditorProps> = ({ userId, username, displ
         </div>
       ) : (
         <div className="flex items-center gap-2 px-3 py-1">
-          <span className="text-xs text-textMuted">Nickname:</span>
+          <span className="text-xs text-textMuted">Nickname</span>
           <input
             ref={inputRef}
             type="text"
@@ -583,28 +583,30 @@ const NicknameEditor: React.FC<NicknameEditorProps> = ({ userId, username, displ
       )}
 
       <div className="flex items-center gap-2 px-3 py-1 text-xs text-textSecondary">
-        <span className="text-textMuted">Color:</span>
-        <input
-          type="color"
-          value={pickerValue}
-          onChange={(e) => commitColor(e.target.value)}
-          className="w-7 h-7 rounded cursor-pointer bg-transparent border border-borderSubtle"
-          aria-label="Override chat color"
-        />
-        {hasColorOverride ? (
-          <>
-            <span className="font-mono text-textPrimary">{savedColor}</span>
+        <span className="text-textMuted">Color</span>
+        <span className="ml-auto inline-flex items-center gap-2">
+          {hasColorOverride ? (
+            <span className="text-textPrimary tabular-nums">{savedColor}</span>
+          ) : (
+            <span className="tabular-nums">{fallbackColor}<span className="text-textMuted/70 ml-1">(Twitch)</span></span>
+          )}
+          <input
+            type="color"
+            value={pickerValue}
+            onChange={(e) => commitColor(e.target.value)}
+            className="w-5 h-5 rounded cursor-pointer bg-transparent border border-borderSubtle"
+            aria-label="Override chat color"
+          />
+          {hasColorOverride && (
             <button
               onClick={resetColor}
-              className="ml-auto p-1 hover:text-error transition-colors"
+              className="p-1 hover:text-error transition-colors"
               aria-label="Reset color"
             >
               <X size={12} />
             </button>
-          </>
-        ) : (
-          <span className="font-mono">{fallbackColor}<span className="text-textMuted/70 ml-1">(Twitch)</span></span>
-        )}
+          )}
+        </span>
       </div>
     </div>
   );
