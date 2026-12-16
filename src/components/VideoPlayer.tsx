@@ -93,6 +93,7 @@ import {
 import type { AudioBoostSettings, MutedRange, VodChapter } from '../types';
 import { AudioBoostControls } from './AudioBoostFaders';
 import { missingCodecsWords, missingTwitchCodecs } from '../utils/codecPreference';
+import { liveKeyRewind } from '../utils/liveKeyRewind';
 
 /** Whether this run already checked the video engine for Twitch's decoders. */
 let codecsWarned = false;
@@ -3427,19 +3428,26 @@ const VideoPlayer = () => {
         const edge = b.length > 0 ? b.end(b.length - 1) : video.currentTime;
         const held = b.length > 0 ? b.start(0) : 0;
         const desired = video.currentTime - STEP;
-        if (b.length > 0 && desired > held + 0.5 && edge - desired < LIVE_DVR_MAX_BEHIND_SECS) {
+        const hls = hlsRef.current;
+        const playing = hls ? (hls.levels[hls.currentLevel] ?? hls.levels[hls.loadLevel]) : undefined;
+        const move =
+          b.length > 0
+            ? liveKeyRewind({
+                currentTime: video.currentTime,
+                step: STEP,
+                bufferStart: held,
+                bufferEnd: edge,
+                windowStart: playing?.details?.fragments?.[0]?.start ?? null,
+                maxBehind: LIVE_DVR_MAX_BEHIND_SECS,
+              })
+            : { kind: 'recording' as const };
+        if (move.kind === 'seek') {
           deliberateBehindRef.current = true;
-          video.currentTime = desired;
+          video.currentTime = move.to;
           return;
         }
 
         if (store.liveRewindAvailable === false) {
-          const clampFloor = Math.max(held + 0.5, edge - LIVE_DVR_MAX_BEHIND_SECS + 1);
-          if (b.length > 0 && video.currentTime > clampFloor + 0.5) {
-            deliberateBehindRef.current = true;
-            video.currentTime = clampFloor;
-            return;
-          }
           store.addToast(
             store.liveRewindReason ??
               `${store.currentStream?.user_name || 'This channel'} has VODs turned off, so the broadcast can't be rewound`,
