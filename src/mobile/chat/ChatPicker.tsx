@@ -15,6 +15,7 @@ import { SevenTvAvatar } from '../../components/SevenTvAvatar';
 import { lastLiveLabel } from '../../utils/lastLive';
 import { formatViewerCount } from '../../utils/streamStats';
 import { CollabAvatarStack } from '../../components/SharedViewers';
+import { chatPickerQuery } from '../../utils/parseChannelInput';
 import { groupFor, isTogether, type ChannelGroup } from '../../utils/sharedViewers';
 
 /** A channel as `chat_picker`, `search_chat_rooms` and `chat_room_from_link` answer it. */
@@ -173,7 +174,7 @@ export const ChatPicker: React.FC<{
 
   useEffect(() => {
     let cancelled = false;
-    void invoke<PickerRow | null>('chat_room_from_link', { query })
+    void invoke<PickerRow | null>('chat_room_from_link', { query: chatPickerQuery(query) })
       .then((row) => !cancelled && setPasted(row ?? null))
       .catch(() => !cancelled && setPasted(null));
     return () => {
@@ -192,7 +193,7 @@ export const ChatPicker: React.FC<{
     setSearching(true);
     const timer = setTimeout(async () => {
       try {
-        const rows = await invoke<PickerRow[]>('search_chat_rooms', { query: q });
+        const rows = await invoke<PickerRow[]>('search_chat_rooms', { query: chatPickerQuery(q) });
         if (!cancelled) setResults(rows ?? []);
       } catch (err) {
         Logger.warn('[ChatPicker] search failed:', err);

@@ -44,9 +44,11 @@ import {
   kickSlugFromInput,
   kickSlugHasTwoSpellings,
   parseKickLink,
+  parseTwitchLink,
   parseTikTokLink,
   parseYouTubeIdentifier,
   parseYouTubeLink,
+  shareLinkAsInput,
 } from '../../utils/parseChannelInput';
 import {
   lookupError,
@@ -1180,8 +1182,10 @@ export default function MultiChatWindow() {
   }, []);
 
   const addChannel = useCallback(
-    async (rawLogin: string, provider: ProviderId = 'twitch', providedDisplayName?: string) => {
-      const trimmed = rawLogin.trim();
+    async (rawLogin: string, requestedProvider: ProviderId = 'twitch', providedDisplayName?: string) => {
+      const shared = shareLinkAsInput(rawLogin);
+      const trimmed = shared ? shared.text : rawLogin.trim();
+      const provider = shared ? shared.provider : requestedProvider;
       // A Kick source: chosen via the provider dropdown, or auto-detected from a
       // pasted kick.com link / "kick:" / "kick/" prefix. Read anonymously over
       // Kick's Pusher socket; no Twitch resolve.
@@ -1303,7 +1307,7 @@ export default function MultiChatWindow() {
         setShowAdd(false);
         return;
       }
-      const login = trimmed.toLowerCase().replace(/^#/, '');
+      const login = parseTwitchLink(trimmed) ?? trimmed.toLowerCase().replace(/^[#@]/, '');
       if (!login) {
         setAddError('Channel name is required');
         return;

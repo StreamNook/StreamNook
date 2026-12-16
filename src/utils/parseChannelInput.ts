@@ -136,6 +136,8 @@ export function parseTwitchLink(input: string): string | null {
 export function parseChannelInput(
   input: string,
 ): { provider: ProviderId; channel: string } | null {
+  const shared = parseStreamNookLink(input);
+  if (shared) return shared.provider === 'tiktok' ? null : shared;
   const kick = parseKickLink(input);
   if (kick) return { provider: 'kick', channel: kick };
   const twitch = parseTwitchLink(input);
@@ -154,7 +156,7 @@ export function linkPlatformOf(input: string): ProviderId | null {
   const s = input.trim();
   const fromLink = parseChannelInput(s);
   if (fromLink) return fromLink.provider;
-  return parseTikTokLink(s) ? 'tiktok' : null;
+  return parseStreamNookLink(s)?.provider === 'tiktok' || parseTikTokLink(s) ? 'tiktok' : null;
 }
 
 export function isTwitchLogin(s: string): boolean {
@@ -179,6 +181,8 @@ export function parseLinkInput(
 ): { provider: ProviderId; channel: string } | null {
   const s = raw.trim();
   if (!s) return null;
+  const shared = parseStreamNookLink(s);
+  if (shared) return shared;
   const fromLink = parseChannelInput(s);
   if (fromLink) return fromLink;
   // A TikTok link names TikTok whatever is picked. parseChannelInput leaves
@@ -208,4 +212,113 @@ export function parseLinkInput(
   }
   const kick = parseKickLink(`kick:${s}`);
   return kick ? { provider: 'kick', channel: kick } : null;
+}
+
+const SHARE_PROVIDERS: readonly ProviderId[] = ['twitch', 'kick', 'youtube', 'tiktok'];
+const APP_LINK_ACTIONS = new Set(['settings', 'open', 'badge', 'badges', 'category', 'categories']);
+
+function cleanSharedChannel(provider: ProviderId, raw: string): string | null {
+  const s = raw.trim();
+  if (provider === 'twitch') return /^[A-Za-z0-9_]{1,25}$/.test(s) ? s.toLowerCase() : null;
+  if (provider === 'kick') return /^[A-Za-z0-9_-]{1,64}$/.test(s) ? s.toLowerCase() : null;
+  if (provider === 'tiktok') {
+    const handle = s.replace(/^@/, '');
+    return /^[A-Za-z0-9_.]{1,64}$/.test(handle) ? handle.toLowerCase() : null;
+  }
+  if (provider === 'youtube') {
+    if (/^[A-Za-z0-9_-]{11}$/.test(s) || isYouTubeChannelId(s)) return s;
+    const handle = s.replace(/^@/, '');
+    return handle && HANDLE.test(handle) ? `@${handle}` : null;
+  }
+  return null;
+}
+
+function decodeSegment(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The stream a StreamNook share link names: `streamnook.app/w/<login>`,
+ * `streamnook.app/w/<provider>/<channel>`, and the `streamnook://watch/...`,
+ * `streamnook://w/...` and bare `streamnook://<login>` app forms. Mirrors
+ * `parse` in services/share_link.rs: a one-segment link is always Twitch.
+ * Null for anything else, including the other `streamnook://` links
+ * (settings, open, badge, category).
+ */
+export function parseStreamNookLink(
+  input: string,
+): { provider: ProviderId; channel: string } | null {
+  const s = input.trim();
+  if (!s || /\s/.test(s)) return null;
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(s);
+  let url: URL;
+  try {
+    url = new URL(hasScheme ? s : `https://${s}`);
+  } catch {
+    return null;
+  }
+  const path: string[] = [];
+  for (const part of url.pathname.split('/')) {
+    if (!part) continue;
+    const decoded = decodeSegment(part);
+    if (decoded === null) return null;
+    path.push(decoded);
+  }
+  let segments: string[];
+  if (url.protocol === 'streamnook:') {
+    const action = decodeSegment(url.hostname) ?? '';
+    if (!action) return null;
+    if (action === 'w' || action === 'watch') segments = path;
+    else if (path.length === 0 && !APP_LINK_ACTIONS.has(action.toLowerCase())) segments = [action];
+    else return null;
+  } else if (url.protocol === 'https:' || url.protocol === 'http:') {
+    const host = url.hostname.toLowerCase();
+    if (host !== 'streamnook.app' && host !== 'www.streamnook.app') return null;
+    if (path[0] !== 'w') return null;
+    segments = path.slice(1);
+  } else {
+    return null;
+  }
+  const first = segments[0];
+  if (!first) return null;
+  const named = SHARE_PROVIDERS.find((p) => p === first.toLowerCase());
+  const provider: ProviderId = named && segments[1] !== undefined ? named : 'twitch';
+  const raw = named && segments[1] !== undefined ? segments[1] : first;
+  const channel = cleanSharedChannel(provider, raw);
+  return channel ? { provider, channel } : null;
+}
+
+/**
+ * A share link as text the add-box parsers already take: a YouTube video id
+ * becomes its watch link (a bare id would read as a handle), anything else is
+ * the bare channel. Null when the text is not a StreamNook share link.
+ */
+export function shareLinkAsInput(
+  input: string,
+): { provider: ProviderId; text: string } | null {
+  const shared = parseStreamNookLink(input);
+  if (!shared) return null;
+  const isVideo = shared.provider === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(shared.channel);
+  return {
+    provider: shared.provider,
+    text: isVideo ? `https://www.youtube.com/watch?v=${shared.channel}` : shared.channel,
+  };
+}
+
+/**
+ * What the add-chat search should look up for what was typed or pasted: a
+ * StreamNook share link reduces to its channel (a Kick one to the `kick:` form
+ * Rust answers at once), a leading `@` is dropped, and anything else is
+ * searched as typed.
+ */
+export function chatPickerQuery(raw: string): string {
+  const shared = parseStreamNookLink(raw);
+  if (shared?.provider === 'twitch') return shared.channel;
+  if (shared?.provider === 'kick') return `kick:${shared.channel}`;
+  const s = raw.trim();
+  return s.startsWith('@') && !shared ? s.replace(/^@+/, '') : raw;
 }
