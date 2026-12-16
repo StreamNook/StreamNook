@@ -14,7 +14,7 @@ import { sameTags } from '../utils/streamTags';
 import { isMainWindow } from '../utils/platform';
 import { noteBootAction } from '../utils/noticeReport';
 import type { PlaybackAdapt } from '../utils/linkAdapt';
-import { learnedTierCap } from '../utils/tierRefusal';
+import { learnedTierCap, noteTierChosen } from '../utils/tierRefusal';
 
 /** Slot ids whose proxy start is currently in flight. The loader effect re-fires
  *  on every slots change, so this guards against re-invoking start_multi_nook for
@@ -23,11 +23,11 @@ import { learnedTierCap } from '../utils/tierRefusal';
 /** Default initial quality for a MultiNook tile: honor an explicit user quality
  *  cap (e.g. 1080p60 when >1080p is unsupported in their region) instead of
  *  always forcing 'best' (SN-19). */
-export function defaultMultiNookQuality(slotQuality?: string): string {
+export function defaultMultiNookQuality(slotQuality?: string, provider: ProviderId = 'twitch'): string {
   if (slotQuality) return slotQuality;
   const userQ = useAppStore.getState().settings.quality;
   if (userQ && userQ !== 'auto' && userQ !== 'best') return userQ;
-  return learnedTierCap() ?? 'best';
+  return (provider === 'twitch' ? learnedTierCap() : null) ?? 'best';
 }
 
 const inFlightStarts = new Map<string, string>();
@@ -396,7 +396,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
           const url = await invoke<string>('start_multi_nook', {
             streamId: slot.id,
             url: buildProviderUrl(slotProvider, slot.channelLogin),
-            quality: defaultMultiNookQuality(slot.quality),
+            quality: defaultMultiNookQuality(slot.quality, slotProvider),
             provider: slotProvider,
             small: cap !== null,
           });
@@ -1313,6 +1313,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
   changeSlotQuality: async (id: string, quality: string) => {
     const slot = get().slots.find(s => s.id === id);
     if (!slot || slot.quality === quality) return;
+    noteTierChosen(quality);
 
     // Stop the current proxy first so the restart picks up the new quality
     // cleanly (the proxy is keyed by streamId, so a fresh start replaces it).
@@ -1458,7 +1459,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
           const outcome = await invoke<'swapped' | 'restart'>('retier_multi_nook_tile', {
             streamId: s.id,
             url: buildProviderUrl(provider, s.channelLogin),
-            quality: defaultMultiNookQuality(s.quality),
+            quality: defaultMultiNookQuality(s.quality, provider),
             provider,
             small: cap !== null,
           });

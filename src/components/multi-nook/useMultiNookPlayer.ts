@@ -41,7 +41,7 @@ import { createRecovery } from '../../utils/recovery';
 import { isViewerPlay, shouldKeepHeldPause } from './keepHeldPause';
 import { isMediaHeld, syncTileVolume } from '../../utils/mediaHold';
 import { formatUptimeClock } from '../../utils/streamStats';
-import { noteTierPlayed, noteTierStepDown } from '../../utils/tierRefusal';
+import { isAbove1080, noteTierPlayed, noteTierStepDown } from '../../utils/tierRefusal';
 
 /** Whether the tile `streamId` plays the signed-in account's own Twitch
  *  channel, compared by login the way the Own channel shortcut finds it. */
@@ -741,7 +741,7 @@ export const useMultiNookPlayer = ({
       const markFirstFrame = () => {
         hasPlayedFirstFrame = true;
         prePlayFatalCount = 0;
-        noteTierPlayed(streamId, effectiveQualityRef.current);
+        noteTierPlayed(streamId, effectiveQualityRef.current, video.videoHeight);
       };
       video.addEventListener('playing', markFirstFrame, { once: true, signal: linkListeners.signal });
 
@@ -802,8 +802,9 @@ export const useMultiNookPlayer = ({
                   // if the tile isn't already pinned to 1080p or lower (SN-19).
                   const slot = usemultiNookStore.getState().slots.find((s) => s.id === streamId);
                   const currentQ = effectiveQualityRef.current ?? slot?.quality;
-                  const canStepDown =
-                    !currentQ || currentQ === 'best' || currentQ === 'auto' || /^1440|^2160/.test(currentQ);
+                  const offeredAbove1080 =
+                    hls.levels.length === 0 || hls.levels.some((level) => (level.height ?? 0) > 1080);
+                  const canStepDown = isAbove1080(currentQ) && offeredAbove1080;
                   if (canStepDown && (onStepDownQualityRef.current || slot)) {
                     Logger.warn(`[MultiNook-${streamId}] pre-play fatal on ${currentQ || 'best'}; stepping down to 1080p60`);
                     noteTierStepDown(streamId);

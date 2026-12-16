@@ -166,7 +166,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
   const mediaHeld = useMediaHeld();
 
   const configuredQuality = useAppStore((s) => s.settings.quality);
-  const effectiveQuality = defaultMultiNookQuality(slot.quality) || configuredQuality;
+  const effectiveQuality = defaultMultiNookQuality(slot.quality, slot.provider) || configuredQuality;
 
   const { videoRef, playerRef, isPlaying, isBuffering, error } = useMultiNookPlayer({
     streamUrl,
