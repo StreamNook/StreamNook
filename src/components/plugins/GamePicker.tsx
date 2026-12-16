@@ -148,7 +148,7 @@ function SortableGameTile({
           {numbered && (
             <span
               aria-hidden
-              className="pointer-events-none absolute left-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded bg-glass-ink/80 text-textSecondary opacity-65 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+              className="pointer-events-none absolute left-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded bg-glass-ink/80 text-textSecondary opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
             >
               <GripVertical size={12} />
             </span>
@@ -587,6 +587,8 @@ export function GamePicker({
       <div
         onMouseEnter={clearUndoTimer}
         onMouseLeave={armUndoTimer}
+        onFocus={clearUndoTimer}
+        onBlur={armUndoTimer}
         className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-borderSubtle bg-surface/60 px-3 py-1.5 text-[12px] text-textSecondary"
       >
         <span className="truncate">

@@ -5,7 +5,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { RotateCcw, RefreshCw, Link2, Plus, X, AlertTriangle, Play, Pause, Copy, Trash2, Pencil, Check, ChevronRight, LogIn, Download, Upload, Undo2, Redo2 } from 'lucide-react';
+import { RotateCcw, RefreshCw, Link2, Plus, X, AlertTriangle, Play, Pause, Copy, Trash2, Pencil, Check, ChevronRight, LogIn, Download, Upload, Undo2, Redo2, Info } from 'lucide-react';
 import { Tooltip } from '../../ui/Tooltip';
 import { Dropdown } from '../../ui/Dropdown';
 import { SettingsSection, SettingsRow, SettingsSubGroup, SegmentedSelect, SwitchList, sectionIdFromLabel, SETTINGS_REVEAL_EVENT } from '../../settings/_primitives';
@@ -1764,7 +1764,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
         ) : publishedUrl ? (
           <Tooltip content="OBS crops to the Browser Source size and never grows to fit, so it has to match your Layout size exactly.">
             <p className="inline-flex cursor-help items-center gap-1.5 text-[12px] leading-snug text-textMuted">
-              <AlertTriangle size={13} className="flex-shrink-0 text-warning" />
+              <Info size={13} className="flex-shrink-0 text-textMuted" />
               <span>
                 OBS Browser Source size:{' '}
                 <span className="font-semibold tabular-nums text-textSecondary">{style.width} × {style.height}</span>
