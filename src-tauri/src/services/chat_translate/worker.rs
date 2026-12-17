@@ -375,6 +375,14 @@ mod tests {
 
     const LONG: Duration = Duration::from_secs(30);
 
+    async fn until_an_engine_is_running(loads: &AtomicUsize) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while loads.load(Ordering::SeqCst) == 0 {
+            assert!(Instant::now() < deadline, "the translation thread never started");
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    }
+
     #[tokio::test]
     async fn a_route_through_english_runs_both_engines_in_order() {
         let (worker, loads) = worker(LONG);
@@ -443,7 +451,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_click_goes_first_and_the_busiest_room_gives_way() {
-        let (worker, _) = worker(LONG);
+        let (worker, loads) = worker(LONG);
         let mut lines = Vec::new();
         let ask = |text_: String, room: Option<&str>| {
             let (worker, room) = (Arc::clone(&worker), room.map(str::to_string));
@@ -453,7 +461,7 @@ mod tests {
             })
         };
         let first = ask("slow".into(), Some("busy"));
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        until_an_engine_is_running(&loads).await;
         let quiet_room = ask("calma".into(), Some("quiet"));
         tokio::time::sleep(Duration::from_millis(5)).await;
         for n in 0..AUTO_WAITING + 10 {
@@ -481,7 +489,7 @@ mod tests {
             let worker = Arc::clone(&worker);
             tokio::spawn(async move { worker.translate(one("es", "en"), text("slow"), Some("a".into())).await })
         };
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        until_an_engine_is_running(&loads).await;
         let lines: Vec<_> = (0..40)
             .map(|n| {
                 let worker = Arc::clone(&worker);
