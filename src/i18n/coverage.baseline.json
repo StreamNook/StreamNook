@@ -37,7 +37,7 @@
   "src/services/profileVisibility.ts": 29,
   "src/stores/AppStore.ts": 77,
   "src/stores/automodStore.ts": 1,
-  "src/stores/chatConnectionStore.ts": 34,
+  "src/stores/chatConnectionStore.ts": 30,
   "src/stores/chatPerfSampler.ts": 2,
   "src/stores/chatSlowModeStore.ts": 1,
   "src/stores/cheerPromptStore.ts": 1,

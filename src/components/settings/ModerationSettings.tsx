@@ -13,7 +13,7 @@ import { connectModRoomConsent, clearModeratedCache, loadModeratedChannelIds } f
 import { useSettingDefault, useSettingReset } from './settingReset';
 import { ModHoverPreview, ModLinePreview, ModSliderPreview } from './ChatPreview';
 import { HoverTimeoutsEditor, ModSliderStepsEditor } from './ModSliderSteps';
-import { UserCardSettings } from './ModerationCardSettings';
+import { RemovedMessagesSettings, UserCardSettings } from './ModerationCardSettings';
 import { LiveChatPreview } from './LiveChatPreview';
 import { useRequestSettingsWide } from './settingsWide';
 import { IS_MOBILE } from '../../utils/platform';
@@ -417,33 +417,7 @@ const ModerationSettings = () => {
         />
       </SettingsSection>
 
-      <SettingsSection
-        label="Removed Messages"
-        description="How timeouts, bans, and deletions show up inside the chat itself. By default a removed message stays in place with a strikethrough."
-      >
-        <SettingsRow
-          title="Action notices"
-          onReset={resetFor(['moderation.show_mod_messages', false])}
-          description="Announces mod actions inline: an extra row in chat when a mod times someone out, bans, or deletes a message. Stacks on top of the strikethrough you already see."
-          control={
-            <Toggle
-              enabled={mod.show_mod_messages ?? false}
-              onChange={() => setMod({ show_mod_messages: !(mod.show_mod_messages ?? false) })}
-            />
-          }
-        />
-        <SettingsRow
-          title="Hide strikethrough"
-          onReset={resetFor(['moderation.ignore_clear_chat', false])}
-          description="Banned, timed-out, and deleted messages stay exactly as they were, with no line through them."
-          control={
-            <Toggle
-              enabled={mod.ignore_clear_chat ?? false}
-              onChange={() => setMod({ ignore_clear_chat: !(mod.ignore_clear_chat ?? false) })}
-            />
-          }
-        />
-      </SettingsSection>
+      <RemovedMessagesSettings onPatch={setMod} />
 
       <SettingsSection
         label="Log Highlights"

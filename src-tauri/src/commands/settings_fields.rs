@@ -78,6 +78,8 @@ pub fn frontend_owned_defaults() -> Value {
             "timeout_presets": [1, 600, 3600, 86400],
             "card_actions": [],
             "confirm_bans": false,
+            "show_mod_messages": false,
+            "ignore_clear_chat": false,
         },
         "message_repeat": {
             "mode": "off",

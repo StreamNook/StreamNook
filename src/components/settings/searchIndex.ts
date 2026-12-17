@@ -2267,7 +2267,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Moderation',
     section: 'Removed Messages',
     title: 'Action notices',
-    description: 'Add an extra system row to chat when a mod times someone out, bans, or deletes a message (on top of the strikethrough you already see). Previously "Announce mod actions inline".'
+    description: 'Show ban, timeout, and deletion notices inline in chat as an extra system row when a mod times someone out, bans, or deletes a message (on top of the strikethrough you already see). Previously "Announce mod actions inline".'
   },
   {
     tab: 'Moderation',

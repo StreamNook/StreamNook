@@ -54,6 +54,7 @@ import { withClearedEntry } from './clearedContexts';
 import { countNew, countsAsNew } from '../utils/countableRow';
 import { setSettingNeed } from '../utils/settingNeeds';
 import type { OwnSmilies, SmileyStyle, SmileySwap } from '../components/settings/smileyStyle';
+import { t as translate } from '../i18n';
 
 // Per-channel limits: a 5-channel MultiChat caps memory at 5x the single-channel ceiling.
 const CHAT_HISTORY_MAX = 100;
@@ -2918,15 +2919,15 @@ function handleWsMessage(raw: string) {
         if (ch) {
           const joinKey = modJoinKey(ch, 'msg', String(parsed.target_msg_id));
           const named = takePendingModEntry(joinKey);
-          const who = delLogin ?? 'a user';
+          const who = delLogin ?? translate('chat-mod-notice-unnamed-user');
           const why = (parsed.reason as string) || '';
           const rowId = injectSystemMessage(
             ch,
             named
               ? namedModLine(named)
               : why
-                ? `${who}'s message was deleted (${why}).`
-                : `${who}'s message was deleted by a moderator.`,
+                ? translate('chat-mod-notice-deleted-reason', { user: who, reason: why })
+                : translate('chat-mod-notice-deleted', { user: who }),
             undefined,
             systemSourceFor(ch),
             undefined,
@@ -2958,26 +2959,59 @@ function handleWsMessage(raw: string) {
         // anything that arrived in the current (not-yet-flushed) frame.
         flushPendingNow();
         const ch = (parsed.channel as string | undefined)?.toLowerCase();
+        const targetUserId =
+          parsed.target_user_id !== undefined &&
+          parsed.target_user_id !== null &&
+          String(parsed.target_user_id).length > 0
+            ? String(parsed.target_user_id)
+            : undefined;
+        const isTimeout = parsed.ban_duration !== undefined && parsed.ban_duration !== null;
         const modSettings = useAppStore.getState().settings.moderation;
         const ignoreClear = modSettings?.ignore_clear_chat ?? false;
+        let lastMessage: string | undefined;
+        let recoveredName: string | undefined;
+        let removedCount = 0;
+        if (targetUserId && ch) {
+          const targetSlice = useChatConnectionStore.getState().channels.get(ch);
+          if (targetSlice) {
+            for (const msg of targetSlice.messages) {
+              const msgUserId =
+                typeof msg !== 'string'
+                  ? msg.user_id
+                  : msg.match?.(/(?:^@|;)user-id=([^;]+)/)?.[1];
+              if (msgUserId !== targetUserId) continue;
+              removedCount += 1;
+              if (typeof msg !== 'string') {
+                recoveredName = msg.display_name || msg.username || recoveredName;
+              } else {
+                const rawName =
+                  msg.match(/(?:^@|;)display-name=([^;\s]+)/)?.[1] ||
+                  msg.match(/:([^!\s]+)![^@\s]+@/)?.[1];
+                if (rawName) recoveredName = rawName;
+              }
+              const text =
+                typeof msg !== 'string'
+                  ? (msg.content as string | undefined)
+                  : msg.match?.(/PRIVMSG #\w+ :(.+)$/)?.[1];
+              if (typeof text === 'string' && text.trim()) lastMessage = text.trim();
+            }
+          }
+        }
+        const targetName =
+          (typeof parsed.target_user === 'string' && parsed.target_user.trim()
+            ? parsed.target_user.trim()
+            : undefined) || recoveredName;
         // A moderator's EventSub entry for this same action may have landed
         // first; it names who acted and why.
         const joinKey = ch
-          ? parsed.target_user_id
-            ? modJoinKey(
-                ch,
-                parsed.ban_duration !== undefined && parsed.ban_duration !== null ? 'timeout' : 'ban',
-                String(parsed.target_user_id),
-              )
+          ? targetUserId
+            ? modJoinKey(ch, isTimeout ? 'timeout' : 'ban', targetUserId)
             : modJoinKey(ch, 'clear')
           : null;
         const named = joinKey ? takePendingModEntry(joinKey) : null;
         const apply = (slice: ChannelSlice) => {
-          if (!parsed.target_user_id) return; // full chat clear — UI doesn't track this today
-          const modType: 'timeout' | 'ban' =
-            parsed.ban_duration !== undefined && parsed.ban_duration !== null
-              ? 'timeout'
-              : 'ban';
+          if (!targetUserId) return;
+          const modType: 'timeout' | 'ban' = isTimeout ? 'timeout' : 'ban';
           const affected = new Set<string>();
           const present = new Set<string>();
           for (const msg of slice.messages) {
@@ -2988,7 +3022,7 @@ function handleWsMessage(raw: string) {
             const msgId =
               typeof msg !== 'string' ? msg.id : msg.match?.(/(?:^|;)id=([^;]+)/)?.[1];
             if (msgId) present.add(msgId);
-            if (msgUserId === parsed.target_user_id && msgId) affected.add(msgId);
+            if (msgUserId === targetUserId && msgId) affected.add(msgId);
           }
           if (ignoreClear) {
             rememberOverlayRemoval(slice, affected);
@@ -2996,11 +3030,11 @@ function handleWsMessage(raw: string) {
           }
           const rawTs = parsed.timestamp !== undefined ? Number(parsed.timestamp) : NaN;
           const clearedAtMs = Number.isFinite(rawTs) && rawTs > 0 ? rawTs : Date.now();
-          slice.clearedUserContexts = withClearedEntry(slice.clearedUserContexts, present, parsed.target_user_id, {
+          slice.clearedUserContexts = withClearedEntry(slice.clearedUserContexts, present, targetUserId, {
             context: {
               type: modType,
               duration: parsed.ban_duration,
-              username: parsed.target_user,
+              username: targetName,
               ...namedContext(named),
             },
             affectedMessageIds: affected,
@@ -3010,33 +3044,36 @@ function handleWsMessage(raw: string) {
         if (ch) withSlice(ch, apply);
         else for (const s of useChatConnectionStore.getState().channels.values()) apply(s);
         let modRowId: string | null = null;
+        const source = ch ? systemSourceFor(ch) : undefined;
         if (ch && named) {
-          modRowId = injectSystemMessage(ch, namedModLine(named), undefined, undefined, undefined, {
+          modRowId = injectSystemMessage(ch, namedModLine(named), undefined, source, undefined, {
             'sn-mod-action': '1',
           });
-        } else if (ch && parsed.target_user_id) {
-          const who = parsed.target_user ?? 'A user';
+        } else if (ch && targetUserId) {
+          const who = targetName ?? translate('chat-mod-notice-unnamed-user');
           let line: string;
-          if (parsed.ban_duration !== undefined && parsed.ban_duration !== null) {
+          if (isTimeout) {
             const secs = parsed.ban_duration as number;
             const human =
               secs >= 86400 ? `${Math.round(secs / 86400)}d` :
               secs >= 3600  ? `${Math.round(secs / 3600)}h` :
               secs >= 60    ? `${Math.round(secs / 60)}m` :
               `${secs}s`;
-            line = `${who} was timed out for ${human}.`;
+            line = translate('chat-mod-notice-timed-out', { user: who, duration: human });
+          } else if (parsed.provider === 'youtube') {
+            line = translate('chat-mod-notice-removed', { user: who });
           } else {
-            line = `${who} was banned.`;
+            line = translate('chat-mod-notice-banned', { user: who });
           }
-          modRowId = injectSystemMessage(ch, line, undefined, undefined, undefined, {
+          modRowId = injectSystemMessage(ch, line, undefined, source, undefined, {
             'sn-mod-action': '1',
           });
-        } else if (ch && !parsed.target_user_id) {
+        } else if (ch && !targetUserId) {
           modRowId = injectSystemMessage(
             ch,
-            'Chat was cleared by a moderator.',
+            translate('chat-mod-notice-cleared'),
             undefined,
-            undefined,
+            source,
             undefined,
             { 'sn-mod-action': '1' },
           );
@@ -3050,36 +3087,7 @@ function handleWsMessage(raw: string) {
         // moderate the channel.
         {
           const appState = useAppStore.getState();
-          if (parsed.target_user_id) {
-            const isTimeout = parsed.ban_duration !== undefined && parsed.ban_duration !== null;
-            // Surface the target's most recent message as the likely reason,
-            // mirroring how deletions show the removed text. CLEARCHAT carries no
-            // message, so read it back from history: CLEARCHAT only marks messages
-            // cleared, it does not drop them. Chronological order means the last
-            // match wins. Also recovers what the frame omits: display name
-            // (YouTube/Kick give only an id) and cleared count.
-            let lastMessage: string | undefined;
-            let recoveredName: string | undefined;
-            let removedCount = 0;
-            const targetSlice = ch ? useChatConnectionStore.getState().channels.get(ch) : undefined;
-            if (targetSlice) {
-              for (const msg of targetSlice.messages) {
-                const msgUserId =
-                  typeof msg !== 'string'
-                    ? msg.user_id
-                    : msg.match?.(/(?:^@|;)user-id=([^;]+)/)?.[1];
-                if (msgUserId !== parsed.target_user_id) continue;
-                removedCount += 1;
-                if (typeof msg !== 'string') {
-                  recoveredName = msg.display_name || msg.username || recoveredName;
-                }
-                const text =
-                  typeof msg !== 'string'
-                    ? (msg.content as string | undefined)
-                    : msg.match?.(/PRIVMSG #\w+ :(.+)$/)?.[1];
-                if (typeof text === 'string' && text.trim()) lastMessage = text.trim();
-              }
-            }
+          if (targetUserId) {
             appState.addModLog({
               id: `irc-${Date.now()}-${Math.random()}`,
               // YouTube's anonymous feed can't distinguish a timeout from a permanent
@@ -3088,8 +3096,8 @@ function handleWsMessage(raw: string) {
               action: isTimeout ? 'timeout' : parsed.provider === 'youtube' ? 'removed' : 'ban',
               timestamp: new Date().toISOString(),
               moderator_name: (parsed.moderator as string) || 'A moderator',
-              target_user_name: (parsed.target_user as string) || recoveredName || undefined,
-              target_user_id: (parsed.target_user_id as string) || undefined,
+              target_user_name: targetName || undefined,
+              target_user_id: targetUserId,
               target_user_login: (parsed.target_user as string) || undefined,
               duration: isTimeout ? (parsed.ban_duration as number) : undefined,
               removed_count: removedCount || undefined,

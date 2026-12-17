@@ -415,6 +415,9 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'Which channels': ListFilter,
   'Instant alerts': Zap,
   'How often to check': AlarmClock,
+
+  'Action notices': Megaphone,
+  'Hide strikethrough': EyeOff,
 };
 
 /** Short names that mean different things in different sections ("Style",

@@ -3882,6 +3882,45 @@
   },
   {
    "page": "moderation",
+   "section": "Removed Messages",
+   "title": "Action notices",
+   "paths": [
+    "moderation.show_mod_messages"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Announces mod actions inline: an extra row in chat when a mod times someone out, bans, or deletes a message.",
+   "aliases": [
+    "ban",
+    "banned",
+    "timeout",
+    "timed out",
+    "ban notice",
+    "timeout notice",
+    "mod notices",
+    "chatterino",
+    "deleted"
+   ]
+  },
+  {
+   "page": "moderation",
+   "section": "Removed Messages",
+   "title": "Hide strikethrough",
+   "paths": [
+    "moderation.ignore_clear_chat"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Banned, timed-out, and deleted messages stay exactly as they were, with no line through them.",
+   "aliases": [
+    "strikethrough",
+    "deleted",
+    "cleared",
+    "removed"
+   ]
+  },
+  {
+   "page": "moderation",
    "section": "User Cards",
    "title": "Timeout lengths",
    "paths": [
