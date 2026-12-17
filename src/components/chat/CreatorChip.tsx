@@ -7,6 +7,7 @@ import { ExternalLink, UserRound } from 'lucide-react';
 
 import type { EmoteCreator } from '../../services/emoteCredit';
 import { openExternal } from '../../utils/openExternal';
+import { useT, type TranslateFn } from '../../i18n';
 
 /** Two letters for a picture that is missing or failed to load. */
 function initials(name: string): string {
@@ -45,9 +46,11 @@ function CreatorAvatar({ name, url, px }: { name: string; url?: string; px: numb
 
 /** Where a creator's click goes, as the line under their name: Rust's words, or (for a creator
  *  built outside Rust, the emote sets page) the same words made here. */
-function destination(creator: EmoteCreator): string {
+function destination(creator: EmoteCreator, t: TranslateFn): string {
   if (creator.destination) return creator.destination;
-  return creator.link.kind === 'twitch' ? 'Twitch profile' : `${creator.link.site} profile`;
+  return creator.link.kind === 'twitch'
+    ? t('creator-chip-twitch-profile')
+    : t('creator-chip-site-profile', { site: creator.link.site });
 }
 
 /** Where a creator's click goes: their page on a site; a Twitch account into the phone's profile
@@ -103,9 +106,11 @@ export function CreatorChip({
   /** The phone: a Twitch account opens the pane's own profile sheet instead of the main window's. */
   onOpenTwitch?: (creator: EmoteCreator) => void;
 }) {
+  const t = useT();
   const external = creator.link.kind === 'web';
   const Icon = external ? ExternalLink : UserRound;
-  const label = `${creator.name}, ${destination(creator)}`;
+  const where = destination(creator, t);
+  const label = `${creator.name}, ${where}`;
   if (compact) {
     return (
       <button
@@ -115,7 +120,7 @@ export function CreatorChip({
         className="group inline-flex max-w-full items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-xs text-textSecondary transition-colors hover:bg-glass hover:text-textPrimary focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/70"
       >
         <CreatorAvatar name={creator.name} url={creator.avatarUrl} px={16} />
-        <span className="truncate">by {creator.name}</span>
+        <span className="truncate">{t('creator-chip-by', { name: creator.name })}</span>
         <Icon size={11} className="shrink-0 opacity-0 transition-opacity group-hover:opacity-70 group-focus-visible:opacity-70" />
       </button>
     );
@@ -130,7 +135,7 @@ export function CreatorChip({
       <CreatorAvatar name={creator.name} url={creator.avatarUrl} px={28} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[13px] font-medium leading-tight text-textPrimary">{creator.name}</span>
-        <span className="truncate text-[11px] leading-tight text-textSecondary">{destination(creator)}</span>
+        <span className="truncate text-[11px] leading-tight text-textSecondary">{where}</span>
       </span>
       <Icon size={14} className="shrink-0 text-textMuted transition-colors group-hover:text-textPrimary" />
     </button>

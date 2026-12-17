@@ -51,6 +51,7 @@ import {
   type ChannelBadgesResult,
 } from '../../utils/channelBadgesCache';
 import { computeCoords, POPOVER_WIDTH, type PopoverCoords } from './identityPopoverPlacement';
+import { t as translate, useT } from '../../i18n';
 
 const LIGHT_WARN =
   '[html[data-theme-tone=light]_&]:text-[color-mix(in_srgb,var(--color-warning)_52%,black)]';
@@ -74,6 +75,7 @@ export default function ChatIdentityPopover({
   channelId,
   channelDisplayName,
 }: ChatIdentityPopoverProps) {
+  const t = useT();
   const [tab, setTab] = useState<'closet' | 'swap'>('closet');
   const [coords, setCoords] = useState<PopoverCoords>({ top: 48, left: 8 });
   const { open, setOpen, triggerRef } = usePopoverTrigger(control, (from) => setCoords(computeCoords(from)));
@@ -352,7 +354,7 @@ export default function ChatIdentityPopover({
       });
     } catch (err) {
       usePicksStore.getState().setExt(before);
-      useAppStore.getState().addToast(`Could not switch Twitch badge: ${String(err)}`, 'error');
+      useAppStore.getState().addToast(translate('chat-identity-popover-twitch-badge-failed', { error: String(err) }), 'error');
     } finally {
       setBusyKey(null);
     }
@@ -377,7 +379,7 @@ export default function ChatIdentityPopover({
       applyLocalCosmeticSelection(userId, buildQuickSeventvBadgeSelection(nextId, entry));
     } catch (err) {
       usePicksStore.getState().setExt(before);
-      useAppStore.getState().addToast(`Could not switch 7TV badge: ${String(err)}`, 'error');
+      useAppStore.getState().addToast(translate('chat-identity-popover-seventv-badge-failed', { error: String(err) }), 'error');
     } finally {
       setBusyKey(null);
     }
@@ -405,7 +407,7 @@ export default function ChatIdentityPopover({
       );
     } catch (err) {
       usePicksStore.getState().setExt(before);
-      useAppStore.getState().addToast(`Could not switch 7TV paint: ${String(err)}`, 'error');
+      useAppStore.getState().addToast(translate('chat-identity-popover-seventv-paint-failed', { error: String(err) }), 'error');
     } finally {
       setBusyKey(null);
     }
@@ -424,7 +426,7 @@ export default function ChatIdentityPopover({
       });
     } catch (err) {
       usePicksStore.getState().setExt(before);
-      useAppStore.getState().addToast(`Could not update chat color: ${String(err)}`, 'error');
+      useAppStore.getState().addToast(translate('chat-identity-popover-color-failed', { error: String(err) }), 'error');
     } finally {
       setBusyKey(null);
     }
@@ -468,7 +470,7 @@ export default function ChatIdentityPopover({
       if (!isApprovalClosedError(err)) {
         useAppStore
           .getState()
-          .addToast(formatChannelBadgeError(err, 'Could not switch channel badge'), 'error');
+          .addToast(formatChannelBadgeError(err, translate('chat-identity-popover-channel-badge-failed')), 'error');
       }
     } finally {
       setBusyKey((cur) => (cur === myBusyKey ? null : cur));
@@ -511,7 +513,7 @@ export default function ChatIdentityPopover({
       if (!isApprovalClosedError(err)) {
         useAppStore
           .getState()
-          .addToast(formatChannelBadgeError(err, 'Could not switch role badge'), 'error');
+          .addToast(formatChannelBadgeError(err, translate('chat-identity-popover-role-badge-failed')), 'error');
       }
     } finally {
       setBusyKey((cur) => (cur === myBusyKey ? null : cur));
@@ -595,12 +597,12 @@ export default function ChatIdentityPopover({
   }, [wornAuthorityBadge, previewTwitchBadge, wornSeventvBadge, wornSnBadge, storedBadgeOrder]);
 
   const triggerButton = (
-    <Tooltip content="Closet: change your look" side="bottom" disabled={open} suppressPointerFocus>
+    <Tooltip content={t('chat-identity-popover-closet-tooltip')} side="bottom" disabled={open} suppressPointerFocus>
       <button
         ref={triggerRef}
         type="button"
         onClick={handleToggleOpen}
-        aria-label="Closet and badges"
+        aria-label={t('chat-identity-popover-title')}
         aria-haspopup="dialog"
         aria-expanded={open}
         className={
@@ -637,7 +639,7 @@ export default function ChatIdentityPopover({
               <motion.div
                 ref={popoverRef}
                 role="dialog"
-                aria-label="Closet and badges"
+                aria-label={t('chat-identity-popover-title')}
                 tabIndex={-1}
                 data-keeps-player-fullscreen=""
                 data-sn-owns-keys=""
@@ -660,12 +662,12 @@ export default function ChatIdentityPopover({
                 <div className="flex items-center justify-between gap-2 pb-2">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <CoatHanger size={15} weight="bold" className="shrink-0 text-accent-on-surface" aria-hidden />
-                    <span className="truncate text-[13px] font-semibold text-textPrimary">Closet and badges</span>
+                    <span className="truncate text-[13px] font-semibold text-textPrimary">{t('chat-identity-popover-title')}</span>
                   </div>
                   <button
                     type="button"
                     onClick={close}
-                    aria-label="Close chat identity popover"
+                    aria-label={t('chat-identity-popover-close')}
                     className="-mr-1 grid h-5 w-5 shrink-0 place-items-center rounded-md text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
                   >
                     <X size={11} weight="bold" aria-hidden />
@@ -702,14 +704,14 @@ export default function ChatIdentityPopover({
                           : 'text-textSecondary'
                       }
                     >
-                      : how you look in chat
+                      {t('chat-identity-popover-preview-note')}
                     </span>
                   </span>
                 </div>
 
                 <div
                   role="tablist"
-                  aria-label="Change your look"
+                  aria-label={t('chat-identity-popover-tabs-label')}
                   className="mb-2.5 grid grid-cols-2 gap-1 rounded-lg border border-borderSubtle bg-textPrimary/[0.04] p-0.5"
                 >
                   <button
@@ -723,7 +725,9 @@ export default function ChatIdentityPopover({
                         : 'text-textSecondary hover:text-textPrimary'
                     }`}
                   >
-                    Closet{looks.length > 0 ? ` (${looks.length})` : ''}
+                    {looks.length > 0
+                      ? t('chat-identity-popover-closet-tab-count', { count: looks.length })
+                      : t('chat-identity-popover-closet-tab')}
                   </button>
                   <button
                     type="button"
@@ -736,7 +740,7 @@ export default function ChatIdentityPopover({
                         : 'text-textSecondary hover:text-textPrimary'
                     }`}
                   >
-                    One at a time
+                    {t('chat-identity-popover-one-at-a-time')}
                   </button>
                 </div>
 
@@ -756,15 +760,15 @@ export default function ChatIdentityPopover({
                         type="text"
                         value={swapQuery}
                         onChange={(e) => setSwapQuery(e.target.value)}
-                        placeholder="Search badges and paints..."
-                        aria-label="Search badges and paints"
+                        placeholder={t('chat-identity-popover-search-placeholder')}
+                        aria-label={t('chat-identity-popover-search-label')}
                         className="w-full rounded-lg border border-borderSubtle bg-textPrimary/[0.04] py-1.5 pl-8 pr-7 text-xs text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
                       />
                       {swapQuery.length > 0 && (
                         <button
                           type="button"
                           onClick={() => setSwapQuery('')}
-                          aria-label="Clear search"
+                          aria-label={t('common-clear-search')}
                           className="absolute right-1.5 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-textMuted transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
                         >
                           <X size={11} weight="bold" aria-hidden />
@@ -779,28 +783,28 @@ export default function ChatIdentityPopover({
                         >
                           <div className="mb-1.5 flex items-center justify-between gap-2 text-[10.5px] font-semibold tracking-wider text-textMuted">
                             <span className="truncate">
-                              <span className="uppercase">This channel</span>
+                              <span className="uppercase">{t('chat-identity-popover-this-channel')}</span>
                               <span className="normal-case font-medium tracking-normal text-textSecondary">
                                 {' '}· #{channelLabel}
                               </span>
                             </span>
                             {channelData && !channelData.drops_signed_in ? (
                               <span className={`shrink-0 normal-case font-normal tracking-normal text-warning ${LIGHT_WARN}`}>
-                                Drops sign-in needed
+                                {t('chat-identity-popover-drops-sign-in')}
                               </span>
                             ) : channelData?.has_override ? (
                               <span className="shrink-0 rounded border border-accent/35 bg-accent/10 px-1.5 py-[1px] text-[10px] font-medium leading-tight normal-case tracking-normal text-textPrimary">
-                                Custom
+                                {t('common-custom')}
                               </span>
                             ) : channelData ? (
                               <span className="shrink-0 text-[10px] font-normal normal-case tracking-normal text-textMuted">
-                                Using global
+                                {t('chat-identity-popover-using-global')}
                               </span>
                             ) : null}
                           </div>
 
                           {channelLoading ? (
-                            <div className="grid grid-cols-6 gap-1" aria-label="Loading channel badges">
+                            <div className="grid grid-cols-6 gap-1" aria-label={t('chat-identity-popover-loading-channel')}>
                               {Array.from({ length: 6 }).map((_, idx) => (
                                 <div
                                   key={idx}
@@ -810,25 +814,25 @@ export default function ChatIdentityPopover({
                             </div>
                           ) : channelError && !channelData ? (
                             <div className="flex items-center justify-between gap-2 rounded-lg border border-borderSubtle bg-textPrimary/[0.03] px-2.5 py-2 text-[11px] text-textSecondary">
-                              <span className="truncate">Could not load #{channelLabel} badges.</span>
+                              <span className="truncate">{t('chat-identity-popover-channel-load-failed', { channel: channelLabel })}</span>
                               <button
                                 type="button"
                                 onClick={() => setChannelReloadSeq((n) => n + 1)}
                                 className="inline-flex shrink-0 items-center gap-1 rounded-md border border-borderSubtle px-2 py-0.5 text-[11px] font-medium text-textPrimary transition-colors hover:bg-textPrimary/[0.08]"
                               >
                                 <ArrowCounterClockwise size={11} aria-hidden />
-                                <span>Retry</span>
+                                <span>{t('common-retry')}</span>
                               </button>
                             </div>
                           ) : channelData && !channelData.drops_signed_in ? (
                             <div className="flex items-center justify-between gap-2 text-[11px] text-textMuted">
-                              <span className="min-w-0">Sign in to Drops to pick a badge for #{channelLabel}.</span>
+                              <span className="min-w-0">{t('chat-identity-popover-channel-sign-in', { channel: channelLabel })}</span>
                               <button
                                 type="button"
                                 onClick={handleConnectDrops}
                                 className="shrink-0 rounded-md border border-borderSubtle bg-textPrimary/[0.04] px-2 py-1 text-[11px] font-medium text-textPrimary transition-colors hover:bg-textPrimary/[0.10]"
                               >
-                                Connect
+                                {t('common-connect')}
                               </button>
                             </div>
                           ) : channelData ? (
@@ -836,7 +840,7 @@ export default function ChatIdentityPopover({
                               {filteredAuthorityBadges.length > 0 && (
                                 <div>
                                   <div className="mb-1 text-[10px] font-medium text-textMuted">
-                                    Channel role
+                                    {t('chat-identity-popover-channel-role')}
                                   </div>
                                   <div className="grid grid-cols-6 gap-1">
                                     {filteredAuthorityBadges.map((badge) => (
@@ -849,7 +853,7 @@ export default function ChatIdentityPopover({
                                           type="button"
                                           disabled={Boolean(busyKey)}
                                           onClick={() => void handleQuickAuthorityBadge(badge)}
-                                          aria-label={`Role badge: ${badge.title}`}
+                                          aria-label={t('chat-identity-popover-role-badge-label', { name: badge.title })}
                                           aria-pressed={badge.is_selected}
                                           className={`grid h-9 place-items-center rounded-lg border transition-colors ${
                                             badge.is_selected
@@ -873,20 +877,20 @@ export default function ChatIdentityPopover({
                                 <div className="space-y-1.5">
                                   {filteredAuthorityBadges.length > 0 && (
                                     <div className="text-[10px] font-medium text-textMuted">
-                                      Channel badge
+                                      {t('chat-identity-popover-channel-badge')}
                                     </div>
                                   )}
                                   {(filterTerm || showAllChannelOverrides || channelPrimaryBadges.length > 0) ? (
                                     <div className="grid grid-cols-6 gap-1">
                                       <Tooltip
-                                        content={`Use global Twitch badge in #${channelLabel}`}
+                                        content={t('chat-identity-popover-use-global-tooltip', { channel: channelLabel })}
                                         side="top"
                                       >
                                         <button
                                           type="button"
                                           disabled={Boolean(busyKey)}
                                           onClick={() => void handleQuickChannelBadge(null)}
-                                          aria-label={`Use global badge in ${channelLabel}`}
+                                          aria-label={t('chat-identity-popover-use-global-label', { channel: channelLabel })}
                                           aria-pressed={!channelData.has_override}
                                           className={`flex h-9 flex-col items-center justify-center gap-0.5 rounded-lg border transition-colors ${
                                             !channelData.has_override
@@ -895,7 +899,7 @@ export default function ChatIdentityPopover({
                                           }`}
                                         >
                                           <Globe size={13} aria-hidden />
-                                          <span className="text-[8.5px] font-medium leading-none">Global</span>
+                                          <span className="text-[8.5px] font-medium leading-none">{t('chat-identity-popover-global')}</span>
                                         </button>
                                       </Tooltip>
 
@@ -909,8 +913,8 @@ export default function ChatIdentityPopover({
                                             key={`ch:${badge.id}/${badge.version}`}
                                             content={
                                               isChannelOnly
-                                                ? `${badge.title} · #${channelLabel}`
-                                                : `${badge.title} (only in #${channelLabel})`
+                                                ? t('chat-identity-popover-badge-channel-only', { title: badge.title, channel: channelLabel })
+                                                : t('chat-identity-popover-badge-override', { title: badge.title, channel: channelLabel })
                                             }
                                             side="top"
                                           >
@@ -918,7 +922,7 @@ export default function ChatIdentityPopover({
                                               type="button"
                                               disabled={Boolean(busyKey)}
                                               onClick={() => void handleQuickChannelBadge(badge)}
-                                              aria-label={`${badge.title} in ${channelLabel}`}
+                                              aria-label={t('chat-identity-popover-badge-in-channel-label', { title: badge.title, channel: channelLabel })}
                                               aria-pressed={badge.is_selected}
                                               className={`grid h-9 place-items-center rounded-lg border transition-colors ${
                                                 badge.is_selected
@@ -938,7 +942,7 @@ export default function ChatIdentityPopover({
                                     </div>
                                   ) : (
                                     <p className="text-[11px] text-textMuted">
-                                      Using your global badge. No channel-specific badges earned in #{channelLabel} yet.
+                                      {t('chat-identity-popover-using-global-note', { channel: channelLabel })}
                                     </p>
                                   )}
 
@@ -950,8 +954,8 @@ export default function ChatIdentityPopover({
                                     >
                                       <span className="min-w-0 truncate">
                                         {showAllChannelOverrides
-                                          ? `Hide global overrides for #${channelLabel}`
-                                          : `Badge for this channel only (${channelOverrideBadges.length})`}
+                                          ? t('chat-identity-popover-hide-overrides', { channel: channelLabel })
+                                          : t('chat-identity-popover-show-overrides', { count: channelOverrideBadges.length })}
                                       </span>
                                       {showAllChannelOverrides ? (
                                         <CaretUp size={12} className="shrink-0" aria-hidden />
@@ -964,8 +968,8 @@ export default function ChatIdentityPopover({
                               ) : (
                                 <p className="text-[11px] text-textMuted">
                                   {filterTerm
-                                    ? `No matching badges for #${channelLabel}.`
-                                    : `No channel badges earned in #${channelLabel} yet.`}
+                                    ? t('chat-identity-popover-no-matching-channel', { channel: channelLabel })
+                                    : t('chat-identity-popover-no-channel-badges', { channel: channelLabel })}
                                 </p>
                               )}
                             </div>
@@ -976,15 +980,15 @@ export default function ChatIdentityPopover({
                       <div>
                         <div className="mb-1.5 flex items-center justify-between gap-2 text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
                           <span className="truncate">
-                            {normalizedChannel ? 'Global Twitch badge' : 'Twitch badge'}
+                            {normalizedChannel ? t('chat-identity-popover-global-twitch-badge') : t('chat-identity-popover-twitch-badge')}
                           </span>
                           {!ext?.drops_signed_in ? (
                             <span className={`shrink-0 normal-case font-normal tracking-normal text-warning ${LIGHT_WARN}`}>
-                              Drops sign-in needed
+                              {t('chat-identity-popover-drops-sign-in')}
                             </span>
                           ) : normalizedChannel && channelData?.has_override ? (
                             <span className="max-w-[55%] shrink-0 truncate text-[10px] font-normal normal-case tracking-normal text-textMuted">
-                              Overridden in #{channelLabel}
+                              {t('chat-identity-popover-overridden', { channel: channelLabel })}
                             </span>
                           ) : null}
                         </div>
@@ -1012,28 +1016,28 @@ export default function ChatIdentityPopover({
                         ) : (
                           <p className="text-[11px] text-textMuted">
                             {filterTerm === '' && !ext?.drops_signed_in
-                              ? 'Sign in to Drops to pick a Twitch badge.'
-                              : 'No matching Twitch badges.'}
+                              ? t('chat-identity-popover-twitch-sign-in')
+                              : t('chat-identity-popover-no-matching-twitch')}
                           </p>
                         )}
                       </div>
 
                       <div>
                         <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
-                          <span>7TV badge</span>
+                          <span>{t('chat-identity-popover-seventv-badge')}</span>
                           {ext && !ext.seventv_signed_in && (
                             <span className={`normal-case font-normal text-warning ${LIGHT_WARN}`}>
-                              Connect 7TV
+                              {t('chat-identity-popover-connect-seventv')}
                             </span>
                           )}
                         </div>
                         <div className="grid grid-cols-6 gap-1">
-                          <Tooltip content="None" side="top">
+                          <Tooltip content={t('common-none')} side="top">
                             <button
                               type="button"
                               disabled={!ext?.seventv_signed_in || Boolean(busyKey)}
                               onClick={() => void handleQuickSeventvBadge(null)}
-                              aria-label="No 7TV badge"
+                              aria-label={t('chat-identity-popover-no-seventv-badge')}
                               aria-pressed={!wornSeventvBadge}
                               className={`grid h-9 place-items-center rounded-lg border transition-colors disabled:opacity-40 ${
                                 !wornSeventvBadge
@@ -1047,7 +1051,7 @@ export default function ChatIdentityPopover({
                           {filteredSeventvBadges.map((entry) => (
                             <Tooltip
                               key={entry.badge.id}
-                              content={entry.cannot_wear ? `${entry.badge.title} (7TV sub required)` : entry.badge.title}
+                              content={entry.cannot_wear ? t('chat-identity-popover-seventv-sub-required', { title: entry.badge.title }) : entry.badge.title}
                               side="top"
                             >
                               <button
@@ -1076,10 +1080,10 @@ export default function ChatIdentityPopover({
 
                       <div>
                         <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
-                          <span>7TV paint</span>
+                          <span>{t('chat-identity-popover-seventv-paint')}</span>
                           {ext && !ext.seventv_signed_in && (
                             <span className={`normal-case font-normal text-warning ${LIGHT_WARN}`}>
-                              Connect 7TV
+                              {t('chat-identity-popover-connect-seventv')}
                             </span>
                           )}
                         </div>
@@ -1096,12 +1100,12 @@ export default function ChatIdentityPopover({
                             }`}
                           >
                             <Prohibit size={13} aria-hidden />
-                            <span>None</span>
+                            <span>{t('common-none')}</span>
                           </button>
                           {filteredPaints.map((paint) => (
                             <Tooltip
                               key={paint.id}
-                              content={paint.cannot_wear ? `${paint.name} (7TV sub required)` : paint.name}
+                              content={paint.cannot_wear ? t('chat-identity-popover-seventv-sub-required', { title: paint.name }) : paint.name}
                               side="top"
                             >
                               <button
@@ -1129,14 +1133,14 @@ export default function ChatIdentityPopover({
 
                       <div>
                         <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
-                          <span>Chat color</span>
+                          <span>{t('chat-identity-popover-chat-color')}</span>
                           {activeIsCustomHex && ext?.chat_color && (
                             <span className="inline-flex items-center gap-1 normal-case text-[10.5px] font-medium text-textSecondary">
                               <span
                                 className="inline-block h-2.5 w-2.5 rounded-full border border-borderSubtle"
                                 style={{ backgroundColor: ext.chat_color }}
                               />
-                              Custom {ext.chat_color}
+                              {t('chat-identity-popover-custom-color', { color: ext.chat_color })}
                             </span>
                           )}
                         </div>
@@ -1172,14 +1176,14 @@ export default function ChatIdentityPopover({
                     className="flex items-center justify-center gap-1.5 rounded-lg border border-borderSubtle bg-textPrimary/[0.03] px-2 py-1.5 text-xs font-medium text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
                   >
                     <UserCircle size={14} aria-hidden />
-                    <span>Customize profile</span>
+                    <span>{t('chat-identity-popover-customize-profile')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleManageCustomize}
                     className="flex items-center justify-center gap-1.5 rounded-lg border border-borderSubtle bg-textPrimary/[0.03] px-2 py-1.5 text-xs font-medium text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
                   >
-                    <span>Manage Closet</span>
+                    <span>{t('chat-identity-popover-manage-closet')}</span>
                     <ArrowSquareOut size={14} aria-hidden />
                   </button>
                 </div>

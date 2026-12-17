@@ -14,6 +14,7 @@ import { Tooltip } from './ui/Tooltip';
 import { useOutsidePress } from '../hooks/useOutsidePress';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from './ui/glazeButtons';
 import { useT } from '../i18n';
+import { useFormat } from '../i18n/format';
 
 /** Opening a reward re-reads the list when it is older than this. */
 const REWARDS_STALE_MS = 30_000;
@@ -123,6 +124,7 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
   ignoreRef,
 }) => {
   const t = useT();
+  const fmt = useFormat();
   const isSheet = variant === 'sheet';
   const isPane = variant === 'pane';
   const [rewards, setRewards] = useState<ChannelReward[]>([]);
@@ -676,7 +678,7 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
           <div className={`mb-4 flex items-center gap-2.5 border-b border-borderSubtle pb-3 ${overlayOpen ? 'invisible' : ''}`}>
             {pointsGlyph(24, customPointsIconUrl ? 'flex-shrink-0' : 'flex-shrink-0 text-accent-neon')}
             <span className="min-w-0 truncate text-[13px] text-textSecondary">
-              <span className="text-[17px] font-bold tabular-nums text-textPrimary">{balance?.toLocaleString() ?? '--'}</span>{' '}
+              <span className="text-[17px] font-bold tabular-nums text-textPrimary">{balance !== null && balance !== undefined ? fmt.number(balance) : '--'}</span>{' '}
               {pointsName}
             </span>
             <button
@@ -775,7 +777,7 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
                 type="button"
                 onClick={handleRefreshBalance}
                 disabled={isRefreshingBalance}
-                aria-label={t('channel-points-menu-balance-refresh', { name: pointsName, balance: balance?.toLocaleString() ?? t('channel-points-menu-balance-unknown') })}
+                aria-label={t('channel-points-menu-balance-refresh', { name: pointsName, balance: balance !== null && balance !== undefined ? fmt.number(balance) : t('channel-points-menu-balance-unknown') })}
                 className="flex min-w-0 items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.05] disabled:opacity-70"
               >
                 {customPointsIconUrl ? (
@@ -791,7 +793,7 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
                   />
                 )}
                 <span className="text-[16px] font-bold leading-none tabular-nums text-textPrimary">
-                  {balance?.toLocaleString() ?? '--'}
+                  {balance !== null && balance !== undefined ? fmt.number(balance) : '--'}
                 </span>
                 <span className="truncate text-[12px] leading-none text-textMuted">{pointsName}</span>
               </button>
@@ -952,12 +954,12 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
             {isSheet ? (
               <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-sm font-bold tabular-nums ${detail.availability.affordable ? 'bg-accent/20 text-accent' : 'bg-red-500/15 text-red-400'}`}>
                 {pointsGlyph(14)}
-                {detail.cost.toLocaleString()}
+                {fmt.number(detail.cost)}
               </div>
             ) : (
               <div className={`flex items-center gap-1.5 pr-1.5 text-sm font-bold tabular-nums ${detail.availability.affordable ? 'text-textPrimary' : 'text-textMuted'}`}>
                 {pointsGlyph(14, detail.availability.affordable ? 'text-accent-neon' : '')}
-                {detail.cost.toLocaleString()}
+                {fmt.number(detail.cost)}
               </div>
             )}
           </div>
@@ -1121,7 +1123,7 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
                 <ChannelPointsIcon size={14} className="text-accent" />
               )}
               <span className="text-sm font-bold text-accent">
-                {modifyEmoteReward.cost.toLocaleString()}
+                {fmt.number(modifyEmoteReward.cost)}
               </span>
             </div>
           </div>
@@ -1309,7 +1311,7 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
                 <ChannelPointsIcon size={14} className="text-accent" />
               )}
               <span className="text-sm font-bold text-accent">
-                {chooseEmoteReward.cost.toLocaleString()}
+                {fmt.number(chooseEmoteReward.cost)}
               </span>
             </div>
           </div>

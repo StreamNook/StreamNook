@@ -21,8 +21,11 @@ import {
 import { fitCount } from '../../utils/fitNumber';
 import { ProviderLogo } from '../../components/ProviderLogo';
 import { MobileSheet } from './MobileSheet';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 export const StreamQueueTitleButton: React.FC = () => {
+  const t = useT();
   const count = useStreamQueueStore((s) => s.items.length);
   const setOpen = useStreamQueueStore((s) => s.setOpen);
   const lit = count > 0;
@@ -30,7 +33,7 @@ export const StreamQueueTitleButton: React.FC = () => {
     <button
       type="button"
       onClick={() => setOpen(true)}
-      aria-label={lit ? `Stream Queue, ${count} queued` : 'Stream Queue'}
+      aria-label={lit ? t('stream-queue-sheet-button-queued', { count }) : t('stream-queue-sheet-title')}
       className={`chrome-glaze chrome-glaze--control flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 transition-[padding] duration-200 ${
         lit ? 'px-3.5 text-textPrimary' : 'text-textSecondary'
       } active:text-textPrimary`}
@@ -72,6 +75,8 @@ const MobileToggleRow: React.FC<MobileToggleRowProps> = ({ label, checked, onTog
 );
 
 export const StreamQueueSheet: React.FC = () => {
+  const t = useT();
+  const fmt = useFormat();
   const isOpen = useStreamQueueStore((s) => s.isOpen);
   const items = useStreamQueueStore((s) => s.items);
   const advanceOnOffline = useStreamQueueStore((s) => s.advance_on_offline);
@@ -96,14 +101,14 @@ export const StreamQueueSheet: React.FC = () => {
     <MobileSheet
       open={isOpen}
       onClose={() => setOpen(false)}
-      title="Stream Queue"
+      title={t('stream-queue-sheet-title')}
       maxHeightFraction={0.78}
       titleRight={
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => void refreshStatus()}
-            aria-label="Refresh queue live status"
+            aria-label={t('stream-queue-sheet-refresh')}
             className="flex h-9 w-9 items-center justify-center rounded-full text-textSecondary active:opacity-70"
           >
             <ArrowsClockwise size={18} className={loadingStatus ? 'animate-spin' : ''} />
@@ -114,7 +119,7 @@ export const StreamQueueSheet: React.FC = () => {
               onClick={() => void clear()}
               className="px-2 py-1 text-[13px] font-semibold sn-error-text active:opacity-70"
             >
-              Clear
+              {t('common-clear')}
             </button>
           )}
         </div>
@@ -124,10 +129,8 @@ export const StreamQueueSheet: React.FC = () => {
         {items.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
             <Queue size={30} className="mb-2 text-textMuted/70" />
-            <p className="text-[15px] font-semibold text-textPrimary">Your queue is empty</p>
-            <p className="mt-1 text-[13px] text-textMuted">
-              Press and hold any stream card and choose Add to queue to line up what plays next.
-            </p>
+            <p className="text-[15px] font-semibold text-textPrimary">{t('stream-queue-sheet-empty')}</p>
+            <p className="mt-1 text-[13px] text-textMuted">{t('stream-queue-sheet-empty-hint')}</p>
           </div>
         ) : (
           <div className="flex flex-col gap-1">
@@ -182,20 +185,20 @@ export const StreamQueueSheet: React.FC = () => {
                       <span className="truncate text-[14px] font-semibold text-textPrimary">{displayName}</span>
                       {isLive && typeof status?.viewerCount === 'number' && (
                         <span className="shrink-0 text-[12px] text-textMuted tabular-nums">
-                          {status.viewerCount.toLocaleString()}
+                          {fmt.number(status.viewerCount)}
                         </span>
                       )}
                     </div>
                     <div className="truncate text-[12px] text-textMuted">
                       {!mobilePlayable
-                        ? 'Desktop only'
+                        ? t('stream-queue-sheet-desktop-only')
                         : isLive
-                          ? status?.gameName || 'Live now'
+                          ? status?.gameName || t('stream-queue-sheet-live-now')
                           : knownOffline
-                            ? 'Offline'
+                            ? t('stream-queue-sheet-offline')
                             : loadingStatus
-                              ? 'Checking status...'
-                              : 'Queued'}
+                              ? t('stream-queue-sheet-checking')
+                              : t('stream-queue-sheet-queued')}
                     </div>
                   </div>
 
@@ -204,7 +207,11 @@ export const StreamQueueSheet: React.FC = () => {
                       type="button"
                       disabled={!mobilePlayable}
                       onClick={() => handlePlayNow(item)}
-                      aria-label={mobilePlayable ? `Play ${displayName} now` : `${displayName} is Desktop only`}
+                      aria-label={
+                        mobilePlayable
+                          ? t('stream-queue-sheet-play-now', { name: displayName })
+                          : t('stream-queue-sheet-name-desktop-only', { name: displayName })
+                      }
                       className="flex h-9 w-9 items-center justify-center rounded-lg text-accent disabled:opacity-30 disabled:pointer-events-none active:opacity-70"
                     >
                       <Play size={16} weight="fill" />
@@ -213,7 +220,7 @@ export const StreamQueueSheet: React.FC = () => {
                       type="button"
                       disabled={index === 0}
                       onClick={() => void moveItem(index, -1)}
-                      aria-label={`Move ${displayName} up`}
+                      aria-label={t('stream-queue-sheet-move-up', { name: displayName })}
                       className="flex h-9 w-8 items-center justify-center rounded-lg text-textSecondary disabled:opacity-30 disabled:pointer-events-none active:opacity-70"
                     >
                       <ArrowUp size={16} />
@@ -222,7 +229,7 @@ export const StreamQueueSheet: React.FC = () => {
                       type="button"
                       disabled={index === items.length - 1}
                       onClick={() => void moveItem(index, 1)}
-                      aria-label={`Move ${displayName} down`}
+                      aria-label={t('stream-queue-sheet-move-down', { name: displayName })}
                       className="flex h-9 w-8 items-center justify-center rounded-lg text-textSecondary disabled:opacity-30 disabled:pointer-events-none active:opacity-70"
                     >
                       <ArrowDown size={16} />
@@ -230,7 +237,7 @@ export const StreamQueueSheet: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => void remove(item.provider, item.login, item.userId)}
-                      aria-label={`Remove ${displayName} from queue`}
+                      aria-label={t('stream-queue-sheet-remove', { name: displayName })}
                       className="flex h-9 w-9 items-center justify-center rounded-lg text-textMuted active:text-error"
                     >
                       <Trash size={16} />
@@ -244,17 +251,17 @@ export const StreamQueueSheet: React.FC = () => {
 
         <div className="border-t border-borderSubtle pt-2">
           <MobileToggleRow
-            label="Advance when stream ends"
+            label={t('stream-queue-sheet-advance')}
             checked={advanceOnOffline}
             onToggle={() => void setOptions({ advance_on_offline: !advanceOnOffline })}
           />
           <MobileToggleRow
-            label="Switch on category change"
+            label={t('stream-queue-sheet-switch-category')}
             checked={advanceOnCategoryChange}
             onToggle={() => void setOptions({ advance_on_category_change: !advanceOnCategoryChange })}
           />
           <MobileToggleRow
-            label="Skip offline streams"
+            label={t('stream-queue-sheet-skip-offline')}
             checked={skipOffline}
             onToggle={() => void setOptions({ skip_offline: !skipOffline })}
           />

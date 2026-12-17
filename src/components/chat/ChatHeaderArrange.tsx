@@ -48,6 +48,7 @@ import {
   savedChatHeader,
   type ChatHeaderWidget,
 } from './chatHeaderLayout';
+import { t as translate, useT } from '../../i18n';
 
 const ICONS: Record<ChatHeaderWidget, Icon | ((props: IconProps) => React.ReactElement)> = {
   platforms: LinkSimple,
@@ -67,13 +68,14 @@ export type ChatHeaderAbsences = Partial<Record<ChatHeaderWidget, string>>;
 function save(next: string[] | null): void {
   useAppStore.setState((s) => ({ settings: { ...s.settings, chat_header: next } }));
   void setSettingsFields({ chat_header: next }).catch(() => {
-    useAppStore.getState().addToast("Couldn't save the chat bar", 'error');
+    useAppStore.getState().addToast(translate('chat-header-arrange-save-failed'), 'error');
   });
 }
 
 const upAndDown: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
 function Row({ id, on, absence, onToggle }: { id: ChatHeaderWidget; on: boolean; absence?: string; onToggle: () => void }) {
+  const t = useT();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id,
     disabled: { draggable: !on },
@@ -98,7 +100,7 @@ function Row({ id, on, absence, onToggle }: { id: ChatHeaderWidget; on: boolean;
           type="button"
           {...attributes}
           {...listeners}
-          aria-label={`Move ${name}`}
+          aria-label={t('chat-header-arrange-move', { name })}
           className="grid h-8 w-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 active:cursor-grabbing"
         >
           <DotsSixVertical size={16} weight="bold" aria-hidden />
@@ -122,6 +124,7 @@ function Row({ id, on, absence, onToggle }: { id: ChatHeaderWidget; on: boolean;
 
 /** The list itself. Used by the panel under the bar and by Settings. */
 export function ChatHeaderList({ absences }: { absences?: ChatHeaderAbsences }) {
+  const t = useT();
   const picked = pickedChatHeader(useAppStore((s) => s.settings.chat_header));
   const [arranged, setArranged] = useState<readonly ChatHeaderWidget[]>([]);
   // A row switched off stays where it is until the list is opened again.
@@ -144,7 +147,7 @@ export function ChatHeaderList({ absences }: { absences?: ChatHeaderAbsences }) 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[upAndDown]} onDragEnd={drop}>
       <SortableContext items={rows} strategy={verticalListSortingStrategy}>
-        <ul aria-label="What the bar shows" className="m-0 list-none p-0">
+        <ul aria-label={t('chat-header-arrange-list-label')} className="m-0 list-none p-0">
           {rows.map((id) => (
             <Row
               key={id}
@@ -173,6 +176,7 @@ export default function ChatHeaderArrange({ anchor, absences, onClose }: {
   absences?: ChatHeaderAbsences;
   onClose: () => void;
 }) {
+  const t = useT();
   const saved = useAppStore((s) => s.settings.chat_header);
   const hidden = chatHeaderHidden(saved);
   const usual = !hidden && savedChatHeader(pickedChatHeader(saved)) === null;
@@ -214,7 +218,7 @@ export default function ChatHeaderArrange({ anchor, absences, onClose }: {
     <motion.div
       ref={setPanel}
       role="dialog"
-      aria-label="Edit the bar above chat"
+      aria-label={t('chat-header-arrange-dialog-label')}
       tabIndex={-1}
       data-sn-owns-keys=""
       onPointerDownCapture={markInside}
@@ -231,15 +235,15 @@ export default function ChatHeaderArrange({ anchor, absences, onClose }: {
     >
       <div className="flex items-start justify-between gap-3 px-2 pb-2 pt-1">
         <div>
-          <h2 className="text-[13.5px] font-semibold text-textPrimary">Edit this bar</h2>
+          <h2 className="text-[13.5px] font-semibold text-textPrimary">{t('chat-header-arrange-title')}</h2>
           <p className="mt-0.5 text-[12px] leading-4 text-textSecondary">
-            {hidden ? 'The bar is hidden, so chat starts at the top.' : 'Switch on what you want. Drag a handle to reorder.'}
+            {hidden ? t('chat-header-arrange-hidden-note') : t('chat-header-arrange-hint')}
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Done"
+          aria-label={t('common-done')}
           className="grid h-6 w-6 shrink-0 place-items-center rounded-lg text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
         >
           <X size={12} weight="bold" aria-hidden />
@@ -252,17 +256,17 @@ export default function ChatHeaderArrange({ anchor, absences, onClose }: {
       )}
       <div className="mt-1.5 flex items-center justify-between border-t border-borderSubtle pt-1.5">
         <button type="button" className={action} onClick={() => setChatHeaderHidden(!hidden)}>
-          {hidden ? 'Show the bar' : 'Hide the bar'}
+          {hidden ? t('chat-header-arrange-show-bar') : t('chat-header-arrange-hide-bar')}
         </button>
         {!hidden && (
           <button type="button" className={action} disabled={usual} onClick={() => save(null)}>
-            Reset
+            {t('common-reset')}
           </button>
         )}
       </div>
       {hidden && (
         <p className="px-2 pb-1 pt-1 text-[11.5px] leading-4 text-textSecondary">
-          Once this closes, bring it back in Settings &gt; Chat &gt; Chat Header.
+          {t('chat-header-arrange-restore-note')}
         </p>
       )}
     </motion.div>,

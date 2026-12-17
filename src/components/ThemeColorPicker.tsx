@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { Copy, Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { Tooltip } from './ui/Tooltip';
 import type { CustomThemeColor } from '../types';
+import { useT } from '../i18n';
 
 interface ThemeColorPickerProps {
   label: string;
@@ -11,6 +12,7 @@ interface ThemeColorPickerProps {
 }
 
 const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeColorPickerProps) => {
+  const t = useT();
   const [isOpen, setIsOpen] = useState(false);
   const [hue, setHue] = useState(0);
   const [saturation, setSaturation] = useState(100);
@@ -175,7 +177,7 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
       {isOpen && (
         <div className="mt-2 p-4 glass-input rounded-lg space-y-4">
           <div>
-            <label className="text-xs text-textSecondary mb-1 block">Hue</label>
+            <label className="text-xs text-textSecondary mb-1 block">{t('theme-color-picker-hue')}</label>
             <input
               type="range"
               min="0"
@@ -197,7 +199,7 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
           </div>
 
           <div>
-            <label className="text-xs text-textSecondary mb-1 block">Saturation</label>
+            <label className="text-xs text-textSecondary mb-1 block">{t('theme-color-picker-saturation')}</label>
             <input
               type="range"
               min="0"
@@ -214,7 +216,7 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
           </div>
 
           <div>
-            <label className="text-xs text-textSecondary mb-1 block">Lightness</label>
+            <label className="text-xs text-textSecondary mb-1 block">{t('theme-color-picker-lightness')}</label>
             <input
               type="range"
               min="0"
@@ -234,7 +236,7 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
           {showOpacity && (
             <div>
               <label className="text-xs text-textSecondary mb-1 block">
-                Opacity: {color.opacity}%
+                {t('theme-color-picker-opacity', { value: color.opacity })}
               </label>
               <input
                 type="range"
@@ -275,7 +277,7 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
               maxLength={7}
             />
 
-            <Tooltip content="Copy color" side="top">
+            <Tooltip content={t('theme-color-picker-copy')} side="top">
             <button
               onClick={handleCopy}
               className="px-3 py-2 glass-button text-textSecondary hover:text-textPrimary"
@@ -286,7 +288,7 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
           </div>
 
           <div>
-            <p className="text-xs text-textSecondary mb-2">Quick Select</p>
+            <p className="text-xs text-textSecondary mb-2">{t('theme-color-picker-quick-select')}</p>
             <div className="grid grid-cols-12 gap-1">
               {presetColors.map((preset) => (
                 <Tooltip key={preset} content={preset} side="top">

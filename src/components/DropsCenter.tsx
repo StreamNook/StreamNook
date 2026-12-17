@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
+import { useT } from '../i18n';
 import { useAppStore } from '../stores/AppStore';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -87,6 +88,7 @@ const dropsCenterCache: {
 };
 
 export default function DropsCenter() {
+    const t = useT();
     const activeUserId = useAppStore((s) => s.currentUser?.user_id ?? null);
     const cacheHit = dropsCenterCache.userId === activeUserId && dropsCenterCache.overview !== null;
     const seededOverview = cacheHit ? dropsCenterCache.overview : null;
@@ -339,7 +341,7 @@ export default function DropsCenter() {
         try {
             Logger.debug('[DropsCenter] Claiming drop:', dropId, 'with dropInstanceId:', dropInstanceId);
             await invoke('claim_drop', { dropId, dropInstanceId });
-            addToast('Drop claimed successfully!', 'success', undefined, { notice: 'drop_claimed' });
+            addToast(t('drops-center-claimed'), 'success', undefined, { notice: 'drop_claimed' });
 
             // Mark the drop claimed locally for instant feedback.
             setProgress(prev => prev.map(p => (p.drop_id === dropId ? { ...p, is_claimed: true } : p)));
@@ -351,7 +353,7 @@ export default function DropsCenter() {
             if (overview) applyOverview(overview);
         } catch (err) {
             Logger.error('Failed to claim drop:', err);
-            addToast('Failed to claim drop', 'error');
+            addToast(t('drops-center-claim-failed'), 'error');
         }
     };
 
@@ -435,7 +437,7 @@ export default function DropsCenter() {
             });
         } catch (err) {
             Logger.error('Failed to update drops settings:', err);
-            addToast('Failed to save settings', 'error');
+            addToast(t('drops-center-save-failed'), 'error');
         }
     };
 
@@ -463,11 +465,11 @@ export default function DropsCenter() {
             newFavoriteGames = currentFavorites.filter(
                 pg => pg.toLowerCase() !== gameName.toLowerCase()
             );
-            addToast(`Removed ${gameName} from favorites`, 'info');
+            addToast(t('drops-center-favorite-removed', { game: gameName }), 'info');
         } else {
             // Add to favorites
             newFavoriteGames = [...currentFavorites, gameName];
-            addToast(`Added ${gameName} to favorites`, 'success');
+            addToast(t('drops-center-favorite-added', { game: gameName }), 'success');
         }
         
         await updateDropsSettings({ favorite_games: newFavoriteGames });
@@ -869,20 +871,20 @@ export default function DropsCenter() {
                             approval was already asked for on open, so this
                             only shows while it is up or after it was closed. */}
                         <div className="space-y-3 mb-8">
-                            <h2 className="text-3xl font-bold text-textPrimary">Drops Center</h2>
+                            <h2 className="text-3xl font-bold text-textPrimary">{t('drops-center-title')}</h2>
                             <p className="text-textSecondary text-base leading-relaxed">
                                 {!twitchSignedIn
-                                    ? 'Sign in with Twitch to track drops and collect rewards while you watch.'
+                                    ? t('drops-center-signin-desc')
                                     : isAuthenticating
-                                        ? 'Approve StreamNook on Twitch and your drops show up here.'
-                                        : 'Twitch asks once before StreamNook can track your drops.'}
+                                        ? t('drops-center-approve-desc')
+                                        : t('drops-center-approve-once-desc')}
                             </p>
                         </div>
 
                         {isAuthenticating ? (
                             <div className="flex items-center justify-center gap-2 text-textSecondary text-sm">
                                 <div className="w-2 h-2 bg-accent rounded-full animate-pulse sn-decor" />
-                                <span>Waiting for Twitch</span>
+                                <span>{t('drops-center-waiting-twitch')}</span>
                             </div>
                         ) : (
                             <button
@@ -890,7 +892,7 @@ export default function DropsCenter() {
                                 className="w-full px-8 py-4 bg-[#9146FF] hover:bg-[#7c3aed] text-white rounded-xl transition-all duration-200 font-semibold flex items-center justify-center gap-3 shadow-lg shadow-[#9146FF]/25 hover:shadow-[#9146FF]/40 hover:scale-[1.02] active:scale-[0.98]"
                             >
                                 <TwitchIcon size={22} />
-                                <span className="text-base">{twitchSignedIn ? 'Approve on Twitch' : 'Sign in with Twitch'}</span>
+                                <span className="text-base">{twitchSignedIn ? t('drops-center-approve-button') : t('drops-center-signin-button')}</span>
                             </button>
                         )}
                     </div>
@@ -919,11 +921,11 @@ export default function DropsCenter() {
 
             <OverlayTabs
                 tabs={[
-                    { id: 'games', label: 'Campaigns', icon: <MonitorPlay size={15} /> },
-                    { id: 'inventory', label: 'Inventory', icon: <Package size={15} /> },
-                    { id: 'stats', label: 'Stats', icon: <BarChart3 size={15} /> },
+                    { id: 'games', label: t('drops-center-tab-campaigns'), icon: <MonitorPlay size={15} /> },
+                    { id: 'inventory', label: t('drops-center-tab-inventory'), icon: <Package size={15} /> },
+                    { id: 'stats', label: t('drops-center-tab-stats'), icon: <BarChart3 size={15} /> },
                     ...(hasSettingsTab
-                        ? [{ id: 'settings' as const, label: 'Settings', icon: <SlidersHorizontal size={15} /> }]
+                        ? [{ id: 'settings' as const, label: t('common-settings'), icon: <SlidersHorizontal size={15} /> }]
                         : []),
                 ]}
                 value={activeTab}
@@ -933,7 +935,7 @@ export default function DropsCenter() {
             {activeTab === 'games' && settingsHome.off.length > 0 && (
                 <div className="space-y-1 px-4 pt-2">
                     {settingsHome.off.map((plugin) => (
-                        <PluginOffNotice key={plugin.id} pluginId={plugin.id} variant="strip" extra="Collect" />
+                        <PluginOffNotice key={plugin.id} pluginId={plugin.id} variant="strip" extra={t('drops-center-collect')} />
                     ))}
                 </div>
             )}
@@ -952,18 +954,18 @@ export default function DropsCenter() {
                     <Dropdown
                         value={sortMode}
                         onChange={setSortMode}
-                        triggerPrefix="Sort"
+                        triggerPrefix={t('drops-center-sort')}
                         align="right"
-                        ariaLabel="Sort games"
+                        ariaLabel={t('drops-center-sort-games')}
                         className="h-8 text-[13px]"
                         leadingIcon={<ArrowDownUp size={13} />}
                         options={[
-                            { value: 'recommended', label: 'Recommended' },
-                            { value: 'newest', label: 'Newest' },
-                            { value: 'oldest', label: 'Oldest' },
+                            { value: 'recommended', label: t('drops-center-sort-recommended') },
+                            { value: 'newest', label: t('drops-center-sort-newest') },
+                            { value: 'oldest', label: t('drops-center-sort-oldest') },
                         ]}
                     />
-                    <OverlaySearch value={searchTerm} onChange={setSearchTerm} placeholder="Search games" />
+                    <OverlaySearch value={searchTerm} onChange={setSearchTerm} placeholder={t('drops-center-search-games')} />
                 </OverlayControls>
             )}
 
@@ -974,7 +976,7 @@ export default function DropsCenter() {
                 {/* Loading State */}
                 {isLoading && (
                     <div className="h-full flex items-center justify-center">
-                        <LoadingWidget useFunnyMessages={false} message="Loading drops & inventory..." />
+                        <LoadingWidget useFunnyMessages={false} message={t('drops-center-loading')} />
                     </div>
                 )}
 
@@ -987,12 +989,12 @@ export default function DropsCenter() {
                                 <div className="text-center glass-panel p-8 max-w-sm">
                                     <Gift size={48} className="mx-auto text-textSecondary opacity-40 mb-4" />
                                     <h3 className="text-lg font-bold text-textPrimary mb-2">
-                                        {searchTerm ? 'No Games Found' : 'No Drops Available'}
+                                        {searchTerm ? t('drops-center-no-games-title') : t('drops-center-no-drops-title')}
                                     </h3>
                                     <p className="text-sm text-textSecondary">
                                         {searchTerm
-                                            ? `No games match "${searchTerm}"`
-                                            : 'There are no active drop campaigns right now. Check back later!'
+                                            ? t('drops-center-no-games-match', { query: searchTerm })
+                                            : t('drops-center-no-drops-desc')
                                         }
                                     </p>
                                 </div>
@@ -1037,7 +1039,7 @@ export default function DropsCenter() {
                                         <div className="space-y-3">
                                             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-textMuted">
                                                 <Check size={14} className="text-success" />
-                                                <span>Completed ({completedGames.length})</span>
+                                                <span>{t('drops-center-completed-count', { count: completedGames.length })}</span>
                                             </div>
                                             <div className={gridClass}>
                                                 {completedGames.map(renderGameCard)}
@@ -1051,8 +1053,8 @@ export default function DropsCenter() {
                                             <div className="p-3 rounded-full bg-success/15 mb-3">
                                                 <Check size={28} className="text-success" />
                                             </div>
-                                            <h3 className="text-lg font-bold text-textPrimary mb-1">All caught up</h3>
-                                            <p className="text-sm text-textSecondary">You have collected every available drop.</p>
+                                            <h3 className="text-lg font-bold text-textPrimary mb-1">{t('drops-center-caught-up-title')}</h3>
+                                            <p className="text-sm text-textSecondary">{t('drops-center-caught-up-desc')}</p>
                                         </div>
                                     )}
 
@@ -1094,7 +1096,7 @@ export default function DropsCenter() {
                                                             }}
                                                         >
                                                             <Check size={15} className="text-success" strokeWidth={3} />
-                                                            <span>Completed</span>
+                                                            <span>{t('drops-center-completed')}</span>
                                                             <span className="px-1.5 py-0.5 rounded-full bg-success/25 text-success text-xs font-bold tabular-nums leading-none">
                                                                 {completedGames.length}
                                                             </span>
@@ -1123,13 +1125,13 @@ export default function DropsCenter() {
                                                                     <Check size={20} className="text-success" />
                                                                 </div>
                                                                 <div className="text-left">
-                                                                    <h3 className="font-bold text-textPrimary">Completed</h3>
-                                                                    <p className="text-xs text-textSecondary">Every drop for these games is collected</p>
+                                                                    <h3 className="font-bold text-textPrimary">{t('drops-center-completed')}</h3>
+                                                                    <p className="text-xs text-textSecondary">{t('drops-center-completed-desc')}</p>
                                                                 </div>
                                                             </div>
                                                             <div className="flex items-center gap-2">
                                                                 <span className="px-2 py-1 text-xs font-bold rounded-lg bg-success/20 text-success border border-success/30">
-                                                                    {completedGames.length} {completedGames.length === 1 ? 'game' : 'games'}
+                                                                    {t('drops-center-games-count', { count: completedGames.length })}
                                                                 </span>
                                                                 <ChevronDown size={18} className="text-textSecondary" />
                                                             </div>

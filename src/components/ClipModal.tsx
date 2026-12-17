@@ -29,6 +29,7 @@ import {
   type ReplaySession,
 } from '../stores/vodReplayStore';
 import { Tooltip } from './ui/Tooltip';
+import { useT } from '../i18n';
 
 interface ClipResolveResult {
   url: string;
@@ -63,6 +64,7 @@ function ClipChatPanel({
    *  instead of falling back to the clicked user's own channel. */
   channelName?: string;
 }) {
+  const t = useT();
   const chat = useVodReplaySnapshot();
   const error = useVodReplayStore((s) => s.error);
   const active = useVodReplayStore((s) => s.active);
@@ -82,9 +84,9 @@ function ClipChatPanel({
     return (
       <div className="absolute inset-0 flex items-center justify-center px-6 text-center">
         <p className="text-xs leading-relaxed text-textSecondary">
-          No chat for this clip.
+          {t('clip-modal-no-chat')}
           <br />
-          <span className="text-textMuted">Its broadcast is no longer available.</span>
+          <span className="text-textMuted">{t('clip-modal-no-broadcast')}</span>
         </p>
       </div>
     );
@@ -92,7 +94,7 @@ function ClipChatPanel({
   if (error) {
     return (
       <div className="absolute inset-0 flex items-center justify-center px-6 text-center">
-        <p className="text-xs text-textSecondary">Couldn&apos;t load the chat for this clip.</p>
+        <p className="text-xs text-textSecondary">{t('clip-modal-chat-failed')}</p>
       </div>
     );
   }
@@ -127,7 +129,7 @@ function ClipChatPanel({
       />
       {!active && (
         <div className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[11px] text-textMuted">
-          Loading chat…
+          {t('clip-modal-loading-chat')}
         </div>
       )}
     </div>
@@ -270,6 +272,7 @@ function ClipModalInner({
   /** A made clip's own room: "Send to chat" posts there. */
   room?: { login: string; channelId: string };
 }) {
+  const t = useT();
   const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -440,9 +443,9 @@ function ClipModalInner({
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(url);
-      addToast('Clip link copied', 'success', undefined, { notice: 'copied' });
+      addToast(t('clip-modal-link-copied'), 'success', undefined, { notice: 'copied' });
     } catch {
-      addToast('Could not copy link', 'error');
+      addToast(t('clip-modal-copy-failed'), 'error');
     }
   };
 
@@ -455,7 +458,7 @@ function ClipModalInner({
         ? { login: currentStream.user_login, id: currentStream.user_id || null }
         : null;
     if (!target) {
-      addToast('No channel to post to', 'warning');
+      addToast(t('clip-modal-no-channel'), 'warning');
       return;
     }
     const input = document.getElementById('chat-compose-input');
@@ -484,12 +487,12 @@ function ClipModalInner({
           senderId: currentUser?.user_id || null,
           senderAccountId: null,
         });
-        if (result.is_sent) addToast('Clip posted to chat', 'success');
-        else if (result.unconfirmed) addToast('Clip sent; Twitch has not confirmed it yet', 'info');
-        else addToast(result.drop_reason || 'Could not post to chat', 'warning');
+        if (result.is_sent) addToast(t('clip-modal-posted'), 'success');
+        else if (result.unconfirmed) addToast(t('clip-modal-unconfirmed'), 'info');
+        else addToast(result.drop_reason || t('clip-modal-post-failed'), 'warning');
       } catch (err) {
         Logger.error('[ClipModal] send to chat failed:', err);
-        addToast('Could not post to chat', 'error');
+        addToast(t('clip-modal-post-failed'), 'error');
       }
     })();
   };
@@ -502,11 +505,11 @@ function ClipModalInner({
     }
     try {
       await invoke('delete_clip', { slug });
-      addToast('Clip deleted', 'success');
+      addToast(t('clip-modal-deleted'), 'success');
       onClose();
     } catch (err) {
       Logger.error('[ClipModal] delete failed:', err);
-      addToast('Could not delete clip', 'error');
+      addToast(t('clip-modal-delete-failed'), 'error');
     }
   };
 
@@ -515,17 +518,17 @@ function ClipModalInner({
   const actionsFooter = (
     <div className="flex flex-wrap items-center gap-1.5 px-3 py-2.5">
       {channelLogin && (
-        <FooterBtn primary icon={<ArrowUpRight size={15} />} label="Send to chat" onClick={sendToChat} />
+        <FooterBtn primary icon={<ArrowUpRight size={15} />} label={t('clip-modal-send-to-chat')} onClick={sendToChat} />
       )}
-      <FooterBtn icon={<Copy size={15} />} label="Copy link" onClick={copyLink} />
+      <FooterBtn icon={<Copy size={15} />} label={t('common-copy-link')} onClick={copyLink} />
       {editUrl && (
-        <FooterBtn icon={<Pencil size={15} />} label="Edit on Twitch" onClick={() => openExternal(editUrl)} />
+        <FooterBtn icon={<Pencil size={15} />} label={t('clip-modal-edit-on-twitch')} onClick={() => openExternal(editUrl)} />
       )}
-      <FooterBtn icon={<ExternalLink size={15} />} label="Open in browser" onClick={() => openExternal(url)} />
+      <FooterBtn icon={<ExternalLink size={15} />} label={t('clip-modal-open-in-browser')} onClick={() => openExternal(url)} />
       {created && (
         <FooterBtn
           icon={<Trash2 size={15} />}
-          label={pendingDelete ? 'Confirm delete?' : 'Delete'}
+          label={pendingDelete ? t('clip-modal-confirm-delete') : t('common-delete')}
           onClick={deleteClip}
           danger
           className="ml-auto"
@@ -561,7 +564,7 @@ function ClipModalInner({
             <Clapperboard size={20} style={{ color: '#9146FF' }} className="mt-0.5 flex-shrink-0" />
             <div className="min-w-0 flex-1">
               <div className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: '#bf94ff' }}>
-                Clip created
+                {t('clip-modal-created')}
               </div>
               {info.title && (
                 <div className="truncate text-base font-semibold leading-snug text-textPrimary">
@@ -579,13 +582,13 @@ function ClipModalInner({
           <div className="mx-3 border-t border-white/[0.06]" />
           <div className="space-y-1.5 px-3 pb-3 pt-2.5">
             <div className="grid grid-cols-2 gap-1">
-              <FooterBtn className="w-full" icon={<Copy size={15} />} label="Copy link" onClick={copyLink} />
+              <FooterBtn className="w-full" icon={<Copy size={15} />} label={t('common-copy-link')} onClick={copyLink} />
               {channelLogin && (
                 <FooterBtn
                   primary
                   className="w-full"
                   icon={<ArrowUpRight size={15} />}
-                  label="Send to chat"
+                  label={t('clip-modal-send-to-chat')}
                   onClick={sendToChat}
                 />
               )}
@@ -596,7 +599,7 @@ function ClipModalInner({
                 <FooterBtn
                   danger
                   icon={<Trash2 size={15} />}
-                  label={pendingDelete ? 'Confirm delete?' : 'Delete'}
+                  label={pendingDelete ? t('clip-modal-confirm-delete') : t('common-delete')}
                   onClick={deleteClip}
                 />
               ) : (
@@ -607,7 +610,7 @@ function ClipModalInner({
                 onClick={onClose}
                 className="glass-button inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-textPrimary transition-all"
               >
-                <Check size={15} /> Done
+                <Check size={15} /> {t('common-done')}
               </button>
             </div>
           </div>
@@ -647,11 +650,11 @@ function ClipModalInner({
               {channel ? ` · ${channel}` : ''}
             </div>
           </div>
-          <Tooltip content={showChat ? 'Hide chat replay' : 'Show chat replay'}>
+          <Tooltip content={showChat ? t('clip-modal-hide-replay') : t('clip-modal-show-replay')}>
             <button
               type="button"
               onClick={() => setShowChat({ ...settings, clip_chat_replay: !showChat })}
-              aria-label={showChat ? 'Hide chat replay' : 'Show chat replay'}
+              aria-label={showChat ? t('clip-modal-hide-replay') : t('clip-modal-show-replay')}
               className={`hidden h-8 w-8 flex-shrink-0 items-center justify-center rounded-md transition-colors hover:bg-white/[0.06] lg:flex ${
                 showChat ? 'text-textPrimary' : 'text-textSecondary hover:text-textPrimary'
               }`}
@@ -662,7 +665,7 @@ function ClipModalInner({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close clip"
+            aria-label={t('clip-modal-close')}
             className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
           >
             <X size={18} />
@@ -682,19 +685,19 @@ function ClipModalInner({
             />
           ) : error ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
-              <p className="text-sm text-textSecondary">Couldn&apos;t load this clip.</p>
+              <p className="text-sm text-textSecondary">{t('clip-modal-load-failed')}</p>
               <button
                 type="button"
                 onClick={() => openExternal()}
                 className="inline-flex items-center gap-1.5 rounded-md bg-white/[0.06] px-3 py-1.5 text-xs text-textPrimary transition-colors hover:bg-white/[0.1]"
               >
-                <ExternalLink size={13} /> Open in browser
+                <ExternalLink size={13} /> {t('clip-modal-open-in-browser')}
               </button>
             </div>
           ) : (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
               <Loader2 size={28} className="animate-spin text-textSecondary" />
-              {created && <p className="text-xs text-textSecondary">Preparing your clip…</p>}
+              {created && <p className="text-xs text-textSecondary">{t('clip-modal-preparing')}</p>}
             </div>
           )}
         </div>

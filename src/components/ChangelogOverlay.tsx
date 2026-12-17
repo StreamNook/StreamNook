@@ -12,17 +12,17 @@ import { Logger } from '../utils/logger';
 import { followAppLink } from '../utils/appLinks';
 import { useT, t as translate } from '../i18n';
 import { Rich } from '../i18n/Rich';
-import { formatWhen } from '../utils/formatWhen';
+import { useFormat, type AppFormatter } from '../i18n/format';
 
 const normalizeTag = (t: string) => t.replace(/^v/i, '').trim();
 
-const formatShortDate = (iso: string | null): string => {
+const formatShortDate = (iso: string | null, fmt: AppFormatter): string => {
   if (!iso) return '';
   try {
     // A bare date (the offline fallback reads it off CHANGELOG.md) is a
     // calendar day, not UTC midnight, or it shows as the day before in the Americas.
     const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : new Date(iso);
-    return formatWhen(d, 'en-US', {
+    return fmt.date(d, {
       month: 'short',
       day: 'numeric',
       year: 'numeric',
@@ -90,6 +90,7 @@ const SignOff = () => {
 const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
   useEscapeToClose(true, onClose, { depth: 1 });
   const t = useT();
+  const fmt = useFormat();
   const [releases, setReleases] = useState<ChangelogRelease[] | null>(null);
   const [selectedTag, setSelectedTag] = useState<string>(() => normalizeTag(version));
   const [isLoading, setIsLoading] = useState(true);
@@ -150,7 +151,7 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
   const displayVersion = currentRelease?.version ?? normalizeTag(version);
   const hasSwitcher = !!releases && releases.length > 1;
 
-  const publishedAt = formatShortDate(currentRelease?.published_at ?? null);
+  const publishedAt = formatShortDate(currentRelease?.published_at ?? null, fmt);
   const stats = releaseStats(notes);
   const update = useUpdateCheck();
   // An offer of the version already running (a copy left from the old 7z
@@ -243,7 +244,7 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
                             </span>
                             <span className="flex-1 text-[13px] font-medium">{tag}</span>
                             <span className="text-[11px] text-textMuted">
-                              {formatShortDate(r.published_at)}
+                              {formatShortDate(r.published_at, fmt)}
                             </span>
                           </button>
                         );

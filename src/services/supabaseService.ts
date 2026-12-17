@@ -2,6 +2,7 @@ import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabas
 import { invoke } from '@tauri-apps/api/core';
 
 import { Logger } from '../utils/logger';
+import { t as translate } from '../i18n';
 import type { Atmosphere } from './atmospheres';
 import { VISIBILITY_CATALOG } from './profileVisibility';
 import { DEV_ATMOSPHERES } from './devAtmospheres';
@@ -1135,7 +1136,7 @@ export const setActiveCosmetic = async (
         if (prevOff) cosmeticsBadgeOff.add(userId);
         else cosmeticsBadgeOff.delete(userId);
         bumpCosmeticsVersion();
-        const msg = typeof e === 'string' ? e : e instanceof Error ? e.message : 'Could not equip that badge.';
+        const msg = typeof e === 'string' ? e : e instanceof Error ? e.message : translate('supabase-service-equip-failed');
         return { ok: false, error: msg };
     }
 };

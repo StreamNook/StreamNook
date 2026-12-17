@@ -136,7 +136,7 @@ export function ChannelPicker({
         ))}
         {visibleItems.length === 0 && (
           <div className="px-3 py-3 text-center text-[11px] text-textMuted">
-            {searchInput.trim() ? 'No channels found.' : 'Type to search, or pick a live follow.'}
+            {searchInput.trim() ? t('channel-picker-no-channels') : t('channel-picker-type-to-search')}
           </div>
         )}
       </div>

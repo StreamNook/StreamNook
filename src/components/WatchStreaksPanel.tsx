@@ -7,6 +7,7 @@ import { isTwitchStream } from '../utils/streamProvider';
 import { WatchStreakFlame } from './icons/WatchStreakFlame';
 import { StreakMark } from './ui/StreakMark';
 import { Logger } from '../utils/logger';
+import { t as translate, useT } from '../i18n';
 import type { TwitchStream } from '../types';
 
 export interface WatchStreakSummary {
@@ -145,12 +146,12 @@ export function useWatchStreaks(enabled: boolean): WatchStreaksState {
           return { ...prev, [channelId]: { ...cur, share_status: 'SHARED' } };
         });
       } else {
-        setClaimError('Twitch did not accept that streak share right now.');
+        setClaimError(translate('watch-streaks-panel-share-refused'));
         void refresh();
       }
     } catch (err) {
       Logger.warn('[WatchStreaks] Failed to share watch streak:', err);
-      setClaimError(typeof err === 'string' ? err : 'Could not claim watch streak.');
+      setClaimError(typeof err === 'string' ? err : translate('watch-streaks-panel-claim-failed'));
       void refresh();
     } finally {
       setClaimingId(null);
@@ -178,6 +179,7 @@ export function WatchStreaksList({
   state: WatchStreaksState;
   onSelectStream: (stream: TwitchStream) => void;
 }) {
+  const t = useT();
   const { rows, loading, claimingId, claimedIds, claimError, claim } = state;
 
   if (rows.length === 0) {
@@ -188,10 +190,10 @@ export function WatchStreaksList({
         </span>
         <div className="space-y-1">
           <span className="block text-[13px] font-medium text-textSecondary">
-            {loading ? 'Checking live followed and favorite channels...' : 'No active streaks right now'}
+            {loading ? t('watch-streaks-panel-checking') : t('watch-streaks-panel-empty-title')}
           </span>
           <span className="block text-[11.5px] text-white/40 max-w-[260px]">
-            Active streaks for live followed and favorite channels appear here so you can claim them in one click.
+            {t('watch-streaks-panel-empty-body')}
           </span>
         </div>
       </div>
@@ -247,7 +249,7 @@ export function WatchStreaksList({
               </div>
               <div className="flex items-center text-[12px] text-white/75">
                 <StreakMark count={row.count} size={12} ground="dark" className="!text-[12px] !gap-1" />
-                <span className="truncate" aria-hidden>-stream watch streak</span>
+                <span className="truncate" aria-hidden>{t('watch-streaks-panel-streak-suffix')}</span>
               </div>
             </div>
 
@@ -263,19 +265,19 @@ export function WatchStreaksList({
                   {isClaiming ? (
                     <Loader2 size={12} className="animate-spin" />
                   ) : row.copoBonus > 0 ? (
-                    `Claim +${row.copoBonus}`
+                    t('watch-streaks-panel-claim-bonus', { points: row.copoBonus })
                   ) : (
-                    'Claim'
+                    t('watch-streaks-panel-claim')
                   )}
                 </button>
               ) : wasClaimed ? (
                 <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-[#6EE7B7]">
                   <Check size={11} />
-                  Shared
+                  {t('watch-streaks-panel-shared')}
                 </span>
               ) : (
                 <span className="inline-flex items-center rounded-md bg-white/10 px-2 py-1 text-[11px] font-semibold text-white/85">
-                  Active
+                  {t('watch-streaks-panel-active')}
                 </span>
               )}
             </div>

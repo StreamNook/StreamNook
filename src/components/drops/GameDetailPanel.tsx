@@ -13,6 +13,8 @@ import { Logger } from '../../utils/logger';
 import { claimLabel, dropPercent, dropRequirementText, obtainsContainer, twitchProgressLine } from '../../utils/dropRequirement';
 import { WATCHED_LINK_TO_CLAIM } from '../../stores/watchDropsStore';
 import { InventoryStalePill } from './InventoryStalePill';
+import { useT, type TranslateFn } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 function isDropCollectible(drop: TimeBasedDrop, inventoryItems?: InventoryItem[]): boolean {
     if (typeof drop.is_collectible === 'boolean') {
         return drop.is_collectible;
@@ -54,51 +56,51 @@ function isCampaignCollectible(campaign: DropCampaign, inventoryItems?: Inventor
     return campaign.time_based_drops.some(drop => isDropCollectible(drop, inventoryItems));
 }
 
-function getCampaignDropType(campaign: DropCampaign, inventoryItems?: InventoryItem[]): { type: 'time' | 'instant' | 'mixed' | 'other' | 'sub'; label: string } {
+function getCampaignDropType(campaign: DropCampaign, inventoryItems?: InventoryItem[]): { type: 'time' | 'instant' | 'mixed' | 'other' | 'sub' } {
     if (!campaign.time_based_drops || campaign.time_based_drops.length === 0) {
-        return { type: 'other', label: 'Event/Special' };
+        return { type: 'other' };
     }
 
     const collectibleCount = campaign.time_based_drops.filter(d => isDropCollectible(d, inventoryItems)).length;
     const nonCollectibleCount = campaign.time_based_drops.length - collectibleCount;
 
     if (collectibleCount > 0 && nonCollectibleCount > 0) {
-        return { type: 'mixed', label: 'Mixed' };
+        return { type: 'mixed' };
     } else if (collectibleCount > 0) {
-        return { type: 'time', label: 'Watch Time' };
+        return { type: 'time' };
     } else if (campaign.time_based_drops.every(d => (d.required_subs ?? 0) > 0)) {
-        return { type: 'sub', label: 'Subscribe' };
+        return { type: 'sub' };
     } else {
-        return { type: 'instant', label: 'Event/Special' };
+        return { type: 'instant' };
     }
 }
 
 // Twitch exposes no structured unlock reason (subscription vs gift vs event), so it is
 // inferred: the reward name first (e.g. "Gifted Sub Drop"), then the campaign description.
-function unlockRequirementText(rewardName?: string, description?: string): string {
+function unlockRequirementText(t: TranslateFn, rewardName?: string, description?: string): string {
     const desc = (description || '').replace(/\s+/g, ' ').trim();
     const haystack = `${rewardName || ''} ${desc}`.toLowerCase();
 
     // Order matters: "gifted sub" is more specific than a plain sub, and Prime is a distinct sub flavor.
     const mentionsSub = /\bsub(s|scribe|scriber|scription)?\b/.test(haystack);
     if (/\bgift/.test(haystack) && mentionsSub) {
-        return 'Gift a subscription in a participating channel to unlock this reward.';
+        return t('game-detail-panel-unlock-gift');
     }
     if (/\bprime\b/.test(haystack)) {
-        return 'Subscribe with Prime in a participating channel to unlock this reward.';
+        return t('game-detail-panel-unlock-prime');
     }
     if (mentionsSub) {
-        return 'Subscribe to a participating channel to unlock this reward.';
+        return t('game-detail-panel-unlock-subscribe');
     }
     if (/\b(cheer|bits)\b/.test(haystack)) {
-        return 'Cheer bits in a participating channel to unlock this reward.';
+        return t('game-detail-panel-unlock-cheer');
     }
     if (/\bfollow/.test(haystack)) {
-        return 'Follow a participating channel to unlock this reward.';
+        return t('game-detail-panel-unlock-follow');
     }
 
     if (desc) return desc;
-    return "Can't be earned by watching. This reward unlocks through a subscription, gift, or special action for its campaign.";
+    return t('game-detail-panel-unlock-other');
 }
 
 // Match a reward's benefit name against the user's earned badge titles. Badge drops
@@ -146,8 +148,14 @@ function poolRewardKind(kind: string): RewardKind {
     return kind === 'badge' || kind === 'emote' ? kind : 'item';
 }
 
-function rewardKindLabel(kind: RewardKind): string {
-    return kind === 'badge' ? 'Badge' : kind === 'emote' ? 'Emote' : kind === 'draw' ? 'Mystery' : 'Item';
+function rewardKindLabel(t: TranslateFn, kind: RewardKind): string {
+    return kind === 'badge'
+        ? t('game-detail-panel-kind-badge')
+        : kind === 'emote'
+            ? t('game-detail-panel-kind-emote')
+            : kind === 'draw'
+                ? t('game-detail-panel-kind-mystery')
+                : t('game-detail-panel-kind-item');
 }
 
 interface GameDetailPanelProps {
@@ -229,6 +237,7 @@ export default function GameDetailPanel({
     onClaimDrop,
     onWatchChannel,
 }: GameDetailPanelProps) {
+    const t = useT();
     const dropsShown = useAppStore((s) => s.showDropsOverlay);
     useEscapeToClose(isOpen && dropsShown, onClose, { depth: 1 });
     // A provider (opt-in plugin) is present: only then is there anything to
@@ -257,7 +266,7 @@ export default function GameDetailPanel({
     const openWatchPicker = (campaign: DropCampaign) => {
         setPicker({
             campaign,
-            actionLabel: 'Watch',
+            actionLabel: t('common-watch'),
             onPick: (c) => { setPicker(null); onWatchChannel(c.login, c.stream); },
         });
     };
@@ -267,7 +276,7 @@ export default function GameDetailPanel({
             pickResolverRef.current = resolve;
             setPicker({
                 campaign,
-                actionLabel: 'Collect',
+                actionLabel: t('game-detail-panel-collect'),
                 onPick: (c) => {
                     setPicker(null);
                     const r = pickResolverRef.current; pickResolverRef.current = null;
@@ -494,10 +503,10 @@ export default function GameDetailPanel({
                         </h3>
                         <p className="text-xs text-textSecondary mt-0.5">
                             {earnableCampaignCount > 0
-                                ? `${earnableCampaignCount} campaign${earnableCampaignCount !== 1 ? 's' : ''} active`
+                                ? t('game-detail-panel-campaigns-active', { count: earnableCampaignCount })
                                 : game.active_campaigns.length > 0
-                                    ? `${game.active_campaigns.length} event campaign${game.active_campaigns.length !== 1 ? 's' : ''}`
-                                    : '0 campaigns active'}
+                                    ? t('game-detail-panel-event-campaigns', { count: game.active_campaigns.length })
+                                    : t('game-detail-panel-campaigns-active', { count: 0 })}
                         </p>
                         {inventoryStale && <InventoryStalePill className="mt-1.5" />}
                         {(() => {
@@ -510,7 +519,7 @@ export default function GameDetailPanel({
                                     <p className="text-xs text-textSecondary mt-1">{linkPrompt}</p>
                                 )}
                                 {connectUrl && (
-                                    <Tooltip content="Open the account-connection page in your browser, where you're already signed in to Twitch and the game.">
+                                    <Tooltip content={t('game-detail-panel-connect-tip')}>
                                         <button
                                             onClick={(e) => {
                                                 e.stopPropagation();
@@ -520,7 +529,7 @@ export default function GameDetailPanel({
                                             className="glass-button px-2.5 py-1 mt-1 text-xs font-semibold text-accent flex items-center gap-1.5"
                                         >
                                             <Link2 size={12} />
-                                            Connect account
+                                            {t('game-detail-panel-connect')}
                                         </button>
                                     </Tooltip>
                                 )}
@@ -594,7 +603,7 @@ export default function GameDetailPanel({
                                             isEarnable,
                                             kind,
                                             requirement: !isCollectible && !held && !memberLocked
-                                                ? dropRequirementText(drop) ?? unlockRequirementText(m.name, campaignDescription)
+                                                ? dropRequirementText(drop) ?? unlockRequirementText(t, m.name, campaignDescription)
                                                 : null,
                                         };
                                     });
@@ -624,7 +633,7 @@ export default function GameDetailPanel({
                                     isEarnable,
                                     kind: getRewardKind(benefit, knownBadgeTitles),
                                     requirement: !isCollectible && !isClaimed && !isReady && !locked
-                                        ? dropRequirementText(drop) ?? unlockRequirementText(benefit?.name || drop.name, campaignDescription)
+                                        ? dropRequirementText(drop) ?? unlockRequirementText(t, benefit?.name || drop.name, campaignDescription)
                                         : null,
                                 }];
                             })
@@ -656,7 +665,7 @@ export default function GameDetailPanel({
                                             <div className="text-left max-w-[15rem]">
                                                 <div className="font-semibold text-textPrimary">{r.name}</div>
                                                 <div className="mt-1 flex items-center gap-1 text-warning text-[10px] font-semibold uppercase tracking-wide">
-                                                    <Ban size={9} /> How to unlock
+                                                    <Ban size={9} /> {t('game-detail-panel-how-to-unlock')}
                                                 </div>
                                                 <div className="mt-0.5 font-normal text-textSecondary leading-snug">{r.requirement}</div>
                                             </div>
@@ -669,8 +678,8 @@ export default function GameDetailPanel({
                                                 </div>
                                             )
                                             : r.from
-                                                ? `${r.name} · ${rewardKindLabel(r.kind)} · from ${r.from}`
-                                                : `${r.name} · ${rewardKindLabel(r.kind)}${r.requiredMinutes > 0 ? ` · ${r.requiredMinutes}m` : ''}${r.waitsOnLink ? ` · ${WATCHED_LINK_TO_CLAIM}` : ''}`
+                                                ? t('game-detail-panel-reward-from', { name: r.name, kind: rewardKindLabel(t, r.kind), from: r.from })
+                                                : `${r.name} · ${rewardKindLabel(t, r.kind)}${r.requiredMinutes > 0 ? ` · ${r.requiredMinutes}m` : ''}${r.waitsOnLink ? ` · ${WATCHED_LINK_TO_CLAIM}` : ''}`
                                 }
                                 delay={200}
                                 side="top"
@@ -718,7 +727,7 @@ export default function GameDetailPanel({
 
                                         <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 z-10">
                                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-background border border-borderLight shadow-sm ${r.locked ? 'text-textMuted' : r.kind === 'badge' ? 'text-accent' : r.kind === 'emote' ? 'text-textSecondary' : 'text-textMuted'}`}>
-                                                {rewardKindLabel(r.kind)}
+                                                {rewardKindLabel(t, r.kind)}
                                             </span>
                                         </div>
                                     </div>
@@ -735,9 +744,9 @@ export default function GameDetailPanel({
                                     <>
                                         <div className="flex items-center gap-2 mb-3">
                                             <Gift size={16} className="text-accent" />
-                                            <h4 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary">Rewards</h4>
+                                            <h4 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary">{t('game-detail-panel-rewards')}</h4>
                                             <span className="text-[10px] font-mono text-textMuted bg-background/50 px-2 py-0.5 rounded ml-auto">
-                                                {earnedCount}/{earnableRewards.length} earned
+                                                {t('game-detail-panel-earned', { earned: earnedCount, total: earnableRewards.length })}
                                             </span>
                                         </div>
                                         <div className="grid grid-cols-4 sm:grid-cols-5 gap-x-2.5 gap-y-5">
@@ -747,7 +756,7 @@ export default function GameDetailPanel({
                                             <div className="mt-4 pt-3 border-t border-borderSubtle">
                                                 <div className="flex items-center gap-2 mb-3">
                                                     <h5 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-textMuted">
-                                                        Event / Special
+                                                        {t('game-detail-panel-event-special')}
                                                     </h5>
                                                 </div>
                                                 <div className="grid grid-cols-4 sm:grid-cols-5 gap-x-2.5 gap-y-5 opacity-80">
@@ -761,7 +770,7 @@ export default function GameDetailPanel({
                                         <div className="flex items-center gap-2 mb-3">
                                             <Gift size={16} className="text-textMuted" />
                                             <h4 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-textSecondary">
-                                                Event / Special
+                                                {t('game-detail-panel-event-special')}
                                             </h4>
                                         </div>
                                         <div className="grid grid-cols-4 sm:grid-cols-5 gap-x-2.5 gap-y-5">
@@ -886,7 +895,7 @@ export default function GameDetailPanel({
                                     dropId: dropProg.drop_id,
                                     progress: dropProg,
                                     benefitImage: '',
-                                    benefitName: `Drop in progress`,
+                                    benefitName: t('game-detail-panel-drop-in-progress'),
                                     gameName: undefined,
                                     hasDropObject: false,
                                 };
@@ -907,10 +916,10 @@ export default function GameDetailPanel({
                                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>
                                             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-success"></span>
                                         </span>
-                                        Currently earning
+                                        {t('game-detail-panel-currently-earning')}
                                         {dropsWithProgress.length > 0 && (
                                             <span className="text-[10px] font-mono text-success bg-success/20 px-1.5 py-0.5 rounded">
-                                                {dropsWithProgress.length} drop{dropsWithProgress.length !== 1 ? 's' : ''}
+                                                {t('game-detail-panel-drops-count', { count: dropsWithProgress.length })}
                                             </span>
                                         )}
                                     </div>
@@ -922,7 +931,7 @@ export default function GameDetailPanel({
                                             className="glass-button px-2.5 py-1.5 text-xs font-medium text-error flex items-center gap-1.5"
                                         >
                                             <Pause size={12} />
-                                            Stop
+                                            {t('common-stop')}
                                         </button>
                                     )}
                                 </div>
@@ -991,7 +1000,7 @@ export default function GameDetailPanel({
                                         <div className="flex-1 min-w-0">
                                             <Tooltip content={collectBenefitName || collectDropName} delay={300} side="top">
                                                 <span className="text-sm font-medium text-textPrimary truncate block">
-                                                    {collectBenefitName || collectDropName || 'Starting...'}
+                                                    {collectBenefitName || collectDropName || t('game-detail-panel-starting')}
                                                 </span>
                                             </Tooltip>
                                             <div className="h-2 w-full bg-background rounded-full mt-1.5 overflow-hidden">
@@ -1001,7 +1010,7 @@ export default function GameDetailPanel({
                                                 />
                                             </div>
                                             <p className="text-xs text-success font-mono mt-1">
-                                                Waiting for progress update...
+                                                {t('game-detail-panel-waiting')}
                                             </p>
                                         </div>
                                     </div>
@@ -1014,9 +1023,9 @@ export default function GameDetailPanel({
                         <div>
                             <h4 className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary mb-3">
                                 <Gift size={16} className="text-accent" />
-                                Active Campaigns
+                                {t('game-detail-panel-active-campaigns')}
                                 <span className="text-[10px] font-mono text-textMuted bg-background/50 px-2 py-0.5 rounded ml-auto">
-                                    {incompleteCampaigns.length} remaining
+                                    {t('game-detail-panel-remaining', { count: incompleteCampaigns.length })}
                                 </span>
                             </h4>
 
@@ -1044,9 +1053,9 @@ export default function GameDetailPanel({
                         <div>
                             <h4 className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary mb-3">
                                 <Check size={16} className="text-success" />
-                                Completed Campaigns
+                                {t('game-detail-panel-completed-campaigns')}
                                 <span className="text-[10px] font-mono text-success bg-success/10 px-2 py-0.5 rounded ml-auto">
-                                    {completedCampaigns.length} done
+                                    {t('game-detail-panel-done', { count: completedCampaigns.length })}
                                 </span>
                             </h4>
 
@@ -1074,7 +1083,7 @@ export default function GameDetailPanel({
                         <div className="glass-panel p-6 text-center border border-dashed border-borderLight">
                             <Gift size={32} className="mx-auto text-textSecondary opacity-40 mb-2" />
                             <p className="text-sm text-textSecondary">
-                                No active campaigns for this game right now.
+                                {t('game-detail-panel-no-campaigns')}
                             </p>
                         </div>
                     )}
@@ -1267,9 +1276,9 @@ export default function GameDetailPanel({
                             <div>
                                 <h4 className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary mb-3">
                                     <Package size={16} className="text-highlight-purple" />
-                                    Your Collection
+                                    {t('game-detail-panel-collection')}
                                     <span className="text-[10px] font-mono text-highlight-purple bg-highlight-purple/10 px-2 py-0.5 rounded ml-auto">
-                                        {totalItems} item{totalItems !== 1 ? 's' : ''}
+                                        {t('game-detail-panel-items', { count: totalItems })}
                                     </span>
                                 </h4>
 
@@ -1304,7 +1313,7 @@ export default function GameDetailPanel({
                                                         </span>
                                                     </Tooltip>
                                                     <p className="text-[10px] text-warning font-semibold mt-0.5">
-                                                        Ready to claim!
+                                                        {t('game-detail-panel-ready-bang')}
                                                     </p>
                                                 </div>
 
@@ -1312,7 +1321,7 @@ export default function GameDetailPanel({
                                                     onClick={() => onClaimDrop(dropId, dropInstanceId)}
                                                     className="px-3 py-1.5 bg-success hover:bg-success/80 text-white text-xs font-bold rounded-lg transition-all shadow-lg animate-pulse sn-decor shrink-0"
                                                 >
-                                                    Claim
+                                                    {t('game-detail-panel-claim')}
                                                 </button>
                                             </div>
                                         ))}
@@ -1409,6 +1418,7 @@ function CampaignCard({
     pickChannel,
     canMineSeparate,
 }: CampaignCardProps) {
+    const t = useT();
     const cardActions = usePluginUiRegistry(selectSlot(DROPS_CARD_ACTION_SLOT));
     const resolveDropProgress = (dropId: string, embedded?: DropProgress) => {
         return progress.find(p => p.drop_id === dropId) || embedded || null;
@@ -1489,31 +1499,31 @@ function CampaignCard({
                     {dropType.type === 'time' && (
                         <span className="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-accent/20 text-accent border border-accent/30 shrink-0 flex items-center gap-1">
                             <Clock size={9} />
-                            Watch
+                            {t('common-watch')}
                         </span>
                     )}
                     {dropType.type === 'mixed' && (
                         <span className="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-highlight-orange/20 text-highlight-orange border border-highlight-orange/30 shrink-0 flex items-center gap-1">
                             <Clock size={9} />
-                            Mixed
+                            {t('game-detail-panel-type-mixed')}
                         </span>
                     )}
                     {dropType.type === 'sub' && (
                         <span className="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-highlight-purple/20 text-highlight-purple border border-highlight-purple/30 shrink-0 flex items-center gap-1">
                             <Star size={9} />
-                            Subscribe
+                            {t('game-detail-panel-type-subscribe')}
                         </span>
                     )}
                     {dropType.type === 'instant' && (
                         <span className="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-warning/20 text-warning border border-warning/30 shrink-0 flex items-center gap-1">
                             <Ban size={9} />
-                            Event Only
+                            {t('game-detail-panel-type-event-only')}
                         </span>
                     )}
                     {dropType.type === 'other' && (
                         <span className="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-highlight-purple/20 text-highlight-purple border border-highlight-purple/30 shrink-0 flex items-center gap-1">
                             <Star size={9} />
-                            Special
+                            {t('game-detail-panel-type-special')}
                         </span>
                     )}
                 </div>
@@ -1525,7 +1535,7 @@ function CampaignCard({
                 {!isProgressingThisCampaign && allEarned && (
                     <span className="text-[10px] font-semibold text-success flex items-center gap-1 bg-success/10 px-2 py-1 rounded shrink-0">
                         <Check size={11} />
-                        Completed
+                        {t('game-detail-panel-type-completed')}
                     </span>
                 )}
                 {!isProgressingThisCampaign && isCollectible && !allEarned && (
@@ -1553,10 +1563,10 @@ function CampaignCard({
                             <Tooltip
                                 content={
                                     campaign.is_acl_based
-                                        ? 'Pick a participating channel to watch'
+                                        ? t('game-detail-panel-watch-tip-acl')
                                         : (campaign.category_ids?.length ?? 0) > 1 || campaign.has_category === false
-                                            ? 'Watch a stream in a category that counts for this drop'
-                                            : `Watch ${campaign.game_name} to earn this drop`
+                                            ? t('game-detail-panel-watch-tip-categories')
+                                            : t('game-detail-panel-watch-tip-game', { game: campaign.game_name })
                                 }
                                 side="top"
                             >
@@ -1568,7 +1578,7 @@ function CampaignCard({
                                     className="glass-button px-3 py-1.5 text-xs font-semibold text-accent flex items-center gap-1.5"
                                 >
                                     <Tv size={12} />
-                                    Watch
+                                    {t('common-watch')}
                                 </button>
                             </Tooltip>
                         )
@@ -1577,8 +1587,8 @@ function CampaignCard({
                     <Tooltip
                         content={
                             campaign.is_acl_based
-                                ? 'See which participating channels are live, then subscribe on one'
-                                : `See who is live in ${campaign.game_name}, then subscribe on one`
+                                ? t('game-detail-panel-subscribe-tip-acl')
+                                : t('game-detail-panel-subscribe-tip-game', { game: campaign.game_name })
                         }
                         side="top"
                     >
@@ -1590,7 +1600,7 @@ function CampaignCard({
                             className="glass-button px-3 py-1.5 text-xs font-semibold text-accent flex items-center gap-1.5"
                         >
                             <Tv size={12} />
-                            Channels
+                            {t('game-detail-panel-channels')}
                         </button>
                     </Tooltip>
                 )}
@@ -1600,7 +1610,7 @@ function CampaignCard({
                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>
                             <span className="relative inline-flex rounded-full h-2 w-2 bg-success"></span>
                         </span>
-                        Earning
+                        {t('game-detail-panel-earning')}
                     </span>
                 )}
             </div>
@@ -1614,8 +1624,8 @@ function CampaignCard({
                         .sort((a, b) => Number(!!lockedDrops[a.id]) - Number(!!lockedDrops[b.id]))
                         .map(drop => {
                         const dp = resolveDropProgress(drop.id, drop.progress);
-                        const t = dp?.twitch_progress;
-                        const earned = t?.earned;
+                        const tp = dp?.twitch_progress;
+                        const earned = tp?.earned;
                         const lockedWords = !dp?.is_claimed ? lockedDrops[drop.id] : undefined;
                         const image = earned?.image_url || drop.next_reward?.image_url || drop.benefit_edges?.[0]?.image_url || '';
                         const requirement = dropRequirementText(drop)
@@ -1623,11 +1633,11 @@ function CampaignCard({
                         const line = twitchProgressLine(dp, drop)
                             ?? (dp && drop.required_minutes_watched > 0
                                 ? `${dp.current_minutes_watched}/${drop.required_minutes_watched} min`
-                                : 'Not started');
+                                : t('game-detail-panel-not-started'));
                         const percent = dropPercent(dp, drop);
                         const claimed = !!dp?.is_claimed;
-                        const waitsOnLink = !lockedWords && !!t?.ready_to_claim && !!drop.needs_link;
-                        const ready = !lockedWords && !!t?.ready_to_claim && !waitsOnLink;
+                        const waitsOnLink = !lockedWords && !!tp?.ready_to_claim && !!drop.needs_link;
+                        const ready = !lockedWords && !!tp?.ready_to_claim && !waitsOnLink;
                         if (lockedWords) {
                             // Out of reach for now: reads like a reward that can't be
                             // had, with what it needs first, and no bar to fill.
@@ -1683,7 +1693,7 @@ function CampaignCard({
                                     </div>
                                     <div className="mt-1.5 h-1.5 rounded-full bg-background border border-borderLight overflow-hidden">
                                         <div
-                                            className={`h-full rounded-full ${claimed || ready ? 'bg-success' : t?.accruing ? 'bg-accent animate-progress-shimmer' : 'bg-accent'}`}
+                                            className={`h-full rounded-full ${claimed || ready ? 'bg-success' : tp?.accruing ? 'bg-accent animate-progress-shimmer' : 'bg-accent'}`}
                                             style={{ width: `${percent}%` }}
                                         />
                                     </div>
@@ -1691,10 +1701,10 @@ function CampaignCard({
                                         <span className={`truncate ${ready ? 'text-success font-semibold' : ''}`}>{line}</span>
                                         {waitsOnLink && <span className="shrink-0 text-textSecondary">· {WATCHED_LINK_TO_CLAIM}</span>}
                                         {!claimed && !earned && drop.next_reward && (
-                                            <span className="shrink-0">· gives {drop.next_reward.name}</span>
+                                            <span className="shrink-0">· {t('game-detail-panel-gives', { name: drop.next_reward.name })}</span>
                                         )}
                                         {!claimed && !earned && !drop.next_reward && (drop.random_of ?? 0) > 1 && (
-                                            <span className="shrink-0">· 1 of {drop.random_of} at random</span>
+                                            <span className="shrink-0">· {t('game-detail-panel-random', { count: drop.random_of ?? 0 })}</span>
                                         )}
                                     </div>
                                 </div>
@@ -1745,8 +1755,12 @@ function CampaignCard({
                             <span className="text-textMuted font-mono">{currentMinutes}/{maxRequired}m</span>
                             <span className="text-textMuted truncate pl-2">
                                 {nextReward
-                                    ? <>next: <span className="text-textSecondary">{nextReward.benefitName}</span> in {nextReward.requiredMinutes - currentMinutes}m</>
-                                    : `All ${timed.length} reward${timed.length !== 1 ? 's' : ''} reached`}
+                                    ? <Rich
+                                        id="game-detail-panel-next-reward"
+                                        args={{ reward: nextReward.benefitName, minutes: nextReward.requiredMinutes - currentMinutes }}
+                                        tags={{ name: (c) => <span className="text-textSecondary">{c}</span> }}
+                                    />
+                                    : t('game-detail-panel-all-reached', { count: timed.length })}
                             </span>
                         </div>
 
@@ -1763,7 +1777,7 @@ function CampaignCard({
                                 return (
                                     <Tooltip
                                         key={r.dropId}
-                                        content={`${r.benefitName} · ${r.requiredMinutes}m${r.isClaimed ? ' · claimed' : r.isGloballyCompleted ? ' · earned' : reached ? (r.waitsOnLink ? ` · ${WATCHED_LINK_TO_CLAIM}` : ' · ready') : ''}`}
+                                        content={`${r.benefitName} · ${r.requiredMinutes}m${r.isClaimed ? ` · ${t('game-detail-panel-status-claimed')}` : r.isGloballyCompleted ? ` · ${t('game-detail-panel-status-earned')}` : reached ? (r.waitsOnLink ? ` · ${WATCHED_LINK_TO_CLAIM}` : ` · ${t('game-detail-panel-status-ready')}`) : ''}`}
                                         delay={150}
                                         side="top"
                                     >
@@ -1800,7 +1814,7 @@ function CampaignCard({
                                         }}
                                         className="px-2.5 py-1 bg-success hover:bg-success/80 text-white text-[10px] font-bold rounded transition-all max-w-[160px] truncate"
                                     >
-                                        Claim {r.benefitName}
+                                        {t('game-detail-panel-claim-named', { name: r.benefitName })}
                                     </button>
                                 ))}
                             </div>

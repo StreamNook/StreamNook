@@ -16,11 +16,11 @@ import { WATCHABLE_PROVIDERS, providerLabel, type ProviderId } from '../types/pr
 import { deckGeometry } from '../utils/markDeck';
 import { useTwitchSignInReason } from '../utils/twitchSignIn';
 import { useOutsidePress } from '../hooks/useOutsidePress';
-import { useT } from '../i18n';
+import { useT, type TranslateFn } from '../i18n';
 
 type Platform = ProviderId | 'all';
 
-const labelOf = (p: Platform): string => (p === 'all' ? 'All platforms' : providerLabel(p));
+const labelOf = (p: Platform, t: TranslateFn): string => (p === 'all' ? t('platform-all') : providerLabel(p));
 
 /** The unified view has no logo of its own, so it borrows everyone's: the
  *  watchable marks in a tight overlapping stack.
@@ -272,13 +272,14 @@ export default function PlatformSwitcher() {
       <button
         ref={anchorRef}
         type="button"
-        aria-label={`Platform: ${focused === 'all' ? t.or('platform-all', 'All platforms') : labelOf(focused)}, ${
-          isConnected(focused)
+        aria-label={t('platform-switcher-aria', {
+          name: labelOf(focused, t),
+          status: isConnected(focused)
             ? t.or('platform-followed-live', `${countOf(focused)} followed live`, { count: countOf(focused) })
             : focused === 'twitch' && twitchSignInOwed
               ? t.or('platform-sign-in-again', 'sign in again')
-              : t.or('platform-not-connected', 'not connected')
-        }`}
+              : t.or('platform-not-connected', 'not connected'),
+        })}
         aria-expanded={open}
         aria-haspopup="menu"
         onClick={() => setOpen((v) => !v)}
@@ -336,7 +337,7 @@ export default function PlatformSwitcher() {
           <motion.div
             ref={menuRef}
             role="menu"
-            aria-label="Platform"
+            aria-label={t('platform-switcher-menu')}
             onPointerDownCapture={markInsideMenu}
             // glass-flyout, not glass-panel: this hangs over live video, and
             // the panel recipe thins out to a translucent sheet at low
@@ -401,7 +402,7 @@ export default function PlatformSwitcher() {
                     <span
                       className={`truncate text-[11.5px] leading-[15px] ${on ? 'text-white font-medium' : 'text-textSecondary'}`}
                     >
-                      {p === 'all' ? t.or('platform-all', 'All platforms') : labelOf(p)}
+                      {labelOf(p, t)}
                     </span>
                     {connected && (
                       <span

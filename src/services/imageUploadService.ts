@@ -9,6 +9,7 @@ import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { ask, open } from '../utils/dialog';
 import { IS_MOBILE } from '../utils/platform';
 import { useAppStore } from '../stores/AppStore';
+import { t as translate } from '../i18n';
 import type { ImageUploadPanel, UploadedImage } from '../types';
 
 export const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'bmp'];
@@ -40,7 +41,7 @@ export async function pickImagePath(): Promise<string | null> {
   const picked = await open({
     multiple: false,
     directory: false,
-    filters: [{ name: 'Images', extensions: IMAGE_EXTENSIONS }],
+    filters: [{ name: translate('image-upload-service-filter-name'), extensions: IMAGE_EXTENSIONS }],
   });
   return typeof picked === 'string' ? picked : null;
 }
@@ -66,18 +67,18 @@ function fileBody(file: Blob): Promise<Uint8Array | { dataBase64: string }> {
       const url = String(reader.result);
       resolve({ dataBase64: url.slice(url.indexOf(',') + 1) });
     };
-    reader.onerror = () => reject('That file could not be opened.');
+    reader.onerror = () => reject(translate('image-upload-service-file-unreadable'));
     reader.readAsDataURL(file);
   });
 }
 
 async function confirmHost(panel: ImageUploadPanel): Promise<boolean> {
   if (!panel.needs_consent) return true;
-  const yes = await ask(`Images you upload go to ${panel.host.label}, and anyone with the link can see them.`, {
-    title: 'Send images to this host?',
+  const yes = await ask(translate('image-upload-service-consent-body', { host: panel.host.label }), {
+    title: translate('image-upload-service-consent-title'),
     kind: 'info',
-    okLabel: 'Upload',
-    cancelLabel: 'Cancel',
+    okLabel: translate('image-upload-service-consent-ok'),
+    cancelLabel: translate('common-cancel'),
   });
   if (yes) await invoke('accept_image_upload_host');
   return yes;
@@ -101,9 +102,9 @@ export async function uploadWithConsent(
         if (err !== 'consent-required') throw err;
       }
     }
-    return { status: 'failed', error: 'Image upload failed.' };
+    return { status: 'failed', error: translate('image-upload-service-failed') };
   } catch (err) {
-    return { status: 'failed', error: typeof err === 'string' ? err : 'Image upload failed.' };
+    return { status: 'failed', error: typeof err === 'string' ? err : translate('image-upload-service-failed') };
   }
 }
 
@@ -118,7 +119,7 @@ const failed = (err: unknown, fallback: string) => ({
 export function reuploadImage(url: string): Promise<ItemOutcome> {
   return invoke<UploadedImage>('reupload_image', { url }).then(
     (image) => ({ status: 'done' as const, image }),
-    (err) => failed(err, 'Sending it again failed.'),
+    (err) => failed(err, translate('image-upload-service-resend-failed')),
   );
 }
 
@@ -126,7 +127,7 @@ export function reuploadImage(url: string): Promise<ItemOutcome> {
 export function deleteUpload(url: string): Promise<{ status: 'done' } | { status: 'failed'; error: string }> {
   return invoke('delete_image_upload', { url }).then(
     () => ({ status: 'done' as const }),
-    (err) => failed(err, 'Deleting it failed.'),
+    (err) => failed(err, translate('image-upload-service-delete-failed')),
   );
 }
 
@@ -166,7 +167,7 @@ export async function uploadIntoBox(
   insert: { current: (text: string) => void },
 ): Promise<void> {
   const { addToast } = useAppStore.getState();
-  const out = await uploadWithConsent(source, (host) => addToast(`Uploading image to ${host}…`, 'info'));
+  const out = await uploadWithConsent(source, (host) => addToast(translate('image-upload-service-uploading', { host }), 'info'));
   if (out.status === 'done') insert.current(out.image.url);
   else if (out.status === 'failed') addToast(out.error, 'error');
 }

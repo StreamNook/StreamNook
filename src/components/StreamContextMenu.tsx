@@ -26,7 +26,7 @@ import { buildWebSearchUrl, truncateWebSearchPreview } from '../utils/webSearch'
 import { Tooltip } from './ui/Tooltip';
 import { gridRefusal } from '../types/providers';
 import { LiveAlertMenuRow } from './LiveAlertMenuRow';
-import { useT } from '../i18n';
+import { t as translate, useT } from '../i18n';
 
 /** Thin shell so closed StreamContextMenu holds zero AppStore / multiNookStore subscriptions. */
 export const StreamContextMenu: React.FC = () => {
@@ -120,7 +120,7 @@ const StreamContextMenuOpen: React.FC = () => {
         closeMenu();
         const ok = await openExternal(webSearchUrl);
         if (!ok) {
-            useAppStore.getState().addToast('Could not open browser for web search.', 'error');
+            useAppStore.getState().addToast(translate('stream-context-menu-search-failed'), 'error');
         }
     };
 
@@ -347,11 +347,11 @@ const StreamContextMenuOpen: React.FC = () => {
         const queueStore = useStreamQueueStore.getState();
         if (inQueue) {
             void queueStore.remove(item.provider, item.login, item.userId);
-            useAppStore.getState().addToast(`Removed ${stream.user_name || stream.user_login} from queue`, 'info');
+            useAppStore.getState().addToast(translate('stream-context-menu-queue-removed', { name: stream.user_name || stream.user_login }), 'info');
         } else {
             void queueStore.add(item).then((ok) => {
                 if (ok) {
-                    useAppStore.getState().addToast(`Added ${stream.user_name || stream.user_login} to queue`, 'info');
+                    useAppStore.getState().addToast(translate('stream-context-menu-queue-added', { name: stream.user_name || stream.user_login }), 'info');
                 }
             });
         }
@@ -381,8 +381,8 @@ const StreamContextMenuOpen: React.FC = () => {
                 : Promise.resolve();
             unblock
                 .then(() => invoke('set_channel_hidden', { channel: hiddenEntry, hidden: false }))
-                .then(() => addToast(hiddenEntry.blocked ? `${name} shows again and is unblocked on Twitch.` : `${name} shows again.`, 'info'))
-                .catch((err) => addToast(typeof err === 'string' ? err : `Could not show ${name} again`, 'error'));
+                .then(() => addToast(translate(hiddenEntry.blocked ? 'stream-context-menu-shown-unblocked' : 'stream-context-menu-shown', { name }), 'info'))
+                .catch((err) => addToast(typeof err === 'string' ? err : translate('stream-context-menu-show-failed', { name }), 'error'));
             return;
         }
         invoke('set_channel_hidden', {
@@ -399,18 +399,18 @@ const StreamContextMenuOpen: React.FC = () => {
                 window.dispatchEvent(new CustomEvent('sn:channel-hidden', { detail: favoriteId }));
                 const isTwitch = streamProvider(stream) === 'twitch';
                 addToast(
-                    `${name} is hidden.`,
+                    translate('stream-context-menu-hidden', { name }),
                     'info',
                     isTwitch
                         ? {
-                              label: 'Also block on Twitch',
+                              label: translate('stream-context-menu-also-block'),
                               onClick: () => {
                                   invoke('set_hidden_channel_blocked', { id: favoriteId, blocked: true })
-                                      .then(() => addToast(`${name} is blocked on Twitch.`, 'success'))
-                                      .catch((err) => addToast(typeof err === 'string' ? err : `Could not block ${name}`, 'error'));
+                                      .then(() => addToast(translate('stream-context-menu-blocked', { name }), 'success'))
+                                      .catch((err) => addToast(typeof err === 'string' ? err : translate('stream-context-menu-block-failed', { name }), 'error'));
                               },
                           }
-                        : { label: 'Hidden channels', onClick: () => openSettings('Interface', 'settings-section-hidden-channels') },
+                        : { label: translate('stream-context-menu-hidden-channels'), onClick: () => openSettings('Interface', 'settings-section-hidden-channels') },
                 );
             })
             .catch((err) => Logger.warn('[StreamContextMenu] Could not hide the channel:', err));
@@ -552,9 +552,9 @@ const StreamContextMenuOpen: React.FC = () => {
                     >
                         <Queue size={16} className="shrink-0" />
                         <span className="flex flex-col text-left leading-tight">
-                            <span>{inQueue ? 'Remove from queue' : 'Add to queue'}</span>
+                            <span>{inQueue ? t('stream-context-menu-queue-remove') : t('stream-context-menu-queue-add')}</span>
                             {isPlayingNow && (
-                                <span className="text-[11px] font-normal text-textMuted">Currently playing</span>
+                                <span className="text-[11px] font-normal text-textMuted">{t('stream-context-menu-playing-now')}</span>
                             )}
                         </span>
                     </button>

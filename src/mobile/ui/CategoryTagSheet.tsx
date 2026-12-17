@@ -8,6 +8,8 @@ import { Check, MagnifyingGlass, Plus } from 'phosphor-react';
 import { MobileSheet } from './MobileSheet';
 import { useCategoryTagSuggestions } from '../../hooks/useCategoryTagSuggestions';
 import { hasTag } from '../../utils/tagFilter';
+import { useT } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 
 export const CategoryTagSheet: React.FC<{
   open: boolean;
@@ -17,6 +19,7 @@ export const CategoryTagSheet: React.FC<{
   onToggle: (tag: string) => void;
   revision: unknown;
 }> = ({ open, onClose, gameName, selected, onToggle, revision }) => {
+  const t = useT();
   const [query, setQuery] = useState('');
   const view = useCategoryTagSuggestions({ gameName, query, selected, limit: 14, enabled: open, revision });
   const labels = view?.labels ?? [];
@@ -34,7 +37,7 @@ export const CategoryTagSheet: React.FC<{
         setQuery('');
         onClose();
       }}
-      title="Tags"
+      title={t('category-tag-sheet-title')}
       fill
       maxHeightFraction={0.85}
     >
@@ -54,8 +57,8 @@ export const CategoryTagSheet: React.FC<{
               pick((view?.current ? labels[0] : undefined) ?? q);
             }}
             enterKeyHint="search"
-            placeholder="Search tags"
-            aria-label="Search tags"
+            placeholder={t('category-tag-sheet-search')}
+            aria-label={t('category-tag-sheet-search')}
             className="glass-input w-full pl-9 pr-3 py-2.5 text-[14px] text-textPrimary"
           />
         </div>
@@ -73,7 +76,7 @@ export const CategoryTagSheet: React.FC<{
             >
               <Plus size={18} className="shrink-0 text-textSecondary" />
               <span className="min-w-0 truncate">
-                Filter by tag <span className="font-semibold">"{typed}"</span>
+                <Rich id="category-tag-sheet-filter" args={{ tag: typed }} tags={{ b: (c) => <span className="font-semibold">{c}</span> }} />
               </span>
             </button>
           )}
@@ -99,7 +102,7 @@ export const CategoryTagSheet: React.FC<{
               })}
             </div>
           ) : (
-            !typed && <p className="py-6 text-center text-[13px] text-textMuted">Type any tag to filter by it.</p>
+            !typed && <p className="py-6 text-center text-[13px] text-textMuted">{t('category-tag-sheet-type-any')}</p>
           )}
         </div>
       </div>

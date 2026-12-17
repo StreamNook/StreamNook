@@ -166,6 +166,7 @@ function CommandPaletteDialog() {
   const installedPluginsVersion = useInstalledPlugins((s) => s.plugins);
   const pluginCatalogVersion = usePluginCatalog((s) => s.catalog);
   const { revision: localeRevision } = useLocale();
+  const t = useT();
 
   const queryRef = useRef('');
   useEffect(() => {
@@ -334,8 +335,8 @@ function CommandPaletteDialog() {
         {
           id: 'tip.search',
           section: 'Tips',
-          title: 'Search for a streamer or game',
-          subtitle: 'Just start typing a name across Twitch, Kick, YouTube, and TikTok.',
+          title: t('command-palette-tip-search-title'),
+          subtitle: t('command-palette-tip-search-subtitle'),
           keywords: 'search streamer game twitch kick youtube tiktok',
           icon: { kind: 'lucide', name: 'search' },
           keepOpen: true,
@@ -348,8 +349,8 @@ function CommandPaletteDialog() {
         {
           id: 'tip.snippets',
           section: 'Tips',
-          title: 'Browse the snippet library',
-          subtitle: 'Star favorites, set aliases, add your own',
+          title: t('command-palette-tip-snippets-title'),
+          subtitle: t('command-palette-tip-snippets-subtitle'),
           keywords: 'snippets copypasta library favorites alias settings',
           icon: { kind: 'lucide', name: 'sparkles' },
           run: () => useAppStore.getState().openSettings('Command Palette'),
@@ -370,9 +371,9 @@ function CommandPaletteDialog() {
           const parts = [currentStream.user_name || currentStream.user_login];
           if (currentStream.game_name) parts.push(currentStream.game_name);
           if (typeof currentStream.viewer_count === 'number' && currentStream.viewer_count > 0) {
-            parts.push(`${currentStream.viewer_count.toLocaleString()} viewers`);
+            parts.push(t('viewers-count', { count: currentStream.viewer_count }));
           }
-          section.headerOverride = `Now Playing · ${parts.join(' · ')}`;
+          section.headerOverride = t('command-palette-now-playing-header', { details: parts.join(' · ') });
         }
       }
       return grouped;
@@ -413,6 +414,7 @@ function CommandPaletteDialog() {
     snippetCustomVersion,
     streamQueueCount,
     localeRevision,
+    t,
     installedPluginsVersion,
     pluginCatalogVersion,
     isOpen,
@@ -540,7 +542,6 @@ function CommandPaletteDialog() {
     }
   }
 
-  const t = useT();
   const placeholder = t('palette-placeholder');
   const activeRow = flatRows[activeIndex];
   const activeRowId = activeRow ? `${listId}-opt-${activeIndex}` : undefined;
@@ -560,7 +561,7 @@ function CommandPaletteDialog() {
       <motion.div
         role="dialog"
         aria-modal="true"
-        aria-label="Command palette"
+        aria-label={t('command-palette-aria')}
         initial={{ opacity: 0, scale: 0.97, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.97, y: 12 }}
@@ -600,7 +601,7 @@ function CommandPaletteDialog() {
                 inputRef.current?.focus();
               }}
               className="text-textMuted hover:text-textPrimary p-1 rounded transition-colors"
-              aria-label="Clear search"
+              aria-label={t('common-clear-search')}
             >
               <XIcon size={14} />
             </button>
@@ -612,7 +613,7 @@ function CommandPaletteDialog() {
             channelsLoading ? (
               <div className="flex items-center justify-center gap-2 px-6 py-10 text-sm text-textMuted">
                 <Loader2 size={14} className="animate-spin" aria-hidden />
-                <span>Searching channels…</span>
+                <span>{t('command-palette-searching-channels')}</span>
               </div>
             ) : (
               <EmptyMessage query={query} />
@@ -766,7 +767,7 @@ function SectionBlock({
                   <Star
                     size={11}
                     className="flex-shrink-0 fill-amber-400 text-amber-400"
-                    aria-label="Favorite"
+                    aria-label={t('common-favorite')}
                   />
                 )}
               </div>

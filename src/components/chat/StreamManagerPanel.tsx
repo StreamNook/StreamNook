@@ -18,6 +18,8 @@ import {
   Trophy,
   X,
 } from 'phosphor-react';
+import { t as translate, useT, type TranslateFn } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 import { TitleEmojiPicker } from './TitleEmojiPicker';
 import { CompactCardPreview, SidebarRowPreview, ViewerCardPreview } from './StreamInfoPreview';
 import { Tooltip } from '../ui/Tooltip';
@@ -101,12 +103,12 @@ import {
 
 export type ManagerPanelKind = PanelKind;
 
-export const TITLES: Record<ManagerPanelKind, { title: string; icon: ReactNode }> = {
-  info: { title: 'Stream info', icon: <PencilSimple size={16} /> },
-  raid: { title: 'Raid a channel', icon: <PaperPlaneTilt size={16} /> },
-  ads: { title: 'Ad break', icon: <TelevisionSimple size={16} /> },
-  rewards: { title: 'Rewards queue', icon: <ChannelPointsIcon size={14} /> },
-  announce: { title: 'Announce', icon: <Megaphone size={16} /> },
+export const TITLES: Record<ManagerPanelKind, { title: string; titleKey: string; icon: ReactNode }> = {
+  info: { title: 'Stream info', titleKey: 'stream-manager-panel-title-info', icon: <PencilSimple size={16} /> },
+  raid: { title: 'Raid a channel', titleKey: 'stream-manager-panel-title-raid', icon: <PaperPlaneTilt size={16} /> },
+  ads: { title: 'Ad break', titleKey: 'stream-manager-panel-title-ads', icon: <TelevisionSimple size={16} /> },
+  rewards: { title: 'Rewards queue', titleKey: 'stream-manager-panel-title-rewards', icon: <ChannelPointsIcon size={14} /> },
+  announce: { title: 'Announce', titleKey: 'stream-manager-panel-title-announce', icon: <Megaphone size={16} /> },
 };
 
 interface FormProps {
@@ -145,8 +147,8 @@ export function StreamManagerPanel(props: Omit<FormProps, 'layout'> & QueueProps
   return <ManagerForm {...props} layout="panel" />;
 }
 
-const frameOf = (kind: ManagerPanelKind, p: FormProps) => ({
-  title: TITLES[kind].title,
+const frameOf = (kind: ManagerPanelKind, p: FormProps, t: TranslateFn) => ({
+  title: t(TITLES[kind].titleKey),
   icon: TITLES[kind].icon,
   onClose: p.onClose,
   onExpand: p.onExpand,
@@ -184,6 +186,7 @@ const boxArt = (c: Category, w: number, h: number) =>
  * words the count and every problem, and runs the save; this only lays it out.
  */
 function InfoEditor({ view, layout, onClose, onExpand, handedOff = false }: FormProps) {
+  const t = useT();
   const info = view.info;
   const channelId = view.channel_id;
   const key = toolKey(channelId, 'info');
@@ -346,7 +349,7 @@ function InfoEditor({ view, layout, onClose, onExpand, handedOff = false }: Form
   const titleField = (
     <div>
       <label htmlFor={`sn-stream-title-${layout}`} className={`${LABEL} mb-1.5 block`}>
-        Title
+        {t('stream-manager-panel-title')}
       </label>
       <div
         className={`glass-input !rounded-xl transition-[border-color] ${
@@ -378,7 +381,7 @@ function InfoEditor({ view, layout, onClose, onExpand, handedOff = false }: Form
               void save();
             }
           }}
-          placeholder="What are you streaming?"
+          placeholder={t('stream-manager-panel-title-hint')}
           className={`block w-full resize-none bg-transparent px-3 pt-2.5 pb-1 leading-normal text-textPrimary placeholder-textSecondary outline-none [field-sizing:content] ${
             big
               ? 'min-h-[5.5rem] max-h-[12rem] text-[17px] font-semibold'
@@ -390,11 +393,11 @@ function InfoEditor({ view, layout, onClose, onExpand, handedOff = false }: Form
         <div className="flex min-h-[30px] items-center justify-end gap-2 pb-1.5 pl-3 pr-1.5">
           <span className={`text-[11.5px] font-semibold tabular-nums ${TONE_CLASS[tone]}`}>{check?.title_count ?? ''}</span>
           {!sheet && (
-            <Tooltip content="Emoji" side="top">
+            <Tooltip content={t('stream-manager-panel-emoji')} side="top">
               <button
                 ref={emojiButtonRef}
                 type="button"
-                aria-label="Emoji"
+                aria-label={t('stream-manager-panel-emoji')}
                 aria-expanded={pickerOpen}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => setPickerOpen((o) => !o)}
@@ -412,7 +415,7 @@ function InfoEditor({ view, layout, onClose, onExpand, handedOff = false }: Form
 
   const categoryField = (
     <div className="relative">
-      <label className={`${LABEL} mb-1.5 block`}>Category</label>
+      <label className={`${LABEL} mb-1.5 block`}>{t('stream-manager-panel-category')}</label>
       {catQuery === null ? (
         <button
           type="button"
@@ -428,10 +431,10 @@ function InfoEditor({ view, layout, onClose, onExpand, handedOff = false }: Form
             <span className="h-9 w-[27px] flex-shrink-0 rounded bg-textPrimary/[0.06]" />
           )}
           <span className={`flex-1 truncate text-sm font-medium ${draft.category ? 'text-textPrimary' : 'text-textSecondary'}`}>
-            {draft.category?.name ?? 'Pick a category'}
+            {draft.category?.name ?? t('stream-manager-panel-pick-category')}
           </span>
           {big ? (
-            <span className="text-xs font-semibold text-textSecondary">Change</span>
+            <span className="text-xs font-semibold text-textSecondary">{t('common-change')}</span>
           ) : (
             <CaretDown size={14} weight="bold" className="text-textSecondary" aria-hidden />
           )}
@@ -463,7 +466,7 @@ function InfoEditor({ view, layout, onClose, onExpand, handedOff = false }: Form
                 if (c) pickCategory(c);
               }
             }}
-            placeholder="Search categories"
+            placeholder={t('stream-manager-panel-search-categories')}
             className="h-12 min-w-0 flex-1 bg-transparent text-sm text-textPrimary placeholder-textSecondary outline-none"
           />
         </div>
@@ -477,7 +480,7 @@ function InfoEditor({ view, layout, onClose, onExpand, handedOff = false }: Form
   const searching = catQuery !== null && catList.length > 0;
   const catResultsView = searching && (
     <div className="absolute inset-0 z-10 overflow-y-auto scrollbar-thin">
-      {!catQuery?.trim() && <p className={`${LABEL} mb-1.5`}>Your recent categories</p>}
+      {!catQuery?.trim() && <p className={`${LABEL} mb-1.5`}>{t('stream-manager-panel-recent-categories')}</p>}
       {big ? (
         <div className="grid grid-cols-5 gap-2.5">
           {catList.map((c, i) => (
@@ -535,21 +538,21 @@ function InfoEditor({ view, layout, onClose, onExpand, handedOff = false }: Form
   const tagsField = (
     <div>
       <div className="mb-1.5 flex items-baseline justify-between">
-        <label className={LABEL}>Tags</label>
+        <label className={LABEL}>{t('stream-manager-panel-tags')}</label>
         <span className="text-[11px] font-semibold tabular-nums text-textSecondary/80">{check?.tags_count ?? ''}</span>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        {draft.tags.map((t, i) => (
+        {draft.tags.map((tag, i) => (
           <span
-            key={`${t}-${i}`}
+            key={`${tag}-${i}`}
             className={`${GLAZE_PILL} flex h-[26px] items-center gap-1 pl-2.5 pr-1 text-[12.5px] !font-medium ${
               problemFor(`tag:${i}`) ? '!bg-error/15 !text-error' : ''
             }`}
           >
-            {t}
+            {tag}
             <button
               type="button"
-              aria-label={`Remove ${t}`}
+              aria-label={t('stream-manager-panel-remove-tag', { tag })}
               onClick={() => setDraft((d) => ({ ...d, tags: d.tags.filter((_, j) => j !== i) }))}
               className="grid h-5 w-5 place-items-center rounded-full text-textSecondary transition-colors hover:bg-textPrimary/10 hover:text-textPrimary"
             >
@@ -575,7 +578,7 @@ function InfoEditor({ view, layout, onClose, onExpand, handedOff = false }: Form
               }
             }}
             onBlur={addTag}
-            placeholder="+ Add a tag"
+            placeholder={t('stream-manager-panel-add-tag')}
             className="h-[26px] min-w-[4.5rem] flex-1 bg-transparent px-1 text-[12.5px] text-textPrimary placeholder-textSecondary outline-none"
           />
         )}
@@ -588,7 +591,7 @@ function InfoEditor({ view, layout, onClose, onExpand, handedOff = false }: Form
     <div>
       <div className="flex items-center justify-between gap-3">
         <label htmlFor={`sn-stream-language-${layout}`} className="text-[13px] text-textSecondary">
-          Language
+          {t('stream-manager-panel-language')}
         </label>
         <div className="relative flex items-center">
           <select
@@ -613,17 +616,17 @@ function InfoEditor({ view, layout, onClose, onExpand, handedOff = false }: Form
   // The app's own live card and sidebar row, drawn from the form as typed.
   const previewCompact = preview && (
     <div>
-      <p className={`${LABEL} mb-1.5`}>What viewers see</p>
+      <p className={`${LABEL} mb-1.5`}>{t('stream-manager-panel-what-viewers-see')}</p>
       <CompactCardPreview preview={preview} />
     </div>
   );
 
   const previewLarge = preview && (
     <div className="min-w-0">
-      <p className={`${LABEL} mb-1.5`}>What viewers see</p>
+      <p className={`${LABEL} mb-1.5`}>{t('stream-manager-panel-what-viewers-see')}</p>
       <ViewerCardPreview preview={preview} />
       <p className="mb-1 mt-4 text-[11.5px] font-semibold text-textSecondary/80">
-        {preview.thumbnail_url ? 'In the sidebar' : 'In the sidebar, once you are live'}
+        {preview.thumbnail_url ? t('stream-manager-panel-in-sidebar') : t('stream-manager-panel-in-sidebar-live')}
       </p>
       <div className="glass-panel rounded-lg p-1">
         <SidebarRowPreview preview={preview} />
@@ -634,23 +637,32 @@ function InfoEditor({ view, layout, onClose, onExpand, handedOff = false }: Form
   const resumeLine = resumed && check?.changed && phase !== 'done' && (
     <div className="flex items-center gap-2 rounded-lg bg-surface/30 py-1.5 pl-2.5 pr-1.5 text-[12.5px] text-textSecondary ring-1 ring-inset ring-textPrimary/[0.06]">
       <ArrowUUpLeft size={14} className="flex-shrink-0" aria-hidden />
-      <span className="flex-1">Picking up your unsaved edit</span>
+      <span className="flex-1">{t('stream-manager-panel-picking-up')}</span>
       <button type="button" onClick={startOver} className={`${GLAZE_PILL} h-6 px-2.5 text-[12px]`}>
-        Start over
+        {t('stream-manager-panel-start-over')}
       </button>
     </div>
   );
 
-  const failLine = phase === 'failed' && entry.line ? `Couldn't save. ${entry.line} Your changes are still here.` : null;
+  const failLine =
+    phase === 'failed' && entry.line ? t('stream-manager-panel-save-failed', { line: entry.line }) : null;
 
   const footer = (
-    <FooterRow layout={layout} hints={[['Enter', 'save'], ['Esc', 'close']]}>
+    <FooterRow layout={layout} hints={[['Enter', t('manager-kit-hint-save')], ['Esc', t('manager-kit-hint-close')]]}>
       {check?.changed && phase !== 'done' && (
         <SecondaryButton layout={layout} onClick={startOver} disabled={phase === 'working'}>
-          Discard
+          {t('stream-manager-panel-discard')}
         </SecondaryButton>
       )}
-      <MainButton layout={layout} phase={phase} label="Save" working="Saving" done="Saved" onClick={() => void save()} disabled={!canSave} />
+      <MainButton
+        layout={layout}
+        phase={phase}
+        label={t('common-save')}
+        working={t('manager-kit-saving')}
+        done={t('common-saved')}
+        onClick={() => void save()}
+        disabled={!canSave}
+      />
     </FooterRow>
   );
 
@@ -667,16 +679,16 @@ function InfoEditor({ view, layout, onClose, onExpand, handedOff = false }: Form
   // Twitch's stream info could not be read: never offer a form that would
   // save empty fields (no tags) over the channel's.
   if (!info) {
-    const why = view.problems.find((p) => p.startsWith('Stream info')) ?? 'Stream info could not be read right now.';
+    const why = view.problems.find((p) => p.startsWith('Stream info')) ?? t('stream-manager-panel-info-unreadable');
     return (
-      <FormShell layout={layout} frame={frameOf('info', { view, layout, onClose })} problem={why}>
-        <p className="text-[13px] text-textSecondary">Open it again in a moment to try once more.</p>
+      <FormShell layout={layout} frame={frameOf('info', { view, layout, onClose }, t)} problem={why}>
+        <p className="text-[13px] text-textSecondary">{t('stream-manager-panel-info-retry')}</p>
       </FormShell>
     );
   }
 
   return (
-    <FormShell layout={layout} frame={frameOf('info', { view, layout, onClose, onExpand })} footer={footer} problem={failLine}>
+    <FormShell layout={layout} frame={frameOf('info', { view, layout, onClose, onExpand }, t)} footer={footer} problem={failLine}>
       <div onKeyDown={onEditorKey} className={big ? 'space-y-4' : 'space-y-3.5'}>
         {resumeLine}
         {big ? (
@@ -719,10 +731,11 @@ const RING_C = 2 * Math.PI * RING;
 
 /** The raid's countdown as a ring that empties, with m:ss in its middle. */
 function RaidRing({ deadline, total, now, instant }: { deadline: number; total: number; now: number; instant: boolean }) {
+  const t = useT();
   const left = Math.max(0, deadline - now);
   const frac = total > 0 ? Math.min(1, left / total) : 0;
   return (
-    <div className="relative mx-auto h-[128px] w-[128px]" role="timer" aria-label={`Raid in ${countdown(deadline, now)}`}>
+    <div className="relative mx-auto h-[128px] w-[128px]" role="timer" aria-label={t('stream-manager-panel-raid-in', { time: countdown(deadline, now) })}>
       <svg viewBox="0 0 128 128" className="h-full w-full -rotate-90" aria-hidden>
         <circle cx="64" cy="64" r={RING} fill="none" strokeWidth="6" className="stroke-textPrimary/[0.08]" />
         <circle
@@ -757,6 +770,7 @@ const avatarOf = (url: string | null, px: number) =>
  * While the raid counts down it shows as a ring with Cancel and Raid now.
  */
 function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
+  const t = useT();
   const v = useManagerStore();
   const ch = view.channel_id;
   const key = toolKey(ch, 'raid');
@@ -808,7 +822,7 @@ function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
     await runTool(key, () => managerAct(targetOf(view), action), { clearDraft: true });
   };
 
-  const frame = frameOf('raid', { view, layout, onClose, onExpand });
+  const frame = frameOf('raid', { view, layout, onClose, onExpand }, t);
   // The three steps share one height in the panel, so it never jumps
   // between search, confirm and the countdown.
   const step = layout === 'panel' ? 'min-h-[232px]' : '';
@@ -817,7 +831,7 @@ function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
     const cancel = readTool(v, cancelKey);
     const go = readTool(v, nowKey);
     const footer = (
-      <FooterRow layout={layout} hints={[['Esc', 'close']]}>
+      <FooterRow layout={layout} hints={[['Esc', t('manager-kit-hint-close')]]}>
         <SecondaryButton
           layout={layout}
           disabled={cancel.phase === 'working' || go.phase === 'working'}
@@ -828,14 +842,14 @@ function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
             finishRaidCancel(ch, ok, targetName, epochAtStart);
           }}
         >
-          {cancel.phase === 'working' ? 'Canceling' : 'Cancel raid'}
+          {cancel.phase === 'working' ? t('stream-manager-panel-canceling') : t('stream-manager-panel-cancel-raid')}
         </SecondaryButton>
         <MainButton
           layout={layout}
           phase={go.phase}
-          label="Raid now"
-          working="Sending"
-          done="Sent"
+          label={t('stream-manager-panel-raid-now')}
+          working={t('manager-kit-sending')}
+          done={t('manager-kit-sent')}
           disabled={cancel.phase === 'working'}
           onClick={async () => {
             const targetName = raid.target_name;
@@ -851,7 +865,11 @@ function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
         <div className={`flex flex-col items-center justify-center gap-3 pt-1 text-center ${step}`}>
           <RaidRing deadline={raid.deadline_ms} total={raid.total_ms} now={now} instant={instant} />
           <p className="text-[13.5px] text-textSecondary">
-            Raiding <span className="font-semibold text-textPrimary">{raid.target_name}</span>
+            <Rich
+              id="stream-manager-panel-raiding"
+              args={{ name: raid.target_name }}
+              tags={{ name: (c) => <span className="font-semibold text-textPrimary">{c}</span> }}
+            />
           </p>
         </div>
       </FormShell>
@@ -871,7 +889,7 @@ function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
             {raided ? <Check size={26} weight="bold" aria-hidden /> : <X size={24} weight="bold" aria-hidden />}
           </span>
           <p className="text-[14px] font-semibold text-textPrimary">
-            {raided ? `Raided ${settled.targetName}` : 'Raid canceled'}
+            {raided ? t('stream-manager-panel-raided', { name: settled.targetName }) : t('stream-manager-panel-raid-canceled')}
           </p>
         </div>
       </FormShell>
@@ -879,16 +897,23 @@ function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
   }
 
   if (d.target) {
-    const t = d.target;
+    const picked = d.target;
     const footer = (
-      <FooterRow layout={layout} hints={[['Enter', 'start'], ['Esc', 'back']]}>
+      <FooterRow layout={layout} hints={[['Enter', t('manager-kit-hint-start')], ['Esc', t('manager-kit-hint-back')]]}>
         <SecondaryButton layout={layout} onClick={() => put({ ...d, target: null })} disabled={entry.phase === 'working'}>
           <span className="flex items-center gap-1.5">
             <ArrowLeft size={14} aria-hidden />
-            Back
+            {t('common-back')}
           </span>
         </SecondaryButton>
-        <MainButton layout={layout} phase={entry.phase} label="Start raid" working="Starting" done="Started" onClick={() => void start(false)} />
+        <MainButton
+          layout={layout}
+          phase={entry.phase}
+          label={t('stream-manager-panel-start-raid')}
+          working={t('manager-kit-starting')}
+          done={t('manager-kit-started')}
+          onClick={() => void start(false)}
+        />
       </FooterRow>
     );
     return (
@@ -909,12 +934,10 @@ function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
           }}
           className={`flex flex-col items-center justify-center gap-2 pt-1 text-center outline-none ${step}`}
         >
-          {avatarOf(t.avatar_url, 56)}
-          <p className="text-[15px] font-semibold text-textPrimary">Raid {t.name}?</p>
-          <p className="text-[12.5px] text-textSecondary">{t.line}</p>
-          <p className="max-w-[300px] text-[12.5px] leading-snug text-textSecondary">
-            Your viewers go with you when the countdown ends. You can cancel until then.
-          </p>
+          {avatarOf(picked.avatar_url, 56)}
+          <p className="text-[15px] font-semibold text-textPrimary">{t('stream-manager-panel-raid-confirm', { name: picked.name })}</p>
+          <p className="text-[12.5px] text-textSecondary">{picked.line}</p>
+          <p className="max-w-[300px] text-[12.5px] leading-snug text-textSecondary">{t('stream-manager-panel-raid-note')}</p>
         </div>
       </FormShell>
     );
@@ -922,7 +945,7 @@ function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
 
   const shown = d.query.trim() ? results : [];
   return (
-    <FormShell layout={layout} frame={frame} footer={layout === 'sheet' ? undefined : <FooterRow layout={layout} hints={[['Enter', 'pick'], ['Esc', 'close']]}>{null}</FooterRow>}>
+    <FormShell layout={layout} frame={frame} footer={layout === 'sheet' ? undefined : <FooterRow layout={layout} hints={[['Enter', t('manager-kit-hint-pick')], ['Esc', t('manager-kit-hint-close')]]}>{null}</FooterRow>}>
       <div className={`space-y-2 ${step}`}>
         <div className={`${FIELD} flex items-center gap-2`}>
           <MagnifyingGlass size={15} className="flex-shrink-0 text-textSecondary" aria-hidden />
@@ -942,24 +965,24 @@ function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
                 if (pick?.live) put({ ...d, target: pick });
               }
             }}
-            placeholder="Search for a channel"
+            placeholder={t('stream-manager-panel-search-channel')}
             className="h-10 min-w-0 flex-1 bg-transparent text-sm text-textPrimary placeholder-textSecondary outline-none"
           />
         </div>
-        {shown.map((t, i) => (
+        {shown.map((target, i) => (
           <button
-            key={t.id}
+            key={target.id}
             type="button"
-            disabled={!t.live}
-            onClick={() => put({ ...d, target: t })}
+            disabled={!target.live}
+            onClick={() => put({ ...d, target })}
             className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-textPrimary/[0.06] disabled:opacity-50 disabled:hover:bg-transparent ${
-              i === index && t.live ? 'bg-textPrimary/[0.07]' : ''
+              i === index && target.live ? 'bg-textPrimary/[0.07]' : ''
             }`}
           >
-            {avatarOf(t.avatar_url, 28)}
+            {avatarOf(target.avatar_url, 28)}
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold text-textPrimary">{t.name}</span>
-              <span className="block truncate text-xs text-textSecondary">{t.line}</span>
+              <span className="block truncate text-sm font-semibold text-textPrimary">{target.name}</span>
+              <span className="block truncate text-xs text-textSecondary">{target.line}</span>
             </span>
           </button>
         ))}
@@ -972,6 +995,7 @@ function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
 
 /** Ad break: the next ad counting down live, a length, Snooze and Run. */
 function AdsForm({ view, layout, onClose, onExpand }: FormProps) {
+  const t = useT();
   const v = useManagerStore();
   const ads = view.ads;
   const ch = view.channel_id;
@@ -990,26 +1014,30 @@ function AdsForm({ view, layout, onClose, onExpand }: FormProps) {
   const soon = next !== null && next > now && next - now < 3_600_000;
   // The countdown ends its line, so nothing after it moves as it ticks; the
   // snoozes go on their own quieter line.
-  const nextLine = soon ? `Next ad in ${countdown(next, now)}` : detail;
+  const nextLine = soon ? t('stream-manager-panel-next-ad', { time: countdown(next, now) }) : detail;
   const snoozeLine = soon ? (s?.snooze_line ?? null) : null;
 
   const footer = (
-    <FooterRow layout={layout} hints={[['Esc', 'close']]}>
+    <FooterRow layout={layout} hints={[['Esc', t('manager-kit-hint-close')]]}>
       {s && s.snoozes_left > 0 && (
         <SecondaryButton
           layout={layout}
           disabled={snooze.phase === 'working' || snooze.phase === 'done'}
           onClick={() => void runTool(snoozeKey, () => managerAct(targetOf(view), { kind: 'snooze_ad' }))}
         >
-          {snooze.phase === 'working' ? 'Snoozing' : snooze.phase === 'done' ? 'Snoozed' : 'Snooze next ad'}
+          {snooze.phase === 'working'
+            ? t('stream-manager-panel-snoozing')
+            : snooze.phase === 'done'
+              ? t('stream-manager-panel-snoozed')
+              : t('stream-manager-panel-snooze-next-ad')}
         </SecondaryButton>
       )}
       <MainButton
         layout={layout}
         phase={runEntry.phase}
-        label="Run ad break"
-        working="Starting"
-        done="Started"
+        label={t('stream-manager-panel-run-ad-break')}
+        working={t('manager-kit-starting')}
+        done={t('manager-kit-started')}
         onClick={async () => {
           const ok = await runTool(runKey, () => managerAct(targetOf(view), { kind: 'run_ad', seconds }));
           if (ok && layout !== 'window') closeSoon();
@@ -1019,7 +1047,7 @@ function AdsForm({ view, layout, onClose, onExpand }: FormProps) {
   );
 
   return (
-    <FormShell layout={layout} frame={frameOf('ads', { view, layout, onClose, onExpand })} footer={footer} problem={failWords(runEntry) ?? failWords(snooze)}>
+    <FormShell layout={layout} frame={frameOf('ads', { view, layout, onClose, onExpand }, t)} footer={footer} problem={failWords(runEntry) ?? failWords(snooze)}>
       {(nextLine || s?.preroll_line || ads.schedule_hint) && (
         <div className="space-y-0.5">
           {nextLine && <p className="text-[13.5px] text-textPrimary">{nextLine}</p>}
@@ -1029,10 +1057,10 @@ function AdsForm({ view, layout, onClose, onExpand }: FormProps) {
         </div>
       )}
       <div>
-        <p className={`${LABEL} mb-1.5`}>Length</p>
+        <p className={`${LABEL} mb-1.5`}>{t('stream-manager-panel-length')}</p>
         <Segmented
           layout={layout}
-          ariaLabel="Ad length"
+          ariaLabel={t('stream-manager-panel-ad-length')}
           value={seconds}
           options={ads.lengths.map((l) => ({ value: l.value, label: l.label }))}
           onChange={(v) => setToolDraft(runKey, v)}
@@ -1049,6 +1077,7 @@ function AdsForm({ view, layout, onClose, onExpand }: FormProps) {
  * complete or reject says Done or Refunded, then slides out.
  */
 function RewardsQueue({ view, layout, queue, onQueue, onClose, onExpand }: FormProps & QueueProps) {
+  const t = useT();
   const v = useManagerStore();
   const [error, setError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<LeavingRow[]>([]);
@@ -1064,7 +1093,7 @@ function RewardsQueue({ view, layout, queue, onQueue, onClose, onExpand }: FormP
         onQueue(ch, q);
         setError(null);
       })
-      .catch((e) => alive && setError(typeof e === 'string' ? e : 'Could not read the queue'));
+      .catch((e) => alive && setError(typeof e === 'string' ? e : translate('stream-manager-panel-queue-error')));
     return () => {
       alive = false;
     };
@@ -1098,9 +1127,9 @@ function RewardsQueue({ view, layout, queue, onQueue, onClose, onExpand }: FormP
   const body = error ? (
     <p className="py-2 text-sm text-textSecondary">{error}</p>
   ) : !queue ? (
-    <p className="py-2 text-sm text-textSecondary">Loading…</p>
+    <p className="py-2 text-sm text-textSecondary">{t('common-loading')}</p>
   ) : groups.length === 0 ? (
-    <p className="py-2 text-sm text-textSecondary">{queue.empty_line ?? 'Nothing waiting'}</p>
+    <p className="py-2 text-sm text-textSecondary">{queue.empty_line ?? t('stream-manager-panel-queue-empty')}</p>
   ) : (
     <div className="space-y-3">
       {groups.map((g) => {
@@ -1120,19 +1149,19 @@ function RewardsQueue({ view, layout, queue, onQueue, onClose, onExpand }: FormP
                   void runTool(pauseKey, () => managerAct(targetOf(view), { kind: 'reward', reward_id: g.reward_id, paused: !g.paused }))
                 }
               >
-                {g.paused ? 'Resume' : 'Pause'}
+                {g.paused ? t('stream-manager-panel-resume') : t('stream-manager-panel-pause')}
               </RowButton>
               {all.phase === 'working' ? (
-                <CircleNotch size={15} weight="bold" className="animate-spin text-textSecondary" aria-label="Completing all" />
+                <CircleNotch size={15} weight="bold" className="animate-spin text-textSecondary" aria-label={t('stream-manager-panel-completing-all')} />
               ) : all.phase === 'done' ? (
                 <span role="status" className="flex items-center gap-1 text-[12px] font-semibold text-success">
                   <Check size={14} weight="bold" aria-hidden />
-                  {all.line ?? 'Done'}
+                  {all.line ?? t('common-done')}
                 </span>
               ) : (
                 g.rows.length > 1 && (
                   <RowButton layout={layout} onClick={() => completeAll(g)}>
-                    Complete all
+                    {t('stream-manager-panel-complete-all')}
                   </RowButton>
                 )
               )}
@@ -1165,11 +1194,11 @@ function RewardsQueue({ view, layout, queue, onQueue, onClose, onExpand }: FormP
                       </div>
                       <div className="flex flex-shrink-0 items-center gap-1" role="status">
                         {e.phase === 'working' ? (
-                          <CircleNotch size={15} weight="bold" className="animate-spin text-textSecondary" aria-label="Working" />
+                          <CircleNotch size={15} weight="bold" className="animate-spin text-textSecondary" aria-label={t('stream-manager-panel-working')} />
                         ) : e.phase === 'done' ? (
                           <span className={`flex items-center gap-1 text-[12px] font-semibold ${how ? 'text-success' : 'text-textSecondary'}`}>
                             {how && <Check size={14} weight="bold" aria-hidden />}
-                            {how ? 'Done' : 'Refunded'}
+                            {how ? t('common-done') : t('stream-manager-panel-refunded')}
                           </span>
                         ) : isShowing(all) ? null : (
                           <>
@@ -1179,15 +1208,15 @@ function RewardsQueue({ view, layout, queue, onQueue, onClose, onExpand }: FormP
                               className={`${ACCENT_BUTTON} ${sheet ? 'h-9 px-3.5 !text-[14px]' : 'h-7 px-3 !text-[12px]'}`}
                               style={ACCENT_FILL}
                             >
-                              Complete
+                              {t('stream-manager-panel-complete')}
                             </button>
-                            <Tooltip content="Refunds the points" side="top">
+                            <Tooltip content={t('stream-manager-panel-reject-tip')} side="top">
                               <button
                                 type="button"
                                 onClick={() => actOn(g, r, i, false)}
                                 className={`${GLAZE_PILL} ${sheet ? 'h-9 px-3.5 text-[14px]' : 'h-7 px-3 text-[12px]'}`}
                               >
-                                Reject
+                                {t('stream-manager-panel-reject')}
                               </button>
                             </Tooltip>
                           </>
@@ -1201,14 +1230,14 @@ function RewardsQueue({ view, layout, queue, onQueue, onClose, onExpand }: FormP
           </div>
         );
       })}
-      {queue.more && <p className="text-xs text-textSecondary">More are waiting; they show here as these clear.</p>}
+      {queue.more && <p className="text-xs text-textSecondary">{t('stream-manager-panel-more-waiting')}</p>}
     </div>
   );
 
   return (
     <FormShell
       layout={layout}
-      frame={{ ...frameOf('rewards', { view, layout, onClose, onExpand }), badge: queue && queue.count > 0 ? <span className="text-[12px] tabular-nums text-textSecondary">{queue.count}</span> : undefined }}
+      frame={{ ...frameOf('rewards', { view, layout, onClose, onExpand }, t), badge: queue && queue.count > 0 ? <span className="text-[12px] tabular-nums text-textSecondary">{queue.count}</span> : undefined }}
     >
       {body}
     </FormShell>
@@ -1234,6 +1263,7 @@ interface AnnounceDraft {
 
 /** Announce: the text, its color, and how it will look in chat. */
 function AnnounceForm({ view, layout, onClose, onExpand }: FormProps) {
+  const t = useT();
   const ch = view.channel_id;
   const key = toolKey(ch, 'announce');
   const entry = useTool(key);
@@ -1254,19 +1284,27 @@ function AnnounceForm({ view, layout, onClose, onExpand }: FormProps) {
   };
 
   const footer = (
-    <FooterRow layout={layout} hints={[['Enter', 'send'], ['Shift+Enter', 'new line']]}>
-      <MainButton layout={layout} phase={entry.phase} label="Announce" working="Sending" done="Announced" onClick={() => void send()} disabled={!ready} />
+    <FooterRow layout={layout} hints={[['Enter', t('manager-kit-hint-send')], ['Shift+Enter', t('manager-kit-hint-new-line')]]}>
+      <MainButton
+        layout={layout}
+        phase={entry.phase}
+        label={t('stream-manager-panel-announce')}
+        working={t('manager-kit-sending')}
+        done={t('stream-manager-panel-announced')}
+        onClick={() => void send()}
+        disabled={!ready}
+      />
     </FooterRow>
   );
 
   return (
-    <FormShell layout={layout} frame={frameOf('announce', { view, layout, onClose, onExpand })} footer={footer} problem={failWords(entry)}>
+    <FormShell layout={layout} frame={frameOf('announce', { view, layout, onClose, onExpand }, t)} footer={footer} problem={failWords(entry)}>
       <div className={`glass-input !rounded-xl ${over ? '!border-error/60' : 'focus-within:!border-accent/40'}`}>
         <textarea
           autoFocus={!sheet}
           value={d.text}
           rows={3}
-          aria-label="Your announcement"
+          aria-label={t('stream-manager-panel-your-announcement')}
           onChange={(e) => setToolDraft(key, { ...d, text: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !isImeComposing(e)) {
@@ -1274,7 +1312,7 @@ function AnnounceForm({ view, layout, onClose, onExpand }: FormProps) {
               void send();
             }
           }}
-          placeholder="Your announcement"
+          placeholder={t('stream-manager-panel-your-announcement')}
           className="block w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-sm text-textPrimary placeholder-textSecondary outline-none"
         />
         <div className="flex justify-end px-3 pb-1.5">
@@ -1285,7 +1323,7 @@ function AnnounceForm({ view, layout, onClose, onExpand }: FormProps) {
       </div>
       {colors.length > 0 && (
         <div className="flex items-center gap-1.5">
-          <span className={`${LABEL} mr-1`}>Color</span>
+          <span className={`${LABEL} mr-1`}>{t('stream-manager-panel-color')}</span>
           {colors.map((c) => (
             <Tooltip key={c.id} content={c.label} side="top">
               <button
@@ -1302,16 +1340,16 @@ function AnnounceForm({ view, layout, onClose, onExpand }: FormProps) {
         </div>
       )}
       <div>
-        <p className={`${LABEL} mb-1.5`}>In chat</p>
+        <p className={`${LABEL} mb-1.5`}>{t('stream-manager-panel-in-chat')}</p>
         <div className="flex overflow-hidden rounded-lg bg-surface/30 ring-1 ring-inset ring-textPrimary/[0.06]">
           <span className="w-[4px] flex-shrink-0" style={{ background: ANNOUNCE_EDGE[d.color] ?? 'var(--color-accent)' }} aria-hidden />
           <div className="min-w-0 flex-1 px-3 py-2">
             <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-textSecondary">
               <Megaphone size={13} aria-hidden />
-              Announcement
+              {t('stream-manager-panel-announcement')}
             </p>
             <p className="mt-1 break-words text-[13.5px] text-textPrimary">
-              <span className="font-semibold">{view.channel_login}</span>: {d.text.trim() || 'Your announcement'}
+              <span className="font-semibold">{view.channel_login}</span>: {d.text.trim() || t('stream-manager-panel-your-announcement')}
             </p>
           </div>
         </div>
@@ -1328,6 +1366,7 @@ function AnnounceForm({ view, layout, onClose, onExpand }: FormProps) {
  * Refund). The result shows on the row.
  */
 export function LiveRow({ view, layout, which }: { view: StreamManagerView; layout: Layout | 'menu'; which: 'poll' | 'prediction' }) {
+  const t = useT();
   const ch = view.channel_id;
   const key = toolKey(ch, `live:${which}`);
   const entry = useTool(key);
@@ -1335,7 +1374,10 @@ export function LiveRow({ view, layout, which }: { view: StreamManagerView; layo
   const row = view.sections.find((s) => s.id === which);
   const poll = which === 'poll' ? view.poll : null;
   const prediction = which === 'prediction' ? view.prediction : null;
-  const label = prediction?.status === 'locked' ? 'Prediction locked' : (row?.label ?? (poll ? 'Poll running' : 'Prediction running'));
+  const label =
+    prediction?.status === 'locked'
+      ? t('stream-manager-panel-prediction-locked')
+      : (row?.label ?? (poll ? t('stream-manager-panel-poll-running') : t('stream-manager-panel-prediction-running')));
   const title = poll?.title ?? prediction?.title ?? '';
   // What the row said when it was pressed: once the write ends the poll or
   // prediction, the row stays with its result until the result has shown.
@@ -1358,7 +1400,7 @@ export function LiveRow({ view, layout, which }: { view: StreamManagerView; layo
             {shownTitle && <span className="block truncate text-[12px] text-textSecondary">{shownTitle}</span>}
           </span>
           {busy ? (
-            <CircleNotch size={14} weight="bold" className="animate-spin text-textSecondary" aria-label="Working" />
+            <CircleNotch size={14} weight="bold" className="animate-spin text-textSecondary" aria-label={t('stream-manager-panel-working')} />
           ) : (
             <span role="status" className="flex flex-shrink-0 items-center gap-1 text-[12px] font-semibold text-success">
               <Check size={14} weight="bold" aria-hidden />
@@ -1379,33 +1421,33 @@ export function LiveRow({ view, layout, which }: { view: StreamManagerView; layo
           <span className={`block truncate ${layout === 'sheet' ? 'text-[15px]' : 'text-[13.5px]'} text-textPrimary`}>{label}</span>
           {title && <span className="block truncate text-[12px] text-textSecondary">{title}</span>}
         </span>
-        {busy && <CircleNotch size={14} weight="bold" className="animate-spin text-textSecondary" aria-label="Working" />}
+        {busy && <CircleNotch size={14} weight="bold" className="animate-spin text-textSecondary" aria-label={t('stream-manager-panel-working')} />}
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5 pl-[26px]">
         {poll && (
           <>
             <RowButton layout={layout} disabled={busy} onClick={() => run({ kind: 'end_poll', show_results: true })}>
-              End
+              {t('stream-manager-panel-end')}
             </RowButton>
             <RowButton layout={layout} disabled={busy} onClick={() => run({ kind: 'end_poll', show_results: false })}>
-              Remove
+              {t('common-remove')}
             </RowButton>
           </>
         )}
         {prediction?.status === 'active' && (
           <RowButton layout={layout} disabled={busy} onClick={() => run({ kind: 'lock_prediction' })}>
-            Lock
+            {t('stream-manager-panel-lock')}
           </RowButton>
         )}
         {prediction?.status === 'locked' &&
           prediction.outcomes.map((o) => (
             <RowButton key={o.id} layout={layout} disabled={busy} onClick={() => run({ kind: 'resolve_prediction', outcome_id: o.id })}>
-              {o.title} won
+              {t('stream-manager-panel-outcome-won', { outcome: o.title })}
             </RowButton>
           ))}
         {prediction && (
           <RowButton layout={layout} tone="danger" disabled={busy} onClick={() => run({ kind: 'cancel_prediction' })}>
-            Refund
+            {t('stream-manager-panel-refund')}
           </RowButton>
         )}
       </div>
@@ -1420,9 +1462,10 @@ export function LiveRow({ view, layout, which }: { view: StreamManagerView; layo
 
 /** The window's page for a running poll or prediction. */
 export function LivePage({ view, which }: { view: StreamManagerView; which: 'poll' | 'prediction' }) {
+  const t = useT();
   return (
     <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin px-5 pb-5 pt-1">
-      <GroupCard title={which === 'poll' ? 'Running now' : 'Open now'} layout="window" hideTitle>
+      <GroupCard title={which === 'poll' ? t('stream-manager-panel-running-now') : t('stream-manager-panel-open-now')} layout="window" hideTitle>
         <LiveRow view={view} layout="window" which={which} />
       </GroupCard>
     </div>

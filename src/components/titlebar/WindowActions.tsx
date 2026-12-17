@@ -12,6 +12,7 @@ import { Logger } from '../../utils/logger';
 import { fitCount } from '../../utils/fitNumber';
 import { Tooltip } from '../ui/Tooltip';
 import { StreamQueuePopover } from '../StreamQueuePopover';
+import { useT } from '../../i18n';
 
 // The window actions in the title bar (MultiNook, MultiChat). Icons rather than
 // labels: the words cost about 170px, enough to push the left cluster into the
@@ -122,6 +123,7 @@ const ReverseFlyingDot = ({ startX, startY, targetX, targetY }: { startX: number
 };
 
 export const MultiNookToggle = () => {
+    const t = useT();
     const { toggleMultiNook } = usemultiNookStore.getState();
     const { isMultiNookActive, slots, flyingAnimation, recallAnimation } = usemultiNookStore(
         useShallow((s) => ({
@@ -182,7 +184,7 @@ export const MultiNookToggle = () => {
 
     return (
         <>
-            <Tooltip content={isMultiNookActive ? 'Return to MultiNook' : 'Enter MultiNook'} side="bottom">
+            <Tooltip content={isMultiNookActive ? t('window-actions-return-multinook') : t('window-actions-enter-multinook')} side="bottom">
                 <button
                     id="multinook-return-button"
                     ref={buttonRef}
@@ -227,6 +229,7 @@ export const MultiNookToggle = () => {
 // The count badge mirrors MultiNook's: channels currently popped out, which main
 // tracks through the `channelsInPopouts` aggregate the popout broadcasts.
 export const MultiChatButton = () => {
+    const t = useT();
     const channelsInPopouts = useAppStore((s) => s.channelsInPopouts);
     const count = channelsInPopouts.size;
     const active = count > 0;
@@ -241,7 +244,7 @@ export const MultiChatButton = () => {
     };
 
     return (
-        <Tooltip content="Open MultiChat" side="bottom">
+        <Tooltip content={t('window-actions-open-multichat')} side="bottom">
             <button
                 onClick={handleOpen}
                 data-tauri-drag-region="false"
@@ -260,6 +263,7 @@ export const MultiChatButton = () => {
 };
 
 export const StreamQueueButton = () => {
+    const t = useT();
     const count = useStreamQueueStore((s) => s.items.length);
     const isOpen = useStreamQueueStore((s) => s.isOpen);
     const toggleOpen = useStreamQueueStore((s) => s.toggleOpen);
@@ -268,7 +272,7 @@ export const StreamQueueButton = () => {
 
     return (
         <>
-            <Tooltip content="Stream Queue" side="bottom" disabled={isOpen} suppressPointerFocus>
+            <Tooltip content={t('window-actions-stream-queue')} side="bottom" disabled={isOpen} suppressPointerFocus>
                 <button
                     ref={buttonRef}
                     type="button"
@@ -276,7 +280,7 @@ export const StreamQueueButton = () => {
                         if (!isOpen) useTooltipStore.getState().hideTooltip();
                         toggleOpen();
                     }}
-                    aria-label="Stream Queue"
+                    aria-label={t('window-actions-stream-queue')}
                     aria-expanded={isOpen}
                     aria-haspopup="dialog"
                     data-tauri-drag-region="false"

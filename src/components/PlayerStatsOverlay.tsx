@@ -12,6 +12,7 @@ import { useAppStore, type AdSource } from '../stores/AppStore';
 import { usePlaybackStatus, liveStatusFor } from '../stores/playbackStatus';
 import { statsSourceLabel } from '../utils/adNote';
 import { SOLO_STREAM_ID } from '../utils/linkAdapt';
+import { useT } from '../i18n';
 
 // Live playback stats overlay (the "behind live" + FPS readout). Reads hls.js
 // and the <video> element directly each second while open, so it costs nothing
@@ -203,6 +204,7 @@ function loadPos(): Pos | null {
 }
 
 const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSource }: Props) => {
+  const t = useT();
   const channel = useAppStore((s) => s.currentStream?.user_login);
   const liveStatus = usePlaybackStatus((s) => liveStatusFor(s.byStream, SOLO_STREAM_ID, channel));
   const [metrics, setMetrics] = useState<Metrics>(EMPTY);
@@ -342,15 +344,15 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
             className="flex items-center gap-1.5 flex-1 cursor-grab active:cursor-grabbing select-none touch-none"
           >
             <Activity size={13} className="text-accent" />
-            <span className="text-textPrimary font-semibold tracking-wide">Stream Stats</span>
+            <span className="text-textPrimary font-semibold tracking-wide">{t('player-stats-overlay-title')}</span>
           </div>
-          <button onClick={onToggle} aria-label="Close stats" className="text-textSecondary hover:text-textPrimary transition-colors">
+          <button onClick={onToggle} aria-label={t('player-stats-overlay-close')} className="text-textSecondary hover:text-textPrimary transition-colors">
             <X size={13} />
           </button>
         </div>
 
         <div className="flex items-end justify-between mb-3">
-          <span className="text-[10px] uppercase tracking-wider text-textSecondary">Behind live</span>
+          <span className="text-[10px] uppercase tracking-wider text-textSecondary">{t('player-stats-overlay-behind-live')}</span>
           <span className={`text-2xl font-semibold tabular-nums leading-none ${latencyClass(metrics.latency, metrics.syncTarget)}`}>
             {metrics.latency != null ? metrics.latency.toFixed(1) : '-'}
             {metrics.latency != null && <span className="text-sm font-medium text-textSecondary ml-0.5">s</span>}
@@ -359,7 +361,7 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
 
         <div className="space-y-1.5">
           <Row
-            label="Speed"
+            label={t('player-stats-overlay-speed')}
             value={metrics.playbackRate != null ? `${metrics.playbackRate.toFixed(2)}x` : '-'}
             valueClass={
               metrics.playbackRate != null && Math.abs(metrics.playbackRate - 1) > 0.005
@@ -369,13 +371,13 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
           />
           {metrics.sourceLowLatency != null && (
             <Row
-              label="Source low latency"
-              value={metrics.sourceLowLatency ? 'On (streamer)' : 'Off (streamer)'}
+              label={t('player-stats-overlay-source-low-latency')}
+              value={metrics.sourceLowLatency ? t('player-stats-overlay-streamer-on') : t('player-stats-overlay-streamer-off')}
               valueClass={metrics.sourceLowLatency ? 'text-emerald-400' : 'text-textSecondary'}
             />
           )}
           <Row
-            label="Resolution"
+            label={t('player-stats-overlay-resolution')}
             value={
               metrics.resolution
                 ? metrics.fps
@@ -386,11 +388,11 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
                 : '-'
             }
           />
-          <Row label="Dropped" value={`${metrics.dropped}${metrics.droppedPct != null ? ` (${metrics.droppedPct.toFixed(2)}%)` : ''}`} />
-          <Row label="Video bitrate" value={metrics.bitrateMbps != null ? `${metrics.bitrateMbps.toFixed(1)} Mbps` : '-'} />
-          <Row label="Bandwidth" value={metrics.bandwidthMbps != null ? `${metrics.bandwidthMbps.toFixed(1)} Mbps` : '-'} />
-          <Row label="Buffer" value={metrics.bufferSec != null ? `${metrics.bufferSec.toFixed(1)}s` : '-'} />
-          {sourceLabel && <Row label="Source" value={sourceLabel} />}
+          <Row label={t('player-stats-overlay-dropped')} value={`${metrics.dropped}${metrics.droppedPct != null ? ` (${metrics.droppedPct.toFixed(2)}%)` : ''}`} />
+          <Row label={t('player-stats-overlay-video-bitrate')} value={metrics.bitrateMbps != null ? `${metrics.bitrateMbps.toFixed(1)} Mbps` : '-'} />
+          <Row label={t('player-stats-overlay-bandwidth')} value={metrics.bandwidthMbps != null ? `${metrics.bandwidthMbps.toFixed(1)} Mbps` : '-'} />
+          <Row label={t('player-stats-overlay-buffer')} value={metrics.bufferSec != null ? `${metrics.bufferSec.toFixed(1)}s` : '-'} />
+          {sourceLabel && <Row label={t('player-stats-overlay-source')} value={sourceLabel} />}
         </div>
 
         {showGoLive && (
@@ -399,7 +401,7 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
             className="mt-3 w-full flex items-center justify-center gap-1.5 py-1.5 rounded-md glass-button text-white font-medium hover:bg-white/10 transition-colors"
           >
             <Radio size={13} className="text-red-400" />
-            Go Live
+            {t('player-stats-overlay-go-live')}
           </button>
         )}
       </div>

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { CaretRight, Check, CircleNotch, CornersOut, WarningCircle, X } from 'phosphor-react';
+import { useT } from '../../i18n';
 import { Tooltip } from '../ui/Tooltip';
 import { Dropdown } from '../ui/Dropdown';
 import { useAppStore } from '../../stores/AppStore';
@@ -142,6 +143,7 @@ interface FrameProps {
  * player.
  */
 export function ManagerFrame({ title, icon, badge, onClose, onExpand, footer, problem, children }: FrameProps) {
+  const t = useT();
   const rootRef = useRef<HTMLDivElement>(null);
   useFitAbove(rootRef, true, 640);
   const markInside = useOutsidePress(true, [rootRef], onClose);
@@ -163,11 +165,11 @@ export function ManagerFrame({ title, icon, badge, onClose, onExpand, footer, pr
         {badge}
         <span className="flex-1" />
         {onExpand && (
-          <IconButton label="Open larger" onClick={onExpand}>
+          <IconButton label={t('manager-kit-open-larger')} onClick={onExpand}>
             <CornersOut size={16} />
           </IconButton>
         )}
-        <IconButton label="Close" onClick={onClose}>
+        <IconButton label={t('common-close')} onClick={onClose}>
           <X size={15} />
         </IconButton>
       </div>
@@ -286,7 +288,8 @@ export function MainButton({
   disabled?: boolean;
   danger?: boolean;
 }) {
-  const text = phase === 'working' ? working : phase === 'done' ? done : phase === 'failed' ? 'Try again' : label;
+  const t = useT();
+  const text = phase === 'working' ? working : phase === 'done' ? done : phase === 'failed' ? t('common-try-again') : label;
   return (
     <button
       type="button"

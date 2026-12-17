@@ -9,6 +9,7 @@ import { Film, Scissors } from 'lucide-react';
 import { UsersThree } from 'phosphor-react';
 import { CardChip } from '../../components/ui/CardChip';
 import { hapticCommit } from './haptics';
+import { useT } from '../../i18n';
 
 /** How long a press must rest before it is a hold, and how far a finger may travel. */
 const HOLD_MS = 450;
@@ -45,6 +46,7 @@ export const MediaRowButton: React.FC<{
   onOpen,
   onHold,
 }) => {
+  const t = useT();
   const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   const heldNow = useRef(false);
   const clear = () => {
@@ -101,7 +103,7 @@ export const MediaRowButton: React.FC<{
               className="pointer-events-none absolute left-1 top-1"
               style={{ fontSize: 9 }}
             >
-              <span>LIVE</span>
+              <span>{t('media-row-live')}</span>
             </CardChip>
           ) : kind ? (
             <CardChip
@@ -111,7 +113,7 @@ export const MediaRowButton: React.FC<{
               style={{ fontSize: 9 }}
             >
               {kind === 'clip' ? <Scissors size={9} strokeWidth={2.5} aria-hidden /> : <Film size={9} strokeWidth={2.5} aria-hidden />}
-              <span>{kind === 'clip' ? 'Clip' : 'VOD'}</span>
+              <span>{kind === 'clip' ? t('media-row-clip') : 'VOD'}</span>
             </CardChip>
           ) : null}
           {durationLabel && (

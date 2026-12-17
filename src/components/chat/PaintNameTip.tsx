@@ -3,6 +3,7 @@
 // Freedom). A chatter with no paint shows no card at all; a StreamNook member
 // shows their member card instead.
 import type { CSSProperties } from 'react';
+import { useT } from '../../i18n';
 import { computePaintStyle } from '../../services/seventvService';
 
 export function PaintNameTip({
@@ -18,9 +19,10 @@ export function PaintNameTip({
   /** Motion off: the paint holds still, as it does on the name. */
   still: boolean;
 }) {
+  const t = useT();
   const style: CSSProperties = computePaintStyle(paint as never, color, shadowMode, still);
   return (
-    <span className="inline-block text-[13px] font-bold leading-tight" style={style} aria-label={`7TV paint: ${paint.name}`}>
+    <span className="inline-block text-[13px] font-bold leading-tight" style={style} aria-label={t('paint-name-tip-label', { name: paint.name })}>
       {paint.name}
     </span>
   );

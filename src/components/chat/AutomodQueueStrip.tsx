@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { ShieldAlert, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAutomodStore, type HeldMessage } from '../../stores/automodStore';
 import { Tooltip } from '../ui/Tooltip';
+import { useT, type TranslateFn } from '../../i18n';
 import { ACCENT_BUTTON, ACCENT_FILL, BANNER_STYLE, GLAZE_BANNER, GLAZE_PILL } from '../ui/glazeButtons';
 
 interface AutomodQueueStripProps {
@@ -14,15 +15,18 @@ interface AutomodQueueStripProps {
   channel: string;
 }
 
-function reasonLabel(row: HeldMessage): string {
+function reasonLabel(row: HeldMessage, t: TranslateFn): string {
   if (row.reason === 'blocked_term') {
-    return row.terms && row.terms.length > 0 ? `Blocked term: ${row.terms.join(', ')}` : 'Blocked term';
+    return row.terms && row.terms.length > 0
+      ? t('automod-queue-strip-blocked-terms', { terms: row.terms.join(', ') })
+      : t('automod-queue-strip-blocked-term');
   }
   const cat = row.category ? row.category.replace(/_/g, ' ') : 'AutoMod';
-  return row.level ? `${cat} · level ${row.level}` : cat;
+  return row.level ? t('automod-queue-strip-category-level', { category: cat, level: row.level }) : cat;
 }
 
 export default function AutomodQueueStrip({ channel }: AutomodQueueStripProps) {
+  const t = useT();
   const key = channel.toLowerCase();
   const held = useAutomodStore((s) => s.held[key]);
   const seed = useAutomodStore((s) => s.seed);
@@ -59,7 +63,7 @@ export default function AutomodQueueStrip({ channel }: AutomodQueueStripProps) {
           <ShieldAlert size={14} className="flex-shrink-0 text-amber-400" />
           <span className="font-semibold text-textPrimary tabular-nums">{rows.length}</span>
           <span className="min-w-0 flex-1 truncate">
-            {rows.length === 1 ? 'message held by AutoMod' : 'messages held by AutoMod'}
+            {t('automod-queue-strip-held', { count: rows.length })}
             {!open && rows[0] ? ` · ${rows[0].user_name || rows[0].user_login}: ${rows[0].text}` : ''}
           </span>
           {open ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
@@ -71,11 +75,11 @@ export default function AutomodQueueStrip({ channel }: AutomodQueueStripProps) {
               <li key={row.message_id} className="px-3 py-3 text-xs">
                 <div className="flex items-baseline gap-2">
                   <span className="font-semibold text-textPrimary">{row.user_name || row.user_login}</span>
-                  <span className="truncate text-[11px] text-amber-300/80">{reasonLabel(row)}</span>
+                  <span className="truncate text-[11px] text-amber-300/80">{reasonLabel(row, t)}</span>
                 </div>
                 <div className="mt-1 break-words leading-relaxed text-textPrimary/90">{row.text}</div>
                 <div className="mt-2.5 flex gap-2">
-                  <Tooltip content="The message is posted" side="top">
+                  <Tooltip content={t('automod-queue-strip-allow-tip')} side="top">
                     <button
                       type="button"
                       disabled={busy === row.message_id}
@@ -83,17 +87,17 @@ export default function AutomodQueueStrip({ channel }: AutomodQueueStripProps) {
                       className={`${ACCENT_BUTTON} h-7 px-4 !text-xs`}
                       style={ACCENT_FILL}
                     >
-                      Allow
+                      {t('automod-queue-strip-allow')}
                     </button>
                   </Tooltip>
-                  <Tooltip content="The message is dropped" side="top">
+                  <Tooltip content={t('automod-queue-strip-deny-tip')} side="top">
                     <button
                       type="button"
                       disabled={busy === row.message_id}
                       onClick={() => void act(row, false)}
                       className={`${GLAZE_PILL} h-7 px-4 text-xs`}
                     >
-                      Deny
+                      {t('automod-queue-strip-deny')}
                     </button>
                   </Tooltip>
                 </div>

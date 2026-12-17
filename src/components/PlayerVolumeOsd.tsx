@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Volume1, Volume2, VolumeX } from 'lucide-react';
 import type { VolumeOsdState } from '../hooks/useVolumeOsd';
+import { useT } from '../i18n';
 
 // The readout that appears when volume is changed by mouse rather than by the
 // control bar. Plyr's controls auto-hide, so without this a scroll gesture gives
@@ -48,6 +49,7 @@ interface PlayerVolumeOsdProps {
 }
 
 export function PlayerVolumeOsd({ osd, boost = 1 }: PlayerVolumeOsdProps) {
+  const t = useT();
   const level = osd ? Math.min(1, Math.max(0, osd.volume)) : 0;
   const muted = osd?.muted ?? false;
   const gain = Number.isFinite(boost) && boost > 0 ? boost : 1;
@@ -97,7 +99,7 @@ export function PlayerVolumeOsd({ osd, boost = 1 }: PlayerVolumeOsdProps) {
               />
               {muted ? (
                 <span className="text-[22px] font-semibold leading-none tracking-tight text-textMuted">
-                  Muted
+                  {t('player-volume-osd-muted')}
                 </span>
               ) : (
                 <span className="flex items-baseline gap-1.5">

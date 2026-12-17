@@ -3,6 +3,7 @@
 // clear button once there is text.
 import React, { forwardRef } from 'react';
 import { MagnifyingGlass, XCircle } from 'phosphor-react';
+import { useT } from '../../i18n';
 
 export interface SearchFieldProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type' | 'className'> {
@@ -16,7 +17,9 @@ export interface SearchFieldProps
 }
 
 export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
-  ({ value, onChange, placeholder, className = '', compact = false, onKeyDown, ...input }, ref) => (
+  ({ value, onChange, placeholder, className = '', compact = false, onKeyDown, ...input }, ref) => {
+    const t = useT();
+    return (
     <div
       className={`glass-input relative flex items-center ${compact ? 'h-8 !rounded-[10px]' : 'h-11 !rounded-full'} ${className}`}
     >
@@ -54,7 +57,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
           onPointerDown={(e) => e.preventDefault()}
           data-keeps-keyboard=""
           onClick={() => onChange('')}
-          aria-label="Clear search"
+          aria-label={t('common-clear-search')}
           className={`absolute flex items-center justify-center text-textSecondary active:opacity-70 ${
             compact ? 'right-0 h-8 w-8' : 'right-1 h-9 w-9'
           }`}
@@ -63,6 +66,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
         </button>
       )}
     </div>
-  ),
+    );
+  },
 );
 SearchField.displayName = 'SearchField';

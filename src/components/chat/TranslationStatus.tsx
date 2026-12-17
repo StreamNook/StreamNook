@@ -12,7 +12,7 @@ import {
 import { languageName } from '../../utils/chatTranslation';
 import { languageForRooms, languageProblem, translationProblem } from '../../utils/translationCopy';
 import { Tooltip } from '../ui/Tooltip';
-import { t as translate } from '../../i18n';
+import { t as translate, useT } from '../../i18n';
 
 /** How long a note that needs nothing from the reader stays. */
 const NOTE_MS = 5_000;
@@ -34,6 +34,7 @@ export function TranslationMark({
   unmarked: boolean;
   onRetry: () => void;
 }) {
+  const t = useT();
   const coming = useChatTranslationStore((s) =>
     entry.status === 'loading' ? s.languages.find((l) => l.state === 'downloading' && l.waiting_ids.includes(id)) ?? null : null,
   );
@@ -56,7 +57,7 @@ export function TranslationMark({
             label
           ) : (
             <span className="block whitespace-nowrap text-center">
-              Translated from {languageName(entry.detectedLang)}
+              {t('translation-status-translated-from', { language: languageName(entry.detectedLang) })}
               <span className="mt-0.5 block font-normal text-textSecondary">{label}</span>
             </span>
           )
@@ -82,11 +83,11 @@ export function TranslationMark({
   if (entry.status === 'loading') {
     return coming ? (
       <span data-translation-loading="" role="status" className={`${QUIET} tabular-nums`}>
-        {`Getting ${coming.name} ${coming.percent}%`}
+        {t('translation-status-getting', { name: coming.name, percent: coming.percent })}
       </span>
     ) : (
       <span data-translation-loading="" role="status" className="sr-only">
-        Translating
+        {t('translation-status-translating')}
       </span>
     );
   }
@@ -120,13 +121,14 @@ export function TranslationMark({
   }
   return entry.manual ? (
     <span data-translation-same-language="" role="status" className={QUIET}>
-      {`Already in ${languageName(entry.targetLang)}`}
+      {t('translation-status-already-in', { language: languageName(entry.targetLang) })}
     </span>
   ) : null;
 }
 
 /** Shown only while auto-translate can't read one of `rooms` yet. */
 export function TranslationLanguagePill({ rooms }: { rooms: readonly string[] }) {
+  const t = useT();
   const language = useChatTranslationStore((s) => languageForRooms(s.languages, rooms));
   useEffect(followLanguages, []);
   if (!language) return null;
@@ -137,18 +139,16 @@ export function TranslationLanguagePill({ rooms }: { rooms: readonly string[] })
     return (
       <span data-translation-language-pill="downloading" className={`${quiet} tabular-nums`}>
         <DownloadSimple size={11} weight="bold" aria-hidden />
-        {`Getting ${language.name} ${language.percent}%`}
+        {t('translation-status-getting', { name: language.name, percent: language.percent })}
       </span>
     );
   }
 
   const removed = language.state === 'removed';
-  const why = removed
-    ? `You removed ${language.name} from this device, so this chat isn't translated.`
-    : languageProblem(language);
+  const why = removed ? t('translation-status-removed', { name: language.name }) : languageProblem(language);
   const fetchAgain = () => {
     void invoke('get_translation_language', { code: language.code }).catch(() => {
-      useAppStore.getState().addToast(`Couldn't get ${language.name}`, 'error');
+      useAppStore.getState().addToast(translate('translation-status-couldnt-get', { name: language.name }), 'error');
     });
   };
   return (
@@ -156,11 +156,13 @@ export function TranslationLanguagePill({ rooms }: { rooms: readonly string[] })
       type="button"
       data-translation-language-pill={language.state}
       onClick={fetchAgain}
-      aria-label={removed ? `${why} Download it again` : why}
+      aria-label={removed ? t('translation-status-download-again', { why }) : why}
       className={`${quiet} active:opacity-75`}
     >
       {removed ? <DownloadSimple size={11} weight="bold" aria-hidden /> : <ArrowClockwise size={11} weight="bold" aria-hidden />}
-      {removed ? `Get ${language.name} again` : `Couldn't get ${language.name}`}
+      {removed
+        ? t('translation-status-get-again', { name: language.name })
+        : t('translation-status-couldnt-get', { name: language.name })}
     </button>
   );
 }

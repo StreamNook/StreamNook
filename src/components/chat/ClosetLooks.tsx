@@ -17,6 +17,7 @@ import { usePicksStore } from '../../mobile/profile/picksStore';
 import { computePaintStyle } from '../../services/seventvService';
 import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { deleteLookWithUndo, wearLook } from '../../utils/closetActions';
+import { t as translate, useT } from '../../i18n';
 
 const LIGHT_WARN =
   '[html[data-theme-tone=light]_&]:text-[color-mix(in_srgb,var(--color-warning)_52%,black)]';
@@ -61,6 +62,7 @@ const SIZES = {
 type Size = keyof typeof SIZES;
 
 function LookRow({ look, wearing, fallbackColor, size }: { look: CosmeticLook; wearing: boolean; fallbackColor: string; size: Size }) {
+  const t = useT();
   const shadowMode = useAppStore((s) => s.settings.cosmetics?.paint_shadows) ?? 'all';
   const applyingLookId = useCosmeticsClosetStore((s) => s.applyingLookId);
   const ext = usePicksStore((s) => s.ext);
@@ -97,7 +99,7 @@ function LookRow({ look, wearing, fallbackColor, size }: { look: CosmeticLook; w
         onClick={() => void wearLook(look)}
         disabled={applyingLookId !== null}
         aria-pressed={wearing}
-        aria-label={wearing ? `Wearing ${look.name}` : `Wear ${look.name}`}
+        aria-label={t(wearing ? 'closet-looks-wearing-label' : 'closet-looks-wear-label', { name: look.name })}
         className={`flex min-w-0 flex-1 items-center gap-2 text-left ${s.press}`}
       >
         <span className="min-w-0 flex-1">
@@ -121,13 +123,13 @@ function LookRow({ look, wearing, fallbackColor, size }: { look: CosmeticLook; w
         ) : wearing ? (
           <span className={`flex shrink-0 items-center gap-1 font-medium text-accent-on-surface ${s.note}`}>
             <Check size={s.icon} weight="bold" aria-hidden />
-            Wearing
+            {t('closet-looks-wearing')}
           </span>
         ) : null}
       </button>
       <button
         type="button"
-        aria-label={`Delete ${look.name}`}
+        aria-label={t('closet-looks-delete-label', { name: look.name })}
         onClick={() => void deleteLookWithUndo(look)}
         className={`grid shrink-0 place-items-center text-textSecondary transition-colors hover:bg-error/10 hover:text-error active:text-error ${s.bin}`}
       >
@@ -151,6 +153,7 @@ export function ClosetLooks({
   fallbackColor: string;
   size?: Size;
 }) {
+  const t = useT();
   const looks = useCosmeticsClosetStore((s) => s.looks);
   const ext = usePicksStore((s) => s.ext);
   const sn = usePicksStore((s) => s.sn);
@@ -168,11 +171,11 @@ export function ClosetLooks({
         await usePicksStore.getState().loadPicks({ userId, login, displayName });
       }
       const now = usePicksStore.getState();
-      if (!now.ext && !now.sn) throw new Error("Couldn't read what you're wearing. Try again.");
+      if (!now.ext && !now.sn) throw new Error(translate('closet-looks-read-failed'));
       const look = buildLookFromPickerState(name.trim() || suggestLookName(looks, now.ext), now.ext, now.sn);
       await useCosmeticsClosetStore.getState().saveLook(look);
       setName('');
-      useAppStore.getState().addToast(`Saved "${look.name}" to your Closet.`, 'success');
+      useAppStore.getState().addToast(translate('closet-looks-saved', { name: look.name }), 'success');
     } catch (err) {
       useAppStore.getState().addToast(err instanceof Error ? err.message : String(err), 'error');
     } finally {
@@ -184,11 +187,10 @@ export function ClosetLooks({
     <div className={s.stack}>
       {looks.length === 0 ? (
         <p className={`text-center text-textSecondary ${s.empty}`}>
-          A look is your badges, paint and name color together. Save the one you have on, change things around, and
-          switch back any time.
+          {t('closet-looks-intro')}
         </p>
       ) : (
-        <ul aria-label="Saved looks" className={`m-0 list-none p-0 ${s.list}`}>
+        <ul aria-label={t('closet-looks-list-label')} className={`m-0 list-none p-0 ${s.list}`}>
           {looks.map((look) => (
             <LookRow key={look.id} look={look} wearing={look.id === worn} fallbackColor={fallbackColor} size={size} />
           ))}
@@ -206,15 +208,15 @@ export function ClosetLooks({
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={40}
-          placeholder={full ? `Your Closet is full (${MAX_CLOSET_LOOKS})` : suggestLookName(looks, ext)}
-          aria-label="New look name"
+          placeholder={full ? t('closet-looks-full', { max: MAX_CLOSET_LOOKS }) : suggestLookName(looks, ext)}
+          aria-label={t('closet-looks-name-label')}
           disabled={full}
           className={`min-w-0 flex-1 border border-borderSubtle bg-textPrimary/[0.04] text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none ${s.input}`}
         />
         <button
           type="submit"
           disabled={saving || full}
-          aria-label="Save current look"
+          aria-label={t('closet-looks-save-label')}
           className={`inline-flex shrink-0 items-center border border-accent/40 bg-accent/15 font-semibold text-accent-on-surface transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:border-borderSubtle disabled:bg-textPrimary/[0.05] disabled:text-textMuted ${s.save}`}
         >
           {saving ? (
@@ -222,7 +224,7 @@ export function ClosetLooks({
           ) : (
             <FloppyDisk size={s.icon} weight="bold" aria-hidden />
           )}
-          Save this look
+          {t('closet-looks-save')}
         </button>
       </form>
     </div>

@@ -8,6 +8,7 @@
 // and focus); only the list is keyed on the picks, so a new set is a new list
 // with its own one retry, and no answer for the old set can land on it.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useT } from '../../i18n';
 import { CaretLeft, Tag, X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import { useMobileNavStore } from '../navStore';
@@ -56,6 +57,7 @@ export const TagScreen: React.FC = () => {
 };
 
 const TagScreenBody: React.FC<{ tags: string[] }> = ({ tags }) => {
+  const t = useT();
   const setBrowseTags = useMobileNavStore((s) => s.setBrowseTags);
   const [query, setQuery] = useState('');
   const [boxOpen, setBoxOpen] = useState(false);
@@ -114,7 +116,7 @@ const TagScreenBody: React.FC<{ tags: string[] }> = ({ tags }) => {
     [apply, refuse],
   );
 
-  const remove = (tag: string) => apply(tagsRef.current.filter((t) => t !== tag));
+  const remove = (tag: string) => apply(tagsRef.current.filter((chosen) => chosen !== tag));
 
   const toggleFromCard = useCallback(
     (tag: string) => {
@@ -147,7 +149,7 @@ const TagScreenBody: React.FC<{ tags: string[] }> = ({ tags }) => {
             type="button"
             onClick={() => setBrowseTags([])}
             className="sn-touch flex items-center justify-center text-textSecondary"
-            aria-label="Back to Browse"
+            aria-label={t('tag-screen-back')}
           >
             <CaretLeft size={22} />
           </button>
@@ -179,7 +181,7 @@ const TagScreenBody: React.FC<{ tags: string[] }> = ({ tags }) => {
                 // Removing keeps the keyboard: the press never takes focus from the field.
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={() => remove(tag)}
-                aria-label={`Remove ${tag}`}
+                aria-label={t('tag-screen-remove', { tag })}
                 className="flex h-8 w-8 items-center justify-center rounded-full active:opacity-70"
               >
                 <X size={14} weight="bold" />
@@ -239,6 +241,7 @@ const TagScreenBody: React.FC<{ tags: string[] }> = ({ tags }) => {
 };
 
 const TagScreenList: React.FC<{ tags: string[]; onToggle: (tag: string) => void }> = ({ tags, onToggle }) => {
+  const t = useT();
   const { list, moreFailed, loadMore, retry } = useTagStreams(tags);
   const startStream = useAppStore((s) => s.startStream);
   const activeHypeTrainChannels = useAppStore((s) => s.activeHypeTrainChannels);
@@ -294,7 +297,7 @@ const TagScreenList: React.FC<{ tags: string[]; onToggle: (tag: string) => void 
           </AdaptiveGrid>
           <div ref={moreSentinel} className="sn-tabbar-clearance">
             {list.loadingMore ? (
-              <div className="py-4 text-center text-[12px] text-textMuted">Loading more streams</div>
+              <div className="py-4 text-center text-[12px] text-textMuted">{t('tag-screen-loading-more')}</div>
             ) : moreFailed ? (
               <div className="flex items-center justify-center gap-3 py-4 text-[13px] text-textSecondary">
                 <span>{TAG_COPY.failMore}</span>

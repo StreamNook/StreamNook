@@ -13,6 +13,8 @@ import { CatchUpPanel } from './CatchUpPanel';
 import { SharpBadgeImg } from './SharpBadgeImg';
 import { ChannelsOnlyNote, EarnChips, RandomDrawNote } from './EarnChips';
 import { Tooltip } from '../ui/Tooltip';
+import { Rich } from '../../i18n/Rich';
+import { useT } from '../../i18n';
 
 // Every card is the same height, so a collapsed list always ends on a row
 // boundary instead of slicing a card in half.
@@ -31,6 +33,7 @@ export const MissingNowStrip = ({
   standing: BadgeStanding | null;
   onOpenBadge: (key: string) => void;
 }) => {
+  const t = useT();
   const [expanded, setExpanded] = useState(false);
   // Whether the cards need more than the collapsed rows at the panel's current
   // width. Measured, because how many cards fit on a row depends on the width.
@@ -43,7 +46,7 @@ export const MissingNowStrip = ({
   const failed = standing?.collection === 'partial' && standing.collection_reason === 'fetch_failed';
   const showGrid = !loading && !failed && missing.length > 0;
   // Rust sorts the list soonest-closing first.
-  const soonest = showGrid ? closesInLabel(missing[0].ends_ms) : '';
+  const soonest = showGrid ? closesInLabel(missing[0].ends_ms, t) : '';
 
   useEffect(() => {
     const el = gridRef.current;
@@ -63,24 +66,28 @@ export const MissingNowStrip = ({
       <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="min-w-[14rem] flex-1">
           <div className="flex items-center gap-2">
-            <h3 className="missing-now-title">Missing, earnable now</h3>
+            <h3 className="missing-now-title">{t('reward-strip-title')}</h3>
             {showGrid && <CardChip kind="ready">{missing.length}</CardChip>}
           </div>
           <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-textMuted truncate">
             {standing?.refreshing ? (
               <>
                 <span aria-hidden className="missing-now-pulse" />
-                <span>Checking Twitch</span>
+                <span>{t('reward-strip-checking')}</span>
               </>
             ) : (
               <>
                 {soonest && (
                   <span>
-                    The next one closes <span className="font-medium text-textSecondary">{soonest}</span>
+                    <Rich
+                      id="reward-strip-next-closes"
+                      args={{ when: soonest }}
+                      tags={{ when: (c) => <span className="font-medium text-textSecondary">{c}</span> }}
+                    />
                   </span>
                 )}
                 {standing?.stale && standing.collection === 'complete' && (
-                  <span>{soonest ? '· ' : ''}Last checked earlier</span>
+                  <span>{soonest ? '· ' : ''}{t('reward-strip-last-checked')}</span>
                 )}
               </>
             )}
@@ -96,9 +103,9 @@ export const MissingNowStrip = ({
           style={{ height: CARD_HEIGHT_PX }}
         />
       ) : failed ? (
-        <p className="text-sm text-textSecondary">Couldn't read your badges from Twitch. Refresh to try again.</p>
+        <p className="text-sm text-textSecondary">{t('reward-strip-failed-badges')}</p>
       ) : missing.length === 0 ? (
-        <p className="text-sm text-textSecondary">You have every badge that's earnable right now.</p>
+        <p className="text-sm text-textSecondary">{t('reward-strip-empty-badges')}</p>
       ) : (
         <>
           {/* Wraps onto new rows rather than scrolling sideways, with columns
@@ -124,7 +131,7 @@ export const MissingNowStrip = ({
               onClick={() => setExpanded((v) => !v)}
               className="mt-2.5 flex items-center gap-1 text-xs font-medium text-textSecondary hover:text-accent transition-colors"
             >
-              {expanded ? 'Show fewer' : `Show all ${missing.length}`}
+              {expanded ? t('reward-strip-show-fewer') : t('reward-strip-show-all', { count: missing.length })}
               <ChevronDown size={13} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
             </button>
           )}
@@ -183,8 +190,9 @@ const MissingCard = ({
   icons?: Record<string, string>;
   onOpen: () => void;
 }) => {
+  const t = useT();
   const category = badge.category;
-  const left = timeLeftLabel(badge.ends_ms);
+  const left = timeLeftLabel(badge.ends_ms, t);
   const compactPill = useCompactPill();
 
   const openCategory = () => {
@@ -199,7 +207,7 @@ const MissingCard = ({
       <div
         className="group min-w-0 h-full flex items-center gap-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.06] px-3 transition-colors"
       >
-        <button onClick={onOpen} className="shrink-0" aria-label={`${badge.title} details`}>
+        <button onClick={onOpen} className="shrink-0" aria-label={t('reward-strip-details', { title: badge.title })}>
           <SharpBadgeImg
             src={badge.image_url}
             art={art}

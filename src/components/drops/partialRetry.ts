@@ -3,6 +3,7 @@
 // every 5 min) while it stays open, saying so in place.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DropsOverview, PartialCause } from '../../types';
+import { t as translate, type TranslateFn } from '../../i18n';
 
 export const RETRY_DELAYS_S: readonly number[] = [30, 60, 120];
 export const RETRY_REPEAT_S = 300;
@@ -11,10 +12,15 @@ export function retryDelaySeconds(attempt: number): number {
   return RETRY_DELAYS_S[attempt] ?? RETRY_REPEAT_S;
 }
 
-export function partialNotice(cause: PartialCause, secondsLeft: number): string {
-  const what = cause === 'inventory' ? 'your drop progress' : 'the drops list';
-  const when = secondsLeft > 0 ? `in ${secondsLeft} s` : 'now';
-  return `Twitch didn't send ${what}. Trying again ${when}.`;
+export function partialNotice(cause: PartialCause, secondsLeft: number, t: TranslateFn = translate): string {
+  if (cause === 'inventory') {
+    return secondsLeft > 0
+      ? t('partial-retry-inventory-in', { seconds: secondsLeft })
+      : t('partial-retry-inventory-now');
+  }
+  return secondsLeft > 0
+    ? t('partial-retry-campaigns-in', { seconds: secondsLeft })
+    : t('partial-retry-campaigns-now');
 }
 
 interface Pending {

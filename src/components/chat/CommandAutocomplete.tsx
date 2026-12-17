@@ -4,6 +4,8 @@ import { CommandDefinition } from '../../utils/chatCommands';
 
 import { motion } from 'framer-motion';
 
+import { useT } from '../../i18n';
+
 interface CommandAutocompleteProps {
   /** List of matching commands to display */
   commands: CommandDefinition[];
@@ -99,6 +101,7 @@ const CommandAutocomplete: React.FC<CommandAutocompleteProps> = ({
   onSelect,
   onSelectedIndexChange,
 }) => {
+  const t = useT();
   const listRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -131,11 +134,11 @@ const CommandAutocomplete: React.FC<CommandAutocompleteProps> = ({
       {/* Header */}
       <div className="px-4 py-3 border-b border-borderSubtle flex justify-between items-center z-10 relative">
         <span className="text-[11px] font-semibold text-textSecondary uppercase tracking-wider">
-          Chat Commands
+          {t('command-autocomplete-title')}
         </span>
         <div className="flex items-center gap-1">
           <kbd className="px-1.5 py-0.5 rounded bg-textPrimary/10 text-[9px] font-mono text-textPrimary tracking-widest border border-borderSubtle shadow-sm leading-none">TAB</kbd>
-          <span className="text-[10px] text-textSecondary">to select</span>
+          <span className="text-[10px] text-textSecondary">{t('command-autocomplete-to-select')}</span>
         </div>
       </div>
       

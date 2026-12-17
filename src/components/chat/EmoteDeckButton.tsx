@@ -20,6 +20,7 @@ import { useLowPower, useStillChat } from '../../utils/lowPower';
 import { staticEmoteUrl } from '../../utils/staticEmoteUrl';
 import type { MomentEmote } from '../../hooks/useEmoteMoment';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
 import type { DeckCard } from './composerHints';
 
 // A dissolve: even at both ends, so the old face and the new one share the
@@ -164,6 +165,7 @@ export function EmoteDeckButton({
   /** Placement and size; the default is the inset at the field's left. */
   className?: string;
 }) {
+  const t = useT();
   const fan = FAN[cards.length] ?? [];
   const still = useStillFace();
   const motionMode = useAppStore((s) => s.settings.motion_mode ?? 'full');
@@ -220,7 +222,7 @@ export function EmoteDeckButton({
           onClick?.();
         }}
         onMouseLeave={onMouseLeave}
-        aria-label={open ? 'Close' : label}
+        aria-label={open ? t('common-close') : label}
         className={`sn-deck group flex select-none items-center justify-center text-textSecondary hover:text-textPrimary transition-colors duration-200 ${className}${shiftPulse ? ' sn-deck--pulse' : ''}`}
       >
         {open ? (

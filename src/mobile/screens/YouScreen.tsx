@@ -17,16 +17,19 @@ import { AccountsCard } from '../profile/AccountsCard';
 import { RecapYouRow, RecapYouSeason } from '../recap/RecapYouSection';
 import { useRecapYou } from '../recap/useRecapYou';
 import { WatchSheet, type WatchSheetState } from '../profile/WatchSheet';
-
-const START_TABS: Segment<MobileTab>[] = [
-  { value: 'following', label: 'Following' },
-  { value: 'browse', label: 'Browse' },
-  { value: 'chats', label: 'Chats' },
-  { value: 'rewards', label: 'Rewards' },
-  { value: 'you', label: 'You' },
-];
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 export const YouScreen: React.FC = () => {
+  const t = useT();
+  const fmt = useFormat();
+  const startTabs: Segment<MobileTab>[] = [
+    { value: 'following', label: t('nav-tab-following') },
+    { value: 'browse', label: t('nav-tab-browse') },
+    { value: 'chats', label: t('nav-tab-chats') },
+    { value: 'rewards', label: t('nav-tab-rewards') },
+    { value: 'you', label: t('nav-tab-you') },
+  ];
   const currentUser = useAppStore((s) => s.currentUser);
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const setCosmeticsOpen = useMobileNavStore((s) => s.setCosmeticsOpen);
@@ -85,7 +88,7 @@ export const YouScreen: React.FC = () => {
           <button
             onClick={() =>
               void openAndroidUpdate().then((ok) => {
-                if (!ok) addToast('Could not open the download page.', 'error');
+                if (!ok) addToast(t('you-screen-download-failed'), 'error');
               })
             }
             className="w-full flex items-center gap-3 px-3 py-3 rounded-lg bg-accent/10 active:bg-accent/20 text-left"
@@ -93,11 +96,15 @@ export const YouScreen: React.FC = () => {
             <ArrowCircleDown size={20} weight="fill" className="text-accent shrink-0" />
             <span className="flex-1 min-w-0">
               <span className="block text-[15px] font-semibold text-textPrimary">
-                Update to {update.latest}
+                {t('you-screen-update-to', { version: update.latest })}
               </span>
               <span className="block text-[12.5px] text-textMuted truncate">
-                You are on {update.current}
-                {update.size ? ` · ${(update.size / 1048576).toFixed(0)} MB` : ''}
+                {update.size
+                  ? t('you-screen-you-are-on-size', {
+                      version: update.current,
+                      size: fmt.number(update.size / 1048576, { maximumFractionDigits: 0 }),
+                    })
+                  : t('you-screen-you-are-on', { version: update.current })}
               </span>
             </span>
             <ChevronRight size={16} className="text-accent shrink-0" />
@@ -117,13 +124,13 @@ export const YouScreen: React.FC = () => {
           >
             <Tray size={20} className="text-textSecondary shrink-0" />
             <span className="flex-1 min-w-0">
-              <span className="block text-[15px] font-medium text-textPrimary">Inbox</span>
+              <span className="block text-[15px] font-medium text-textPrimary">{t('you-screen-inbox')}</span>
               <span className="block text-[12.5px] text-textMuted truncate">
-                {currentUser?.user_id ? 'Mentions, replies and whispers' : 'Mentions and replies'}
+                {currentUser?.user_id ? t('you-screen-inbox-whispers') : t('you-screen-inbox-replies')}
               </span>
             </span>
             {inboxUnread > 0 && (
-              <span className="w-2 h-2 rounded-full bg-accent shrink-0" aria-label="Unread in your inbox" />
+              <span className="w-2 h-2 rounded-full bg-accent shrink-0" aria-label={t('you-screen-inbox-unread')} />
             )}
             <ChevronRight size={16} className="text-textMuted shrink-0" />
           </button>
@@ -134,8 +141,8 @@ export const YouScreen: React.FC = () => {
           >
             <MusicNotes size={20} className="text-textSecondary shrink-0" />
             <span className="flex-1 min-w-0">
-              <span className="block text-[15px] font-medium text-textPrimary">Songs</span>
-              <span className="block text-[12.5px] text-textMuted truncate">Every song you identified</span>
+              <span className="block text-[15px] font-medium text-textPrimary">{t('you-screen-songs')}</span>
+              <span className="block text-[12.5px] text-textMuted truncate">{t('you-screen-songs-detail')}</span>
             </span>
             <ChevronRight size={16} className="text-textMuted shrink-0" />
           </button>
@@ -146,7 +153,7 @@ export const YouScreen: React.FC = () => {
           reads as acting on the account beside it, and nothing about signing
           out is hidden behind the floating tab bar. */}
       <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide px-4 mb-1">
-        Accounts
+        {t('you-screen-accounts')}
       </div>
       <div className="px-4 mb-4">
         <AccountsCard />
@@ -157,7 +164,7 @@ export const YouScreen: React.FC = () => {
       {currentUser?.user_id && (
         <>
           <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide px-4 mb-1">
-            Your Twitch
+            {t('you-screen-your-twitch')}
           </div>
           <div className="px-4 mb-4">
             <div className="glass-panel w-full overflow-hidden">
@@ -167,8 +174,8 @@ export const YouScreen: React.FC = () => {
               >
                 <Scissors size={20} className="text-textSecondary shrink-0" />
                 <span className="flex-1 min-w-0">
-                  <span className="block text-[15px] font-medium text-textPrimary">Your clips</span>
-                  <span className="block text-[12.5px] text-textMuted truncate">Clips you made while watching</span>
+                  <span className="block text-[15px] font-medium text-textPrimary">{t('you-screen-your-clips')}</span>
+                  <span className="block text-[12.5px] text-textMuted truncate">{t('you-screen-your-clips-detail')}</span>
                 </span>
                 <ChevronRight size={16} className="text-textMuted shrink-0" />
               </button>
@@ -192,8 +199,8 @@ export const YouScreen: React.FC = () => {
               >
                 <Clock size={20} className="text-textSecondary shrink-0" />
                 <span className="flex-1 min-w-0">
-                  <span className="block text-[15px] font-medium text-textPrimary">How you watch</span>
-                  <span className="block text-[12.5px] text-textMuted truncate">Your day, week and streaks</span>
+                  <span className="block text-[15px] font-medium text-textPrimary">{t('you-screen-how-you-watch')}</span>
+                  <span className="block text-[12.5px] text-textMuted truncate">{t('you-screen-how-you-watch-detail')}</span>
                 </span>
                 <ChevronRight size={16} className="text-textMuted shrink-0" />
               </button>
@@ -208,23 +215,23 @@ export const YouScreen: React.FC = () => {
           people, but someone who lives in Browse or checks drops first should
           not have to swipe past it every time; back unwinds to this tab too. */}
       <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide px-4 mb-1">
-        Open the app on
+        {t('you-screen-open-on')}
       </div>
       {/* The segments share the row's width, so the track ends where the
           cards above and below it end; each is sized to its label, so all five
           fit on one line. */}
       <div className="px-4 mb-4">
         <SegmentedControl<MobileTab>
-          label="Open the app on"
+          label={t('you-screen-open-on')}
           value={startTab}
           onChange={setStartTab}
-          segments={START_TABS}
+          segments={startTabs}
           fill
         />
       </div>
 
       <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide px-4 mb-1">
-        Settings
+        {t('common-settings')}
       </div>
       {/* The search field over the section rows; while something is typed
           the rows give way to the settings that match. */}

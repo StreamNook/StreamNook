@@ -13,6 +13,7 @@ import type {
 import { deliveryOf } from '../../utils/whisperDelivery';
 import { formatShortCount } from '../../utils/streamStats';
 import { formatWhen } from '../../utils/formatWhen';
+import { t as translate, type TranslateFn } from '../../i18n';
 
 export type SortOption = 'recent' | 'name' | 'unread';
 
@@ -32,20 +33,20 @@ export function counterText(text: string): string | null {
   return n >= COUNTER_FROM ? `${n}/${MAX_LEN}` : null;
 }
 
-export const DELIVERY_WORDS: Record<WhisperDelivery, string> = {
-  sending: 'Sending...',
-  sent: 'Sent',
-  unknown: 'Checking...',
-  delivered: 'Delivered',
-  not_delivered: 'Not delivered',
+const DELIVERY_WORD_KEYS: Record<WhisperDelivery, string> = {
+  sending: 'whisper-view-delivery-sending',
+  sent: 'whisper-view-delivery-sent',
+  unknown: 'whisper-view-delivery-checking',
+  delivered: 'whisper-view-delivery-delivered',
+  not_delivered: 'whisper-view-delivery-not-delivered',
 };
 
 /** Where one of your sends stands, or nothing (theirs, or one sent before
  *  StreamNook tracked sends). */
-export function deliveryLabel(m: StoredWhisperMessage): string {
+export function deliveryLabel(m: StoredWhisperMessage, t: TranslateFn = translate): string {
   if (!m.is_sent || m.delivery === null || m.delivery === undefined) return '';
   const state = deliveryOf(m);
-  return state ? DELIVERY_WORDS[state] : '';
+  return state ? t(DELIVERY_WORD_KEYS[state]) : '';
 }
 
 /** Retry and Discard show only under a send Twitch did not deliver. */
@@ -53,8 +54,8 @@ export const canRetry = (m: StoredWhisperMessage): boolean =>
   m.is_sent && m.delivery !== null && m.delivery !== undefined && deliveryOf(m) === 'not_delivered';
 
 /** The line under a whisper Twitch cut short, or nothing. */
-export const cutWords = (m: StoredWhisperMessage): string | null =>
-  typeof m.cut_to === 'number' ? `Twitch cut this whisper to ${m.cut_to} characters.` : null;
+export const cutWords = (m: StoredWhisperMessage, t: TranslateFn = translate): string | null =>
+  typeof m.cut_to === 'number' ? t('whisper-view-cut', { count: m.cut_to }) : null;
 
 /** Oldest first, by time then id, the order Rust keeps. */
 const byTime = (a: StoredWhisperMessage, b: StoredWhisperMessage): number =>
@@ -152,20 +153,20 @@ export const archiveSyncing = (payload: unknown): boolean =>
   !!payload && typeof payload === 'object' && (payload as { syncing?: unknown }).syncing === true;
 
 /** What the refresh button's answer says, or nothing worth saying. */
-export function syncStatusWords(outcome: WhisperSyncOutcome): string | null {
+export function syncStatusWords(outcome: WhisperSyncOutcome, t: TranslateFn = translate): string | null {
   switch (outcome.outcome) {
     case 'done':
-      return outcome.added > 0 ? `Added ${outcome.added} new message${outcome.added === 1 ? '' : 's'}` : 'Up to date';
+      return outcome.added > 0 ? t('whisper-view-sync-added', { count: outcome.added }) : t('whisper-view-sync-up-to-date');
     case 'partial':
-      return 'Some older messages are still on Twitch';
+      return t('whisper-view-sync-partial');
     case 'still_running':
-      return 'Still syncing...';
+      return t('whisper-view-sync-still-running');
     case 'no_session':
-      return 'Sign in to Twitch to load your whispers';
+      return t('whisper-view-sync-no-session');
     case 'wrong_session':
-      return 'Sign in to twitch.tv again to load your whispers';
+      return t('whisper-view-sync-wrong-session');
     case 'failed':
-      return `Could not refresh: ${outcome.reason}`;
+      return t('whisper-view-sync-failed', { reason: outcome.reason });
     case 'superseded':
       return null;
   }
@@ -197,10 +198,10 @@ const startOfDay = (ms: number): number => {
 /** The line above a day's first message: "Today · 9:41 PM", "Yesterday",
  *  a weekday within the week, else the date (with the year when it is not
  *  this one). */
-export function dayLabel(atMs: number, nowMs: number): string {
+export function dayLabel(atMs: number, nowMs: number, t: TranslateFn = translate): string {
   const days = Math.round((startOfDay(nowMs) - startOfDay(atMs)) / 86_400_000);
-  if (days <= 0) return `Today · ${clock(atMs)}`;
-  if (days === 1) return 'Yesterday';
+  if (days <= 0) return t('whisper-view-today', { time: clock(atMs) });
+  if (days === 1) return t('whisper-view-yesterday');
   const d = new Date(atMs);
   if (days < 7) return formatWhen(d, [], { weekday: 'long' });
   const sameYear = d.getFullYear() === new Date(nowMs).getFullYear();
@@ -224,13 +225,13 @@ export type ThreadItem =
 
 /** The thread as drawn: day lines (and a time line after a long pause), and
  *  each message knowing its place in its run. Oldest first. */
-export function threadLayout(messages: StoredWhisperMessage[], nowMs: number): ThreadItem[] {
+export function threadLayout(messages: StoredWhisperMessage[], nowMs: number, t: TranslateFn = translate): ThreadItem[] {
   const out: ThreadItem[] = [];
   let prev: StoredWhisperMessage | null = null;
   messages.forEach((m, i) => {
     const newDay = !prev || startOfDay(prev.timestamp) !== startOfDay(m.timestamp);
     const pause = !newDay && prev !== null && m.timestamp - prev.timestamp >= PAUSE_MS;
-    if (newDay) out.push({ kind: 'day', id: `day-${m.id}`, label: dayLabel(m.timestamp, nowMs) });
+    if (newDay) out.push({ kind: 'day', id: `day-${m.id}`, label: dayLabel(m.timestamp, nowMs, t) });
     else if (pause) out.push({ kind: 'day', id: `pause-${m.id}`, label: clock(m.timestamp) });
     const next = messages[i + 1];
     const sameRun = (a: StoredWhisperMessage | null | undefined, b: StoredWhisperMessage | null | undefined) =>
@@ -246,23 +247,23 @@ export function threadLayout(messages: StoredWhisperMessage[], nowMs: number): T
 }
 
 /** "Live · Just Chatting · 1.2K watching", or nothing while offline. */
-export function liveLine(live: WhisperLiveNow | null | undefined): string | null {
+export function liveLine(live: WhisperLiveNow | null | undefined, t: TranslateFn = translate): string | null {
   if (!live) return null;
-  const parts = ['Live'];
+  const parts = [t('whisper-view-live')];
   if (live.category.trim()) parts.push(live.category.trim());
-  parts.push(`${formatShortCount(live.viewers)} watching`);
+  parts.push(t('whisper-view-watching', { count: live.viewers, shown: formatShortCount(live.viewers) }));
   return parts.join(' · ');
 }
 
 /** The header's quiet line about the sync: running, or when it last ended
  *  while this window watched (just "Synced with Twitch" before that). */
-export function syncLine(syncing: boolean, syncedAtMs: number | null, nowMs: number): string {
-  if (syncing) return 'Syncing with Twitch...';
-  if (syncedAtMs === null) return 'Synced with Twitch';
+export function syncLine(syncing: boolean, syncedAtMs: number | null, nowMs: number, t: TranslateFn = translate): string {
+  if (syncing) return t('whisper-view-syncing');
+  if (syncedAtMs === null) return t('whisper-view-synced');
   const minutes = Math.floor((nowMs - syncedAtMs) / 60_000);
-  if (minutes < 1) return 'Synced with Twitch just now';
-  if (minutes < 60) return `Synced with Twitch ${minutes} min ago`;
-  return 'Synced with Twitch';
+  if (minutes < 1) return t('whisper-view-synced-just-now');
+  if (minutes < 60) return t('whisper-view-synced-minutes-ago', { minutes });
+  return t('whisper-view-synced');
 }
 
 /** The list narrowed to names that contain the typed words (display only). */

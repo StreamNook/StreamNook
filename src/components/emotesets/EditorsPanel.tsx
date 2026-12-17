@@ -10,12 +10,14 @@ import {
   SevenTVSessionExpired, type ChannelEditor, type EditableChannel,
 } from '../../services/seventvEditorService';
 import { SevenTvAvatar } from '../SevenTvAvatar';
+import { t as translate, useT } from '../../i18n';
 
 interface Props {
   channel: EditableChannel;
 }
 
 export default function EditorsPanel({ channel }: Props) {
+  const t = useT();
   const addToast = useAppStore((s) => s.addToast);
   const [editors, setEditors] = useState<ChannelEditor[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +30,7 @@ export default function EditorsPanel({ channel }: Props) {
     try {
       setEditors(await listEditors(channel.seventvUserId));
     } catch (e) {
-      if (e instanceof SevenTVSessionExpired) addToast('Your 7TV session expired. Reconnect your 7TV account.', 'error');
+      if (e instanceof SevenTVSessionExpired) addToast(translate('emote-sets-session-expired'), 'error');
       setError(e instanceof Error ? e.message : String(e));
       setEditors([]);
     }
@@ -47,8 +49,8 @@ export default function EditorsPanel({ channel }: Props) {
     } catch (e) {
       addToast(
         e instanceof SevenTVSessionExpired
-          ? 'Your 7TV session expired. Reconnect your 7TV account.'
-          : e instanceof Error ? e.message : 'Action failed',
+          ? translate('emote-sets-session-expired')
+          : e instanceof Error ? e.message : translate('emote-sets-action-failed'),
         'error',
       );
     } finally {
@@ -63,19 +65,19 @@ export default function EditorsPanel({ channel }: Props) {
     try {
       const found = await resolveTwitchUserTo7TV(raw);
       if (!found) {
-        addToast(`Couldn't find a 7TV user for "${raw}"`, 'warning');
+        addToast(translate('editors-panel-user-not-found', { name: raw }), 'warning');
         return;
       }
       await addEditor(channel.seventvUserId, found.seventvUserId, { manage: true });
-      addToast(`Invited ${found.displayName} as an editor`, 'success');
+      addToast(translate('editors-panel-invited', { name: found.displayName }), 'success');
       setLookup('');
       setAdding(false);
       await load();
     } catch (e) {
       addToast(
         e instanceof SevenTVSessionExpired
-          ? 'Your 7TV session expired. Reconnect your 7TV account.'
-          : e instanceof Error ? e.message : 'Could not add editor',
+          ? translate('emote-sets-session-expired')
+          : e instanceof Error ? e.message : translate('editors-panel-add-failed'),
         'error',
       );
     } finally {
@@ -96,7 +98,7 @@ export default function EditorsPanel({ channel }: Props) {
                 if (e.key === 'Enter') handleAdd();
                 else if (e.key === 'Escape') { setAdding(false); setLookup(''); }
               }}
-              placeholder="Twitch username or id"
+              placeholder={t('editors-panel-lookup-placeholder')}
               className="flex-1 px-3 py-1.5 rounded-lg bg-glass text-sm text-textPrimary placeholder:text-textMuted outline-none focus:ring-1 focus:ring-accent/40"
             />
             <button
@@ -105,7 +107,7 @@ export default function EditorsPanel({ channel }: Props) {
               className="glass-button px-3 py-1.5 rounded text-sm text-textPrimary disabled:opacity-50 flex items-center gap-1.5"
             >
               {busy ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />}
-              Invite
+              {t('editors-panel-invite')}
             </button>
             <button onClick={() => { setAdding(false); setLookup(''); }} className="p-1.5 text-textSecondary hover:text-textPrimary rounded">
               <X size={16} />
@@ -113,11 +115,11 @@ export default function EditorsPanel({ channel }: Props) {
           </div>
         ) : (
           <button onClick={() => setAdding(true)} className="glass-button px-3 py-1.5 rounded text-sm text-textPrimary flex items-center gap-1.5">
-            <Plus size={15} /> Add editor
+            <Plus size={15} /> {t('editors-panel-add-editor')}
           </button>
         )}
         <p className="text-[11px] text-textMuted mt-1.5">
-          Editors must accept the invite before they can make changes.
+          {t('editors-panel-accept-note')}
         </p>
       </div>
 
@@ -128,7 +130,7 @@ export default function EditorsPanel({ channel }: Props) {
       ) : error ? (
         <p className="text-sm text-textSecondary text-center py-10 px-4">{error}</p>
       ) : editors.length === 0 ? (
-        <p className="text-sm text-textMuted text-center py-10">No editors yet.</p>
+        <p className="text-sm text-textMuted text-center py-10">{t('editors-panel-none')}</p>
       ) : (
         <div className="space-y-2">
           {editors.map((ed) => (
@@ -150,13 +152,13 @@ export default function EditorsPanel({ channel }: Props) {
               <div className="min-w-0 flex-1">
                 <div className="text-sm text-textPrimary truncate">{ed.displayName}</div>
                 <div className="text-[11px] text-textMuted">
-                  {ed.state === 'PENDING' ? 'invite pending' : ed.state === 'REJECTED' ? 'declined' : 'editor'}
+                  {ed.state === 'PENDING' ? t('editors-panel-state-pending') : ed.state === 'REJECTED' ? t('editors-panel-state-declined') : t('editors-panel-state-editor')}
                 </div>
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
                 <PermToggle
-                  label="Emotes"
+                  label={t('editors-panel-perm-emotes')}
                   on={ed.perms.manageEmotes}
                   disabled={busy}
                   onClick={() =>
@@ -170,7 +172,7 @@ export default function EditorsPanel({ channel }: Props) {
                   }
                 />
                 <PermToggle
-                  label="Sets"
+                  label={t('editors-panel-perm-sets')}
                   on={ed.perms.adminEmoteSets}
                   disabled={busy}
                   onClick={() =>
@@ -194,8 +196,9 @@ export default function EditorsPanel({ channel }: Props) {
 }
 
 function PermToggle({ label, on, disabled, onClick }: { label: string; on: boolean; disabled: boolean; onClick: () => void }) {
+  const t = useT();
   return (
-    <Tooltip content={on ? `Revoke: ${label}` : `Grant: ${label}`} side="top" delay={200}>
+    <Tooltip content={on ? t('editors-panel-revoke', { label }) : t('editors-panel-grant', { label })} side="top" delay={200}>
       <button
         onClick={onClick}
         disabled={disabled}
@@ -210,11 +213,12 @@ function PermToggle({ label, on, disabled, onClick }: { label: string; on: boole
 }
 
 function RemoveButton({ busy, onConfirm }: { busy: boolean; onConfirm: () => void }) {
+  const t = useT();
   const [confirm, setConfirm] = useState(false);
   if (confirm) {
     return (
       <div className="flex items-center gap-1">
-        <Tooltip content="Confirm remove editor" side="top" delay={150}>
+        <Tooltip content={t('editors-panel-confirm-remove')} side="top" delay={150}>
           <button onClick={onConfirm} disabled={busy} className="p-1.5 rounded text-red-400 hover:bg-glass">
             <Check size={14} />
           </button>
@@ -226,7 +230,7 @@ function RemoveButton({ busy, onConfirm }: { busy: boolean; onConfirm: () => voi
     );
   }
   return (
-    <Tooltip content="Remove editor" side="top" delay={200}>
+    <Tooltip content={t('editors-panel-remove')} side="top" delay={200}>
       <button onClick={() => setConfirm(true)} className="p-1.5 rounded text-textSecondary hover:text-red-400 hover:bg-glass">
         <Trash2 size={14} />
       </button>

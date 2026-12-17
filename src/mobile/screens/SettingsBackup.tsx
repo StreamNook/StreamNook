@@ -9,7 +9,8 @@ import { CalendarDays } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
 import { SettingsRow, SettingsSection } from '../../components/settings/_primitives';
 import { Logger } from '../../utils/logger';
-import { formatWhen } from '../../utils/formatWhen';
+import { useT, type TranslateFn } from '../../i18n';
+import { useFormat, type AppFormatter } from '../../i18n/format';
 
 interface BackupInfo {
   /** The day it was saved, `YYYY-MM-DD`; also how it is restored. */
@@ -20,22 +21,26 @@ interface BackupInfo {
 /** How long an armed Restore waits for the second tap. */
 const ARM_MS = 3000;
 
-function dayLabel(id: string): string {
+function dayLabel(id: string, t: TranslateFn, fmt: AppFormatter): string {
   const [y, m, d] = id.split('-').map(Number);
   if (!y || !m || !d) return id;
   const day = new Date(y, m - 1, d);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const diff = Math.round((today.getTime() - day.getTime()) / 86_400_000);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Yesterday';
-  return formatWhen(day, 'en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  if (diff === 0) return t('settings-backup-today');
+  if (diff === 1) return t('settings-backup-yesterday');
+  return fmt.date(day, { weekday: 'long', month: 'short', day: 'numeric' });
 }
 
-const sizeLabel = (bytes: number): string =>
-  bytes < 1024 ? `${bytes} bytes` : `${Math.max(1, Math.floor(bytes / 1024))} KB`;
+const sizeLabel = (bytes: number, t: TranslateFn, fmt: AppFormatter): string =>
+  bytes < 1024
+    ? t('settings-backup-size-bytes', { count: bytes })
+    : t('settings-backup-size-kb', { size: fmt.number(Math.max(1, Math.floor(bytes / 1024))) });
 
 const SettingsBackup: React.FC = () => {
+  const t = useT();
+  const fmt = useFormat();
   const addToast = useAppStore((s) => s.addToast);
   const [backups, setBackups] = useState<BackupInfo[] | null>(null);
   // Two taps to restore: the first arms one copy, the second replaces your
@@ -92,9 +97,9 @@ const SettingsBackup: React.FC = () => {
         description="StreamNook keeps a copy of your settings each day you use it, for the last 7 days. If your settings ever fail to load, the newest copy is put back on its own."
       >
         {backups === null ? (
-          <p className="py-3 text-[13px] text-textMuted">Loading…</p>
+          <p className="py-3 text-[13px] text-textMuted">{t('common-loading')}</p>
         ) : backups.length === 0 ? (
-          <p className="py-3 text-[13px] text-textMuted">The first copy is saved the next time a setting changes.</p>
+          <p className="py-3 text-[13px] text-textMuted">{t('settings-backup-first-copy')}</p>
         ) : (
           backups.map((backup) => {
             const isArmed = armed === backup.id;
@@ -103,23 +108,31 @@ const SettingsBackup: React.FC = () => {
                 key={backup.id}
                 // A day's name is no setting the glyph table could know.
                 icon={CalendarDays}
-                title={dayLabel(backup.id)}
+                title={dayLabel(backup.id, t, fmt)}
                 description={
-                  restored === backup.id ? 'Restored. Your settings now match this day.' : sizeLabel(backup.bytes)
+                  restored === backup.id ? 'Restored. Your settings now match this day.' : sizeLabel(backup.bytes, t, fmt)
                 }
                 control={
                   <button
                     onClick={() => void tapRestore(backup.id)}
                     disabled={restoring !== null}
                     className="sn-touch flex shrink-0 items-center disabled:opacity-50"
-                    aria-label={isArmed ? `Replace current settings with ${dayLabel(backup.id)}` : `Restore ${dayLabel(backup.id)}`}
+                    aria-label={
+                      isArmed
+                        ? t('settings-backup-replace-with', { day: dayLabel(backup.id, t, fmt) })
+                        : t('settings-backup-restore-day', { day: dayLabel(backup.id, t, fmt) })
+                    }
                   >
                     <span
                       className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
                         isArmed ? 'bg-error/15 text-error' : 'glass-button text-textSecondary'
                       }`}
                     >
-                      {restoring === backup.id ? 'Restoring…' : isArmed ? 'Replace current' : 'Restore'}
+                      {restoring === backup.id
+                        ? t('settings-backup-restoring')
+                        : isArmed
+                          ? t('settings-backup-replace-current')
+                          : t('settings-backup-restore')}
                     </span>
                   </button>
                 }
@@ -140,6 +153,7 @@ const SettingsBackup: React.FC = () => {
  *  picked file here, since a picker gives the page its text and never a path
  *  (`import_settings_text`), and Rust's settings broadcast refreshes the app. */
 const SettingsFile: React.FC = () => {
+  const t = useT();
   const addToast = useAppStore((s) => s.addToast);
   const picker = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<'downloads' | 'share' | 'import' | null>(null);
@@ -151,7 +165,7 @@ const SettingsFile: React.FC = () => {
     setBusy(to);
     try {
       const result = await invoke<string>('share_settings_file', { to });
-      if (result === 'saved') setExportNote('Saved to Downloads.');
+      if (result === 'saved') setExportNote(t('settings-backup-saved-downloads'));
     } catch (e) {
       Logger.warn('[SettingsBackup] share_settings_file failed:', e);
       addToast(String(e), 'error');
@@ -165,7 +179,7 @@ const SettingsFile: React.FC = () => {
     setBusy('import');
     try {
       await invoke('import_settings_text', { json: await file.text() });
-      setImportNote(`Imported ${file.name}.`);
+      setImportNote(t('settings-backup-imported', { name: file.name }));
     } catch (e) {
       Logger.warn('[SettingsBackup] import_settings_text failed:', e);
       addToast(String(e), 'error');
@@ -194,10 +208,10 @@ const SettingsFile: React.FC = () => {
       >
         <div className="flex gap-2">
           <button className={button} disabled={busy !== null} onClick={() => void exportTo('downloads')}>
-            {busy === 'downloads' ? 'Saving…' : 'Save to Downloads'}
+            {busy === 'downloads' ? t('settings-backup-saving') : t('settings-backup-save-downloads')}
           </button>
           <button className={button} disabled={busy !== null} onClick={() => void exportTo('share')}>
-            Share
+            {t('common-share')}
           </button>
         </div>
       </SettingsRow>
@@ -206,7 +220,7 @@ const SettingsFile: React.FC = () => {
         description={importNote ?? 'Replaces your settings with the ones in the file. Your accounts stay signed in.'}
       >
         <button className={`${button} w-full`} disabled={busy !== null} onClick={() => picker.current?.click()}>
-          {busy === 'import' ? 'Importing…' : 'Import a file'}
+          {busy === 'import' ? t('settings-backup-importing') : t('settings-backup-import-file')}
         </button>
       </SettingsRow>
     </SettingsSection>

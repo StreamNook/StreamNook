@@ -19,6 +19,7 @@ import type { ChatSearchJumpOutcome } from '../../stores/chatSearchJumpStore';
 import { GLAZE_PILL } from '../ui/glazeButtons';
 import { Tooltip } from '../ui/Tooltip';
 import { formatWhen } from '../../utils/formatWhen';
+import { t as translate, useT } from '../../i18n';
 
 export interface ChatSearchHit {
   id: string;
@@ -44,19 +45,19 @@ const DEBOUNCE_MS = 120;
 const F_DELETED = 1 << 15;
 
 /** Clickable syntax hints, appended to the query. */
-const HINTS: Array<{ label: string; insert: string; title: string }> = [
-  { label: 'from:', insert: 'from:', title: 'Messages from a user (comma for several)' },
-  { label: 'is:sub', insert: 'is:sub ', title: 'is: sub, highlighted, system, first-msg, cheer-msg, redemption, reply, shared, deleted, mention' },
-  { label: 'badge:', insert: 'badge:', title: 'Sender wears a badge, e.g. badge:moderator' },
-  { label: 'has:link', insert: 'has:link ', title: 'Messages containing a link' },
-  { label: 'regex:', insert: 'regex:', title: 'Regular expression (quote it if it has spaces)' },
-  { label: '!', insert: '!', title: 'Leave out the next word, e.g. !from:nightbot' },
+const HINTS: Array<{ label: string; insert: string; titleKey: string }> = [
+  { label: 'from:', insert: 'from:', titleKey: 'chat-search-bar-hint-from' },
+  { label: 'is:sub', insert: 'is:sub ', titleKey: 'chat-search-bar-hint-is' },
+  { label: 'badge:', insert: 'badge:', titleKey: 'chat-search-bar-hint-badge' },
+  { label: 'has:link', insert: 'has:link ', titleKey: 'chat-search-bar-hint-link' },
+  { label: 'regex:', insert: 'regex:', titleKey: 'chat-search-bar-hint-regex' },
+  { label: '!', insert: '!', titleKey: 'chat-search-bar-hint-not' },
 ];
 
 const IN_HINT = {
   label: 'in:',
   insert: 'in:',
-  title: 'Limit to one channel, e.g. in:forsen',
+  titleKey: 'chat-search-bar-hint-in',
 };
 
 const Kbd = ({ children }: { children: string }) => (
@@ -71,6 +72,7 @@ function formatTime(ts: number): string {
 }
 
 export default function ChatSearchBar({ channelKey, channels, onJumpTo, onClose }: ChatSearchBarProps) {
+  const t = useT();
   const adjustNameColor = useNameColorAdjust();
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<ChatSearchHit[]>([]);
@@ -89,7 +91,7 @@ export default function ChatSearchBar({ channelKey, channels, onJumpTo, onClose 
     const q = query.trim();
     if (!q) return;
     const mySeq = ++seq.current;
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       try {
         const res = await invoke<ChatSearchHit[]>('search_chat', {
           channel: channelKey,
@@ -105,11 +107,11 @@ export default function ChatSearchBar({ channelKey, channels, onJumpTo, onClose 
       } catch (e) {
         if (seq.current !== mySeq) return;
         setHits([]);
-        setError(typeof e === 'string' ? e : 'Search failed');
+        setError(typeof e === 'string' ? e : translate('chat-search-bar-failed'));
         Logger.warn('[ChatSearch] search_chat failed:', e);
       }
     }, DEBOUNCE_MS);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [query, channelKey, channels]);
 
   // Keep the active row in view while arrowing through results.
@@ -129,11 +131,11 @@ export default function ChatSearchBar({ channelKey, channels, onJumpTo, onClose 
       if (ok) {
         setMissNote(null);
       } else if (res === 'hidden_by_filter') {
-        setMissNote({ id: hit.id, label: 'filtered' });
+        setMissNote({ id: hit.id, label: 'chat-search-bar-miss-filtered' });
       } else if (res === 'collapsed_or_hidden') {
-        setMissNote({ id: hit.id, label: 'hidden' });
+        setMissNote({ id: hit.id, label: 'chat-search-bar-miss-hidden' });
       } else {
-        setMissNote({ id: hit.id, label: 'not in view' });
+        setMissNote({ id: hit.id, label: 'chat-search-bar-miss-not-in-view' });
       }
     },
     [onJumpTo],
@@ -168,12 +170,14 @@ export default function ChatSearchBar({ channelKey, channels, onJumpTo, onClose 
     }
   };
 
-  const scopeLabel = channelKey ? `in #${channelKey.replace(/^[a-z]+:/, '')}` : 'in every open chat';
+  const scopeLabel = channelKey
+    ? t('chat-search-bar-scope-channel', { channel: channelKey.replace(/^[a-z]+:/, '') })
+    : t('chat-search-bar-scope-all');
   const countLabel = !hasQuery
     ? ''
     : visibleHits.length >= LIMIT
-      ? `${LIMIT}+ matches`
-      : `${visibleHits.length} ${visibleHits.length === 1 ? 'match' : 'matches'}`;
+      ? t('chat-search-bar-count-capped', { count: LIMIT })
+      : t('chat-search-bar-count', { count: visibleHits.length });
 
   const hints = channelKey === null ? [HINTS[0], IN_HINT, ...HINTS.slice(1)] : HINTS;
 
@@ -187,21 +191,21 @@ export default function ChatSearchBar({ channelKey, channels, onJumpTo, onClose 
     >
       <div className="relative z-10 flex items-center justify-between border-b border-borderSubtle px-3 py-2">
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">Search chat</span>
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">{t('chat-search-bar-title')}</span>
           <span className="truncate text-[10px] text-textMuted">{scopeLabel}</span>
         </div>
         <div className="flex flex-shrink-0 items-center gap-2">
           <div className="hidden items-center gap-1 opacity-75 sm:flex">
             <Kbd>↑↓</Kbd>
             <Kbd>ENTER</Kbd>
-            <span className="text-[10px] text-textSecondary">jump</span>
+            <span className="text-[10px] text-textSecondary">{t('chat-search-bar-jump')}</span>
             <Kbd>ESC</Kbd>
           </div>
           <button
             type="button"
             onClick={onClose}
             className={`${GLAZE_PILL} grid h-5 w-5 place-items-center text-textSecondary hover:text-textPrimary`}
-            aria-label="Close search"
+            aria-label={t('chat-search-bar-close')}
           >
             <X size={12} weight="bold" aria-hidden />
           </button>
@@ -216,10 +220,10 @@ export default function ChatSearchBar({ channelKey, channels, onJumpTo, onClose 
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Type a word, a name, or a filter"
+            placeholder={t('chat-search-bar-placeholder')}
             className="min-w-0 flex-1 bg-transparent text-[13px] text-textPrimary outline-none placeholder:text-textMuted"
             spellCheck={false}
-            aria-label="Search chat messages"
+            aria-label={t('chat-search-bar-input-label')}
           />
           {countLabel && (
             <span className="flex-shrink-0 text-[10px] tabular-nums text-textSecondary">{countLabel}</span>
@@ -228,7 +232,7 @@ export default function ChatSearchBar({ channelKey, channels, onJumpTo, onClose 
         {!hasQuery && (
           <div className="mt-2 flex flex-wrap items-center gap-1">
             {hints.map((h) => (
-              <Tooltip key={h.label} content={h.title} describe>
+              <Tooltip key={h.label} content={t(h.titleKey)} describe>
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
@@ -245,7 +249,7 @@ export default function ChatSearchBar({ channelKey, channels, onJumpTo, onClose 
 
       {visibleError && <div className="px-4 pb-3 text-xs text-error">{visibleError}</div>}
       {!visibleError && hasQuery && visibleHits.length === 0 && (
-        <div className="px-4 pb-3 text-xs text-textSecondary">Nothing in recent history matches.</div>
+        <div className="px-4 pb-3 text-xs text-textSecondary">{t('chat-search-bar-empty')}</div>
       )}
 
       {visibleHits.length > 0 && (
@@ -280,7 +284,7 @@ export default function ChatSearchBar({ channelKey, channels, onJumpTo, onClose 
               </span>
               {missNote?.id === h.id && (
                 <span className="flex-shrink-0 rounded bg-textPrimary/[0.08] px-1.5 py-[1px] text-[9px] uppercase tracking-wide text-textSecondary">
-                  {missNote.label}
+                  {t(missNote.label)}
                 </span>
               )}
             </li>

@@ -8,7 +8,7 @@ import { SettingsSection } from './_primitives';
 import { HighlightSoundRow } from './HighlightSoundRow';
 import { Tooltip } from '../ui/Tooltip';
 import type { HighlightBadge } from '../../types';
-import { t as translate, useT } from '../../i18n';
+import { useT } from '../../i18n';
 
 const DEFAULT_COOLDOWN_SECONDS = 3;
 
@@ -22,14 +22,15 @@ async function editBadges(edit: Record<string, unknown>): Promise<HighlightBadge
   }
 }
 
-const BADGE_PRESETS: Array<{ label: string; key: string; color: string }> = [
-  { get label() { return translate('badge-highlights-settings-broadcaster'); }, key: 'broadcaster/1', color: '#ef4444' },
-  { get label() { return translate('badge-highlights-settings-moderator'); }, key: 'moderator/1', color: '#22c55e' },
+/** `label` is the canonical English saved into settings; `labelKey` is what is drawn. */
+const BADGE_PRESETS: Array<{ label: string; labelKey?: string; key: string; color: string }> = [
+  { label: 'Broadcaster', labelKey: 'badge-highlights-settings-broadcaster', key: 'broadcaster/1', color: '#ef4444' },
+  { label: 'Moderator', labelKey: 'badge-highlights-settings-moderator', key: 'moderator/1', color: '#22c55e' },
   { label: 'VIP', key: 'vip/1', color: '#ec4899' },
-  { get label() { return translate('badge-highlights-settings-any-subscriber'); }, key: 'subscriber/*', color: '#a855f7' },
-  { get label() { return translate('badge-highlights-settings-twitch-staff'); }, key: 'staff/1', color: '#f59e0b' },
-  { get label() { return translate('badge-highlights-settings-twitch-admin'); }, key: 'admin/1', color: '#f97316' },
-  { get label() { return translate('badge-highlights-settings-partner'); }, key: 'partner/1', color: '#06b6d4' },
+  { label: 'Any subscriber', labelKey: 'badge-highlights-settings-any-subscriber', key: 'subscriber/*', color: '#a855f7' },
+  { label: 'Twitch staff', labelKey: 'badge-highlights-settings-twitch-staff', key: 'staff/1', color: '#f59e0b' },
+  { label: 'Twitch admin', labelKey: 'badge-highlights-settings-twitch-admin', key: 'admin/1', color: '#f97316' },
+  { label: 'Partner', labelKey: 'badge-highlights-settings-partner', key: 'partner/1', color: '#06b6d4' },
 ];
 
 const BadgeHighlightsSettings = () => {
@@ -85,7 +86,7 @@ const BadgeHighlightsSettings = () => {
                 className="glass-button-secondary text-[11px] px-2 py-1 rounded-md text-textSecondary hover:text-textPrimary disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
                 <Plus size={10} className="inline mr-1 -mt-0.5" />
-                {p.label}
+                {p.labelKey ? t(p.labelKey) : p.label}
               </button>
               </Tooltip>
             );

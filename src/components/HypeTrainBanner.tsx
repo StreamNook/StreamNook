@@ -13,6 +13,8 @@ import { GLAZE_BANNER } from './ui/glazeButtons';
 import { useAppStore } from '../stores/AppStore';
 import { useEffectiveChatSettings } from './chat/chatProfileContextStore';
 import { usePerformanceQuiet } from '../utils/lowPower';
+import { useT } from '../i18n';
+import { Rich } from '../i18n/Rich';
 import { parseBadges } from '../services/twitchBadges';
 import { confettiColors, justStarted, lookName, namesTrain, paletteStyle, trainPalette } from '../utils/hypeTrainLook';
 
@@ -24,47 +26,47 @@ import { confettiColors, justStarted, lookName, namesTrain, paletteStyle, trainP
 /** How far past its end a train may stand before its owner takes it down itself. */
 const OVERDUE_MS = 10_000;
 
-const HYPE_MESSAGES = [
-  'HYYYYPE! 🚂',
-  'CHOO CHOO! ALL ABOARD! 🚂💨',
-  'ALL ABOARD THE HYPE TRAIN LET\'S GOOO 🎉',
-  'WE EATING GOOD TONIGHT 🍽️🔥',
-  'POGGERS IN CHAT 🐸',
-  'TRAIN HAS LEFT THE STATION AND IT\'S ON FIRE 🚂🔥',
-  'LET\'S GOOOOOOOOOOOOO 🔥',
-  'CHAT POPPIN OFF RN 📈',
-  'THIS IS THE ENERGY WE CAME FOR 🙌',
-  'TURN IT UP TO ELEVEN 🔊✨',
-  'CHAT IS GLOWING RIGHT NOW 🌟',
-  'THE VIBES ARE IMMACULATE 🤩✨',
-  'BIGGEST W OF THE NIGHT 🏆',
-  'EVERYBODY IS SO BACK 🙌🔥',
-  'THIS IS PEAK PERFORMANCE 📈💯',
-  'CHAT YOU ARE INCREDIBLE 💖',
-  'MAXIMUM HYPE ACHIEVED 🚀',
-  'WE ARE SO LOCKED IN 🔒🔥',
-  'GREATEST TIMELINE CONFIRMED ✨',
-  'CHAT IS UNSTOPPABLE TONIGHT 💪',
-  'THIS IS WHAT DREAMS LOOK LIKE 🌈',
-  'FULL STEAM AHEAD! 🚂💨',
-  'NEXT STOP: THE STRATOSPHERE 🚂🌌',
-  'THIS TRAIN HAS NO BRAKES 🚂⚡',
-  'ENGINE\'S REDLINING AND WE LOVE IT 🚂🔥',
-  'BUCKLE UP, WE\'RE GOING UP 🚂📈',
-  'CONDUCTOR SAID ONE MORE LEVEL 🚂🎩',
-  'RIDE THIS TRAIN TO THE MOON 🚂🌙',
-  'ALL ABOARD THE STREAMNOOK HYPE TRAIN! 🎉',
-  'STREAMNOOK FAM LET\'S GOOO 🔥',
-  'POGGERS IN THE NOOK 🐸🏠',
-  'TRAIN HAS LEFT THE STATION AND STREAMNOOK IS DRIVING 🚂🌪️',
-  'CHAT POPPIN OFF IN STREAMNOOK RN 📈',
-  'STREAMNOOK ENERGY IS UNMATCHED 🙌',
-  'COZIEST HYPE IN THE NOOK TONIGHT 🛋️🚂',
-  'THE NOOK IS GLOWING ✨🏠',
-  'NOBODY DOES IT LIKE THE NOOK 💯',
-  'STREAMNOOK FAM ON TOP AS USUAL 🏆',
-  'THIS NOOK MOMENT IS LEGENDARY 🌟🚂',
-  'WELCOME TO THE BEST SEAT IN THE NOOK 🛋️🔥',
+const HYPE_MESSAGE_KEYS = [
+  'hype-train-banner-message-1',
+  'hype-train-banner-message-2',
+  'hype-train-banner-message-3',
+  'hype-train-banner-message-4',
+  'hype-train-banner-message-5',
+  'hype-train-banner-message-6',
+  'hype-train-banner-message-7',
+  'hype-train-banner-message-8',
+  'hype-train-banner-message-9',
+  'hype-train-banner-message-10',
+  'hype-train-banner-message-11',
+  'hype-train-banner-message-12',
+  'hype-train-banner-message-13',
+  'hype-train-banner-message-14',
+  'hype-train-banner-message-15',
+  'hype-train-banner-message-16',
+  'hype-train-banner-message-17',
+  'hype-train-banner-message-18',
+  'hype-train-banner-message-19',
+  'hype-train-banner-message-20',
+  'hype-train-banner-message-21',
+  'hype-train-banner-message-22',
+  'hype-train-banner-message-23',
+  'hype-train-banner-message-24',
+  'hype-train-banner-message-25',
+  'hype-train-banner-message-26',
+  'hype-train-banner-message-27',
+  'hype-train-banner-message-28',
+  'hype-train-banner-message-29',
+  'hype-train-banner-message-30',
+  'hype-train-banner-message-31',
+  'hype-train-banner-message-32',
+  'hype-train-banner-message-33',
+  'hype-train-banner-message-34',
+  'hype-train-banner-message-35',
+  'hype-train-banner-message-36',
+  'hype-train-banner-message-37',
+  'hype-train-banner-message-38',
+  'hype-train-banner-message-39',
+  'hype-train-banner-message-40',
 ];
 
 interface HypeTrainBannerProps {
@@ -96,6 +98,7 @@ interface HypeTrainBannerProps {
 }
 
 export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onExpire, floating = false, compact = false, inStack = false, marks }: HypeTrainBannerProps) {
+  const t = useT();
   // The top row's height and line, in one place, so the chips, the level and
   // the words always share it.
   const rowH = compact ? 'h-4' : 'h-[18px]';
@@ -189,7 +192,7 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
     previousLevelRef.current = train.level;
     if (!isLevelUpCelebration && leveledUp) {
       Logger.debug(`[HypeTrain] LEVEL UP (level ${prevLevel} -> ${train.level})`);
-      setCelebrationMessage(HYPE_MESSAGES[Math.floor(Math.random() * HYPE_MESSAGES.length)]);
+      setCelebrationMessage(HYPE_MESSAGE_KEYS[Math.floor(Math.random() * HYPE_MESSAGE_KEYS.length)]);
       setCelebrationLevel(train.level);
       setIsLevelUpCelebration(true);
       setCelebrationId((id) => id + 1);
@@ -279,15 +282,15 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
                 <TrainMark icon={trainLook?.icon ?? null} themed={!!palette} />
                 {trainLook?.all_time_high &&
                   (trainLook.trophy_icon ? (
-                    <KindMark url={trainLook.trophy_icon} label="All-time high" />
+                    <KindMark url={trainLook.trophy_icon} label={t('hype-train-banner-all-time-high')} />
                   ) : (
-                    <Trophy size={12} weight="fill" className="hype-train-mark shrink-0" aria-label="All-time high" />
+                    <Trophy size={12} weight="fill" className="hype-train-mark shrink-0" aria-label={t('hype-train-banner-all-time-high')} />
                   ))}
                 {/* "Heist Train · Level 3": the type words in the type's
                     color, the level in the text color; a plain train says
                     just "Level 3". A tight row shortens the type words, then
                     drops them; the level always stays. */}
-                <span className={`text-[12.5px] font-semibold ${lead} text-textPrimary`} aria-label={`${named ? `${trainLook?.name}, ` : ''}level ${displayedLevel || train.level}`}>
+                <span className={`text-[12.5px] font-semibold ${lead} text-textPrimary`} aria-label={named ? t('hype-train-banner-named-level-label', { name: trainLook?.name ?? '', level: displayedLevel || train.level }) : t('hype-train-banner-level-label', { level: displayedLevel || train.level })}>
                   {named && (
                     <span aria-hidden>
                       <span className="hype-train-type hype-train-name hype-train-name-long font-bold">{trainLook?.bar_name}</span>
@@ -296,7 +299,10 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
                     </span>
                   )}
                   <span aria-hidden>
-                    Level <LevelNumber level={displayedLevel || train.level} instant={instant} rowH={rowH} />
+                    <Rich
+                      id="hype-train-banner-level"
+                      tags={{ n: () => <LevelNumber level={displayedLevel || train.level} instant={instant} rowH={rowH} /> }}
+                    />
                   </span>
                 </span>
                 {remaining > 0 ? (
@@ -306,7 +312,7 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
                   // level does.
                   <span
                     className="hype-train-left flex items-center gap-1.5"
-                    aria-label={`${formatShortCount(bitsNeeded)} bits or ${subsNeeded} ${subsNeeded === 1 ? 'sub' : 'subs'} to go`}
+                    aria-label={t('hype-train-banner-to-go-label', { bits: formatShortCount(bitsNeeded), subs: subsNeeded })}
                   >
                     <span className={`hype-train-need flex ${rowH} items-center gap-1.5 rounded-full px-[7px] text-[11px] font-semibold text-textPrimary tabular-nums`} aria-hidden>
                       <span className="hype-train-bits flex items-center gap-1.5">
@@ -321,10 +327,10 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
                         {subsNeeded}
                       </span>
                     </span>
-                    <span className={`hype-train-togo text-[11.5px] ${lead} text-textSecondary`} aria-hidden>to go</span>
+                    <span className={`hype-train-togo text-[11.5px] ${lead} text-textSecondary`} aria-hidden>{t('hype-train-banner-to-go')}</span>
                   </span>
                 ) : (
-                  <span className={`hype-train-left text-[11.5px] ${lead} text-textSecondary`}>Level up incoming</span>
+                  <span className={`hype-train-left text-[11.5px] ${lead} text-textSecondary`}>{t('hype-train-banner-level-up-incoming')}</span>
                 )}
                 {trainLook?.treasure_short && (
                   <span
@@ -349,7 +355,7 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
               <LevelUpWords
                 key={celebrationId}
                 level={celebrationLevel || train.level}
-                message={celebrationMessage}
+                message={celebrationMessage ? t(celebrationMessage) : ''}
                 still={stillWords}
                 lead={lead}
                 onDone={endCelebration}
@@ -465,7 +471,8 @@ function heatColor(heat: number, base: string): string {
  *  runs out, warming from the bar's blue through amber to red. The outline is
  *  a path traced around the chip's measured box. */
 function DrainClock({ time, frac, heat, rowH }: { time: string; frac: number; heat: number; rowH: string }) {
-  const label = `${time} left`;
+  const t = useT();
+  const label = t('hype-train-banner-time-left', { time });
   const ref = useRef<HTMLSpanElement>(null);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   useLayoutEffect(() => {
@@ -703,6 +710,7 @@ function LevelUpWords({
   lead: string;
   onDone: () => void;
 }) {
+  const t = useT();
   const boxRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
   const [run, setRun] = useState<{ from: number; to: number; ms: number } | null>(null);
@@ -720,7 +728,7 @@ function LevelUpWords({
     <span className="hype-train-words-lead">{headline}</span>
   ) : (
     <>
-      <span className="hype-train-words-lead">Level {level}!</span> {message}
+      <span className="hype-train-words-lead">{t('hype-train-banner-level-up-lead', { level })}</span> {message}
     </>
   );
   if (still) {

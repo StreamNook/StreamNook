@@ -19,6 +19,7 @@ import { DropArt } from './DropArt';
 import { ConnectButton } from './DropsConnectButton';
 import { useDropClaim } from './useDropClaim';
 import { splitStatus } from './dropsStatusText';
+import { t as translate, useT, type TranslateFn } from '../../i18n';
 
 // The drawer's code loads on first open (or first hover of the bar), so a chat
 // that never opens it pays nothing for it.
@@ -65,25 +66,22 @@ function linkNoticeOf(campaign: HereCampaign | undefined): BarLine['linkNotice']
   return { text: campaign.link_prompt, url: campaign.link_url };
 }
 
-/** What the lip says in place of the progress while the lead reward needs a linked game account. */
-const LINK_TO_CLAIM = 'Link account to claim';
-
 function linkCueOf(notice: BarLine['linkNotice'], drop: HereDrop | undefined): boolean {
   return !!notice && !!drop?.needs_link;
 }
 
-function withLinkCue(line: BarLine): BarLine {
-  return line.linkCue ? { ...line, spoken: `${line.name}, ${LINK_TO_CLAIM.toLowerCase()}` } : line;
+function withLinkCue(line: BarLine, t: TranslateFn): BarLine {
+  return line.linkCue ? { ...line, spoken: t('drops-chat-bar-spoken-link', { name: line.name }) } : line;
 }
 
 /** The lead reward; with none under way yet, the first reward a campaign here
  *  will start on; with nothing left to earn here, no bar. */
-export function barLine(view: WatchDrops): BarLine | null {
-  const line = leadOrWaiting(view);
-  return line && withLinkCue(line);
+export function barLine(view: WatchDrops, t: TranslateFn = translate): BarLine | null {
+  const line = leadOrWaiting(view, t);
+  return line && withLinkCue(line, t);
 }
 
-function leadOrWaiting(view: WatchDrops): BarLine | null {
+function leadOrWaiting(view: WatchDrops, t: TranslateFn): BarLine | null {
   const lead = view.lead;
   if (lead) {
     const campaign = view.campaigns.find((c) => c.id === lead.campaign_id);
@@ -117,7 +115,7 @@ function leadOrWaiting(view: WatchDrops): BarLine | null {
   const rewards = waiting.reduce((n, c) => n + c.drops.length, 0);
   const linkNotice = linkNoticeOf(waiting[0].campaign);
   return {
-    name: rewards === 1 ? first.name : `${rewards} rewards to earn here`,
+    name: rewards === 1 ? first.name : t('drops-chat-bar-rewards-here', { count: rewards }),
     image: rewards === 1 ? first.image : waiting[0].art,
     status: first.status,
     percent: 0,
@@ -127,16 +125,16 @@ function leadOrWaiting(view: WatchDrops): BarLine | null {
     connectUrl: null,
     linkNotice,
     linkCue: linkCueOf(linkNotice, first),
-    spoken: rewards === 1 ? `${first.name}, ${first.status}` : `${rewards} rewards to earn on this channel`,
+    spoken: rewards === 1 ? `${first.name}, ${first.status}` : t('drops-chat-bar-rewards-spoken', { count: rewards }),
     claimLabel: '',
   };
 }
 
 /** The settings preview's sample line. */
-export const PREVIEW_LINE: BarLine = {
-  name: 'Rust hoodie',
+export const previewLine = (t: TranslateFn): BarLine => ({
+  name: t('drops-chat-bar-preview-name'),
   image: '',
-  status: '12m to watch',
+  status: t('drops-chat-bar-preview-status'),
   percent: 72,
   ready: false,
   more: 2,
@@ -144,9 +142,9 @@ export const PREVIEW_LINE: BarLine = {
   connectUrl: null,
   linkNotice: null,
   linkCue: false,
-  spoken: 'Rust hoodie, 12 minutes left',
-  claimLabel: 'Claim',
-};
+  spoken: t('drops-chat-bar-preview-spoken'),
+  claimLabel: t('drops-chat-bar-claim'),
+});
 
 export type DrawerEvent = 'toggle' | 'outside' | 'escape' | 'picker' | 'gone';
 
@@ -221,6 +219,7 @@ function Status({ line, short }: { line: BarLine; short?: boolean }) {
 }
 
 function ClaimButton({ line, claiming, onClaim }: { line: BarLine; claiming: boolean; onClaim: () => void }) {
+  const t = useT();
   return (
     <button
       type="button"
@@ -232,7 +231,7 @@ function ClaimButton({ line, claiming, onClaim }: { line: BarLine; claiming: boo
       style={SUCCESS_FILL}
       className={`${ACCENT_BUTTON} min-w-[60px] shrink-0 px-3 text-center !text-[11.5px] leading-[22px]`}
     >
-      {claiming ? 'Claiming' : line.claimLabel}
+      {claiming ? t('drops-chat-bar-claiming') : line.claimLabel}
     </button>
   );
 }
@@ -258,6 +257,7 @@ export function DropsChatBarView({
    *  its own thumb-sized target, so it never opens the sheet. */
   onTuck?: () => void;
 }) {
+  const t = useT();
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
@@ -285,9 +285,9 @@ export function DropsChatBarView({
       <span className="min-w-0 flex-1 truncate font-medium text-textPrimary/90">{line.name}</span>
       <Track line={line} touch={touch} className={`shrink-0 ${touch ? 'h-[5px] w-16' : 'h-[3px] w-12'}`} />
       {line.ready ? (
-        <span className="shrink-0 whitespace-nowrap font-semibold text-success">Ready</span>
+        <span className="shrink-0 whitespace-nowrap font-semibold text-success">{t('drops-chat-bar-ready')}</span>
       ) : line.linkCue ? (
-        <span className="shrink-0 whitespace-nowrap font-medium text-textSecondary">{LINK_TO_CLAIM}</span>
+        <span className="shrink-0 whitespace-nowrap font-medium text-textSecondary">{t('drops-chat-bar-link-to-claim')}</span>
       ) : splitStatus(line.status).time ? (
         // Still earning: how far along, then the time left, quieter.
         <span className="shrink-0 whitespace-nowrap tabular-nums">
@@ -300,7 +300,7 @@ export function DropsChatBarView({
       {onTuck && (
         <button
           type="button"
-          aria-label="Tuck the drops bar away"
+          aria-label={t('drops-chat-bar-tuck-away')}
           onClick={(e) => {
             e.stopPropagation();
             onTuck();
@@ -337,12 +337,13 @@ export function DropsHairline({
   onPreload?: () => void;
   touch?: boolean;
 }) {
+  const t = useT();
   return (
     <button
       type="button"
       onClick={onShow}
       onPointerEnter={onPreload}
-      aria-label={`${line.spoken}. Show the drops bar`}
+      aria-label={t('drops-chat-bar-hairline-aria', { spoken: line.spoken })}
       className={`drops-hairline group relative block w-full cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-accent/60 ${touch ? 'h-5 -mt-2' : 'h-2'}`}
     >
       {/* Over the message box's top border: the fill runs from the left edge.
@@ -382,6 +383,7 @@ export function DropsPeekView({
   /** Tuck the lip away, or bring it back when it is tucked. */
   onTuck?: () => void;
 }) {
+  const t = useT();
   return (
     <div
       onClick={onToggle}
@@ -389,10 +391,10 @@ export function DropsPeekView({
       className={`${GLAZE_BANNER} drops-bar drops-peek relative w-full cursor-pointer select-none px-3 pb-2.5 pt-3 ${line.ready ? 'is-ready' : ''}`}
     >
       {onTuck && (
-        <Tooltip content={tucked ? 'Show the drops bar' : 'Tuck away until something new'} side="top">
+        <Tooltip content={tucked ? t('drops-chat-bar-show') : t('drops-chat-bar-tuck-until-new')} side="top">
           <button
             type="button"
-            aria-label={tucked ? 'Show the drops bar' : 'Tuck the drops bar away'}
+            aria-label={tucked ? t('drops-chat-bar-show') : t('drops-chat-bar-tuck-away')}
             onClick={(e) => {
               e.stopPropagation();
               onTuck();
@@ -429,9 +431,9 @@ export function DropsPeekView({
         <div className="mt-2.5 flex min-w-0 items-center gap-2 border-t border-white/[0.07] pt-2 text-[11px] leading-4">
           <MoreStack more={line.more} art={line.moreArt} />
           <span className="min-w-0 flex-1 truncate text-textSecondary">
-            {line.more === 1 ? '1 more on this channel' : `${line.more} more on this channel`}
+            {t('drops-chat-bar-more', { count: line.more })}
           </span>
-          <span className="shrink-0 text-textPrimary/80">Click for all</span>
+          <span className="shrink-0 text-textPrimary/80">{t('drops-chat-bar-click-for-all')}</span>
         </div>
       )}
     </div>
@@ -450,10 +452,11 @@ interface DropsChatBarProps {
 }
 
 function DropsChatBarInner({ channelId, login, headerInset, emotePickerOpen, onDrawerOpen }: DropsChatBarProps) {
+  const t = useT();
   const enabled = useAppStore((s) => s.settings.chat_design?.show_drops_in_chat ?? true);
   const snapshot = useWatchDrops(enabled);
   const view = snapshot?.view ?? null;
-  const line = view && showsHere(view, channelId, login) ? barLine(view) : null;
+  const line = view && showsHere(view, channelId, login) ? barLine(view, t) : null;
   const [open, setOpen] = useState(false);
   const [pickerWas, setPickerWas] = useState(emotePickerOpen);
   // The drawer covers the pinned mentions' stack while it is open.

@@ -5,6 +5,7 @@
 import React from 'react';
 import { ChatTeardropText } from 'phosphor-react';
 import { useChatTabsStore } from '../chat/chatTabsStore';
+import { useT } from '../../i18n';
 import { useMissedCount } from './verticalChatParts';
 import { missedSpoken, missedWords, type VerticalChatState } from './verticalView';
 
@@ -15,6 +16,7 @@ export const VerticalChatButton: React.FC<{
   replay: boolean;
   onPress: () => void;
 }> = ({ state, replay, onPress }) => {
+  const t = useT();
   const room = useChatTabsStore((s) => s.activeChannel);
   const cleared = state === 'cleared';
   const count = useMissedCount(room, cleared && !replay);
@@ -27,7 +29,7 @@ export const VerticalChatButton: React.FC<{
         e.stopPropagation();
         onPress();
       }}
-      aria-label={cleared ? missedSpoken(count) : 'Hide chat'}
+      aria-label={cleared ? missedSpoken(count, t) : t('vertical-chat-hide')}
       aria-pressed={!cleared}
       className={`chrome-glaze chrome-glaze--control ${words ? 'chrome-glaze--tinted px-3' : ''} pointer-events-auto flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full text-textPrimary transition-[padding] duration-150`}
     >
@@ -38,18 +40,21 @@ export const VerticalChatButton: React.FC<{
 };
 
 /** The watch layer owns the drag, through the props it hands in. */
-export const VerticalChatHandle: React.FC<React.HTMLAttributes<HTMLDivElement>> = (props) => (
-  <div
-    {...props}
-    data-tall-region="handle"
-    data-vertical-chrome=""
-    role="button"
-    tabIndex={0}
-    aria-label="Collapse chat"
-    className="relative flex h-[22px] w-full shrink-0 items-center justify-center"
-    style={{ touchAction: 'none' }}
-  >
-    {/* glass-exempt: a grabber mark, not a surface */}
-    <span aria-hidden className="pointer-events-none h-[5px] w-9 rounded-full bg-textMuted/55" />
-  </div>
-);
+export const VerticalChatHandle: React.FC<React.HTMLAttributes<HTMLDivElement>> = (props) => {
+  const t = useT();
+  return (
+    <div
+      {...props}
+      data-tall-region="handle"
+      data-vertical-chrome=""
+      role="button"
+      tabIndex={0}
+      aria-label={t('vertical-chat-collapse')}
+      className="relative flex h-[22px] w-full shrink-0 items-center justify-center"
+      style={{ touchAction: 'none' }}
+    >
+      {/* glass-exempt: a grabber mark, not a surface */}
+      <span aria-hidden className="pointer-events-none h-[5px] w-9 rounded-full bg-textMuted/55" />
+    </div>
+  );
+};

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { t as translate } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
 
@@ -13,10 +14,10 @@ export function useDropClaim() {
     setClaiming(dropId);
     try {
       await invoke<string>('claim_drop', { dropId, dropInstanceId: instanceId });
-      useAppStore.getState().addToast('Drop claimed', 'success', undefined, { notice: 'drop_claimed' });
+      useAppStore.getState().addToast(translate('use-drop-claim-claimed'), 'success', undefined, { notice: 'drop_claimed' });
     } catch (err) {
       Logger.error('[DropsChatBar] claim failed:', err);
-      useAppStore.getState().addToast('Could not claim that drop.', 'error');
+      useAppStore.getState().addToast(translate('use-drop-claim-failed'), 'error');
     } finally {
       setClaiming(null);
     }

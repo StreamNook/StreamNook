@@ -3,9 +3,11 @@ import { useAppStore } from '../stores/AppStore';
 import PluginsSettings from './settings/PluginsSettings';
 import { OverlayPage } from './ui/OverlayPage';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useT } from '../i18n';
 
 /** The plugin Marketplace, opened from the title bar; hosts the full plugin manager. */
 export default function MarketplaceOverlay() {
+  const t = useT();
   // Action without a subscription; only the visibility flag drives re-renders.
   const { setShowMarketplaceOverlay } = useAppStore.getState();
   const showMarketplaceOverlay = useAppStore((s) => s.showMarketplaceOverlay);
@@ -34,7 +36,7 @@ export default function MarketplaceOverlay() {
           >
             <OverlayPage
               icon={<PuzzlePiece size={18} weight="bold" className="text-accent" aria-hidden />}
-              title="Marketplace"
+              title={t('marketplace-overlay-title')}
               onClose={() => setShowMarketplaceOverlay(false)}
             >
               <div className="scrollbar-thin flex-1 overflow-y-auto px-5 py-5">

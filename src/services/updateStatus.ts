@@ -5,6 +5,7 @@
  */
 
 import { invoke } from '@tauri-apps/api/core';
+import { t as translate } from '../i18n';
 
 export interface BundleUpdateStatus {
   update_available: boolean;
@@ -60,19 +61,19 @@ export async function checkNow(): Promise<UpdateCheckResult> {
 function describeFailure(e: unknown): string {
   const raw = String((e as { message?: string })?.message ?? e ?? '');
   if (/timed? ?out|timeout/i.test(raw)) {
-    return 'The update server did not answer in time. Check your connection and try again.';
+    return translate('update-status-timeout');
   }
   if (/dns|resolve|lookup/i.test(raw)) {
-    return 'Could not look up streamnook.app. That is usually a DNS or VPN filter on this network.';
+    return translate('update-status-dns');
   }
   if (/Failed to fetch update manifest|error sending request|connect/i.test(raw)) {
-    return 'Could not reach the update server. Check your connection, VPN or firewall.';
+    return translate('update-status-unreachable');
   }
   if (/returned an error|HTTP \d/i.test(raw)) {
-    return 'The update server answered with an error. This is on our side; try again shortly.';
+    return translate('update-status-server-error');
   }
   if (/parse/i.test(raw)) {
-    return 'The update information could not be read. This is on our side; try again shortly.';
+    return translate('update-status-unreadable');
   }
-  return raw || 'The update check failed for an unknown reason.';
+  return raw || translate('update-status-unknown');
 }

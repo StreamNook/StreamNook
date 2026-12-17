@@ -1,3 +1,4 @@
+import { t as defaultT, type TranslateFn } from '../../i18n';
 import type { ModerationContext } from '../../stores/chatConnectionStore';
 import { formatDuration } from '../../utils/timeoutRamp';
 
@@ -10,45 +11,58 @@ export function shortModName(name: string): string {
 }
 
 /** The Strikethrough style's bracket: "[timed out for 10m by kay_lee]". */
-export function strikeTagText(context: ModerationContext): string {
-  const by = context.by ? ` by ${shortModName(context.by)}` : '';
+export function strikeTagText(context: ModerationContext, t: TranslateFn = defaultT): string {
+  const name = context.by ? shortModName(context.by) : null;
   if (context.type === 'timeout') {
-    return context.duration
-      ? `[timed out for ${formatDuration(context.duration)}${by}]`
-      : `[timed out${by}]`;
+    if (context.duration) {
+      const length = formatDuration(context.duration);
+      return name
+        ? t('moderation-tag-strike-timeout-for-by', { length, name })
+        : t('moderation-tag-strike-timeout-for', { length });
+    }
+    return name
+      ? t('moderation-tag-strike-timeout-by', { name })
+      : t('moderation-tag-strike-timeout');
   }
-  if (context.type === 'ban') return `[banned${by}]`;
-  return context.by ? `[deleted${by}]` : '[deleted by mod]';
+  if (context.type === 'ban') {
+    return name ? t('moderation-tag-strike-ban-by', { name }) : t('moderation-tag-strike-ban');
+  }
+  return name ? t('moderation-tag-strike-deleted-by', { name }) : t('moderation-tag-strike-deleted-mod');
 }
 
 /** The tag's hover text: the reason, and the full name when it was cut.
  *  Null when the tag already says everything. */
-export function modTagTooltip(context: ModerationContext): string | null {
-  const lines = modTagTooltipLines(context);
+export function modTagTooltip(context: ModerationContext, t: TranslateFn = defaultT): string | null {
+  const lines = modTagTooltipLines(context, t);
   return lines.length ? lines.join(' · ') : null;
 }
 
 /** The tooltip one fact per line: who, then why. */
-export function modTagTooltipLines(context: ModerationContext): string[] {
+export function modTagTooltipLines(context: ModerationContext, t: TranslateFn = defaultT): string[] {
   const lines: string[] = [];
-  if (context.by && shortModName(context.by) !== context.by) lines.push(`By ${context.by}`);
-  if (context.reason) lines.push(`Reason: ${context.reason}`);
+  if (context.by && shortModName(context.by) !== context.by) {
+    lines.push(t('moderation-tag-tip-by', { name: context.by }));
+  }
+  if (context.reason) lines.push(t('moderation-tag-tip-reason', { reason: context.reason }));
   return lines;
 }
 
 /** The whole tag in a sentence, for screen readers. */
-export function modTagSpoken(context: ModerationContext): string {
+export function modTagSpoken(context: ModerationContext, t: TranslateFn = defaultT): string {
   const what =
     context.type === 'timeout'
       ? context.duration
-        ? `Timed out for ${formatDuration(context.duration)}`
-        : 'Timed out'
+        ? t('moderation-tag-timed-out-for', { length: formatDuration(context.duration) })
+        : t('moderation-tag-timed-out')
       : context.type === 'ban'
-        ? 'Banned'
-        : 'Deleted';
-  const by = context.by ? ` by ${context.by}` : '';
-  const why = context.reason ? `. Reason: ${context.reason}` : '';
-  return `${what}${by}${why}`;
+        ? t('moderation-tag-banned')
+        : t('moderation-tag-deleted');
+  if (context.by && context.reason) {
+    return t('moderation-tag-spoken-by-reason', { what, name: context.by, reason: context.reason });
+  }
+  if (context.by) return t('moderation-tag-spoken-by', { what, name: context.by });
+  if (context.reason) return t('moderation-tag-spoken-reason', { what, reason: context.reason });
+  return what;
 }
 
 /** Whether two rows' moderation draws the same, for the chat row memos. */

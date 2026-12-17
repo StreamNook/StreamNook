@@ -17,6 +17,7 @@ import { PinnedChatter } from '../../components/chat/PinnedChatter';
 import { useChannelChatMeta } from '../../stores/chatConnectionStore';
 import { usePinStore } from '../../stores/pinStore';
 import { Logger } from '../../utils/logger';
+import { useT } from '../../i18n';
 import { useChatTabsStore } from '../chat/chatTabsStore';
 import { isModeratorFrom } from '../chat/modActions';
 import { StackCard } from '../../components/chat/ChatOverlayStack';
@@ -57,7 +58,9 @@ const NAME_SHADOW = { textShadow: 'var(--pin-name-shadow, 0 1px 2px rgba(0,0,0,0
 
 // Unpin, as the desktop's pinned card offers it: moderators and the
 // broadcaster only, read off your own badges in the room on screen.
-const UnpinButton: React.FC<{ broadcasterId: string; messageId: string }> = ({ broadcasterId, messageId }) => (
+const UnpinButton: React.FC<{ broadcasterId: string; messageId: string }> = ({ broadcasterId, messageId }) => {
+  const t = useT();
+  return (
   <button
     type="button"
     onClick={async () => {
@@ -69,12 +72,13 @@ const UnpinButton: React.FC<{ broadcasterId: string; messageId: string }> = ({ b
       }
     }}
     className="shrink-0 -my-1 -mr-1 p-1.5 rounded-lg text-textSecondary/70 active:text-red-400 active:bg-red-500/15 transition-colors"
-    aria-label="Unpin message"
-    title="Unpin message"
+    aria-label={t('pinned-banner-unpin')}
+    title={t('pinned-banner-unpin')}
   >
     <PushPinSlash size={14} weight="bold" />
   </button>
-);
+  );
+};
 
 export const PinnedBanner: React.FC<Props> = ({
   pins,

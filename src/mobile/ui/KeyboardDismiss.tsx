@@ -6,10 +6,12 @@
 import React, { useEffect, useState } from 'react';
 import { KeyboardHideIcon } from './KeyboardHideIcon';
 import { installKeyboardTaps } from './outsideTap';
+import { useT } from '../../i18n';
 
 const SINGLE_LINE = new Set(['text', 'search', 'email', 'url', 'tel', 'number', 'password']);
 
 export const KeyboardDismiss: React.FC = () => {
+  const t = useT();
   const [editor, setEditor] = useState<HTMLTextAreaElement | null>(null);
 
   useEffect(() => installKeyboardTaps(), []);
@@ -49,7 +51,7 @@ export const KeyboardDismiss: React.FC = () => {
       // Held on the press, so the field keeps the keyboard until the tap lands.
       onPointerDown={(e) => e.preventDefault()}
       onClick={() => editor.blur()}
-      aria-label="Hide keyboard"
+      aria-label={t('keyboard-dismiss-hide')}
       className="sn-touch fixed right-3 z-[9100] flex h-9 w-11 items-center justify-center rounded-full chrome-glaze text-textSecondary active:opacity-70"
       style={{ bottom: 'calc(var(--sn-kb, 0px) + var(--sn-safe-b, 0px) + 8px)' }}
     >

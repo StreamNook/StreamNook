@@ -31,7 +31,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { ChatProfileIconGlyph } from '../chat/ChatProfileIconGlyph';
 import { SettingsRow, SettingsSection } from './_primitives';
 import { sectionIdFromLabel } from './sectionId';
-import { useT } from '../../i18n';
+import { useT, t as translate } from '../../i18n';
 
 const ACCENT_SWATCHES = [
   '#7FE7FF',
@@ -112,7 +112,7 @@ export default function ChatProfilesSettings() {
       const previous = profiles.find((prev) => prev.id === p.id);
       return previous && previous.name.trim().length > 0
         ? { ...p, name: previous.name.trim() }
-        : { ...p, name: 'Untitled Profile' };
+        : { ...p, name: translate('chat-profiles-settings-untitled') };
     });
     const merged: ChatProfilesSettingsShape = {
       active_id: next.active_id !== undefined ? next.active_id : (chatProfiles?.active_id ?? null),
@@ -201,7 +201,7 @@ export default function ChatProfilesSettings() {
     const id = `custom-${Date.now().toString(36)}`;
     const next: ChatProfile = {
       id,
-      name: 'Custom Profile',
+      name: translate('chat-profiles-settings-custom'),
       icon: 'sparkle',
       builtin: false,
       overrides: {},
@@ -215,7 +215,7 @@ export default function ChatProfilesSettings() {
     const copy: ChatProfile = {
       ...source,
       id,
-      name: `${source.name} Copy`,
+      name: translate('chat-profiles-settings-copy-name', { name: source.name }),
       builtin: false,
       overrides: {
         ...source.overrides,

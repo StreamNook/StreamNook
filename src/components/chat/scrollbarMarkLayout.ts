@@ -47,15 +47,15 @@ const rank = (kind: string) => RANK[kind] ?? MARK_PRIORITY.length;
 
 /** The kinds a viewer can switch, in settings order, with their labels.
  *  `mention` covers replies to you as well. */
-export const MARK_KIND_OPTIONS: ReadonlyArray<{ kind: ScrollbarMarkKind; label: string }> = [
-  { kind: 'mention', label: 'Mentions' },
-  { kind: 'highlight', label: 'Highlights' },
-  { kind: 'pinned', label: 'Pinned' },
-  { kind: 'announcement', label: 'Announcements' },
-  { kind: 'sub', label: 'Subs' },
-  { kind: 'redeem', label: 'Redeems' },
-  { kind: 'raid', label: 'Raids' },
-  { kind: 'first_time', label: 'First messages' },
+export const MARK_KIND_OPTIONS: ReadonlyArray<{ kind: ScrollbarMarkKind; label: string; labelKey: string }> = [
+  { kind: 'mention', label: 'Mentions', labelKey: 'scrollbar-mark-layout-mentions' },
+  { kind: 'highlight', label: 'Highlights', labelKey: 'scrollbar-mark-layout-highlights' },
+  { kind: 'pinned', label: 'Pinned', labelKey: 'scrollbar-mark-layout-pinned' },
+  { kind: 'announcement', label: 'Announcements', labelKey: 'scrollbar-mark-layout-announcements' },
+  { kind: 'sub', label: 'Subs', labelKey: 'scrollbar-mark-layout-subs' },
+  { kind: 'redeem', label: 'Redeems', labelKey: 'scrollbar-mark-layout-redeems' },
+  { kind: 'raid', label: 'Raids', labelKey: 'scrollbar-mark-layout-raids' },
+  { kind: 'first_time', label: 'First messages', labelKey: 'scrollbar-mark-layout-first-messages' },
 ];
 
 /** The kinds drawn when the settings store has not loaded yet. The saved

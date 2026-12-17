@@ -42,6 +42,7 @@ import { RewardDetailBody } from '../rewards/RewardDetailBody';
 import { getBadgeEarnGuide, type EarnGuide } from '../../services/badgeStanding';
 import { openExternal } from '../../utils/openExternal';
 import { Logger } from '../../utils/logger';
+import { useT } from '../../i18n';
 import type { TwitchCategory } from '../../types';
 import { resolveWatchPlaces, type PlaceChannel, type WatchPlaces } from '../../services/watchPlaces';
 import { PlaceCategoryCard, PlaceChannelCard } from '../rewards/WatchPlaceCards';
@@ -49,10 +50,6 @@ import { CampaignLinkMark, CampaignLinkToClaim } from '../rewards/CampaignLinkMa
 import { InventoryStalePill } from '../../components/drops/InventoryStalePill';
 
 type RewardsTab = 'drops' | 'badges';
-const REWARDS_TABS: { value: RewardsTab; label: string }[] = [
-  { value: 'drops', label: 'Drops' },
-  { value: 'badges', label: 'Badges' },
-];
 
 /**
  * One game, collapsed to a single row until you open it.
@@ -188,6 +185,7 @@ async function readLinkedTile(key: string, sort: () => BadgeSort): Promise<LinkR
 const LinkedBadgeBody: React.FC<{ sheet: LinkedBadgeSheet; onRetry: () => void }> = ({ sheet, onRetry }) => {
   const retrying = sheet.state === 'loading' && sheet.retry === true;
   const loading = sheet.state === 'loading' && !retrying;
+  const t = useT();
   return (
     <div className="flex flex-col items-center text-center pb-1">
       <div
@@ -198,7 +196,7 @@ const LinkedBadgeBody: React.FC<{ sheet: LinkedBadgeSheet; onRetry: () => void }
       {loading ? (
         <>
           <div data-testid="badge-title-slot" aria-hidden className="h-6 w-36 max-w-full rounded-md bg-surface animate-pulse" />
-          <span className="sr-only">Loading badge</span>
+          <span className="sr-only">{t('rewards-screen-loading-badge')}</span>
         </>
       ) : sheet.state === 'missing' ? (
         <div data-testid="badge-title-slot" className="text-[16px] font-semibold text-textPrimary">
@@ -215,7 +213,7 @@ const LinkedBadgeBody: React.FC<{ sheet: LinkedBadgeSheet; onRetry: () => void }
             aria-disabled={retrying || undefined}
             className={`sn-touch mt-1 text-[13.5px] font-semibold text-accent ${retrying ? 'opacity-60' : ''}`}
           >
-            Try again
+            {t('common-try-again')}
           </button>
         </>
       )}
@@ -235,6 +233,11 @@ const wordColor = (tile: BadgeTile) =>
         : 'text-textMuted';
 
 export const RewardsScreen: React.FC = () => {
+  const t = useT();
+  const rewardsTabs: { value: RewardsTab; label: string }[] = [
+    { value: 'drops', label: t('rewards-screen-tab-drops') },
+    { value: 'badges', label: t('rewards-screen-tab-badges') },
+  ];
   const addToast = useAppStore((s) => s.addToast);
   const currentUser = useAppStore((s) => s.currentUser);
   const [tab, setTab] = useState<RewardsTab>('drops');
@@ -578,7 +581,7 @@ export const RewardsScreen: React.FC = () => {
       const reason = err instanceof Error ? err.message : String(err);
       Logger.error('[Rewards] drops connect failed:', err);
       setConnectError(reason);
-      addToast(`Drops connection failed: ${reason}`, 'error');
+      addToast(t('rewards-screen-connect-failed', { reason }), 'error');
     } finally {
       setConnecting(false);
     }
@@ -627,15 +630,15 @@ export const RewardsScreen: React.FC = () => {
       {/* The same header as Following and Browse, so the title sits on one
           baseline on every tab. Drops and Badges sit beside it in the
           title row, so the row under it goes and the content moves up. */}
-      <ScreenHeader title="Rewards">
-        <TitleSegments<RewardsTab> label="Rewards" segments={REWARDS_TABS} value={tab} onChange={setTab} />
+      <ScreenHeader title={t('rewards-screen-title')}>
+        <TitleSegments<RewardsTab> label={t('rewards-screen-title')} segments={rewardsTabs} value={tab} onChange={setTab} />
       </ScreenHeader>
       <PullToRefresh onRefresh={tab === 'drops' ? () => load(dropsQuery, true) : () => loadBadgeGallery(badgeSort, true)}>
         {tab === 'badges' ? (
         <div className="px-4 sn-tabbar-clearance">
           {tiles.length === 0 ? (
             <div className="py-10 text-center text-sm text-textMuted">
-              {badgesLoading || !wall || wall.loading ? 'Loading badges…' : 'No badges available right now.'}
+              {badgesLoading || !wall || wall.loading ? t('rewards-screen-loading-badges') : t('rewards-screen-no-badges')}
             </div>
           ) : (
             <>
@@ -649,14 +652,14 @@ export const RewardsScreen: React.FC = () => {
               )}
               <div className="flex items-center gap-2 pb-3">
                 <div className="flex-1 min-w-0">
-                  <h2 className="text-[12px] font-semibold text-textMuted uppercase tracking-wide">All badges</h2>
+                  <h2 className="text-[12px] font-semibold text-textMuted uppercase tracking-wide">{t('rewards-screen-all-badges')}</h2>
                   <div className="mt-[3px] flex items-center gap-1.5 text-[12px] text-textMuted min-w-0">
                     <span className="truncate">{wall?.count_label}</span>
                     {syncLeft > 0 && (
                       // The metadata backfill, in the strip's own "checking" language.
                       <span className="flex items-center gap-1.5 shrink-0">
                         <span aria-hidden className="missing-now-pulse" />
-                        <span>Updating badges</span>
+                        <span>{t('rewards-screen-updating-badges')}</span>
                       </span>
                     )}
                   </div>
@@ -715,7 +718,7 @@ export const RewardsScreen: React.FC = () => {
         ) : (
         <div className="px-4 sn-tabbar-clearance">
           {drops === null && !firstLoadFailed && (
-            <div className="py-10 text-center text-sm text-textMuted">Loading drops…</div>
+            <div className="py-10 text-center text-sm text-textMuted">{t('rewards-screen-loading-drops')}</div>
           )}
           {drops === null && firstLoadFailed && (
             <button
@@ -725,24 +728,24 @@ export const RewardsScreen: React.FC = () => {
               }}
               className="sn-touch w-full py-10 text-center text-sm text-textMuted"
             >
-              Couldn't reach Twitch · Tap to try again
+              {t('rewards-screen-unreachable')}
             </button>
           )}
           {drops?.connected === false && (
             <div className="glass-panel p-4 mt-2">
               <div className="flex items-center gap-2 mb-1.5">
                 <ProviderMark provider="twitch" size={15} />
-                <span className="text-[15px] font-semibold text-textPrimary">Twitch Drops</span>
+                <span className="text-[15px] font-semibold text-textPrimary">{t('rewards-screen-twitch-drops')}</span>
               </div>
               <p className="text-[13px] text-textSecondary mb-3 leading-relaxed">
-                Twitch asks once before StreamNook can track your drops.
+                {t('rewards-screen-approval-note')}
               </p>
               <button
                 onClick={() => void connect()}
                 disabled={connecting}
                 className="glass-button sn-touch w-full text-[14px] font-semibold text-textPrimary disabled:opacity-60 flex items-center justify-center gap-1.5"
               >
-                {connecting ? 'Waiting for Twitch…' : 'Approve on Twitch'}
+                {connecting ? t('rewards-screen-waiting') : t('rewards-screen-approve')}
                 {!connecting && <ArrowSquareOut size={15} />}
               </button>
               {connectError && (
@@ -758,7 +761,7 @@ export const RewardsScreen: React.FC = () => {
               <SearchField
                 value={dropsQuery}
                 onChange={changeQuery}
-                placeholder="Search games or campaigns"
+                placeholder={t('rewards-screen-search')}
                 className="mb-1"
               />
               {drops.inventory_stale && <InventoryStalePill className="mt-2" />}
@@ -772,7 +775,7 @@ export const RewardsScreen: React.FC = () => {
                   {(inProgressGroups.length > 0 || (availableGroups.length === 0 && drops.earned.length === 0)) && (
                     <>
                       <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide mt-2 mb-1.5">
-                        In progress
+                        {t('rewards-screen-in-progress')}
                       </div>
                       {inProgressGroups.length === 0 ? (
                         <div className="glass-panel p-4 text-[13px] text-textMuted">{drops.in_progress_empty}</div>
@@ -828,7 +831,7 @@ export const RewardsScreen: React.FC = () => {
                           inProgressGroups.length > 0 ? 'mt-4' : 'mt-2'
                         } mb-1.5`}
                       >
-                        Available now
+                        {t('rewards-screen-available-now')}
                       </div>
                       {availableGroups.map((group, gIdx) => (
                         <SettleIn key={group.key} index={inProgressGroups.length + gIdx} settled={dropsSettled}>
@@ -885,7 +888,7 @@ export const RewardsScreen: React.FC = () => {
                           inProgressGroups.length > 0 || availableGroups.length > 0 ? 'mt-4' : 'mt-2'
                         } mb-1.5`}
                       >
-                        Recently earned
+                        {t('rewards-screen-recently-earned')}
                       </div>
                       <div className="flex flex-col gap-2">
                         {drops.earned.map((drop) => (
@@ -933,7 +936,7 @@ export const RewardsScreen: React.FC = () => {
                 <span className={`text-[11px] font-semibold ${wordColor(badgeDetail)}`}>{badgeDetail.sheet_word}</span>
               )}
               {badgeDetail.added_label && (
-                <span className="text-[12px] text-textMuted tabular-nums">Added {badgeDetail.added_label}</span>
+                <span className="text-[12px] text-textMuted tabular-nums">{t('rewards-screen-added', { date: badgeDetail.added_label })}</span>
               )}
             </div>
             {(() => {
@@ -985,7 +988,7 @@ export const RewardsScreen: React.FC = () => {
                       <CalendarBlank size={16} className="text-accent shrink-0" />
                       <div className="min-w-0 text-left">
                         <div className="text-[10.5px] font-semibold uppercase tracking-wide text-textMuted leading-none mb-1">
-                          Event duration
+                          {t('rewards-screen-event-duration')}
                         </div>
                         <div className="text-[12.5px] text-textPrimary leading-snug">{window}</div>
                       </div>
@@ -1004,7 +1007,7 @@ export const RewardsScreen: React.FC = () => {
                 }}
                 className="glass-button sn-touch mt-4 w-full text-[13.5px] font-semibold text-textPrimary"
               >
-                More info
+                {t('rewards-screen-more-info')}
               </button>
             )}
           </div>
@@ -1059,7 +1062,7 @@ export const RewardsScreen: React.FC = () => {
                   const url = campaignDetail.link_url;
                   if (!url) return;
                   void openExternal(url).then((ok) => {
-                    if (!ok) addToast('Could not open the account link page.', 'error');
+                    if (!ok) addToast(t('rewards-screen-link-page-failed'), 'error');
                   });
                 }}
                 disabled={!campaignDetail.link_url}
@@ -1076,7 +1079,7 @@ export const RewardsScreen: React.FC = () => {
             {liveInCampaign.length > 0 && (
               <div className="flex flex-col gap-1.5 my-1.5">
                 {/* On the cards' content edge (their px-3). */}
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-textMuted px-3">Live now</div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-textMuted px-3">{t('rewards-screen-live-now')}</div>
                 {liveInCampaign.slice(0, 5).map((c) => (
                   <PlaceChannelCard key={c.login} place={c} onWatch={() => watchPlace(c)} />
                 ))}
@@ -1135,13 +1138,13 @@ export const RewardsScreen: React.FC = () => {
                                     started_at: new Date().toISOString(),
                                   });
                                 }}
-                                aria-label={`Watch ${c.name}`}
+                                aria-label={t('rewards-screen-watch-channel', { name: c.name })}
                                 className="shrink-0 h-10 px-3 flex items-center gap-2 text-left border-b border-borderSubtle last:border-b-0 active:opacity-70"
                               >
                                 <span className="flex-1 min-w-0 truncate text-[13px] text-textPrimary">{c.name}</span>
                                 {/* Says what the tap does: it leaves the sheet
                                     and starts that channel. */}
-                                <span className="shrink-0 text-[12px] text-textMuted">Watch</span>
+                                <span className="shrink-0 text-[12px] text-textMuted">{t('common-watch')}</span>
                               </button>
                             ))}
                           </div>
@@ -1159,7 +1162,7 @@ export const RewardsScreen: React.FC = () => {
             {(campaignDetail.rewards?.length ?? 0) > 0 && (
               <div className="glass-panel px-3 pt-2.5 pb-3 mb-1.5">
                 <div className="flex items-baseline mb-2.5">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-textMuted">Rewards</span>
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-textMuted">{t('rewards-screen-title')}</span>
                   <span className="ml-auto text-[11px] text-textMuted tabular-nums">{campaignDetail.rewards_label}</span>
                 </div>
                 <div className="grid grid-cols-4 gap-x-2.5 gap-y-3">
@@ -1167,7 +1170,7 @@ export const RewardsScreen: React.FC = () => {
                     <button
                       key={r.id}
                       onClick={() => setRewardPick({ campaign: campaignDetail.id, tile: r.id, drop: r.drop_id })}
-                      aria-label={`${r.name}, more about this reward`}
+                      aria-label={t('rewards-screen-reward-more', { name: r.name })}
                       className="min-w-0 flex flex-col items-center active:opacity-70"
                     >
                       <div className="w-full aspect-square rounded-lg bg-surface ring-1 ring-white/10 overflow-hidden flex items-center justify-center">
@@ -1190,7 +1193,7 @@ export const RewardsScreen: React.FC = () => {
                         {r.name}
                       </div>
                       <div className={`mt-0.5 text-[10.5px] ${r.held ? 'text-success' : 'text-textMuted'}`}>
-                        {r.held ? 'Earned' : r.kind}
+                        {r.held ? t('rewards-screen-earned') : r.kind}
                       </div>
                     </button>
                   ))}
@@ -1202,7 +1205,7 @@ export const RewardsScreen: React.FC = () => {
               <button
                 key={drop.id}
                 onClick={() => setRewardPick({ campaign: campaignDetail.id, tile: null, drop: drop.id })}
-                aria-label={`${drop.name}, more about this reward`}
+                aria-label={t('rewards-screen-reward-more', { name: drop.name })}
                 className="w-full flex items-center gap-2.5 py-1 text-left active:opacity-70"
               >
                 {drop.image ? (
@@ -1270,7 +1273,7 @@ export const RewardsScreen: React.FC = () => {
                   }}
                   className="glass-button sn-touch w-full rounded-lg text-[13.5px] font-semibold text-textPrimary"
                 >
-                  Find a stream
+                  {t('rewards-screen-find-stream')}
                 </button>
               </div>
             )}

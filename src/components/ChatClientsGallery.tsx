@@ -22,7 +22,7 @@ import chatleeLogo from '../assets/chatlee-logo.png';
 import { Logger } from '../utils/logger';
 import { openBadgeSpotlight } from '../stores/badgeSpotlightStore';
 import { thirdPartyBadgeRef } from '../utils/badgeSpotlight';
-import { useT, t as translate } from '../i18n';
+import { useT } from '../i18n';
 
 export type ChatClientProvider =
   | 'ffz'
@@ -56,7 +56,7 @@ interface ProviderMeta {
   key: Exclude<ChatClientProvider, 'bttv'>;
   label: string;
   /** One line under the name: who gets these and from where. */
-  blurb: string;
+  blurbKey: string;
   homepage: string;
   logo: string;
 }
@@ -67,84 +67,84 @@ const PROVIDERS: ProviderMeta[] = [
   {
     key: 'chatterino',
     label: 'Chatterino',
-    get blurb() { return translate('chat-clients-gallery-blurb-chatterino'); },
+    blurbKey: 'chat-clients-gallery-blurb-chatterino',
     homepage: 'https://chatterino.com/',
     logo: chatterinoLogo,
   },
   {
     key: 'homies',
     label: 'Homies',
-    get blurb() { return translate('chat-clients-gallery-blurb-homies'); },
+    blurbKey: 'chat-clients-gallery-blurb-homies',
     homepage: 'https://chatterinohomies.com/',
     logo: homiesLogo,
   },
   {
     key: 'moltorino',
     label: 'Moltorino',
-    get blurb() { return translate('chat-clients-gallery-blurb-moltorino'); },
+    blurbKey: 'chat-clients-gallery-blurb-moltorino',
     homepage: 'https://moltorino.com/',
     logo: moltorinoLogo,
   },
   {
     key: 'limerino',
     label: 'Limerino',
-    get blurb() { return translate('chat-clients-gallery-blurb-limerino'); },
+    blurbKey: 'chat-clients-gallery-blurb-limerino',
     homepage: 'https://limerino.com/',
     logo: limerinoLogo,
   },
   {
     key: 'jilchat',
     label: 'JilChat',
-    get blurb() { return translate('chat-clients-gallery-blurb-jilchat'); },
+    blurbKey: 'chat-clients-gallery-blurb-jilchat',
     homepage: 'https://jil.chat/',
     logo: jilchatLogo,
   },
   {
     key: 'bchat',
     label: 'bChat',
-    get blurb() { return translate('chat-clients-gallery-blurb-bchat'); },
+    blurbKey: 'chat-clients-gallery-blurb-bchat',
     homepage: 'https://bchat.itsbr0dyy.dev/',
     logo: bchatLogo,
   },
   {
     key: 'ffz',
     label: 'FrankerFaceZ',
-    get blurb() { return translate('chat-clients-gallery-blurb-ffz'); },
+    blurbKey: 'chat-clients-gallery-blurb-ffz',
     homepage: 'https://www.frankerfacez.com/badges',
     logo: ffzLogo,
   },
   {
     key: 'dankchat',
     label: 'DankChat',
-    get blurb() { return translate('chat-clients-gallery-blurb-dankchat'); },
+    blurbKey: 'chat-clients-gallery-blurb-dankchat',
     homepage: 'https://github.com/flex3r/DankChat',
     logo: dankchatLogo,
   },
   {
     key: 'chatsen',
     label: 'Chatsen',
-    get blurb() { return translate('chat-clients-gallery-blurb-chatsen'); },
+    blurbKey: 'chat-clients-gallery-blurb-chatsen',
     homepage: 'https://chatsen.app',
     logo: chatsenLogo,
   },
   {
     key: 'chatty',
     label: 'Chatty',
-    get blurb() { return translate('chat-clients-gallery-blurb-chatty'); },
+    blurbKey: 'chat-clients-gallery-blurb-chatty',
     homepage: 'https://chatty.github.io',
     logo: chattyLogo,
   },
   {
     key: 'badgehq',
     label: 'BadgeHQ',
-    get blurb() { return translate('chat-clients-gallery-blurb-badgehq'); },
+    blurbKey: 'chat-clients-gallery-blurb-badgehq',
     homepage: 'https://www.badgehq.xyz',
     logo: badgehqLogo,
   },
   {
     key: 'chatlee',
     label: 'Chatlee',
-    get blurb() { return translate('chat-clients-gallery-blurb-chatlee'); },
+    blurbKey: 'chat-clients-gallery-blurb-chatlee',
     homepage: 'https://chatlee.lol',
     logo: chatleeLogo,
   },
@@ -256,7 +256,7 @@ function ProviderSection({ meta, badges }: { meta: ProviderMeta; badges: ChatCli
               {t('chat-clients-gallery-badge-count', { count: badges.length })}
             </span>
           </div>
-          <p className="truncate text-xs text-textSecondary">{meta.blurb}</p>
+          <p className="truncate text-xs text-textSecondary">{t(meta.blurbKey)}</p>
         </div>
         {owned > 0 && (
           <span className="glass-badge flex flex-shrink-0 items-center gap-1 px-2 py-1 text-[11px] tabular-nums text-accent">

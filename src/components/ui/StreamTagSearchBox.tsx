@@ -7,6 +7,7 @@ import { Search } from 'lucide-react';
 import { useStreamTagSearch } from '../../hooks/useStreamTagSearch';
 import { ENTER_HINT, enterPick, TAG_COPY } from '../../utils/streamTags';
 import { TagSuggestionList } from './TagSuggestionList';
+import { useT } from '../../i18n';
 
 export interface StreamTagSearchBoxProps {
     onPick: (tag: string) => void;
@@ -18,6 +19,7 @@ export interface StreamTagSearchBoxProps {
 }
 
 export function StreamTagSearchBox({ onPick, onClose, onHint }: StreamTagSearchBoxProps) {
+    const t = useT();
     const [query, setQuery] = useState('');
     const view = useStreamTagSearch({ query, limit: 8, enabled: true, debounceMs: 250 });
     const pendingEnter = useRef<string | null>(null);
@@ -76,7 +78,7 @@ export function StreamTagSearchBox({ onPick, onClose, onHint }: StreamTagSearchB
                     className="absolute top-full left-0 right-0 mt-1 z-30 rounded-lg overflow-hidden border border-white/10 bg-glass-ink/95 backdrop-blur-3xl shadow-[0_12px_32px_rgba(0,0,0,0.6)]"
                 >
                     <TagSuggestionList
-                        heading={`Tags matching "${query.trim()}"`}
+                        heading={t('stream-tag-search-box-matching', { query: query.trim() })}
                         labels={view.labels}
                         typed={view.typed}
                         failed={view.failed === true}

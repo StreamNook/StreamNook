@@ -5,6 +5,8 @@ import { Archive, Bell, BellOff, Radio, MessageCircle, User, Download, Award, Ch
 import { X, SpeakerSlash, Trash, PuzzlePiece, Package, Gift, Sparkle, ChatsCircle, GearSix } from 'phosphor-react';
 import { listen, emit } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
+import { t as translate, useT, type TranslateFn } from '../i18n';
+import { formatNow, useFormat, type AppFormatter } from '../i18n/format';
 import { useAppStore, type SettingsTab } from '../stores/AppStore';
 import { useTitleBarLifted } from '../hooks/useTitleBarAutoHide';
 import { exitPlayerFullscreenForBarAction } from '../utils/windowFullscreen';
@@ -128,6 +130,7 @@ const MentionGlyph = ({ kind, size }: { kind: MentionKind; size: number }) => {
 };
 
 const MentionRowBody = ({ entry, foldedCount, showPlatform }: { entry: MentionEntry; foldedCount: number; showPlatform: boolean }) => {
+    const t = useT();
     const platform = showPlatform && isProviderId(entry.platform) ? entry.platform : null;
     return (
         <>
@@ -150,7 +153,7 @@ const MentionRowBody = ({ entry, foldedCount, showPlatform }: { entry: MentionEn
                     </span>
                     <span className="sr-only">{MENTION_KIND_WORDS[entry.kind]}</span>
                     <span className="flex-shrink-0 translate-y-px text-[12.5px] text-white/40">
-                        {entry.kind === 'gift' ? 'gifted you a sub in' : 'in'}
+                        {entry.kind === 'gift' ? t('dynamic-island-gifted-in') : t('dynamic-island-in')}
                     </span>
                     <span className="flex min-w-0 items-center gap-1 text-[12.5px] text-white/70">
                         {platform && <ProviderIcon provider={platform} size="12px" />}
@@ -158,7 +161,7 @@ const MentionRowBody = ({ entry, foldedCount, showPlatform }: { entry: MentionEn
                     </span>
                 </div>
                 {entry.removed ? (
-                    <p className="text-white/40 text-sm italic mt-0.5">Message deleted by a moderator</p>
+                    <p className="text-white/40 text-sm italic mt-0.5">{t('dynamic-island-message-deleted')}</p>
                 ) : (
                     <p className="text-white/50 text-sm line-clamp-2 break-words mt-0.5">{entry.text}</p>
                 )}
@@ -171,7 +174,9 @@ const MentionRowBody = ({ entry, foldedCount, showPlatform }: { entry: MentionEn
 };
 
 // The name's color is lifted to read on the always-dark panel, like a mention's.
-const WhisperRowBody = ({ whisper }: { whisper: WhisperRowMeta }) => (
+const WhisperRowBody = ({ whisper }: { whisper: WhisperRowMeta }) => {
+    const t = useT();
+    return (
     <>
         <div className="relative flex-shrink-0">
             {whisper.profile_image_url ? (
@@ -205,12 +210,13 @@ const WhisperRowBody = ({ whisper }: { whisper: WhisperRowMeta }) => (
                 />
             </div>
             <p className="text-white/50 text-sm line-clamp-2 break-words mt-0.5">
-                {whisper.last_is_sent && <span className="text-white/35">You: </span>}
+                {whisper.last_is_sent && <span className="text-white/35">{t('dynamic-island-you')}{' '}</span>}
                 <WhisperParts parts={whisper.last_parts} text={whisper.last_text} />
             </p>
         </div>
     </>
-);
+    );
+};
 
 
 interface TwitchRewardFromBackend {
@@ -321,33 +327,35 @@ const reportOpened = (seq: number) => {
 
 // The one-line text shown in the collapsed preview pill. Centralized so the
 // width-measuring code sizes the pill to exactly what gets rendered.
-const getPreviewText = (n: IslandItem): string => {
+const getPreviewText = (n: IslandItem, t: TranslateFn, fmt: AppFormatter): string => {
     switch (n.type) {
         case 'mention': {
             const { sender_name: name, channel_login: channel, kind } = n.data;
-            if (kind === 'reply') return `${name} replied to you in ${channel}`;
-            if (kind === 'word') return `${name} in ${channel}`;
-            if (kind === 'gift') return `${name} gifted you a sub in ${channel}`;
-            return `${name} mentioned you in ${channel}`;
+            if (kind === 'reply') return t('dynamic-island-preview-replied', { name, channel });
+            if (kind === 'word') return t('dynamic-island-preview-word', { name, channel });
+            if (kind === 'gift') return t('dynamic-island-preview-gift', { name, channel });
+            return t('dynamic-island-preview-mentioned', { name, channel });
         }
         case 'live': {
             const d = n.data as LiveNotificationData;
-            if (d.previous_game_name) return `${d.streamer_name} switched to ${d.game_name}`;
-            return d.game_name ? `${d.streamer_name} is live • ${d.game_name}` : `${d.streamer_name} is live`;
+            if (d.previous_game_name) return t('dynamic-island-switched-to', { streamer: d.streamer_name, game: d.game_name });
+            return d.game_name
+                ? t('dynamic-island-preview-live-game', { streamer: d.streamer_name, game: d.game_name })
+                : t('dynamic-island-is-live', { streamer: d.streamer_name });
         }
         case 'whisper_row':
-            return `Whisper from ${n.data.user_name}`;
+            return t('dynamic-island-whisper-from', { name: n.data.user_name });
         case 'streamnook_user':
             return formatStreamnookPreviewHeadline(n.data);
         case 'whisper':
-            return `Whisper from ${(n.data as WhisperNotificationData).from_user_name}`;
+            return t('dynamic-island-whisper-from', { name: (n.data as WhisperNotificationData).from_user_name });
         case 'update':
-            return 'Update available';
+            return t('dynamic-island-update-available');
         case 'drops':
-            return 'Drop claimed';
+            return t('dynamic-island-drop-claimed');
         case 'channel_points': {
             const d = n.data as ChannelPointsNotificationData;
-            const base = `+${d.points_earned.toLocaleString()} ${d.points_name || 'Channel Points'}`;
+            const base = `+${fmt.number(d.points_earned)} ${d.points_name || t('dynamic-island-channel-points')}`;
             // channel_name can hold a reason summary like "+20 (watching)" rather
             // than a real channel; only append it when it's a real channel.
             const isReasonSummary = !!d.channel_name && d.channel_name.includes('(');
@@ -360,7 +368,7 @@ const getPreviewText = (n: IslandItem): string => {
         case 'twitch_reward':
             return (n.data as TwitchRewardNotificationData).body_plain;
         case 'membership_gift':
-            return 'You were given a StreamNook membership';
+            return t('dynamic-island-membership-given');
         case 'system':
             return (n.data as SystemNotificationData).message;
         default:
@@ -472,6 +480,8 @@ const renderPreviewIcon = (n: IslandItem): React.ReactNode => {
 };
 
 const DynamicIsland = () => {
+    const t = useT();
+    const fmt = useFormat();
     const [isExpanded, setIsExpanded] = useState(false);
     // The island's own entries, as Rust keeps them (200, a month); every change
     // goes through `editHistory` and the list comes back from Rust.
@@ -998,9 +1008,9 @@ const DynamicIsland = () => {
         }
         mirrorNotification({
             kind: 'update',
-            title: 'Update available',
-            body: `StreamNook v${status.latest_version} is ready to download`,
-            action: { label: 'See what\'s new', run: () => requestChangelog(status.latest_version) },
+            title: translate('dynamic-island-update-available'),
+            body: translate('dynamic-island-update-ready', { version: status.latest_version }),
+            action: { label: translate('dynamic-island-see-whats-new'), run: () => requestChangelog(status.latest_version) },
             target: { type: 'changelog', version: status.latest_version },
         });
     });
@@ -1123,12 +1133,12 @@ const DynamicIsland = () => {
             if (!data.merge_into) {
                 mirrorNotification({
                     kind: 'live',
-                    title: `${data.streamer_name} is live`,
+                    title: translate('dynamic-island-is-live', { streamer: data.streamer_name }),
                     // The streamer's title first, as the phones' pushes word it.
                     body: data.stream_title || liveActivityText(data.game_name) || '',
                     imageUrl: data.streamer_avatar,
                     roundImage: true,
-                    action: { label: 'Watch', run: () => { void startStream(data.streamer_login); } },
+                    action: { label: translate('common-watch'), run: () => { void startStream(data.streamer_login); } },
                     target: { type: 'watch', channel: data.streamer_login },
                 });
             }
@@ -1177,11 +1187,11 @@ const DynamicIsland = () => {
             }
             mirrorNotification({
                 kind: 'live',
-                title: `${data.streamer_name} switched to ${data.game_name}`,
-                body: `Was ${data.previous_game_name}`,
+                title: translate('dynamic-island-switched-to', { streamer: data.streamer_name, game: data.game_name }),
+                body: translate('dynamic-island-was', { game: data.previous_game_name }),
                 imageUrl: data.streamer_avatar,
                 roundImage: true,
-                action: { label: 'Watch', run: () => { void startStream(data.streamer_login); } },
+                action: { label: translate('common-watch'), run: () => { void startStream(data.streamer_login); } },
                 target: { type: 'watch', channel: data.streamer_login },
             });
         });
@@ -1223,10 +1233,13 @@ const DynamicIsland = () => {
 
             if (useToast) {
                 addToast(
-                    `Whisper from ${data.from_user_name}: ${data.text.substring(0, 50)}${data.text.length > 50 ? '...' : ''}`,
+                    translate('dynamic-island-whisper-toast', {
+                        name: data.from_user_name,
+                        text: `${data.text.substring(0, 50)}${data.text.length > 50 ? '...' : ''}`,
+                    }),
                     'info',
                     {
-                        label: 'Reply',
+                        label: translate('chat-thread-reply'),
                         onClick: () => openWhisperWithUser({
                             id: data.from_user_id,
                             login: data.from_user_login,
@@ -1240,12 +1253,12 @@ const DynamicIsland = () => {
 
             mirrorNotification({
                 kind: 'whisper',
-                title: `Whisper from ${data.from_user_name}`,
+                title: translate('dynamic-island-whisper-from', { name: data.from_user_name }),
                 body: data.text,
                 imageUrl: profileImageUrl,
                 roundImage: true,
                 action: {
-                    label: 'Open',
+                    label: translate('common-open'),
                     run: () => openWhisperWithUser({
                         id: data.from_user_id,
                         login: data.from_user_login,
@@ -1286,7 +1299,7 @@ const DynamicIsland = () => {
             if (!notificationsEnabled || !showTwitchRewardNotifications) return;
 
             const data = event.payload;
-            const title = data.kind === 'badge' ? 'Badge earned' : 'Drop reward';
+            const title = data.kind === 'badge' ? translate('dynamic-island-badge-earned') : translate('dynamic-island-drop-reward');
 
             if (useDynamicIsland) {
                 const notification: DynamicIslandNotification = {
@@ -1322,7 +1335,7 @@ const DynamicIsland = () => {
                 body: data.body_plain,
                 imageUrl: data.thumbnail_url,
                 action: {
-                    label: 'View',
+                    label: translate('dynamic-island-view'),
                     run: () => (data.kind === 'badge' ? setShowBadgesOverlay(true) : setShowDropsOverlay(true)),
                 },
                 target: { type: data.kind === 'badge' ? 'badges' : 'drops' },
@@ -1376,13 +1389,13 @@ const DynamicIsland = () => {
             const giftChannel = data.channel_login;
             mirrorNotification({
                 kind: 'gift_sub',
-                title: 'Gift subscription',
+                title: translate('dynamic-island-gift-subscription'),
                 body: data.body_plain,
                 // The thumbnail is the gifter's avatar.
                 imageUrl: data.thumbnail_url,
                 roundImage: true,
                 action: giftChannel
-                    ? { label: 'Open channel', run: () => { void startStream(giftChannel); } }
+                    ? { label: translate('dynamic-island-open-channel'), run: () => { void startStream(giftChannel); } }
                     : undefined,
                 target: giftChannel ? { type: 'watch', channel: giftChannel } : undefined,
             });
@@ -1421,7 +1434,7 @@ const DynamicIsland = () => {
 
                 if (useToast) {
                     addToast(
-                        'You were given a StreamNook membership',
+                        translate('dynamic-island-membership-given'),
                         'success',
                         undefined,
                         { skipIsland: true, alwaysShow: true },
@@ -1430,9 +1443,9 @@ const DynamicIsland = () => {
 
                 mirrorNotification({
                     kind: 'membership_gift',
-                    title: 'You were given a StreamNook membership',
-                    body: data.bodyPlain ?? 'Your perks are already active.',
-                    action: { label: 'View', run: () => openSettings('Profile') },
+                    title: translate('dynamic-island-membership-given'),
+                    body: data.bodyPlain ?? translate('dynamic-island-perks-active'),
+                    action: { label: translate('dynamic-island-view'), run: () => openSettings('Profile') },
                 });
             },
         );
@@ -1474,11 +1487,11 @@ const DynamicIsland = () => {
             if (useToast) {
                 addToast(
                     data.game_name
-                        ? `Drop claimed: ${data.drop_name} (${data.game_name})`
-                        : `Drop claimed: ${data.drop_name}`,
+                        ? translate('dynamic-island-drop-claimed-game', { drop: data.drop_name, game: data.game_name })
+                        : translate('dynamic-island-drop-claimed-named', { drop: data.drop_name }),
                     'success',
                     {
-                        label: 'View',
+                        label: translate('dynamic-island-view'),
                         onClick: () => setShowDropsOverlay(true),
                     },
                     { skipIsland: true }
@@ -1487,10 +1500,10 @@ const DynamicIsland = () => {
 
             mirrorNotification({
                 kind: 'drops',
-                title: 'Drop claimed',
+                title: translate('dynamic-island-drop-claimed'),
                 body: data.game_name ? `${data.drop_name} (${data.game_name})` : data.drop_name,
                 imageUrl: data.benefit_image_url,
-                action: { label: 'View', run: () => setShowDropsOverlay(true) },
+                action: { label: translate('dynamic-island-view'), run: () => setShowDropsOverlay(true) },
                 target: { type: 'drops' },
             });
         });
@@ -1504,22 +1517,24 @@ const DynamicIsland = () => {
     // (services/channel_points_summary.rs); this presents the summary.
 
     const formatReasonCode = (reason: string): string => {
-        const reasonMap: Record<string, string> = {
-            'WATCH': 'watching',
-            'WATCH_STREAK': 'watch streak',
-            'CLAIM': 'bonus chest',
-            'AUTOMATION': 'automation',
-            'RAID': 'raid',
-            'PREDICTION': 'prediction',
-            'BITS': 'bits',
-            'SUB': 'subscription',
-            'GIFT_SUB': 'gift sub',
+        const reasonKeys: Record<string, string> = {
+            'WATCH': 'dynamic-island-reason-watch',
+            'WATCH_STREAK': 'dynamic-island-reason-watch-streak',
+            'CLAIM': 'dynamic-island-reason-claim',
+            'AUTOMATION': 'dynamic-island-reason-automation',
+            'RAID': 'dynamic-island-reason-raid',
+            'PREDICTION': 'dynamic-island-reason-prediction',
+            'BITS': 'dynamic-island-reason-bits',
+            'SUB': 'dynamic-island-reason-sub',
+            'GIFT_SUB': 'dynamic-island-reason-gift-sub',
         };
-        return reasonMap[reason.toUpperCase()] || reason.toLowerCase();
+        const key = reasonKeys[reason.toUpperCase()];
+        return key ? translate(key) : reason.toLowerCase();
     };
 
     const showChannelPointsSummary = useCallback((summary: ChannelPointsSummary) => {
         const totalPoints = summary.total_points;
+        const nowFmt = formatNow();
         const uniqueChannels = summary.channels.map(c => c.name);
 
         // Per-channel earned breakdown ("ninja +50, pokimane +82"), highest
@@ -1530,8 +1545,11 @@ const DynamicIsland = () => {
         const channelListDisplay = channelBreakdown.length === 0
             ? null
             : channelBreakdown.length <= MAX_CHANNELS_SHOWN
-                ? channelBreakdown.map(([name, pts]) => `${name} +${pts.toLocaleString()}`).join(', ')
-                : `${channelBreakdown.slice(0, MAX_CHANNELS_SHOWN).map(([name, pts]) => `${name} +${pts.toLocaleString()}`).join(', ')} +${channelBreakdown.length - MAX_CHANNELS_SHOWN} more`;
+                ? channelBreakdown.map(([name, pts]) => `${name} +${nowFmt.number(pts)}`).join(', ')
+                : translate('dynamic-island-points-more-channels', {
+                    list: channelBreakdown.slice(0, MAX_CHANNELS_SHOWN).map(([name, pts]) => `${name} +${nowFmt.number(pts)}`).join(', '),
+                    count: channelBreakdown.length - MAX_CHANNELS_SHOWN,
+                });
 
         // What each reason gave, in words.
         const reasonCounts: Record<string, number> = {};
@@ -1543,17 +1561,17 @@ const DynamicIsland = () => {
         const lastBalance = summary.last_balance ?? undefined;
         // One channel: its face, and its own name for its points ("Goldwig").
         const only = summary.channels.length === 1 ? summary.channels[0] : undefined;
-        const currency = only?.points_name || 'Channel Points';
+        const currency = only?.points_name || translate('dynamic-island-channel-points');
 
         const reasonSummary = Object.entries(reasonCounts)
-            .map(([reason, points]) => `+${points.toLocaleString()} (${reason})`)
+            .map(([reason, points]) => `+${nowFmt.number(points)} (${reason})`)
             .join(', ');
 
         let channelNameDisplay: string | null = null;
         if (uniqueChannels.length === 1 && uniqueChannels[0]) {
             channelNameDisplay = uniqueChannels[0];
         } else if (uniqueChannels.length > 1) {
-            channelNameDisplay = channelListDisplay ?? `${uniqueChannels.length} channels`;
+            channelNameDisplay = channelListDisplay ?? translate('dynamic-island-channels-count', { count: uniqueChannels.length });
         }
 
         if (useDynamicIsland) {
@@ -1588,6 +1606,16 @@ const DynamicIsland = () => {
 
         // Show toast if enabled - show rich formatted version
         if (useToast) {
+            const pointsWord = translate('dynamic-island-points-word');
+            const detailLine = uniqueChannels.length === 1 && uniqueChannels[0]
+                ? (lastBalance
+                    ? `${uniqueChannels[0]} • ${firstReason} • ${nowFmt.number(lastBalance)} ${only?.points_name || pointsWord}`
+                    : `${uniqueChannels[0]} • ${firstReason}`)
+                : uniqueChannels.length > 1
+                    ? (channelListDisplay ?? translate('dynamic-island-from-channels', { count: uniqueChannels.length }))
+                    : (lastBalance
+                        ? `${firstReason} • ${nowFmt.number(lastBalance)} ${pointsWord}`
+                        : firstReason);
             const toastContent = (
                 <div className="flex items-center gap-3 w-full">
                     {/* Free-standing, same as the notification centre. The toast is
@@ -1604,20 +1632,10 @@ const DynamicIsland = () => {
 
                     <div className="flex-1 min-w-0">
                         <div className="text-base font-semibold text-textPrimary">
-                            +{totalPoints.toLocaleString()} {currency}
+                            +{nowFmt.number(totalPoints)} {currency}
                         </div>
                         <div className="text-xs text-textSecondary">
-                            {uniqueChannels.length === 1 && uniqueChannels[0] ? (
-                                lastBalance
-                                    ? `${uniqueChannels[0]} • ${firstReason} • ${lastBalance.toLocaleString()} ${only?.points_name || 'points'}`
-                                    : `${uniqueChannels[0]} • ${firstReason}`
-                            ) : uniqueChannels.length > 1 ? (
-                                channelListDisplay ?? `From ${uniqueChannels.length} channels`
-                            ) : (
-                                lastBalance
-                                    ? `${firstReason} • ${lastBalance.toLocaleString()} points`
-                                    : firstReason
-                            )}
+                            {detailLine}
                         </div>
                     </div>
                 </div>
@@ -1696,28 +1714,28 @@ const DynamicIsland = () => {
 
                 // Show toast if enabled
                 if (useToast) {
-                    const statusText = effectiveStatus === 'new' ? 'New badge' :
-                        effectiveStatus === 'available' ? 'Now available' : 'Coming soon';
+                    const statusText = effectiveStatus === 'new' ? translate('dynamic-island-badge-new') :
+                        effectiveStatus === 'available' ? translate('dynamic-island-badge-now-available') : translate('dynamic-island-badge-coming-soon');
 
                     addToast(
                         `${statusText}: ${badge.badge_name}${when ? ` (${when})` : ''}`,
                         'info',
                         {
-                            label: 'View',
+                            label: translate('dynamic-island-view'),
                             onClick: () => setShowBadgesOverlay(true),
                         },
                         { skipIsland: true }
                     );
                 }
 
-                const statusLine = effectiveStatus === 'new' ? 'New badge available' :
-                    effectiveStatus === 'available' ? 'Badge available now' : 'Badge coming soon';
+                const statusLine = effectiveStatus === 'new' ? translate('dynamic-island-badge-line-new') :
+                    effectiveStatus === 'available' ? translate('dynamic-island-badge-line-available') : translate('dynamic-island-badge-line-coming-soon');
                 mirrorNotification({
                     kind: 'badge',
                     title: badge.badge_name,
                     body: `${statusLine}${when ? ` (${when})` : ''}`,
                     imageUrl: badge.badge_image_url,
-                    action: { label: 'View', run: () => setShowBadgesOverlay(true) },
+                    action: { label: translate('dynamic-island-view'), run: () => setShowBadgesOverlay(true) },
                     target: { type: 'badges' },
                 });
 
@@ -1751,10 +1769,10 @@ const DynamicIsland = () => {
                     timestamp: Date.now(),
                     read: false,
                     data: {
-                        drop_name: data.campaign_names[0] || 'New drops available',
+                        drop_name: data.campaign_names[0] || translate('dynamic-island-new-drops'),
                         game_name: data.game_name,
-                        benefit_name: data.new_count > 1 
-                            ? `${data.new_count} new campaigns` 
+                        benefit_name: data.new_count > 1
+                            ? translate('dynamic-island-new-campaigns', { count: data.new_count })
                             : data.campaign_names[0],
                         benefit_image_url: data.game_image,
                     },
@@ -1764,14 +1782,11 @@ const DynamicIsland = () => {
             }
 
             if (useToast) {
-                const countText = data.new_count === 1 
-                    ? '1 new campaign' 
-                    : `${data.new_count} new campaigns`;
                 addToast(
-                    `${data.game_name}: ${countText} available!`,
+                    translate('dynamic-island-new-campaigns-toast', { game: data.game_name, count: data.new_count }),
                     'info',
                     {
-                        label: 'View',
+                        label: translate('dynamic-island-view'),
                         onClick: () => setShowDropsOverlay(true),
                     },
                     { skipIsland: true }
@@ -1780,12 +1795,12 @@ const DynamicIsland = () => {
 
             mirrorNotification({
                 kind: 'drops',
-                title: `New drops for ${data.game_name}`,
+                title: translate('dynamic-island-new-drops-for', { game: data.game_name }),
                 body: data.new_count === 1
                     ? data.campaign_names[0]
-                    : `${data.new_count} new campaigns available`,
+                    : translate('dynamic-island-new-campaigns-available', { count: data.new_count }),
                 imageUrl: data.game_image,
-                action: { label: 'View', run: () => setShowDropsOverlay(true) },
+                action: { label: translate('dynamic-island-view'), run: () => setShowDropsOverlay(true) },
                 target: { type: 'drops' },
             });
 
@@ -2041,13 +2056,13 @@ const DynamicIsland = () => {
 
     const formatTimeAgo = (timestamp: number) => {
         const seconds = Math.floor((now - timestamp) / 1000);
-        if (seconds < 60) return 'Just now';
+        if (seconds < 60) return t('dynamic-island-just-now');
         const minutes = Math.floor(seconds / 60);
-        if (minutes < 60) return `${minutes}m ago`;
+        if (minutes < 60) return t('time-minutes-ago', { count: minutes });
         const hours = Math.floor(minutes / 60);
-        if (hours < 24) return `${hours}h ago`;
+        if (hours < 24) return t('time-hours-ago', { count: hours });
         const days = Math.floor(hours / 24);
-        return `${days}d ago`;
+        return t('time-days-ago', { count: days });
     };
 
     const getCollapsedWidth = () => {
@@ -2161,12 +2176,12 @@ const DynamicIsland = () => {
         ? unreadCount
         : Math.max(activeChipUnread, inbox.rows.filter(rowUnread).length);
     const markTabReadLabel = onAllTab
-        ? 'Mark all read'
+        ? t('dynamic-island-mark-all-read')
         : inboxFilter === 'mentions'
-        ? 'Mark mentions read'
+        ? t('dynamic-island-mark-mentions-read')
         : inboxFilter === 'highlights'
-        ? 'Mark highlights read'
-        : 'Mark whispers read';
+        ? t('dynamic-island-mark-highlights-read')
+        : t('dynamic-island-mark-whispers-read');
     const overflow = items.length - shown.length;
 
     return (
@@ -2176,11 +2191,11 @@ const DynamicIsland = () => {
                    surface above grows out of it and collapses back into it. */
                 // Off while the panel is open: the panel covers the door, so the
                 // pointer never "leaves" it and the label sat over the tabs.
-                <Tooltip content="Notifications" side="bottom" disabled={isExpanded}>
+                <Tooltip content={t('dynamic-island-notifications')} side="bottom" disabled={isExpanded}>
                     <button
                         ref={triggerRef}
                         type="button"
-                        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+                        aria-label={unreadCount > 0 ? t('dynamic-island-notifications-unread', { count: unreadCount }) : t('dynamic-island-notifications')}
                         aria-expanded={isExpanded}
                         data-tauri-drag-region="false"
                         onClick={() => setIsExpanded((v) => !v)}
@@ -2400,7 +2415,7 @@ const DynamicIsland = () => {
                                     >
                                         {renderPreviewIcon(latestNotification)}
                                         <span ref={previewTextRef} className="text-white text-[11px] font-medium truncate min-w-0">
-                                            {getPreviewText(latestNotification)}
+                                            {getPreviewText(latestNotification, t, fmt)}
                                             {/* A mention also says what was said, quieter, after its line. */}
                                             {latestNotification.type === 'mention' && latestNotification.data.kind !== 'gift' && !latestNotification.data.removed && !!latestNotification.data.text && (
                                                 <span className="ml-1.5 font-normal text-white/55">{latestNotification.data.text}</span>
@@ -2452,13 +2467,13 @@ const DynamicIsland = () => {
                                     }}
                                 >
                                     <span className="text-[13px] font-semibold tracking-tight text-white">
-                                        Notifications
+                                        {t('dynamic-island-notifications')}
                                     </span>
                                     {unreadCount > 0 && (
                                         <span className="sn-notif-count">{unreadCount}</span>
                                     )}
                                     {!soundEnabled && (
-                                        <Tooltip content="Notification sounds are off" side="bottom">
+                                        <Tooltip content={t('dynamic-island-sounds-off')} side="bottom">
                                             <SpeakerSlash size={14} className="text-white/35" />
                                         </Tooltip>
                                     )}
@@ -2467,7 +2482,7 @@ const DynamicIsland = () => {
 
                                     <div className="flex shrink-0 items-center gap-0.5">
                                         {streaksTabActive && (
-                                            <Tooltip content="Refresh watch streaks" side="bottom">
+                                            <Tooltip content={t('dynamic-island-refresh-streaks')} side="bottom">
                                                 <button
                                                     type="button"
                                                     disabled={watchStreaks.loading}
@@ -2476,7 +2491,7 @@ const DynamicIsland = () => {
                                                         void watchStreaks.refresh();
                                                     }}
                                                     className="sn-notif-action disabled:opacity-40"
-                                                    aria-label="Refresh watch streaks"
+                                                    aria-label={t('dynamic-island-refresh-streaks')}
                                                     data-keeps-player-fullscreen
                                                 >
                                                     <RefreshCw size={14} className={watchStreaks.loading ? 'animate-spin' : ''} />
@@ -2487,7 +2502,7 @@ const DynamicIsland = () => {
                                             not in the list yet or the full thread.
                                             Its title bar button is gone: whispers
                                             are read here, on the Whispers tab. */}
-                                        <Tooltip content="Open Whispers" side="bottom">
+                                        <Tooltip content={t('dynamic-island-open-whispers')} side="bottom">
                                             <button
                                                 type="button"
                                                 onClick={(e) => {
@@ -2496,7 +2511,7 @@ const DynamicIsland = () => {
                                                     useAppStore.getState().setShowWhispersOverlay(true);
                                                 }}
                                                 className="sn-notif-action"
-                                                aria-label="Open Whispers"
+                                                aria-label={t('dynamic-island-open-whispers')}
                                             >
                                                 <ChatsCircle size={16} />
                                             </button>
@@ -2504,7 +2519,7 @@ const DynamicIsland = () => {
                                         {/* Too many notifications of a kind you do
                                             not want: one step to the switches that
                                             turn each kind on or off. */}
-                                        <Tooltip content="Notification settings" side="bottom">
+                                        <Tooltip content={t('dynamic-island-notification-settings')} side="bottom">
                                             <button
                                                 type="button"
                                                 onClick={(e) => {
@@ -2513,7 +2528,7 @@ const DynamicIsland = () => {
                                                     useAppStore.getState().openSettings('Notifications');
                                                 }}
                                                 className="sn-notif-action"
-                                                aria-label="Notification settings"
+                                                aria-label={t('dynamic-island-notification-settings')}
                                             >
                                                 <GearSix size={16} />
                                             </button>
@@ -2537,12 +2552,12 @@ const DynamicIsland = () => {
                                                     data-keeps-player-fullscreen
                                                 >
                                                     <CheckCheck size={14} className="shrink-0" aria-hidden />
-                                                    {surfaceWidth >= 360 && <span>Mark read</span>}
+                                                    {surfaceWidth >= 360 && <span>{t('dynamic-island-mark-read')}</span>}
                                                 </button>
                                             </Tooltip>
                                         )}
                                         {onAllTab && items.length > 0 && (
-                                            <Tooltip content="Clear all" side="bottom">
+                                            <Tooltip content={t('common-clear-all')} side="bottom">
                                                 <button
                                                     type="button"
                                                     onClick={(e) => {
@@ -2550,7 +2565,7 @@ const DynamicIsland = () => {
                                                         clearAllNotifications();
                                                     }}
                                                     className="sn-notif-action sn-notif-action--danger shrink-0"
-                                                    aria-label="Clear all"
+                                                    aria-label={t('common-clear-all')}
                                                     data-keeps-player-fullscreen
                                                 >
                                                     <Trash size={15} />
@@ -2565,7 +2580,7 @@ const DynamicIsland = () => {
                                 {showTabs && (
                                     <div
                                         role="tablist"
-                                        aria-label="Show"
+                                        aria-label={t('common-show')}
                                         className="sn-notif-tabs"
                                         onClick={(e) => e.stopPropagation()}
                                     >
@@ -2611,7 +2626,7 @@ const DynamicIsland = () => {
                                                 data-keeps-player-fullscreen
                                             >
                                                 <span className="sn-notif-tab-label">
-                                                    Streaks
+                                                    {t('dynamic-island-streaks')}
                                                     {watchStreaks.claimableCount > 0 && (
                                                         <span className="sn-notif-tab-count">
                                                             {watchStreaks.claimableCount > 99 ? '99+' : watchStreaks.claimableCount}
@@ -2654,7 +2669,7 @@ const DynamicIsland = () => {
                                                     : <Bell size={20} className="text-textSecondary" />}
                                             </span>
                                             <span className="text-[13px] font-medium text-textSecondary">
-                                                {onAllTab ? 'Nothing to catch up on' : emptyWords(inboxFilter).text.replace(/\.$/, '')}
+                                                {onAllTab ? t('dynamic-island-nothing-new') : emptyWords(inboxFilter).text.replace(/\.$/, '')}
                                             </span>
                                         </div>
                                     ) : (
@@ -2759,10 +2774,10 @@ const DynamicIsland = () => {
                                                                         narrow, and "from ..." would be cut mid-phrase.
                                                                         The toast and system notification name both. */}
                                                                     {(notification.data as LiveNotificationData).previous_game_name
-                                                                        ? `Switched to ${(notification.data as LiveNotificationData).game_name}`
+                                                                        ? t('dynamic-island-row-switched-to', { game: (notification.data as LiveNotificationData).game_name })
                                                                         : (notification.data as LiveNotificationData).is_live
-                                                                        ? (notification.data as LiveNotificationData).game_name || 'Streaming'
-                                                                        : 'Offline'
+                                                                        ? (notification.data as LiveNotificationData).game_name || t('dynamic-island-row-streaming')
+                                                                        : t('dynamic-island-row-offline')
                                                                     }
                                                                 </p>
                                                             </div>
@@ -2816,7 +2831,7 @@ const DynamicIsland = () => {
                                                                 <div className="flex items-center gap-2">
                                                                     <Gift size={14} className="text-pink-400 flex-shrink-0" />
                                                                     <span className="text-white text-sm font-semibold truncate">
-                                                                        Gift subscription
+                                                                        {t('dynamic-island-gift-subscription')}
                                                                     </span>
                                                                 </div>
                                                                 <p className="text-white/50 text-sm truncate mt-0.5">
@@ -2848,7 +2863,7 @@ const DynamicIsland = () => {
                                                                 <div className="flex items-center gap-2">
                                                                     <Award size={14} className="text-cyan-400 flex-shrink-0" />
                                                                     <span className="text-white text-sm font-semibold truncate">
-                                                                        {(notification.data as TwitchRewardNotificationData).kind === 'badge' ? 'Badge earned' : 'Drop reward'}
+                                                                        {(notification.data as TwitchRewardNotificationData).kind === 'badge' ? t('dynamic-island-badge-earned') : t('dynamic-island-drop-reward')}
                                                                     </span>
                                                                 </div>
                                                                 <p className="text-white/50 text-sm truncate mt-0.5">
@@ -2871,14 +2886,14 @@ const DynamicIsland = () => {
                                                             <div className="flex-1 min-w-0">
                                                                 <div className="flex items-center gap-2">
                                                                     <span className="text-white text-sm font-semibold truncate">
-                                                                        StreamNook membership
+                                                                        {t('dynamic-island-membership-title')}
                                                                     </span>
                                                                 </div>
                                                                 <p className="text-white/50 text-sm line-clamp-2 mt-0.5">
                                                                     {(notification.data as MembershipGiftNotificationData).bodyPlain
                                                                         ?? ((notification.data as MembershipGiftNotificationData).permanent
-                                                                            ? 'Somebody gave you a membership. It does not expire.'
-                                                                            : 'Somebody gave you a membership. Your perks are active now.')}
+                                                                            ? t('dynamic-island-membership-permanent')
+                                                                            : t('dynamic-island-membership-active'))}
                                                                 </p>
                                                             </div>
                                                         </>
@@ -2893,7 +2908,7 @@ const DynamicIsland = () => {
                                                                 <div className="flex items-center gap-2">
                                                                     <Download size={14} className="text-yellow-400 flex-shrink-0" />
                                                                     <span className="text-white text-sm font-semibold truncate">
-                                                                        Update Available
+                                                                        {t('dynamic-island-update-title')}
                                                                     </span>
                                                                 </div>
                                                                 <p className="text-white/50 text-sm truncate mt-0.5">
@@ -2926,7 +2941,7 @@ const DynamicIsland = () => {
                                                                         <Package size={14} className="text-green-400 flex-shrink-0" />
                                                                     )}
                                                                     <span className="text-white text-sm font-semibold truncate">
-                                                                        Drop Claimed
+                                                                        {t('dynamic-island-drop-claimed-title')}
                                                                     </span>
                                                                 </div>
                                                                 <p className="text-white/50 text-sm truncate mt-0.5">
@@ -2959,7 +2974,7 @@ const DynamicIsland = () => {
                                                                     the same icon twice on one line. */}
                                                                 <div className="flex items-center gap-2">
                                                                     <span className="text-white text-sm font-semibold truncate">
-                                                                        {(notification.data as ChannelPointsNotificationData).points_name || 'Channel Points'} +{(notification.data as ChannelPointsNotificationData).points_earned.toLocaleString()}
+                                                                        {(notification.data as ChannelPointsNotificationData).points_name || t('dynamic-island-channel-points')} +{fmt.number((notification.data as ChannelPointsNotificationData).points_earned)}
                                                                     </span>
                                                                 </div>
                                                                 <p className="text-white/50 text-sm truncate mt-0.5">
@@ -2971,11 +2986,11 @@ const DynamicIsland = () => {
                                                                         if (isReasonSummary) {
                                                                             return channelName;
                                                                         } else if (channelName && totalPoints) {
-                                                                            return `${channelName}: ${totalPoints.toLocaleString()} ${data.points_name || 'points'}`;
+                                                                            return `${channelName}: ${fmt.number(totalPoints)} ${data.points_name || t('dynamic-island-points-word')}`;
                                                                         } else if (channelName) {
                                                                             return channelName;
                                                                         } else {
-                                                                            return 'Points earned';
+                                                                            return t('dynamic-island-points-earned');
                                                                         }
                                                                     })()}
                                                                 </p>
@@ -3019,9 +3034,9 @@ const DynamicIsland = () => {
                                                                         const effective = derived === 'available' ? 'available'
                                                                             : derived === 'coming-soon' ? 'coming_soon'
                                                                             : data.status;
-                                                                        const statusText = derived === 'expired' ? 'Ended' :
-                                                                            effective === 'new' ? 'New badge' :
-                                                                            effective === 'available' ? 'Now available' : 'Coming soon';
+                                                                        const statusText = derived === 'expired' ? t('dynamic-island-badge-ended') :
+                                                                            effective === 'new' ? t('dynamic-island-badge-new') :
+                                                                            effective === 'available' ? t('dynamic-island-badge-now-available') : t('dynamic-island-badge-coming-soon');
                                                                         const when = formatBadgeDateInfo(data.date_info);
                                                                         return when ? `${statusText} • ${when}` : statusText;
                                                                     })()}
@@ -3102,10 +3117,10 @@ const DynamicIsland = () => {
                                                         )}
                                                         <div className="absolute right-0 top-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                                                         {!notification.read && (
-                                                            <Tooltip content="Mark as read" side="top">
+                                                            <Tooltip content={t('dynamic-island-mark-as-read')} side="top">
                                                                 <button
                                                                     type="button"
-                                                                    aria-label="Mark as read"
+                                                                    aria-label={t('dynamic-island-mark-as-read')}
                                                                     onClick={(e) => notification.type === 'mention'
                                                                         ? markMentionRead(notification, e)
                                                                         : notification.type === 'whisper_row'
@@ -3123,7 +3138,7 @@ const DynamicIsland = () => {
                                                         )}
                                                         {notification.type === 'mention' && (() => {
                                                             const muted = mutedRoomSet.has(notification.data.room.toLowerCase());
-                                                            const label = muted ? 'Unmute this chat' : 'Mute this chat';
+                                                            const label = muted ? t('dynamic-island-unmute-chat') : t('dynamic-island-mute-chat');
                                                             return (
                                                                 <Tooltip content={label} side="top">
                                                                     <button
@@ -3139,10 +3154,10 @@ const DynamicIsland = () => {
                                                             );
                                                         })()}
                                                         {notification.type === 'whisper_row' ? (
-                                                            <Tooltip content="Archive" side="top">
+                                                            <Tooltip content={t('common-archive')} side="top">
                                                                 <button
                                                                     type="button"
-                                                                    aria-label="Archive"
+                                                                    aria-label={t('common-archive')}
                                                                     onClick={(e) => archiveWhisper(notification, e)}
                                                                     className="text-white/60 hover:text-white transition-all p-0.5"
                                                                     data-keeps-player-fullscreen
@@ -3151,10 +3166,10 @@ const DynamicIsland = () => {
                                                                 </button>
                                                             </Tooltip>
                                                         ) : (
-                                                            <Tooltip content={notification.type === 'mention' ? 'Remove' : 'Remove notification'} side="top">
+                                                            <Tooltip content={notification.type === 'mention' ? t('common-remove') : t('dynamic-island-remove-notification')} side="top">
                                                                 <button
                                                                     type="button"
-                                                                    aria-label={notification.type === 'mention' ? 'Remove' : 'Remove notification'}
+                                                                    aria-label={notification.type === 'mention' ? t('common-remove') : t('dynamic-island-remove-notification')}
                                                                     onClick={(e) => notification.type === 'mention'
                                                                         ? removeMention(notification, e)
                                                                         : clearNotification(notification.id, e)}

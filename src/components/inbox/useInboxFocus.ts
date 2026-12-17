@@ -11,9 +11,7 @@ import {
 } from '../../stores/mentionFocusStore';
 import { useAppStore } from '../../stores/AppStore';
 import type { InboxItem } from '../../types';
-
-/** What the viewer is told when the entry is no longer in the inbox. */
-export const FOCUS_MISSING_WORDS = 'That mention is no longer in your inbox';
+import { t as translate } from '../../i18n';
 
 /** The ids a mention row stands for: its newest entry and every folded copy. */
 export function mentionRowIdsOf(row: InboxItem): string[] {
@@ -75,7 +73,7 @@ export function useInboxFocus(opts: {
     const giveUp = (n: number) => {
       if (state.told === n) return;
       state.told = n;
-      useAppStore.getState().addToast(FOCUS_MISSING_WORDS, 'info');
+      useAppStore.getState().addToast(translate('use-inbox-focus-missing'), 'info');
       settleMentionFocus(n);
     };
     if (hasMore && state.asked < FOCUS_MAX_PAGES && state.at !== rows.length) {

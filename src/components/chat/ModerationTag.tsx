@@ -1,4 +1,5 @@
 import { Ban, Timer, Trash2 } from 'lucide-react';
+import { useT } from '../../i18n';
 import type { ModerationContext } from '../../stores/chatConnectionStore';
 import { formatDuration } from '../../utils/timeoutRamp';
 import { Tooltip } from '../ui/Tooltip';
@@ -20,8 +21,9 @@ export const ModerationTag = ({
   context: ModerationContext;
   style: DeletedMessageStyle;
 }) => {
+  const t = useT();
   // Who on one line, why on the next.
-  const lines = modTagTooltipLines(context);
+  const lines = modTagTooltipLines(context, t);
   const tip = lines.length ? (
     <span className="block space-y-0.5 text-left">
       {lines.map((l) => (
@@ -31,12 +33,12 @@ export const ModerationTag = ({
       ))}
     </span>
   ) : null;
-  const spoken = tip ? modTagSpoken(context) : undefined;
+  const spoken = tip ? modTagSpoken(context, t) : undefined;
   if (style === 'strikethrough') {
     return (
       <Tooltip content={tip ?? ''} disabled={!tip} requirePointerMove side="bottom">
         <span className="ml-1.5 whitespace-nowrap text-xs text-error/70 font-medium" aria-label={spoken}>
-          {strikeTagText(context)}
+          {strikeTagText(context, t)}
         </span>
       </Tooltip>
     );
@@ -44,7 +46,11 @@ export const ModerationTag = ({
   if (style !== 'italic') return null;
   const Icon = REASON_ICON[context.type];
   const label =
-    context.type === 'timeout' ? 'Timed out' : context.type === 'ban' ? 'Banned' : 'Deleted';
+    context.type === 'timeout'
+      ? t('moderation-tag-timed-out')
+      : context.type === 'ban'
+        ? t('moderation-tag-banned')
+        : t('moderation-tag-deleted');
   // A real space before the pill, not a margin: it collapses when the pill
   // wraps to a new line, so a wrapped pill starts flush with the text.
   return (

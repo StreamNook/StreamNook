@@ -27,6 +27,8 @@ import { getBitsState, type BitsState } from '../../services/bitsService';
 import { formatShortCount } from '../../utils/streamStats';
 import type { ChannelBitsFace, WalletGain } from '../../types';
 import { bitsOn } from '../../utils/wallet';
+import { useT, type TranslateFn } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 /** The channel's points as the wallet shows them; null = points off here. */
 export interface WalletPoints {
@@ -45,8 +47,9 @@ export type WalletGains = 'all' | 'chest';
 const glow = 'transition-all duration-200 group-hover:drop-shadow-[0_0_6px_color-mix(in_srgb,var(--color-accent-neon)_85%,transparent)]';
 
 function PointsGlyph({ iconUrl, name, size, className = '' }: { iconUrl: string | null; name: string | null; size: number; className?: string }) {
+  const t = useT();
   return iconUrl ? (
-    <img src={iconUrl} alt={name || 'Channel Points'} style={{ width: size, height: size }} className={`flex-shrink-0 ${className}`} />
+    <img src={iconUrl} alt={name || t('channel-wallet-channel-points')} style={{ width: size, height: size }} className={`flex-shrink-0 ${className}`} />
   ) : (
     <ChannelPointsIcon size={size} className={`flex-shrink-0 ${className}`} />
   );
@@ -124,15 +127,17 @@ function useGainPops(
 }
 
 function HoverCard({ points, bits, recent }: { points: WalletPoints | null; bits: ChannelBitsFace | null; recent: WalletGain | null }) {
+  const t = useT();
+  const fmt = useFormat();
   return (
     <div className="flex flex-col gap-1">
       {points && (
         <div className="flex items-center gap-1.5">
           <PointsGlyph iconUrl={points.iconUrl} name={points.name} size={14} className={points.iconUrl ? '' : 'text-accent-neon'} />
           {points.loading ? (
-            <span className="text-sm text-textSecondary">Loading...</span>
+            <span className="text-sm text-textSecondary">{t('common-loading')}</span>
           ) : points.balance !== null ? (
-            <span className="text-sm font-bold tabular-nums text-accent-neon">{points.balance.toLocaleString()}</span>
+            <span className="text-sm font-bold tabular-nums text-accent-neon">{fmt.number(points.balance)}</span>
           ) : (
             <span className="text-sm text-textSecondary">--</span>
           )}
@@ -141,18 +146,18 @@ function HoverCard({ points, bits, recent }: { points: WalletPoints | null; bits
       )}
       {points && recent && (
         <span className="pl-5 text-[11.5px] leading-tight text-textSecondary">
-          +{recent.amount.toLocaleString()} {recent.reason}
+          +{fmt.number(recent.amount)} {recent.reason}
         </span>
       )}
       {bits && (
         <div className="flex items-center gap-1.5">
           <Gem url={bits.gem_url} size={14} />
           {bits.balance !== null ? (
-            <span className="text-sm font-bold tabular-nums text-textPrimary">{bits.balance.toLocaleString()}</span>
+            <span className="text-sm font-bold tabular-nums text-textPrimary">{fmt.number(bits.balance)}</span>
           ) : (
             <span className="text-sm text-textSecondary">--</span>
           )}
-          <span className="text-xs text-textSecondary">bits</span>
+          <span className="text-xs text-textSecondary">{t('channel-wallet-bits-unit')}</span>
         </div>
       )}
     </div>
@@ -190,7 +195,8 @@ const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
  *  the paused chat's counter counts; each later digit lands a beat after the
  *  one before, separators stand still. Read aloud as the plain number. */
 function RollingGain({ amount, instant }: { amount: number; instant: boolean }) {
-  const text = amount.toLocaleString();
+  const fmt = useFormat();
+  const text = fmt.number(amount);
   let order = 0;
   return (
     <>
@@ -231,6 +237,7 @@ function RollingGain({ amount, instant }: { amount: number; instant: boolean }) 
  *  message box's edge, the drops lip included. Motion Off and Performance
  *  mode show and hide it in place. */
 function GainPop({ pop, points, gemUrl }: { pop: Pop | null; points: WalletPoints | null; gemUrl: string | null }) {
+  const t = useT();
   const motionOff = useAppStore((s) => s.settings.motion_mode) === 'off';
   const performanceQuiet = usePerformanceQuiet();
   const instant = motionOff || performanceQuiet;
@@ -287,7 +294,7 @@ function GainPop({ pop, points, gemUrl }: { pop: Pop | null; points: WalletPoint
               </span>
               {pop.chest && (
                 <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-textPrimary" style={GAIN_TEXT}>
-                  Bonus
+                  {t('channel-wallet-bonus')}
                 </span>
               )}
             </span>
@@ -323,6 +330,8 @@ export function WalletFace({
   chest,
   buttonRef,
 }: FaceProps) {
+  const t = useT();
+  const fmt = useFormat();
   const bits = bitsOn(bitsFace);
   const visibleBits = hideBitsBalance ? null : bits;
   const { pop, recent } = useGainPops(
@@ -337,21 +346,24 @@ export function WalletFace({
   const pointsCount = always && points?.balance != null;
   const bitsCount = always && visibleBits?.balance != null;
   const known = points ? points.balance !== null : visibleBits?.balance != null;
-  const label = [
-    points && points.balance !== null ? `${points.balance.toLocaleString()} ${points.name || 'channel points'}` : null,
-    visibleBits && visibleBits.balance !== null ? `${visibleBits.balance.toLocaleString()} bits` : null,
-  ]
-    .filter(Boolean)
-    .join(', ');
+  const label = fmt.list(
+    [
+      points && points.balance !== null
+        ? t('channel-wallet-points-label', { amount: fmt.number(points.balance), name: points.name || t('channel-wallet-points-name') })
+        : null,
+      visibleBits && visibleBits.balance !== null ? t('channel-wallet-bits-label', { amount: fmt.number(visibleBits.balance) }) : null,
+    ].filter((part): part is string => !!part),
+    'unit',
+  );
 
   return (
     <div className="relative flex-shrink-0 self-center flex items-center">
       {chest ? (
-        <Tooltip content="Claim bonus points" side="top">
+        <Tooltip content={t('channel-wallet-claim-bonus')} side="top">
           <button
             onClick={chest.onClaim}
             disabled={chest.claiming}
-            aria-label="Claim channel points bonus"
+            aria-label={t('channel-wallet-claim-aria')}
             className="sn-composer-tool chest-attention flex items-center justify-center w-9 h-9 transition-opacity duration-200 disabled:opacity-50"
           >
             <WalletChestGlyph />
@@ -359,7 +371,7 @@ export function WalletFace({
         </Tooltip>
       ) : (
         <Tooltip
-          content={points || visibleBits ? <HoverCard points={points} bits={visibleBits} recent={recent} /> : 'Wallet'}
+          content={points || visibleBits ? <HoverCard points={points} bits={visibleBits} recent={recent} /> : t('channel-wallet-wallet')}
           side="top"
           delay={0}
           disabled={open}
@@ -368,7 +380,7 @@ export function WalletFace({
             ref={buttonRef}
             type="button"
             onClick={onToggle}
-            aria-label={label ? `Wallet: ${label}` : 'Wallet'}
+            aria-label={label ? t('channel-wallet-wallet-with', { label }) : t('channel-wallet-wallet')}
             aria-expanded={open}
             className={`sn-composer-tool group flex items-center justify-center h-9 gap-1.5 transition-all duration-200 ${
               pointsCount || bitsCount ? 'px-1.5' : 'w-9'
@@ -436,11 +448,11 @@ function useBitsPicker(channelLogin: string, channelId: string, active: boolean,
   return state ? { ...state, balance: liveBalance ?? state.balance } : null;
 }
 
-const walletTabs = (points: WalletPoints | null, bits: ChannelBitsFace | null): MenuSwitcherTab<Tab>[] => [
+const walletTabs = (points: WalletPoints | null, bits: ChannelBitsFace | null, t: TranslateFn): MenuSwitcherTab<Tab>[] => [
   ...(points
     ? [{
         key: 'points' as const,
-        label: 'Points',
+        label: t('channel-wallet-points'),
         icon: <PointsGlyph iconUrl={points.iconUrl} name={points.name} size={15} />,
       }]
     : []),
@@ -451,11 +463,14 @@ const walletTabs = (points: WalletPoints | null, bits: ChannelBitsFace | null): 
 const shownTab = (tab: Tab, points: WalletPoints | null, bits: ChannelBitsFace | null): Tab =>
   tab === 'bits' && !bits ? 'points' : tab === 'points' && !points ? 'bits' : tab;
 
-const bitsLoading = (
-  <div className="flex h-40 items-center justify-center" aria-busy="true" aria-label="Loading bits">
-    <div className="h-5 w-5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
-  </div>
-);
+function BitsLoading() {
+  const t = useT();
+  return (
+    <div className="flex h-40 items-center justify-center" aria-busy="true" aria-label={t('channel-wallet-loading-bits')}>
+      <div className="h-5 w-5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+    </div>
+  );
+}
 
 interface MenuProps {
   channelLogin: string;
@@ -475,6 +490,7 @@ const MENU_MAX_PX = 440;
 
 /** The wallet menu, full composer width above the box. Mount it only while open. */
 export function WalletMenu({ channelLogin, channelId, points, bits: bitsFace, onClose, ignoreRef, onPointsRefresh, onEmotesChange, onInsert }: MenuProps) {
+  const t = useT();
   const bits = bitsOn(bitsFace);
   const [tab, setTab] = useState<Tab>(points ? 'points' : 'bits');
   const shown = shownTab(tab, points, bits);
@@ -494,7 +510,7 @@ export function WalletMenu({ channelLogin, channelId, points, bits: bitsFace, on
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose, shown]);
 
-  const tabs = walletTabs(points, bits);
+  const tabs = walletTabs(points, bits, t);
 
   return (
     <motion.div
@@ -531,10 +547,10 @@ export function WalletMenu({ channelLogin, channelId, points, bits: bitsFace, on
             }}
           />
         ) : (
-          bitsLoading
+          <BitsLoading />
         )}
       </div>
-      {tabs.length > 1 && <MenuSwitcher label="Wallet" tabs={tabs} value={shown} onChange={setTab} />}
+      {tabs.length > 1 && <MenuSwitcher label={t('channel-wallet-wallet')} tabs={tabs} value={shown} onChange={setTab} />}
     </motion.div>
   );
 }
@@ -550,15 +566,15 @@ interface SheetProps {
   onInsert: (text: string) => void;
 }
 
-const SHEET_TABS: Segment<Tab>[] = [
-  { value: 'points', label: 'Points' },
-  { value: 'bits', label: 'Bits' },
-];
-
 /** The phone's wallet: the same two tabs as the desktop menu, inside the
  *  host's bottom sheet, the switcher on top as the iPhone's wallet has it. It
  *  scrolls away with the content, so nothing ever scrolls under it. */
 export function WalletSheet({ channelLogin, channelId, points, bits: bitsFace, onClose, onPointsRefresh, onEmotesChange, onInsert }: SheetProps) {
+  const t = useT();
+  const sheetTabs: Segment<Tab>[] = [
+    { value: 'points', label: t('channel-wallet-points') },
+    { value: 'bits', label: 'Bits' },
+  ];
   const bits = bitsOn(bitsFace);
   const [tab, setTab] = useState<Tab>(points ? 'points' : 'bits');
   const shown = shownTab(tab, points, bits);
@@ -568,7 +584,7 @@ export function WalletSheet({ channelLogin, channelId, points, bits: bitsFace, o
     <div className="flex flex-col pt-2">
       {points && bits && (
         <div className="mb-4">
-          <SegmentedControl<Tab> label="Wallet" segments={SHEET_TABS} value={shown} onChange={setTab} fill />
+          <SegmentedControl<Tab> label={t('channel-wallet-wallet')} segments={sheetTabs} value={shown} onChange={setTab} fill />
         </div>
       )}
       {shown === 'points' && points ? (
@@ -593,7 +609,7 @@ export function WalletSheet({ channelLogin, channelId, points, bits: bitsFace, o
           }}
         />
       ) : (
-        bitsLoading
+        <BitsLoading />
       )}
     </div>
   );

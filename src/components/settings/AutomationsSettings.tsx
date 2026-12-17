@@ -434,7 +434,7 @@ const AutomationsSettings = () => {
             title="Post in other channels"
             description="Rules may post in chats that aren't yours, at most once per chat in each gap."
             onReset={resetFor('automation_prefs.other_channels')}
-            control={<Toggle enabled={other} onChange={() => write('other_channels', !other)} ariaLabel="Post in other channels" />}
+            control={<Toggle enabled={other} onChange={() => write('other_channels', !other)} ariaLabel={t('settings-row-post-in-other-channels')} />}
           >
             {other && (
               <SubControls>
@@ -460,7 +460,7 @@ const AutomationsSettings = () => {
             title="Chat notes"
             description="A line only you see in chat when a rule acts, or would act in Test."
             onReset={resetFor('automation_prefs.chat_notes')}
-            control={<Toggle enabled={notes} onChange={() => write('chat_notes', !notes)} ariaLabel="Chat notes" />}
+            control={<Toggle enabled={notes} onChange={() => write('chat_notes', !notes)} ariaLabel={t('settings-row-chat-notes')} />}
           />
           <SettingsRow
             title="This device's name"

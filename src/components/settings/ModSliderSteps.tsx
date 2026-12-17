@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { Plus, Prohibit, Trash, X } from 'phosphor-react';
 
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
 import {
   TIMEOUT_LENGTH_CHOICES,
   parseModTimeout,
@@ -31,6 +32,7 @@ const CUSTOM = -1;
  * read keeps the field open with a red edge and says how to write one.
  */
 function AddTimeoutChip({ taken, onAdd }: { taken: number[]; onAdd: (seconds: number) => void }) {
+  const t = useT();
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +75,7 @@ function AddTimeoutChip({ taken, onAdd }: { taken: number[]; onAdd: (seconds: nu
 
   if (typing) {
     return (
-      <Tooltip content={error ?? 'Type a length like 45m, 2h or 3d, then press Enter'} describe>
+      <Tooltip content={error ?? t('mod-slider-steps-type-hint')} describe>
         <input
           ref={inputRef}
           autoFocus
@@ -85,7 +87,7 @@ function AddTimeoutChip({ taken, onAdd }: { taken: number[]; onAdd: (seconds: nu
           onKeyDown={onKeyDown}
           onBlur={() => void submit(true)}
           placeholder="45m"
-          aria-label="Custom timeout length"
+          aria-label={t('mod-slider-steps-custom-aria')}
           aria-invalid={error ? true : undefined}
           spellCheck={false}
           className={`${chipBase} w-[76px] bg-transparent px-2.5 text-textPrimary outline-none placeholder:text-textMuted ${
@@ -101,10 +103,10 @@ function AddTimeoutChip({ taken, onAdd }: { taken: number[]; onAdd: (seconds: nu
       bare
       value={0}
       // Custom first: the presets run long enough to scroll.
-      options={[{ value: CUSTOM, label: 'Custom length…' }, ...presets]}
-      placeholder="Add"
+      options={[{ value: CUSTOM, label: t('mod-slider-steps-custom-length') }, ...presets]}
+      placeholder={t('common-add')}
       leadingIcon={<Plus size={12} weight="bold" />}
-      ariaLabel="Add a timeout length"
+      ariaLabel={t('mod-slider-steps-add-aria')}
       onChange={(value) => (value === CUSTOM ? setTyping(true) : onAdd(value))}
       className={`${chipBase} border-dashed border-white/15 pl-2 pr-1.5 text-textMuted hover:border-white/25 hover:text-textSecondary`}
     />
@@ -125,6 +127,7 @@ const LIST_FIELDS = {
  * always harsher.
  */
 export function ModSliderStepsEditor({ list = 'slider' }: { list?: keyof typeof LIST_FIELDS }) {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const sliderConfig = useSliderConfig();
@@ -172,7 +175,7 @@ export function ModSliderStepsEditor({ list = 'slider' }: { list?: keyof typeof 
 
   return (
     <div ref={setRow} className="sn-steps flex min-w-0 flex-nowrap items-center gap-1.5">
-      {toggleChip(config.delete, 'Delete', <Trash size={12} weight="bold" />, () => write({ del: !config.delete }))}
+      {toggleChip(config.delete, t('common-delete'),<Trash size={12} weight="bold" />, () => write({ del: !config.delete }))}
       {timeouts.map((step) => (
         <span
           key={step.seconds}
@@ -181,8 +184,8 @@ export function ModSliderStepsEditor({ list = 'slider' }: { list?: keyof typeof 
           <span>{step.label}</span>
           <button
             type="button"
-            aria-label={`Remove ${step.label}`}
-            onClick={() => write({ timeouts: config.timeouts.filter((t) => t !== step.seconds) })}
+            aria-label={t('mod-slider-steps-remove', { length: step.label })}
+            onClick={() => write({ timeouts: config.timeouts.filter((v) => v !== step.seconds) })}
             className="rounded-full p-0.5 text-textMuted transition-colors hover:bg-white/10 hover:text-textPrimary"
           >
             <X size={12} weight="bold" />
@@ -192,7 +195,7 @@ export function ModSliderStepsEditor({ list = 'slider' }: { list?: keyof typeof 
       {!full && (
         <AddTimeoutChip taken={config.timeouts} onAdd={(value) => write({ timeouts: [...config.timeouts, value] })} />
       )}
-      {toggleChip(config.ban, 'Ban', <Prohibit size={12} weight="bold" />, () => write({ ban: !config.ban }))}
+      {toggleChip(config.ban, t('mod-slider-steps-ban'),<Prohibit size={12} weight="bold" />, () => write({ ban: !config.ban }))}
     </div>
   );
 }
@@ -204,6 +207,7 @@ export function ModSliderStepsEditor({ list = 'slider' }: { list?: keyof typeof 
  * fresh install shows Rust's defaults without the page keeping a copy.
  */
 export function HoverTimeoutsEditor() {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const steps = useModTimeoutSteps('twitch', true);
@@ -226,8 +230,8 @@ export function HoverTimeoutsEditor() {
           {timeouts.length > 1 && (
             <button
               type="button"
-              aria-label={`Remove ${step.label}`}
-              onClick={() => write(seconds.filter((t) => t !== step.seconds))}
+              aria-label={t('mod-slider-steps-remove', { length: step.label })}
+              onClick={() => write(seconds.filter((v) => v !== step.seconds))}
               className="rounded-full p-0.5 text-textMuted transition-colors hover:bg-white/10 hover:text-textPrimary"
             >
               <X size={12} weight="bold" />

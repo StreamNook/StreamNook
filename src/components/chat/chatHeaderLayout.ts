@@ -1,15 +1,60 @@
 // What the bar above chat shows and in what order. Nothing saved means the bar StreamNook
 // ships with. "More" always closes the bar and is not a choice.
 export const CHAT_HEADER_WIDGETS = {
-  platforms: { name: 'Linked chats', about: 'Chats from other platforms' },
-  viewers: { name: 'Viewers', about: 'How many are watching, and who' },
-  look: { name: 'Look and filter', about: 'Your closet, chat profile and filters' },
-  profile: { name: 'Chat profile', about: 'Switch how chat looks in one press' },
-  closet: { name: 'Closet', about: 'Switch badges, paint and name color' },
-  pinned: { name: 'Pinned message', about: 'Only there while a message is pinned' },
-  translate: { name: 'Translate', about: 'Read this chat in your language' },
-  search: { name: 'Search', about: 'Find a message or a person' },
-  popout: { name: 'Pop out', about: 'Open this chat in its own window' },
+  platforms: {
+    name: 'Linked chats',
+    about: 'Chats from other platforms',
+    nameKey: 'chat-header-layout-platforms-name',
+    aboutKey: 'chat-header-layout-platforms-about',
+  },
+  viewers: {
+    name: 'Viewers',
+    about: 'How many are watching, and who',
+    nameKey: 'chat-header-layout-viewers-name',
+    aboutKey: 'chat-header-layout-viewers-about',
+  },
+  look: {
+    name: 'Look and filter',
+    about: 'Your closet, chat profile and filters',
+    nameKey: 'chat-header-layout-look-name',
+    aboutKey: 'chat-header-layout-look-about',
+  },
+  profile: {
+    name: 'Chat profile',
+    about: 'Switch how chat looks in one press',
+    nameKey: 'chat-header-layout-profile-name',
+    aboutKey: 'chat-header-layout-profile-about',
+  },
+  closet: {
+    name: 'Closet',
+    about: 'Switch badges, paint and name color',
+    nameKey: 'chat-header-layout-closet-name',
+    aboutKey: 'chat-header-layout-closet-about',
+  },
+  pinned: {
+    name: 'Pinned message',
+    about: 'Only there while a message is pinned',
+    nameKey: 'chat-header-layout-pinned-name',
+    aboutKey: 'chat-header-layout-pinned-about',
+  },
+  translate: {
+    name: 'Translate',
+    about: 'Read this chat in your language',
+    nameKey: 'chat-header-layout-translate-name',
+    aboutKey: 'chat-header-layout-translate-about',
+  },
+  search: {
+    name: 'Search',
+    about: 'Find a message or a person',
+    nameKey: 'chat-header-layout-search-name',
+    aboutKey: 'chat-header-layout-search-about',
+  },
+  popout: {
+    name: 'Pop out',
+    about: 'Open this chat in its own window',
+    nameKey: 'chat-header-layout-popout-name',
+    aboutKey: 'chat-header-layout-popout-about',
+  },
 } as const;
 
 export type ChatHeaderWidget = keyof typeof CHAT_HEADER_WIDGETS;

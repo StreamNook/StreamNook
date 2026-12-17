@@ -34,6 +34,7 @@ import { useTvScreenState } from '../cast/tvScreenState';
 import { MobileOfflineChin } from '../player/MobileOfflineRoom';
 import { toggleLiveMute, useLiveVideoMuted, useLiveVideoPaused } from '../player/liveVideo';
 import { miniLayerTransform } from '../watch/miniLayer';
+import { useT } from '../../i18n';
 import { keepsAudioAfterPip } from '../player/lockScreenAudio';
 import { MobileChatPane } from '../chat/MobileChatPane';
 import { PHONE_SIDE_CHAT_MIN, composerFolds, sideChatShownWidth } from '../watch/sideChat';
@@ -190,6 +191,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const insetsFor = (_viewport: { w: number; h: number }): ResolvedInsets => readInsets();
 
 export const WatchScreen: React.FC = () => {
+  const t = useT();
   const isLoading = useAppStore((s) => s.isLoading);
   const streamUrl = useAppStore((s) => s.streamUrl);
   const currentStream = useAppStore((s) => s.currentStream);
@@ -2043,7 +2045,7 @@ export const WatchScreen: React.FC = () => {
                   the 32px circle just marks where it lives. */}
               <button
                 className="absolute top-0 right-0 z-20 w-14 h-14 flex items-start justify-end p-1.5"
-                aria-label="Close stream"
+                aria-label={t('watch-screen-close')}
                 onPointerDown={(e) => {
                   // A new tap clears any stale trailing-click suppression: the band
                   // normally does it in ITS pointerdown, but this button stops
@@ -2069,7 +2071,7 @@ export const WatchScreen: React.FC = () => {
               {playingHere && !(vodPlayback && mediaType !== 'live') && (
                 <button
                   className="absolute bottom-0 left-0 z-20 w-14 h-14 flex items-end justify-start p-1.5"
-                  aria-label={liveMuted ? 'Unmute' : 'Mute'}
+                  aria-label={liveMuted ? t('watch-screen-unmute') : t('watch-screen-mute')}
                   onPointerDown={(e) => {
                     // As the X: a press here never starts a drag, and clears a
                     // stale trailing-click suppression.
@@ -2222,7 +2224,7 @@ export const WatchScreen: React.FC = () => {
                 <div
                   data-tall-region="lowerThird"
                   role="button"
-                  aria-label="Show full chat"
+                  aria-label={t('watch-screen-show-chat')}
                   className="absolute inset-0 z-10"
                   style={{ touchAction: 'none' }}
                   onPointerDown={onBandPointerDown}

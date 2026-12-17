@@ -4,6 +4,7 @@ import { useSendAccountStore } from '../stores/sendAccountStore';
 import { Tooltip } from './ui/Tooltip';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { useOutsidePress } from '../hooks/useOutsidePress';
+import { useT } from '../i18n';
 
 /** A linked Twitch account's face; its Twitch id draws its 7TV picture. */
 function Avatar({ url, size, userId }: { url: string | null; size: number; userId: string }) {
@@ -31,6 +32,7 @@ function Avatar({ url, size, userId }: { url: string | null; size: number; userI
 
 /** Chooses which linked account a chat message is sent from; renders nothing unless 2+ accounts are linked. */
 export default function SendAsPicker() {
+  const t = useT();
   const accounts = useSendAccountStore((s) => s.accounts);
   const sendAsId = useSendAccountStore((s) => s.sendAsId);
   const setSendAsId = useSendAccountStore((s) => s.setSendAsId);
@@ -47,11 +49,11 @@ export default function SendAsPicker() {
 
   return (
     <div ref={ref} onPointerDownCapture={markInside} className="relative">
-      <Tooltip content={`Sending as @${selected.login}`} side="top">
+      <Tooltip content={t('send-as-picker-sending-as', { login: selected.login })} side="top">
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          aria-label="Choose which account to send from"
+          aria-label={t('send-as-picker-choose')}
           className={`flex items-center gap-0.5 rounded-full p-0.5 transition-colors ${
             isAlt ? 'ring-1 ring-accent' : 'hover:bg-white/10'
           }`}
@@ -64,7 +66,7 @@ export default function SendAsPicker() {
       {open && (
         <div className="glass-flyout rounded-xl absolute bottom-full left-0 mb-2 w-56 max-h-72 overflow-y-auto scrollbar-thin z-[60]">
           <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/50">
-            Send messages as
+            {t('send-as-picker-header')}
           </div>
           {accounts.map((account) => {
             const active = account.user_id === selected.user_id;
@@ -87,7 +89,7 @@ export default function SendAsPicker() {
                   </div>
                   <div className="text-[11px] text-textSecondary truncate">
                     @{account.login}
-                    {account.is_primary ? ' · main' : ''}
+                    {account.is_primary ? ` · ${t('send-as-picker-main')}` : ''}
                   </div>
                 </div>
                 {active && <Check size={15} className="text-accent flex-shrink-0" />}

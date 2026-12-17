@@ -22,6 +22,7 @@ import { BANNER_STYLE, GLAZE_BANNER, GLAZE_PILL } from '../ui/glazeButtons';
 import { StackCard } from './ChatOverlayStack';
 import { drawsCard, useCardNote, useCardPresence, type StackCardControl, type StackKind } from './chatTopStack';
 import { MARKS_ROOM } from './StackMarks';
+import { t as translate, useT } from '../../i18n';
 
 /** The empty part of a progress bar on a chat card (the poll's ShareRow track):
  *  the theme's text tint, so it still reads on a light theme's glass. */
@@ -59,6 +60,7 @@ export function CharityStackCard({
   measure,
   foldOnOutsideTap = false,
 }: CharityStackCardProps) {
+  const t = useT();
   const switchedOn = useAppStore((s) => s.settings?.chat_design?.fundraiser_card ?? true);
   const id = login ? charityStackId(campaign, switchedOn, replay) : null;
   useCardPresence(stack, id);
@@ -77,10 +79,10 @@ export function CharityStackCard({
     e.stopPropagation();
     invoke<string>('open_charity_window', { channelLogin: login }).catch((err) => {
       Logger.error('[CharityStackCard] Opening the donate page failed:', err);
-      useAppStore.getState().addToast("Couldn't open Twitch's donate page. Try again.", 'error');
+      useAppStore.getState().addToast(translate('charity-stack-card-open-failed'), 'error');
     });
   };
-  const donateLabel = `Donate to ${campaign.charity_name}`;
+  const donateLabel = t('charity-stack-card-donate-to', { charity: campaign.charity_name });
 
   if (!open) {
     // One line, 36 px like every strip of the stack: the charity, how far it is, Donate.
@@ -120,7 +122,7 @@ export function CharityStackCard({
             aria-label={donateLabel}
             className={`${GLAZE_PILL} h-6 shrink-0 px-2.5 text-[12px]`}
           >
-            Donate
+            {t('charity-stack-card-donate')}
           </button>
         </div>
       </StackCard>
@@ -145,7 +147,7 @@ export function CharityStackCard({
           <button
             type="button"
             onClick={stack.onToggle}
-            aria-label="Fold to one line"
+            aria-label={t('charity-stack-card-fold')}
             aria-expanded
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-textSecondary hover:bg-white/10"
           >
@@ -165,7 +167,7 @@ export function CharityStackCard({
               aria-label={donateLabel}
               className={`${GLAZE_PILL} h-7 shrink-0 px-3 text-[12.5px]`}
             >
-              Donate
+              {t('charity-stack-card-donate')}
             </button>
           </div>
         </div>

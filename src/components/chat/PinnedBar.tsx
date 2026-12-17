@@ -10,6 +10,7 @@ import { BANNER_STYLE, GLAZE_BANNER } from '../ui/glazeButtons';
 import { drawsCard, openCardCap, useCardNote, type StackCardControl, type StackKind } from './chatTopStack';
 import { MARKS_ROOM } from './StackMarks';
 import { CaretDown } from 'phosphor-react';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import type { ProviderId } from '../../types/providers';
 import type { MessageSegment } from '../../services/twitchChat';
@@ -97,6 +98,7 @@ export function PinnedBar({
   stack,
   measure,
 }: PinnedBarProps) {
+  const t = useT();
   const design = useAppStore((s) => s.settings.chat_design);
   const openCardRef = useRef<HTMLDivElement>(null);
   const collapsedStyle = (design?.pinned_collapsed_style ?? 'bar') === 'hidden' ? 'hidden' : 'bar';
@@ -151,7 +153,7 @@ export function PinnedBar({
             role="button"
             tabIndex={0}
             aria-expanded={true}
-            aria-label="Collapse pinned message"
+            aria-label={t('pinned-bar-collapse')}
             onClick={(e) => {
               const target = e.target as HTMLElement;
               if (target.closest('button, a, input, textarea, select, video, [role="button"]:not([data-pin-card]), [data-no-pin-toggle]')) return;
@@ -192,13 +194,13 @@ export function PinnedBar({
                   {/* Unpin (mod-only): clears the current mod pin from the
                       pinned message itself. */}
                   {onUnpin && (
-                    <Tooltip content="Unpin message" side="left">
+                    <Tooltip content={t('pinned-bar-unpin')} side="left">
                       <button
                         type="button"
                         onClick={() => onUnpin(pin.message_id)}
                         style={i === 0 ? { right: `calc(8px + ${MARKS_ROOM})` } : undefined}
                         className="absolute top-2 right-2 z-10 p-1.5 rounded-lg text-textSecondary/70 hover:text-red-400 hover:bg-red-500/15 transition-colors pointer-events-auto"
-                        aria-label="Unpin message"
+                        aria-label={t('pinned-bar-unpin')}
                       >
                         <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="2" x2="22" y1="2" y2="22"/><line x1="12" x2="12" y1="17" y2="22"/><path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h12"/><path d="M15 9.34V6h1a2 2 0 0 0 0-4H7.89"/></svg>
                       </button>
@@ -300,7 +302,7 @@ export function PinnedBar({
                         />
                       )}
                       <span className="text-[11px] text-textSecondary uppercase tracking-wide font-medium">
-                        Pinned by{' '}
+                        {t('pinned-bar-pinned-by')}{' '}
                         <span className="inline-flex items-center gap-1 align-middle ml-0.5">
                           <PinnedChatter
                             variant="line"

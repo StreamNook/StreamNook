@@ -5,12 +5,14 @@
 import { memo, useState } from 'react';
 import { Flag } from 'phosphor-react';
 import { useAutomodStore, type HeldRowData } from '../../stores/automodStore';
+import { useT } from '../../i18n';
 
 interface HeldMessageRowProps {
   row: HeldRowData;
 }
 
 function HeldMessageRow({ row }: HeldMessageRowProps) {
+  const t = useT();
   const [busy, setBusy] = useState<'allow' | 'deny' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { held } = row;
@@ -43,7 +45,7 @@ function HeldMessageRow({ row }: HeldMessageRowProps) {
     <div className="mx-2.5 my-1.5 rounded-[14px] border border-warning/25 bg-warning/10 px-3 py-2.5">
       <div className="mb-1 flex items-center gap-1.5 text-[12px] font-semibold text-warning">
         <Flag size={12} weight="fill" className="flex-shrink-0" />
-        <span className="min-w-0">{held.label ?? 'Held by AutoMod'}</span>
+        <span className="min-w-0">{held.label ?? t('held-message-row-held')}</span>
       </div>
       <p className="text-[14.5px] leading-snug text-textPrimary [overflow-wrap:anywhere]">
         <span className="font-bold text-accent"><bdi>{name}</bdi></span>: <bdi>{held.text}</bdi>
@@ -59,7 +61,7 @@ function HeldMessageRow({ row }: HeldMessageRowProps) {
           onClick={() => void decide(true)}
           className="flex h-[34px] flex-1 items-center justify-center rounded-[10px] bg-success/15 text-[14px] font-semibold text-success disabled:opacity-60"
         >
-          {busy === 'allow' ? 'Allowing…' : 'Allow'}
+          {busy === 'allow' ? t('held-message-row-allowing') : t('held-message-row-allow')}
         </button>
         <button
           type="button"
@@ -67,7 +69,7 @@ function HeldMessageRow({ row }: HeldMessageRowProps) {
           onClick={() => void decide(false)}
           className="flex h-[34px] flex-1 items-center justify-center rounded-[10px] bg-error/15 text-[14px] font-semibold text-error disabled:opacity-60"
         >
-          {busy === 'deny' ? 'Denying…' : 'Deny'}
+          {busy === 'deny' ? t('held-message-row-denying') : t('held-message-row-deny')}
         </button>
       </div>
       {error && <p className="mt-1.5 text-[12px] text-error">{error}</p>}

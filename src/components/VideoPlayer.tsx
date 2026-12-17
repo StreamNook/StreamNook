@@ -26,7 +26,8 @@ import { makeKey } from '../utils/providerKey';
 import { liveStillUrl, useMediaGlow } from '../utils/mediaGlow';
 import { useContentZoom } from '../utils/contentZoom';
 import { canGridProvider, gridRefusal } from '../types/providers';
-import { platformTerms } from '../utils/platformTerms';
+import { t as translate, useT } from '../i18n';
+import { useFormat } from '../i18n/format';
 import { useContextMenuStore } from '../stores/contextMenuStore';
 import { shareLinkFor } from '../utils/shareLink';
 import { playerOverlayButtonOn } from '../utils/playerOverlayButtons';
@@ -219,7 +220,6 @@ import {
   recordAutoReloadAttempt,
   resetAutoReloadTrack,
 } from '../utils/llPlaybackGuard';
-import { formatWhen } from '../utils/formatWhen';
 
 /** Segments back from the live edge to sit on a non-Twitch stream, and the bounds
  *  that keeps it inside. hls.js's own default is 3, which is the right shape: it
@@ -247,12 +247,18 @@ function providerLiveSync(targetDuration: number | undefined): number {
   return Math.min(PROVIDER_LIVE_SYNC_MAX, Math.max(PROVIDER_LIVE_SYNC_MIN, want));
 }
 
+function noRewindWords(name: string | undefined): string {
+  return name ? translate('video-player-no-rewind', { name }) : translate('video-player-no-rewind-unnamed');
+}
+
 function liveKeyNow(): string | null {
   const s = useAppStore.getState().currentStream;
   return s ? makeKey(streamProvider(s), s.user_login ?? s.user_name ?? '') : null;
 }
 
 const VideoPlayer = () => {
+  const t = useT();
+  const fmt = useFormat();
   const videoRef = useRef<HTMLVideoElement>(null);
   const playerRef = useRef<Plyr | null>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -326,7 +332,7 @@ const VideoPlayer = () => {
   // Platform vocabulary. On YouTube the free relationship is "Subscribe" and the
   // paid one is "Join", the inverse of Twitch's words, so a button labelled
   // "Subscribe" there would point a viewer at the paid page.
-  const terms = platformTerms(streamProvider(currentStream));
+  const youtube = streamProvider(currentStream) === 'youtube';
   // Clippable: a live broadcast, or any VOD that's loaded — including the latest
   // VOD auto-loaded into the offline-chat space (still currentMediaType
   // 'offline_chat', but a real VOD is playing, exposed via originalMediaUrl).
@@ -877,7 +883,9 @@ const VideoPlayer = () => {
       const s = result.song;
       const link = toastLink(s);
       addToast(
-        `♪ ${s.title} by ${s.artist}${s.album ? ` (${s.album})` : ''}`,
+        s.album
+          ? translate('video-player-song-toast-album', { title: s.title, artist: s.artist, album: s.album })
+          : translate('video-player-song-toast', { title: s.title, artist: s.artist }),
         'success',
         link
           ? {
@@ -890,7 +898,7 @@ const VideoPlayer = () => {
         { avatarUrl: s.album_art ?? undefined, songKey: s.key ?? undefined, islandOnly },
       );
     } else if (result.status === 'no-match') {
-      addToast("Couldn't identify the song. Try again when the music is clearer.", 'info', undefined, { islandOnly });
+      addToast(translate('video-player-song-unknown'), 'info', undefined, { islandOnly });
     } else {
       addToast(result.message, 'error', undefined, { islandOnly });
     }
@@ -2389,7 +2397,7 @@ const VideoPlayer = () => {
                     if (hlsRef.current !== hls || !restart) return;
                     Logger.warn('[HLS] repeated portrait/codec stalls; restarting on a tier this device plays');
                     await useAppStore.getState().restartStream({ quiet: true });
-                    useAppStore.getState().addToast('Switched to a quality this device can play', 'info');
+                    useAppStore.getState().addToast(translate('video-player-quality-switched'), 'info');
                   });
                 return;
               }
@@ -2529,7 +2537,7 @@ const VideoPlayer = () => {
                 }
                 Logger.warn('[HLS] codec failed to decode; restarting on a tier this device plays');
                 await useAppStore.getState().restartStream({ quiet: true });
-                useAppStore.getState().addToast('Switched to a quality this device can play', 'info');
+                useAppStore.getState().addToast(translate('video-player-quality-switched'), 'info');
               });
             return;
           }
@@ -2862,12 +2870,12 @@ const VideoPlayer = () => {
           // per scrub, instead of silently snapping back to the edge.
           video.currentTime = from;
           store.addToast(
-            store.liveRewindReason ?? `${store.currentStream?.user_name || 'This channel'} has VODs turned off, so the broadcast can't be rewound`,
+            store.liveRewindReason ?? noRewindWords(store.currentStream?.user_name),
             'info',
           );
           return;
         }
-        Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live window; rewinding into the recording`);
+Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live window; rewinding into the recording`);
         // Hold the playhead where it was so nothing plays from the dead spot
         // while Rust resolves the recording (~1 s); the relay swap recreates
         // the player at the mapped position.
@@ -3449,8 +3457,7 @@ const VideoPlayer = () => {
 
         if (store.liveRewindAvailable === false) {
           store.addToast(
-            store.liveRewindReason ??
-              `${store.currentStream?.user_name || 'This channel'} has VODs turned off, so the broadcast can't be rewound`,
+            store.liveRewindReason ?? noRewindWords(store.currentStream?.user_name),
             'info',
           );
           return;
@@ -4000,7 +4007,7 @@ const VideoPlayer = () => {
     if (!at || at < 1) return;
     if (resumeToastedRef.current === vodPlayback.video_id) return;
     resumeToastedRef.current = vodPlayback.video_id;
-    useAppStore.getState().addToast(`Resumed from ${formatVodTime(at)}`, 'info', undefined, { notice: 'vod_resumed' });
+    useAppStore.getState().addToast(translate('video-player-resumed', { time: formatVodTime(at) }), 'info', undefined, { notice: 'vod_resumed' });
   }, [vodPlayback]);
   const rewindLive = useAppStore((s) => s.rewindLive);
   const returnToLive = useAppStore((s) => s.returnToLive);
@@ -4149,7 +4156,7 @@ const VideoPlayer = () => {
     // toast), but checking first avoids closing the current stream when there's
     // no room left to add it.
     if (!alreadyPresent && mn.slots.length >= 25) {
-      useAppStore.getState().addToast('Maximum of 25 streams reached', 'warning');
+      useAppStore.getState().addToast(translate('video-player-max-streams', { max: 25 }), 'warning');
       return;
     }
 
@@ -4188,8 +4195,12 @@ const VideoPlayer = () => {
       };
 
   const categoryLink = currentCategoryTarget(currentStream, currentMediaType);
-  const fmtDate = (iso: string) =>
-    formatWhen(new Date(iso), undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const paidLabel = isSubscribed
+    ? (youtube ? t('video-player-gift-youtube') : t('video-player-gift'))
+    : hasSubHistory
+      ? (youtube ? t('video-player-resub-youtube') : t('video-player-resub'))
+      : (youtube ? t('video-player-sub-youtube') : t('video-player-sub'));
+  const fmtDate = (iso: string) => fmt.date(new Date(iso), { month: 'short', day: 'numeric', year: 'numeric' });
   // What follows the category: nothing live, the date for the offline room's
   // broadcast (it carries no view count), views and date for clips and VODs.
   const categorySuffix =
@@ -4197,7 +4208,11 @@ const VideoPlayer = () => {
       ? null
       : currentMediaType === 'offline_chat'
         ? currentStream.started_at ? `• ${fmtDate(currentStream.started_at)}` : null
-        : `• ${currentStream.viewer_count?.toLocaleString() || 0} Views • ${fmtDate(currentStream.started_at)}`;
+        : t('video-player-views-suffix', {
+            count: currentStream.viewer_count || 0,
+            shown: fmt.number(currentStream.viewer_count || 0),
+            date: fmtDate(currentStream.started_at),
+          });
 
   // A narrow player (half a screen, a portrait monitor) fits its top row by
   // stages: labels, then icon-only buttons, then the title below the row
@@ -4368,7 +4383,7 @@ const VideoPlayer = () => {
             {!isHomeActive && (
               currentMediaType === 'offline_chat' && streamUrl !== 'offline' ? (
                 // The room's latest broadcast: back to the room, chat untouched.
-                <Tooltip content={`Back to ${currentStream.user_name || currentStream.user_login}'s chat`} side="bottom" delay={200}>
+                <Tooltip content={t('video-player-back-to-chat', { name: currentStream.user_name || currentStream.user_login })} side="bottom" delay={200}>
                   <button
                     onClick={() => void leaveOfflineRoomVod()}
                     className="shrink-0 mt-0.5 flex items-center justify-center p-2 aspect-square chrome-glaze chrome-glaze--control chrome-glaze--frosted pointer-events-auto"
@@ -4377,7 +4392,7 @@ const VideoPlayer = () => {
                   </button>
                 </Tooltip>
               ) : currentMediaType === 'clip' || currentMediaType === 'video' ? (
-                <Tooltip content={streamOriginCategory ? (streamOriginCategory.name ? `Back to ${streamOriginCategory.name}` : 'Back to category') : 'Back'} side="bottom" delay={200}>
+                <Tooltip content={streamOriginCategory ? (streamOriginCategory.name ? t('video-player-back-to-named', { name: streamOriginCategory.name }) : t('video-player-back-to-category')) : t('common-back')} side="bottom" delay={200}>
                   <button
                     onClick={async () => {
                       if (streamOriginCategory) {
@@ -4394,7 +4409,7 @@ const VideoPlayer = () => {
                   </button>
                 </Tooltip>
               ) : streamOriginCategory ? (
-                <Tooltip content="Back to category" side="bottom" delay={200}>
+                <Tooltip content={t('video-player-back-to-category')} side="bottom" delay={200}>
                   <button
                     onClick={() => {
                       setHomeActiveTab('category');
@@ -4416,7 +4431,7 @@ const VideoPlayer = () => {
                   serves VODs, clips, and offline chat, where it would be a lie. */}
               <div className="player-name-row flex min-w-0 items-center gap-2">
               {isTwitchStream && (currentStream.user_id || currentStream.user_login) ? (
-                <Tooltip content={`Open ${currentStream.user_name || currentStream.user_login}'s profile`} side="bottom" delay={300}>
+                <Tooltip content={t('video-player-open-profile', { name: currentStream.user_name || currentStream.user_login })} side="bottom" delay={300}>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -4512,7 +4527,7 @@ const VideoPlayer = () => {
                     // open the arrow from anywhere over the video.
                     <button
                       type="button"
-                      aria-label={`Browse ${currentStream.game_name}`}
+                      aria-label={t('video-player-browse', { name: currentStream.game_name })}
                       onClick={(e) => {
                         // Focus left here would let Space reopen it after coming back.
                         e.currentTarget.blur();
@@ -4598,7 +4613,7 @@ const VideoPlayer = () => {
         <div className="glass-badge absolute left-3 top-3 z-20 flex items-center rounded text-[11px] font-medium text-white">
           <span role="status" className="pointer-events-none flex items-center gap-1.5 py-1 pl-2 pr-2">
             <VolumeX size={12} />
-            Audio muted by Twitch · {formatVodTime(activeMute.end_secs - activeMute.start_secs)}
+            {t('video-player-audio-muted', { time: formatVodTime(activeMute.end_secs - activeMute.start_secs) })}
           </span>
           <button
             type="button"
@@ -4608,9 +4623,9 @@ const VideoPlayer = () => {
               if (v) v.currentTime = skipMutedTarget(activeMute, v.duration);
             }}
             className="flex items-center gap-1 self-stretch rounded-r border-l border-white/15 px-2 font-semibold text-white/90 transition-colors hover:bg-white/10 hover:text-white"
-            aria-label="Skip to where the sound comes back"
+            aria-label={t('video-player-skip-muted')}
           >
-            Skip
+            {t('common-skip')}
             <SkipForward size={11} />
           </button>
         </div>
@@ -4677,14 +4692,14 @@ const VideoPlayer = () => {
           )}
           {overlayButtonOn('follow') && (
           <Tooltip content={checkingFollowStatus
-                ? 'Checking follow status...'
+                ? t('video-player-follow-checking')
                 : followLoading
-                  ? 'Processing...'
+                  ? t('video-player-follow-processing')
                   : unfollowArmed
-                    ? `Press again to ${terms.unfollow.toLowerCase()} ${currentStream.user_name}`
+                    ? t(youtube ? 'video-player-unfollow-armed-youtube' : 'video-player-unfollow-armed', { name: currentStream.user_name })
                     : isFollowing
-                      ? `${terms.unfollow} ${currentStream.user_name}`
-                      : `${terms.follow} ${currentStream.user_name}`} side="bottom">
+                      ? t(youtube ? 'video-player-unfollow-youtube' : 'video-player-unfollow', { name: currentStream.user_name })
+                      : t(youtube ? 'video-player-follow-youtube' : 'video-player-follow', { name: currentStream.user_name })} side="bottom">
           <button
             onClick={handleFollowClick}
             onMouseLeave={disarmUnfollow}
@@ -4724,13 +4739,15 @@ const VideoPlayer = () => {
           <Tooltip content={isSubscribed
                 ? (membershipTier || membershipDuration
                     ? [membershipTier, membershipDuration].filter(Boolean).join(' · ')
-                    : `${terms.paidGift} to ${currentStream.user_name}'s community`)
+                    : (youtube ? t('video-player-gift-tip-youtube', { name: currentStream.user_name }) : t('video-player-gift-tip', { name: currentStream.user_name })))
                 : hasSubHistory
-                  ? `${terms.paidAgain} to ${currentStream.user_name} (${cumulativeMonths + 1} months)`
-                  : `${terms.paid} ${currentStream.user_name}`} side="bottom">
+                  ? (youtube
+                      ? t('video-player-resub-tip-youtube', { name: currentStream.user_name, months: cumulativeMonths + 1 })
+                      : t('video-player-resub-tip', { name: currentStream.user_name, months: cumulativeMonths + 1 }))
+                  : (youtube ? t('video-player-sub-tip-youtube', { name: currentStream.user_name }) : t('video-player-sub-tip', { name: currentStream.user_name }))} side="bottom">
           <button
             onClick={handleSubscribeClick}
-            aria-label={isSubscribed ? terms.paidGift : hasSubHistory ? terms.paidAgain : terms.paid}
+            aria-label={paidLabel}
             // Icon-only it is the badge in a square, the size of the icon
             // buttons beside it (6 + 20 + 6 = 32 px); the tooltip names it.
             className={`flex items-center justify-center chrome-glaze chrome-glaze--control chrome-glaze--frosted text-white text-sm font-semibold ${
@@ -4739,13 +4756,13 @@ const VideoPlayer = () => {
           >
             {!headerCompact && (
               <span>
-                {isSubscribed ? terms.paidGift : hasSubHistory ? terms.paidAgain : terms.paid}
+                {paidLabel}
               </span>
             )}
             {subscriberBadgeUrl ? (
               <img 
                 src={subscriberBadgeUrl} 
-                alt="Subscriber badge" 
+                alt={t('video-player-sub-badge')}
                 className="w-5 h-5 object-contain"
                 referrerPolicy="no-referrer"
               />
@@ -4774,7 +4791,7 @@ const VideoPlayer = () => {
           )}
 
           {overlayButtonOn('clip') && canClip && (
-            <Tooltip content="Create clip (Alt+X)" side="bottom">
+            <Tooltip content={t('video-player-create-clip')} side="bottom">
             <button
               onClick={() => createClip()}
               className="flex items-center justify-center p-2 aspect-square chrome-glaze chrome-glaze--control chrome-glaze--frosted"
@@ -4793,7 +4810,7 @@ const VideoPlayer = () => {
           )}
 
           {overlayButtonOn('share') && currentStream && (
-            <Tooltip content={shareCopied ? 'Link copied!' : `Share ${currentStream.user_name}`} side="bottom">
+            <Tooltip content={shareCopied ? t('video-player-link-copied') : t('video-player-share', { name: currentStream.user_name })} side="bottom">
             <button
               onClick={handleSharePlayer}
               className="flex items-center justify-center p-2 aspect-square chrome-glaze chrome-glaze--control chrome-glaze--frosted"
@@ -4814,10 +4831,10 @@ const VideoPlayer = () => {
               label needs no tooltip until a narrow player makes it an icon. */}
           {overlayButtonOn('clipsvods') && isTwitchStream && currentStream && currentStream.user_id && (
             headerCompact ? (
-              <Tooltip content="Clips & VODs" side="bottom">
+              <Tooltip content={t('video-player-clips-vods')} side="bottom">
               <button
                 onClick={() => openStreamerMedia(currentStream)}
-                aria-label="Clips & VODs"
+                aria-label={t('video-player-clips-vods')}
                 className="flex items-center justify-center p-2 aspect-square chrome-glaze chrome-glaze--control chrome-glaze--frosted"
               >
                 <ListVideo className="w-4 h-4 text-white hover:text-accent transition-colors duration-200" />
@@ -4828,7 +4845,7 @@ const VideoPlayer = () => {
                 onClick={() => openStreamerMedia(currentStream)}
                 className="flex items-center justify-center px-3 py-2 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-sm font-semibold text-white hover:text-accent"
               >
-                Clips &amp; VODs
+                {t('video-player-clips-vods')}
               </button>
             )
           )}
@@ -4839,7 +4856,7 @@ const VideoPlayer = () => {
               grid cannot run would tear down what you were watching. */}
           {overlayButtonOn('multinook') && currentMediaType === 'live' && (
             <Tooltip
-              content={gridRefusal(streamProvider(currentStream)) ?? 'Add to MultiNook'}
+              content={gridRefusal(streamProvider(currentStream)) ?? t('video-player-add-multinook')}
               side="bottom"
             >
             <button
@@ -4853,7 +4870,7 @@ const VideoPlayer = () => {
           )}
 
           {overlayButtonOn('refresh') && currentMediaType === 'live' && (
-            <Tooltip content="Reload stream & chat" side="bottom">
+            <Tooltip content={t('video-player-reload')} side="bottom">
             <button
               onClick={async () => {
                 resetAutoReloadTrack();
@@ -4879,7 +4896,7 @@ const VideoPlayer = () => {
           )}
 
           {overlayButtonOn('close') && (
-          <Tooltip content="Close Stream" side="bottom">
+          <Tooltip content={t('video-player-close-stream')} side="bottom">
           <button
             onClick={() => exitStream()}
             className="flex items-center justify-center p-2 aspect-square chrome-glaze chrome-glaze--control chrome-glaze--frosted"
@@ -4921,7 +4938,7 @@ const VideoPlayer = () => {
                   }}
                   className="text-xs text-textSecondary underline-offset-2 hover:text-textPrimary hover:underline"
                 >
-                  Open in Settings
+                  {t('video-player-open-settings')}
                 </button>
               }
             />
@@ -4941,7 +4958,7 @@ const VideoPlayer = () => {
             onClick={(e) => e.stopPropagation()}
             className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-black/80 p-6 text-center backdrop-blur-md"
           >
-            <p className="text-sm font-semibold text-white">Playing in Picture-in-Picture</p>
+            <p className="text-sm font-semibold text-white">{t('video-player-pip-playing')}</p>
             {currentStream && (
               <p className="max-w-md truncate text-xs text-white/70">
                 {currentStream.user_name || currentStream.user_login}
@@ -4953,7 +4970,7 @@ const VideoPlayer = () => {
               onClick={() => void toggleSoloPip()}
               className="glass-button flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium text-white hover:bg-white/15"
             >
-              Return to player
+              {t('video-player-pip-return')}
             </button>
           </motion.div>
         )}
@@ -4975,6 +4992,7 @@ export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string
   const streamUrl = useAppStore((s) => s.streamUrl);
   const reloading = useAppStore((s) => s.isRestartingStream);
   const homeActive = useAppStore((s) => s.isHomeActive);
+  const t = useT();
   return (
     <AnimatePresence>
       {stoppedUrl !== null && stoppedUrl === streamUrl && !homeActive && (
@@ -4994,7 +5012,7 @@ export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string
             style={{ borderRadius: 16, padding: 20 }}
           >
             <p className="text-sm font-medium text-textPrimary">
-              {reloading ? 'Reloading the stream.' : 'The stream stopped and could not restart on its own.'}
+              {reloading ? t('video-player-stopped-reloading') : t('video-player-stopped')}
             </p>
             <button
               type="button"
@@ -5003,7 +5021,7 @@ export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string
               className="glass-button flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium text-textPrimary disabled:cursor-default disabled:opacity-60"
             >
               <RefreshCcw className={`h-4 w-4 ${reloading ? 'animate-spin' : ''}`} />
-              {reloading ? 'Reloading' : 'Reload'}
+              {reloading ? t('video-player-reloading') : t('video-player-reload-button')}
             </button>
           </div>
         </motion.div>
@@ -5015,6 +5033,7 @@ export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string
 /** The streamer dropped and Rust is waiting it out on the same stream: say so
  *  over the last frame, the way the platform's own player keeps you there. */
 function StreamReconnectingPill() {
+  const t = useT();
   const titleBarAutoHides = useTitleBarAutoHide();
   const isPlayerFullscreen = useAppStore((s) => s.isPlayerFullscreen);
   const name = useAppStore((s) => {
@@ -5035,7 +5054,7 @@ function StreamReconnectingPill() {
           style={{ borderRadius: 999, padding: '6px 12px' }}
         >
           <Loader2 aria-hidden className="h-3 w-3 shrink-0 animate-spin text-textSecondary" />
-          Waiting for {name} to reconnect
+          {t('video-player-reconnecting', { name })}
         </motion.div>
       )}
     </AnimatePresence>

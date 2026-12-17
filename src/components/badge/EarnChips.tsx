@@ -2,6 +2,8 @@ import { Fragment } from 'react';
 import { Clapperboard, Coins, Dices, Eye, MapPin, Radio, Sparkles, Ticket, type LucideIcon } from 'lucide-react';
 import { earnChipHint, earnChipText, type EarnPath, type EarnStep } from '../../services/badgeStanding';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 // Drawn icons, one hue per way of earning, for the kinds Twitch has no art for.
 // Subscribing and Bits use Twitch's own badge art when the standing carries it.
@@ -39,6 +41,7 @@ export const EarnChips = ({
   icons?: Record<string, string>;
   iconsOnly?: boolean;
 }) => {
+  const t = useT();
   if (earn.steps.length === 0) return null;
   const iconsOnly = forceIcons || earn.steps.length >= ICONS_ONLY_FROM;
   return (
@@ -46,10 +49,10 @@ export const EarnChips = ({
       {earn.steps.map((step, i) => (
         <Fragment key={`${step.kind}-${i}`}>
           {i > 0 && <span aria-hidden className="w-px h-3 bg-white/15" />}
-          <Tooltip content={earnChipHint(step)} describe>
+          <Tooltip content={earnChipHint(step, t)} describe>
             <span className="inline-flex items-center gap-1">
               <StepIcon step={step} art={icons?.[step.kind]} />
-              {iconsOnly ? <span className="sr-only">{earnChipText(step)}</span> : earnChipText(step)}
+              {iconsOnly ? <span className="sr-only">{earnChipText(step, t)}</span> : earnChipText(step, t)}
             </span>
           </Tooltip>
         </Fragment>
@@ -59,11 +62,16 @@ export const EarnChips = ({
 };
 
 export const ChannelsOnlyNote = ({ channels }: { channels: string[] }) => {
+  const t = useT();
+  const fmt = useFormat();
   if (channels.length === 0) return null;
   const named = channels.length <= 3;
-  const label = named ? `Only on ${channels.join(', ')}` : `Only on ${channels.length} channels`;
+  const names = fmt.list(channels);
+  const label = named
+    ? t('reward-earn-only-on', { channels: names })
+    : t('reward-earn-only-on-count', { count: channels.length });
   return (
-    <Tooltip content={named ? `Counts only on ${channels.join(', ')}` : channels.join(', ')} describe>
+    <Tooltip content={named ? t('reward-earn-counts-only-on', { channels: names }) : fmt.list(channels, 'unit')} describe>
       <span className="inline-flex items-center gap-1 min-w-0 whitespace-nowrap text-[11px] text-textMuted">
         <Radio size={11} className="shrink-0" />
         <span className="truncate">{label}</span>
@@ -72,10 +80,14 @@ export const ChannelsOnlyNote = ({ channels }: { channels: string[] }) => {
   );
 };
 
-export const RandomDrawNote = ({ of }: { of: number }) => (
-  <Tooltip content={`You get one of ${of} badges, drawn at random`} describe>
-    <span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap text-[11px] text-textMuted">
-      <Dices size={11} className="shrink-0" />1 of {of} at random
-    </span>
-  </Tooltip>
-);
+export const RandomDrawNote = ({ of }: { of: number }) => {
+  const t = useT();
+  return (
+    <Tooltip content={t('reward-earn-random-tip-badges', { count: of })} describe>
+      <span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap text-[11px] text-textMuted">
+        <Dices size={11} className="shrink-0" />
+        {t('reward-earn-random', { count: of })}
+      </span>
+    </Tooltip>
+  );
+};

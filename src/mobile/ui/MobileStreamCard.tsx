@@ -13,6 +13,7 @@ import { CardChip } from '../../components/ui/CardChip';
 import { HypeTrainChip, type HypeTrainBadgeInfo } from '../../components/ui/HypeTrainChip';
 import { TogetherTag } from '../../components/SharedViewers';
 import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import { useAppStore } from '../../stores/AppStore';
 import { combinedViewerNote, displayedViewerCount, groupFor } from '../../utils/sharedViewers';
 import { SevenTvAvatar } from '../../components/SevenTvAvatar';
@@ -53,6 +54,7 @@ export const MobileStreamCard: React.FC<{
   tagFilter?: CardTagFilter;
 }> = ({ stream, hypeTrain, watchStreak, onPress, variant = 'card', showPlatform = true, showCategory = true, tagFilter }) => {
   const t = useT();
+  const fmt = useFormat();
   // The icon means "you can earn drops HERE", not "this game has drops".
   // There is deliberately no third state for "this category has drops but not
   // on this channel": that is a promise the channel cannot keep, and a card is
@@ -86,13 +88,13 @@ export const MobileStreamCard: React.FC<{
           />
           <span
             className="blend-live-dot absolute top-1.5 left-1.5 shadow-[0_0_0_1.5px_rgba(0,0,0,0.45),0_0_4px_color-mix(in_srgb,var(--color-live)_70%,transparent)]"
-            aria-label="Live"
+            aria-label={t('mobile-stream-card-live')}
           />
           {hasDrops && (
             <CardChip
               kind="drops"
               size="xs"
-              aria-label="Drops enabled"
+              aria-label={t('mobile-stream-card-drops-enabled')}
               style={{
                 position: 'absolute',
                 top: 4,
@@ -113,7 +115,10 @@ export const MobileStreamCard: React.FC<{
             <CardChip
               kind={hypeTrain.isGolden && !hypeTrain.look?.palette ? 'hype-golden' : 'hype'}
               size="xs"
-              aria-label={`${hypeTrain.look?.name ?? 'Hype train'} level ${hypeTrain.level}`}
+              aria-label={t('mobile-stream-card-hype-level', {
+                name: hypeTrain.look?.name ?? t('mobile-stream-card-hype-train'),
+                level: hypeTrain.level,
+              })}
               style={{
                 ...(hypeTrain.look?.palette ? ({ '--color-accent': hypeTrain.look.palette.badge } as React.CSSProperties) : {}),
                 position: 'absolute',
@@ -180,12 +185,12 @@ export const MobileStreamCard: React.FC<{
               aria-label={viewerNote ?? t('viewers-count', { count: shownViewers })}
             >
               <UsersThree size={12} weight="bold" className="shrink-0 opacity-80" aria-hidden />
-              {shownViewers.toLocaleString()}
+              {fmt.number(shownViewers)}
             </span>
             {!!watchStreak && watchStreak > 0 && (
               <span
                 className="flex items-center gap-0.5 tabular-nums text-[#fcd34d] [html[data-theme-tone=light]_&]:text-[#92400e]"
-                aria-label={`Watch streak ${watchStreak}`}
+                aria-label={t('mobile-stream-card-streak', { count: watchStreak })}
               >
                 <Flame size={11} className="fill-current stroke-[2.5]" aria-hidden />
                 {watchStreak}
@@ -216,7 +221,7 @@ export const MobileStreamCard: React.FC<{
           {hasDrops && (
             <CardChip kind="drops">
               <Package size={10} />
-              <span>DROPS</span>
+              <span>{t('mobile-stream-card-drops')}</span>
             </CardChip>
           )}
           {hypeTrain && <HypeTrainBadge info={hypeTrain} />}
@@ -227,7 +232,7 @@ export const MobileStreamCard: React.FC<{
           aria-label={viewerNote ?? t('viewers-live-aria', { count: shownViewers })}
         >
           <span className="blend-live-dot" aria-hidden />
-          {shownViewers.toLocaleString()}
+          {fmt.number(shownViewers)}
         </CardChip>
         {!!watchStreak && watchStreak > 0 && (
           <div className="absolute bottom-1.5 right-1.5">

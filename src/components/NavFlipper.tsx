@@ -2,22 +2,25 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { tagForwardFits, tagReturnTarget, useAppStore, type TagPageReturn } from '../stores/AppStore';
 import { Tooltip } from './ui/Tooltip';
+import { useT, type TranslateFn } from '../i18n';
 
 /** Back from the Tag page says where it lands. */
-function tagBackLabel(to: TagPageReturn): string {
+function tagBackLabel(to: TagPageReturn, t: TranslateFn): string {
   switch (to.tab) {
     case 'following':
-      return 'Back to Following';
+      return t('nav-flipper-back-following');
     case 'recommended':
-      return 'Back to Discover';
+      return t('nav-flipper-back-discover');
     case 'browse':
-      return 'Back to Categories';
+      return t('nav-flipper-back-categories');
     case 'category':
-      return to.category?.name ? `Back to ${to.category.name}` : 'Back to category';
+      return to.category?.name
+        ? t('nav-flipper-back-to-name', { name: to.category.name })
+        : t('nav-flipper-back-category');
     case 'search':
-      return 'Back to search';
+      return t('nav-flipper-back-search');
     default:
-      return 'Back';
+      return t('common-back');
   }
 }
 
@@ -28,6 +31,7 @@ function tagBackLabel(to: TagPageReturn): string {
 const NavFlipper = () => {
   // Actions are stable for the store's lifetime, so take them without
   // subscribing; state goes through a shallow-compared selector.
+  const t = useT();
   const { navigateBack, navigateForward } = useAppStore.getState();
   const {
     isHomeActive,
@@ -74,13 +78,17 @@ const NavFlipper = () => {
   if (!canBack && !canForward) return null;
 
   const backLabel = watching
-    ? 'Keep browsing'
+    ? t('nav-flipper-keep-browsing')
     : onTagPage
-      ? tagBackLabel(tagReturnTarget(tagReturn, isAuthenticated))
-      : 'Back to browse';
+      ? tagBackLabel(tagReturnTarget(tagReturn, isAuthenticated), t)
+      : t('nav-flipper-back-browse');
   // A category copy that is still waiting for its name (a link before its answer) has no name to say.
-  const reenterLabel = reenter ? (reenter.name ? `Back to ${reenter.name}` : 'Back to category') : null;
-  const forwardLabel = tagForward ? 'Back to tagged streams' : (reenterLabel ?? 'Return to stream');
+  const reenterLabel = reenter
+    ? reenter.name
+      ? t('nav-flipper-back-to-name', { name: reenter.name })
+      : t('nav-flipper-back-category')
+    : null;
+  const forwardLabel = tagForward ? t('nav-flipper-back-tagged') : (reenterLabel ?? t('nav-flipper-return-stream'));
 
   return (
     <div className="chrome-glaze nav-flipper">

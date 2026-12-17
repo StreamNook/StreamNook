@@ -4,6 +4,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { sevenTvEmoteUrl } from '../utils/staticEmoteUrl';
 import type { LegendaryMark } from '../utils/legendaryName';
+import type { TranslateFn } from '../i18n';
 
 export interface EmoteCredit {
   provider: 'twitch' | '7tv' | 'bttv' | 'ffz';
@@ -136,12 +137,12 @@ const PROVIDER_LABEL: Record<string, string> = {
   youtube: 'YouTube',
 };
 
-export function emoteProviderLabel(provider: string): string {
-  return PROVIDER_LABEL[provider] ?? 'Emote';
+export function emoteProviderLabel(provider: string, t: TranslateFn): string {
+  return PROVIDER_LABEL[provider] ?? t('emote-credit-fallback-provider');
 }
 
-export function creditLines(provider: string, credit: EmoteCredit | null): [string, string] {
-  const label = emoteProviderLabel(provider);
+export function creditLines(provider: string, credit: EmoteCredit | null, t: TranslateFn): [string, string] {
+  const label = emoteProviderLabel(provider, t);
   if (!credit) return [label, ''];
   return [credit.hoverLine || label, credit.hoverDetail ?? credit.kindLabel ?? ''];
 }

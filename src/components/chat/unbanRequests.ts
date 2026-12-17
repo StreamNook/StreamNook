@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { t as translate } from '../../i18n';
 import { Logger } from '../../utils/logger';
 
 export interface UnbanRequest {
@@ -113,7 +114,7 @@ export function useUnbanRequests(channelId: string, channel: string, enabled = t
         });
         return null;
       } catch (err) {
-        return typeof err === 'string' ? err : 'That did not go through';
+        return typeof err === 'string' ? err : translate('unban-requests-failed');
       }
     },
     [channelId],

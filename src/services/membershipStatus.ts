@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { formatWhen } from '../utils/formatWhen';
+import type { TranslateFn } from '../i18n';
 
 // The member's own membership status line. streamnook.app computes it and Rust
 // (services/membership_status.rs) fetches and caches it; this file only turns
@@ -68,6 +69,7 @@ export const shortDate = (iso: string, now: Date = new Date(), locale?: string):
 
 export const membershipStatusCopy = (
     s: MembershipStatus,
+    t: TranslateFn,
     fmt: (iso: string) => string = (iso) => shortDate(iso),
 ): MembershipStatusCopy | null => {
     switch (s.kind) {
@@ -76,76 +78,80 @@ export const membershipStatusCopy = (
             // The free month for boosting runs first; the gifted months follow it.
             if (s.giftWaitsForBoost && s.giftEndsAt) {
                 return {
-                    label: 'Gifted',
+                    label: t('membership-status-label-gifted'),
                     tone: 'gift',
-                    headline: `Gifted membership · ends ${fmt(s.giftEndsAt)}`,
+                    headline: t('membership-status-gifted-ends', { date: fmt(s.giftEndsAt) }),
                     detail: s.boostEndsAt
-                        ? `Your free month for boosting runs until ${fmt(s.boostEndsAt)}, then your gifted months begin.`
-                        : 'Your free month for boosting runs first, then your gifted months begin.',
+                        ? t('membership-status-boost-runs-until', { date: fmt(s.boostEndsAt) })
+                        : t('membership-status-boost-runs-first'),
                 };
             }
             const headline = s.giftPermanent || !s.giftEndsAt
-                ? 'Gifted membership · permanent'
+                ? t('membership-status-gifted-permanent')
                 : s.giftStartsAt
-                    ? `Gifted membership · starts ${fmt(s.giftStartsAt)}, ends ${fmt(s.giftEndsAt)}`
-                    : `Gifted membership · ends ${fmt(s.giftEndsAt)}`;
+                    ? t('membership-status-gifted-starts-ends', { start: fmt(s.giftStartsAt), end: fmt(s.giftEndsAt) })
+                    : t('membership-status-gifted-ends', { date: fmt(s.giftEndsAt) });
             let detail: string | null;
             switch (s.billingNote) {
                 case 'paused':
                     detail = s.billingResumesAt
-                        ? `Your billing is paused and resumes on its own on ${fmt(s.billingResumesAt)}.`
-                        : 'Your billing is paused for the gift.';
+                        ? t('membership-status-billing-paused-resumes', { date: fmt(s.billingResumesAt) })
+                        : t('membership-status-billing-paused');
                     break;
                 case 'continues_paypal':
-                    detail = 'Your PayPal billing continues as usual.';
+                    detail = t('membership-status-billing-paypal');
                     break;
                 case 'continues':
-                    detail = 'Your card billing continues as usual.';
+                    detail = t('membership-status-billing-card');
                     break;
                 case 'ends_at_period_end':
-                    detail = 'Your paid membership is set to cancel, so nothing will be charged.';
+                    detail = t('membership-status-billing-cancel');
                     break;
                 case 'none_set_up':
                     detail = s.giftPermanent
-                        ? 'No billing set up, nothing is ever charged.'
-                        : 'No billing set up, it simply ends then.';
+                        ? t('membership-status-billing-none-permanent')
+                        : t('membership-status-billing-none-ends');
                     break;
                 default:
                     detail = null;
             }
-            return { label: 'Gifted', tone: 'gift', headline, detail };
+            return { label: t('membership-status-label-gifted'), tone: 'gift', headline, detail };
         }
         case 'paid':
             if (s.billingNote === 'past_due') {
                 return {
-                    label: 'Past due',
+                    label: t('membership-status-label-past-due'),
                     tone: 'warn',
-                    headline: 'Paid membership · last payment did not go through',
-                    detail: 'Update your payment method to keep it.',
+                    headline: t('membership-status-paid-past-due'),
+                    detail: t('membership-status-paid-past-due-detail'),
                 };
             }
             if (s.billingNote === 'ends_at_period_end') {
                 return {
-                    label: 'Ending',
+                    label: t('membership-status-label-ending'),
                     tone: 'warn',
-                    headline: s.paidEndsAt ? `Paid membership · ends ${fmt(s.paidEndsAt)}` : 'Paid membership · ending',
-                    detail: 'Nothing more will be charged.',
+                    headline: s.paidEndsAt
+                        ? t('membership-status-paid-ends', { date: fmt(s.paidEndsAt) })
+                        : t('membership-status-paid-ending'),
+                    detail: t('membership-status-paid-ending-detail'),
                 };
             }
             return {
-                label: 'Paid',
+                label: t('membership-status-label-paid'),
                 tone: 'ok',
-                headline: s.renewsAt ? `Paid membership · renews ${fmt(s.renewsAt)}` : 'Paid membership',
+                headline: s.renewsAt
+                    ? t('membership-status-paid-renews', { date: fmt(s.renewsAt) })
+                    : t('membership-status-paid'),
                 detail: null,
             };
         case 'boost':
             return {
-                label: 'Boost',
+                label: t('membership-status-label-boost'),
                 tone: 'gift',
                 headline: s.boostEndsAt
-                    ? `Free month for boosting · ends ${fmt(s.boostEndsAt)}`
-                    : 'Free month for boosting',
-                detail: 'Thanks for boosting the StreamNook Discord. Nothing is charged, and the Uplift badge is yours to keep.',
+                    ? t('membership-status-boost-ends', { date: fmt(s.boostEndsAt) })
+                    : t('membership-status-boost'),
+                detail: t('membership-status-boost-detail'),
             };
         default:
             return null;

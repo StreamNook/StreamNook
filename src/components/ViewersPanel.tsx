@@ -14,6 +14,8 @@ import { readableNameColor } from '../hooks/useNameColor';
 import { useAppStore } from '../stores/AppStore';
 import { Tooltip } from './ui/Tooltip';
 import { Logger } from '../utils/logger';
+import { useT } from '../i18n';
+import { useFormat } from '../i18n/format';
 
 export interface Chatter {
   user_id: string;
@@ -61,11 +63,11 @@ const ROW_HEIGHT = 30;
 // A group header after the first carries the divider above it, so it is taller.
 const DIVIDED_HEADER_HEIGHT = 40;
 
-const SECTIONS: { role: RoleKey; label: string; icon: LucideIcon }[] = [
-  { role: 'broadcaster', label: 'Broadcaster', icon: Video },
-  { role: 'moderators', label: 'Moderators', icon: Sword },
-  { role: 'vips', label: 'VIPs', icon: Gem },
-  { role: 'viewers', label: 'Viewers', icon: Users },
+const SECTIONS: { role: RoleKey; labelKey: string; icon: LucideIcon }[] = [
+  { role: 'broadcaster', labelKey: 'viewers-panel-role-broadcaster', icon: Video },
+  { role: 'moderators', labelKey: 'viewers-panel-role-moderators', icon: Sword },
+  { role: 'vips', labelKey: 'viewers-panel-role-vips', icon: Gem },
+  { role: 'viewers', labelKey: 'viewers-panel-role-viewers', icon: Users },
 ];
 
 const CHATTERS_CACHE_MAX = 8;
@@ -114,7 +116,7 @@ function errorToState(err: unknown): LoadState {
 }
 
 type FlatRow =
-  | { kind: 'header'; role: RoleKey; label: string; icon: LucideIcon; badge: string | null; count: number; first: boolean }
+  | { kind: 'header'; role: RoleKey; labelKey: string; icon: LucideIcon; badge: string | null; count: number; first: boolean }
   | { kind: 'chatter'; role: RoleKey; chatter: Chatter };
 
 const rowHeight = (row: FlatRow) => (row.kind === 'header' && !row.first ? DIVIDED_HEADER_HEIGHT : ROW_HEIGHT);
@@ -128,6 +130,8 @@ interface RowData {
 }
 
 function PanelRow({ index, style, data }: ListChildComponentProps<RowData>) {
+  const t = useT();
+  const fmt = useFormat();
   const row = data.rows[index];
 
   if (row.kind === 'header') {
@@ -149,9 +153,9 @@ function PanelRow({ index, style, data }: ListChildComponentProps<RowData>) {
           ) : (
             <Icon size={12} className="flex-shrink-0 text-white/40" />
           )}
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-white/50">{row.label}</span>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-white/50">{t(row.labelKey)}</span>
           <span className="rounded-full bg-white/[0.06] px-1.5 py-px text-[10px] tabular-nums text-white/45">
-            {row.count.toLocaleString()}
+            {fmt.number(row.count)}
           </span>
           {!data.searching && (
             <ChevronDown
@@ -193,6 +197,8 @@ function CenteredState({ children }: { children: ReactNode }) {
 }
 
 export default function ViewersPanel({ broadcasterId, channelLogin, onUsernameClick, onClose }: ViewersPanelProps) {
+  const t = useT();
+  const fmt = useFormat();
   // Reading the cache in the initial state avoids a synchronous setState in an effect on mount.
   const [state, setState] = useState<LoadState>(() => {
     if (!broadcasterId) return { kind: 'error' };
@@ -291,7 +297,7 @@ export default function ViewersPanel({ broadcasterId, channelLogin, onUsernameCl
       out.push({
         kind: 'header',
         role: section.role,
-        label: section.label,
+        labelKey: section.labelKey,
         icon: section.icon,
         badge: data.role_badges?.[section.role] ?? null,
         count: items.length,
@@ -320,38 +326,38 @@ export default function ViewersPanel({ broadcasterId, channelLogin, onUsernameCl
 
   const subtitle = data
     ? data.truncated
-      ? `Showing ${listedCount(data).toLocaleString()} of ${data.total.toLocaleString()}. Mods see everyone.`
-      : `Everyone here, by role`
-    : 'Loading who is in chat';
+      ? t('viewers-panel-subtitle-truncated', { shown: fmt.number(listedCount(data)), total: fmt.number(data.total) })
+      : t('viewers-panel-subtitle')
+    : t('viewers-panel-subtitle-loading');
 
   return (
     <div className="flex h-full flex-col">
       <div className="px-3 pb-2 pt-2.5">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">In chat</span>
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">{t('viewers-panel-title')}</span>
           {data && (
             <span className="rounded-full bg-white/[0.06] px-1.5 py-px text-[10px] font-semibold tabular-nums text-white/60">
-              {data.total.toLocaleString()}
+              {fmt.number(data.total)}
             </span>
           )}
           <div className="ml-auto flex items-center gap-0.5">
-            <Tooltip content="Refresh" side="bottom">
+            <Tooltip content={t('common-refresh')} side="bottom">
               <button
                 type="button"
                 onClick={() => void load()}
                 disabled={refreshing}
                 className="grid h-6 w-6 place-items-center rounded text-white/50 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-60"
-                aria-label="Refresh viewers list"
+                aria-label={t('viewers-panel-refresh')}
               >
                 <RefreshCw size={12} className={refreshing ? 'animate-spin' : ''} />
               </button>
             </Tooltip>
-            <Tooltip content="Back to chat" side="bottom">
+            <Tooltip content={t('viewers-panel-back')} side="bottom">
               <button
                 type="button"
                 onClick={onClose}
                 className="grid h-6 w-6 place-items-center rounded text-white/50 transition-colors hover:bg-white/10 hover:text-white"
-                aria-label="Back to chat"
+                aria-label={t('viewers-panel-back')}
               >
                 <X size={13} />
               </button>
@@ -371,14 +377,14 @@ export default function ViewersPanel({ broadcasterId, channelLogin, onUsernameCl
                 setQuery('');
               }
             }}
-            placeholder="Find someone"
+            placeholder={t('viewers-panel-find')}
             className="min-w-0 flex-1 bg-transparent text-[13px] text-textPrimary outline-none placeholder:text-textSecondary/60"
             spellCheck={false}
-            aria-label="Find someone in the viewers list"
+            aria-label={t('viewers-panel-find-aria')}
           />
           {q && data && (
             <span className="flex-shrink-0 text-[10px] tabular-nums text-textSecondary">
-              {matches.toLocaleString()} {matches === 1 ? 'match' : 'matches'}
+              {t('viewers-panel-matches', { count: matches, shown: fmt.number(matches) })}
             </span>
           )}
         </label>
@@ -388,29 +394,29 @@ export default function ViewersPanel({ broadcasterId, channelLogin, onUsernameCl
         {state.kind === 'loading' && (
           <CenteredState>
             <RefreshCw size={14} className="animate-spin text-white/40" />
-            <p className="text-xs text-textSecondary">Loading viewers</p>
+            <p className="text-xs text-textSecondary">{t('viewers-panel-loading')}</p>
           </CenteredState>
         )}
 
         {state.kind === 'reauth' && (
           <CenteredState>
-            <p className="text-sm text-textPrimary">Sign in again to load the viewers list.</p>
-            <p className="text-xs text-textSecondary/80">Your Twitch sign-in is missing permission to read who is in chat.</p>
+            <p className="text-sm text-textPrimary">{t('viewers-panel-reauth-title')}</p>
+            <p className="text-xs text-textSecondary/80">{t('viewers-panel-reauth-body')}</p>
             <button
               type="button"
               onClick={() => useAppStore.getState().openSettings('Profile')}
               className="glass-button mt-1 px-3 py-1 text-xs text-textPrimary"
             >
-              Open Settings
+              {t('viewers-panel-open-settings')}
             </button>
           </CenteredState>
         )}
 
         {state.kind === 'error' && (
           <CenteredState>
-            <p className="text-sm text-textSecondary">Couldn't load the viewers list.</p>
+            <p className="text-sm text-textSecondary">{t('viewers-panel-error')}</p>
             <button type="button" onClick={() => void load()} className="glass-button px-3 py-1 text-xs text-textPrimary">
-              Try again
+              {t('common-try-again')}
             </button>
           </CenteredState>
         )}
@@ -418,7 +424,7 @@ export default function ViewersPanel({ broadcasterId, channelLogin, onUsernameCl
         {state.kind === 'ready' &&
           (rows.length === 0 ? (
             <CenteredState>
-              <p className="text-sm text-textSecondary">{q ? 'No one matches that name.' : 'No one is here yet.'}</p>
+              <p className="text-sm text-textSecondary">{q ? t('viewers-panel-no-match') : t('viewers-panel-empty')}</p>
             </CenteredState>
           ) : (
             listHeight > 0 && (

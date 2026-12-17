@@ -17,6 +17,7 @@ import { usePageState } from '../ui/usePageState';
 import { openExternal } from '../../utils/openExternal';
 import { Logger } from '../../utils/logger';
 import PenroseMarch from '../../components/PenroseMarch';
+import { useT } from '../../i18n';
 
 interface ClipResolveResult {
   url: string;
@@ -33,6 +34,7 @@ const ClipBody: React.FC<{ url: string; title?: string; onClose: () => void }> =
   title,
   onClose,
 }) => {
+  const t = useT();
   const [src, setSrc] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -81,7 +83,7 @@ const ClipBody: React.FC<{ url: string; title?: string; onClose: () => void }> =
   }, []);
 
   return (
-    <MobileSheet open onClose={onClose} title={title ?? 'Clip'} maxHeightFraction={0.6}>
+    <MobileSheet open onClose={onClose} title={title ?? t('mobile-clip-sheet-title')} maxHeightFraction={0.6}>
       <div className="px-3 pb-3">
         <div className="relative w-full aspect-video bg-black rounded-lg overflow-hidden">
           {src ? (

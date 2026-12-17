@@ -6,6 +6,7 @@
 // the same tags keeps an expanded line open.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { tagChipLabel, tagLineKey } from '../utils/streamTags';
+import { useT } from '../i18n';
 
 export interface StreamTagChipsProps {
   tags: readonly string[];
@@ -22,6 +23,7 @@ const CHIP =
   'pointer-events-auto cursor-pointer inline-flex min-w-0 items-center px-2 py-0.5 rounded-full bg-black/30 border border-white/15 text-white/85 text-[11.5px] leading-4 transition-colors hover:bg-black/45 hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/60';
 
 export default function StreamTagChips({ tags, look, onOpen, maxWidthClass = 'max-w-[160px]' }: StreamTagChipsProps) {
+  const t = useT();
   const lineRef = useRef<HTMLDivElement>(null);
   const lastWidth = useRef(0);
   // null = the measuring pass (every chip drawn, so the wrap can be read).
@@ -102,7 +104,7 @@ export default function StreamTagChips({ tags, look, onOpen, maxWidthClass = 'ma
         <button
           type="button"
           data-tag-more
-          aria-label={`Show ${hidden} more ${hidden === 1 ? 'tag' : 'tags'}`}
+          aria-label={t('stream-tag-chips-show-more', { count: hidden })}
           onClick={(e) => {
             e.stopPropagation();
             e.currentTarget.blur();

@@ -6,6 +6,7 @@
 // be cached, and pick badge image URLs.
 import { invoke } from '@tauri-apps/api/core';
 import { cacheFileUrl } from '../utils/cacheFileUrl';
+import type { TranslateFn } from '../i18n';
 
 import { Logger } from '../utils/logger';
 import { forgetAssetRequests, onAssetsCached, requestAssetCaching } from './assetCacheQueue';
@@ -159,8 +160,8 @@ export function invalidateUserCosmeticsCache(twitchId: string): Promise<void> {
 export const canWear = (c: { accessible?: boolean } | null | undefined): boolean => c?.accessible !== false;
 
 /** The hover line on an owned cosmetic `canWear` refuses. */
-export const wearLater = (name: string | undefined): string =>
-  `${name || 'This one'} needs a 7TV subscription to wear`;
+export const wearLater = (name: string | undefined, t: TranslateFn): string =>
+  name ? t('seventv-wear-later', { name }) : t('seventv-wear-later-unnamed');
 
 /**
  * Everything a user OWNS, not just what they are wearing.

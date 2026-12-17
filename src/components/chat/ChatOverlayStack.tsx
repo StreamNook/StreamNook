@@ -6,6 +6,7 @@ import { drawsCard, openCardCap, type StackCardControl, type StackKind, type Sta
 import { StackMarks, marksStyle } from './StackMarks';
 import { stackBottomOf } from './stackSpacer';
 import { BANNER_STYLE, GLAZE_BANNER } from '../ui/glazeButtons';
+import { useT } from '../../i18n';
 /**
  * Holds the cards at the top of chat (the hype train, the poll and prediction,
  * the channel's pinned message, the mention context card, the pinned mentions)
@@ -95,6 +96,7 @@ export function ChatOverlayStack({
   className = '',
   children,
 }: ChatOverlayStackProps) {
+  const t = useT();
   const floating = top !== undefined;
   const motionOff = useStackMotionOff();
   const { setEl, height } = useStackBottom(top ?? 0, onBottom);
@@ -138,7 +140,7 @@ export function ChatOverlayStack({
           style={{ ...BANNER_STYLE, order: 99, minHeight: more.height }}
           className={`${GLAZE_BANNER} pointer-events-auto relative flex shrink-0 items-center justify-center px-3 text-[11.5px] font-semibold leading-4 tabular-nums text-textSecondary`}
         >
-          {more.count} more {more.count === 1 ? 'card' : 'cards'}
+          {t('chat-overlay-stack-more', { count: more.count })}
         </div>
       )}
     </div>

@@ -9,6 +9,8 @@ import type { VodProgressSummary } from '../types';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { CardChip } from './ui/CardChip';
 import { ClampedTitle } from './home/CardHovers';
+import { useT } from '../i18n';
+import { useFormat } from '../i18n/format';
 
 /**
  * The one card every clip and VOD in the app is drawn with: Home's Continue
@@ -19,11 +21,11 @@ import { ClampedTitle } from './home/CardHovers';
 
 export type { MediaKind };
 
-const KIND_LABEL: Record<MediaKind, { label: string; Icon: typeof Film }> = {
-  clip: { label: 'Clip', Icon: Scissors },
-  vod: { label: 'VOD', Icon: Film },
-  highlight: { label: 'Highlight', Icon: Sparkles },
-  upload: { label: 'Upload', Icon: Upload },
+const KIND_LABEL: Record<MediaKind, { labelKey: string; Icon: typeof Film }> = {
+  clip: { labelKey: 'media-card-kind-clip', Icon: Scissors },
+  vod: { labelKey: 'media-card-kind-vod', Icon: Film },
+  highlight: { labelKey: 'media-card-kind-highlight', Icon: Sparkles },
+  upload: { labelKey: 'media-card-kind-upload', Icon: Upload },
 };
 
 export interface MediaCardChannel {
@@ -91,7 +93,9 @@ export function MediaCard({
   style,
   ariaLabel,
 }: MediaCardProps) {
-  const { label, Icon } = KIND_LABEL[kind];
+  const t = useT();
+  const fmt = useFormat();
+  const { labelKey, Icon } = KIND_LABEL[kind];
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -104,7 +108,7 @@ export function MediaCard({
     (viewCount !== undefined && (
       <>
         <UsersThree size={12} weight="bold" className="shrink-0 opacity-80" aria-hidden />
-        {viewCount.toLocaleString()}
+        {fmt.number(viewCount)}
       </>
     ));
 
@@ -147,7 +151,7 @@ export function MediaCard({
             highlights into past broadcasts stays scannable. */}
         <CardChip kind="neutral" className="pointer-events-none absolute left-1.5 top-1.5">
           <Icon size={10} strokeWidth={2.5} aria-hidden />
-          {label}
+          {t(labelKey)}
         </CardChip>
 
         {status === 'recording' ? <VodRecordingBadge status={status} /> : topRight}

@@ -27,6 +27,7 @@ import { useProfilePictureSource } from '../../hooks/useProfilePicture';
 import { useTwitchIdentity } from '../../utils/avatarCache';
 import { boundedSet } from '../../utils/boundedMap';
 import { formatWhen } from '../../utils/formatWhen';
+import { useT, type TranslateFn } from '../../i18n';
 
 // "combined" = all open sources (each row labeled with its stream); "current" =
 // only the active tab. Blended mode forces combined.
@@ -178,20 +179,22 @@ function subTierShort(tier?: string): string {
   }
 }
 
-function statPill(e: ActivityEvent, targetCurrency: string): string | null {
+function statPill(e: ActivityEvent, targetCurrency: string, t: TranslateFn): string | null {
   switch (e.kind) {
     case 'sub':
     case 'resub': {
-      const t = subTierShort(e.tier);
-      if (e.months && e.months > 1) return `${e.months}× ${t || 'sub'}`;
-      return t || null;
+      const tierShort = subTierShort(e.tier);
+      if (e.months && e.months > 1) {
+        return tierShort ? `${e.months}× ${tierShort}` : t('activity-feed-widget-stat-months-sub', { months: e.months });
+      }
+      return tierShort || null;
     }
     case 'subgift':
       return subTierShort(e.tier) || null;
     case 'raid':
-      return e.viewers != null ? `${e.viewers} raiders` : null;
+      return e.viewers != null ? t('activity-feed-widget-stat-raiders', { count: e.viewers }) : null;
     case 'bits':
-      return e.amount != null ? `${e.amount} bits` : null;
+      return e.amount != null ? t('activity-feed-widget-stat-bits', { count: e.amount }) : null;
     case 'superchat':
     case 'supersticker':
     case 'rant': {
@@ -204,7 +207,7 @@ function statPill(e: ActivityEvent, targetCurrency: string): string | null {
       return c != null ? formatMoney(c, targetCurrency) : original;
     }
     case 'like':
-      return e.like_count != null ? `${e.like_count} likes` : null;
+      return e.like_count != null ? t('activity-feed-widget-stat-likes', { count: e.like_count }) : null;
     default:
       return null;
   }
@@ -352,6 +355,7 @@ const ActivityRow = memo(function ActivityRow({
   /** The viewer's badge order, read once by the list (content-stable, so the memo holds). */
   badgeRank: BadgeOrderRank;
 }) {
+  const t = useT();
   const provider = PROVIDERS[e.provider];
   // Colored by provider so platforms stay visually separated; the kind is still
   // conveyed by the label, icon and stat pill.
@@ -434,7 +438,7 @@ const ActivityRow = memo(function ActivityRow({
           <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" />
         </svg>
         <span className="flex-shrink-0 text-textMuted" style={{ fontSize: '0.85em' }}>
-          gifted
+          {t('activity-feed-widget-gifted')}
         </span>
         <span
           className="flex-shrink-0 rounded font-black tabular-nums"
@@ -443,7 +447,9 @@ const ActivityRow = memo(function ActivityRow({
           {count}
         </span>
         <span className="flex-shrink-0 text-textMuted" style={{ fontSize: '0.85em' }}>
-          {e.provider === 'youtube' ? 'memberships' : `subs${tier ? ` · ${tier}` : ''}`}
+          {e.provider === 'youtube'
+            ? t('activity-feed-widget-gifted-memberships', { count })
+            : `${t('activity-feed-widget-gifted-subs', { count })}${tier ? ` · ${tier}` : ''}`}
         </span>
         {meta}
       </motion.div>
@@ -473,7 +479,7 @@ const ActivityRow = memo(function ActivityRow({
       >
         <ActorIdentity e={e} badgeRank={badgeRank} />
         <span className="flex-shrink-0 text-textMuted" style={{ fontSize: '0.85em' }}>
-          sent
+          {t('activity-feed-widget-sent')}
         </span>
         {e.gift_image_url && (
           <Tooltip content={e.gift_name ?? ''}>
@@ -515,7 +521,7 @@ const ActivityRow = memo(function ActivityRow({
   }
 
   const isPrime = (e.kind === 'sub' || e.kind === 'resub') && e.tier === 'Prime';
-  const pill = isPrime ? null : statPill(e, targetCurrency);
+  const pill = isPrime ? null : statPill(e, targetCurrency, t);
   const detail = pill || isPrime ? '' : detailFor(e);
 
   return (
@@ -546,14 +552,14 @@ const ActivityRow = memo(function ActivityRow({
                   d="M18 5v8a2 2 0 0 1-2 2H4a2.002 2.002 0 0 1-2-2V5l4 3 4-4 4 4 4-3z"
                 />
               </svg>
-              via Prime
+              {t('activity-feed-widget-via-prime')}
             </span>
             {e.months != null && e.months > 1 && (
               <span
                 className="flex-shrink-0 rounded font-bold tabular-nums"
                 style={{ fontSize: '1em', padding: '0.1em 0.5em', backgroundColor: `${color}33`, color: '#fff' }}
               >
-                {e.months} mo
+                {t('activity-feed-widget-months', { count: e.months })}
               </span>
             )}
           </>
@@ -567,7 +573,7 @@ const ActivityRow = memo(function ActivityRow({
         ) : null}
         {e.streak != null && (
           <span className="flex-shrink-0 text-textMuted" style={{ fontSize: '0.72em' }}>
-            {e.streak} streak
+            {t('activity-feed-widget-streak', { count: e.streak })}
           </span>
         )}
         {detail && (
@@ -600,12 +606,13 @@ function FoldedActivity({
   badgeRank: BadgeOrderRank;
   onOpen: () => void;
 }) {
+  const t = useT();
   const gifted = latest && (latest.kind === 'giftbomb' || latest.kind === 'subgift') ? (latest.gift_count ?? 1) : 0;
   const said = !latest
     ? ''
     : gifted > 0
-      ? `${gifted} ${gifted === 1 ? 'sub' : 'subs'}`
-      : statPill(latest, targetCurrency) || detailFor(latest);
+      ? t('activity-feed-widget-folded-subs', { count: gifted })
+      : statPill(latest, targetCurrency, t) || detailFor(latest);
   return (
     <AnimatePresence initial={false}>
       {latest && (
@@ -614,7 +621,7 @@ function FoldedActivity({
           type="button"
           onClick={onOpen}
           aria-expanded={false}
-          aria-label={`Activity: ${count} new. Open the feed`}
+          aria-label={t('activity-feed-widget-folded-aria', { count })}
           data-activity-folded=""
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: 34, opacity: 1 }}
@@ -631,10 +638,10 @@ function FoldedActivity({
             className="flex min-w-0 flex-1 items-center gap-1.5"
           >
             <ActorIdentity e={latest} badgeRank={badgeRank} />
-            <span className="shrink-0 text-textMuted">{gifted > 0 ? 'gifted' : labelForKind(latest.kind)}</span>
+            <span className="shrink-0 text-textMuted">{gifted > 0 ? t('activity-feed-widget-gifted') : labelForKind(latest.kind)}</span>
             {said && <span className="min-w-0 truncate font-semibold text-textPrimary">{said}</span>}
           </motion.span>
-          {count > 1 && <span className="shrink-0 text-[11.5px] tabular-nums text-textMuted">{count} new</span>}
+          {count > 1 && <span className="shrink-0 text-[11.5px] tabular-nums text-textMuted">{t('activity-feed-widget-new', { count })}</span>}
           <CaretUp size={12} weight="bold" aria-hidden className="shrink-0 text-textMuted transition-colors group-hover:text-textPrimary" />
         </motion.button>
       )}
@@ -657,6 +664,7 @@ function ActivityList({
   targetCurrency: string;
   badgeRank: BadgeOrderRank;
 }) {
+  const t = useT();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [reach, setReach] = useState<ActivityReach | null>(null);
   const drawn = drawnActivityRows(events, reach);
@@ -688,7 +696,7 @@ function ActivityList({
     >
       {events.length === 0 ? (
         <div className="px-2 py-6 text-center text-xs text-textMuted">
-          Subs, raids, gifts and other events from your sources will appear here.
+          {t('activity-feed-widget-empty')}
         </div>
       ) : (
         <AnimatePresence initial={false}>
@@ -718,6 +726,7 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
   onFoldedChange,
   sources,
 }: ActivityFeedWidgetProps) {
+  const t = useT();
   const events = useActivityStore((s) => s.events);
   const fontSize = useAppStore((s) => s.settings.chat_design?.activity_font_size) ?? 14;
   const badgeRank = useBadgeOrder();
@@ -824,7 +833,7 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
     <div className="flex h-full flex-col bg-background">
       <div className="flex items-center gap-3 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-textMuted">
         {onFoldedChange ? (
-          <Tooltip content="Fold to one line">
+          <Tooltip content={t('activity-feed-widget-fold-tip')}>
             <button
               type="button"
               onClick={() => onFoldedChange(true)}
@@ -832,25 +841,25 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
               className="-ml-1 flex items-center gap-1.5 rounded px-1 uppercase tracking-wide transition-colors hover:text-textPrimary"
             >
               <CaretDown size={12} weight="bold" aria-hidden />
-              Activity
+              {t('activity-feed-widget-title')}
             </button>
           </Tooltip>
         ) : (
-          <span>Activity</span>
+          <span>{t('activity-feed-widget-title')}</span>
         )}
         {showScopeToggle && (
           <div className="flex items-center gap-2">
             <FilterChip active={scope === 'combined'} onClick={() => setScope('combined')}>
-              All
+              {t('common-all')}
             </FilterChip>
             <FilterChip active={scope === 'current'} onClick={() => setScope('current')}>
-              This stream
+              {t('activity-feed-widget-this-stream')}
             </FilterChip>
           </div>
         )}
         <div className="ml-auto flex items-center gap-2">
           {/* Themed picker instead of a native select, whose popup WebView2 renders unstyled. */}
-          <Tooltip content="Convert YouTube Super Chats to this currency">
+          <Tooltip content={t('activity-feed-widget-currency-tip')}>
             <button
               ref={currencyBtnRef}
               type="button"
@@ -866,8 +875,8 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
               }`}
             >
               <Coins size={12} className="flex-shrink-0" />
-              <span className="text-[10px] font-semibold normal-case tracking-normal">Super Chat</span>
-              <span className="text-[10px] font-semibold uppercase tracking-wide">{targetCurrency || 'Orig'}</span>
+              <span className="text-[10px] font-semibold normal-case tracking-normal">{t('activity-feed-widget-super-chat')}</span>
+              <span className="text-[10px] font-semibold uppercase tracking-wide">{targetCurrency || t('activity-feed-widget-original')}</span>
               <svg
                 className={`h-2.5 w-2.5 transition-transform ${currencyOpen ? 'rotate-180' : ''}`}
                 viewBox="0 0 20 20"
@@ -882,7 +891,7 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
             </button>
           </Tooltip>
           {openProviders.length > 0 && (
-            <Tooltip content="Choose which events show in the activity feed">
+            <Tooltip content={t('activity-feed-widget-filter-tip')}>
               <button
                 ref={filterBtnRef}
                 type="button"
@@ -903,14 +912,14 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
           )}
           <span>{visible.length}</span>
           {visible.length > 0 && (
-            <Tooltip content={confirmPurge ? 'Click again to clear this view' : 'Clear shown activity history'}>
+            <Tooltip content={confirmPurge ? t('activity-feed-widget-clear-confirm-tip') : t('activity-feed-widget-clear-tip')}>
               <button
                 type="button"
                 onClick={handlePurge}
                 className="flex-shrink-0 transition-colors hover:text-red-400"
               >
                 {confirmPurge ? (
-                  <span className="text-[10px] font-semibold normal-case text-red-400">Clear?</span>
+                  <span className="text-[10px] font-semibold normal-case text-red-400">{t('activity-feed-widget-clear-confirm')}</span>
                 ) : (
                   <svg
                     className="h-3.5 w-3.5"
@@ -957,7 +966,7 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
                     selected ? 'bg-white/[0.08] text-textPrimary' : 'text-textSecondary hover:bg-white/[0.06] hover:text-textPrimary'
                   }`}
                 >
-                  <span className="font-semibold uppercase tracking-wide">{c || 'Orig'}</span>
+                  <span className="font-semibold uppercase tracking-wide">{c || t('activity-feed-widget-original')}</span>
                   {selected && <Check size={13} className="flex-shrink-0 text-accent" />}
                 </button>
               );
@@ -975,7 +984,7 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
             style={{ right: filterPos.right, bottom: filterPos.bottom }}
           >
             <div className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wider text-white/50">
-              Show in activity
+              {t('activity-feed-widget-show-in-activity')}
             </div>
             {openProviders.map((p) => (
               <div key={p} className="mb-1.5">

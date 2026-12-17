@@ -1,6 +1,7 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
 
 import { Logger } from '../utils/logger';
+import { useT } from '../i18n';
 
 export interface ErrorBoundaryFallbackArgs {
     error?: Error;
@@ -91,28 +92,33 @@ class ErrorBoundary extends Component<Props, State> {
                 return this.props.fallback;
             }
 
-            return (
-                <div className="h-full w-full flex items-center justify-center p-4">
-                    <div className="glass-panel w-full max-w-xs text-center px-5 py-4 rounded-xl">
-                        <p className="text-textPrimary text-sm font-medium mb-1">
-                            {componentName} stopped responding
-                        </p>
-                        <p className="text-textSecondary text-xs mb-3">
-                            Reloading this panel usually clears it. The rest of the app keeps running.
-                        </p>
-                        <button
-                            onClick={this.reset}
-                            className="glass-button text-white text-xs font-medium px-3 py-1.5 rounded-lg border border-transparent hover:bg-white/10 transition-colors"
-                        >
-                            Reload {componentName}
-                        </button>
-                    </div>
-                </div>
-            );
+            return <DefaultFallback componentName={componentName} onReset={this.reset} />;
         }
 
         return this.props.children;
     }
+}
+
+function DefaultFallback({ componentName, onReset }: { componentName: string; onReset: () => void }) {
+    const t = useT();
+    return (
+        <div className="h-full w-full flex items-center justify-center p-4">
+            <div className="glass-panel w-full max-w-xs text-center px-5 py-4 rounded-xl">
+                <p className="text-textPrimary text-sm font-medium mb-1">
+                    {t('error-boundary-title', { name: componentName })}
+                </p>
+                <p className="text-textSecondary text-xs mb-3">
+                    {t('error-boundary-body')}
+                </p>
+                <button
+                    onClick={onReset}
+                    className="glass-button text-white text-xs font-medium px-3 py-1.5 rounded-lg border border-transparent hover:bg-white/10 transition-colors"
+                >
+                    {t('error-boundary-reload', { name: componentName })}
+                </button>
+            </div>
+        </div>
+    );
 }
 
 function didResetKeysChange(

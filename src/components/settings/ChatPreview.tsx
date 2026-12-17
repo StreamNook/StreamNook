@@ -56,7 +56,9 @@ import { badgeOrderRank, badgeTierId } from '../../utils/badgeOrder';
 import { BADGE_PROVIDERS } from './badgeProviders';
 import { REORDER_SPRING } from './reorderState';
 import streamNookBadgeArt from '../../assets/streamnook-badge-gold.png';
-import { formatWhen } from '../../utils/formatWhen';
+import { useT, type TranslateFn } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
+import { useFormat, type AppFormatter } from '../../i18n/format';
 
 // A few lines of sample chat for the settings page, drawn with the viewer's own
 // chat design (text size, spacing, dividers, stripes, timestamps, name style)
@@ -93,8 +95,8 @@ const QUIETSTORM: Chatter = { name: 'quietstorm', color: '#DA70D6' };
 // One fixed evening, so the sample clock never jumps while settings change.
 const SAMPLE_TIME = new Date(2026, 0, 1, 19, 42, 30);
 
-const sampleTime = (design: PreviewDesign, minutesAgo: number) =>
-  formatWhen(new Date(SAMPLE_TIME.getTime() - minutesAgo * 60_000), 'en-US', {
+const sampleTime = (design: PreviewDesign, minutesAgo: number, fmt: AppFormatter) =>
+  fmt.time(new Date(SAMPLE_TIME.getTime() - minutesAgo * 60_000), {
     hour: 'numeric',
     minute: '2-digit',
     second: design.show_timestamp_seconds ? '2-digit' : undefined,
@@ -111,27 +113,30 @@ export const SettingPreview = ({
   caption?: ReactNode;
   onReplay?: () => void;
   children: ReactNode;
-}) => (
-  <div className="space-y-2">
-    <div className="flex items-baseline gap-2">
-      <span className="text-xs font-medium text-textSecondary uppercase tracking-wider">Preview</span>
-      {caption && <span className="min-w-0 text-[11px] text-textMuted">{caption}</span>}
-      {onReplay && (
-        <Tooltip content="Play again">
-          <button
-            type="button"
-            onClick={onReplay}
-            aria-label="Play the preview again"
-            className="ml-auto inline-flex self-center text-textMuted transition-colors hover:text-textPrimary"
-          >
-            <RotateCcw size={12} />
-          </button>
-        </Tooltip>
-      )}
+}) => {
+  const t = useT();
+  return (
+    <div className="space-y-2">
+      <div className="flex items-baseline gap-2">
+        <span className="text-xs font-medium text-textSecondary uppercase tracking-wider">{t('common-preview')}</span>
+        {caption && <span className="min-w-0 text-[11px] text-textMuted">{caption}</span>}
+        {onReplay && (
+          <Tooltip content={t('chat-preview-play-again')}>
+            <button
+              type="button"
+              onClick={onReplay}
+              aria-label={t('chat-preview-play-again-label')}
+              className="ml-auto inline-flex self-center text-textMuted transition-colors hover:text-textPrimary"
+            >
+              <RotateCcw size={12} />
+            </button>
+          </Tooltip>
+        )}
+      </div>
+      {children}
     </div>
-    {children}
-  </div>
-);
+  );
+};
 
 const PreviewChat = ({
   design,
@@ -191,6 +196,7 @@ const PreviewLine = ({
   lead?: ReactNode;
 }) => {
   const adjust = useNameColorAdjust();
+  const fmt = useFormat();
   const color = adjust(who.color) ?? who.color;
   const box = rowBox(design, first);
   const dim = moderation && deletedStyle && deletedRowDimmed(deletedStyle);
@@ -210,7 +216,7 @@ const PreviewLine = ({
             className={`text-textMuted tabular-nums whitespace-nowrap${timestampOnOwnLine(design.timestamp_position) ? ' block' : ''}`}
             style={timestampOnOwnLine(design.timestamp_position) ? OWN_LINE_TIME_STYLE : INLINE_TIME_STYLE}
           >
-            {sampleTime(design, minutesAgo)}
+            {sampleTime(design, minutesAgo, fmt)}
           </span>
         )}
         {lead}
@@ -253,11 +259,11 @@ const TIMEOUT: ModerationContext = { type: 'timeout', duration: 600 };
 const DELETED: ModerationContext = { type: 'deleted' };
 
 const DELETED_CAPTIONS: Record<DeletedMessageStyle, string> = {
-  strikethrough: 'crossed out and faded, with the reason in red',
-  dimmed: 'faded, with no reason shown',
-  italic: 'in muted italics, with a tag for what happened',
-  keep: 'left exactly as it was sent',
-  hidden: 'removed from chat',
+  strikethrough: 'chat-preview-deleted-strikethrough',
+  dimmed: 'chat-preview-deleted-dimmed',
+  italic: 'chat-preview-deleted-italic',
+  keep: 'chat-preview-deleted-keep',
+  hidden: 'chat-preview-deleted-hidden',
 };
 
 export const DeletedMessagePreview = ({
@@ -267,33 +273,34 @@ export const DeletedMessagePreview = ({
   design: PreviewDesign;
   style: DeletedMessageStyle;
 }) => {
+  const t = useT();
   // Keep leaves the row untouched, so it carries no moderation at all.
   const modStyle = style === 'keep' ? undefined : style;
   const hidden = style === 'hidden';
   return (
-    <SettingPreview caption={DELETED_CAPTIONS[style]}>
+    <SettingPreview caption={t(DELETED_CAPTIONS[style])}>
       <PreviewChat design={design}>
         <Row>
-          <PreviewLine design={design} who={PIXELFOX} text="that clutch was unreal" minutesAgo={3} first />
+          <PreviewLine design={design} who={PIXELFOX} text={t('chat-preview-clutch')} minutesAgo={3} first />
         </Row>
         <Row collapsed={hidden}>
           <PreviewLine
             design={design}
             who={LOOTGOBLIN}
-            text="free subs at the link in my bio"
+            text={t('chat-preview-free-subs')}
             minutesAgo={2}
             moderation={modStyle && TIMEOUT}
             deletedStyle={modStyle}
           />
         </Row>
         <Row>
-          <PreviewLine design={design} who={MOSSY} text="gg, that boss had no chance" minutesAgo={2} />
+          <PreviewLine design={design} who={MOSSY} text={t('chat-preview-boss')} minutesAgo={2} />
         </Row>
         <Row collapsed={hidden}>
           <PreviewLine
             design={design}
             who={QUIETSTORM}
-            text="the ending is a twist, she was the villain"
+            text={t('chat-preview-villain')}
             minutesAgo={1}
             moderation={modStyle && DELETED}
             deletedStyle={modStyle}
@@ -313,17 +320,25 @@ const SAMPLE_EMOTES = {
 } as const;
 type SampleEmote = keyof typeof SAMPLE_EMOTES;
 
-const EMOTE_WORD_SAMPLES: { who: Chatter; parts: (string | { emote: SampleEmote })[] }[] = [
-  { who: PIXELFOX, parts: ['that boss was', { emote: 'EZ' }, 'for him', { emote: 'FeelsOkayMan' }] },
-  { who: MOSSY, parts: ['i really thought we had it', { emote: 'peepoSad' }] },
+const EMOTE_WORD_SAMPLES: { who: Chatter; parts: ({ say: string } | { emote: SampleEmote })[] }[] = [
+  {
+    who: PIXELFOX,
+    parts: [
+      { say: 'chat-preview-emote-boss' },
+      { emote: 'EZ' },
+      { say: 'chat-preview-emote-for-him' },
+      { emote: 'FeelsOkayMan' },
+    ],
+  },
+  { who: MOSSY, parts: [{ say: 'chat-preview-emote-thought' }, { emote: 'peepoSad' }] },
   { who: LOOTGOBLIN, parts: [{ emote: 'Clap' }, { emote: 'Clap' }, { emote: 'Clap' }] },
 ];
 
 const EMOTE_WORD_CAPTIONS: Record<EmoteWordsLook, string> = {
-  off: 'emotes on their own',
-  under: 'the word in small print under each emote',
-  after: 'the word right after each emote',
-  chips: 'each emote and its word in a small pill',
+  off: 'chat-preview-emote-off',
+  under: 'chat-preview-emote-under',
+  after: 'chat-preview-emote-after',
+  chips: 'chat-preview-emote-chips',
 };
 
 /** Three lines of emote-heavy chat in the chosen Emote words look; the last
@@ -340,11 +355,12 @@ export const EmoteWordsPreview = ({
   /** Word size, set as the chat list sets it (`--sn-emote-word-scale`). */
   wordScale: number;
 }) => {
+  const t = useT();
   const rows = EMOTE_WORD_SAMPLES.map(({ who, parts }, line) => {
-    const worded = look !== 'off' && (!sentencesOnly || parts.some((p) => typeof p === 'string'));
+    const worded = look !== 'off' && (!sentencesOnly || parts.some((p) => 'say' in p));
     const text = parts.map((part, i) => {
       const gap = i > 0 ? ' ' : '';
-      if (typeof part === 'string') return `${gap}${part}`;
+      if ('say' in part) return `${gap}${t(part.say)}`;
       const img = (
         <img
           key={i}
@@ -369,7 +385,7 @@ export const EmoteWordsPreview = ({
     );
   });
   return (
-    <SettingPreview caption={EMOTE_WORD_CAPTIONS[look]}>
+    <SettingPreview caption={t(EMOTE_WORD_CAPTIONS[look])}>
       <div style={{ '--sn-emote-word-scale': wordScale } as CSSProperties}>
         <PreviewChat design={design}>{rows}</PreviewChat>
       </div>
@@ -399,23 +415,24 @@ const previewDesignOf = (stored: ChatDesignSettings | undefined): PreviewDesign 
 /** Sample chat whose middle line has the real mod slider. Letting go only
  *  names the step; nothing is sent from a preview. */
 export const ModSliderPreview = ({ stored }: { stored: ChatDesignSettings | undefined }) => {
+  const t = useT();
   const design = previewDesignOf(stored);
   const [released, setReleased] = useState<string | null>(null);
   return (
     <SettingPreview
       caption={
         released
-          ? `let go on ${released}; nothing is sent from the preview`
-          : `drag the left edge of ${LOOTGOBLIN.name}'s message to the right`
+          ? t('chat-preview-mod-slider-released', { step: released })
+          : t('chat-preview-mod-slider-drag', { name: LOOTGOBLIN.name })
       }
     >
       <PreviewChat design={design}>
         <Row>
-          <PreviewLine design={design} who={PIXELFOX} text="that clutch was unreal" minutesAgo={3} first />
+          <PreviewLine design={design} who={PIXELFOX} text={t('chat-preview-clutch')} minutesAgo={3} first />
         </Row>
         <Row open>
           <div className="group relative isolate">
-            <PreviewLine design={design} who={LOOTGOBLIN} text="free subs at the link in my bio" minutesAgo={2} />
+            <PreviewLine design={design} who={LOOTGOBLIN} text={t('chat-preview-free-subs')} minutesAgo={2} />
             <ModSlider
               provider="twitch"
               target={{ targetName: LOOTGOBLIN.name }}
@@ -426,17 +443,17 @@ export const ModSliderPreview = ({ stored }: { stored: ChatDesignSettings | unde
           </div>
         </Row>
         <Row>
-          <PreviewLine design={design} who={MOSSY} text="gg, that boss had no chance" minutesAgo={1} />
+          <PreviewLine design={design} who={MOSSY} text={t('chat-preview-boss')} minutesAgo={1} />
         </Row>
       </PreviewChat>
     </SettingPreview>
   );
 };
 
-const LINE_SAMPLES: { who: Chatter; text: string }[] = [
-  { who: PIXELFOX, text: 'that clutch was unreal' },
-  { who: LOOTGOBLIN, text: 'free subs at the link in my bio' },
-  { who: MOSSY, text: 'gg, that boss had no chance' },
+const LINE_SAMPLES: { who: Chatter; textKey: string }[] = [
+  { who: PIXELFOX, textKey: 'chat-preview-clutch' },
+  { who: LOOTGOBLIN, textKey: 'chat-preview-free-subs' },
+  { who: MOSSY, textKey: 'chat-preview-boss' },
 ];
 
 /** Sample chat with the real line buttons: the same picture, the same
@@ -444,6 +461,7 @@ const LINE_SAMPLES: { who: Chatter; text: string }[] = [
  *  timeout as chat. A click only names the action; nothing is sent from a
  *  preview. */
 export const ModLinePreview = ({ stored }: { stored: ChatDesignSettings | undefined }) => {
+  const t = useT();
   const design = previewDesignOf(stored);
   const steps = useModSliderSteps('twitch', useLineConfig());
   const sliderSteps = useModSliderSteps('twitch', useSliderConfig());
@@ -456,7 +474,7 @@ export const ModLinePreview = ({ stored }: { stored: ChatDesignSettings | undefi
   );
   const art = useLineArt(buttons, design.font_size, fit, setButtons);
   const show = stored?.mod_line_show === 'always' ? 'always' : 'hover';
-  const [clicked, setClicked] = useState<string | null>(null);
+  const [clicked, setClicked] = useState<{ label: string; name: string | null } | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const artRef = useRef<{ art: LineArt; buttons: LineButton[] } | null>(null);
   const wheelRef = useRef({ nudge, reset, around });
@@ -468,7 +486,7 @@ export const ModLinePreview = ({ stored }: { stored: ChatDesignSettings | undefi
     const el = hostRef.current;
     if (!el) return;
     const unbind = bindLineStrips(el, () => artRef.current, (hit) =>
-      setClicked(`clicked ${hit.label} on ${hit.request.targetName ?? 'that chatter'}'s line`),
+      setClicked({ label: hit.label, name: hit.request.targetName ?? null }),
     );
     const unbindWheel = bindLineWheel(
       el,
@@ -486,10 +504,15 @@ export const ModLinePreview = ({ stored }: { stored: ChatDesignSettings | undefi
     <SettingPreview
       caption={
         clicked
-          ? `${clicked}; nothing is sent from the preview`
+          ? t('chat-preview-nothing-sent', {
+              action: t('chat-preview-line-clicked', {
+                label: clicked.label,
+                name: clicked.name ?? t('chat-preview-that-chatter'),
+              }),
+            })
           : show === 'hover'
-            ? 'point at a line for its buttons; scroll over the timeout to change its length'
-            : 'one click on a line\'s button acts on that chatter; scroll over the timeout to change its length'
+            ? t('chat-preview-line-hover')
+            : t('chat-preview-line-always')
       }
     >
       <div ref={hostRef} style={art?.vars} data-line-show={show}>
@@ -499,7 +522,7 @@ export const ModLinePreview = ({ stored }: { stored: ChatDesignSettings | undefi
               <PreviewLine
                 design={design}
                 who={s.who}
-                text={s.text}
+                text={t(s.textKey)}
                 minutesAgo={LINE_SAMPLES.length - i}
                 first={i === 0}
                 lead={art && <ModLineButtons target={{ targetName: s.who.name }} messageId={`preview-${i}`} />}
@@ -518,26 +541,46 @@ export const ModLinePreview = ({ stored }: { stored: ChatDesignSettings | undefi
  *  Reply. A
  *  click only names the action; nothing is sent from a preview. */
 export const ModHoverPreview = ({ stored }: { stored: ChatDesignSettings | undefined }) => {
+  const t = useT();
   const design = previewDesignOf(stored);
-  const [clicked, setClicked] = useState<string | null>(null);
+  const [clicked, setClicked] = useState<{
+    kind: 'ban' | 'timeout' | 'delete' | 'pin' | 'copy' | 'reply';
+    seconds?: number;
+  } | null>(null);
   const [lengthsOpen, setLengthsOpen] = useState(false);
   const target = LOOTGOBLIN.name;
   const dockButton = 'p-1 rounded-md text-textSecondary hover:text-textPrimary hover:bg-surface-hover transition-colors';
+  const clickedAction = (): string => {
+    switch (clicked?.kind) {
+      case 'ban':
+        return t('chat-preview-hover-ban', { name: target });
+      case 'timeout':
+        return t('chat-preview-hover-timeout', { name: target, length: formatDuration(clicked?.seconds ?? 0) });
+      case 'delete':
+        return t('chat-preview-hover-delete', { name: target });
+      case 'pin':
+        return t('chat-preview-hover-pin');
+      case 'copy':
+        return t('chat-preview-hover-copy');
+      default:
+        return t('chat-preview-hover-reply', { name: target });
+    }
+  };
   return (
     <SettingPreview
       caption={
         clicked
-          ? `${clicked}; nothing is sent from the preview`
-          : `the buttons that show in the corner of the message under your pointer`
+          ? t('chat-preview-nothing-sent', { action: clickedAction() })
+          : t('chat-preview-hover-caption')
       }
     >
       <PreviewChat design={design}>
         <Row>
-          <PreviewLine design={design} who={PIXELFOX} text="that clutch was unreal" minutesAgo={3} first />
+          <PreviewLine design={design} who={PIXELFOX} text={t('chat-preview-clutch')} minutesAgo={3} first />
         </Row>
         <Row>
           <div className="relative isolate bg-glass">
-            <PreviewLine design={design} who={LOOTGOBLIN} text="free subs at the link in my bio" minutesAgo={2} />
+            <PreviewLine design={design} who={LOOTGOBLIN} text={t('chat-preview-free-subs')} minutesAgo={2} />
             <div
               className="absolute top-px right-2 z-[50] flex items-center gap-0.5 p-0.5 rounded-lg backdrop-blur-md border border-white/10 shadow-[0_4px_12px_rgba(0,0,0,0.4)]"
               style={{ backgroundColor: 'color-mix(in srgb, var(--color-background-tertiary) calc(95% + (1 - var(--glass-strength, 1)) * 5%), transparent)' }}
@@ -550,25 +593,25 @@ export const ModHoverPreview = ({ stored }: { stored: ChatDesignSettings | undef
                 lengthsOpen={lengthsOpen}
                 onLengthsOpen={setLengthsOpen}
                 onBan={(seconds) =>
-                  setClicked(seconds == null ? `ban ${target}` : `time out ${target} for ${formatDuration(seconds)}`)
+                  setClicked(seconds == null ? { kind: 'ban' } : { kind: 'timeout', seconds })
                 }
-                onDelete={() => setClicked(`delete ${target}'s message`)}
+                onDelete={() => setClicked({ kind: 'delete' })}
               />
               <div className="mx-0.5 h-4 w-px bg-textPrimary/15" />
-              <button type="button" aria-label="Pin message" onClick={() => setClicked('pin the message')} className={dockButton}>
+              <button type="button" aria-label={t('chat-dock-pin')} onClick={() => setClicked({ kind: 'pin' })} className={dockButton}>
                 <PushPin size={14} weight="bold" />
               </button>
-              <button type="button" aria-label="Copy message" onClick={() => setClicked('copy the message')} className={dockButton}>
+              <button type="button" aria-label={t('chat-preview-copy-message')} onClick={() => setClicked({ kind: 'copy' })} className={dockButton}>
                 <Copy size={14} weight="bold" />
               </button>
-              <button type="button" aria-label="Reply" onClick={() => setClicked(`reply to ${target}`)} className={dockButton}>
+              <button type="button" aria-label={t('chat-dock-reply')} onClick={() => setClicked({ kind: 'reply' })} className={dockButton}>
                 <ArrowBendUpLeft size={14} weight="bold" />
               </button>
             </div>
           </div>
         </Row>
         <Row>
-          <PreviewLine design={design} who={MOSSY} text="gg, that boss had no chance" minutesAgo={1} />
+          <PreviewLine design={design} who={MOSSY} text={t('chat-preview-boss')} minutesAgo={1} />
         </Row>
       </PreviewChat>
     </SettingPreview>
@@ -584,18 +627,19 @@ export const MessageLayoutPreview = ({
   design: PreviewDesign;
   entrance: string;
 }) => {
+  const t = useT();
   const [replay, setReplay] = useState(0);
   return (
-    <SettingPreview caption="how messages sit in your chat" onReplay={() => setReplay((n) => n + 1)}>
+    <SettingPreview caption={t('chat-preview-layout-caption')} onReplay={() => setReplay((n) => n + 1)}>
       <PreviewChat design={design} entrance={entrance}>
         <Row>
-          <PreviewLine design={design} who={PIXELFOX} text="that clutch was unreal" minutesAgo={3} first />
+          <PreviewLine design={design} who={PIXELFOX} text={t('chat-preview-clutch')} minutesAgo={3} first />
         </Row>
         <Row>
-          <PreviewLine design={design} who={MOSSY} text="gg, that boss had no chance" minutesAgo={2} />
+          <PreviewLine design={design} who={MOSSY} text={t('chat-preview-boss')} minutesAgo={2} />
         </Row>
         <Row key={`${entrance}-${replay}`}>
-          <PreviewLine design={design} who={QUIETSTORM} text="first time catching this live, hi chat" minutesAgo={0} />
+          <PreviewLine design={design} who={QUIETSTORM} text={t('chat-preview-first-time')} minutesAgo={0} />
         </Row>
         <div
           aria-hidden
@@ -616,16 +660,17 @@ export const EventRowPreview = ({
   design: PreviewDesign;
   events: ChatEventSettings;
 }) => {
+  const t = useT();
   const [replay, setReplay] = useState(0);
   const glint = events.event_animation && events.event_animation !== 'none';
   const pad = calculateChatRowPadding(design.message_spacing, design.padding_style);
   const adjust = useNameColorAdjust();
   const look = `${events.event_style ?? 'cards'}-${events.event_animation ?? 'none'}-${events.event_animate_repeat ? 1 : 0}-${events.event_outline_color ?? ''}`;
   return (
-    <SettingPreview caption="a gift sub in your chat" onReplay={glint ? () => setReplay((n) => n + 1) : undefined}>
+    <SettingPreview caption={t('chat-preview-gift-caption')} onReplay={glint ? () => setReplay((n) => n + 1) : undefined}>
       <PreviewChat design={design}>
         <Row>
-          <PreviewLine design={design} who={PIXELFOX} text="that clutch was unreal" minutesAgo={2} first />
+          <PreviewLine design={design} who={PIXELFOX} text={t('chat-preview-clutch')} minutesAgo={2} first />
         </Row>
         <div className="chat-message-row" key={`${look}-${replay}`}>
           {/* Event rows always carry their top rule, divider setting or not. */}
@@ -645,14 +690,20 @@ export const EventRowPreview = ({
                 className="min-w-0 flex-1 leading-relaxed font-semibold text-white"
                 style={{ fontSize: `${design.font_size}px` }}
               >
-                <span style={{ color: adjust(MOSSY.color) ?? MOSSY.color }}>{MOSSY.name}</span> gifted a
-                subscription to <span style={{ color: adjust(QUIETSTORM.color) ?? QUIETSTORM.color }}>{QUIETSTORM.name}</span>!
+                <Rich
+                  id="chat-preview-gift-line"
+                  args={{ from: MOSSY.name, to: QUIETSTORM.name }}
+                  tags={{
+                    from: (name) => <span style={{ color: adjust(MOSSY.color) ?? MOSSY.color }}>{name}</span>,
+                    to: (name) => <span style={{ color: adjust(QUIETSTORM.color) ?? QUIETSTORM.color }}>{name}</span>,
+                  }}
+                />
               </p>
             </div>
           </div>
         </div>
         <Row>
-          <PreviewLine design={design} who={LOOTGOBLIN} text="welcome to the club" minutesAgo={1} />
+          <PreviewLine design={design} who={LOOTGOBLIN} text={t('chat-preview-welcome')} minutesAgo={1} />
         </Row>
       </PreviewChat>
     </SettingPreview>
@@ -660,9 +711,9 @@ export const EventRowPreview = ({
 };
 
 const REDEMPTION_CAPTIONS: Record<NonNullable<ChatEventSettings['redemption_style']>, string> = {
-  gradient: 'a highlighted message, in a banded wash',
-  solid: 'a highlighted message, in one even tint',
-  edge: 'a highlighted message, with a bar down its left side',
+  gradient: 'chat-preview-redemption-gradient',
+  solid: 'chat-preview-redemption-solid',
+  edge: 'chat-preview-redemption-edge',
 };
 
 /** A Highlight My Message row between ordinary lines, dressed by the same
@@ -674,23 +725,24 @@ export const RedemptionRowPreview = ({
   design: PreviewDesign;
   events: ChatEventSettings;
 }) => {
+  const t = useT();
   const pad = calculateChatRowPadding(design.message_spacing, design.padding_style);
   return (
-    <SettingPreview caption={REDEMPTION_CAPTIONS[events.redemption_style ?? 'gradient'] ?? REDEMPTION_CAPTIONS.gradient}>
+    <SettingPreview caption={t(REDEMPTION_CAPTIONS[events.redemption_style ?? 'gradient'] ?? REDEMPTION_CAPTIONS.gradient)}>
       <PreviewChat design={design}>
         <Row>
-          <PreviewLine design={design} who={PIXELFOX} text="that clutch was unreal" minutesAgo={2} first />
+          <PreviewLine design={design} who={PIXELFOX} text={t('chat-preview-clutch')} minutesAgo={2} first />
         </Row>
         <div className="chat-message-row">
           <div className={redemptionRowClass(events)} style={redemptionRowStyle(events)}>
             <div className="pt-1" style={{ paddingLeft: `${pad.padX}px`, paddingRight: `${pad.padX}px` }}>
-              <RedemptionLabel label="Redeemed Highlight My Message" />
+              <RedemptionLabel label={t('chat-preview-redeemed')} />
             </div>
-            <PreviewLine design={design} who={QUIETSTORM} text="GG chat, best stream all week" minutesAgo={1} first />
+            <PreviewLine design={design} who={QUIETSTORM} text={t('chat-preview-gg-chat')} minutesAgo={1} first />
           </div>
         </div>
         <Row>
-          <PreviewLine design={design} who={LOOTGOBLIN} text="welcome to the club" minutesAgo={1} />
+          <PreviewLine design={design} who={LOOTGOBLIN} text={t('chat-preview-welcome')} minutesAgo={1} />
         </Row>
       </PreviewChat>
     </SettingPreview>
@@ -700,6 +752,7 @@ export const RedemptionRowPreview = ({
 /** A mention drawn the way chat draws it (chat/mentionStyle), in a plain line
  *  and inside a /me line, where the slant setting shows. */
 export const MentionPreview = ({ design, look }: { design: PreviewDesign; look: MentionLook }) => {
+  const t = useT();
   const adjust = useNameColorAdjust();
   const mention = (who: Chatter) => {
     const c = adjust(who.color) ?? who.color;
@@ -710,13 +763,13 @@ export const MentionPreview = ({ design, look }: { design: PreviewDesign; look: 
     );
   };
   return (
-    <SettingPreview caption="a mention, and one inside a /me message">
+    <SettingPreview caption={t('chat-preview-mention-caption')}>
       <PreviewChat design={design}>
         <Row>
           <PreviewLine
             design={design}
             who={PIXELFOX}
-            text={<>{mention(MOSSY)} that clutch was unreal</>}
+            text={<>{mention(MOSSY)} {t('chat-preview-clutch')}</>}
             minutesAgo={2}
             first
           />
@@ -725,7 +778,13 @@ export const MentionPreview = ({ design, look }: { design: PreviewDesign; look: 
           <PreviewLine
             design={design}
             who={LOOTGOBLIN}
-            text={<>high-fives {mention(QUIETSTORM)}</>}
+            text={
+              <Rich
+                id="chat-preview-high-fives"
+                args={{ name: QUIETSTORM.name }}
+                tags={{ who: () => mention(QUIETSTORM) }}
+              />
+            }
             minutesAgo={1}
             action
           />
@@ -737,7 +796,9 @@ export const MentionPreview = ({ design, look }: { design: PreviewDesign; look: 
 
 interface MarkSample {
   who: Chatter;
-  text: string;
+  /** `text` is for words that read the same in every language. */
+  textKey?: string;
+  text?: string;
   mark?: ScrollbarMarkKind;
   color?: string;
 }
@@ -745,21 +806,21 @@ interface MarkSample {
 // A stretch of chat with one of each mark kind, scrolled to its newest lines
 // so the marked ones sit above, out of sight, as they do when you read back.
 const MARK_SAMPLES: MarkSample[] = [
-  { who: MOSSY, text: 'evening chat' },
-  { who: PIXELFOX, text: '@you did you catch that play?', mark: 'mention' },
-  { who: LOOTGOBLIN, text: 'subscribed for 6 months!', mark: 'sub' },
+  { who: MOSSY, textKey: 'chat-preview-mark-evening' },
+  { who: PIXELFOX, textKey: 'chat-preview-mark-mention', mark: 'mention' },
+  { who: LOOTGOBLIN, textKey: 'chat-preview-mark-sub', mark: 'sub' },
   { who: QUIETSTORM, text: 'lol' },
-  { who: MOSSY, text: 'Drops are live, link in the panels', mark: 'announcement', color: '#22c55e' },
-  { who: PIXELFOX, text: 'that clutch though', mark: 'highlight' },
+  { who: MOSSY, textKey: 'chat-preview-mark-drops', mark: 'announcement', color: '#22c55e' },
+  { who: PIXELFOX, textKey: 'chat-preview-mark-clutch-though', mark: 'highlight' },
   { who: LOOTGOBLIN, text: 'GG' },
-  { who: QUIETSTORM, text: 'schedule is in the about tab', mark: 'pinned' },
-  { who: MOSSY, text: 'is raiding with 120 viewers', mark: 'raid' },
-  { who: PIXELFOX, text: 'hydrate check' },
-  { who: LOOTGOBLIN, text: 'first time here, hi!', mark: 'first_time', color: '#a855f7' },
-  { who: QUIETSTORM, text: 'redeemed Hydrate', mark: 'redeem' },
-  { who: MOSSY, text: 'back to the queue' },
-  { who: PIXELFOX, text: 'one more game' },
-  { who: LOOTGOBLIN, text: 'he is so locked in' },
+  { who: QUIETSTORM, textKey: 'chat-preview-mark-schedule', mark: 'pinned' },
+  { who: MOSSY, textKey: 'chat-preview-mark-raid', mark: 'raid' },
+  { who: PIXELFOX, textKey: 'chat-preview-mark-hydrate' },
+  { who: LOOTGOBLIN, textKey: 'chat-preview-mark-first-time', mark: 'first_time', color: '#a855f7' },
+  { who: QUIETSTORM, textKey: 'chat-preview-mark-redeemed', mark: 'redeem' },
+  { who: MOSSY, textKey: 'chat-preview-mark-queue' },
+  { who: PIXELFOX, textKey: 'chat-preview-mark-one-more' },
+  { who: LOOTGOBLIN, textKey: 'chat-preview-mark-locked-in' },
   { who: QUIETSTORM, text: 'POG' },
 ];
 
@@ -776,6 +837,7 @@ export const ScrollbarMarksPreview = ({
   kinds: readonly string[];
   mentionColor?: string;
 }) => {
+  const t = useT();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const marks = useMemo(() => {
@@ -799,14 +861,14 @@ export const ScrollbarMarksPreview = ({
   }, [design.font_size, design.message_spacing, design.padding_style, design.show_timestamps, design.timestamp_position]);
 
   return (
-    <SettingPreview caption={kinds.length ? 'ticks mark what is above, while you read back' : 'no kinds are on'}>
+    <SettingPreview caption={kinds.length ? t('chat-preview-marks-on') : t('chat-preview-marks-off')}>
       <div className="glass-panel relative overflow-hidden rounded-lg">
         <div className="relative h-36">
           <div ref={scrollerRef} className="h-full overflow-y-auto overflow-x-hidden scrollbar-thin">
             <div ref={contentRef} className={`flex flex-col py-1${design.alternating_backgrounds ? ' chat-striped sn-stripe-by-position' : ''}`}>
               {MARK_SAMPLES.map((s, i) => (
                 <div key={sampleId(i)} data-message-id={sampleId(i)} className="chat-message-row">
-                  <PreviewLine design={design} who={s.who} text={s.text} minutesAgo={MARK_SAMPLES.length - i} first={i === 0} />
+                  <PreviewLine design={design} who={s.who} text={s.textKey ? t(s.textKey) : s.text} minutesAgo={MARK_SAMPLES.length - i} first={i === 0} />
                 </div>
               ))}
             </div>
@@ -820,36 +882,36 @@ export const ScrollbarMarksPreview = ({
 
 /** Followers-only (10 minutes) and slow mode (30 s), in the words Rust ships
  *  for them (services/room_modes.rs, several_modes_list_most_limiting_first). */
-const SAMPLE_ROOM_MODES: RoomModeView = {
+const sampleRoomModes = (t: TranslateFn): RoomModeView => ({
   modes: [
     {
       kind: 'followers_only',
-      label: 'Followers-only chat (10 minutes)',
-      compact: 'Followers-only (10m)',
-      short: 'Followers 10m',
-      detail: 'Only accounts that have followed for 10 minutes can chat.',
+      label: t('chat-preview-room-followers-label'),
+      compact: t('chat-preview-room-followers-compact'),
+      short: t('chat-preview-room-followers-short'),
+      detail: t('chat-preview-room-followers-detail'),
       applies_to_you: null,
     },
     {
       kind: 'slow',
-      label: 'Slow mode (30 seconds)',
-      compact: 'Slow mode (30s)',
-      short: 'Slow 30s',
-      detail: 'Chatters wait 30 seconds between messages.',
+      label: t('chat-preview-room-slow-label'),
+      compact: t('chat-preview-room-slow-compact'),
+      short: t('chat-preview-room-slow-short'),
+      detail: t('chat-preview-room-slow-detail'),
       applies_to_you: true,
     },
   ],
-  chip: 'Followers 10m',
+  chip: t('chat-preview-room-followers-short'),
   exempt: false,
-  prompt: 'You can chat in 4 minutes',
-  prompt_short: 'Chat in 4m',
+  prompt: t('chat-preview-room-prompt'),
+  prompt_short: t('chat-preview-room-prompt-short'),
   standing: null,
   slow_seconds: 30,
-};
+});
 
 const ROOM_MODE_CAPTIONS: Record<'chip' | 'prompt', string> = {
-  chip: 'a followers-only room in slow mode; hover the chip for both',
-  prompt: 'a 10-minute followers-only room you followed 6 minutes ago',
+  chip: 'chat-preview-room-chip-caption',
+  prompt: 'chat-preview-room-prompt-caption',
 };
 
 const sampleTwitchBadge = (key: string, title: string, art: string): ResolvedTwitchBadge => ({
@@ -883,6 +945,7 @@ const SAMPLE_ADDONS: ThirdPartyBadge[] = [
 /** One sample row with seven badges at the chosen limit. The chip is the real
  *  one, so hovering it shows the real strip. */
 export const BadgeFoldPreview = ({ limit, design }: { limit: number; design?: BadgeDisplaySettings }) => {
+  const t = useT();
   // The saved badge order (SN-296) and visibility settings, so the sample folds as chat would.
   const badgeRank = useBadgeOrder();
   const visible = visibleChatterBadges(design, SAMPLE_TWITCH, null, SAMPLE_ADDONS);
@@ -902,7 +965,7 @@ export const BadgeFoldPreview = ({ limit, design }: { limit: number; design?: Ba
           />
         </span>
         <span className="font-bold">SampleChatter</span>
-        <span>: hello chat</span>
+        <span>: {t('chat-preview-hello-chat')}</span>
       </div>
     </SettingPreview>
   );
@@ -937,9 +1000,6 @@ const ORDER_LINE_STYLE = {
 const orderTierWord = (tier: string): string =>
   tier === 'platform' ? 'Twitch' : (BADGE_PROVIDERS.find((p) => p.id === tier)?.label ?? tier);
 
-const joinWords = (words: readonly string[]): string =>
-  words.length <= 1 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
-
 /** Settings > Chat > Badge order's live line: the real badge strip in the
  *  order being edited (the in-gesture order while a row is moving), each badge
  *  gliding to its new place. Hidden tiers are left out as chat leaves them
@@ -956,15 +1016,17 @@ export const BadgeOrderPreview = ({
   foldLimit: number;
   instant: boolean;
 }) => {
-  const allOff = !ORDER_SAMPLE_TIERS.some((tier) => isShown(tier));
+  const t = useT();
+  const fmt = useFormat();
+  const allOff =!ORDER_SAMPLE_TIERS.some((tier) => isShown(tier));
   const visible = (tier: string) => allOff || isShown(tier);
   const twitch = visible('platform') ? SAMPLE_TWITCH : NO_TWITCH;
   const addons = ORDER_SAMPLE_ADDONS.filter((b) => visible(badgeTierId(b.provider)));
   const rank = badgeOrderRank(order);
   const drawn = rank.order.filter((tier) => ORDER_SAMPLE_TIERS.includes(tier) && visible(tier));
   const caption = allOff
-    ? 'Every badge in this sample is turned off'
-    : `Sample badges from ${joinWords(drawn.map(orderTierWord))}`;
+    ? t('chat-preview-badges-all-off')
+    : t('chat-preview-badges-from', { list: fmt.list(drawn.map(orderTierWord)) });
   const transition = instant ? ORDER_INSTANT : REORDER_SPRING;
   return (
     <SettingPreview caption={caption}>
@@ -992,7 +1054,7 @@ export const BadgeOrderPreview = ({
             />
           </span>
           <span className="font-bold">SampleChatter</span>
-          <span>: hello chat</span>
+          <span>: {t('chat-preview-hello-chat')}</span>
         </div>
       </div>
     </SettingPreview>
@@ -1001,23 +1063,28 @@ export const BadgeOrderPreview = ({
 
 /** The message box in a room with chat modes on, drawn the chosen way: the
  *  real chip, or the prompt in place of "Send a message". */
-export const RoomModesPreview = ({ style }: { style: 'chip' | 'prompt' }) => (
-  <SettingPreview caption={ROOM_MODE_CAPTIONS[style]}>
-    <div className="sn-composer-field relative flex items-center">
-      <div
-        className="glass-input flex h-9 w-full items-center rounded-lg pl-3 text-sm text-textSecondary"
-        style={{ paddingRight: 'var(--sn-room-pad, 12px)' }}
-      >
-        <span className="truncate">{style === 'prompt' ? SAMPLE_ROOM_MODES.prompt : 'Send a message'}</span>
+export const RoomModesPreview = ({ style }: { style: 'chip' | 'prompt' }) => {
+  const t = useT();
+  const view = sampleRoomModes(t);
+  return (
+    <SettingPreview caption={t(ROOM_MODE_CAPTIONS[style])}>
+      <div className="sn-composer-field relative flex items-center">
+        <div
+          className="glass-input flex h-9 w-full items-center rounded-lg pl-3 text-sm text-textSecondary"
+          style={{ paddingRight: 'var(--sn-room-pad, 12px)' }}
+        >
+          <span className="truncate">{style === 'prompt' ? view.prompt : t('chat-send-placeholder')}</span>
+        </div>
+        {style === 'chip' && <RoomModeIndicator view={view} />}
       </div>
-      {style === 'chip' && <RoomModeIndicator view={SAMPLE_ROOM_MODES} />}
-    </div>
-  </SettingPreview>
-);
+    </SettingPreview>
+  );
+};
 
 /** The phones' message bar with the inbox tray at the chosen end and the chat
  *  menu at the other, drawn as the composer draws them; nothing in it acts. */
 export const InboxButtonPreview = ({ side }: { side: 'left' | 'right' }) => {
+  const t = useT();
   const tray = (
     <span className="chrome-glaze chrome-glaze--control relative shrink-0 flex items-center justify-center w-10 h-10 text-textSecondary">
       <Inbox size={19} strokeWidth={2} />
@@ -1032,11 +1099,11 @@ export const InboxButtonPreview = ({ side }: { side: 'left' | 'right' }) => {
     </span>
   );
   return (
-    <SettingPreview caption={side === 'right' ? 'the inbox under a right thumb' : 'the inbox on the left, the chat menu on the right'}>
+    <SettingPreview caption={side === 'right' ? t('chat-preview-inbox-right') : t('chat-preview-inbox-left')}>
       <div className="flex items-center gap-1.5" aria-hidden>
         {side === 'left' ? tray : menu}
         <span className="glass-input flex-1 min-w-0 h-10 flex items-center px-3 text-[15px] text-textMuted">
-          <span className="truncate">Send a message</span>
+          <span className="truncate">{t('chat-send-placeholder')}</span>
         </span>
         {side === 'left' ? menu : tray}
       </div>
@@ -1061,12 +1128,13 @@ export const MentionRowPreview = ({
   mentionColor: string;
   replyColor: string;
 }) => {
+  const t = useT();
   const rows: { who: Chatter; text: string; color: string }[] = [
-    { who: PIXELFOX, text: '@you that clutch was unreal', color: mentionColor },
-    { who: MOSSY, text: 'right? best play of the night', color: replyColor },
+    { who: PIXELFOX, text: t('chat-preview-mention-you'), color: mentionColor },
+    { who: MOSSY, text: t('chat-preview-reply-you'), color: replyColor },
   ];
   return (
-    <SettingPreview caption={hold ? 'a mention and a reply to you, tinted the whole time' : 'a mention and a reply to you after the flash'}>
+    <SettingPreview caption={hold ? t('chat-preview-mention-row-hold') : t('chat-preview-mention-row-flash')}>
       <PreviewChat design={design}>
         {rows.map((r, i) => (
           <Row key={i}>

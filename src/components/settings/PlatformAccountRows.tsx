@@ -9,6 +9,7 @@ import type { PlatformId } from '../../services/platformAccountService';
 import { Tooltip } from '../ui/Tooltip';
 import { SevenTvAvatar } from '../SevenTvAvatar';
 import { sevenTvIdForStream } from '../../services/sevenTvPictures';
+import { useT } from '../../i18n';
 
 /**
  * Kick and YouTube account rows, in the same visual language as the Twitch
@@ -23,6 +24,7 @@ import { sevenTvIdForStream } from '../../services/sevenTvPictures';
 const PLATFORMS: PlatformId[] = ['kick', 'youtube', 'tiktok'];
 
 export default function PlatformAccountRows() {
+  const t = useT();
   // Only what this build can sign in to, plus anything already connected (so it
   // can still be signed out).
   const kick = usePlatformAccountStore((s) => s.kick.canSignIn || s.kick.connected);
@@ -32,25 +34,23 @@ export default function PlatformAccountRows() {
   return (
     <div className="space-y-1.5">
       <p className="text-[11px] font-medium uppercase tracking-wide text-textMuted">
-        Other platforms
+        {t('platform-account-rows-title')}
       </p>
       {PLATFORMS.filter((p) => offered[p]).map((p) => (
         <PlatformRow key={p} provider={p} />
       ))}
       <p className="text-xs text-textMuted">
-        Watching on one of these uses that account — for following, chatting and
-        anything it unlocks. Your StreamNook badge and atmosphere also appear on
-        your messages there, for anyone else watching in StreamNook.
+        {t('platform-account-rows-intro')}
       </p>
       <p className="text-xs text-textMuted">
-        On TikTok, signing in also shows which creators you follow are live and
-        plays 18+ LIVEs. Your StreamNook badge does not appear on TikTok messages.
+        {t('platform-account-rows-tiktok')}
       </p>
     </div>
   );
 }
 
 function PlatformRow({ provider }: { provider: PlatformId }) {
+  const t = useT();
   const state = usePlatformAccountStore((s) => s[provider]);
   const connect = usePlatformAccountStore((s) => s.connect);
   const disconnect = usePlatformAccountStore((s) => s.disconnect);
@@ -83,17 +83,17 @@ function PlatformRow({ provider }: { provider: PlatformId }) {
         ? state.handle
           ? `@${state.handle}`
           : meta.label
-        : 'Not connected'
+        : t('platform-account-rows-not-connected')
       : connected
         ? [
             channelCount > 0
-              ? `${meta.label} · ${channelCount} channel${channelCount === 1 ? '' : 's'}`
+              ? t('platform-account-rows-channels', { label: meta.label, count: channelCount })
               : meta.label,
-            cosmeticsFollow ? 'cosmetics on' : null,
+            cosmeticsFollow ? t('platform-account-rows-cosmetics-on') : null,
           ]
             .filter(Boolean)
             .join(' · ')
-        : 'Not connected');
+        : t('platform-account-rows-not-connected'));
 
   return (
     <div className="flex items-center gap-3 rounded-lg px-3 py-2.5 bg-white/[0.03]">
@@ -144,7 +144,7 @@ function PlatformRow({ provider }: { provider: PlatformId }) {
               onClick={() => setConfirmDisconnect(false)}
               className="text-[11px] text-textMuted hover:text-textPrimary px-2 py-1 rounded-md hover:bg-white/[0.05] transition-colors"
             >
-              Cancel
+              {t('common-cancel')}
             </button>
             <button
               onClick={() => {
@@ -153,7 +153,7 @@ function PlatformRow({ provider }: { provider: PlatformId }) {
               }}
               className="text-[11px] font-medium text-red-400 hover:bg-red-500/10 px-2 py-1 rounded-md transition-colors"
             >
-              Disconnect
+              {t('common-disconnect')}
             </button>
           </div>
         ) : (
@@ -163,22 +163,22 @@ function PlatformRow({ provider }: { provider: PlatformId }) {
                 without this the other channels are unreachable. Quiet and secondary:
                 most people have exactly one and will never press it. */}
             {provider === 'youtube' && (
-              <Tooltip content="Switch channel (each one has its own subscriptions)">
+              <Tooltip content={t('platform-account-rows-switch-channel-tip')}>
                 <button
                   onClick={() => {
                     void invoke('open_youtube_channel_switcher').catch(() => {});
                   }}
-                  aria-label="Switch YouTube channel"
+                  aria-label={t('platform-account-rows-switch-channel')}
                   className="p-1.5 text-textMuted hover:text-textPrimary hover:bg-white/[0.05] rounded-md transition-colors"
                 >
                   <Users size={15} />
                 </button>
               </Tooltip>
             )}
-            <Tooltip content={`Disconnect ${meta.label}`}>
+            <Tooltip content={t('platform-account-rows-disconnect', { name: meta.label })}>
               <button
                 onClick={() => setConfirmDisconnect(true)}
-                aria-label={`Disconnect ${meta.label}`}
+                aria-label={t('platform-account-rows-disconnect', { name: meta.label })}
                 className="p-1.5 text-textMuted hover:text-red-400 hover:bg-red-500/10 rounded-md transition-colors"
               >
                 <Unlink size={15} />
@@ -191,7 +191,7 @@ function PlatformRow({ provider }: { provider: PlatformId }) {
           onClick={() => void connect(provider)}
           className="px-3 py-1.5 text-sm font-medium glass-button flex-shrink-0"
         >
-          Connect
+          {t('common-connect')}
         </button>
       )}
     </div>

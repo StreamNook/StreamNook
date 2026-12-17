@@ -15,6 +15,7 @@ import { setSettingsFields } from '../../utils/settingsFields';
 import { Dropdown } from '../ui/Dropdown';
 import { Toggle } from '../ui/Toggle';
 import { Tooltip } from '../ui/Tooltip';
+import { t as translate, useT } from '../../i18n';
 
 const PANEL_WIDTH = 252;
 const LANGUAGES = TARGET_LANGUAGE_OPTIONS.map(({ code, label }) => ({ value: code, label }));
@@ -31,6 +32,7 @@ interface ChatTranslateButtonProps {
 }
 
 export default function ChatTranslateButton({ chat, rooms, variant = 'header', always = false, onOpenChange }: ChatTranslateButtonProps) {
+  const t = useT();
   const { open, close, toggle, triggerRef, panelRef, markInside, style } = useHeaderPanel(PANEL_WIDTH);
   const settings = useAppStore((s) => s.settings.chat_translation);
   const everyChat = settings?.auto_translate_global === true;
@@ -52,19 +54,27 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header', a
   const coming = waiting?.state === 'downloading';
   const status = !waiting
     ? on
-      ? `Translating to ${target || 'your language'}`
-      : 'Translate chat'
+      ? target
+        ? t('chat-translate-button-translating-to', { language: target })
+        : t('chat-translate-button-translating')
+      : t('chat-translate-button-title')
     : coming
-      ? `Getting ${waiting.name} ${waiting.percent}%`
+      ? t('chat-translate-button-getting', { name: waiting.name, percent: waiting.percent })
       : waiting.state === 'removed'
-        ? `${waiting.name} isn't on this device`
-        : `Couldn't get ${waiting.name}`;
+        ? t('chat-translate-button-removed', { name: waiting.name })
+        : t('chat-translate-button-failed', { name: waiting.name });
   const Glyph = !waiting || coming ? Translate : waiting.state === 'removed' ? DownloadSimple : ArrowClockwise;
 
   const getLanguage = () => {
     if (!waiting) return;
     void invoke('get_translation_language', { code: waiting.code }).catch(() => {
-      useAppStore.getState().addToast(`Couldn't get ${waiting.name}`, 'error');
+      useAppStore.getState().addToast(translate('chat-translate-button-failed', { name: waiting.name }), 'error');
+    });
+  };
+
+  const changeLanguage = (code: string) => {
+    void setSettingsFields({ 'chat_translation.target_language': code }).catch(() => {
+      useAppStore.getState().addToast(translate('chat-translate-button-change-failed'), 'error');
     });
   };
 
@@ -102,7 +112,7 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header', a
             <motion.div
               ref={panelRef}
               role="dialog"
-              aria-label="Translate chat"
+              aria-label={t('chat-translate-button-title')}
               data-sn-owns-keys=""
               onPointerDownCapture={markInside}
               onClick={(e) => e.stopPropagation()}
@@ -116,15 +126,17 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header', a
               <div className="flex items-center justify-between gap-3 px-2 py-1.5">
                 <div className="min-w-0">
                   <div className="text-[13px] font-medium text-textPrimary">
-                    {everyChat ? 'Translate every chat' : 'Translate this chat'}
+                    {everyChat ? t('chat-translate-button-every-chat') : t('chat-translate-button-this-chat')}
                   </div>
                   <div className="mt-0.5 text-[11.5px] leading-4 text-textSecondary">
-                    {target ? `New messages show in ${target}` : 'New messages show in your language'}
+                    {target
+                      ? t('chat-translate-button-shows-in', { language: target })
+                      : t('chat-translate-button-shows-in-yours')}
                   </div>
                 </div>
                 <Toggle
                   enabled={on}
-                  ariaLabel={everyChat ? 'Translate every chat' : 'Translate this chat'}
+                  ariaLabel={everyChat ? t('chat-translate-button-every-chat') : t('chat-translate-button-this-chat')}
                   onChange={() => (everyChat ? stopTranslatingEveryChat() : chat && translateWholeChat(chat, !on))}
                 />
               </div>
@@ -142,13 +154,13 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header', a
                     </>
                   ) : (
                     <div className="flex items-center justify-between gap-3">
-                      <span>{waiting.state === 'removed' ? `${status}.` : languageProblem(waiting)}</span>
+                      <span>{waiting.state === 'removed' ? t('chat-translate-button-removed-note', { name: waiting.name }) : languageProblem(waiting)}</span>
                       <button
                         type="button"
                         onClick={getLanguage}
                         className="shrink-0 rounded-md px-2 py-1 font-medium text-textPrimary transition-colors hover:bg-textPrimary/[0.08]"
                       >
-                        {waiting.state === 'removed' ? 'Download' : 'Try again'}
+                        {waiting.state === 'removed' ? t('chat-translate-button-download') : t('common-try-again')}
                       </button>
                     </div>
                   )}
@@ -156,18 +168,14 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header', a
               )}
               <div className="mx-2 my-1 h-px bg-borderSubtle" />
               <div className="flex items-center justify-between gap-3 py-0.5 pl-2 pr-1 text-[12px] text-textSecondary">
-                <span>Into</span>
+                <span>{t('chat-translate-button-into')}</span>
                 <Dropdown
                   bare
                   align="right"
-                  ariaLabel="Translate into"
+                  ariaLabel={t('chat-translate-button-into-label')}
                   value={settings?.target_language ?? 'en'}
                   options={LANGUAGES}
-                  onChange={(code) => {
-                    void setSettingsFields({ 'chat_translation.target_language': code }).catch(() => {
-                      useAppStore.getState().addToast("Couldn't change the language", 'error');
-                    });
-                  }}
+                  onChange={changeLanguage}
                   className="rounded-lg px-1 py-1 text-[12px] text-textPrimary"
                 />
               </div>
@@ -179,7 +187,7 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header', a
                 }}
                 className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left text-[12px] text-textSecondary transition-colors hover:bg-textPrimary/[0.06]"
               >
-                <span>From</span>
+                <span>{t('chat-translate-button-from')}</span>
                 <span className="flex min-w-0 items-center gap-1 text-textPrimary">
                   <span className="truncate">{sources}</span>
                   <CaretRight size={11} weight="bold" className="shrink-0 text-textSecondary" aria-hidden />

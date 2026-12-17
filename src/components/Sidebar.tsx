@@ -221,7 +221,7 @@ const StreamItem = memo(({
                     </div>
                 )}
                 {isSubscribed && (
-                    <Tooltip content="Subscribed" delay={100} side="right">
+                    <Tooltip content={t('sidebar-subscribed')} delay={100} side="right">
                         <div className="absolute -bottom-0.5 -left-0.5 w-3 h-3 rounded-full bg-accent border-2 border-background flex items-center justify-center">
                             <Star size={6} className="text-white" fill="currentColor" />
                         </div>
@@ -283,7 +283,7 @@ const StreamItem = memo(({
                             says what is on instead. Never a made-up category. */}
                         <span className="truncate">{stream.game_name || stream.title}</span>
                         {hasDrops && (
-                            <Tooltip content="Drops enabled" delay={100} side="top">
+                            <Tooltip content={t('sidebar-drops-enabled')} delay={100} side="top">
                                 <span>
                                     <Package size={11} weight="fill" className="text-accent-on-surface flex-shrink-0" />
                                 </span>
@@ -321,10 +321,10 @@ const StreamItem = memo(({
                         );
                     })()}
                     {showFavorite ? (
-                        <Tooltip content={isFavorite ? 'Remove from favorites' : 'Add to favorites'} delay={200} side="top" suppressPointerFocus>
+                        <Tooltip content={isFavorite ? t('sidebar-remove-favorite') : t('sidebar-add-favorite')} delay={200} side="top" suppressPointerFocus>
                             <button
                                 onClick={(e) => onFavoriteClick(e, stream)}
-                                aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                                aria-label={isFavorite ? t('sidebar-remove-favorite') : t('sidebar-add-favorite')}
                                 className="grid h-4 w-4 place-items-center bg-transparent transition-transform duration-300 hover:scale-110 active:scale-95"
                             >
                                 <Heart
@@ -1027,7 +1027,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                 )}
 
                 {showExpanded && (
-                    <Tooltip content="Drag to resize sidebar" delay={500} side="right">
+                    <Tooltip content={t('sidebar-drag-resize')} delay={500} side="right">
                         <div
                             className={`
                                 absolute ${onRight ? 'left-0' : 'right-0'} top-0 w-1 h-full cursor-ew-resize z-10
@@ -1047,10 +1047,10 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                         ${showExpanded ? 'justify-between' : 'justify-center'}
                     `}>
                         {showExpanded && (
-                            <span className="text-sm font-semibold text-textPrimary">Streams</span>
+                            <span className="text-sm font-semibold text-textPrimary">{t('sidebar-streams')}</span>
                         )}
                         {sidebarMode === 'compact' && !expandOnHover && (
-                            <Tooltip content={isManuallyExpanded ? 'Collapse sidebar' : 'Expand sidebar'} delay={200} side={onRight ? 'left' : 'right'}>
+                            <Tooltip content={isManuallyExpanded ? t('sidebar-collapse') : t('sidebar-expand')} delay={200} side={onRight ? 'left' : 'right'}>
                                 <button
                                     onClick={() => setIsManuallyExpanded(!isManuallyExpanded)}
                                     className="p-1.5 rounded hover:bg-surface-hover text-textSecondary hover:text-textPrimary transition-all"
@@ -1062,10 +1062,10 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                             </Tooltip>
                         )}
                         {sidebarMode === 'expanded' && (
-                            <Tooltip content="Hide sidebar (hover edge to reopen)" delay={200} side={onRight ? 'left' : 'right'}>
+                            <Tooltip content={t('sidebar-hide-tip')} delay={200} side={onRight ? 'left' : 'right'}>
                                 <button
                                     type="button"
-                                    aria-label="Hide sidebar"
+                                    aria-label={t('sidebar-hide')}
                                     onClick={() => {
                                         saveSidebarSettings('hidden', expandOnHover, showRecommended);
                                         setIsHovered(false);
@@ -1078,10 +1078,10 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                             </Tooltip>
                         )}
                         {sidebarMode === 'hidden' && chosenSidebarMode === 'hidden' && showExpanded && (
-                            <Tooltip content="Pin sidebar open" delay={200} side={onRight ? 'left' : 'right'}>
+                            <Tooltip content={t('sidebar-pin')} delay={200} side={onRight ? 'left' : 'right'}>
                                 <button
                                     type="button"
-                                    aria-label="Pin sidebar open"
+                                    aria-label={t('sidebar-pin')}
                                     onClick={() => {
                                         saveSidebarSettings('expanded', expandOnHover, showRecommended);
                                     }}
@@ -1185,9 +1185,9 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                                 <p className="text-xs text-textMuted">
                                     {activePlatform === 'all' || activePlatform === 'twitch'
                                         ? twitchSignInOwed
-                                            ? 'Sign in again to see followed streams'
-                                            : 'Log in to see followed streams'
-                                        : `Connect ${providerLabel(activePlatform as ProviderId)} to see followed streams`}
+                                            ? t('sidebar-sign-in-again')
+                                            : t('sidebar-log-in')
+                                        : t('sidebar-connect-platform', { platform: providerLabel(activePlatform as ProviderId) })}
                                 </p>
                             ) : (
                                 <Users size={16} className="text-textMuted" />

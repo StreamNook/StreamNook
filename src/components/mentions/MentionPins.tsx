@@ -21,6 +21,7 @@ import { BANNER_STYLE, GLAZE_BANNER } from '../ui/glazeButtons';
 import { HOLD_MS, dayLabelFor, mergeHeld } from './pinsHold';
 import type { MentionPin } from '../../types';
 import type { ProviderId } from '../../types/providers';
+import { useT } from '../../i18n';
 
 export type PinsForm = 'full' | 'floor' | 'strip' | 'count_line';
 
@@ -53,6 +54,7 @@ export function useWarmPinChatter(pin: MentionPin, warm: boolean): void {
 }
 
 function ClockDot({ clock }: { clock: MentionPin['clock'] }) {
+  const t = useT();
   if (clock === 'none') return null;
   const dot = (
     <span
@@ -64,8 +66,8 @@ function ClockDot({ clock }: { clock: MentionPin['clock'] }) {
   );
   if (clock === 'running') return <span aria-hidden>{dot}</span>;
   return (
-    <Tooltip content="Paused. A pin's time counts while you're using StreamNook." side="top">
-      <span aria-label="Paused">{dot}</span>
+    <Tooltip content={t('mention-pins-paused-tip')} side="top">
+      <span aria-label={t('mention-pins-paused')}>{dot}</span>
     </Tooltip>
   );
 }
@@ -81,6 +83,7 @@ interface PinRowProps {
 }
 
 const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onReply, onUsernameClick }: PinRowProps) {
+  const t = useT();
   useWarmPinChatter(pin, warm);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -118,7 +121,9 @@ const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onRep
       <div
         role="button"
         tabIndex={0}
-        aria-label={`${pin.entry.sender_name || pin.entry.sender_login} ${reply ? 'replied to you' : 'mentioned you'}. Open it`}
+        aria-label={t(reply ? 'mention-pins-open-reply' : 'mention-pins-open-mention', {
+          name: pin.entry.sender_name || pin.entry.sender_login,
+        })}
         // The row's own right padding makes room for the reply button, clock, run count and X
         // (their widths and the inset, plus a little air), so a row's tint runs to the
         // card's edge and no word ever runs under the controls.
@@ -158,12 +163,12 @@ const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onRep
         {pin.run > 1 && <span className="text-[11px] font-semibold tabular-nums text-textMuted">×{pin.run}</span>}
         <ClockDot clock={pin.clock} />
         {showReply && (
-          <Tooltip content="Reply" side="top">
+          <Tooltip content={t('chat-thread-reply')} side="top">
             <button
               type="button"
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => onReply(pin)}
-              aria-label={`Reply to ${pin.entry.sender_name || pin.entry.sender_login}`}
+              aria-label={t('chat-reply-to', { name: pin.entry.sender_name || pin.entry.sender_login })}
               className={`flex items-center justify-center rounded-lg text-textSecondary/70 transition-colors hover:bg-white/10 hover:text-textPrimary ${
                 phone ? 'h-8 w-8' : 'h-6 w-6'
               }`}
@@ -177,7 +182,7 @@ const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onRep
           // A tap here never takes the keyboard down mid-reply.
           onPointerDown={(e) => e.preventDefault()}
           onClick={() => onDismiss(pin)}
-          aria-label="Dismiss this pinned mention"
+          aria-label={t('mention-pins-dismiss')}
           className={`flex items-center justify-center rounded-lg text-textSecondary/70 transition-colors hover:bg-white/10 hover:text-textPrimary ${
             phone ? 'h-8 w-8' : 'h-6 w-6'
           }`}
@@ -232,6 +237,7 @@ export function MentionPinsBlock({
   onMeasure,
   className = '',
 }: MentionPinsBlockProps) {
+  const t = useT();
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -430,9 +436,10 @@ export function MentionPinsBlock({
 
   if (shownPins.length === 0) return null;
   const total = shownPins.length;
-  const countText = `${total} pinned ${total === 1 ? 'mention' : 'mentions'}${
-    moreCards > 0 ? ` · ${moreCards} more ${moreCards === 1 ? 'card' : 'cards'}` : ''
-  }`;
+  const countText =
+    moreCards > 0
+      ? t('mention-pins-count-more', { count: total, more: moreCards })
+      : t('mention-pins-count', { count: total });
 
   // Over the picture the glaze's thin tint cannot hold the words against a bright frame
   // (the time, the reply line and the count read 1.5:1 on a white menu), so the card takes
@@ -460,7 +467,7 @@ export function MentionPinsBlock({
           onClick={clearAll}
           className="flex-shrink-0 rounded-md px-1.5 py-0.5 font-semibold text-textSecondary transition-colors hover:bg-white/10 hover:text-textPrimary"
         >
-          Clear all
+          {t('common-clear-all')}
         </button>
       )}
     </div>
@@ -517,7 +524,7 @@ export function MentionPinsBlock({
                 onClick={clearAll}
                 className="flex-shrink-0 rounded-md px-1.5 py-0.5 font-semibold transition-colors hover:bg-white/10 hover:text-textPrimary"
               >
-                Clear all
+                {t('common-clear-all')}
               </button>
             )}
           </div>

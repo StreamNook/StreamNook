@@ -231,7 +231,7 @@ export const SettingsScreen: React.FC = () => {
             <Panel />
           </Suspense>
         ) : (
-          <div className="py-10 text-center text-sm text-textMuted">Unknown section.</div>
+          <div className="py-10 text-center text-sm text-textMuted">{t('settings-screen-unknown-section')}</div>
         )}
       </motion.div>
     </DrillInScreen>

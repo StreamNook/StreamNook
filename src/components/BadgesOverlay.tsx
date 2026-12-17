@@ -44,7 +44,7 @@ import { useBadgeProgress } from '../services/badgeProgress';
 import { useFirstScreen } from '../hooks/useFirstScreen';
 import { compareNewest, latestOnly, seedStanding } from './badge/badgeAddedOrder';
 import type { ChatClientBadge } from './ChatClientsGallery';
-import { useT, t as translate } from '../i18n';
+import { useT } from '../i18n';
 import { Rich } from '../i18n/Rich';
 import { useFormat } from '../i18n/format';
 
@@ -93,13 +93,13 @@ const FIRST_BADGES = 48;
 const askedForDetails = new Set<string>();
 const FIRST_PAINTS = 24;
 
-const SORT_OPTIONS: { value: SortOption; label: string }[] = [
-  { value: 'date-newest', get label() { return translate('badges-overlay-sort-newest'); } },
-  { value: 'date-oldest', get label() { return translate('badges-overlay-sort-oldest'); } },
-  { value: 'usage-high', get label() { return translate('badges-overlay-sort-most-used'); } },
-  { value: 'usage-low', get label() { return translate('badges-overlay-sort-least-used'); } },
-  { value: 'available', get label() { return translate('badges-overlay-sort-available'); } },
-  { value: 'coming-soon', get label() { return translate('badges-overlay-sort-coming-soon'); } },
+const SORT_OPTIONS: { value: SortOption; labelKey: string }[] = [
+  { value: 'date-newest', labelKey: 'badges-overlay-sort-newest' },
+  { value: 'date-oldest', labelKey: 'badges-overlay-sort-oldest' },
+  { value: 'usage-high', labelKey: 'badges-overlay-sort-most-used' },
+  { value: 'usage-low', labelKey: 'badges-overlay-sort-least-used' },
+  { value: 'available', labelKey: 'badges-overlay-sort-available' },
+  { value: 'coming-soon', labelKey: 'badges-overlay-sort-coming-soon' },
 ];
 
 const TwitchMark = () => (
@@ -1382,7 +1382,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 align="right"
                 ariaLabel={t('badges-overlay-sort-badges')}
                 className="h-8 text-[13px]"
-                options={SORT_OPTIONS}
+                options={SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
               />
               <Tooltip
                 content={

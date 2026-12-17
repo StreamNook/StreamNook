@@ -4,6 +4,7 @@
 
 import { PlatformLoginButton } from './PlatformLoginButton';
 import { PROVIDERS, type ProviderId } from '../types/providers';
+import { useT } from '../i18n';
 
 interface Props {
   connected: boolean;
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function PlatformAccountChip({ connected, busy, onConnect, provider = 'kick' }: Props) {
+  const t = useT();
   if (connected) return null;
   // The same button the empty states use, at its small size.
   return (
@@ -20,7 +22,7 @@ export function PlatformAccountChip({ connected, busy, onConnect, provider = 'ki
       provider={provider}
       onClick={onConnect}
       busy={busy}
-      label={`Connect ${PROVIDERS[provider].label}`}
+      label={t('platform-account-chip-connect', { platform: PROVIDERS[provider].label })}
       size="sm"
     />
   );

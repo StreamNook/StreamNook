@@ -6,6 +6,7 @@
 // measured and no store is read: a category screen holds up to 320 of these.
 import React from 'react';
 import { hasTag, pillClick } from '../../utils/tagFilter';
+import { useT } from '../../i18n';
 
 /** What a category screen hands its cards so they can draw and toggle tags. */
 export interface CardTagFilter {
@@ -20,11 +21,13 @@ export const StreamCardTags: React.FC<{
   bandHandlers: React.DOMAttributes<HTMLDivElement>;
   /** Reads and clears "that press was a hold", so a pill does nothing then. */
   consumeHeld: () => boolean;
-}> = ({ tags, filter, bandHandlers, consumeHeld }) => (
+}> = ({ tags, filter, bandHandlers, consumeHeld }) => {
+  const t = useT();
+  return (
   <div
     {...bandHandlers}
     role="group"
-    aria-label="Tags"
+    aria-label={t('stream-card-tags-label')}
     className="sn-tag-line absolute inset-x-0 bottom-0 h-[42px] select-none [-webkit-touch-callout:none]"
   >
     <div className="sn-tag-track flex h-full items-start gap-1.5 overflow-x-auto px-2.5 [scrollbar-width:none]">
@@ -55,4 +58,5 @@ export const StreamCardTags: React.FC<{
       })}
     </div>
   </div>
-);
+  );
+};

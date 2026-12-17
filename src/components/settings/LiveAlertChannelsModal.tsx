@@ -9,6 +9,7 @@ import { motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { Bell, BellOff, X } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
 import { ProviderLogo } from '../ProviderLogo';
 import { Tooltip } from '../ui/Tooltip';
 import { Logger } from '../../utils/logger';
@@ -33,6 +34,7 @@ interface Overrides {
 const rowKey = (c: AlertListChannel) => `${c.provider}:${c.user_id || c.user_login}`;
 
 export function LiveAlertChannelsModal({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const motionOff = useAppStore((s) => s.settings.motion_mode) === 'off';
   const { list, failed } = useLiveAlertChannels(true);
   const [query, setQuery] = useState('');
@@ -133,7 +135,7 @@ export function LiveAlertChannelsModal({ onClose }: { onClose: () => void }) {
       <motion.div
         role="dialog"
         aria-modal="true"
-        aria-label="Channels to notify me about"
+        aria-label={t('live-alert-channels-modal-title')}
         initial={motionOff ? false : { opacity: 0, scale: 0.98 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.16, ease: 'easeOut' }}
@@ -141,12 +143,12 @@ export function LiveAlertChannelsModal({ onClose }: { onClose: () => void }) {
         style={{ width: 'min(520px, 94vw)', height: 'min(640px, 88vh)' }}
       >
         <div className="flex h-14 flex-shrink-0 items-center gap-3 border-b border-white/[0.06] px-5">
-          <div className="flex-1 text-[15px] font-semibold text-textPrimary">Channels to notify me about</div>
-          <Tooltip content="Close" side="bottom">
+          <div className="flex-1 text-[15px] font-semibold text-textPrimary">{t('live-alert-channels-modal-title')}</div>
+          <Tooltip content={t('common-close')} side="bottom">
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t('common-close')}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-textMuted transition-colors hover:bg-white/10 hover:text-textPrimary"
             >
               <X size={16} />
@@ -167,14 +169,14 @@ export function LiveAlertChannelsModal({ onClose }: { onClose: () => void }) {
                 copying ? 'cursor-wait opacity-60' : ''
               }`}
             >
-              Copy from Twitch
+              {t('live-alert-channels-modal-copy-from-twitch')}
             </button>
             <p className="min-w-0 text-[12px] text-textMuted">
               {copying
-                ? 'Copying your Twitch bells…'
+                ? t('live-alert-channels-modal-copying')
                 : shownLine
                   ? shownLine.text
-                  : 'Mutes every channel whose notification bell is off on Twitch.'}
+                  : t('live-alert-channels-modal-copy-hint')}
               {shownLine?.undoId != null && (
                 <>
                   {' '}
@@ -183,7 +185,7 @@ export function LiveAlertChannelsModal({ onClose }: { onClose: () => void }) {
                     onClick={() => undoCopy(shownLine.undoId as number)}
                     className="font-semibold text-accent hover:underline"
                   >
-                    Undo
+                    {t('common-undo')}
                   </button>
                 </>
               )}
@@ -193,22 +195,22 @@ export function LiveAlertChannelsModal({ onClose }: { onClose: () => void }) {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search your channels"
-            aria-label="Search your channels"
+            placeholder={t('live-alert-channels-modal-search')}
+            aria-label={t('live-alert-channels-modal-search')}
             className="glass-input h-8 w-full rounded-lg px-3 text-[13px] text-textPrimary"
           />
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-          {!list && !failed && <p className="px-2 py-3 text-[12.5px] text-textMuted">Loading your follows…</p>}
+          {!list && !failed && <p className="px-2 py-3 text-[12.5px] text-textMuted">{t('live-alert-channels-modal-loading')}</p>}
           {!list && failed && (
-            <p className="px-2 py-3 text-[12.5px] text-textMuted">Couldn't load your follows. Close this and open it again.</p>
+            <p className="px-2 py-3 text-[12.5px] text-textMuted">{t('live-alert-channels-modal-load-failed')}</p>
           )}
           {list && channels.length === 0 && (
-            <p className="px-2 py-3 text-[12.5px] text-textMuted">No followed channels found.</p>
+            <p className="px-2 py-3 text-[12.5px] text-textMuted">{t('live-alert-channels-modal-none')}</p>
           )}
           {list && channels.length > 0 && shown.length === 0 && (
-            <p className="px-2 py-3 text-[12.5px] text-textMuted">No channels match that.</p>
+            <p className="px-2 py-3 text-[12.5px] text-textMuted">{t('live-alert-channels-modal-no-match')}</p>
           )}
           {shown.map((c) => {
             const key = rowKey(c);
@@ -228,13 +230,13 @@ export function LiveAlertChannelsModal({ onClose }: { onClose: () => void }) {
                   {mixed && isProviderId(c.provider) && <ProviderLogo provider={c.provider} size={12} />}
                 </span>
                 {on !== null && (
-                  <Tooltip content={on ? `Live alerts on for ${name}` : `Live alerts off for ${name}`} side="left">
+                  <Tooltip content={on ? t('live-alert-channels-modal-alerts-on', { name }) : t('live-alert-channels-modal-alerts-off', { name })} side="left">
                     <button
                       type="button"
                       onClick={() => press(c, !on)}
                       disabled={busy}
                       aria-pressed={on}
-                      aria-label={on ? `Turn off live alerts for ${name}` : `Turn on live alerts for ${name}`}
+                      aria-label={on ? t('live-alert-channels-modal-turn-off', { name }) : t('live-alert-channels-modal-turn-on', { name })}
                       className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-white/10 ${
                         busy ? 'cursor-wait opacity-60' : ''
                       }`}
@@ -251,7 +253,7 @@ export function LiveAlertChannelsModal({ onClose }: { onClose: () => void }) {
             );
           })}
           {list?.truncated && (
-            <p className="px-2 py-3 text-[12px] text-textMuted">Only your first 2,000 follows are listed.</p>
+            <p className="px-2 py-3 text-[12px] text-textMuted">{t('live-alert-channels-modal-truncated')}</p>
           )}
         </div>
       </motion.div>

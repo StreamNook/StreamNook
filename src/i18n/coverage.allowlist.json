@@ -150,6 +150,277 @@
     "reason": "Third-party chat client product name"
   },
   {
+    "file": "src/components/CommandPalette.tsx",
+    "kind": "array",
+    "reason": "Section ids that group and order palette rows; the headers shown come from the palette-section-* keys"
+  },
+  {
+    "file": "src/components/DeviceLoginOverlay.tsx",
+    "text": "@keyframes sn-pulse{0%,100%{opacity:.35}50%{opacity:1}}",
+    "reason": "CSS keyframes, not text"
+  },
+  {
+    "file": "src/components/DynamicIsland.tsx",
+    "kind": "array",
+    "reason": "Settings tab id a notification may open, never shown"
+  },
+  {
+    "file": "src/components/HypeTrainBanner.tsx",
+    "text": "color-mix(in oklab, var(--color-error) %, var(--color-warning))",
+    "reason": "CSS color value, never shown as text"
+  },
+  {
+    "file": "src/components/HypeTrainBanner.tsx",
+    "text": "color-mix(in oklab, var(--color-warning) %, )",
+    "reason": "CSS color value, never shown as text"
+  },
+  {
+    "file": "src/components/PlatformLoginButton.tsx",
+    "text": "color-mix(in srgb, %, transparent)",
+    "reason": "A CSS color expression, never shown to people"
+  },
+  {
+    "file": "src/components/PlayerVolumeOsd.tsx",
+    "text": "color-mix(in srgb, var(--color-accent) %, var(--color-text-muted))",
+    "reason": "A CSS color expression, never shown to people"
+  },
+  {
+    "file": "src/components/PlayerVolumeOsd.tsx",
+    "text": "color-mix(in srgb, var(--color-error) %, var(--color-warning))",
+    "reason": "A CSS color expression, never shown to people"
+  },
+  {
+    "file": "src/components/PlayerVolumeOsd.tsx",
+    "text": "color-mix(in srgb, var(--color-warning) %, var(--color-accent))",
+    "reason": "A CSS color expression, never shown to people"
+  },
+  {
+    "file": "src/components/SettingsDialog.tsx",
+    "text": "0.4s cubic-bezier(0.22, 1, 0.36, 1)",
+    "reason": "A CSS transition value, never shown to people"
+  },
+  {
+    "file": "src/components/UserProfileCard.tsx",
+    "text": "BTTV Pro",
+    "reason": "Product name of the BetterTTV Pro badge, matched by provider id and shown as its tooltip"
+  },
+  {
+    "file": "src/components/UserProfileCard.tsx",
+    "text": "BadgeHQ",
+    "reason": "Product name of a third-party badge service, shown as a badge group label"
+  },
+  {
+    "file": "src/components/UserProfileCard.tsx",
+    "text": "Chatlee",
+    "reason": "Product name of a third-party chat client, shown as a badge group label"
+  },
+  {
+    "file": "src/components/UserProfileCard.tsx",
+    "text": "Chatsen",
+    "reason": "Product name of a third-party chat client, shown as a badge group label"
+  },
+  {
+    "file": "src/components/UserProfileCard.tsx",
+    "text": "Chatterino",
+    "reason": "Product name of a third-party chat client, shown as a badge group label"
+  },
+  {
+    "file": "src/components/UserProfileCard.tsx",
+    "text": "Chatty",
+    "reason": "Product name of a third-party chat client, shown as a badge group label"
+  },
+  {
+    "file": "src/components/UserProfileCard.tsx",
+    "text": "DankChat",
+    "reason": "Product name of a third-party chat client, shown as a badge group label"
+  },
+  {
+    "file": "src/components/UserProfileCard.tsx",
+    "text": "Homies",
+    "reason": "Product name of a third-party chat client, shown as a badge group label"
+  },
+  {
+    "file": "src/components/UserProfileCard.tsx",
+    "text": "JilChat",
+    "reason": "Product name of a third-party chat client, shown as a badge group label"
+  },
+  {
+    "file": "src/components/UserProfileCard.tsx",
+    "text": "Limerino",
+    "reason": "Product name of a third-party chat client, shown as a badge group label"
+  },
+  {
+    "file": "src/components/UserProfileCard.tsx",
+    "text": "Moltorino",
+    "reason": "Product name of a third-party chat client, shown as a badge group label"
+  },
+  {
+    "file": "src/components/chat/BitsPane.tsx",
+    "text": "px-0.5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-textSecondary",
+    "reason": "Tailwind class names for a heading, never shown as text"
+  },
+  {
+    "file": "src/components/chat/BitsPane.tsx",
+    "text": "px-0.5 text-[11px] font-semibold uppercase tracking-wider text-textSecondary",
+    "reason": "Tailwind class names for a heading, never shown as text"
+  },
+  {
+    "file": "src/components/chat/ChatDock.tsx",
+    "text": "chrome-glaze chrome-glaze--flat text-textPrimary",
+    "reason": "Tailwind and glaze class names for the active tab, never shown as text"
+  },
+  {
+    "file": "src/components/chat/ChatDock.tsx",
+    "text": "px-3.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-textMuted",
+    "reason": "Tailwind class names for a section label, never shown as text"
+  },
+  {
+    "file": "src/components/chat/ChatSearchBar.tsx",
+    "text": "ENTER",
+    "reason": "Key cap label, printed as the key is named on the keyboard."
+  },
+  {
+    "file": "src/components/chat/ChatSearchBar.tsx",
+    "text": "ESC",
+    "reason": "Key cap label, printed as the key is named on the keyboard."
+  },
+  {
+    "file": "src/components/chat/CommandAutocomplete.tsx",
+    "text": "TAB",
+    "reason": "Key cap label, printed as the key is named on the keyboard."
+  },
+  {
+    "file": "src/components/chat/CommandMenu.tsx",
+    "text": "ENTER",
+    "reason": "Key cap label, printed as the key is named on the keyboard."
+  },
+  {
+    "file": "src/components/chat/CommandMenu.tsx",
+    "text": "ESC",
+    "count": 2,
+    "reason": "Key cap label, printed as the key is named on the keyboard."
+  },
+  {
+    "file": "src/components/chat/CommandMenu.tsx",
+    "kind": "array",
+    "reason": "CATEGORY_ORDER holds command category ids compared in code and never drawn; drawn names come from the rail label keys."
+  },
+  {
+    "file": "src/components/chat/LinkPreviewCard.tsx",
+    "text": "Instagram",
+    "reason": "Brand name of the site, shown as the card's source label"
+  },
+  {
+    "file": "src/components/chat/LinkPreviewCard.tsx",
+    "text": "Steam",
+    "reason": "Brand name of the store, shown as the card's source label and the capsule's alt text"
+  },
+  {
+    "file": "src/components/chat/LinkPreviewCard.tsx",
+    "text": "Steam",
+    "reason": "Brand name of the store, used as the capsule picture's alt text"
+  },
+  {
+    "file": "src/components/chat/LinkPreviewCard.tsx",
+    "text": "flex h-5 min-w-0 items-center text-sm leading-5 text-textPrimary",
+    "reason": "A CSS class string, never shown to people"
+  },
+  {
+    "file": "src/components/chat/ReasonPicker.tsx",
+    "text": "ENTER",
+    "reason": "Key cap label, shown as printed on the keyboard"
+  },
+  {
+    "file": "src/components/chat/ReasonPicker.tsx",
+    "text": "ESC",
+    "reason": "Key cap label, shown as printed on the keyboard"
+  },
+  {
+    "file": "src/components/chat/StreamInfoPreview.tsx",
+    "text": "Just Chatting",
+    "reason": "Name of a Twitch category, the fallback shown when the channel has none"
+  },
+  {
+    "file": "src/components/chat/StreamManagerPanel.tsx",
+    "kind": "prop:title",
+    "reason": "English panel titles kept next to titleKey; every reader draws t(titleKey)"
+  },
+  {
+    "file": "src/components/chat/chatHeaderLayout.ts",
+    "kind": "prop:name",
+    "reason": "English widget names kept next to nameKey for tests and ids; readers draw t(nameKey)"
+  },
+  {
+    "file": "src/components/chat/chatHeaderLayout.ts",
+    "kind": "prop:about",
+    "reason": "English widget descriptions kept next to aboutKey; readers draw t(aboutKey)"
+  },
+  {
+    "file": "src/components/chat/listeningWords.ts",
+    "kind": "array",
+    "reason": "English phrase pools are the ids the picker and tests use; phraseText draws the translated words"
+  },
+  {
+    "file": "src/components/chat/managerKit.tsx",
+    "text": "text-[11px] font-semibold uppercase tracking-wider text-textSecondary",
+    "reason": "CSS class names, not shown to people"
+  },
+  {
+    "file": "src/components/chat/mentionHold.ts",
+    "kind": "return",
+    "reason": "CSS gradient strings, not shown to people"
+  },
+  {
+    "file": "src/components/chat/modStepTint.ts",
+    "kind": "return",
+    "reason": "CSS color strings, not shown to people"
+  },
+  {
+    "file": "src/components/chat/scrollbarMarkLayout.ts",
+    "kind": "prop:label",
+    "reason": "English option labels kept next to labelKey; readers draw t(labelKey)"
+  },
+  {
+    "file": "src/components/search/PaletteRowIcon.tsx",
+    "text": "color-mix(in srgb, #9146FF 16%, transparent)",
+    "reason": "CSS color value, not shown text"
+  },
+  {
+    "file": "src/components/search/PaletteRowIcon.tsx",
+    "text": "color-mix(in srgb, #FF0033 14%, transparent)",
+    "reason": "CSS color value, not shown text"
+  },
+  {
+    "file": "src/components/search/PaletteRowIcon.tsx",
+    "text": "color-mix(in srgb, var(--color-text-primary) 10%, transparent)",
+    "reason": "CSS color value, not shown text"
+  },
+  {
+    "file": "src/components/search/PaletteRowIcon.tsx",
+    "text": "color-mix(in srgb, var(--color-text-primary) 10%, transparent)",
+    "reason": "CSS color value, not shown text"
+  },
+  {
+    "file": "src/components/settings/AutomationsSettings.tsx",
+    "text": "Automations are in Test",
+    "reason": "English fallback of t.or; the catalog key automations-run-test-title carries the translation"
+  },
+  {
+    "file": "src/components/settings/AutomationsSettings.tsx",
+    "text": "Automations are off",
+    "reason": "English fallback of t.or; the catalog key automations-run-off-title carries the translation"
+  },
+  {
+    "file": "src/components/settings/AutomationsSettings.tsx",
+    "text": "Automations are on",
+    "reason": "English fallback of t.or; the catalog key automations-run-on-title carries the translation"
+  },
+  {
+    "file": "src/components/settings/AutomationsSettings.tsx",
+    "text": "Nothing runs. Your rules keep their switches for when you turn this on.",
+    "reason": "English fallback of t.or; the catalog key automations-run-off-desc carries the translation"
+  },
+  {
     "file": "src/components/settings/AutomationsSettings.tsx",
     "text": "Off",
     "reason": "fallback only: the run switch shows t.or('automations-run-opt-off')"
@@ -161,12 +432,432 @@
   },
   {
     "file": "src/components/settings/AutomationsSettings.tsx",
+    "text": "Rules set to Live act for you. Rules in Test only write to Activity.",
+    "reason": "English fallback of t.or; the catalog key automations-run-on-desc carries the translation"
+  },
+  {
+    "file": "src/components/settings/AutomationsSettings.tsx",
+    "text": "Rules write what they would do to Activity and send nothing.",
+    "reason": "English fallback of t.or; the catalog key automations-run-test-desc carries the translation"
+  },
+  {
+    "file": "src/components/settings/AutomationsSettings.tsx",
     "text": "Test",
     "reason": "fallback only: the run switch shows t.or('automations-run-opt-test')"
+  },
+  {
+    "file": "src/components/settings/AutomationsSettings.tsx",
+    "text": "border-t border-textPrimary/[0.08]",
+    "reason": "CSS class names, not shown text"
+  },
+  {
+    "file": "src/components/settings/BadgeHighlightsSettings.tsx",
+    "text": "Any subscriber",
+    "reason": "Canonical English saved into settings as the preset's label; the drawn text comes from labelKey"
+  },
+  {
+    "file": "src/components/settings/BadgeHighlightsSettings.tsx",
+    "text": "Badge highlight",
+    "reason": "HighlightSoundRow glues this prefix to English words (' sound'); that file is outside this lane"
+  },
+  {
+    "file": "src/components/settings/BadgeHighlightsSettings.tsx",
+    "text": "Broadcaster",
+    "reason": "Canonical English saved into settings as the preset's label; the drawn text comes from labelKey"
+  },
+  {
+    "file": "src/components/settings/BadgeHighlightsSettings.tsx",
+    "text": "Moderator",
+    "reason": "Canonical English saved into settings as the preset's label; the drawn text comes from labelKey"
+  },
+  {
+    "file": "src/components/settings/BadgeHighlightsSettings.tsx",
+    "text": "Partner",
+    "reason": "Canonical English saved into settings as the preset's label; the drawn text comes from labelKey"
+  },
+  {
+    "file": "src/components/settings/BadgeHighlightsSettings.tsx",
+    "text": "Twitch admin",
+    "reason": "Canonical English saved into settings as the preset's label; the drawn text comes from labelKey"
+  },
+  {
+    "file": "src/components/settings/BadgeHighlightsSettings.tsx",
+    "text": "Twitch staff",
+    "reason": "Canonical English saved into settings as the preset's label; the drawn text comes from labelKey"
+  },
+  {
+    "file": "src/components/settings/BuiltInHighlightsSettings.tsx",
+    "text": "Followed users",
+    "reason": "Canonical English anchor that settings search and anchors read"
+  },
+  {
+    "file": "src/components/settings/BuiltInHighlightsSettings.tsx",
+    "text": "Raid announcements",
+    "reason": "Canonical English anchor that settings search and anchors read"
+  },
+  {
+    "file": "src/components/settings/BuiltInHighlightsSettings.tsx",
+    "text": "Returning chatters",
+    "reason": "Canonical English anchor that settings search and anchors read"
+  },
+  {
+    "file": "src/components/settings/BuiltInHighlightsSettings.tsx",
+    "text": "Your own messages",
+    "reason": "Canonical English anchor that settings search and anchors read"
+  },
+  {
+    "file": "src/components/settings/ChatPreview.tsx",
+    "text": "SampleChatter",
+    "reason": "A sample username"
+  },
+  {
+    "file": "src/components/settings/ChatPreview.tsx",
+    "text": "SampleChatter",
+    "reason": "A sample username"
+  },
+  {
+    "file": "src/components/settings/ModSliderSteps.tsx",
+    "text": "45m",
+    "reason": "an example of the length syntax the field accepts (45m, 2h, 3d), not a sentence"
+  },
+  {
+    "file": "src/components/settings/ModerationCardSettings.tsx",
+    "text": "45m",
+    "reason": "an example of the length syntax the field accepts (45m, 2h, 3d), not a sentence"
+  },
+  {
+    "file": "src/components/settings/ModerationSettings.tsx",
+    "text": "/nuke /raid|follow.?for.?follow/i 10m 10m",
+    "reason": "a slash command typed into chat, its syntax stays as typed"
+  },
+  {
+    "file": "src/components/settings/ModerationSettings.tsx",
+    "text": "/nuke bigotry delete 1h",
+    "reason": "a slash command typed into chat, its syntax stays as typed"
+  },
+  {
+    "file": "src/components/settings/ModerationSettings.tsx",
+    "text": "/nuke spam ban 5m:1m",
+    "reason": "a slash command typed into chat, its syntax stays as typed"
+  },
+  {
+    "file": "src/components/settings/ModerationSettings.tsx",
+    "text": "Nothing on the left edge. Use the hover buttons below, or the keyboard.",
+    "reason": "passed as the SettingsRow description, which the row translates through its settings-desc content key"
+  },
+  {
+    "file": "src/components/settings/ModerationSettings.tsx",
+    "text": "Press the dotted handle on a message's left edge and drag right: Delete, then longer timeouts, then Ban, which waits for a short pause. Let go to apply. Drag back, move off the message or press Esc to cancel.",
+    "reason": "passed as the SettingsRow description, which the row translates through its settings-desc content key"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Add to MultiNook",
+    "reason": "canonical English row title for search; SettingsRow translates it through settings-row-add-to-multinook"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Buffer: s",
+    "reason": "row title with a live value; SettingsRow translates the name through settings-row-buffer and keeps the value"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Clips & VODs",
+    "reason": "canonical English row title for search; SettingsRow translates it through settings-row-clips-vods"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Close Stream",
+    "reason": "canonical English row title for search; SettingsRow translates it through settings-row-close-stream"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Create Clip",
+    "reason": "canonical English row title for search; SettingsRow translates it through settings-row-create-clip"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Each retry listens to a fresh window, so an ad break or quiet moment gets another shot.",
+    "reason": "SettingsRow translates this help through settings-row-retries-help"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Follow / Unfollow",
+    "reason": "canonical English row title for search; SettingsRow translates it through settings-row-follow-unfollow"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "How long StreamNook keeps trying to open a stream before giving up, which helps when a channel has only just gone live.",
+    "reason": "SettingsRow translates this description through settings-row-start-timeout-desc"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "How long to wait between attempts while a stream has not started yet (0 means a single attempt).",
+    "reason": "SettingsRow translates this description through settings-row-retry-delay-desc"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "How many seconds of audio to fingerprint; longer matches more reliably over talking or noise, but the result takes a little longer to appear.",
+    "reason": "SettingsRow translates this description through settings-row-listen-time-desc"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "How much video the player keeps loaded ahead of playback; more is steadier on a shaky connection but adds delay.",
+    "reason": "SettingsRow translates this description through settings-row-buffer-desc"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "If the first listen matches nothing, StreamNook listens again this many times.",
+    "reason": "SettingsRow translates this description through settings-row-retries-desc"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Listen time: s",
+    "reason": "row title with a live value; SettingsRow translates the name through settings-row-listen-time and keeps the value"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Media keys changed",
+    "reason": "the reason string handed to Rust's restart command, recorded there and never shown"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Refresh",
+    "reason": "canonical English row title for search; SettingsRow translates it through settings-row-refresh"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Retries:",
+    "reason": "row title with a live value; SettingsRow translates the name through settings-row-retries and keeps the value"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Retry delay: s",
+    "reason": "row title with a live value; SettingsRow translates the name through settings-row-retry-delay and keeps the value"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Share",
+    "reason": "canonical English row title for search; SettingsRow translates it through settings-row-share"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Songs",
+    "reason": "canonical English row title for search; SettingsRow translates it through settings-row-songs"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Start timeout: s",
+    "reason": "row title with a live value; SettingsRow translates the name through settings-row-start-timeout and keeps the value"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Start volume: %",
+    "reason": "row title with a live value; SettingsRow translates the name through settings-row-start-volume and keeps the value"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Subscribe / Gift",
+    "reason": "canonical English row title for search; SettingsRow translates it through settings-row-subscribe-gift"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "Target latency:",
+    "reason": "row title with a live value; SettingsRow translates the name through settings-row-target-latency and keeps the value"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "The bell beside it turns live alerts on or off for that channel.",
+    "reason": "SettingsRow translates this description through its settings-desc content key"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "The music note identifies the song playing, and the arrow beside it opens your songs.",
+    "reason": "SettingsRow translates this description through its settings-desc content key"
+  },
+  {
+    "file": "src/components/settings/PlayerSettings.tsx",
+    "text": "The volume every stream opens at before you adjust it.",
+    "reason": "SettingsRow translates this description through settings-row-start-volume-desc"
+  },
+  {
+    "file": "src/components/settings/PluginsSettings.tsx",
+    "text": "C:\\path\\to\\my-plugin",
+    "reason": "an example Windows folder path for the field, not a sentence"
+  },
+  {
+    "file": "src/components/ui/LanguagePicker.tsx",
+    "text": "English",
+    "reason": "Fallback name of a language in its own language, never translated"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Ad-free",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-page-ad-free')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Automations",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-page-automations')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Backup",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-page-backup')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Cache",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-page-cache')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Changed settings",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-page-changed')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Chat",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-page-chat')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Chat design and behavior",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-mobile-desc-chat')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Color theme, glass, and fonts",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-mobile-desc-theme')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Daily copies, restore, and a file you can keep",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-mobile-desc-backup')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Emote, badge, and metadata caches",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-mobile-desc-cache')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Everything you set differently from a fresh install",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-mobile-desc-changed')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "How streams are served and which relays are used",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-mobile-desc-ad-free')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Logs, diagnostics, and feedback",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-mobile-desc-support')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Moderation",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-page-moderation')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Notifications",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-page-notifications')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Player",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-page-player')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Recent releases",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-mobile-desc-whats-new')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Rules that reply, alert and moderate for you",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-mobile-desc-automations')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Support",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-page-support')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Swipe to moderate and user card buttons",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-mobile-desc-moderation')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "System alerts for live channels and drops",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-mobile-desc-notifications')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Theme",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-page-theme')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "Video quality, latency, and behavior",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-mobile-desc-player')"
+  },
+  {
+    "file": "src/mobile/screens/SettingsScreen.tsx",
+    "text": "What's New",
+    "reason": "fallback only: SettingsSearch shows t.or('settings-page-whats-new')"
+  },
+  {
+    "file": "src/mobile/setup/NotificationsStep.tsx",
+    "text": "Mentions while you're away",
+    "reason": "only the lookup name that picks this row's icon; the row's own title is t('setup-notif-away-title')"
+  },
+  {
+    "file": "src/mobile/setup/NotificationsStep.tsx",
+    "text": "Notify me about",
+    "reason": "section name that picks the row's icon, never drawn"
+  },
+  {
+    "file": "src/mobile/ui/PlatformMenu.tsx",
+    "text": "All platforms",
+    "reason": "fallback only: the menu shows t(labelKey) 'platform-menu-all'"
+  },
+  {
+    "file": "src/mobile/ui/TitleControls.tsx",
+    "text": "Cards",
+    "reason": "fallback only: the menu shows t(labelKey) 'title-controls-cards'"
+  },
+  {
+    "file": "src/mobile/ui/TitleControls.tsx",
+    "text": "List",
+    "reason": "fallback only: the menu shows t(labelKey) 'title-controls-list'"
+  },
+  {
+    "file": "src/services/bttvProBadge.ts",
+    "text": "BTTV Pro",
+    "reason": "Name of BetterTTV's Pro badge, a product name"
+  },
+  {
+    "file": "src/services/currencyService.ts",
+    "text": "Rp",
+    "reason": "Indonesian rupiah currency symbol matched against Super Chat text"
   },
   {
     "file": "src/services/emojiCategories.ts",
     "kind": "array",
     "reason": "emoji search keywords, matched against what people type; searching emoji in the app language is its own item (CLDR annotations), not display text"
+  },
+  {
+    "file": "src/services/supabaseService.ts",
+    "text": "Registry version",
+    "reason": "Developer log label for a subscriber error, never shown"
+  },
+  {
+    "file": "src/services/supabaseService.ts",
+    "text": "no userId",
+    "reason": "Internal guard result for a missing sign-in, never shown"
   }
 ]

@@ -14,6 +14,7 @@ import { favoriteIdOf } from '../../utils/favorites';
 import { hasTag } from '../../utils/tagFilter';
 import { MAX_PAGE_TAGS, normalizePageTags, TAG_COPY, TAG_HINT_MS, tagLineKey, togglePageTag } from '../../utils/streamTags';
 import { StreamTagSearchBox } from '../ui/StreamTagSearchBox';
+import { useT } from '../../i18n';
 
 /** What a card on the Tag page draws under its name: its tags, with the page's picks selected. */
 export interface CardTagRow {
@@ -117,6 +118,7 @@ function TagStreamGrid({ tags, renderCard, tagRow }: { tags: readonly string[]; 
 }
 
 export function TagPage({ tags, renderCard }: TagPageProps) {
+    const t = useT();
     const [open, setOpen] = useState(false);
     const [hint, setHint] = useState<{ text: string; shown: boolean }>({ text: '', shown: false });
     const [shaking, setShaking] = useState(false);
@@ -244,7 +246,7 @@ export function TagPage({ tags, renderCard }: TagPageProps) {
                                 <span>{tag}</span>
                                 <button
                                     type="button"
-                                    aria-label={`Remove ${tag}`}
+                                    aria-label={t('tag-page-remove-tag', { tag })}
                                     onClick={() => removeTag(tag)}
                                     className="flex items-center justify-center w-5 h-5 rounded-full text-accent/80 hover:text-accent hover:bg-accent/20 transition-colors"
                                 >

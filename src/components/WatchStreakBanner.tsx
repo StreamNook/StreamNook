@@ -3,6 +3,8 @@ import { CheckCircle2, X } from 'lucide-react';
 import { Tooltip } from './ui/Tooltip';
 import { ACCENT_BUTTON, ACCENT_FILL, BANNER_STYLE, GLAZE_BANNER } from './ui/glazeButtons';
 import { WatchStreakFlame } from './icons/WatchStreakFlame';
+import { useT } from '../i18n';
+import { useFormat } from '../i18n/format';
 
 export interface WatchStreakMilestone {
   milestone_id: string;
@@ -37,11 +39,14 @@ const SharedRow = ({ title }: { title: string }) => (
 );
 
 /** Twitch did not take it: one line under the banner's own words. */
-const FailedLine = () => (
-  <span role="alert" className="truncate text-[11.5px] font-medium text-error">
-    Didn't go through. Try again.
-  </span>
-);
+const FailedLine = () => {
+  const t = useT();
+  return (
+    <span role="alert" className="truncate text-[11.5px] font-medium text-error">
+      {t('watch-streak-banner-failed')}
+    </span>
+  );
+};
 
 const WatchStreakBanner: React.FC<WatchStreakBannerProps> = ({
   milestone,
@@ -51,9 +56,11 @@ const WatchStreakBanner: React.FC<WatchStreakBannerProps> = ({
   onCancelShare,
   feedback = null,
 }) => {
+  const t = useT();
+  const fmt = useFormat();
   const streakCount = milestone.streak_count;
 
-  if (feedback === 'shared') return <SharedRow title="Your watch streak is shared" />;
+  if (feedback === 'shared') return <SharedRow title={t('watch-streak-banner-shared')} />;
   const copoBonus = milestone.copo_bonus;
 
   if (isStreakMode) {
@@ -61,11 +68,11 @@ const WatchStreakBanner: React.FC<WatchStreakBannerProps> = ({
       <div className={surface} style={BANNER_STYLE} role="status">
         <WatchStreakFlame size={15} className="flex-shrink-0 text-highlight-orange" />
         <span className="min-w-0 flex-1 flex flex-col">
-          <span className="truncate text-[13px] font-semibold text-textPrimary">Sharing your watch streak</span>
-          <span className="truncate text-[11.5px] text-textMuted">It sends with your next message</span>
+          <span className="truncate text-[13px] font-semibold text-textPrimary">{t('watch-streak-banner-sharing')}</span>
+          <span className="truncate text-[11.5px] text-textMuted">{t('watch-streak-banner-sends-next')}</span>
         </span>
-        <Tooltip content="Cancel share" side="top">
-          <button onClick={onCancelShare} className={quiet} aria-label="Cancel share">
+        <Tooltip content={t('watch-streak-banner-cancel')} side="top">
+          <button onClick={onCancelShare} className={quiet} aria-label={t('watch-streak-banner-cancel')}>
             <X size={13} />
           </button>
         </Tooltip>
@@ -78,11 +85,11 @@ const WatchStreakBanner: React.FC<WatchStreakBannerProps> = ({
       <WatchStreakFlame size={15} className="flex-shrink-0 text-highlight-orange" />
       <span className="min-w-0 flex-1 flex flex-col">
         <span className="truncate text-[13px]">
-          <span className="font-semibold text-textPrimary">Watch streak</span>
+          <span className="font-semibold text-textPrimary">{t('watch-streak-banner-title')}</span>
           {streakCount > 0 && (
             <span className="text-textSecondary">
               {' · '}
-              {streakCount} stream{streakCount === 1 ? '' : 's'}
+              {t('watch-streak-banner-streams', { count: streakCount })}
             </span>
           )}
         </span>
@@ -91,7 +98,7 @@ const WatchStreakBanner: React.FC<WatchStreakBannerProps> = ({
         ) : (
           copoBonus > 0 && (
             <span className="truncate text-[11.5px] text-textMuted">
-              +{copoBonus.toLocaleString()} points for sharing
+              {t('watch-streak-banner-bonus', { points: fmt.number(copoBonus) })}
             </span>
           )
         )}
@@ -101,10 +108,10 @@ const WatchStreakBanner: React.FC<WatchStreakBannerProps> = ({
         className={`${ACCENT_BUTTON} flex-shrink-0 h-7 px-3.5 !text-[12px]`}
         style={ACCENT_FILL}
       >
-        Share
+        {t('common-share')}
       </button>
-      <Tooltip content="Dismiss" side="top">
-        <button onClick={onDismiss} className={quiet} aria-label="Dismiss watch streak">
+      <Tooltip content={t('common-dismiss')} side="top">
+        <button onClick={onDismiss} className={quiet} aria-label={t('watch-streak-banner-dismiss')}>
           <X size={13} />
         </button>
       </Tooltip>

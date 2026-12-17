@@ -6,6 +6,7 @@ import { useEmoteCardStore } from '../stores/emoteCardStore';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '../stores/AppStore';
+import { t as translate } from '../i18n';
 import EmoteDetail from './emotesets/EmoteDetail';
 import { getEditableChannels, invalidateEditableChannels, type EditableChannel } from '../services/seventvEditorService';
 
@@ -70,7 +71,7 @@ export default function EmoteSpotlight() {
     try {
       await invoke('open_seventv_login_window');
     } catch (e) {
-      addToast(e instanceof Error ? e.message : '7TV login failed to open', 'error');
+      addToast(e instanceof Error ? e.message : translate('emote-spotlight-login-failed'), 'error');
     }
   }, [addToast]);
 

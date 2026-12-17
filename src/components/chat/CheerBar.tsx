@@ -12,6 +12,7 @@ import { checkCheer, formatBits, openBitsWindow, type CheerCheck } from '../../s
 import { Logger } from '../../utils/logger';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
 
 interface Props {
   /** Bare login of the channel this box sends to (Twitch only). */
@@ -24,9 +25,8 @@ interface Props {
   onSetText: (text: string) => void;
 }
 
-const bitsWord = (n: number) => `${formatBits(n)} ${n === 1 ? 'bit' : 'bits'}`;
-
 export function CheerBar({ channelLogin, channelId, text, onSetText }: Props) {
+  const t = useT();
   const channel = channelLogin ? channelLogin.toLowerCase().replace(/^#/, '') : '';
   const setDraft = useCheerPromptStore((s) => s.setDraft);
   const status = useCheerPromptStore((s) => (s.status && channel && s.status.check.channel === channel ? s.status : null));
@@ -53,7 +53,7 @@ export function CheerBar({ channelLogin, channelId, text, onSetText }: Props) {
       return;
     }
     let cancelled = false;
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       checkCheer(channel, channelId, text)
         .then((check) => {
           if (!cancelled) setDraft(channel, check);
@@ -62,7 +62,7 @@ export function CheerBar({ channelLogin, channelId, text, onSetText }: Props) {
     }, 250);
     return () => {
       cancelled = true;
-      window.clearTimeout(t);
+      window.clearTimeout(timer);
     };
   }, [channel, channelId, text, balanceNonce, setDraft]);
 
@@ -106,7 +106,7 @@ export function CheerBar({ channelLogin, channelId, text, onSetText }: Props) {
       {shown.icon_url && <img src={shown.icon_url} alt="" className="h-[18px] w-[18px] flex-shrink-0 object-contain" />}
       <span className="min-w-0 flex-1 truncate">
         {status?.kind === 'sending' ? (
-          <span className="text-textSecondary">Cheering {bitsWord(shown.total)}...</span>
+          <span className="text-textSecondary">{t('cheer-bar-sending', { amount: formatBits(shown.total), count: shown.total })}</span>
         ) : problem ? (
           <Tooltip content={problem}>
             <span className="text-warning">
@@ -115,8 +115,8 @@ export function CheerBar({ channelLogin, channelId, text, onSetText }: Props) {
           </Tooltip>
         ) : (
           <>
-            <span className="font-semibold text-textPrimary">Cheering {bitsWord(shown.total)}</span>
-            {left !== null && left >= 0 && <span className="text-textSecondary"> · {formatBits(left)} left</span>}
+            <span className="font-semibold text-textPrimary">{t('cheer-bar-cheering', { amount: formatBits(shown.total), count: shown.total })}</span>
+            {left !== null && left >= 0 && <span className="text-textSecondary"> · {t('cheer-bar-left', { amount: formatBits(left) })}</span>}
           </>
         )}
       </span>
@@ -126,7 +126,7 @@ export function CheerBar({ channelLogin, channelId, text, onSetText }: Props) {
           onClick={() => void openBitsWindow().catch((err) => Logger.warn('[Cheer] Get Bits failed:', err))}
           className={`${GLAZE_PILL} h-5 flex-shrink-0 px-2.5 text-[12px]`}
         >
-          Get bits
+          {t('cheer-bar-get-bits')}
         </button>
       )}
       {status?.kind === 'refused' && status.canContinue && (
@@ -139,7 +139,7 @@ export function CheerBar({ channelLogin, channelId, text, onSetText }: Props) {
           className={`${ACCENT_BUTTON} h-5 flex-shrink-0 px-2.5 !text-[12px]`}
           style={ACCENT_FILL}
         >
-          Cheer without the message
+          {t('cheer-bar-without-message')}
         </button>
       )}
       {status?.kind === 'held' && (
@@ -149,15 +149,15 @@ export function CheerBar({ channelLogin, channelId, text, onSetText }: Props) {
           className={`${ACCENT_BUTTON} h-5 flex-shrink-0 px-2.5 !text-[12px]`}
           style={ACCENT_FILL}
         >
-          Cheer {formatBits(status.check.total)}
+          {t('cheer-bar-cheer-amount', { amount: formatBits(status.check.total) })}
         </button>
       )}
       {status?.kind !== 'sending' && (
-        <Tooltip content={status ? undefined : 'Remove the cheer'}>
+        <Tooltip content={status ? undefined : t('cheer-bar-remove')}>
           <button
             type="button"
             onClick={close}
-            aria-label={status ? 'Close' : 'Remove the cheer'}
+            aria-label={status ? t('common-close') : t('cheer-bar-remove')}
             className={`${GLAZE_PILL} grid h-5 w-5 flex-shrink-0 place-items-center`}
           >
             <X size={14} />

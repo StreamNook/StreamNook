@@ -6,6 +6,8 @@ import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { X } from 'phosphor-react';
 import { Tooltip } from './Tooltip';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 interface Slots {
   tabs: HTMLElement | null;
@@ -21,7 +23,9 @@ interface OverlayPageProps {
   children: ReactNode;
 }
 
-export function OverlayPage({ icon, title, closeLabel = 'Close', onClose, children }: OverlayPageProps) {
+export function OverlayPage({ icon, title, closeLabel: closeLabelProp, onClose, children }: OverlayPageProps) {
+  const t = useT();
+  const closeLabel = closeLabelProp ?? t('common-close');
   const [tabs, setTabs] = useState<HTMLElement | null>(null);
   const [controls, setControls] = useState<HTMLElement | null>(null);
   const [dropped, setDropped] = useState(false);
@@ -93,6 +97,7 @@ export function OverlayTabs<T extends string>({
   onChange: (id: T) => void;
 }) {
   const highlight = useId();
+  const fmt = useFormat();
   return (
     <InHeader slot="tabs">
       <div role="tablist" className="flex min-w-0 flex-wrap items-center gap-0.5">
@@ -122,7 +127,7 @@ export function OverlayTabs<T extends string>({
                 {label}
                 {count !== undefined && (
                   <span className="text-[11.5px] font-normal tabular-nums text-textSecondary">
-                    {typeof count === 'number' ? count.toLocaleString() : count}
+                    {typeof count === 'number' ? fmt.number(count) : count}
                   </span>
                 )}
               </span>

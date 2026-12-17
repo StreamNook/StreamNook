@@ -7,7 +7,8 @@
 // rules (SNKit WhisperModels) in the same words.
 import type { StoredWhisperMessage, WhisperDelivery, WhisperPagePayload, WhisperRowMeta, WhisperUpdatePayload } from '../../types';
 import { DELIVERY_LABEL, cutLine, deliveryOf } from '../../utils/whisperDelivery';
-import { formatWhen } from '../../utils/formatWhen';
+import { t as translate, type TranslateFn } from '../../i18n';
+import type { AppFormatter } from '../../i18n/format';
 
 /** Twitch's limit, counted in characters as Rust counts them (Unicode scalar
  *  values), for every recipient. */
@@ -19,28 +20,29 @@ export const PAGE = 100;
 /** The most a re-read asks for (Rust's largest page). */
 export const REREAD_MAX = 200;
 
+/** The catalog key of each word the conversation view says. */
 export const WHISPER_WORDS = {
-  threadEmpty: 'No messages yet.',
-  retry: 'Retry',
-  discard: 'Discard',
-  archive: 'Archive',
-  deleted: 'Message deleted',
-  edited: 'edited',
-  showEarlier: 'Show earlier messages',
-  olderOnTwitch: 'Load older messages from Twitch',
-  loadingOlder: 'Loading older messages',
-  olderFailed: 'Older messages did not load.',
-  fallbackReason: 'Failed to send message. Please try again.',
+  threadEmpty: 'whisper-model-thread-empty',
+  retry: 'common-retry',
+  discard: 'whisper-model-discard',
+  archive: 'common-archive',
+  deleted: 'whisper-model-deleted',
+  edited: 'whisper-model-edited',
+  showEarlier: 'whisper-model-show-earlier',
+  olderOnTwitch: 'whisper-model-older-on-twitch',
+  loadingOlder: 'whisper-model-loading-older',
+  olderFailed: 'whisper-model-older-failed',
+  fallbackReason: 'whisper-model-fallback-reason',
 } as const;
 
 /** The person a conversation is with, never empty. */
-export function shownName(row: { user_name: string; user_login: string }): string {
-  return row.user_name || row.user_login || 'Someone';
+export function shownName(row: { user_name: string; user_login: string }, t: TranslateFn): string {
+  return row.user_name || row.user_login || t('whisper-model-someone');
 }
 
 /** The composer's placeholder. */
-export function composerPlaceholder(row: { user_name: string; user_login: string }): string {
-  return `Whisper ${shownName(row)}`;
+export function composerPlaceholder(row: { user_name: string; user_login: string }, t: TranslateFn): string {
+  return t('whisper-model-placeholder', { name: shownName(row, t) });
 }
 
 /** Characters as Rust counts them: an emoji is one. */
@@ -60,31 +62,34 @@ export function canSend(draft: string): boolean {
 }
 
 /** The heading over a day of messages: "Today", "Yesterday", else the date. */
-export function dayLabel(atMs: number, nowMs: number): string {
+export function dayLabel(atMs: number, nowMs: number, t: TranslateFn, fmt: AppFormatter): string {
+  const diff = daysBefore(atMs, nowMs);
+  if (diff === 0) return t('whisper-model-today');
+  if (diff === 1) return t('whisper-model-yesterday');
+  const d = new Date(atMs);
+  const sameYear = d.getFullYear() === new Date(nowMs).getFullYear();
+  return fmt.date(d, sameYear ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/** How many calendar days before `nowMs` the moment `atMs` falls. */
+function daysBefore(atMs: number, nowMs: number): number {
   const day = (ms: number) => {
     const d = new Date(ms);
     return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   };
-  const diff = Math.round((day(nowMs) - day(atMs)) / 86_400_000);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Yesterday';
-  const d = new Date(atMs);
-  const sameYear = d.getFullYear() === new Date(nowMs).getFullYear();
-  return formatWhen(d, 'en-US',
-    sameYear ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' },
-  );
+  return Math.round((day(nowMs) - day(atMs)) / 86_400_000);
 }
 
 /** A clock time under a run of messages: "3:05 PM". */
-export function clockTime(atMs: number): string {
-  return formatWhen(new Date(atMs), 'en-US', { hour: 'numeric', minute: '2-digit' });
+export function clockTime(atMs: number, fmt: AppFormatter): string {
+  return fmt.time(new Date(atMs), { hour: 'numeric', minute: '2-digit' });
 }
 
 /** The reason under a refused send: Rust's sentence, or the plain fallback. */
 export function failureReason(err: unknown): string {
   if (typeof err === 'string' && err.trim()) return err.trim();
   if (err instanceof Error && err.message.trim()) return err.message.trim();
-  return WHISPER_WORDS.fallbackReason;
+  return translate(WHISPER_WORDS.fallbackReason);
 }
 
 /** What the conversation view holds: the person, the loaded messages (oldest
@@ -212,7 +217,7 @@ export type ThreadItem =
  *  carries the time. */
 const RUN_GAP_MS = 5 * 60_000;
 
-function statusOf(m: StoredWhisperMessage, newestOwnId: string | null): StatusLine | null {
+function statusOf(m: StoredWhisperMessage, newestOwnId: string | null, t: TranslateFn): StatusLine | null {
   if (!m.is_sent) return null;
   const d = deliveryOf(m);
   if (d === null) return null;
@@ -221,7 +226,7 @@ function statusOf(m: StoredWhisperMessage, newestOwnId: string | null): StatusLi
   return {
     delivery: d,
     label: DELIVERY_LABEL[d],
-    failure: d === 'not_delivered' ? m.failure || WHISPER_WORDS.fallbackReason : null,
+    failure: d === 'not_delivered' ? m.failure || t(WHISPER_WORDS.fallbackReason) : null,
     actions: d === 'not_delivered',
   };
 }
@@ -230,34 +235,35 @@ function statusOf(m: StoredWhisperMessage, newestOwnId: string | null): StatusLi
  *  message marked as the end of its run or not. Every send that is on its way
  *  or refused says so; of the settled ones, only the newest says Sent or
  *  Delivered. */
-export function threadItems(messages: StoredWhisperMessage[], nowMs: number): ThreadItem[] {
+export function threadItems(messages: StoredWhisperMessage[], nowMs: number, t: TranslateFn, fmt: AppFormatter): ThreadItem[] {
   let newestOwnId: string | null = null;
   for (const m of messages) if (m.is_sent && deliveryOf(m) !== null) newestOwnId = m.id;
   const out: ThreadItem[] = [];
   let lastDay = '';
   messages.forEach((m, i) => {
-    const label = dayLabel(m.timestamp, nowMs);
+    const label = dayLabel(m.timestamp, nowMs, t, fmt);
     if (label !== lastDay) {
       // Today's heading carries the time the day's talk began, as on desktop.
-      const shown = label === 'Today' ? `Today · ${clockTime(m.timestamp)}` : label;
+      const shown =
+        daysBefore(m.timestamp, nowMs) === 0 ? t('whisper-model-today-at', { time: clockTime(m.timestamp, fmt) }) : label;
       out.push({ kind: 'day', id: `day-${m.timestamp}-${m.id}`, label: shown });
       lastDay = label;
     }
     const next = messages[i + 1];
-    const status = statusOf(m, newestOwnId);
+    const status = statusOf(m, newestOwnId, t);
     const last =
       status !== null ||
       !next ||
       next.is_sent !== m.is_sent ||
       next.timestamp - m.timestamp > RUN_GAP_MS ||
-      dayLabel(next.timestamp, nowMs) !== label;
+      dayLabel(next.timestamp, nowMs, t, fmt) !== label;
     out.push({
       kind: 'message',
       id: m.id,
       message: m,
       mine: m.is_sent,
       last,
-      time: last ? clockTime(m.timestamp) : null,
+      time: last ? clockTime(m.timestamp, fmt) : null,
       status,
       cut: m.cut_to != null ? cutLine(m.cut_to) : null,
     });

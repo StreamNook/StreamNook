@@ -9,7 +9,8 @@ import { MediaCard } from './MediaCard';
 import { sevenTvIdForStream } from '../services/sevenTvPictures';
 import { formatCardDate, mediaKindOfVideo, videoDurationLabel, vodThumbUrl, VOD_FALLBACK_THUMB } from '../utils/vodProgress';
 import { Logger } from '../utils/logger';
-
+import { useT } from '../i18n';
+import { useFormat } from '../i18n/format';
 
 // One streamer's Clips or Videos, rendered like the category browser's grid.
 // Clicking a clip opens the centered clip modal (you stay in the browser);
@@ -25,6 +26,8 @@ export default function StreamerMedia({
   channelAvatarUrl?: string;
   channelPartner?: boolean;
 }) {
+  const t = useT();
+  const fmt = useFormat();
   const openClipModal = useAppStore((s) => s.openClipModal);
   const playMedia = useAppStore((s) => s.playMedia);
   const setProfileModalUser = useAppStore((s) => s.setProfileModalUser);
@@ -237,14 +240,14 @@ export default function StreamerMedia({
           reaction && (
             <div className="glass-badge absolute right-2 top-2 flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-white">
               <Heart size={10} />
-              {reaction.total.toLocaleString()}
+              {fmt.number(reaction.total)}
             </div>
           )
         }
         channel={{ name: clip.broadcaster_name, avatarUrl: channelAvatarUrl, sevenTvId: sevenTvIdForStream({ user_id: broadcasterId }), partner: channelPartner }}
         trailing={formatCardDate(clip.created_at)}
         category={category}
-        note={`Clipped by ${clip.creator_name}`}
+        note={t('streamer-media-clipped-by', { name: clip.creator_name })}
         onClick={() => openClipModal(clip.url, { ...clip, clip_source: clipSourceOf(clip) })}
       />
     );
@@ -283,7 +286,7 @@ export default function StreamerMedia({
           </div>
           <input
             type="text"
-            placeholder={`Search ${kind}...`}
+            placeholder={t(kind === 'clips' ? 'streamer-media-search-clips' : 'streamer-media-search-videos')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="glass-input w-[160px] !rounded-lg py-1.5 pl-9 pr-8 text-sm font-medium text-textPrimary outline-none transition-all placeholder:text-textSecondary/50 focus:w-[240px]"
@@ -303,18 +306,18 @@ export default function StreamerMedia({
               value={clipSort}
               onChange={(val) => setClipSort(val as 'views' | 'likes')}
               options={[
-                { value: 'views', label: 'Most Viewed' },
-                { value: 'likes', label: 'Most Reactions' },
+                { value: 'views', label: t('streamer-media-most-viewed') },
+                { value: 'likes', label: t('streamer-media-most-reactions') },
               ]}
             />
             <GlassSelect
               value={period}
               onChange={(val) => setPeriod(val)}
               options={[
-                { value: '24h', label: 'Last 24 Hours' },
-                { value: '7d', label: 'Last 7 Days' },
-                { value: '30d', label: 'Last 30 Days' },
-                { value: 'all', label: 'All Time' },
+                { value: '24h', label: t('streamer-media-last-24-hours') },
+                { value: '7d', label: t('streamer-media-last-7-days') },
+                { value: '30d', label: t('streamer-media-last-30-days') },
+                { value: 'all', label: t('streamer-media-all-time') },
               ]}
             />
           </div>
@@ -324,18 +327,18 @@ export default function StreamerMedia({
               value={videoSort}
               onChange={(val) => setVideoSort(val)}
               options={[
-                { value: 'time', label: 'Recent' },
-                { value: 'views', label: 'Popular' },
+                { value: 'time', label: t('streamer-media-recent') },
+                { value: 'views', label: t('streamer-media-popular') },
               ]}
             />
             <GlassSelect
               value={videoType}
               onChange={(val) => setVideoType(val)}
               options={[
-                { value: '', label: 'All Videos' },
-                { value: 'archive', label: 'Past Broadcasts' },
-                { value: 'highlight', label: 'Highlights' },
-                { value: 'upload', label: 'Uploads' },
+                { value: '', label: t('streamer-media-all-videos') },
+                { value: 'archive', label: t('streamer-media-past-broadcasts') },
+                { value: 'highlight', label: t('streamer-media-highlights') },
+                { value: 'upload', label: t('streamer-media-uploads') },
               ]}
             />
           </div>
@@ -349,7 +352,7 @@ export default function StreamerMedia({
       ) : errorMsg ? (
         <div className="flex h-[300px] items-center justify-center">
           <div className="glass-panel max-w-md p-6 text-center">
-            <h3 className="mb-1 text-base font-bold text-textPrimary">Couldn't load {kind}</h3>
+            <h3 className="mb-1 text-base font-bold text-textPrimary">{t(kind === 'clips' ? 'streamer-media-load-failed-clips' : 'streamer-media-load-failed-videos')}</h3>
             <p className="break-words text-sm text-textSecondary">{errorMsg}</p>
           </div>
         </div>
@@ -357,21 +360,21 @@ export default function StreamerMedia({
         <div className="flex h-[300px] items-center justify-center">
           <div className="glass-panel max-w-sm p-6 text-center">
             <h3 className="mb-1 text-base font-bold text-textPrimary">
-              No {kind === 'clips' ? 'clips' : 'videos'} yet
+              {t(kind === 'clips' ? 'streamer-media-none-clips' : 'streamer-media-none-videos')}
             </h3>
             <p className="text-sm text-textSecondary">
               {kind === 'clips'
-                ? 'This channel has no clips for the selected period.'
-                : 'This channel has no past broadcasts available.'}
+                ? t('streamer-media-none-clips-hint')
+                : t('streamer-media-none-videos-hint')}
             </p>
           </div>
         </div>
       ) : shownCount === 0 ? (
         <div className="flex h-[300px] items-center justify-center">
           <div className="glass-panel max-w-sm p-6 text-center">
-            <h3 className="mb-1 text-base font-bold text-textPrimary">No results</h3>
+            <h3 className="mb-1 text-base font-bold text-textPrimary">{t('streamer-media-no-results')}</h3>
             <p className="text-sm text-textSecondary">
-              No {kind} match "{query}".
+              {t(kind === 'clips' ? 'streamer-media-no-match-clips' : 'streamer-media-no-match-videos', { query })}
             </p>
           </div>
         </div>
@@ -387,7 +390,7 @@ export default function StreamerMedia({
                 disabled={loadingMore}
                 className="glass-button rounded-lg px-5 py-2 text-sm font-semibold text-textSecondary transition-colors hover:text-textPrimary disabled:opacity-50"
               >
-                {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Load more'}
+                {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : t('streamer-media-load-more')}
               </button>
             </div>
           )}

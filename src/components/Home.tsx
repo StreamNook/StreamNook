@@ -40,6 +40,7 @@ import {
 } from '../utils/streamCategory';
 import { copyCategoryShareLink } from '../utils/shareLink';
 import { useT } from '../i18n';
+import { useFormat } from '../i18n/format';
 import { resolveLinkedCategory, useLinkedCategory } from '../utils/linkedCategory';
 import { lastLiveLabel } from '../utils/lastLive';
 import { streamMiddleClickHandlers } from '../utils/openInMultiNook';
@@ -111,6 +112,7 @@ const FAVORITES_GRAIN_MASK =
 const FIRST_OFFLINE_CARDS = 12;
 
 const QuickAddButton = ({ stream }: { stream: TwitchStream }) => {
+    const t = useT();
     const rowKey = makeKey(streamProvider(stream), stream.user_login);
     // Subscribe only to whether this tile is already in MultiNook; avoids
     // re-rendering every card on unrelated MultiNook state changes.
@@ -162,7 +164,7 @@ const QuickAddButton = ({ stream }: { stream: TwitchStream }) => {
             className="absolute -top-2.5 -right-2.5 z-20 opacity-0 group-hover:opacity-100 transition-all duration-300 scale-90 group-hover:scale-100 group-hover:-translate-y-1 group-hover:translate-x-1"
             onMouseEnter={computeAngle}    
         >
-            <Tooltip content="Add to MultiNook" side="top">
+            <Tooltip content={t('home-add-to-multinook')} side="top">
                 <button
                     ref={buttonRef}
                     onClick={(e) => {
@@ -191,14 +193,15 @@ const QuickAddButton = ({ stream }: { stream: TwitchStream }) => {
 // streams load and each load-more is told apart from its first page.
 type CategoryLoadKind = 'streams' | 'details' | 'clips' | 'videos' | 'moreStreams' | 'moreClips' | 'moreVideos';
 
-const SEARCH_PILLS: ReadonlyArray<{ mode: SearchMode; label: string }> = [
-    { mode: 'streamers', label: 'Channels' },
-    { mode: 'categories', label: 'Categories' },
-    { mode: 'tags', label: 'Tags' },
+const SEARCH_PILLS: ReadonlyArray<{ mode: SearchMode; labelKey: string }> = [
+    { mode: 'streamers', labelKey: 'home-tab-channels' },
+    { mode: 'categories', labelKey: 'home-tab-categories' },
+    { mode: 'tags', labelKey: 'home-tab-tags' },
 ];
 
 const Home = () => {
     const t = useT();
+    const fmt = useFormat();
     // Actions without a subscription (stable for the store's lifetime); state
     // through one shallow-compared selector below, so unrelated store writes
     // (toasts, viewer-count updates, hype-train ticks on other surfaces) no
@@ -353,7 +356,7 @@ const Home = () => {
         }
     }, [activeTab, searchReturnTab]);
     const scopeLabel =
-        searchScope === 'following' ? 'Following' : searchScope === 'categories' ? 'Categories' : 'Discover';
+        searchScope === 'following' ? t('home-tab-following') : searchScope === 'categories' ? t('home-tab-categories') : t('home-tab-discover');
     // Reload the visible list when the scope changes (switching tabs) and each
     // time the dropdown opens, so an external clear (e.g. the command palette's
     // "Clear search history") is reflected without needing a tab switch.
@@ -981,7 +984,7 @@ const Home = () => {
                 );
             } catch (error) {
                 Logger.error('Failed to stop automation:', error);
-                useAppStore.getState().addToast('Failed to stop automation drops', 'error');
+                useAppStore.getState().addToast(t('home-automation-stop-failed'), 'error');
             }
         } else {
             const button = e.currentTarget as HTMLElement;
@@ -999,10 +1002,10 @@ const Home = () => {
 
                 setTimeout(() => setFlyingDroplet(null), 1000);
 
-                useAppStore.getState().addToast(`Started automation drops for ${campaign.game_name}`, 'success');
+                useAppStore.getState().addToast(t('home-automation-started', { game: campaign.game_name }), 'success');
             } catch (error) {
                 Logger.error('Failed to start automation:', error);
-                useAppStore.getState().addToast('Failed to start automation drops', 'error');
+                useAppStore.getState().addToast(t('home-automation-start-failed'), 'error');
             }
         }
     };
@@ -2085,8 +2088,8 @@ const Home = () => {
                                                             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 animate-ghost-label">
                                                                 <LayoutGrid size={18} className="text-accent/50" />
                                                                 <span className="text-accent text-xs font-semibold truncate max-w-[80%]">{stream.user_name}</span>
-                                                                <span className="text-textSecondary text-[10px]">Queued in MultiNook</span>
-                                                                <Tooltip content="Recall from MultiNook" side="bottom">
+                                                                <span className="text-textSecondary text-[10px]">{t('home-queued-in-multinook')}</span>
+                                                                <Tooltip content={t('home-recall-from-multinook')} side="bottom">
                                                                     <button
                                                                         onClick={(e) => {
                                                                             e.stopPropagation();
@@ -2148,7 +2151,7 @@ const Home = () => {
                                                                     {hasDrops && (
                                                                         <CardChip kind="drops">
                                                                             <Package size={10} />
-                                                                            <span>DROPS</span>
+                                                                            <span>{t('home-drops-chip')}</span>
                                                                         </CardChip>
                                                                     )}
                                                                     {activeHypeTrainChannels.get(stream.user_id) && (
@@ -2167,7 +2170,7 @@ const Home = () => {
                                                                                 aria-label={note ?? t('viewers-live-aria', { count: shownCount })}
                                                                             >
                                                                                 <span className="blend-live-dot" aria-hidden />
-                                                                                {shownCount.toLocaleString()}
+                                                                                {fmt.number(shownCount)}
                                                                             </CardChip>
                                                                         );
                                                                     })()}
@@ -2305,7 +2308,7 @@ const Home = () => {
                                                                                 nothing. Plus (not a heart) so it never reads as the
                                                                                 favourite control. */}
                                                                             {isProviderView && activeTab !== 'following' && (
-                                                                                <Tooltip content={unfollowArmedFor(stream) ? `Press again to unfollow on ${providerLabel(streamProvider(stream))}` : isProviderFollowed(stream) ? `Unfollow on ${providerLabel(streamProvider(stream))}` : `Follow on ${providerLabel(streamProvider(stream))}`} side="top">
+                                                                                <Tooltip content={unfollowArmedFor(stream) ? t('home-unfollow-press-again', { provider: providerLabel(streamProvider(stream)) }) : isProviderFollowed(stream) ? t('home-unfollow-on', { provider: providerLabel(streamProvider(stream)) }) : t('home-follow-on', { provider: providerLabel(streamProvider(stream)) })} side="top">
                                                                                 <button
                                                                                     onClick={(e) => handleProviderFollowClick(e, stream)}
                                                                                     onMouseLeave={disarmUnfollow}
@@ -2325,7 +2328,7 @@ const Home = () => {
                                                                                 hearting something found in Discover or a category
                                                                                 has it turn up when it goes live, without following
                                                                                 the channel. The heart is always the rightmost. */}
-                                                                            <Tooltip content={isFavorite ? 'Remove from favorites' : 'Add to favorites'} side="top">
+                                                                            <Tooltip content={isFavorite ? t('home-favorite-remove') : t('home-favorite-add')} side="top">
                                                                             <button
                                                                                 onClick={(e) => { void handleFavoriteClick(e, stream); }}
                                                                                 className={`p-1 flex items-center justify-center bg-transparent transition-transform duration-300 hover:scale-110 active:scale-95`}
@@ -2467,7 +2470,7 @@ const Home = () => {
                                                         {/* Unlike the actions below this is NOT Twitch-only:
                                                             favouriting works on every platform. Sits above the hover
                                                             overlay so it stays clickable. */}
-                                                        <Tooltip content={offlineIsFavorite ? 'Remove from favorites' : 'Add to favorites'} side="top">
+                                                        <Tooltip content={offlineIsFavorite ? t('home-favorite-remove') : t('home-favorite-add')} side="top">
                                                             <button
                                                                 onClick={(e) => { void handleFavoriteClick(e, user); }}
                                                                 // glass-exempt: an icon button over the card art, with no surface of its own.
@@ -2643,12 +2646,12 @@ const Home = () => {
                         <div className="absolute top-2 left-2 z-10">
                             <CardChip kind="drops" size="lg">
                                 <Package size={14} className="drop-shadow-lg" />
-                                <span>DROPS</span>
+                                <span>{t('home-drops-chip')}</span>
                             </CardChip>
                         </div>
                     )}
                     {hasDrops && externalDropsProvider && (
-                        <Tooltip content={activeAutomationIds.has(dropsCampaign.id) ? `Click to stop automation ${dropsCampaign.name}` : `Start automation ${dropsCampaign.name}`} side="top">
+                        <Tooltip content={activeAutomationIds.has(dropsCampaign.id) ? t('home-automation-stop-tip', { name: dropsCampaign.name }) : t('home-automation-start-tip', { name: dropsCampaign.name })} side="top">
                         <button
                             onClick={(e) => handleToggleAutomation(e, dropsCampaign)}
                             className={`absolute bottom-2 right-2 left-2 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-semibold transition-all duration-300 glass-button ${activeAutomationIds.has(dropsCampaign.id)
@@ -2659,12 +2662,12 @@ const Home = () => {
                             {activeAutomationIds.has(dropsCampaign.id) ? (
                                 <>
                                     <Pickaxe size={14} className="animate-pulse sn-decor" />
-                                    <span>Automation</span>
+                                    <span>{t('home-automation')}</span>
                                 </>
                             ) : (
                                 <>
                                     <Pickaxe size={14} />
-                                    <span>Collect Drops</span>
+                                    <span>{t('home-collect-drops')}</span>
                                 </>
                             )}
                         </button>
@@ -2677,13 +2680,13 @@ const Home = () => {
                     </h3></Tooltip>
                     <div className="mt-0.5 flex items-center justify-between gap-1">
                         <span className="text-textSecondary text-xs truncate">
-                            {game.viewer_count != null ? `${game.viewer_count.toLocaleString()} viewers` : ''}
+                            {game.viewer_count != null ? t('viewers-count', { count: game.viewer_count }) : ''}
                         </span>
-                        <Tooltip content={isFavoriteCategory ? 'Remove from favorites' : 'Add to favorites'} side="top">
+                        <Tooltip content={isFavoriteCategory ? t('home-favorite-remove') : t('home-favorite-add')} side="top">
                             <button
                                 type="button"
                                 onClick={(e) => toggleFavoriteCategory(e, game, !isFavoriteCategory)}
-                                aria-label={isFavoriteCategory ? `Remove ${game.name} from favorites` : `Add ${game.name} to favorites`}
+                                aria-label={isFavoriteCategory ? t('home-favorite-remove-named', { name: game.name }) : t('home-favorite-add-named', { name: game.name })}
                                 aria-pressed={isFavoriteCategory}
                                 className="-m-1 flex flex-shrink-0 items-center justify-center bg-transparent p-1 transition-transform duration-300 hover:scale-110 active:scale-95"
                             >
@@ -2806,7 +2809,7 @@ const Home = () => {
             }
             trailing={formatCardDate(clip.created_at)}
             category={clip.game_name || selectedCategory?.name}
-            note={`Clipped by ${clip.creator_name}`}
+            note={t('home-clipped-by', { name: clip.creator_name })}
             className={isOverlayMode ? '!bg-black/40 !border-white/5' : ''}
             onClick={() => {
                 setHomeCategoryTab('clips');
@@ -3041,7 +3044,7 @@ const Home = () => {
                                 </Tooltip>
                             )}
                             <div className="border-l border-borderSubtle h-6 ml-1" />
-                            <Tooltip content="Search channels" side="top">
+                            <Tooltip content={t('home-search-channels')} side="top">
                             <button
                                 onClick={() => setIsSearchExpanded(true)}
                                 className="p-1.5 text-textSecondary hover:text-textPrimary rounded-lg transition-all ml-0.5"
@@ -3050,10 +3053,10 @@ const Home = () => {
                             </button>
                             </Tooltip>
                             {nookStageShown && (
-                                <Tooltip content={nookPeekMode === 'manual' ? 'Return to streams' : 'Enjoy the scene'} side="top">
+                                <Tooltip content={nookPeekMode === 'manual' ? t('home-nook-return-to-streams') : t('home-nook-enjoy-the-scene')} side="top">
                                 <button
                                     data-nook-peek-toggle=""
-                                    aria-label={nookPeekMode === 'manual' ? 'Return to streams' : 'Enjoy the scene'}
+                                    aria-label={nookPeekMode === 'manual' ? t('home-nook-return-to-streams') : t('home-nook-enjoy-the-scene')}
                                     aria-pressed={nookPeekMode === 'manual'}
                                     onClick={(e) => {
                                         e.stopPropagation();
@@ -3117,7 +3120,7 @@ const Home = () => {
                                     transition={{ duration: 0.15 }}
                                     className="absolute right-1.5"
                                 >
-                                    <Tooltip content="Close Search" side="top">
+                                    <Tooltip content={t('home-close-search')} side="top">
                                     <button
                                         onClick={() => {
                                             setIsSearchExpanded(false);
@@ -3177,7 +3180,7 @@ const Home = () => {
                                                         : 'text-textSecondary hover:bg-white/5 hover:text-textPrimary'
                                                 }`}
                                             >
-                                                {p.label}
+                                                {t(p.labelKey)}
                                             </button>
                                         ))}
                                         <span
@@ -3190,7 +3193,7 @@ const Home = () => {
                                     </div>
                                     {typingTags && (
                                         <TagSuggestionList
-                                            heading={`Tags matching "${searchQuery.trim()}"`}
+                                            heading={t('home-tags-matching', { query: searchQuery.trim() })}
                                             labels={tagSearchView?.labels ?? []}
                                             typed={tagSearchView?.typed ?? null}
                                             failed={!!tagSearchView?.failed}
@@ -3201,13 +3204,13 @@ const Home = () => {
                                     <>
                                     <div className="flex items-center justify-between px-3 py-1">
                                         <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-textSecondary">
-                                            <Clock size={11} /> Recent · {scopeLabel}
+                                            <Clock size={11} /> {t('home-recent-searches', { scope: scopeLabel })}
                                         </span>
                                         <button
                                             onMouseDown={(e) => { e.preventDefault(); setRecentSearches(clearRecentSearches(searchScope)); }}
                                             className="text-[11px] text-textSecondary hover:text-textPrimary transition-colors"
                                         >
-                                            Clear
+                                            {t('common-clear')}
                                         </button>
                                     </div>
                                     {items.map((r) => (
@@ -3226,13 +3229,13 @@ const Home = () => {
                                                       : <User size={14} className="flex-shrink-0 text-textSecondary" />}
                                                 <span className="truncate">{r.query}</span>
                                                 <span className="ml-auto flex-shrink-0 text-[11px] text-textSecondary">
-                                                    {r.mode === 'categories' ? 'Category' : r.mode === 'tags' ? 'Tag' : 'Channel'}
+                                                    {r.mode === 'categories' ? t('home-search-kind-category') : r.mode === 'tags' ? t('home-search-kind-tag') : t('home-search-kind-channel')}
                                                 </span>
                                             </button>
                                             <button
                                                 onMouseDown={(e) => { e.preventDefault(); setRecentSearches(removeRecentSearch(searchScope, r.query, r.mode)); }}
                                                 className="flex-shrink-0 rounded p-1 text-textSecondary opacity-0 transition-all hover:text-textPrimary group-hover:opacity-100"
-                                                aria-label={`Remove ${r.query}`}
+                                                aria-label={t('home-remove-recent', { query: r.query })}
                                             >
                                                 <X size={12} />
                                             </button>
@@ -3335,7 +3338,7 @@ const Home = () => {
                                 {categoryProblem ? (
                                     <div className="flex items-center gap-3 min-w-0 flex-1">
                                         <p role="status" className="text-lg font-semibold text-textSecondary">
-                                            {categoryProblem === 'missing' ? "There's no Twitch category with this id." : "Couldn't load this category"}
+                                            {categoryProblem === 'missing' ? t('home-category-missing') : t('home-category-load-failed')}
                                         </p>
                                         {categoryProblem === 'failed' && (
                                             <button
@@ -3344,7 +3347,7 @@ const Home = () => {
                                                 aria-disabled={categoryRetrying || undefined}
                                                 className="glass-button px-2.5 py-1 shrink-0 text-[11px] font-bold tracking-wide text-textSecondary hover:text-textPrimary active:scale-95"
                                             >
-                                                Try again
+                                                {t('common-try-again')}
                                             </button>
                                         )}
                                     </div>
@@ -3352,7 +3355,7 @@ const Home = () => {
                                     <h1 className="min-w-0 flex-1">
                                         {/* The height of the finished title's line, so nothing moves when the name lands. */}
                                         <span className="block h-8 sm:h-9 w-56 rounded-md bg-white/10 animate-pulse" aria-hidden="true" />
-                                        <span className="sr-only">Loading category</span>
+                                        <span className="sr-only">{t('home-category-loading')}</span>
                                     </h1>
                                 ) : (
                                     <Tooltip content={matchedCategoryDetails?.displayName || selectedCategory.name} side="bottom">
@@ -3367,7 +3370,7 @@ const Home = () => {
                                     <button
                                         type="button"
                                         onClick={(e) => toggleFavoriteCategory(e, categoryPageFavorite, !isCategoryPageFavorite)}
-                                        aria-label={`Favorite ${categoryPageFavorite.name}`}
+                                        aria-label={t('home-favorite-category-aria', { name: categoryPageFavorite.name })}
                                         aria-pressed={isCategoryPageFavorite}
                                         className={`glass-button flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 shrink-0 text-[11px] font-bold tracking-wide hover:text-textPrimary active:scale-95 ${isCategoryPageFavorite ? 'text-textPrimary' : 'text-textSecondary'}`}
                                     >
@@ -3380,7 +3383,7 @@ const Home = () => {
                                             strokeWidth={isCategoryPageFavorite ? 1.5 : 2}
                                             className={isCategoryPageFavorite ? 'drop-shadow-[0_2px_6px_color-mix(in_srgb,var(--color-highlight-pink)_50%,transparent)]' : ''}
                                         />
-                                        <span>Favorite</span>
+                                        <span>{t('common-favorite')}</span>
                                     </button>
                                 )}
                                 {/* Beside the heart, so the Followers chip arriving later
@@ -3389,25 +3392,25 @@ const Home = () => {
                                     its width and nothing in the row shifts. */}
                                 {categoryPageFavorite && (
                                     <>
-                                        <Tooltip content={categoryShareCopied ? 'Link copied!' : 'Copy a link to this category'} side="bottom">
+                                        <Tooltip content={categoryShareCopied ? t('home-link-copied') : t('home-copy-category-link')} side="bottom">
                                             <button
                                                 type="button"
                                                 onClick={() => { void handleShareCategory(); }}
-                                                aria-label="Share category"
+                                                aria-label={t('home-share-category')}
                                                 className={`glass-button flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 shrink-0 text-[11px] font-bold tracking-wide hover:text-textPrimary active:scale-95 ${categoryShareCopied ? 'text-success' : 'text-textSecondary'}`}
                                             >
                                                 {categoryShareCopied ? <Check size={12} /> : <ShareNetwork size={12} weight="bold" />}
-                                                <span>Share</span>
+                                                <span>{t('common-share')}</span>
                                             </button>
                                         </Tooltip>
-                                        <span role="status" className="sr-only">{categoryShareCopied ? 'Link copied!' : ''}</span>
+                                        <span role="status" className="sr-only">{categoryShareCopied ? t('home-link-copied') : ''}</span>
                                     </>
                                 )}
                                {matchedCategoryDetails?.followersCount != null && (
                                     <div className="glass-badge flex items-center gap-1.5 whitespace-nowrap !bg-white/5 backdrop-blur-md px-2.5 py-1 shrink-0">
                                         <Users size={12} className="text-accent" />
                                         <span className="text-[11px] font-bold text-textPrimary tracking-wide">
-                                            {new Intl.NumberFormat('en-US', { notation: "compact", compactDisplay: "short" }).format(matchedCategoryDetails.followersCount)} Followers
+                                            {t('home-followers', { count: matchedCategoryDetails.followersCount, shown: fmt.compact(matchedCategoryDetails.followersCount) })}
                                         </span>
                                     </div>
                                 )}
@@ -3426,7 +3429,7 @@ const Home = () => {
                                     >
                                         <CardChip kind="drops">
                                             <Package size={11} />
-                                            <span>DROPS ENABLED</span>
+                                            <span>{t('home-drops-enabled')}</span>
                                         </CardChip>
                                     </button>
                                 )}
@@ -3478,7 +3481,7 @@ const Home = () => {
                                                     }}
                                                     className="text-[12px] font-bold text-accent hover:text-textPrimary pointer-events-auto transition-colors"
                                                 >
-                                                    Read More
+                                                    {t('home-read-more')}
                                                 </button>
                                             </div>
                                         )}
@@ -3488,13 +3491,13 @@ const Home = () => {
                                                     onClick={(e) => { e.stopPropagation(); setIsDescriptionExpanded(false); }}
                                                     className="text-[11px] font-bold text-textSecondary hover:text-textPrimary transition-colors"
                                                 >
-                                                    Show Less
+                                                    {t('home-show-less')}
                                                 </button>
                                             </div>
                                         )}
                                     </div>
                                 ) : (
-                                    <p className="text-[13px] text-textSecondary/40 italic">No description available</p>
+                                    <p className="text-[13px] text-textSecondary/40 italic">{t('home-no-description')}</p>
                                 )}
                             </div>
                         </div>
@@ -3531,7 +3534,7 @@ const Home = () => {
                                         {cat.name}
                                     </h3>
                                     <p className="text-textSecondary text-xs mt-0.5">
-                                        {formatViewerCount(cat.viewer_count)} viewers
+                                        {t('home-viewers-shown', { count: cat.viewer_count, shown: formatViewerCount(cat.viewer_count) })}
                                     </p>
                                 </div>
                             </div>
@@ -3545,13 +3548,13 @@ const Home = () => {
                             onClick={() => navigateBack()}
                             className="glass-button-secondary px-2.5 py-1.5 text-[13px] text-textSecondary hover:text-textPrimary rounded-lg transition-colors"
                         >
-                            ← All categories
+                            {t('home-all-categories')}
                         </button>
                         <h2 className="text-textPrimary font-semibold text-[15px]">{providerCategory.name}</h2>
                         {/* Opened from a stream, a category may have no count yet. */}
                         {providerCategory.viewer_count > 0 && (
                             <span className="text-textSecondary text-xs">
-                                {providerCategory.viewer_count.toLocaleString()} viewers
+                                {t('viewers-count', { count: providerCategory.viewer_count })}
                             </span>
                         )}
                     </div>
@@ -3564,7 +3567,7 @@ const Home = () => {
                     <>
                         {favoriteCategories.length > 0 && (
                             <div className="mb-6 border-b border-borderSubtle/40 pb-4">
-                                <h3 className="mb-3 text-sm font-semibold text-textSecondary">Favorites</h3>
+                                <h3 className="mb-3 text-sm font-semibold text-textSecondary">{t('home-favorites')}</h3>
                                 <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3">
                                     {favoriteCategories.map((game) => renderCategoryCard(game, 'fav-'))}
                                 </div>
@@ -3572,13 +3575,13 @@ const Home = () => {
                         )}
                         {isLoadingGames ? (
                             <div className="relative h-full min-h-[400px] flex items-center justify-center">
-                                <LoadingWidget useFunnyMessages={false} message="Loading categories..." fullScreen={false} />
+                                <LoadingWidget useFunnyMessages={false} message={t('home-loading-categories')} fullScreen={false} />
                             </div>
                         ) : topGames.length === 0 ? (
                             <div className="flex items-center justify-center h-full">
                                 <div className="text-center glass-panel p-6 max-w-sm">
-                                    <h3 className="text-base font-bold text-textPrimary mb-1">No Categories Found</h3>
-                                    <p className="text-textSecondary text-sm">Could not load categories.</p>
+                                    <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-categories-empty-title')}</h3>
+                                    <p className="text-textSecondary text-sm">{t('home-categories-empty-body')}</p>
                                 </div>
                             </div>
                         ) : (
@@ -3595,7 +3598,7 @@ const Home = () => {
                                 {isUnifiedView && unifiedCategories.length > 0 && (
                                     <div className="mt-6 border-t border-borderSubtle/40 pt-4">
                                         <h3 className="mb-3 text-sm font-semibold text-textSecondary">
-                                            On other platforms
+                                            {t('home-other-platforms')}
                                         </h3>
                                         <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3">
                                             {unifiedCategories.map((cat) => (
@@ -3622,7 +3625,7 @@ const Home = () => {
                                                         {/* Same rule as the stream cards: a bare mark in the
                                                             tile's bottom-right, never over the artwork. */}
                                                         <div className="mt-0.5 flex items-center justify-between gap-1">
-                                                            <span className="text-textSecondary text-xs truncate">{formatViewerCount(cat.viewer_count)} viewers</span>
+                                                            <span className="text-textSecondary text-xs truncate">{t('home-viewers-shown', { count: cat.viewer_count, shown: formatViewerCount(cat.viewer_count) })}</span>
                                                             <span className="flex flex-shrink-0 items-center opacity-80">
                                                                 <ProviderLogo provider={cat.provider} size={12} />
                                                             </span>
@@ -3640,7 +3643,7 @@ const Home = () => {
                                 )}
                                 {!hasMoreGames && topGames.length > 0 && (
                                     <div className="text-center py-6">
-                                        <p className="text-textSecondary text-xs">No more categories</p>
+                                        <p className="text-textSecondary text-xs">{t('home-no-more-categories')}</p>
                                     </div>
                                 )}
                             </>
@@ -3656,19 +3659,19 @@ const Home = () => {
                                     onClick={() => setCategoryActiveTab('live')}
                                     className={`px-4 py-1.5 text-sm font-bold !rounded-lg transition-all relative ${categoryActiveTab === 'live' ? 'glass-input text-textPrimary' : 'glass-button text-textSecondary/80 hover:text-textPrimary'}`}
                                 >
-                                    Live
+                                    {t('home-category-tab-live')}
                                 </button>
                                 <button
                                     onClick={() => setCategoryActiveTab('clips')}
                                     className={`px-4 py-1.5 text-sm font-bold !rounded-lg transition-all relative ${categoryActiveTab === 'clips' ? 'glass-input text-textPrimary' : 'glass-button text-textSecondary/80 hover:text-textPrimary'}`}
                                 >
-                                    Clips
+                                    {t('home-category-tab-clips')}
                                 </button>
                                 <button
                                     onClick={() => setCategoryActiveTab('videos')}
                                     className={`px-4 py-1.5 text-sm font-bold !rounded-lg transition-all relative ${categoryActiveTab === 'videos' ? 'glass-input text-textPrimary' : 'glass-button text-textSecondary/80 hover:text-textPrimary'}`}
                                 >
-                                    Videos
+                                    {t('home-category-tab-videos')}
                                 </button>
                             </div>
 
@@ -3693,7 +3696,7 @@ const Home = () => {
                                         </div>
                                         <input
                                             type="text"
-                                            placeholder={`Search ${categoryActiveTab}...`}
+                                            placeholder={categoryActiveTab === 'clips' ? t('home-search-clips-placeholder') : t('home-search-videos-placeholder')}
                                             value={mediaSearchQuery}
                                             onChange={(e) => setMediaSearchQuery(e.target.value)}
                                             className="glass-input !rounded-lg pl-9 pr-3 py-1.5 w-[140px] focus:w-[220px] outline-none text-sm text-textPrimary placeholder-textSecondary/50 font-medium transition-all"
@@ -3713,10 +3716,10 @@ const Home = () => {
                                             value={clipsPeriod}
                                             onChange={(val) => setClipsPeriod(val)}
                                             options={[
-                                                { value: '24h', label: 'Last 24 Hours' },
-                                                { value: '7d', label: 'Last 7 Days' },
-                                                { value: '30d', label: 'Last 30 Days' },
-                                                { value: 'all', label: 'All Time' }
+                                                { value: '24h', label: t('home-period-24h') },
+                                                { value: '7d', label: t('home-period-7d') },
+                                                { value: '30d', label: t('home-period-30d') },
+                                                { value: 'all', label: t('home-period-all') }
                                             ]}
                                         />
                                     )}
@@ -3726,19 +3729,19 @@ const Home = () => {
                                                 value={videosSort}
                                                 onChange={(val) => setVideosSort(val)}
                                                 options={[
-                                                    { value: 'time', label: 'Recent' },
-                                                    { value: 'trending', label: 'Trending' },
-                                                    { value: 'views', label: 'Most Viewed' }
+                                                    { value: 'time', label: t('home-sort-recent') },
+                                                    { value: 'trending', label: t('home-sort-trending') },
+                                                    { value: 'views', label: t('home-sort-most-viewed') }
                                                 ]}
                                             />
                                             <GlassSelect
                                                 value={videosPeriod}
                                                 onChange={(val) => setVideosPeriod(val)}
                                                 options={[
-                                                    { value: 'all', label: 'All Time' },
-                                                    { value: 'day', label: 'Last 24 Hours' },
-                                                    { value: 'week', label: 'Last 7 Days' },
-                                                    { value: 'month', label: 'Last 30 Days' }
+                                                    { value: 'all', label: t('home-period-all') },
+                                                    { value: 'day', label: t('home-period-24h') },
+                                                    { value: 'week', label: t('home-period-7d') },
+                                                    { value: 'month', label: t('home-period-30d') }
                                                 ]}
                                             />
                                         </>
@@ -3763,7 +3766,7 @@ const Home = () => {
                                     onClick={() => setHomeCategoryTags('', [])}
                                     className="text-[11px] font-semibold px-2 py-1 text-textSecondary hover:text-accent transition-colors"
                                 >
-                                    Clear all
+                                    {t('common-clear-all')}
                                 </button>
                             </div>
                         )}
@@ -3774,13 +3777,13 @@ const Home = () => {
                                     <div className="flex items-center justify-center h-full">
                                         <div className="text-center">
                                             <div className="animate-spin rounded-full h-12 w-12 border-4 border-glass border-t-accent mx-auto mb-3" />
-                                            <p className="text-textSecondary text-xs">Loading streams...</p>
+                                            <p className="text-textSecondary text-xs">{t('home-loading-streams')}</p>
                                         </div>
                                     </div>
                                 ) : baseLiveStreams.length === 0 ? (
                                     <div className="flex items-center justify-center h-full">
                                         <div className="text-center glass-panel p-6 max-w-sm">
-                                            <h3 className="text-base font-bold text-textPrimary mb-1">No Live Streams</h3>
+                                            <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-no-live-streams')}</h3>
                                             <p className="text-textSecondary text-sm">
                                                 {tagMode
                                                     ? categoryNote('tags', selectedCategory?.name ?? '', selectedCategoryTags.length)
@@ -3832,8 +3835,8 @@ const Home = () => {
                                                                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 animate-ghost-label">
                                                                     <LayoutGrid size={18} className="text-accent/50" />
                                                                     <span className="text-accent text-xs font-semibold truncate max-w-[80%]">{stream.user_name}</span>
-                                                                    <span className="text-textSecondary text-[10px]">Queued in MultiNook</span>
-                                                                    <Tooltip content="Recall from MultiNook" side="bottom">
+                                                                    <span className="text-textSecondary text-[10px]">{t('home-queued-in-multinook')}</span>
+                                                                    <Tooltip content={t('home-recall-from-multinook')} side="bottom">
                                                                         <button
                                                                             onClick={(e) => {
                                                                                 e.stopPropagation();
@@ -3869,7 +3872,7 @@ const Home = () => {
                                                                         {hasDrops && (
                                                                             <CardChip kind="drops">
                                                                                 <Package size={10} />
-                                                                                <span>DROPS</span>
+                                                                                <span>{t('home-drops-chip')}</span>
                                                                             </CardChip>
                                                                         )}
                                                                         {activeHypeTrainChannels.get(stream.user_id) && (
@@ -3887,7 +3890,7 @@ const Home = () => {
                                                                                 aria-label={note ?? t('viewers-live-aria', { count: shownCount })}
                                                                             >
                                                                                 <span className="blend-live-dot" aria-hidden />
-                                                                                {shownCount.toLocaleString()}
+                                                                                {fmt.number(shownCount)}
                                                                             </CardChip>
                                                                         );
                                                                     })()}
@@ -3950,7 +3953,7 @@ const Home = () => {
                                                                         {/* Browsing a category is one of the two places you
                                                                             actually FIND someone new, so it needs the same
                                                                             heart the main grid has. */}
-                                                                        <Tooltip content={isFavorite ? 'Remove from favorites' : 'Add to favorites'} side="top">
+                                                                        <Tooltip content={isFavorite ? t('home-favorite-remove') : t('home-favorite-add')} side="top">
                                                                         <button
                                                                             onClick={(e) => { void handleFavoriteClick(e, stream); }}
                                                                             className="p-1 flex items-center justify-center bg-transparent transition-transform duration-300 hover:scale-110 active:scale-95 flex-shrink-0"
@@ -3989,7 +3992,7 @@ const Home = () => {
                                 {!(tagMode ? tagList.hasMore : hasMoreCategoryStreams) && baseLiveStreams.length > 0 && (
                                     <div className="text-center py-6 w-full">
                                         <p className="text-textSecondary text-xs">
-                                            {tagMode ? 'No more streams with these tags' : 'No more category streams'}
+                                            {tagMode ? t('home-no-more-tag-streams') : t('home-no-more-category-streams')}
                                         </p>
                                     </div>
                                 )}
@@ -4002,13 +4005,13 @@ const Home = () => {
                                     <div className="flex items-center justify-center h-full pt-10">
                                         <div className="text-center">
                                             <div className="animate-spin rounded-full h-12 w-12 border-4 border-glass border-t-accent mx-auto mb-3" />
-                                            <p className="text-textSecondary text-xs">Loading clips...</p>
+                                            <p className="text-textSecondary text-xs">{t('home-loading-clips')}</p>
                                         </div>
                                     </div>
                                 ) : categoryClips.length === 0 ? (
                                     <div className="flex items-center justify-center h-[300px]">
                                         <div className="text-center glass-panel p-6 max-w-sm">
-                                            <h3 className="text-base font-bold text-textPrimary mb-1">No Clips Found</h3>
+                                            <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-clips-empty-title')}</h3>
                                             <p className="text-textSecondary text-sm">
                                                 {categoryNote('clips', selectedCategory?.name ?? '')}
                                             </p>
@@ -4025,9 +4028,9 @@ const Home = () => {
                                          return (
                                              <div className="flex items-center justify-center h-[300px]">
                                                  <div className="text-center glass-panel p-6 max-w-sm">
-                                                     <h3 className="text-base font-bold text-textPrimary mb-1">No Results Search</h3>
+                                                     <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-no-results')}</h3>
                                                      <p className="text-textSecondary text-sm">
-                                                         No clips match your search "{mediaSearchQuery}".
+                                                         {t('home-clips-no-match', { query: mediaSearchQuery })}
                                                      </p>
                                                  </div>
                                              </div>
@@ -4047,7 +4050,7 @@ const Home = () => {
                                 )}
                                 {!hasMoreCategoryClips && categoryClips.length > 0 && (
                                     <div className="text-center py-6 w-full">
-                                        <p className="text-textSecondary text-xs">End of clips</p>
+                                        <p className="text-textSecondary text-xs">{t('home-end-of-clips')}</p>
                                     </div>
                                 )}
                             </>
@@ -4059,13 +4062,13 @@ const Home = () => {
                                     <div className="flex items-center justify-center h-full pt-10">
                                         <div className="text-center">
                                             <div className="animate-spin rounded-full h-12 w-12 border-4 border-glass border-t-accent mx-auto mb-3" />
-                                            <p className="text-textSecondary text-xs">Loading videos...</p>
+                                            <p className="text-textSecondary text-xs">{t('home-loading-videos')}</p>
                                         </div>
                                     </div>
                                 ) : categoryVideos.length === 0 ? (
                                     <div className="flex items-center justify-center h-[300px]">
                                         <div className="text-center glass-panel p-6 max-w-sm">
-                                            <h3 className="text-base font-bold text-textPrimary mb-1">No Videos Found</h3>
+                                            <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-videos-empty-title')}</h3>
                                             <p className="text-textSecondary text-sm">
                                                 {categoryNote('videos', selectedCategory?.name ?? '')}
                                             </p>
@@ -4082,9 +4085,9 @@ const Home = () => {
                                          return (
                                              <div className="flex items-center justify-center h-[300px]">
                                                  <div className="text-center glass-panel p-6 max-w-sm">
-                                                     <h3 className="text-base font-bold text-textPrimary mb-1">No Results Search</h3>
+                                                     <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-no-results')}</h3>
                                                      <p className="text-textSecondary text-sm">
-                                                         No videos match your search "{mediaSearchQuery}".
+                                                         {t('home-videos-no-match', { query: mediaSearchQuery })}
                                                      </p>
                                                  </div>
                                              </div>
@@ -4104,7 +4107,7 @@ const Home = () => {
                                 )}
                                 {!hasMoreCategoryVideos && categoryVideos.length > 0 && (
                                     <div className="text-center py-6 w-full">
-                                        <p className="text-textSecondary text-xs">End of videos</p>
+                                        <p className="text-textSecondary text-xs">{t('home-end-of-videos')}</p>
                                     </div>
                                 )}
                             </>
@@ -4130,7 +4133,7 @@ const Home = () => {
                             <div className="flex items-center justify-center h-full">
                                 <div className="text-center">
                                     <div className="animate-spin rounded-full h-12 w-12 border-4 border-glass border-t-accent mx-auto mb-3" />
-                                    <p className="text-textSecondary text-xs">{isLoadingProvider ? 'Loading streams...' : 'Searching...'}</p>
+                                    <p className="text-textSecondary text-xs">{isLoadingProvider ? t('home-loading-streams') : t('home-searching')}</p>
                                 </div>
                             </div>
                         ) : /* The Twitch login prompt is Twitch's own: other platforms browse signed out. */
@@ -4138,20 +4141,20 @@ const Home = () => {
                             <div className="flex items-center justify-center h-full">
                                 <div className="text-center glass-panel p-6 max-w-sm">
                                     <h3 className="text-base font-bold text-textPrimary mb-1">
-                                        {twitchSignInReason ? 'Sign In Again' : 'Not Logged In'}
+                                        {twitchSignInReason ? t('home-sign-in-again') : t('home-not-logged-in')}
                                     </h3>
                                     <p className="text-textSecondary text-sm mb-4">
                                         {twitchSignInReason
                                             ? signInReasonText(twitchSignInReason)
-                                            : 'Log in to see your followed streams.'}
+                                            : t('home-login-to-see-follows')}
                                     </p>
                                     <div className="flex justify-center">
                                         <PlatformLoginButton
                                             provider="twitch"
                                             onClick={loginToTwitch}
                                             busy={isLoading}
-                                            busyLabel="Logging in…"
-                                            label={twitchSignInReason ? 'Sign in with Twitch' : undefined}
+                                            busyLabel={t('home-logging-in')}
+                                            label={twitchSignInReason ? t('home-sign-in-with-twitch') : undefined}
                                         />
                                     </div>
                                 </div>
@@ -4162,9 +4165,9 @@ const Home = () => {
                         isProviderView && activeTab === 'following' && !providerConnected ? (
                             <div className="flex items-center justify-center h-full">
                                 <div className="text-center glass-panel p-6 max-w-sm">
-                                    <h3 className="text-base font-bold text-textPrimary mb-1">Not Connected</h3>
+                                    <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-not-connected')}</h3>
                                     <p className="text-textSecondary text-sm mb-4">
-                                        Connect your {providerLabel(providerFilter as ProviderId)} account to see the channels you follow.
+                                        {t('home-connect-account-body', { provider: providerLabel(providerFilter as ProviderId) })}
                                     </p>
                                     <div className="flex justify-center">
                                         <PlatformLoginButton
@@ -4180,33 +4183,33 @@ const Home = () => {
                                 <div className="text-center glass-panel p-6 max-w-sm">
                                     <h3 className="text-base font-bold text-textPrimary mb-1">
                                         {providerError
-                                            ? 'Could Not Load Streams'
+                                            ? t('home-load-streams-failed-title')
                                             : isProviderView && activeTab === 'following' && providerFollows.every((f) => f.provider !== providerFilter) && !(providerFilter === 'tiktok' && tiktokSignedIn)
-                                                ? `No ${providerLabel(providerFilter as ProviderId)} Channels Yet`
-                                                : activeTab === 'following' ? 'No Live Streams' : activeTab === 'recommended' ? 'No Streams' : 'No Results'}
+                                                ? t('home-no-provider-channels-title', { provider: providerLabel(providerFilter as ProviderId) })
+                                                : activeTab === 'following' ? t('home-no-live-streams') : activeTab === 'recommended' ? t('home-no-streams') : t('home-no-results')}
                                     </h3>
                                     <p className="text-textSecondary text-sm">
                                         {isProviderView
                                             ? providerError
-                                                ? `${providerLabel(providerFilter as ProviderId)} could not be reached right now.`
+                                                ? t('home-provider-unreachable', { provider: providerLabel(providerFilter as ProviderId) })
                                                 : activeTab === 'following'
                                                     ? providerFollows.every((f) => f.provider !== providerFilter) && !(providerFilter === 'tiktok' && tiktokSignedIn)
                                                         // Say the account isn't connected, rather than
                                                         // implying we checked and found nobody live.
                                                         ? connectImportsFollows
-                                                            ? `Connect your ${providerLabel(providerFilter as ProviderId)} account in Settings to see the channels you follow.`
+                                                            ? t('home-connect-in-settings', { provider: providerLabel(providerFilter as ProviderId) })
                                                             : providerFilter === 'tiktok'
-                                                                ? 'Sign in to see the TikTok creators you follow.'
-                                                                : `Follow ${providerLabel(providerFilter as ProviderId)} creators you find in Discover and they will show up here.`
-                                                        : `None of the ${providerLabel(providerFilter as ProviderId)} channels you follow are live.`
-                                                    : `Nothing live on ${providerLabel(providerFilter as ProviderId)} right now.`
+                                                                ? t('home-tiktok-sign-in')
+                                                                : t('home-follow-creators-hint', { provider: providerLabel(providerFilter as ProviderId) })
+                                                        : t('home-none-live-provider', { provider: providerLabel(providerFilter as ProviderId) })
+                                                    : t('home-nothing-live-provider', { provider: providerLabel(providerFilter as ProviderId) })
                                             : activeTab === 'following'
-                                            ? 'None of your followed channels are live.'
+                                            ? t('home-none-followed-live')
                                             : activeTab === 'recommended'
-                                                ? 'Could not load streams.'
+                                                ? t('home-load-streams-failed-body')
                                                 : searchMode === 'categories'
-                                                    ? `No categories found for "${searchQuery}".`
-                                                    : `No channels found for "${searchQuery}".`}
+                                                    ? t('home-no-categories-for', { query: searchQuery })
+                                                    : t('home-no-channels-for', { query: searchQuery })}
                                     </p>
                                     {/* The browse button below is only shown once CONNECTED:
                                         otherwise it competed with the login panel, offering to
@@ -4226,13 +4229,13 @@ const Home = () => {
                                             </div>
                                             <div className="mt-4 pt-4 border-t border-borderSubtle">
                                                 <p className="text-textSecondary text-xs mb-3">
-                                                    Or follow creators you find in Discover
+                                                    {t('home-or-follow-discover')}
                                                 </p>
                                                 <button
                                                     onClick={() => setActiveTab('recommended')}
                                                     className="glass-button px-4 py-2 text-sm font-medium rounded-lg transition-all hover:scale-105 mx-auto"
                                                 >
-                                                    Browse TikTok
+                                                    {t('home-browse-tiktok')}
                                                 </button>
                                             </div>
                                         </>
@@ -4243,7 +4246,7 @@ const Home = () => {
                                             onClick={() => setActiveTab(showsCategoriesTab ? 'browse' : 'recommended')}
                                             className="glass-button mt-4 px-4 py-2 text-sm font-medium rounded-lg transition-all hover:scale-105 mx-auto"
                                         >
-                                            Browse {providerLabel(providerFilter as ProviderId)}
+                                            {t('home-browse-provider', { provider: providerLabel(providerFilter as ProviderId) })}
                                         </button>
                                     )}
                                     {/* Browse and search do still load signed out, but must not
@@ -4252,7 +4255,7 @@ const Home = () => {
                                     {isProviderView && !providerConnected && activeTab !== 'following' && (
                                         <div className="mt-4 pt-4 border-t border-borderSubtle">
                                             <p className="text-textSecondary text-xs mb-3">
-                                                Connect {providerLabel(providerFilter as ProviderId)} to follow channels and chat
+                                                {t('home-connect-to-follow', { provider: providerLabel(providerFilter as ProviderId) })}
                                             </p>
                                             <div className="flex justify-center">
                                                 <PlatformLoginButton
@@ -4267,14 +4270,14 @@ const Home = () => {
                                     {!isAuthenticated && !isProviderView && activeTab === 'recommended' && (
                                         <div className="mt-4 pt-4 border-t border-borderSubtle">
                                             <p className="text-textSecondary text-xs mb-3">
-                                                Log in for a better experience
+                                                {t('home-login-better-experience')}
                                             </p>
                                             <div className="flex justify-center">
                                                 <PlatformLoginButton
                                                     provider="twitch"
                                                     onClick={loginToTwitch}
                                                     busy={isLoading}
-                                                    busyLabel="Logging in…"
+                                                    busyLabel={t('home-logging-in')}
                                                 />
                                             </div>
                                         </div>
@@ -4330,7 +4333,7 @@ const Home = () => {
                                                 className="drop-shadow-[0_4px_8px_color-mix(in_srgb,var(--color-highlight-pink)_50%,transparent)]"
                                             />
                                             <h3 className="text-sm font-semibold text-textSecondary uppercase tracking-wide">
-                                                Favorites
+                                                {t('home-favorites')}
                                             </h3>
                                             <span
                                                 className="text-xs font-semibold"
@@ -4459,7 +4462,7 @@ const Home = () => {
                                                                 {user.user_name}
                                                             </h4>
                                                             <p className="text-[10px] text-textSecondary truncate">
-                                                                {user.game_name || 'Channel'}
+                                                                {user.game_name || t('home-search-kind-channel')}
                                                             </p>
                                                         </div>
                                                         {isTwitchOffline && (
@@ -4525,7 +4528,7 @@ const Home = () => {
                                 )}
                                 {activeTab === 'recommended' && !hasMoreRecommended && displayStreams.length > 0 && (
                                     <div className="text-center py-6">
-                                        <p className="text-textSecondary text-xs">No more streams</p>
+                                        <p className="text-textSecondary text-xs">{t('home-no-more-streams')}</p>
                                     </div>
                                 )}
                             </>

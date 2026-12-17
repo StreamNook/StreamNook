@@ -11,6 +11,7 @@ import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { Logger } from '../../utils/logger';
 import { Tooltip } from '../ui/Tooltip';
 import { formatWhen } from '../../utils/formatWhen';
+import { t as translate, useT } from '../../i18n';
 
 export interface GlobalSearchChannel {
   key: string;
@@ -37,14 +38,14 @@ function stripInPredicates(raw: string): string {
     .trim();
 }
 
-const HINTS: ReadonlyArray<{ label: string; insert: string; tip: string }> = [
-  { label: 'from:', insert: 'from:', tip: 'Messages from a user (comma for several)' },
-  { label: 'in:', insert: 'in:', tip: 'Limit to one open channel, e.g. in:forsen' },
-  { label: 'is:sub', insert: 'is:sub ', tip: 'One kind of message: sub, highlighted, reply, mention, cheer-msg' },
-  { label: 'badge:', insert: 'badge:', tip: 'Sender wears a badge, e.g. badge:moderator' },
-  { label: 'has:link', insert: 'has:link ', tip: 'Messages containing a link' },
-  { label: 'regex:', insert: 'regex:', tip: 'Regular expression (quote spaces)' },
-  { label: '!', insert: '!', tip: 'Leave out the next word, e.g. !from:nightbot' },
+const HINTS: ReadonlyArray<{ label: string; insert: string; tipKey: string }> = [
+  { label: 'from:', insert: 'from:', tipKey: 'global-chat-search-modal-tip-from' },
+  { label: 'in:', insert: 'in:', tipKey: 'global-chat-search-modal-tip-in' },
+  { label: 'is:sub', insert: 'is:sub ', tipKey: 'global-chat-search-modal-tip-is' },
+  { label: 'badge:', insert: 'badge:', tipKey: 'global-chat-search-modal-tip-badge' },
+  { label: 'has:link', insert: 'has:link ', tipKey: 'global-chat-search-modal-tip-link' },
+  { label: 'regex:', insert: 'regex:', tipKey: 'global-chat-search-modal-tip-regex' },
+  { label: '!', insert: '!', tipKey: 'global-chat-search-modal-tip-not' },
 ];
 
 function formatTime(ts: number): string {
@@ -69,6 +70,7 @@ export default function GlobalChatSearchModal({
   openChannels,
   onSelectHit,
 }: GlobalChatSearchModalProps) {
+  const t = useT();
   const adjustNameColor = useNameColorAdjust();
   const [query, setQuery] = useState('');
   const [selectedPillKey, setSelectedPillKey] = useState<string | null>(null);
@@ -137,7 +139,7 @@ export default function GlobalChatSearchModal({
       } catch (e) {
         if (seqRef.current !== mySeq) return;
         setHits([]);
-        setError(typeof e === 'string' ? e : 'Search failed');
+        setError(typeof e === 'string' ? e : translate('global-chat-search-modal-search-failed'));
         setSearchedKey(myKey);
         Logger.warn('[GlobalChatSearch] search_chat failed:', e);
       }
@@ -193,8 +195,8 @@ export default function GlobalChatSearchModal({
     !trimmedQuery || isSearching
       ? ''
       : visibleHits.length >= LIMIT
-        ? `${LIMIT}+ matches`
-        : `${visibleHits.length} ${visibleHits.length === 1 ? 'match' : 'matches'}`;
+        ? t('global-chat-search-modal-matches-limit', { limit: LIMIT })
+        : t('global-chat-search-modal-matches', { count: visibleHits.length });
 
   if (typeof document === 'undefined') return null;
 
@@ -210,7 +212,7 @@ export default function GlobalChatSearchModal({
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label="Search all open chats"
+            aria-label={t('global-chat-search-modal-aria')}
             data-sn-owns-keys=""
             initial={{ opacity: 0, y: -10, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -221,18 +223,18 @@ export default function GlobalChatSearchModal({
             <div className="flex items-center justify-between border-b border-borderSubtle px-4 py-2.5">
               <div className="flex min-w-0 items-baseline gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">
-                  Global chat search
+                  {t('global-chat-search-modal-title')}
                 </span>
                 <span className="truncate text-[11px] text-textMuted">
                   {openChannels.length === 0
-                    ? 'No open chats'
-                    : `${openChannels.length} open ${openChannels.length === 1 ? 'chat' : 'chats'}`}
+                    ? t('global-chat-search-modal-no-open-chats')
+                    : t('global-chat-search-modal-open-chats', { count: openChannels.length })}
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <div className="hidden items-center gap-1 sm:flex">
                   <kbd className="rounded border border-borderSubtle bg-textPrimary/[0.06] px-1.5 py-0.5 font-mono text-[9.5px] leading-none text-textSecondary">
-                    Up/Down
+                    {t('global-chat-search-modal-up-down')}
                   </kbd>
                   <kbd className="rounded border border-borderSubtle bg-textPrimary/[0.06] px-1.5 py-0.5 font-mono text-[9.5px] leading-none text-textSecondary">
                     Enter
@@ -244,7 +246,7 @@ export default function GlobalChatSearchModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  aria-label="Close global chat search"
+                  aria-label={t('global-chat-search-modal-close')}
                   className="grid h-6 w-6 place-items-center rounded-lg text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
                 >
                   <X size={13} weight="bold" aria-hidden />
@@ -260,10 +262,10 @@ export default function GlobalChatSearchModal({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={handleInputKeyDown}
-                  placeholder="Search messages across open chats (from:, in:, is:sub, badge:, regex:)"
+                  placeholder={t('global-chat-search-modal-placeholder')}
                   className="min-w-0 flex-1 bg-transparent text-[13.5px] text-textPrimary outline-none placeholder:text-textMuted"
                   spellCheck={false}
-                  aria-label="Search across all open chats"
+                  aria-label={t('global-chat-search-modal-input-aria')}
                 />
                 {query.length > 0 && (
                   <button
@@ -275,7 +277,7 @@ export default function GlobalChatSearchModal({
                       setError(null);
                       inputRef.current?.focus();
                     }}
-                    aria-label="Clear search query"
+                    aria-label={t('global-chat-search-modal-clear')}
                     className="grid h-5 w-5 shrink-0 place-items-center rounded text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
                   >
                     <X size={11} weight="bold" aria-hidden />
@@ -289,7 +291,7 @@ export default function GlobalChatSearchModal({
               </label>
 
               {openChannels.length > 1 && (
-                <div className="mt-2.5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Channel scope">
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5" role="group" aria-label={t('global-chat-search-modal-scope')}>
                   <button
                     type="button"
                     aria-pressed={effectiveSelectedPill === null || hasExplicitIn}
@@ -304,7 +306,7 @@ export default function GlobalChatSearchModal({
                         : 'border-borderSubtle bg-textPrimary/[0.04] text-textSecondary hover:bg-textPrimary/[0.08] hover:text-textPrimary'
                     }`}
                   >
-                    All open chats
+                    {t('global-chat-search-modal-all-open')}
                   </button>
                   {openChannels.map((ch) => {
                     const active = effectiveSelectedPill === ch.key && !hasExplicitIn;
@@ -335,7 +337,7 @@ export default function GlobalChatSearchModal({
               {!trimmedQuery && openChannels.length > 0 && (
                 <div className="mt-2.5 flex flex-wrap items-center gap-1">
                   {HINTS.map((h) => (
-                    <Tooltip key={h.label} content={h.tip} describe>
+                    <Tooltip key={h.label} content={t(h.tipKey)} describe>
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
@@ -352,7 +354,7 @@ export default function GlobalChatSearchModal({
 
             {openChannels.length === 0 ? (
               <div className="border-t border-borderSubtle px-4 py-8 text-center text-xs text-textSecondary">
-                No open chats to search right now.
+                {t('global-chat-search-modal-none-to-search')}
               </div>
             ) : visibleError && !isSearching ? (
               <div className="border-t border-borderSubtle px-4 py-4 text-xs text-error">
@@ -360,11 +362,11 @@ export default function GlobalChatSearchModal({
               </div>
             ) : trimmedQuery && visibleHits.length === 0 && isSearching ? (
               <div className="border-t border-borderSubtle px-4 py-8 text-center text-xs text-textMuted">
-                Searching...
+                {t('global-chat-search-modal-searching')}
               </div>
             ) : trimmedQuery && !isSearching && visibleHits.length === 0 ? (
               <div className="border-t border-borderSubtle px-4 py-8 text-center text-xs text-textSecondary">
-                Nothing in recent history matches.
+                {t('global-chat-search-modal-no-matches')}
               </div>
             ) : visibleHits.length > 0 ? (
               <ul

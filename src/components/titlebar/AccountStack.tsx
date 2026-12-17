@@ -15,6 +15,8 @@ import { deckGeometry } from '../../utils/markDeck';
 import { signInReasonText, twitchSignInReason } from '../../utils/twitchSignIn';
 import { SevenTvAvatar } from '../SevenTvAvatar';
 import { sevenTvIdForStream } from '../../services/sevenTvPictures';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 /** A roster account's cosmetics id: its `account_id` is the id that
  *  platform's chat stamps on its messages, the space 7TV keys chatters in. */
@@ -71,6 +73,8 @@ function RowAction({ label, onClick, disabled }: { label: string; onClick: () =>
 }
 
 export default function AccountStack() {
+  const t = useT();
+  const fmt = useFormat();
   const roster = useAccountRosterStore((s) => s.roster);
   const openSettings = useAppStore((s) => s.openSettings);
   const loginToTwitch = useAppStore((s) => s.loginToTwitch);
@@ -170,8 +174,8 @@ export default function AccountStack() {
   const tooltip = signInReason
     ? signInReasonText(signInReason)
     : connectedMain.length
-      ? `Signed in to ${connectedMain.map((a) => providerLabel(a.id)).join(', ')}`
-      : 'Sign in';
+      ? t('account-stack-signed-in-to', { platforms: fmt.list(connectedMain.map((a) => providerLabel(a.id))) })
+      : t('common-sign-in');
 
   return (
     <div
@@ -188,8 +192,8 @@ export default function AccountStack() {
         setOpen(true);
       }}
       onBlur={(e) => {
-        const t = e.relatedTarget as Node | null;
-        if (!(anchorRef.current?.contains(t) || menuRef.current?.contains(t))) setOpen(false);
+        const next = e.relatedTarget as Node | null;
+        if (!(anchorRef.current?.contains(next) || menuRef.current?.contains(next))) setOpen(false);
       }}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && open) {
@@ -232,7 +236,7 @@ export default function AccountStack() {
         {/* The amber dot plus words: a status, not a chip. The words say what
             a click does, so a click does exactly that. */}
         {signInReason && (
-          <span className="whitespace-nowrap pr-0.5 text-[11px] font-medium leading-none">Sign in again</span>
+          <span className="whitespace-nowrap pr-0.5 text-[11px] font-medium leading-none">{t('account-stack-sign-in-again')}</span>
         )}
         {/* Marks only where platforms mix: one account needs no logo to say
             which platform it is. */}
@@ -245,7 +249,7 @@ export default function AccountStack() {
             <motion.div
               ref={menuRef}
               role="menu"
-              aria-label="Accounts"
+              aria-label={t('account-stack-accounts')}
               className="glass-flyout overflow-y-auto custom-scrollbar"
               style={{
                 position: 'fixed',
@@ -315,17 +319,17 @@ export default function AccountStack() {
                         )}
                       </span>
                       {owed ? (
-                        <RowAction label="Sign in" onClick={signInToTwitch} />
+                        <RowAction label={t('common-sign-in')} onClick={signInToTwitch} />
                       ) : expired ? (
                         <>
                           <span className="flex flex-shrink-0 items-center gap-1.5 text-[10.5px] leading-none text-textMuted">
                             <StatusDot tone="warn" />
-                            Expired
+                            {t('account-stack-expired')}
                           </span>
-                          <RowAction label="Reconnect" onClick={goToAccounts} />
+                          <RowAction label={t('account-stack-reconnect')} onClick={goToAccounts} />
                         </>
                       ) : !connected ? (
-                        <RowAction label={a.id === 'twitch' ? 'Sign in' : 'Connect'} onClick={a.id === 'twitch' ? goToProfile : goToAccounts} />
+                        <RowAction label={a.id === 'twitch' ? t('common-sign-in') : t('common-connect')} onClick={a.id === 'twitch' ? goToProfile : goToAccounts} />
                       ) : null}
                     </div>
                   );
@@ -351,10 +355,10 @@ export default function AccountStack() {
                         {connected ? (
                           <span className="flex flex-shrink-0 items-center gap-1.5 text-[10.5px] leading-none text-textMuted">
                             <StatusDot tone="ok" />
-                            On
+                            {t('common-on')}
                           </span>
                         ) : (
-                          <RowAction label="Connect" onClick={goToProfile} />
+                          <RowAction label={t('common-connect')} onClick={goToProfile} />
                         )}
                       </div>
                     );
@@ -379,7 +383,7 @@ export default function AccountStack() {
                     <Scissors size={12} />
                   </span>
                   <span className="w-[18px] flex-shrink-0" aria-hidden />
-                  Your clips
+                  {t('account-stack-your-clips')}
                 </button>
               </div>
 
@@ -389,7 +393,7 @@ export default function AccountStack() {
                 className="flex w-full items-center px-3 py-2 text-left text-[10.5px] leading-[14px] text-textMuted outline-none transition-colors duration-150 hover:bg-white/[0.05] hover:text-textPrimary focus-visible:bg-white/[0.05]"
                 style={{ borderTop: '1px solid color-mix(in srgb, var(--color-border-subtle) 55%, transparent)' }}
               >
-                Manage accounts
+                {t('account-stack-manage')}
               </button>
             </motion.div>
           )}

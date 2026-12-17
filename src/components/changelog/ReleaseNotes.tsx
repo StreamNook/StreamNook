@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { parseInlineMarkdown } from '../../services/markdownService';
 import { appLinkTarget } from '../../utils/appLinks';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import type {
   AppLink,
   ChangelogCredit,
@@ -59,7 +61,24 @@ const SectionLabel = ({ label, kind, count }: { label: string; kind: ChangelogSe
 // Who asked for a change or reported it, credited on their own line instead of
 // trailing the description: their names lead, the report ids stay quiet.
 const CreditChip = ({ credit }: { credit: ChangelogCredit }) => {
+  const t = useT();
+  const fmt = useFormat();
   const requested = credit.kind === 'requested';
+  const names = credit.people.map((p) => p.name);
+  const nameParts = new Intl.ListFormat(fmt.locale, { style: 'long', type: 'conjunction' }).formatToParts(names);
+  const credited: ReactNode[] = [];
+  let nameIndex = 0;
+  for (const [i, part] of nameParts.entries()) {
+    credited.push(
+      part.type === 'element' ? (
+        <span key={i} className="font-medium text-textPrimary">
+          {names[nameIndex++]}
+        </span>
+      ) : (
+        <span key={i}>{part.value}</span>
+      ),
+    );
+  }
   const ids = credit.people.map((p) => p.id).filter(Boolean).join(', ');
   return (
     <div className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-textPrimary/[0.06] py-[3px] pl-2 pr-2.5 text-[11.5px] leading-4 text-textSecondary">
@@ -69,13 +88,8 @@ const CreditChip = ({ credit }: { credit: ChangelogCredit }) => {
         <Flag size={11} className="shrink-0 text-amber-400" fill="currentColor" />
       )}
       <span className="truncate">
-        {requested ? 'Requested by ' : 'Reported by '}
-        {credit.people.map((p, i) => (
-          <span key={i}>
-            {i > 0 && (i === credit.people.length - 1 ? ' and ' : ', ')}
-            <span className="font-medium text-textPrimary">{p.name}</span>
-          </span>
-        ))}
+        {requested ? t('release-notes-requested-by') : t('release-notes-reported-by')}{' '}
+        {credited}
       </span>
       {ids && <span className="shrink-0 tabular-nums text-textMuted">{ids}</span>}
     </div>
@@ -199,8 +213,9 @@ const onNotesClick = (onAppLink: ((link: AppLink) => void) | undefined) => (e: M
 };
 
 export const ReleaseNotes = ({ nodes, onAppLink }: { nodes: Node[]; onAppLink?: (link: AppLink) => void }) => {
+  const t = useT();
   if (nodes.length === 0) {
-    return <p className="px-1 text-[13px] italic text-textMuted">No release notes.</p>;
+    return <p className="px-1 text-[13px] italic text-textMuted">{t('release-notes-empty')}</p>;
   }
   return (
     <div className="flex flex-col gap-6 text-left" onClick={onNotesClick(onAppLink)}>

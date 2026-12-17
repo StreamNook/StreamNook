@@ -1,4 +1,5 @@
 import { ArrowUpRight, Gamepad2 } from 'lucide-react';
+import { useT } from '../../i18n';
 
 export const BadgeCategoryCard = ({
   name,
@@ -11,6 +12,7 @@ export const BadgeCategoryCard = ({
   viewersLine?: string;
   onClick: () => void;
 }) => {
+  const t = useT();
   const art = boxArtUrl ? boxArtUrl.replace('{width}', '216').replace('{height}', '288') : null;
 
   return (
@@ -26,11 +28,11 @@ export const BadgeCategoryCard = ({
         </span>
       )}
       <div className="flex-1 min-w-0 py-2.5 px-3 flex flex-col justify-center">
-        <div className="text-[11px] text-textMuted uppercase tracking-wide">Category</div>
+        <div className="text-[11px] text-textMuted uppercase tracking-wide">{t('badge-category-card-label')}</div>
         <div className="text-[15px] font-medium text-textPrimary truncate group-hover:text-accent transition-colors">
           {name}
         </div>
-        <div className="text-[12px] text-textSecondary">{viewersLine ?? 'Browse this category'}</div>
+        <div className="text-[12px] text-textSecondary">{viewersLine ?? t('badge-category-card-browse')}</div>
       </div>
       <ArrowUpRight
         size={18}

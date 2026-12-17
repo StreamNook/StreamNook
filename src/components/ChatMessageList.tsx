@@ -34,6 +34,7 @@ import { sameRepeatEntry, type RepeatEntry } from '../utils/messageRepeat';
 import { tsOf } from '../hooks/useBlendedChatSource';
 import { decideThreadJoin } from './chat/replyThread';
 import { findNearestTimestampIndex } from './multichat/splitSyncScroll';
+import { useT } from '../i18n';
 
 export interface ChatListScrollSyncApi {
   scrollToTimestamp: (targetMs: number) => void;
@@ -467,6 +468,7 @@ const ChatMessageList = memo(function ChatMessageList({
   scrollSyncRef,
   onUserScrollTimestamp,
 }: ChatMessageListProps) {
+  const t = useT();
   const liveMessages = useNewestFirst(allMessages, FIRST_CHAT_ROWS, 'chat', highlightedMessageId !== null);
   // The spacer at the top of the list: how much of it the floating chrome (the
   // header, the top-of-chat stack) covers. A host that measured it says so with
@@ -2015,7 +2017,7 @@ const ChatMessageList = memo(function ChatMessageList({
         // lines read aloud as they come (a busy room would never stop talking),
         // and the keyboard can scroll it once focused.
         role="log"
-        aria-label="Chat"
+        aria-label={t('chat-message-list-label')}
         aria-live="off"
         tabIndex={0}
         onKeyDown={handleScrollKey}

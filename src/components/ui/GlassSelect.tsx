@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown, Check } from 'lucide-react';
+import { useT } from '../../i18n';
 
 export interface DropdownOption {
     value: string;
@@ -16,6 +17,7 @@ export interface GlassSelectProps {
 }
 
 export const GlassSelect = ({ value, onChange, options, className = '', placement = 'bottom' }: GlassSelectProps) => {
+    const t = useT();
     const [isOpen, setIsOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
@@ -44,7 +46,7 @@ export const GlassSelect = ({ value, onChange, options, className = '', placemen
                 onClick={() => setIsOpen(!isOpen)}
                 className={`glass-input !rounded-lg outline-none text-sm text-textPrimary font-medium transition-all px-3 py-1.5 flex items-center justify-between gap-3 min-w-[130px] cursor-pointer ${className} ${isOpen ? 'ring-1 ring-accent bg-white/10' : ''}`}
             >
-                <span className="truncate">{activeOption?.label || 'Select...'}</span>
+                <span className="truncate">{activeOption?.label || t('glass-select-placeholder')}</span>
                 <ChevronDown 
                     size={14} 
                     className={`text-textSecondary shrink-0 transition-transform duration-300 ${isOpen ? '-rotate-180 text-accent' : ''}`} 

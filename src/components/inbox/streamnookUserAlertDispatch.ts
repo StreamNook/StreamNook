@@ -8,6 +8,7 @@ import type { SoundRef } from '../../utils/notificationSound';
 import { toStreamnookIslandItem, type StreamnookUserAlertItem } from './islandHistory';
 import { StreamnookAlertToast } from './StreamnookAlertToast';
 import { streamnookAlertSnippet } from './streamnookAlertSnippet';
+import { t as translate, type TranslateFn } from '../../i18n';
 
 export const STREAMNOOK_USER_ALERT_EVENT = 'streamnook-user-alert';
 
@@ -20,10 +21,10 @@ export function listenWindowStreamnookUserAlert(
   );
 }
 
-export function formatStreamnookPreviewHeadline(alert: StreamnookUserAlert): string {
+export function formatStreamnookPreviewHeadline(alert: StreamnookUserAlert, t: TranslateFn = translate): string {
   const sender = alert.display_name || alert.user_id;
   const channel = alert.channel || alert.room;
-  return `${sender} in #${channel}`;
+  return t('streamnook-user-alert-dispatch-headline', { name: sender, channel });
 }
 
 export function formatStreamnookAlertText(alert: StreamnookUserAlert): string {
@@ -59,7 +60,7 @@ export function dispatchStreamnookUserAlert(params: {
     addToast(
       createElement(StreamnookAlertToast, { alert }),
       'info',
-      { label: 'View', onClick: () => jumpToStreamnookAlert(alert) },
+      { label: translate('streamnook-user-alert-dispatch-view'), onClick: () => jumpToStreamnookAlert(alert) },
       { skipIsland: true, alwaysShow: true },
     );
     return;
@@ -69,7 +70,7 @@ export function dispatchStreamnookUserAlert(params: {
     addToast(
       createElement(StreamnookAlertToast, { alert }),
       'info',
-      { label: 'View', onClick: () => jumpToStreamnookAlert(alert) },
+      { label: translate('streamnook-user-alert-dispatch-view'), onClick: () => jumpToStreamnookAlert(alert) },
       { skipIsland: true, alwaysShow: true },
     );
     if (!alert.silent) {
@@ -115,7 +116,7 @@ export function dispatchMobileStreamnookUserAlert(params: {
   addToast(
     formatStreamnookAlertText(alert),
     'info',
-    { label: 'View', onClick: () => jumpMobileChannel(alert) },
+    { label: translate('streamnook-user-alert-dispatch-view'), onClick: () => jumpMobileChannel(alert) },
     { skipIsland: true, alwaysShow: true },
   );
   if (!alert.silent) {

@@ -3,6 +3,7 @@ import type { TwitchStream } from '../../types';
 import type { PlaceChannel } from '../../services/watchPlaces';
 import { DEFAULT_AVATAR } from '../multi-nook/channelSearch';
 import { SevenTvAvatar } from '../SevenTvAvatar';
+import { useT } from '../../i18n';
 
 export const BadgeChannelCard = ({
   place,
@@ -11,6 +12,7 @@ export const BadgeChannelCard = ({
   place: PlaceChannel;
   onWatch: (login: string, streamInfo?: TwitchStream) => void;
 }) => {
+  const t = useT();
   const isLive = !!place.live;
   return (
     <button
@@ -35,7 +37,7 @@ export const BadgeChannelCard = ({
         )}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-[11px] text-textMuted uppercase tracking-wide">Channel</div>
+        <div className="text-[11px] text-textMuted uppercase tracking-wide">{t('badge-channel-card-label')}</div>
         <div className="text-[15px] font-medium text-textPrimary truncate group-hover:text-accent transition-colors">
           {place.display_name}
         </div>

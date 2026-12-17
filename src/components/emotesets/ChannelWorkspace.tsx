@@ -17,6 +17,7 @@ import AddEmotesDrawer from './AddEmotesDrawer';
 import SetsPanel from './SetsPanel';
 import EditorsPanel from './EditorsPanel';
 import EmoteDetail, { type DetailContext } from './EmoteDetail';
+import { t as translate, useT } from '../../i18n';
 
 export type WorkspaceTab = 'emotes' | 'sets' | 'editors';
 
@@ -40,6 +41,7 @@ function setCachedChannelSets(key: string, list: ChannelSet[]): void {
 }
 
 export default function ChannelWorkspace({ channel, initialTab, onChannelsChanged }: Props) {
+  const t = useT();
   const addToast = useAppStore((s) => s.addToast);
   const channelKey = `${channel.seventvUserId}:${channel.isSelf ? 1 : 0}`;
   const seededSets = channelSetsCache.get(channelKey) ?? null;
@@ -88,7 +90,7 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
     }
     const e = result.error;
     if (e instanceof SevenTVSessionExpired) {
-      addToast('Your 7TV session expired. Reconnect your 7TV account.', 'error');
+      addToast(translate('emote-sets-session-expired'), 'error');
     }
     setSetsError(e instanceof Error ? e.message : String(e));
     setSets([]);
@@ -130,9 +132,9 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
   }, [fetchSets, applySets, onChannelsChanged]);
 
   const tabs: { id: WorkspaceTab; label: string; icon: ReactNode; show: boolean }[] = [
-    { id: 'emotes', label: 'Emotes', icon: <SevenTVLogo className="h-3.5 w-auto" />, show: true },
-    { id: 'sets', label: 'Sets', icon: <Layers size={14} />, show: true },
-    { id: 'editors', label: 'Editors', icon: <Users size={14} />, show: canManageEditors },
+    { id: 'emotes', label: t('channel-workspace-tab-emotes'), icon: <SevenTVLogo className="h-3.5 w-auto" />, show: true },
+    { id: 'sets', label: t('channel-workspace-tab-sets'), icon: <Layers size={14} />, show: true },
+    { id: 'editors', label: t('channel-workspace-tab-editors'), icon: <Users size={14} />, show: canManageEditors },
   ];
 
   return (
@@ -143,23 +145,23 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
             <div className="text-base font-semibold text-textPrimary truncate">{channel.displayName}</div>
             {!canManageEmotes && (
               <div className="text-[11px] text-amber-400/90">
-                View only. You don't have permission to change this channel's emotes.
+                {t('channel-workspace-view-only')}
               </div>
             )}
           </div>
           <div className="flex items-center gap-1 bg-glass rounded-lg p-0.5 shrink-0">
-            {tabs.filter((t) => t.show).map((t) => {
-              const active = tab === t.id;
+            {tabs.filter((item) => item.show).map((item) => {
+              const active = tab === item.id;
               return (
                 <button
-                  key={t.id}
-                  onClick={() => setTab(t.id)}
+                  key={item.id}
+                  onClick={() => setTab(item.id)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm transition-colors ${
                     active ? 'bg-glass-active text-textPrimary' : 'text-textSecondary hover:text-textPrimary'
                   }`}
                 >
-                  {t.icon}
-                  {t.label}
+                  {item.icon}
+                  {item.label}
                 </button>
               );
             })}
@@ -175,9 +177,9 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
                   disabled={!sets || sets.length === 0}
                   className="flex items-center gap-1.5 glass-button px-3 py-1.5 rounded text-sm text-textPrimary disabled:opacity-50 max-w-[260px]"
                 >
-                  <span className="truncate">{workingSet ? workingSet.name : 'No set'}</span>
+                  <span className="truncate">{workingSet ? workingSet.name : t('channel-workspace-no-set-short')}</span>
                   {workingSet?.isActive && (
-                    <span className="text-[10px] text-emerald-400 shrink-0">active</span>
+                    <span className="text-[10px] text-emerald-400 shrink-0">{t('channel-workspace-active')}</span>
                   )}
                   <ChevronDown size={14} className="shrink-0 text-textSecondary" />
                 </button>
@@ -198,8 +200,8 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
                         >
                           <span className="truncate">{s.name}</span>
                           <span className="flex items-center gap-1.5 shrink-0">
-                            {s.kind === 'PERSONAL' && <span className="text-[10px] text-textMuted">personal</span>}
-                            {s.isActive && <span className="text-[10px] text-emerald-400">active</span>}
+                            {s.kind === 'PERSONAL' && <span className="text-[10px] text-textMuted">{t('channel-workspace-personal')}</span>}
+                            {s.isActive && <span className="text-[10px] text-emerald-400">{t('channel-workspace-active')}</span>}
                           </span>
                         </button>
                       ))}
@@ -217,7 +219,7 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
                 className="glass-button px-3 py-1.5 rounded text-sm text-textPrimary flex items-center gap-1.5 shrink-0"
               >
                 <Plus size={15} />
-                Add emotes
+                {t('channel-workspace-add-emotes')}
               </button>
             )}
           </div>
@@ -237,8 +239,7 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
           ) : !workingSet ? (
             <Centered>
               <p className="text-sm text-textMuted text-center px-6">
-                This channel has no emote set yet.
-                {canManageEmotes ? ' Create one from the Sets tab.' : ''}
+                {canManageEmotes ? t('channel-workspace-no-set-create') : t('channel-workspace-no-set')}
               </p>
             </Centered>
           ) : (

@@ -8,6 +8,8 @@ import { ProviderMark } from '../ProviderLogo';
 import { SevenTvAvatar } from '../SevenTvAvatar';
 import { Tooltip } from '../ui/Tooltip';
 import { TwitchVerifiedMark } from '../ui/TwitchGlyph';
+import { Rich } from '../../i18n/Rich';
+import { useT } from '../../i18n';
 
 function channelPreviewUrl(login: string, stamp: number): string {
   return `https://static-cdn.jtvnw.net/previews-ttv/live_user_${login.toLowerCase()}-192x108.jpg?sn=${stamp}`;
@@ -36,6 +38,7 @@ export function ChannelResultRow({
   onPick,
   onAddMultiNook,
 }: ChannelResultRowProps) {
+  const t = useT();
   const ch = item.channel;
   if (!ch) return null;
   const liveFor = ch.live ? formatLiveFor(ch.startedAt) : '';
@@ -69,7 +72,7 @@ export function ChannelResultRow({
           {ch.provider === 'twitch' && ch.verified && (
             <TwitchVerifiedMark size={12} className="shrink-0 text-[#9146FF]" />
           )}
-          {item.favorite && <Star size={11} className="shrink-0 fill-amber-400 text-amber-400" aria-label="Favorite" />}
+          {item.favorite && <Star size={11} className="shrink-0 fill-amber-400 text-amber-400" aria-label={t('common-favorite')} />}
         </div>
         {ch.streamTitle && (
           <div className={`truncate text-[12px] leading-snug ${ch.live ? 'text-textSecondary' : 'text-textMuted'}`}>
@@ -82,11 +85,14 @@ export function ChannelResultRow({
               <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-live" />
               {ch.viewers > 0 ? (
                 <span className="shrink-0 font-semibold tabular-nums text-textSecondary">
-                  {formatShortCount(ch.viewers)}
-                  <span className="font-normal text-textMuted"> watching</span>
+                  <Rich
+                    id="channel-result-row-watching"
+                    args={{ shown: formatShortCount(ch.viewers) }}
+                    tags={{ rest: (c) => <span className="font-normal text-textMuted">{c}</span> }}
+                  />
                 </span>
               ) : (
-                <span className="shrink-0 font-semibold text-textSecondary">Live</span>
+                <span className="shrink-0 font-semibold text-textSecondary">{t('channel-result-row-live')}</span>
               )}
               {liveFor && (
                 <>
@@ -96,7 +102,7 @@ export function ChannelResultRow({
               )}
             </>
           ) : (
-            <span className="shrink-0">Offline</span>
+            <span className="shrink-0">{t('channel-result-row-offline')}</span>
           )}
           {ch.game && (
             <>
@@ -114,11 +120,11 @@ export function ChannelResultRow({
       {ch.live && (
         <div className="flex shrink-0 items-center gap-3">
           {showMultiNook && (
-            <Tooltip content={IS_MAC ? 'Add to MultiNook (⌘↵)' : 'Add to MultiNook (Ctrl+Enter)'}>
+            <Tooltip content={t('channel-result-row-add-multinook-tip', { shortcut: IS_MAC ? '⌘↵' : 'Ctrl+Enter' })}>
               <button
                 type="button"
                 tabIndex={-1}
-                aria-label="Add to MultiNook"
+                aria-label={t('channel-result-row-add-multinook')}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => {
                   e.stopPropagation();

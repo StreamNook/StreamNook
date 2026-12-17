@@ -1,5 +1,6 @@
 // Emote service: a thin wrapper around the Rust backend.
 import { invoke } from '@tauri-apps/api/core';
+import { t as translate } from '../i18n';
 import { cacheFileUrl } from '../utils/cacheFileUrl';
 
 import { Logger } from '../utils/logger';
@@ -454,7 +455,7 @@ export function youTubeChannelEmojiRows(list: YouTubeChannelEmoji[]): Emote[] {
     provider: 'youtube' as const,
     emote_type: e.is_global ? 'youtube' : 'custom',
     locked: e.locked,
-    lockedLabel: e.locked ? 'Members only' : undefined,
+    lockedLabel: e.locked ? translate('emote-service-members-only') : undefined,
     // Unicode entries insert the literal character, which needs no
     // server-side shortcut lookup. Custom emoji ids are `UC…/hash`, so
     // the slash is what tells the two apart. NOT codepoint length: flags

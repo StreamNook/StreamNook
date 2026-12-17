@@ -10,6 +10,7 @@ import { deliveryOf } from '../../utils/whisperDelivery';
 import { Tooltip } from '../ui/Tooltip';
 import { WhisperParts } from './WhisperParts';
 import { canRetry, cutWords, deliveryLabel, threadLayout } from './whisperView';
+import { useT } from '../../i18n';
 
 const URL_RE = /(https?:\/\/[^\s]+|www\.[^\s]+)/g;
 
@@ -95,18 +96,19 @@ function StatusLine({
   onRetry: (m: StoredWhisperMessage) => void;
   onDiscard: (m: StoredWhisperMessage) => void;
 }) {
+  const t = useT();
   if (canRetry(m)) {
     return (
       <div className="flex max-w-[62%] flex-col items-end gap-1 self-end pr-1.5 pt-1 text-right" role="alert">
         <span className="text-[11.5px] leading-snug text-error">
-          Not delivered{m.failure ? `. ${m.failure}` : ''}
+          {m.failure ? t('whisper-messages-not-delivered-reason', { reason: m.failure }) : t('whisper-view-delivery-not-delivered')}
         </span>
         <span className="flex gap-3 text-[12px]">
           <button type="button" onClick={() => onRetry(m)} className="font-semibold text-textPrimary hover:text-accent transition-colors">
-            Retry
+            {t('common-retry')}
           </button>
           <button type="button" onClick={() => onDiscard(m)} className="text-textMuted hover:text-textPrimary transition-colors">
-            Discard
+            {t('whisper-messages-discard')}
           </button>
         </span>
       </div>
@@ -114,13 +116,14 @@ function StatusLine({
   }
   return (
     <span data-delivery="" className="self-end pr-1.5 pt-1 text-[11.5px] leading-4 text-textMuted">
-      {deliveryLabel(m)}
+      {deliveryLabel(m, t)}
     </span>
   );
 }
 
 export function WhisperMessages({ messages, nowMs, formatTime, instant, onRetry, onDiscard }: WhisperMessagesProps) {
-  const items = threadLayout(messages, nowMs);
+  const t = useT();
+  const items = threadLayout(messages, nowMs, t);
   return (
     <div className="flex flex-col">
       {items.map((item) => {
@@ -141,7 +144,7 @@ export function WhisperMessages({ messages, nowMs, formatTime, instant, onRetry,
             : state === 'sending' || state === 'unknown'
               ? MINE_PENDING_STYLE
               : MINE_STYLE;
-        const cut = cutWords(m);
+        const cut = cutWords(m, t);
         return (
           <motion.div
             key={item.id}
@@ -157,11 +160,11 @@ export function WhisperMessages({ messages, nowMs, formatTime, instant, onRetry,
                 style={style}
               >
                 {m.deleted ? (
-                  <span className="italic text-textMuted">Message deleted</span>
+                  <span className="italic text-textMuted">{t('whisper-messages-deleted')}</span>
                 ) : (
                   <>
                     <WhisperParts parts={m.parts} text={m.message} linkify={linkify} emoteClass={EMOTE_24} />
-                    {typeof m.edited_ms === 'number' && <span className="ml-1.5 text-[11.5px] text-textMuted">Edited</span>}
+                    {typeof m.edited_ms === 'number' && <span className="ml-1.5 text-[11.5px] text-textMuted">{t('whisper-messages-edited')}</span>}
                   </>
                 )}
               </div>

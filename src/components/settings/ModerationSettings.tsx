@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
 import { Logger } from '../../utils/logger';
-import { SettingsSection, SettingsRow, SegmentedSelect } from './_primitives';
+import { SettingsSection, SettingsRow, SegmentedSelect, slugifyKey, usePrimitiveT } from './_primitives';
 import { Dropdown } from '../ui/Dropdown';
 import { getProfilesList } from '../../utils/chatProfiles';
 import { SubControl, SubControls } from '../plugins/settingsPageKit';
@@ -53,6 +54,8 @@ const EDGE_DESCRIPTION: Record<ModEdge, string> = {
 const ModerationSettings = () => {
   // The page grows like Chat's to make room for the pinned preview.
   useRequestSettingsWide(!IS_MOBILE);
+  const t = useT();
+  const pt = usePrimitiveT();
   const settings = useAppStore((s) => s.settings);
   const { updateSettings } = useAppStore.getState();
   const mod = settings.moderation ?? {};
@@ -151,7 +154,7 @@ const ModerationSettings = () => {
             description="Switches to a chat profile by itself while OBS, Streamlabs or Prism Live Studio is running, even with Streamer Mode off."
           >
             <Dropdown
-              ariaLabel="Auto-switch profile when live"
+              ariaLabel={t('settings-row-auto-switch-profile-when-live')}
               value={settings.chat_profiles?.auto_streaming_profile_id ?? ''}
               onChange={(val) =>
                 updateSettings({
@@ -164,7 +167,7 @@ const ModerationSettings = () => {
                 })
               }
               options={[
-                { value: '', label: 'Off' },
+                { value: '', label: t('common-off') },
                 ...getProfilesList(settings.chat_profiles).map((p) => ({
                   value: p.id,
                   label: p.name,
@@ -351,7 +354,12 @@ const ModerationSettings = () => {
                   .filter(Boolean),
               })
             }
-            placeholder={'Spam\nHate speech\nBackseating\nBan evasion'}
+            placeholder={[
+              t('moderation-settings-reason-example-spam'),
+              t('moderation-settings-reason-example-hate'),
+              t('moderation-settings-reason-example-backseating'),
+              t('moderation-settings-reason-example-evasion'),
+            ].join('\n')}
             className="glass-input w-full px-3 py-2 text-sm text-textPrimary placeholder-textSecondary resize-y scrollbar-thin"
           />
         </SettingsRow>
@@ -384,7 +392,7 @@ const ModerationSettings = () => {
           title="Connection"
           description={
             modRoomLogin
-              ? `Connected as ${modRoomLogin}. Rooms verify mod status and open as this account. Disconnect to switch accounts or revoke access.`
+              ? t('moderation-settings-connected-as', { login: modRoomLogin })
               : 'Not connected. Grant the one-time consent to unlock rooms for the channels you moderate.'
           }
           control={
@@ -394,7 +402,7 @@ const ModerationSettings = () => {
                 disabled={modRoomBusy}
                 className="px-3 py-1.5 text-xs font-medium text-textSecondary transition-colors hover:text-accent disabled:opacity-50"
               >
-                Disconnect
+                {t('common-disconnect')}
               </button>
             ) : (
               <button
@@ -402,7 +410,7 @@ const ModerationSettings = () => {
                 disabled={modRoomBusy}
                 className="px-3 py-1.5 text-xs font-medium text-textSecondary transition-colors hover:text-accent disabled:opacity-50"
               >
-                {modRoomBusy ? 'Opening browser...' : 'Connect'}
+                {modRoomBusy ? t('moderation-settings-opening-browser') : t('common-connect')}
               </button>
             )
           }
@@ -471,7 +479,7 @@ const ModerationSettings = () => {
                         className={`text-[10px] font-semibold truncate ${key === 'box' ? 'text-text' : ''}`}
                         style={key === 'box' ? undefined : { color: sample }}
                       >
-                        Banned
+                        {t('moderation-settings-sample-banned')}
                       </span>
                     </div>
                   </div>
@@ -503,7 +511,11 @@ const ModerationSettings = () => {
               }
             >
               <div className="flex items-center gap-2">
-                <Tooltip content={`${c.label} color`}>
+                <Tooltip
+                  content={t('moderation-settings-color-tip', {
+                    label: pt(`settings-row-log-highlights-${slugifyKey(c.label)}`, pt(`settings-row-${slugifyKey(c.label)}`, c.label)),
+                  })}
+                >
                 <input
                   type="color"
                   value={current}
@@ -535,19 +547,19 @@ const ModerationSettings = () => {
               <code className="rounded bg-glass/50 px-1.5 py-0.5 font-mono text-textPrimary">
                 /nuke spam ban 5m:1m
               </code>
-              <span className="ml-2">Ban anyone whose recent 5 minutes contains &quot;spam&quot;, keep banning matches for the next minute.</span>
+              <span className="ml-2">{t('moderation-settings-nuke-example-ban')}</span>
             </div>
             <div>
               <code className="rounded bg-glass/50 px-1.5 py-0.5 font-mono text-textPrimary">
                 /nuke /raid|follow.?for.?follow/i 10m 10m
               </code>
-              <span className="ml-2">10 minute timeout for raid/follow4follow patterns going back 10 minutes.</span>
+              <span className="ml-2">{t('moderation-settings-nuke-example-timeout')}</span>
             </div>
             <div>
               <code className="rounded bg-glass/50 px-1.5 py-0.5 font-mono text-textPrimary">
                 /nuke bigotry delete 1h
               </code>
-              <span className="ml-2">Delete every matching message in the last hour.</span>
+              <span className="ml-2">{t('moderation-settings-nuke-example-delete')}</span>
             </div>
           </div>
         </SettingsRow>

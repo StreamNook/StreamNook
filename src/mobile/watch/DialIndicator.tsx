@@ -6,6 +6,7 @@
 import React, { forwardRef, useImperativeHandle, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowsInSimple, ArrowsOutSimple, SpeakerHigh, SpeakerLow, SpeakerNone, Sun, SunDim } from 'phosphor-react';
+import { useT, type TranslateFn } from '../../i18n';
 
 export type DialAxis = 'brightness' | 'volume';
 
@@ -24,9 +25,10 @@ const iconFor = (axis: DialAxis, value: number) => {
   return value < 0.5 ? SpeakerLow : SpeakerHigh;
 };
 
-const readoutText = (dial: DialReading) => (dial.auto ? 'Auto' : `${Math.round(dial.value * 100)}%`);
+const readoutText = (dial: DialReading, t: TranslateFn) => (dial.auto ? t('dial-indicator-auto') : `${Math.round(dial.value * 100)}%`);
 
 export const DialIndicator: React.FC<{ dial: DialReading | null }> = ({ dial }) => {
+  const t = useT();
   const level = dial && !dial.auto ? dial.value : 0;
   return (
     <AnimatePresence>
@@ -47,7 +49,10 @@ export const DialIndicator: React.FC<{ dial: DialReading | null }> = ({ dial }) 
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
             role="status"
             aria-live="polite"
-            aria-label={`${dial.axis === 'brightness' ? 'Brightness' : 'Volume'} ${readoutText(dial)}`}
+            aria-label={t('dial-indicator-reading', {
+              axis: dial.axis === 'brightness' ? t('dial-indicator-brightness') : t('dial-indicator-volume'),
+              value: readoutText(dial, t),
+            })}
           >
             {React.createElement(iconFor(dial.axis, level), { size: 20, weight: 'fill' })}
             <div className="relative w-28 h-[3px] rounded-full bg-white/25 overflow-hidden">
@@ -56,7 +61,7 @@ export const DialIndicator: React.FC<{ dial: DialReading | null }> = ({ dial }) 
                 style={{ width: `${Math.round(level * 100)}%` }}
               />
             </div>
-            <span className="text-[13px] font-semibold tabular-nums w-9 text-right">{readoutText(dial)}</span>
+            <span className="text-[13px] font-semibold tabular-nums w-9 text-right">{readoutText(dial, t)}</span>
           </motion.div>
         </motion.div>
       )}
@@ -66,7 +71,9 @@ export const DialIndicator: React.FC<{ dial: DialReading | null }> = ({ dial }) 
 
 /** The pinch's readout (SN-30): what the release chose, for a beat, in the
  *  dial readout's spot and capsule. Null shows nothing. */
-export const ZoomIndicator: React.FC<{ fill: boolean | null }> = ({ fill }) => (
+export const ZoomIndicator: React.FC<{ fill: boolean | null }> = ({ fill }) => {
+  const t = useT();
+  return (
   <AnimatePresence>
     {fill !== null && (
       <motion.div
@@ -87,12 +94,13 @@ export const ZoomIndicator: React.FC<{ fill: boolean | null }> = ({ fill }) => (
           aria-live="polite"
         >
           {fill ? <ArrowsOutSimple size={20} weight="bold" /> : <ArrowsInSimple size={20} weight="bold" />}
-          <span className="text-[13px] font-semibold">{fill ? 'Zoomed to fill' : 'Fit to screen'}</span>
+          <span className="text-[13px] font-semibold">{fill ? t('dial-indicator-zoomed') : t('dial-indicator-fit')}</span>
         </motion.div>
       </motion.div>
     )}
   </AnimatePresence>
-);
+  );
+};
 
 export interface WatchHudHandle {
   setDial: (reading: DialReading | null) => void;

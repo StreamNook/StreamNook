@@ -8,13 +8,14 @@ import { CaretRight } from 'phosphor-react';
 import type { CurrentDropInfo, DropsOverview } from '../../types';
 import { DropArt } from '../chat/DropArt';
 import {
-  REWARD_KIND_LABEL,
+  REWARD_KIND_LABEL_KEY,
   currentTierIndex,
   endsIn,
   enrichDropPreview,
   minutesToGo,
   overviewHas,
 } from './dropPreview';
+import { useT } from '../../i18n';
 
 interface Props {
   drop: CurrentDropInfo;
@@ -52,6 +53,7 @@ function useDropsModel(campaignId: string): DropsOverview | null {
 const MAX_TIERS = 6;
 
 export function DropsPreviewCard({ drop: sent, channelName, percent }: Props) {
+  const t = useT();
   const overview = useDropsModel(sent.campaign_id);
   const drop = useMemo(() => enrichDropPreview(sent, overview), [sent, overview]);
   // The card lives for one hover, so the time it opened is close enough.
@@ -59,9 +61,9 @@ export function DropsPreviewCard({ drop: sent, channelName, percent }: Props) {
 
   const name = drop.drop_name || drop.campaign_name || '…';
   const showGame = !!drop.game_name && drop.game_name.trim().toLowerCase() !== name.trim().toLowerCase();
-  const kind = drop.reward_kind ? REWARD_KIND_LABEL[drop.reward_kind] : undefined;
-  const toGo = minutesToGo(drop.current_minutes, drop.required_minutes);
-  const ends = drop.ends_label || endsIn(drop.ends_at, openedAt);
+  const kind = drop.reward_kind ? t(REWARD_KIND_LABEL_KEY[drop.reward_kind]) : undefined;
+  const toGo = minutesToGo(drop.current_minutes, drop.required_minutes, t);
+  const ends = drop.ends_label || endsIn(drop.ends_at, openedAt, t);
 
   const tiers = drop.tiers ?? [];
   const current = currentTierIndex(drop);
@@ -88,7 +90,7 @@ export function DropsPreviewCard({ drop: sent, channelName, percent }: Props) {
             </div>
           )}
           {channelName && (
-            <div className="mt-1 truncate text-[11px] leading-[14px] text-textSecondary/75">Watching {channelName}</div>
+            <div className="mt-1 truncate text-[11px] leading-[14px] text-textSecondary/75">{t('drops-preview-card-watching', { channel: channelName })}</div>
           )}
         </div>
       </div>
@@ -96,7 +98,7 @@ export function DropsPreviewCard({ drop: sent, channelName, percent }: Props) {
       <div className="glaze-inset mt-3 rounded-[10px] bg-textPrimary/[0.04] px-2.5 pb-2.5 pt-2">
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-[11px] tabular-nums text-textSecondary">
-            <span className="font-medium text-textPrimary">{drop.current_minutes}</span> / {drop.required_minutes} min
+            <span className="font-medium text-textPrimary">{drop.current_minutes}</span> / {t('drops-preview-card-required-minutes', { count: drop.required_minutes })}
           </span>
           <span className="text-[13px] font-semibold tabular-nums leading-4 text-textPrimary">{percent}%</span>
         </div>
@@ -113,21 +115,23 @@ export function DropsPreviewCard({ drop: sent, channelName, percent }: Props) {
         {tiers.length > 1 && (
           <div className="mt-2.5 flex items-center gap-2 border-t border-textPrimary/[0.08] pt-2.5">
             <div className="flex min-w-0 items-center gap-1.5">
-              {shownTiers.map((t, i) => {
+              {shownTiers.map((tier, i) => {
                 const lit = start + i === current;
                 return (
                   <span
-                    key={t.id}
-                    aria-label={t.name}
-                    className={`drops-preview-tier${lit ? ' is-current' : t.claimed ? ' is-claimed' : ''}`}
+                    key={tier.id}
+                    aria-label={tier.name}
+                    className={`drops-preview-tier${lit ? ' is-current' : tier.claimed ? ' is-claimed' : ''}`}
                   >
-                    <DropArt image={t.image} size={24} radius={6} />
+                    <DropArt image={tier.image} size={24} radius={6} />
                   </span>
                 );
               })}
             </div>
             <span className="ml-auto shrink-0 text-[11px] tabular-nums text-textSecondary">
-              {current >= 0 ? `${current + 1} of ${tiers.length}` : `${tiers.length} rewards`}
+              {current >= 0
+                ? t('drops-preview-card-tier-of', { index: current + 1, total: tiers.length })
+                : t('drops-preview-card-rewards', { count: tiers.length })}
             </span>
           </div>
         )}
@@ -136,7 +140,7 @@ export function DropsPreviewCard({ drop: sent, channelName, percent }: Props) {
       <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] leading-[14px] text-textSecondary">
         <span className="truncate tabular-nums">{ends ?? ''}</span>
         <span className="flex shrink-0 items-center gap-0.5 transition-colors duration-150 group-hover:text-textPrimary">
-          All drops
+          {t('drops-preview-card-all')}
           <CaretRight size={11} weight="bold" />
         </span>
       </div>

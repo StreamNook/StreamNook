@@ -3,6 +3,8 @@
 // earnable right now. This module only fetches it and turns it into words.
 import { invoke } from '@tauri-apps/api/core';
 import type { BadgeWindowStatus } from '../utils/badgeWindow';
+import type { TranslateFn } from '../i18n';
+import type { AppFormatter } from '../i18n/format';
 
 /** One span a badge is earnable in. `null` is an open end. */
 export interface WindowRun {
@@ -178,83 +180,93 @@ export function refetchDelay(nextChangeMs: number | null | undefined, now: numbe
 }
 
 /** The short text on an earn chip: "30 min", "20 min × 3d", "2 subs", "Ticket". */
-export function earnChipText(step: EarnStep): string {
+export function earnChipText(step: EarnStep, t: TranslateFn): string {
   switch (step.kind) {
     case 'watch': {
-      const base = step.minutes ? formatMinutes(step.minutes) : 'Watch';
-      return step.days ? `${base} × ${step.days}d` : base;
+      const base = step.minutes ? formatMinutes(step.minutes, t) : t('reward-earn-watch');
+      return step.days ? t('reward-earn-watch-days', { base, days: step.days }) : base;
     }
     case 'subscribe':
-      return step.count ? `${step.count} subs` : 'Sub';
+      return step.count ? t('reward-earn-subs', { count: step.count }) : t('reward-earn-sub');
     case 'purchase':
-      return step.ticket ? 'Ticket' : 'Paid';
+      return step.ticket ? t('reward-earn-ticket') : t('reward-earn-paid');
     case 'cheer':
       return 'Bits';
     case 'create':
-      return 'Creator';
+      return t('reward-earn-creator');
     case 'attend':
-      return 'In person';
+      return t('reward-earn-in-person');
     case 'other':
-      return 'Special';
+      return t('reward-earn-special');
   }
 }
 
-export function earnChipHint(step: EarnStep): string {
+export function earnChipHint(step: EarnStep, t: TranslateFn): string {
   switch (step.kind) {
     case 'watch':
-      return step.minutes
-        ? `Watch ${formatMinutes(step.minutes)}${step.days ? ` on ${step.days} different days` : ''}`
-        : 'Watch during the campaign';
+      if (!step.minutes) return t('reward-earn-hint-watch-campaign');
+      return step.days
+        ? t('reward-earn-hint-watch-days', { time: formatMinutes(step.minutes, t), days: step.days })
+        : t('reward-earn-hint-watch', { time: formatMinutes(step.minutes, t) });
     case 'subscribe':
-      return step.count ? `Subscribe or gift ${step.count} subscriptions` : 'Subscribe or gift a subscription';
+      return step.count
+        ? t('reward-earn-hint-subscribe', { count: step.count })
+        : t('reward-earn-hint-subscribe-one');
     case 'purchase':
-      return step.ticket ? 'Granted with a ticket purchase' : 'Granted with a purchase';
+      return step.ticket ? t('reward-earn-hint-ticket') : t('reward-earn-hint-purchase');
     case 'cheer':
-      return 'Cheer with Bits';
+      return t('reward-earn-hint-cheer');
     case 'create':
-      return 'Something you do as a creator';
+      return t('reward-earn-hint-create');
     case 'attend':
-      return 'Be there in person';
+      return t('reward-earn-hint-attend');
     case 'other':
-      return 'See the details';
+      return t('reward-earn-hint-other');
   }
 }
 
-function formatMinutes(minutes: number): string {
-  if (minutes < 60 || minutes % 60 !== 0) return `${minutes} min`;
-  return `${minutes / 60} hr`;
+function formatMinutes(minutes: number, t: TranslateFn): string {
+  if (minutes < 60 || minutes % 60 !== 0) return t('reward-earn-minutes', { count: minutes });
+  return t('reward-earn-hours', { count: minutes / 60 });
 }
 
 /** "3d left", "5h left", "ends soon"; empty when the window has no end. */
-export function timeLeftLabel(endsMs: number | null, now: number = Date.now()): string {
+export function timeLeftLabel(endsMs: number | null, t: TranslateFn, now: number = Date.now()): string {
   if (endsMs == null) return '';
   const left = endsMs - now;
-  if (left <= 0) return 'ending';
+  if (left <= 0) return t('reward-strip-ending');
   const hours = Math.floor(left / 3_600_000);
-  if (hours >= 48) return `${Math.floor(hours / 24)}d left`;
-  if (hours >= 1) return `${hours}h left`;
-  return 'ends soon';
+  if (hours >= 48) return t('reward-strip-days-left', { count: Math.floor(hours / 24) });
+  if (hours >= 1) return t('reward-strip-hours-left', { count: hours });
+  return t('reward-strip-ends-soon');
 }
 
 /** "$17.97" from cents. */
-export function usdLabel(cents: number): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
+export function usdLabel(cents: number, fmt: AppFormatter): string {
+  return fmt.number(cents / 100, { style: 'currency', currency: 'USD' });
 }
 
 /** "45m", "6h 20m", "2d 3h": watch time at a glance. */
-export function watchTimeLabel(minutes: number): string {
+export function watchTimeLabel(minutes: number, t: TranslateFn): string {
   const m = Math.max(0, Math.round(minutes));
-  if (m < 60) return `${m}m`;
+  if (m < 60) return t('reward-strip-watch-minutes', { minutes: m });
   const h = Math.floor(m / 60);
-  if (h < 48) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
-  return h % 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : `${Math.floor(h / 24)}d`;
+  if (h < 48) {
+    return m % 60
+      ? t('reward-strip-watch-hours-minutes', { hours: h, minutes: m % 60 })
+      : t('reward-strip-watch-hours', { hours: h });
+  }
+  const days = Math.floor(h / 24);
+  return h % 24
+    ? t('reward-strip-watch-days-hours', { days, hours: h % 24 })
+    : t('reward-strip-watch-days', { days });
 }
 
 /** The same countdown as a phrase to finish a sentence: "in 6d", "in 5h", "soon". */
-export function closesInLabel(endsMs: number | null, now: number = Date.now()): string {
+export function closesInLabel(endsMs: number | null, t: TranslateFn, now: number = Date.now()): string {
   if (endsMs == null) return '';
   const hours = Math.floor((endsMs - now) / 3_600_000);
-  if (hours >= 48) return `in ${Math.floor(hours / 24)}d`;
-  if (hours >= 1) return `in ${hours}h`;
-  return 'soon';
+  if (hours >= 48) return t('reward-strip-closes-in-days', { count: Math.floor(hours / 24) });
+  if (hours >= 1) return t('reward-strip-closes-in-hours', { count: hours });
+  return t('reward-strip-closes-soon');
 }

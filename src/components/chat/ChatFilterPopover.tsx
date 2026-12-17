@@ -13,14 +13,15 @@ import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { usePopoverTrigger, type PopoverControl } from './usePopoverTrigger';
 import { useTooltipStore } from '../../stores/TooltipStore';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
 
 const POPOVER_WIDTH = 248;
 
-const PRIMARY_PRESETS: readonly { view: RustLocalView; label: string; shortLabel: string }[] = [
-  { view: 'mod', label: 'Mods only', shortLabel: 'Mods' },
-  { view: 'sub', label: 'Subs only', shortLabel: 'Subs' },
-  { view: 'nobots', label: 'Hide bots', shortLabel: 'No bots' },
-  { view: 'nocmds', label: 'Hide commands', shortLabel: 'No cmds' },
+const PRIMARY_PRESETS: readonly { view: RustLocalView; labelKey: string; shortLabelKey: string }[] = [
+  { view: 'mod', labelKey: 'chat-filter-popover-mods-only', shortLabelKey: 'chat-filter-popover-mods' },
+  { view: 'sub', labelKey: 'chat-filter-popover-subs-only', shortLabelKey: 'chat-filter-popover-subs' },
+  { view: 'nobots', labelKey: 'chat-filter-popover-hide-bots', shortLabelKey: 'chat-filter-popover-no-bots' },
+  { view: 'nocmds', labelKey: 'chat-filter-popover-hide-commands', shortLabelKey: 'chat-filter-popover-no-cmds' },
 ];
 
 export interface ChatFilterPopoverProps {
@@ -54,6 +55,7 @@ export default function ChatFilterPopover({
   variant = 'header',
   control,
 }: ChatFilterPopoverProps) {
+  const t = useT();
   const [coords, setCoords] = useState<PopoverCoords>({ top: 48, left: 8 });
   const { open, setOpen, triggerRef } = usePopoverTrigger(control, (from) => setCoords(computeCoords(from)));
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -84,12 +86,12 @@ export default function ChatFilterPopover({
 
   const activeLabel = useMemo(() => {
     if (activeCount === 0) return null;
-    if (activeCount > 1) return `${activeCount} filters`;
+    if (activeCount > 1) return t('chat-filter-popover-filters-count', { count: activeCount });
     if (activeSavedFilter) return activeSavedFilter.name || activeSavedFilter.expr;
     const only = activePresets[0];
     const preset = PRIMARY_PRESETS.find((p) => p.view === only);
-    return preset ? preset.shortLabel : LOCAL_VIEW_LABEL[only];
-  }, [activeCount, activeSavedFilter, activePresets]);
+    return preset ? t(preset.shortLabelKey) : LOCAL_VIEW_LABEL[only];
+  }, [activeCount, activeSavedFilter, activePresets, t]);
 
   const close = useCallback(() => setOpen(false), []);
   const markInside = useOutsidePress(open, [triggerRef, popoverRef], close);
@@ -160,8 +162,8 @@ export default function ChatFilterPopover({
   const isTriggerActive = activeCount > 0;
   const tooltipLabel =
     activeCount > 0
-      ? `Chat filters (${activeCount} active)`
-      : 'Filter chat';
+      ? t('chat-filter-popover-filters-active', { count: activeCount })
+      : t('chat-filter-popover-filter-chat');
 
   const triggerButton = (
     <Tooltip content={tooltipLabel} side="bottom" disabled={open} suppressPointerFocus>
@@ -169,7 +171,7 @@ export default function ChatFilterPopover({
         ref={triggerRef}
         type="button"
         onClick={handleToggleOpen}
-        aria-label="Filter chat"
+        aria-label={t('chat-filter-popover-filter-chat')}
         aria-haspopup="dialog"
         aria-expanded={open}
         className={
@@ -210,7 +212,7 @@ export default function ChatFilterPopover({
               <motion.div
                 ref={popoverRef}
                 role="dialog"
-                aria-label="Chat filters"
+                aria-label={t('chat-filter-popover-chat-filters')}
                 tabIndex={-1}
                 data-sn-owns-keys=""
                 onPointerDownCapture={markInside}
@@ -230,12 +232,12 @@ export default function ChatFilterPopover({
               >
                 <div className="flex items-center justify-between px-2 py-1">
                   <span className="text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
-                    Quick filters
+                    {t('chat-filter-popover-quick-filters')}
                   </span>
                   <button
                     type="button"
                     onClick={close}
-                    aria-label="Close filters"
+                    aria-label={t('chat-filter-popover-close-filters')}
                     className="grid h-5 w-5 place-items-center rounded-md text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
                   >
                     <X size={11} weight="bold" aria-hidden />
@@ -272,11 +274,11 @@ export default function ChatFilterPopover({
                           >
                             <Check size={10} weight="bold" aria-hidden />
                           </span>
-                          <span className="truncate text-textPrimary">{preset.label}</span>
+                          <span className="truncate text-textPrimary">{t(preset.labelKey)}</span>
                         </span>
                         {forcedGlobal && (
                           <span className="shrink-0 rounded-full border border-borderSubtle bg-textPrimary/[0.06] px-1.5 py-0.5 text-[9.5px] font-medium text-textSecondary">
-                            On globally
+                            {t('chat-filter-popover-on-globally')}
                           </span>
                         )}
                       </button>
@@ -295,7 +297,7 @@ export default function ChatFilterPopover({
                         <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-accent bg-accent text-white">
                           <Check size={10} weight="bold" aria-hidden />
                         </span>
-                        <span className="truncate text-textPrimary">ASCII only</span>
+                        <span className="truncate text-textPrimary">{t('chat-filter-popover-ascii-only')}</span>
                       </span>
                       <span className="shrink-0 text-[10px] text-textMuted">/localascii</span>
                     </button>
@@ -305,7 +307,7 @@ export default function ChatFilterPopover({
                 {savedFilters.length > 0 && onFilterIdChange && (
                   <div className="mt-1 border-t border-borderSubtle pt-1.5">
                     <div className="px-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
-                      Saved filters
+                      {t('chat-filter-popover-saved-filters')}
                     </div>
                     <div className="flex max-h-40 flex-col gap-0.5 overflow-y-auto custom-scrollbar">
                       <button
@@ -316,7 +318,7 @@ export default function ChatFilterPopover({
                         className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-textPrimary/[0.06]"
                       >
                         <span className={!filterId ? 'font-medium text-accent-on-surface' : 'text-textPrimary'}>
-                          All messages
+                          {t('chat-filter-popover-all-messages')}
                         </span>
                         {!filterId && <Check size={12} weight="bold" className="text-accent-on-surface" aria-hidden />}
                       </button>
@@ -353,7 +355,7 @@ export default function ChatFilterPopover({
                       onClick={handleReset}
                       className="flex w-full items-center justify-center rounded-lg px-2 py-1.5 text-xs font-medium text-textSecondary transition-colors hover:bg-textPrimary/[0.06] hover:text-textPrimary"
                     >
-                      Reset filters
+                      {t('chat-filter-popover-reset')}
                     </button>
                   </div>
                 )}

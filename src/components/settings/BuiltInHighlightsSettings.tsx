@@ -6,7 +6,7 @@ import { Dropdown } from '../ui/Dropdown';
 import { useSettingReset } from './settingReset';
 import type { BuiltInHighlightSettings, BuiltInHighlightRule } from '../../types';
 import { IS_MOBILE } from '../../utils/platform';
-import { t as translate, useT } from '../../i18n';
+import { useT } from '../../i18n';
 
 const Toggle = ({ enabled, onChange }: { enabled: boolean; onChange: () => void }) => (
   <button
@@ -29,52 +29,52 @@ const ROWS: Array<{
   key: RuleKey;
   /** The canonical English title settings search and anchors read. */
   anchor: string;
-  label: string;
-  hint: string;
+  labelKey: string;
+  hintKey: string;
   /** The phone's words, where they differ (the iPhone page's). */
-  phoneHint?: string;
+  phoneHintKey?: string;
   defaultColor: string;
   defaultEnabled: boolean;
 }> = [
   {
     key: 'first_time_chatter',
     anchor: 'First-time chatters',
-    get label() { return translate('settings-row-first-time-chatters'); },
-    get hint() { return translate('settings-desc-highlight-someones-first-message-ever-13e7'); },
-    get phoneHint() { return translate('settings-desc-highlight-a-users-first-ever-207e'); },
+    labelKey: 'settings-row-first-time-chatters',
+    hintKey: 'settings-desc-highlight-someones-first-message-ever-13e7',
+    phoneHintKey: 'settings-desc-highlight-a-users-first-ever-207e',
     defaultColor: '#a855f7',
     defaultEnabled: true,
   },
   {
     key: 'returning_chatter',
     anchor: 'Returning chatters',
-    get label() { return translate('settings-row-returning-chatters'); },
-    get hint() { return translate('settings-desc-highlight-users-coming-back-after-0efb'); },
-    get phoneHint() { return translate('settings-desc-highlight-users-coming-back-after-a1d9'); },
+    labelKey: 'settings-row-returning-chatters',
+    hintKey: 'settings-desc-highlight-users-coming-back-after-0efb',
+    phoneHintKey: 'settings-desc-highlight-users-coming-back-after-a1d9',
     defaultColor: '#22d3ee',
     defaultEnabled: false,
   },
   {
     key: 'self_message',
     anchor: 'Your own messages',
-    get label() { return translate('settings-row-your-own-messages'); },
-    get hint() { return translate('settings-desc-tint-your-own-outgoing-messages-8512'); },
+    labelKey: 'settings-row-your-own-messages',
+    hintKey: 'settings-desc-tint-your-own-outgoing-messages-8512',
     defaultColor: '#facc15',
     defaultEnabled: false,
   },
   {
     key: 'raider',
     anchor: 'Raid announcements',
-    get label() { return translate('settings-row-raid-announcements'); },
-    get hint() { return translate('settings-desc-highlight-the-x-is-raiding-a57f'); },
+    labelKey: 'settings-row-raid-announcements',
+    hintKey: 'settings-desc-highlight-the-x-is-raiding-a57f',
     defaultColor: '#ef4444',
     defaultEnabled: false,
   },
   {
     key: 'followed_users',
     anchor: 'Followed users',
-    get label() { return translate('settings-row-followed-users'); },
-    get hint() { return translate('settings-desc-highlight-messages-from-streamers-and-3f40'); },
+    labelKey: 'settings-row-followed-users',
+    hintKey: 'settings-desc-highlight-messages-from-streamers-and-3f40',
     defaultColor: '#34d399',
     defaultEnabled: false,
   },
@@ -122,9 +122,9 @@ const BuiltInHighlightsSettings = () => {
           <React.Fragment key={row.key}>
             <SettingsRow
               title={row.anchor}
-              shownTitle={row.label}
+              shownTitle={t(row.labelKey)}
               onReset={resetFor([`${path}.color`, row.defaultColor], [`${path}.enabled`, row.defaultEnabled])}
-              description={IS_MOBILE ? (row.phoneHint ?? row.hint) : row.hint}
+              description={t(IS_MOBILE ? (row.phoneHintKey ?? row.hintKey) : row.hintKey)}
               help={
                 row.key === 'first_time_chatter'
                   ? 'Style is a fading wash with a bar down the left, a full dimmed fill across the whole row, or a ring around the message; Ring fill adds a faint color-matched fill inside it. Glint is a short highlight as the row lands (a sheen, a pulse, or a spark around the edge), and Loop keeps it going.'
@@ -175,7 +175,7 @@ const BuiltInHighlightsSettings = () => {
                         value={rule.animation ?? 'none'}
                         onChange={(animation) => patchRule(row.key, { animation })}
                         className="w-36"
-                        ariaLabel="First-time glint"
+                        ariaLabel={t('built-in-highlights-settings-first-time-glint')}
                         options={[
                           { value: 'none', label: t('settings-opt-none') },
                           { value: 'sheen', label: t('settings-opt-sheen') },

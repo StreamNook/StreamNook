@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { CaretDown } from 'phosphor-react';
 import { useHoverPauseView } from '../../hooks/useHoverPause';
 import { DRAIN_FADE_MS, drainMode, drainTiming, hoverPauseText, type HoverPauseController } from '../../utils/hoverPause';
+import { useT } from '../../i18n';
 import './hoverPauseChip.css';
 
 /**
@@ -11,6 +12,7 @@ import './hoverPauseChip.css';
  * re-renders while a hover pause changes.
  */
 export function HoverPauseChip({ controller }: { controller: HoverPauseController }) {
+  const t = useT();
   const { reason, countdown } = useHoverPauseView(controller);
   const trackRef = useRef<HTMLSpanElement>(null);
   const fillRef = useRef<HTMLSpanElement>(null);
@@ -47,7 +49,7 @@ export function HoverPauseChip({ controller }: { controller: HoverPauseControlle
   return (
     <button
       type="button"
-      aria-label="Resume chat"
+      aria-label={t('hover-pause-chip-resume')}
       // The composer keeps its focus.
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => controller.resumeClick()}

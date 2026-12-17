@@ -36,6 +36,9 @@ import { sevenTvIdForStream } from '../../services/sevenTvPictures';
 import { SevenTvAvatar } from '../SevenTvAvatar';
 import type { BlendCompanion, LinkSuggestion } from '../../hooks/useBlendCompanions';
 import { isImeComposing } from '../../utils/imeComposing';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
+import { Rich } from '../../i18n/Rich';
 
 /** The platforms whose chat can be combined, in the order the picker lists them. */
 const COMBINABLE: ProviderId[] = ['kick', 'youtube', 'tiktok', 'twitch'];
@@ -122,9 +125,10 @@ function PlatformPicker({
   value: ProviderId;
   onChange: (p: ProviderId) => void;
 }) {
+  const t = useT();
   const pillId = useId();
   return (
-    <div className="blend-picker" role="radiogroup" aria-label="Platform">
+    <div className="blend-picker" role="radiogroup" aria-label={t('blend-bar-platform')}>
       {options.map((p) => {
         const active = p === value;
         return (
@@ -152,11 +156,11 @@ function PlatformPicker({
   );
 }
 
-const PLACEHOLDER: Partial<Record<ProviderId, string>> = {
-  kick: 'Kick channel name or link',
-  youtube: '@handle or channel link',
-  tiktok: 'TikTok @handle or LIVE link',
-  twitch: 'Twitch username or link',
+const PLACEHOLDER_KEYS: Partial<Record<ProviderId, string>> = {
+  kick: 'blend-bar-placeholder-kick',
+  youtube: 'blend-bar-placeholder-youtube',
+  tiktok: 'blend-bar-placeholder-tiktok',
+  twitch: 'blend-bar-placeholder-twitch',
 };
 
 /** Linking a channel: pick the platform, type or paste, see who it is, link. */
@@ -173,6 +177,8 @@ function LinkEditor({
   onRemove: (c: BlendCompanion) => void;
   onClose: () => void;
 }) {
+  const t = useT();
+  const fmt = useFormat();
   const options = COMBINABLE.filter((p) => p !== homeProvider);
   const [picked, setPicked] = useState<ProviderId>(options[0]);
   const [draft, setDraft] = useState('');
@@ -249,28 +255,31 @@ function LinkEditor({
   } else if (unsupported && linkedTo === homeProvider) {
     status = (
       <span className="blend-status-text">
-        This chat is already {PROVIDERS[linkedTo].label}. Link the streamer's channel on another platform.
+        {t('blend-bar-already-platform', { platform: PROVIDERS[linkedTo].label })}
       </span>
     );
   } else if (unsupported && linkedTo) {
     status = (
       <span className="blend-status-text">
-        {PROVIDERS[linkedTo].label} chat can't be combined here. Try {options.map((p) => PROVIDERS[p].label).join(' or ')}.
+        {t('blend-bar-cannot-combine', {
+          platform: PROVIDERS[linkedTo].label,
+          options: fmt.list(options.map((p) => PROVIDERS[p].label), 'disjunction'),
+        })}
       </span>
     );
   } else if (strayUrl) {
     status = (
       <span className="blend-status-text">
-        That link doesn't name a {options.map((p) => PROVIDERS[p].label).join(', ')} channel.
+        {t('blend-bar-stray-link', { platforms: fmt.list(options.map((p) => PROVIDERS[p].label), 'disjunction') })}
       </span>
     );
   } else if (already) {
-    status = <span className="blend-status-text">Already combined with this chat.</span>;
+    status = <span className="blend-status-text">{t('blend-bar-already-combined')}</span>;
   } else if (preview.state === 'looking') {
     status = (
       <span className="blend-status-text">
         <CircleNotch size={12} className="animate-spin" />
-        Looking up {parsed?.channel} on {platformName}
+        {t('blend-bar-looking-up', { channel: parsed?.channel ?? '', platform: platformName })}
       </span>
     );
   } else if (preview.state === 'found') {
@@ -301,11 +310,11 @@ function LinkEditor({
             <span className="truncate">
               {preview.live === true
                 ? preview.title
-                  ? `Live: ${preview.title}`
-                  : 'Live now'
+                  ? t('blend-bar-live-title', { title: preview.title })
+                  : t('blend-bar-live-now')
                 : preview.live === false
-                  ? 'Offline'
-                  : `${platformName} channel`}
+                  ? t('blend-bar-offline')
+                  : t('blend-bar-platform-channel', { platform: platformName })}
             </span>
           </span>
         </span>
@@ -314,7 +323,7 @@ function LinkEditor({
   } else if (preview.state === 'missing') {
     status = (
       <span className="blend-status-text blend-status-text--error">
-        No {platformName} channel called {parsed?.channel}.
+        {t('blend-bar-missing', { platform: platformName, channel: parsed?.channel ?? '' })}
       </span>
     );
   } else if (preview.state === 'unchecked' && parsed) {
@@ -322,14 +331,18 @@ function LinkEditor({
       <span className="blend-status-text">
         <ProviderMark provider={shownProvider} size={12} />
         <span className="truncate">
-          <span className="text-textPrimary">{parsed.channel}</span> on {platformName}
+          <Rich
+            id="blend-bar-channel-on"
+            args={{ channel: parsed.channel, platform: platformName }}
+            tags={{ name: (c) => <span className="text-textPrimary">{c}</span> }}
+          />
         </span>
       </span>
     );
   } else {
     status = (
       <span className="blend-status-text">
-        Its messages join this chat, each marked with its platform.
+        {t('blend-bar-intro')}
       </span>
     );
   }
@@ -337,9 +350,9 @@ function LinkEditor({
   return (
     <div className="blend-editor border-b border-borderSubtle backdrop-blur-ultra" style={BAR_BG}>
       <div className="flex items-center gap-2">
-        <span className="blend-editor-label">Combine chat</span>
+        <span className="blend-editor-label">{t('blend-bar-combine-chat')}</span>
         <button type="button" onClick={onClose} className="blend-done">
-          Done
+          {t('common-done')}
         </button>
       </div>
 
@@ -371,12 +384,12 @@ function LinkEditor({
               if (e.key === 'Enter') void submit();
               if (e.key === 'Escape') onClose();
             }}
-            placeholder={PLACEHOLDER[picked] ?? 'Channel name or link'}
-            aria-label={`${PROVIDERS[picked].label} channel`}
+            placeholder={t(PLACEHOLDER_KEYS[picked] ?? 'blend-bar-placeholder-default')}
+            aria-label={t('blend-bar-platform-channel', { platform: PROVIDERS[picked].label })}
             spellCheck={false}
           />
           <button type="button" onClick={() => void submit()} disabled={!canLink} className="blend-link-btn">
-            Link
+            {t('blend-bar-link')}
           </button>
         </label>
       </div>
@@ -389,17 +402,17 @@ function LinkEditor({
           here, in the one place someone is already managing them. */}
       {linked.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="blend-editor-label mr-0.5">Linked</span>
+          <span className="blend-editor-label mr-0.5">{t('blend-bar-linked')}</span>
           {linked.map((c) => (
             <span key={`${c.provider}:${c.channel}`} className="blend-chip">
               <ProviderMark provider={c.provider} size={11} />
               <span className="max-w-[9rem] truncate">{c.channelName}</span>
-              <Tooltip content={`Unlink ${c.channelName} on ${PROVIDERS[c.provider].label}`} side="bottom">
+              <Tooltip content={t('blend-bar-unlink', { name: c.channelName, platform: PROVIDERS[c.provider].label })} side="bottom">
                 <button
                   type="button"
                   onClick={() => onRemove(c)}
                   className="blend-chip-remove"
-                  aria-label={`Unlink ${c.channelName} on ${PROVIDERS[c.provider].label}`}
+                  aria-label={t('blend-bar-unlink', { name: c.channelName, platform: PROVIDERS[c.provider].label })}
                 >
                   <X size={9} weight="bold" />
                 </button>
@@ -427,6 +440,7 @@ function SuggestionRow({
   onAccept: () => void;
   onRefuse: () => void;
 }) {
+  const t = useT();
   const { candidate } = suggestion;
   const platform = PROVIDERS[candidate.provider].label;
   const name = candidate.display_name || candidate.channel;
@@ -457,19 +471,21 @@ function SuggestionRow({
           {suggestion.is_live && <span className="blend-live-dot" aria-hidden />}
           <span className="truncate">
             {suggestion.is_live
-              ? `Live on ${platform}${suggestion.title ? `: ${suggestion.title}` : ''}`
-              : `On ${platform}, offline right now`}
+              ? suggestion.title
+                ? t('blend-bar-suggest-live-title', { platform, title: suggestion.title })
+                : t('blend-bar-suggest-live', { platform })
+              : t('blend-bar-suggest-offline', { platform })}
           </span>
         </span>
       </span>
-      <Tooltip content={`Same streamer: combine their ${platform} chat with this one`} side="bottom">
+      <Tooltip content={t('blend-bar-combine-tip', { platform })} side="bottom">
         <button type="button" onClick={onAccept} className="blend-action blend-action--primary">
-          Combine
+          {t('blend-bar-combine')}
         </button>
       </Tooltip>
-      <Tooltip content={`Wrong channel. This ${platform} channel won't be suggested again.`} side="bottom">
+      <Tooltip content={t('blend-bar-not-them-tip', { platform })} side="bottom">
         <button type="button" onClick={onRefuse} className="blend-action">
-          Not them
+          {t('blend-bar-not-them')}
         </button>
       </Tooltip>
     </div>
@@ -505,6 +521,7 @@ export function BlendBar({
   onAcceptSuggestion: (s: LinkSuggestion) => void;
   onRefuseSuggestion: (s: LinkSuggestion) => void;
 }) {
+  const t = useT();
   if (view === 'editor') {
     return (
       <LinkEditor
@@ -525,10 +542,10 @@ export function BlendBar({
             behind the header button), Not them is "wrong channel" and is
             remembered for that one channel. */}
         <div className="flex items-center gap-2 px-3 pt-2">
-          <span className="blend-editor-label">Same streamer elsewhere?</span>
-          <Tooltip content="Put these away. They stay behind the + in the header." side="bottom">
+          <span className="blend-editor-label">{t('blend-bar-same-streamer')}</span>
+          <Tooltip content={t('blend-bar-hide-tip')} side="bottom">
             <button type="button" onClick={() => onViewChange('closed')} className="blend-done">
-              Hide
+              {t('common-hide')}
             </button>
           </Tooltip>
         </div>
@@ -545,7 +562,7 @@ export function BlendBar({
         <div className="px-3 pb-2">
           <button type="button" onClick={() => onViewChange('editor')} className="blend-more">
             <Plus size={9} weight="bold" />
-            Link a different channel
+            {t('blend-bar-link-different')}
           </button>
         </div>
       </div>

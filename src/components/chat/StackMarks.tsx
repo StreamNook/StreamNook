@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { At, ChartBar, Gift, PushPin, Train, Trophy } from 'phosphor-react';
 import { HandHeart } from 'lucide-react';
+import { useT } from '../../i18n';
 import { Tooltip } from '../ui/Tooltip';
 import { MARK_PX, marksWidth, type StackKind, type StackMark } from './chatTopStack';
 
@@ -19,15 +20,15 @@ const ICON: Record<StackKind, ReactNode> = {
   mention_pins: <PushPin size={15} weight="fill" aria-hidden />,
 };
 
-const NAME: Record<StackKind, string> = {
-  hype: 'Hype train',
-  prediction: 'Prediction',
-  poll: 'Poll',
-  drop: 'Drop',
-  channel_pin: 'Pinned message',
-  mention_context: 'Mention',
-  charity: 'Fundraiser',
-  mention_pins: 'Pinned mentions',
+const NAME_KEY: Record<StackKind, string> = {
+  hype: 'stack-marks-hype',
+  prediction: 'stack-marks-prediction',
+  poll: 'stack-marks-poll',
+  drop: 'stack-marks-drop',
+  channel_pin: 'stack-marks-channel-pin',
+  mention_context: 'stack-marks-mention',
+  charity: 'stack-marks-charity',
+  mention_pins: 'stack-marks-mention-pins',
 };
 
 /** What the lead card adds to its right padding, as a CSS length. */
@@ -45,6 +46,7 @@ export function StackMarks({
   /** Where the icons sit against the card: its head row unless said otherwise. */
   className?: string;
 }) {
+  const t = useT();
   if (!marks || marks.length === 0) return null;
   return (
     <div className={`pointer-events-none absolute right-1.5 z-10 flex items-center ${className}`} data-stack-marks={marks.length}>
@@ -65,7 +67,7 @@ export function StackMarks({
               disabled={mark.active}
               content={
                 <span className="block w-max max-w-[220px]">
-                  <span className="block font-semibold">{NAME[mark.kind]}</span>
+                  <span className="block font-semibold">{t(NAME_KEY[mark.kind])}</span>
                   {mark.note && <span className="line-clamp-2 break-words text-textSecondary">{mark.note.text}</span>}
                 </span>
               }
@@ -76,7 +78,7 @@ export function StackMarks({
                   e.stopPropagation();
                   mark.onPress();
                 }}
-                aria-label={mark.note ? `${NAME[mark.kind]}: ${mark.note.text}` : NAME[mark.kind]}
+                aria-label={mark.note ? t('stack-marks-label', { name: t(NAME_KEY[mark.kind]), note: mark.note.text }) : t(NAME_KEY[mark.kind])}
                 aria-expanded={mark.active}
                 data-stack-mark={mark.kind}
                 data-live={mark.note?.live ? '' : undefined}

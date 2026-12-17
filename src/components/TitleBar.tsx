@@ -14,7 +14,7 @@ import NavFlipper from './NavFlipper';
 import { MultiNookToggle, MultiChatButton, StreamQueueButton } from './titlebar/WindowActions';
 import AccountStack from './titlebar/AccountStack';
 import TitleBarSearch from './titlebar/TitleBarSearch';
-import { useT } from '../i18n';
+import { t as translate, useT } from '../i18n';
 import AboutWidget from './AboutWidget';
 import UpdateOverlay, { type UpdatePhase } from './UpdateOverlay';
 import CompactStreamStats from './CompactStreamStats';
@@ -420,7 +420,7 @@ const TitleBar = () => {
     if (!updateInfo) return;
 
     setUpdateError(null);
-    setUpdateProgress('Starting update…');
+    setUpdateProgress(translate('title-bar-update-starting'));
     setUpdatePhase('installing');
 
     const unlisten = await listen<string>('bundle-update-progress', (event) => {
@@ -928,19 +928,19 @@ const TitleBar = () => {
               const showCompleteBadge = dropProgressComplete && !dropProgressActive && dropsDoneSeen !== dropsDoneKey;
 
               let automationTone: AutomationTone | null = null;
-              let title = 'Drops';
+              let title = t('title-bar-drops');
 
               if (isBothActive) {
                 automationTone = 'iridescent';
-                title = 'Drops (Both Active)';
+                title = t('title-bar-drops-both');
               } else if (dropProgressActive) {
                 automationTone = 'gold';
-                title = `Drops progress: ${progressPercent}%`;
+                title = t('title-bar-drops-progress', { percent: progressPercent });
               } else if (showCompleteBadge) {
-                title = 'Drops complete — all rewards earned for this game';
+                title = t('title-bar-drops-complete');
               } else if (channelPointsActive) {
                 automationTone = 'silver';
-                title = 'Drops (Channel Points Active)';
+                title = t('title-bar-drops-points');
               }
 
               const isAnyAutomationActive = dropProgressActive || channelPointsActive;
@@ -1023,7 +1023,7 @@ const TitleBar = () => {
             content={
               pluginUpdateCount > 0
                 ? describePluginUpdatesReady(pluginUpdates)
-                : 'Marketplace'
+                : t('title-bar-marketplace')
             }
             delay={200}
           >
@@ -1042,7 +1042,7 @@ const TitleBar = () => {
             </button>
           </Tooltip>
 
-          <Tooltip content="Global Cosmetics" delay={200}>
+          <Tooltip content={t('title-bar-cosmetics')} delay={200}>
             <button
               onMouseEnter={() => prefetchOverlay('badges')}
               onFocus={() => prefetchOverlay('badges')}
@@ -1059,7 +1059,7 @@ const TitleBar = () => {
                     exit={{ opacity: 0, scale: 0.8, y: -5 }}
                     transition={{ duration: 0.15 }}
                     src={currentBadgeUrl}
-                    alt="Badge"
+                    alt={t('title-bar-badge-alt')}
                     className="w-[17px] h-[17px] object-contain"
                     draggable={false}
                   />
@@ -1125,8 +1125,8 @@ const TitleBar = () => {
                 <Tooltip
                   content={
                     releasesBehindCount && releasesBehindCount > 1
-                      ? `Update v${updateInfo.current_version} → v${updateInfo.latest_version} · at least ${releasesBehindCount} releases behind`
-                      : `Update v${updateInfo.current_version} → v${updateInfo.latest_version}`
+                      ? t('title-bar-update-behind', { from: updateInfo.current_version, to: updateInfo.latest_version, count: releasesBehindCount })
+                      : t('title-bar-update-tip', { from: updateInfo.current_version, to: updateInfo.latest_version })
                   }
                   delay={200}
                 >
@@ -1137,8 +1137,8 @@ const TitleBar = () => {
                     <Download size={13} strokeWidth={2.5} />
                     <span className="text-xs font-semibold tracking-wide">
                       {releasesBehindCount && releasesBehindCount > 1
-                        ? `${releasesBehindCount} updates`
-                        : 'Update'}
+                        ? t('title-bar-updates-pill', { count: releasesBehindCount })
+                        : t('title-bar-update-pill')}
                     </span>
                   </button>
                 </Tooltip>
@@ -1163,7 +1163,7 @@ const TitleBar = () => {
           </div>
 
           {streamUrl && (
-            <Tooltip content={isTheaterMode ? 'Exit Compact View' : `Compact View (${getSelectedCompactViewPreset(settings?.compact_view?.selectedPresetId, settings?.compact_view?.customPresets).name})`} delay={200}>
+            <Tooltip content={isTheaterMode ? t('title-bar-compact-exit') : t('title-bar-compact-enter', { preset: getSelectedCompactViewPreset(settings?.compact_view?.selectedPresetId, settings?.compact_view?.customPresets).name })} delay={200}>
               <button
                 onClick={toggleTheaterMode}
                 className={`titlebar-icon-btn ${isTheaterMode ? '!text-accent !bg-accent/15' : ''}`}
@@ -1181,7 +1181,7 @@ const TitleBar = () => {
               never samples, so it hides then; In the background keeps it, so
               the bar never shifts when the app comes back to the front. */}
           {streamUrl && settings?.media_glow !== false && settings?.performance_mode !== 'always' && (
-            <Tooltip content={settings?.immersive_glow ? 'Turn off immersive' : 'Immersive'} delay={200}>
+            <Tooltip content={settings?.immersive_glow ? t('title-bar-immersive-off') : t('title-bar-immersive')} delay={200}>
               <button
                 onClick={() => {
                   const s = useAppStore.getState().settings;
@@ -1189,7 +1189,7 @@ const TitleBar = () => {
                 }}
                 aria-pressed={settings?.immersive_glow === true}
                 className={`titlebar-icon-btn ${settings?.immersive_glow ? 'is-immersive' : ''}`}
-                aria-label="Immersive"
+                aria-label={t('title-bar-immersive')}
                 // Changes the look of the picture in place, so it keeps the
                 // player's full screen.
                 data-keeps-player-fullscreen
@@ -1244,7 +1244,7 @@ const TitleBar = () => {
           )}
 
           {isTheaterMode && (
-            <Tooltip content={keepOnTop ? 'Stop keeping on top' : 'Keep on top'} delay={200}>
+            <Tooltip content={keepOnTop ? t('title-bar-keep-on-top-off') : t('title-bar-keep-on-top')} delay={200}>
               <button
                 onClick={() => void toggleKeepOnTop()}
                 aria-pressed={keepOnTop}
@@ -1280,15 +1280,15 @@ const TitleBar = () => {
           <Tooltip
             content={
               playerFullscreen
-                ? 'Exit full screen'
-                : `${anyFullscreen ? 'Exit theater mode' : 'Theater mode'} (${IS_MAC ? 'Ctrl+Cmd+F' : 'F11'})`
+                ? t('title-bar-fullscreen-exit')
+                : t(anyFullscreen ? 'title-bar-theater-exit-tip' : 'title-bar-theater-tip', { shortcut: IS_MAC ? 'Ctrl+Cmd+F' : 'F11' })
             }
             delay={200}
           >
             <button
               onClick={() => (playerFullscreen ? exitPlayerFullscreen() : toggleWindowFullscreen())}
               className="titlebar-window-btn"
-              aria-label={playerFullscreen ? 'Exit full screen' : anyFullscreen ? 'Exit theater mode' : 'Theater mode'}
+              aria-label={playerFullscreen ? t('title-bar-fullscreen-exit') : anyFullscreen ? t('title-bar-theater-exit') : t('title-bar-theater')}
             >
               {anyFullscreen ? (
                 <ArrowsIn size={14} />
@@ -1306,7 +1306,7 @@ const TitleBar = () => {
               StreamNook's own window full screen, not the window zoom. */}
           {!IS_MAC && (
             <>
-          <Tooltip content="Minimize" delay={200}>
+          <Tooltip content={t('title-bar-minimize')} delay={200}>
             <button
               onClick={handleMinimize}
               className="titlebar-window-btn"
@@ -1318,7 +1318,7 @@ const TitleBar = () => {
               confusing while borderless full screen already covers everything,
               and on a full-screen window it brings the taskbar back over it. */}
           {!anyFullscreen && (
-          <Tooltip content={isMaximized ? "Restore" : "Maximize"} delay={200}>
+          <Tooltip content={isMaximized ? t('title-bar-restore') : t('title-bar-maximize')} delay={200}>
             <button
               onClick={handleMaximize}
               className="titlebar-window-btn"
@@ -1331,7 +1331,7 @@ const TitleBar = () => {
             </button>
           </Tooltip>
           )}
-          <Tooltip content="Close" delay={200}>
+          <Tooltip content={t('common-close')} delay={200}>
             <button
               onClick={handleClose}
               className="titlebar-window-btn titlebar-window-btn-close"

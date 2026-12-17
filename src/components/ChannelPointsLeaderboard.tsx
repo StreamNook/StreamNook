@@ -9,6 +9,7 @@ import { Logger } from '../utils/logger';
 import { Tooltip } from './ui/Tooltip';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { useT } from '../i18n';
+import { useFormat } from '../i18n/format';
 interface ChannelPointsLeaderboardProps {
   onStreamClick?: (channelName: string) => void;
   onTotalsChange?: (totalPoints: number, channelCount: number) => void;
@@ -16,6 +17,7 @@ interface ChannelPointsLeaderboardProps {
 
 const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPointsLeaderboardProps) => {
   const t = useT();
+  const fmt = useFormat();
   const [balances, setBalances] = useState<ChannelPointsBalance[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -265,7 +267,7 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
 
               <div className="flex-shrink-0 text-right">
                 <div className="text-accent font-bold text-sm">
-                  {balance.balance.toLocaleString()}
+                  {fmt.number(balance.balance)}
                 </div>
                 <div className="text-textTertiary text-xs">
                   {t('channel-points-leaderboard-pts')}
@@ -284,7 +286,7 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
         <div className="flex items-center justify-between text-xs mt-1">
           <span className="text-textSecondary">{t('channel-points-leaderboard-total-points')}</span>
           <span className="text-accent font-bold">
-            {balances.reduce((sum, b) => sum + b.balance, 0).toLocaleString()}
+            {fmt.number(balances.reduce((sum, b) => sum + b.balance, 0))}
           </span>
         </div>
       </div>

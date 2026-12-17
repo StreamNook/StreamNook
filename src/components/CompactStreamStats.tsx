@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Timer, UsersThree } from 'phosphor-react';
 import { useT } from '../i18n';
+import { useFormat } from '../i18n/format';
 import { useAppStore } from '../stores/AppStore';
 import { unwatchChannel, useChannelState, watchChannel } from '../stores/channelStateStore';
 import { combinedViewerNote, displayedViewerCount } from '../utils/sharedViewers';
@@ -16,6 +17,7 @@ import { Tooltip } from './ui/Tooltip';
  */
 const CompactStreamStats = () => {
     const t = useT();
+    const fmt = useFormat();
     const currentStream = useAppStore((s) => s.currentStream);
     const uptimeRef = useRef<HTMLSpanElement | null>(null);
 
@@ -66,7 +68,7 @@ const CompactStreamStats = () => {
                         aria-label={viewerNote ?? t('viewers-count', { count: viewerCount })}
                     >
                         <UsersThree size={13} weight="fill" />
-                        <span className="tabular-nums">{viewerCount.toLocaleString()}</span>
+                        <span className="tabular-nums">{fmt.number(viewerCount)}</span>
                     </div>
                 </Tooltip>
             )}

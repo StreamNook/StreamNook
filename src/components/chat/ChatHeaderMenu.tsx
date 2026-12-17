@@ -9,6 +9,7 @@ import { DotsThree } from 'phosphor-react';
 import { Tooltip } from '../ui/Tooltip';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { useTooltipStore } from '../../stores/TooltipStore';
+import { useT } from '../../i18n';
 
 export interface ChatHeaderMenuItem {
   key: string;
@@ -28,8 +29,8 @@ const MENU_WIDTH = 224;
 export default function ChatHeaderMenu({
   items,
   onOpen,
-  label = 'More',
-  name = 'More chat actions',
+  label,
+  name,
   icon = <DotsThree size={16} weight="bold" />,
   lit = false,
   buttonRef,
@@ -43,6 +44,7 @@ export default function ChatHeaderMenu({
   lit?: boolean;
   buttonRef?: RefObject<HTMLButtonElement | null>;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const ownRef = useRef<HTMLButtonElement>(null);
   const triggerRef = buttonRef ?? ownRef;
@@ -90,7 +92,7 @@ export default function ChatHeaderMenu({
 
   return (
     <>
-      <Tooltip content={label} side="bottom" disabled={open} suppressPointerFocus>
+      <Tooltip content={label ?? t('common-more')} side="bottom" disabled={open} suppressPointerFocus>
         <button
           ref={triggerRef}
           type="button"
@@ -103,7 +105,7 @@ export default function ChatHeaderMenu({
             setOpen((o) => !o);
           }}
           className={`chat-header-btn ${open ? 'is-active' : lit ? '!text-accent-on-surface' : ''}`}
-          aria-label={name}
+          aria-label={name ?? t('chat-header-menu-more-actions')}
           aria-haspopup="menu"
           aria-expanded={open}
         >

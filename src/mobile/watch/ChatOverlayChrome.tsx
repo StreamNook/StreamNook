@@ -7,6 +7,7 @@ import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Drop, X } from 'phosphor-react';
 import { hapticTick } from '../ui/haptics';
+import { useT } from '../../i18n';
 import { InboxTray } from '../mentions/InboxTray';
 import { useMentionsStore } from '../mentions/mentionInbox';
 
@@ -41,6 +42,7 @@ export const ChatOverlayChrome: React.FC<Props> = ({
   onWidthCommit,
   strip,
 }) => {
+  const t = useT();
   // Open on arrival: the strip is the only sign the slider exists, and a
   // control nobody has been shown is a control nobody finds. It puts itself
   // away on the same idle timer as always.
@@ -146,7 +148,7 @@ export const ChatOverlayChrome: React.FC<Props> = ({
         }`}
         style={{ touchAction: 'none' }}
         role="slider"
-        aria-label="Chat width"
+        aria-label={t('chat-overlay-chrome-width')}
         aria-valuemin={minWidth}
         aria-valuemax={maxWidth}
         aria-valuenow={width}
@@ -184,14 +186,14 @@ export const ChatOverlayChrome: React.FC<Props> = ({
                 step={5}
                 value={strip.opacity}
                 onChange={(e) => onOpacityInput(Number(e.target.value))}
-                aria-label="Chat background"
+                aria-label={t('chat-overlay-chrome-background')}
                 className="flex-1 min-w-0 accent-accent"
                 style={{ touchAction: 'none' }}
               />
               <span className="text-[12px] font-semibold tabular-nums w-9 text-right">{strip.opacity}%</span>
               <button
                 onClick={strip.onHide}
-                aria-label="Hide chat"
+                aria-label={t('chat-overlay-chrome-hide')}
                 className="sn-touch -mr-2 flex items-center justify-center w-9 h-9 rounded-full active:bg-textPrimary/10"
               >
                 <X size={17} weight="bold" />

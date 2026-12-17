@@ -18,15 +18,16 @@ import { isProviderId } from '../../types/providers';
 import type { InboxItem, MentionEntry, MentionKind, WhisperRowMeta } from '../../types';
 import { agoLabel } from '../../utils/lastLive';
 import { Logger } from '../../utils/logger';
+import { useT } from '../../i18n';
 
 type MentionRowView = Extract<InboxItem, { kind: 'mention' }>;
 type WhisperRowView = Extract<InboxItem, { kind: 'whisper' }>;
 
-const KIND_WORDS: Record<MentionKind, string> = {
-  mention: 'mentioned you',
-  reply: 'replied to you',
-  word: 'matched a highlight',
-  gift: 'gifted you a sub',
+const KIND_WORD_KEYS: Record<MentionKind, string> = {
+  mention: 'mentions-list-kind-mention',
+  reply: 'mentions-list-kind-reply',
+  word: 'mentions-list-kind-word',
+  gift: 'mentions-list-kind-gift',
 };
 
 const timeLabel = (atMs: number, now: number): string =>
@@ -59,6 +60,7 @@ interface MentionRowProps {
 }
 
 function MentionRow({ row, now, showLogo, muted, onOpen, onRemove, onToggleMute, focused = false }: MentionRowProps) {
+  const t = useT();
   const entry = row.entry;
   const read = !row.unread;
   // Rust stores the readable color the chat row shows; drawn as is.
@@ -89,7 +91,7 @@ function MentionRow({ row, now, showLogo, muted, onOpen, onRemove, onToggleMute,
           >
             {entry.sender_name}
           </span>
-          <span className="shrink-0 text-textMuted">{KIND_WORDS[entry.kind]} in</span>
+          <span className="shrink-0 text-textMuted">{t(KIND_WORD_KEYS[entry.kind])}</span>
           <span className={`flex min-w-[6ch] flex-initial items-center gap-1 text-textSecondary ${read ? 'opacity-60' : ''}`}>
             {showLogo && platform && <ProviderLogo provider={platform} size={12} />}
             <span className="min-w-0 truncate">{entry.channel_login}</span>
@@ -101,20 +103,20 @@ function MentionRow({ row, now, showLogo, muted, onOpen, onRemove, onToggleMute,
               {timeLabel(entry.at_ms, now)}
             </span>
             <span className="absolute inset-y-0 -right-2 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-              <Tooltip content={muted ? 'Unmute this chat' : 'Mute this chat'} side="top">
+              <Tooltip content={muted ? t('mentions-list-unmute') : t('mentions-list-mute')} side="top">
                 <button
                   type="button"
-                  aria-label={muted ? 'Unmute this chat' : 'Mute this chat'}
+                  aria-label={muted ? t('mentions-list-unmute') : t('mentions-list-mute')}
                   onClick={(e) => { e.stopPropagation(); onToggleMute(entry); }}
                   className={ACTION_CLASS}
                 >
                   {muted ? <Bell size={13} /> : <BellOff size={13} />}
                 </button>
               </Tooltip>
-              <Tooltip content="Remove" side="top">
+              <Tooltip content={t('common-remove')} side="top">
                 <button
                   type="button"
-                  aria-label="Remove"
+                  aria-label={t('common-remove')}
                   onClick={(e) => { e.stopPropagation(); onRemove(row); }}
                   className={ACTION_CLASS}
                 >
@@ -125,7 +127,7 @@ function MentionRow({ row, now, showLogo, muted, onOpen, onRemove, onToggleMute,
           </span>
         </div>
         {entry.removed ? (
-          <p className="mt-1 text-[13px] italic leading-snug text-textMuted">Message deleted by a moderator</p>
+          <p className="mt-1 text-[13px] italic leading-snug text-textMuted">{t('mentions-list-removed')}</p>
         ) : (
           <p className={`mt-1 line-clamp-3 break-words text-[13px] leading-snug text-textPrimary ${read ? 'opacity-60' : ''}`}>
             {entry.text}
@@ -148,6 +150,7 @@ interface WhisperRowProps {
 }
 
 function WhisperRow({ row, now, onOpen, onRead, onArchive }: WhisperRowProps) {
+  const t = useT();
   const whisper = row.whisper;
   const read = whisper.unread_count === 0;
   return (
@@ -176,9 +179,9 @@ function WhisperRow({ row, now, onOpen, onRead, onArchive }: WhisperRowProps) {
               nameClassName="min-w-0 truncate font-semibold"
             />
           </span>
-          <span className="shrink-0 text-textMuted">{whisper.last_is_sent ? 'you whispered' : 'whispered you'}</span>
+          <span className="shrink-0 text-textMuted">{whisper.last_is_sent ? t('mentions-list-you-whispered') : t('mentions-list-whispered-you')}</span>
           {whisper.unread_count > 1 && (
-            <span className="shrink-0 tabular-nums text-textMuted">{whisper.unread_count} new</span>
+            <span className="shrink-0 tabular-nums text-textMuted">{t('mentions-list-new', { count: whisper.unread_count })}</span>
           )}
           <span className="relative ml-auto flex h-[18px] w-[52px] shrink-0 items-center justify-end pl-1">
             <span className="text-[11px] tabular-nums text-textMuted transition-opacity group-hover:opacity-0 group-focus-within:opacity-0">
@@ -186,10 +189,10 @@ function WhisperRow({ row, now, onOpen, onRead, onArchive }: WhisperRowProps) {
             </span>
             <span className="absolute inset-y-0 -right-2 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
               {!read && (
-                <Tooltip content="Mark read" side="top">
+                <Tooltip content={t('mentions-list-mark-read')} side="top">
                   <button
                     type="button"
-                    aria-label="Mark read"
+                    aria-label={t('mentions-list-mark-read')}
                     onClick={(e) => { e.stopPropagation(); onRead(row); }}
                     className={ACTION_CLASS}
                   >
@@ -197,10 +200,10 @@ function WhisperRow({ row, now, onOpen, onRead, onArchive }: WhisperRowProps) {
                   </button>
                 </Tooltip>
               )}
-              <Tooltip content="Archive" side="top">
+              <Tooltip content={t('common-archive')} side="top">
                 <button
                   type="button"
-                  aria-label="Archive"
+                  aria-label={t('common-archive')}
                   onClick={(e) => { e.stopPropagation(); onArchive(row); }}
                   className={ACTION_CLASS}
                 >
@@ -228,6 +231,7 @@ export interface MentionsListProps {
 }
 
 export function MentionsList({ onOpen, headerEnd, compact = false }: MentionsListProps) {
+  const t = useT();
   const inbox = useInboxView('multichat', true);
   const { patch } = inbox;
   const counts = useInboxCounts();
@@ -333,7 +337,7 @@ export function MentionsList({ onOpen, headerEnd, compact = false }: MentionsLis
       <div className={`flex shrink-0 items-center justify-between gap-3 border-b border-borderSubtle ${compact ? 'h-11 px-3' : 'h-[60px] px-4'}`}>
         <div className="flex min-w-0 items-center gap-2">
           <Inbox size={compact ? 16 : 19} className="shrink-0 text-accent" />
-          <span className={`font-semibold text-textPrimary ${compact ? 'text-sm' : 'text-lg'}`}>Inbox</span>
+          <span className={`font-semibold text-textPrimary ${compact ? 'text-sm' : 'text-lg'}`}>{t('mentions-list-title')}</span>
           {unread > 0 && (
             <span className="glass-badge rounded-full px-2 py-0.5 text-xs font-medium tabular-nums text-textPrimary">
               {unread > 99 ? '99+' : unread}
@@ -342,33 +346,33 @@ export function MentionsList({ onOpen, headerEnd, compact = false }: MentionsLis
         </div>
         {confirmClear ? (
           <div className="flex shrink-0 items-center gap-2">
-            <span className="text-[12.5px] text-textSecondary">Clear mentions and hide whispers?</span>
+            <span className="text-[12.5px] text-textSecondary">{t('mentions-list-clear-confirm')}</span>
             <button
               type="button"
               onClick={() => setConfirmClear(false)}
               className="h-7 rounded-lg px-2.5 text-[12.5px] font-medium text-textSecondary transition-colors hover:bg-surface-hover hover:text-textPrimary"
             >
-              Cancel
+              {t('common-cancel')}
             </button>
             <button
               type="button"
               onClick={clearAll}
               className="h-7 rounded-lg bg-red-500/15 px-2.5 text-[12.5px] font-semibold text-red-300 transition-colors hover:bg-red-500/25"
             >
-              Clear all
+              {t('common-clear-all')}
             </button>
           </div>
         ) : (
           <div className={`flex shrink-0 items-center gap-0.5 ${compact ? '-mr-1.5' : '-mr-2.5'}`}>
-            <Tooltip content="Mark all read" side="bottom">
-              <button type="button" aria-label="Mark all read" onClick={markAllRead} disabled={!anyUnread} className={iconButton}>
+            <Tooltip content={t('mentions-list-mark-all-read')} side="bottom">
+              <button type="button" aria-label={t('mentions-list-mark-all-read')} onClick={markAllRead} disabled={!anyUnread} className={iconButton}>
                 <CheckCheck size={17} />
               </button>
             </Tooltip>
-            <Tooltip content="Clear all" side="bottom">
+            <Tooltip content={t('common-clear-all')} side="bottom">
               <button
                 type="button"
-                aria-label="Clear all"
+                aria-label={t('common-clear-all')}
                 onClick={() => setConfirmClear(true)}
                 disabled={inbox.rows.length === 0}
                 className={iconButton}
@@ -385,9 +389,9 @@ export function MentionsList({ onOpen, headerEnd, compact = false }: MentionsLis
         {inbox.loaded && inbox.rows.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center px-10 text-center">
             <Inbox size={36} className="mb-3 text-accent/40" />
-            <span className="text-sm font-medium text-textPrimary">Nothing here yet</span>
+            <span className="text-sm font-medium text-textPrimary">{t('mentions-list-empty-title')}</span>
             <span className="mt-1 max-w-[30ch] text-[12.5px] leading-relaxed text-textMuted [text-wrap:balance]">
-              Mentions, replies and whispers show up here.
+              {t('mentions-list-empty-body')}
             </span>
           </div>
         ) : (

@@ -291,10 +291,10 @@ const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previe
                 ))}
               </div>
               {bet?.balance_line && (
-                <Tooltip content={`Your points: ${bet.balance_line}`}>
+                <Tooltip content={t('prediction-overlay-your-points', { balance: bet.balance_line })}>
                   <span
                     className="ml-auto flex items-center gap-1 text-xs font-medium text-textPrimary tabular-nums"
-                    aria-label={`Your points: ${bet.balance_line}`}
+                    aria-label={t('prediction-overlay-your-points', { balance: bet.balance_line })}
                   >
                     {pointsIcon('text-textSecondary')}
                     {bet.balance_line.split(' ')[0]}

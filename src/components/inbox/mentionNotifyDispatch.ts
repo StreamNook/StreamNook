@@ -3,6 +3,7 @@
 // and sound without double-playing when a dedicated mention/reply ping is set.
 import type { MentionEntry } from '../../types';
 import { toMentionItem, type MentionItem } from './islandHistory';
+import { t as translate } from '../../i18n';
 
 export type MentionNotifyPayload = MentionEntry & {
     notice?: {
@@ -19,15 +20,15 @@ export function formatMentionToastText(entry: MentionNotifyPayload): string {
     }
     const sender = entry.sender_name || entry.sender_login;
     const channel = entry.channel_login || entry.room;
-    const verb =
+    const headlineKey =
         entry.kind === 'reply'
-            ? 'replied to you in'
+            ? 'mention-notify-dispatch-reply'
             : entry.kind === 'gift'
-            ? 'gifted you a sub in'
+            ? 'mention-notify-dispatch-gift'
             : entry.kind === 'word'
-            ? 'in'
-            : 'mentioned you in';
-    const headline = `${sender} ${verb} ${channel}`;
+            ? 'mention-notify-dispatch-word'
+            : 'mention-notify-dispatch-mention';
+    const headline = translate(headlineKey, { sender, channel });
     return snippet ? `${headline}: ${snippet}` : headline;
 }
 
@@ -81,7 +82,7 @@ export function dispatchMentionNotification(params: {
         addToast(
             formatMentionToastText(entry),
             'info',
-            { label: 'View', onClick: () => openMention(entry) },
+            { label: translate('mention-notify-dispatch-view'), onClick: () => openMention(entry) },
             { skipIsland: true },
         );
     }

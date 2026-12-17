@@ -169,7 +169,7 @@ const PlayerSettings = () => {
   const syncVodProgress = videoPlayer?.sync_vod_progress ?? true;
   const continueWatchingLive = videoPlayer?.continue_watching_live ?? false;
   const targetLatencyLabel =
-    videoPlayer?.ll_target_latency == null ? 'Auto' : `${videoPlayer.ll_target_latency.toFixed(1)}s`;
+    videoPlayer?.ll_target_latency == null ? t('settings-opt-auto') : `${videoPlayer.ll_target_latency.toFixed(1)}s`;
   const wheelVolumeStep = videoPlayer?.wheel_volume_step ?? 0.05;
   // Both gestures want the wheel, so with both on the reveal moves to Shift.
   // The row description says so rather than leaving it to be discovered.
@@ -337,9 +337,9 @@ const PlayerSettings = () => {
                 <div className="pt-2 border-t border-borderSubtle space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <div className="text-xs font-medium text-textPrimary">Priority order</div>
+                      <div className="text-xs font-medium text-textPrimary">{t('player-settings-priority-order')}</div>
                       <div className="text-[11px] text-textMuted">
-                        Switch to the first live channel in this list before falling back to highest viewers.
+                        {t('player-settings-priority-order-hint')}
                       </div>
                     </div>
                   </div>
@@ -354,8 +354,8 @@ const PlayerSettings = () => {
                           addPriorityChannel(priorityDraft);
                         }
                       }}
-                      placeholder="Add Twitch username..."
-                      aria-label="Add auto-switch priority channel"
+                      placeholder={t('player-settings-priority-placeholder')}
+                      aria-label={t('player-settings-priority-add-aria')}
                       className="flex-1 min-w-0 rounded-lg border border-borderSubtle bg-glass/60 px-2.5 py-1.5 text-xs text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
                     />
                     <button
@@ -365,7 +365,7 @@ const PlayerSettings = () => {
                       className="inline-flex items-center gap-1 rounded-lg border border-borderSubtle bg-glass px-2.5 py-1.5 text-xs font-medium text-textPrimary hover:bg-glass-hover disabled:opacity-40 transition-colors"
                     >
                       <Plus size={12} />
-                      Add
+                      {t('common-add')}
                     </button>
                   </div>
                   {followedStreams.length > 0 && (
@@ -404,7 +404,7 @@ const PlayerSettings = () => {
                               type="button"
                               onClick={() => movePriorityChannel(i, -1)}
                               disabled={i === 0}
-                              aria-label={`Move ${ch} up`}
+                              aria-label={t('player-settings-priority-move-up', { name: ch })}
                               className="p-1 rounded text-textMuted hover:bg-glass hover:text-textPrimary disabled:opacity-30 transition-colors"
                             >
                               <ArrowUp size={12} />
@@ -413,7 +413,7 @@ const PlayerSettings = () => {
                               type="button"
                               onClick={() => movePriorityChannel(i, 1)}
                               disabled={i === autoSwitchPriority.length - 1}
-                              aria-label={`Move ${ch} down`}
+                              aria-label={t('player-settings-priority-move-down', { name: ch })}
                               className="p-1 rounded text-textMuted hover:bg-glass hover:text-textPrimary disabled:opacity-30 transition-colors"
                             >
                               <ArrowDown size={12} />
@@ -421,7 +421,7 @@ const PlayerSettings = () => {
                             <button
                               type="button"
                               onClick={() => removePriorityChannel(i)}
-                              aria-label={`Remove ${ch}`}
+                              aria-label={t('player-settings-priority-remove', { name: ch })}
                               className="p-1 rounded text-textMuted hover:bg-glass hover:text-red-400 transition-colors"
                             >
                               <X size={12} />
@@ -543,8 +543,7 @@ const PlayerSettings = () => {
         />
 
         <SettingsRow
-          title={`Start timeout: ${streamlink.stream_timeout}s`}
-          onReset={resetFor(['streamlink.stream_timeout', 60])}
+          title={`Start timeout: ${streamlink.stream_timeout}s`}          onReset={resetFor(['streamlink.stream_timeout', 60])}
           description="How long StreamNook keeps trying to open a stream before giving up, which helps when a channel has only just gone live."
         >
           <input
@@ -628,7 +627,7 @@ const PlayerSettings = () => {
                     value={Math.round(wheelVolumeStep * 100)}
                     min={1}
                     max={25}
-                    label="Volume per wheel notch"
+                    label={t('player-settings-wheel-notch')}
                     format={(v) => `${v}%`}
                     onChange={(v) => setVideoPlayer({ wheel_volume_step: v / 100 })}
                   />
@@ -744,7 +743,7 @@ const PlayerSettings = () => {
           >
             {mediaKeysWaitForRestart && (
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[12.5px] text-textSecondary">Not applied yet. Restarting reopens the stream you are on.</span>
+                <span className="text-[12.5px] text-textSecondary">{t('player-settings-media-keys-pending')}</span>
                 <button
                   type="button"
                   disabled={restarting}
@@ -754,7 +753,7 @@ const PlayerSettings = () => {
                   }}
                   className={`${GLAZE_PILL} h-8 px-3.5 text-[12.5px] flex-shrink-0 disabled:opacity-60`}
                 >
-                  {restarting ? 'Restarting…' : 'Restart now'}
+                  {restarting ? t('player-settings-restarting') : t('player-settings-restart-now')}
                 </button>
               </div>
             )}
@@ -854,15 +853,15 @@ const PlayerSettings = () => {
             value={settings.quality}
             onChange={(v) => updateSettings({ ...settings, quality: v })}
             className="w-full"
-            ariaLabel="Default stream quality"
+            ariaLabel={t('player-settings-quality-aria')}
             options={[
               // The desktop offers Auto beside the fixed source; on the phones
               // "best" has always been their Auto.
               ...(IS_MOBILE
-                ? [{ value: 'best', label: 'Auto' }]
+                ? [{ value: 'best', label: t('settings-opt-auto') }]
                 : [
-                    { value: 'auto', label: 'Auto' },
-                    { value: 'best', label: 'Source' },
+                    { value: 'auto', label: t('settings-opt-auto') },
+                    { value: 'best', label: t('settings-opt-source') },
                   ]),
               { value: '1440p60', label: '1440p60' },
               { value: '1080p60', label: '1080p60' },
@@ -870,7 +869,7 @@ const PlayerSettings = () => {
               { value: '480p30', label: '480p30' },
               { value: '360p30', label: '360p30' },
               { value: '160p30', label: '160p30' },
-              { value: 'audio_only', label: 'Audio Only' },
+              { value: 'audio_only', label: t('settings-opt-audio-only') },
             ]}
           />
         </SettingsRow>
@@ -996,7 +995,11 @@ const PlayerSettings = () => {
               ? 'How far behind the live edge the player rides; lower is closer to live. Auto picks a gap per channel.'
               : 'How close to live the player stays: how far behind the live edge it rides; lower is closer to live. Auto picks a gap that suits each channel (reopen the stream to apply).'
           }
-          help={`${IS_MOBILE ? 'Reopen the stream to apply a change. ' : ''}Auto rides ${AUTO_GAP.ll.toFixed(1)}s behind on channels the low-latency engine serves, ${AUTO_GAP.promotion.toFixed(1)}s on other low-latency broadcasts and ${AUTO_GAP.plain.toFixed(1)}s on normal-latency ones. Set your own number to override all three; the lowest gaps need a solid connection to stay smooth.`}
+          help={t(IS_MOBILE ? 'player-settings-latency-help-mobile' : 'player-settings-latency-help', {
+            ll: AUTO_GAP.ll.toFixed(1),
+            promotion: AUTO_GAP.promotion.toFixed(1),
+            plain: AUTO_GAP.plain.toFixed(1),
+          })}
         >
           <div className="flex items-center gap-3">
             <input
@@ -1182,7 +1185,7 @@ const PlayerSettings = () => {
       <SettingsSection
         id="settings-section-audio-boost"
         label="Audio Boost"
-        description={`Even out loud and quiet moments and push the stream a little louder than the source, without the harsh clipping you get from raising volume past 100%.${
+        description={`${t('player-settings-audio-boost-desc')}${
           AUDIO_GRAPH_SUPPORTED ? '' : ` ${AUDIO_GRAPH_REFUSAL}`
         }`}
       >
@@ -1236,7 +1239,7 @@ const PlayerSettings = () => {
                   <details className="group">
                     <summary className="cursor-pointer text-sm font-medium text-textSecondary hover:text-textPrimary transition-colors flex items-center gap-2">
                       <span className="transform transition-transform group-open:rotate-90">▶</span>
-                      Show advanced controls
+                      {t('player-settings-show-advanced')}
                     </summary>
                     <div className="mt-5 flex flex-wrap items-end justify-center gap-x-6 gap-y-6">
                       {boostFaders.slice(1).map((d) => (
@@ -1266,7 +1269,7 @@ const PlayerSettings = () => {
       <SettingsSection
         id="settings-section-song-id"
         label="Song Identification"
-        description={`The /song command and the player's music button listen to a few seconds of the stream and name the track.${
+        description={`${t('player-settings-song-id-desc')}${
           AUDIO_GRAPH_SUPPORTED ? '' : ` ${AUDIO_GRAPH_REFUSAL}`
         }`}
       >
@@ -1279,7 +1282,7 @@ const PlayerSettings = () => {
             description="Every song you identified, newest first, with its links and where you heard it."
             control={
               <button type="button" onClick={() => openSongs()} className={`${GLAZE_PILL} h-8 px-3.5 text-[12.5px]`}>
-                Open
+                {t('common-open')}
               </button>
             }
           />

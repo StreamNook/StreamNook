@@ -4,11 +4,12 @@
 // supports GraphQL variables. v4 shapes confirmed by introspecting https://7tv.io/v4/gql.
 import { invoke } from '@tauri-apps/api/core';
 import { Logger } from '../utils/logger';
+import { t as translate } from '../i18n';
 import { SEVENTV_FORMATS, sevenTvEmoteUrl, type SevenTvTier } from '../utils/staticEmoteUrl';
 
 /** The stored 7TV token is gone or rejected. UI should prompt a reconnect. */
 export class SevenTVSessionExpired extends Error {
-  constructor(message = 'Your 7TV session has expired. Reconnect your 7TV account.') {
+  constructor(message = translate('seventv-editor-session-expired')) {
     super(message);
     this.name = 'SevenTVSessionExpired';
   }
@@ -20,7 +21,7 @@ export class SevenTVGraphQLError extends Error {
   code?: string;
   constructor(errors: any[]) {
     const first = Array.isArray(errors) ? errors[0] : undefined;
-    super(first?.message || 'A 7TV request failed.');
+    super(first?.message || translate('seventv-editor-request-failed'));
     this.name = 'SevenTVGraphQLError';
     this.errors = errors || [];
     this.code = first?.extensions?.code;
@@ -299,7 +300,7 @@ export async function getChannelSets(
   if (personal?.id && !sets.some((s) => s.id === personal.id)) {
     sets.push({
       id: personal.id,
-      name: personal.name || 'Personal Emotes',
+      name: personal.name || translate('seventv-editor-personal-emotes'),
       capacity: personal.capacity ?? undefined,
       kind: 'PERSONAL',
       isActive: false,
