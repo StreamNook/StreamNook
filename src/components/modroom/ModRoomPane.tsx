@@ -339,11 +339,11 @@ const ModRoomMessageRow = ({
             requirePointerMove
             describe
             content={
-              <span className="block max-w-[300px] whitespace-normal break-words text-left text-[12.5px] leading-[1.45]">
-                <span className="block font-semibold text-textSecondary">
+              <span className="block max-w-[300px] whitespace-normal break-words px-0.5 py-0.5 text-left text-[12.5px] leading-[1.45]">
+                <span className="block text-[11.5px] font-semibold text-textSecondary">
                   <bdi>{reply.login}</bdi>
                 </span>
-                <span className="block text-textSecondary">
+                <span className="mt-0.5 block text-textPrimary">
                   <bdi>{reply.text}</bdi>
                 </span>
               </span>

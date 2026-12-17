@@ -83,7 +83,7 @@ describe('SN-897: reply hover tooltip shows full parent message', () => {
           ...s.settings.chat_design,
           reply_style: 'full',
           link_previews: false,
-        },
+        } as typeof s.settings.chat_design,
       },
     });
   });
@@ -123,6 +123,17 @@ describe('SN-897: reply hover tooltip shows full parent message', () => {
     });
     expect(useTooltipStore.getState().card.isVisible).toBe(false);
 
+    // Keyboard activation (Enter) also dismisses the hover tooltip cleanly.
+    await act(async () => {
+      vi.advanceTimersByTime(50);
+      quote!.focus();
+    });
+    expect(useTooltipStore.getState().card.isVisible).toBe(true);
+    await act(async () => {
+      quote!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(useTooltipStore.getState().card.isVisible).toBe(false);
+
     await act(async () => {
       root.unmount();
     });
@@ -137,7 +148,7 @@ describe('SN-897: reply hover tooltip shows full parent message', () => {
       root.render(
         createElement(ChatMessage, {
           message: makeReplyMessage() as never,
-          thread: { parentGone: true },
+          thread: { down: false, joinsAbove: false, parentGone: true },
           isModerator: false,
         }),
       );
@@ -158,7 +169,7 @@ describe('SN-897: reply hover tooltip shows full parent message', () => {
       root.render(
         createElement(ChatMessage, {
           message: makeReplyMessage() as never,
-          thread: { parentGone: true },
+          thread: { down: false, joinsAbove: false, parentGone: true },
           isModerator: true,
         }),
       );
