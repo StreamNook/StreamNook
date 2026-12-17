@@ -344,9 +344,10 @@ pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String, guard: Supe
     if let Ok(mut retrying) = host.retrying.lock() {
         retrying.remove(&plugin_id);
     }
-    remove_if_owned(&mut *host.running.write().await, &plugin_id, generation);
-    #[cfg(desktop)]
-    crate::services::background_mode::note_provider_stopped(&plugin_id);
+    if remove_if_owned(&mut *host.running.write().await, &plugin_id, generation) {
+        #[cfg(desktop)]
+        crate::services::background_mode::note_provider_stopped(&plugin_id);
+    }
     debug!("[PluginHost] supervisor for {} ended", plugin_id);
 }
 
@@ -886,5 +887,7 @@ mod supervision_tests {
         assert!(after.contains("slots.remove(&plugin_id)"));
         assert!(after.contains("\"running\": false"));
         assert!(after.contains("note_provider_stopped(&plugin_id)"));
+        let post_loop = &src[src.find("if remove_if_owned(&mut *host.running.write().await, &plugin_id, generation)").unwrap()..src.find("/// One full process lifetime").unwrap()];
+        assert!(post_loop.contains("note_provider_stopped(&plugin_id)"));
     }
 }

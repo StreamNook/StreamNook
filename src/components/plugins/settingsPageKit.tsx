@@ -451,6 +451,7 @@ export function ModeSwitch<T extends string>({
   onChange,
   label,
   disabled = false,
+  allowReselect = false,
 }: {
   value: T;
   options: ModeOption<T>[];
@@ -458,6 +459,9 @@ export function ModeSwitch<T extends string>({
   /** What the group chooses, for screen readers. */
   label: string;
   disabled?: boolean;
+  /** Allows clicking the already-selected option (e.g. clicking Off while a
+   *  manual one-shot job is still active or queued). */
+  allowReselect?: boolean;
 }) {
   // One pill per switch: two switches on a page must never trade pills.
   const pillId = useId();
@@ -477,7 +481,7 @@ export function ModeSwitch<T extends string>({
             role="radio"
             aria-checked={on}
             onClick={() => {
-              if (!on) onChange(opt.value);
+              if (!on || allowReselect) onChange(opt.value);
             }}
             // In a narrow window each choice keeps its label's width plus an
             // equal share of what is left, so a long label is never cut.
@@ -547,6 +551,7 @@ export function StatusCard({
     onChange: (next: string) => void;
     label: string;
     disabled?: boolean;
+    allowReselect?: boolean;
   };
   queue?: {
     heading: string;
@@ -600,6 +605,7 @@ export function StatusCard({
             onChange={modes.onChange}
             label={modes.label}
             disabled={modes.disabled}
+            allowReselect={modes.allowReselect}
           />
         </div>
       )}

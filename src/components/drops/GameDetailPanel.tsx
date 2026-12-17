@@ -68,7 +68,7 @@ function getCampaignDropType(campaign: DropCampaign, inventoryItems?: InventoryI
         return { type: 'mixed' };
     } else if (collectibleCount > 0) {
         return { type: 'time' };
-    } else if (campaign.time_based_drops.every(d => (d.required_subs ?? 0) > 0)) {
+    } else if (campaign.time_based_drops.some(d => (d.required_subs ?? 0) > 0)) {
         return { type: 'sub' };
     } else {
         return { type: 'instant' };

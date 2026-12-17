@@ -147,7 +147,18 @@ export default function DropProgressController() {
             externalWorkingRef.current = working;
             setExternalWorking(working);
 
-            // Forward per-tier minutes so the Drops panel's bars update live.
+            if (!working) {
+                // Only clear the store when transitioning OUT of active external
+                // ownership. Repeated idle/held pushes (`is_active: false`) must
+                // stay completely quiet while native watch-to-earn owns display.
+                if (wasWorking) {
+                    clearStatus();
+                }
+                return;
+            }
+
+            // Forward per-tier minutes so the Drops panel's bars update live
+            // only while this provider is actively working a background channel.
             if (Array.isArray(v.drops) && v.campaign_id) {
                 const now = Date.now();
                 for (const d of v.drops) {
@@ -161,16 +172,6 @@ export default function DropProgressController() {
                         campaign_id: v.campaign_id,
                     }).catch(() => {});
                 }
-            }
-
-            if (!working) {
-                // Only clear the store when transitioning OUT of active external
-                // ownership. Repeated idle/held pushes (`is_active: false`) must
-                // leave native watch-to-earn progress untouched.
-                if (wasWorking) {
-                    clearStatus();
-                }
-                return;
             }
 
             const channel: DropChannel | null = v.channel_login
