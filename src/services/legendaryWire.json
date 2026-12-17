@@ -25,6 +25,26 @@
     { "id": "emotesv2_4168886a1cf64c2a841c7616d500747f", "token": "WhoaFaceEpic", "tier": "epic" },
     { "id": "emotesv2_51289163f1d1484b92c0ea2dd68a8d3b", "token": "PogChampEpic", "tier": "epic" }
   ],
+  "results": {
+    "pulls": [
+      {
+        "id": "emotesv2_7d9b976f733e41fab643a746f48b5b90",
+        "token": "WhoaFaceRare",
+        "tier": "rare",
+        "family": "WhoaFace",
+        "count": 1,
+        "new": true
+      }
+    ],
+    "duplicates": [],
+    "summary": "You opened 1 Emote Chest",
+    "bonus_line": "6 of 10 duplicates toward a bonus Emote Chest",
+    "provisional": false,
+    "late_line": null,
+    "share_label": null,
+    "introductory": false
+  },
+  "openChanged": { "opening": false, "results_waiting": true, "error": null },
   "matchRow": {
     "id": "emotesv2_95f5135618d04406a6314adf79735c64",
     "name": "PogChampUncommon",

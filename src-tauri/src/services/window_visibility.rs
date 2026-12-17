@@ -54,6 +54,7 @@ pub fn all_hidden() -> bool {
 /// minute away.
 fn set_on_screen(on_screen: bool) {
     let was = ANY_ON_SCREEN.swap(on_screen, Ordering::Relaxed);
+    SHOWN.send_if_modified(|shown| std::mem::replace(shown, on_screen) != on_screen);
     // Whispers sync after a long time away and recheck waiting sends on return.
     if let Some(away) = away_change(was, on_screen) {
         crate::services::whisper_sync::note_away(away);
@@ -119,7 +120,13 @@ static SHOWN: once_cell::sync::Lazy<tokio::sync::watch::Sender<bool>> =
 #[cfg(mobile)]
 pub fn set_app_foreground(shown: bool) {
     set_on_screen(shown);
-    SHOWN.send_replace(shown);
+}
+
+/// Follows whether StreamNook is on screen: on desktop any window neither
+/// minimized nor hidden (the emote menu alone does not count), on the phones
+/// the app in front. Starts true.
+pub fn subscribe_shown() -> tokio::sync::watch::Receiver<bool> {
+    SHOWN.subscribe()
 }
 
 /// The phone app is in the background: pollers that only feed the UI rest.

@@ -2344,3 +2344,37 @@ alert-type-legendary_chests-detail = 開けられるエモートチェストを�
 settings-row-emote-chests = エモートチェスト
 settings-desc-the-strip-above-the-chat-7350 = エモートチェストが待っているときにチャット欄の上に出る帯
 settings-desc-within-a-few-minutes-of-0949 = 獲得から数分以内に、どの端末でも。クリックするとエモートコレクションが開きます。
+legendary-open-error-signed-out = エモートチェストを開けるには、Twitchにもう一度サインインしてください。
+legendary-open-error-no-channel = エモートチェストを開けるには、Twitchのチャットを開いてください。
+legendary-open-error-already-opening = エモートチェストはすでに開封中です。
+legendary-open-error-results-waiting = まず、開けたばかりのエモートチェストを確認してください。
+legendary-open-error-none = 開けられるエモートチェストはありません
+legendary-open-error-unavailable = ここではエモートチェストを利用できません。
+legendary-open-error-other = エモートチェストを開けられませんでした。もう一度お試しください。
+legendary-open-error-offline = オフラインです。何も開封されていません。
+legendary-open-error-integrity = Twitchのセキュリティチェックで止められました。少し待ってからもう一度お試しください。
+legendary-open-error-busy = Twitchが混み合っています。少し待ってからもう一度お試しください。
+legendary-open-error-cannot-open-now = これらのエモートチェストは今は開けられません。
+legendary-open-error-nothing-opened = 何も開封されませんでした。もう一度お試しください。
+legendary-result-summary =
+    { $count ->
+       *[other] エモートチェストを{ $count }個開けました
+    }
+legendary-result-summary-with-duplicates =
+    { $count ->
+       *[other] { $summary }（重複は少なくとも{ $count }個）
+    }
+legendary-result-bonus-opened =
+    { $count ->
+       *[other] ボーナスエモートチェストを{ $count }個開けました
+    }
+legendary-result-bonus-progress =
+    { $goal ->
+       *[other] ボーナスエモートチェストまで重複 { $count }/{ $goal }
+    }
+legendary-result-late = エモートは準備中です。まもなくコレクションに表示されます。
+legendary-share-in-channel = { $channel } のチャットでシェア
+legendary-share-in-chat = チャットでシェア
+legendary-share-error-gone = これらのエモートはもうシェアできません。
+legendary-share-error-retry = チャットにシェアできませんでした。もう一度お試しください。
+legendary-share-error-signed-out = チャットにシェアするには、Twitchにもう一度サインインしてください。

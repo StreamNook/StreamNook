@@ -1976,6 +1976,7 @@ pub fn run() {
             // before reconcile starts, and the feed's first network call is
             // two seconds away, so nothing it reports is missed.
             services::account_automations::init(&app_handle);
+            services::hermes_user::start(&app_handle);
 
             // Badge-drop detection now lives server-side on the Penrose bot and
             // is delivered to the app over the badge WebSocket feed

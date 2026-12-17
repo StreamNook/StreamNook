@@ -79,6 +79,7 @@ hype-train://update
 inbox-changed
 legendary-chests-waiting
 legendary-emotes-updated
+legendary-open-changed
 main-closed
 main-hiding-to-tray
 mass-unban-progress

@@ -2324,3 +2324,41 @@ alert-type-legendary_chests-detail = Cuando recibes un cofre de emotes para abri
 settings-row-emote-chests = Cofres de emotes
 settings-desc-the-strip-above-the-chat-7350 = La franja sobre el cuadro de chat cuando hay un cofre de emotes esperando
 settings-desc-within-a-few-minutes-of-0949 = Unos minutos después de recibir uno, en cualquier dispositivo. Al hacer clic se abre tu colección de emotes.
+legendary-open-error-signed-out = Vuelve a iniciar sesión en Twitch para abrir cofres de emotes.
+legendary-open-error-no-channel = Abre un chat de Twitch para abrir tus cofres de emotes.
+legendary-open-error-already-opening = Tus cofres de emotes ya se están abriendo.
+legendary-open-error-results-waiting = Primero mira los cofres de emotes que acabas de abrir.
+legendary-open-error-none = No hay cofres de emotes para abrir
+legendary-open-error-unavailable = Los cofres de emotes no están disponibles aquí.
+legendary-open-error-other = No se pudieron abrir tus cofres de emotes. Inténtalo de nuevo.
+legendary-open-error-offline = No tienes conexión. No se abrió nada.
+legendary-open-error-integrity = El control de seguridad de Twitch lo detuvo. Inténtalo de nuevo en un momento.
+legendary-open-error-busy = Twitch está saturado. Inténtalo de nuevo en un momento.
+legendary-open-error-cannot-open-now = Estos cofres de emotes no se pueden abrir ahora mismo.
+legendary-open-error-nothing-opened = No se abrió nada. Inténtalo de nuevo.
+legendary-result-summary =
+    { $count ->
+        [one] Abriste { $count } cofre de emotes
+       *[other] Abriste { $count } cofres de emotes
+    }
+legendary-result-summary-with-duplicates =
+    { $count ->
+        [one] { $summary }, al menos { $count } duplicado
+       *[other] { $summary }, al menos { $count } duplicados
+    }
+legendary-result-bonus-opened =
+    { $count ->
+        [one] Se abrió { $count } cofre de emotes extra
+       *[other] Se abrieron { $count } cofres de emotes extra
+    }
+legendary-result-bonus-progress =
+    { $goal ->
+        [one] { $count } de { $goal } duplicado para un cofre de emotes extra
+       *[other] { $count } de { $goal } duplicados para un cofre de emotes extra
+    }
+legendary-result-late = Tus emotes están en camino. Aparecerán en tu colección en breve.
+legendary-share-in-channel = Compartir en el chat de { $channel }
+legendary-share-in-chat = Compartir en el chat
+legendary-share-error-gone = Estos emotes ya no se pueden compartir.
+legendary-share-error-retry = No se pudo compartir en el chat. Inténtalo de nuevo.
+legendary-share-error-signed-out = Vuelve a iniciar sesión en Twitch para compartir en el chat.

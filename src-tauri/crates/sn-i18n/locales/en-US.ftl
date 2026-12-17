@@ -2446,3 +2446,46 @@ alert-type-legendary_chests-detail = When you get an Emote Chest to open
 settings-row-emote-chests = Emote Chests
 settings-desc-the-strip-above-the-chat-7350 = The strip above the chat box when an Emote Chest is waiting
 settings-desc-within-a-few-minutes-of-0949 = Within a few minutes of getting one, on any device. Clicking it opens your Emote Collection.
+# Opening Emote Chests: why an open could not start or did not finish.
+legendary-open-error-signed-out = Sign in to Twitch again to open Emote Chests.
+legendary-open-error-no-channel = Open a Twitch chat to open your Emote Chests.
+legendary-open-error-already-opening = Your Emote Chests are already opening.
+legendary-open-error-results-waiting = Take a look at the Emote Chests you just opened first.
+legendary-open-error-none = No Emote Chests to open
+legendary-open-error-unavailable = Emote Chests aren't available here.
+legendary-open-error-other = Couldn't open your Emote Chests. Try again.
+legendary-open-error-offline = You're offline. Nothing was opened.
+legendary-open-error-integrity = Twitch's security check stopped it. Try again in a moment.
+legendary-open-error-busy = Twitch is busy. Try again in a moment.
+legendary-open-error-cannot-open-now = These Emote Chests can't be opened right now.
+legendary-open-error-nothing-opened = Nothing was opened. Try again.
+# What an open gave. $count is how many Emote Chests were opened.
+legendary-result-summary =
+    { $count ->
+        [one] You opened { $count } Emote Chest
+       *[other] You opened { $count } Emote Chests
+    }
+# Before Twitch lists the pulls. $summary is legendary-result-summary, $count the fewest duplicates it held.
+legendary-result-summary-with-duplicates =
+    { $count ->
+        [one] { $summary }, at least { $count } duplicate
+       *[other] { $summary }, at least { $count } duplicates
+    }
+legendary-result-bonus-opened =
+    { $count ->
+        [one] { $count } bonus Emote Chest opened
+       *[other] { $count } bonus Emote Chests opened
+    }
+# $count duplicates so far of the $goal that earn a bonus Emote Chest.
+legendary-result-bonus-progress =
+    { $goal ->
+        [one] { $count } of { $goal } duplicate toward a bonus Emote Chest
+       *[other] { $count } of { $goal } duplicates toward a bonus Emote Chest
+    }
+legendary-result-late = Your emotes are on the way. They'll show up in your collection shortly.
+# The reveal's Share button. $channel is the channel's display name.
+legendary-share-in-channel = Share in { $channel }'s chat
+legendary-share-in-chat = Share in chat
+legendary-share-error-gone = These emotes can no longer be shared.
+legendary-share-error-retry = Couldn't share to chat. Try again.
+legendary-share-error-signed-out = Sign in to Twitch again to share to chat.

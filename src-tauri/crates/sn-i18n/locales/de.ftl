@@ -2312,3 +2312,41 @@ alert-type-legendary_chests-detail = Wenn du eine Emote-Truhe zum Öffnen bekomm
 settings-row-emote-chests = Emote-Truhen
 settings-desc-the-strip-above-the-chat-7350 = Der Streifen über dem Chatfeld, wenn eine Emote-Truhe wartet
 settings-desc-within-a-few-minutes-of-0949 = Wenige Minuten, nachdem du eine bekommst, auf jedem Gerät. Ein Klick öffnet deine Emote-Sammlung.
+legendary-open-error-signed-out = Melde dich erneut bei Twitch an, um Emote-Truhen zu öffnen.
+legendary-open-error-no-channel = Öffne einen Twitch-Chat, um deine Emote-Truhen zu öffnen.
+legendary-open-error-already-opening = Deine Emote-Truhen werden bereits geöffnet.
+legendary-open-error-results-waiting = Sieh dir zuerst die Emote-Truhen an, die du gerade geöffnet hast.
+legendary-open-error-none = Keine Emote-Truhen zum Öffnen
+legendary-open-error-unavailable = Emote-Truhen sind hier nicht verfügbar.
+legendary-open-error-other = Deine Emote-Truhen konnten nicht geöffnet werden. Versuch es noch einmal.
+legendary-open-error-offline = Du bist offline. Es wurde nichts geöffnet.
+legendary-open-error-integrity = Die Sicherheitsprüfung von Twitch hat es gestoppt. Versuch es gleich noch einmal.
+legendary-open-error-busy = Twitch ist gerade ausgelastet. Versuch es gleich noch einmal.
+legendary-open-error-cannot-open-now = Diese Emote-Truhen können gerade nicht geöffnet werden.
+legendary-open-error-nothing-opened = Es wurde nichts geöffnet. Versuch es noch einmal.
+legendary-result-summary =
+    { $count ->
+        [one] Du hast { $count } Emote-Truhe geöffnet
+       *[other] Du hast { $count } Emote-Truhen geöffnet
+    }
+legendary-result-summary-with-duplicates =
+    { $count ->
+        [one] { $summary }, mindestens { $count } Duplikat
+       *[other] { $summary }, mindestens { $count } Duplikate
+    }
+legendary-result-bonus-opened =
+    { $count ->
+        [one] { $count } Bonus-Emote-Truhe geöffnet
+       *[other] { $count } Bonus-Emote-Truhen geöffnet
+    }
+legendary-result-bonus-progress =
+    { $goal ->
+        [one] { $count } von { $goal } Duplikat für eine Bonus-Emote-Truhe
+       *[other] { $count } von { $goal } Duplikaten für eine Bonus-Emote-Truhe
+    }
+legendary-result-late = Deine Emotes sind unterwegs. Sie erscheinen gleich in deiner Sammlung.
+legendary-share-in-channel = Im Chat von { $channel } teilen
+legendary-share-in-chat = Im Chat teilen
+legendary-share-error-gone = Diese Emotes können nicht mehr geteilt werden.
+legendary-share-error-retry = Teilen im Chat fehlgeschlagen. Versuch es noch einmal.
+legendary-share-error-signed-out = Melde dich erneut bei Twitch an, um im Chat zu teilen.

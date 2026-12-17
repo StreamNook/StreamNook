@@ -2384,3 +2384,41 @@ alert-type-legendary_chests-detail = Quando você ganha um baú de emotes para a
 settings-row-emote-chests = Baús de emotes
 settings-desc-the-strip-above-the-chat-7350 = A faixa acima da caixa de chat quando um baú de emotes está esperando
 settings-desc-within-a-few-minutes-of-0949 = Poucos minutos depois de ganhar um, em qualquer dispositivo. Clicar abre sua coleção de emotes.
+legendary-open-error-signed-out = Entre na Twitch de novo para abrir baús de emotes.
+legendary-open-error-no-channel = Abra um chat da Twitch para abrir seus baús de emotes.
+legendary-open-error-already-opening = Seus baús de emotes já estão sendo abertos.
+legendary-open-error-results-waiting = Veja primeiro os baús de emotes que você acabou de abrir.
+legendary-open-error-none = Nenhum baú de emotes para abrir
+legendary-open-error-unavailable = Os baús de emotes não estão disponíveis aqui.
+legendary-open-error-other = Não foi possível abrir seus baús de emotes. Tente de novo.
+legendary-open-error-offline = Você está offline. Nada foi aberto.
+legendary-open-error-integrity = A verificação de segurança da Twitch bloqueou. Tente de novo em instantes.
+legendary-open-error-busy = A Twitch está sobrecarregada. Tente de novo em instantes.
+legendary-open-error-cannot-open-now = Estes baús de emotes não podem ser abertos agora.
+legendary-open-error-nothing-opened = Nada foi aberto. Tente de novo.
+legendary-result-summary =
+    { $count ->
+        [one] Você abriu { $count } baú de emotes
+       *[other] Você abriu { $count } baús de emotes
+    }
+legendary-result-summary-with-duplicates =
+    { $count ->
+        [one] { $summary }, pelo menos { $count } repetido
+       *[other] { $summary }, pelo menos { $count } repetidos
+    }
+legendary-result-bonus-opened =
+    { $count ->
+        [one] { $count } baú de emotes bônus aberto
+       *[other] { $count } baús de emotes bônus abertos
+    }
+legendary-result-bonus-progress =
+    { $goal ->
+        [one] { $count } de { $goal } repetido para um baú de emotes bônus
+       *[other] { $count } de { $goal } repetidos para um baú de emotes bônus
+    }
+legendary-result-late = Seus emotes estão a caminho. Eles vão aparecer na sua coleção em breve.
+legendary-share-in-channel = Compartilhar no chat de { $channel }
+legendary-share-in-chat = Compartilhar no chat
+legendary-share-error-gone = Estes emotes não podem mais ser compartilhados.
+legendary-share-error-retry = Não foi possível compartilhar no chat. Tente de novo.
+legendary-share-error-signed-out = Entre na Twitch de novo para compartilhar no chat.

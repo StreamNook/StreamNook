@@ -2384,3 +2384,41 @@ alert-type-legendary_chests-detail = Quand vous recevez un coffre d'emotes à ou
 settings-row-emote-chests = Coffres d'emotes
 settings-desc-the-strip-above-the-chat-7350 = La bande au-dessus de la zone de chat quand un coffre d'emotes vous attend
 settings-desc-within-a-few-minutes-of-0949 = Quelques minutes après en avoir reçu un, sur n'importe quel appareil. Un clic ouvre votre collection d'emotes.
+legendary-open-error-signed-out = Reconnectez-vous à Twitch pour ouvrir des coffres d'emotes.
+legendary-open-error-no-channel = Ouvrez un chat Twitch pour ouvrir vos coffres d'emotes.
+legendary-open-error-already-opening = Vos coffres d'emotes sont déjà en cours d'ouverture.
+legendary-open-error-results-waiting = Regardez d'abord les coffres d'emotes que vous venez d'ouvrir.
+legendary-open-error-none = Aucun coffre d'emotes à ouvrir
+legendary-open-error-unavailable = Les coffres d'emotes ne sont pas disponibles ici.
+legendary-open-error-other = Impossible d'ouvrir vos coffres d'emotes. Réessayez.
+legendary-open-error-offline = Vous êtes hors ligne. Rien n'a été ouvert.
+legendary-open-error-integrity = Le contrôle de sécurité de Twitch l'a bloqué. Réessayez dans un instant.
+legendary-open-error-busy = Twitch est surchargé. Réessayez dans un instant.
+legendary-open-error-cannot-open-now = Ces coffres d'emotes ne peuvent pas être ouverts pour le moment.
+legendary-open-error-nothing-opened = Rien n'a été ouvert. Réessayez.
+legendary-result-summary =
+    { $count ->
+        [one] Vous avez ouvert { $count } coffre d'emotes
+       *[other] Vous avez ouvert { $count } coffres d'emotes
+    }
+legendary-result-summary-with-duplicates =
+    { $count ->
+        [one] { $summary }, au moins { $count } doublon
+       *[other] { $summary }, au moins { $count } doublons
+    }
+legendary-result-bonus-opened =
+    { $count ->
+        [one] { $count } coffre d'emotes bonus ouvert
+       *[other] { $count } coffres d'emotes bonus ouverts
+    }
+legendary-result-bonus-progress =
+    { $goal ->
+        [one] { $count } sur { $goal } doublon pour un coffre d'emotes bonus
+       *[other] { $count } sur { $goal } doublons pour un coffre d'emotes bonus
+    }
+legendary-result-late = Vos emotes arrivent. Elles apparaîtront bientôt dans votre collection.
+legendary-share-in-channel = Partager dans le chat de { $channel }
+legendary-share-in-chat = Partager dans le chat
+legendary-share-error-gone = Ces emotes ne peuvent plus être partagées.
+legendary-share-error-retry = Impossible de partager dans le chat. Réessayez.
+legendary-share-error-signed-out = Reconnectez-vous à Twitch pour partager dans le chat.
