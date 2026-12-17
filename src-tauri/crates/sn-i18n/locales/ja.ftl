@@ -10510,6 +10510,15 @@ legendary-share-in-chat = チャットでシェア
 legendary-share-error-gone = これらのエモートはもうシェアできません。
 legendary-share-error-retry = チャットにシェアできませんでした。もう一度お試しください。
 legendary-share-error-signed-out = チャットにシェアするには、Twitchにもう一度サインインしてください。
+legendary-reel-stage-label = エモートチェスト開封
+legendary-reel-opening = エモートチェストを開封中…
+legendary-reel-chest-of = チェスト { $index }/{ $total }
+legendary-reel-waiting = Twitchの応答を待っています…
+legendary-reel-skip = スキップ
+legendary-reel-skip-more = スキップ (残り{ $count })
+legendary-reel-mute = 開封音をミュート
+legendary-reel-unmute = 開封音のミュート解除
+legendary-reel-use-in-chat = チャットで使う
 
 ## Emote catalog (Rust services/emote_standing.rs, services/emote_alerts.rs)
 

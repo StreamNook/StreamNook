@@ -23,6 +23,7 @@ import { noteRevealShown, useLegendaryStore } from '../../stores/legendaryStore'
 import {
   LEGENDARY_OPEN_CHANGED_EVENT,
   LEGENDARY_UPDATED_EVENT,
+  chestTotal,
   endsAtWords,
   readCollection,
   type BonusProgress,
@@ -30,6 +31,9 @@ import {
   type LegendaryCollectionView,
   type SeasonView,
 } from '../../services/legendaryChests';
+import { ChestReel } from './ChestReel';
+import type { ChestKind } from './chestReelMath';
+import { chestReelSound } from './chestReelSound';
 import { ChestReveal } from './ChestReveal';
 import { LegendaryName, LegendaryTierWord } from './LegendaryName';
 import { useChestOpenFlow } from './useChestOpenFlow';
@@ -281,10 +285,11 @@ export function LegendaryCollection({ open, channelId, chestActions, onBack, onI
   const still = useStillChat();
   const roomId = chestActions ? channelId : null;
   const { view, refresh } = useCollectionView(roomId, open);
-  const flow = useChestOpenFlow(roomId);
+  const flow = useChestOpenFlow(roomId, null);
   const storeOpening = useLegendaryStore((s) => s.status?.opening === true);
   const [dismissed, setDismissed] = useState<LegendaryCollectionView | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set<string>());
+  const [openMeta, setOpenMeta] = useState<{ kind: ChestKind; count: number }>({ kind: 'paid', count: 1 });
 
   const held = view && view !== dismissed ? view.results : null;
   const revealing = flow.phase !== 'idle' || !!held;
@@ -304,6 +309,15 @@ export function LegendaryCollection({ open, channelId, chestActions, onBack, onI
   const canOpen = !!season?.can_open;
   const earlier = view ? view.earlier.filter((emote) => emote.owned) : [];
   const ends = season ? endsAtWords(season.ends_at, locale) : null;
+
+  const startOpen = () => {
+    const counts = view?.status.chests;
+    const kind: ChestKind = counts?.ftue ? 'ftue' : counts?.paid ? 'paid' : 'free';
+    const count = Math.max(1, chestTotal(counts));
+    setOpenMeta({ kind, count });
+    chestReelSound.unlock();
+    flow.open();
+  };
 
   const finish = () => {
     if (held) setFresh(new Set(held.pulls.filter((pull) => pull.new).map((pull) => pull.id)));
@@ -351,10 +365,24 @@ export function LegendaryCollection({ open, channelId, chestActions, onBack, onI
           <ChestReveal
             results={held}
             phase={flow.phase === 'idle' ? 'results' : flow.phase}
+            reel={
+              flow.phase === 'spinning' || flow.phase === 'settled' ? (
+                <ChestReel
+                  phase={flow.phase}
+                  results={held}
+                  season={season}
+                  chestKind={openMeta.kind}
+                  initialChestCount={openMeta.count}
+                  onSettled={flow.settle}
+                  onSkip={flow.skip}
+                />
+              ) : undefined
+            }
             shareAllowed={chestActions}
             onSkip={flow.skip}
             onDone={finish}
             onChanged={refresh}
+            onInsert={onInsert}
           />
         ) : view && !season && earlier.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 px-6 py-10 text-center" data-legendary-empty="">
@@ -384,7 +412,7 @@ export function LegendaryCollection({ open, channelId, chestActions, onBack, onI
                   {(canOpen || busy) && (
                     <button
                       type="button"
-                      onClick={flow.open}
+                      onClick={startOpen}
                       disabled={busy || !canOpen}
                       aria-busy={busy || undefined}
                       data-legendary-open=""

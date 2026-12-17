@@ -11001,6 +11001,17 @@ legendary-share-in-chat = Share in chat
 legendary-share-error-gone = These emotes can no longer be shared.
 legendary-share-error-retry = Couldn't share to chat. Try again.
 legendary-share-error-signed-out = Sign in to Twitch again to share to chat.
+legendary-reel-stage-label = Emote Chest opening
+legendary-reel-opening = Opening Emote Chest…
+# $index is the 1-based chest currently opening, $total is how many chests opened in this batch.
+legendary-reel-chest-of = Chest { $index } of { $total }
+legendary-reel-waiting = Waiting for Twitch…
+legendary-reel-skip = Skip
+# $count is how many remaining chests in the batch will be skipped.
+legendary-reel-skip-more = Skip ({ $count } left)
+legendary-reel-mute = Mute opening sound
+legendary-reel-unmute = Unmute opening sound
+legendary-reel-use-in-chat = Use in chat
 
 ## Emote catalog (Rust services/emote_standing.rs, services/emote_alerts.rs)
 

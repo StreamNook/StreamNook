@@ -10819,6 +10819,15 @@ legendary-share-in-chat = Compartir en el chat
 legendary-share-error-gone = Estos emotes ya no se pueden compartir.
 legendary-share-error-retry = No se pudo compartir en el chat. Inténtalo de nuevo.
 legendary-share-error-signed-out = Vuelve a iniciar sesión en Twitch para compartir en el chat.
+legendary-reel-stage-label = Apertura de cofre de emotes
+legendary-reel-opening = Abriendo cofre de emotes…
+legendary-reel-chest-of = Cofre { $index } de { $total }
+legendary-reel-waiting = Esperando a Twitch…
+legendary-reel-skip = Saltar
+legendary-reel-skip-more = Saltar (quedan { $count })
+legendary-reel-mute = Silenciar sonido de apertura
+legendary-reel-unmute = Activar sonido de apertura
+legendary-reel-use-in-chat = Usar en el chat
 
 ## Emote catalog (Rust services/emote_standing.rs, services/emote_alerts.rs)
 

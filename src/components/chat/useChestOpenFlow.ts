@@ -27,7 +27,7 @@ export interface ChestOpenFlow {
 const errorWords = (err: unknown): string =>
   typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);
 
-export function useChestOpenFlow(channelId: string | null, settleMs = 0): ChestOpenFlow {
+export function useChestOpenFlow(channelId: string | null, settleMs: number | null = 0): ChestOpenFlow {
   const [phase, setPhase] = useState<ChestPhase>('idle');
   const [error, setError] = useState<string | null>(null);
   const pressed = useRef(false);
@@ -83,7 +83,7 @@ export function useChestOpenFlow(channelId: string | null, settleMs = 0): ChestO
   }, [stop, clearGiveUp]);
 
   useEffect(() => {
-    if (phase !== 'settled') return;
+    if (phase !== 'settled' || settleMs === null) return;
     const timer = setTimeout(() => setPhase((now) => (now === 'settled' ? 'results' : now)), settleMs);
     return () => clearTimeout(timer);
   }, [phase, settleMs]);

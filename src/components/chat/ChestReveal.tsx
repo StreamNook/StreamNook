@@ -6,7 +6,7 @@
 // spins jumps there. A Divine card catches one foil sweep (`.sn-legendary-foil`).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Check, CircleNotch, ShareNetwork, WarningCircle } from 'phosphor-react';
+import { ChatCircle, Check, CircleNotch, ShareNetwork, WarningCircle } from 'phosphor-react';
 import { useT } from '../../i18n';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import { EmoteChestGlyph } from '../icons/EmoteChestGlyph';
@@ -26,18 +26,26 @@ export interface ChestRevealProps {
   onSkip: () => void;
   onDone: () => void;
   onChanged: () => void;
+  onInsert?: (token: string) => void;
 }
 
 type ShareStep = { state: 'idle' | 'sending' | 'shared'; error: string | null };
 
-function PullCard({ pull, still, dark }: { pull: ResultPull; still: boolean; dark: boolean }) {
+function PullCard({
+  pull,
+  still,
+  dark,
+  onUse,
+}: {
+  pull: ResultPull;
+  still: boolean;
+  dark: boolean;
+  onUse?: (token: string) => void;
+}) {
   const t = useT();
-  return (
-    <div
-      data-legendary-pull={pull.id}
-      data-tier={pull.tier}
-      className={`sn-legendary-ring flex min-w-0 flex-col items-center gap-1.5 rounded-xl px-2 pb-2.5 pt-3${pull.tier === 'divine' ? ' sn-legendary-foil' : ''}`}
-    >
+  const baseClass = `sn-legendary-ring flex min-w-0 flex-col items-center gap-1.5 rounded-xl px-2 pb-2.5 pt-3${pull.tier === 'divine' ? ' sn-legendary-foil' : ''}`;
+  const body = (
+    <>
       <img
         src={twitchEmoteImageUrl(pull.id, { still, dark, tier: '3x' })}
         alt=""
@@ -64,6 +72,27 @@ function PullCard({ pull, still, dark }: { pull: ResultPull; still: boolean; dar
           </span>
         )}
       </span>
+    </>
+  );
+
+  if (onUse) {
+    return (
+      <button
+        type="button"
+        onClick={() => onUse(pull.token)}
+        aria-label={`${pull.token}, ${t('legendary-reel-use-in-chat')}`}
+        data-legendary-pull={pull.id}
+        data-tier={pull.tier}
+        className={`${baseClass} cursor-pointer transition-transform hover:scale-[1.02] focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/70`}
+      >
+        {body}
+      </button>
+    );
+  }
+
+  return (
+    <div data-legendary-pull={pull.id} data-tier={pull.tier} className={baseClass}>
+      {body}
     </div>
   );
 }
@@ -89,7 +118,16 @@ function DuplicateChip({ pull, still, dark }: { pull: ResultPull; still: boolean
   );
 }
 
-export function ChestReveal({ results, phase, reel, shareAllowed, onSkip, onDone, onChanged }: ChestRevealProps) {
+export function ChestReveal({
+  results,
+  phase,
+  reel,
+  shareAllowed,
+  onSkip,
+  onDone,
+  onChanged,
+  onInsert,
+}: ChestRevealProps) {
   const t = useT();
   const dark = useThemeDark();
   const still = useStillChat();
@@ -117,6 +155,13 @@ export function ChestReveal({ results, phase, reel, shareAllowed, onSkip, onDone
   };
 
   const shareLabel = shareAllowed ? (results?.share_label ?? null) : null;
+  const featuredEmote = results?.pulls[0] ?? results?.duplicates[0] ?? null;
+  const insertAndFinish = onInsert
+    ? (token: string) => {
+        onInsert(token);
+        onDone();
+      }
+    : undefined;
 
   return (
     <div
@@ -138,7 +183,7 @@ export function ChestReveal({ results, phase, reel, shareAllowed, onSkip, onDone
             {results.pulls.length > 0 && (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2">
                 {results.pulls.map((pull) => (
-                  <PullCard key={pull.id} pull={pull} still={still} dark={dark} />
+                  <PullCard key={pull.id} pull={pull} still={still} dark={dark} onUse={insertAndFinish} />
                 ))}
               </div>
             )}
@@ -161,7 +206,18 @@ export function ChestReveal({ results, phase, reel, shareAllowed, onSkip, onDone
                 {share.error}
               </p>
             )}
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {insertAndFinish && featuredEmote && (
+                <button
+                  type="button"
+                  onClick={() => insertAndFinish(featuredEmote.token)}
+                  data-legendary-use-in-chat=""
+                  className={`${GLAZE_PILL} inline-flex h-8 shrink-0 items-center gap-1.5 px-3 text-[13px]`}
+                >
+                  <ChatCircle size={14} weight="bold" aria-hidden />
+                  <span>{t('legendary-reel-use-in-chat')}</span>
+                </button>
+              )}
               {shareLabel && (
                 <button
                   type="button"
