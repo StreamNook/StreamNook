@@ -5,7 +5,7 @@ import { IS_LINUX, IS_MOBILE } from '../utils/platform';
 import { createPortal } from 'react-dom';
 import { glowThumbProps } from '../utils/mediaGlow';
 import { Search, Heart, X, Pickaxe, LayoutGrid, ArrowUpRight, Undo2, Users, User, Loader2, Clock, Play, Check, Plus, Compass, List, MessageSquare, Tag as TagIcon, Snowflake } from 'lucide-react';
-import { Package, ShareNetwork } from 'phosphor-react';
+import { ArrowLeft, Package, ShareNetwork } from 'phosphor-react';
 import { MediaCard } from './MediaCard';
 import ContinueWatchingRow from './ContinueWatchingRow';
 import { formatCardDate, mediaKindOfVideo, videoDurationLabel, vodThumbUrl, VOD_FALLBACK_THUMB } from '../utils/vodProgress';
@@ -3289,15 +3289,32 @@ const Home = () => {
                     starts at the window edge, so a 16px offset would park this row
                     underneath the title bar's clusters. */}
                 {activeTab === 'category' && selectedCategory && (
-                    <div className="sticky top-14 mt-2 z-30 h-0 overflow-visible flex items-center justify-between w-full pointer-events-none">
+                    <div
+                        data-category-sticky-header=""
+                        className={`sticky ${IS_MOBILE ? 'top-2' : 'top-14'} mt-2 z-30 h-0 overflow-visible flex items-center justify-between w-full pointer-events-none`}
+                    >
                         <div className="flex items-center gap-3 text-textPrimary">
+                            <Tooltip content={t('nav-flipper-back-browse')} side="bottom">
+                                <button
+                                    type="button"
+                                    data-category-sticky-back=""
+                                    onClick={() => navigateBack()}
+                                    aria-label={t('nav-flipper-back-browse')}
+                                    className="w-[44px] h-[44px] shrink-0 glass-panel rounded-xl flex items-center justify-center shadow-lg pointer-events-auto bg-background/80 backdrop-blur-md border border-white/10 text-textSecondary hover:text-textPrimary hover:bg-background/95 transition-colors cursor-pointer"
+                                >
+                                    <ArrowLeft size={18} weight="bold" aria-hidden />
+                                </button>
+                            </Tooltip>
                             <div
                                 style={{
                                     opacity: isScrolledPastHero && !categoryNameless ? 1 : 0,
                                     transform: `translateY(${isScrolledPastHero && !categoryNameless ? 0 : 10}px)`,
                                     transition: 'opacity 0.2s ease, transform 0.2s ease',
                                 }}
-                                className="h-[44px] glass-panel rounded-xl px-4 flex items-center shadow-lg pointer-events-auto bg-background/80 backdrop-blur-md border border-white/5"
+                                aria-hidden={!(isScrolledPastHero && !categoryNameless)}
+                                className={`h-[44px] glass-panel rounded-xl px-4 flex items-center shadow-lg bg-background/80 backdrop-blur-md border border-white/5 ${
+                                    isScrolledPastHero && !categoryNameless ? 'pointer-events-auto' : 'pointer-events-none'
+                                }`}
                             >
                                 <span className="font-bold text-sm truncate max-w-[200px] sm:max-w-[400px]">
                                     {selectedCategory.name}
@@ -3543,8 +3560,12 @@ const Home = () => {
                 )}
 
                 {isProviderView && activeTab === 'browse' && providerCategory && (
-                    <div className="mb-3 flex items-center gap-2">
+                    <div
+                        data-provider-category-sticky=""
+                        className={`sticky ${IS_MOBILE ? 'top-0' : 'top-14'} z-30 -mx-2 mb-3 flex items-center gap-2 rounded-xl bg-background/85 px-2 py-2 backdrop-blur-md border border-borderSubtle/40`}
+                    >
                         <button
+                            type="button"
                             onClick={() => navigateBack()}
                             className="glass-button-secondary px-2.5 py-1.5 text-[13px] text-textSecondary hover:text-textPrimary rounded-lg transition-colors"
                         >
