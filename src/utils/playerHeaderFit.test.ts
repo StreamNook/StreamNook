@@ -63,6 +63,18 @@ describe('nextHeaderDensity', () => {
     expect(nextHeaderDensity(1, 0, ICONS, {})).toBe(1);
     expect(nextHeaderDensity(2, 680, 0, {})).toBe(2);
   });
+
+  it('does not oscillate back to density 1 when a wrapped density-2 row measures narrower than its single-line width (SN-648)', () => {
+    const widths: Partial<Record<0 | 1, number>> = { 0: FULL };
+    expect(nextHeaderDensity(1, 520, ICONS, widths)).toBe(2);
+    expect(widths[1]).toBe(ICONS);
+    // Ultra-narrow player wraps buttons onto two lines (drawn width shrinks to 180px).
+    // Must stay at density 2 instead of thinking 180px fits beside the title.
+    expect(nextHeaderDensity(2, 500, 180, widths)).toBe(2);
+    expect(widths[1]).toBe(ICONS);
+    // Once widened past single-line ICONS + title min + slack, steps cleanly back to 1.
+    expect(nextHeaderDensity(2, 680, 180, widths)).toBe(1);
+  });
 });
 
 describe('headerTitleInsets', () => {
@@ -71,8 +83,9 @@ describe('headerTitleInsets', () => {
     expect(headerTitleInsets(1, { width: ICONS, height: 32 })).toEqual({ right: ICONS + HEADER_GAP_PX, top: 0 });
   });
 
-  it('drops the title below the row at full width', () => {
+  it('drops the title below the row at full width, including a wrapped multi-row bar (SN-648)', () => {
     expect(headerTitleInsets(2, { width: ICONS, height: 32 })).toEqual({ right: 0, top: 32 + HEADER_DROP_GAP_PX });
+    expect(headerTitleInsets(2, { width: 180, height: 72 })).toEqual({ right: 0, top: 72 + HEADER_DROP_GAP_PX });
   });
 
   it('reserves nothing while the row is not drawn (clips have none)', () => {

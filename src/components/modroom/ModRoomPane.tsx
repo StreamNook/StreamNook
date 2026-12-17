@@ -333,16 +333,33 @@ const ModRoomMessageRow = ({
       ) : null}
       <div className={`relative z-10 ${pending && !sendFailed ? 'opacity-60' : ''}`}>
         {reply && (
-          <div
-            className="sn-reply-quote relative"
-            style={{ paddingLeft: 27, fontSize: Math.round(fontSize * 0.85), lineHeight: 1.45, marginBottom: 1 }}
+          <Tooltip
+            side="top"
+            slot="card"
+            requirePointerMove
+            describe
+            content={
+              <span className="block max-w-[300px] whitespace-normal break-words px-0.5 py-0.5 text-left text-[12.5px] leading-[1.45]">
+                <span className="block text-[11.5px] font-semibold text-textSecondary">
+                  <bdi>{reply.login}</bdi>
+                </span>
+                <span className="mt-0.5 block text-textPrimary">
+                  <bdi>{reply.text}</bdi>
+                </span>
+              </span>
+            }
           >
-            <span aria-hidden className="sn-elbow" />
-            <div className="sn-reply-quote-text flex min-w-0 items-baseline gap-[5px] overflow-hidden whitespace-nowrap">
-              <span className="shrink-0 font-semibold text-textSecondary">{reply.login}</span>
-              <span className="sn-reply-body min-w-0 text-textSecondary">{reply.text}</span>
+            <div
+              className="sn-reply-quote relative"
+              style={{ paddingLeft: 27, fontSize: Math.round(fontSize * 0.85), lineHeight: 1.45, marginBottom: 1 }}
+            >
+              <span aria-hidden className="sn-elbow" />
+              <div className="sn-reply-quote-text flex min-w-0 items-baseline gap-[5px] overflow-hidden whitespace-nowrap">
+                <span className="shrink-0 font-semibold text-textSecondary">{reply.login}</span>
+                <span className="sn-reply-body min-w-0 text-textSecondary">{reply.text}</span>
+              </div>
             </div>
-          </div>
+          </Tooltip>
         )}
         <span>
           <span className="mr-1.5 align-middle text-[10px] tabular-nums text-textSecondary">{time}</span>

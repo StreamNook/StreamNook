@@ -20,11 +20,16 @@ export function usePlayerHeaderFit(rowEl: HTMLElement | null): PlayerHeaderFit {
   const [density, setDensity] = useState<HeaderDensity>(0);
   const [row, setRow] = useState<PlayerHeaderFit['row']>(null);
   const widthsRef = useRef<Partial<Record<0 | 1, number>>>({});
+  const childCountRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const player = rowEl?.closest<HTMLElement>('.video-player-container');
     if (!rowEl || !player) return;
     const measure = () => {
+      if (childCountRef.current !== null && childCountRef.current !== rowEl.childElementCount) {
+        widthsRef.current = {};
+      }
+      childCountRef.current = rowEl.childElementCount;
       const width = rowEl.offsetWidth;
       const height = rowEl.offsetHeight;
       setRow((prev) => (prev && prev.width === width && prev.height === height ? prev : { width, height }));

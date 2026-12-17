@@ -232,20 +232,22 @@ pub async fn get(
         let service = drops_service.lock().await;
         let (inventory, campaigns) = tokio::join!(
             service.fetch_inventory_with_fallback(),
-            service.get_all_active_campaigns_cached()
+            service.get_all_active_campaigns_cached_with_ts()
         );
-        let campaigns = match campaigns {
-            Ok(list) => list,
+        let (campaigns, campaigns_fetched_at) = match campaigns {
+            Ok((list, fetched_at)) => (list, Some(fetched_at)),
             Err(e) => {
                 log::warn!("[Rewards] campaign list read failed: {e}");
-                LAST.lock()
+                let fallback = LAST
+                    .lock()
                     .ok()
                     .and_then(|l| {
                         l.as_ref()
                             .filter(|s| s.token_epoch == epoch)
                             .map(|s| s.campaigns.clone())
                     })
-                    .unwrap_or_default()
+                    .unwrap_or_default();
+                (fallback, None)
             }
         };
         let (mut inventory, inventory_stale) = match inventory {
@@ -262,6 +264,11 @@ pub async fn get(
         };
         if let Some(inv) = inventory.as_mut() {
             crate::services::drops_service::fill_account_links(&mut inv.items);
+            crate::services::drops_overview::reconcile_inventory_against_active(
+                inv,
+                &campaigns,
+                campaigns_fetched_at,
+            );
         }
         let source = Source {
             token_epoch: epoch,
@@ -275,7 +282,8 @@ pub async fn get(
             }
         }
     }
-    let now = chrono::Utc::now().timestamp_millis();
+    let now_dt = chrono::Utc::now();
+    let now = now_dt.timestamp_millis();
     let current_epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
     let live_watch = crate::services::watch_drops::current().view;
     let (mut view, locked) = {
@@ -288,7 +296,13 @@ pub async fn get(
         {
             Some(source) => {
                 let mut inventory = source.inventory.clone();
-                let mut campaigns = source.campaigns.clone();
+                let mut campaigns = crate::services::drops_service::filter_still_active(
+                    source.campaigns.clone(),
+                    now_dt,
+                );
+                if let Some(inv) = inventory.as_mut() {
+                    crate::services::drops_service::refresh_inventory_statuses(inv, now_dt);
+                }
                 overlay_live_watch(&mut inventory, &mut campaigns, &live_watch);
                 // Chained drops whose earlier drops are unclaimed, read from
                 // the inventory copy first (fresher claims), then the list.
@@ -812,17 +826,22 @@ pub fn build(
     now_ms: i64,
 ) -> RewardsDrops {
     let items: &[InventoryItem] = inventory.map(|i| i.items.as_slice()).unwrap_or_default();
-    // In progress: Twitch calls it active, or a drop has started.
+    // In progress: still active (not expired) and either active or started.
     let in_progress: Vec<&InventoryItem> = items
         .iter()
-        .filter(|i| i.status == CampaignStatus::Active || i.drops_in_progress > 0)
+        .filter(|i| {
+            i.status != CampaignStatus::Expired
+                && i.campaign.end_at.timestamp_millis() >= now_ms
+                && (i.status == CampaignStatus::Active || i.drops_in_progress > 0)
+        })
         .collect();
     let started: std::collections::HashSet<&str> = in_progress.iter().map(|i| i.campaign.id.as_str()).collect();
     // Running and not started, soonest to end first.
     let mut available: Vec<&DropCampaign> = campaigns
         .iter()
         .filter(|c| {
-            !started.contains(c.id.as_str())
+            c.end_at.timestamp_millis() >= now_ms
+                && !started.contains(c.id.as_str())
                 && c.time_based_drops
                     .iter()
                     .any(crate::services::drops_service::is_earnable_drop)
@@ -1401,5 +1420,32 @@ mod tests {
         let val_group = view.in_progress.iter().find(|g| g.game == "Valorant").expect("Valorant promoted");
         assert!((val_group.campaigns[0].percent - 50.0).abs() < 0.1);
         assert!(view.available.iter().all(|g| g.game != "Valorant"));
+    }
+
+    #[test]
+    fn expired_and_ended_early_campaigns_are_excluded_from_mobile_rewards() {
+        let live_campaign = campaign("live-1", "Rust", 20, vec![drop("d-live", 60, Some(15), false)]);
+        let ended_early = campaign("vb-early", "Vaultbreakers", 25, vec![drop("d-vb", 60, Some(30), false)]);
+        let past_end = campaign("past-1", "OldGame", 10, vec![drop("d-old", 60, Some(20), false)]);
+
+        let mut inventory = inv(
+            vec![
+                item(live_campaign.clone(), CampaignStatus::Active, 1),
+                item(ended_early.clone(), CampaignStatus::Active, 1),
+                item(past_end.clone(), CampaignStatus::Active, 1),
+            ],
+            0,
+        );
+        let fetched_at = Utc.with_ymd_and_hms(2026, 10, 16, 0, 0, 0).unwrap();
+        crate::services::drops_overview::reconcile_inventory_against_active(
+            &mut inventory,
+            std::slice::from_ref(&live_campaign),
+            Some(fetched_at),
+        );
+
+        let view = build(Some(&inventory), &[live_campaign, past_end], "", now());
+        assert_eq!(view.in_progress.len(), 1);
+        assert_eq!(view.in_progress[0].game, "Rust");
+        assert!(view.available.is_empty(), "expired campaign must not appear in available");
     }
 }

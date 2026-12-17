@@ -829,7 +829,7 @@ pub async fn fetch(client: &reqwest::Client, token: &str, device_id: &str, sessi
     let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
     if let Some((cached_epoch, at, campaigns)) = CACHE.lock().ok().and_then(|c| c.clone()) {
         if cached_epoch == epoch && at.elapsed().as_secs() < CACHE_SECS {
-            return Ok(campaigns);
+            return Ok(crate::services::drops_service::filter_still_active(campaigns, Utc::now()));
         }
     }
     let list = post(client, token, device_id, session_id, json!({ "query": LIST_QUERY })).await?;
@@ -881,6 +881,13 @@ pub async fn fetch(client: &reqwest::Client, token: &str, device_id: &str, sessi
 /// Inventory rows for the campaigns the viewer has started, the same shape the
 /// standard inventory builds, so the Inventory tab and the phone list them.
 pub fn inventory_items(campaigns: &[DropCampaign]) -> Vec<crate::models::drops::InventoryItem> {
+    inventory_items_at(campaigns, Utc::now())
+}
+
+pub fn inventory_items_at(
+    campaigns: &[DropCampaign],
+    now: DateTime<Utc>,
+) -> Vec<crate::models::drops::InventoryItem> {
     campaigns
         .iter()
         .filter(|c| c.time_based_drops.iter().any(|d| d.progress.is_some()))
@@ -912,9 +919,10 @@ pub fn inventory_items(campaigns: &[DropCampaign]) -> Vec<crate::models::drops::
                     _ => 0.0,
                 })
                 .sum();
+            let status = crate::services::drops_service::campaign_status(None, c.start_at, c.end_at, now);
             crate::models::drops::InventoryItem {
                 campaign: c.clone(),
-                status: crate::models::drops::CampaignStatus::Active,
+                status,
                 progress_percentage: if total > 0 { done / total as f32 * 100.0 } else { 0.0 },
                 total_drops: total,
                 claimed_drops: claimed,
@@ -932,7 +940,7 @@ pub fn cached_within(secs: u64) -> Option<Vec<DropCampaign>> {
         .ok()
         .and_then(|c| c.clone())
         .filter(|(e, at, _)| *e == epoch && at.elapsed().as_secs() < secs)
-        .map(|(_, _, v)| v)
+        .map(|(_, _, v)| crate::services::drops_service::filter_still_active(v, Utc::now()))
 }
 
 /// The last fetched campaigns, at any age; empty before the first fetch.

@@ -22,6 +22,9 @@ export function installInPlaceBackHandler(): void {
       s.closeSettings();
       return true;
     }
+    // Top-level overlays outside Settings (SetupWizard, SN-584) claim Back
+    // before falling back to Home navigation or backgrounding the app.
+    if (runBackClaim()) return true;
     if (!s.isHomeActive) {
       // Back from the watch view returns Home; the stream keeps playing and
       // stays reachable through the Watch tab.

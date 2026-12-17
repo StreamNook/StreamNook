@@ -207,13 +207,16 @@ pub fn cached_inventory_snapshot_for(
         return None;
     }
     let now_ms = Utc::now().timestamp_millis();
+    let now = Utc::now();
     {
         let mut guard = INVENTORY_CACHE.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(ram) = guard.as_ref() {
             if ram.epoch == epoch && ram.account_key == account_key {
                 if now_ms.saturating_sub(ram.fetched_at_ms) <= INVENTORY_CACHE_MAX_AGE_MS {
                     if let Some(dt) = DateTime::<Utc>::from_timestamp_millis(ram.fetched_at_ms) {
-                        return Some((ram.inventory.clone(), dt));
+                        let mut inv = ram.inventory.clone();
+                        refresh_inventory_statuses(&mut inv, now);
+                        return Some((inv, dt));
                     }
                 } else {
                     *guard = None;
@@ -223,7 +226,8 @@ pub fn cached_inventory_snapshot_for(
         }
     }
     let path = inventory_cache_path()?;
-    let (inv, fetched_at) = load_cached_inventory_from(&path, account_key, now_ms)?;
+    let (mut inv, fetched_at) = load_cached_inventory_from(&path, account_key, now_ms)?;
+    refresh_inventory_statuses(&mut inv, now);
     {
         let mut guard = INVENTORY_CACHE.lock().unwrap_or_else(|e| e.into_inner());
         if DropsAuthService::token_epoch() != epoch {
@@ -331,19 +335,78 @@ pub(crate) enum ClaimOutcome {
     AlreadyClaimed,
 }
 
-fn campaign_status(
+pub(crate) fn campaign_status(
     twitch_status: Option<&str>,
     start_at: DateTime<Utc>,
     end_at: DateTime<Utc>,
     now: DateTime<Utc>,
 ) -> CampaignStatus {
-    if twitch_status == Some("EXPIRED") || end_at < now {
+    let ended_by_status = twitch_status
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .is_some_and(|s| {
+            !s.eq_ignore_ascii_case("ACTIVE") && !s.eq_ignore_ascii_case("UPCOMING")
+        });
+    if ended_by_status || end_at < now {
         CampaignStatus::Expired
     } else if start_at > now {
         CampaignStatus::Upcoming
     } else {
         CampaignStatus::Active
     }
+}
+
+/// Parse a campaign's `endAt` timestamp without synthesizing a +365-day window
+/// for campaigns that lack both an end timestamp and an explicit ACTIVE/UPCOMING
+/// status from Twitch (SN-725).
+fn parse_campaign_end_at(
+    raw: Option<&str>,
+    twitch_status: Option<&str>,
+    now: DateTime<Utc>,
+) -> DateTime<Utc> {
+    if let Some(dt) = raw
+        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+        .map(|dt| dt.with_timezone(&Utc))
+    {
+        return dt;
+    }
+    let explicitly_live = twitch_status
+        .map(str::trim)
+        .is_some_and(|s| s.eq_ignore_ascii_case("ACTIVE") || s.eq_ignore_ascii_case("UPCOMING"));
+    if explicitly_live {
+        now + chrono::Duration::days(1)
+    } else {
+        now - chrono::Duration::seconds(1)
+    }
+}
+
+/// Re-evaluate cached inventory item statuses against `now` so a campaign whose
+/// end time passed while cached never continues reading as Active (SN-725).
+pub(crate) fn refresh_inventory_statuses(inv: &mut InventoryResponse, now: DateTime<Utc>) {
+    if inv.items.is_empty() {
+        return;
+    }
+    let mut active = 0;
+    let mut upcoming = 0;
+    let mut expired = 0;
+    for item in &mut inv.items {
+        if item.status != CampaignStatus::Expired && item.campaign.end_at < now {
+            item.status = CampaignStatus::Expired;
+        }
+        match item.status {
+            CampaignStatus::Active => active += 1,
+            CampaignStatus::Upcoming => upcoming += 1,
+            CampaignStatus::Expired => expired += 1,
+        }
+    }
+    inv.active_campaigns = active;
+    inv.upcoming_campaigns = upcoming;
+    inv.expired_campaigns = expired;
+    inv.total_campaigns = inv.items.len() as i32;
+}
+
+pub(crate) fn filter_still_active(campaigns: Vec<DropCampaign>, now: DateTime<Utc>) -> Vec<DropCampaign> {
+    campaigns.into_iter().filter(|c| c.end_at >= now).collect()
 }
 
 /// Map `data.claimDropRewards.status` onto an outcome.
@@ -552,6 +615,8 @@ struct GraphQLDropCampaign {
     start_at: String,
     #[serde(rename = "endAt")]
     end_at: String,
+    #[serde(default)]
+    status: Option<String>,
     #[serde(rename = "timeBasedDrops")]
     time_based_drops: Vec<GraphQLTimeBasedDrop>,
 }
@@ -1083,13 +1148,10 @@ impl DropsService {
                 .map(|dt| dt.with_timezone(&Utc))
                 .unwrap_or_else(|| Utc::now());
 
-            let end_at = campaign_json["endAt"]
-                .as_str()
-                .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-                .map(|dt| dt.with_timezone(&Utc))
-                .unwrap_or_else(|| Utc::now() + chrono::Duration::days(365));
+            let twitch_status = campaign_json["status"].as_str();
+            let end_at = parse_campaign_end_at(campaign_json["endAt"].as_str(), twitch_status, now);
 
-            let status = campaign_status(campaign_json["status"].as_str(), start_at, end_at, now);
+            let status = campaign_status(twitch_status, start_at, end_at, now);
             match status {
                 CampaignStatus::Upcoming => upcoming_count += 1,
                 CampaignStatus::Expired => expired_count += 1,
@@ -1341,9 +1403,13 @@ impl DropsService {
         };
         let known: std::collections::HashSet<String> =
             items.iter().map(|i| i.campaign.id.clone()).collect();
-        for item in crate::services::reward_drops::inventory_items(&second_list) {
+        for item in crate::services::reward_drops::inventory_items_at(&second_list, now) {
             if !known.contains(&item.campaign.id) {
-                active_count += 1;
+                match item.status {
+                    CampaignStatus::Active => active_count += 1,
+                    CampaignStatus::Upcoming => upcoming_count += 1,
+                    CampaignStatus::Expired => expired_count += 1,
+                }
                 items.push(item);
             }
         }
@@ -1413,6 +1479,13 @@ impl DropsService {
     /// Uses cached campaigns if available and not stale (5 minute TTL)
     /// Only fetches from API if cache is empty or expired
     pub async fn get_all_active_campaigns_cached(&self) -> Result<Vec<DropCampaign>> {
+        self.get_all_active_campaigns_cached_with_ts().await.map(|(c, _)| c)
+    }
+
+    /// Same as `get_all_active_campaigns_cached`, also returning when the
+    /// returned campaign snapshot was fetched from Twitch so callers can avoid
+    /// demoting inventory campaigns that launched after that fetch (SN-725).
+    pub async fn get_all_active_campaigns_cached_with_ts(&self) -> Result<(Vec<DropCampaign>, DateTime<Utc>)> {
         const CACHE_TTL_SECONDS: i64 = 300; // 5 minutes
 
         // Check if we have valid cached data
@@ -1422,7 +1495,7 @@ impl DropsService {
                 let age = Utc::now().signed_duration_since(*cached_at);
                 if age.num_seconds() < CACHE_TTL_SECONDS {
                     debug!("Using cached campaigns ({} seconds old)", age.num_seconds());
-                    return Ok(campaigns.clone());
+                    return Ok((filter_still_active(campaigns.clone(), Utc::now()), *cached_at));
                 } else {
                     debug!("Campaign cache expired ({} seconds old)", age.num_seconds());
                 }
@@ -1431,6 +1504,7 @@ impl DropsService {
 
         // Cache miss or expired - fetch from API
         debug!("Fetching fresh campaigns from API");
+        let fetched_at = Utc::now();
         let campaigns = self.fetch_all_active_campaigns_from_api().await?;
 
         // IMPORTANT:
@@ -1440,7 +1514,7 @@ impl DropsService {
         // watched for every campaign until a automation websocket event happens.
         self.update_campaigns_and_progress(&campaigns).await;
 
-        Ok(campaigns)
+        Ok((campaigns, fetched_at))
     }
 
     /// Internal method to fetch campaigns from API (no caching)
@@ -1484,7 +1558,7 @@ impl DropsService {
             .read()
             .await
             .as_ref()
-            .map(|(campaigns, _)| campaigns.clone())
+            .map(|(campaigns, _)| filter_still_active(campaigns.clone(), Utc::now()))
     }
 
     /// Overwrite the active-campaign cache without touching the live progress map. Used by the
@@ -1673,11 +1747,12 @@ impl DropsService {
 
         if !campaigns_array.is_empty() {
             for campaign_json in &campaigns_array {
-                // Check campaign status - accept ACTIVE and UPCOMING campaigns
-                let status = campaign_json["status"].as_str().unwrap_or("");
-
-                // Skip only EXPIRED campaigns
-                if status == "EXPIRED" {
+                // Skip any campaign Twitch no longer marks ACTIVE or UPCOMING.
+                let status = campaign_json["status"].as_str().unwrap_or("").trim();
+                if !status.is_empty()
+                    && !status.eq_ignore_ascii_case("ACTIVE")
+                    && !status.eq_ignore_ascii_case("UPCOMING")
+                {
                     continue;
                 }
 
@@ -1838,17 +1913,18 @@ impl DropsService {
                 }
 
                 // Parse dates
+                let now = Utc::now();
                 let start_at = campaign_json["startAt"]
                     .as_str()
                     .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
                     .map(|dt| dt.with_timezone(&Utc))
-                    .unwrap_or_else(|| Utc::now());
+                    .unwrap_or(now);
 
-                let end_at = campaign_json["endAt"]
-                    .as_str()
-                    .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-                    .map(|dt| dt.with_timezone(&Utc))
-                    .unwrap_or_else(|| Utc::now() + chrono::Duration::days(365));
+                let end_at = parse_campaign_end_at(
+                    campaign_json["endAt"].as_str(),
+                    (!status.is_empty()).then_some(status),
+                    now,
+                );
 
                 // Its connect link is kept even for an expired campaign: the
                 // Inventory can still hold a reward from it waiting on a link.
@@ -1860,7 +1936,6 @@ impl DropsService {
                 }
 
                 // Check if campaign is active (not upcoming or expired)
-                let now = Utc::now();
                 if start_at > now || end_at < now {
                     continue;
                 }
@@ -3069,6 +3144,15 @@ impl DropsService {
                 })
                 .collect();
 
+            let now = Utc::now();
+            let start_at = DateTime::parse_from_rfc3339(&campaign.start_at)
+                .unwrap_or_else(|_| DateTime::parse_from_rfc3339("2000-01-01T00:00:00Z").unwrap())
+                .with_timezone(&Utc);
+            let end_at = parse_campaign_end_at(Some(&campaign.end_at), campaign.status.as_deref(), now);
+            if campaign_status(campaign.status.as_deref(), start_at, end_at, now) != CampaignStatus::Active {
+                continue;
+            }
+
             result.push(DropCampaign {
                 id: campaign.id,
                 name: crate::services::badge_window::decode_html_entities(&campaign.name),
@@ -3078,16 +3162,8 @@ impl DropsService {
                     &campaign.description,
                 ),
                 image_url: campaign.image_url,
-                start_at: DateTime::parse_from_rfc3339(&campaign.start_at)
-                    .unwrap_or_else(|_| {
-                        DateTime::parse_from_rfc3339("2000-01-01T00:00:00Z").unwrap()
-                    })
-                    .with_timezone(&Utc),
-                end_at: DateTime::parse_from_rfc3339(&campaign.end_at)
-                    .unwrap_or_else(|_| {
-                        DateTime::parse_from_rfc3339("2099-12-31T23:59:59Z").unwrap()
-                    })
-                    .with_timezone(&Utc),
+                start_at,
+                end_at,
                 time_based_drops,
                 is_account_connected: true, // Internal campaigns are always connected
                 allowed_channels: Vec::new(),
@@ -3535,10 +3611,88 @@ mod shared_inventory_tests {
         let started = now - chrono::Duration::days(30);
         let far_end = now + chrono::Duration::days(90);
         assert_eq!(campaign_status(Some("EXPIRED"), started, far_end, now), CampaignStatus::Expired);
+        assert_eq!(campaign_status(Some("ENDED"), started, far_end, now), CampaignStatus::Expired);
+        assert_eq!(campaign_status(Some("DISABLED"), started, far_end, now), CampaignStatus::Expired);
         assert_eq!(campaign_status(Some("ACTIVE"), started, far_end, now), CampaignStatus::Active);
         assert_eq!(campaign_status(None, started, far_end, now), CampaignStatus::Active);
         assert_eq!(campaign_status(Some("ACTIVE"), started, now - chrono::Duration::days(1), now), CampaignStatus::Expired);
         assert_eq!(campaign_status(Some("UPCOMING"), now + chrono::Duration::days(1), far_end, now), CampaignStatus::Upcoming);
+    }
+
+    #[test]
+    fn missing_end_date_never_synthesizes_a_year_when_status_is_absent_or_ended() {
+        let now = Utc::now();
+        let started = now - chrono::Duration::days(2);
+        let missing_no_status = parse_campaign_end_at(None, None, now);
+        assert_eq!(campaign_status(None, started, missing_no_status, now), CampaignStatus::Expired);
+        let missing_ended = parse_campaign_end_at(Some(""), Some("EXPIRED"), now);
+        assert_eq!(campaign_status(Some("EXPIRED"), started, missing_ended, now), CampaignStatus::Expired);
+        let missing_active = parse_campaign_end_at(None, Some("ACTIVE"), now);
+        assert_eq!(campaign_status(Some("ACTIVE"), started, missing_active, now), CampaignStatus::Active);
+        assert!(missing_active <= now + chrono::Duration::days(2));
+    }
+
+    #[test]
+    fn cached_campaigns_and_inventory_drop_expired_entries_on_read() {
+        let now = Utc::now();
+        let ended = DropCampaign {
+            id: "ended".into(),
+            name: "Vaultbreakers".into(),
+            game_id: "1".into(),
+            game_name: "Vaultbreakers".into(),
+            description: String::new(),
+            image_url: String::new(),
+            start_at: now - chrono::Duration::days(10),
+            end_at: now - chrono::Duration::minutes(5),
+            time_based_drops: vec![],
+            is_account_connected: true,
+            allowed_channels: vec![],
+            is_acl_based: false,
+            details_url: None,
+            account_link: None,
+            separate_progress: false,
+            has_category: true,
+            category_ids: vec![],
+            needs_link: false,
+            link_prompt: None,
+        };
+        let mut live = ended.clone();
+        live.id = "live".into();
+        live.end_at = now + chrono::Duration::hours(2);
+
+        let kept = filter_still_active(vec![ended.clone(), live.clone()], now);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].id, "live");
+
+        let mut inv = InventoryResponse {
+            items: vec![
+                InventoryItem {
+                    campaign: ended,
+                    status: CampaignStatus::Active,
+                    progress_percentage: 50.0,
+                    total_drops: 1,
+                    claimed_drops: 0,
+                    drops_in_progress: 1,
+                },
+                InventoryItem {
+                    campaign: live,
+                    status: CampaignStatus::Active,
+                    progress_percentage: 25.0,
+                    total_drops: 1,
+                    claimed_drops: 0,
+                    drops_in_progress: 1,
+                },
+            ],
+            total_campaigns: 2,
+            active_campaigns: 2,
+            upcoming_campaigns: 0,
+            expired_campaigns: 0,
+            completed_drops: vec![],
+        };
+        refresh_inventory_statuses(&mut inv, now);
+        assert_eq!(inv.items[0].status, CampaignStatus::Expired);
+        assert_eq!(inv.items[1].status, CampaignStatus::Active);
+        assert_eq!((inv.active_campaigns, inv.expired_campaigns), (1, 1));
     }
 
     #[test]

@@ -391,6 +391,10 @@ export const useMobileNavStore = create<MobileNavState>((set, get) => ({
       }
       return true;
     }
+    // Top-level overlays mounted outside the shell (SetupWizard at z-[60],
+    // SN-584) claim Back here so hardware/gesture Back steps backward instead
+    // of backgrounding the app.
+    if (runBackClaim()) return true;
     // Back from the full watch view shrinks into the in-app mini player, so
     // browsing continues with the stream alive. Closing is the mini player's X.
     // The tall layout's grown chat folds back to the lower third first (SN-40).

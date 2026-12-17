@@ -74,11 +74,15 @@ pub(crate) async fn build_drops_overview(
             None
         };
         // Campaigns and inventory are independent reads; fetch them together.
+        // Only record a fetch timestamp when campaigns came from the bounded
+        // cached/fresh read (not an unbounded reuse_campaigns snapshot after a
+        // claim), so inventory reconciliation never demotes newly-launched
+        // campaigns against a stale snapshot (SN-725).
         let campaigns = async {
             match cached {
-                Some(campaigns) => Some(campaigns),
-                None => match drops_service.get_all_active_campaigns_cached().await {
-                    Ok(campaigns) => Some(campaigns),
+                Some(campaigns) => Some((campaigns, None)),
+                None => match drops_service.get_all_active_campaigns_cached_with_ts().await {
+                    Ok((campaigns, fetched_at)) => Some((campaigns, Some(fetched_at))),
                     Err(e) => {
                         log::warn!("[Drops] overview: campaign list failed: {}", e);
                         None
@@ -120,9 +124,17 @@ pub(crate) async fn build_drops_overview(
     // empty list there made the next good read announce every campaign).
     let (campaigns_ok, inventory_ok) = (campaigns.is_some(), inventory.is_some());
     let complete = campaigns_ok && inventory_ok;
-    let campaigns = campaigns.unwrap_or_default();
+    let (campaigns, campaigns_fetched_at) = campaigns.unwrap_or_else(|| (Vec::new(), None));
     let build = || {
-        let mut built = drops_overview::overview(&campaigns, progress, inventory, statistics, known, &locked);
+        let mut built = drops_overview::overview_with_campaigns_fetched_at(
+            &campaigns,
+            campaigns_fetched_at,
+            progress,
+            inventory,
+            statistics,
+            known,
+            &locked,
+        );
         built.favorite_games = favorites.clone();
         built.inventory_stale = inventory_stale;
         built
