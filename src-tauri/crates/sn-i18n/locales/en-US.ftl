@@ -11111,3 +11111,6 @@ settings-row-flip-video-horizontally-desc = Mirrors the stream picture left to r
 settings-aliases-flip-video-horizontally = flip, mirror, horizontal, invert, reverse
 player-menu-flip-horizontal = Flip horizontally
 settings-desc-mirrors-the-stream-picture-left-cbf3 = Mirrors the stream picture left to right without flipping controls or overlays.
+settings-row-always-show-stream-info = Always show stream info
+settings-row-always-show-stream-info-desc = Keeps the stream title, tags, action buttons, and bottom player bar visible without hovering the video.
+settings-desc-keeps-the-stream-title-tags-b6a4 = Keeps the stream title, tags, action buttons, and bottom player bar visible without hovering the video.

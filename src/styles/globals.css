@@ -7566,6 +7566,18 @@ html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fal
   pointer-events: none;
 }
 
+/* Opt-in setting (SN-901): keep stream info and bottom player controls visible
+   without hovering, both windowed and in fullscreen. */
+.video-player-container[data-always-show-overlay="true"] .plyr--hide-controls .plyr__controls {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transform: none !important;
+}
+.video-player-container[data-always-show-overlay="true"]:has(.plyr--fullscreen-fallback.plyr--hide-controls) .stream-title-overlay {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .video-player-container:fullscreen .stream-title-overlay,
 .plyr:fullscreen ~ .stream-title-overlay,
 .video-player-container:has(.plyr:fullscreen) .stream-title-overlay {

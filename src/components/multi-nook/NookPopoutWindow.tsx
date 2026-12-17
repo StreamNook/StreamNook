@@ -623,7 +623,9 @@ const NookPopoutWindow: React.FC = () => {
   }, []);
 
   const isLoading = !seedLoaded || (!!seed && !seed.streamUrl && !seed.loadError);
+  const alwaysShowStreamInfo = settings.video_player?.always_show_stream_info === true;
   const titlebarVisible =
+    alwaysShowStreamInfo ||
     showControls ||
     barHovered ||
     isBuffering ||
@@ -647,6 +649,7 @@ const NookPopoutWindow: React.FC = () => {
           '--color-text-muted': '#71717a',
         } as React.CSSProperties
       }
+      data-always-show-overlay={alwaysShowStreamInfo ? 'true' : undefined}
       className="video-player-container relative w-screen h-screen overflow-hidden bg-black flex items-center justify-center select-none [&_.plyr]:w-full [&_.plyr]:h-full [&_.plyr]:absolute [&_.plyr]:inset-0"
     >
       {/* Static, unkeyed, stacking-context-free host isolating Plyr's

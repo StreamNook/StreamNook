@@ -10615,3 +10615,6 @@ settings-row-flip-video-horizontally-desc = 操作ボタンやオーバーレイ
 settings-aliases-flip-video-horizontally = 左右反転, ミラー, 反転, フリップ
 player-menu-flip-horizontal = 左右反転
 settings-desc-mirrors-the-stream-picture-left-cbf3 = 操作ボタンやオーバーレイはそのままに、配信映像だけを左右反転します。
+settings-row-always-show-stream-info = 配信情報を常に表示
+settings-row-always-show-stream-info-desc = カーソルを合わせなくても、配信タイトル・タグ・操作ボタン・下部プレイヤーバーを常に表示します。
+settings-desc-keeps-the-stream-title-tags-b6a4 = カーソルを合わせなくても、配信タイトル・タグ・操作ボタン・下部プレイヤーバーを常に表示します。

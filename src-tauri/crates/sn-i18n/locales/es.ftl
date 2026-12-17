@@ -10927,3 +10927,6 @@ settings-row-flip-video-horizontally-desc = Invierte la imagen de izquierda a de
 settings-aliases-flip-video-horizontally = voltear, espejo, horizontal, invertir, flip
 player-menu-flip-horizontal = Voltear horizontalmente
 settings-desc-mirrors-the-stream-picture-left-cbf3 = Invierte la imagen de izquierda a derecha sin voltear los controles ni las superposiciones.
+settings-row-always-show-stream-info = Mostrar siempre la información del directo
+settings-row-always-show-stream-info-desc = Mantiene visibles el título del directo, las etiquetas, los botones de acción y la barra inferior del reproductor sin pasar el cursor por encima.
+settings-desc-keeps-the-stream-title-tags-b6a4 = Mantiene visibles el título del directo, las etiquetas, los botones de acción y la barra inferior del reproductor sin pasar el cursor por encima.

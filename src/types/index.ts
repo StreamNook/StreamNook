@@ -79,6 +79,10 @@ export interface VideoPlayerSettings {
    *  leaving player controls, overlays, and captions unflipped). Default false.
    *  Typed in Rust. */
   flip_video_horizontal?: boolean;
+  /** Desktop only (SN-901): keep stream title, tags, action buttons, and the
+   *  bottom player control bar visible without hovering the video. Default false.
+   *  Typed in Rust. */
+  always_show_stream_info?: boolean;
   /** Phones only (SN-269): on its side, a vertical swipe on the video sets
    *  brightness (left half) or volume (right half). Default true. Typed in Rust. */
   swipe_dials?: boolean;

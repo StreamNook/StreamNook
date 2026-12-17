@@ -387,6 +387,10 @@ const VideoPlayer = () => {
   const showStatsRef = useRef(showStats);
   showStatsRef.current = showStats;
   const showStreamBarLatency = useAppStore((s) => s.settings.video_player?.show_stream_bar_latency ?? true);
+  const alwaysShowStreamInfo = useAppStore((s) => s.settings.video_player?.always_show_stream_info === true);
+  const alwaysShowStreamInfoRef = useRef(alwaysShowStreamInfo);
+  alwaysShowStreamInfoRef.current = alwaysShowStreamInfo;
+  const overlayVisible = alwaysShowStreamInfo || showOverlay;
   const latencyPillNodeRef = useRef<HTMLButtonElement | null>(null);
   const latencyComputedAtRef = useRef(0);
   const lastLatencyBufferingRef = useRef(false);
@@ -3945,12 +3949,14 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
   const startOverlayHideTimer = useCallback(() => {
     if (overlayTimerRef.current) {
       clearTimeout(overlayTimerRef.current);
+      overlayTimerRef.current = null;
     }
+    if (alwaysShowStreamInfoRef.current) return;
     overlayTimerRef.current = setTimeout(() => {
       // Never time the overlay out from under an open menu or a held seek
       // bar: both live inside the overlay, so hiding it mid-interaction
       // cancels whatever the user was in the middle of choosing.
-      if (isPlayerMenuOpen() || isSeekHeld()) {
+      if (alwaysShowStreamInfoRef.current || isPlayerMenuOpen() || isSeekHeld()) {
         startOverlayHideTimer();
         return;
       }
@@ -4133,8 +4139,8 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
   // writes the store.
   useEffect(() => {
     if (!useAppStore.getState().isPlayerFullscreen) return;
-    useAppStore.setState({ playerOverlayVisible: showOverlay });
-  }, [showOverlay]);
+    useAppStore.setState({ playerOverlayVisible: overlayVisible });
+  }, [overlayVisible]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -4291,6 +4297,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
       ref={containerRef}
       className="w-full h-full flex items-center justify-center video-player-container group"
       data-immersive={immersive ? 'true' : undefined}
+      data-always-show-overlay={alwaysShowStreamInfo ? 'true' : undefined}
       style={{
         minHeight: 0,
         position: 'relative',
@@ -4390,7 +4397,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
       />
 
       <AnimatePresence>
-        {showStreamNote && !showOverlay && streamNote && currentMediaType === 'live' && (
+        {showStreamNote && !overlayVisible && streamNote && currentMediaType === 'live' && (
           <motion.div
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
@@ -4420,7 +4427,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
 
       {/* Not over the offline room's card, which already says who this is. */}
       <AnimatePresence>
-        {currentStream && showOverlay && !(currentMediaType === 'offline_chat' && streamUrl === 'offline') && (
+        {currentStream && overlayVisible && !(currentMediaType === 'offline_chat' && streamUrl === 'offline') && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -4699,7 +4706,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
           anchorIso={timelineAnchor}
           rewound={!!liveRewind}
           liveSeekWindowSecs={LIVE_DVR_MAX_BEHIND_SECS}
-          visible={showOverlay}
+          visible={overlayVisible}
           leftOffSecs={liveLeftOffSecs}
           onSeekLive={(t) => {
             const v = videoRef.current;
@@ -4723,7 +4730,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
       )}
 
       <AnimatePresence>
-        {currentStream && showOverlay && (currentMediaType === 'live' || currentMediaType === 'offline_chat' || currentMediaType === 'video') && (
+        {currentStream && overlayVisible && (currentMediaType === 'live' || currentMediaType === 'offline_chat' || currentMediaType === 'video') && (
           <motion.div
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}

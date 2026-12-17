@@ -415,6 +415,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Player',
+    section: 'Picture',
+    title: 'Always show stream info',
+    description: 'Keeps the stream title, tags, action buttons, and bottom player bar visible without hovering the video.'
+  },
+  {
+    tab: 'Player',
     section: 'Playback',
     sectionId: 'settings-section-video-player',
     title: 'Start muted',

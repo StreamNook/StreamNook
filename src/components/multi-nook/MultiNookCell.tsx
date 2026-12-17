@@ -306,6 +306,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
   const mediaGlowEnabled = useAppStore((s) => s.settings.media_glow !== false) && !flat;
   const clickToPause = useAppStore((s) => s.settings.video_player?.click_to_pause === true);
   const flipVideoHorizontal = useAppStore((s) => s.settings.video_player?.flip_video_horizontal === true);
+  const alwaysShowStreamInfo = useAppStore((s) => s.settings.video_player?.always_show_stream_info === true);
   const {
     isFollowing,
     followLoading,
@@ -652,6 +653,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
           }, CLICK_TOGGLE_DELAY_MS);
         }
       }}
+      data-always-show-overlay={alwaysShowStreamInfo ? 'true' : undefined}
       className={`${gridSpanClass} relative w-full h-full overflow-hidden ${
         isMaximized ? '' : 'rounded-lg border border-white/5'
       } ${
@@ -794,7 +796,9 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
 
       {/* Stream Title Overlay — Top-left (Matches VideoPlayer) */}
       <div
-        className={`stream-title-overlay absolute top-0 left-0 right-0 z-40 transition-all duration-300 opacity-0 group-hover:opacity-100`}
+        className={`stream-title-overlay absolute top-0 left-0 right-0 z-40 transition-all duration-300 ${
+          alwaysShowStreamInfo ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+        }`}
         style={
           tuckOverlap === undefined
             ? undefined

@@ -10911,3 +10911,6 @@ settings-row-flip-video-horizontally-desc = Spiegelt das Videobild von links nac
 settings-aliases-flip-video-horizontally = spiegeln, horizontal, umkehren, flip, mirror
 player-menu-flip-horizontal = Horizontal spiegeln
 settings-desc-mirrors-the-stream-picture-left-cbf3 = Spiegelt das Videobild von links nach rechts, ohne Steuerung oder Overlays umzudrehen.
+settings-row-always-show-stream-info = Stream-Infos immer anzeigen
+settings-row-always-show-stream-info-desc = Hält Streamtitel, Tags, Aktionsschaltflächen und die untere Player-Leiste dauerhaft sichtbar, auch ohne über das Video zu fahren.
+settings-desc-keeps-the-stream-title-tags-b6a4 = Hält Streamtitel, Tags, Aktionsschaltflächen und die untere Player-Leiste dauerhaft sichtbar, auch ohne über das Video zu fahren.

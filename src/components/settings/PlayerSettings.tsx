@@ -1172,6 +1172,25 @@ const PlayerSettings = () => {
           </SettingsRow>
         )}
 
+        {/* Desktop only (SN-901): keep stream info and bottom player bar visible without hovering. */}
+        {!IS_MOBILE && (
+          <SettingsRow
+            title="Always show stream info"
+            onReset={resetFor(['video_player.always_show_stream_info', false])}
+            description="Keeps the stream title, tags, action buttons, and bottom player bar visible without hovering the video."
+            control={
+              <Toggle
+                enabled={videoPlayer?.always_show_stream_info ?? false}
+                onChange={() =>
+                  setVideoPlayer({
+                    always_show_stream_info: !(videoPlayer?.always_show_stream_info ?? false),
+                  })
+                }
+              />
+            }
+          />
+        )}
+
         {/* The phone's player does not sample the picture (per-frame readback
             is the one cost a compositing-bound phone cannot afford), so the
             switch would change nothing there. */}

@@ -276,6 +276,10 @@ pub struct VideoPlayerSettings {
     /// leaving controls, overlays, and captions unflipped). Off by default.
     #[serde(default)]
     pub flip_video_horizontal: bool,
+    /// Desktop only (SN-901): keep stream title, tags, action buttons, and the
+    /// bottom player control bar visible without hovering the video. Off by default.
+    #[serde(default)]
+    pub always_show_stream_info: bool,
 }
 
 fn default_background_mode() -> String {
@@ -332,6 +336,7 @@ impl Default for VideoPlayerSettings {
             vertical_view: false,
             show_stream_bar_latency: true,
             flip_video_horizontal: false,
+            always_show_stream_info: false,
         }
     }
 }
@@ -4349,6 +4354,17 @@ mod backup_persistence_tests {
         assert!(parsed.video_player.flip_video_horizontal);
         let saved = serde_json::to_value(&parsed).expect("serialize");
         assert_eq!(saved["video_player"]["flip_video_horizontal"], serde_json::Value::Bool(true));
+    }
+
+    #[test]
+    fn always_show_stream_info_defaults_off_and_round_trips() {
+        assert!(!Settings::default().video_player.always_show_stream_info);
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize");
+        value["video_player"]["always_show_stream_info"] = serde_json::Value::Bool(true);
+        let parsed: Settings = serde_json::from_value(value).expect("parse");
+        assert!(parsed.video_player.always_show_stream_info);
+        let saved = serde_json::to_value(&parsed).expect("serialize");
+        assert_eq!(saved["video_player"]["always_show_stream_info"], serde_json::Value::Bool(true));
     }
 
     #[test]

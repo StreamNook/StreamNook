@@ -10983,3 +10983,6 @@ settings-row-flip-video-horizontally-desc = Inverse l'image de gauche à droite 
 settings-aliases-flip-video-horizontally = retourner, miroir, horizontal, inverser, flip
 player-menu-flip-horizontal = Retourner horizontalement
 settings-desc-mirrors-the-stream-picture-left-cbf3 = Inverse l'image de gauche à droite sans retourner les commandes ni les incrustations.
+settings-row-always-show-stream-info = Toujours afficher les infos du stream
+settings-row-always-show-stream-info-desc = Garde le titre du stream, les tags, les boutons d'action et la barre inférieure du lecteur visibles sans survoler la vidéo.
+settings-desc-keeps-the-stream-title-tags-b6a4 = Garde le titre du stream, les tags, les boutons d'action et la barre inférieure du lecteur visibles sans survoler la vidéo.

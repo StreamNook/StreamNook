@@ -10991,3 +10991,6 @@ settings-row-flip-video-horizontally-desc = Espelha a imagem da transmissão da 
 settings-aliases-flip-video-horizontally = inverter, espelhar, horizontal, flip, mirror
 player-menu-flip-horizontal = Inverter horizontalmente
 settings-desc-mirrors-the-stream-picture-left-cbf3 = Espelha a imagem da transmissão da esquerda para a direita sem inverter os controles ou sobreposições.
+settings-row-always-show-stream-info = Sempre mostrar informações da transmissão
+settings-row-always-show-stream-info-desc = Mantém o título da transmissão, tags, botões de ação e a barra inferior do player visíveis sem passar o mouse sobre o vídeo.
+settings-desc-keeps-the-stream-title-tags-b6a4 = Mantém o título da transmissão, tags, botões de ação e a barra inferior do player visíveis sem passar o mouse sobre o vídeo.
