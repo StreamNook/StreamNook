@@ -303,4 +303,42 @@ describe('EmotePickerPanel Emote Collection', () => {
     expect(q('[data-legendary-collection]')).toBeNull();
     expect(useLegendaryStore.getState().collectionAsk?.channelId).toBe('7');
   });
+
+  it('resets collection detour on close so a kept-warm menu never invokes legendary_collection', async () => {
+    await render({ open: true, collectionRequest: 0 });
+    await render({ open: true, collectionRequest: 1 });
+    expect(q('[data-legendary-collection]')).not.toBeNull();
+    vi.mocked(invoke).mockClear();
+    await render({ open: false, collectionRequest: 1 });
+    expect(q('[data-legendary-collection]')).toBeNull();
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'legendary_collection')).toHaveLength(0);
+  });
+
+  it('reserves the entry slot while legendaryStatus is still null', async () => {
+    useLegendaryStore.setState({ status: null });
+    await render({ open: true });
+    expect(q('[data-legendary-entry]')).toBeNull();
+    expect(q('[data-legendary-slot]')).not.toBeNull();
+  });
+
+  it('marks emote_picker opening true only on the first call of an open', async () => {
+    await render({ open: true });
+    const first = vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'emote_picker');
+    expect(first.length).toBeGreaterThan(0);
+    expect((first[0]?.[1] as { opening?: boolean } | undefined)?.opening).toBe(true);
+    vi.mocked(invoke).mockClear();
+    const input = q('input') as HTMLInputElement;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, 'pog');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const followUps = vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'emote_picker');
+    for (const [, args] of followUps) {
+      expect((args as { opening?: boolean } | undefined)?.opening).toBe(false);
+    }
+  });
 });

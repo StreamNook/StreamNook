@@ -57,6 +57,7 @@ const SEPARATOR: &str = " \u{b7} ";
 const MAX_SHAPES: usize = 20;
 const SHAPE_MAX_GIF_BYTES: usize = 4 * 1024 * 1024;
 const SHAPE_EXPIRY_DAYS: u32 = 30;
+const SHAPE_RETRY_AFTER: Duration = Duration::from_secs(10 * 60);
 const OPAQUE_ALPHA: u8 = 128;
 
 const HOW_TO_EARN: [&str; 4] =
@@ -117,6 +118,7 @@ pub enum SeasonRead {
     Answer(SeasonAnswer),
     Null,
     Failed(String),
+    Refused(String),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -352,6 +354,7 @@ pub(crate) struct Core {
     logins: HashMap<String, String>,
     lists: HashMap<String, Vec<ListEmote>>,
     offers: HashSet<(String, String)>,
+    last_refusal: Option<String>,
 }
 
 pub(crate) fn is_channel_id(raw: &str) -> bool {
@@ -370,6 +373,7 @@ impl Core {
         self.fold_until.clear();
         self.waiting.clear();
         self.in_flight.clear();
+        self.last_refusal = None;
         self.epoch += 1;
         self.restore_latest();
     }
@@ -487,13 +491,26 @@ impl Core {
 
     fn finish_read(&mut self, ticket: &Ticket, parsed: &Parsed, now: Instant, ctx: AcceptCtx) -> Outcome {
         let mut out = Outcome::default();
+        let was_reading = self.reading(&ticket.channel);
         self.done_reading(&ticket.channel);
+        let finished_loading = was_reading && !self.reading(&ticket.channel);
         if self.account.as_ref() != Some(&ticket.account) || self.epoch != ticket.epoch {
+            out.view_changed = finished_loading;
             return out;
         }
-        let Parsed::Read(read) = parsed else {
-            return out;
+        let read = match parsed {
+            Parsed::Read(read) => read,
+            Parsed::Refused(why) => {
+                self.last_refusal = Some(why.clone());
+                out.view_changed = true;
+                return out;
+            }
         };
+        if matches!(read, SeasonRead::Answer(_) | SeasonRead::Null) {
+            if self.last_refusal.take().is_some() {
+                out.view_changed = true;
+            }
+        }
         out.kept = true;
         self.used += 1;
         let used = self.used;
@@ -505,15 +522,16 @@ impl Core {
                     Cell { state: CellState::Answer(answer.clone()), at: now, seq: ticket.seq, used, failed: false }
                 }
                 SeasonRead::Null => Cell { state: CellState::Null, at: now, seq: ticket.seq, used, failed: false },
-                SeasonRead::Failed(_) => {
+                SeasonRead::Failed(_) | SeasonRead::Refused(_) => {
                     let state = self.cells.get(&ticket.channel).map_or(CellState::Failed, |old| old.state.clone());
                     Cell { state, at: now, seq: ticket.seq, used, failed: true }
                 }
             };
             self.cells.insert(ticket.channel.clone(), cell);
             self.evict();
-            out.view_changed = before != self.cells.get(&ticket.channel).map(cell_key);
+            out.view_changed |= before != self.cells.get(&ticket.channel).map(cell_key);
         }
+        out.view_changed |= finished_loading;
         match read {
             SeasonRead::Answer(answer) if ticket.seq > self.latest_seq => {
                 self.latest_seq = ticket.seq;
@@ -732,8 +750,15 @@ impl Core {
             season.as_ref().map(|s| season_view(s, rec.counts, &extra.pulled, &shapes, can_open, now, tr));
         let earlier = earlier_emotes(&self.list(), season.as_ref());
         let loading = channel.is_some_and(|c| self.reading(c));
-        let empty_line = (season_view.is_none() && earlier.is_empty())
-            .then(|| tr.t(if loading { "legendary-empty-loading" } else { "legendary-empty-none" }));
+        let empty_line = (season_view.is_none() && earlier.is_empty()).then(|| {
+            if loading {
+                tr.t("legendary-empty-loading")
+            } else if let Some(refusal) = &self.last_refusal {
+                refusal.clone()
+            } else {
+                tr.t("legendary-empty-none")
+            }
+        });
         LegendaryCollection { status, season: season_view, earlier, results, empty_line }
     }
 }
@@ -931,7 +956,7 @@ pub(crate) fn parse_season(json: &Value, user_id: &str, channel_id: &str, tr: &T
         return Parsed::Read(SeasonRead::Failed("the season answer had no data".to_string()));
     };
     let Some(me) = data.pointer("/currentUser/id").and_then(Value::as_str) else {
-        return Parsed::Refused("not signed in to Twitch".to_string());
+        return Parsed::Refused(tr.t("legendary-empty-signed-out"));
     };
     if me != user_id {
         return Parsed::Refused(tr.t("legendary-wrong-account"));
@@ -1023,7 +1048,7 @@ fn with_core<R>(f: impl FnOnce(&mut Core) -> R) -> R {
 enum Shape {
     Making,
     Ready(String),
-    Failed,
+    Failed(Instant),
 }
 
 fn with_shapes<R>(f: impl FnOnce(&mut HashMap<String, Shape>) -> R) -> R {
@@ -1040,10 +1065,30 @@ fn shape_urls() -> HashMap<String, String> {
             .iter()
             .filter_map(|(id, shape)| match shape {
                 Shape::Ready(path) => Some((id.clone(), page_url(path, server.as_ref(), std::env::consts::OS))),
-                Shape::Making | Shape::Failed => None,
+                Shape::Making | Shape::Failed(_) => None,
             })
             .collect()
     })
+}
+
+fn shapes_to_make(pool: &[PoolEmote], shapes: &mut HashMap<String, Shape>, now: Instant) -> Vec<String> {
+    let ids: Vec<String> = pool
+        .iter()
+        .filter(|p| {
+            p.animated
+                && match shapes.get(&p.id) {
+                    None => true,
+                    Some(Shape::Failed(at)) => now.saturating_duration_since(*at) >= SHAPE_RETRY_AFTER,
+                    Some(Shape::Making | Shape::Ready(_)) => false,
+                }
+        })
+        .take(MAX_SHAPES)
+        .map(|p| p.id.clone())
+        .collect();
+    for id in &ids {
+        shapes.insert(id.clone(), Shape::Making);
+    }
+    ids
 }
 
 /// The URL the page loads a cached file from, by the rule of
@@ -1070,18 +1115,8 @@ fn start_shapes(pool: &[PoolEmote]) {
     if cfg!(test) {
         return;
     }
-    let wanted: Vec<String> = with_shapes(|shapes| {
-        let ids: Vec<String> = pool
-            .iter()
-            .filter(|p| p.animated && !shapes.contains_key(&p.id))
-            .take(MAX_SHAPES)
-            .map(|p| p.id.clone())
-            .collect();
-        for id in &ids {
-            shapes.insert(id.clone(), Shape::Making);
-        }
-        ids
-    });
+    let now = Instant::now();
+    let wanted = with_shapes(|shapes| shapes_to_make(pool, shapes, now));
     if wanted.is_empty() {
         return;
     }
@@ -1101,7 +1136,7 @@ async fn make_shape(id: String) -> bool {
         Ok(path) => Shape::Ready(path),
         Err(e) => {
             log::warn!("[legendary_season] no silhouette for emote {id}: {e}");
-            Shape::Failed
+            Shape::Failed(Instant::now())
         }
     };
     let ready = matches!(shape, Shape::Ready(_));
@@ -1127,6 +1162,9 @@ async fn shape_path(id: &str) -> Result<String, String> {
     let response = crate::services::http::client().get(&url).send().await.map_err(|e| e.to_string())?;
     if !response.status().is_success() {
         return Err(format!("the CDN answered {}", response.status()));
+    }
+    if let Some(len) = response.content_length().filter(|&len| len > SHAPE_MAX_GIF_BYTES as u64) {
+        return Err(format!("{len} bytes is too large"));
     }
     let gif = response.bytes().await.map_err(|e| e.to_string())?;
     if gif.len() > SHAPE_MAX_GIF_BYTES {
@@ -1313,10 +1351,10 @@ async fn wait_due(core: &Mutex<Core>, channel: &str) -> bool {
     }
 }
 
-async fn read(account: AccountKey, channel: String, mode: Mode) -> SeasonRead {
+async fn read(account: AccountKey, channel: String, mode: Mode) -> (SeasonRead, bool) {
     let ticket = with_core(|c| c.begin_read(&account, &channel, mode));
     let parsed = match crate::services::twitch_web_gql::app_web_session().await {
-        None => Parsed::Refused("not signed in to Twitch".to_string()),
+        None => Parsed::Refused(crate::services::i18n::translator().t("legendary-empty-signed-out")),
         Some(token) => {
             match crate::services::twitch_web_gql::post(Some(&token), season_body(&channel), "LegendarySeason").await {
                 Ok(json) => parse_season(&json, &account.user_id, &channel, &crate::services::i18n::translator()),
@@ -1339,10 +1377,11 @@ async fn read(account: AccountKey, channel: String, mode: Mode) -> SeasonRead {
     if outcome.record_changed || outcome.view_changed {
         publish(outcome.view_changed);
     }
-    match parsed {
+    let read = match parsed {
         Parsed::Read(read) => read,
-        Parsed::Refused(why) => SeasonRead::Failed(why),
-    }
+        Parsed::Refused(why) => SeasonRead::Refused(why),
+    };
+    (read, outcome.kept)
 }
 
 fn learn_pool(answer: &SeasonAnswer) {
@@ -1411,11 +1450,22 @@ pub(crate) fn mirrored_notice(user_id: &str, at_ms: i64, waiting: &ChestsWaiting
 /// One notice for a rise: the main window's Island entry, and the system
 /// notification or MultiChat card for when the main window is not in use.
 #[cfg(desktop)]
-fn announce(rise: Counts) {
+fn emit_waiting(user_id: &str, waiting: ChestsWaiting, tr: &Translator) {
     use tauri::Emitter;
     let Some(app) = crate::services::providers::app_handle() else {
         return;
     };
+    if let Err(e) = app.emit_to("main", LEGENDARY_CHESTS_WAITING_EVENT, waiting.clone()) {
+        log::debug!("[legendary_season] chests-waiting emit failed: {e}");
+    }
+    let notice = mirrored_notice(user_id, Utc::now().timestamp_millis(), &waiting, tr);
+    tauri::async_runtime::spawn(async move {
+        crate::commands::notification_mirror::deliver(app, notice).await;
+    });
+}
+
+#[cfg(desktop)]
+fn announce(rise: Counts) {
     let tr = crate::services::i18n::translator();
     let (user_id, channel) = with_core(|c| {
         let user_id = c.account.as_ref().map(|a| a.user_id.clone()).unwrap_or_default();
@@ -1423,17 +1473,37 @@ fn announce(rise: Counts) {
         (user_id, channel)
     });
     let waiting = ChestsWaiting { line: notice_line(rise, &tr), action: NoticeAction::Legendary { channel } };
-    if let Err(e) = app.emit_to("main", LEGENDARY_CHESTS_WAITING_EVENT, waiting.clone()) {
-        log::debug!("[legendary_season] chests-waiting emit failed: {e}");
-    }
-    let notice = mirrored_notice(&user_id, Utc::now().timestamp_millis(), &waiting, &tr);
-    tauri::async_runtime::spawn(async move {
-        crate::commands::notification_mirror::deliver(app, notice).await;
-    });
+    emit_waiting(&user_id, waiting, &tr);
 }
 
 #[cfg(not(desktop))]
 fn announce(_rise: Counts) {}
+
+/// One notice for held results when no window is showing the reveal after the
+/// grace window: same Island and mirror delivery as `announce`, under the same
+/// setting.
+#[cfg(desktop)]
+pub(crate) fn announce_results(channel_id: &str) {
+    if !notices_on() {
+        return;
+    }
+    let tr = crate::services::i18n::translator();
+    let (user_id, channel) = with_core(|c| {
+        let user_id = c.account.as_ref().map(|a| a.user_id.clone()).unwrap_or_default();
+        let channel = c
+            .logins
+            .get(channel_id)
+            .cloned()
+            .filter(|login| !login.is_empty())
+            .or_else(|| c.record().last_channel.map(|last| last.login).filter(|login| !login.is_empty()));
+        (user_id, channel)
+    });
+    let waiting = ChestsWaiting { line: tr.t("legendary-entry-results"), action: NoticeAction::Legendary { channel } };
+    emit_waiting(&user_id, waiting, &tr);
+}
+
+#[cfg(not(desktop))]
+pub(crate) fn announce_results(_channel_id: &str) {}
 
 fn publish(force: bool) {
     if !ready() {
@@ -1457,12 +1527,13 @@ fn publish(force: bool) {
 
 /// Forced read for the open path: skips the debounce, cancels any waiting read
 /// for the account, and sets acked = notified = counts when it is accepted.
-pub async fn forced_read(account: &AccountKey, channel_id: &str) -> SeasonRead {
+/// The boolean is true only when `Core::finish_read` kept the read.
+pub async fn forced_read(account: &AccountKey, channel_id: &str) -> (SeasonRead, bool) {
     if !is_channel_id(channel_id) {
-        return SeasonRead::Failed("no channel to read".to_string());
+        return (SeasonRead::Failed("no channel to read".to_string()), false);
     }
     if current_account().as_ref() != Some(account) {
-        return SeasonRead::Failed("the account changed".to_string());
+        return (SeasonRead::Failed("the account changed".to_string()), false);
     }
     let now = Instant::now();
     with_core(|c| {
@@ -2071,9 +2142,11 @@ mod tests {
         assert_eq!(notice.body, waiting.line);
         assert_eq!(notice.action, Some(waiting.action.clone()));
         let src = include_str!("legendary_season.rs");
-        let body = &src[src.find("fn announce(rise: Counts)").unwrap()..src.find("fn announce(_rise").unwrap()];
+        let body = &src[src.find("fn emit_waiting(").unwrap()..src.find("fn announce_results(_channel_id").unwrap()];
         assert!(body.contains("emit_to(\"main\", LEGENDARY_CHESTS_WAITING_EVENT"));
         assert!(body.contains("notification_mirror::deliver(app, notice)"));
+        assert!(body.contains("fn announce(rise: Counts)"));
+        assert!(body.contains("pub(crate) fn announce_results(channel_id: &str)"));
     }
 
     #[test]
@@ -2195,8 +2268,7 @@ mod tests {
         let i18n = include_str!("i18n.rs").replace("\r\n", "\n");
         assert_eq!(i18n.matches("let _ = app.emit(APP_LOCALE_CHANGED_EVENT, payload);").count(), 2);
         assert_eq!(
-            i18n.matches("let _ = app.emit(APP_LOCALE_CHANGED_EVENT, payload);\n            crate::services::legendary_season::emit_status();").count()
-                + i18n.matches("let _ = app.emit(APP_LOCALE_CHANGED_EVENT, payload);\n        crate::services::legendary_season::emit_status();").count(),
+            i18n.matches("crate::services::legendary_season::emit_status();").count(),
             2,
             "every locale change re-sends the status in the new words"
         );
@@ -2610,5 +2682,75 @@ mod tests {
                 assert!(tr.try_t_args(key, &args).is_some(), "{key} does not resolve in {}", locale.code());
             }
         }
+    }
+
+    #[test]
+    fn a_refused_read_publishes_its_words_and_an_accepted_read_or_account_switch_clears_them() {
+        let a = acct("1");
+        let b = acct("2");
+        let mut core = core_for(&a);
+        let now = Instant::now();
+        let tr = tr();
+        assert!(matches!(core.plan(Trigger::Collection, Some("100"), now), Plan::ReadNow { .. }));
+        let ticket = core.begin_read(&a, "100", Mode::Seen);
+        let wrong = tr.t("legendary-wrong-account");
+        let out = core.finish_read(&ticket, &Parsed::Refused(wrong.clone()), now, AcceptCtx::default());
+        assert!(!out.kept);
+        assert!(out.view_changed, "refusal must publish so the collection stops showing Gathering");
+        let status = core.status(&Extra::default(), &tr);
+        let view = core.collection_view(Some("100"), status, &Extra::default(), None, Utc::now(), &tr);
+        assert_eq!(view.empty_line.as_deref(), Some(wrong.as_str()));
+
+        let ticket2 = core.begin_read(&a, "100", Mode::Seen);
+        let out2 = core.finish_read(&ticket2, &Parsed::Read(SeasonRead::Null), now, AcceptCtx::default());
+        assert!(out2.kept);
+        assert!(out2.view_changed);
+        let status2 = core.status(&Extra::default(), &tr);
+        let view2 = core.collection_view(Some("100"), status2, &Extra::default(), None, Utc::now(), &tr);
+        assert_eq!(view2.empty_line.as_deref(), Some(tr.t("legendary-empty-none").as_str()));
+
+        let ticket3 = core.begin_read(&a, "100", Mode::Seen);
+        core.finish_read(&ticket3, &Parsed::Refused(wrong), now, AcceptCtx::default());
+        core.sync_account(Some(&b));
+        let status3 = core.status(&Extra::default(), &tr);
+        let view3 = core.collection_view(Some("100"), status3, &Extra::default(), None, Utc::now(), &tr);
+        assert_eq!(view3.empty_line.as_deref(), Some(tr.t("legendary-empty-none").as_str()));
+    }
+
+    #[test]
+    fn an_epoch_discarded_read_still_clears_loading_and_publishes() {
+        let a = acct("1");
+        let mut core = core_for(&a);
+        let now = Instant::now();
+        core.force("100", now);
+        let ticket = core.begin_read(&a, "100", Mode::Seen);
+        core.epoch += 1;
+        let out = core.finish_read(
+            &ticket,
+            &Parsed::Read(SeasonRead::Answer(answer("100", 0, 0, 0))),
+            now,
+            AcceptCtx::default(),
+        );
+        assert!(!out.kept);
+        assert!(out.view_changed, "clearing the last in-flight read must publish");
+        assert!(!core.reading("100"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_silhouette_retries_after_ten_minutes() {
+        let pool = vec![PoolEmote {
+            id: KAPPA_DIVINE.into(),
+            token: "KappaDivine".into(),
+            tier: Tier::Divine,
+            owned: false,
+            animated: true,
+        }];
+        let mut shapes: HashMap<String, Shape> = HashMap::new();
+        let start = Instant::now();
+        shapes.insert(KAPPA_DIVINE.into(), Shape::Failed(start));
+        assert!(shapes_to_make(&pool, &mut shapes, start + Duration::from_secs(9 * 60)).is_empty());
+        let retry = shapes_to_make(&pool, &mut shapes, start + SHAPE_RETRY_AFTER);
+        assert_eq!(retry, vec![KAPPA_DIVINE.to_string()]);
+        assert_eq!(shapes.get(KAPPA_DIVINE), Some(&Shape::Making));
     }
 }

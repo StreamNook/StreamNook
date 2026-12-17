@@ -28,7 +28,8 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 import { invoke } from '@tauri-apps/api/core';
-import { OPEN_GIVE_UP_MS, useChestOpenFlow } from './useChestOpenFlow';
+import { OPEN_GIVE_UP_MS, OPEN_HARD_CEILING_MS, useChestOpenFlow } from './useChestOpenFlow';
+import { __resetLegendaryStoreForTests, useLegendaryStore } from '../../stores/legendaryStore';
 
 function Probe({ settleMs = 0 }: { settleMs?: number }) {
   const flow = useChestOpenFlow('42', settleMs);
@@ -144,6 +145,7 @@ describe('useChestOpenFlow', () => {
   });
 
   it('gives up calmly when Rust never says', async () => {
+    __resetLegendaryStoreForTests();
     await mount();
     vi.useFakeTimers();
     press('open');
@@ -153,5 +155,33 @@ describe('useChestOpenFlow', () => {
     });
     expect(phase()).toBe('idle');
     expect(error()).toBe('');
+  });
+
+  it('stays spinning past 35 s while Rust status says opening is true, up to the 60 s hard guard', async () => {
+    __resetLegendaryStoreForTests();
+    useLegendaryStore.setState({
+      status: {
+        eligible: true,
+        owns: false,
+        chests: { free: 0, paid: 1, ftue: 0 },
+        unacked: false,
+        results_waiting: false,
+        opening: true,
+        can_show_entry: true,
+        entry_label: 'Emote Collection',
+      },
+    });
+    await mount();
+    vi.useFakeTimers();
+    press('open');
+    act(() => {
+      vi.advanceTimersByTime(OPEN_GIVE_UP_MS + 2_000);
+    });
+    expect(phase()).toBe('spinning');
+    act(() => {
+      vi.advanceTimersByTime(OPEN_HARD_CEILING_MS - OPEN_GIVE_UP_MS - 2_000);
+    });
+    expect(phase()).toBe('idle');
+    __resetLegendaryStoreForTests();
   });
 });

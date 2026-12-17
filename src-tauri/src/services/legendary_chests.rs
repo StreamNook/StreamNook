@@ -53,6 +53,7 @@ const READ_AT: [Duration; 4] = [
 ];
 const QUIET_AFTER: Duration = Duration::from_secs(30);
 const HOLD_FOR: Duration = Duration::from_secs(10 * 60);
+const RESULTS_NOTICE_GRACE: Duration = Duration::from_millis(1500);
 const SHARE_GONE: [&str; 3] = ["INVALID_REQUEST", "NOT_ALLOWED", "SHARE_NOT_FOUND"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -304,6 +305,10 @@ pub(crate) struct Machine {
     attempt: u64,
     opening: bool,
     held: Option<Held>,
+    held_attempt: u64,
+    notice_scheduled: u64,
+    results_seen: u64,
+    results_announced: u64,
     owned: Vec<Pulled>,
     finished_at: Option<Instant>,
     sharing: bool,
@@ -353,12 +358,38 @@ impl Machine {
         true
     }
 
-    fn hold(&mut self, account: &Acct, attempt: u64, held: Held) -> bool {
+    fn hold(&mut self, account: &Acct, attempt: u64, held: Held) -> (bool, bool) {
         if !self.current(account, attempt) {
-            return false;
+            return (false, false);
         }
         let expires = self.held.as_ref().and_then(|h| h.expires).or(held.expires);
         self.held = Some(Held { expires, ..held });
+        self.held_attempt = attempt;
+        let first_notice = self.notice_scheduled != attempt && self.results_seen != attempt;
+        if first_notice {
+            self.notice_scheduled = attempt;
+        }
+        (true, first_notice)
+    }
+
+    fn mark_reveal_shown(&mut self) {
+        if self.held.is_some() && self.held_attempt != 0 {
+            self.results_seen = self.held_attempt;
+        }
+    }
+
+    fn take_results_announce(&mut self, account: &Acct, attempt: u64, now: Instant) -> bool {
+        if self.account.as_ref() != Some(account)
+            || self.held_attempt != attempt
+            || self.results_seen == attempt
+            || self.results_announced == attempt
+        {
+            return false;
+        }
+        if !self.held.as_ref().is_some_and(|h| h.expires.is_none_or(|at| now < at)) {
+            return false;
+        }
+        self.results_announced = attempt;
         true
     }
 
@@ -384,15 +415,22 @@ impl Machine {
     }
 
     /// Twitch's own list for results that were only the inventory difference.
+    /// When the open's outcome was unknown (`txn` is None), the first unmatched
+    /// OPEN push for the same account while the results are still held upgrades them.
     fn upgrade(&mut self, account: &Acct, open: &OpenPush, tr: &Translator) -> Option<Vec<Pulled>> {
         if self.account.as_ref() != Some(account) || self.opening {
             return None;
         }
+        let now = Instant::now();
         let held = self.held.as_mut()?;
-        if held.txn.as_deref() != Some(open.id.as_str()) || !held.results.provisional {
+        if held.expires.is_some_and(|at| now >= at) || !held.results.provisional {
+            return None;
+        }
+        if held.txn.as_deref().is_some_and(|txn| txn != open.id.as_str()) {
             return None;
         }
         let (results, pulled) = results_from_push(open, &held.basis, &[], tr);
+        held.txn = Some(open.id.clone());
         held.results = results;
         held.share_token = open.token_id.clone();
         Some(pulled)
@@ -584,11 +622,24 @@ pub async fn share() -> Result<(), String> {
 
 /// The viewer has seen the held results (Done).
 pub fn ack_results() {
-    let had = machine().held.take().is_some();
+    let had = {
+        let mut m = machine();
+        let had = m.held.take().is_some();
+        if had {
+            m.held_attempt = 0;
+        }
+        had
+    };
     if had {
         held_changed().notify_one();
         emit_changed(None);
     }
+}
+
+/// A visible Emote Collection is already showing the held reveal, so suppress
+/// the delayed desktop notice without clearing held results.
+pub fn note_reveal_shown() {
+    machine().mark_reveal_shown();
 }
 
 pub fn held_results(account: &AccountKey) -> Option<ChestResults> {
@@ -627,7 +678,8 @@ pub fn owned_pulled(account: &AccountKey) -> Vec<PoolEmote> {
 }
 
 /// The signed-in account changed or signed out: an open in flight is
-/// dropped, held results and pulled emotes are forgotten.
+/// dropped, held results and pulled emotes are forgotten, and every window
+/// receives the new status (never on the caller's lock).
 pub fn on_account_changed() {
     let had = {
         let mut m = machine();
@@ -636,8 +688,14 @@ pub fn on_account_changed() {
         had
     };
     opening_tx().send_replace(false);
-    if had && app().is_some() {
-        tauri::async_runtime::spawn(async { emit_changed(None) });
+    if app().is_some() {
+        tauri::async_runtime::spawn(async move {
+            if had {
+                emit_changed(None);
+            } else {
+                legendary_season::emit_status();
+            }
+        });
     }
 }
 
@@ -840,7 +898,7 @@ async fn keep() {
 /// The network and the app around an open, so the machine can run on a fake.
 #[async_trait::async_trait]
 pub(crate) trait OpenIo: Send + Sync {
-    async fn read(&self, account: &Acct, channel_id: &str) -> SeasonRead;
+    async fn read(&self, account: &Acct, channel_id: &str) -> (SeasonRead, bool);
     async fn ready(&self) -> bool;
     async fn session(&self) -> Option<String>;
     async fn integrity(&self, fresh: bool) -> Option<Integrity>;
@@ -850,13 +908,14 @@ pub(crate) trait OpenIo: Send + Sync {
     fn shown(&self) -> bool;
     fn changed(&self, error: Option<String>);
     fn landed(&self, account: &Acct, pulled: &[Pulled]);
+    fn schedule_results_notice(&self, account: &Acct, attempt: u64, channel_id: &str);
 }
 
 struct LiveIo;
 
 #[async_trait::async_trait]
 impl OpenIo for LiveIo {
-    async fn read(&self, account: &Acct, channel_id: &str) -> SeasonRead {
+    async fn read(&self, account: &Acct, channel_id: &str) -> (SeasonRead, bool) {
         legendary_season::forced_read(&account.key(), channel_id).await
     }
 
@@ -908,6 +967,18 @@ impl OpenIo for LiveIo {
 
     fn landed(&self, account: &Acct, pulled: &[Pulled]) {
         land(account, pulled);
+    }
+
+    fn schedule_results_notice(&self, account: &Acct, attempt: u64, channel_id: &str) {
+        let account = account.clone();
+        let channel_id = channel_id.to_string();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(RESULTS_NOTICE_GRACE).await;
+            let fire = machine().take_results_announce(&account, attempt, Instant::now());
+            if fire {
+                legendary_season::announce_results(&channel_id);
+            }
+        });
     }
 }
 
@@ -1283,14 +1354,18 @@ impl<Io: OpenIo> Run<'_, Io> {
         lock(self.machine).current(&self.account, self.attempt)
     }
 
-    fn end(&self, error: Option<&str>) {
+    fn end_words(&self, error: Option<String>) {
         let ended = lock(self.machine).finish(&self.account, self.attempt, Instant::now());
         if ended {
-            self.io.changed(error.map(|key| self.tr.t(key)));
+            self.io.changed(error);
         }
     }
 
-    async fn read(&self) -> SeasonRead {
+    fn end(&self, error: Option<&str>) {
+        self.end_words(error.map(|key| self.tr.t(key)));
+    }
+
+    async fn read(&self) -> (SeasonRead, bool) {
         self.io.read(&self.account, &self.channel_id).await
     }
 
@@ -1309,22 +1384,29 @@ impl<Io: OpenIo> Run<'_, Io> {
             basis: basis.clone(),
             expires: self.io.shown().then(|| Instant::now() + HOLD_FOR),
         };
-        {
+        let schedule_notice = {
             let mut m = lock(self.machine);
-            if !m.hold(&self.account, self.attempt, held) {
+            let (kept, first_notice) = m.hold(&self.account, self.attempt, held);
+            if !kept {
                 return false;
             }
             m.record_owned(&self.account, &pulled);
-        }
+            first_notice
+        };
         self.io.landed(&self.account, &pulled);
         self.io.changed(None);
+        if schedule_notice {
+            self.io
+                .schedule_results_notice(&self.account, self.attempt, &self.channel_id);
+        }
         true
     }
 
     async fn go(&self, mut pushes: broadcast::Receiver<ChestPush>) {
-        let before = match self.read().await {
+        let before = match self.read().await.0 {
             SeasonRead::Answer(answer) => answer,
             SeasonRead::Null => return self.end(Some("legendary-open-error-unavailable")),
+            SeasonRead::Refused(why) => return self.end_words(Some(why)),
             SeasonRead::Failed(_) => return self.end(Some("legendary-open-error-other")),
         };
         let opened = before.chests;
@@ -1398,11 +1480,14 @@ impl<Io: OpenIo> Run<'_, Io> {
                 },
                 _ = until(next_read) => {
                     next_read = reads.next();
-                    let SeasonRead::Answer(now) = self.read().await else {
+                    let (SeasonRead::Answer(now), accepted) = self.read().await else {
                         continue;
                     };
                     if !self.still() {
                         return;
+                    }
+                    if !accepted {
+                        continue;
                     }
                     dropped |= now.chests.total() < opened.total();
                     match &matched {
@@ -1438,18 +1523,16 @@ impl<Io: OpenIo> Run<'_, Io> {
         }
         if matched.is_none() && !provisional {
             match self.read().await {
-                SeasonRead::Answer(now) if now.chests.total() < opened.total() => {
+                (SeasonRead::Answer(now), true) if now.chests.total() < opened.total() => {
                     let results = results_from_diff(&basis, &now, true, &self.tr);
                     if !self.hold(results, txn, None, &basis) {
                         return;
                     }
                 }
-                SeasonRead::Answer(_) => {
+                (SeasonRead::Answer(_), true) => {
                     return self.end(Some("legendary-open-error-nothing-opened"))
                 }
-                SeasonRead::Null | SeasonRead::Failed(_) => {
-                    return self.end(Some("legendary-result-late"))
-                }
+                _ => return self.end(Some("legendary-result-late")),
             }
         }
         self.end(None);
@@ -1561,6 +1644,8 @@ mod tests {
     #[derive(Clone)]
     enum Read {
         Answer(ChestCounts, Vec<&'static str>),
+        Discarded(ChestCounts, Vec<&'static str>),
+        Refused(&'static str),
         Failed,
     }
 
@@ -1575,6 +1660,7 @@ mod tests {
         after_send: Mutex<Vec<(Duration, ChestPush)>>,
         errors: Mutex<Vec<Option<String>>>,
         landed: Mutex<Vec<Vec<String>>>,
+        notices: Mutex<Vec<(u64, String)>>,
     }
 
     impl Fake {
@@ -1590,6 +1676,7 @@ mod tests {
                 after_send: Mutex::new(Vec::new()),
                 errors: Mutex::new(Vec::new()),
                 landed: Mutex::new(Vec::new()),
+                notices: Mutex::new(Vec::new()),
             }
         }
 
@@ -1610,7 +1697,7 @@ mod tests {
 
     #[async_trait::async_trait]
     impl OpenIo for Fake {
-        async fn read(&self, _account: &Acct, _channel_id: &str) -> SeasonRead {
+        async fn read(&self, _account: &Acct, _channel_id: &str) -> (SeasonRead, bool) {
             self.read_count.fetch_add(1, Ordering::SeqCst);
             let next = {
                 let mut reads = self.reads.lock().unwrap();
@@ -1622,9 +1709,14 @@ mod tests {
             };
             match next {
                 Some(Read::Answer(chests, owned)) => {
-                    SeasonRead::Answer(answer(chests, &owned, Some((4, 10))))
+                    (SeasonRead::Answer(answer(chests, &owned, Some((4, 10)))), true)
                 }
-                Some(Read::Failed) | None => SeasonRead::Failed("read failed".into()),
+                Some(Read::Discarded(chests, owned)) => (
+                    SeasonRead::Answer(answer(chests, &owned, Some((4, 10)))),
+                    false,
+                ),
+                Some(Read::Refused(why)) => (SeasonRead::Refused(why.into()), false),
+                Some(Read::Failed) | None => (SeasonRead::Failed("read failed".into()), true),
             }
         }
 
@@ -1690,6 +1782,13 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push(pulled.iter().map(|p| p.id.clone()).collect());
+        }
+
+        fn schedule_results_notice(&self, _account: &Acct, attempt: u64, channel_id: &str) {
+            self.notices
+                .lock()
+                .unwrap()
+                .push((attempt, channel_id.to_string()));
         }
     }
 
@@ -2091,7 +2190,7 @@ mod tests {
             basis: Basis::default(),
             expires: None,
         };
-        assert!(m.hold(&acct(), first, held));
+        assert!(m.hold(&acct(), first, held).0);
         assert!(m.finish(&acct(), first, Instant::now()));
         assert_eq!(m.claim(&acct()), Err(Refusal::ResultsWaiting));
         m.held = None;
@@ -2125,7 +2224,7 @@ mod tests {
             basis: Basis::default(),
             expires: None,
         };
-        assert!(m.hold(&acct(), attempt, held));
+        assert!(m.hold(&acct(), attempt, held).0);
         tokio::time::advance(Duration::from_secs(3600)).await;
         assert!(!m.expire(Instant::now()), "no window shown yet: still held");
         assert!(m.start_expiry(Instant::now()));
@@ -2307,7 +2406,7 @@ mod tests {
             basis: basis.clone(),
             expires: None,
         };
-        assert!(m.hold(&acct(), attempt, held));
+        assert!(m.hold(&acct(), attempt, held).0);
         assert_eq!(
             m.take_share(&acct()),
             Ok((CHANNEL.to_string(), "share-1".to_string()))
@@ -2472,6 +2571,118 @@ mod tests {
         assert_eq!(
             en().t_args("legendary-result-summary", &[("count", count(1))]),
             "You opened 1 Emote Chest"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_season_read_ends_the_open_with_rusts_own_words() {
+        let wrong = en().t("legendary-wrong-account");
+        let fake = Fake::new(
+            vec![Read::Refused(Box::leak(wrong.clone().into_boxed_str()))],
+            vec![txn("t1")],
+        );
+        let machine = Mutex::new(Machine::default());
+        run(&fake, &machine).await;
+        assert_eq!(fake.sent.load(Ordering::SeqCst), 0);
+        assert_eq!(fake.last_error().as_deref(), Some(wrong.as_str()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_discarded_read_does_not_count_as_proof_the_chests_dropped() {
+        let fake = Fake::new(
+            vec![
+                Read::Answer(paid(1), vec![LUL_UNCOMMON]),
+                Read::Discarded(ChestCounts::default(), vec![LUL_UNCOMMON, WHOA_RARE]),
+                Read::Answer(ChestCounts::default(), vec![LUL_UNCOMMON, WHOA_RARE]),
+            ],
+            vec![txn("t1")],
+        )
+        .during(opened("t1", vec![pull(WHOA_RARE, "WhoaFaceRare", Tier::Rare)]));
+        let machine = Mutex::new(Machine::default());
+        run(&fake, &machine).await;
+        assert_eq!(
+            fake.read_count.load(Ordering::SeqCst),
+            3,
+            "the discarded 2 s read did not stop the loop before the accepted 5 s read"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn results_notice_schedules_once_per_open_and_respects_reveal_ack() {
+        let fake = Fake::new(
+            vec![
+                Read::Answer(paid(1), vec![LUL_UNCOMMON]),
+                Read::Answer(ChestCounts::default(), vec![LUL_UNCOMMON, WHOA_RARE]),
+            ],
+            vec![txn("t1")],
+        )
+        .after(
+            Duration::from_secs(3),
+            opened("t1", vec![pull(WHOA_RARE, "WhoaFaceRare", Tier::Rare)]),
+        );
+        let machine = Mutex::new(Machine::default());
+        run(&fake, &machine).await;
+        let notices = fake.notices.lock().unwrap().clone();
+        assert_eq!(notices.len(), 1, "provisional + push upgrade schedule once");
+        let attempt = notices[0].0;
+        assert!(
+            lock(&machine).take_results_announce(&acct(), attempt, Instant::now()),
+            "fires when unacked after grace"
+        );
+        assert!(
+            !lock(&machine).take_results_announce(&acct(), attempt, Instant::now()),
+            "never fires twice for one open"
+        );
+
+        let machine2 = Mutex::new(Machine::default());
+        let fake2 = Fake::new(
+            vec![
+                Read::Answer(paid(1), vec![LUL_UNCOMMON]),
+                Read::Answer(ChestCounts::default(), vec![LUL_UNCOMMON, WHOA_RARE]),
+            ],
+            vec![txn("t2")],
+        )
+        .during(opened("t2", vec![pull(WHOA_RARE, "WhoaFaceRare", Tier::Rare)]));
+        run(&fake2, &machine2).await;
+        let attempt2 = fake2.notices.lock().unwrap()[0].0;
+        lock(&machine2).mark_reveal_shown();
+        assert!(
+            !lock(&machine2).take_results_announce(&acct(), attempt2, Instant::now()),
+            "reveal shown suppresses the delayed notice without clearing held results"
+        );
+        assert!(held(&machine2).is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unknown_outcome_provisional_result_upgrades_from_first_unmatched_open_for_same_account() {
+        let fake = Fake::new(
+            vec![
+                Read::Answer(paid(1), vec![LUL_UNCOMMON]),
+                Read::Answer(ChestCounts::default(), vec![LUL_UNCOMMON, POG_DIVINE]),
+            ],
+            vec![SendOutcome::Http(502, String::new())],
+        );
+        let machine = Mutex::new(Machine::default());
+        run(&fake, &machine).await;
+        assert!(held(&machine).expect("provisional").provisional);
+        let push = OpenPush {
+            id: "late-unknown".into(),
+            results: vec![pull(POG_DIVINE, "PogChampDivine", Tier::Divine)],
+            token_id: Some("share-u".into()),
+            ..OpenPush::default()
+        };
+        let other = Acct {
+            user_id: "999".into(),
+            generation: 1,
+        };
+        assert!(lock(&machine).upgrade(&other, &push, &en()).is_none());
+        assert!(lock(&machine).upgrade(&acct(), &push, &en()).is_some());
+        let upgraded = held(&machine).expect("upgraded");
+        assert!(!upgraded.provisional);
+        assert_eq!(upgraded.share_label.as_deref(), Some("Share in chat"));
+        assert!(
+            lock(&machine).upgrade(&acct(), &push, &en()).is_none(),
+            "a second push does not re-upgrade"
         );
     }
 }

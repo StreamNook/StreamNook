@@ -1382,7 +1382,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
         }}
       >
         <EmotePickerPanel
-          open={emotesOpen}
+          open={emotesOpen && !paused}
           onClose={() => setEmotesOpen(false)}
           ignoreRef={composerRef}
           emotes={emotes}

@@ -67,4 +67,11 @@ describe('Legendary Emotes wiring (source pins: these hosts need a full app to m
       .filter((p) => /legendaryRequest|takeLegendaryRequest|requestLegendaryCollection/.test(src(p)));
     expect(offenders).toEqual([]);
   });
+
+  it('the Island skips held-results notices while the reveal is already on screen', () => {
+    const text = src('src/components/DynamicIsland.tsx');
+    const start = text.indexOf('    useLegendaryChestsWaiting(!IS_MOBILE, (notice) => {');
+    const body = text.slice(start, text.indexOf('\n    });', start));
+    expect(body).toContain("useLegendaryStore.getState().revealShown > 0 && notice.line === say('legendary-entry-results')");
+  });
 });

@@ -102,4 +102,11 @@ describe('LegendaryStrip', () => {
     await render();
     expect(q('[data-legendary-strip]')).toBeNull();
   });
+
+  it('wraps longer localized chest copy up to two lines instead of single-line truncating', async () => {
+    await render();
+    const text = q('[data-legendary-strip] span');
+    expect(text?.className).toContain('line-clamp-2');
+    expect(text?.className).not.toContain('truncate');
+  });
 });

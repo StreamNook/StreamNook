@@ -479,6 +479,14 @@ pub fn init(app: AppHandle) {
 /// Called from `save_settings` alongside `ChatRules::refresh` and
 /// `StreamerMode::refresh`, so a toggle takes effect without a restart and
 /// disabled genuinely costs nothing: no task, no timer, no connection.
+fn should_poll(settings: &Settings) -> bool {
+    let n = &settings.live_notifications;
+    n.enabled
+        && (n.show_gift_sub_notifications
+            || n.show_twitch_reward_notifications
+            || n.show_legendary_chest_notifications)
+}
+
 pub fn refresh(settings: &Settings) {
     let on = settings.live_notifications.enabled;
     let gifts = on && settings.live_notifications.show_gift_sub_notifications;
@@ -489,7 +497,7 @@ pub fn refresh(settings: &Settings) {
     } else if !rewards {
         REWARDS_ON.store(false, Ordering::Release);
     }
-    let want = gifts || rewards;
+    let want = should_poll(settings);
 
     let mut guard = POLL.lock().unwrap_or_else(|p| p.into_inner());
     match (want, guard.is_some()) {
@@ -750,5 +758,20 @@ mod tests {
         // and those link to a real channel. Documented so a future category
         // does not inherit the assumption silently.
         assert_eq!(channel_login_from_url("www.twitch.tv/inventory"), Some("inventory".into()));
+    }
+
+    #[test]
+    fn poll_runs_when_only_legendary_chest_notifications_are_enabled() {
+        let mut s = Settings::default();
+        s.live_notifications.enabled = true;
+        s.live_notifications.show_gift_sub_notifications = false;
+        s.live_notifications.show_twitch_reward_notifications = false;
+        s.live_notifications.show_legendary_chest_notifications = true;
+        assert!(should_poll(&s));
+        s.live_notifications.show_legendary_chest_notifications = false;
+        assert!(!should_poll(&s));
+        s.live_notifications.show_legendary_chest_notifications = true;
+        s.live_notifications.enabled = false;
+        assert!(!should_poll(&s));
     }
 }

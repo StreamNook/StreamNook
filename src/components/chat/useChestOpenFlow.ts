@@ -8,10 +8,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { LEGENDARY_OPEN_CHANGED_EVENT, readOpenChanged } from '../../services/legendaryChests';
+import { useLegendaryStore } from '../../stores/legendaryStore';
 
 export type ChestPhase = 'idle' | 'spinning' | 'settled' | 'results';
 
 export const OPEN_GIVE_UP_MS = 35_000;
+export const OPEN_HARD_CEILING_MS = 60_000;
 
 export interface ChestOpenFlow {
   phase: ChestPhase;
@@ -30,10 +32,13 @@ export function useChestOpenFlow(channelId: string | null, settleMs = 0): ChestO
   const [error, setError] = useState<string | null>(null);
   const pressed = useRef(false);
   const giveUp = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hardGuard = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearGiveUp = useCallback(() => {
     if (giveUp.current !== null) clearTimeout(giveUp.current);
     giveUp.current = null;
+    if (hardGuard.current !== null) clearTimeout(hardGuard.current);
+    hardGuard.current = null;
   }, []);
 
   const stop = useCallback(
@@ -90,8 +95,11 @@ export function useChestOpenFlow(channelId: string | null, settleMs = 0): ChestO
     setPhase('spinning');
     clearGiveUp();
     giveUp.current = setTimeout(() => {
-      if (pressed.current) stop(null);
+      if (pressed.current && useLegendaryStore.getState().status?.opening !== true) stop(null);
     }, OPEN_GIVE_UP_MS);
+    hardGuard.current = setTimeout(() => {
+      if (pressed.current) stop(null);
+    }, OPEN_HARD_CEILING_MS);
     invoke<unknown>('open_legendary_chests', { channelId })
       .then((answer) => {
         if ((answer as { opening?: unknown } | null)?.opening === false && pressed.current) stop(null);

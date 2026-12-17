@@ -15,7 +15,7 @@ import { ISLAND_COLLAPSE_MS, islandCollapsesOn, islandOpenLayers, islandZIndex }
 import { useBadgeSpotlightStore } from '../stores/badgeSpotlightStore';
 import { requestChangelog } from '../utils/changelogEvents';
 import { requestWallet } from '../utils/walletRequest';
-import { openLegendaryCollection, watchedTwitchLogin } from '../stores/legendaryStore';
+import { openLegendaryCollection, useLegendaryStore, watchedTwitchLogin } from '../stores/legendaryStore';
 import { EmoteChestGlyph } from './icons/EmoteChestGlyph';
 import { legendaryIslandEntry } from '../services/legendaryChests';
 import { useLegendaryChestsWaiting } from '../hooks/useLegendaryChestsWaiting';
@@ -1483,6 +1483,7 @@ const DynamicIsland = () => {
 
     useLegendaryChestsWaiting(!IS_MOBILE, (notice) => {
         if (!notificationsEnabled || !showLegendaryChestNotifications) return;
+        if (useLegendaryStore.getState().revealShown > 0 && notice.line === say('legendary-entry-results')) return;
         if (useDynamicIsland) addNotification(legendaryIslandEntry(notice, Date.now()));
         if (soundEnabled) playNotificationSound();
         if (useToast) {

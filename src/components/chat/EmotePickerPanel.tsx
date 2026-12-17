@@ -683,7 +683,9 @@ function EmotePickerPanelView({
     hasPickerProvider: !!pickerProvider,
   });
   const legendaryStatus = useLegendaryStore((s) => s.status);
-  const legendaryEntry = isTwitch && !isWhisper && !!channelLogin && !!legendaryStatus?.can_show_entry;
+  const legendaryRoom = isTwitch && !isWhisper && !!channelLogin;
+  const legendaryEntry = legendaryRoom && !!legendaryStatus?.can_show_entry;
+  const legendaryPending = legendaryRoom && legendaryStatus === null;
   const legendaryWaiting = legendaryEntry && !!legendaryStatus?.results_waiting;
 
   const [mounted, setMounted] = useState(open);
@@ -702,6 +704,8 @@ function EmotePickerPanelView({
       setMounted(true);
       setFullyClosed(false);
       setDetour(legendaryWaiting ? 'collection' : null);
+    } else {
+      setDetour(null);
     }
   }
   const [seenCollectionRequest, setSeenCollectionRequest] = useState(collectionRequest);
@@ -910,11 +914,18 @@ function EmotePickerPanelView({
       for (const fn of unlisteners) fn();
     };
   }, [open, pickerProvider]);
+  const notedOpenRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open) notedOpenRef.current = null;
+  }, [open]);
   const pickerKey = `${pickerProvider}|${channelLogin ?? ''}|${channelId ?? ''}|${rustTab ? selectedProvider : ''}|${pickerQuery}|${favoritesVersion}|${pickerProvider ? usageVersion : 0}|${pickerProvider ? legendaryVersion : 0}|${localeRevision}`;
   const [picker, setPicker] = useState<{ key: string; answer: PickerAnswer } | null>(null);
   useEffect(() => {
     if (!open || !pickerProvider || (!channelLogin && !isWhisper)) return;
     let cancelled = false;
+    const openKey = `${pickerProvider}|${channelId || ''}`;
+    const opening = notedOpenRef.current !== openKey;
+    if (opening) notedOpenRef.current = openKey;
     void invoke<PickerAnswer>('emote_picker', {
       provider: pickerProvider,
       channel: channelLogin ?? '',
@@ -922,6 +933,7 @@ function EmotePickerPanelView({
       tab: rustTab ? selectedProvider : null,
       query: pickerQuery,
       tier: inlineEmoteTier(),
+      opening,
     })
       .then((answer) => {
         if (!cancelled) setPicker({ key: pickerKey, answer });
@@ -1469,9 +1481,15 @@ function EmotePickerPanelView({
               )}
             </div>
           )}
-          {legendaryEntry && legendaryStatus && (
+          {legendaryEntry && legendaryStatus ? (
             <LegendaryEntryButton status={legendaryStatus} onOpen={() => setDetour('collection')} />
-          )}
+          ) : legendaryPending ? (
+            <span
+              aria-hidden="true"
+              data-legendary-slot=""
+              className={`inline-flex shrink-0 ${IS_MOBILE ? 'h-8 w-8' : 'h-7 w-7'}`}
+            />
+          ) : null}
           {onPopOut && (
             <Tooltip content={translate('emote-menu-pop-out')} side="top">
               <button

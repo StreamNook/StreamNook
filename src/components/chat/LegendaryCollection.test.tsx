@@ -344,4 +344,37 @@ describe('LegendaryCollection', () => {
     expect(q('[data-legendary-ends]')?.getAttribute('data-legendary-ends')).toBe('2026-12-28T18:00:00Z');
     expect(q('[data-legendary-ends]')?.textContent).toBe('Ends in 12 days');
   });
+
+  it('acks reveal and marks revealShown when held results show while open, without acking results', async () => {
+    state.view = view({
+      results: {
+        pulls: [{ id: 'Kappa-epic', token: 'KappaEpic', tier: 'epic', family: 'Kappa', count: 1, new: true }],
+        duplicates: [],
+        summary: 'You opened 1 Emote Chest',
+        bonus_line: null,
+        provisional: false,
+        late_line: null,
+        share_label: null,
+        introductory: false,
+      },
+    });
+    await render();
+    expect(useLegendaryStore.getState().revealShown).toBe(1);
+    expect(calls('legendary_ack').map(([, args]) => args)).toContainEqual({ kind: 'reveal' });
+    expect(calls('legendary_ack').map(([, args]) => args)).not.toContainEqual({ kind: 'results' });
+  });
+
+  it('never calls legendary_collection or refreshes on events while open is false', async () => {
+    await act(async () => {
+      root.render(<LegendaryCollection open={false} channelId="42" chestActions onBack={onBack} onInsert={onInsert} />);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(calls('legendary_collection')).toHaveLength(0);
+    expect(handlers.has('legendary-emotes-updated')).toBe(false);
+    act(() => handlers.get('legendary-open-changed')?.({ payload: { opening: false, results_waiting: true, error: null } }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(calls('legendary_collection')).toHaveLength(0);
+  });
 });

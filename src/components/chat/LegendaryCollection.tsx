@@ -19,7 +19,7 @@ import { useThemeDark } from '../../mobile/chat/overVideo';
 import { useStillChat } from '../../utils/lowPower';
 import { IMG_DECODING, IS_MOBILE } from '../../utils/platform';
 import { LEGENDARY_TIERS, LEGENDARY_TIER_WORD_KEY, twitchEmoteImageUrl } from '../../utils/legendaryName';
-import { useLegendaryStore } from '../../stores/legendaryStore';
+import { noteRevealShown, useLegendaryStore } from '../../stores/legendaryStore';
 import {
   LEGENDARY_OPEN_CHANGED_EVENT,
   LEGENDARY_UPDATED_EVENT,
@@ -43,11 +43,12 @@ const LADDER = {
 const CARD = 'rounded-xl bg-glass-raised/60 p-3';
 const TOP_DOWN = [...LEGENDARY_TIERS].reverse();
 
-function useCollectionView(channelId: string | null) {
+function useCollectionView(channelId: string | null, open: boolean) {
   const revision = useLocale().revision;
   const [asked, setAsked] = useState(0);
   const [answer, setAnswer] = useState<LegendaryCollectionView | null>(null);
   useEffect(() => {
+    if (!open) return;
     let cancelled = false;
     invoke<unknown>('legendary_collection', { channelId })
       .then((raw) => {
@@ -58,8 +59,9 @@ function useCollectionView(channelId: string | null) {
     return () => {
       cancelled = true;
     };
-  }, [channelId, revision, asked]);
+  }, [channelId, open, revision, asked]);
   useEffect(() => {
+    if (!open) return;
     let cancelled = false;
     const stops: Array<() => void> = [];
     const keep = (fn: () => void) => {
@@ -75,7 +77,7 @@ function useCollectionView(channelId: string | null) {
       cancelled = true;
       for (const fn of stops) fn();
     };
-  }, []);
+  }, [open]);
   const refresh = useCallback(() => setAsked((n) => n + 1), []);
   return { view: answer, refresh };
 }
@@ -278,7 +280,7 @@ export function LegendaryCollection({ open, channelId, chestActions, onBack, onI
   const dark = useThemeDark();
   const still = useStillChat();
   const roomId = chestActions ? channelId : null;
-  const { view, refresh } = useCollectionView(roomId);
+  const { view, refresh } = useCollectionView(roomId, open);
   const flow = useChestOpenFlow(roomId);
   const storeOpening = useLegendaryStore((s) => s.status?.opening === true);
   const [dismissed, setDismissed] = useState<LegendaryCollectionView | null>(null);
@@ -286,6 +288,17 @@ export function LegendaryCollection({ open, channelId, chestActions, onBack, onI
 
   const held = view && view !== dismissed ? view.results : null;
   const revealing = flow.phase !== 'idle' || !!held;
+  const heldShown = open && !!held;
+  const revealVisible = open && revealing;
+  useEffect(() => {
+    if (!revealVisible) return;
+    noteRevealShown(true);
+    return () => noteRevealShown(false);
+  }, [revealVisible]);
+  useEffect(() => {
+    if (!heldShown) return;
+    void invoke('legendary_ack', { kind: 'reveal' }).catch(() => {});
+  }, [heldShown]);
   const season = view?.season ?? null;
   const busy = flow.phase !== 'idle' || storeOpening || !!view?.status.opening;
   const canOpen = !!season?.can_open;

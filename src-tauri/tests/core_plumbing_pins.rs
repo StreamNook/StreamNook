@@ -730,3 +730,13 @@ fn only_the_counts_timer_awaits_the_manifest() {
         assert_eq!(live.matches("client_config::get()").count(), calls, "{name}");
     }
 }
+
+#[test]
+fn account_change_always_re_emits_legendary_chest_status() {
+    const LEGENDARY_CHESTS: &str = include_str!("../src/services/legendary_chests.rs");
+    let bump = body(TWITCH_SERVICE, "pub(crate) fn bump_account_generation(");
+    assert!(bump.contains("legendary_chests::on_account_changed()"));
+    let changed = body(LEGENDARY_CHESTS, "pub fn on_account_changed(");
+    assert!(changed.contains("legendary_season::emit_status()"));
+    assert!(!changed.contains("if had && app().is_some()"));
+}

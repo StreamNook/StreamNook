@@ -32,14 +32,16 @@ export function LegendaryStrip({ onOpen }: { onOpen: () => void }): ReactNode {
       {shown && (
         <motion.div key={results ? 'results' : 'chests'} {...FOLD} className="overflow-hidden" data-legendary-strip={results ? 'results' : 'chests'}>
           <div className="px-2.5 pt-1.5">
-            <div className={`${GLAZE_BANNER} flex items-center gap-2 py-1 pl-2.5 pr-1`} style={BANNER_STYLE}>
+            <div className={`${GLAZE_BANNER} flex items-center gap-1.5 py-1 pl-2.5 pr-1`} style={BANNER_STYLE}>
               <EmoteChestGlyph size={15} className="shrink-0 text-accent-on-surface" />
-              <span className="min-w-0 flex-1 truncate py-1 text-[12px] font-semibold text-textPrimary">{line}</span>
+              <span className="min-w-0 flex-1 line-clamp-2 py-1 text-[12px] font-semibold leading-tight text-textPrimary">
+                {line}
+              </span>
               <button
                 type="button"
                 onClick={onOpen}
                 data-legendary-strip-open=""
-                className={`${ACCENT_BUTTON} h-7 shrink-0 px-3.5 !text-[12px]`}
+                className={`${ACCENT_BUTTON} h-7 shrink-0 px-3 !text-[12px]`}
                 style={ACCENT_FILL}
               >
                 {t('legendary-open')}

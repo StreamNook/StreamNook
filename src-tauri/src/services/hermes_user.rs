@@ -31,6 +31,7 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 use crate::services::auth_proxy::TWITCH_WEB_CLIENT_ID;
 use crate::services::legendary_chests::LegendaryStatus;
 use crate::services::legendary_emotes::Tier;
+use crate::services::legendary_season::AccountKey;
 
 const HERMES_URL: &str = "wss://hermes.twitch.tv/v1?clientId=";
 const HANDSHAKE: Duration = Duration::from_secs(10);
@@ -295,7 +296,7 @@ pub(crate) enum Frame {
     Authenticated,
     AuthRefused(String),
     Subscribed(Option<Topic>),
-    SubscribeRefused(String),
+    SubscribeRefused(Option<Topic>, String),
     Notification(String),
     Reconnect,
     Other,
@@ -326,14 +327,14 @@ pub(crate) fn read_frame(text: &str) -> Frame {
         }
         "subscribeResponse" => {
             let response = &v["subscribeResponse"];
+            let topic = response["subscription"]["id"]
+                .as_str()
+                .and_then(Topic::from_sub_id)
+                .or_else(|| v["parentId"].as_str().and_then(Topic::from_sub_id));
             if response["result"].as_str() == Some("ok") {
-                Frame::Subscribed(
-                    response["subscription"]["id"]
-                        .as_str()
-                        .and_then(Topic::from_sub_id),
-                )
+                Frame::Subscribed(topic)
             } else {
-                Frame::SubscribeRefused(refusal_code(response))
+                Frame::SubscribeRefused(topic, refusal_code(response))
             }
         }
         "notification" => v["notification"]["pubsub"]
@@ -492,8 +493,92 @@ enum End {
     Dropped(String),
 }
 
+#[async_trait::async_trait]
+trait HermesSocket: Send {
+    async fn recv(&mut self) -> Option<Result<Message, String>>;
+    async fn send(&mut self, message: Message) -> Result<(), String>;
+    async fn close(&mut self);
+}
+
+#[async_trait::async_trait]
+trait HermesIo: Send + Sync {
+    type Socket: HermesSocket;
+    async fn connect(&self, url: &str) -> Result<Self::Socket, String>;
+    fn current_account(&self) -> Option<AccountKey>;
+    async fn web_session(&self) -> Option<String>;
+    fn on_push(&self, push: ChestPush);
+    fn on_ready(&self, up: bool);
+    fn on_resubscribed(&self);
+    fn jitter(&self) -> u64;
+}
+
+type LiveWs = tokio_tungstenite::WebSocketStream<
+    tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+>;
+
+struct LiveSocket {
+    write: futures_util::stream::SplitSink<LiveWs, Message>,
+    read: futures_util::stream::SplitStream<LiveWs>,
+}
+
+#[async_trait::async_trait]
+impl HermesSocket for LiveSocket {
+    async fn recv(&mut self) -> Option<Result<Message, String>> {
+        self.read.next().await.map(|r| r.map_err(|e| e.to_string()))
+    }
+
+    async fn send(&mut self, message: Message) -> Result<(), String> {
+        self.write.send(message).await.map_err(|e| e.to_string())
+    }
+
+    async fn close(&mut self) {
+        let _ = self.write.close().await;
+    }
+}
+
+struct LiveIo;
+
+#[async_trait::async_trait]
+impl HermesIo for LiveIo {
+    type Socket = LiveSocket;
+
+    async fn connect(&self, url: &str) -> Result<Self::Socket, String> {
+        let (ws, _) = connect_async(url).await.map_err(|e| e.to_string())?;
+        let (write, read) = ws.split();
+        Ok(LiveSocket { write, read })
+    }
+
+    fn current_account(&self) -> Option<AccountKey> {
+        crate::services::legendary_season::current_account()
+    }
+
+    async fn web_session(&self) -> Option<String> {
+        crate::services::twitch_web_gql::app_web_session().await
+    }
+
+    fn on_push(&self, push: ChestPush) {
+        log_first(&push);
+        let _ = pushes().send(push);
+    }
+
+    fn on_ready(&self, up: bool) {
+        ready().send_replace(up);
+    }
+
+    fn on_resubscribed(&self) {
+        crate::services::legendary_season::note_push_resubscribed();
+    }
+
+    fn jitter(&self) -> u64 {
+        rand::random::<u64>()
+    }
+}
+
 async fn run() {
-    let mut watches = Watches::new();
+    run_with(&LiveIo, Watches::new()).await;
+}
+
+async fn run_with<Io: HermesIo>(io: &Io, mut watches: Watches) {
     let mut linger = Linger::default();
     let mut refused: Option<Identity> = None;
     let mut failures: u32 = 0;
@@ -505,14 +590,19 @@ async fn run() {
             watches.changed().await;
             continue;
         }
-        let Some(account) = crate::services::legendary_season::current_account() else {
+        let moves = *watches.account.borrow();
+        let Some(account) = io.current_account() else {
             watches.changed_or(recheck).await;
             continue;
         };
-        let Some(token) = crate::services::twitch_web_gql::app_web_session().await else {
+        let Some(token) = io.web_session().await else {
             watches.changed_or(recheck).await;
             continue;
         };
+        if *watches.account.borrow() != moves || io.current_account().as_ref() != Some(&account) {
+            failures = 0;
+            continue;
+        }
         let identity = Identity::of(&account.user_id, account.generation, &token);
         if refused.as_ref() == Some(&identity) {
             watches.changed_or(recheck).await;
@@ -520,8 +610,8 @@ async fn run() {
         }
         refused = None;
         let started = Instant::now();
-        let end = session(&identity.user_id, &token, &mut watches, &mut linger).await;
-        ready().send_replace(false);
+        let end = session_with(io, &identity.user_id, &token, moves, &mut watches, &mut linger).await;
+        io.on_ready(false);
         match end {
             End::Unwanted | End::AccountMoved => failures = 0,
             End::Refused(why) => {
@@ -534,7 +624,7 @@ async fn run() {
                     failures = 0;
                 }
                 log::debug!("[Hermes] socket ended: {why}");
-                if back_off(&mut watches, failures).await {
+                if back_off(&mut watches, failures, io.jitter()).await {
                     failures = 0;
                 } else {
                     failures = failures.saturating_add(1);
@@ -546,9 +636,9 @@ async fn run() {
 
 /// Waits out the retry delay. True when an open started meanwhile, which
 /// retries at once on the open's short steps.
-async fn back_off(watches: &mut Watches, failures: u32) -> bool {
+async fn back_off(watches: &mut Watches, failures: u32, jitter: u64) -> bool {
     let opening = watches.inputs().opening;
-    let at = Instant::now() + retry_delay(opening, failures, rand::random::<u64>());
+    let at = Instant::now() + retry_delay(opening, failures, jitter);
     loop {
         tokio::select! {
             _ = sleep_until(at) => return false,
@@ -611,21 +701,31 @@ fn log_first(push: &ChestPush) {
     }
 }
 
-async fn session(user_id: &str, token: &str, watches: &mut Watches, linger: &mut Linger) -> End {
+async fn session_with<Io: HermesIo>(
+    io: &Io,
+    user_id: &str,
+    token: &str,
+    moves: u64,
+    watches: &mut Watches,
+    linger: &mut Linger,
+) -> End {
     let url = format!("{HERMES_URL}{TWITCH_WEB_CLIENT_ID}");
-    let ws = match timeout(HANDSHAKE, connect_async(url.as_str())).await {
-        Ok(Ok((ws, _))) => ws,
-        Ok(Err(e)) => return End::Dropped(e.to_string()),
+    let mut socket = match timeout(HANDSHAKE, io.connect(url.as_str())).await {
+        Ok(Ok(socket)) => socket,
+        Ok(Err(e)) => return End::Dropped(e),
         Err(_) => return End::Dropped("connect timed out".into()),
     };
-    let (mut write, mut read) = ws.split();
-    let moves = *watches.account.borrow();
+    if *watches.account.borrow() != moves {
+        socket.close().await;
+        return End::AccountMoved;
+    }
     let mut pending: HashSet<Topic> = HashSet::new();
+    let mut dropped_topics: HashSet<Topic> = HashSet::new();
     let mut deadline = Instant::now() + HANDSHAKE;
     let mut recheck = linger.wanted(&watches.inputs(), Instant::now()).1;
     loop {
         tokio::select! {
-            incoming = read.next() => {
+            incoming = socket.recv() => {
                 deadline = Instant::now() + LIVENESS;
                 let text = match incoming {
                     Some(Ok(Message::Text(text))) => text,
@@ -636,7 +736,7 @@ async fn session(user_id: &str, token: &str, watches: &mut Watches, linger: &mut
                         return End::Dropped("closed by server".into());
                     }
                     Some(Ok(_)) => continue,
-                    Some(Err(e)) => return End::Dropped(e.to_string()),
+                    Some(Err(e)) => return End::Dropped(e),
                     None => return End::Dropped("closed by server".into()),
                 };
                 let outgoing = match read_frame(&text) {
@@ -655,19 +755,32 @@ async fn session(user_id: &str, token: &str, watches: &mut Watches, linger: &mut
                             .collect()
                     }
                     Frame::AuthRefused(code) => return End::Refused(format!("Hermes refused the sign-in ({code})")),
-                    Frame::SubscribeRefused(code) => return End::Refused(format!("Hermes refused a subscription ({code})")),
+                    Frame::SubscribeRefused(topic, code) => match topic {
+                        None | Some(Topic::ChestEvents) => {
+                            return End::Refused(format!("Hermes refused chest events ({code})"));
+                        }
+                        Some(other) => {
+                            pending.remove(&other);
+                            if dropped_topics.insert(other) {
+                                log::info!(
+                                    "[Hermes] topic {} refused ({code}); keeping the socket without it",
+                                    other.prefix()
+                                );
+                            }
+                            Vec::new()
+                        }
+                    },
                     Frame::Subscribed(Some(topic)) => {
                         pending.remove(&topic);
                         if topic == Topic::ChestEvents {
-                            ready().send_replace(true);
-                            crate::services::legendary_season::note_push_resubscribed();
+                            io.on_ready(true);
+                            io.on_resubscribed();
                         }
                         Vec::new()
                     }
                     Frame::Notification(inner) => {
                         if let Some(push) = parse_push(&inner, user_id) {
-                            log_first(&push);
-                            let _ = pushes().send(push);
+                            io.on_push(push);
                         }
                         Vec::new()
                     }
@@ -675,8 +788,8 @@ async fn session(user_id: &str, token: &str, watches: &mut Watches, linger: &mut
                     Frame::Subscribed(None) | Frame::Keepalive | Frame::Other => Vec::new(),
                 };
                 for message in outgoing {
-                    if let Err(e) = write.send(message).await {
-                        return End::Dropped(e.to_string());
+                    if let Err(e) = socket.send(message).await {
+                        return End::Dropped(e);
                     }
                 }
             }
@@ -686,13 +799,13 @@ async fn session(user_id: &str, token: &str, watches: &mut Watches, linger: &mut
             }
             _ = watches.changed() => {
                 if *watches.account.borrow() != moves {
-                    let _ = write.close().await;
+                    socket.close().await;
                     return End::AccountMoved;
                 }
                 let (wanted, at) = linger.wanted(&watches.inputs(), Instant::now());
                 recheck = at;
                 if !wanted {
-                    let _ = write.close().await;
+                    socket.close().await;
                     return End::Unwanted;
                 }
             }
@@ -700,7 +813,7 @@ async fn session(user_id: &str, token: &str, watches: &mut Watches, linger: &mut
                 let (wanted, at) = linger.wanted(&watches.inputs(), Instant::now());
                 recheck = at;
                 if !wanted {
-                    let _ = write.close().await;
+                    socket.close().await;
                     return End::Unwanted;
                 }
             }
@@ -841,7 +954,13 @@ mod tests {
             read_frame(
                 r#"{"subscribeResponse":{"subscription":{"id":"sn-drop"},"result":"error","error":"unauthorized","errorCode":"SUB007"},"type":"subscribeResponse"}"#
             ),
-            Frame::SubscribeRefused("SUB007".into())
+            Frame::SubscribeRefused(Some(Topic::DropEvents), "SUB007".into())
+        );
+        assert_eq!(
+            read_frame(
+                r#"{"subscribeResponse":{"result":"error","errorCode":"SUB007"},"parentId":"sn-chest","type":"subscribeResponse"}"#
+            ),
+            Frame::SubscribeRefused(Some(Topic::ChestEvents), "SUB007".into())
         );
         let note = serde_json::json!({
             "type": "notification",
@@ -987,5 +1106,281 @@ mod tests {
             refused,
             "an account change tries again"
         );
+    }
+
+    struct FakeSocket {
+        rx: tokio::sync::mpsc::UnboundedReceiver<Result<Message, String>>,
+        tx: tokio::sync::mpsc::UnboundedSender<Message>,
+        closed: std::sync::Arc<AtomicBool>,
+    }
+
+    #[async_trait::async_trait]
+    impl HermesSocket for FakeSocket {
+        async fn recv(&mut self) -> Option<Result<Message, String>> {
+            self.rx.recv().await
+        }
+
+        async fn send(&mut self, message: Message) -> Result<(), String> {
+            self.tx.send(message).map_err(|_| "closed".to_string())
+        }
+
+        async fn close(&mut self) {
+            self.closed.store(true, Ordering::SeqCst);
+        }
+    }
+
+    struct FakeHermesIo {
+        account: std::sync::Mutex<Option<AccountKey>>,
+        token: std::sync::Mutex<Option<String>>,
+        session_gate: tokio::sync::Notify,
+        hold_session: AtomicBool,
+        sockets: std::sync::Mutex<std::collections::VecDeque<FakeSocket>>,
+        connects: std::sync::atomic::AtomicUsize,
+        pushes: std::sync::Mutex<Vec<ChestPush>>,
+        ready_log: std::sync::Mutex<Vec<bool>>,
+        resubs: std::sync::atomic::AtomicUsize,
+    }
+
+    impl FakeHermesIo {
+        fn new(user_id: &str, token: &str) -> Self {
+            FakeHermesIo {
+                account: std::sync::Mutex::new(Some(AccountKey {
+                    user_id: user_id.into(),
+                    generation: 1,
+                })),
+                token: std::sync::Mutex::new(Some(token.into())),
+                session_gate: tokio::sync::Notify::new(),
+                hold_session: AtomicBool::new(false),
+                sockets: std::sync::Mutex::new(std::collections::VecDeque::new()),
+                connects: std::sync::atomic::AtomicUsize::new(0),
+                pushes: std::sync::Mutex::new(Vec::new()),
+                ready_log: std::sync::Mutex::new(Vec::new()),
+                resubs: std::sync::atomic::AtomicUsize::new(0),
+            }
+        }
+
+        fn push_socket(
+            &self,
+        ) -> (
+            tokio::sync::mpsc::UnboundedSender<Result<Message, String>>,
+            tokio::sync::mpsc::UnboundedReceiver<Message>,
+            std::sync::Arc<AtomicBool>,
+        ) {
+            let (in_tx, in_rx) = tokio::sync::mpsc::unbounded_channel();
+            let (out_tx, out_rx) = tokio::sync::mpsc::unbounded_channel();
+            let closed = std::sync::Arc::new(AtomicBool::new(false));
+            self.sockets.lock().unwrap().push_back(FakeSocket {
+                rx: in_rx,
+                tx: out_tx,
+                closed: closed.clone(),
+            });
+            (in_tx, out_rx, closed)
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl HermesIo for FakeHermesIo {
+        type Socket = FakeSocket;
+
+        async fn connect(&self, _url: &str) -> Result<Self::Socket, String> {
+            self.connects.fetch_add(1, Ordering::SeqCst);
+            self.sockets
+                .lock()
+                .unwrap()
+                .pop_front()
+                .ok_or_else(|| "no fake socket".into())
+        }
+
+        fn current_account(&self) -> Option<AccountKey> {
+            self.account.lock().unwrap().clone()
+        }
+
+        async fn web_session(&self) -> Option<String> {
+            if self.hold_session.swap(false, Ordering::SeqCst) {
+                self.session_gate.notified().await;
+            }
+            self.token.lock().unwrap().clone()
+        }
+
+        fn on_push(&self, push: ChestPush) {
+            self.pushes.lock().unwrap().push(push);
+        }
+
+        fn on_ready(&self, up: bool) {
+            self.ready_log.lock().unwrap().push(up);
+        }
+
+        fn on_resubscribed(&self) {
+            self.resubs.fetch_add(1, Ordering::SeqCst);
+        }
+
+        fn jitter(&self) -> u64 {
+            0
+        }
+    }
+
+    struct WatchHandles {
+        chats: watch::Sender<usize>,
+        shown: watch::Sender<bool>,
+        status: watch::Sender<LegendaryStatus>,
+        opening: watch::Sender<bool>,
+        account: watch::Sender<u64>,
+    }
+
+    fn fake_watches() -> (WatchHandles, Watches) {
+        let mut st = LegendaryStatus {
+            eligible: true,
+            owns: false,
+            chests: Default::default(),
+            unacked: false,
+            results_waiting: false,
+            opening: false,
+            can_show_entry: true,
+            entry_label: String::new(),
+        };
+        st.can_show_entry = true;
+        let (chats, chats_rx) = watch::channel(1usize);
+        let (shown, shown_rx) = watch::channel(true);
+        let (status, status_rx) = watch::channel(st);
+        let (opening, opening_rx) = watch::channel(false);
+        let (account, account_rx) = watch::channel(0u64);
+        (
+            WatchHandles {
+                chats,
+                shown,
+                status,
+                opening,
+                account,
+            },
+            Watches {
+                chats: chats_rx,
+                shown: shown_rx,
+                status: status_rx,
+                opening: opening_rx,
+                account: account_rx,
+            },
+        )
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fake_socket_authenticates_keeps_socket_on_non_chest_refusal_and_delivers_pushes() {
+        let io = std::sync::Arc::new(FakeHermesIo::new(USER, "tok-a"));
+        let (in_tx, mut out_rx, closed) = io.push_socket();
+        let (handles, watches) = fake_watches();
+        let runner = {
+            let io = io.clone();
+            tokio::spawn(async move { run_with(&*io, watches).await })
+        };
+        tokio::task::yield_now().await;
+        in_tx
+            .send(Ok(Message::text(
+                r#"{"type":"welcome","welcome":{"keepaliveSec":15}}"#,
+            )))
+            .unwrap();
+        let auth = out_rx.recv().await.expect("authenticate");
+        assert!(auth.to_text().unwrap().contains("tok-a"));
+        in_tx
+            .send(Ok(Message::text(
+                r#"{"type":"authenticateResponse","authenticateResponse":{"result":"ok"}}"#,
+            )))
+            .unwrap();
+        let mut subs = Vec::new();
+        for _ in 0..3 {
+            subs.push(out_rx.recv().await.expect("subscribe").into_text().unwrap());
+        }
+        assert_eq!(subs.len(), 3);
+        in_tx
+            .send(Ok(Message::text(
+                r#"{"type":"subscribeResponse","subscribeResponse":{"subscription":{"id":"sn-drop"},"result":"error","errorCode":"SUB007"}}"#,
+            )))
+            .unwrap();
+        in_tx
+            .send(Ok(Message::text(
+                r#"{"type":"subscribeResponse","subscribeResponse":{"subscription":{"id":"sn-chest"},"result":"ok"}}"#,
+            )))
+            .unwrap();
+        let note = serde_json::json!({
+            "type": "notification",
+            "notification": { "subscription": { "id": "sn-chest" }, "type": "pubsub", "pubsub": OPEN_CAPTURE },
+        })
+        .to_string();
+        in_tx.send(Ok(Message::text(note))).unwrap();
+        tokio::task::yield_now().await;
+        tokio::time::advance(Duration::from_millis(10)).await;
+        assert!(io.ready_log.lock().unwrap().contains(&true));
+        assert_eq!(io.resubs.load(Ordering::SeqCst), 1);
+        assert_eq!(io.pushes.lock().unwrap().len(), 1);
+        assert!(!closed.load(Ordering::SeqCst));
+
+        handles.chats.send_replace(0);
+        tokio::task::yield_now().await;
+        tokio::time::advance(Duration::from_secs(15)).await;
+        in_tx.send(Ok(Message::text(r#"{"type":"keepalive"}"#))).unwrap();
+        tokio::task::yield_now().await;
+        tokio::time::advance(Duration::from_secs(16)).await;
+        tokio::task::yield_now().await;
+        assert!(closed.load(Ordering::SeqCst));
+        runner.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fake_socket_drops_account_switch_during_web_session_and_holds_chest_refusal() {
+        let io = std::sync::Arc::new(FakeHermesIo::new("100", "tok-a"));
+        io.hold_session.store(true, Ordering::SeqCst);
+        let (in_b, mut out_b, _closed_b) = io.push_socket();
+        let (in_b2, mut out_b2, _closed_b2) = io.push_socket();
+        let (handles, watches) = fake_watches();
+        let runner = {
+            let io = io.clone();
+            tokio::spawn(async move { run_with(&*io, watches).await })
+        };
+        tokio::task::yield_now().await;
+        *io.account.lock().unwrap() = Some(AccountKey {
+            user_id: "200".into(),
+            generation: 2,
+        });
+        *io.token.lock().unwrap() = Some("tok-b".into());
+        handles.account.send_replace(1);
+        io.session_gate.notify_one();
+
+        tokio::time::advance(Duration::from_millis(10)).await;
+        assert_eq!(
+            io.connects.load(Ordering::SeqCst),
+            1,
+            "stale account A web_session never connected"
+        );
+        in_b.send(Ok(Message::text(r#"{"type":"welcome"}"#))).unwrap();
+        let auth = out_b.recv().await.expect("auth B");
+        assert!(auth.to_text().unwrap().contains("tok-b"));
+        in_b.send(Ok(Message::text(
+            r#"{"type":"authenticateResponse","authenticateResponse":{"result":"ok"}}"#,
+        )))
+        .unwrap();
+        for _ in 0..3 {
+            let _ = out_b.recv().await;
+        }
+        in_b.send(Ok(Message::text(
+            r#"{"type":"subscribeResponse","subscribeResponse":{"subscription":{"id":"sn-chest"},"result":"error","errorCode":"SUB007"}}"#,
+        )))
+        .unwrap();
+        tokio::time::advance(Duration::from_secs(120)).await;
+        assert_eq!(
+            io.connects.load(Ordering::SeqCst),
+            1,
+            "chest-topic refusal holds down for the same sign-in"
+        );
+
+        *io.token.lock().unwrap() = Some("tok-b2".into());
+        handles.chats.send_replace(2);
+        tokio::time::advance(Duration::from_millis(10)).await;
+        assert_eq!(
+            io.connects.load(Ordering::SeqCst),
+            2,
+            "new web session retries after refusal"
+        );
+        in_b2.send(Ok(Message::text(r#"{"type":"welcome"}"#))).unwrap();
+        let auth2 = out_b2.recv().await.expect("auth B2");
+        assert!(auth2.to_text().unwrap().contains("tok-b2"));
+        runner.abort();
     }
 }

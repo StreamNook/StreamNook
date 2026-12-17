@@ -8,12 +8,14 @@ use serde::Deserialize;
 use crate::services::legendary_chests::{self, LegendaryCollection, LegendaryStatus, OpenStarted};
 use crate::services::legendary_season;
 
-/// What `legendary_ack` marks seen: the opened results (Done) or the Emote
-/// Chests waiting (the strip's X or Open).
+/// What `legendary_ack` marks seen: the opened results (Done), the reveal
+/// currently shown on screen (suppresses the held-results notice without
+/// clearing held results), or the Emote Chests waiting (the strip's X or Open).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AckKind {
     Results,
+    Reveal,
     Chests,
 }
 
@@ -43,6 +45,7 @@ pub async fn share_legendary_pulls() -> Result<(), String> {
 pub async fn legendary_ack(kind: AckKind) {
     match kind {
         AckKind::Results => legendary_chests::ack_results(),
+        AckKind::Reveal => legendary_chests::note_reveal_shown(),
         AckKind::Chests => legendary_season::ack_chests(),
     }
 }
@@ -67,8 +70,9 @@ mod tests {
     }
 
     #[test]
-    fn ack_takes_the_two_kinds_the_pages_send() {
+    fn ack_takes_the_three_kinds_the_pages_send() {
         assert_eq!(serde_json::from_str::<AckKind>("\"results\"").unwrap(), AckKind::Results);
+        assert_eq!(serde_json::from_str::<AckKind>("\"reveal\"").unwrap(), AckKind::Reveal);
         assert_eq!(serde_json::from_str::<AckKind>("\"chests\"").unwrap(), AckKind::Chests);
         assert!(serde_json::from_str::<AckKind>("\"everything\"").is_err());
     }

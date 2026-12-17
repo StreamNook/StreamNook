@@ -30,10 +30,21 @@ export interface CollectionHost {
 
 export const COLLECTION_ASK_HOLD_MS = 60_000;
 
-export const useLegendaryStore = create<{ status: LegendaryStatus | null; collectionAsk: CollectionAsk | null }>(() => ({
+export const useLegendaryStore = create<{
+  status: LegendaryStatus | null;
+  collectionAsk: CollectionAsk | null;
+  revealShown: number;
+}>(() => ({
   status: null,
   collectionAsk: null,
+  revealShown: 0,
 }));
+
+export function noteRevealShown(active: boolean): void {
+  useLegendaryStore.setState((s) => ({
+    revealShown: Math.max(0, s.revealShown + (active ? 1 : -1)),
+  }));
+}
 
 let asked = 0;
 let askSeq = 0;
@@ -134,5 +145,5 @@ export function __resetLegendaryStoreForTests(): void {
   asked = 0;
   askSeq = 0;
   started = null;
-  useLegendaryStore.setState({ status: null, collectionAsk: null });
+  useLegendaryStore.setState({ status: null, collectionAsk: null, revealShown: 0 });
 }
