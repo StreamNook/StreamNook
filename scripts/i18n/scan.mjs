@@ -153,6 +153,11 @@ function looksLikeProse(text) {
   return /^[A-Z][a-z]/.test(trimmed) || /[a-z]+ [a-z]+/i.test(trimmed);
 }
 
+function looksLikeSentence(text) {
+  const trimmed = text.trim();
+  return /^[A-Z][a-z']*(\s+\S+)+/.test(trimmed) && /\s[a-z]{2,}/.test(trimmed);
+}
+
 function settingsResolver(keys) {
   const has = (key) => keys.has(key);
   const rowKeys = (sec, slug) => (sec ? [`settings-row-${sec}-${slug}`, `settings-row-${slug}`] : [`settings-row-${slug}`]);
@@ -248,6 +253,12 @@ export function scanSource(path, text, keys) {
           if (inSettingsOptions && node.name.text === 'label' && resolver.option(raw)) continue;
         }
         record(literal, raw, `prop:${node.name.text}`);
+      }
+    } else if ((ts.isReturnStatement(node) && node.expression) || (ts.isArrowFunction(node) && !ts.isBlock(node.body))) {
+      const returned = ts.isReturnStatement(node) ? node.expression : node.body;
+      for (const literal of valueLiterals(returned)) {
+        const raw = staticText(literal);
+        if (looksLikeSentence(raw)) record(literal, raw, 'return');
       }
     } else if (ts.isCallExpression(node) && MESSAGE_SINKS.has(calleeName(node)) && node.arguments.length > 0) {
       for (const literal of valueLiterals(node.arguments[0])) record(literal, staticText(literal), `call:${calleeName(node)}`);
