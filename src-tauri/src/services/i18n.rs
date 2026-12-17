@@ -4,8 +4,10 @@
 //! and the OS preferred locale list (`sys-locale`), broadcasts `app-locale-changed`
 //! to every window, and nudges the desktop system tray on locale changes.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
+use serde::{Deserialize, Serialize};
 use sn_i18n::{
     available_locales, negotiate, FluentValue, LocaleBundlePayload, LocaleId, Translator,
 };
@@ -21,6 +23,211 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 static REFRESH_LOCK: Mutex<()> = Mutex::new(());
 static STATE: OnceLock<RwLock<I18nState>> = OnceLock::new();
 static DEVICE_LOCALES_OVERRIDE: OnceLock<Mutex<Option<Vec<String>>>> = OnceLock::new();
+static LOCALE_HOOKS: Mutex<Vec<fn(&AppHandle)>> = Mutex::new(Vec::new());
+
+/// One argument of a stored [`Msg`]. Numbers stay numbers so Fluent plural
+/// selectors (`{ $count -> [one] … }`) pick the right form.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MsgArg {
+    Int(i64),
+    Float(f64),
+    Text(String),
+}
+
+impl MsgArg {
+    fn to_fluent(&self) -> FluentValue<'_> {
+        match self {
+            MsgArg::Int(n) => FluentValue::from(*n),
+            MsgArg::Float(n) => FluentValue::from(*n),
+            MsgArg::Text(s) => FluentValue::from(s.as_str()),
+        }
+    }
+}
+
+impl From<&str> for MsgArg {
+    fn from(value: &str) -> Self {
+        MsgArg::Text(value.to_string())
+    }
+}
+
+impl From<String> for MsgArg {
+    fn from(value: String) -> Self {
+        MsgArg::Text(value)
+    }
+}
+
+impl From<&String> for MsgArg {
+    fn from(value: &String) -> Self {
+        MsgArg::Text(value.clone())
+    }
+}
+
+impl From<i32> for MsgArg {
+    fn from(value: i32) -> Self {
+        MsgArg::Int(i64::from(value))
+    }
+}
+
+impl From<i64> for MsgArg {
+    fn from(value: i64) -> Self {
+        MsgArg::Int(value)
+    }
+}
+
+impl From<u32> for MsgArg {
+    fn from(value: u32) -> Self {
+        MsgArg::Int(i64::from(value))
+    }
+}
+
+impl From<u64> for MsgArg {
+    fn from(value: u64) -> Self {
+        i64::try_from(value).map_or(MsgArg::Float(value as f64), MsgArg::Int)
+    }
+}
+
+impl From<usize> for MsgArg {
+    fn from(value: usize) -> Self {
+        i64::try_from(value).map_or(MsgArg::Float(value as f64), MsgArg::Int)
+    }
+}
+
+impl From<f64> for MsgArg {
+    fn from(value: f64) -> Self {
+        MsgArg::Float(value)
+    }
+}
+
+/// Text a person reads later, stored as a catalog key plus arguments and
+/// translated when read. A plain string stored before keys existed still
+/// deserializes, as [`Msg::Literal`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Msg {
+    Key {
+        key: String,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        args: BTreeMap<String, MsgArg>,
+    },
+    Literal(String),
+}
+
+impl Msg {
+    pub fn key(key: impl Into<String>) -> Self {
+        Msg::Key { key: key.into(), args: BTreeMap::new() }
+    }
+
+    pub fn with_args<K: Into<String>>(
+        key: impl Into<String>,
+        args: impl IntoIterator<Item = (K, MsgArg)>,
+    ) -> Self {
+        Msg::Key {
+            key: key.into(),
+            args: args.into_iter().map(|(name, value)| (name.into(), value)).collect(),
+        }
+    }
+
+    pub fn literal(text: impl Into<String>) -> Self {
+        Msg::Literal(text.into())
+    }
+
+    /// The text in the active locale.
+    pub fn text(&self) -> String {
+        self.text_with(&translator())
+    }
+
+    /// The text in `tr`'s locale.
+    pub fn text_with(&self, tr: &Translator) -> String {
+        match self {
+            Msg::Literal(text) => text.clone(),
+            Msg::Key { key, args } if args.is_empty() => tr.t(key),
+            Msg::Key { key, args } => {
+                let fluent: Vec<(&str, FluentValue<'_>)> = args
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), value.to_fluent()))
+                    .collect();
+                tr.t_args(key, &fluent)
+            }
+        }
+    }
+}
+
+/// Register a hook that runs once per change of the resolved locale, after the
+/// `app-locale-changed` broadcast and the tray refresh. Use it to rebuild text
+/// Rust keeps (window titles, presence, caches). A hook must not call
+/// [`refresh`] or [`set_device_locales`].
+pub fn on_locale_changed(hook: fn(&AppHandle)) {
+    let mut hooks = LOCALE_HOOKS.lock().unwrap_or_else(|e| e.into_inner());
+    hooks.push(hook);
+}
+
+fn run_locale_hooks(app: &AppHandle) {
+    let hooks: Vec<fn(&AppHandle)> = LOCALE_HOOKS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    for hook in hooks {
+        hook(app);
+    }
+}
+
+/// Port of `slugifyKey` in `src/components/settings/_primitives.tsx`.
+pub fn slugify_key(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut gap = false;
+    for c in raw.to_lowercase().chars() {
+        if c == '\'' || c == '\u{2019}' {
+            continue;
+        }
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            if gap && !out.is_empty() {
+                out.push('-');
+            }
+            out.push(c);
+            gap = false;
+        } else {
+            gap = true;
+        }
+    }
+    out
+}
+
+fn is_js_whitespace(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n'
+            | '\u{000B}'
+            | '\u{000C}'
+            | '\r'
+            | ' '
+            | '\u{00A0}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{200A}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{202F}'
+            | '\u{205F}'
+            | '\u{3000}'
+            | '\u{FEFF}'
+    )
+}
+
+/// Port of `descKey` in `src/components/settings/_primitives.tsx`: the
+/// content-addressed key of a Settings description or help text.
+pub fn desc_key(raw: &str) -> String {
+    let normalized = raw
+        .split(is_js_whitespace)
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let slug = slugify_key(&normalized);
+    let words: Vec<&str> = slug.split('-').filter(|w| !w.is_empty()).take(5).collect();
+    let prefix = if words.is_empty() { "text".to_string() } else { words.join("-") };
+    let mut hash: u32 = 0x811c_9dc5;
+    for byte in normalized.as_bytes() {
+        hash ^= u32::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    format!("settings-desc-{prefix}-{:04x}", hash & 0xffff)
+}
 
 #[derive(Clone)]
 struct I18nState {
@@ -186,9 +393,12 @@ pub fn set_device_locales(locales: Vec<String>) {
         let requested = guard.requested.clone();
         guard.apply_settings(requested, &device_locales)
     };
-    if let Some((payload, _)) = changed {
+    if let Some((payload, resolved_changed)) = changed {
         if let Some(app) = APP.get() {
             let _ = app.emit(APP_LOCALE_CHANGED_EVENT, payload);
+            if resolved_changed {
+                run_locale_hooks(app);
+            }
         }
     }
 }
@@ -229,8 +439,9 @@ pub fn refresh(settings: &Settings) {
         if resolved_changed {
             crate::services::background_mode::refresh_tray(app);
         }
-        #[cfg(not(desktop))]
-        let _ = resolved_changed;
+        if resolved_changed {
+            run_locale_hooks(app);
+        }
     }
 }
 
@@ -314,5 +525,62 @@ mod tests {
             try_t_args_json_with(&fr, "nonexistent-key-xyz", r#"{"query":"test"}"#),
             None
         );
+    }
+
+    #[test]
+    fn msg_round_trips_and_old_plain_strings_still_read() {
+        let keyed = Msg::with_args(
+            "chat-thread-count",
+            [("count", MsgArg::from(3)), ("name", MsgArg::from("x"))],
+        );
+        let json = serde_json::to_string(&keyed).unwrap();
+        assert_eq!(json, r#"{"key":"chat-thread-count","args":{"count":3,"name":"x"}}"#);
+        assert_eq!(serde_json::from_str::<Msg>(&json).unwrap(), keyed);
+
+        let bare = Msg::key("tray-bg-paused");
+        let json = serde_json::to_string(&bare).unwrap();
+        assert_eq!(json, r#"{"key":"tray-bg-paused"}"#);
+        assert_eq!(serde_json::from_str::<Msg>(&json).unwrap(), bare);
+
+        let old: Msg = serde_json::from_str(r#""Gifted 5 subs""#).unwrap();
+        assert_eq!(old, Msg::Literal("Gifted 5 subs".to_string()));
+        assert_eq!(serde_json::to_string(&old).unwrap(), r#""Gifted 5 subs""#);
+        assert_eq!(old.text(), "Gifted 5 subs");
+
+        let float: Msg = serde_json::from_str(r#"{"key":"k","args":{"n":2.5}}"#).unwrap();
+        assert_eq!(float, Msg::with_args("k", [("n", MsgArg::Float(2.5))]));
+    }
+
+    #[test]
+    fn msg_text_translates_and_numbers_select_plurals() {
+        let en = Translator::new(LocaleId::EnUs);
+        assert_eq!(Msg::with_args("chat-thread-count", [("count", MsgArg::from(1))]).text_with(&en), "1 message");
+        assert_eq!(Msg::with_args("chat-thread-count", [("count", MsgArg::from(3))]).text_with(&en), "3 messages");
+        assert_eq!(Msg::key("tray-bg-paused").text_with(&en), en.t("tray-bg-paused"));
+        let de = Translator::new(LocaleId::De);
+        assert_eq!(Msg::key("tray-bg-paused").text_with(&de), de.t("tray-bg-paused"));
+        assert_ne!(de.t("tray-bg-paused"), en.t("tray-bg-paused"));
+    }
+
+    #[test]
+    fn slug_and_desc_key_match_the_settings_primitives() {
+        let cases = [
+            ("Show timestamps", "show-timestamps", "settings-desc-show-timestamps-24e5"),
+            (
+                "Don't show 7TV paints when the chat is busy",
+                "dont-show-7tv-paints-when-the-chat-is-busy",
+                "settings-desc-dont-show-7tv-paints-when-7298",
+            ),
+            ("Start volume: 80%", "start-volume-80", "settings-desc-start-volume-80-2c30"),
+            ("Größe der Schrift", "gr-e-der-schrift", "settings-desc-gr-e-der-schrift-cefc"),
+            ("日本語のテキスト", "", "settings-desc-text-e00d"),
+            ("  Spaced   out  ", "spaced-out", "settings-desc-spaced-out-3d03"),
+            ("Couldn\u{2019}t load the list", "couldnt-load-the-list", "settings-desc-couldnt-load-the-list-3cfe"),
+            ("Café crème, über alles", "caf-cr-me-ber-alles", "settings-desc-caf-cr-me-ber-alles-a372"),
+        ];
+        for (raw, slug, key) in cases {
+            assert_eq!(slugify_key(raw), slug, "slug of {raw:?}");
+            assert_eq!(desc_key(raw), key, "descKey of {raw:?}");
+        }
     }
 }

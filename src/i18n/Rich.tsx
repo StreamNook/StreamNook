@@ -7,10 +7,10 @@ import { useT, type TranslateArgs } from './index';
 export type RichTags = Record<string, (content: ReactNode) => ReactNode>;
 
 const TOKEN = /<([a-zA-Z][\w-]*)>([\s\S]*?)<\/\1>|<br\s*\/?>/g;
-const SLOT = /\u0001(\d+)\u0001/g;
+const SLOT = /(\d+)/g;
 
 function withArgs(text: string, values: string[]): ReactNode {
-  if (!text.includes('\u0001')) return text;
+  if (!text.includes('')) return text;
   return text.replace(SLOT, (_, index: string) => values[Number(index)] ?? '');
 }
 
@@ -41,7 +41,7 @@ export function Rich({ id, args, tags = {} }: { id: string; args?: TranslateArgs
   const slotted: TranslateArgs = {};
   for (const [name, value] of Object.entries(args ?? {})) {
     if (typeof value === 'string') {
-      slotted[name] = `\u0001${values.length}\u0001`;
+      slotted[name] = `${values.length}`;
       values.push(value);
     } else {
       slotted[name] = value;

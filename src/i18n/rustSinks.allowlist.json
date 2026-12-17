@@ -1,0 +1,17 @@
+[
+  {
+    "file": "src-tauri/src/commands/chat_identity.rs",
+    "text": "StreamNook - Fetching Badges",
+    "reason": "hidden-window"
+  },
+  {
+    "file": "src-tauri/src/commands/chat_identity.rs",
+    "text": "StreamNook - Updating Badge",
+    "reason": "hidden-window"
+  },
+  {
+    "file": "src-tauri/src/services/youtube_potoken.rs",
+    "text": "YouTube playback",
+    "reason": "hidden-window"
+  }
+]
