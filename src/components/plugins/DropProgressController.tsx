@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, emit } from '@tauri-apps/api/event';
 import { useAppStore } from '../../stores/AppStore';
@@ -35,7 +35,9 @@ interface ProviderStatusValue {
     game_name?: string | null;
     campaign_id?: string | null;
     channel_login?: string | null;
+    drop_id?: string | null;
     drop_name?: string | null;
+    held_by_viewer?: { login?: string; display_name?: string | null; earning?: boolean } | null;
     current_minutes?: number | null;
     required_minutes?: number | null;
     /** When the campaign ends (ISO). */
@@ -72,6 +74,11 @@ interface ProviderStatusValue {
  */
 export default function DropProgressController() {
     const externalDropsProvider = useAppStore((s) => s.externalDropsProvider);
+    // True only while the external provider is actively working a background
+    // channel. When it is paused for the watched stream (`held_by_viewer`),
+    // idle, or stopped, native `watch_drops` drives the title-bar pill so the
+    // on-screen stream's drop progress stays visible instead of going blank.
+    const [externalWorking, setExternalWorking] = useState(false);
 
     // ---- External provider: detect it, and bridge its status pushes ----
     const providerRef = useRef<string | null>(null);
@@ -117,6 +124,89 @@ export default function DropProgressController() {
             return pick ? (pick.benefit_edges?.[0]?.name || pick.name || '') : '';
         };
 
+        const applyProviderStatus = (v: ProviderStatusValue) => {
+            setAutopilotResumes(v.stopped !== undefined || v.can_skip !== undefined);
+            const working = !!v.is_active;
+            setExternalWorking(working);
+
+            const channel: DropChannel | null = v.channel_login
+                ? {
+                      id: '',
+                      name: v.channel_login,
+                      display_name: v.channel_login,
+                      game_name: v.game_name ?? '',
+                      viewer_count: 0,
+                      is_live: true,
+                      drops_enabled: true,
+                  }
+                : null;
+            let dropName = (v.drop_name ?? '').trim();
+            if (!dropName && v.campaign_id) {
+                dropName = resolveDropName(v.campaign_id);
+                if (!dropName) refreshCampaigns();
+            }
+            const drop: CurrentDropInfo | null = v.game_name
+                ? {
+                      campaign_id: v.campaign_id ?? '',
+                      campaign_name: '',
+                      drop_id: v.drop_id || v.campaign_id || '',
+                      drop_name: dropName,
+                      required_minutes: v.required_minutes ?? 0,
+                      current_minutes: v.current_minutes ?? 0,
+                      game_name: v.game_name,
+                      ends_at: v.ends_at ?? undefined,
+                      // The provider sends no pictures; the hover card
+                      // fills them from the app's Drops model.
+                      tiers: Array.isArray(v.drops)
+                          ? v.drops
+                                .filter((d) => !!d?.drop_id && (d.required_minutes ?? 0) > 0)
+                                .map((d) => ({
+                                    id: d.drop_id as string,
+                                    name: d.name ?? '',
+                                    image: '',
+                                    required_minutes: d.required_minutes ?? 0,
+                                    claimed: !!d.is_claimed,
+                                }))
+                          : undefined,
+                  }
+                : null;
+
+            const status: DropProgressStatus = {
+                active: working,
+                current_channel: channel,
+                current_campaign: v.campaign_id ?? null,
+                current_drop: drop,
+                eligible_channels: [],
+                last_update: new Date().toISOString(),
+            };
+            emit('drop-progress', status).catch(() => {});
+            // Forward per-tier minutes so the Drops panel's bars update live.
+            if (Array.isArray(v.drops) && v.campaign_id) {
+                const now = Date.now();
+                for (const d of v.drops) {
+                    const req = d?.required_minutes ?? 0;
+                    if (!d?.drop_id || req <= 0) continue;
+                    emit('drops-progress-update', {
+                        drop_id: d.drop_id,
+                        current_minutes: d.current_minutes ?? 0,
+                        required_minutes: req,
+                        timestamp: now,
+                        campaign_id: v.campaign_id,
+                    }).catch(() => {});
+                }
+            }
+            if (working) {
+                useAppStore.getState().setDropProgressActive(true);
+                useAppStore.getState().setLiveDropProgress(status);
+            } else {
+                // Standing down (idle, paused for watched stream, or stopped):
+                // clear external progress so native watch_drops can display any
+                // drop earning on the on-screen stream without conflict.
+                useAppStore.getState().setDropProgressActive(false);
+                useAppStore.getState().setLiveDropProgress(null);
+            }
+        };
+
         const refreshProvider = async () => {
             try {
                 const id = await invoke<string | null>('plugins_provides', { feature: EXTERNAL_DROPS_FEATURE });
@@ -127,12 +217,27 @@ export default function DropProgressController() {
                 // Publish provider presence so provider-only controls render only
                 // when a provider is actually present.
                 useAppStore.getState().setExternalDropsProvider(!!next);
-                if (next) refreshCampaigns();
+                if (next) {
+                    refreshCampaigns();
+                    // Hydrate the provider's latest status slot on mount/reconnect
+                    // so a status pushed before our listener attached is never lost.
+                    invoke<ProviderStatusValue | null>('plugins_get_slot_value', {
+                        pluginId: next,
+                        slot: EXTERNAL_DROPS_STATUS_SLOT,
+                    })
+                        .then((initial) => {
+                            if (!disposed && initial && providerRef.current === next) {
+                                applyProviderStatus(initial);
+                            }
+                        })
+                        .catch(() => {});
+                }
                 // Provider went away (disabled/removed). It can't push a final
                 // stopped status once its process is gone, so stand the display
                 // down here, otherwise a reopened overlay seeds from stale status.
                 if (had && !next) {
                     setAutopilotResumes(false);
+                    setExternalWorking(false);
                     clearStatus();
                 }
             } catch {
@@ -163,83 +268,7 @@ export default function DropProgressController() {
                 'plugin://status',
                 (event) => {
                     if (!providerRef.current || event.payload.slot !== EXTERNAL_DROPS_STATUS_SLOT) return;
-                    const v = event.payload.value || {};
-                    setAutopilotResumes(v.stopped !== undefined || v.can_skip !== undefined);
-
-                    const channel: DropChannel | null = v.channel_login
-                        ? {
-                              id: '',
-                              name: v.channel_login,
-                              display_name: v.channel_login,
-                              game_name: v.game_name ?? '',
-                              viewer_count: 0,
-                              is_live: true,
-                              drops_enabled: true,
-                          }
-                        : null;
-                    let dropName = (v.drop_name ?? '').trim();
-                    if (!dropName && v.campaign_id) {
-                        dropName = resolveDropName(v.campaign_id);
-                        if (!dropName) refreshCampaigns();
-                    }
-                    const drop: CurrentDropInfo | null = v.game_name
-                        ? {
-                              campaign_id: v.campaign_id ?? '',
-                              campaign_name: '',
-                              drop_id: v.campaign_id ?? '',
-                              drop_name: dropName,
-                              required_minutes: v.required_minutes ?? 0,
-                              current_minutes: v.current_minutes ?? 0,
-                              game_name: v.game_name,
-                              ends_at: v.ends_at ?? undefined,
-                              // The provider sends no pictures; the hover card
-                              // fills them from the app's Drops model.
-                              tiers: Array.isArray(v.drops)
-                                  ? v.drops
-                                        .filter((d) => !!d?.drop_id && (d.required_minutes ?? 0) > 0)
-                                        .map((d) => ({
-                                            id: d.drop_id as string,
-                                            name: d.name ?? '',
-                                            image: '',
-                                            required_minutes: d.required_minutes ?? 0,
-                                            claimed: !!d.is_claimed,
-                                        }))
-                                  : undefined,
-                          }
-                        : null;
-
-                    const status: DropProgressStatus = {
-                        active: !!v.is_active,
-                        current_channel: channel,
-                        current_campaign: v.campaign_id ?? null,
-                        current_drop: drop,
-                        eligible_channels: [],
-                        last_update: new Date().toISOString(),
-                    };
-                    emit('drop-progress', status).catch(() => {});
-                    // The title bar updates from 'drop-progress' above (the single
-                    // current drop). The Drops panel's per-tier reward bars and the
-                    // "next: X in Ym" countdown listen for 'drops-progress-update'
-                    // instead — which the native watch path emits but this provider
-                    // path did not, so they only refreshed on a full reload. The
-                    // provider now sends every tier's minutes in `drops`; forward
-                    // them as the same per-tier event so the panel updates live too.
-                    if (Array.isArray(v.drops) && v.campaign_id) {
-                        const now = Date.now();
-                        for (const d of v.drops) {
-                            const req = d?.required_minutes ?? 0;
-                            if (!d?.drop_id || req <= 0) continue;
-                            emit('drops-progress-update', {
-                                drop_id: d.drop_id,
-                                current_minutes: d.current_minutes ?? 0,
-                                required_minutes: req,
-                                timestamp: now,
-                                campaign_id: v.campaign_id,
-                            }).catch(() => {});
-                        }
-                    }
-                    useAppStore.getState().setDropProgressActive(!!v.is_active);
-                    useAppStore.getState().setLiveDropProgress(v.active ? status : null);
+                    applyProviderStatus(event.payload.value || {});
                 }
             );
             if (disposed) {
@@ -257,10 +286,11 @@ export default function DropProgressController() {
         };
     }, []);
 
-    // ---- Native watch-to-earn: show Rust's model when no provider is present ----
-    // Subscribed only while no provider owns the display, so a provider session
-    // costs no listener here.
-    const snapshot = useWatchDrops(!externalDropsProvider);
+    // ---- Native watch-to-earn: show Rust's model whenever no external
+    // provider is actively working (including when Autopilot is paused while
+    // the viewer watches a stream that earns its own drops). ----
+    const externalOwnsDisplay = externalDropsProvider && externalWorking;
+    const snapshot = useWatchDrops(!externalOwnsDisplay);
     // This side put a status up, so it is the one to take it down.
     const shownRef = useRef(false);
 
@@ -274,9 +304,11 @@ export default function DropProgressController() {
             store.setDropProgressComplete(false);
             emit('drop-progress', EMPTY_DROP_STATUS()).catch(() => {});
         };
-        // A provider owns the display; stand down once.
-        if (externalDropsProvider) {
-            clearShown();
+        // External provider is actively working and has already written its own
+        // live status into the store; just stand the native side down without
+        // wiping the provider's fresh status.
+        if (externalOwnsDisplay) {
+            shownRef.current = false;
             return;
         }
         if (!snapshot) return;
@@ -299,7 +331,7 @@ export default function DropProgressController() {
         for (const update of tierUpdates(snapshot.view)) {
             emit('drops-progress-update', { ...update, timestamp }).catch(() => {});
         }
-    }, [snapshot, externalDropsProvider]);
+    }, [snapshot, externalOwnsDisplay]);
 
     // The farmed stream stopped crediting (offline, or stuck on stale segments
     // the video side cannot tell from live). Rust decides that and numbers each

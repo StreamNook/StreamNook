@@ -2761,16 +2761,25 @@ impl DropsService {
                         let progress_map = drop_progress.read().await;
                         let attempted = attempted_claims.read().await;
                         let notices = drop_notices.read().await;
+                        let campaigns = cached_campaigns.read().await;
                         let now = Utc::now();
                         progress_map
                             .values()
                             .filter(|p| {
                                 let resting = unconfirmed.contains_key(&p.drop_id)
                                     || notices.resting(&p.drop_id, now, UNGRANTED_RETRY_SECS);
+                                let blocked_by_link = campaigns.as_ref().is_some_and(|(list, _)| {
+                                    list.iter().any(|c| {
+                                        c.time_based_drops
+                                            .iter()
+                                            .any(|d| d.id == p.drop_id && d.needs_link)
+                                    })
+                                });
                                 !p.is_claimed
                                     && drop_earned(p)
                                     && !attempted.contains_key(&p.drop_id) // Skip already-settled
                                     && !resting
+                                    && !blocked_by_link
                             })
                             .cloned()
                             .collect()
@@ -2841,7 +2850,7 @@ impl DropsService {
                                             &progress.drop_id,
                                         );
                                         if described.is_none() {
-                                            info!(
+                                            debug!(
                                                 "[Auto] Claimed {} but no cached campaign names it",
                                                 progress.drop_id
                                             );

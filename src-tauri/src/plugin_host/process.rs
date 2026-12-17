@@ -279,6 +279,13 @@ pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String, guard: Supe
         if let Ok(mut slots) = host.slot_values.lock() {
             slots.remove(&plugin_id);
         }
+        // Emit running: false AFTER removing the plugin from `host.running` and
+        // `slot_values`, so frontend listeners querying `plugins_provides` see
+        // the updated state immediately without a race.
+        let _ = host.app.emit(
+            "plugin://state-changed",
+            json!({ "plugin_id": record.id, "running": false }),
+        );
         // Whatever status this provider last sent no longer holds.
         #[cfg(desktop)]
         crate::services::background_mode::note_provider_stopped(&plugin_id);
@@ -512,6 +519,12 @@ async fn run_once(host: &Arc<HostInner>, record: &InstalledPlugin, generation: u
         let host = host.clone();
         let plugin_id = record.id.clone();
         tokio::spawn(async move {
+            // Tell the newly booted plugin what the viewer is already watching
+            // BEFORE `push_drops_settings` (which may spend seconds freshening
+            // Twitch's second drops list), so it holds immediately on an earning
+            // stream instead of competing during startup.
+            #[cfg(desktop)]
+            super::events::push_viewer_watching(&host.app, false).await;
             host.push_drops_settings().await;
             #[cfg(desktop)]
             super::events::push_viewer_watching(&host.app, false).await;
@@ -594,10 +607,6 @@ async fn run_once(host: &Arc<HostInner>, record: &InstalledPlugin, generation: u
         }
     };
 
-    let _ = host.app.emit(
-        "plugin://state-changed",
-        json!({ "plugin_id": record.id, "running": false }),
-    );
     outcome
 }
 
