@@ -68,7 +68,8 @@ vi.mock('../mobile/setup/NotificationsStep', () => ({
 
 import SetupWizard from './SetupWizard';
 import { useAppStore } from '../stores/AppStore';
-import { runBackClaim } from '../utils/backClaim';
+import { installBackHandler } from '../mobile/navStore';
+import { installInPlaceBackHandler } from '../mobile/inPlaceBack';
 
 function buttonByText(host: HTMLElement, text: string): HTMLButtonElement | undefined {
   return [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
@@ -108,10 +109,13 @@ describe('SN-584: mobile SetupWizard Next, Back, and hardware Back navigation', 
       root.render(createElement(SetupWizard, { isOpen: true, onClose: () => {} }));
     });
 
-    // Step 0: Welcome (hardware Back should not be consumed here)
+    // Step 0: Welcome (real Android __SN_BACK__ should not be consumed here)
+    delete (window as Window & { __SN_BACK__?: () => boolean }).__SN_BACK__;
+    installBackHandler();
+    const snBack = () => (window as Window & { __SN_BACK__?: () => boolean }).__SN_BACK__?.() ?? false;
     expect(host.textContent).toContain('Get started');
     expect(buttonByText(host, 'Back')).toBeUndefined();
-    expect(runBackClaim()).toBe(false);
+    expect(snBack()).toBe(false);
 
     // Step 0 -> Step 2 (skips already-installed Step 1)
     await act(async () => {
@@ -148,18 +152,21 @@ describe('SN-584: mobile SetupWizard Next, Back, and hardware Back navigation', 
     expect(buttonByText(host, 'Start watching')).toBeTruthy();
     expect(buttonByText(host, 'Back')).toBeTruthy();
 
-    // Hardware Back from Step 7 -> Step 6 (Notifications)
+    // Hardware Back via real navStore window.__SN_BACK__ from Step 7 -> Step 6 (Notifications)
     let consumed = false;
     await act(async () => {
-      consumed = runBackClaim();
+      consumed = snBack();
     });
     expect(consumed).toBe(true);
     expect(buttonByText(host, 'Skip')).toBeTruthy();
 
-    // Back button from Step 6 -> Step 4 (Theme)
+    // Hardware Back via real inPlaceBack window.__SN_BACK__ from Step 6 -> Step 4 (Theme)
+    delete (window as Window & { __SN_BACK__?: () => boolean }).__SN_BACK__;
+    installInPlaceBackHandler();
     await act(async () => {
-      buttonByText(host, 'Back')!.click();
+      consumed = snBack();
     });
+    expect(consumed).toBe(true);
     expect(buttonByText(host, 'Continue')).toBeTruthy();
 
     await act(async () => {

@@ -437,21 +437,26 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
         return () => { cancelled = true; };
     }, []);
     const anyAlertChosen = Object.values(alertChoices).some(Boolean);
-    // Steps skipped on this platform/state: the fixed ones, step 1 once bundled
-    // components are already installed (so Back from step 2 returns cleanly to
-    // Welcome instead of bouncing off step 1 back to step 2), and Notifications
-    // on a phone when Rust offers no setup alert types.
     const componentsDone = status.componentsInstalled === true;
     const hideMobileNotifications = IS_MOBILE && setupAlerts?.length === 0;
-    const skippedSteps = useMemo(() => {
-        if (!componentsDone && !hideMobileNotifications) return SKIPPED_STEPS;
+    // Progress dots reflect platform-stable steps so the indicator never
+    // shrinks mid-wizard when component extraction completes; navigation skips
+    // step 1 once bundled components are installed so Back from Accounts
+    // returns cleanly to Welcome instead of bouncing off step 1.
+    const stableSkippedSteps = useMemo(() => {
+        if (!hideMobileNotifications) return SKIPPED_STEPS;
         const next = new Set(SKIPPED_STEPS);
-        if (componentsDone) next.add(1);
-        if (hideMobileNotifications) next.add(NOTIFICATION_STEP);
+        next.add(NOTIFICATION_STEP);
         return next;
-    }, [componentsDone, hideMobileNotifications]);
-    const nextStep = (s: number) => stepAfter(s, skippedSteps);
-    const prevStep = (s: number) => stepBefore(s, skippedSteps);
+    }, [hideMobileNotifications]);
+    const navSkippedSteps = useMemo(() => {
+        if (!componentsDone) return stableSkippedSteps;
+        const next = new Set(stableSkippedSteps);
+        next.add(1);
+        return next;
+    }, [componentsDone, stableSkippedSteps]);
+    const nextStep = (s: number) => stepAfter(s, navSkippedSteps);
+    const prevStep = (s: number) => stepBefore(s, navSkippedSteps);
 
     // Leaving the Notifications step forward (button, swipe) writes each offered
     // type as the step showed it: chosen on, the rest off.
@@ -504,7 +509,7 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
     // Dots must reflect the steps this platform actually shows, otherwise mobile
     // renders an indicator for a page it can never land on.
     const visibleSteps = Array.from({ length: STEP_COUNT }, (_, i) => i).filter(
-        (i) => !skippedSteps.has(i),
+        (i) => !stableSkippedSteps.has(i),
     );
 
     const canGoBack = currentStep > 1;
@@ -513,10 +518,10 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
         if (!IS_MOBILE || !isOpen) return;
         return claimBack(() => {
             if (!canGoBack) return false;
-            setCurrentStep((step) => Math.max(0, stepBefore(step, skippedSteps)));
+            setCurrentStep((step) => Math.max(0, stepBefore(step, navSkippedSteps)));
             return true;
         });
-    }, [isOpen, canGoBack, skippedSteps]);
+    }, [isOpen, canGoBack, navSkippedSteps]);
 
     // Forward swipe is allowed only where advancing is pure navigation. Step 1 runs
     // the component extraction and advances itself when that finishes, so swiping
@@ -905,7 +910,7 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                     <button
                         onClick={() => setCurrentStep(Math.max(0, prevStep(currentStep)))}
                         aria-label={t('setup-cta-back')}
-                        className="absolute left-2 z-20 flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-textSecondary"
+                        className="absolute left-3 z-20 flex items-center gap-1 rounded-lg bg-background/70 px-3 py-2 text-sm text-textSecondary backdrop-blur-sm"
                         style={{ top: 'calc(0.5rem + var(--sn-safe-top))' }}
                     >
                         <ChevronLeft size={18} />
@@ -986,16 +991,17 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                         {visibleSteps.map((idx) => {
                             const isActive = idx === currentStep;
                             const isPast = idx < currentStep;
+                            const canJump = isPast && !navSkippedSteps.has(idx);
                             return (
                                 <button
                                     key={idx}
-                                    onClick={() => isPast && setCurrentStep(idx)}
-                                    disabled={!isPast}
+                                    onClick={() => canJump && setCurrentStep(idx)}
+                                    disabled={!canJump}
                                     aria-label={t('setup-step-aria', { step: idx + 1 })}
                                     aria-current={isActive ? 'step' : undefined}
                                     className={`h-2 rounded-full transition-all duration-300 ${isActive
                                         ? 'w-10 bg-accent shadow-[0_0_14px_rgba(151,177,185,0.55),0_0_4px_rgba(151,177,185,0.8)]'
-                                        : isPast
+                                        : canJump
                                             ? 'w-2 bg-accent/50 hover:bg-accent cursor-pointer'
                                             : 'w-2 bg-borderSubtle cursor-default'
                                         }`}
