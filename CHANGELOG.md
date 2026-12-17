@@ -1,7 +1,7 @@
 ## [8.11.0] - 2026-12-13
 
 ## New: Chat Profiles, On-Device Translation, and MultiNook Control
-> Build switchable Chat Profiles with their own bot filters, command hiding, and layouts, translate messages right on your device, and drag-resize, picture-in-picture, or pop out MultiNook streams into their own windows. This update also trims long-session memory use and lands 37 community-reported features and fixes.
+> Build switchable Chat Profiles with their own bot filters, command hiding, and layouts, translate messages right on your device, and drag-resize, picture-in-picture, or pop out MultiNook streams into their own windows. This update also trims long-session memory use and lands 36 community-reported features and fixes.
 
 ---
 
@@ -13,7 +13,7 @@
 - Global chat search and repeat collapsing: search across all open chats at once with one-click filter presets, and collapse repeat messages without losing them via `/localr9k`.
 - Closet looks: save and switch cosmetic looks alongside Chat Profiles straight from the chat bar.
 - Themed chat backgrounds: choose soft glow, dot grid, fine grid, aurora mesh, or vignette tuned per theme so chat text stays readable, with hover previews in settings. Requested by Pears (SN-830).
-- Watch streaks on favorites: save watch streaks on your favorite channels whether they are live or offline and refresh them as soon as you favorite a channel or it goes live. Requested by Necroniks (SN-822).
+- Watch streaks on favorites: track and remember watch streaks on your favorite channels whether they are live or offline and refresh them as soon as you favorite a channel or it goes live. Requested by Necroniks (SN-822, favorites tracking).
 - BadgeHQ and Chatlee badges: display third-party badges from BadgeHQ and Chatlee in chat (right before your StreamNook badge) and in the [Badges](streamnook://open/badges) view. Requested by SpaceBoyInfinite (SN-261), groy person (SN-292), SpaceBoyInfinite (SN-834), and Tanzic (SN-837).
 - Recent emotes and Unicode emoji fill: the emote picker adds a Recent tab that remembers the emotes you use most, and colon autocomplete now includes standard Unicode emoji. Requested by Porter (SN-832).
 - Slow-mode draft retention: keep your chat draft in the box during Twitch slow mode and re-arm the countdown when Twitch refuses an early send. Requested by Porter (SN-821).
@@ -30,7 +30,7 @@
 - Followed Kick playback links: expired Kick stream links re-sign automatically before opening and explain clearly if Kick still refuses playback. Reported by Porter (SN-846).
 - Settings translations and key collisions: finished missing translations across all six languages and fixed 28 setting key collisions that showed the wrong description or raw template text. Reported by Robits (SN-816) and Jonas (SN-818).
 - Profile chat history emotes: user profile chat history now renders personal emotes and stacks zero-width emote combos cleanly. Reported by PieterVMB (SN-815).
-- Membership months and sub-tenure progress: Membership shows your real total months subscribed instead of 0, and sub-tenure badges show progress bars and tooltips. Reported by Jonas (SN-817) and zoox (SN-819).
+- Membership months and sub-tenure progress: Membership shows your real total months subscribed instead of 0, and sub-tenure badges show progress bars and tooltips. Reported by Jonas (SN-817) and zoox (SN-819, sub-tenure progress).
 - Badge drop-event links: category links on badge details appear only when they resolve to a real campaign or channel. Reported by vital (SN-835).
 - Hype Train ending state: finished Hype Trains clear once instead of reappearing empty right after ending.
 - Accurate Ad-Free status notes: the player status note reflects what Ad-Free Playback is doing and follows source switches, and a Twitch hiccup is no longer remembered as missing Turbo or a subscription.
@@ -38,11 +38,12 @@
 #### Performance
 - Lower long-session memory: scrolled-out chat rows, closed windows, tab bars, and stream cards are released, 7TV emotes load as WebP, and caches and the local emote folder enforce size limits.
 - Faster page opens: [Home](streamnook://open/home), [Badges](streamnook://open/badges), chat, and [Drops](streamnook://open/drops) cards open on the first screenful first, share date formatters, skip repeated fetches for finalized badges, and load box art at card size.
+- Sliced chat switching speed: moving between Sliced chats updates only the two chats that changed.
 
 #### Contributors
 - Code contributions: KillaBoi (PR #255, slow-mode chat drafts).
 - First-time contributors: EliotEnright, Jeay, Tanzic, Teddy, and Yopstick.
-- Returning contributors: Bbtc100, groy person, Jonas, leo, Necroniks, Pears, PieterVMB, Porter, Robits, SpaceBoyInfinite, Vervaticus, vital, and zoox.
+- Returning contributors: Bbtc100, groy person, Jonas, Necroniks, Pears, PieterVMB, Porter, Robits, SpaceBoyInfinite, Vervaticus, vital, and zoox.
 
 ### Windows and macOS
 
@@ -66,7 +67,6 @@
 - Sliced title bar readout: the title bar readout no longer loops into an error in Sliced layout. Reported by Jeay (SN-812).
 - Notification Center layering: Notification Center opens above player chips and folds away whenever a modal or the Command Palette opens. Reported by Vervaticus (SN-824).
 - Shift+Enter new lines: pressing Shift+Enter in the chatbox adds one new line instead of two and keeps the character counter clear. Reported by PieterVMB (SN-825).
-- Sliced chat switching speed: moving between Sliced chats re-renders only the two chats that changed. Reported by leo (SN-826).
 - Make room for chat in Sliced layout: turn on Make room for chat to tuck the MultiNook toolbar and fold per-slot chat headers down to a single hover-expanding line. Reported by Porter (SN-845).
 - Pop-out user card default tab: pop-out user cards open straight to Messages when the Messages first setting is enabled. Reported by Porter (SN-829).
 - Idle emote picker and Escape layering: the emote picker opens on the first click after sitting idle, and Escape closes open panels one layer at a time. Reported by PieterVMB (SN-823).
