@@ -1,6 +1,7 @@
 // The profile sheet's small rules, pure so they are tested without a screen. The
 // iPhone keeps the same seams in SNKit/ProfileParts.swift and runs the same cases.
 import type { PlateSlot } from '../../components/profile/profileLink';
+import type { TranslateFn } from '../../i18n';
 import type {
   AccoladeMedalView,
   AtmosphereView,
@@ -73,11 +74,37 @@ export interface Panel {
 
 const SOFT_HYPHEN = /\u00ad/g;
 
+interface PanelWords {
+  badge: string;
+  paint: string;
+  atmosphere: string;
+}
+
+const PLAIN_WORDS: PanelWords = { badge: 'Badge', paint: '7TV paint', atmosphere: 'Atmosphere' };
+
 export function panelFor(kind: 'accolade', item: Pick<AccoladeMedalView, 'label' | 'hint'>): Panel;
 export function panelFor(kind: 'emote', item: Pick<TopEmoteView, 'name' | 'count_text' | 'provider'>): Panel;
 export function panelFor(kind: 'badge', item: Pick<ProfileBadge, 'title' | 'name' | 'description'>): Panel;
 export function panelFor(kind: 'paint' | 'atmosphere', item: { name: string }): Panel;
 export function panelFor(kind: PanelKind, item: unknown): Panel {
+  return buildPanel(kind, item, PLAIN_WORDS);
+}
+
+/** The same panels with the fixed words ("Badge", "7TV paint", "Atmosphere") in the
+ *  reader's language. */
+export function panelForT(
+  t: TranslateFn,
+  kind: 'badge' | 'paint' | 'atmosphere',
+  item: Pick<ProfileBadge, 'title' | 'name' | 'description'> | { name: string },
+): Panel {
+  return buildPanel(kind, item, {
+    badge: t('m-profile-sheet-parts-badge'),
+    paint: t('m-profile-sheet-parts-paint'),
+    atmosphere: t('m-profile-sheet-parts-atmosphere'),
+  });
+}
+
+function buildPanel(kind: PanelKind, item: unknown, words: PanelWords): Panel {
   switch (kind) {
     case 'accolade': {
       const a = item as Pick<AccoladeMedalView, 'label' | 'hint'>;
@@ -89,12 +116,12 @@ export function panelFor(kind: PanelKind, item: unknown): Panel {
     }
     case 'badge': {
       const b = item as Pick<ProfileBadge, 'title' | 'name' | 'description'>;
-      return { title: b.title || b.name || 'Badge', detail: b.description ?? '' };
+      return { title: b.title || b.name || words.badge, detail: b.description ?? '' };
     }
     case 'paint':
-      return { title: (item as { name: string }).name, detail: '7TV paint' };
+      return { title: (item as { name: string }).name, detail: words.paint };
     case 'atmosphere':
-      return { title: (item as { name: string }).name, detail: 'Atmosphere' };
+      return { title: (item as { name: string }).name, detail: words.atmosphere };
   }
 }
 
@@ -144,6 +171,13 @@ export function statValueSize(value: string): number {
  *  The same words as `utils/accolades.catalog.json` `titles`, which a test
  *  pins; the phones themselves read no catalog. */
 export const SECTION_TITLES = { relics: 'Relics', top_emotes: 'Top Emotes', accolades: 'Accolades' } as const;
+
+/** The catalog keys for those headings, for screens that draw them through `t`. */
+export const SECTION_TITLE_KEYS = {
+  relics: 'm-profile-sheet-parts-relics',
+  top_emotes: 'm-profile-sheet-parts-top-emotes',
+  accolades: 'm-profile-sheet-parts-accolades',
+} as const;
 
 /** What tapping a stat tile says in place: its label and its detail ("Joined
  *  March 20, 2014" on Twitch age). A tile without a detail has nothing to say. */

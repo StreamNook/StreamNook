@@ -20,6 +20,7 @@ import {
   wornLookId,
 } from '../../stores/cosmeticsClosetStore';
 import { computePaintStyle } from '../../services/seventvService';
+import { t as translate, useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { setOwnThemeHiddenInChat } from '../../stores/chatUserStore';
 import { useMobileNavStore } from '../navStore';
@@ -112,12 +113,13 @@ const BadgeTile: React.FC<{
 );
 
 const WatchToEarn: React.FC = () => {
+  const t = useT();
   const progress = useBadgeProgress();
   const watchItems = [...progress.values()].filter((p) => p.kind !== 'tenure');
   if (watchItems.length === 0) return null;
   return (
     <div className="mt-3 flex flex-col gap-2">
-      <span className="px-1 text-[13px] font-semibold text-textSecondary">Watch to earn</span>
+      <span className="px-1 text-[13px] font-semibold text-textSecondary">{t('m-cosmetics-screen-watch-to-earn')}</span>
       {watchItems.map((p) => (
         <div key={p.badge} className="glass-panel flex items-center gap-3 p-3">
           <CosmeticArt
@@ -138,17 +140,20 @@ const WatchToEarn: React.FC = () => {
   );
 };
 
-const NoneTile: React.FC<{ worn: boolean; onClick: () => void }> = ({ worn, onClick }) => (
-  <button
-    onClick={onClick}
-    aria-label="None"
-    aria-pressed={worn}
-    className="relative w-full aspect-square rounded-xl bg-tertiary border border-borderSubtle flex items-center justify-center active:scale-90 transition-transform"
-  >
-    <Prohibit size={24} weight="regular" className={worn ? 'text-textPrimary' : 'text-textMuted'} />
-    {worn && <WornMarks radius={12} />}
-  </button>
-);
+const NoneTile: React.FC<{ worn: boolean; onClick: () => void }> = ({ worn, onClick }) => {
+  const t = useT();
+  return (
+    <button
+      onClick={onClick}
+      aria-label={t('common-none')}
+      aria-pressed={worn}
+      className="relative w-full aspect-square rounded-xl bg-tertiary border border-borderSubtle flex items-center justify-center active:scale-90 transition-transform"
+    >
+      <Prohibit size={24} weight="regular" className={worn ? 'text-textPrimary' : 'text-textMuted'} />
+      {worn && <WornMarks radius={12} />}
+    </button>
+  );
+};
 
 function TileGrid<T>({
   items,
@@ -165,17 +170,20 @@ function TileGrid<T>({
   return <div className="grid grid-cols-5 gap-3">{shown.map((item) => children(item))}</div>;
 }
 
-const ShowAll: React.FC<{ count: number; open: boolean; onToggle: () => void }> = ({ count, open, onToggle }) =>
-  count > SHORT + 2 ? (
+const ShowAll: React.FC<{ count: number; open: boolean; onToggle: () => void }> = ({ count, open, onToggle }) => {
+  const t = useT();
+  return count > SHORT + 2 ? (
     <button
       onClick={onToggle}
       className="w-full min-h-[44px] mt-0.5 -mb-3 text-[14px] font-semibold text-accent active:opacity-70"
     >
-      {open ? 'Show fewer' : `Show all ${count}`}
+      {open ? t('m-cosmetics-screen-show-fewer') : t('m-cosmetics-screen-show-all', { count })}
     </button>
   ) : null;
+};
 
 export const CosmeticsScreen: React.FC = () => {
+  const t = useT();
   const open = useMobileNavStore((s) => s.cosmeticsOpen);
   const setCosmeticsOpen = useMobileNavStore((s) => s.setCosmeticsOpen);
   const currentUser = useAppStore((s) => s.currentUser);
@@ -243,7 +251,7 @@ export const CosmeticsScreen: React.FC = () => {
     const res = await setActiveCosmetic(userId, next, { off: next === null });
     if (!res.ok) {
       setSn(before);
-      addToast(res.error || 'Could not equip that badge.', 'error');
+      addToast(res.error || translate('m-cosmetics-screen-badge-failed'), 'error');
     }
   };
 
@@ -261,7 +269,7 @@ export const CosmeticsScreen: React.FC = () => {
     } catch (err) {
       Logger.error('[EditProfile] theme write failed:', err);
       setSn(before);
-      addToast('Could not apply that Atmosphere.', 'error');
+      addToast(translate('m-cosmetics-screen-atmosphere-failed'), 'error');
     }
   };
 
@@ -273,7 +281,7 @@ export const CosmeticsScreen: React.FC = () => {
     if (!(await setChatAtmosphere(userId, next))) {
       patchSn((s) => ({ ...s, chat_atmosphere: !next }));
       setOwnThemeHiddenInChat(userId, next);
-      addToast('Could not save that. Try again in a moment.', 'error');
+      addToast(translate('m-cosmetics-screen-save-failed'), 'error');
     }
   };
 
@@ -284,7 +292,7 @@ export const CosmeticsScreen: React.FC = () => {
       if (!id) return;
     }
     if (!id) {
-      addToast('7TV did not identify your account.', 'error');
+      addToast(translate('m-cosmetics-screen-seventv-unknown'), 'error');
       return;
     }
     await apply(id);
@@ -297,13 +305,16 @@ export const CosmeticsScreen: React.FC = () => {
    * out is to try. Dropping the connected flag sends the next tap back through
    * Connect instead of failing the same way forever.
    */
-  const sevenTvWriteFailed = (err: unknown, what: string) => {
+  const sevenTvWriteFailed = (err: unknown, what: 'paint' | 'badge') => {
     Logger.error(`[EditProfile] 7TV ${what} write failed:`, err);
     if (errorText(err).includes('SESSION_EXPIRED')) {
       usePicksStore.getState().sevenTvExpired();
-      addToast('Your 7TV sign-in expired. Tap again to connect.', 'error');
+      addToast(translate('m-cosmetics-screen-seventv-expired'), 'error');
     } else {
-      addToast(`Could not equip that ${what}.`, 'error');
+      addToast(
+        translate(what === 'paint' ? 'm-cosmetics-screen-paint-failed' : 'm-cosmetics-screen-badge-failed'),
+        'error',
+      );
     }
   };
 
@@ -367,7 +378,7 @@ export const CosmeticsScreen: React.FC = () => {
       // Rust asks Twitch for the approval itself; a closed sheet is a quiet cancel.
       if (isApprovalClosed(err)) return;
       Logger.error('[EditProfile] Twitch badge write failed:', err);
-      addToast('Could not equip that badge.', 'error');
+      addToast(translate('m-cosmetics-screen-badge-failed'), 'error');
     }
   };
 
@@ -380,7 +391,7 @@ export const CosmeticsScreen: React.FC = () => {
     } catch (err) {
       Logger.error('[EditProfile] name color write failed:', err);
       setExt(before);
-      addToast('Could not change your name color.', 'error');
+      addToast(translate('m-cosmetics-screen-color-failed'), 'error');
     }
   };
 
@@ -411,7 +422,7 @@ export const CosmeticsScreen: React.FC = () => {
       await useCosmeticsClosetStore.getState().saveLook(draft);
       setClosetDraftName('');
       setSavingClosetOpen(false);
-      addToast(`Saved "${draft.name}" to your Closet.`, 'success');
+      addToast(translate('m-cosmetics-screen-closet-saved', { name: draft.name }), 'success');
     } catch (err) {
       addToast(String(err), 'error');
     } finally {
@@ -444,11 +455,11 @@ export const CosmeticsScreen: React.FC = () => {
         <button
           onClick={() => setCosmeticsOpen(false)}
           className="sn-touch flex items-center justify-center text-textSecondary"
-          aria-label="Back"
+          aria-label={t('common-back')}
         >
           <ArrowLeft size={22} />
         </button>
-        <h1 className="text-[17px] font-bold text-textPrimary">Edit profile</h1>
+        <h1 className="text-[17px] font-bold text-textPrimary">{t('m-cosmetics-screen-edit-profile')}</h1>
       </div>
 
       {/* Solid at any Glassiness: nothing passes through it. */}
@@ -515,7 +526,7 @@ export const CosmeticsScreen: React.FC = () => {
                 className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/15 px-3 text-xs font-semibold text-accent-on-surface disabled:opacity-45"
               >
                 <Plus size={14} weight="bold" aria-hidden />
-                Save look
+                {t('m-cosmetics-screen-save-look')}
               </button>
               {closetLooks.map((look) => {
                 const issues = diagnoseLookIssues(look, ext, sn);
@@ -605,8 +616,8 @@ export const CosmeticsScreen: React.FC = () => {
                   value={closetDraftName}
                   onChange={(e) => setClosetDraftName(e.target.value)}
                   maxLength={40}
-                  placeholder="Look name..."
-                  aria-label="Closet look name"
+                  placeholder={t('m-cosmetics-screen-look-name-placeholder')}
+                  aria-label={t('m-cosmetics-screen-look-name-label')}
                   className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-borderSubtle bg-tertiary px-3 text-sm text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
                 />
                 <button
@@ -619,7 +630,7 @@ export const CosmeticsScreen: React.FC = () => {
                   ) : (
                     <FloppyDisk size={14} weight="bold" aria-hidden />
                   )}
-                  Save
+                  {t('common-save')}
                 </button>
               </form>
             )}
@@ -627,7 +638,7 @@ export const CosmeticsScreen: React.FC = () => {
         )}
         {userId && (
           <>
-            <SectionHeader title="Profile" brand="twitch" className="mt-2 mb-3" />
+            <SectionHeader title={t('m-cosmetics-screen-section-profile')} brand="twitch" className="mt-2 mb-3" />
             <ProfileEditSection
               userId={userId}
               login={login}
@@ -647,7 +658,7 @@ export const CosmeticsScreen: React.FC = () => {
 
         {sn && sn.atmospheres.length > 0 && (
           <>
-            <Header title="Atmosphere" brand="streamnook" />
+            <Header title={t('m-cosmetics-screen-section-atmosphere')} brand="streamnook" />
             <div className="flex gap-3 overflow-x-auto scrollbar-none mask-edges -mx-4 px-4 py-1.5">
               {sn.atmospheres.map((atm) => {
                 const chosen = atm.worn || (atm.id === 'tier' && noAtmosphereWorn);
@@ -673,7 +684,7 @@ export const CosmeticsScreen: React.FC = () => {
                           chosen ? 'font-semibold text-textPrimary' : 'font-medium text-textSecondary'
                         }`}
                       >
-                        {atm.id === 'tier' ? 'None' : atm.name}
+                        {atm.id === 'tier' ? t('common-none') : atm.name}
                       </span>
                     </span>
                   </button>
@@ -687,13 +698,13 @@ export const CosmeticsScreen: React.FC = () => {
                 sn.show_chat_toggle ? '' : 'opacity-40'
               }`}
             >
-              <span className="text-[15px] font-medium text-textPrimary">Show in my chat messages</span>
+              <span className="text-[15px] font-medium text-textPrimary">{t('m-cosmetics-screen-show-in-chat')}</span>
               <button
                 onClick={() => void toggleChatAtmosphere()}
                 disabled={!sn.show_chat_toggle}
                 role="switch"
                 aria-checked={sn.show_chat_toggle && sn.chat_atmosphere}
-                aria-label="Show your Atmosphere in your chat messages"
+                aria-label={t('m-cosmetics-screen-show-in-chat-aria')}
                 className={`shrink-0 w-11 h-6 rounded-full relative transition-colors ${
                   sn.show_chat_toggle && sn.chat_atmosphere ? 'bg-accent' : 'bg-surface'
                 }`}
@@ -709,10 +720,10 @@ export const CosmeticsScreen: React.FC = () => {
 
         {sn && (
           <>
-            <Header title="Badge" brand="streamnook" detail={sn.badge_hidden ? 'None' : snWornBadge?.name} />
+            <Header title={t('m-cosmetics-screen-section-badge')} brand="streamnook" detail={sn.badge_hidden ? t('common-none') : snWornBadge?.name} />
             {sn.badges.length === 0 ? (
             <div className="glass-panel p-3.5 text-[14px] text-textSecondary">
-              No badges yet. Earned and event badges land here.
+              {t('m-cosmetics-screen-no-badges')}
             </div>
           ) : (
             <>
@@ -740,14 +751,14 @@ export const CosmeticsScreen: React.FC = () => {
 
         {ext && (ext.paints.length > 0 || ext.seventv_badges.length > 0 || !sevenTvSignedIn) && (
           <>
-            <Header title="Paint" brand="seventv" detail={wornPaint?.name} />
+            <Header title={t('m-cosmetics-screen-section-paint')} brand="seventv" detail={wornPaint?.name} />
             {!sevenTvSignedIn && (
               <div className={`glass-panel p-3 flex items-center gap-3 ${ext.paints.length ? 'mb-2.5' : ''}`}>
                 <BrandTile brand="seventv" size={40} color={SEVENTV_BLUE} />
                 <span className="flex-1 min-w-0 text-[14px] text-textSecondary">
                   {ext.paints.length > 0
-                    ? `Connect 7TV to switch paints. You own ${ext.paints.length}.`
-                    : 'Connect 7TV to wear your paints and badges.'}
+                    ? t('m-cosmetics-screen-connect-paints', { count: ext.paints.length })
+                    : t('m-cosmetics-screen-connect-all')}
                 </span>
                 <Button
                   size="row"
@@ -757,7 +768,7 @@ export const CosmeticsScreen: React.FC = () => {
                   className="whitespace-nowrap"
                   style={{ backgroundColor: SEVENTV_BLUE, color: SEVENTV_INK }}
                 >
-                  {connecting ? 'Connecting' : 'Connect'}
+                  {connecting ? t('m-cosmetics-screen-connecting') : t('common-connect')}
                 </Button>
               </div>
             )}
@@ -790,7 +801,7 @@ export const CosmeticsScreen: React.FC = () => {
             {ext.seventv_badges.length > 0 && (
               <>
                 <Header
-                  title="Badge"
+                  title={t('m-cosmetics-screen-section-badge')}
                   brand="seventv"
                   detail={ext.seventv_badges.find((b) => b.worn)?.badge.title || undefined}
                 />
@@ -801,7 +812,7 @@ export const CosmeticsScreen: React.FC = () => {
                       url={entry.badge.url}
                       fallbacks={entry.badge.fallbacks}
                       worn={entry.worn}
-                      label={entry.badge.name || entry.badge.title || 'Badge'}
+                      label={entry.badge.name || entry.badge.title || t('m-cosmetics-screen-section-badge')}
                       dim={entry.cannot_wear}
                       onClick={() =>
                         entry.cannot_wear
@@ -824,7 +835,7 @@ export const CosmeticsScreen: React.FC = () => {
         {ext &&
           (ext.twitch_selectable.length > 0 ? (
             <>
-              <Header title="Badge" brand="twitch" detail={ext.twitch_selectable.find((b) => b.is_selected)?.title} />
+              <Header title={t('m-cosmetics-screen-section-badge')} brand="twitch" detail={ext.twitch_selectable.find((b) => b.is_selected)?.title} />
               <TileGrid items={ext.twitch_selectable} open={isOpen('twitch')} worn={(b) => b.is_selected}>
                 {(badge) => (
                   <BadgeTile
@@ -845,7 +856,7 @@ export const CosmeticsScreen: React.FC = () => {
           ) : (
             ext.twitch_earned.length > 0 && (
               <>
-                <Header title="Badges" brand="twitch" />
+                <Header title={t('m-cosmetics-screen-section-badges')} brand="twitch" />
                 <div className="glass-panel p-3.5">
                   <div className="flex flex-wrap gap-2.5">
                     {ext.twitch_earned.map((badge, i) => (
@@ -866,7 +877,7 @@ export const CosmeticsScreen: React.FC = () => {
                       disabled={approvingBadge}
                       className="sn-touch mt-2.5 text-[12.5px] font-semibold text-accent disabled:opacity-60"
                     >
-                      {approvingBadge ? 'Waiting for Twitch…' : 'Choose which badge you wear'}
+                      {approvingBadge ? t('m-cosmetics-screen-waiting-twitch') : t('m-cosmetics-screen-choose-badge')}
                     </button>
                   )}
                 </div>
@@ -876,7 +887,7 @@ export const CosmeticsScreen: React.FC = () => {
 
         {ext && ext.named_colors.length > 0 && (
           <>
-            <Header title="Name color" brand="twitch" detail={currentColor?.label} />
+            <Header title={t('m-cosmetics-screen-section-name-color')} brand="twitch" detail={currentColor?.label} />
             <div className="glass-panel p-3 grid grid-cols-8 gap-x-1.5 gap-y-3">
               {ext.named_colors.map((c) => {
                 const on = c.hex.toLowerCase() === chatHex;

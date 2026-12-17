@@ -15,6 +15,7 @@ import { arrivalPinnedOnScreen, pinSurfaces } from '../../utils/pinSurfaces';
 import { useChatTabsStore } from '../chat/chatTabsStore';
 import { useMobileNavStore } from '../navStore';
 import { Logger } from '../../utils/logger';
+import { t as translate } from '../../i18n';
 import type { ProviderId } from '../../types/providers';
 import type {
   InboxCounts,
@@ -187,7 +188,7 @@ function quietly(command: string, args?: Record<string, unknown>): Promise<void>
     () => undefined,
     (err) => {
       Logger.warn(`[Inbox] ${command} failed:`, err);
-      useAppStore.getState().addToast('Could not update your inbox.', 'error');
+      useAppStore.getState().addToast(translate('m-mention-inbox-update-failed'), 'error');
     },
   );
 }
@@ -224,7 +225,7 @@ export async function setRoomMuted(room: string, muted: boolean): Promise<void> 
     });
   } catch (err) {
     Logger.warn('[Mentions] mute change failed:', err);
-    useAppStore.getState().addToast('Could not save that change.', 'error');
+    useAppStore.getState().addToast(translate('m-mention-inbox-save-failed'), 'error');
   }
 }
 

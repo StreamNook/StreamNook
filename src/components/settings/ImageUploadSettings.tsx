@@ -13,12 +13,14 @@ import { SettingsSection, SettingsRow, SettingsSubGroup } from './_primitives';
 import { Toggle } from '../ui/Toggle';
 import { useSettingReset } from './settingReset';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
 
 const CUSTOM_HOST_ID = 'custom';
 const DEFAULT_HOST_ID = 'nuuls';
 const NUULS_URL = 'https://i.nuuls.com/upload';
 
 const ImageUploadSettings = () => {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const { updateSettings } = useAppStore.getState();
   const resetFor = useSettingReset();
@@ -42,7 +44,7 @@ const ImageUploadSettings = () => {
     setTest({ state: 'busy' });
     void invoke<string>('test_image_upload').then(
       (link) => setTest({ state: 'ok', link }),
-      (err) => setTest({ state: 'fail', error: typeof err === 'string' ? err : 'Upload failed' }),
+      (err) => setTest({ state: 'fail', error: typeof err === 'string' ? err : t('image-upload-settings-upload-failed') }),
     );
   };
 
@@ -92,13 +94,13 @@ const ImageUploadSettings = () => {
                 }`}
               >
                 <span className="flex w-full items-center justify-between gap-2">
-                  <span className={`text-[13px] font-medium ${active ? 'text-textPrimary' : 'text-textPrimary/90'}`}>{h ? h.label : 'My own host'}</span>
+                  <span className={`text-[13px] font-medium ${active ? 'text-textPrimary' : 'text-textPrimary/90'}`}>{h ? h.label : t('image-upload-settings-own-host')}</span>
                   {active && <Check size={13} className="flex-shrink-0 text-accent" />}
                 </span>
                 <span className="text-[11px] leading-snug text-textSecondary">
-                  {h ? h.note : 'Any host that takes a multipart upload and answers with the link.'}
+                  {h ? h.note : t('image-upload-settings-own-host-note')}
                 </span>
-                {h && <span className="text-[10px] text-textMuted">up to {h.max_mb} MB</span>}
+                {h && <span className="text-[10px] text-textMuted">{t('image-upload-settings-max-size', { mb: h.max_mb })}</span>}
               </button>
             );
           })}
@@ -112,7 +114,7 @@ const ImageUploadSettings = () => {
           >
             <div className="flex w-full flex-col gap-2">
               <label className="flex flex-col gap-1 text-[11px] text-textSecondary">
-                Upload address (https)
+                {t('image-upload-settings-address')}
                 <input
                   type="url"
                   value={up.url ?? ''}
@@ -124,7 +126,7 @@ const ImageUploadSettings = () => {
               </label>
               <div className="flex flex-wrap gap-2">
                 <label className="flex w-40 flex-col gap-1 text-[11px] text-textSecondary">
-                  File field name
+                  {t('image-upload-settings-field-name')}
                   <input
                     type="text"
                     value={up.form_field ?? 'file'}
@@ -135,26 +137,26 @@ const ImageUploadSettings = () => {
                   />
                 </label>
                 <label className="flex min-w-[200px] flex-1 flex-col gap-1 text-[11px] text-textSecondary">
-                  Extra form fields (optional)
+                  {t('image-upload-settings-extra-fields')}
                   <input
                     type="text"
                     value={up.extra_fields ?? ''}
                     onChange={(e) => setUp({ extra_fields: e.target.value })}
-                    placeholder="for example reqtype=fileupload&time=72h"
+                    placeholder={t('image-upload-settings-extra-fields-example')}
                     className="glass-input w-full px-2.5 py-1.5 text-sm text-textPrimary"
                     spellCheck={false}
                   />
                 </label>
-                <Tooltip content="Paste the Image link from a host's uploader setup as it is. Empty means the reply is the link itself." describe>
+                <Tooltip content={t('image-upload-settings-link-path-tip')} describe>
                   <label
                     className="flex min-w-[200px] flex-1 flex-col gap-1 text-[11px] text-textSecondary"
                   >
-                    Where the link is in the reply (optional)
+                    {t('image-upload-settings-link-path')}
                     <input
                       type="text"
                       value={up.response_path ?? ''}
                       onChange={(e) => setUp({ response_path: e.target.value })}
-                      placeholder="for example {url}, {link}{ext} or data.link"
+                      placeholder={t('image-upload-settings-link-path-example')}
                       className="glass-input w-full px-2.5 py-1.5 text-sm text-textPrimary"
                       spellCheck={false}
                     />
@@ -176,14 +178,14 @@ const ImageUploadSettings = () => {
             className="glass-button inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-textPrimary disabled:opacity-60"
           >
             {test.state === 'busy' ? <Loader2 size={14} className="animate-spin" /> : <ImageUp size={14} />}
-            Send a test image
+            {t('image-upload-settings-send-test')}
           </button>
         }
       >
         {test.state === 'ok' && test.link && (
           <div className="flex items-center gap-2 text-xs">
             <Check size={13} className="text-emerald-400" />
-            <span className="text-textSecondary">Worked. The host answered:</span>
+            <span className="text-textSecondary">{t('image-upload-settings-worked')}</span>
             <code className="truncate text-textPrimary">{test.link}</code>
           </div>
         )}

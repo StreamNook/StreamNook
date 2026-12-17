@@ -63,7 +63,7 @@ import {
 import { setTuckFlip, useTuckHeldStore } from '../../stores/tuckHeldStore';
 import { useTitleBarAutoHide, useTitleBarAutoRevealed } from '../../hooks/useTitleBarAutoHide';
 import { Tooltip } from '../ui/Tooltip';
-import { useT } from '../../i18n';
+import { t as translate, useT } from '../../i18n';
 
 const DOCK_DROP_ID = 'dock-drop-zone';
 const STAGE_PAD = 8;
@@ -321,8 +321,8 @@ export const MultiNookView: React.FC = () => {
             if (removed) {
               const { channelLogin, channelName, provider } = removed;
               const label = channelName || channelLogin;
-              useAppStore.getState().addToast(`Removed ${label} from MultiNook`, 'info', {
-                label: 'Undo',
+              useAppStore.getState().addToast(translate('multi-nook-view-removed', { name: label }), 'info', {
+                label: translate('common-undo'),
                 onClick: () => {
                   void usemultiNookStore.getState().addSlot(channelLogin, provider);
                 },
@@ -902,11 +902,9 @@ export const MultiNookView: React.FC = () => {
   const trayCount = dockedCount + poppedOutCount;
   const tuckTooltip =
     poppedOutCount > 0 && dockedCount > 0
-      ? `${dockedCount} docked, ${poppedOutCount} popped out`
+      ? t('multi-nook-view-tuck-mixed', { docked: dockedCount, popped: poppedOutCount })
       : poppedOutCount > 0
-        ? poppedOutCount === 1
-          ? '1 stream popped out'
-          : `${poppedOutCount} streams popped out`
+        ? t('multi-nook-view-tuck-popped', { count: poppedOutCount })
         : dockedCount === 1
           ? t('multinook-tuck-docked-one')
           : t('multinook-tuck-docked-many', { count: dockedCount });
@@ -984,17 +982,15 @@ export const MultiNookView: React.FC = () => {
                 <div className="space-y-1">
                   <h2 className="text-base font-semibold text-textPrimary">
                     {poppedOutSlots.length === 0
-                      ? 'Every stream is docked'
+                      ? t('multi-nook-view-all-docked-title')
                       : minimizedSlots.length > 0
-                        ? 'Streams are popped out or docked'
-                        : 'All streams are popped out'}
+                        ? t('multi-nook-view-mixed-title')
+                        : t('multi-nook-view-all-popped-title')}
                   </h2>
                   <p className="text-xs text-textSecondary">
                     {poppedOutSlots.length === 0
-                      ? 'They are still playing. Click a tab at the top to bring one up.'
-                      : poppedOutSlots.length === 1
-                        ? '1 stream is open in its own window.'
-                        : `${poppedOutSlots.length} streams are open in their own windows.`}
+                      ? t('multi-nook-view-all-docked-body')
+                      : t('multi-nook-view-popped-body', { count: poppedOutSlots.length })}
                   </p>
                 </div>
                 <button
@@ -1006,7 +1002,7 @@ export const MultiNookView: React.FC = () => {
                   className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold chrome-glaze chrome-glaze--control text-textPrimary hover:text-accent"
                 >
                   <ArrowDownLeft size={14} />
-                  {poppedOutSlots.length === 0 ? 'Put them all back' : 'Pop all back in'}
+                  {poppedOutSlots.length === 0 ? t('multi-nook-view-put-all-back') : t('multi-nook-view-pop-all-in')}
                 </button>
               </div>
             ) : (
@@ -1118,6 +1114,7 @@ export const MultiNookView: React.FC = () => {
 
 /** Undock droppable overlay that appears over the grid when dragging a docked stream */
 const UndockDropZone: React.FC<{ dropId: string }> = ({ dropId }) => {
+  const t = useT();
   const { setNodeRef, isOver } = useDroppable({ id: dropId });
 
   return (
@@ -1138,7 +1135,7 @@ const UndockDropZone: React.FC<{ dropId: string }> = ({ dropId }) => {
           className={`transition-colors duration-200 ${isOver ? 'text-accent' : 'text-textSecondary'}`}
         />
         <span className="text-[13px] font-semibold text-textPrimary">
-          {isOver ? 'Release to add it to the grid' : 'Drop here to add it to the grid'}
+          {isOver ? t('multi-nook-view-release-to-add') : t('multi-nook-view-drop-to-add')}
         </span>
       </div>
     </div>

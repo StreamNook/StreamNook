@@ -4,6 +4,7 @@
 // (services/watch_places.rs); these only draw them, like desktop's badge page.
 import { CaretRight, GameController } from 'phosphor-react';
 import { SevenTvAvatar } from '../../components/SevenTvAvatar';
+import { useT } from '../../i18n';
 import type { PlaceCategory, PlaceChannel } from '../../services/watchPlaces';
 
 const ROW = 'glass-panel sn-touch w-full px-3 py-2.5 flex items-center gap-2.5 text-left active:opacity-80';
@@ -23,6 +24,7 @@ function Trailing({ word }: { word: string }) {
 const COUNT_TAIL = /^(.*) · (\S+ viewers?)$/;
 
 export function PlaceCategoryCard({ place, onOpen }: { place: PlaceCategory; onOpen: () => void }) {
+  const t = useT();
   return (
     <button onClick={onOpen} className={ROW}>
       {place.box_art_url ? (
@@ -39,17 +41,18 @@ export function PlaceCategoryCard({ place, onOpen }: { place: PlaceCategory; onO
       )}
       <div className="flex-1 min-w-0">
         <div className="text-[13.5px] font-medium text-textPrimary truncate">{place.name}</div>
-        <div className="text-[12px] text-textMuted truncate">{place.viewers_line ?? 'Category'}</div>
+        <div className="text-[12px] text-textMuted truncate">{place.viewers_line ?? t('m-watch-place-cards-category')}</div>
       </div>
-      <Trailing word="Browse" />
+      <Trailing word={t('m-watch-place-cards-browse')} />
     </button>
   );
 }
 
 export function PlaceChannelCard({ place, onWatch }: { place: PlaceChannel; onWatch: () => void }) {
+  const t = useT();
   const split = COUNT_TAIL.exec(place.status_line);
   return (
-    <button onClick={onWatch} aria-label={`Watch ${place.display_name}`} className={ROW}>
+    <button onClick={onWatch} aria-label={t('m-watch-place-cards-watch-aria', { name: place.display_name })} className={ROW}>
       {place.avatar_url ? (
         <SevenTvAvatar
           cosmeticsId={place.user_id ?? undefined}
@@ -70,7 +73,7 @@ export function PlaceChannelCard({ place, onWatch }: { place: PlaceChannel; onWa
           {split && <span className="shrink-0 whitespace-nowrap">&nbsp;· {split[2]}</span>}
         </div>
       </div>
-      <Trailing word="Watch" />
+      <Trailing word={t('common-watch')} />
     </button>
   );
 }

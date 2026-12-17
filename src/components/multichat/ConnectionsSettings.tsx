@@ -12,6 +12,7 @@ import { PROVIDERS, PROVIDER_IDS, type ProviderId } from '../../types/providers'
 import { useAppStore } from '../../stores/AppStore';
 import { useFollowsStore } from '../../stores/followsStore';
 import { usePlatformAccountStore } from '../../stores/platformAccountStore';
+import { useT } from '../../i18n';
 
 type Status = 'native' | 'connected' | 'disconnected' | 'anonymous' | 'soon';
 
@@ -23,15 +24,16 @@ const DOT: Record<Status, string> = {
   soon: 'rgba(245,158,11,0.7)',
 };
 
-const LABEL: Record<Status, string> = {
-  native: 'Connected · managed in the main app',
-  connected: 'Connected',
-  disconnected: 'Not connected',
-  anonymous: 'Reading anonymously · no sign-in needed',
-  soon: 'Coming soon',
+const LABEL_KEY: Record<Status, string> = {
+  native: 'connections-settings-status-native',
+  connected: 'connections-settings-status-connected',
+  disconnected: 'connections-settings-status-disconnected',
+  anonymous: 'connections-settings-status-anonymous',
+  soon: 'connections-settings-status-soon',
 };
 
 export default function ConnectionsSettings() {
+  const t = useT();
   const currentUser = useAppStore((s) => s.currentUser);
   // All of this used to be local state kept current by a 5s poll of
   // `kick_is_connected` / `youtube_is_connected`. It now comes from the shared
@@ -93,37 +95,40 @@ export default function ConnectionsSettings() {
 
   // Subtitle, naming the connected account where we know it.
   const subtitleFor = (p: ProviderId, status: Status): string => {
+    const connectedLine = (name: string | null | undefined, count: number) => {
+      if (count > 0) {
+        return name
+          ? t('connections-settings-connected-as-channels', { name, count })
+          : t('connections-settings-connected-channels', { count });
+      }
+      return name ? t('connections-settings-connected-as', { name }) : t('connections-settings-status-connected');
+    };
     if (p === 'twitch') {
-      return currentUser?.display_name ? `Connected as ${currentUser.display_name}` : LABEL.native;
+      return currentUser?.display_name
+        ? t('connections-settings-connected-as', { name: currentUser.display_name })
+        : t(LABEL_KEY.native);
     }
     if (p === 'kick' && status === 'connected') {
-      const who = kickName ? `Connected as ${kickName}` : 'Connected';
       // Naming the follow count here is what tells the user the connection
       // actually brought their channels across, with no second row to explain.
-      return kickFollowCount > 0
-        ? `${who} · ${kickFollowCount} channel${kickFollowCount === 1 ? '' : 's'}`
-        : who;
+      return connectedLine(kickName, kickFollowCount);
     }
     if (p === 'tiktok' && status === 'connected') {
       const who = tiktok.handle ? `@${tiktok.handle}` : tiktok.name;
-      return who ? `Connected as ${who}` : 'Connected';
+      return connectedLine(who, 0);
     }
     if (p === 'youtube' && status === 'connected') {
-      const who = youtubeName ? `Connected as ${youtubeName}` : 'Connected';
       // Same reasoning as Kick: naming the count is what tells the user the
       // connection actually brought their channels across.
-      return youtubeFollowCount > 0
-        ? `${who} · ${youtubeFollowCount} channel${youtubeFollowCount === 1 ? '' : 's'}`
-        : who;
+      return connectedLine(youtubeName, youtubeFollowCount);
     }
-    return LABEL[status];
+    return t(LABEL_KEY[status]);
   };
 
   return (
     <div className="space-y-4">
       <p className="text-xs text-textSecondary">
-        Connect your platform accounts to browse, watch, and chat across StreamNook. More platforms
-        unlock as their integrations ship.
+        {t('connections-settings-intro')}
       </p>
 
       <div className="hairline-y overflow-hidden rounded-lg border border-borderSubtle">
@@ -162,7 +167,7 @@ export default function ConnectionsSettings() {
                     onClick={disconnectKick}
                     className="glass-button-secondary shrink-0 px-3 py-1 text-xs font-medium text-textSecondary transition-colors hover:text-red-400"
                   >
-                    Disconnect
+                    {t('common-disconnect')}
                   </button>
                 ) : (
                   <button
@@ -172,7 +177,7 @@ export default function ConnectionsSettings() {
                     className="glass-button-secondary shrink-0 px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-60"
                     style={{ color: '#53fc18' }}
                   >
-                    {kickBusy ? 'Connecting…' : 'Connect'}
+                    {kickBusy ? t('connections-settings-connecting') : t('common-connect')}
                   </button>
                 ))}
               {p === 'youtube' &&
@@ -187,7 +192,7 @@ export default function ConnectionsSettings() {
                         disabled={youtubeBusy}
                         className="glass-button-secondary px-3 py-1 text-xs font-medium text-textSecondary transition-colors hover:text-textPrimary disabled:opacity-60"
                       >
-                        Sync
+                        {t('connections-settings-sync')}
                       </button>
                     )}
                     <button
@@ -195,7 +200,7 @@ export default function ConnectionsSettings() {
                       onClick={disconnectYoutube}
                       className="glass-button-secondary px-3 py-1 text-xs font-medium text-textSecondary transition-colors hover:text-red-400"
                     >
-                      Disconnect
+                      {t('common-disconnect')}
                     </button>
                   </div>
                 ) : (
@@ -206,7 +211,7 @@ export default function ConnectionsSettings() {
                     className="glass-button-secondary shrink-0 px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-60"
                     style={{ color: '#ff4d4d' }}
                   >
-                    {youtubeBusy ? 'Connecting…' : 'Connect'}
+                    {youtubeBusy ? t('connections-settings-connecting') : t('common-connect')}
                   </button>
                 ))}
 
@@ -217,7 +222,7 @@ export default function ConnectionsSettings() {
                     onClick={disconnectTiktok}
                     className="glass-button-secondary shrink-0 px-3 py-1 text-xs font-medium text-textSecondary transition-colors hover:text-red-400"
                   >
-                    Disconnect
+                    {t('common-disconnect')}
                   </button>
                 ) : (
                   <button
@@ -227,13 +232,13 @@ export default function ConnectionsSettings() {
                     className="glass-button-secondary shrink-0 px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-60"
                     style={{ color: '#00f2ea' }}
                   >
-                    {tiktok.busy ? 'Connecting…' : 'Connect'}
+                    {tiktok.busy ? t('connections-settings-connecting') : t('common-connect')}
                   </button>
                 ))}
 
               {status === 'soon' && (
                 <span className="shrink-0 rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-500/80">
-                  Soon
+                  {t('connections-settings-soon')}
                 </span>
               )}
             </div>

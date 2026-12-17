@@ -284,7 +284,7 @@ const InterfaceSettings = () => {
                                                     type="button"
                                                     onClick={() =>
                                                         void invoke('set_hidden_channel_blocked', { id: c.id, blocked: !c.blocked }).catch((err) =>
-                                                            useAppStore.getState().addToast(typeof err === 'string' ? err : 'Twitch did not take that change', 'error'),
+                                                            useAppStore.getState().addToast(typeof err === 'string' ? err : t('interface-settings-block-failed'), 'error'),
                                                         )
                                                     }
                                                     className="glass-button flex-shrink-0 px-2.5 py-1 text-xs text-textSecondary hover:text-textPrimary"
@@ -303,7 +303,7 @@ const InterfaceSettings = () => {
                                                     void unblock
                                                         .then(() => invoke('set_channel_hidden', { channel: c, hidden: false }))
                                                         .catch((err) =>
-                                                            useAppStore.getState().addToast(typeof err === 'string' ? err : 'Could not show that channel again', 'error'),
+                                                            useAppStore.getState().addToast(typeof err === 'string' ? err : t('interface-settings-show-failed'), 'error'),
                                                         );
                                                 }}
                                                 className="glass-button flex-shrink-0 px-2.5 py-1 text-xs text-textSecondary hover:text-textPrimary"

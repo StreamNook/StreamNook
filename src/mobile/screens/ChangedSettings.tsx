@@ -6,6 +6,7 @@
 import React, { createElement, useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { RotateCcw } from 'lucide-react';
+import { t as translate, useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { SettingsSection } from '../../components/settings/_primitives';
 import { EmptyNote } from '../ui/EmptyNote';
@@ -24,6 +25,7 @@ const ChangedRow: React.FC<{
   busy: boolean;
   onReset: (row: CatalogRow) => void;
 }> = ({ row, busy, onReset }) => {
+  const t = useT();
   const frame = useGroupRowFrame();
   return (
     <div className={`settings-row ${frame} flex items-center pr-1`}>
@@ -50,7 +52,7 @@ const ChangedRow: React.FC<{
           onClick={() => onReset(row)}
           disabled={busy}
           className="sn-touch flex shrink-0 items-center justify-center text-textSecondary active:text-textPrimary disabled:opacity-50"
-          aria-label={`Reset ${row.title} to default`}
+          aria-label={t('m-changed-settings-reset-aria', { title: row.title })}
         >
           <RotateCcw size={15} />
         </button>
@@ -60,6 +62,7 @@ const ChangedRow: React.FC<{
 };
 
 const ChangedSettings: React.FC = () => {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const addToast = useAppStore((s) => s.addToast);
   const [rows, setRows] = useState<CatalogRow[] | null>(null);
@@ -92,14 +95,14 @@ const ChangedSettings: React.FC = () => {
       await load();
     } catch (e) {
       Logger.warn('[ChangedSettings] reset_settings failed:', e);
-      addToast(`Could not reset ${row.title}: ${String(e)}`, 'error');
+      addToast(translate('m-changed-settings-reset-failed', { title: row.title, error: String(e) }), 'error');
     } finally {
       setResetting(null);
     }
   };
 
   if (rows === null) {
-    return <div className="py-10 text-center text-sm text-textMuted">Loading…</div>;
+    return <div className="py-10 text-center text-sm text-textMuted">{t('common-loading')}</div>;
   }
 
   const pages = CATALOG_PAGES.filter((page) => rows.some((r) => r.page === page));
@@ -107,9 +110,9 @@ const ChangedSettings: React.FC = () => {
   return (
     <div className="space-y-6">
       <p className="px-4 text-[13px] leading-[18px] text-textMuted">
-        Everything you set differently from a fresh install. The arrow puts one back; tap a row to open its page.
+        {t('m-changed-settings-intro')}
       </p>
-      {rows.length === 0 && <EmptyNote text="Every setting is at its default." hint={null} />}
+      {rows.length === 0 && <EmptyNote text={t('m-changed-settings-all-default')} hint={null} />}
       {pages.map((page) => (
         <SettingsSection key={page} label={pageViewOf(page) ?? page}>
           {rows

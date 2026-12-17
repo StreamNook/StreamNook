@@ -5,8 +5,10 @@ import React from 'react';
 import { useAppStore } from '../stores/AppStore';
 import { signInReasonText, useTwitchSignInReason } from '../utils/twitchSignIn';
 import { TwitchSignInButton } from '../components/ui/TwitchSignInButton';
+import { useT } from '../i18n';
 
 export const MobileOnboarding: React.FC = () => {
+  const t = useT();
   const loginToTwitch = useAppStore((s) => s.loginToTwitch);
   const isLoading = useAppStore((s) => s.isLoading);
   const signInReason = useTwitchSignInReason();
@@ -25,10 +27,16 @@ export const MobileOnboarding: React.FC = () => {
       <div className="text-sm text-textMuted text-center mb-10 max-w-[280px]">
         {signInReason
           ? signInReasonText(signInReason)
-          : 'Watch Twitch with your emotes, badges, and cosmetics everywhere.'}
+          : t('m-mobile-onboarding-tagline')}
       </div>
       <TwitchSignInButton
-        label={isLoading ? 'Waiting for sign-in' : signInReason ? 'Sign in again' : 'Sign in with Twitch'}
+        label={
+          isLoading
+            ? t('m-mobile-onboarding-waiting')
+            : signInReason
+              ? t('m-mobile-onboarding-sign-in-again')
+              : t('m-mobile-onboarding-sign-in')
+        }
         onClick={() => void loginToTwitch()}
         busy={isLoading}
         className="sn-touch w-full max-w-[320px] py-4 text-base"

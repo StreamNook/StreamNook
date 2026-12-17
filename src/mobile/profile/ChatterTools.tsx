@@ -23,6 +23,7 @@ import {
   type LowTrustAction,
 } from '../../utils/cardActions';
 import { SectionHeader } from './IdentityParts';
+import { useT } from '../../i18n';
 
 const KIND_MARK: Record<HistoryEntry['kind'], { Icon: typeof Clock; tone: string }> = {
   ban: { Icon: Prohibit, tone: 'text-error bg-error/15' },
@@ -48,6 +49,7 @@ export function ChatterTools({
   channelId?: string | null;
   channelName?: string | null;
 }) {
+  const t = useT();
   const [tools, setTools] = useState<CardTools | null>(null);
   const [running, setRunning] = useState<string | null>(null);
   const [result, setResult] = useState<{ text: string; undo: CardButton | null } | null>(null);
@@ -95,7 +97,7 @@ export function ChatterTools({
       // The history and Ban or Unban follow what is now in force.
       await load();
     } catch (err) {
-      setResult({ text: typeof err === 'string' ? err : 'That did not go through', undo: null });
+      setResult({ text: typeof err === 'string' ? err : t('m-chatter-tools-not-through'), undo: null });
     } finally {
       setRunning(null);
     }
@@ -121,7 +123,7 @@ export function ChatterTools({
       // Rust recorded the new standing, so asking again shows it.
       await load();
     } catch (err) {
-      setResult({ text: typeof err === 'string' ? err : 'Twitch did not take that change', undo: null });
+      setResult({ text: typeof err === 'string' ? err : t('m-chatter-tools-change-refused'), undo: null });
     } finally {
       setRunning(null);
     }
@@ -135,7 +137,7 @@ export function ChatterTools({
   };
 
   const setColor = (color: string | null) => {
-    setTools((t) => (t ? { ...t, color } : t));
+    setTools((prev) => (prev ? { ...prev, color } : prev));
     void invoke('set_chat_user_override', { userId, username: login, field: 'color', value: color }).catch((err) =>
       Logger.warn('[ChatterTools] color not saved:', err),
     );
@@ -154,7 +156,7 @@ export function ChatterTools({
             type="button"
             disabled={running != null}
             onClick={() => tap(b)}
-            aria-label={armed ? `Tap again to ban ${displayName}` : b.spoken}
+            aria-label={armed ? t('m-chatter-tools-tap-again-ban-name', { name: displayName }) : b.spoken}
             className={`flex h-[38px] min-w-0 flex-1 items-center justify-center truncate rounded-xl border px-1 text-[14px] font-semibold transition-colors active:scale-[0.97] disabled:opacity-60 ${
               b.danger
                 ? armed
@@ -163,7 +165,7 @@ export function ChatterTools({
                 : 'border-white/[0.06] bg-surface text-textPrimary'
             }`}
           >
-            {running === b.id ? '…' : armed ? 'Tap again to ban' : b.label}
+            {running === b.id ? '…' : armed ? t('m-chatter-tools-tap-again-ban') : b.label}
           </button>
         );
       })}
@@ -180,7 +182,7 @@ export function ChatterTools({
     <>
       {moderate && (
         <div className="mt-5">
-          <SectionHeader title="Moderate" className="mb-2" />
+          <SectionHeader title={t('m-chatter-tools-moderate')} className="mb-2" />
           <div className="flex flex-col gap-[7px]">
             {buttonRow(moderate.buttons.filter((b) => b.kind === 'timeout'))}
             {/* Ban or Unban with Warn, sharing the row: six in one row cut
@@ -197,7 +199,7 @@ export function ChatterTools({
                 value={warnReason}
                 maxLength={REASON_MAX}
                 onChange={(e) => setWarnReason(e.target.value)}
-                placeholder="Reason they will see"
+                placeholder={t('m-chatter-tools-reason-placeholder')}
                 className="min-w-0 flex-1 rounded-xl bg-surface px-3 text-[14px] text-textPrimary outline-none placeholder:text-textMuted"
               />
               <button
@@ -210,10 +212,10 @@ export function ChatterTools({
                 }}
                 className="h-[38px] shrink-0 rounded-xl bg-info px-3 text-[14px] font-semibold text-background disabled:opacity-50"
               >
-                Warn
+                {t('m-chatter-tools-warn')}
               </button>
               <button type="button" onClick={() => setWarnFor(null)} className="h-[38px] shrink-0 px-2 text-[14px] text-textSecondary">
-                Cancel
+                {t('common-cancel')}
               </button>
             </div>
           )}
@@ -227,7 +229,7 @@ export function ChatterTools({
                   onClick={() => result.undo && void run(result.undo)}
                   className="shrink-0 px-1 font-semibold text-accent disabled:opacity-50"
                 >
-                  Undo
+                  {t('common-undo')}
                 </button>
               )}
             </div>
@@ -237,7 +239,7 @@ export function ChatterTools({
 
       {lowTrust && (
         <div className="mt-5">
-          <SectionHeader title="Low trust" className="mb-2" />
+          <SectionHeader title={t('m-chatter-tools-low-trust')} className="mb-2" />
           <p
             className={`mb-2 text-[13px] ${
               lowTrust.status === 'restricted'
@@ -247,7 +249,7 @@ export function ChatterTools({
                   : 'text-textMuted'
             }`}
           >
-            {lowTrust.line ?? 'Twitch has not flagged them while you were here.'}
+            {lowTrust.line ?? t('m-chatter-tools-not-flagged')}
           </p>
           <div className="flex gap-[7px]">
             {lowTrust.actions.map((a) => (
@@ -268,7 +270,7 @@ export function ChatterTools({
 
       {history && (
         <div className="mt-5">
-          <SectionHeader title="History" detail={history.entries.length ? String(history.entries.length) : null} className="mb-2" />
+          <SectionHeader title={t('m-chatter-tools-history')} detail={history.entries.length ? String(history.entries.length) : null} className="mb-2" />
           {history.current && (
             <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-error">
               {history.current.permanent ? <Prohibit size={14} weight="bold" /> : <Clock size={14} weight="bold" />}
@@ -276,14 +278,14 @@ export function ChatterTools({
             </p>
           )}
           {history.status !== 'available' ? (
-            <p className="text-[12.5px] text-textMuted">{history.note ?? 'Twitch did not answer. Try again in a moment.'}</p>
+            <p className="text-[12.5px] text-textMuted">{history.note ?? t('m-chatter-tools-history-unanswered')}</p>
           ) : history.entries.length === 0 ? (
-            <p className="text-[12.5px] text-textMuted">Nothing on record here.</p>
+            <p className="text-[12.5px] text-textMuted">{t('m-chatter-tools-history-empty')}</p>
           ) : (
             <div className="glass-panel divide-y divide-white/[0.06] overflow-hidden">
               {shown.map((e) => {
                 const { Icon, tone } = KIND_MARK[e.kind] ?? KIND_MARK.comment;
-                const meta = [e.by ? `by ${e.by}` : null, e.when || null].filter(Boolean).join(' · ');
+                const meta = [e.by ? t('m-chatter-tools-by', { name: e.by }) : null, e.when || null].filter(Boolean).join(' · ');
                 return (
                   <div key={e.id || `${e.kind}-${e.at_ms}`} className="flex items-start gap-2.5 px-3 py-2.5">
                     <span className={`flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg ${tone}`}>
@@ -307,7 +309,9 @@ export function ChatterTools({
                   onClick={() => setHistoryOpen((o) => !o)}
                   className="block h-10 w-full px-3 text-left text-[13px] font-medium text-accent"
                 >
-                  {historyOpen ? 'Show fewer' : `Show all ${history.entries.length}`}
+                  {historyOpen
+                    ? t('m-chatter-tools-show-fewer')
+                    : t('m-chatter-tools-show-all', { count: history.entries.length })}
                 </button>
               )}
             </div>
@@ -316,18 +320,18 @@ export function ChatterTools({
       )}
 
       <div className="mt-5">
-        <SectionHeader title="Only you see this" className="mb-2" />
+        <SectionHeader title={t('m-chatter-tools-only-you')} className="mb-2" />
         <div className="glass-panel overflow-hidden">
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
             onBlur={saveNote}
             rows={1}
-            placeholder="Add a note"
+            placeholder={t('m-chatter-tools-note-placeholder')}
             className="block max-h-[110px] w-full resize-none bg-transparent px-3 py-[11px] text-[14px] text-textPrimary outline-none [field-sizing:content] placeholder:text-textMuted"
           />
           <div className="flex min-h-[46px] items-center gap-2 border-t border-white/[0.06] px-3">
-            <span className="shrink-0 text-[14px] text-textPrimary">Name color</span>
+            <span className="shrink-0 text-[14px] text-textPrimary">{t('m-chatter-tools-name-color')}</span>
             <div className="flex min-w-0 flex-1 justify-end gap-[7px] overflow-x-auto py-1 [scrollbar-width:none]">
               {tools.swatches.map((hex) => {
                 const on = tools.color?.toLowerCase() === hex.toLowerCase();
@@ -336,7 +340,7 @@ export function ChatterTools({
                     key={hex}
                     type="button"
                     onClick={() => setColor(on ? null : hex)}
-                    aria-label={`Color ${hex}`}
+                    aria-label={t('m-chatter-tools-color-label', { hex })}
                     aria-pressed={on}
                     className={`h-[26px] w-[26px] shrink-0 rounded-full border-2 p-[3px] ${on ? 'border-textPrimary' : 'border-transparent'}`}
                   >
@@ -347,7 +351,7 @@ export function ChatterTools({
             </div>
             {tools.color && (
               <button type="button" onClick={() => setColor(null)} className="shrink-0 text-[13px] font-medium text-textSecondary">
-                Reset
+                {t('common-reset')}
               </button>
             )}
           </div>

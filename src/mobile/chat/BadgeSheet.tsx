@@ -12,6 +12,8 @@ import { useBadgeSpotlightStore } from '../../stores/badgeSpotlightStore';
 import { badgeCardFacts, useBadgeDetail, type BadgeCardFacts } from '../../hooks/useBadgeCard';
 import type { BadgeRef } from '../../utils/badgeSpotlight';
 import { openExternal } from '../../utils/openExternal';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 /** Art box: the badge large enough to read, as the emote sheet's. */
 const ART_PX = 112;
@@ -49,6 +51,8 @@ function Lookup({ badge, open, onClose, onExited }: { badge: BadgeRef; open: boo
 }
 
 export function BadgeSheetBody({ facts, fallbacks }: { facts: BadgeCardFacts; fallbacks?: readonly string[] }) {
+  const t = useT();
+  const fmt = useFormat();
   const { title, providerLabel, description, art, website, holders, owned } = facts;
   return (
     <div className="flex flex-col items-center pb-2 pt-2 text-center">
@@ -61,12 +65,12 @@ export function BadgeSheetBody({ facts, fallbacks }: { facts: BadgeCardFacts; fa
           {owned && (
             <span className="flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 font-medium text-accent">
               <Check size={12} strokeWidth={3} />
-              You have this
+              {t('m-badge-sheet-owned')}
             </span>
           )}
           {holders !== null && (
             <span className="tabular-nums text-textMuted">
-              {holders.toLocaleString()} holder{holders === 1 ? '' : 's'}
+              {t('m-badge-sheet-holders', { count: holders, shown: fmt.number(holders) })}
             </span>
           )}
         </div>
@@ -78,7 +82,7 @@ export function BadgeSheetBody({ facts, fallbacks }: { facts: BadgeCardFacts; fa
           className="mt-5 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-glass px-3 text-[13px] font-medium text-textPrimary"
         >
           <ExternalLink size={15} />
-          Open website
+          {t('m-badge-sheet-open-website')}
         </button>
       )}
     </div>

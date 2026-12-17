@@ -4,6 +4,7 @@
 // expired) keeps its place and settles, saying what happened, until the sheet
 // opens again. The settled words match the card's.
 import type { UnbanSettled } from '../../components/chat/unbanRequests';
+import { t as translate, type TranslateFn } from '../../i18n';
 
 /** The rows to draw: shown rows in their places (live copies where still live), new ones after. */
 export function keepInPlace<T>(shown: readonly T[], live: readonly T[], idOf: (row: T) => string): T[] {
@@ -33,30 +34,30 @@ export interface HeldResolution {
 }
 
 /** Words for a held message someone else decided or Twitch let go (mod_snapshot `held_settled_line`). */
-export function heldSettledLine(resolved: HeldResolution | undefined): string {
+export function heldSettledLine(resolved: HeldResolution | undefined, t: TranslateFn = translate): string {
   const by = resolved?.moderator || null;
   switch (resolved?.status) {
     case 'approved':
-      return by ? `Allowed by ${by}` : 'Allowed';
+      return by ? t('m-moderation-list-allowed-by', { name: by }) : t('m-moderation-list-allowed');
     case 'denied':
-      return by ? `Denied by ${by}` : 'Denied';
+      return by ? t('m-moderation-list-denied-by', { name: by }) : t('m-moderation-list-denied');
     default:
-      return 'Expired';
+      return t('m-moderation-list-expired');
   }
 }
 
 /** Words for an unban request answered elsewhere. */
-export function requestSettledLine(settled: UnbanSettled | undefined): string {
+export function requestSettledLine(settled: UnbanSettled | undefined, t: TranslateFn = translate): string {
   const by = settled?.by_name || null;
   switch (settled?.action) {
     case 'approved':
-      return by ? `Approved by ${by}` : 'Approved';
+      return by ? t('m-moderation-list-approved-by', { name: by }) : t('m-moderation-list-approved');
     case 'denied':
-      return by ? `Denied by ${by}` : 'Denied';
+      return by ? t('m-moderation-list-request-denied-by', { name: by }) : t('m-moderation-list-request-denied');
     case 'unbanned':
-      return by ? `Unbanned by ${by}` : 'Unbanned';
+      return by ? t('m-moderation-list-unbanned-by', { name: by }) : t('m-moderation-list-unbanned');
     default:
-      return 'Answered';
+      return t('m-moderation-list-answered');
   }
 }
 
@@ -77,7 +78,7 @@ const NEWER_ACTIONS = new Set(['ban', 'timeout', 'unban', 'untimeout', 'approve_
  * A newer action for the same chatter makes an older one stale: its words, or
  * null while it is still the newest (mod_snapshot `superseded`).
  */
-export function supersededLine(entry: LogRow, log: readonly LogRow[]): string | null {
+export function supersededLine(entry: LogRow, log: readonly LogRow[], t: TranslateFn = translate): string | null {
   const target = entry.target_id;
   if (!target) return null;
   let newer: LogRow | null = null;
@@ -86,18 +87,18 @@ export function supersededLine(entry: LogRow, log: readonly LogRow[]): string | 
     if (!newer || b.at_ms > newer.at_ms) newer = b;
   }
   if (!newer) return null;
-  const who = entry.target ?? 'them';
+  const who = entry.target ?? t('m-moderation-list-them');
   switch (newer.action) {
     case 'ban':
-      return `Now banned by ${newer.moderator}`;
+      return t('m-moderation-list-now-banned-by', { name: newer.moderator });
     case 'timeout':
-      return `Now timed out by ${newer.moderator}`;
+      return t('m-moderation-list-now-timed-out-by', { name: newer.moderator });
     case 'approve_unban_request':
-      return `${newer.moderator} approved ${who}’s unban request`;
+      return t('m-moderation-list-approved-unban-request', { name: newer.moderator, target: who });
     case 'untimeout':
-      return `Timeout lifted by ${newer.moderator}`;
+      return t('m-moderation-list-timeout-lifted-by', { name: newer.moderator });
     default:
-      return `Unbanned by ${newer.moderator}`;
+      return t('m-moderation-list-unbanned-by', { name: newer.moderator });
   }
 }
 
@@ -105,11 +106,11 @@ export function supersededLine(entry: LogRow, log: readonly LogRow[]): string | 
 export type LiftState = { kind: 'none' } | { kind: 'live' } | { kind: 'settled'; line: string };
 
 /** `expired`: the entry's timeout has run out (the row keeps that on a timer). */
-export function liftState(entry: LogRow, log: readonly LogRow[], expired: boolean): LiftState {
+export function liftState(entry: LogRow, log: readonly LogRow[], expired: boolean, t: TranslateFn = translate): LiftState {
   if (!entry.liftable || !entry.target_id) return { kind: 'none' };
-  const stale = supersededLine(entry, log);
+  const stale = supersededLine(entry, log, t);
   if (stale) return { kind: 'settled', line: stale };
-  if (expired) return { kind: 'settled', line: 'Timeout ended' };
+  if (expired) return { kind: 'settled', line: t('m-moderation-list-timeout-ended') };
   return { kind: 'live' };
 }
 

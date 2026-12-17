@@ -5,6 +5,7 @@
 // shared list draws (HeldMessageRow) and places it by time among the room's
 // messages, so a moderator sees it in context and it folds in place once
 // someone allows or denies it.
+import { t as translate, type TranslateFn } from '../../i18n';
 import type { BackendChatMessage } from '../../services/twitchChat';
 import type { DecidedHeld, HeldMessage, HeldRowData } from '../../stores/automodStore';
 
@@ -58,10 +59,10 @@ export function sentAt(message: string | BackendChatMessage): number | null {
 
 /** The rows for one room: every waiting message, and every decided one the
  *  room still shows (an allowed message's real row arrives on its own). */
-export function heldRows(held: HeldMessage[] | undefined, decided: DecidedHeld[] | undefined): HeldRowData[] {
+export function heldRows(held: HeldMessage[] | undefined, decided: DecidedHeld[] | undefined, t: TranslateFn = translate): HeldRowData[] {
   const rows: HeldRowData[] = (held ?? []).map((h) => ({ held: h, line: null, by: null }));
   for (const d of decided ?? []) {
-    rows.push({ held: d.held, line: d.line ?? d.held.label ?? 'Held message decided', by: d.moderator });
+    rows.push({ held: d.held, line: d.line ?? d.held.label ?? t('m-held-rows-decided'), by: d.moderator });
   }
   return rows.sort((a, b) => a.held.held_at_ms - b.held.held_at_ms);
 }

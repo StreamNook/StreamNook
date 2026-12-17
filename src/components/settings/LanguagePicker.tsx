@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { MagnifyingGlass, Plus } from 'phosphor-react';
 import type { OfferedLanguage } from '../../stores/chatTranslationStore';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useT } from '../../i18n';
 
 const WIDTH = 240;
 const LIST_HEIGHT = 248;
@@ -21,6 +22,7 @@ interface LanguagePickerProps {
 }
 
 export function LanguagePicker({ languages, added, onPick, detail }: LanguagePickerProps) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [place, setPlace] = useState<React.CSSProperties>({});
@@ -99,7 +101,7 @@ export function LanguagePicker({ languages, added, onPick, detail }: LanguagePic
         className="glass-button inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-textPrimary"
       >
         <Plus size={11} weight="bold" aria-hidden />
-        Add a language
+        {t('language-picker-add')}
       </button>
       {createPortal(
         <AnimatePresence>
@@ -107,7 +109,7 @@ export function LanguagePicker({ languages, added, onPick, detail }: LanguagePic
             <motion.div
               ref={panelRef}
               role="dialog"
-              aria-label="Add a language"
+              aria-label={t('language-picker-add')}
               data-sn-owns-keys=""
               onPointerDownCapture={markInside}
               style={{ position: 'fixed', width: WIDTH, zIndex: 'calc(var(--sn-z-over-player-lift, 0) + 9999)', ...place }}
@@ -126,8 +128,8 @@ export function LanguagePicker({ languages, added, onPick, detail }: LanguagePic
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && wanted && found[0]) pick(found[0]);
                   }}
-                  placeholder="Search languages"
-                  aria-label="Search languages"
+                  placeholder={t('language-picker-search')}
+                  aria-label={t('language-picker-search')}
                   className="glass-input h-8 w-full pl-8 pr-2 text-[12.5px] focus:outline-none"
                 />
               </div>
@@ -146,7 +148,11 @@ export function LanguagePicker({ languages, added, onPick, detail }: LanguagePic
                 ))}
                 {found.length === 0 && (
                   <p className="px-2 py-3 text-center text-[12px] text-textSecondary">
-                    {languages.length === 0 ? 'Loading languages' : wanted ? `No language called "${search.trim()}"` : 'You have them all'}
+                    {languages.length === 0
+                      ? t('language-picker-loading')
+                      : wanted
+                        ? t('language-picker-none-called', { name: search.trim() })
+                        : t('language-picker-all-added')}
                   </p>
                 )}
               </div>

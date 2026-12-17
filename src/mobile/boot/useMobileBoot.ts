@@ -63,6 +63,7 @@ import type { ProviderFollow } from '../../types';
 import type { ProviderId } from '../../types/providers';
 import { streamProvider } from '../../utils/streamProvider';
 import { Logger } from '../../utils/logger';
+import { t as translate } from '../../i18n';
 import { SENDER_ID, SETTINGS_UPDATED_EVENT, type SettingsUpdatedPayload } from '../../utils/settingsBroadcast';
 
 export function useMobileBoot(): void {
@@ -456,7 +457,7 @@ export function useMobileBoot(): void {
           for (const badge of event.payload ?? []) {
             void postSystemNotification({
               id: stableNotifyId(`badge:${badge.badge_set_id}-v${badge.badge_version}`),
-              title: `New badge: ${badge.badge_name}`,
+              title: translate('m-use-mobile-boot-new-badge', { name: badge.badge_name }),
               body: badge.badge_description,
               channelId: NOTIFY_CHANNEL.badges,
             });
@@ -467,7 +468,7 @@ export function useMobileBoot(): void {
           if (prefs?.enabled === false || prefs?.show_drops_notifications === false) return;
           const d = event.payload;
           void postSystemNotification({
-            title: 'Drop ready to claim',
+            title: translate('m-use-mobile-boot-drop-ready'),
             body: [d?.drop_name, d?.campaign_name].filter(Boolean).join(' · ') || undefined,
             channelId: NOTIFY_CHANNEL.drops,
           });
@@ -480,7 +481,7 @@ export function useMobileBoot(): void {
             if (noticeHidden(prefs, 'drop_claimed')) return;
             const d = event.payload;
             void postSystemNotification({
-              title: 'Drop claimed',
+              title: translate('m-use-mobile-boot-drop-claimed'),
               body: [d?.benefit_name, d?.campaign_name].filter(Boolean).join(' · ') || undefined,
               channelId: NOTIFY_CHANNEL.drops,
             });

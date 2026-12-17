@@ -5,6 +5,7 @@
 import { createPortal } from 'react-dom';
 import { resolveCosmeticAsset } from '../cosmeticAssets';
 import type { CosmeticCatalogEntry } from '../../services/supabaseService';
+import { useT } from '../../i18n';
 
 export function Reliquary({
   relics,
@@ -13,6 +14,7 @@ export function Reliquary({
   relics: CosmeticCatalogEntry[];
   onClose: () => void;
 }) {
+  const t = useT();
   return createPortal(
     <div
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4"
@@ -23,10 +25,10 @@ export function Reliquary({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-base font-semibold text-textPrimary">Reliquary</h3>
+          <h3 className="text-base font-semibold text-textPrimary">{t('reliquary-title')}</h3>
           <button
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common-close')}
             className="text-textSecondary transition-colors hover:text-textPrimary"
           >
             ✕

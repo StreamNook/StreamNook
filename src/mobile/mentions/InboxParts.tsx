@@ -2,6 +2,7 @@
 // the kind's mark on it, and a message with its emotes.
 import React, { useState } from 'react';
 import { AtSign, Gift, Highlighter, MessageCircle, Reply } from 'lucide-react';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import type { MentionEntry, MentionPart } from '../../types';
 import type { FaceInfo } from './inboxModel';
@@ -59,6 +60,7 @@ export const InboxFace: React.FC<{ face: FaceInfo; avatar: string | null; size: 
 /** Words and emotes in order, emotes at the text's height; the plain text when
  *  there are no parts. */
 export const InboxParts: React.FC<{ parts: MentionPart[]; text: string; emote: number }> = ({ parts, text, emote }) => {
+  const t = useT();
   const blurUnlisted = useAppStore((s) => s.settings.chat_design?.blur_unlisted_7tv_emotes ?? false);
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   if (!parts.length) return <>{text}</>;
@@ -82,7 +84,7 @@ export const InboxParts: React.FC<{ parts: MentionPart[]; text: string; emote: n
                 role="button"
                 tabIndex={0}
                 data-unlisted-blurred="true"
-                aria-label={`Reveal unlisted 7TV emote ${p.name}`}
+                aria-label={t('m-inbox-parts-reveal-unlisted', { name: p.name })}
                 className="inline-flex items-center justify-center align-middle -my-1 mx-px overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -124,6 +126,7 @@ export const InboxParts: React.FC<{ parts: MentionPart[]; text: string; emote: n
 };
 
 export const InboxMessage: React.FC<{ entry: MentionEntry; emote: number }> = ({ entry, emote }) => {
-  if (entry.removed) return <span className="italic text-textMuted">Message deleted by a moderator</span>;
+  const t = useT();
+  if (entry.removed) return <span className="italic text-textMuted">{t('m-inbox-parts-deleted')}</span>;
   return <InboxParts parts={entry.parts ?? []} text={entry.text} emote={emote} />;
 };

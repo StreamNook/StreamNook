@@ -54,6 +54,7 @@ import { MobileChannelSheet } from './watch/MobileChannelSheet';
 import { ChannelHoldSheet } from './ui/ChannelHold';
 import { BadgeSheet } from './chat/BadgeSheet';
 import LoadingWidget from '../components/LoadingWidget';
+import { useT } from '../i18n';
 import DeviceLoginOverlay from '../components/DeviceLoginOverlay';
 import ToastManager from '../components/ToastManager';
 import { usePlatformAccountSync } from '../hooks/usePlatformAccountSync';
@@ -65,6 +66,7 @@ import { useAutomationNotify } from '../hooks/useAutomationNotify';
 const TAB_ORDER = ['following', 'browse', 'chats', 'rewards', 'you'] as const;
 
 const MobileApp: React.FC = () => {
+  const t = useT();
   useThemeBoot();
   useMobileBoot();
   // Kick account state (connected, name, busy) for the composer and Accounts.
@@ -241,7 +243,7 @@ const MobileApp: React.FC = () => {
     <div className="sn-mobile bg-background text-textPrimary">
       {isBooting ? (
         <div className="flex-1 min-h-0 flex items-center justify-center">
-          <LoadingWidget fullScreen={false} message="Loading StreamNook" size={56} />
+          <LoadingWidget fullScreen={false} message={t('m-mobile-app-loading')} size={56} />
         </div>
       ) : needsSetup ? (
         /* FIRST RUN WINS OVER AUTH, and the order here is the whole point: the

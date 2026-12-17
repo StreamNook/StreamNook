@@ -8,6 +8,7 @@ import { IS_MOBILE } from '../../utils/platform';
 import { SettingsSection } from './_primitives';
 import { HighlightSoundRow } from './HighlightSoundRow';
 import type { HighlightPhrase } from '../../types';
+import { useT } from '../../i18n';
 
 const DEFAULT_COOLDOWN_SECONDS = 3;
 
@@ -22,6 +23,7 @@ async function editPhrases(edit: Record<string, unknown>): Promise<HighlightPhra
 }
 
 const HighlightPhrasesSettings = () => {
+  const t = useT();
   const highlights = useAppStore((s) => s.settings.chat_highlights);
   const phrases = useMemo(() => highlights?.phrases ?? [], [highlights]);
 
@@ -104,14 +106,14 @@ const HighlightPhrasesSettings = () => {
         {phrases.length === 0 && (
           <div className="bg-glass/30 rounded-lg px-4 py-6 text-center">
             <p className="text-sm text-textSecondary mb-3">
-              No highlight phrases yet.
+              {t('highlight-phrases-settings-empty')}
             </p>
             <button
               onClick={addPhrase}
               className="glass-button inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-textPrimary text-sm font-medium"
             >
               <Plus size={14} />
-              Add your first phrase
+              {t('highlight-phrases-settings-add-first')}
             </button>
           </div>
         )}
@@ -129,7 +131,7 @@ const HighlightPhrasesSettings = () => {
                   className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors flex-shrink-0 ${
                     phrase.enabled ? 'bg-accent' : 'bg-gray-600'
                   }`}
-                  aria-label={phrase.enabled ? 'Disable phrase' : 'Enable phrase'}
+                  aria-label={phrase.enabled ? t('highlight-phrases-settings-disable') : t('highlight-phrases-settings-enable')}
                 >
                   <span
                     className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
@@ -142,7 +144,7 @@ const HighlightPhrasesSettings = () => {
                   type="text"
                   value={phrase.pattern}
                   save={saveField(phrase.id, 'pattern')}
-                  placeholder={phrase.is_regex ? 'Regular expression' : 'Word or phrase'}
+                  placeholder={phrase.is_regex ? t('highlight-phrases-settings-regex') : t('highlight-phrases-settings-word-or-phrase')}
                   className="flex-1 glass-input text-textPrimary text-sm px-2.5 py-1.5"
                   spellCheck={false}
                 />
@@ -152,7 +154,7 @@ const HighlightPhrasesSettings = () => {
                   value={phrase.color}
                   save={saveField(phrase.id, 'color')}
                   className="w-8 h-8 rounded cursor-pointer bg-transparent border border-borderSubtle"
-                  aria-label="Highlight color"
+                  aria-label={t('highlight-phrases-settings-color')}
                 />
 
                 <div className="flex items-center gap-1 flex-shrink-0">
@@ -160,7 +162,7 @@ const HighlightPhrasesSettings = () => {
                     onClick={() => movePhrase(phrase.id, -1)}
                     disabled={idx === 0}
                     className="p-1 text-textSecondary hover:text-textPrimary disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                    aria-label="Move up"
+                    aria-label={t('common-move-up')}
                   >
                     <ChevronUp size={14} />
                   </button>
@@ -168,14 +170,14 @@ const HighlightPhrasesSettings = () => {
                     onClick={() => movePhrase(phrase.id, 1)}
                     disabled={idx === phrases.length - 1}
                     className="p-1 text-textSecondary hover:text-textPrimary disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                    aria-label="Move down"
+                    aria-label={t('common-move-down')}
                   >
                     <ChevronDown size={14} />
                   </button>
                   <button
                     onClick={() => removePhrase(phrase.id)}
                     className="p-1 text-textSecondary hover:text-red-400 transition-colors"
-                    aria-label="Delete phrase"
+                    aria-label={t('highlight-phrases-settings-delete')}
                   >
                     <Trash2 size={14} />
                   </button>
@@ -190,7 +192,7 @@ const HighlightPhrasesSettings = () => {
                     onChange={(e) => updatePhrase(phrase.id, { case_sensitive: e.target.checked })}
                     className="accent-accent"
                   />
-                  Case sensitive
+                  {t('highlight-phrases-settings-case-sensitive')}
                 </label>
                 <label className={`inline-flex items-center gap-1.5 ${phrase.is_regex ? 'opacity-50' : 'cursor-pointer'}`}>
                   <input
@@ -200,7 +202,7 @@ const HighlightPhrasesSettings = () => {
                     disabled={phrase.is_regex}
                     className="accent-accent"
                   />
-                  Whole word
+                  {t('highlight-phrases-settings-whole-word')}
                 </label>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
@@ -209,7 +211,7 @@ const HighlightPhrasesSettings = () => {
                     onChange={(e) => updatePhrase(phrase.id, { is_regex: e.target.checked })}
                     className="accent-accent"
                   />
-                  Regular expression
+                  {t('highlight-phrases-settings-regex')}
                 </label>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
@@ -218,7 +220,7 @@ const HighlightPhrasesSettings = () => {
                     onChange={(e) => updatePhrase(phrase.id, { hold: e.target.checked })}
                     className="accent-accent"
                   />
-                  Keep tinted
+                  {t('highlight-phrases-settings-keep-tinted')}
                 </label>
               </div>
 
@@ -229,7 +231,7 @@ const HighlightPhrasesSettings = () => {
                 onSoundChange={(next) => updatePhrase(phrase.id, { sound_id: next })}
                 onVolumeCommit={saveVolume(phrase.id)}
                 onCooldownSave={saveCooldown(phrase.id)}
-                labelPrefix="Phrase highlight"
+                labelPrefix={t('highlight-phrases-settings-label-prefix')}
               />
 
               {error && (
@@ -247,7 +249,7 @@ const HighlightPhrasesSettings = () => {
             className="inline-flex items-center gap-2 px-3 py-1.5 text-textSecondary hover:text-textPrimary text-sm transition-colors"
           >
             <Plus size={14} />
-            Add another phrase
+            {t('highlight-phrases-settings-add-another')}
           </button>
         )}
       </div>

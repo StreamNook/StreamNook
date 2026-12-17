@@ -4,6 +4,7 @@
 // offers Tags on the Twitch platform alone.
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Tag } from 'phosphor-react';
+import { useT } from '../../i18n';
 import type { TwitchStream } from '../../types';
 import { useMobileNavStore } from '../navStore';
 import { EmptyNote } from '../ui/EmptyNote';
@@ -22,6 +23,7 @@ export const BrowseTagsBody: React.FC<{
   /** Filled with this body's Enter, which the parent's field calls in Tags mode. */
   enterRef?: { current: (() => void) | null };
 }> = ({ query, streams, enterRef }) => {
+  const t = useT();
   const openTagScreen = useMobileNavStore((s) => s.openTagScreen);
   const view = useStreamTagSearch({ query, limit: 20, enabled: true, debounceMs: 350 });
   const onScreen = useMemo(() => tagsOnScreen(streams, 20), [streams]);
@@ -58,9 +60,9 @@ export const BrowseTagsBody: React.FC<{
       </div>
       {nothing ? (
         blank ? (
-          <EmptyNote text="No tags on these streams yet." hint="Type a tag to look for it." />
+          <EmptyNote text={t('m-browse-tags-body-none-yet')} hint={t('m-browse-tags-body-none-yet-hint')} />
         ) : view?.current ? (
-          <EmptyNote text="No tags match that." hint={null} />
+          <EmptyNote text={t('m-browse-tags-body-no-match')} hint={null} />
         ) : null
       ) : (
         <div className="flex flex-col">

@@ -338,14 +338,14 @@ export const BrowseScreen: React.FC = () => {
                 ? t('home-search-tags')
                 : mode === 'live'
                   ? platform === 'kick'
-                    ? 'Search Kick channels'
+                    ? t('m-browse-screen-search-kick')
                     : t.or('nav-search-placeholder', 'Search channels')
                   : t.or('home-search-placeholder', 'Search categories')
             }
           />
           <div className="flex">
             <SegmentedControl
-              label="Show"
+              label={t('common-show')}
               segments={
                 platform === 'twitch'
                   ? [
@@ -388,7 +388,7 @@ export const BrowseScreen: React.FC = () => {
               firstLoad || (searching && shownStreams.length === 0) ? (
                 <SkeletonCards />
               ) : shownStreams.length === 0 ? (
-                <EmptyNote text={streamResults ? 'No channels found.' : 'Nothing to recommend yet.'} />
+                <EmptyNote text={streamResults ? t('m-browse-screen-no-channels') : t('m-browse-screen-nothing-to-recommend')} />
               ) : (
                 <div className="sn-tabbar-clearance">
                   {liveStreams.length > 0 && (
@@ -423,7 +423,7 @@ export const BrowseScreen: React.FC = () => {
               <SkeletonTiles />
             ) : shownCategories.length === 0 ? (
               <EmptyNote
-                text={categoryResults ? 'No categories found.' : 'No categories yet, pull to refresh.'}
+                text={categoryResults ? t('m-browse-screen-no-categories') : t('m-browse-screen-no-categories-yet')}
                 hint={null}
               />
             ) : (
@@ -460,7 +460,7 @@ export const BrowseScreen: React.FC = () => {
                 <div ref={moreSentinel} className="sn-tabbar-clearance">
                   {loadingMore && (
                     <div className="py-4 text-center text-[12px] text-textMuted">
-                      Loading more categories
+                      {t('m-browse-screen-loading-more')}
                     </div>
                   )}
                   {!loadingMore && loadMoreError && hasMoreCategories && (

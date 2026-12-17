@@ -9,6 +9,8 @@ import { Play } from 'lucide-react';
 import { TwitchGlyph } from '../ui/TwitchGlyph';
 import { Tooltip } from '../ui/Tooltip';
 import { ACCENT_BUTTON } from '../ui/glazeButtons';
+import { useFormat } from '../../i18n/format';
+import { useT } from '../../i18n';
 import { useLowPower } from '../../utils/lowPower';
 import { isWindowHidden, onWindowVisibility } from '../../utils/windowVisibility';
 import type {
@@ -488,6 +490,7 @@ function CardTitle({ kind, a, b, children }: { kind: MarkKind; a: string; b: str
 /** A number Rust wrote ("1,551"), counted up from 0 when it is a plain count;
  *  any other text shows as is. Its width is held from the start. */
 function CountUp({ text }: { text: string }) {
+  const fmt = useFormat();
   const still = useReducedMotion();
   const target = /^\d{1,3}(,\d{3})*$|^\d+$/.test(text) ? Number(text.replace(/,/g, '')) : NaN;
   const counts = !still && Number.isFinite(target) && target > 0;
@@ -505,7 +508,7 @@ function CountUp({ text }: { text: string }) {
         {text}
       </span>
       <span aria-hidden className="col-start-1 row-start-1 text-right">
-        {n.toLocaleString('en-US')}
+        {fmt.number(n)}
       </span>
     </span>
   );
@@ -643,6 +646,7 @@ export function RecapYearChips({
   selected: number;
   onPick: (year: number) => void;
 }) {
+  const t = useT();
   const strip = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ start: false, end: false });
   const measure = () => {
@@ -677,7 +681,7 @@ export function RecapYearChips({
       className="flex min-w-0 items-center gap-1 overflow-x-auto px-0.5 py-1"
       style={{ scrollbarWidth: 'none', maskImage: mask, WebkitMaskImage: mask }}
       role="group"
-      aria-label="Recap year"
+      aria-label={t('recap-cards-year-aria')}
       onScroll={() => measure()}
       onWheel={(e) => {
         if (e.deltaX === 0 && e.deltaY !== 0 && strip.current) strip.current.scrollLeft += e.deltaY;
@@ -709,6 +713,7 @@ export function RecapYearChips({
 /** The card for an answer that is not a story (not ready, signed out, another
  *  account, failed). */
 export function RecapStateCard({ copy, onAction }: { copy: RecapStateCopy; onAction: () => void }) {
+  const t = useT();
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center" role="status">
       <span aria-hidden className="mb-1 flex text-white">
@@ -718,7 +723,7 @@ export function RecapStateCard({ copy, onAction }: { copy: RecapStateCopy; onAct
       <p className="max-w-[30ch] text-sm text-textSecondary">{copy.body}</p>
       {copy.action && (
         <button type="button" onClick={onAction} className={`${ACCENT_BUTTON} mt-1 h-9 px-5`} style={{ background: TWITCH_PURPLE }}>
-          {recapStateButton(copy.action)}
+          {recapStateButton(copy.action, t)}
         </button>
       )}
     </div>
@@ -738,6 +743,7 @@ export interface RecapCardViewProps {
 }
 
 export function RecapCardView({ card, story, hint, onMediaError, onOpenClip, onPlayingChange }: RecapCardViewProps) {
+  const t = useT();
   const [a, b] = PALETTE[card.kind];
   switch (card.kind) {
     case 'intro':
@@ -757,7 +763,7 @@ export function RecapCardView({ card, story, hint, onMediaError, onOpenClip, onP
             <CardTitle kind="thank_you" a={a} b={b}>
               {card.title}
             </CardTitle>
-            <p className="truncate text-base text-textSecondary">A thank-you from {card.streamer_name}</p>
+            <p className="truncate text-base text-textSecondary">{t('recap-cards-thank-you-from', { name: card.streamer_name })}</p>
           </Rise>
           <ThankYouVideo
             key={card.mp4_url}
@@ -848,12 +854,13 @@ function communityValueSize(text: string, wide: boolean, roomy: boolean): string
 /** The year's hours in other words: days, movies, seasons, flights, and a
  *  line about them with Pepe pointing and laughing. */
 function HoursMathCard({ math, story, a, b }: { math: RecapHoursMath; story: RecapStory } & Colors) {
+  const t = useT();
   return (
     <div data-recap-page="hours_math" className="flex flex-1 flex-col gap-4">
       <Rise step={0} className="flex items-center gap-3">
         <h2 className="flex min-w-0 flex-1 items-center gap-3 text-balance text-[clamp(24px,7.4cqw,34px)] font-black leading-[1.05] tracking-tight text-textPrimary">
           <Mark kind="days" a={a} b={b} size="1.05em" />
-          <span className="min-w-0">In other words</span>
+          <span className="min-w-0">{t('recap-cards-in-other-words')}</span>
         </h2>
         <Decor emote={decorEmote(story, 'PepeLaugh')} className="h-[clamp(44px,14cqw,64px)]" turn={8} step={1} />
       </Rise>
@@ -914,12 +921,13 @@ export function StreamNookMark({ size }: { size: number | string }) {
 }
 
 function AllTime({ a, b }: Colors) {
+  const t = useT();
   return (
     <span
       className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em]"
       style={{ background: `linear-gradient(90deg, ${a}, ${b})`, color: STAGE, fontFamily: MONO }}
     >
-      All time
+      {t('recap-cards-all-time')}
     </span>
   );
 }
@@ -927,12 +935,13 @@ function AllTime({ a, b }: Colors) {
 /** StreamNook's hours: you, your member number, and the hours StreamNook
  *  counted, huge. */
 function StreamNookHoursCard({ sn, story, a, b }: { sn: StreamNookRecap; story: RecapStory } & Colors) {
+  const t = useT();
   return (
     <div data-streamnook-page="hours" className="flex flex-1 flex-col">
       <Rise step={0} className="flex items-center justify-between gap-3">
         <h2 className="flex min-w-0 items-center gap-3 text-[clamp(24px,7.4cqw,34px)] font-black leading-[1.05] tracking-tight text-textPrimary">
           <StreamNookMark size="1.05em" />
-          <span className="min-w-0">Your StreamNook</span>
+          <span className="min-w-0">{t('recap-cards-your-streamnook')}</span>
         </h2>
         <AllTime a={a} b={b} />
       </Rise>
@@ -964,6 +973,7 @@ function StreamNookHoursCard({ sn, story, a, b }: { sn: StreamNookRecap; story: 
 /** What else StreamNook counted: the counts as tiles, the channel you watched
  *  most, and your emotes. */
 function StreamNookStatsCard({ sn, story, a, b }: { sn: StreamNookRecap; story: RecapStory } & Colors) {
+  const t = useT();
   const odd = sn.stats.length % 2 === 1;
   // Prefer the avatar Rust resolved directly for the favorite channel, falling
   // back to Twitch's annual top-five channels card, then its initial.
@@ -977,7 +987,7 @@ function StreamNookStatsCard({ sn, story, a, b }: { sn: StreamNookRecap; story: 
       <Rise step={0} className="flex items-center justify-between gap-3">
         <h2 className="flex min-w-0 items-center gap-3 text-[clamp(24px,7.4cqw,34px)] font-black leading-[1.05] tracking-tight text-textPrimary">
           <StreamNookMark size="1.05em" />
-          <span className="min-w-0">What StreamNook counted</span>
+          <span className="min-w-0">{t('recap-cards-what-counted')}</span>
         </h2>
         <AllTime a={a} b={b} />
       </Rise>
@@ -1017,7 +1027,7 @@ function StreamNookStatsCard({ sn, story, a, b }: { sn: StreamNookRecap; story: 
           )}
           <div className="min-w-0 flex-1">
             <p className="text-xs font-extrabold uppercase tracking-[0.14em]" style={{ color: a }}>
-              Most watched on StreamNook
+              {t('recap-cards-most-watched')}
             </p>
             <p className="truncate text-lg font-black text-textPrimary">{sn.favorite.name}</p>
           </div>
@@ -1027,7 +1037,7 @@ function StreamNookStatsCard({ sn, story, a, b }: { sn: StreamNookRecap; story: 
       {sn.emotes.length > 0 && (
         <Rise step={3} className="flex flex-col gap-2.5">
           <div className="flex items-baseline justify-between gap-3">
-            <p className="text-base font-extrabold text-textPrimary">Your emotes</p>
+            <p className="text-base font-extrabold text-textPrimary">{t('recap-cards-your-emotes')}</p>
             {sn.emotes_text && <p className="truncate text-xs font-semibold text-textSecondary">{sn.emotes_text}</p>}
           </div>
           <ol className="flex items-stretch gap-2">
@@ -1053,6 +1063,7 @@ function StreamNookStatsCard({ sn, story, a, b }: { sn: StreamNookRecap; story: 
  *  year and are yours, your collector rank, the badges in a case, your rarest
  *  pull, and your name written in each new paint. */
 function CollectionCard({ col, story, a, b }: { col: RecapCollection; story: RecapStory } & Colors) {
+  const t = useT();
   const tw = col.twitch;
   const sv = col.seventv;
   return (
@@ -1060,7 +1071,7 @@ function CollectionCard({ col, story, a, b }: { col: RecapCollection; story: Rec
       <Rise step={0} className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <CardTitle kind="gem" a={a} b={b}>
-            Your {story.year} haul
+            {t('recap-cards-haul', { year: String(story.year) })}
           </CardTitle>
         </div>
         <Decor emote={decorEmote(story, col.rank_emote || 'EZ')} className="h-[clamp(36px,11cqw,52px)]" turn={-8} step={1} />
@@ -1142,7 +1153,7 @@ function CollectionCard({ col, story, a, b }: { col: RecapCollection; story: Rec
                 </span>
                 <div className="relative min-w-0 flex-1">
                   <Micro className="block font-bold" style={{ color: a }}>
-                    Rarest pull
+                    {t('recap-cards-rarest-pull')}
                   </Micro>
                   <p className="truncate text-base font-black leading-tight text-textPrimary">{tw.rarest.badge.name}</p>
                   <p className="truncate text-xs font-semibold text-textSecondary">{tw.rarest.line}</p>
@@ -1161,7 +1172,7 @@ function CollectionCard({ col, story, a, b }: { col: RecapCollection; story: Rec
               <span className="shrink-0 text-xs font-semibold tabular-nums text-textSecondary">{sv.split_text}</span>
             </div>
             {sv.paints.length > 0 && (
-              <ul className="flex flex-wrap gap-1.5" aria-label="New paints">
+              <ul className="flex flex-wrap gap-1.5" aria-label={t('recap-cards-new-paints')}>
                 {sv.paints.map((paint) => (
                   <li key={paint.id} className="max-w-full truncate rounded-full px-2.5 py-1" style={{ background: 'rgba(0,0,0,0.42)' }}>
                     <span className="text-[13px] font-black leading-tight" style={computePaintStyle(paint, '#ffffff', 'all')}>
@@ -1212,12 +1223,13 @@ function CollectionCard({ col, story, a, b }: { col: RecapCollection; story: Rec
  *  verdict on that, the wall of them with yours lit, and what chat picked up
  *  this week. */
 function MemesCard({ memes, a, b }: { memes: RecapMemes } & Colors) {
+  const t = useT();
   return (
     <div data-streamnook-page="memes" className="flex flex-1 flex-col gap-4">
       <Rise step={0} className="flex items-center justify-between gap-3">
         <h2 className="flex min-w-0 items-center gap-3 text-[clamp(24px,7.4cqw,34px)] font-black leading-[1.05] tracking-tight text-textPrimary">
           <StreamNookMark size="1.05em" />
-          <span className="min-w-0">Meme fluency</span>
+          <span className="min-w-0">{t('recap-cards-meme-fluency')}</span>
         </h2>
         <AllTime a={a} b={b} />
       </Rise>
@@ -1240,8 +1252,8 @@ function MemesCard({ memes, a, b }: { memes: RecapMemes } & Colors) {
         <Decor emote={memes.verdict_emote} className="mb-1 h-[clamp(52px,17cqw,76px)]" turn={6} step={2} />
       </Rise>
       <Rise step={2} className="flex flex-col gap-2">
-        <Micro className="text-textSecondary">Chat's top emotes on 7TV</Micro>
-        <ol className="grid grid-cols-6 gap-1.5" aria-label="Chat's top emotes, the ones you sent first">
+        <Micro className="text-textSecondary">{t('recap-cards-chat-top-emotes')}</Micro>
+        <ol className="grid grid-cols-6 gap-1.5" aria-label={t('recap-cards-chat-top-emotes-aria')}>
           {memes.wall.map((m, i) => {
             const lit = m.count_text !== null;
             return (
@@ -1264,7 +1276,7 @@ function MemesCard({ memes, a, b }: { memes: RecapMemes } & Colors) {
         </ol>
         {memes.go_to && (
           <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-textSecondary">
-            <span className="shrink-0">Your go-to:</span>
+            <span className="shrink-0">{t('recap-cards-go-to')}</span>
             <img src={memes.go_to.image_url} alt="" aria-hidden draggable={false} className="h-6 w-auto shrink-0 object-contain" />
             <span className="truncate">
               <span className="font-black text-textPrimary">{memes.go_to.text}</span>, {memes.go_to.count_text}
@@ -1275,7 +1287,7 @@ function MemesCard({ memes, a, b }: { memes: RecapMemes } & Colors) {
       {memes.trending.length > 0 && (
         <Rise step={3} className={`${TILE} flex min-w-0 flex-col gap-2 px-3.5 py-3`}>
           <Micro className="font-bold" style={{ color: a }}>
-            Trending this week
+            {t('recap-cards-trending')}
           </Micro>
           <div className="flex min-w-0 items-center justify-between gap-2 overflow-hidden">
             {memes.trending.slice(0, 7).map((e) => (
@@ -1396,6 +1408,7 @@ function IntroCard({ card, story, a, b, hint }: { card: CardOf<'intro'>; story: 
 
 /** Your #1 channel in the spotlight; 2 to 5 as tiles under it. */
 function ChannelsCard({ card, a, b }: { card: CardOf<'channels'> } & Colors) {
+  const t = useT();
   const [top, ...rest] = card.channels;
   return (
     <div className="flex flex-1 flex-col gap-5">
@@ -1426,7 +1439,7 @@ function ChannelsCard({ card, a, b }: { card: CardOf<'channels'> } & Colors) {
           </span>
           <div className="flex max-w-full flex-col items-center text-center">
             <Micro className="font-bold" style={{ color: b }}>
-              Number one
+              {t('recap-cards-number-one')}
             </Micro>
             <p className="max-w-full truncate text-[clamp(30px,10cqw,46px)] font-black leading-tight tracking-tight text-textPrimary">
               {top.name}
@@ -1552,6 +1565,7 @@ function CategoriesCard({ card, a, b }: { card: CardOf<'categories'> } & Colors)
 
 /** The messages, huge; your top emotes as a row under them, #1 the biggest. */
 function ChatCard({ card, story, a, b }: { card: CardOf<'chat'>; story: RecapStory } & Colors) {
+  const t = useT();
   return (
     <div className="flex flex-1 flex-col gap-5">
       <Rise step={0}>
@@ -1569,13 +1583,13 @@ function ChatCard({ card, story, a, b }: { card: CardOf<'chat'>; story: RecapSto
           size={splitLead(card.messages_text).lead.length > 5 ? 'text-[clamp(64px,21cqw,112px)]' : 'text-[clamp(84px,30cqw,150px)]'}
           align="start"
         />
-        <p className="mt-2 text-lg text-textSecondary">sent in chat in {story.year}</p>
+        <p className="mt-2 text-lg text-textSecondary">{t('recap-cards-chat-sent', { year: String(story.year) })}</p>
       </Rise>
       {card.emotes.length > 0 && (
         <Rise step={2} className="flex flex-col gap-3">
           <p className="flex items-center gap-2 text-base font-extrabold text-textPrimary">
             <Mark kind="chat" a={a} b={b} size={18} />
-            Top emotes
+            {t('recap-cards-top-emotes')}
           </p>
           <ol className="flex items-stretch gap-2">
             {card.emotes.map((e, i) => (
@@ -1739,11 +1753,12 @@ function TopClip({
   onOpen: (clip: RecapClip) => void;
   onMediaError: () => void;
 } & Colors) {
+  const t = useT();
   return (
     <button
       type="button"
       onClick={() => onOpen(clip)}
-      aria-label={`Play your top clip: ${clip.title}`}
+      aria-label={t('recap-cards-top-clip-aria', { title: clip.title })}
       className={`${TILE} group flex w-full flex-col overflow-hidden rounded-3xl text-left transition-[filter] hover:brightness-110`}
     >
       <span className="relative block">
@@ -1760,7 +1775,7 @@ function TopClip({
         <Mark kind="clip" a={a} b={b} size={24} />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="text-xs font-extrabold uppercase tracking-[0.18em]" style={{ color: b }}>
-            Your top clip
+            {t('recap-cards-top-clip')}
           </span>
           <span className="truncate text-base font-bold text-textPrimary">{clip.title}</span>
           <span className="truncate text-xs tabular-nums text-textSecondary">{clip.views_text}</span>

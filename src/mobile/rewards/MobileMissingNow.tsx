@@ -6,6 +6,9 @@ import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { Clapperboard, Coins, Dices, Eye, Info, MapPin, Radio, Sparkles, Ticket, type LucideIcon } from 'lucide-react';
 import { CardChip } from '../../components/ui/CardChip';
 import { SharpBadgeImg } from '../../components/badge/SharpBadgeImg';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
+import { Rich } from '../../i18n/Rich';
 import { RewardsPopover } from './RewardsPopover';
 import type { CatchUp, EarnChip, MissingNow, MissingRow } from './rewardsModel';
 
@@ -36,6 +39,8 @@ const ChipIcon = ({ chip }: { chip: EarnChip }) => {
  * pill shows it and a tap anywhere else on the row still opens the badge.
  */
 const EarnPill = ({ chips, iconsOnly, title }: { chips: EarnChip[]; iconsOnly: boolean; title: string }) => {
+  const t = useT();
+  const fmt = useFormat();
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   if (chips.length === 0) return null;
@@ -49,7 +54,7 @@ const EarnPill = ({ chips, iconsOnly, title }: { chips: EarnChip[]; iconsOnly: b
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`How to earn: ${chips.map((c) => c.hint).join(', ')}`}
+        aria-label={t('m-mobile-missing-now-earn-aria', { steps: fmt.list(chips.map((c) => c.hint)) })}
         className="pointer-events-auto shrink-0 flex items-center -my-2.5 py-2.5 -mx-1 px-1 active:opacity-70 transition-opacity"
       >
         <span className="glaze-inset glaze-chip bg-white/[0.10] inline-flex items-center gap-1.5 h-[22px] px-2 text-[11px] font-medium leading-none text-textPrimary whitespace-nowrap">
@@ -70,7 +75,7 @@ const EarnPill = ({ chips, iconsOnly, title }: { chips: EarnChip[]; iconsOnly: b
         anchor={anchor}
         width={264}
         role="dialog"
-        label={`How to earn ${title}`}
+        label={t('m-mobile-missing-now-earn-label', { title })}
       >
         <div className="flex flex-col gap-2 px-2.5 py-2">
           {chips.map((chip, i) => (
@@ -88,6 +93,7 @@ const EarnPill = ({ chips, iconsOnly, title }: { chips: EarnChip[]; iconsOnly: b
 };
 
 const CatchUpPanel = ({ catchUp }: { catchUp: CatchUp }) => {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   return (
@@ -103,7 +109,7 @@ const CatchUpPanel = ({ catchUp }: { catchUp: CatchUp }) => {
               onClick={() => setOpen(true)}
               aria-haspopup="dialog"
               aria-expanded={open}
-              aria-label="How this is counted"
+              aria-label={t('m-mobile-missing-now-counted')}
               className="shrink-0 -my-2 -mr-2 w-8 h-8 flex items-center justify-center text-textMuted active:opacity-60 transition-opacity"
             >
               <Info size={13} aria-hidden />
@@ -126,7 +132,7 @@ const CatchUpPanel = ({ catchUp }: { catchUp: CatchUp }) => {
         width={280}
         align="end"
         role="dialog"
-        label="How this is counted"
+        label={t('m-mobile-missing-now-counted')}
       >
         <div className="flex flex-col gap-2 px-2.5 py-2">
           {catchUp.notes.map((note) => (
@@ -243,6 +249,7 @@ const MissingRowItem = ({ row, onOpen }: { row: MissingRow; onOpen: (key: string
 };
 
 export function MobileMissingNow({ missing, onOpen }: { missing: MissingNow; onOpen: (key: string) => void }) {
+  const t = useT();
   const [expanded, setExpanded] = useState(false);
   if (missing.state === 'hidden') return null;
   const rows = expanded ? missing.rows : missing.rows.slice(0, COLLAPSED_ROWS);
@@ -253,7 +260,7 @@ export function MobileMissingNow({ missing, onOpen }: { missing: MissingNow; onO
       <header className="pb-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="missing-now-title">Missing, earnable now</span>
+            <span className="missing-now-title">{t('m-mobile-missing-now-title')}</span>
             {list && (
               <CardChip kind="ready" flat>
                 {missing.rows.length}
@@ -264,12 +271,16 @@ export function MobileMissingNow({ missing, onOpen }: { missing: MissingNow; onO
             {missing.refreshing ? (
               <>
                 <span aria-hidden className="missing-now-pulse" />
-                <span>Checking Twitch</span>
+                <span>{t('m-mobile-missing-now-checking')}</span>
               </>
             ) : (
               missing.closes && (
                 <span>
-                  The next one closes <span className="font-medium text-textSecondary">{missing.closes}</span>
+                  <Rich
+                    id="m-mobile-missing-now-closes"
+                    args={{ when: missing.closes }}
+                    tags={{ b: (c) => <span className="font-medium text-textSecondary">{c}</span> }}
+                  />
                 </span>
               )
             )}
@@ -281,9 +292,9 @@ export function MobileMissingNow({ missing, onOpen }: { missing: MissingNow; onO
       {missing.state === 'loading' ? (
         <div className="h-[52px] rounded-xl glass-panel animate-pulse" />
       ) : missing.state === 'failed' ? (
-        <p className="text-[12.5px] text-textMuted">Couldn't read your badges from Twitch. Pull to try again.</p>
+        <p className="text-[12.5px] text-textMuted">{t('m-mobile-missing-now-failed')}</p>
       ) : missing.state === 'none' ? (
-        <p className="text-[12.5px] text-textMuted">You have every badge that's earnable right now.</p>
+        <p className="text-[12.5px] text-textMuted">{t('m-mobile-missing-now-none')}</p>
       ) : (
         <div className="flex flex-col gap-1.5">
           {rows.map((row) => (
@@ -291,7 +302,7 @@ export function MobileMissingNow({ missing, onOpen }: { missing: MissingNow; onO
           ))}
           {missing.rows.length > COLLAPSED_ROWS && (
             <button onClick={() => setExpanded((v) => !v)} className="self-start py-1 text-[12px] font-medium text-accent">
-              {expanded ? 'Show fewer' : `Show all ${missing.rows.length}`}
+              {expanded ? t('m-mobile-missing-now-show-fewer') : t('m-mobile-missing-now-show-all', { count: missing.rows.length })}
             </button>
           )}
         </div>

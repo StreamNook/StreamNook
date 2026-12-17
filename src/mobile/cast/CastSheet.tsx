@@ -11,6 +11,7 @@ import { MobileSheet } from '../ui/MobileSheet';
 import { Logger } from '../../utils/logger';
 import { openCastPicker, openMirroring, useCastState } from './castState';
 import { setTvScreenEnabled, useTvScreenState } from './tvScreenState';
+import { useT } from '../../i18n';
 
 const Row: React.FC<{
   icon: React.ReactNode;
@@ -39,6 +40,7 @@ export const CastSheet: React.FC<{
   /** Whether the stream on screen is one a TV can fetch (Twitch, Kick). */
   castable: boolean;
 }> = ({ open, onClose, castable }) => {
+  const t = useT();
   const cast = useCastState();
   const tv = useTvScreenState();
   const [mirrorHint, setMirrorHint] = useState(false);
@@ -63,21 +65,21 @@ export const CastSheet: React.FC<{
   };
 
   return (
-    <MobileSheet open={open} onClose={close} title="Watch on a TV">
+    <MobileSheet open={open} onClose={close} title={t('m-cast-sheet-title')}>
       <div className="flex flex-col gap-1 pb-2">
         {cast.available && castable && (
           <Row
             icon={<Television size={20} weight="fill" />}
-            title="Cast"
-            detail="Plays on a TV or speaker with Google Cast. Your phone is the remote."
+            title={t('m-cast-sheet-cast')}
+            detail={t('m-cast-sheet-cast-detail')}
             onPress={startCast}
           />
         )}
         {tv.display && !tv.enabled && (
           <Row
             icon={<Screencast size={20} weight="fill" />}
-            title={`Fill ${tv.display.name}`}
-            detail="Plays the stream full-screen on the TV you're mirroring to. Your phone keeps chat."
+            title={t('m-cast-sheet-fill', { name: tv.display.name })}
+            detail={t('m-cast-sheet-fill-detail')}
             onPress={() => {
               close();
               void setTvScreenEnabled(true).catch((e) => Logger.warn('[TvScreen] on:', e));
@@ -86,24 +88,23 @@ export const CastSheet: React.FC<{
         )}
         <Row
           icon={<Screencast size={20} weight="fill" />}
-          title="Mirror screen"
-          detail="Shows your phone screen on any TV with screen mirroring."
+          title={t('m-cast-sheet-mirror')}
+          detail={t('m-cast-sheet-mirror-detail')}
           onPress={startMirror}
         />
         {mirrorHint && (
           <p className="px-1 pt-1 text-[12.5px] text-textSecondary leading-snug">
-            This phone doesn&apos;t have a shortcut to mirroring. Swipe down from the top of the screen and look for
-            Screen cast, Smart View or Screen mirroring in quick settings.
+            {t('m-cast-sheet-mirror-hint')}
           </p>
         )}
         {!cast.available && (
           <p className="px-1 pt-1 text-[12.5px] text-textMuted leading-snug">
-            Cast needs Google Play services, which this phone doesn&apos;t have. Mirroring still works.
+            {t('m-cast-sheet-no-play-services')}
           </p>
         )}
         {cast.available && !castable && (
           <p className="px-1 pt-1 text-[12.5px] text-textMuted leading-snug">
-            Cast works with Twitch and Kick streams. Mirror your screen to watch this one on a TV.
+            {t('m-cast-sheet-not-castable')}
           </p>
         )}
       </div>

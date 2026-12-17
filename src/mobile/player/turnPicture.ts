@@ -19,6 +19,13 @@ export function turnLabel(turn: PictureTurn): string {
   return 'Turn back';
 }
 
+/** The catalog key for the same label, for screens that draw it through `t`. */
+export function turnLabelKey(turn: PictureTurn): string {
+  if (turn === 'none') return 'm-turn-picture-turn';
+  if (turn === 'cw') return 'm-turn-picture-other-way';
+  return 'm-turn-picture-back';
+}
+
 export function turnDegrees(turn: PictureTurn): number {
   if (turn === 'cw') return 90;
   if (turn === 'ccw') return -90;

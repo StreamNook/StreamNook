@@ -30,6 +30,7 @@ import { setActiveVideo } from '../../utils/activeVideo';
 import { startLatencyGovernor, DEFAULT_LATENCY_BAND } from '../../utils/liveLatencyGovernor';
 import { behindLiveFromEdge, edgeTargetForGap, resolveLiveEdgeGap } from '../../utils/latency';
 import { Logger } from '../../utils/logger';
+import { t as translate } from '../../i18n';
 import { recoverFromSequenceMismatch } from '../../utils/hlsSequenceMismatch';
 import { isCodecFailure } from '../../utils/codecFailure';
 import { createStallReporter, reportFirstFrame, reportLoad, reportSegment } from './linkAdapt';
@@ -467,7 +468,7 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
               void useAppStore
                 .getState()
                 .restartStream({ quiet: true })
-                .then(() => useAppStore.getState().addToast('Switched to a quality this phone can play', 'info'));
+                .then(() => useAppStore.getState().addToast(translate('m-use-mobile-hls-engine-quality-switched'), 'info'));
             });
           return;
         }

@@ -6,6 +6,7 @@ import React, { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef
 import { acceptsComposerEvent, type PaneEventDetail } from '../../components/chat/managerStore';
 import { HandPointing, Translate, X } from 'phosphor-react';
 import ChatMessageList from '../../components/ChatMessageList';
+import { t as translate, useT } from '../../i18n';
 import {
   setChannelPaused,
   useChannelChat,
@@ -132,12 +133,6 @@ const OTHER_PLATFORM_READ_ONLY_HIDES: FanAction[] = ['reply', 'profile'];
  *  user card's Moderate row and the swipe keep them. */
 const MOD_TILES: FanAction[] = ['delete', 'timeout', 'ban'];
 
-/** The desktop's VOD chat switch, word for word. */
-const REPLAY_SEGMENTS: Segment<ReplayShowing>[] = [
-  { value: 'replay', label: 'VOD Chat' },
-  { value: 'live', label: 'Live Chat' },
-];
-
 /** The mention that buzzed last. The watch layer keeps its pane mounted under
  *  the mini player while the Chats screen shows another, so one mention reaches
  *  two panes; it buzzes once. */
@@ -200,6 +195,12 @@ const MobileChatPaneInner: React.FC<{
   lowerTouch,
   composerFold,
 }) => {
+  const t = useT();
+  /** The desktop's VOD chat switch, word for word. */
+  const replaySegments: Segment<ReplayShowing>[] = [
+    { value: 'replay', label: t('m-mobile-chat-pane-vod-chat') },
+    { value: 'live', label: t('m-mobile-chat-pane-live-chat') },
+  ];
   const folded = vertical === 'lower' || vertical === 'cleared';
   // Chat straight over the video (the lower third, the landscape overlay, which is the only
   // read-only pane) takes dark ink in a light theme (overVideo.ts): the lower third's list
@@ -752,7 +753,7 @@ const MobileChatPaneInner: React.FC<{
   useEffect(() => {
     if (heldKey) void useAutomodStore.getState().seed(heldKey);
   }, [heldKey]);
-  const heldMessages = useMemo(() => heldRows(heldNow, decidedNow).map(heldRowMessage), [heldNow, decidedNow]);
+  const heldMessages = useMemo(() => heldRows(heldNow, decidedNow, t).map(heldRowMessage), [heldNow, decidedNow, t]);
   const localR9k = useLocalR9kActive(activeChannel);
   const activeLocalViews = useActiveLocalViews(activeChannel);
   const localFilterIds = useLocalViewFilterIds(activeChannel);
@@ -1379,7 +1380,7 @@ const MobileChatPaneInner: React.FC<{
           if (broadcasterId) {
             void pinMessage(broadcasterId, t.messageId).then((ok) => {
               if (ok) usePinStore.getState().requestRefresh();
-              else addToast('Could not pin that message.', 'error');
+              else addToast(translate('m-mobile-chat-pane-pin-failed'), 'error');
             });
           }
           break;
@@ -1402,8 +1403,8 @@ const MobileChatPaneInner: React.FC<{
     return () => ro.disconnect();
   }, []);
   const hintWords = useMemo(
-    () => replyHintWords(hintBox.width, (t) => measureText(t, hintBox.font), swipeFlipped),
-    [hintBox, swipeFlipped],
+    () => replyHintWords(hintBox.width, (text) => measureText(text, hintBox.font), swipeFlipped, t),
+    [hintBox, swipeFlipped, t],
   );
 
 
@@ -1471,16 +1472,16 @@ const MobileChatPaneInner: React.FC<{
         const profileRejected = hasProfileFilter && !passesProfile(rawRow);
         const message =
           adHocRejected && profileRejected
-            ? 'Your filters and chat profile hide this message'
+            ? translate('m-mobile-chat-pane-hidden-by-both')
             : profileRejected
-              ? 'Your chat profile hides this message'
-              : 'Your filters hide this message';
+              ? translate('m-mobile-chat-pane-hidden-by-profile')
+              : translate('m-mobile-chat-pane-hidden-by-filters');
         const label =
           adHocRejected && profileRejected
-            ? 'Clear filters and profile'
+            ? translate('m-mobile-chat-pane-clear-both')
             : profileRejected
-              ? 'Switch to Default'
-              : 'Clear filters';
+              ? translate('m-mobile-chat-pane-switch-default')
+              : translate('m-mobile-chat-pane-clear-filters');
         useAppStore.getState().addToast(message, 'info', {
           label,
           onClick: () => {
@@ -1508,10 +1509,10 @@ const MobileChatPaneInner: React.FC<{
       if (outcome === 'collapsed_or_hidden') {
         useAppStore
           .getState()
-          .addToast('Your chat settings hide this message', 'info');
+          .addToast(translate('m-mobile-chat-pane-hidden-by-settings'), 'info');
         return;
       }
-      useAppStore.getState().addToast('This message is too old to still be in chat', 'info');
+      useAppStore.getState().addToast(translate('m-mobile-chat-pane-too-old'), 'info');
     };
     const take = () => {
       if (!paneRef.current || paneRef.current.getClientRects().length === 0) return;
@@ -1587,7 +1588,7 @@ const MobileChatPaneInner: React.FC<{
 
   const onHeldRowMoved = useCallback(() => {
     hapticTick();
-    useAppStore.getState().addToast("Chat moved as you pressed, so it's paused. Tap again to choose.", 'info');
+    useAppStore.getState().addToast(translate('m-mobile-chat-pane-moved-paused'), 'info');
   }, []);
   const inboxSide = useAppStore((s) => (s.settings.chat_input?.inbox_button_side === 'right' ? 'right' : 'left'));
   const cardHere =
@@ -1623,7 +1624,7 @@ const MobileChatPaneInner: React.FC<{
               onClick={() => void useAppStore.getState().loginToTwitch()}
               className="shrink-0 rounded-md bg-accent px-2.5 py-1 text-[11.5px] font-semibold text-white active:opacity-80"
             >
-              Sign in again
+              {t('m-mobile-chat-pane-sign-in-again')}
             </button>
           ) : (
             <button
@@ -1631,7 +1632,7 @@ const MobileChatPaneInner: React.FC<{
               onClick={handleReload}
               className="shrink-0 rounded-md border border-borderSubtle bg-surfaceElevated px-2.5 py-1 text-[11.5px] font-semibold text-textPrimary active:opacity-80"
             >
-              Reload
+              {t('m-mobile-chat-pane-reload')}
             </button>
           )}
         </div>
@@ -1652,7 +1653,7 @@ const MobileChatPaneInner: React.FC<{
               <button
                 type="button"
                 onClick={handleOpenProfiles}
-                aria-label={`Chat profile: ${activeProfile.name}`}
+                aria-label={t('m-mobile-chat-pane-profile-label', { name: activeProfile.name })}
                 className="inline-flex items-center gap-1 py-1 pl-2.5 pr-1 active:opacity-75"
               >
                 <ChatProfileIconGlyph
@@ -1666,7 +1667,7 @@ const MobileChatPaneInner: React.FC<{
               <button
                 type="button"
                 onClick={() => void switchActiveChatProfile(null)}
-                aria-label={`Reset ${activeProfile.name} profile`}
+                aria-label={t('m-mobile-chat-pane-profile-reset', { name: activeProfile.name })}
                 className="inline-flex items-center py-1 pl-0.5 pr-2 active:opacity-75"
               >
                 <X size={10} weight="bold" aria-hidden />
@@ -1678,7 +1679,7 @@ const MobileChatPaneInner: React.FC<{
               key={view}
               type="button"
               onClick={() => useLocalChatViewStore.getState().toggleView(activeChannel, view)}
-              aria-label={`Remove ${LOCAL_VIEW_LABEL[view]} filter`}
+              aria-label={t('m-mobile-chat-pane-remove-filter', { name: LOCAL_VIEW_LABEL[view] })}
               className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
             >
               <span>{LOCAL_VIEW_LABEL[view]}</span>
@@ -1689,7 +1690,7 @@ const MobileChatPaneInner: React.FC<{
             <button
               type="button"
               onClick={() => useLocalChatViewStore.getState().setSavedFilter(activeChannel, null)}
-              aria-label={`Remove ${activeSavedFilterLabel} filter`}
+              aria-label={t('m-mobile-chat-pane-remove-filter', { name: activeSavedFilterLabel })}
               className="inline-flex max-w-[160px] shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
             >
               <span className="truncate">{activeSavedFilterLabel}</span>
@@ -1705,12 +1706,12 @@ const MobileChatPaneInner: React.FC<{
                 else translateWholeChat(activeChannel, false);
               }}
               aria-label={
-                globalAutoTranslate ? 'Stop translating every chat' : 'Stop translating this chat'
+                globalAutoTranslate ? t('m-mobile-chat-pane-stop-translating-all') : t('m-mobile-chat-pane-stop-translating-this')
               }
               className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
             >
               <Translate size={11} weight="bold" aria-hidden />
-              <span>{targetName ? `Translating to ${targetName}` : 'Translating'}</span>
+              <span>{targetName ? t('m-mobile-chat-pane-translating-to', { language: targetName }) : t('m-mobile-chat-pane-translating')}</span>
               <X size={10} weight="bold" aria-hidden />
             </button>
           )}
@@ -1724,7 +1725,7 @@ const MobileChatPaneInner: React.FC<{
               }}
               className="ml-auto shrink-0 rounded-md px-2 py-1 text-[11.5px] font-medium text-textSecondary active:opacity-75"
             >
-              Clear
+              {t('common-clear')}
             </button>
           )}
         </div>
@@ -1782,9 +1783,9 @@ const MobileChatPaneInner: React.FC<{
               replayOn
                 ? replayError
                 : hasActiveFilters && messages.length > 0 && shownMessages.length === 0
-                  ? 'No messages match active filters'
+                  ? t('m-mobile-chat-pane-no-match')
                   : historyLoaded
-                    ? 'No recent messages'
+                    ? t('m-mobile-chat-pane-no-recent')
                     : null
             }
             renderToken={renderToken}
@@ -1818,8 +1819,8 @@ const MobileChatPaneInner: React.FC<{
             {/* Only the X takes a touch: a swipe on the row under the pill still starts. */}
             <div className="glass-badge flex items-center gap-1.5 rounded-full py-1 pl-3 pr-1.5 text-[12px] text-textPrimary">
               <HandPointing size={14} weight="bold" className="text-accent" />
-              {swipeFlipped ? 'Swipe left on a message to moderate it' : 'Swipe right on a message to moderate it'}
-              <button type="button" onClick={learnSwipe} aria-label="Dismiss the swipe hint" className="pointer-events-auto p-1 text-textMuted">
+              {swipeFlipped ? t('m-mobile-chat-pane-swipe-mod-left') : t('m-mobile-chat-pane-swipe-mod-right')}
+              <button type="button" onClick={learnSwipe} aria-label={t('m-mobile-chat-pane-dismiss-swipe-hint')} className="pointer-events-auto p-1 text-textMuted">
                 <X size={11} weight="bold" />
               </button>
             </div>
@@ -1848,8 +1849,8 @@ const MobileChatPaneInner: React.FC<{
           style={replayOn ? { paddingBottom: 'calc(var(--sn-safe-b, 0px) + 10px)' } : undefined}
         >
           <SegmentedControl
-            label="Chat for this video"
-            segments={REPLAY_SEGMENTS}
+            label={t('m-mobile-chat-pane-video-chat')}
+            segments={replaySegments}
             value={replayShowing}
             onChange={setVodReplayShowing}
             fill

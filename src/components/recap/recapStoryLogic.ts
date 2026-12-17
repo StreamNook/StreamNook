@@ -3,6 +3,7 @@
 // The phone story (B3) reuses the paging, swipe and copy rules.
 import type { CSSProperties } from 'react';
 import type { RecapAnswerState, RecapCard, RecapCardKind, RecapEmote, RecapPage, RecapStory, ShareResult } from '../../types/recap';
+import { t as translate, type TranslateFn } from '../../i18n';
 
 export const TWITCH_PURPLE = '#9146FF';
 
@@ -160,24 +161,22 @@ export function focusQuietly(el: HTMLElement): void {
   el.focus({ preventScroll: true });
 }
 
-const SHARE_RESULT_WORDS: Record<ShareResult, string> = {
-  copied: 'Copied',
-  saved: 'Saved to Downloads',
-  shared: 'Shared',
-  link_copied: 'Link copied',
+const SHARE_RESULT_KEYS: Record<ShareResult, string> = {
+  copied: 'common-copied',
+  saved: 'recap-story-logic-saved',
+  shared: 'recap-story-logic-shared',
+  link_copied: 'recap-story-logic-link-copied',
 };
 
 /** What a share button says for 1.5 s after it worked. */
-export function shareResultText(result: ShareResult): string {
-  return SHARE_RESULT_WORDS[result];
+export function shareResultText(result: ShareResult, t: TranslateFn = translate): string {
+  return t(SHARE_RESULT_KEYS[result]);
 }
-
-const FALLBACK_SENTENCE = 'That did not work. Try again.';
 
 /** A command's `Err` is already a short sentence from Rust; anything else
  *  (a JS fault, an empty answer) gets a plain one. */
-export function sentenceFrom(err: unknown): string {
-  return typeof err === 'string' && err.trim() !== '' ? err : FALLBACK_SENTENCE;
+export function sentenceFrom(err: unknown, t: TranslateFn = translate): string {
+  return typeof err === 'string' && err.trim() !== '' ? err : t('recap-story-logic-failed');
 }
 
 export type RecapStateAction = 'sign_in' | 'retry' | null;
@@ -188,35 +187,35 @@ export interface RecapStateCopy {
   action: RecapStateAction;
 }
 
-export function recapStateCopy(state: Exclude<RecapAnswerState, 'ready'>, year: number): RecapStateCopy {
+export function recapStateCopy(state: Exclude<RecapAnswerState, 'ready'>, year: number, t: TranslateFn = translate): RecapStateCopy {
   switch (state) {
     case 'not_ready':
       return {
-        title: `Your ${year} Recap is still in the oven`,
-        body: 'Twitch is still putting it together. Check back in a little while.',
+        title: t('recap-state-not-ready-title', { year: String(year) }),
+        body: t('recap-state-not-ready-body'),
         action: null,
       };
     case 'signed_out':
       return {
-        title: 'Sign in to Twitch again',
-        body: 'Your Twitch session ended, so your Recap could not load.',
+        title: t('recap-state-signed-out-title'),
+        body: t('recap-state-signed-out-body'),
         action: 'sign_in',
       };
     case 'account_mismatch':
       return {
-        title: 'This Twitch session belongs to another account',
-        body: 'Sign in again with the account you watch on to see your Recap.',
+        title: t('recap-state-mismatch-title'),
+        body: t('recap-state-mismatch-body'),
         action: 'sign_in',
       };
     case 'failed':
       return {
-        title: 'Your Recap did not load',
-        body: 'Twitch did not answer this time.',
+        title: t('recap-state-failed-title'),
+        body: t('recap-state-failed-body'),
         action: 'retry',
       };
   }
 }
 
-export function recapStateButton(action: Exclude<RecapStateAction, null>): string {
-  return action === 'retry' ? 'Try again' : 'Sign in again';
+export function recapStateButton(action: Exclude<RecapStateAction, null>, t: TranslateFn = translate): string {
+  return action === 'retry' ? t('common-try-again') : t('recap-state-sign-in-again');
 }

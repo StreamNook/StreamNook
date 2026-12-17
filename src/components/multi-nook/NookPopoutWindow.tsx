@@ -67,6 +67,7 @@ import StreamTitleWithEmojis from '../StreamTitleWithEmojis';
 import { CODEC_UNPLAYABLE, useMultiNookPlayer } from './useMultiNookPlayer';
 import { attachPlyrQualityMenu, updatePlyrQualityLabel } from './plyrQualityMenu';
 import { prepareSettingsMenu } from '../../utils/plyrSettingsMenu';
+import { useT } from '../../i18n';
 
 function readSlotIdFromHash(): string {
   const hash = window.location.hash;
@@ -76,6 +77,7 @@ function readSlotIdFromHash(): string {
 }
 
 const NookPopoutWindow: React.FC = () => {
+  const t = useT();
   const [slotId] = useState(readSlotIdFromHash);
   const isSoloPip = slotId === 'solo-pip';
   const [seed, setSeed] = useState<NookPopoutSeed | null>(null);
@@ -669,13 +671,13 @@ const NookPopoutWindow: React.FC = () => {
 
       {seedLoaded && !seed && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/85 px-6 text-center">
-          <p className="text-sm font-semibold text-white/90">This stream is no longer active</p>
+          <p className="text-sm font-semibold text-white/90">{t('nook-popout-window-inactive')}</p>
           <button
             type="button"
             onClick={handleCloseWindow}
             className="px-3.5 py-1.5 text-xs font-semibold chrome-glaze chrome-glaze--control chrome-glaze--frosted text-white"
           >
-            Close window
+            {t('nook-popout-window-close-window')}
           </button>
         </div>
       )}
@@ -698,10 +700,10 @@ const NookPopoutWindow: React.FC = () => {
           <div className="flex max-w-full flex-col items-center rounded-xl bg-glass-ink/85 px-4 py-2.5 text-center backdrop-blur-md">
             <div className="flex items-center gap-1.5 text-sm font-medium text-rose-400">
               <CircleAlert className="h-4 w-4 shrink-0" strokeWidth={2.25} />
-              <p>{error}</p>
+              <p>{error === CODEC_UNPLAYABLE ? t('nook-popout-window-cant-play-quality') : error}</p>
             </div>
             {error === CODEC_UNPLAYABLE && (
-              <p className="mt-0.5 text-xs text-white/60">Pick another from the gear</p>
+              <p className="mt-0.5 text-xs text-white/60">{t('nook-popout-window-pick-another')}</p>
             )}
           </div>
         </div>
@@ -724,7 +726,7 @@ const NookPopoutWindow: React.FC = () => {
             </div>
           )}
           <div className="min-w-0 max-w-[280px]">
-            <p className="text-xs text-textMuted truncate">{displayName} raided</p>
+            <p className="text-xs text-textMuted truncate">{t('nook-popout-window-raided', { name: displayName })}</p>
             <p className="text-sm font-semibold text-white/95 truncate">{seed.raid.target_name}</p>
             {seed.raid.target_title && (
               <p className="text-xs text-textSecondary truncate mt-0.5">{seed.raid.target_title}</p>
@@ -737,15 +739,15 @@ const NookPopoutWindow: React.FC = () => {
               className="flex items-center gap-1.5 px-3 py-1.5 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-accent hover:text-white text-xs font-semibold"
             >
               <Plus className="w-3.5 h-3.5" />
-              Add to MultiNook
+              {t('nook-popout-window-add-to-nook')}
             </button>
-            <Tooltip content="Show this stream again" delay={300} side="bottom">
+            <Tooltip content={t('nook-popout-window-show-again')} delay={300} side="bottom">
               <button
                 type="button"
                 onClick={() => sendAction({ kind: 'dismiss_raid' })}
                 className="flex items-center gap-1.5 px-3 py-1.5 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-textSecondary hover:text-white text-xs font-semibold"
               >
-                Dismiss
+                {t('common-dismiss')}
               </button>
             </Tooltip>
           </div>
@@ -811,10 +813,10 @@ const NookPopoutWindow: React.FC = () => {
             className="flex items-center gap-1.5 shrink-0"
             onMouseDown={(e) => e.stopPropagation()}
           >
-            <Tooltip content={alwaysOnTop ? 'Unpin from top' : 'Always on top'} delay={200} side="bottom">
+            <Tooltip content={alwaysOnTop ? t('nook-popout-window-unpin-top') : t('nook-popout-window-always-top')} delay={200} side="bottom">
               <button
                 type="button"
-                aria-label={alwaysOnTop ? 'Unpin from top' : 'Always on top'}
+                aria-label={alwaysOnTop ? t('nook-popout-window-unpin-top') : t('nook-popout-window-always-top')}
                 aria-pressed={alwaysOnTop}
                 onClick={() => void toggleAlwaysOnTop()}
                 className={`${glassButton} ${alwaysOnTop ? '!text-accent ring-1 ring-accent/50' : ''}`}
@@ -824,10 +826,10 @@ const NookPopoutWindow: React.FC = () => {
             </Tooltip>
 
             {provider === 'twitch' && (
-              <Tooltip content="Pop out chat" delay={200} side="bottom">
+              <Tooltip content={t('nook-popout-window-pop-out-chat')} delay={200} side="bottom">
                 <button
                   type="button"
-                  aria-label="Pop out chat"
+                  aria-label={t('nook-popout-window-pop-out-chat')}
                   onClick={() => void handlePopOutChat()}
                   className={glassButton}
                 >
@@ -836,10 +838,10 @@ const NookPopoutWindow: React.FC = () => {
               </Tooltip>
             )}
 
-            <Tooltip content={isSoloPip ? 'Return to player' : 'Pop back into MultiNook'} delay={200} side="bottom">
+            <Tooltip content={isSoloPip ? t('nook-popout-window-return-to-player') : t('nook-popout-window-pop-back-nook')} delay={200} side="bottom">
               <button
                 type="button"
-                aria-label={isSoloPip ? 'Return to player' : 'Pop back into MultiNook'}
+                aria-label={isSoloPip ? t('nook-popout-window-return-to-player') : t('nook-popout-window-pop-back-nook')}
                 onClick={handleCloseWindow}
                 className={glassButton}
               >
@@ -851,10 +853,10 @@ const NookPopoutWindow: React.FC = () => {
               <>
                 <span className="mx-1 h-4 w-px bg-white/15" aria-hidden="true" />
 
-                <Tooltip content="Remove stream" delay={200} side="bottom">
+                <Tooltip content={t('nook-popout-window-remove-stream')} delay={200} side="bottom">
                   <button
                     type="button"
-                    aria-label="Remove stream"
+                    aria-label={t('nook-popout-window-remove-stream')}
                     onClick={() => sendAction({ kind: 'remove' })}
                     className={glassButton}
                     style={{
@@ -870,10 +872,10 @@ const NookPopoutWindow: React.FC = () => {
 
             {!IS_MAC && (
               <div className="flex items-center titlebar-window-controls -mr-3 ml-1">
-                <Tooltip content="Minimize" delay={200} side="bottom">
+                <Tooltip content={t('nook-popout-window-minimize')} delay={200} side="bottom">
                   <button
                     type="button"
-                    aria-label="Minimize"
+                    aria-label={t('nook-popout-window-minimize')}
                     onClick={handleMinimize}
                     data-tauri-drag-region="false"
                     className="titlebar-window-btn !text-white/80 hover:!text-white"
@@ -882,10 +884,10 @@ const NookPopoutWindow: React.FC = () => {
                   </button>
                 </Tooltip>
                 {!isPlayerFullscreen && (
-                  <Tooltip content={isMaximized ? 'Restore' : 'Maximize'} delay={200} side="bottom">
+                  <Tooltip content={isMaximized ? t('nook-popout-window-restore') : t('nook-popout-window-maximize')} delay={200} side="bottom">
                     <button
                       type="button"
-                      aria-label={isMaximized ? 'Restore' : 'Maximize'}
+                      aria-label={isMaximized ? t('nook-popout-window-restore') : t('nook-popout-window-maximize')}
                       onClick={handleToggleMaximize}
                       data-tauri-drag-region="false"
                       className="titlebar-window-btn !text-white/80 hover:!text-white"
@@ -894,10 +896,10 @@ const NookPopoutWindow: React.FC = () => {
                     </button>
                   </Tooltip>
                 )}
-                <Tooltip content="Pop back in" delay={200} side="bottom">
+                <Tooltip content={t('nook-popout-window-pop-back-in')} delay={200} side="bottom">
                   <button
                     type="button"
-                    aria-label="Pop back in"
+                    aria-label={t('nook-popout-window-pop-back-in')}
                     onClick={handleCloseWindow}
                     data-tauri-drag-region="false"
                     className="titlebar-window-btn titlebar-window-btn-close !text-white/80 hover:!text-white"

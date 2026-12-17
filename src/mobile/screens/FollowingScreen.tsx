@@ -176,7 +176,7 @@ export const FollowingScreen: React.FC = () => {
           <EmptyNote
             text={
               activeFilter
-                ? `No ${PROVIDERS[activeFilter].label} channels you follow are live right now.`
+                ? t('m-following-screen-none-live-platform', { platform: PROVIDERS[activeFilter].label })
                 : t.or('home-following-empty', 'No followed channels are live right now.')
             }
           />

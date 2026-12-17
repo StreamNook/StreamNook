@@ -15,6 +15,7 @@ const { FluentResource } = require('@fluent/bundle');
 
 const LANES_DIR = join(ROOT, '.i18n-lanes');
 const IDENTICAL_PATH = join(ROOT, 'src/i18n/identical.allowlist.json');
+const IOS_ALLOWLIST_PATH = join(ROOT, '.i18n-lanes/ios.allowlist.json');
 const KEY_LINE = /^([a-z][a-z0-9_-]*)[ \t]*=/gm;
 const USED_KEY = /\b(?:t|tOr|pt|translate)(?:\.or)?\(\s*['"`]([a-z][a-z0-9_-]*)['"`]|<Rich\s[^>]*\bid="([a-z][a-z0-9_-]*)"/g;
 
@@ -161,7 +162,9 @@ function cmdMerge(lanes) {
   const catalogs = Object.fromEntries(LOCALES.map((l) => [l, readFileSync(join(LOCALES_DIR, `${l}.ftl`), 'utf8')]));
   const existing = messages(catalogs['en-US']);
   const identicalAll = existsSync(IDENTICAL_PATH) ? JSON.parse(readFileSync(IDENTICAL_PATH, 'utf8')) : {};
-  const allowlist = readAllowlist();
+  const allowlist = readAllowlist().filter((entry) => !entry.file.endsWith('.swift'));
+  const iosAllowlist = existsSync(IOS_ALLOWLIST_PATH) ? JSON.parse(readFileSync(IOS_ALLOWLIST_PATH, 'utf8')) : [];
+  iosAllowlist.push(...readAllowlist().filter((entry) => entry.file.endsWith('.swift')));
   for (const lane of lanes) {
     const fragments = readFragments(lane);
     const en = messages(fragments['en-US']);
@@ -184,7 +187,9 @@ function cmdMerge(lanes) {
       catalogs[locale] = `${body}\r\n\r\n${block.replace(/\n/g, '\r\n')}\r\n`;
     }
     for (const key of en.keys()) existing.set(key, en.get(key));
-    allowlist.push(...laneAllowlist(lane));
+    const laneEntries = laneAllowlist(lane);
+    allowlist.push(...laneEntries.filter((entry) => !entry.file.endsWith('.swift')));
+    iosAllowlist.push(...laneEntries.filter((entry) => entry.file.endsWith('.swift')));
     for (const note of readIdenticalNotes(lane)) {
       identicalAll[note.locale] ??= {};
       identicalAll[note.locale][note.key] = note.reason;
@@ -196,6 +201,8 @@ function cmdMerge(lanes) {
   writeFileSync(IDENTICAL_PATH, `${JSON.stringify(sorted, null, 2)}\n`);
   allowlist.sort((a, b) => (a.file + a.text < b.file + b.text ? -1 : 1));
   writeFileSync(ALLOWLIST_PATH, `${JSON.stringify(allowlist, null, 2)}\n`);
+  iosAllowlist.sort((a, b) => (a.file + a.text < b.file + b.text ? -1 : 1));
+  writeFileSync(IOS_ALLOWLIST_PATH, `${JSON.stringify(iosAllowlist, null, 2)}\n`);
   const keysNow = catalogKeys().size;
   console.log(`CATALOG en-US now ${keysNow} keys`);
 }

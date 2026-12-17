@@ -7,6 +7,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Check, X } from 'lucide-react';
+import { t as translate, useT } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
 import {
@@ -193,6 +195,7 @@ const AutoSwapRow = () => {
 };
 
 export function MobileEvolution() {
+  const t = useT();
   const [board, setBoard] = useState<EvolutionBoard | null>(lastBoard);
   const [pending, setPending] = useState<{ track: string; lane: string } | null>(null);
   const [placeholderPx] = useState(lastHeight);
@@ -234,7 +237,7 @@ export function MobileEvolution() {
       await equipEvolutionLane(track.track_id, lane.lane_id);
       await load(false);
     } catch (err) {
-      useAppStore.getState().addToast(typeof err === 'string' ? err : "Twitch didn't accept that. Try again in a moment.", 'error');
+      useAppStore.getState().addToast(typeof err === 'string' ? err : translate('m-mobile-evolution-equip-failed'), 'error');
     } finally {
       setPending(null);
     }
@@ -246,7 +249,7 @@ export function MobileEvolution() {
       await load(false);
     } catch (err) {
       Logger.warn('[MobileEvolution] Claim failed:', err);
-      useAppStore.getState().addToast("Couldn't claim that on Twitch. Try again in a moment.", 'error');
+      useAppStore.getState().addToast(translate('m-mobile-evolution-claim-failed'), 'error');
     }
   };
 
@@ -256,7 +259,7 @@ export function MobileEvolution() {
     try {
       await setEvolutionClosed(track.campaign_id, true);
       useAppStore.getState().addToast(EVOLUTION_CLOSED_TOAST, 'info', {
-        label: 'Undo',
+        label: translate('common-undo'),
         onClick: () => void setEvolutionClosed(track.campaign_id, false),
       });
     } catch (err) {
@@ -269,7 +272,7 @@ export function MobileEvolution() {
     return placeholderPx > 0 ? (
       <section className="pb-3" aria-hidden style={{ height: placeholderPx }}>
         <header className="pb-2.5">
-          <span className="missing-now-title">Evolution</span>
+          <span className="missing-now-title">{t('m-mobile-evolution-title')}</span>
           <p className="h-[17px]" />
         </header>
         {/* As many bars as lines fitted last time (about 59 px of header
@@ -294,21 +297,28 @@ export function MobileEvolution() {
           <section key={track.track_id} className="pb-3">
             <header className="pb-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="missing-now-title">Evolution</span>
+                <span className="missing-now-title">{t('m-mobile-evolution-title')}</span>
                 {/* A 36 px reach around a quiet 16 px mark, kept off the line height. */}
                 <button
                   type="button"
                   onClick={() => void close(track)}
-                  aria-label="Hide Evolution until the next Pokémon event"
+                  aria-label={t('m-mobile-evolution-hide')}
                   className="shrink-0 -my-2 -mr-2 p-2.5 text-textMuted active:opacity-60 transition-opacity"
                 >
                   <X size={16} />
                 </button>
               </div>
               <p className="text-[11.5px] text-textMuted truncate">
-                {progress ?? (active && active.current !== null ? 'Evolving' : 'Pick a Pokémon to evolve · one at a time')}
-                {' · ends '}
-                <span className="font-medium text-textSecondary">{endsLabel(track.ends_ms)}</span>
+                <Rich
+                  id="m-mobile-evolution-status"
+                  args={{
+                    status:
+                      progress ??
+                      (active && active.current !== null ? t('m-mobile-evolution-evolving') : t('m-mobile-evolution-pick')),
+                    when: endsLabel(track.ends_ms),
+                  }}
+                  tags={{ b: (c) => <span className="font-medium text-textSecondary">{c}</span> }}
+                />
               </p>
             </header>
             <div className="flex flex-col gap-1.5">

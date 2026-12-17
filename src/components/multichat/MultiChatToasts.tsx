@@ -13,6 +13,7 @@ import {
   type MirroredNotice,
   type MirroredNoticeKind,
 } from '../../utils/notificationMirror';
+import { useT } from '../../i18n';
 
 // Minimal toast surface for the standalone MultiChat popout. The full ToastManager
 // also subscribes to live-stream Tauri events, so mounting it here would double the
@@ -56,6 +57,7 @@ const KIND_GLYPH: Record<MirroredNoticeKind, React.ReactNode> = {
 };
 
 function MirroredCard({ notice, onDone }: { notice: MirroredNotice; onDone: (id: string) => void }) {
+  const t = useT();
   const [imageFailed, setImageFailed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clickable = !!notice.actionLabel;
@@ -125,7 +127,7 @@ function MirroredCard({ notice, onDone }: { notice: MirroredNotice; onDone: (id:
           onDone(notice.id);
         }}
         className="flex-none self-start text-textSecondary transition-colors hover:text-textPrimary"
-        aria-label="Dismiss"
+        aria-label={t('common-dismiss')}
       >
         <X size={14} />
       </button>
@@ -134,6 +136,7 @@ function MirroredCard({ notice, onDone }: { notice: MirroredNotice; onDone: (id:
 }
 
 function PopoutToast({ toast, onDone }: { toast: Toast; onDone: (id: number) => void }) {
+  const t = useT();
   // Only toasts the store left without a timer (an action, live) run one here.
   const ownTimer = !toast.timeoutId && toast.duration > 0;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -188,7 +191,7 @@ function PopoutToast({ toast, onDone }: { toast: Toast; onDone: (id: number) => 
         onClick={() => onDone(toast.id)}
         // Centers the cross on the message's first line.
         className="mt-[3px] shrink-0 text-textSecondary transition-colors hover:text-textPrimary"
-        aria-label="Dismiss"
+        aria-label={t('common-dismiss')}
       >
         <X size={14} />
       </button>

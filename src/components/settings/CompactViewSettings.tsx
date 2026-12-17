@@ -51,7 +51,7 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
     
     const newPreset: CompactViewPreset = {
       id: nextCustomPresetId(),
-      name: customName.trim() || `Custom ${width}x${height}`,
+      name: customName.trim() || t('compact-view-settings-custom-name', { width: String(width), height: String(height) }),
       width,
       height,
       isBuiltIn: false
@@ -103,7 +103,7 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
       if (p.id === presetId) {
         return {
           ...p,
-          name: customName.trim() || `Custom ${width}x${height}`,
+          name: customName.trim() || t('compact-view-settings-custom-name', { width: String(width), height: String(height) }),
           width,
           height
         };

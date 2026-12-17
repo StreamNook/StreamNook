@@ -4,6 +4,7 @@
 // lays it out. It replaces the campaign's content inside the same sheet, with
 // a way back, rather than stacking a second sheet.
 import { CaretLeft, Gift } from 'phosphor-react';
+import { useT } from '../../i18n';
 import type { TwitchCategory } from '../../types';
 import type { PlaceChannel, WatchPlaces } from '../../services/watchPlaces';
 import type { CampaignCard } from './rewardsModel';
@@ -34,7 +35,8 @@ export function RewardDetailBody({
   onBrowse: (category: TwitchCategory) => void;
   onWatch: (channel: PlaceChannel) => void;
 }) {
-  const tile = pick.tile ? (card.rewards ?? []).find((t) => t.id === pick.tile) ?? null : null;
+  const t = useT();
+  const tile = pick.tile ? (card.rewards ?? []).find((r) => r.id === pick.tile) ?? null : null;
   const row = card.drops.find((d) => d.id === pick.drop) ?? null;
   const name = tile?.name ?? row?.name ?? '';
   const image = tile?.image ?? row?.image ?? '';
@@ -42,7 +44,7 @@ export function RewardDetailBody({
   const locked = !held && (tile ? tile.locked : !!row?.locked);
   // Under the name: earned, else its kind for a draw's reward (the tier's
   // "5h left" belongs to the tier, shown below), else the row's own word.
-  const word = held ? 'Earned' : tile?.from ? tile.kind : row?.status || tile?.kind || '';
+  const word = held ? t('m-reward-detail-body-earned') : tile?.from ? tile.kind : row?.status || tile?.kind || '';
   const categories = (places?.categories ?? []).filter((c) => c.id);
   const channels = (places?.channels ?? []).slice(0, CHANNELS_SHOWN);
   // The row's line is Twitch's progress, or what it needs while out of reach;
@@ -83,7 +85,7 @@ export function RewardDetailBody({
 
       {row && (row.requirement || progress || row.bar != null) && (
         <div className="glass-panel px-3 pt-2.5 pb-3 flex flex-col gap-1.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-textMuted">How to earn</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-textMuted">{t('m-reward-detail-body-how-to-earn')}</div>
           {row.requirement && <div className="text-[14px] text-textPrimary leading-snug">{row.requirement}</div>}
           {progress && <div className="text-[12.5px] text-textSecondary leading-snug">{progress}</div>}
           {row.bar != null && !locked && (
@@ -99,7 +101,7 @@ export function RewardDetailBody({
 
       {(categories.length > 0 || channels.length > 0) && (
         <div className="flex flex-col gap-1.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-textMuted px-3">Where to watch</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-textMuted px-3">{t('m-reward-detail-body-where-to-watch')}</div>
           {categories.map((c) => (
             <PlaceCategoryCard
               key={c.id}

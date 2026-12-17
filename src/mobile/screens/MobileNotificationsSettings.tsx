@@ -4,6 +4,7 @@
 import React, { createElement, useCallback, useEffect, useState } from 'react';
 import { ArrowSquareOut } from 'phosphor-react';
 import { BatteryWarning, BellRing, ChevronRight, Send, TriangleAlert } from 'lucide-react';
+import { t as translate, useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { SettingsRow, SettingsSection, SettingsSubGroup } from '../../components/settings/_primitives';
 import { thenRun, useSettingReset } from '../../components/settings/settingReset';
@@ -79,6 +80,7 @@ const MENTION_RULES: { key: 'match_bare_login' | 'match_display_name' | 'highlig
  * rows as the iPhone.
  */
 const MentionsSection: React.FC = () => {
+  const t = useT();
   const mentions = useAppStore((s) => s.settings.mentions);
   const resetFor = useSettingReset();
   const muted = mentions?.muted_channels ?? [];
@@ -87,7 +89,7 @@ const MentionsSection: React.FC = () => {
   const write = (changes: Record<string, unknown>) =>
     setSettingsFields(changes).catch((err) => {
       Logger.warn('[MobileNotificationsSettings] save failed:', err);
-      useAppStore.getState().addToast('Could not save that change.', 'error');
+      useAppStore.getState().addToast(translate('m-mobile-notifications-settings-save-failed'), 'error');
     });
 
   return (
@@ -130,9 +132,9 @@ const MentionsSection: React.FC = () => {
                 <button
                   onClick={() => void setRoomMuted(room, false)}
                   className="sn-touch -mr-2 px-2 text-[13px] font-medium text-textSecondary active:text-textPrimary"
-                  aria-label={`Unmute ${roomName(room)}`}
+                  aria-label={t('m-mobile-notifications-settings-unmute-aria', { name: roomName(room) })}
                 >
-                  Unmute
+                  {t('m-mobile-notifications-settings-unmute')}
                 </button>
               </div>
             ))}
@@ -158,6 +160,7 @@ const MentionsSection: React.FC = () => {
 };
 
 const MobileNotificationsSettings: React.FC = () => {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const resetFor = useSettingReset();
   const [delivery, setDelivery] = useState<NotifyDelivery | null>(null);
@@ -229,7 +232,7 @@ const MobileNotificationsSettings: React.FC = () => {
         await setSettingsFields(fieldsIn('live_notifications', written));
       } catch (err) {
         Logger.warn('[MobileNotificationsSettings] save failed:', err);
-        useAppStore.getState().addToast('Could not save that change.', 'error');
+        useAppStore.getState().addToast(translate('m-mobile-notifications-settings-save-failed'), 'error');
         return;
       }
       applyDelivery({ ...current, ...written });
@@ -254,7 +257,7 @@ const MobileNotificationsSettings: React.FC = () => {
   const toggleMaster = async () => {
     const on = !masterOn;
     await patch({ enabled: on });
-    const anyOn = alertTypes.some((t) => alertOn(t, prefs));
+    const anyOn = alertTypes.some((alert) => alertOn(alert, prefs));
     if (on && anyOn && permission !== 'granted' && permission !== 'blocked') await requestPermission();
   };
   const granted = permission === 'granted';
@@ -298,13 +301,17 @@ const MobileNotificationsSettings: React.FC = () => {
             <GroupCard>
               <StatusBlock
                 icon={<TriangleAlert size={GROUP_ICON} strokeWidth={GROUP_ICON_STROKE} className="text-warning" />}
-                title={appOff ? 'Turned off in Android settings' : 'Notifications are not allowed yet'}
+                title={
+                  appOff
+                    ? t('m-mobile-notifications-settings-app-off-title')
+                    : t('m-mobile-notifications-settings-not-allowed-title')
+                }
                 text={
                   appOff
-                    ? 'StreamNook has permission, but notifications are switched off for the app in Android settings. Nothing will arrive until that is turned back on.'
+                    ? t('m-mobile-notifications-settings-app-off-text')
                     : permission === 'blocked'
-                      ? 'Android will not ask again, so this has to be turned on in system settings.'
-                      : 'Allow notifications so alerts reach you when StreamNook is closed.'
+                      ? t('m-mobile-notifications-settings-blocked-text')
+                      : t('m-mobile-notifications-settings-not-allowed-text')
                 }
               >
                 {!granted && permission !== 'blocked' && (
@@ -312,14 +319,14 @@ const MobileNotificationsSettings: React.FC = () => {
                     onClick={() => void requestPermission()}
                     className="glass-button sn-touch w-full text-[13.5px] font-semibold text-textPrimary"
                   >
-                    Allow notifications
+                    {t('m-mobile-notifications-settings-allow')}
                   </button>
                 )}
                 <button
                   onClick={openNotificationSettings}
                   className="glass-button sn-touch w-full text-[13.5px] font-medium text-textSecondary flex items-center justify-center gap-1.5"
                 >
-                  Open system settings
+                  {t('m-mobile-notifications-settings-open-system')}
                   <ArrowSquareOut size={14} />
                 </button>
               </StatusBlock>
@@ -328,14 +335,14 @@ const MobileNotificationsSettings: React.FC = () => {
             <GroupCard>
               <StatusBlock
                 icon={<BellRing size={GROUP_ICON} strokeWidth={GROUP_ICON_STROKE} className="text-textSecondary" />}
-                title="System notifications"
-                text="StreamNook can post to your notification shade."
+                title={t('m-mobile-notifications-settings-system-title')}
+                text={t('m-mobile-notifications-settings-system-text')}
               >
                 <button
                   onClick={openNotificationSettings}
                   className="glass-button sn-touch w-full text-[13.5px] font-medium text-textSecondary flex items-center justify-center gap-1.5"
                 >
-                  Sounds and categories in Android
+                  {t('m-mobile-notifications-settings-sounds')}
                   <ArrowSquareOut size={14} />
                 </button>
               </StatusBlock>
@@ -369,7 +376,7 @@ const MobileNotificationsSettings: React.FC = () => {
                         onClick={() => openChannelSettings(type.channel)}
                         className="-mt-2 text-[13px] text-warning flex items-center gap-1"
                       >
-                        Silenced in Android settings
+                        {t('m-mobile-notifications-settings-silenced')}
                         <ArrowSquareOut size={12} />
                       </button>
                     )}
@@ -393,7 +400,7 @@ const MobileNotificationsSettings: React.FC = () => {
                         </span>
                       }
                     >
-                      Which channels
+                      {t('m-mobile-notifications-settings-which-channels')}
                     </GroupRow>
                   )}
                 </React.Fragment>
@@ -427,7 +434,7 @@ const MobileNotificationsSettings: React.FC = () => {
 
           {/* The background poll and push only carry go-live alerts: listed
               with them. */}
-          {alertTypes.some((t) => t.id === 'live') && (
+          {alertTypes.some((alert) => alert.id === 'live') && (
             <SettingsSection label="Background checking">
               {/* Battery first, deliberately. Android withholds network from
                   background work entirely once an app it considers unused drops
@@ -436,14 +443,14 @@ const MobileNotificationsSettings: React.FC = () => {
               {batteryExempt === false && (
                 <StatusBlock
                   icon={<BatteryWarning size={GROUP_ICON} strokeWidth={GROUP_ICON_STROKE} className="text-warning" />}
-                  title="Alerts will be unreliable"
-                  text="Android is limiting StreamNook in the background. Until that is lifted, alerts can be delayed by hours or not arrive at all while the app is closed."
+                  title={t('m-mobile-notifications-settings-unreliable-title')}
+                  text={t('m-mobile-notifications-settings-unreliable-text')}
                 >
                   <button
                     onClick={requestIgnoreBatteryOptimizations}
                     className="glass-button sn-touch w-full text-[13.5px] font-semibold text-textPrimary"
                   >
-                    Let StreamNook run in the background
+                    {t('m-mobile-notifications-settings-run-background')}
                   </button>
                 </StatusBlock>
               )}
@@ -480,7 +487,7 @@ const MobileNotificationsSettings: React.FC = () => {
                           active ? 'bg-accent text-white font-semibold' : 'bg-surface text-textSecondary'
                         }`}
                       >
-                        {m} min
+                        {t('m-mobile-notifications-settings-minutes', { count: m })}
                       </button>
                     );
                   })}
@@ -500,12 +507,12 @@ const MobileNotificationsSettings: React.FC = () => {
           onClick={() =>
             void postSystemNotification({
               title: 'StreamNook',
-              body: 'Notifications are working.',
+              body: translate('m-mobile-notifications-settings-test-body'),
             })
           }
           icon={<Send size={GROUP_ICON} strokeWidth={GROUP_ICON_STROKE} className="text-textSecondary" />}
         >
-          Send a test notification
+          {t('m-mobile-notifications-settings-test')}
         </GroupRow>
       </GroupCard>
 

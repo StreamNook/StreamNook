@@ -8,6 +8,7 @@ import { AlertCircle, Check, ExternalLink } from 'lucide-react';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import { TwitchGlyph } from '../ui/TwitchGlyph';
 import { openExternal } from '../../utils/openExternal';
+import { useT, type TranslateFn } from '../../i18n';
 import type { RecapSharePreview, RecapStory, ShareAction, ShareImage, ShareOutcome } from '../../types/recap';
 import { StreamNookMark } from './RecapCards';
 import { sentenceFrom, shareResultText, sharePicks, TWITCH_PURPLE, type SharePick } from './recapStoryLogic';
@@ -15,11 +16,11 @@ import { sentenceFrom, shareResultText, sharePicks, TWITCH_PURPLE, type SharePic
 /** How long a share result stays on its button. */
 export const SHARE_RESULT_MS = 1500;
 
-const SHARE_LABELS: Record<ShareAction, string> = {
-  copy: 'Copy image',
-  save: 'Save image',
-  share: 'Share',
-  link: 'Copy link',
+const SHARE_LABEL_KEYS: Record<ShareAction, string> = {
+  copy: 'recap-share-card-copy-image',
+  save: 'recap-share-card-save-image',
+  share: 'common-share',
+  link: 'common-copy-link',
 };
 
 type ButtonState = { kind: 'busy' } | { kind: 'done'; text: string } | { kind: 'error'; text: string };
@@ -34,6 +35,7 @@ export interface RecapShareCardProps {
 }
 
 export function RecapShareCard({ story, actions, emoteGranted, onMediaError }: RecapShareCardProps) {
+  const t = useT();
   const twitchUrl = story.share.twitch_images[0]?.url ?? null;
   // The URL of Twitch's image that failed to load here. While it is the one on
   // offer, our picture shows and a share sends it, so a press never fetches an
@@ -64,7 +66,7 @@ export function RecapShareCard({ story, actions, emoteGranted, onMediaError }: R
   useEffect(() => {
     const map = timers.current;
     return () => {
-      for (const t of map.values()) clearTimeout(t);
+      for (const timer of map.values()) clearTimeout(timer);
       map.clear();
     };
   }, []);
@@ -91,17 +93,17 @@ export function RecapShareCard({ story, actions, emoteGranted, onMediaError }: R
     clearTimeout(timers.current.get(action));
     setStates((s) => ({ ...s, [action]: { kind: 'busy' } }));
     invoke<ShareOutcome>('recap_share', { year: story.year, image, action })
-      .then((outcome) => show(action, { kind: 'done', text: shareResultText(outcome.result) }))
-      .catch((err: unknown) => show(action, { kind: 'error', text: sentenceFrom(err) }));
+      .then((outcome) => show(action, { kind: 'done', text: shareResultText(outcome.result, t) }))
+      .catch((err: unknown) => show(action, { kind: 'error', text: sentenceFrom(err, t) }));
   };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <h2 className="text-balance text-[clamp(20px,6.4cqw,28px)] font-bold leading-tight text-textPrimary">
-        Share your {story.year} Recap
+        {t('recap-share-card-heading', { year: String(story.year) })}
       </h2>
       {picks.length > 1 && (
-        <div role="radiogroup" aria-label="Picture to share" className="grid shrink-0 grid-cols-3 gap-2">
+        <div role="radiogroup" aria-label={t('recap-share-card-picture-aria')} className="grid shrink-0 grid-cols-3 gap-2">
           {picks.map((p) => {
             const of = imageOf(p);
             return (
@@ -129,7 +131,7 @@ export function RecapShareCard({ story, actions, emoteGranted, onMediaError }: R
       {emoteGranted && (
         <p className="flex items-center justify-center gap-1.5 text-sm font-semibold text-textPrimary">
           <Check size={15} className="text-success" aria-hidden />
-          Recap emote unlocked
+          {t('recap-share-card-emote-unlocked')}
         </p>
       )}
       <div className="flex flex-col gap-2">
@@ -142,16 +144,16 @@ export function RecapShareCard({ story, actions, emoteGranted, onMediaError }: R
   );
 }
 
-const PICK_LABELS: Record<SharePick, string> = {
-  twitch: 'Twitch',
-  streamnook: 'StreamNook',
-  both: 'Both',
-};
+function pickLabel(pick: SharePick, t: TranslateFn): string {
+  if (pick === 'twitch') return 'Twitch';
+  if (pick === 'streamnook') return 'StreamNook';
+  return t('recap-share-card-pick-both');
+}
 
-function pickScope(pick: SharePick, year: number): string {
+function pickScope(pick: SharePick, year: number, t: TranslateFn): string {
   if (pick === 'twitch') return String(year);
-  if (pick === 'streamnook') return 'All time';
-  return 'Side by side';
+  if (pick === 'streamnook') return t('recap-share-card-scope-all-time');
+  return t('recap-share-card-scope-side-by-side');
 }
 
 /** Each pick's own color, for its tinted glass when chosen. */
@@ -194,6 +196,7 @@ function PictureChoice({
   failed: boolean;
   onError?: () => void;
 }) {
+  const t = useT();
   return (
     <button
       type="button"
@@ -237,10 +240,10 @@ function PictureChoice({
       <span className="flex min-w-0 flex-col items-center leading-tight">
         <span className="flex max-w-full min-w-0 items-center justify-center gap-1 text-[min(12.5px,3.2cqw)] font-semibold">
           <PickMark pick={pick} />
-          <span className="truncate">{PICK_LABELS[pick]}</span>
+          <span className="truncate">{pickLabel(pick, t)}</span>
         </span>
         <span className="max-w-full truncate text-[10px] font-medium text-textSecondary">
-          {pickScope(pick, year)}
+          {pickScope(pick, year, t)}
         </span>
       </span>
     </button>
@@ -251,6 +254,7 @@ function PictureChoice({
  *  quieter line under the share buttons. A link the system would not open
  *  says so in place for the same 1.5 s as a share result. */
 function OpenOnTwitch({ link }: { link: string }) {
+  const t = useT();
   const [failed, setFailed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -278,12 +282,12 @@ function OpenOnTwitch({ link }: { link: string }) {
       {failed ? (
         <>
           <AlertCircle size={14} className="shrink-0" aria-hidden />
-          Could not open Twitch.
+          {t('recap-share-card-open-failed')}
         </>
       ) : (
         <>
           <TwitchGlyph size={14} className="shrink-0 text-[#9146FF]" />
-          Open your Recap on Twitch
+          {t('recap-share-card-open-on-twitch')}
           <ExternalLink size={13} className="shrink-0 opacity-70" aria-hidden />
         </>
       )}
@@ -302,7 +306,8 @@ function ShareButton({
   state: ButtonState | undefined;
   onPress: (action: ShareAction) => void;
 }) {
-  const label = state && state.kind !== 'busy' ? state.text : SHARE_LABELS[action];
+  const t = useT();
+  const label = state && state.kind !== 'busy' ? state.text : t(SHARE_LABEL_KEYS[action]);
   return (
     <button
       type="button"
@@ -323,20 +328,22 @@ function ShareButton({
 }
 
 const PICTURE_CLASS = 'max-h-full max-w-full rounded-xl object-contain';
-const PICTURE_NAMES: Record<ShareImage, string> = {
-  twitch: 'Twitch Recap',
-  ours: 'Twitch Recap',
-  streamnook: 'StreamNook Recap',
-  both: 'Twitch and StreamNook Recap',
+const PICTURE_ALT_KEYS: Record<ShareImage, string> = {
+  twitch: 'recap-share-card-alt-twitch',
+  ours: 'recap-share-card-alt-twitch',
+  streamnook: 'recap-share-card-alt-streamnook',
+  both: 'recap-share-card-alt-both',
 };
-const pictureAlt = (story: RecapStory, image: ShareImage = 'twitch') => `${story.name}'s ${story.year} ${PICTURE_NAMES[image]}`;
+const pictureAlt = (story: RecapStory, t: TranslateFn, image: ShareImage = 'twitch') =>
+  t(PICTURE_ALT_KEYS[image], { name: story.name, year: String(story.year) });
 
 /** Twitch's own share image; the card swaps in ours if it fails. */
 function SharePreview({ url, story, onError }: { url: string; story: RecapStory; onError: () => void }) {
+  const t = useT();
   return (
     <img
       src={url}
-      alt={pictureAlt(story)}
+      alt={pictureAlt(story, t)}
       draggable={false}
       data-recap-share-preview="twitch"
       className={PICTURE_CLASS}
@@ -352,6 +359,7 @@ type OurImage = Exclude<ShareImage, 'twitch'>;
  *  byte), each asked for once per story the first time it is on offer. Held
  *  per story, so a refreshed story shows its own pictures, never the last. */
 function useOurPictures(story: RecapStory, images: readonly OurImage[]): Partial<Record<OurImage, Drawn>> {
+  const t = useT();
   const [got, setGot] = useState<{ story: RecapStory; map: Partial<Record<OurImage, Drawn>> }>({ story, map: {} });
   const asked = useRef<{ story: RecapStory | null; images: Set<OurImage> }>({ story: null, images: new Set() });
   const current = useRef<RecapStory | null>(story);
@@ -368,11 +376,11 @@ function useOurPictures(story: RecapStory, images: readonly OurImage[]): Partial
       };
       invoke<RecapSharePreview>('recap_share_preview', { year: story.year, image })
         .then((p) =>
-          land(typeof p?.data_url === 'string' ? { kind: 'ready', url: p.data_url } : { kind: 'failed', text: sentenceFrom(null) }),
+          land(typeof p?.data_url === 'string' ? { kind: 'ready', url: p.data_url } : { kind: 'failed', text: sentenceFrom(null, t) }),
         )
-        .catch((err: unknown) => land({ kind: 'failed', text: sentenceFrom(err) }));
+        .catch((err: unknown) => land({ kind: 'failed', text: sentenceFrom(err, t) }));
     }
-  }, [story, key]);
+  }, [story, key, t]);
   useEffect(
     () => () => {
       current.current = null;
@@ -384,12 +392,13 @@ function useOurPictures(story: RecapStory, images: readonly OurImage[]): Partial
 
 /** The picked one of our pictures, large. */
 function OurPicture({ story, image, drawn }: { story: RecapStory; image: OurImage; drawn: Drawn | undefined }) {
+  const t = useT();
   const result = drawn ?? null;
   if (result?.kind === 'ready') {
     return (
       <img
         src={result.url}
-        alt={pictureAlt(story, image)}
+        alt={pictureAlt(story, t, image)}
         draggable={false}
         data-recap-share-preview={image}
         className={PICTURE_CLASS}

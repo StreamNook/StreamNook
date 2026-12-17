@@ -39,6 +39,9 @@ import {
 } from 'lucide-react';
 import { ArrowLeft as PhoneArrowLeft, Trash as PhoneTrash } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
+import { useFormat } from '../../i18n/format';
 import { subscribeTheme, themeVersion } from '../../themes';
 import { AUDIO_GRAPH_SUPPORTED } from '../../utils/audioBoost';
 import {
@@ -70,7 +73,7 @@ import { ProviderLogo } from '../ProviderLogo';
 import { Tooltip } from '../ui/Tooltip';
 import { ACCENT_BUTTON, DANGER_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import { SongLinkButtons } from './SongLinkButtons';
-import { anchorDelta, makeLayout, ROW_HEIGHT, type Layout } from './songGroups';
+import { anchorDelta, groupLabel, makeLayout, ROW_HEIGHT, type Layout } from './songGroups';
 import { songLinks } from './songLinks';
 import { useSongPages } from './useSongPages';
 
@@ -81,8 +84,6 @@ const ROW = {
   screen: { height: ROW_HEIGHT.screen, art: 56, title: 'text-[15px]', artist: 'text-[13px]', heard: 'text-[12.5px]' },
 } as const;
 
-const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n.toLocaleString('en-US')} ${many}`);
-const songsCount = (n: number) => plural(n, 'song', 'songs');
 
 /** The accent's own tint, for the marks that head the panel and its sections. */
 const MARK_STYLE = {
@@ -362,6 +363,7 @@ function HeardLine({ heard, mixed, className }: { heard: SongSource; mixed: bool
 
 /** The newest song, on its own cover-colored card above the groups. */
 function LatestCard({ row, data }: { row: SongRow; data: RowData }) {
+  const t = useT();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const box = useBox(host);
   const fit = useCoverFit(row.tint, data.kind, box.w, box.h, CARD_LAYERS, true);
@@ -392,7 +394,7 @@ function LatestCard({ row, data }: { row: SongRow; data: RowData }) {
       </span>
       <span className="relative flex min-w-0 flex-1 flex-col">
         <span className="text-[11px] font-semibold uppercase leading-[15px] tracking-[0.06em]" style={{ color: ink }}>
-          Latest · {heardAgo(row.last_ms)}
+          {t('songs-panel-latest', { ago: heardAgo(row.last_ms) })}
         </span>
         <span className="mt-1 truncate text-[16px] font-bold leading-[21px] tracking-tight text-textPrimary">{row.title}</span>
         <span className="truncate text-[13px] font-medium leading-[18px] text-textSecondary">{row.artist}</span>
@@ -410,18 +412,22 @@ function LatestCard({ row, data }: { row: SongRow; data: RowData }) {
 
 /** A time group's name over its songs, and how many it holds. */
 function GroupHeader({ style, label, count, screen }: { style: CSSProperties; label: string; count: number; screen: boolean }) {
+  const t = useT();
+  const fmt = useFormat();
   return (
     // Its edges line up with the rows' covers and times below it.
     <div style={style} className={`flex items-end pb-2 ${screen ? 'pl-4 pr-2.5' : 'pl-5 pr-3.5'}`}>
       <h3 className="flex min-w-0 flex-1 items-center gap-2 text-[11.5px] font-semibold uppercase leading-4 tracking-[0.06em] text-textMuted">
-        <span className="min-w-0 truncate">{label}</span>
-        <span className="ml-auto shrink-0 font-medium normal-case tracking-normal tabular-nums">{songsCount(count)}</span>
+        <span className="min-w-0 truncate">{groupLabel(label, t, fmt)}</span>
+        <span className="ml-auto shrink-0 font-medium normal-case tracking-normal tabular-nums">{t('songs-panel-count', { count })}</span>
       </h3>
     </div>
   );
 }
 
 function SongListRow({ style, row, index, data }: { style: CSSProperties; row: SongRow | null; index: number; data: RowData }) {
+  const t = useT();
+  const fmt = useFormat();
   const size = data.screen ? ROW.screen : ROW.modal;
   // The rows' covers and times line up with the search field above them.
   const inset = data.screen ? 'pl-1.5' : 'pl-2.5 pr-1';
@@ -468,8 +474,8 @@ function SongListRow({ style, row, index, data }: { style: CSSProperties; row: S
               {row.count > 1 && (
                 <span className="flex shrink-0 items-center gap-1 pl-2 text-[11px] font-medium tabular-nums text-textMuted">
                   <Repeat size={11} strokeWidth={2.25} aria-hidden="true" />
-                  {row.count.toLocaleString('en-US')}
-                  <span className="sr-only"> times</span>
+                  <span aria-hidden="true">{fmt.number(row.count)}</span>
+                  <span className="sr-only">{t('songs-panel-times-sr', { count: row.count })}</span>
                 </span>
               )}
             </span>
@@ -499,14 +505,19 @@ const ListItem = memo(function ListItem({ index, style, data }: ListChildCompone
   return <SongListRow style={style} row={data.rowAt(item.row)} index={item.row} data={data} />;
 });
 
+const commandKey = (c: ReactNode) => (
+  <kbd className="rounded-md border border-borderSubtle bg-glass-hover px-1.5 py-px font-mono text-[11.5px] text-textSecondary">{c}</kbd>
+);
+
 function EmptyState({ searched }: { searched: string | null }) {
+  const t = useT();
   if (searched) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-8 pb-10 text-center">
         <Search size={30} strokeWidth={1.9} className="text-textMuted" aria-hidden="true" />
         <div className="flex flex-col gap-1">
-          <p className="text-[14px] font-semibold text-textPrimary">No songs match “{searched}”</p>
-          <p className="text-[12.5px] text-textMuted">Search by song, artist, channel or category.</p>
+          <p className="text-[14px] font-semibold text-textPrimary">{t('songs-panel-no-match', { query: searched })}</p>
+          <p className="text-[12.5px] text-textMuted">{t('songs-panel-search-hint')}</p>
         </div>
       </div>
     );
@@ -516,14 +527,14 @@ function EmptyState({ searched }: { searched: string | null }) {
       {/* The player's own music note, so it teaches the button. */}
       <Music size={38} strokeWidth={1.8} className="text-textMuted" aria-hidden="true" />
       <div className="flex max-w-[280px] flex-col gap-1.5">
-        <p className="text-[15px] font-semibold text-textPrimary">Songs you identify land here</p>
+        <p className="text-[15px] font-semibold text-textPrimary">{t('songs-panel-empty-title')}</p>
         {AUDIO_GRAPH_SUPPORTED && (
           <p className="text-[12.5px] leading-[19px] text-textMuted [text-wrap:balance]">
-            {IS_MOBILE ? 'Type ' : 'Press the music note on the player, or type '}
-            <kbd className="rounded-md border border-borderSubtle bg-glass-hover px-1.5 py-px font-mono text-[11.5px] text-textSecondary">
-              /song
-            </kbd>
-            {IS_MOBILE ? ' in a chat while a stream plays.' : ' in chat.'}
+            {IS_MOBILE ? (
+              <Rich id="songs-panel-empty-hint-phone" tags={{ kbd: commandKey }} />
+            ) : (
+              <Rich id="songs-panel-empty-hint-desktop" tags={{ kbd: commandKey }} />
+            )}
           </p>
         )}
       </div>
@@ -533,11 +544,12 @@ function EmptyState({ searched }: { searched: string | null }) {
 
 /** A load that failed, with the one way forward. */
 function LoadFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
+  const t = useT();
   return (
     <div className="flex h-full flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
       <p className="text-[13.5px] text-textSecondary">{what}</p>
       <button type="button" onClick={onRetry} className={`${GLAZE_PILL} h-8 px-3.5 text-[12.5px]`}>
-        Try again
+        {t('common-try-again')}
       </button>
     </div>
   );
@@ -545,12 +557,13 @@ function LoadFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
 
 /** The panel's Close, in the same place on the list and on a song. */
 function CloseButton({ onClose }: { onClose: () => void }) {
+  const t = useT();
   return (
-    <Tooltip content="Close" side="bottom">
+    <Tooltip content={t('common-close')} side="bottom">
       <button
         type="button"
         onClick={onClose}
-        aria-label="Close"
+        aria-label={t('common-close')}
         className="-mr-2.5 flex h-8 w-8 items-center justify-center rounded-full text-textMuted transition-colors hover:text-textPrimary"
       >
         <X size={20} />
@@ -565,13 +578,14 @@ function CloseButton({ onClose }: { onClose: () => void }) {
  *  list has it. Both put the arrow and Close exactly where the list's header
  *  does, so nothing moves going in and out of a song. */
 function BackBar({ screen, onBack, onClose }: { screen: boolean; onBack: () => void; onClose: () => void }) {
+  const t = useT();
   if (screen) {
     return (
       <div className="flex h-14 shrink-0 items-center pl-1 pr-[2.5px]">
         <button
           type="button"
           onClick={onBack}
-          aria-label="Back to Songs"
+          aria-label={t('songs-panel-back-aria')}
           className="sn-touch -mr-1 flex items-center justify-center text-textSecondary"
         >
           <PhoneArrowLeft size={22} />
@@ -587,7 +601,7 @@ function BackBar({ screen, onBack, onClose }: { screen: boolean; onBack: () => v
         className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-textSecondary transition-colors hover:bg-glass-hover hover:text-textPrimary"
       >
         <ArrowLeft size={18} />
-        Your songs
+        {t('songs-panel-title')}
       </button>
       <span className="flex-1" />
       <CloseButton onClose={onClose} />
@@ -692,6 +706,8 @@ function SongDetail({
   onBack: () => void;
   onClose: () => void;
 }) {
+  const t = useT();
+  const fmt = useFormat();
   // undefined while loading, null once it is gone (removed, cleared, never kept).
   const [song, setSong] = useState<SongEntry | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
@@ -742,8 +758,8 @@ function SongDetail({
 
   useEffect(() => {
     if (!copied) return;
-    const t = window.setTimeout(() => setCopied(false), 1500);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
   }, [copied]);
 
   const kind: SurfaceKind = screen ? 'screen' : 'flyout';
@@ -756,7 +772,7 @@ function SongDetail({
     return (
       <div className="absolute inset-0 flex min-h-0 flex-col">
         <BackBar screen={screen} onBack={onBack} onClose={onClose} />
-        <LoadFailed what="Couldn't open this song." onRetry={() => setAttempt((n) => n + 1)} />
+        <LoadFailed what={t('songs-panel-song-failed')}onRetry={() => setAttempt((n) => n + 1)} />
       </div>
     );
   }
@@ -777,7 +793,7 @@ function SongDetail({
     navigator.clipboard
       .writeText(`${song.title} - ${song.artist}`)
       .then(() => setCopied(true))
-      .catch(() => useAppStore.getState().addToast('Could not copy the song name', 'error'));
+      .catch(() => useAppStore.getState().addToast(t('songs-panel-copy-failed'), 'error'));
   };
   const remove = () => {
     const { key, title } = song;
@@ -785,14 +801,14 @@ function SongDetail({
       .then((removed) => {
         if (!removed) return;
         useAppStore.getState().addToast(
-          `Removed “${title}”`,
+          t('songs-panel-removed', { title }),
           'success',
           {
-            label: 'Undo',
+            label: t('common-undo'),
             onClick: () => {
               restoreSong(key).catch((e: unknown) => {
                 Logger.warn('[Songs] undo failed:', e);
-                useAppStore.getState().addToast('Could not bring the song back', 'error');
+                useAppStore.getState().addToast(t('songs-panel-restore-failed'), 'error');
               });
             },
           },
@@ -802,7 +818,7 @@ function SongDetail({
       })
       .catch((e: unknown) => {
         Logger.warn('[Songs] remove failed:', e);
-        useAppStore.getState().addToast('Could not remove the song', 'error');
+        useAppStore.getState().addToast(t('songs-panel-remove-failed'), 'error');
       });
   };
 
@@ -849,9 +865,9 @@ function SongDetail({
                     {copied ? <Check size={13} /> : <Copy size={13} />}
                     {/* Both words hold the space, so the button never changes size. */}
                     <span className="grid">
-                      <span className={`col-start-1 row-start-1 ${copied ? 'invisible' : ''}`}>Copy name</span>
+                      <span className={`col-start-1 row-start-1 ${copied ? 'invisible' : ''}`}>{t('songs-panel-copy-name')}</span>
                       <span className={`col-start-1 row-start-1 ${copied ? '' : 'invisible'}`} aria-live="polite">
-                        {copied ? 'Copied' : ''}
+                        {copied ? t('common-copied') : ''}
                       </span>
                     </span>
                   </button>
@@ -860,15 +876,15 @@ function SongDetail({
             </div>
 
             <div className="glass-tile mt-6 grid grid-cols-3 divide-x divide-borderSubtle">
-              <Fact icon={Repeat} label="Times heard" value={song.count.toLocaleString('en-US')} ink={ink} />
-              <Fact icon={CalendarClock} label="First heard" value={heardDay(song.first_ms, undefined, true)} ink={ink} />
-              <Fact icon={History} label="Last heard" value={heardAgo(song.last_ms, undefined, true)} ink={ink} />
+              <Fact icon={Repeat} label={t('songs-panel-times-heard')} value={fmt.number(song.count)} ink={ink} />
+              <Fact icon={CalendarClock} label={t('songs-panel-first-heard')} value={heardDay(song.first_ms, undefined, true)} ink={ink} />
+              <Fact icon={History} label={t('songs-panel-last-heard')} value={heardAgo(song.last_ms, undefined, true)} ink={ink} />
             </div>
 
             {(links.listen.length > 0 || links.search.length > 0 || links.allServices) && (
               <Section
                 icon={Headphones}
-                title={links.listen.length || !links.search.length ? 'Listen on' : 'Search on'}
+                title={links.listen.length || !links.search.length ? t('songs-panel-listen-on') : t('songs-link-search-label')}
                 mark={mark}
                 aside={
                   links.allServices && (
@@ -879,7 +895,7 @@ function SongDetail({
                         className="ml-auto flex h-7 items-center gap-1 text-[12px] font-medium text-textMuted transition-colors hover:text-textPrimary"
                       >
                         <Link2 size={13} aria-hidden="true" />
-                        All services
+                        {t('songs-panel-all-services')}
                       </button>
                     </Tooltip>
                   )
@@ -890,7 +906,7 @@ function SongDetail({
             )}
 
             {places.length > 0 && (
-              <Section icon={RadioTower} title="Where you heard it" mark={mark}>
+              <Section icon={RadioTower} title={t('songs-panel-where-heard')} mark={mark}>
                 <div className="glass-tile divide-y divide-borderSubtle overflow-hidden">
                   {places.map((p) => (
                     <Place key={p.at} at={p.at} source={p.source} mixed={mixed} />
@@ -906,7 +922,7 @@ function SongDetail({
                 className="flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium text-textMuted transition-colors hover:text-red-400"
               >
                 <Trash2 size={14} />
-                Remove from Your songs
+                {t('songs-panel-remove')}
               </button>
             </div>
           </div>
@@ -946,6 +962,7 @@ export default function SongsPanel({ variant, focus, onFocus, onClose, registerE
   const screen = variant === 'screen';
   const kind: SurfaceKind = screen ? 'screen' : 'flyout';
   const rowHeight = screen ? ROW.screen.height : ROW.modal.height;
+  const t = useT();
   const version = useThemeVersion();
   // Which music apps open song links here: asked each time Your songs opens.
   useEffect(() => {
@@ -954,8 +971,8 @@ export default function SongsPanel({ variant, focus, onFocus, onClose, registerE
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
   useEffect(() => {
-    const t = window.setTimeout(() => setQuery(draft.trim()), 150);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setQuery(draft.trim()), 150);
+    return () => window.clearTimeout(timer);
   }, [draft]);
 
   const pages = useSongPages(query);
@@ -1095,8 +1112,8 @@ export default function SongsPanel({ variant, focus, onFocus, onClose, registerE
   const [confirmClear, setConfirmClear] = useState(false);
   useEffect(() => {
     if (!confirmClear) return;
-    const t = window.setTimeout(() => setConfirmClear(false), 4000);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setConfirmClear(false), 4000);
+    return () => window.clearTimeout(timer);
   }, [confirmClear]);
   const clearAll = () => {
     if (!confirmClear) {
@@ -1106,7 +1123,7 @@ export default function SongsPanel({ variant, focus, onFocus, onClose, registerE
     setConfirmClear(false);
     clearSongHistory().catch((e: unknown) => {
       Logger.warn('[Songs] clear failed:', e);
-      useAppStore.getState().addToast('Could not clear Your songs', 'error');
+      useAppStore.getState().addToast(t('songs-panel-clear-failed'), 'error');
     });
   };
 
@@ -1117,9 +1134,9 @@ export default function SongsPanel({ variant, focus, onFocus, onClose, registerE
       ? ' '
       : total > 0
         ? channels > 0
-          ? `${songsCount(total)} · ${plural(channels, 'channel', 'channels')}`
-          : songsCount(total)
-        : 'No songs yet';
+          ? t('songs-panel-summary', { songs: total, channels })
+          : t('songs-panel-count', { count: total })
+        : t('songs-panel-none-yet');
 
   return (
     <div ref={setRoot} className="relative flex h-full min-h-0 flex-1 flex-col">
@@ -1138,7 +1155,7 @@ export default function SongsPanel({ variant, focus, onFocus, onClose, registerE
       >
         <div className={screen ? 'flex h-14 shrink-0 items-center gap-2 pl-1 pr-[2.5px]' : 'flex shrink-0 items-start gap-3 px-5 pb-4 pt-5'}>
           {screen && (
-            <button type="button" onClick={onClose} className="sn-touch -mr-1 flex items-center justify-center text-textSecondary" aria-label="Back">
+            <button type="button" onClick={onClose} className="sn-touch -mr-1 flex items-center justify-center text-textSecondary" aria-label={t('common-back')}>
               <PhoneArrowLeft size={22} />
             </button>
           )}
@@ -1147,7 +1164,7 @@ export default function SongsPanel({ variant, focus, onFocus, onClose, registerE
               className={`text-textPrimary ${screen ? 'text-[21px] leading-[25px]' : 'text-[24px] leading-[28px]'}`}
               style={HEADING}
             >
-              {screen ? 'Songs' : 'Your songs'}
+              {screen ? t('songs-panel-title-short') : t('songs-panel-title')}
             </span>
             <span className={`truncate text-[12.5px] font-medium leading-[17px] text-textMuted ${screen ? '' : 'mt-0.5'}`}>
               {summary}
@@ -1158,23 +1175,23 @@ export default function SongsPanel({ variant, focus, onFocus, onClose, registerE
             {total > 0 &&
               (confirmClear ? (
                 <button type="button" onClick={clearAll} className={`${ACCENT_BUTTON} h-8 px-3.5 text-[12.5px]`} style={DANGER_FILL}>
-                  {`Clear ${songsCount(total)}`}
+                  {t('songs-panel-clear-count', { count: total })}
                 </button>
               ) : screen ? (
                 <button
                   type="button"
                   onClick={clearAll}
-                  aria-label="Clear all"
+                  aria-label={t('common-clear-all')}
                   className="-mr-1.5 flex h-9 w-9 items-center justify-center text-textMuted active:text-textPrimary"
                 >
                   <PhoneTrash size={18} />
                 </button>
               ) : (
-                <Tooltip content="Clear all" side="bottom">
+                <Tooltip content={t('common-clear-all')} side="bottom">
                   <button
                     type="button"
                     onClick={clearAll}
-                    aria-label="Clear all"
+                    aria-label={t('common-clear-all')}
                     className="flex h-8 w-8 items-center justify-center rounded-full text-textMuted transition-colors hover:text-textPrimary"
                   >
                     <Trash2 size={15} />
@@ -1199,8 +1216,8 @@ export default function SongsPanel({ variant, focus, onFocus, onClose, registerE
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={onSearchKeyDown}
-                placeholder="Search songs, artists, channels or categories"
-                aria-label="Search your songs"
+                placeholder={t('songs-panel-search-placeholder')}
+                aria-label={t('songs-panel-search-aria')}
                 className="min-w-0 flex-1 bg-transparent text-[13.5px] text-textPrimary outline-none placeholder:text-textMuted"
               />
               {draft && (
@@ -1210,7 +1227,7 @@ export default function SongsPanel({ variant, focus, onFocus, onClose, registerE
                     setDraft('');
                     searchRef.current?.focus();
                   }}
-                  aria-label="Clear search"
+                  aria-label={t('common-clear-search')}
                   className="-mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-textMuted transition-colors hover:text-textPrimary"
                 >
                   <X size={14} />
@@ -1228,7 +1245,7 @@ export default function SongsPanel({ variant, focus, onFocus, onClose, registerE
           style={screen ? { paddingBottom: 'var(--sn-safe-b, 0px)' } : undefined}
         >
           {failed && matched === null ? (
-            <LoadFailed what="Couldn't open your songs." onRetry={retry} />
+            <LoadFailed what={t('songs-panel-list-failed')} onRetry={retry} />
           ) : matched === null ? null : matched === 0 ? (
             <EmptyState searched={total > 0 && query ? query : null} />
           ) : (
@@ -1286,7 +1303,7 @@ export default function SongsPanel({ variant, focus, onFocus, onClose, registerE
                   className="pointer-events-auto flex h-8 items-center gap-1.5 whitespace-nowrap px-3.5 text-[12.5px] font-medium text-white chrome-glaze chrome-glaze--control chrome-glaze--frosted"
                 >
                   <ArrowUp size={14} strokeWidth={2.3} aria-hidden="true" />
-                  {held === 1 ? 'New song' : `${held.toLocaleString('en-US')} new songs`}
+                  {t('songs-panel-new-songs', { count: held })}
                 </motion.button>
               )}
             </AnimatePresence>

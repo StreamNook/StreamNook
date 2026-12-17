@@ -17,6 +17,7 @@ import { formatViewerCount } from '../../utils/streamStats';
 import { CollabAvatarStack } from '../../components/SharedViewers';
 import { chatPickerQuery } from '../../utils/parseChannelInput';
 import { groupFor, isTogether, type ChannelGroup } from '../../utils/sharedViewers';
+import { useT } from '../../i18n';
 
 /** A channel as `chat_picker`, `search_chat_rooms` and `chat_room_from_link` answer it. */
 interface PickerRow {
@@ -52,16 +53,21 @@ const Row: React.FC<{
   group?: ChannelGroup;
   onPick: (row: PickerRow) => void;
 }> = ({ row, open, mark, following, group, onPick }) => {
+  const t = useT();
   const name = row.user_name || row.user_login;
   const detail = row.pasted
-    ? 'Open this Kick chat'
+    ? t('m-chat-picker-open-kick')
     : row.is_live
-      ? [row.game_name, row.viewer_count != null ? formatViewerCount(row.viewer_count) : null, following ? 'following' : null]
+      ? [
+          row.game_name,
+          row.viewer_count != null ? formatViewerCount(row.viewer_count) : null,
+          following ? t('m-chat-picker-following') : null,
+        ]
           .filter(Boolean)
-          .join(' · ') || 'Live'
+          .join(' · ') || t('m-chat-picker-live')
       : row.last_live !== undefined
         ? lastLiveLabel(row.last_live)
-        : 'Offline';
+        : t('m-chat-picker-offline');
   return (
     <button
       onClick={() => onPick(row)}
@@ -86,7 +92,7 @@ const Row: React.FC<{
         )}
         {row.is_live && (
           <span
-            aria-label="Live"
+            aria-label={t('m-chat-picker-live')}
             className="absolute right-0 bottom-0 w-2.5 h-2.5 rounded-full bg-live ring-2 ring-background"
           />
         )}
@@ -103,7 +109,7 @@ const Row: React.FC<{
               <span className="shrink-0">
                 <CollabAvatarStack collab={group} size={14} />
               </span>
-              <span className="shrink-0">{isTogether(group) ? 'Together' : 'Shared chat'} ·</span>
+              <span className="shrink-0">{isTogether(group) ? t('m-chat-picker-together') : t('m-chat-picker-shared-chat')} ·</span>
             </>
           )}
           <span className="truncate">{detail}</span>
@@ -112,7 +118,7 @@ const Row: React.FC<{
       {open ? (
         <span className="shrink-0 h-[22px] px-2.5 rounded-full flex items-center gap-1 text-[11.5px] font-semibold text-textPrimary bg-accent/20">
           <Check size={10} weight="bold" />
-          Open
+          {t('common-open')}
         </span>
       ) : (
         <span className="shrink-0 w-7 h-7 rounded-full chrome-glaze chrome-glaze--flat flex items-center justify-center text-textSecondary">
@@ -146,6 +152,7 @@ export const ChatPicker: React.FC<{
    *  leaves Chats. */
   onClose?: () => void;
 }> = ({ onPicked, bottomClearance, scrolls = false, onClose }) => {
+  const t = useT();
   const tabs = useChatTabsStore((s) => s.tabs);
   const revision = useChatTabsStore((s) => s.revision);
   const addTab = useChatTabsStore((s) => s.addTab);
@@ -208,7 +215,7 @@ export const ChatPicker: React.FC<{
     };
   }, [query, pasted]);
 
-  const openKeys = useMemo(() => new Set(tabs.map((t) => t.channel)), [tabs]);
+  const openKeys = useMemo(() => new Set(tabs.map((tab) => tab.channel)), [tabs]);
   const followed = useMemo(
     () => new Set([...lists.live, ...lists.offline].map((r) => r.key)),
     [lists],
@@ -238,7 +245,7 @@ export const ChatPicker: React.FC<{
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search any channel"
+          placeholder={t('m-chat-picker-search')}
           className="flex-1 bg-transparent py-2.5 text-[15px] text-textPrimary placeholder:text-textMuted outline-none"
           autoCapitalize="off"
           autoCorrect="off"
@@ -257,12 +264,12 @@ export const ChatPicker: React.FC<{
       >
         {searchingNow ? (
           searching && found.length === 0 ? (
-            <div className="py-6 text-center text-sm text-textMuted">Searching…</div>
+            <div className="py-6 text-center text-sm text-textMuted">{t('m-chat-picker-searching')}</div>
           ) : found.length === 0 ? (
-            <div className="py-6 text-center text-sm text-textMuted">No channels found.</div>
+            <div className="py-6 text-center text-sm text-textMuted">{t('m-chat-picker-none-found')}</div>
           ) : (
             <>
-              <Label text="Results" />
+              <Label text={t('m-chat-picker-results')} />
               {found.map((row) => (
                 <Row
                   key={row.key}
@@ -277,9 +284,9 @@ export const ChatPicker: React.FC<{
           )
         ) : (
           <>
-            <Label text="Live" count={lists.live.length} />
+            <Label text={t('m-chat-picker-live')} count={lists.live.length} />
             {lists.live.length === 0 ? (
-              <div className="px-2 py-2 text-[13px] text-textMuted">Nobody you follow is live.</div>
+              <div className="px-2 py-2 text-[13px] text-textMuted">{t('m-chat-picker-nobody-live')}</div>
             ) : (
               lists.live.map((row) => (
                 <Row key={row.key} row={row} open={openKeys.has(row.key)} mark={lists.mixed_platforms} group={groupOf(row)} onPick={pick} />
@@ -287,7 +294,7 @@ export const ChatPicker: React.FC<{
             )}
             {lists.offline.length > 0 && (
               <>
-                <Label text="Offline" count={lists.offline.length} />
+                <Label text={t('m-chat-picker-offline')} count={lists.offline.length} />
                 {lists.offline.map((row) => (
                   <Row
                     key={row.key}

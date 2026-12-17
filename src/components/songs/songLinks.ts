@@ -6,6 +6,7 @@
 import type { SongEntry } from '../../utils/songHistory';
 import type { SongMatch, SongProvider } from '../../utils/songId';
 import { markOf } from './serviceMarks';
+import { t as translate, type TranslateFn } from '../../i18n';
 
 /** The answer card's service buttons: the track's own links whose service has
  *  a mark of its own (a link that would only draw the plain music note gets
@@ -53,11 +54,12 @@ export function cardLinks(card: Pick<SongMatch, 'providers' | 'song_link'>): { l
  */
 export function toastLink(
   song: Pick<SongMatch, 'providers' | 'song_link' | 'shazam_url'>,
+  t: TranslateFn = translate,
 ): { label: string; url: string } | null {
   const direct = song.providers.find((p) => !p.search && p.url);
-  if (direct) return { label: `Open in ${direct.name}`, url: direct.url };
-  if (song.song_link) return { label: 'Open', url: song.song_link };
-  if (song.shazam_url) return { label: 'Open in Shazam', url: song.shazam_url };
+  if (direct) return { label: t('songs-link-open-in', { name: direct.name }), url: direct.url };
+  if (song.song_link) return { label: t('common-open'), url: song.song_link };
+  if (song.shazam_url) return { label: t('songs-link-open-in', { name: 'Shazam' }), url: song.shazam_url };
   const search = song.providers.find((p) => p.search && p.url);
-  return search ? { label: `Search on ${search.name}`, url: search.url } : null;
+  return search ? { label: t('songs-link-search-on', { name: search.name }), url: search.url } : null;
 }

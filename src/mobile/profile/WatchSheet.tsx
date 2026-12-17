@@ -10,12 +10,14 @@ import { useFlat, useLowPower } from '../../utils/lowPower';
 import { WatchSection } from '../../components/profile/watch/WatchSection';
 import { useWatchSection } from '../../components/profile/watch/useWatchSection';
 import { MobileSheet } from '../ui/MobileSheet';
+import { useT } from '../../i18n';
 
 export interface WatchSheetState {
   seq: number;
 }
 
 export function WatchBody({ expectedId, seq }: { expectedId: string; seq: number }) {
+  const t = useT();
   const flat = useFlat();
   const lowPower = useLowPower();
   const cheap = flat || lowPower;
@@ -45,7 +47,7 @@ export function WatchBody({ expectedId, seq }: { expectedId: string; seq: number
   if (status === 'none') {
     return (
       <div className="h-[120px] rounded-[14px] glaze-inset bg-surface/30 flex items-center justify-center px-4 text-center text-[13px] text-textSecondary">
-        Watch something and your day shows up here
+        {t('m-watch-sheet-empty')}
       </div>
     );
   }
@@ -53,9 +55,9 @@ export function WatchBody({ expectedId, seq }: { expectedId: string; seq: number
   if (status === 'error') {
     return (
       <div className="h-[120px] rounded-[14px] glaze-inset bg-surface/30 flex flex-col items-center justify-center gap-3 px-4 text-center">
-        <span className="text-[13px] text-textSecondary">Couldn&apos;t load your watch stats</span>
+        <span className="text-[13px] text-textSecondary">{t('m-watch-sheet-error')}</span>
         <button type="button" onClick={retry} className="glass-button px-3.5 py-1.5 text-[13px] font-medium text-textPrimary">
-          Try again
+          {t('common-try-again')}
         </button>
       </div>
     );
@@ -79,8 +81,11 @@ export const WatchSheet: React.FC<{
   watch: WatchSheetState | null;
   expectedId: string | null | undefined;
   onClose: () => void;
-}> = ({ watch, expectedId, onClose }) => (
-  <MobileSheet open={watch !== null} fill title="How you watch" onClose={onClose}>
-    {watch && expectedId && <WatchBody key={`${expectedId}:${watch.seq}`} expectedId={expectedId} seq={watch.seq} />}
-  </MobileSheet>
-);
+}> = ({ watch, expectedId, onClose }) => {
+  const t = useT();
+  return (
+    <MobileSheet open={watch !== null} fill title={t('m-watch-sheet-title')} onClose={onClose}>
+      {watch && expectedId && <WatchBody key={`${expectedId}:${watch.seq}`} expectedId={expectedId} seq={watch.seq} />}
+    </MobileSheet>
+  );
+};

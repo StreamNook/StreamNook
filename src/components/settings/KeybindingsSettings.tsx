@@ -23,21 +23,24 @@ import {
 } from '../../keybindings';
 import type { BindableCommand, KeybindCategory, BindingConflict } from '../../keybindings';
 import { SettingsSection } from './_primitives';
+import { useT, useFormat } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 
 // Keys the WebView / OS may intercept before the app sees them, so binding
 // them is unreliable. We still allow it (the user may know their setup) but warn.
 const DISCOURAGED_BINDINGS = new Set(['F12', 'F5', 'Ctrl+R', 'Ctrl+Shift+R', 'Ctrl+Shift+I']);
 
-const CATEGORY_ORDER: { id: KeybindCategory; description: string }[] = [
-  { id: 'Application', description: 'Shortcuts that work anywhere in StreamNook.' },
-  { id: 'Navigation', description: 'Jump between the main screens of StreamNook without reaching for the mouse.' },
-  { id: 'Player', description: 'Control playback while a stream or VOD is playing.' },
-  { id: 'Moderation', description: 'Act on chat in channels you moderate: move the focus with J and K, then press an action key on the focused message.' },
-  { id: 'Chat', description: 'Shortcuts inside the chat box. These are fixed for now and cannot be rebound.' },
-  { id: 'Multi-view', description: 'Shortcuts inside MultiChat windows. These are fixed for now and cannot be rebound.' },
+const CATEGORY_ORDER: { id: KeybindCategory; labelKey: string; descriptionKey: string }[] = [
+  { id: 'Application', labelKey: 'keybindings-settings-category-application', descriptionKey: 'settings-desc-shortcuts-that-work-anywhere-in-d3ff' },
+  { id: 'Navigation', labelKey: 'keybindings-settings-category-navigation', descriptionKey: 'settings-desc-jump-between-the-main-screens-8a4c' },
+  { id: 'Player', labelKey: 'keybindings-settings-category-player', descriptionKey: 'settings-desc-control-playback-while-a-stream-f419' },
+  { id: 'Moderation', labelKey: 'keybindings-settings-category-moderation', descriptionKey: 'settings-desc-act-on-chat-in-channels-aa9f' },
+  { id: 'Chat', labelKey: 'keybindings-settings-category-chat', descriptionKey: 'settings-desc-shortcuts-inside-the-chat-box-da10' },
+  { id: 'Multi-view', labelKey: 'keybindings-settings-category-multi-view', descriptionKey: 'settings-desc-shortcuts-inside-multichat-windows-these-02d4' },
 ];
 
 export default function KeybindingsSettings() {
+  const t = useT();
   // Subscribe to the override map so every row re-renders the instant a bind
   // changes (also picks up changes made from other windows via the broadcast).
   const overridesRaw = useAppStore((s) => s.settings.keybindings);
@@ -87,8 +90,8 @@ export default function KeybindingsSettings() {
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search shortcuts by name, action, category, or key…"
-          aria-label="Search shortcuts"
+          placeholder={t('keybindings-settings-search-placeholder')}
+          aria-label={t('keybindings-settings-search')}
           className="w-full rounded-lg border border-white/10 bg-black/30 py-2 pl-9 pr-9 text-sm text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
         />
         {query && (
@@ -96,18 +99,18 @@ export default function KeybindingsSettings() {
             type="button"
             onClick={() => setQuery('')}
             className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-textMuted hover:text-textPrimary"
-            aria-label="Clear search"
+            aria-label={t('common-clear-search')}
           >
             <XIcon size={13} />
           </button>
         )}
       </div>
 
-      {CATEGORY_ORDER.map(({ id, description }) => {
+      {CATEGORY_ORDER.map(({ id, labelKey, descriptionKey }) => {
         const list = byCategory.get(id);
         if (!list || list.length === 0) return null;
         return (
-          <SettingsSection key={id} label={id} description={description} bare>
+          <SettingsSection key={id} label={id} shownLabel={t(labelKey)} description={t(descriptionKey)} bare>
             <div className="settings-card hairline-y px-0">
               {list.map((cmd) => (
                 <CommandRow
@@ -127,7 +130,7 @@ export default function KeybindingsSettings() {
 
       {filtered.length === 0 && (
         <div className="rounded-lg border border-white/5 bg-white/[0.02] px-4 py-10 text-center text-sm text-textMuted">
-          No shortcuts match "{query.trim()}".
+          {t('keybindings-settings-no-match', { query: query.trim() })}
         </div>
       )}
     </div>
@@ -135,32 +138,35 @@ export default function KeybindingsSettings() {
 }
 
 function Hero({ customizedCount }: { customizedCount: number }) {
+  const t = useT();
   return (
     <div className="rounded-xl border border-white/5 bg-gradient-to-br from-white/[0.04] to-white/[0.01] p-5">
       <p className="text-sm leading-relaxed text-textSecondary">
-        Every action below can be triggered by a keyboard shortcut, found in the{' '}
-        <Kbd>Ctrl</Kbd> + <Kbd>K</Kbd> command palette, or both. Click{' '}
-        <span className="font-medium text-textPrimary">Add</span> on any row to record a new combo,
-        remove a chip to clear one, or reset a row to its default. Player shortcuts work while a
-        stream is playing; single-key shortcuts never fire while you are typing in chat.
+        <Rich
+          id="keybindings-settings-intro"
+          tags={{
+            kbd: (c) => <Kbd>{c}</Kbd>,
+            b: (c) => <span className="font-medium text-textPrimary">{c}</span>,
+          }}
+        />
       </p>
       <div className="mt-4 flex items-center gap-3">
         <button
           type="button"
           onClick={() => {
             if (customizedCount === 0) return;
-            if (confirm('Reset all keyboard shortcuts to their defaults?')) {
+            if (confirm(t('keybindings-settings-reset-confirm'))) {
               void resetAllBindings();
             }
           }}
           disabled={customizedCount === 0}
           className="glass-button-secondary inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-textSecondary transition-colors enabled:hover:text-textPrimary disabled:opacity-40"
         >
-          <RotateCcw size={14} /> Reset all to defaults
+          <RotateCcw size={14} /> {t('keybindings-settings-reset-all')}
         </button>
         {customizedCount > 0 && (
           <span className="text-[12px] text-textMuted">
-            {customizedCount} shortcut{customizedCount === 1 ? '' : 's'} customized
+            {t('keybindings-settings-customized', { count: customizedCount })}
           </span>
         )}
       </div>
@@ -185,6 +191,7 @@ function CommandRow({
   onStartRecord,
   onStopRecord,
 }: CommandRowProps) {
+  const t = useT();
   return (
     <div className="flex items-start justify-between gap-4 px-4 py-3">
       <div className="min-w-0 flex-1">
@@ -192,7 +199,7 @@ function CommandRow({
           <span className="text-[13px] font-medium text-textPrimary">{cmd.label}</span>
           {cmd.reserved && (
             <span className="inline-flex items-center gap-1 rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-textMuted">
-              <Lock size={9} /> Reserved
+              <Lock size={9} /> {t('keybindings-settings-reserved')}
             </span>
           )}
         </div>
@@ -207,7 +214,7 @@ function CommandRow({
         ) : (
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             {bindings.length === 0 ? (
-              <span className="text-[11px] italic text-textMuted">Not bound</span>
+              <span className="text-[11px] italic text-textMuted">{t('keybindings-settings-not-bound')}</span>
             ) : (
               bindings.map((b) => (
                 <span key={b} className="inline-flex items-center gap-1">
@@ -217,7 +224,7 @@ function CommandRow({
                       type="button"
                       onClick={() => void removeBinding(cmd.id, b)}
                       className="rounded p-0.5 text-textMuted hover:text-rose-300"
-                      aria-label={`Remove ${canonicalToDisplay(b)}`}
+                      aria-label={t('keybindings-settings-remove-aria', { key: canonicalToDisplay(b) })}
                     >
                       <XIcon size={11} />
                     </button>
@@ -232,10 +239,10 @@ function CommandRow({
                   onClick={onStartRecord}
                   className="inline-flex items-center gap-1 rounded-md border border-transparent bg-white/[0.04] px-2 py-1 text-[11px] font-semibold text-textSecondary shadow-[inset_1px_1px_0_0_rgba(255,255,255,0.10),inset_-1px_-1px_0_0_rgba(0,0,0,0.18)] transition-colors hover:bg-white/[0.07] hover:text-textPrimary"
                 >
-                  <Plus size={11} /> Add
+                  <Plus size={11} /> {t('common-add')}
                 </button>
                 {customized && (
-                  <Tooltip content="Reset to default">
+                  <Tooltip content={t('keybindings-settings-reset-to-default')}>
                     <button
                       type="button"
                       onClick={() => void resetBinding(cmd.id)}
@@ -255,6 +262,8 @@ function CommandRow({
 }
 
 function Recorder({ cmd, onDone }: { cmd: BindableCommand; onDone: () => void }) {
+  const t = useT();
+  const fmt = useFormat();
   const [pending, setPending] = useState<string | null>(null);
   const [conflicts, setConflicts] = useState<BindingConflict[]>([]);
   const doneRef = useRef(onDone);
@@ -304,7 +313,7 @@ function Recorder({ cmd, onDone }: { cmd: BindableCommand; onDone: () => void })
           {pending ? (
             <KeyCombo chord={pending} />
           ) : (
-            <span className="text-[12px] font-medium text-textSecondary">Press keys…</span>
+            <span className="text-[12px] font-medium text-textSecondary">{t('keybindings-settings-press-keys')}</span>
           )}
         </div>
         {pending && (
@@ -313,7 +322,7 @@ function Recorder({ cmd, onDone }: { cmd: BindableCommand; onDone: () => void })
             onClick={save}
             className="rounded-md bg-accent px-2.5 py-1.5 text-[11px] font-semibold text-background hover:bg-accent-hover"
           >
-            Save
+            {t('common-save')}
           </button>
         )}
         <button
@@ -321,17 +330,17 @@ function Recorder({ cmd, onDone }: { cmd: BindableCommand; onDone: () => void })
           onClick={onDone}
           className="glass-button-secondary px-2.5 py-1.5 text-[11px] font-medium text-textSecondary hover:text-textPrimary"
         >
-          Cancel
+          {t('common-cancel')}
         </button>
       </div>
       {pending && conflicts.length > 0 && (
         <div className="max-w-[260px] text-right text-[11px] leading-snug text-amber-300/90">
-          Also used by {conflicts.map((c) => c.label).join(', ')}. Both will fire.
+          {t('keybindings-settings-conflict', { names: fmt.list(conflicts.map((c) => c.label)) })}
         </div>
       )}
       {pending && DISCOURAGED_BINDINGS.has(pending) && (
         <div className="max-w-[260px] text-right text-[11px] leading-snug text-amber-300/90">
-          This key can be intercepted by the app window and may not fire reliably.
+          {t('keybindings-settings-discouraged')}
         </div>
       )}
     </div>

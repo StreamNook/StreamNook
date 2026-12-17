@@ -38,10 +38,11 @@ import { useHoldStill } from './useHoldStill';
 import { useFlat, useLowPower } from '../../utils/lowPower';
 import { WatchSection } from '../../components/profile/watch/WatchSection';
 import { useWatchSection } from '../../components/profile/watch/useWatchSection';
+import { useT, type TranslateFn } from '../../i18n';
 
-const PROFILE_TABS: Segment<'profile' | 'messages'>[] = [
-  { value: 'profile', label: 'Profile' },
-  { value: 'messages', label: 'Messages' },
+const profileTabs = (t: TranslateFn): Segment<'profile' | 'messages'>[] => [
+  { value: 'profile', label: t('m-user-profile-sheet-tab-profile') },
+  { value: 'messages', label: t('m-user-profile-sheet-tab-messages') },
 ];
 
 const SheetWatchSection: React.FC<{ userId: string; displayName: string; active: boolean }> = ({
@@ -115,23 +116,26 @@ const badgeImageKey = (b: ProfileBadge): string => `${b.id}|${b.url}`;
 
 /** The badges block while Rust has not answered yet: the heading and a row of
  *  tiles the size the badges land at, so the block arriving moves nothing. */
-const BadgeGridPlaceholder: React.FC = () => (
-  <div className="mt-5" aria-hidden="true">
-    <SectionHeader title="Badges" className="mb-2" />
-    <div className="flex gap-2">
-      {[0, 1, 2].map((i) => (
-        <span key={i} className="w-8 h-8 flex items-center justify-center">
-          {/* glass-exempt: a placeholder in the theme's raised surface, solid
-              so it reads the same at any Glassiness. */}
-          <span
-            className="block w-7 h-7 rounded-md"
-            style={{ background: 'linear-gradient(var(--color-surface), var(--color-surface)), var(--color-background)' }}
-          />
-        </span>
-      ))}
+const BadgeGridPlaceholder: React.FC = () => {
+  const t = useT();
+  return (
+    <div className="mt-5" aria-hidden="true">
+      <SectionHeader title={t('m-user-profile-sheet-badges')} className="mb-2" />
+      <div className="flex gap-2">
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="w-8 h-8 flex items-center justify-center">
+            {/* glass-exempt: a placeholder in the theme's raised surface, solid
+                so it reads the same at any Glassiness. */}
+            <span
+              className="block w-7 h-7 rounded-md"
+              style={{ background: 'linear-gradient(var(--color-surface), var(--color-surface)), var(--color-background)' }}
+            />
+          </span>
+        ))}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 /** Two rows of the sheet's eight-across grid; a group this size or smaller
  *  shows whole. */
@@ -154,6 +158,7 @@ const BadgeGrid: React.FC<{
   onPanelClose: () => void;
   children?: React.ReactNode;
 }> = ({ title, badges, open, onToggle, onPick, onImageFailed, panelOpen, onPanelClose, children }) => {
+  const t = useT();
   if (!badges.length) return null;
   // A platform's group sits under its real mark; "Relics" and "Chat clients"
   // keep their words.
@@ -162,7 +167,7 @@ const BadgeGrid: React.FC<{
   const shown = capped && !open ? badges.slice(0, COLLAPSED_BADGES) : badges;
   return (
     <div className="mt-5">
-      <SectionHeader title={brand ? 'Badges' : title} brand={brand} detail={String(badges.length)} className="mb-2" />
+      <SectionHeader title={brand ? t('m-user-profile-sheet-badges') : title} brand={brand} detail={String(badges.length)} className="mb-2" />
       <TapPanelHost open={panelOpen} onClose={onPanelClose}>
       {/* Eight across on every phone, so two rows are always the first 16. */}
       <div className="grid grid-cols-8 gap-2 justify-items-start">
@@ -171,7 +176,7 @@ const BadgeGrid: React.FC<{
             key={`${b.id}-${i}`}
             onClick={() => onPick(b)}
             className="w-8 h-8 flex items-center justify-center active:scale-90 transition-transform"
-            aria-label={b.title || b.name || 'Badge'}
+            aria-label={b.title || b.name || t('m-user-profile-sheet-badge')}
           >
             <FallbackImage
               src={b.url}
@@ -191,7 +196,7 @@ const BadgeGrid: React.FC<{
           onClick={onToggle}
           className="relative block w-full -mb-[22px] pt-2 pb-[22px] text-left text-[12px] leading-[14px] font-medium text-accent"
         >
-          {open ? 'Show fewer' : `Show all ${badges.length}`}
+          {open ? t('m-user-profile-sheet-show-fewer') : t('m-user-profile-sheet-show-all', { count: badges.length })}
         </button>
       )}
       {children}
@@ -259,6 +264,7 @@ const ProfileBody: React.FC<{
   channelName?: string | null;
   onClose: () => void;
 }> = ({ user, open, channelId, channelName, onClose }) => {
+  const t = useT();
   // Rust's answer: its cached copy first (a reopen paints at once), then fresh.
   const [sheet, setSheet] = useState<ProfileSheetView | null>(null);
   const [picked, setPicked] = useState<{ badge: ProfileBadge; group: string } | null>(null);
@@ -473,7 +479,7 @@ const ProfileBody: React.FC<{
       {!sheet && <BadgeGridPlaceholder />}
       {groups.map((group) => grid(group.title, group.badges))}
       {sheet && groups.length === 0 && !sheet.streamnook && (
-        <div className="mt-4 text-[12.5px] text-textMuted">No badges to show for this user.</div>
+        <div className="mt-4 text-[12.5px] text-textMuted">{t('m-user-profile-sheet-no-badges')}</div>
       )}
     </>
   );
@@ -546,8 +552,8 @@ const ProfileBody: React.FC<{
         {hasMessagesTab && (
           <div className="mt-3">
             <SegmentedControl
-              label="Profile sections"
-              segments={PROFILE_TABS}
+              label={t('m-user-profile-sheet-sections')}
+              segments={profileTabs(t)}
               value={activeTab}
               onChange={setPickedTab}
               fill
@@ -558,12 +564,12 @@ const ProfileBody: React.FC<{
         {hasMessagesTab && activeTab === 'messages' && (
           <div className="mt-4">
             <SectionHeader
-              title="Recent messages"
+              title={t('m-user-profile-sheet-recent-messages')}
               detail={history && history.length > 0 ? String(history.length) : null}
               className="mb-2"
             />
             {history === null ? null : history.length === 0 ? (
-              <div className="text-[12.5px] text-textMuted">Nothing from them in this chat yet.</div>
+              <div className="text-[12.5px] text-textMuted">{t('m-user-profile-sheet-no-messages')}</div>
             ) : (
               <ul className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-2.5 gap-y-1.5">
                 {[...history].reverse().map((row) => (

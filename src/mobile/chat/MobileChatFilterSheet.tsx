@@ -12,6 +12,7 @@ import {
 import { MobileSheet } from '../ui/MobileSheet';
 import { GroupCard, GroupFooter, GroupLabel, GroupRow } from '../ui/GroupedList';
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
 import {
   useActiveLocalViews,
   useLocalChatViewStore,
@@ -26,11 +27,11 @@ interface Props {
   channelLabel?: string | null;
 }
 
-const PRIMARY_PRESETS: readonly { view: RustLocalView; label: string; detail: string }[] = [
-  { view: 'mod', label: 'Mods only', detail: 'Broadcaster and moderators' },
-  { view: 'sub', label: 'Subs only', detail: 'Subscribers, founders, and staff' },
-  { view: 'nobots', label: 'Hide bots', detail: 'Known chat bots and bot-badged accounts' },
-  { view: 'nocmds', label: 'Hide commands', detail: 'Messages that start with ! or /' },
+const PRIMARY_PRESETS: readonly { view: RustLocalView; labelKey: string; detailKey: string }[] = [
+  { view: 'mod', labelKey: 'm-mobile-chat-filter-mods', detailKey: 'm-mobile-chat-filter-mods-detail' },
+  { view: 'sub', labelKey: 'm-mobile-chat-filter-subs', detailKey: 'm-mobile-chat-filter-subs-detail' },
+  { view: 'nobots', labelKey: 'm-mobile-chat-filter-bots', detailKey: 'm-mobile-chat-filter-bots-detail' },
+  { view: 'nocmds', labelKey: 'm-mobile-chat-filter-commands', detailKey: 'm-mobile-chat-filter-commands-detail' },
 ];
 
 const PRESET_ICON: Record<RustLocalView, React.ReactNode> = {
@@ -47,6 +48,7 @@ export const MobileChatFilterSheet: React.FC<Props> = ({
   sliceKey,
   channelLabel,
 }) => {
+  const t = useT();
   const activeViews = useActiveLocalViews(sliceKey);
   const savedFilterId = useSavedChatFilterId(sliceKey);
   const toggleView = useLocalChatViewStore((s) => s.toggleView);
@@ -80,11 +82,15 @@ export const MobileChatFilterSheet: React.FC<Props> = ({
     <MobileSheet
       open={open}
       onClose={onClose}
-      title={channelLabel ? `Filters · ${channelLabel}` : 'Chat filters'}
+      title={
+        channelLabel
+          ? t('m-mobile-chat-filter-title-channel', { channel: channelLabel })
+          : t('m-mobile-chat-filter-title')
+      }
       maxHeightFraction={0.72}
     >
       <div className="px-4 pb-1">
-        <GroupLabel>Quick filters</GroupLabel>
+        <GroupLabel>{t('m-mobile-chat-filter-quick')}</GroupLabel>
       </div>
       <GroupCard>
         {PRIMARY_PRESETS.map((preset) => {
@@ -98,15 +104,15 @@ export const MobileChatFilterSheet: React.FC<Props> = ({
               disabled={forcedGlobal || !sliceKey}
               onClick={() => sliceKey && toggleView(sliceKey, preset.view)}
               icon={PRESET_ICON[preset.view]}
-              detail={preset.detail}
-              value={forcedGlobal ? 'On globally' : undefined}
+              detail={t(preset.detailKey)}
+              value={forcedGlobal ? t('m-mobile-chat-filter-global') : undefined}
               trailing={
                 checked ? (
                   <Check size={18} weight="bold" className="text-accent" aria-hidden />
                 ) : undefined
               }
             >
-              {preset.label}
+              {t(preset.labelKey)}
             </GroupRow>
           );
         })}
@@ -116,10 +122,10 @@ export const MobileChatFilterSheet: React.FC<Props> = ({
             disabled={!sliceKey}
             onClick={() => sliceKey && toggleView(sliceKey, 'ascii')}
             icon={PRESET_ICON.ascii}
-            detail="Turned on via /localascii"
+            detail={t('m-mobile-chat-filter-ascii-detail')}
             trailing={<Check size={18} weight="bold" className="text-accent" aria-hidden />}
           >
-            ASCII only
+            {t('m-mobile-chat-filter-ascii')}
           </GroupRow>
         )}
       </GroupCard>
@@ -127,7 +133,7 @@ export const MobileChatFilterSheet: React.FC<Props> = ({
       {savedFilters.length > 0 && (
         <>
           <div className="px-4 pb-1 pt-3">
-            <GroupLabel>Saved filters</GroupLabel>
+            <GroupLabel>{t('m-mobile-chat-filter-saved')}</GroupLabel>
           </div>
           <GroupCard>
             <GroupRow
@@ -140,7 +146,7 @@ export const MobileChatFilterSheet: React.FC<Props> = ({
                 ) : undefined
               }
             >
-              All messages
+              {t('m-mobile-chat-filter-all')}
             </GroupRow>
             {savedFilters.map((f) => {
               const selected = savedFilterId === f.id;
@@ -171,14 +177,14 @@ export const MobileChatFilterSheet: React.FC<Props> = ({
               onClick={handleReset}
               icon={<ArrowCounterClockwise size={20} className="text-textSecondary" />}
             >
-              Reset filters
+              {t('m-mobile-chat-filter-reset')}
             </GroupRow>
           </GroupCard>
         </div>
       )}
 
       <GroupFooter className="px-4 pt-2">
-        Filters apply only to your view in this room for this session. No messages are deleted.
+        {t('m-mobile-chat-filter-footer')}
       </GroupFooter>
     </MobileSheet>
   );

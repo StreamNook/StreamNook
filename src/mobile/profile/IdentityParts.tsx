@@ -19,6 +19,7 @@ import streamnookMark from '../../assets/streamnook-logo-128.webp';
 import { SEVENTV_BLUE, nameColorOr, type Brand } from './identity';
 import { openExternal } from '../../utils/openExternal';
 import type { Panel } from './profileSheetParts';
+import { useFormat, useT } from '../../i18n';
 
 /**
  * A brand's real mark at `size` px. 7TV's wordmark is wider than tall, so
@@ -121,6 +122,7 @@ export const CutoutAvatar: React.FC<{
   localUrl?: string | null;
   explains?: boolean;
 }> = ({ platformUrl, picture, size, localUrl, explains = false }) => {
+  const t = useT();
   // The 7TV picture that failed every rendition; the platform one takes over.
   const [failedFor, setFailedFor] = useState<string | null>(null);
   const [explaining, setExplaining] = useState(false);
@@ -156,7 +158,7 @@ export const CutoutAvatar: React.FC<{
         type="button"
         onClick={explains ? () => setExplaining((v) => !v) : undefined}
         disabled={!explains}
-        aria-label={explains ? 'Which picture shows where' : undefined}
+        aria-label={explains ? t('m-identity-parts-which-picture') : undefined}
         aria-hidden={explains ? undefined : true}
         tabIndex={explains ? 0 : -1}
         className="block rounded-full overflow-hidden"
@@ -182,15 +184,17 @@ export const CutoutAvatar: React.FC<{
  * (`MemberRankMark` in You/IdentityViews.swift).
  */
 export const MemberRankMark: React.FC<{ rank: MemberRank; caption?: string | null }> = ({ rank, caption }) => {
+  const t = useT();
+  const fmt = useFormat();
   const lit = rank.tier === 'ethereal' || rank.tier === 'mythic' || rank.tier === 'ascendant';
   return (
     <div
       className="flex flex-col items-end shrink-0"
       role="img"
-      aria-label={`StreamNook member number ${rank.number}, ${rank.label}`}
+      aria-label={t('m-identity-parts-member-number', { number: rank.number, label: rank.label })}
     >
       <div className="flex items-baseline gap-1">
-        <span className="text-[11px] font-light text-textMuted">Nº</span>
+        <span className="text-[11px] font-light text-textMuted">{t('m-identity-parts-number-sign')}</span>
         <span
           className={`text-[34px] leading-none italic font-light tabular-nums${lit ? ' sn-rank-lit' : ''}`}
           style={{
@@ -198,7 +202,7 @@ export const MemberRankMark: React.FC<{ rank: MemberRank; caption?: string | nul
             ...(lit ? ({ '--rank-accent': rank.accent } as React.CSSProperties) : { color: 'var(--color-text-primary)' }),
           }}
         >
-          {rank.number.toLocaleString()}
+          {fmt.number(rank.number)}
         </span>
       </div>
       <div
@@ -220,25 +224,24 @@ export const MemberRankMark: React.FC<{ rank: MemberRank; caption?: string | nul
   );
 };
 
-const PictureNote: React.FC<{ sevenTv: boolean }> = ({ sevenTv }) => (
-  // glass-exempt: the static popover is solid on every theme (a phone's floors
-  // are flattened over black, see phoneFloors), so the card's rows never read
-  // through the note.
-  <div
-    role="note"
-    className="absolute left-0 top-full mt-2 z-30 w-[290px] max-w-[calc(100vw-32px)] sn-popover sn-popover--static shadow-lg rounded-xl p-4 flex flex-col gap-2.5"
-  >
-    <NoteLine brand="seventv">
-      {sevenTv
-        ? 'Your 7TV picture. StreamNook and 7TV viewers see it beside your name in chat.'
-        : 'Set a 7TV picture and StreamNook and 7TV viewers see it in chat instead.'}
-    </NoteLine>
-    <NoteLine brand="twitch">
-      Your Twitch picture shows on Twitch itself, and to everyone where you have no 7TV picture.
-    </NoteLine>
-    <div className="text-[12px] text-textMuted">Change either in Edit profile.</div>
-  </div>
-);
+const PictureNote: React.FC<{ sevenTv: boolean }> = ({ sevenTv }) => {
+  const t = useT();
+  return (
+    // glass-exempt: the static popover is solid on every theme (a phone's floors
+    // are flattened over black, see phoneFloors), so the card's rows never read
+    // through the note.
+    <div
+      role="note"
+      className="absolute left-0 top-full mt-2 z-30 w-[290px] max-w-[calc(100vw-32px)] sn-popover sn-popover--static shadow-lg rounded-xl p-4 flex flex-col gap-2.5"
+    >
+      <NoteLine brand="seventv">
+        {sevenTv ? t('m-identity-parts-note-seventv-set') : t('m-identity-parts-note-seventv-unset')}
+      </NoteLine>
+      <NoteLine brand="twitch">{t('m-identity-parts-note-twitch')}</NoteLine>
+      <div className="text-[12px] text-textMuted">{t('m-identity-parts-note-change')}</div>
+    </div>
+  );
+};
 
 const NoteLine: React.FC<{ brand: Brand; children: React.ReactNode }> = ({ brand, children }) => (
   <div className="flex items-start gap-2.5">
@@ -293,12 +296,13 @@ export const PaintChip: React.FC<{ paint: PaintV4; color: string; still: boolean
   still,
   onTap,
 }) => {
+  const t = useT();
   const style = computePaintStyle(paint, color, 'all', still);
   return (
     <button
       type="button"
       onClick={onTap}
-      aria-label={`7TV paint: ${paint.name}`}
+      aria-label={t('m-identity-parts-paint-label', { name: paint.name })}
       className={CHIP}
       style={{ ...style, WebkitBackgroundClip: 'padding-box', backgroundClip: 'padding-box' }}
     >
@@ -319,37 +323,43 @@ export const PaintChip: React.FC<{ paint: PaintV4; color: string; still: boolean
 export const AtmosphereChip: React.FC<{ atmosphere: AtmosphereView; onTap: () => void }> = ({
   atmosphere,
   onTap,
-}) => (
-  <button
-    type="button"
-    onClick={onTap}
-    aria-label={`Atmosphere: ${atmosphere.name}`}
-    className={`${CHIP} text-white`}
-    style={{
-      background: atmosphere.swatch,
-      boxShadow: `inset 0 0 0 1px rgba(${atmosphere.accent}, 0.65), inset 0 1px 0 0 rgba(255, 255, 255, 0.18), 0 0 10px -3px rgba(${atmosphere.accent}, 0.7)`,
-    }}
-  >
-    <span
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.14),transparent_70%)]"
-    />
-    <span className="relative [text-shadow:0_1px_2px_rgba(0,0,0,0.7)]">{atmosphere.name}</span>
-  </button>
-);
+}) => {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      onClick={onTap}
+      aria-label={t('m-identity-parts-atmosphere-label', { name: atmosphere.name })}
+      className={`${CHIP} text-white`}
+      style={{
+        background: atmosphere.swatch,
+        boxShadow: `inset 0 0 0 1px rgba(${atmosphere.accent}, 0.65), inset 0 1px 0 0 rgba(255, 255, 255, 0.18), 0 0 10px -3px rgba(${atmosphere.accent}, 0.7)`,
+      }}
+    >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.14),transparent_70%)]"
+      />
+      <span className="relative [text-shadow:0_1px_2px_rgba(0,0,0,0.7)]">{atmosphere.name}</span>
+    </button>
+  );
+};
 
-export const SevenTvChip: React.FC<{ seventvUserId: string }> = ({ seventvUserId }) => (
-  <button
-    type="button"
-    onClick={() => void openExternal(`https://7tv.app/users/${seventvUserId}`)}
-    aria-label="Open 7TV profile"
-    className={`${CHIP} bg-white/5`}
-  >
-    <span className="inline-flex h-3" style={{ color: SEVENTV_BLUE }}>
-      <SevenTVLogo className="h-full w-auto" title="" />
-    </span>
-  </button>
-);
+export const SevenTvChip: React.FC<{ seventvUserId: string }> = ({ seventvUserId }) => {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      onClick={() => void openExternal(`https://7tv.app/users/${seventvUserId}`)}
+      aria-label={t('m-identity-parts-open-seventv')}
+      className={`${CHIP} bg-white/5`}
+    >
+      <span className="inline-flex h-3" style={{ color: SEVENTV_BLUE }}>
+        <SevenTVLogo className="h-full w-auto" title="" />
+      </span>
+    </button>
+  );
+};
 
 /** What a tap on an accolade, an emote, a worn badge or a chip says, in place
  *  (a tooltip does nothing under a thumb). It fades in; Interface > Motion's
@@ -416,13 +426,14 @@ export const ProfilePreviewRow: React.FC<{
   badges: string[];
   atmosphereId?: string | null;
 }> = ({ name, paint, colorHex, badges, atmosphereId }) => {
+  const t = useT();
   const atm = atmosphereId ? getAtmosphere(atmosphereId) : null;
   const frost = !!atm?.chatFrost;
   return (
     <div
       className="relative overflow-hidden rounded-xl px-3 py-2.5"
       style={atm ? undefined : { backgroundColor: 'rgba(0,0,0,0.28)' }}
-      aria-label={`Preview: ${name}: that play was clean`}
+      aria-label={t('m-identity-parts-preview-label', { name, message: t('m-identity-parts-sample-message') })}
       role="img"
     >
       {atm && <AtmosphereBackground atm={atm} variant="chat" />}
@@ -441,7 +452,7 @@ export const ProfilePreviewRow: React.FC<{
             color={nameColorOr(colorHex)}
             className="text-[14px] font-bold whitespace-nowrap shrink-0"
           />
-          <span className="text-[14px] font-light text-textPrimary truncate">: that play was clean</span>
+          <span className="text-[14px] font-light text-textPrimary truncate">: {t('m-identity-parts-sample-message')}</span>
         </span>
       </div>
     </div>

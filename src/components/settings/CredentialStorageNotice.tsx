@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, CircleHelp } from 'lucide-react';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
 
 /** Mirrors `CredentialStorage` in src-tauri/src/services/token_vault.rs. */
 interface CredentialStorage {
@@ -18,6 +19,7 @@ interface CredentialStorage {
  * Keychain request). Rust decides; this only presents it.
  */
 export default function CredentialStorageNotice() {
+  const t = useT();
   const [storage, setStorage] = useState<CredentialStorage | null>(null);
 
   useEffect(() => {
@@ -38,20 +40,17 @@ export default function CredentialStorageNotice() {
     <div className="flex items-start gap-1.5 text-xs text-amber-300">
       <AlertTriangle size={12} className="mt-0.5 flex-shrink-0" />
       <span>
-        Your sign-ins on this device are not protected by a keyring.
+        {t('credential-storage-notice-unprotected')}
         <Tooltip
           content={
             <span className="block max-w-[36ch] text-left leading-relaxed">
-              StreamNook could not reach {storage.system_store}, so the key that encrypts your
-              sign-ins is saved next to them, where anything that can read your files can use it.
-              Once it is running and unlocked, restart StreamNook and your sign-ins move to it on
-              their own.
+              {t('credential-storage-notice-explain', { store: storage.system_store })}
             </span>
           }
         >
           <span
             tabIndex={0}
-            aria-label="Why sign-ins are not protected"
+            aria-label={t('credential-storage-notice-why')}
             className="ml-1.5 inline-flex align-middle text-textMuted hover:text-textSecondary transition-colors cursor-help"
           >
             <CircleHelp size={12} />

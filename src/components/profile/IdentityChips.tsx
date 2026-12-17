@@ -7,6 +7,7 @@ import { openBadgesOnStreamNookInMain, openBadgesWithPaintInMain } from '../../u
 import { Logger } from '../../utils/logger';
 import { SevenTVLogo } from '../emotesets/SevenTVLogo';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
 
 type Side = 'top' | 'bottom';
 
@@ -22,9 +23,10 @@ export function PaintChip({
   color: string;
   side?: Side;
 }) {
+  const t = useT();
   const style = computePaintStyle(paint as never, color);
   return (
-    <Tooltip content={`7TV paint: ${paint.name}`} side={side}>
+    <Tooltip content={t('identity-chips-paint', { name: paint.name })} side={side}>
       <button
         onClick={(e) => {
           e.stopPropagation();
@@ -49,8 +51,9 @@ export function PaintChip({
 }
 
 export function AtmosphereChip({ atmosphere, side = 'top' }: { atmosphere: Atmosphere; side?: Side }) {
+  const t = useT();
   return (
-    <Tooltip content={`Atmosphere: ${atmosphere.name}`} side={side}>
+    <Tooltip content={t('identity-chips-atmosphere', { name: atmosphere.name })} side={side}>
       <button
         onClick={(e) => {
           e.stopPropagation();
@@ -74,8 +77,9 @@ export function AtmosphereChip({ atmosphere, side = 'top' }: { atmosphere: Atmos
 }
 
 export function SevenTvProfileButton({ seventvUserId, side = 'top' }: { seventvUserId: string; side?: Side }) {
+  const t = useT();
   return (
-    <Tooltip content="Open 7TV profile" side={side}>
+    <Tooltip content={t('identity-chips-open-7tv')} side={side}>
       <button
         onClick={async (e) => {
           e.stopPropagation();
@@ -87,7 +91,7 @@ export function SevenTvProfileButton({ seventvUserId, side = 'top' }: { seventvU
           }
         }}
         className={`${CHIP} bg-white/5 px-2.5`}
-        aria-label="Open 7TV profile"
+        aria-label={t('identity-chips-open-7tv')}
       >
         {/* 7TV brand blue is deliberately not tokenized: brand marks stay the
             same in every theme. */}

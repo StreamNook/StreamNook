@@ -20,6 +20,7 @@ import { Toggle } from '../ui/Toggle';
 import { findSettingTarget, flashSettingRow } from '../settings/settingsNavigation';
 import { searchSettings, type SettingsIndexEntry } from '../settings/searchIndex';
 import { useSettingNeedsVersion } from '../../utils/settingNeeds';
+import { useT } from '../../i18n';
 
 type SettingsTab = 'chat' | 'theme' | 'connections' | 'panes';
 
@@ -29,42 +30,42 @@ const HERO_BEVEL = 'var(--bevel-hero)';
 
 interface TabMeta {
   id: SettingsTab;
-  label: string;
+  labelKey: string;
   icon: LucideIcon;
   tint: string;
-  description: string;
+  descriptionKey: string;
 }
 
 const TABS: TabMeta[] = [
   {
     id: 'chat',
-    label: 'Chat',
+    labelKey: 'chat-only-settings-modal-tab-chat',
     icon: MessageSquare,
     tint: 'rgba(150, 160, 210, 0.22)',
-    description: 'Highlights, commands, nicknames, and message design',
+    descriptionKey: 'chat-only-settings-modal-tab-chat-desc',
   },
   {
     id: 'theme',
-    label: 'Theme',
+    labelKey: 'chat-only-settings-modal-tab-theme',
     icon: Palette,
     tint: 'rgba(220, 145, 175, 0.20)',
     // The picker applies the theme to the whole app, not only this window.
-    description: 'Colors for the whole app',
+    descriptionKey: 'chat-only-settings-modal-tab-theme-desc',
   },
   {
     id: 'connections',
-    label: 'Connections',
+    labelKey: 'chat-only-settings-modal-tab-connections',
     icon: Plug,
     tint: 'rgba(180, 150, 210, 0.22)',
-    description: 'Your platform accounts',
+    descriptionKey: 'chat-only-settings-modal-tab-connections-desc',
   },
   {
     id: 'panes',
     // "Panels", as the View menu names them: a "pane" in this window is a chat.
-    label: 'Panels',
+    labelKey: 'chat-only-settings-modal-tab-panels',
     icon: Layout,
     tint: 'rgba(140, 195, 170, 0.22)',
-    description: 'Mod logs and the activity feed',
+    descriptionKey: 'chat-only-settings-modal-tab-panels-desc',
   },
 ];
 
@@ -124,6 +125,7 @@ export default function ChatOnlySettingsModal({
   keepPanesCollecting,
   onKeepPanesCollectingChange,
 }: ChatOnlySettingsModalProps) {
+  const t = useT();
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'chat');
   const [query, setQuery] = useState('');
   const contentRef = useRef<HTMLDivElement>(null);
@@ -197,7 +199,7 @@ export default function ChatOnlySettingsModal({
     return [...extra, ...chat];
   }, [query, searching, needsVersion]);
 
-  const activeMeta = TABS.find((t) => t.id === tab) ?? TABS[0];
+  const activeMeta = TABS.find((meta) => meta.id === tab) ?? TABS[0];
   const HeroIcon = activeMeta.icon;
 
   const selectTab = (id: SettingsTab) => {
@@ -252,17 +254,17 @@ export default function ChatOnlySettingsModal({
             className="flex h-full w-full flex-col overflow-hidden bg-background sm:flex-row"
             role="dialog"
             aria-modal="true"
-            aria-label="MultiChat Settings"
+            aria-label={t('chat-only-settings-modal-title')}
           >
             {/* Category rail */}
             <aside className="flex flex-shrink-0 flex-col border-b border-white/[0.06] pt-3 sm:w-[210px] sm:border-b-0 sm:border-r sm:py-3">
               <div className="flex items-center justify-between gap-3 px-4 pb-2">
-                <h2 className="text-sm font-semibold text-textPrimary">MultiChat Settings</h2>
+                <h2 className="text-sm font-semibold text-textPrimary">{t('chat-only-settings-modal-title')}</h2>
                 <button
                   type="button"
                   onClick={onClose}
                   className="-mr-1.5 rounded p-1.5 text-textMuted transition-colors hover:bg-white/[0.06] hover:text-textPrimary sm:hidden"
-                  aria-label="Close"
+                  aria-label={t('common-close')}
                 >
                   <X size={16} />
                 </button>
@@ -279,7 +281,7 @@ export default function ChatOnlySettingsModal({
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search settings"
+                    placeholder={t('chat-only-settings-modal-search-placeholder')}
                     className="w-full rounded-md border border-white/[0.06] bg-white/[0.03] py-1.5 pl-7 pr-7 text-[12px] text-textPrimary placeholder:text-textMuted focus:border-white/[0.12] focus:bg-white/[0.05] focus:outline-none"
                   />
                   {searching && (
@@ -289,6 +291,7 @@ export default function ChatOnlySettingsModal({
                         setQuery('');
                         searchRef.current?.focus();
                       }}
+                      aria-label={t('common-clear-search')}
                       className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-textMuted hover:bg-white/[0.06] hover:text-textPrimary"
                     >
                       <X size={12} />
@@ -297,14 +300,14 @@ export default function ChatOnlySettingsModal({
                 </div>
               </div>
               <nav className="scrollbar-thin grid grid-cols-4 gap-1 px-2 pb-2 sm:block sm:flex-1 sm:space-y-0.5 sm:overflow-y-auto sm:pb-0">
-                {TABS.map((t) => {
-                  const Icon = t.icon;
-                  const isActive = t.id === tab && !searching;
+                {TABS.map((meta) => {
+                  const Icon = meta.icon;
+                  const isActive = meta.id === tab && !searching;
                   return (
                     <button
-                      key={t.id}
+                      key={meta.id}
                       type="button"
-                      onClick={() => selectTab(t.id)}
+                      onClick={() => selectTab(meta.id)}
                       aria-current={isActive ? 'page' : undefined}
                       className={`flex w-full flex-col items-center gap-1.5 rounded-md px-1 py-2 transition-colors sm:flex-row sm:gap-3 sm:px-2 sm:py-1.5 sm:text-left ${
                         isActive
@@ -314,11 +317,11 @@ export default function ChatOnlySettingsModal({
                     >
                       <span
                         className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md"
-                        style={{ background: t.tint, boxShadow: TILE_BEVEL, border: '1px solid transparent' }}
+                        style={{ background: meta.tint, boxShadow: TILE_BEVEL, border: '1px solid transparent' }}
                       >
                         <Icon size={14} strokeWidth={2.25} className="text-textPrimary" />
                       </span>
-                      <span className="text-[12px] font-medium sm:text-[13px]">{t.label}</span>
+                      <span className="text-[12px] font-medium sm:text-[13px]">{t(meta.labelKey)}</span>
                     </button>
                   );
                 })}
@@ -332,7 +335,7 @@ export default function ChatOnlySettingsModal({
                   type="button"
                   onClick={onClose}
                   className="rounded p-1.5 text-textMuted transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
-                  aria-label="Close"
+                  aria-label={t('common-close')}
                 >
                   <X size={16} />
                 </button>
@@ -355,10 +358,10 @@ export default function ChatOnlySettingsModal({
                 </span>
                 <div className="min-w-0">
                   <h3 className="text-[15px] font-semibold leading-tight text-textPrimary">
-                    {searching ? 'Search' : activeMeta.label}
+                    {searching ? t('common-search') : t(activeMeta.labelKey)}
                   </h3>
                   <p className="mt-0.5 text-[12px] leading-snug text-textMuted">
-                    {searching ? `Results for "${query}"` : activeMeta.description}
+                    {searching ? t('chat-only-settings-modal-results-for', { query }) : t(activeMeta.descriptionKey)}
                   </p>
                 </div>
               </div>
@@ -382,7 +385,7 @@ export default function ChatOnlySettingsModal({
                             <Toggle
                               enabled={keepPanesCollecting}
                               onChange={() => onKeepPanesCollectingChange(!keepPanesCollecting)}
-                              ariaLabel="Collect while hidden"
+                              ariaLabel={t('settings-row-collect-while-hidden')}
                             />
                           }
                         />

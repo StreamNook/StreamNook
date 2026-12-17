@@ -30,6 +30,7 @@ import { durationTier, timeoutSecsFromDistance } from '../../utils/timeoutRamp';
 import { hapticCommit, hapticDestructive, hapticStep, hapticTick } from '../ui/haptics';
 import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { useWindowShape } from '../ui/useWindowShape';
+import { useT } from '../../i18n';
 
 export type FanAction = 'reply' | 'copy' | 'profile' | 'thread' | 'translate' | 'delete' | 'timeout' | 'ban' | 'pin';
 
@@ -55,21 +56,23 @@ type FanBucket = Bucket & {
   ring: 0 | 1;
 };
 
+type FanBucketDef = Omit<FanBucket, 'label'> & { labelKey: string };
+
 // `activeTint` is only used by the translucent beside-chat layout; the fan
 // renders solid, which keys off the shared SOLID_TINT map by id.
-const EVERYONE: FanBucket[] = [
-  { id: 'reply', label: 'Reply', icon: Reply, kind: 'neutral', activeTint: '', ring: 0 },
-  { id: 'profile', label: 'Profile', icon: User, kind: 'neutral', activeTint: '', ring: 0 },
-  { id: 'copy', label: 'Copy', icon: Copy, kind: 'neutral', activeTint: '', ring: 1 },
-  { id: 'thread', label: 'Thread', icon: MessageSquareText, kind: 'neutral', activeTint: '', ring: 1 },
-  { id: 'translate', label: 'Translate', icon: Languages, kind: 'neutral', activeTint: '', ring: 1 },
+const EVERYONE: FanBucketDef[] = [
+  { id: 'reply', labelKey: 'm-chat-fan-out-reply', icon: Reply, kind: 'neutral', activeTint: '', ring: 0 },
+  { id: 'profile', labelKey: 'm-chat-fan-out-profile', icon: User, kind: 'neutral', activeTint: '', ring: 0 },
+  { id: 'copy', labelKey: 'm-chat-fan-out-copy', icon: Copy, kind: 'neutral', activeTint: '', ring: 1 },
+  { id: 'thread', labelKey: 'm-chat-fan-out-thread', icon: MessageSquareText, kind: 'neutral', activeTint: '', ring: 1 },
+  { id: 'translate', labelKey: 'm-chat-fan-out-translate', icon: Languages, kind: 'neutral', activeTint: '', ring: 1 },
 ];
 
-const MOD_ONLY: FanBucket[] = [
-  { id: 'delete', label: 'Delete', icon: Trash2, kind: 'danger', activeTint: '', ring: 0 },
-  { id: 'timeout', label: 'Timeout', icon: Clock, kind: 'danger', activeTint: '', ring: 1 },
-  { id: 'ban', label: 'Ban', icon: Ban, kind: 'danger', activeTint: '', ring: 1 },
-  { id: 'pin', label: 'Pin', icon: Pin, kind: 'neutral', activeTint: '', ring: 1 },
+const MOD_ONLY: FanBucketDef[] = [
+  { id: 'delete', labelKey: 'm-chat-fan-out-delete', icon: Trash2, kind: 'danger', activeTint: '', ring: 0 },
+  { id: 'timeout', labelKey: 'm-chat-fan-out-timeout', icon: Clock, kind: 'danger', activeTint: '', ring: 1 },
+  { id: 'ban', labelKey: 'm-chat-fan-out-ban', icon: Ban, kind: 'danger', activeTint: '', ring: 1 },
+  { id: 'pin', labelKey: 'm-chat-fan-out-pin', icon: Pin, kind: 'neutral', activeTint: '', ring: 1 },
 ];
 
 // Matches the shared tile's own `h-16 w-16`.
@@ -112,6 +115,7 @@ export const ChatFanOut: React.FC<Props> = ({
   quickSeconds = 600,
   translated = false,
 }) => {
+  const t = useT();
   const { fold } = useWindowShape();
   const paintShadowMode = useAppStore((s) => s.settings.cosmetics?.paint_shadows) ?? 'all';
   const paint = useChatUserStore((s) =>
@@ -123,12 +127,15 @@ export const ChatFanOut: React.FC<Props> = ({
   const adjustNameColor = useNameColorAdjust();
   const userColor = adjustNameColor(rawUserColor);
 
-  const buckets = useMemo(() => {
+  const buckets = useMemo<FanBucket[]>(() => {
     const list = [...EVERYONE, ...(isModerator ? MOD_ONLY : [])]
       .filter((b) => !hide?.includes(b.id) && (canPin || b.id !== 'pin'))
-      .map((b) => (translated && b.id === 'translate' ? { ...b, label: 'Original' } : b));
+      .map(({ labelKey, ...b }) => ({
+        ...b,
+        label: translated && b.id === 'translate' ? t('m-chat-fan-out-original') : t(labelKey),
+      }));
     return list;
-  }, [hide, isModerator, canPin, translated]);
+  }, [hide, isModerator, canPin, translated, t]);
 
   // Tile centres, fanned upward from a fixed origin.
   //

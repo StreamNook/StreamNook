@@ -14,6 +14,7 @@ import { Logger } from '../../utils/logger';
 import { BrandMark } from './IdentityParts';
 import { usePicksStore } from './picksStore';
 import type { OwnIdentityView } from '../../types/profileView';
+import { useT } from '../../i18n';
 
 type ImageKind = 'picture' | 'banner' | 'sevenTV';
 
@@ -83,11 +84,17 @@ const ChangePill: React.FC<{
 );
 
 /** As tall as the row button it stands in for, so the row keeps its height. */
-const Spinner: React.FC = () => (
-  <span className="h-[34px] w-11 shrink-0 flex items-center justify-center" aria-label="Uploading">
-    <span className="w-5 h-5 rounded-full border-2 border-textSecondary/30 border-t-textSecondary animate-spin" />
-  </span>
-);
+const Spinner: React.FC = () => {
+  const t = useT();
+  return (
+    <span
+      className="h-[34px] w-11 shrink-0 flex items-center justify-center"
+      aria-label={t('m-profile-edit-section-uploading')}
+    >
+      <span className="w-5 h-5 rounded-full border-2 border-textSecondary/30 border-t-textSecondary animate-spin" />
+    </span>
+  );
+};
 
 /** A 44 px round picture with its platform's mark on a disc at the corner, so
  *  each picture says whose it is without words. */
@@ -146,8 +153,9 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
   onDraftName,
   onConnectSevenTv,
 }) => {
+  const t = useT();
   const addToast = useAppStore((s) => s.addToast);
-  const bio = usePicksStore((s) => (s.userId === userId ? s.bio : null));
+  const bio =usePicksStore((s) => (s.userId === userId ? s.bio : null));
   const connecting = usePicksStore((s) => s.connecting);
   const fileInput = useRef<HTMLInputElement>(null);
   const pendingKind = useRef<ImageKind | null>(null);
@@ -184,7 +192,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
     if (!file || !kind) return;
     const prepared = await prepareImage(file, kind).catch(() => null);
     if (!prepared) {
-      toast('Could not read that image.');
+      toast(t('m-profile-edit-section-image-unreadable'));
       return;
     }
     made.current.push(prepared.preview);
@@ -206,7 +214,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
         Logger.warn('[EditProfile] Twitch image upload failed:', err);
         if (kind === 'picture') onLocalPicture(null);
         else setLocalBanner(null);
-        toast(errorText(err) || 'Twitch did not take that image. Try again in a moment.');
+        toast(errorText(err) || t('m-profile-edit-section-twitch-image-refused'));
       }
     } finally {
       setUploading(null);
@@ -215,7 +223,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
 
   const uploadSevenTv = async (base64: string) => {
     if (!sevenTvUserId) {
-      toast('7TV did not identify your account.');
+      toast(t('m-profile-edit-section-seventv-no-account'));
       return;
     }
     try {
@@ -226,9 +234,9 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
       const text = errorText(err);
       if (text.includes('SESSION_EXPIRED')) {
         usePicksStore.getState().sevenTvExpired();
-        toast('Your 7TV sign-in expired. Connect again, then pick the picture again.');
+        toast(t('m-profile-edit-section-seventv-expired'));
       } else {
-        toast(text || '7TV did not take that picture.');
+        toast(text || t('m-profile-edit-section-seventv-picture-refused'));
       }
     }
   };
@@ -247,7 +255,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
       await useAppStore.getState().checkAuthStatus();
     } catch (err) {
       Logger.warn('[EditProfile] display name write failed:', err);
-      toast(errorText(err) || 'Could not change your name.');
+      toast(errorText(err) || t('m-profile-edit-section-name-failed'));
     } finally {
       setSavingName(false);
     }
@@ -272,15 +280,18 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
             <img src={localPicture ?? platformUrl ?? ''} alt="" draggable={false} className="w-full h-full object-cover" />
           )}
         </PictureFrame>
-        <RowText title="Twitch picture" detail="Shown on Twitch" />
+        <RowText
+          title={t('m-profile-edit-section-twitch-picture')}
+          detail={t('m-profile-edit-section-twitch-picture-detail')}
+        />
         {uploading === 'picture' ? (
           <Spinner />
         ) : (
           <ChangePill
-            label="Change"
+            label={t('common-change')}
             onClick={() => pick('picture')}
             disabled={!!uploading}
-            ariaLabel="Change your Twitch picture"
+            ariaLabel={t('m-profile-edit-section-change-twitch-picture')}
           />
         )}
       </div>
@@ -300,38 +311,48 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
             </span>
           )}
         </PictureFrame>
-        <RowText title="7TV picture" detail={sevenTvPending ? 'Processing on 7TV' : 'Shown in chat'} />
+        <RowText
+          title={t('m-profile-edit-section-seventv-picture')}
+          detail={
+            sevenTvPending
+              ? t('m-profile-edit-section-seventv-processing')
+              : t('m-profile-edit-section-seventv-picture-detail')
+          }
+        />
         {uploading === 'sevenTV' ? (
           <Spinner />
         ) : sevenTvSignedIn ? (
           <ChangePill
-            label="Change"
+            label={t('common-change')}
             onClick={() => pick('sevenTV')}
             disabled={!!uploading}
-            ariaLabel="Change your 7TV picture"
+            ariaLabel={t('m-profile-edit-section-change-seventv-picture')}
           />
         ) : (
           // Signed out of 7TV: connect first, as the paint tiles do.
           <ChangePill
-            label={connecting ? 'Connecting' : 'Connect'}
+            label={connecting ? t('m-profile-edit-section-connecting') : t('common-connect')}
             onClick={onConnectSevenTv}
             disabled={connecting}
-            ariaLabel="Connect 7TV to change your 7TV picture"
+            ariaLabel={t('m-profile-edit-section-connect-seventv')}
           />
         )}
       </div>
 
       <div className="px-3.5 py-3">
         <div className="flex items-center gap-3">
-          <RowText title="Banner" detail="Across your channel page" />
+          <RowText
+            title={t('m-profile-edit-section-banner')}
+            detail={t('m-profile-edit-section-banner-detail')}
+          />
           {uploading === 'banner' ? (
             <Spinner />
           ) : (
             <ChangePill
-              label="Change"
+              label={t('common-change')}
               onClick={() => pick('banner')}
               disabled={!!uploading}
-              ariaLabel="Change your banner"
+              ariaLabel={t('m-profile-edit-section-change-banner')}
             />
           )}
         </div>
@@ -351,7 +372,9 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
           {/* The warning takes the label's place rather than a line of its own,
               so nothing below moves while you type. */}
           <span className={`block text-[12.5px] truncate ${changed && !sameName ? 'text-warning' : 'text-textMuted'}`}>
-            {changed && !sameName ? 'Only the capitalization of your name can change' : 'Display name'}
+            {changed && !sameName
+              ? t('m-profile-edit-section-name-capitalization')
+              : t('m-profile-edit-section-display-name')}
           </span>
           <input
             value={typed}
@@ -369,7 +392,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
         </label>
         {changed && (
           <Button size="row" kind="primary" onClick={() => void saveName()} disabled={!sameName || savingName}>
-            {savingName ? 'Saving' : 'Save'}
+            {savingName ? t('m-profile-edit-section-saving') : t('common-save')}
           </Button>
         )}
       </div>
@@ -380,11 +403,11 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
           className="w-full flex items-start gap-3 px-3.5 py-2.5 text-left active:bg-surface-active"
         >
           <span className="flex-1 min-w-0">
-            <span className="block text-[12.5px] text-textMuted">Bio</span>
+            <span className="block text-[12.5px] text-textMuted">{t('m-profile-edit-section-bio')}</span>
             <span
               className={`block text-[14px] line-clamp-3 break-words ${bio ? 'text-textPrimary' : 'text-textSecondary'}`}
             >
-              {bio || 'Add a few words about you'}
+              {bio || t('m-profile-edit-section-bio-empty')}
             </span>
           </span>
           <ChevronRight size={16} className="text-textMuted shrink-0 mt-3.5" />
@@ -399,6 +422,7 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
 /** Writes your Twitch bio: the count shows as you type and Save stays off past
  *  Twitch's limit. */
 const BioSheet: React.FC<{ open: boolean; initial: string; onClose: () => void }> = ({ open, initial, onClose }) => {
+  const t = useT();
   const addToast = useAppStore((s) => s.addToast);
   const [text, setText] = useState(initial);
   const [saving, setSaving] = useState(false);
@@ -424,31 +448,31 @@ const BioSheet: React.FC<{ open: boolean; initial: string; onClose: () => void }
       onClose();
     } catch (err) {
       Logger.warn('[EditProfile] bio write failed:', err);
-      addToast(errorText(err) || 'Could not save your bio.', 'error');
+      addToast(errorText(err) || t('m-profile-edit-section-bio-failed'), 'error');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <MobileSheet open={open} onClose={onClose} title="Bio" maxHeightFraction={0.8}>
+    <MobileSheet open={open} onClose={onClose} title={t('m-profile-edit-section-bio')} maxHeightFraction={0.8}>
       <div className="flex flex-col gap-2 pt-1">
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={6}
           className="glass-panel w-full min-h-[140px] p-2.5 text-[15px] text-textPrimary outline-none resize-none"
-          placeholder="A few words about you"
+          placeholder={t('m-profile-edit-section-bio-placeholder')}
         />
         <div className={`self-end text-[12px] tabular-nums ${over ? 'text-error' : 'text-textMuted'}`}>
           {count}/{BIO_LIMIT}
         </div>
         <div className="flex gap-3 pt-1">
           <Button onClick={onClose} className="flex-1">
-            Cancel
+            {t('common-cancel')}
           </Button>
           <Button kind="primary" onClick={() => void save()} disabled={saving || over || text === initial} className="flex-1">
-            {saving ? 'Saving' : 'Save'}
+            {saving ? t('m-profile-edit-section-saving') : t('common-save')}
           </Button>
         </div>
       </div>

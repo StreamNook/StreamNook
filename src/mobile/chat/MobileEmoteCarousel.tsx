@@ -15,6 +15,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { User } from 'phosphor-react';
+import { useT } from '../../i18n';
 import EmoteProviderLogo from '../../components/chat/EmoteProviderLogo';
 import EmoteThumb from '../../components/chat/EmoteThumb';
 import { LegendaryName, LegendaryTierWord } from '../../components/chat/LegendaryName';
@@ -77,6 +78,7 @@ interface Props {
 }
 
 export const MobileEmoteCarousel: React.FC<Props> = ({ candidates, onSelect }) => {
+  const t = useT();
   const scroller = useRef<HTMLDivElement>(null);
   // Stamped with the list it belongs to and compared during render, rather than
   // reset from an effect when the list changes. Writing state from an effect is
@@ -169,10 +171,10 @@ export const MobileEmoteCarousel: React.FC<Props> = ({ candidates, onSelect }) =
             </span>
           )}
           {current.chatter && (
-            <User size={10} weight="fill" className="shrink-0 text-textMuted" aria-label="Chatter" />
+            <User size={10} weight="fill" className="shrink-0 text-textMuted" aria-label={t('m-mobile-emote-carousel-chatter')} />
           )}
         </span>
-        <span className="text-[10px] text-textMuted shrink-0">Swipe, tap to use</span>
+        <span className="text-[10px] text-textMuted shrink-0">{t('m-mobile-emote-carousel-hint')}</span>
       </div>
     </motion.div>
   );

@@ -11,6 +11,7 @@ import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
 import type { IgnoredPhrase } from '../../types';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
 
 /** One edit to the stored ignored-phrase list; Rust makes new entries.
  *  Answers the list as stored, or null when the edit failed. */
@@ -48,6 +49,7 @@ const Chip = ({
 );
 
 const IgnoredPhrasesSettings = () => {
+  const t = useT();
   const stored = useAppStore((s) => s.settings.chat_filters?.ignored_phrases);
   const phrases = useMemo(() => stored ?? [], [stored]);
 
@@ -96,7 +98,7 @@ const IgnoredPhrasesSettings = () => {
               className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors ${
                 p.enabled ? 'bg-accent' : 'bg-gray-600'
               }`}
-              aria-label={p.enabled ? 'Disable phrase' : 'Enable phrase'}
+              aria-label={p.enabled ? t('ignored-phrases-settings-disable') : t('ignored-phrases-settings-enable')}
             >
               <span
                 className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
@@ -108,18 +110,18 @@ const IgnoredPhrasesSettings = () => {
               type="text"
               value={p.pattern}
               save={savePattern(p.id)}
-              placeholder={p.is_regex ? 'Regular expression' : 'Word or phrase to hide'}
+              placeholder={p.is_regex ? t('ignored-phrases-settings-regex') : t('ignored-phrases-settings-word-to-hide')}
               className="glass-input min-w-0 flex-1 px-2.5 py-1.5 text-sm text-textPrimary"
               spellCheck={false}
             />
-            <Chip on={!!p.is_regex} label="regex" title="Treat as a regular expression" onClick={() => update(p.id, { is_regex: !p.is_regex })} />
-            <Chip on={!!p.whole_word} label="word" title="Match whole words only" onClick={() => update(p.id, { whole_word: !p.whole_word })} />
-            <Chip on={!!p.case_sensitive} label="Aa" title="Case sensitive" onClick={() => update(p.id, { case_sensitive: !p.case_sensitive })} />
+            <Chip on={!!p.is_regex} label={t('ignored-phrases-settings-chip-regex')} title={t('ignored-phrases-settings-chip-regex-title')} onClick={() => update(p.id, { is_regex: !p.is_regex })} />
+            <Chip on={!!p.whole_word} label={t('ignored-phrases-settings-chip-word')} title={t('ignored-phrases-settings-chip-word-title')} onClick={() => update(p.id, { whole_word: !p.whole_word })} />
+            <Chip on={!!p.case_sensitive} label="Aa" title={t('ignored-phrases-settings-chip-case-title')} onClick={() => update(p.id, { case_sensitive: !p.case_sensitive })} />
             <button
               type="button"
               onClick={() => remove(p.id)}
               className="p-1 text-textSecondary transition-colors hover:text-error"
-              aria-label="Remove phrase"
+              aria-label={t('ignored-phrases-settings-remove')}
             >
               <Trash2 size={14} />
             </button>
@@ -133,7 +135,7 @@ const IgnoredPhrasesSettings = () => {
         className="glass-button inline-flex w-fit items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-textPrimary"
       >
         <Plus size={14} />
-        Add phrase
+        {t('ignored-phrases-settings-add')}
       </button>
     </div>
   );

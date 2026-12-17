@@ -6,6 +6,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
 import { registerSongsSurface } from '../../utils/songHistory';
 import ErrorBoundary from '../ErrorBoundary';
 import { songLayerOpen } from '../../utils/songLinks';
@@ -41,6 +42,7 @@ export function SongsPanelHost() {
 }
 
 function PanelHost() {
+  const t = useT();
   const panel = useAppStore((s) => s.songsPanel);
   const closeSongs = useAppStore((s) => s.closeSongs);
   const setSongsFocus = useAppStore((s) => s.setSongsFocus);
@@ -117,7 +119,7 @@ function PanelHost() {
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
-            aria-label="Your songs"
+            aria-label={t('songs-panel-title')}
             tabIndex={-1}
             onKeyDown={onDialogKeyDown}
             initial={{ scale: 0.97, opacity: 0 }}

@@ -35,7 +35,7 @@ import { MobileEmoteCarousel } from './MobileEmoteCarousel';
 import { emoteSearchTrigger, getWordRange, insertAtCaret, replaceInputRange, type EmoteTabCandidate } from '../../utils/chatInputWord';
 import { matchEmoteFill, rowsToTabCandidates, createRequestSeq } from '../../services/emoteMatch';
 import { ComposerMenuSheet } from './ComposerMenuSheet';
-import { useT } from '../../i18n';
+import { t as translate, useT } from '../../i18n';
 import { closeInboxSheet, setComposerBusy, toggleInboxSheet, useMentionsStore, type InboxSurface } from '../mentions/mentionInbox';
 import { fitCount } from '../../utils/fitNumber';
 import { InboxTray } from '../mentions/InboxTray';
@@ -95,7 +95,7 @@ interface SendFailure {
 function failureWords(err: unknown): string {
   if (typeof err === 'string' && err.trim()) return err;
   if (err instanceof Error && err.message) return err.message;
-  return 'something went wrong';
+  return translate('m-mobile-chat-input-failure');
 }
 
 export function composerRoomKey(provider: ProviderId, login: string | null | undefined): string {
@@ -213,8 +213,8 @@ const MobileChatInputImpl: React.FC<Props> = ({
   const notice = gating.restriction;
   const restriction = notice?.message;
   const detailsDescription = [
-    notice?.reason && `Reason: ${notice.reason}`,
-    notice?.timedOutBy && `Timed out by ${notice.timedOutBy}`,
+    notice?.reason && t('m-mobile-chat-input-reason', { reason: notice.reason }),
+    notice?.timedOutBy && t('m-mobile-chat-input-timed-out-by', { name: notice.timedOutBy }),
   ].filter(Boolean).join('. ');
   const detailsId = useId();
   const kickConnected = usePlatformAccountStore((s) => s.kick.connected);
@@ -528,7 +528,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
           return null;
         });
         if (!answer?.handled) {
-          useAppStore.getState().addToast('Commands only work in Twitch chats', 'info');
+          useAppStore.getState().addToast(translate('m-mobile-chat-input-commands-twitch-only'), 'info');
           return;
         }
         const reply: { text?: string } = {};
@@ -619,7 +619,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
       // secondary tab's, not the stream's).
       if (message.startsWith('/')) {
         if (!channelId) {
-          useAppStore.getState().addToast("Open this channel's stream to run commands here", 'info');
+          useAppStore.getState().addToast(translate('m-mobile-chat-input-commands-open-stream'), 'info');
           return;
         }
         const chat: { pending?: Promise<SendChannelOutcome | null>; runFailed?: boolean } = {};
@@ -753,9 +753,9 @@ const MobileChatInputImpl: React.FC<Props> = ({
     : shareArmed
     ? [shareArmed === 'watch' ? t('chat-watch-streak') : t('chat-resub')]
     : gating.blocked
-    ? [gating.reason ?? 'Chat restricted']
+    ? [gating.reason ?? t('m-mobile-chat-input-restricted')]
     : slowWait > 0
-      ? [`Slow mode: you can send again in ${slowWait}s`, `Send again in ${slowWait}s`]
+      ? [t('m-mobile-chat-input-slow-long', { seconds: slowWait }), t('m-mobile-chat-input-slow-short', { seconds: slowWait })]
       : hidePlaceholder
         ? []
         : replyTo
@@ -926,7 +926,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
               else inputRef.current?.focus();
             }}
             className="chrome-glaze chrome-glaze--control relative shrink-0 flex items-center justify-center w-10 h-10 text-textSecondary active:text-textPrimary"
-            aria-label={restriction ?? (text ? 'Finish your message' : 'Write a message')}
+            aria-label={restriction ?? (text ? t('m-mobile-chat-input-finish') : t('m-mobile-chat-input-write'))}
             aria-description={detailsDescription || undefined}
           >
             {restriction ? <LockSimple size={22} weight="bold" /> : <ChatCircleText size={22} weight="bold" />}
@@ -1004,7 +1004,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
                 <button
                   onClick={openMenu}
                   className="chrome-glaze chrome-glaze--control relative shrink-0 flex items-center justify-center w-10 h-10 text-textSecondary active:text-textPrimary"
-                  aria-label="Chat options"
+                  aria-label={t('m-mobile-chat-input-options')}
                 >
                   <DotsThreeVertical size={22} weight="bold" />
                 </button>
@@ -1041,7 +1041,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
               className={`shrink-0 w-9 h-9 flex items-center justify-center text-[20px] leading-none active:opacity-70 ${
                 emotesOpen ? 'text-accent' : ''
               }`}
-              aria-label={isTwitch ? 'Emotes, emoji and GIFs' : 'Emotes and emoji'}
+              aria-label={isTwitch ? t('m-mobile-chat-input-emotes-gifs') : t('m-mobile-chat-input-emotes')}
               aria-pressed={emotesOpen}
             >
               <RoomDeckFace room={deckRoom} text={text} gifs={deckGifs} smiley={currentSmiley} />
@@ -1053,7 +1053,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
               disabled={kickBusy}
               className="flex-1 min-w-0 min-h-9 py-1 text-left text-[15px] font-medium text-accent disabled:opacity-60"
             >
-              {kickBusy ? 'Waiting for you to sign in' : 'Sign in to Kick to chat'}
+              {kickBusy ? t('m-mobile-chat-input-kick-waiting') : t('m-mobile-chat-input-kick-sign-in')}
             </button>
           ) : needsTwitchSignIn ? (
             <button
@@ -1067,7 +1067,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
             <textarea
               ref={inputRef}
               value={text}
-              aria-label={restriction ? 'Chat unavailable' : undefined}
+              aria-label={restriction ? t('m-mobile-chat-input-unavailable') : undefined}
               aria-describedby={notice ? detailsId : undefined}
               onChange={(e) => setText(e.target.value)}
               data-keyboard-hide="own"
@@ -1123,7 +1123,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
                       ? 'text-warning'
                       : 'text-textMuted'
                 }`}
-                aria-label={`${charCount} of ${MESSAGE_LIMIT} characters`}
+                aria-label={t('m-mobile-chat-input-char-count', { count: charCount, limit: MESSAGE_LIMIT })}
               >
                 {charCount}/{MESSAGE_LIMIT}
               </span>
@@ -1138,7 +1138,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
                 setCommandsOpen(true);
               }}
               className="shrink-0 w-9 h-9 flex items-center justify-center text-textSecondary active:opacity-70"
-              aria-label="Chat commands"
+              aria-label={t('m-mobile-chat-input-commands')}
             >
               <CircleSlash size={19} strokeWidth={2} />
             </button>
@@ -1161,7 +1161,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
               className={`relative shrink-0 h-9 flex items-center justify-center gap-1 active:opacity-70 ${
                 shownBalances.length ? 'px-1.5' : 'w-9'
               } ${pointsOpen ? 'text-accent' : 'text-textSecondary'}`}
-              aria-label={pointsOpen ? 'Close the wallet' : 'Wallet'}
+              aria-label={pointsOpen ? t('m-mobile-chat-input-wallet-close') : t('m-mobile-chat-input-wallet')}
             >
               {/* The amount, drifting up off the icon and dissolving.
                   Amber rather than the theme accent, on purpose: the accent is
@@ -1283,23 +1283,23 @@ const MobileChatInputImpl: React.FC<Props> = ({
           aria-label={
             endMode === 'send'
               ? slowWait > 0
-                ? `Send again in ${slowWait} seconds`
+                ? t('m-mobile-chat-input-send-wait', { count: slowWait })
                 : composerCheer
-                  ? `Cheer ${composerCheer.total} bits`
-                  : 'Send'
+                  ? t('m-mobile-chat-input-cheer', { count: composerCheer.total })
+                  : t('m-mobile-chat-input-send')
               : endMode === 'keyboardUp'
-                ? 'Show keyboard'
+                ? t('m-mobile-chat-input-keyboard-show')
                 : endMode === 'keyboard'
-                ? 'Hide keyboard'
+                ? t('m-mobile-chat-input-keyboard-hide')
                 : endMode === 'tray'
                   ? inboxOpenHere
-                    ? 'Close the inbox'
+                    ? t('m-mobile-chat-input-inbox-close')
                     : inboxUnread > 0
-                      ? `Inbox, ${inboxUnread} new`
-                      : 'Inbox'
+                      ? t('m-mobile-chat-input-inbox-new', { count: inboxUnread })
+                      : t('m-mobile-chat-input-inbox')
                   : trayFolded && inboxUnread > 0
-                    ? `Chat options, ${inboxUnread} new in the inbox`
-                    : 'Chat options'
+                    ? t('m-mobile-chat-input-options-new', { count: inboxUnread })
+                    : t('m-mobile-chat-input-options')
           }
         >
           <span

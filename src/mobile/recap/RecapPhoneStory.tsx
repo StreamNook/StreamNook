@@ -26,6 +26,7 @@ import {
   TWITCH_PURPLE,
 } from '../../components/recap/recapStoryLogic';
 import { TwitchGlyph } from '../../components/ui/TwitchGlyph';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import type { RecapClip, RecapStoryAnswer, ShareAction } from '../../types/recap';
 import { duckLiveAudio } from '../player/liveVideo';
@@ -34,7 +35,6 @@ import { usePageState } from '../ui/usePageState';
 
 /** The phone shares through the system sheet first, then Downloads, then the link. */
 const PHONE_SHARE: readonly ShareAction[] = ['share', 'save', 'link'];
-const INTRO_HINT = 'Tap or swipe for the next card';
 const FAILED: RecapStoryAnswer = { state: 'failed' };
 /** 9:16, as tall as the screen allows; the card views size their type to it. */
 const COLUMN_STYLE = { aspectRatio: '9 / 16', containerType: 'inline-size', ...RECAP_STAGE_TEXT } as React.CSSProperties;
@@ -54,6 +54,7 @@ interface Press {
 }
 
 export const RecapPhoneStory: React.FC<{ initialYear: number; onClose: () => void }> = ({ initialYear, onClose }) => {
+  const t = useT();
   const [year, setYear] = useState(initialYear);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // The year chips stay while another year loads.
@@ -216,7 +217,7 @@ export const RecapPhoneStory: React.FC<{ initialYear: number; onClose: () => voi
     ) : (
       <div className="flex flex-1 flex-col items-center justify-center gap-3" role="status">
         <PenroseMarch size={48} />
-        <p className="text-sm text-textSecondary">Rounding up your year…</p>
+        <p className="text-sm text-textSecondary">{t('m-recap-phone-story-loading')}</p>
       </div>
     );
   } else if (onShareCard) {
@@ -226,7 +227,7 @@ export const RecapPhoneStory: React.FC<{ initialYear: number; onClose: () => voi
       <RecapCardView
         card={card}
         story={story}
-        hint={at === 0 ? INTRO_HINT : undefined}
+        hint={at === 0 ? t('m-recap-phone-story-intro-hint') : undefined}
         onMediaError={mediaError}
         onOpenClip={openClip}
         onPlayingChange={onPlayingChange}
@@ -248,7 +249,7 @@ export const RecapPhoneStory: React.FC<{ initialYear: number; onClose: () => voi
         ref={columnRef}
         data-recap-column=""
         role="group"
-        aria-label={`Twitch Recap ${year}`}
+        aria-label={t('m-recap-phone-story-label', { year: String(year) })}
         className="relative flex h-full max-w-full flex-col overflow-hidden"
         style={COLUMN_STYLE}
       >
@@ -265,12 +266,12 @@ export const RecapPhoneStory: React.FC<{ initialYear: number; onClose: () => voi
                 <RecapYearChips years={years} selected={year} onPick={chooseYear} />
               </div>
             ) : (
-              <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-textPrimary">{`Your ${year} Recap`}</span>
+              <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-textPrimary">{t('m-recap-phone-story-title', { year: String(year) })}</span>
             )}
             <button
               type="button"
               data-recap-close=""
-              aria-label="Close Recap"
+              aria-label={t('m-recap-phone-story-close')}
               onClick={onClose}
               className="chrome-glaze chrome-glaze--control flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-textPrimary active:opacity-75"
             >

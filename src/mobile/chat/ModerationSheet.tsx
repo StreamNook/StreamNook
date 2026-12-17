@@ -17,6 +17,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { ArrowDown, ArrowUp, CaretRight, Flag, SlidersHorizontal, StopCircle } from 'phosphor-react';
+import { useT, type TranslateFn } from '../../i18n';
+import { useFormat, type AppFormatter } from '../../i18n/format';
 import { MobileSheet } from '../ui/MobileSheet';
 import { useAutomodStore, type HeldMessage } from '../../stores/automodStore';
 import { UNBAN_REPLY_MAX, useUnbanRequests, type UnbanRequest } from '../../components/chat/unbanRequests';
@@ -51,19 +53,17 @@ interface Props {
   onManageChannel: () => void;
 }
 
-const AGO = new Intl.RelativeTimeFormat([], { numeric: 'auto', style: 'short' });
-
 /** "2 min. ago", the phone's own words for how long ago. */
-function ago(atMs: number): string {
+function ago(atMs: number, fmt: AppFormatter): string {
   const secs = Math.round((atMs - Date.now()) / 1000);
   const abs = Math.abs(secs);
-  if (abs < 60) return AGO.format(secs, 'second');
-  if (abs < 3600) return AGO.format(Math.round(secs / 60), 'minute');
-  if (abs < 86400) return AGO.format(Math.round(secs / 3600), 'hour');
-  return AGO.format(Math.round(secs / 86400), 'day');
+  if (abs < 60) return fmt.relative(secs, 'second', 'short');
+  if (abs < 3600) return fmt.relative(Math.round(secs / 60), 'minute', 'short');
+  if (abs < 86400) return fmt.relative(Math.round(secs / 3600), 'hour', 'short');
+  return fmt.relative(Math.round(secs / 86400), 'day', 'short');
 }
 
-const words = (err: unknown) => (typeof err === 'string' ? err : 'That did not go through');
+const words = (err: unknown, t: TranslateFn) => (typeof err === 'string' ? err : t('m-moderation-sheet-failed'));
 
 const heldId = (m: HeldMessage) => m.message_id;
 const requestId = (r: UnbanRequest) => r.id;
@@ -81,16 +81,19 @@ const Outcome: React.FC<{ line: string; tone: 'good' | 'bad' | 'quiet'; tall?: b
 );
 
 /** "N new" in a section's heading: what arrived while the sheet is open, shown only on a tap. */
-const NewPill: React.FC<{ count: number; onPress: () => void; below?: boolean }> = ({ count, onPress, below }) => (
-  <button
-    type="button"
-    onClick={onPress}
-    className="flex items-center gap-1 text-[12px] font-semibold normal-case tracking-normal text-accent"
-  >
-    {below ? <ArrowDown size={11} weight="bold" /> : <ArrowUp size={11} weight="bold" />}
-    {count} new
-  </button>
-);
+const NewPill: React.FC<{ count: number; onPress: () => void; below?: boolean }> = ({ count, onPress, below }) => {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      onClick={onPress}
+      className="flex items-center gap-1 text-[12px] font-semibold normal-case tracking-normal text-accent"
+    >
+      {below ? <ArrowDown size={11} weight="bold" /> : <ArrowUp size={11} weight="bold" />}
+      {t('m-moderation-sheet-new', { count })}
+    </button>
+  );
+};
 
 interface HeldRowProps {
   message: HeldMessage;
@@ -102,12 +105,13 @@ interface HeldRowProps {
 }
 
 const HeldRow: React.FC<HeldRowProps> = ({ message: m, settled, book, busy, onDecide }) => {
+  const t = useT();
   const armed = useArmed(book, `held:${m.message_id}`);
   return (
     <div className="px-3 py-2.5">
       <div className="flex items-center gap-1.5 text-[12px] font-semibold text-warning">
         <Flag size={12} weight="fill" />
-        {m.label ?? 'Held by AutoMod'}
+        {m.label ?? t('m-moderation-sheet-held')}
       </div>
       <p className="mt-1 text-[14px] leading-snug text-textPrimary [overflow-wrap:anywhere]">
         <span className="font-bold">{m.user_name || m.user_login}</span>: {m.text}
@@ -116,8 +120,8 @@ const HeldRow: React.FC<HeldRowProps> = ({ message: m, settled, book, busy, onDe
         <Outcome line={settled.line} tone={settled.tone} />
       ) : (
         <div className="mt-2 flex gap-2">
-          <DecideButton label="Allow" tone="allow" armed={armed} busy={busy} onPress={() => onDecide(m, true)} />
-          <DecideButton label="Deny" tone="deny" armed={armed} busy={busy} onPress={() => onDecide(m, false)} />
+          <DecideButton label={t('m-moderation-sheet-allow')} tone="allow" armed={armed} busy={busy} onPress={() => onDecide(m, true)} />
+          <DecideButton label={t('m-moderation-sheet-deny')} tone="deny" armed={armed} busy={busy} onPress={() => onDecide(m, false)} />
         </div>
       )}
     </div>
@@ -135,6 +139,7 @@ interface RequestRowProps {
 }
 
 const RequestRow: React.FC<RequestRowProps> = ({ request: r, settled, book, busy, reply, onReply, onAnswer }) => {
+  const t = useT();
   const armed = useArmed(book, `request:${r.id}`);
   return (
     <div className="px-3 py-2.5">
@@ -151,14 +156,14 @@ const RequestRow: React.FC<RequestRowProps> = ({ request: r, settled, book, busy
             value={reply}
             onChange={(e) => onReply(e.target.value)}
             maxLength={UNBAN_REPLY_MAX}
-            placeholder="Reply they'll see (optional)"
+            placeholder={t('m-moderation-sheet-reply-placeholder')}
             enterKeyHint="done"
-            aria-label={`Reply to ${r.user_name || r.user_login}`}
+            aria-label={t('m-moderation-sheet-reply-to', { name: r.user_name || r.user_login })}
             className="mt-2 h-9 w-full min-w-0 rounded-[10px] bg-white/[0.06] px-3 text-[14px] text-textPrimary outline-none placeholder:text-textMuted"
           />
           <div className="mt-2 flex gap-2">
-            <DecideButton label="Approve" tone="allow" armed={armed} busy={busy} onPress={() => onAnswer(r, true)} />
-            <DecideButton label="Deny" tone="deny" armed={armed} busy={busy} onPress={() => onAnswer(r, false)} />
+            <DecideButton label={t('m-moderation-sheet-approve')} tone="allow" armed={armed} busy={busy} onPress={() => onAnswer(r, true)} />
+            <DecideButton label={t('m-moderation-sheet-deny')} tone="deny" armed={armed} busy={busy} onPress={() => onAnswer(r, false)} />
           </div>
         </>
       )}
@@ -177,6 +182,8 @@ interface LogRowProps {
 }
 
 const LogRow: React.FC<LogRowProps> = ({ entry: e, log, lifted, book, busy, onLift }) => {
+  const t = useT();
+  const fmt = useFormat();
   const armed = useArmed(book, `log:${e.id}`);
   const [expired, setExpired] = useState(() => hasExpired(e, Date.now()));
   useEffect(() => {
@@ -184,17 +191,17 @@ const LogRow: React.FC<LogRowProps> = ({ entry: e, log, lifted, book, busy, onLi
     const timer = window.setTimeout(() => setExpired(true), Math.max(0, e.expires_at_ms - Date.now()));
     return () => window.clearTimeout(timer);
   }, [expired, e.expires_at_ms]);
-  const lift = liftState(e, log, expired);
+  const lift = liftState(e, log, expired, t);
   return (
     <div className="flex items-start gap-2.5 px-3 py-2.5">
       <div className="min-w-0 flex-1">
         <div className="text-[14px] text-textPrimary">{e.line}</div>
         {e.quote && <div className="mt-0.5 text-[13px] leading-snug text-textSecondary [overflow-wrap:anywhere]">“{e.quote}”</div>}
-        <div className="mt-0.5 text-[12px] text-textMuted">{ago(e.at_ms)}</div>
+        <div className="mt-0.5 text-[12px] text-textMuted">{ago(e.at_ms, fmt)}</div>
       </div>
       {lift.kind === 'live' && !lifted && (
         <DecideButton
-          label={e.action === 'timeout' ? 'Lift timeout' : 'Unban'}
+          label={e.action === 'timeout' ? t('m-moderation-sheet-lift-timeout') : t('m-moderation-sheet-unban')}
           tone="link"
           armed={armed}
           busy={busy}
@@ -213,6 +220,7 @@ const LogRow: React.FC<LogRowProps> = ({ entry: e, log, lifted, book, busy, onLi
 type Settled = { line: string; tone: 'good' | 'bad' | 'quiet' };
 
 export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, channelLogin, onManageChannel }) => {
+  const t = useT();
   const channel = channelLogin.toLowerCase();
   const held = useAutomodStore((s) => s.held[channel]);
   const resolved = useAutomodStore((s) => s.resolved);
@@ -344,11 +352,13 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
   const heldSettled = (m: HeldMessage): Settled | null => {
     const id = m.message_id;
     const own = decided[id];
-    if (own) return { line: own, tone: own === 'Allowed' ? 'good' : 'bad' };
+    if (own) {
+      return { line: heldSettledLine({ status: own === 'Allowed' ? 'approved' : 'denied' }, t), tone: own === 'Allowed' ? 'good' : 'bad' };
+    }
     // Your own act on its way keeps the row as it is until the answer.
     if (liveHeld.has(id) || busy === id) return null;
     const r = resolved[id];
-    return { line: heldSettledLine(r), tone: r?.status === 'approved' ? 'good' : r?.status === 'denied' ? 'bad' : 'quiet' };
+    return { line: heldSettledLine(r, t), tone: r?.status === 'approved' ? 'good' : r?.status === 'denied' ? 'bad' : 'quiet' };
   };
 
   const decide = async (message: HeldMessage, allow: boolean) => {
@@ -369,10 +379,15 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
   const liveRequests = new Set(unbanRequests.map(requestId));
   const requestSettled = (r: UnbanRequest): Settled | null => {
     const own = unbanDecided[r.id];
-    if (own) return { line: own, tone: own === 'Approved' ? 'good' : 'bad' };
+    if (own) {
+      return {
+        line: own === 'Approved' ? t('m-moderation-sheet-approved') : t('m-moderation-sheet-denied'),
+        tone: own === 'Approved' ? 'good' : 'bad',
+      };
+    }
     if (liveRequests.has(r.id) || busy === r.id) return null;
     const s = unbanSettled[r.id];
-    return { line: requestSettledLine(s), tone: s?.action === 'denied' ? 'bad' : s ? 'good' : 'quiet' };
+    return { line: requestSettledLine(s, t), tone: s?.action === 'denied' ? 'bad' : s ? 'good' : 'quiet' };
   };
 
   const answerUnban = async (request: UnbanRequest, approve: boolean) => {
@@ -399,10 +414,10 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
         action: { kind: 'unban', timeout: entry.action === 'timeout' },
       });
       setLogNote(null);
-      setLifted((cur) => ({ ...cur, [entry.id]: entry.action === 'timeout' ? 'Timeout lifted' : 'Unbanned' }));
+      setLifted((cur) => ({ ...cur, [entry.id]: entry.action === 'timeout' ? t('m-moderation-sheet-timeout-lifted') : t('m-moderation-sheet-unbanned') }));
       Logger.debug('[Moderation] lifted:', outcome.message);
     } catch (err) {
-      setLogNote(words(err));
+      setLogNote(words(err, t));
     } finally {
       setBusy(null);
     }
@@ -414,11 +429,11 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
     setBusy('phrase');
     try {
       await invoke('add_blocked_term', { broadcasterId: channelId, text });
-      setPhraseNote(`Blocked “${text}”`);
+      setPhraseNote(t('m-moderation-sheet-blocked', { text }));
       setBlocked(text);
       setPhrase('');
     } catch (err) {
-      setPhraseNote(words(err));
+      setPhraseNote(words(err, t));
     } finally {
       setBusy(null);
     }
@@ -431,10 +446,10 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
     setBusy('phrase');
     try {
       await invoke('remove_blocked_term', { broadcasterId: channelId, text });
-      setPhraseNote(`Unblocked “${text}”`);
+      setPhraseNote(t('m-moderation-sheet-unblocked', { text }));
       setBlocked(null);
     } catch (err) {
-      setPhraseNote(words(err));
+      setPhraseNote(words(err, t));
     } finally {
       setBusy(null);
     }
@@ -453,15 +468,15 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
   const asking = requestRows.filter((r) => liveRequests.has(r.id) && !unbanDecided[r.id]).length;
 
   return (
-    <MobileSheet open={open} onClose={onClose} title="Moderation" maxHeightFraction={0.85}>
+    <MobileSheet open={open} onClose={onClose} title={t('m-moderation-sheet-title')} maxHeightFraction={0.85}>
       <div key={openings} className="px-3 pb-4">
         <div className={`${heading} flex items-baseline justify-between`}>
-          {waiting > 0 ? `Held by AutoMod · ${waiting}` : 'Held by AutoMod'}
+          {waiting > 0 ? t('m-moderation-sheet-held-count', { count: waiting }) : t('m-moderation-sheet-held')}
           {heldWaiting > 0 && <NewPill count={heldWaiting} below onPress={showHeld} />}
         </div>
         <div className="glass-panel divide-y divide-white/[0.06] overflow-hidden">
           {heldRows.length === 0 ? (
-            <p className="px-3 py-3 text-[13px] text-textMuted">Nothing held right now.</p>
+            <p className="px-3 py-3 text-[13px] text-textMuted">{t('m-moderation-sheet-nothing-held')}</p>
           ) : (
             heldRows.map((m) => (
               <HeldRow
@@ -478,12 +493,12 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
         {heldNote && <p className={note}>{heldNote}</p>}
 
         <div className={`${heading} flex items-baseline justify-between`}>
-          {asking > 0 ? `Unban requests · ${asking}` : 'Unban requests'}
+          {asking > 0 ? t('m-moderation-sheet-requests-count', { count: asking }) : t('m-moderation-sheet-requests')}
           {requestsWaiting > 0 && <NewPill count={requestsWaiting} below onPress={showRequests} />}
         </div>
         <div className="glass-panel divide-y divide-white/[0.06] overflow-hidden">
           {requestRows.length === 0 ? (
-            <p className="px-3 py-3 text-[13px] text-textMuted">No one is asking to be unbanned right now.</p>
+            <p className="px-3 py-3 text-[13px] text-textMuted">{t('m-moderation-sheet-no-requests')}</p>
           ) : (
             requestRows.map((r) => (
               <RequestRow
@@ -502,13 +517,13 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
         {unbanNote && <p className={note}>{unbanNote}</p>}
 
         <div className={`${heading} flex items-baseline justify-between`}>
-          Recent actions
+          {t('m-moderation-sheet-recent-actions')}
           {incoming.length > 0 && <NewPill count={incoming.length} onPress={showIncoming} />}
         </div>
         <div className="glass-panel divide-y divide-white/[0.06] overflow-hidden">
           {/* Drawn once the sections above have loaded, so their rows never push its Unban buttons down. */}
           {log == null || !heldReady || !requestsReady ? null : log.length === 0 && incoming.length === 0 ? (
-            <p className="px-3 py-3 text-[13px] text-textMuted">No moderator actions since you opened this chat.</p>
+            <p className="px-3 py-3 text-[13px] text-textMuted">{t('m-moderation-sheet-no-actions')}</p>
           ) : (
             log.map((e) => (
               <LogRow
@@ -525,14 +540,14 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
         </div>
         {logNote && <p className={note}>{logNote}</p>}
 
-        <div className={heading}>Room</div>
+        <div className={heading}>{t('m-moderation-sheet-room')}</div>
         <div className="glass-panel divide-y divide-white/[0.06] overflow-hidden">
           <div className="flex items-center gap-2 px-3 py-1.5">
             <input
               value={phrase}
               onChange={(e) => setPhrase(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void blockPhrase()}
-              placeholder="Block a phrase"
+              placeholder={t('m-moderation-sheet-block-placeholder')}
               enterKeyHint="done"
               autoCapitalize="off"
               autoCorrect="off"
@@ -544,19 +559,19 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
               onClick={() => void blockPhrase()}
               className="shrink-0 px-1 text-[14px] font-semibold text-accent disabled:opacity-40"
             >
-              Block
+              {t('m-moderation-sheet-block')}
             </button>
           </div>
           {nukes > 0 ? (
             <button type="button" onClick={() => void stopNukes()} className="flex h-11 w-full items-center gap-2.5 px-3 text-left text-[14px] text-error">
               <StopCircle size={18} />
-              Stop the running /nuke
+              {t('m-moderation-sheet-stop-nuke')}
             </button>
           ) : (
             nukeSeen && (
               <div className="flex h-11 w-full items-center gap-2.5 px-3 text-[14px] text-textMuted">
                 <StopCircle size={18} />
-                No /nuke running
+                {t('m-moderation-sheet-no-nuke')}
               </div>
             )
           )}
@@ -569,7 +584,7 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
             className="flex h-11 w-full items-center gap-2.5 px-3 text-left text-[14px] text-textPrimary"
           >
             <SlidersHorizontal size={18} className="text-textSecondary" />
-            <span className="flex-1">Chat modes and Shield Mode</span>
+            <span className="flex-1">{t('m-moderation-sheet-chat-modes')}</span>
             <CaretRight size={16} className="text-textMuted" />
           </button>
         </div>
@@ -583,7 +598,7 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
                 onClick={() => void unblock()}
                 className="shrink-0 px-1 pt-1.5 text-[12.5px] font-semibold text-accent disabled:opacity-50"
               >
-                Undo
+                {t('common-undo')}
               </button>
             )}
           </div>

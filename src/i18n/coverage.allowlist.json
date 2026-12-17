@@ -381,6 +381,96 @@
     "reason": "English option labels kept next to labelKey; readers draw t(labelKey)"
   },
   {
+    "file": "src/components/multi-nook/useMultiNookPlayer.ts",
+    "text": "Can't play this quality here",
+    "reason": "Error id compared against the displayed error in MultiNookCell and NookPopoutWindow; the popout translates it where it is drawn"
+  },
+  {
+    "file": "src/components/multichat/ChatOnlySettingsModal.tsx",
+    "text": "Account Connections",
+    "reason": "Search stand-in title, translated by SettingsSearchResults through settings-row-account-connections"
+  },
+  {
+    "file": "src/components/multichat/ChatOnlySettingsModal.tsx",
+    "text": "Chat",
+    "reason": "Settings index tab id passed to searchSettings, never drawn"
+  },
+  {
+    "file": "src/components/multichat/ChatOnlySettingsModal.tsx",
+    "text": "Collect while hidden",
+    "reason": "Search stand-in title and SettingsRow title, translated through settings-row-collect-while-hidden"
+  },
+  {
+    "file": "src/components/multichat/ChatOnlySettingsModal.tsx",
+    "text": "Mod logs and activity",
+    "reason": "Search stand-in section name and SettingsSection label, translated through settings-section-mod-logs-and-activity"
+  },
+  {
+    "file": "src/components/multichat/ChatOnlySettingsModal.tsx",
+    "text": "Theme",
+    "reason": "Search stand-in entry: its title, section and keywords are translated by SettingsSearchResults through settings-row-, settings-section- and settings-desc- keys"
+  },
+  {
+    "file": "src/components/multichat/ChatOnlySettingsModal.tsx",
+    "text": "color theme palette dark light appearance look for your chat windows",
+    "reason": "Search stand-in keywords, translated by SettingsSearchResults through its settings-desc- key"
+  },
+  {
+    "file": "src/components/multichat/ChatOnlySettingsModal.tsx",
+    "text": "connect link sign in log in twitch kick youtube account platform",
+    "reason": "Search stand-in keywords, translated by SettingsSearchResults through its settings-desc- key"
+  },
+  {
+    "file": "src/components/multichat/ChatOnlySettingsModal.tsx",
+    "text": "keep collecting while closed panes panels activity feed moderator mod log events memory",
+    "reason": "Search stand-in keywords, translated by SettingsSearchResults through its settings-desc- key"
+  },
+  {
+    "file": "src/components/multichat/MultiChatThemePicker.tsx",
+    "text": "Aa",
+    "reason": "Type specimen drawn on each theme swatch, the same letters in every language"
+  },
+  {
+    "file": "src/components/profile/memberProfile.ts",
+    "text": "BTTV Pro",
+    "reason": "BTTV Pro is the product name of a third-party badge and stays as the brand writes it"
+  },
+  {
+    "file": "src/components/profile/plateStyle.ts",
+    "text": "color-mix(in srgb, 35%, transparent)",
+    "reason": "CSS color expression, never shown as text"
+  },
+  {
+    "file": "src/components/profile/watch/WatchSection.tsx",
+    "text": "UTC",
+    "reason": "UTC is the international time standard abbreviation, written the same in every language"
+  },
+  {
+    "file": "src/components/profile/watch/WatchSection.tsx",
+    "text": "color-mix(in srgb, %, transparent)",
+    "reason": "CSS color expression, never shown as text"
+  },
+  {
+    "file": "src/components/profile/watch/WatchSection.tsx",
+    "text": "color-mix(in srgb, var(--sn-watch-t1) %, transparent)",
+    "reason": "CSS color expression, never shown as text"
+  },
+  {
+    "file": "src/components/recap/RecapCards.tsx",
+    "text": "color-mix(in srgb, %, )",
+    "reason": "A CSS color-mix expression, never shown to people"
+  },
+  {
+    "file": "src/components/recap/RecapShelf.tsx",
+    "text": "radial-gradient(80% 110% at 100% 100%, color-mix(in srgb, 55%, transparent), transparent 65%)",
+    "reason": "A CSS gradient, never shown to people"
+  },
+  {
+    "file": "src/components/recap/RecapShelf.tsx",
+    "text": "radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, 70%, transparent), transparent 70%)",
+    "reason": "A CSS gradient, never shown to people"
+  },
+  {
     "file": "src/components/search/PaletteRowIcon.tsx",
     "text": "color-mix(in srgb, #9146FF 16%, transparent)",
     "reason": "CSS color value, not shown text"
@@ -514,6 +604,51 @@
     "file": "src/components/settings/ChatPreview.tsx",
     "text": "SampleChatter",
     "reason": "A sample username"
+  },
+  {
+    "file": "src/components/settings/CommandPaletteSettings.tsx",
+    "kind": "array",
+    "reason": "Snippet category ids and key caps (Home, End); the category names shown come from the category key map"
+  },
+  {
+    "file": "src/components/settings/IgnoredPhrasesSettings.tsx",
+    "text": "Aa",
+    "reason": "Universal symbol for case sensitivity on a small chip, same in every language"
+  },
+  {
+    "file": "src/components/settings/ImageUploadSettings.tsx",
+    "text": "file",
+    "reason": "Example form field name that the upload host expects literally"
+  },
+  {
+    "file": "src/components/settings/InterfaceSettings.tsx",
+    "text": "Chat",
+    "reason": "Canonical English kept next to its key settings-opt-chat; shown through the key"
+  },
+  {
+    "file": "src/components/settings/InterfaceSettings.tsx",
+    "text": "Follows",
+    "reason": "Canonical English kept next to its key settings-opt-follows; shown through the key"
+  },
+  {
+    "file": "src/components/settings/InterfaceSettings.tsx",
+    "text": "Follows, favorites and live alerts",
+    "reason": "Canonical English the settings search reads; shown through settings-hidden-realm-follows"
+  },
+  {
+    "file": "src/components/settings/InterfaceSettings.tsx",
+    "text": "Search",
+    "reason": "Canonical English kept next to its key settings-opt-search; shown through the key"
+  },
+  {
+    "file": "src/components/settings/InterfaceSettings.tsx",
+    "text": "Search results",
+    "reason": "Canonical English the settings search reads; shown through settings-hidden-realm-search"
+  },
+  {
+    "file": "src/components/settings/InterfaceSettings.tsx",
+    "text": "Their chat messages",
+    "reason": "Canonical English the settings search reads; shown through settings-hidden-realm-chat"
   },
   {
     "file": "src/components/settings/ModSliderSteps.tsx",
@@ -686,9 +821,179 @@
     "reason": "an example Windows folder path for the field, not a sentence"
   },
   {
+    "file": "src/components/songs/SongsPanel.tsx",
+    "text": "0px px / 100% px no-repeat, var(--flyout-heading-fill)",
+    "reason": "A CSS background value, never shown to people"
+  },
+  {
+    "file": "src/components/songs/songLinks.ts",
+    "text": "Shazam",
+    "reason": "Brand name of the music service, shown as its link label"
+  },
+  {
+    "file": "src/components/songs/songLinks.ts",
+    "text": "Shazam",
+    "reason": "Brand name of the music service, passed into the toast label"
+  },
+  {
     "file": "src/components/ui/LanguagePicker.tsx",
     "text": "English",
     "reason": "Fallback name of a language in its own language, never translated"
+  },
+  {
+    "file": "src/mobile/chat/BlockedTermsPage.tsx",
+    "text": "px-3 pb-1.5 text-[12px] font-semibold uppercase tracking-wide text-textMuted",
+    "reason": "Tailwind class names, not shown text"
+  },
+  {
+    "file": "src/mobile/chat/MobileChatInput.tsx",
+    "text": "drop-shadow(0 0 7px rgba(234,179,8,0.95)) brightness(1.55)",
+    "reason": "CSS filter value for an animation, not shown text"
+  },
+  {
+    "file": "src/mobile/chat/MobileChatInput.tsx",
+    "text": "drop-shadow(0 0 7px rgba(234,179,8,0.95)) brightness(1.55)",
+    "reason": "CSS filter value for an animation, not shown text"
+  },
+  {
+    "file": "src/mobile/chat/MobileChatPane.tsx",
+    "text": "Twitch allows nothing on it (own , role , sender badges )",
+    "reason": "Developer log line written with Logger.warn, never shown on screen."
+  },
+  {
+    "file": "src/mobile/chat/MobileChatPane.tsx",
+    "text": "Twitch has not echoed this line yet, so it has no id to delete",
+    "reason": "Developer log line written with Logger.warn, never shown on screen."
+  },
+  {
+    "file": "src/mobile/chat/ModerationSheet.tsx",
+    "text": "px-1 pb-1.5 pt-4 text-[12px] font-semibold uppercase tracking-[0.05em] text-textMuted",
+    "reason": "CSS class names for a heading, not text."
+  },
+  {
+    "file": "src/mobile/chat/SwipeModerator.tsx",
+    "text": "color-mix(in srgb, 60%, #000)",
+    "reason": "CSS color expression, not text."
+  },
+  {
+    "file": "src/mobile/chat/replySwipe.ts",
+    "text": "Swipe left on a message to reply",
+    "reason": "English reference text exported for the parity test against replySwipeCases.json; the hint drawn on screen comes from the m-reply-swipe-hint keys."
+  },
+  {
+    "file": "src/mobile/chat/replySwipe.ts",
+    "text": "Swipe left to reply",
+    "reason": "English reference text exported for the parity test against replySwipeCases.json; the hint drawn on screen comes from the m-reply-swipe-hint keys."
+  },
+  {
+    "file": "src/mobile/chat/replySwipe.ts",
+    "text": "Swipe right on a message to reply",
+    "reason": "English reference text exported for the parity test against replySwipeCases.json; the hint drawn on screen comes from the m-reply-swipe-hint keys."
+  },
+  {
+    "file": "src/mobile/chat/replySwipe.ts",
+    "text": "Swipe right to reply",
+    "reason": "English reference text exported for the parity test against replySwipeCases.json; the hint drawn on screen comes from the m-reply-swipe-hint keys."
+  },
+  {
+    "file": "src/mobile/chat/swipeSteps.ts",
+    "text": "color-mix(in srgb, var(--color-error) %, var(--color-warning))",
+    "reason": "CSS color expression, not text."
+  },
+  {
+    "file": "src/mobile/chat/swipeSteps.ts",
+    "text": "color-mix(in srgb, var(--color-text-secondary) 75%, #334155)",
+    "reason": "CSS color expression, not text."
+  },
+  {
+    "file": "src/mobile/chat/useChatWatchdog.ts",
+    "text": "Connection may be stale",
+    "reason": "Prefix the connection store writes into its error string and this hook compares against; it is matched in code, not drawn."
+  },
+  {
+    "file": "src/mobile/player/MobilePlayer.tsx",
+    "text": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9' width='16' height='9'/%3E",
+    "reason": "A transparent SVG data URI used as the video poster; it holds no words."
+  },
+  {
+    "file": "src/mobile/player/turnPicture.ts",
+    "text": "Turn back",
+    "reason": "The plain English label kept for its unit tests; the player draws turnLabelKey through the catalog."
+  },
+  {
+    "file": "src/mobile/player/turnPicture.ts",
+    "text": "Turn picture",
+    "reason": "The plain English label kept for its unit tests; the player draws turnLabelKey through the catalog."
+  },
+  {
+    "file": "src/mobile/player/turnPicture.ts",
+    "text": "Turn the other way",
+    "reason": "The plain English label kept for its unit tests; the player draws turnLabelKey through the catalog."
+  },
+  {
+    "file": "src/mobile/profile/profileSheetSample.ts",
+    "kind": "prop:title",
+    "reason": "Test fixture that mirrors the Rust golden sheet; it is never drawn by the app."
+  },
+  {
+    "file": "src/mobile/profile/profileSheetSample.ts",
+    "kind": "prop:description",
+    "reason": "Test fixture that mirrors the Rust golden sheet; it is never drawn by the app."
+  },
+  {
+    "file": "src/mobile/profile/profileSheetSample.ts",
+    "kind": "prop:label",
+    "reason": "Test fixture that mirrors the Rust golden sheet; it is never drawn by the app."
+  },
+  {
+    "file": "src/mobile/profile/profileSheetSample.ts",
+    "kind": "prop:roast",
+    "reason": "Test fixture that mirrors the Rust golden sheet; it is never drawn by the app."
+  },
+  {
+    "file": "src/mobile/profile/profileSheetSample.ts",
+    "kind": "prop:caption",
+    "reason": "Test fixture that mirrors the Rust golden sheet; it is never drawn by the app."
+  },
+  {
+    "file": "src/mobile/profile/profileSheetSample.ts",
+    "kind": "prop:detail",
+    "reason": "Test fixture that mirrors the Rust golden sheet; it is never drawn by the app."
+  },
+  {
+    "file": "src/mobile/profile/profileSheetSample.ts",
+    "kind": "prop:name",
+    "reason": "Test fixture that mirrors the Rust golden sheet; it is never drawn by the app."
+  },
+  {
+    "file": "src/mobile/profile/profileSheetSample.ts",
+    "kind": "prop:hint",
+    "reason": "Test fixture that mirrors the Rust golden sheet; it is never drawn by the app."
+  },
+  {
+    "file": "src/mobile/screens/MobileNotificationsSettings.tsx",
+    "text": "Display name",
+    "reason": "Passed as a SettingsRow title; the primitive translates it through settings-row-display-name."
+  },
+  {
+    "file": "src/mobile/screens/MobileNotificationsSettings.tsx",
+    "text": "Highlight words",
+    "reason": "Passed as a SettingsRow title; the primitive translates it through settings-row-highlight-words."
+  },
+  {
+    "file": "src/mobile/screens/MobileNotificationsSettings.tsx",
+    "text": "Name without @",
+    "reason": "Passed as a SettingsRow title; the primitive translates it through settings-row-name-without."
+  },
+  {
+    "file": "src/mobile/screens/MobileNotificationsSettings.tsx",
+    "text": "Notify me about",
+    "reason": "Settings catalog section id used to pick the row icon; never drawn."
+  },
+  {
+    "file": "src/mobile/screens/MobileNotificationsSettings.tsx",
+    "text": "Which channels",
+    "reason": "Settings catalog row id used to pick the row icon; never drawn."
   },
   {
     "file": "src/mobile/screens/SettingsScreen.tsx",

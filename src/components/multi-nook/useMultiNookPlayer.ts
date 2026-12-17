@@ -42,6 +42,7 @@ import { isViewerPlay, shouldKeepHeldPause } from './keepHeldPause';
 import { isMediaHeld, syncTileVolume } from '../../utils/mediaHold';
 import { formatUptimeClock } from '../../utils/streamStats';
 import { isAbove1080, noteTierPlayed, noteTierStepDown } from '../../utils/tierRefusal';
+import { t as translate } from '../../i18n';
 
 /** Whether the tile `streamId` plays the signed-in account's own Twitch
  *  channel, compared by login the way the Own channel shortcut finds it. */
@@ -386,7 +387,7 @@ export const useMultiNookPlayer = ({
     const onNativeError = () => {
       if ((isDirectVideo || !Hls.isSupported()) && video?.error) {
         setIsBuffering(false);
-        setError("Couldn't load this stream");
+        setError(translate('use-multi-nook-player-load-failed'));
       }
     };
 
@@ -813,18 +814,18 @@ export const useMultiNookPlayer = ({
                     return;
                   }
                   if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-                    setError('Video hiccup, recovering');
+                    setError(translate('use-multi-nook-player-hiccup'));
                     hls.recoverMediaError();
                     resumeLoadAfterRecover(hls, park);
                   } else {
-                    setError('Reconnecting...');
+                    setError(translate('use-multi-nook-player-reconnecting'));
                     if (!park?.loadStopped) hls.startLoad();
                   }
                 } else if (unsupported) {
                   setError(CODEC_UNPLAYABLE);
                 } else {
                   // Shown until the tile plays again (onPlaying clears it).
-                  setError('Video hiccup, recovering');
+                  setError(translate('use-multi-nook-player-hiccup'));
                   hls.recoverMediaError();
                   resumeLoadAfterRecover(hls, park);
                 }
@@ -833,17 +834,17 @@ export const useMultiNookPlayer = ({
           }
           switch (data.type) {
             case Hls.ErrorTypes.NETWORK_ERROR:
-              setError('Reconnecting...');
+              setError(translate('use-multi-nook-player-reconnecting'));
               // A parked tile stopped its downloads on purpose; its play restarts them.
               if (!park?.loadStopped) hls.startLoad();
               break;
             case Hls.ErrorTypes.MEDIA_ERROR:
-              setError('Video hiccup, recovering');
+              setError(translate('use-multi-nook-player-hiccup'));
               hls.recoverMediaError();
               resumeLoadAfterRecover(hls, park);
               break;
             default:
-              setError('This stream stopped playing');
+              setError(translate('use-multi-nook-player-stopped'));
               hls.destroy();
               break;
           }

@@ -13,6 +13,7 @@ import { X } from 'lucide-react';
 import { sentenceFrom, TWITCH_PURPLE } from '../../components/recap/recapStoryLogic';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_BANNER, GLAZE_PILL } from '../../components/ui/glazeButtons';
 import { TwitchGlyph } from '../../components/ui/TwitchGlyph';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { MobileSheet } from '../ui/MobileSheet';
 import { RecapPhoneStory } from './RecapPhoneStory';
@@ -40,6 +41,7 @@ export const RecapFollowingCard: React.FC<{ shown: boolean }> = ({ shown }) => {
 };
 
 const AccountRecapCard: React.FC<{ shown: boolean }> = ({ shown }) => {
+  const t = useT();
   const signedIn = useAppStore((s) => s.isAuthenticated);
   // The Home snapshot's card. AppStore applies it under `recap_rev`, so a late
   // snapshot never brings back a card a push already cleared.
@@ -88,7 +90,7 @@ const AccountRecapCard: React.FC<{ shown: boolean }> = ({ shown }) => {
         <div className="mx-4 mb-3 mt-1">
           <div data-recap-hidden-row="" role="status" className={`${GLAZE_BANNER} flex h-11 items-center gap-2 pl-4 pr-1.5`}>
             <span className={`min-w-0 flex-1 truncate text-[14px] ${error ? 'text-error' : 'text-textSecondary'}`}>
-              {error ?? 'Recap hidden.'}
+              {error ?? t('m-recap-following-card-hidden')}
             </span>
             <button
               type="button"
@@ -97,7 +99,7 @@ const AccountRecapCard: React.FC<{ shown: boolean }> = ({ shown }) => {
               disabled={hidden.undo}
               className={`${GLAZE_PILL} h-8 shrink-0 px-3.5 text-[13px]`}
             >
-              Undo
+              {t('common-undo')}
             </button>
           </div>
         </div>
@@ -115,7 +117,7 @@ const AccountRecapCard: React.FC<{ shown: boolean }> = ({ shown }) => {
                 <TwitchGlyph size={26} />
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-[16px] font-semibold leading-5 text-textPrimary">{`Your ${card.year} Recap`}</span>
+                <span className="truncate text-[16px] font-semibold leading-5 text-textPrimary">{t('m-recap-following-card-title', { year: String(card.year) })}</span>
                 {error ? (
                   <span className="truncate text-[13px] leading-[18px] text-error">{error}</span>
                 ) : (
@@ -123,13 +125,13 @@ const AccountRecapCard: React.FC<{ shown: boolean }> = ({ shown }) => {
                 )}
               </span>
               <span aria-hidden className={`${ACCENT_BUTTON} flex h-8 shrink-0 items-center px-3.5`} style={ACCENT_FILL}>
-                Open
+                {t('common-open')}
               </span>
             </button>
             <button
               type="button"
               data-recap-hide=""
-              aria-label={`Hide your ${card.year} Recap`}
+              aria-label={t('m-recap-following-card-hide', { year: String(card.year) })}
               onClick={() => hide(card.year)}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-textMuted transition-opacity active:opacity-60"
             >

@@ -5,6 +5,7 @@
 // Back) returns to the list.
 import React, { useCallback } from 'react';
 import { CheckCheck, Settings } from 'lucide-react';
+import { useT } from '../../i18n';
 import { MobileSheet } from '../ui/MobileSheet';
 import { useMobileNavStore } from '../navStore';
 import { WhisperThread } from '../whispers/WhisperThread';
@@ -12,6 +13,7 @@ import { closeInboxSheet, markAllInboxRead, useMentionsStore, type InboxSurface 
 import { InboxPanel } from './InboxPanel';
 
 export const InboxSheet: React.FC<{ surface: InboxSurface }> = ({ surface }) => {
+  const t = useT();
   const open = useMentionsStore((s) => s.sheetIn === surface);
   const unread = useMentionsStore((s) => s.unreadTotal);
   const thread = useMobileNavStore((s) => (open ? s.whisperKey : null));
@@ -28,7 +30,7 @@ export const InboxSheet: React.FC<{ surface: InboxSurface }> = ({ surface }) => 
           type="button"
           onClick={() => void markAllInboxRead()}
           className="shrink-0 w-9 h-9 flex items-center justify-center text-textMuted active:text-textPrimary"
-          aria-label={`Mark all read, ${unread} new`}
+          aria-label={t('m-inbox-sheet-mark-all-read', { count: unread })}
         >
           <CheckCheck size={18} strokeWidth={2.1} />
         </button>
@@ -42,7 +44,7 @@ export const InboxSheet: React.FC<{ surface: InboxSurface }> = ({ surface }) => 
           nav.openSettings('Notifications');
         }}
         className="shrink-0 w-9 h-9 flex items-center justify-center text-textMuted active:text-textPrimary"
-        aria-label="Notification settings"
+        aria-label={t('m-inbox-sheet-notification-settings')}
       >
         <Settings size={18} strokeWidth={2.1} />
       </button>
@@ -56,7 +58,7 @@ export const InboxSheet: React.FC<{ surface: InboxSurface }> = ({ surface }) => 
       open={open}
       onClose={close}
       onBack={thread ? closeWhisper : undefined}
-      title={thread ? undefined : 'Inbox'}
+      title={thread ? undefined : t('m-inbox-sheet-title')}
       titleRight={titleRight}
       fill
       flush

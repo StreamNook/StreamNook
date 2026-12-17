@@ -11,6 +11,7 @@ import { AutomationDot } from '../../components/chat/AutomationDot';
 import { useAutomationDot } from '../../hooks/useAutomationStatus';
 import { makeKey } from '../../utils/providerKey';
 import type { AutomationDotState } from '../../utils/automations';
+import { useT } from '../../i18n';
 
 /** Fixed so the chat header, which is absolutely positioned over the top of the
  *  chat column, can offset itself by exactly this much and stop covering the
@@ -243,6 +244,7 @@ const RoomPill: React.FC<{
   onSelect?: () => void;
   onClose?: () => void;
 }> = ({ tab, active, folded, crowded, tight, bare = false, nameMax, mark, auto = null, onSelect, onClose }) => {
+  const t = useT();
   // The room on screen keeps the full face, so folded to its face its backing
   // is a circle.
   const small = folded && tight && !active;
@@ -284,7 +286,7 @@ const RoomPill: React.FC<{
               its broadcast mark already. */}
           {tab.live && !tab.pinnedToStream && (
             <span
-              aria-label="Live"
+              aria-label={t('m-chat-tab-strip-live')}
               className="absolute -right-0.5 -bottom-0.5 w-2 h-2 rounded-full bg-live ring-[1.5px] ring-background"
             />
           )}
@@ -317,7 +319,7 @@ const RoomPill: React.FC<{
           onClick={onClose}
           tabIndex={onClose ? undefined : -1}
           className="shrink-0 w-5 h-8 flex items-center justify-center text-textMuted active:text-textPrimary"
-          aria-label={`Close ${tab.label} chat`}
+          aria-label={t('m-chat-tab-strip-close', { name: tab.label })}
         >
           <X size={12} weight="bold" />
         </button>
