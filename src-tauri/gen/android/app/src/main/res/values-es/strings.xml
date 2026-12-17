@@ -4,7 +4,7 @@
     <string name="sn_channel_live_name">Canales que empiezan directo</string>
     <string name="sn_channel_live_desc">Un canal que sigues empezó a transmitir</string>
     <string name="sn_channel_drops_name">Drops</string>
-    <string name="sn_channel_drops_desc">Recompensas listas para reclamar y recompensas reclamadas por ti</string>
+    <string name="sn_channel_drops_desc">Recompensas listas para reclamar y recompensas reclamadas para ti</string>
     <string name="sn_channel_badges_name">Insignias nuevas</string>
     <string name="sn_channel_badges_desc">Hay una nueva insignia global disponible</string>
     <string name="sn_channel_points_name">Puntos de canal</string>

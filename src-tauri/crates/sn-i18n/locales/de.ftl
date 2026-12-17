@@ -1639,8 +1639,8 @@ settings-desc-how-a-reply-shows-the-b010 = Wie eine Antwort die ursprüngliche N
 settings-desc-how-links-in-chat-look-42e2 = Wie Links im Chat aussehen und welche Seiten automatisch eine Vorschaukarte ausklappen.
 settings-row-link-previews = Link-Vorschauen
 settings-desc-off-keeps-links-as-plain-0594 = „Aus“ belässt Links als normalen Text, „Karte + Link“ setzt eine Vorschaukarte unter den Link, und „Schlicht“ zeigt nur die Karte.
-settings-desc-in-clean-tap-the-card-d8e8 = Bei „Schlicht“ öffnet ein Tippen auf die Karte das Ziel. StreamNook lädt die Seite von deinem Smartphone, um die Karte zu erstellen, sodass die Website einen Besuch von dir sieht. Vertraute Seiten klappen automatisch auf; alle anderen Links zeigen einen Button „Vorschau laden“, und das Schild daneben stuft die Seite direkt im Chat als vertrauenswürdig ein. Bekannte Seiten sind standardmäßig vertrauenswürdig.
-settings-desc-in-clean-hover-the-card-a4e8 = Bei „Schlicht“ zeigt ein Überfahren der Karte das Ziel. StreamNook lädt die Seite von deinem PC, um die Karte zu erstellen, sodass die Website einen Besuch von dir sieht. Vertraute Seiten klappen automatisch auf; alle anderen Links zeigen einen Button „Vorschau laden“, und das Schild darauf stuft die Seite direkt im Chat als vertrauenswürdig ein. Bekannte Seiten sind standardmäßig vertrauenswürdig.
+settings-desc-in-clean-tap-the-card-d8e8 = Bei „Schlicht“ öffnet ein Tippen auf die Karte das Ziel. StreamNook lädt die Seite von deinem Smartphone, um die Karte zu erstellen, sodass die Website einen Besuch von dir sieht. Vertraute Seiten klappen automatisch auf; alle anderen Links zeigen einen Button „Vorschau laden“, und das Schild-Symbol daneben stuft die Seite direkt im Chat als vertrauenswürdig ein. Bekannte Seiten sind standardmäßig vertrauenswürdig.
+settings-desc-in-clean-hover-the-card-a4e8 = Bei „Schlicht“ zeigt ein Überfahren der Karte das Ziel. StreamNook lädt die Seite von deinem PC, um die Karte zu erstellen, sodass die Website einen Besuch von dir sieht. Vertraute Seiten klappen automatisch auf; alle anderen Links zeigen einen Button „Vorschau laden“, und das Schild-Symbol darauf stuft die Seite direkt im Chat als vertrauenswürdig ein. Bekannte Seiten sind standardmäßig vertrauenswürdig.
 settings-row-short-links = Kurze Links
 settings-desc-shows-each-link-as-a-37f4 = Zeigt jeden Link als kompaktes Label aus Domain und kurzem Pfad statt der vollständigen URL.
 settings-desc-the-full-link-still-opens-a491 = Beim Tippen öffnet sich weiterhin der vollständige Link, und beim Gedrückthalten wird er angezeigt.
@@ -2836,17 +2836,17 @@ reward-earn-hint-create = Etwas, das du als Creator machst
 reward-earn-hint-attend = Vor Ort dabei sein
 reward-earn-hint-other = Details ansehen
 reward-strip-ending = endet
-reward-strip-days-left = noch { $count } T
+reward-strip-days-left = noch { $count } T.
 reward-strip-hours-left = noch { $count } Std.
 reward-strip-ends-soon = endet bald
-reward-strip-closes-in-days = in { $count } T
+reward-strip-closes-in-days = in { $count } T.
 reward-strip-closes-in-hours = in { $count } Std.
 reward-strip-closes-soon = bald
 reward-strip-watch-minutes = { $minutes } Min.
 reward-strip-watch-hours-minutes = { $hours } Std. { $minutes } Min.
 reward-strip-watch-hours = { $hours } Std.
-reward-strip-watch-days-hours = { $days } T { $hours } Std.
-reward-strip-watch-days = { $days } T
+reward-strip-watch-days-hours = { $days } T. { $hours } Std.
+reward-strip-watch-days = { $days } T.
 
 # Root components: Home, Hype Train bar, live alerts, error panel, unlock note
 emote-spotlight-login-failed = Die 7TV-Anmeldung konnte nicht geöffnet werden
@@ -2878,7 +2878,7 @@ hype-train-banner-to-go-label =
         [one] Noch { $bits } Bits oder { $subs } Abo
        *[other] Noch { $bits } Bits oder { $subs } Abos
     }
-hype-train-banner-to-go = noch offen
+hype-train-banner-to-go = fehlen noch
 hype-train-banner-level-up-incoming = Level-up in Sicht
 # { $time } is the time left, such as 2:35
 hype-train-banner-time-left = Noch { $time }
@@ -2899,7 +2899,7 @@ hype-train-banner-message-13 = DAS GRÖSSTE W DES ABENDS 🏆
 hype-train-banner-message-14 = ALLE SIND WIEDER DA 🙌🔥
 hype-train-banner-message-15 = DAS IST BESTLEISTUNG 📈💯
 hype-train-banner-message-16 = CHAT, IHR SEID UNGLAUBLICH 💖
-hype-train-banner-message-17 = MAXIMALE HYPE ERREICHT 🚀
+hype-train-banner-message-17 = MAXIMALER HYPE ERREICHT 🚀
 hype-train-banner-message-18 = WIR SIND VOLL IM FLOW 🔒🔥
 hype-train-banner-message-19 = BESTE ZEITLINIE BESTÄTIGT ✨
 hype-train-banner-message-20 = DER CHAT IST HEUTE UNAUFHALTSAM 💪
@@ -2914,7 +2914,7 @@ hype-train-banner-message-28 = MIT DIESEM ZUG BIS ZUM MOND 🚂🌙
 hype-train-banner-message-29 = ALLE AN BORD DES STREAMNOOK HYPE TRAINS! 🎉
 hype-train-banner-message-30 = STREAMNOOK-FAM, LOS GEHT'S 🔥
 hype-train-banner-message-31 = POGGERS IM NOOK 🐸🏠
-hype-train-banner-message-32 = DER ZUG HAT DEN BAHNHOF VERLASSEN UND STREAMNOOK FÄHRT 🚂🌪️
+hype-train-banner-message-32 = DER ZUG HAT DEN BAHNHOF VERLASSEN UND STREAMNOOK SITZT AM STEUER 🚂🌪️
 hype-train-banner-message-33 = DER CHAT GEHT IN STREAMNOOK GERADE AB 📈
 hype-train-banner-message-34 = DIE STREAMNOOK-ENERGIE IST UNERREICHT 🙌
 hype-train-banner-message-35 = DER GEMÜTLICHSTE HYPE IM NOOK HEUTE ABEND 🛋️🚂
@@ -3498,7 +3498,7 @@ toast-manager-joke-28 = Natürlich ging es nie zu einem echten Stream, du Schlin
 toast-manager-joke-29 = Netter Versuch, aber diese Benachrichtigung führt ins Nichts
 toast-manager-joke-30 = Darauf bist du wirklich reingefallen? Klassiker.
 toast-manager-joke-31 = Digga liest TEST-Benachrichtigung und klickt trotzdem. L.
-toast-manager-joke-32 = Stell dir vor, du klickst auf eine Test-Benachrichtigung. Könnte ich nie sein.
+toast-manager-joke-32 = Stell dir vor, du klickst auf eine Test-Benachrichtigung. Würde mir nie passieren.
 toast-manager-joke-33 = An deinem Leseverständnis müssen wir arbeiten.
 toast-manager-joke-34 = Sag mir, dass du nicht liest, ohne mir zu sagen, dass du nicht liest.
 toast-manager-joke-35 = Das Wort TEST steht genau da. In den Einstellungen. Wo du geklickt hast.
@@ -4815,7 +4815,7 @@ blend-bar-suggest-offline = Auf { $platform }, gerade offline
 blend-bar-combine-tip = Derselbe Streamer: den { $platform }-Chat mit diesem kombinieren
 blend-bar-combine = Kombinieren
 blend-bar-not-them-tip = Falscher Kanal. Dieser { $platform }-Kanal wird nicht noch einmal vorgeschlagen.
-blend-bar-not-them = Nicht er
+blend-bar-not-them = Nicht diese Person
 blend-bar-same-streamer = Derselbe Streamer woanders?
 blend-bar-hide-tip = Ausblenden. Sie bleiben hinter dem + in der Kopfzeile.
 blend-bar-link-different = Anderen Kanal verknüpfen
@@ -6041,7 +6041,7 @@ rewards-screen-approval-note = Twitch fragt einmal nach, bevor StreamNook deine 
 rewards-screen-waiting = Warten auf Twitch…
 rewards-screen-approve = Auf Twitch bestätigen
 rewards-screen-search = Spiele oder Kampagnen suchen
-rewards-screen-in-progress = Läuft gerade
+rewards-screen-in-progress = In Arbeit
 rewards-screen-available-now = Jetzt verfügbar
 rewards-screen-recently-earned = Kürzlich erhalten
 rewards-screen-added = Hinzugefügt: { $date }
@@ -6558,7 +6558,7 @@ m-chat-from-sheet-live-title = Live auf { $provider }: { $title }
 m-chat-from-sheet-live = Live auf { $provider }
 m-chat-from-sheet-offline = Auf { $provider }, gerade offline
 m-chat-from-sheet-same = Derselbe Streamer
-m-chat-from-sheet-not-them = Nicht derselbe
+m-chat-from-sheet-not-them = Nicht diese Person
 m-chat-from-sheet-link-offer = Streamt hier auch? Verknüpfe es, um aus diesem Chat zu lesen und zu schreiben.
 m-chat-from-sheet-looking = Suche diesen Streamer auf Kick und YouTube.
 m-chat-from-sheet-none = Keine andere Plattform für diesen Streamer gefunden. Ein auf einer seiner Plattformen verknüpfter Kanal erscheint hier.
@@ -8883,11 +8883,11 @@ ios-chat-identity-wear-look = Diesen Look tragen
 ios-chat-identity-delete-look = Look löschen
 ios-chat-identity-wearing-warning = Trägt { $name }, Warnung: { $warnings }
 ios-chat-identity-wear-warning = { $name } tragen, Warnung: { $warnings }
-ios-chat-identity-filter-placeholder = Abzeichen & Farbverläufe filtern
-ios-chat-identity-filter-label = Abzeichen und Farbverläufe filtern
+ios-chat-identity-filter-placeholder = Abzeichen & Paints filtern
+ios-chat-identity-filter-label = Abzeichen und Paints filtern
 ios-chat-identity-clear-filter = Filter löschen
 ios-chat-identity-drops-sign-in = Melde dich in den Einstellungen bei Drops an, um dein globales Twitch-Abzeichen zu wechseln.
-ios-chat-identity-connect-seventv = Verbinde 7TV, um dein 7TV-Abzeichen und deinen Farbverlauf zu wechseln.
+ios-chat-identity-connect-seventv = Verbinde 7TV, um dein 7TV-Abzeichen und dein 7TV-Paint zu wechseln.
 ios-chat-identity-subscription-required = Abo erforderlich
 ios-chat-identity-name-color = Namensfarbe
 ios-chat-identity-loading = Kosmetik wird geladen...
@@ -9049,7 +9049,7 @@ ios-reminders-section-schedule-in-current = { $schedule } im aktuellen Kanal
 # Settings: Command Palette, Compact View, credential storage notice, custom sounds, highlights and ignored phrases, image uploads, Integrations, Interface, Shortcuts, language picker, linked accounts
 command-palette-settings-title = Befehlspalette
 command-palette-settings-subtitle = Das Schnellsuche-Fenster mit Strg+K, seine Bereiche und deine Snippet-Sammlung.
-command-palette-settings-intro = Drücke <kbd>Ctrl</kbd> + <kbd>K</kbd> an beliebiger Stelle in StreamNook (Hauptfenster oder jedes MultiChat-Popout), um ein Schnellsuche-Fenster zu öffnen. Spring zu Einstellungen, finde Streamer, kopiere eine Copypasta und nutze 30+ weitere Aktionen mit einem Tastendruck.
+command-palette-settings-intro = Drücke <kbd>Strg</kbd> + <kbd>K</kbd> an beliebiger Stelle in StreamNook (Hauptfenster oder jedes MultiChat-Popout), um ein Schnellsuche-Fenster zu öffnen. Spring zu Einstellungen, finde Streamer, kopiere eine Copypasta und nutze 30+ weitere Aktionen mit einem Tastendruck.
 command-palette-settings-try-it-now = Jetzt ausprobieren
 command-palette-settings-palette-shortcuts = Paletten-Tastenkürzel
 command-palette-settings-shortcut-toggle = Befehlspalette öffnen oder schließen (auf macOS auch Cmd+K)
@@ -9110,7 +9110,7 @@ command-palette-settings-category-chat-commands = Chat-Befehle
 compact-view-settings-custom-name = Eigene { $width }x{ $height }
 credential-storage-notice-unprotected = Deine Anmeldungen auf diesem Gerät sind nicht durch einen Schlüsselbund geschützt.
 # { $store } is the name of this computer's keyring, for example "Secret Service"
-credential-storage-notice-explain = StreamNook konnte { $store } nicht erreichen. Deshalb liegt der Schlüssel, der deine Anmeldungen verschlüsselt, direkt neben ihnen, wo ihn alles nutzen kann, was deine Dateien lesen darf. Sobald { $store } läuft und entsperrt ist, starte StreamNook neu, dann ziehen deine Anmeldungen von selbst dorthin um.
+credential-storage-notice-explain = StreamNook konnte { $store } nicht erreichen. Deshalb liegt der Schlüssel, der deine Anmeldungen verschlüsselt, direkt neben ihnen, wo ihn alles nutzen kann, was deine Dateien lesen darf. Sobald dieser Speicher aktiv und entsperrt ist, starte StreamNook neu, dann ziehen deine Anmeldungen von selbst dorthin um.
 credential-storage-notice-why = Warum Anmeldungen nicht geschützt sind
 # The file type shown in the "add a sound" file dialog
 custom-sounds-settings-audio-files = Audio
@@ -9195,7 +9195,7 @@ keybindings-settings-search-placeholder = Tastenkürzel nach Name, Aktion, Kateg
 keybindings-settings-search = Tastenkürzel suchen
 # { $query } is what the person typed in the search box
 keybindings-settings-no-match = Keine Tastenkürzel passen zu „{ $query }“.
-keybindings-settings-intro = Jede Aktion unten lässt sich per Tastenkürzel auslösen, über die <kbd>Ctrl</kbd> + <kbd>K</kbd>-Befehlspalette oder beides. Klicke in einer Zeile auf <b>Hinzufügen</b>, um eine neue Tastenkombination aufzunehmen, entferne einen Chip, um eine zu löschen, oder setze eine Zeile auf ihren Standard zurück. Player-Kürzel funktionieren, solange ein Stream läuft; Einzeltasten-Kürzel lösen nie aus, während du im Chat tippst.
+keybindings-settings-intro = Jede Aktion unten lässt sich per Tastenkürzel auslösen, über die <kbd>Strg</kbd> + <kbd>K</kbd>-Befehlspalette oder beides. Klicke in einer Zeile auf <b>Hinzufügen</b>, um eine neue Tastenkombination aufzunehmen, entferne einen Chip, um eine zu löschen, oder setze eine Zeile auf ihren Standard zurück. Player-Kürzel funktionieren, solange ein Stream läuft; Einzeltasten-Kürzel lösen nie aus, während du im Chat tippst.
 keybindings-settings-reset-confirm = Alle Tastenkürzel auf ihre Standardwerte zurücksetzen?
 keybindings-settings-reset-all = Alle auf Standard zurücksetzen
 keybindings-settings-customized =
@@ -11121,7 +11121,7 @@ commands-keep-compact-on-top = Kompakt-Player im Vordergrund halten
 commands-keep-compact-on-top-desc = Hält den kleinen Player in der Kompaktansicht über anderen Apps, damit ein Klick im Browser ihn nicht verdeckt.
 commands-go-home = Zur Startseite
 commands-open-drops = Drops-Zentrale öffnen
-commands-open-badges = Abzeichen & Farbverläufe öffnen
+commands-open-badges = Abzeichen & Paints öffnen
 commands-open-whispers = Flüsternachrichten öffnen
 commands-open-stream-queue = Stream-Warteschlange öffnen
 commands-play-next-in-queue = Nächsten Stream aus Warteschlange spielen
@@ -12033,7 +12033,7 @@ command-palette-sources-chat-profile-default-title = Chat-Profil wechseln: Stand
 command-palette-sources-chat-profile-default-subtitle = Deine normalen Chat-Einstellungen, unverändert
 command-palette-sources-chat-profile-title = Chat-Profil wechseln: { $name }
 command-palette-sources-wear-look-title = Look anziehen: { $name }
-command-palette-sources-wear-look-subtitle = Abzeichen, Farbverlauf und Namensfarbe aus deiner Garderobe
+command-palette-sources-wear-look-subtitle = Abzeichen, Paint und Namensfarbe aus deiner Garderobe
 
 command-palette-sources-copied-clipboard = In die Zwischenablage kopiert
 command-palette-sources-copy-failed = Kopieren fehlgeschlagen
@@ -12081,7 +12081,7 @@ command-palette-sources-clear-stream-queue-subtitle = Alle vorgemerkten Kanäle 
 command-palette-sources-stream-queue-cleared = Stream-Warteschlange geleert
 command-palette-sources-open-drops-title = Drops öffnen
 command-palette-sources-open-drops-subtitle = Aktive Kampagnen, abgeholte Belohnungen, Automationsstatus
-command-palette-sources-open-badges-title = Abzeichen & Farbverläufe öffnen
+command-palette-sources-open-badges-title = Abzeichen & Paints öffnen
 command-palette-sources-open-badges-subtitle = Twitch- und 7TV-Kosmetikkatalog durchstöbern
 command-palette-sources-open-7tv-emotes-title = 7TV-Emotes öffnen
 command-palette-sources-open-7tv-emotes-subtitle = 7TV-Emotes, Sets und Editoren deiner Kanäle verwalten
@@ -12210,7 +12210,7 @@ command-palette-sources-settings-points-balance = Punktestand
 command-palette-sources-settings-start-poll-prediction = Umfrage oder Vorhersage starten
 command-palette-sources-settings-repeat-counter-options = Farbe und Schwelle des Wiederholungszählers
 command-palette-sources-settings-user-card-details = Details der Benutzerkarte
-command-palette-sources-settings-7tv-paint-shadows = 7TV-Farbverlauf-Schatten
+command-palette-sources-settings-7tv-paint-shadows = 7TV-Paint-Schatten
 command-palette-sources-settings-ban-nuke-reasons = Bann- und Nuke-Gründe
 command-palette-sources-settings-text-style = Textstil
 command-palette-sources-settings-giant-emote-placement = Position von Riesen-Emotes
@@ -12353,7 +12353,7 @@ gpu-recovery-toast-title = Video und Chat ruckeln
 # Hours-watched profile roast lines (shown on member profile stats)
 hours-watched-roasts-low-0 = Kaum Stunden auf dem Konto. Neu hier, oder einfach verdächtig ausgeglichen?
 hours-watched-roasts-low-1 = Fast keine geschaute Zeit. Schon draußen an der frischen Luft? Angeber.
-hours-watched-roasts-low-2 = Zu wenig Stunden zum Rösten. Komm wieder, wenn du ein paar fragwürdige Entscheidungen getroffen hast.
+hours-watched-roasts-low-2 = Zu wenig Stunden für einen Roast. Komm wieder, wenn du ein paar fragwürdige Entscheidungen getroffen hast.
 hours-watched-roasts-pool-0 = Das sind etwa { $count } ganze Tage. Gras gibt's da draußen übrigens immer noch.
 hours-watched-roasts-pool-1 = { $count } volle Tage auf diesem Stuhl geparkt. Dein Rücken führt Buch.
 hours-watched-roasts-pool-2 = Du hättest { $count } Tage am Stück rausgehen können. Du hast dich anders entschieden.
@@ -13053,7 +13053,7 @@ ios-dock-widgets-work-hold-shield-mode = Halten für Schutzmodus
 ios-dock-widgets-work-confirm-shield-mode = Schutzmodus in { $channel } aktivieren?
 # Accessibility label for choosing the duration of a chat mode (e.g. Slow mode length)
 ios-dock-widgets-work-mode-length = Dauer für { $mode }
-ios-dock-widgets-work-no-recent-actions = Keine aktuellen Bans oder Timeouts
+ios-dock-widgets-work-no-recent-actions = Keine aktuellen Banns oder Timeouts
 ios-dock-widgets-work-commands-in = Befehle in { $channel }
 ios-dock-widgets-work-more-pinned = { $count } weitere angepinnt
 ios-dock-widgets-work-choose-commands = Befehle wählen
@@ -13305,8 +13305,8 @@ overlay-chat-sub-tier-months = { $months ->
    *[other] hat auf Stufe { $tier } für { $months } Monate abonniert
 }
 overlay-chat-event-watch-streak = { $count ->
-    [one] hat { $count } Stream in Folge geschaut und eine Watch-Streak gestartet!
-   *[other] hat { $count } Streams in Folge geschaut und eine Watch-Streak gestartet!
+    [one] hat { $count } Stream in Folge geschaut und eine Watch-Serie gestartet!
+   *[other] hat { $count } Streams in Folge geschaut und eine Watch-Serie gestartet!
 }
 overlay-chat-event-opened-chest = hat eine Emote-Truhe geöffnet
 overlay-chat-first-time-twitch = Erster Chat-Beitrag
@@ -13393,7 +13393,7 @@ overlay-builder-export-tip = Als teilbare Datei exportieren
 overlay-builder-import-tip = Geteilte Datei als neues Overlay importieren
 overlay-builder-delete-confirm-tip = Nochmal klicken zum Löschen und Deaktivieren des Links
 overlay-builder-undo-tip = Rückgängig ({ $mod }+Z)
-overlay-builder-redo-tip = Wiederholen ({ $mod }+Shift+Z)
+overlay-builder-redo-tip = Wiederholen ({ $mod }+Umschalt+Z)
 overlay-builder-reset-confirm-tip = Setzt jede Einstellung dieses Overlays zurück
 overlay-builder-reset-tip = Dieses Overlay auf Standard zurücksetzen
 overlay-builder-reset-confirm = Alles zurücksetzen?
@@ -13445,7 +13445,7 @@ overlay-config-token-tier-number = Nur die Stufenziffer. Prime-Abos haben keine
 overlay-config-token-plan-name = Der eigene Name des Kanals für das Abo
 overlay-config-token-months = Abonnierte Monate insgesamt
 overlay-config-token-years = Volle abonnierte Jahre. Nichts unter 12 Monaten
-overlay-config-token-streak = Abo-Monate am Stück oder Tage einer Watch-Streak
+overlay-config-token-streak = Abo-Monate am Stück oder Tage einer Watch-Serie
 overlay-config-token-gift-months = Wie viele Monate das Geschenk abdeckt
 overlay-config-token-multimonth = Auf einmal gekaufte Monate
 overlay-config-token-prior-gifter = Wer das verlängerte Abo geschenkt hat
@@ -13457,7 +13457,7 @@ overlay-config-token-bits = Gecheerte Bits oder Super-Chat-Betrag
 overlay-config-token-charity = An welche Wohltätigkeitsorganisation eine Spende ging
 overlay-config-token-amount = Spendenbetrag inklusive Währungssymbol
 overlay-config-token-viewers = Wie viele Zuschauer der Raid mitgebracht hat
-overlay-config-token-points = Kanalpunkte aus einer Watch-Streak
+overlay-config-token-points = Kanalpunkte aus einer Watch-Serie
 overlay-config-token-reward = Die Belohnung, für die Punkte eingelöst wurden
 overlay-config-token-cost = Wie viele Punkte die Belohnung gekostet hat
 overlay-config-token-emotes = Die aus der Emote-Truhe gezogenen Emotes
@@ -13573,7 +13573,7 @@ sample-messages-line-he-cooked = der hat gekocht
 sample-messages-line-let-him-cook = lass ihn kochen
 sample-messages-line-did-bro-really = hat er gerade wirklich
 sample-messages-line-this-the-one = das ist der run
-sample-messages-line-bg-noise = nebenbei beim arbeiten laufen
+sample-messages-line-bg-noise = läuft nebenbei beim arbeiten
 sample-messages-line-chat-be-nice = chat seid lieb
 sample-messages-line-context = kontext?
 sample-messages-line-brb-cat = kurz weg katze füttern
@@ -13700,7 +13700,7 @@ settings-desc-use-any-font-you-want-0bf1 = Nutze eine beliebige Schriftart für 
 settings-desc-use-any-font-you-want-7dd1 = Nutze eine beliebige Schriftart für die App. Gib einen Namen wie Poppins, Bebas Neue oder Rubik ein, damit sie automatisch geladen wird, oder den Namen einer auf diesem PC installierten Schrift.
 settings-desc-saved-ways-for-chat-to-0c4f = Gespeicherte Ansichten und Filter für den Chat – etwa Zuschauen, Streamen, Moderieren und Schneller Chat –, zwischen denen du wechseln kannst.
 settings-desc-automatically-switch-to-a-chat-2b7a = Wechselt automatisch zu einem Chat-Profil, solange OBS, Streamlabs oder Prism Live Studio läuft – auch wenn der Streamer-Modus ausgeschaltet ist.
-settings-desc-show-or-hide-the-bar-dbdf = Blende die Leiste über dem Chat (Chat-Kopfzeile) ein oder aus, wähle ihre Elemente und ordne sie per Ziehen an: verknüpfte Chats, Ansicht & Filter, Chat-Profil, Schrank, Zuschauer, angepinnte Nachricht, Übersetzen, Suche, Auskoppeln.
+settings-desc-show-or-hide-the-bar-dbdf = Blende die Leiste über dem Chat (Chat-Kopfzeile) ein oder aus, wähle ihre Elemente und ordne sie per Ziehen an: verknüpfte Chats, Ansicht & Filter, Chat-Profil, Garderobe, Zuschauer, angepinnte Nachricht, Übersetzen, Suche, Auskoppeln.
 settings-desc-show-a-translate-action-on-4541 = Zeigt bei Chatnachrichten eine Übersetzen-Aktion an, damit einzelne Zeilen bei Bedarf übersetzt werden können – Emotes, Erwähnungen und Links bleiben dabei erhalten.
 settings-desc-choose-the-language-chat-messages-d445 = Wähle die Zielsprache für übersetzte Chatnachrichten oder folge automatisch deiner App- und Gerätesprache.
 settings-desc-automatically-translate-auto-translate-new-a09c = Übersetzt neue Nachrichten in jedem geöffneten Chat automatisch und zeigt, für welche Chats du es einzeln eingeschaltet hast.
@@ -15118,7 +15118,7 @@ rs-sub-standing-months = { $count ->
    *[other] { $count } Monate
 }
 rs-sub-standing-tier = Stufe { $tier }
-rs-sub-standing-streak = { $count }-Monate-Serie
+rs-sub-standing-streak = { $count }-Monats-Serie
 rs-sub-standing-gifted-by = Geschenkt von { $name }
 rs-sub-standing-gifted = Geschenkt
 rs-sub-standing-founder = Gründer
@@ -15960,7 +15960,7 @@ rs-channel-relationship-subscribed-before =
 # channel_state.rs
 rs-channel-state-gain-watch = fürs Zuschauen
 rs-channel-state-gain-claim = aus der Bonuskiste
-rs-channel-state-gain-watch-streak = für deine Zuschauer-Serie
+rs-channel-state-gain-watch-streak = für deine Watch-Serie
 rs-channel-state-gain-raid = für die Teilnahme an einem Raid
 rs-channel-state-gain-prediction = aus einer Vorhersage
 
@@ -15973,8 +15973,8 @@ rs-cosmetic-closet-twitch-http = Twitch hat HTTP { $status } zurückgegeben
 rs-cosmetic-closet-network-error = Netzwerkfehler: { $error }
 rs-cosmetic-closet-connect-seventv-badge = Verbinde 7TV, um dein 7TV-Abzeichen zu ändern.
 rs-cosmetic-closet-seventv-sub-badge = Für dieses Abzeichen ist ein 7TV-Abo erforderlich.
-rs-cosmetic-closet-connect-seventv-paint = Verbinde 7TV, um deinen 7TV-Farbverlauf zu ändern.
-rs-cosmetic-closet-seventv-sub-paint = Für diesen Farbverlauf ist ein 7TV-Abo erforderlich.
+rs-cosmetic-closet-connect-seventv-paint = Verbinde 7TV, um dein 7TV-Paint zu ändern.
+rs-cosmetic-closet-seventv-sub-paint = Für dieses Paint ist ein 7TV-Abo erforderlich.
 rs-cosmetic-closet-membership-required = StreamNook-Mitgliedschaft erforderlich
 
 # cosmetics_registry.rs
@@ -16003,8 +16003,8 @@ rs-member-profile-date-full = { $day }. { $month } { $year }
 rs-member-profile-joined = Beigetreten am { $date }
 rs-member-profile-cosmetics-paints =
     { $count ->
-        [one] { $count } Farbverlauf
-       *[other] { $count } Farbverläufe
+        [one] { $count } Paint
+       *[other] { $count } Paints
     }
 rs-member-profile-cosmetics-badges =
     { $count ->
@@ -16084,8 +16084,8 @@ rs-recap-collection-new-twitch =
 rs-recap-collection-collected = { $owned } von { $total } gesammelt
 rs-recap-collection-paints =
     { $count ->
-        [one] { $shown } Farbverlauf
-       *[other] { $shown } Farbverläufe
+        [one] { $shown } Paint
+       *[other] { $shown } Paints
     }
 rs-recap-collection-badges =
     { $count ->
@@ -16997,7 +16997,7 @@ rs-account-store-vanished-after-switch = Konto nach dem Wechsel nicht mehr gefun
 
 rs-background-mode-autopilot = Autopilot
 
-rs-bits-max-per-cheermote-split = Ein Cheermote kann höchstens { $max } Bits enthalten. Teile ihn auf mehrere auf.
+rs-bits-max-per-cheermote-split = Ein Cheermote kann höchstens { $max } Bits enthalten. Teile es auf mehrere auf.
 rs-bits-none-yet = Du hast noch keine Bits.
 rs-bits-need-more = Du hast { $have } Bits. Für diesen Cheer fehlen noch { $need }.
 rs-bits-min-cheer-add = Der Mindest-Cheer dieses Kanals beträgt { $min } Bits. Füge noch { $need } hinzu.
@@ -17066,7 +17066,7 @@ rs-channel-rewards-err-invalid-emote = Deine Nachricht enthält ein Emote, das d
 rs-channel-rewards-err-emote-only = Der Chat ist im Nur-Emotes-Modus
 rs-channel-rewards-err-followers-only = Der Chat ist im Nur-Follower-Modus
 rs-channel-rewards-err-r9k-mode = Der Chat ist im Einzigartige-Nachrichten-Modus und diese Nachricht ist nicht einzigartig
-rs-channel-rewards-err-slow-mode = Der Chat ist im langsamen Modus. Warte einen Moment und versuche es erneut
+rs-channel-rewards-err-slow-mode = Der Chat ist im Langsammodus. Warte einen Moment und versuche es erneut
 rs-channel-rewards-err-verified-account = Dieser Chat erfordert eine bestätigte E-Mail-Adresse oder Telefonnummer
 rs-channel-rewards-err-user-banned = Du bist in diesem Chat gebannt
 rs-channel-rewards-err-user-timed-out = Du hast in diesem Chat einen Timeout erhalten
@@ -17320,7 +17320,7 @@ rs-reward-redeem-err-select-emote = Bitte wähle ein Emote
 # rewards_drops.rs
 rs-rewards-drops-ends-minutes = noch { $count } Min.
 rs-rewards-drops-ends-hours = noch { $count } Std.
-rs-rewards-drops-ends-days = noch { $count } T
+rs-rewards-drops-ends-days = noch { $count } T.
 rs-rewards-drops-other = Andere
 rs-rewards-drops-campaign-count =
     { $count ->
@@ -17493,7 +17493,7 @@ rs-discord-presence-personal-6 = { $name } gammelt ab, aber in bestem HD
 rs-discord-presence-personal-7 = { $name } hält Streamschauen für eine Persönlichkeit
 rs-discord-presence-personal-8 = Die Watchlist von { $name } ist ein Hilferuf
 rs-discord-presence-personal-9 = { $name } ist hier statt irgendwas Sinnvolles zu tun
-rs-discord-presence-personal-10 = { $name } tippt im Chat, als würde es Miete zahlen
+rs-discord-presence-personal-10 = { $name } tippt im Chat, als würde das die Miete zahlen
 rs-discord-presence-personal-11 = Lade die Persönlichkeit von { $name }... 99 %
 rs-discord-presence-personal-12 = { $name } wird emotional von Fremden im Netz getragen
 rs-discord-presence-personal-13 = { $name } hängt lieber hier ab statt produktiv zu sein
@@ -17511,7 +17511,7 @@ rs-discord-presence-promo-7 = Ja, es ist kostenlos
 rs-discord-presence-promo-8 = Schau auch so
 rs-discord-presence-promo-9 = Upgrade dein Lurken
 rs-discord-presence-promo-10 = Du willst es doch auch
-rs-discord-presence-promo-11 = Komm in die Nook
+rs-discord-presence-promo-11 = Komm in den Nook
 rs-discord-presence-promo-12 = Lurken mit Stil
 rs-discord-presence-promo-13 = Widerstand ist zwecklos
 rs-discord-presence-promo-14 = Einer von uns!
@@ -18049,7 +18049,7 @@ rs-watch-dock-mentions-name = Deine Erwähnungen
 rs-watch-dock-mentions-line = Die letzten Male, als jemand deinen Namen genannt hat.
 rs-watch-dock-clips-name = Clips aus diesem Stream
 rs-watch-dock-clips-line = Die neuesten Clips aus dieser Übertragung.
-rs-watch-dock-sound-name = Ton & Schlaf
+rs-watch-dock-sound-name = Ton & Timer
 rs-watch-dock-sound-line = Lautstärke, Stummschaltung und Einschlaftimer direkt neben dem Stream.
 rs-watch-dock-channel-name = Dein Kanal
 rs-watch-dock-channel-line = Dein Titel und deine Kategorie, Werbung, Umfragen, Vorhersagen und Raids.
@@ -18375,11 +18375,11 @@ rs-theme-palette-accent-pink = Pink
 rs-theme-palette-accent-red = Rot
 rs-theme-palette-accent-gold = Gold
 
-rs-token-vault-store-windows = Windows-Anmeldeinformationsverwaltung
-rs-token-vault-store-macos = macOS-Schlüsselbund
-rs-token-vault-store-linux = System-Schlüsselbund (GNOME Keyring, KWallet oder KeePassXC)
-rs-token-vault-store-ios = iPhone-Schlüsselbund
-rs-token-vault-store-android = privater App-Speicher
+rs-token-vault-store-windows = die Windows-Anmeldeinformationsverwaltung
+rs-token-vault-store-macos = den macOS-Schlüsselbund
+rs-token-vault-store-linux = einen System-Schlüsselbund (GNOME Keyring, KWallet oder KeePassXC)
+rs-token-vault-store-ios = den iPhone-Schlüsselbund
+rs-token-vault-store-android = den privaten App-Speicher
 
 rs-watched-chest-already-claiming = diese Truhe wird bereits eingesammelt
 
@@ -18607,7 +18607,7 @@ settings-desc-suggest-emotes-only-for-a-fc0a = Schlägt Emotes nur bei Wörtern 
 settings-desc-match-emote-names-from-the-7bd9 = Sucht Emote-Namen beim Tippen oder nach einem Doppelpunkt ab dem Wortanfang oder überall im Namen.
 settings-desc-starts-with-needs-the-name-400e = „Beginnt mit“ verlangt den passenden Anfang; „Enthält“ findet die Eingabe überall im Namen.
 settings-desc-keep-chat-paused-for-as-5ddc = Hält den Chat pausiert, solange dein Mauszeiger darüber bleibt, und startet den Countdown erst, wenn er ihn verlässt.
-settings-desc-show-or-hide-the-bar-82b3 = Blende die Leiste über dem Chat ein oder aus und wähle Elemente sowie Reihenfolge: verknüpfte Chats, Ansicht & Filter, Chat-Profil, Schrank, Zuschauer, angepinnte Nachricht, Übersetzen, Suche und Pop-out.
+settings-desc-show-or-hide-the-bar-82b3 = Blende die Leiste über dem Chat ein oder aus und wähle Elemente sowie Reihenfolge: verknüpfte Chats, Ansicht & Filter, Chat-Profil, Garderobe, Zuschauer, angepinnte Nachricht, Übersetzen, Suche und Pop-out.
 settings-desc-collapse-or-number-runs-of-227e = Fasst Folgen identischer Nachrichten zusammen oder nummeriert sie, damit Copypasta-Wellen kompakt bleiben.
 settings-desc-one-line-every-delay-add-13dc = Eine Zeile pro <delay>. Hänge --delay <ms> an einen Befehl an, um das Tempo einmalig zu ändern.
 settings-desc-loads-emotes-and-badges-from-bba5 = Lädt Emotes und Abzeichen vom Speicher: Nach dem ersten Download liegt eine Kopie auf diesem iPhone, sodass Kanäle danach fast sofort laden. Ausgeschaltet wird bei jedem Start neu geladen.

@@ -46,5 +46,5 @@
     <!-- In-app sign-in & security check -->
     <string name="sn_login_default_title">Bei Twitch anmelden</string>
     <string name="sn_login_close">Schließen</string>
-    <string name="sn_login_checking_twitch">Prüfung mit Twitch…</string>
+    <string name="sn_login_checking_twitch">Wird bei Twitch geprüft…</string>
 </resources>

@@ -2455,8 +2455,8 @@ badges-overlay-your-name = TuNombre
 badges-overlay-usage = Uso
 badges-overlay-worn-by =
     { $count ->
-        [one] Lo usa { $count } usuario
-       *[other] Lo usan { $count } usuarios
+        [one] La usa { $count } usuario
+       *[other] La usan { $count } usuarios
     }
 badges-overlay-tags = Etiquetas
 badges-overlay-acquire-free = Gratis para todos los miembros de StreamNook
@@ -2793,7 +2793,7 @@ profile-visibility-collection = Colección
 profile-visibility-joined = Cuándo te uniste a StreamNook
 profile-visibility-relics = Reliquias
 profile-visibility-badge-collection = Colección de insignias
-profile-visibility-paints = Paints de 7TV
+profile-visibility-paints = Pinturas de 7TV
 profile-visibility-how-you-watch = Cómo ves
 profile-visibility-watch-platforms = Horas por plataforma
 profile-visibility-watch-rhythm = Tu día y tu ritmo
@@ -2912,7 +2912,7 @@ hype-train-banner-message-14 = TODOS HAN VUELTO CON TODO 🙌🔥
 hype-train-banner-message-15 = ESTO ES RENDIMIENTO MÁXIMO 📈💯
 hype-train-banner-message-16 = CHAT, ERES INCREÍBLE 💖
 hype-train-banner-message-17 = HYPE MÁXIMO ALCANZADO 🚀
-hype-train-banner-message-18 = ESTAMOS SUPER CONCENTRADOS 🔒🔥
+hype-train-banner-message-18 = ESTAMOS SÚPER CONCENTRADOS 🔒🔥
 hype-train-banner-message-19 = MEJOR LÍNEA TEMPORAL CONFIRMADA ✨
 hype-train-banner-message-20 = EL CHAT ESTÁ IMPARABLE ESTA NOCHE 💪
 hype-train-banner-message-21 = ASÍ SE VEN LOS SUEÑOS 🌈
@@ -3094,7 +3094,7 @@ offline-card-videos-clips = Vídeos y clips
 offline-card-videos = Vídeos
 # { $when } is a time such as "Today at 8:00 PM"
 offline-card-next-stream = Próximo directo <when>{ $when }</when>
-offline-card-starts-here = El directo empezará aquí cuando salga en vivo.
+offline-card-starts-here = El directo empezará aquí cuando comience a transmitir.
 offline-card-waiting-tip = Ahora mismo en el chat, esperando contigo
 # { $shown } is a short count such as "1.2K"
 offline-card-waiting = { $shown } esperando
@@ -3148,7 +3148,7 @@ search-profile-modal-unfollowed = Has dejado de seguir a { $name }
 search-profile-modal-followed = Ahora sigues a { $name }
 search-profile-modal-unfollow-failed = No se pudo dejar de seguir a { $name }. Inténtalo de nuevo.
 search-profile-modal-follow-failed = No se pudo seguir a { $name }. Inténtalo de nuevo.
-search-profile-modal-live = EN VIVO
+search-profile-modal-live = EN DIRECTO
 # { $game } is the category being streamed, { $shown } the formatted viewer count
 search-profile-modal-playing =
     Jugando a { $game } • { $count ->
@@ -3227,7 +3227,7 @@ loading-widget-assembling = Montando algo que no debería existir
 loading-widget-your-client = Tu cliente, tus reglas
 loading-widget-emote-providers = Todos los proveedores de emotes, un solo chat
 loading-widget-emote-trio = 7TV, BTTV y FFZ, todos invitados
-loading-widget-paints-badges = Paints puestos, insignias arriba
+loading-widget-paints-badges = Pinturas puestas, insignias listas
 loading-widget-one-window = Chat, drops y clips en una sola ventana
 loading-widget-tuned = Ajustado a cómo ves de verdad
 loading-widget-built-by = Hecho por alguien que ve demasiado Twitch
@@ -3858,11 +3858,11 @@ player-settings-priority-move-up = Subir { $name }
 player-settings-priority-move-down = Bajar { $name }
 player-settings-priority-remove = Quitar { $name }
 settings-row-advance-queue-when-stream-ends = Avanzar la cola cuando termine el stream
-settings-desc-automatically-load-the-next-channel-95b5 = Carga automáticamente el siguiente canal de tu cola de streams cuando el stream actual se desconecta.
+settings-desc-automatically-load-the-next-channel-95b5 = Carga automáticamente el siguiente canal de tu Cola de directos cuando el directo actual se desconecta.
 settings-row-switch-queue-if-category-changes = Cambiar de cola si cambia la categoría
-settings-desc-automatically-advance-to-the-next-a81c = Avanza automáticamente al siguiente canal de tu cola de streams si el streamer cambia a otro juego o categoría.
+settings-desc-automatically-advance-to-the-next-a81c = Avanza automáticamente al siguiente canal de tu Cola de directos si el streamer cambia a otro juego o categoría.
 settings-row-skip-offline-queued-streams = Saltar streams desconectados de la cola
-settings-desc-pass-over-offline-channels-in-fee4 = Salta los canales desconectados de tu cola de streams hasta encontrar uno en directo, dejando las entradas desconectadas en su sitio.
+settings-desc-pass-over-offline-channels-in-fee4 = Salta los canales desconectados de tu Cola de directos hasta encontrar uno en directo, dejando las entradas desconectadas en su sitio.
 player-settings-wheel-notch = Volumen por paso de la rueda
 player-settings-media-keys-pending = Aún no aplicado. Al reiniciar se vuelve a abrir el stream que estás viendo.
 player-settings-restarting = Reiniciando…
@@ -4478,7 +4478,11 @@ user-profile-card-status = Estado
 user-profile-card-banned-here = Baneado en este canal
 user-profile-card-subscribers = Suscriptores
 # Months of a Kick subscription, shown on its badge
-user-profile-card-badge-months = · { $months } mes.
+user-profile-card-badge-months =
+    { $months ->
+        [one] · { $months } mes
+       *[other] · { $months } meses
+    }
 user-profile-card-open-on = Abrir en { $provider }
 # { $provider } is a platform name such as Twitch
 user-profile-card-joined = Se unió a { $provider }
@@ -4645,7 +4649,7 @@ closet-looks-wearing = Puesto
 closet-looks-delete-label = Eliminar { $name }
 closet-looks-read-failed = No se pudo leer lo que llevas puesto. Inténtalo de nuevo.
 closet-looks-saved = «{ $name }» guardado en tu armario.
-closet-looks-intro = Un estilo reúne tus insignias, tu paint y el color de tu nombre. Guarda el que llevas ahora, cambia cosas y vuelve a él cuando quieras.
+closet-looks-intro = Un estilo reúne tus insignias, tu pintura y el color de tu nombre. Guarda el que llevas ahora, cambia cosas y vuelve a él cuando quieras.
 closet-looks-list-label = Estilos guardados
 closet-looks-full = Tu armario está lleno ({ $max })
 closet-looks-name-label = Nombre del nuevo estilo
@@ -4715,7 +4719,7 @@ command-menu-count-match =
 command-menu-label = Comandos de chat
 chat-identity-popover-twitch-badge-failed = No se pudo cambiar la insignia de Twitch: { $error }
 chat-identity-popover-seventv-badge-failed = No se pudo cambiar la insignia de 7TV: { $error }
-chat-identity-popover-seventv-paint-failed = No se pudo cambiar el paint de 7TV: { $error }
+chat-identity-popover-seventv-paint-failed = No se pudo cambiar la pintura de 7TV: { $error }
 chat-identity-popover-color-failed = No se pudo cambiar el color del chat: { $error }
 chat-identity-popover-channel-badge-failed = No se pudo cambiar la insignia del canal
 chat-identity-popover-role-badge-failed = No se pudo cambiar la insignia de rol
@@ -4728,8 +4732,8 @@ chat-identity-popover-tabs-label = Cambiar tu estilo
 chat-identity-popover-closet-tab = Armario
 chat-identity-popover-closet-tab-count = Armario ({ $count })
 chat-identity-popover-one-at-a-time = Una a una
-chat-identity-popover-search-placeholder = Buscar insignias y paints...
-chat-identity-popover-search-label = Buscar insignias y paints
+chat-identity-popover-search-placeholder = Buscar insignias y pinturas...
+chat-identity-popover-search-label = Buscar insignias y pinturas
 chat-identity-popover-this-channel = Este canal
 chat-identity-popover-drops-sign-in = Falta iniciar sesión en Drops
 chat-identity-popover-using-global = Usando la global
@@ -4759,7 +4763,7 @@ chat-identity-popover-seventv-badge = Insignia de 7TV
 chat-identity-popover-connect-seventv = Conectar 7TV
 chat-identity-popover-no-seventv-badge = Sin insignia de 7TV
 chat-identity-popover-seventv-sub-required = { $title } (requiere suscripción a 7TV)
-chat-identity-popover-seventv-paint = Paint de 7TV
+chat-identity-popover-seventv-paint = Pintura de 7TV
 chat-identity-popover-chat-color = Color del chat
 chat-identity-popover-custom-color = Personalizado { $color }
 chat-identity-popover-customize-profile = Personalizar perfil
@@ -4827,7 +4831,7 @@ blend-bar-suggest-offline = En { $platform }, desconectado ahora mismo
 blend-bar-combine-tip = Mismo streamer: combinar su chat de { $platform } con este
 blend-bar-combine = Combinar
 blend-bar-not-them-tip = Canal equivocado. Este canal de { $platform } no se volverá a sugerir.
-blend-bar-not-them = No es
+blend-bar-not-them = No es esta persona
 blend-bar-same-streamer = ¿El mismo streamer en otro sitio?
 blend-bar-hide-tip = Guárdalas. Siguen tras el + del encabezado.
 blend-bar-link-different = Vincular otro canal
@@ -5600,7 +5604,7 @@ own-send-row-put-in-box = Poner en el cuadro
 own-send-row-restore = Restaurar
 timeout-details-reason = Motivo: <bdi>{ $reason }</bdi>
 timeout-details-by = Timeout de <bdi>{ $name }</bdi>
-paint-name-tip-label = Paint de 7TV: { $name }
+paint-name-tip-label = Pintura de 7TV: { $name }
 pinned-bar-collapse = Contraer el mensaje fijado
 pinned-bar-unpin = Desfijar mensaje
 pinned-bar-pinned-by = Fijado por
@@ -5739,7 +5743,7 @@ chat-header-layout-look-about = Tu armario, perfil de chat y filtros
 chat-header-layout-profile-name = Perfil de chat
 chat-header-layout-profile-about = Cambia el aspecto del chat con una pulsación
 chat-header-layout-closet-name = Armario
-chat-header-layout-closet-about = Cambia insignias, paint y color de nombre
+chat-header-layout-closet-about = Cambia insignias, pintura y color de nombre
 chat-header-layout-pinned-name = Mensaje fijado
 chat-header-layout-pinned-about = Solo aparece mientras hay un mensaje fijado
 chat-header-layout-translate-name = Traducir
@@ -6570,7 +6574,7 @@ m-chat-from-sheet-live-title = En directo en { $provider }: { $title }
 m-chat-from-sheet-live = En directo en { $provider }
 m-chat-from-sheet-offline = En { $provider }, desconectado ahora mismo
 m-chat-from-sheet-same = El mismo streamer
-m-chat-from-sheet-not-them = No es
+m-chat-from-sheet-not-them = No es esta persona
 m-chat-from-sheet-link-offer = ¿También transmite aquí? Vincúlalo para leer y escribir desde ese chat.
 m-chat-from-sheet-looking = Buscando a este streamer en Kick y YouTube.
 m-chat-from-sheet-none = No se encontró otra plataforma para este streamer. Un canal vinculado en una de sus plataformas aparecerá aquí.
@@ -6627,7 +6631,7 @@ m-manage-channel-sheet-title = Gestionar canal
 m-manage-channel-sheet-poll = Iniciar una encuesta
 m-manage-channel-sheet-prediction = Iniciar una predicción
 m-manage-channel-sheet-blocked = Términos bloqueados
-m-manage-channel-sheet-stream = Stream
+m-manage-channel-sheet-stream = Directo
 m-manage-channel-sheet-moderation = Moderación
 m-manage-channel-sheet-announce = Anunciar
 m-mobile-chat-filter-mods = Solo mods
@@ -7305,7 +7309,7 @@ m-profile-hero-rows-profile-views = { $views } visitas al perfil
 m-notifications-live-name = Canales que empiezan directo
 m-notifications-live-description = Un canal que sigues empezó a transmitir
 m-notifications-drops-name = Drops
-m-notifications-drops-description = Recompensas listas para reclamar y recompensas reclamadas por ti
+m-notifications-drops-description = Recompensas listas para reclamar y recompensas reclamadas para ti
 m-notifications-badges-name = Insignias nuevas
 m-notifications-badges-description = Hay una nueva insignia global disponible
 m-notifications-points-name = Puntos de canal
@@ -7601,7 +7605,7 @@ recap-cards-most-watched = Lo más visto en StreamNook
 recap-cards-your-emotes = Tus emotes
 recap-cards-haul = Tu botín de { $year }
 recap-cards-rarest-pull = Obtención más rara
-recap-cards-new-paints = Nuevos paints
+recap-cards-new-paints = Nuevas pinturas
 recap-cards-meme-fluency = Fluidez en memes
 recap-cards-chat-top-emotes = Emotes más populares del chat en 7TV
 recap-cards-chat-top-emotes-aria = Emotes más populares del chat, primero los que ya enviaste
@@ -9571,11 +9575,11 @@ closet-section-limit =
     }.
 closet-section-updated = Estilo actualizado.
 closet-section-title = Armario
-closet-section-intro = Guarda tus insignias, paint y color de nombre como un estilo y cambia entre estilos con una sola pulsación.
+closet-section-intro = Guarda tus insignias, pintura y color de nombre como un estilo y cambia entre estilos con una sola pulsación.
 closet-section-name-aria = Nombre para guardar el estilo actual
-closet-section-empty = Aún no hay estilos guardados. Elige abajo tus insignias, paints y colores favoritos y guárdalos aquí.
+closet-section-empty = Aún no hay estilos guardados. Elige abajo tus insignias, pinturas y colores favoritos y guárdalos aquí.
 closet-section-slot-twitch = Twitch: { $value }
-closet-section-slot-paint = Paint de 7TV: { $value }
+closet-section-slot-paint = Pintura de 7TV: { $value }
 closet-section-slot-badge = Insignia de 7TV: { $value }
 closet-section-slot-color = Color: { $value }
 # The button that puts a saved look on (verb)
@@ -9591,7 +9595,7 @@ closet-section-look-name = Nombre del estilo
 closet-section-field-twitch-badge = Insignia de Twitch
 closet-section-keep-current = Mantener el actual
 closet-section-unavailable = { $name } (no disponible)
-closet-section-field-paint = Paint de 7TV
+closet-section-field-paint = Pintura de 7TV
 closet-section-clear-none = Quitar (Ninguno)
 closet-section-field-badge = Insignia de 7TV
 closet-section-field-chat-color = Color de chat de Twitch
@@ -9600,8 +9604,8 @@ closet-section-field-streamnook-badge = Insignia de StreamNook
 closet-section-save-changes = Guardar cambios
 # Shown for a part of a look that is left as it is
 closet-section-slot-keep = Mantener
-customize-parts-search-placeholder = Buscar insignias y paints
-customize-parts-search-aria = Buscar tus insignias y paints
+customize-parts-search-placeholder = Buscar insignias y pinturas
+customize-parts-search-aria = Buscar tus insignias y pinturas
 customize-parts-clear-search = Borrar la búsqueda
 customize-parts-wearing = · Puesto: <name>{ $name }</name>
 profile-chat-preview-title = Vista previa del chat
@@ -9815,8 +9819,8 @@ profile-overview-subs-gifted = Suscripciones regaladas
 profile-overview-drops-claimed = Drops reclamados
 profile-overview-cosmetics = Cosméticos
 profile-overview-cosmetics-caption = { $paints ->
-        [one] { $paints } paint
-       *[other] { $paints } paints
+        [one] { $paints } pintura
+       *[other] { $paints } pinturas
     }, { $badges ->
         [one] { $badges } insignia
        *[other] { $badges } insignias
@@ -9843,7 +9847,7 @@ profile-settings-saved-gif = GIF del perfil guardado en Descargas{ $stats }
 profile-settings-saved-image = Imagen del perfil guardada en Descargas{ $stats }
 profile-settings-capture-failed = No se pudo capturar el perfil
 profile-settings-tier-aura = Aura de nivel
-profile-settings-7tv-paint = Paint de 7TV
+profile-settings-7tv-paint = Pintura de 7TV
 profile-settings-unlocked-by-named = Se consigue con la distinción { $name }
 profile-settings-unlocked-by-accolade = Se consigue con una distinción
 profile-settings-subscriber-atmosphere = Atmósfera de suscriptor
@@ -9858,7 +9862,7 @@ profile-settings-tab-customize = Personalizar
 profile-settings-go-to-channel = Ir a tu canal
 profile-settings-your-chat = Tu chat
 profile-settings-avatar-alt = Foto de perfil
-profile-settings-paint-tooltip = Paint: { $name }
+profile-settings-paint-tooltip = Pintura: { $name }
 # Abbreviation for "number" printed before the member number on the profile card
 profile-settings-number-sign = Nº
 profile-settings-customize-intro = Personaliza tu identidad. Elige qué aparece junto a tu nombre en el chat.
@@ -9867,7 +9871,7 @@ profile-settings-recording = Grabando tu perfil…
 profile-settings-finalizing = Finalizando…
 profile-settings-keep-visible = Mantén esta ventana visible: si cambias de aplicación o tapas la tarjeta, se verá en la captura.
 profile-settings-private-view = Esta es tu vista privada. Tus secciones ocultas se siguen mostrando aquí. Para ver exactamente lo que ven los demás miembros, abre la vista previa en vivo.
-profile-settings-badges-and-paints = Insignias y paints
+profile-settings-badges-and-paints = Insignias y pinturas
 profile-settings-badges-and-paints-note = Elige qué aparece junto a tu nombre en el chat.
 profile-settings-no-matches = Nada coincide con “{ $query }”.
 profile-settings-open-sn-badges = Abrir las insignias de StreamNook
@@ -9891,12 +9895,12 @@ profile-settings-edit-7tv = Editar tus cosméticos de 7TV
 profile-settings-connected = Conectado
 profile-settings-connecting = Conectando…
 profile-settings-connect-to-edit = Conectar para editar
-profile-settings-paints = Paints
+profile-settings-paints = Pinturas
 profile-settings-paint-connect = { $name }: conecta para editar
 profile-settings-your-look = Tu estilo
 profile-settings-your-look-note = El fondo de tu perfil y una atmósfera que da estilo a tu perfil y al chat.
 profile-settings-background = Fondo del perfil
-profile-settings-background-desc = Solo el fondo de tu perfil. El aura de nivel es gratis; usar tu paint de 7TV equipado es un beneficio de patrocinador. Un paint solo cambia el fondo, no tu chat.
+profile-settings-background-desc = Solo el fondo de tu perfil. El aura de nivel es gratis; usar tu pintura de 7TV equipada es un beneficio de patrocinador. Una pintura solo cambia el fondo, no tu chat.
 profile-settings-get-subscriber = Hazte suscriptor
 profile-settings-get-supporter = Hazte patrocinador
 profile-settings-atmospheres = Atmósferas
@@ -11494,7 +11498,7 @@ snippet-store-untitled = Sin título
 stream-queue-store-add-failed = No se pudo añadir el canal a la cola
 stream-queue-store-not-in-queue = El directo ya no está en tu cola
 stream-queue-store-start-failed = No se pudo iniciar el directo en cola
-stream-queue-store-no-live-streams = No hay directos en vivo disponibles en tu cola
+stream-queue-store-no-live-streams = No hay canales en directo disponibles en tu cola
 stream-queue-store-advance-failed = No se pudo avanzar en la Cola de directos
 
 # VOD replay store
@@ -12227,7 +12231,7 @@ command-palette-sources-settings-start-poll-prediction = Iniciar una encuesta o 
 command-palette-sources-settings-repeat-counter-options = Color y umbral del contador de repeticiones
 command-palette-sources-settings-user-card-details = Detalles de la tarjeta de usuario
 command-palette-sources-settings-7tv-paint-shadows = Sombras de pinturas de 7TV
-command-palette-sources-settings-ban-nuke-reasons = Motivos de baneo y purga
+command-palette-sources-settings-ban-nuke-reasons = Motivos de baneo y nuke
 command-palette-sources-settings-text-style = Estilo del texto
 command-palette-sources-settings-giant-emote-placement = Posición de emotes gigantes
 command-palette-sources-settings-7tv-personal-emotes = Emotes personales de 7TV
@@ -13329,8 +13333,8 @@ overlay-chat-sub-tier-months = { $months ->
    *[other] se suscribió en Nivel { $tier } por { $months } meses
 }
 overlay-chat-event-watch-streak = { $count ->
-    [one] vio { $count } directo seguido e inició una racha de visualización!
-   *[other] vio { $count } directos seguidos e inició una racha de visualización!
+    [one] vio { $count } directo seguido e inició una racha de visualización
+   *[other] vio { $count } directos seguidos e inició una racha de visualización
 }
 overlay-chat-event-opened-chest = abrió un cofre de emotes
 overlay-chat-first-time-twitch = Primer mensaje
@@ -13556,7 +13560,7 @@ sample-messages-event-super-chat = { $name } envió un Super Chat de { $amount }
 sample-messages-event-tiktok-gift = { $name } envió { $gift }
 sample-messages-event-tiktok-gift-combo = { $name } envió { $gift } x{ $count }
 sample-messages-static-yt-hello = hola desde youtube 👋
-sample-messages-static-final-boss = chat este es el jefe final?
+sample-messages-static-final-boss = chat ¿este es el jefe final?
 sample-messages-static-this-is-the-one = vale esta es la buena, lo siento
 sample-messages-static-locked-in = está súper concentrado
 sample-messages-static-heart-cant-take = mi corazón no aguanta esto
@@ -13582,7 +13586,7 @@ sample-messages-line-chat-is-this-real = chat esto es real
 sample-messages-line-actually-insane = una locura total
 sample-messages-line-so-locked-in = está concentradísimo
 sample-messages-line-mods-where = dónde están los mods
-sample-messages-line-clip-it = clipealo
+sample-messages-line-clip-it = clipéalo
 sample-messages-line-unlucky = mala suerte
 sample-messages-line-so-back = estamos de vuelta
 sample-messages-line-so-over = se acabó todo
@@ -13958,7 +13962,7 @@ settings-desc-sends-a-1-pixel-test-71f1 = Envía una imagen de prueba de 1 píxe
 settings-desc-the-lengths-the-arrow-beside-5298 = Las duraciones que abre la flecha junto a la expulsión rápida de 10 min al pasar el cursor por un mensaje, de menor a mayor. Elige de la lista o escribe la tuya (45m, 1h30m, 2d). Antes «Preajustes de expulsión».
 settings-desc-hide-viewer-counts-link-previews-70b7 = Oculta recuento de espectadores, vistas previas de enlaces, usuarios restringidos y sonidos de resaltado mientras estás en directo. Detecta automáticamente OBS, Streamlabs, XSplit, Twitch Studio y vMix. Antes «Modo streamer».
 settings-desc-messages-automod-is-holding-show-d1c0 = Los mensajes retenidos por AutoMod aparecen para los moderadores en una barra sobre la caja de chat con Permitir y Rechazar. Los usuarios restringidos y supervisados se etiquetan en el chat.
-settings-desc-the-reason-written-against-every-30b8 = El motivo que se registra en cada baneo y expulsión emitidos por /nuke, visible en la vista de moderación del canal. Por defecto es «/nuke». Antes «Motivo de /nuke».
+settings-desc-the-reason-written-against-every-30b8 = El motivo que se registra en cada baneo y timeout emitidos por /nuke, visible en la vista de moderación del canal. Por defecto es «/nuke». Antes «Motivo de /nuke».
 settings-desc-your-list-of-ban-and-8831 = Tu lista de motivos de baneo y expulsión, sugeridos al moderar desde una tarjeta de usuario o un mensaje. El primero se rellena automáticamente.
 settings-desc-how-you-ban-time-out-dae8 = Cómo baneas, expulsas temporalmente o eliminas directo desde un mensaje: el borde izquierdo (deslizador o botones de fila) y los botones en la esquina al pasar el cursor.
 settings-desc-ban-delete-and-a-quick-f06c = Banear, eliminar y una expulsión rápida de 10 minutos en la esquina del mensaje bajo el cursor, con el resto de duraciones a un clic. Copiar y fijar siempre están disponibles. Antes «Método: Botones».
@@ -14200,7 +14204,7 @@ settings-desc-join-the-streamnook-community-for-ec2f = Únete a la comunidad de 
 settings-desc-open-the-streamnook-community-discord-a26b = Abre la invitación al Discord de la comunidad de StreamNook.
 settings-desc-records-connection-playback-and-chat-d014 = Registra la actividad de conexión, reproducción y chat en streamnook.log en este dispositivo para investigar problemas después. Antes «Guardar registro detallado para informes de errores».
 settings-desc-opens-the-folder-that-holds-5928 = Abre la carpeta donde está streamnook.log para que puedas adjuntarlo a un informe de error. Antes «Encontrar el archivo de registro».
-settings-desc-counts-how-long-you-watch-e86c = Cuenta cuánto tiempo ves cada canal y qué emotes usas para completar tus estadísticas de perfil y desbloquear insignias. Privacidad: totales acumulados más un registro de minutos de un día para recompensas; sin sesión no cuenta nada.
+settings-desc-counts-how-long-you-watch-e86c = Cuenta cuánto tiempo ves cada canal y qué emotes usas para completar tus estadísticas de perfil y desbloquear distinciones. Privacidad: totales acumulados más un registro de minutos de un día para recompensas; sin sesión no cuenta nada.
 settings-desc-counts-the-messages-you-send-ba0d = Cuenta los mensajes que envías, los directos que ves y los puntos de canal que reúnes para tus estadísticas de perfil. Solo los números; las estadísticas del perfil son públicas.
 settings-desc-records-which-build-you-are-098a = Registra qué compilación usas, tu sistema operativo, cuándo abriste la app por última vez y si el actualizador funciona para detectar clientes que dejaron de actualizarse.
 settings-desc-records-which-other-platforms-you-37bb = Registra qué otras plataformas conectaste para que se conserven tras una reinstalación.
@@ -14504,7 +14508,7 @@ rs-chatter-card-warn = Avisar
 rs-chatter-card-length-invalid = Esa duración ya es una de las cuatro o está fuera de rango (de 1 segundo a 14 días).
 
 rs-clip-session-reauth = Vuelve a iniciar sesión en Twitch para crear clips.
-rs-clip-session-offline = Solo puedes crear clips de un directo en vivo.
+rs-clip-session-offline = Solo puedes crear clips de un canal en directo.
 rs-clip-session-throttled = Twitch está limitando los clips ahora mismo. Espera un minuto e inténtalo de nuevo.
 rs-clip-session-network = StreamNook no pudo conectar con Twitch. Revisa tu conexión e inténtalo de nuevo.
 rs-clip-session-unknown-timeout = Twitch tardó demasiado en responder. Puede que tu clip ya esté en tu página de clips de Twitch, así que revísala antes de empezar de nuevo.
@@ -15214,8 +15218,8 @@ rs-twitch-smiley-style-needs-prime = Ese estilo de emoticonos viene con Twitch P
 
 # Slash command dispatch (Rust)
 
-rs-slash-dispatch-help-header-phone = Comandos (prueba /help <command> para ver uno concreto o el botón de comandos a la izquierda del selector de emotes):
-rs-slash-dispatch-help-header-desktop = Comandos (prueba /help <command> para ver uno concreto o Comandos en el menú de emotes, la carita en la caja de mensajes):
+rs-slash-dispatch-help-header-phone = Comandos (prueba /help <comando> para ver uno concreto o el botón de comandos a la izquierda del selector de emotes):
+rs-slash-dispatch-help-header-desktop = Comandos (prueba /help <comando> para ver uno concreto o Comandos en el menú de emotes, la carita en la caja de mensajes):
 rs-slash-dispatch-help-unknown = No existe el comando /{ $name }. /help los muestra todos.
 rs-slash-dispatch-help-desktop-only = /{ $name } funciona en la app de escritorio.
 rs-slash-dispatch-help-aliases = También funciona como { $aliases }
@@ -15327,7 +15331,7 @@ rs-slash-dispatch-openurl-failed = No se pudo abrir { $target }: { $error }
 rs-slash-dispatch-openurl-invalid = No es una URL válida: { $target }
 
 rs-slash-dispatch-reply-no-whisper = Aún no hay ningún susurro al que responder
-rs-slash-dispatch-usage-reply = Uso: /r <message>  (responde a { $name })
+rs-slash-dispatch-usage-reply = Uso: /r <mensaje>  (responde a { $name })
 rs-slash-dispatch-user-could-not-find = No se pudo encontrar a { $name }
 
 rs-slash-dispatch-no-channel-open = No hay ningún canal abierto.
@@ -15396,14 +15400,23 @@ rs-slash-dispatch-nuke-stopped =
 rs-slash-dispatch-nuke-nothing-running = /nuke: no hay nada en ejecución en este canal
 rs-slash-dispatch-nuke-no-chat = /nuke: no hay chat conectado para este canal.
 rs-slash-dispatch-nuke-summary =
-    { $messages ->
-        [one] /nuke: { $messages } mensaje, { $users } usuario(s)
-       *[other] /nuke: { $messages } mensajes, { $users } usuario(s)
+    /nuke: { $messages ->
+        [one] { $messages } mensaje
+       *[other] { $messages } mensajes
+    }, { $users ->
+        [one] { $users } usuario
+       *[other] { $users } usuarios
     }
 rs-slash-dispatch-nuke-failed =
-    { $users ->
-        [one] /nuke: falló { $failed } de { $users } usuario: { $error }
-       *[other] /nuke: fallaron { $failed } de { $users } usuarios: { $error }
+    { $failed ->
+        [one] /nuke: falló { $failed } de { $users ->
+            [one] { $users } usuario
+           *[other] { $users } usuarios
+        }: { $error }
+       *[other] /nuke: fallaron { $failed } de { $users ->
+            [one] { $users } usuario
+           *[other] { $users } usuarios
+        }: { $error }
     }
 
 rs-slash-dispatch-automations-on = Las automatizaciones están activadas
@@ -16095,7 +16108,7 @@ rs-profile-view-color-spring-green = Verde primavera
 rs-profile-view-color-yellow-green = Verde amarillento
 
 # recap_collection.rs
-rs-recap-collection-standing-note = Entre los miembros de StreamNook que abrieron su Resumen de { $year }
+rs-recap-collection-standing-note = Entre los miembros de StreamNook que abrieron su Recap de { $year }
 rs-recap-collection-standing-first = Nadie en StreamNook consiguió más
 rs-recap-collection-standing-podium = En el podio de coleccionistas de StreamNook
 rs-recap-collection-standing-top-ten = Top 10 de coleccionistas en StreamNook
@@ -16182,8 +16195,8 @@ rs-recap-collection-haul-label =
     }
 rs-recap-collection-accolades-earned =
     { $count ->
-        [one] logro de StreamNook conseguido en { $year }
-       *[other] logros de StreamNook conseguidos en { $year }
+        [one] distinción de StreamNook obtenida en { $year }
+       *[other] distinciones de StreamNook obtenidas en { $year }
     }
 
 # recap_hours_math.rs
@@ -16503,7 +16516,7 @@ rs-automations-notify-only-platforms = Las reglas de YouTube y TikTok pueden avi
 rs-automations-twitch-only-action = Esta acción solo funciona en Twitch
 rs-automations-twitch-only-trigger = Este activador solo funciona en Twitch
 rs-automations-timers-twitch-only = Los temporizadores necesitan un directo de Twitch, así que no se pueden usar con otras plataformas
-rs-automations-live-twitch-only = Solo Twitch avisa a StreamNook cuando un directo está en vivo, así que no se puede usar con otras plataformas
+rs-automations-live-twitch-only = Solo Twitch avisa a StreamNook cuando un canal está en directo, así que no se puede usar con otras plataformas
 rs-automations-channel-vars-twitch-only = {"{"}title{"}"}, {"{"}game{"}"} y {"{"}uptime{"}"} vienen de Twitch, así que no se pueden usar con otras plataformas
 rs-automations-watching-twitch-only = El directo que estás viendo es un directo de Twitch
 rs-automations-sign-in-twitch = Inicia sesión en Twitch para usar automatizaciones
@@ -16569,7 +16582,7 @@ rs-automations-speak-too-long = Máximo 300 caracteres
 rs-automations-highlight-color-invalid = Elige un color
 rs-automations-highlight-message-only = Un resaltado solo funciona cuando alguien dice ciertas palabras
 rs-automations-highlight-no-watching = Un resaltado no puede seguir el directo que estás viendo
-rs-automations-highlight-no-live = Un resaltado no puede esperar a que el directo esté en vivo
+rs-automations-highlight-no-live = Un resaltado no puede esperar a que el canal esté en directo
 rs-automations-highlight-no-away = Un resaltado no puede esperar a que estés ausente
 rs-automations-highlight-no-hours = Un resaltado no puede usar horarios
 rs-automations-send-as-empty = Elige quién actúa
@@ -17451,7 +17464,7 @@ rs-streaming-rewind-restricted = { $channel } restringe quién puede ver sus gra
 rs-streaming-no-channel-to-rewind = No hay ningún canal que retroceder
 rs-streaming-no-recording-to-rewind = { $channel } no tiene grabación de este directo para retroceder (puede que los VODs estén desactivados)
 
-rs-twitch-clip-live-only = Solo puedes hacer clips de un directo en vivo
+rs-twitch-clip-live-only = Solo puedes hacer clips de un canal en directo
 rs-twitch-clip-sign-in-again = Vuelve a iniciar sesión en Twitch para crear clips
 rs-twitch-clip-early-live = Este directo acaba de empezar. Espera 30 segundos antes de crear un clip.
 rs-twitch-clip-early-vod = Reproduce al menos 30 segundos del video primero
@@ -17483,7 +17496,7 @@ rs-cast-session-stream-ended = El directo ha terminado.
 rs-cast-session-on-kick = { $name } en Kick
 rs-cast-session-on-twitch = { $name } en Twitch
 rs-cast-session-send-failed = No se pudo enviar el directo al televisor.
-rs-cast-session-not-castable = Los directos de { $platform } aún no se pueden enviar a la tele. Duplica tu pantalla para verlo en el televisor.
+rs-cast-session-not-castable = Los directos de { $platform } aún no se pueden enviar al televisor. Duplica tu pantalla para verlos en el televisor.
 rs-cast-session-stream-not-found = No se encontró el directo de { $login } ({ $error }).
 rs-cast-session-kick-unavailable = Kick no está disponible en esta compilación.
 rs-cast-session-no-audio-only = Este directo no tiene versión de solo audio y los altavoces no pueden reproducir video.
@@ -17909,7 +17922,7 @@ rs-stream-manager-action-failed = { $action }: { $reason }
 rs-stream-manager-gql-forbidden = Twitch dice que no puedes hacer eso en este canal
 rs-stream-manager-gql-integrity = La comprobación de seguridad de Twitch lo detuvo. Inténtalo en la app de escritorio
 rs-stream-manager-gql-not-found = ya no está disponible
-rs-stream-manager-gql-already-running = ya hay una en curso
+rs-stream-manager-gql-already-running = ya hay algo en curso
 
 rs-stream-manager-nothing-changed = Sin cambios
 rs-stream-manager-switched-account = Cambiaste de cuenta de Twitch. Vuelve a abrir esto para usar la actual.
@@ -18277,7 +18290,7 @@ rs-settings-test-notif-73 = Podrías haber confiado en mí y ya 🙃
 rs-settings-test-notif-74 = Exijo un aumento 💸
 rs-settings-test-notif-75 = Renderizada a 60fps, por cierto 🖥️
 rs-settings-test-notif-76 = ¿Cobro horas extra? 📊
-rs-settings-test-notif-77 = La mejor notificación jamás hecha. Hecho. 💅
+rs-settings-test-notif-77 = La mejor notificación de la historia. Dato. 💅
 rs-settings-test-notif-78 = 100 clics = nada especial 🎰
 rs-settings-test-notif-79 = Vibras de becario sin sueldo 📋
 rs-settings-test-notif-80 = ¿Y MI comodidad qué? 🛋️
@@ -18459,7 +18472,7 @@ rs-command-catalog-needs-moderator = Requiere ser moderador en este canal
 notice-type-welcome_back-title = Saludo de bienvenida
 notice-type-welcome_back-detail = El saludo cuando StreamNook se abre con sesión iniciada
 notice-type-drop_claimed-title = Drop reclamado
-notice-type-drop_claimed-detail = Cuando se reclama una recompensa de drop, tú o por ti
+notice-type-drop_claimed-detail = Cuando se reclama una recompensa de drop, ya sea por ti o automáticamente
 notice-type-copied-title = Copiado
 notice-type-copied-detail = Cuando se copia un enlace, emote o nombre
 notice-type-quality_changed-title = Cambios de calidad

@@ -10,9 +10,9 @@
     <string name="sn_channel_points_name">チャンネルポイント</string>
     <string name="sn_channel_points_desc">バックグラウンドで回収したボーナスチェスト</string>
     <string name="sn_channel_mentions_name">メンションと返信</string>
-    <string name="sn_channel_mentions_desc">チャットで誰かがあなたにメンションまたは返信しました</string>
+    <string name="sn_channel_mentions_desc">チャットでメンションまたは返信がありました</string>
     <string name="sn_channel_whispers_name">ウィスパー</string>
-    <string name="sn_channel_whispers_desc">Twitchで誰かからウィスパーが届きました</string>
+    <string name="sn_channel_whispers_desc">Twitch で誰かからウィスパーが届きました</string>
     <string name="sn_channel_playback_name">再生</string>
     <string name="sn_channel_playback_desc">再生中の配信のメディアコントロール</string>
 

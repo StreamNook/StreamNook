@@ -12,7 +12,7 @@
     <string name="sn_channel_mentions_name">Mentions et réponses</string>
     <string name="sn_channel_mentions_desc">Quelqu\'un vous a mentionné ou vous a répondu dans un chat</string>
     <string name="sn_channel_whispers_name">Chuchotements</string>
-    <string name="sn_channel_whispers_desc">Quelqu\'un vous a chuchoté sur Twitch</string>
+    <string name="sn_channel_whispers_desc">Quelqu\'un vous a envoyé un chuchotement sur Twitch</string>
     <string name="sn_channel_playback_name">Lecture</string>
     <string name="sn_channel_playback_desc">Commandes multimédias pour le stream que vous écoutez</string>
 
@@ -30,7 +30,7 @@
     <string name="sn_whisper_reply_empty">Saisissez un message à envoyer.</string>
     <string name="sn_whisper_reply_send_failed">Impossible d\'envoyer le message. Veuillez réessayer.</string>
     <string name="sn_mention_subtext">Mentions</string>
-    <string name="sn_mention_summary_chats">De %1$d chats</string>
+    <string name="sn_mention_summary_chats">Dans %1$d chats</string>
     <string name="sn_streamnook_alert_title">%1$s (StreamNook) dans #%2$s</string>
     <string name="sn_notify_live_fallback_title">%1$s est en direct</string>
 
