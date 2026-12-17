@@ -1,137 +1,35 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import ts from 'typescript';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { descKey, slugifyKey } from '../components/settings/_primitives';
-
-interface Finding {
-  line: number;
-  text: string;
-}
+import {
+  LOCALES,
+  LOCALES_DIR,
+  catalogKeys,
+  descKey as scannerDescKey,
+  needsTranslation,
+  readAllowlist,
+  scanFiles,
+  slugifyKey as scannerSlugifyKey,
+  sourceFiles,
+  type Finding,
+} from '../../scripts/i18n/scan.mjs';
 
 interface StrictSettingsFile {
   file: string;
   titles?: string[];
 }
 
-const SRC = resolve(__dirname, '..');
-const ROOT = resolve(SRC, '..');
+const ROOT = resolve(__dirname, '../..');
 const BASELINE_PATH = resolve(__dirname, 'coverage.baseline.json');
-const EN_CATALOG_PATH = resolve(ROOT, 'src-tauri/crates/sn-i18n/locales/en-US.ftl');
-
-const USER_FACING_ATTRIBUTES = new Set(['title', 'aria-label', 'placeholder', 'alt', 'label', 'description', 'help']);
-const SKIPPED_DIRECTORY_PATHS = new Set(['i18n', 'test']);
-const SKIPPED_DIRECTORY_NAMES = new Set(['__fixtures__', 'node_modules']);
-const DEV_ONLY_FILES = new Set(['devReactInstrumentation.ts', 'devCosmetics.ts', 'devAtmospheres.ts']);
-const TEST_OR_DECLARATION_FILE = /\.(test|spec)\.tsx?$|\.d\.ts$/;
+const IDENTICAL_PATH = resolve(__dirname, 'identical.allowlist.json');
 
 const STRICT_SETTINGS_FILES: StrictSettingsFile[] = [
   { file: 'src/components/settings/EmotePrefetchSection.tsx' },
   { file: 'src/components/settings/PlayerSettings.tsx', titles: ['Stream-bar latency pill'] },
   { file: 'src/mobile/screens/AdFreeSettings.tsx', titles: ['Good to know'] },
 ];
-
-function sourceFiles(directory: string = SRC): string[] {
-  const found: string[] = [];
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    const full = join(directory, entry.name);
-    if (entry.isDirectory()) {
-      const inside = relative(SRC, full).split(sep).join('/');
-      if (SKIPPED_DIRECTORY_PATHS.has(inside) || SKIPPED_DIRECTORY_NAMES.has(entry.name)) continue;
-      found.push(...sourceFiles(full));
-    } else if (/\.tsx?$/.test(entry.name) && !TEST_OR_DECLARATION_FILE.test(entry.name) && !DEV_ONLY_FILES.has(entry.name)) {
-      found.push(full);
-    }
-  }
-  return found;
-}
-
-function repoPath(file: string): string {
-  return relative(ROOT, file).split(sep).join('/');
-}
-
-function parse(file: string): ts.SourceFile {
-  const kind = file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  return ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, false, kind);
-}
-
-function valueLiterals(expression: ts.Expression): ts.Expression[] {
-  if (
-    ts.isParenthesizedExpression(expression) ||
-    ts.isAsExpression(expression) ||
-    ts.isNonNullExpression(expression) ||
-    ts.isSatisfiesExpression(expression)
-  ) {
-    return valueLiterals(expression.expression);
-  }
-  if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression) || ts.isTemplateExpression(expression)) {
-    return [expression];
-  }
-  if (ts.isConditionalExpression(expression)) {
-    return [...valueLiterals(expression.whenTrue), ...valueLiterals(expression.whenFalse)];
-  }
-  if (ts.isBinaryExpression(expression)) {
-    const operator = expression.operatorToken.kind;
-    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return valueLiterals(expression.right);
-    if (
-      operator === ts.SyntaxKind.BarBarToken ||
-      operator === ts.SyntaxKind.QuestionQuestionToken ||
-      operator === ts.SyntaxKind.PlusToken
-    ) {
-      return [...valueLiterals(expression.left), ...valueLiterals(expression.right)];
-    }
-  }
-  return [];
-}
-
-function staticText(literal: ts.Expression): string {
-  if (ts.isTemplateExpression(literal)) {
-    return [literal.head.text, ...literal.templateSpans.map((span) => span.literal.text)].join(' ');
-  }
-  return (literal as ts.StringLiteral | ts.NoSubstitutionTemplateLiteral).text;
-}
-
-function hasLetters(text: string): boolean {
-  return /\p{L}/u.test(text.replace(/&#?\w+;/g, ' '));
-}
-
-function attributeLiterals(attribute: ts.JsxAttribute): ts.Expression[] {
-  const initializer = attribute.initializer;
-  if (!initializer) return [];
-  if (ts.isStringLiteral(initializer)) return [initializer];
-  if (ts.isJsxExpression(initializer) && initializer.expression) return valueLiterals(initializer.expression);
-  return [];
-}
-
-function isAddToastCall(node: ts.CallExpression): boolean {
-  const callee = node.expression;
-  if (ts.isIdentifier(callee)) return callee.text === 'addToast';
-  return ts.isPropertyAccessExpression(callee) && callee.name.text === 'addToast';
-}
-
-function scanFile(file: string): Finding[] {
-  const text = readFileSync(file, 'utf8');
-  if (!file.endsWith('.tsx') && !text.includes('addToast')) return [];
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-  const findings: Finding[] = [];
-  const record = (node: ts.Node, text: string) => {
-    if (!hasLetters(text)) return;
-    const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-    findings.push({ line, text: text.replace(/\s+/g, ' ').trim() });
-  };
-  const visit = (node: ts.Node) => {
-    if (ts.isJsxText(node)) {
-      record(node, node.text);
-    } else if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name) && USER_FACING_ATTRIBUTES.has(node.name.text)) {
-      for (const literal of attributeLiterals(node)) record(literal, staticText(literal));
-    } else if (ts.isCallExpression(node) && isAddToastCall(node) && node.arguments.length > 0) {
-      for (const literal of valueLiterals(node.arguments[0])) record(literal, staticText(literal));
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  return findings;
-}
 
 function readBaseline(): Record<string, number> {
   if (!existsSync(BASELINE_PATH)) return {};
@@ -146,20 +44,30 @@ function formatBaseline(counts: Record<string, number>): string {
 function describeFindings(findings: Finding[]): string {
   return findings
     .slice(0, 12)
-    .map((finding) => `    line ${finding.line}: "${finding.text}"`)
+    .map((finding) => `    line ${finding.line} [${finding.kind}]: "${finding.text}"`)
     .join('\n');
 }
 
-function catalogKeys(): Set<string> {
-  const text = readFileSync(EN_CATALOG_PATH, 'utf8');
-  return new Set([...text.matchAll(/^([a-z][a-z0-9_-]*)[ \t]*=/gm)].map((match) => match[1]));
+function catalogValues(locale: string): Map<string, string> {
+  const text = readFileSync(resolve(LOCALES_DIR, `${locale}.ftl`), 'utf8').replace(/\r\n/g, '\n');
+  const values = new Map<string, string>();
+  for (const match of text.matchAll(/^([a-z][a-z0-9_-]*)[ \t]*=[ \t]*(.*)$/gm)) values.set(match[1], match[2].trim());
+  return values;
+}
+
+function parse(file: string): ts.SourceFile {
+  const kind = file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  return ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, false, kind);
 }
 
 function literalProp(attributes: ts.JsxAttributes, name: string): string | null {
   for (const attribute of attributes.properties) {
     if (!ts.isJsxAttribute(attribute) || !ts.isIdentifier(attribute.name) || attribute.name.text !== name) continue;
-    const literals = attributeLiterals(attribute);
-    if (literals.length === 1 && !ts.isTemplateExpression(literals[0])) return staticText(literals[0]);
+    const initializer = attribute.initializer;
+    if (initializer && ts.isStringLiteral(initializer)) return initializer.text;
+    if (initializer && ts.isJsxExpression(initializer) && initializer.expression && ts.isStringLiteral(initializer.expression)) {
+      return initializer.expression.text;
+    }
   }
   return null;
 }
@@ -215,14 +123,10 @@ function strictSettingsProblems(entry: StrictSettingsFile, keys: Set<string>): {
 
 describe('hardcoded English ratchet (desktop and Android React)', () => {
   let counts: Record<string, number> = {};
-  let findingsByFile: Map<string, Finding[]> = new Map();
+  let findingsByFile = new Map<string, Finding[]>();
 
   beforeAll(() => {
-    findingsByFile = new Map();
-    for (const file of sourceFiles()) {
-      const findings = scanFile(file);
-      if (findings.length > 0) findingsByFile.set(repoPath(file), findings);
-    }
+    findingsByFile = scanFiles(sourceFiles());
     counts = Object.fromEntries([...findingsByFile].map(([file, findings]) => [file, findings.length]));
 
     if (process.env.UPDATE_I18N_BASELINE === '1') {
@@ -233,21 +137,21 @@ describe('hardcoded English ratchet (desktop and Android React)', () => {
       }
       writeFileSync(BASELINE_PATH, formatBaseline(counts));
     }
-  }, 60_000);
+  }, 120_000);
 
-  it('adds no new user-visible English that skips the i18n catalog (JSX text, title/aria-label/placeholder/alt/label/description/help, addToast)', () => {
+  it('adds no new user-visible English that skips the i18n catalog (JSX text, labels, option lists, toasts and messages)', () => {
     const baseline = readBaseline();
     const failures: string[] = [];
     for (const [file, findings] of findingsByFile) {
       const allowed = baseline[file] ?? 0;
       if (findings.length > allowed) {
         failures.push(
-          `${file}: ${findings.length} hardcoded English literals, baseline allows ${allowed}. Route the new text through t() with keys in all six .ftl files:\n${describeFindings(findings)}`,
+          `${file}: ${findings.length} hardcoded English literals, baseline allows ${allowed}. Route the new text through t() with keys in all six .ftl files (node scripts/i18n/lane.mjs scan ${file}):\n${describeFindings(findings)}`,
         );
       }
     }
     expect(failures, failures.join('\n')).toEqual([]);
-  }, 60_000);
+  }, 120_000);
 
   it('keeps the baseline tight: a file that got translated must have its count lowered or removed', () => {
     const baseline = readBaseline();
@@ -259,7 +163,52 @@ describe('hardcoded English ratchet (desktop and Android React)', () => {
       }
     }
     expect(stale, stale.join('\n')).toEqual([]);
-  }, 60_000);
+  }, 120_000);
+
+  it('gives every allowlisted string a reason, and allowlists only strings that are still in their file', () => {
+    const problems: string[] = [];
+    for (const entry of readAllowlist()) {
+      if (!entry.reason || entry.reason.trim().length < 8) problems.push(`${entry.file}: "${entry.text}" needs a real reason`);
+      const path = resolve(ROOT, entry.file);
+      if (!existsSync(path)) {
+        problems.push(`${entry.file} no longer exists`);
+        continue;
+      }
+      const source = readFileSync(path, 'utf8').replace(/\s+/g, ' ');
+      if (!source.includes(entry.text)) problems.push(`${entry.file}: "${entry.text}" is no longer in the file; drop it from coverage.allowlist.json`);
+    }
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+});
+
+describe('scanner and settings primitives agree on keys', () => {
+  it('derives the same slug and content key as _primitives.tsx', () => {
+    for (const sample of ['Show timestamps', "Don't show 7TV paints", 'Größe der Schrift', 'Text / Size: 80%', '  Spaced   out  ']) {
+      expect(scannerSlugifyKey(sample)).toBe(slugifyKey(sample));
+      expect(scannerDescKey(sample)).toBe(descKey(sample));
+    }
+  });
+});
+
+describe('translations are written, not copied from English', () => {
+  it('every non-English value that matches English word for word is listed with a reason in identical.allowlist.json', () => {
+    const allowed = existsSync(IDENTICAL_PATH)
+      ? (JSON.parse(readFileSync(IDENTICAL_PATH, 'utf8')) as Record<string, Record<string, string>>)
+      : {};
+    const english = catalogValues('en-US');
+    const problems: string[] = [];
+    for (const locale of LOCALES) {
+      if (locale === 'en-US') continue;
+      const values = catalogValues(locale);
+      for (const [key, value] of values) {
+        const en = english.get(key);
+        if (en === undefined || value !== en) continue;
+        if (!needsTranslation(en.replace(/\{[^}]*\}/g, ' '))) continue;
+        if (!allowed[locale]?.[key]) problems.push(`${locale} ${key} = "${value}" is the English text`);
+      }
+    }
+    expect(problems, problems.slice(0, 40).join('\n')).toEqual([]);
+  });
 });
 
 describe('settings rows translated for 8.12.0', () => {
