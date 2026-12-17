@@ -533,10 +533,6 @@ fn apply_words(credit: &mut EmoteCredit, provider: CreditProvider, definite: boo
     }
 }
 
-fn named(tr: &Translator, key: &str, name: &str) -> String {
-    tr.t_args(key, &[("name", FluentValue::from(name))])
-}
-
 fn dot_joined(parts: &[&str]) -> String {
     parts.iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(" · ")
 }
@@ -547,27 +543,34 @@ fn dot_joined(parts: &[&str]) -> String {
 fn hover_words(credit: &mut EmoteCredit, provider: CreditProvider, tr: &Translator) {
     let label = provider.label();
     let kind = credit.kind_label.clone().unwrap_or_default();
-    let alias = credit.original_name.as_deref().map(|n| named(tr, "emote-hover-alias", n)).unwrap_or_default();
+    let alias = credit
+        .original_name
+        .as_deref()
+        .map(|n| tr.t_args("emote-hover-alias", &[("name", FluentValue::from(n))]))
+        .unwrap_or_default();
     let owner = credit.owner_name.as_deref();
     let artist = credit.artist_name.as_deref();
     let (line, detail) = match (provider, artist, owner) {
         (CreditProvider::Twitch, Some(a), _) => (
-            named(tr, "emote-hover-art-by", a),
+            tr.t_args("emote-hover-art-by", &[("name", FluentValue::from(a))]),
             dot_joined(&[owner.unwrap_or(""), if kind.is_empty() { label } else { kind.as_str() }]),
         ),
-        (CreditProvider::Twitch, None, Some(o)) => (named(tr, "emote-hover-from", o), dot_joined(&[label, &kind])),
+        (CreditProvider::Twitch, None, Some(o)) => (
+            tr.t_args("emote-hover-from", &[("name", FluentValue::from(o))]),
+            dot_joined(&[label, &kind]),
+        ),
         (CreditProvider::Twitch, None, None) => (label.to_string(), kind.clone()),
         (_, Some(a), _) => {
             let by = match owner {
-                Some(o) if o != a => named(tr, "emote-hover-added-by", o),
+                Some(o) if o != a => tr.t_args("emote-hover-added-by", &[("name", FluentValue::from(o))]),
                 _ => String::new(),
             };
             let first = if alias.is_empty() { by.as_str() } else { alias.as_str() };
-            (named(tr, "emote-hover-art-by", a), dot_joined(&[first, label]))
+            (tr.t_args("emote-hover-art-by", &[("name", FluentValue::from(a))]), dot_joined(&[first, label]))
         }
         (_, None, Some(o)) => {
             let first = if alias.is_empty() { kind.as_str() } else { alias.as_str() };
-            (named(tr, "emote-hover-by", o), dot_joined(&[first, label]))
+            (tr.t_args("emote-hover-by", &[("name", FluentValue::from(o))]), dot_joined(&[first, label]))
         }
         (_, None, None) => (label.to_string(), dot_joined(&[&alias, &kind])),
     };

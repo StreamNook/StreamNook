@@ -11,6 +11,7 @@
 
 use crate::models::automations::{AccountRef, EventKind, SenderRole};
 use crate::models::chat_layout::ChatMessage;
+use crate::services::i18n::t;
 use crate::services::providers::key;
 use crate::services::providers::kick::{self, EVENT_PAYLOAD_TAG};
 
@@ -232,9 +233,9 @@ pub fn is_own_row(compiled: &Compiled, provider: &str, msg: &ChatMessage, me: &P
 
 /// A Kick Timeout or Delete never lands on one of your accounts, the
 /// streamer, a moderator or a VIP (the Twitch target rail, with Kick's ids).
-pub fn kick_target_rail(compiled: &Compiled, facts: &Facts) -> Result<(), &'static str> {
+pub fn kick_target_rail(compiled: &Compiled, facts: &Facts) -> Result<(), String> {
     if compiled.is_mine_on(KICK, &facts.user_id) {
-        return Err("Skipped: that is one of your accounts");
+        return Err(t("rs-provider-facts-skip-own-account"));
     }
     if facts.roles.iter().any(|r| {
         matches!(
@@ -242,7 +243,7 @@ pub fn kick_target_rail(compiled: &Compiled, facts: &Facts) -> Result<(), &'stat
             SenderRole::Broadcaster | SenderRole::Moderator | SenderRole::Vip
         )
     }) {
-        return Err("Skipped: the streamer, moderators and VIPs are never timed out or deleted");
+        return Err(t("rs-provider-facts-skip-protected-role"));
     }
     Ok(())
 }

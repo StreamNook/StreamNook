@@ -33,7 +33,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use crate::models::user::UserInfo;
+use crate::services::i18n;
 use crate::services::twitch_service::{get_app_data_dir, StorableToken, TwitchService};
+use sn_i18n::FluentValue;
 
 /// Plain-JSON registry of every known account (primary + secondaries). The
 /// metadata here is not secret (login, display name, avatar); the actual tokens
@@ -113,7 +115,7 @@ fn secondary_load(load: Result<Option<StorableToken>>, user_id: &str) -> Result<
     };
     let words = match (&load, kind) {
         (Err(e), TokenError::VaultUnavailable) => format!("{e:#}"),
-        _ => format!("No stored token for secondary account {}", user_id),
+        _ => i18n::t_args("rs-account-store-no-token", &[("id", FluentValue::from(user_id))]),
     };
     Err(kind.into_error(words))
 }
@@ -232,7 +234,7 @@ impl AltRefresh {
         }
         if token.refresh_token.is_empty() {
             return Err(crate::services::twitch_service::TokenError::Refused
-                .into_error(format!("Account {} token expired and has no refresh token; re-link it.", id)));
+                .into_error(i18n::t_args("rs-account-store-token-expired-relink", &[("id", FluentValue::from(id))])));
         }
         // An account door is running: it may be moving this very token, so
         // nothing starts a refresh now.
@@ -448,9 +450,7 @@ impl AccountStore {
             || crate::services::account_roster::twitch_user_id()
                 .is_some_and(|id| id == info.id)
         {
-            return Err(anyhow::anyhow!(
-                "That account is already signed in as your primary."
-            ));
+            return Err(anyhow::anyhow!(i18n::t("rs-account-store-already-primary")));
         }
 
         Self::store_secondary_token(&info.id, &token)?;
@@ -477,7 +477,7 @@ impl AccountStore {
     pub fn remove_secondary(user_id: &str) -> Result<()> {
         if let Some(primary) = Self::primary() {
             if primary.user_id == user_id {
-                return Err(anyhow::anyhow!("Cannot remove the primary account here."));
+                return Err(anyhow::anyhow!(i18n::t("rs-account-store-cannot-remove-primary")));
             }
         }
         Self::delete_secondary_token(user_id)?;
@@ -658,7 +658,7 @@ impl AccountStore {
             .iter()
             .find(|a| a.user_id == user_id)
             .cloned()
-            .ok_or_else(|| anyhow::anyhow!("That account is not linked."))?;
+            .ok_or_else(|| anyhow::anyhow!(i18n::t("rs-account-store-not-linked")))?;
 
         if target.is_primary {
             return Ok(target); // already the main
@@ -667,10 +667,10 @@ impl AccountStore {
         // Resolve the target's token BEFORE touching the primary slot, so any
         // failure here leaves the current main fully intact.
         let target_token = Self::load_secondary_token(user_id).map_err(|_| {
-            anyhow::anyhow!(
-                "@{} needs to be signed in again before it can become your main.",
-                target.login
-            )
+            anyhow::anyhow!(i18n::t_args(
+                "rs-account-store-signin-before-main",
+                &[("login", FluentValue::from(target.login.as_str()))],
+            ))
         })?;
 
         // Hold the primary slot from reading the outgoing main to writing the
@@ -702,7 +702,7 @@ impl AccountStore {
         #[cfg(mobile)]
         crate::services::push_alerts::server::schedule();
         debug!("[accounts] switched main account to @{}", target.login);
-        Self::get(user_id).ok_or_else(|| anyhow::anyhow!("Account vanished after switch"))
+        Self::get(user_id).ok_or_else(|| anyhow::anyhow!(i18n::t("rs-account-store-vanished-after-switch")))
     }
 
     /// Sign out of the current main. If other accounts are linked, the most

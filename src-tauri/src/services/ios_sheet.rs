@@ -22,6 +22,7 @@ use std::sync::Mutex;
 use crate::platform::cookies::domain_matches;
 use crate::platform::shell_cookies;
 use crate::rt::AppHandle;
+use crate::services::i18n;
 
 /// Kick's registered OAuth redirect. Like the Android overlay, the sheet
 /// always stops there, whatever page it was opened on.
@@ -122,7 +123,7 @@ pub fn expire_cookies(_app: &AppHandle, urls: &[&str]) {
 #[tauri::command]
 pub fn open_drops_sheet(app: AppHandle) -> Result<(), String> {
     let url = crate::services::drops_auth_service::DropsAuthService::authorize_url();
-    open_overlay(&app, &url, "Connect drops")
+    open_overlay(&app, &url, &i18n::t("rs-ios-sheet-connect-drops"))
 }
 
 /// The sheet stopped at a `stop_at` URL.
@@ -141,7 +142,7 @@ pub fn sheet_redirected(app: AppHandle, url: String) {
                         .await
                         .map_err(|e| e.to_string())
                 }
-                None => Err("Twitch did not hand back a drops credential".to_string()),
+                None => Err(i18n::t("rs-ios-sheet-no-drops-credential")),
             };
             let _ = match outcome {
                 Ok(()) => app.emit("drops-login-complete", ()),

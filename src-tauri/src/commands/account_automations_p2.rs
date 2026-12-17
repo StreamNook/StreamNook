@@ -2,6 +2,7 @@
 //! the people the Whisper action may write to.
 
 use crate::services::account_automations::local::WhisperPerson;
+use crate::services::i18n::t;
 
 /// Open `logs/automations/` in the OS file manager. Registered everywhere
 /// (one ACL file, D275); off desktop it answers a plain refusal.
@@ -9,12 +10,12 @@ use crate::services::account_automations::local::WhisperPerson;
 pub async fn automations_open_log_folder() -> Result<(), String> {
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
-        Err("Opening the folder works in the desktop app. Use Share log on your phone.".to_string())
+        Err(t("rs-account-automations-p2-desktop-only"))
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         let dir = crate::services::account_automations::logfile::real_dir()
-            .ok_or_else(|| "The log folder isn't available".to_string())?;
+            .ok_or_else(|| t("rs-account-automations-p2-log-folder-unavailable"))?;
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let program = if cfg!(target_os = "windows") {
             "explorer"
@@ -42,7 +43,7 @@ pub async fn automations_share_log(app: crate::rt::AppHandle) -> Result<String, 
 
     const MIME: &str = "application/zip";
     let dir = crate::services::account_automations::logfile::real_dir()
-        .ok_or_else(|| "The log folder isn't available".to_string())?;
+        .ok_or_else(|| t("rs-account-automations-p2-log-folder-unavailable"))?;
     let dest = app
         .path()
         .app_cache_dir()

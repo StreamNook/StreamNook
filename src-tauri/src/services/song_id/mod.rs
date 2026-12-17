@@ -23,6 +23,7 @@ mod signature_format;
 pub use shazam::{Provider, SongMatch};
 
 use algorithm::SignatureGenerator;
+use crate::services::i18n::t;
 
 /// How long an identification waits for the song's links. Lookups it cuts
 /// short are finished by a refresh right after the song is filed.
@@ -32,7 +33,7 @@ const LINKS_BUDGET: std::time::Duration = std::time::Duration::from_secs(3);
 /// nothing matched (talking over the music, or an obscure/unreleased track).
 pub async fn identify(samples: Vec<i16>) -> Result<Option<SongMatch>, String> {
     if samples.len() < 128 {
-        return Err("Not enough audio captured to identify a song.".to_string());
+        return Err(t("rs-song-id-not-enough-audio"));
     }
 
     // Fingerprinting is a synchronous CPU burst (FFTs over the whole clip), so

@@ -471,13 +471,30 @@ pub struct ResolvedTheme {
     pub light: Option<Value>,
 }
 
+fn oled_accent_label(name: &str) -> String {
+    crate::services::i18n::t(match name {
+        "Purple" => "rs-theme-palette-accent-purple",
+        "Orange" => "rs-theme-palette-accent-orange",
+        "Blue" => "rs-theme-palette-accent-blue",
+        "Cyan" => "rs-theme-palette-accent-cyan",
+        "Green" => "rs-theme-palette-accent-green",
+        "Pink" => "rs-theme-palette-accent-pink",
+        "Red" => "rs-theme-palette-accent-red",
+        _ => "rs-theme-palette-accent-gold",
+    })
+}
+
 /// Resolves a theme id against the custom themes and built-ins (custom first),
 /// falling back to the default theme for an unknown id.
 pub fn resolve(id: &str, custom_themes: &[Value], oled_accent: Option<&str>) -> ResolvedTheme {
     let (id, name, mut palette, effect) = if let Some(custom) =
         custom_themes.iter().find(|t| t.get("id").and_then(Value::as_str) == Some(id))
     {
-        let name = custom.get("name").and_then(Value::as_str).unwrap_or("Custom").to_string();
+        let name = custom
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| crate::services::i18n::t("common-custom"));
         (id.to_string(), name, custom_palette(custom), None)
     } else {
         let theme = built_in_themes()
@@ -525,7 +542,11 @@ pub fn catalog(custom_themes: &[Value], oled_accent: Option<&str>) -> Value {
             lift_text(&mut palette);
             Some(json!({
                 "id": c.get("id")?.as_str()?,
-                "name": c.get("name").and_then(Value::as_str).unwrap_or("Custom"),
+                "name": c
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| crate::services::i18n::t("common-custom")),
                 "created_at": c.get("createdAt").cloned().unwrap_or(Value::Null),
                 "palette": palette,
             }))
@@ -537,7 +558,7 @@ pub fn catalog(custom_themes: &[Value], oled_accent: Option<&str>) -> Value {
         "custom": custom,
         "oled_theme_id": OLED_THEME_ID,
         "default_theme_id": DEFAULT_THEME_ID,
-        "oled_accent_presets": OLED_ACCENT_PRESETS.iter().map(|(n, v)| json!({ "name": n, "value": v })).collect::<Vec<_>>(),
+        "oled_accent_presets": OLED_ACCENT_PRESETS.iter().map(|(n, v)| json!({ "name": oled_accent_label(n), "value": v })).collect::<Vec<_>>(),
     })
 }
 

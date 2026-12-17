@@ -610,8 +610,9 @@ const NotificationsSettings = () => {
                   <SettingsRow
                     key={notice.id}
                     title={notice.title}
+                    shownTitle={t.or(`notice-type-${notice.id}-title`, notice.title)}
                     onReset={resetFor(notice.setting)}
-                    description={notice.detail}
+                    description={t.or(`notice-type-${notice.id}-detail`, notice.detail)}
                     control={
                       <Toggle
                         enabled={on}

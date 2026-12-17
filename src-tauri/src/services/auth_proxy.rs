@@ -431,8 +431,20 @@ pub(crate) async fn fetch_auth_masters(
             if player_type == "embed" {
                 return Err(anyhow!("embed playback forbidden by channel authorization"));
             }
-            let detail = forbidden_reason.as_deref().unwrap_or("channel authorization");
-            return Err(anyhow!("Playback forbidden for {channel} ({detail})"));
+            let detail = forbidden_reason
+                .as_deref()
+                .map(str::to_string)
+                .unwrap_or_else(|| crate::services::i18n::t("rs-auth-proxy-channel-authorization"));
+            return Err(anyhow!(
+                "{}",
+                crate::services::i18n::t_args(
+                    "rs-auth-proxy-playback-forbidden",
+                    &[
+                        ("channel", sn_i18n::FluentValue::from(channel)),
+                        ("detail", sn_i18n::FluentValue::from(detail)),
+                    ],
+                )
+            ));
         }
 
         let usher = v1_usher_url(channel, sig, value, player_type);

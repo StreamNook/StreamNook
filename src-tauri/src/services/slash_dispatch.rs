@@ -70,7 +70,7 @@ use sn_i18n::FluentValue;
 
 use crate::services::chat_history::SweepEntry;
 use crate::services::chat_send_limiter::Role;
-use crate::services::command_catalog::{Builtin, UserCommand, BUILTINS};
+use crate::services::command_catalog::{localized_category_label, Builtin, UserCommand, BUILTINS};
 use crate::services::i18n::{t, t_args};
 use crate::services::moderation::{self, ModAction};
 use crate::services::nuke;
@@ -339,7 +339,7 @@ pub fn help_lines(arg: Option<&str>, phone: bool) -> Vec<String> {
         } else {
             "rs-slash-dispatch-help-header-desktop"
         })];
-        lines.extend(by_category.into_iter().map(|(cat, names)| format!("{cat}: {}", names.join(" "))));
+        lines.extend(by_category.into_iter().map(|(cat, names)| format!("{}: {}", localized_category_label(cat), names.join(" "))));
         return lines;
     }
     let Some(def) = find_builtin(&name) else {
@@ -348,9 +348,10 @@ pub fn help_lines(arg: Option<&str>, phone: bool) -> Vec<String> {
     if phone && def.desktop_only() {
         return vec![t_args("rs-slash-dispatch-help-desktop-only", &[("name", FluentValue::from(def.name))])];
     }
-    let mut lines = vec![format!("{}: {}", def.usage, def.description)];
-    if !def.details.is_empty() {
-        lines.push(def.details.to_string());
+    let mut lines = vec![format!("{}: {}", def.usage, def.localized_description())];
+    let details = def.localized_details();
+    if !details.is_empty() {
+        lines.push(details);
     }
     if !def.aliases.is_empty() {
         lines.push(t_args(

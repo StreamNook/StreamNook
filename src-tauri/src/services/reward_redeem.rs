@@ -8,7 +8,9 @@
 
 use crate::models::drops::{ChannelReward, RedemptionResult, RewardView, UnlockedEmote};
 use crate::services::channel_rewards::{self, HIGHLIGHTED_MESSAGE_REWARD, SUB_MODE_BYPASS_REWARD};
+use crate::services::i18n::{t, t_args};
 use serde::Serialize;
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -89,18 +91,25 @@ pub fn view_of(reward: &ChannelReward) -> RewardView {
         kind: kind.name().to_string(),
         takes_text: kind.takes_text(),
         cost_label: cost_short(reward.cost as i64),
-        action: match kind {
-            RewardKind::Highlight => "Send highlighted",
-            RewardKind::SubMessage => "Send",
-            RewardKind::ChooseEmote | RewardKind::ModifyEmote => "Choose emote",
-            _ => "Redeem",
-        }
-        .to_string(),
-        busy: if message { "Sending..." } else { "Redeeming..." }.to_string(),
-        placeholder: kind.takes_text().then(|| {
-            if kind == RewardKind::Input { "Type your answer..." } else { "Type your message..." }.to_string()
+        action: t(match kind {
+            RewardKind::Highlight => "rs-reward-redeem-action-send-highlighted",
+            RewardKind::SubMessage => "rs-reward-redeem-action-send",
+            RewardKind::ChooseEmote | RewardKind::ModifyEmote => "rs-reward-redeem-action-choose-emote",
+            _ => "rs-reward-redeem-action-redeem",
         }),
-        hint: (!kind.takes_text() && !kind.picks_emote()).then(|| "Can't be undone".to_string()),
+        busy: t(if message {
+            "rs-reward-redeem-busy-sending"
+        } else {
+            "rs-reward-redeem-busy-redeeming"
+        }),
+        placeholder: kind.takes_text().then(|| {
+            t(if kind == RewardKind::Input {
+                "rs-reward-redeem-placeholder-answer"
+            } else {
+                "rs-reward-redeem-placeholder-message"
+            })
+        }),
+        hint: (!kind.takes_text() && !kind.picks_emote()).then(|| t("rs-reward-redeem-hint-cant-undo")),
     }
 }
 
@@ -140,22 +149,28 @@ fn failed(message: impl Into<String>) -> RedeemOutcome {
 /// message, else the kind's failure words.
 fn outcome(kind: RewardKind, reward: &ChannelReward, result: RedemptionResult, emote: Option<UnlockedEmote>) -> RedeemOutcome {
     if !result.success {
-        let fallback = match kind {
-            RewardKind::ModifyEmote => "Failed to modify emote",
-            RewardKind::ChooseEmote => "Failed to unlock emote",
-            _ => "Redemption failed",
-        };
-        return failed(result.error_message.filter(|m| !m.trim().is_empty()).unwrap_or_else(|| fallback.to_string()));
+        let fallback = t(match kind {
+            RewardKind::ModifyEmote => "rs-reward-redeem-fail-modify-emote",
+            RewardKind::ChooseEmote => "rs-reward-redeem-fail-unlock-emote",
+            _ => "rs-reward-redeem-fail-default",
+        });
+        return failed(result.error_message.filter(|m| !m.trim().is_empty()).unwrap_or(fallback));
     }
     let unlocked = result.unlocked_emote.or(emote);
     let message = match kind {
-        RewardKind::Highlight => "Highlighted message sent!".to_string(),
-        RewardKind::SubMessage => "Message sent".to_string(),
+        RewardKind::Highlight => t("rs-reward-redeem-ok-highlighted"),
+        RewardKind::SubMessage => t("rs-reward-redeem-ok-message-sent"),
         RewardKind::RandomEmote | RewardKind::ChooseEmote | RewardKind::ModifyEmote => match &unlocked {
-            Some(e) => format!("Unlocked {}", e.name),
-            None => "Random emote unlocked!".to_string(),
+            Some(e) => t_args(
+                "rs-reward-redeem-ok-unlocked-emote",
+                &[("name", FluentValue::from(e.name.as_str()))],
+            ),
+            None => t("rs-reward-redeem-ok-random-emote"),
         },
-        _ => format!("Redeemed: {}", reward.title),
+        _ => t_args(
+            "rs-reward-redeem-ok-redeemed",
+            &[("title", FluentValue::from(reward.title.as_str()))],
+        ),
     };
     RedeemOutcome { success: true, message, new_balance: result.new_balance, unlocked_emote: unlocked }
 }
@@ -173,22 +188,22 @@ pub async fn redeem(
     let login = login.trim().to_lowercase();
     let Some(list) = channel_rewards::cached(&login).await else {
         log::warn!("[RewardRedeem] {} reward={} refused: cache not loaded", login, reward_id);
-        return failed("Rewards are still loading. Try again in a moment");
+        return failed(t("rs-reward-redeem-err-still-loading"));
     };
     let Some(reward) = list.rewards.into_iter().find(|r| r.id == reward_id) else {
         log::warn!("[RewardRedeem] {} reward={} refused: not in offered list", login, reward_id);
-        return failed("This reward is no longer offered");
+        return failed(t("rs-reward-redeem-err-not-offered"));
     };
     if !reward.availability.redeemable {
         let why = reward.availability.detail.clone().or_else(|| reward.availability.label.clone());
-        let msg = why.unwrap_or_else(|| "This reward can't be redeemed right now".to_string());
+        let msg = why.unwrap_or_else(|| t("rs-reward-redeem-err-unavailable"));
         log::warn!("[RewardRedeem] {} reward={} ({}) unavailable: {}", login, reward_id, reward.title, msg);
         return failed(msg);
     }
     let kind = kind_of(reward.reward_type.as_deref(), reward.is_user_input_required);
     let text = text.map(|t| t.trim().to_string()).unwrap_or_default();
     if kind.takes_text() && text.is_empty() {
-        return failed("Type something first");
+        return failed(t("rs-reward-redeem-err-empty-text"));
     }
     let cost = reward.cost;
     let channel_id = channel_id.to_string();
@@ -202,11 +217,11 @@ pub async fn redeem(
         RewardKind::RandomEmote => cmd::unlock_random_emote(channel_id, cost).await,
         RewardKind::ChooseEmote | RewardKind::ModifyEmote => {
             let Some(id) = emote_id.clone().filter(|e| !e.is_empty()) else {
-                return failed(if kind == RewardKind::ModifyEmote {
-                    "Please select an emote and modifier"
+                return failed(t(if kind == RewardKind::ModifyEmote {
+                    "rs-reward-redeem-err-select-emote-modifier"
                 } else {
-                    "Please select an emote"
-                });
+                    "rs-reward-redeem-err-select-emote"
+                }));
             };
             if kind == RewardKind::ModifyEmote {
                 cmd::unlock_modified_emote(channel_id, id, cost).await
@@ -263,7 +278,7 @@ pub async fn redeem(
                 reward.title,
                 e
             );
-            failed(if e.trim().is_empty() { "Redemption failed".to_string() } else { e })
+            failed(if e.trim().is_empty() { t("rs-reward-redeem-fail-default") } else { e })
         }
     };
     // Clear the retry transaction ID on success OR on definite server-side

@@ -50,11 +50,13 @@ use std::time::{Duration, Instant};
 
 use futures::future::{AbortHandle, Abortable, BoxFuture};
 use serde::Serialize;
+use sn_i18n::FluentValue;
 use tokio::sync::{oneshot, watch};
 
 use crate::models::automations::{Away, BadgeLink, Rule, RunState, Trigger};
 use crate::models::chat_layout::ChatMessage;
 use crate::rt::AppHandle;
+use crate::services::i18n::{t, t_args};
 
 use self::activity::{Entry, EntryKind, Filter, Log, NewEntry};
 use self::badges::{BadgeSeen, Batch, LinkStep, LinkWait, Pending};
@@ -765,7 +767,7 @@ impl Engine {
         if self.any_leaving.load(Ordering::SeqCst) {
             let map = lock(&self.leaving);
             if twitch.iter().any(|a| map.contains_key(a.id.as_str())) {
-                return Some("Account being removed".into());
+                return Some(t("rs-account-automations-account-being-removed"));
             }
         }
         for account in twitch {
@@ -779,7 +781,7 @@ impl Engine {
         if crate::models::automations::is_kick_sender(rule)
             && self.outward.kick_account_id().as_deref() != Some(rule.send_as.id.as_str())
         {
-            return Some(executor::CONNECT_KICK.into());
+            return Some(executor::connect_kick_words());
         }
         None
     }
@@ -1092,7 +1094,7 @@ impl Engine {
                         .held
                         .clone()
                         .or_else(|| self.own_held_for(&id))
-                        .or_else(|| guards.rate_held_until(&id, now).map(|_| guards::RATE_HELD.to_string()));
+                        .or_else(|| guards.rate_held_until(&id, now).map(|_| guards::rate_held()));
                     let status = RuleStatus {
                         name: cr.rule.name.clone(),
                         enabled: cr.rule.enabled,
@@ -1120,7 +1122,7 @@ impl Engine {
                     live: false,
                     readable: false,
                     rule: None,
-                    summary: compile::NEWER_BUILD.to_string(),
+                    summary: compile::newer_build_words(),
                     count: 0,
                     last_fire_ms: None,
                     held: Some(u.reason.clone()),
@@ -1245,7 +1247,7 @@ impl Engine {
             rule_id: String::new(),
             rule_name: String::new(),
             channel: String::new(),
-            text: trip.words().to_string(),
+            text: trip.words(),
         });
         if !live {
             return;
@@ -1258,8 +1260,8 @@ impl Engine {
                 &engine,
                 NotifyRequest {
                     rule_id: None,
-                    title: "Automations turned off".into(),
-                    body: "Rules were firing too fast".into(),
+                    title: t("rs-account-automations-breaker-title"),
+                    body: t("rs-account-automations-breaker-body"),
                     toast: true,
                     system: true,
                     sound: None,
@@ -1364,15 +1366,17 @@ impl Engine {
 }
 
 pub(crate) fn sign_in(login: &str) -> String {
-    format!("Sign in as @{login} to run this rule")
+    t_args("rs-account-automations-sign-in-rule", &[("login", FluentValue::from(login))])
 }
 
 /// The words for a token that could not be used for `login`.
 pub(crate) fn token_words(why: &TokenRefusal, login: &str) -> String {
     match why {
-        TokenRefusal::Unreachable(_) => format!("Couldn't reach Twitch to check @{login}; skipped"),
+        TokenRefusal::Unreachable(_) => {
+            t_args("rs-account-automations-twitch-unreachable", &[("login", FluentValue::from(login))])
+        }
         TokenRefusal::WrongAccount { .. } => {
-            format!("Sign in as @{login} again: Twitch says this sign-in belongs to another account")
+            t_args("rs-account-automations-wrong-account", &[("login", FluentValue::from(login))])
         }
         _ => sign_in(login),
     }
@@ -1430,6 +1434,7 @@ pub fn init(app: &AppHandle) {
     if ENGINE.set(engine.clone()).is_err() {
         return;
     }
+    crate::services::i18n::on_locale_changed(|_| request_refresh());
     timed::start(&engine);
     // Runs for the app's life; its stop handle is not needed.
     let _ = reconcile::spawn(engine, refresh_rx);

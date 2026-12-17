@@ -16,6 +16,7 @@
 //! in step with the TypeScript interface.
 
 use crate::rt::{AppHandle, Rt, Window};
+use crate::services::i18n::t;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -30,7 +31,6 @@ pub const OVERLAY_FILE_EXTENSION: &str = "snoverlay";
 pub const MAX_OVERLAY_FILE_BYTES: usize = 64 * 1024;
 
 const MAX_NAME_CHARS: usize = 60;
-const DEFAULT_NAME: &str = "Imported overlay";
 /// Longest hidden phrase or command filter a file carries
 /// (`OVERLAY_FILE_TEXT_ENTRY_MAX` in overlayConfig.ts). The builder caps new
 /// entries lower, but older ones can be longer: they travel whole up to this
@@ -424,7 +424,7 @@ pub fn sanitize_name(raw: Option<&Value>) -> String {
         .collect();
     let name = name.trim().to_string();
     if name.is_empty() {
-        DEFAULT_NAME.to_string()
+        t("rs-overlay-file-default-name")
     } else {
         name
     }
@@ -455,22 +455,22 @@ pub struct ImportedOverlay {
 /// a file from a newer format version, and anything over the size cap.
 pub fn parse_overlay_file(text: &str) -> Result<ImportedOverlay, String> {
     if text.len() > MAX_OVERLAY_FILE_BYTES {
-        return Err("That file is too large to be an overlay file.".into());
+        return Err(t("rs-overlay-file-too-large"));
     }
     let doc: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
-        .map_err(|_| "That file is not a StreamNook overlay file.".to_string())?;
-    let obj = doc.as_object().ok_or("That file is not a StreamNook overlay file.")?;
+        .map_err(|_| t("rs-overlay-file-invalid"))?;
+    let obj = doc.as_object().ok_or_else(|| t("rs-overlay-file-invalid"))?;
     if obj.get("format").and_then(Value::as_str) != Some(OVERLAY_FILE_FORMAT) {
-        return Err("That file is not a StreamNook overlay file.".into());
+        return Err(t("rs-overlay-file-invalid"));
     }
-    let version = obj.get("version").and_then(Value::as_u64).ok_or("That overlay file has no version.")?;
+    let version = obj.get("version").and_then(Value::as_u64).ok_or_else(|| t("rs-overlay-file-no-version"))?;
     if version == 0 {
-        return Err("That overlay file has no version.".into());
+        return Err(t("rs-overlay-file-no-version"));
     }
     if version > OVERLAY_FILE_VERSION {
-        return Err("That overlay file was made by a newer StreamNook. Update StreamNook to open it.".into());
+        return Err(t("rs-overlay-file-newer-version"));
     }
-    let style = obj.get("style").filter(|s| s.is_object()).ok_or("That overlay file has no settings in it.")?;
+    let style = obj.get("style").filter(|s| s.is_object()).ok_or_else(|| t("rs-overlay-file-no-settings"))?;
     let (style, dropped) = sanitize_style(style);
     Ok(ImportedOverlay { name: sanitize_name(obj.get("name")), style, dropped })
 }
@@ -512,9 +512,9 @@ pub async fn export_overlay_file(app: AppHandle, window: Window, name: String, s
     let _dialog = crate::services::performance_mode::DialogGuard::new(window.label());
     let (tx, rx) = tokio::sync::oneshot::channel();
     file_dialog(&app, &window)
-        .set_title("Export overlay")
+        .set_title(t("rs-overlay-file-export-title"))
         .set_file_name(file_name_for(&name))
-        .add_filter("StreamNook overlay", &[OVERLAY_FILE_EXTENSION])
+        .add_filter(t("rs-overlay-file-filter-name"), &[OVERLAY_FILE_EXTENSION])
         .save_file(move |picked| {
             let _ = tx.send(picked);
         });
@@ -527,14 +527,19 @@ pub async fn export_overlay_file(app: AppHandle, window: Window, name: String, s
     }
     tokio::fs::write(&path, text)
         .await
-        .map_err(|e| format!("Could not save the overlay file: {e}"))?;
+        .map_err(|e| {
+            crate::services::i18n::t_args(
+                "rs-overlay-file-save-failed",
+                &[("error", sn_i18n::FluentValue::from(e.to_string()))],
+            )
+        })?;
     Ok(Some(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()))
 }
 
 #[cfg(target_os = "ios")]
 #[tauri::command]
 pub async fn export_overlay_file(_app: AppHandle, _window: Window, _name: String, _style: Value) -> Result<Option<String>, String> {
-    Err(crate::ios_ffi::not_wired("Exporting overlay files"))
+    Err(crate::ios_ffi::not_wired(&t("rs-overlay-file-ios-export")))
 }
 
 /// Open an overlay file the streamer picks and return its checked settings.
@@ -547,8 +552,8 @@ pub async fn import_overlay_file(app: AppHandle, window: Window) -> Result<Optio
     let _dialog = crate::services::performance_mode::DialogGuard::new(window.label());
     let (tx, rx) = tokio::sync::oneshot::channel();
     file_dialog(&app, &window)
-        .set_title("Import overlay")
-        .add_filter("StreamNook overlay", &[OVERLAY_FILE_EXTENSION, "json"])
+        .set_title(t("rs-overlay-file-import-title"))
+        .add_filter(t("rs-overlay-file-filter-name"), &[OVERLAY_FILE_EXTENSION, "json"])
         .pick_file(move |picked| {
             let _ = tx.send(picked);
         });
@@ -558,20 +563,30 @@ pub async fn import_overlay_file(app: AppHandle, window: Window) -> Result<Optio
     let path = picked.into_path().map_err(|e| e.to_string())?;
     let size = tokio::fs::metadata(&path)
         .await
-        .map_err(|e| format!("Could not open that file: {e}"))?
+        .map_err(|e| {
+            crate::services::i18n::t_args(
+                "rs-overlay-file-open-failed",
+                &[("error", sn_i18n::FluentValue::from(e.to_string()))],
+            )
+        })?
         .len();
     if size > MAX_OVERLAY_FILE_BYTES as u64 {
-        return Err("That file is too large to be an overlay file.".into());
+        return Err(t("rs-overlay-file-too-large"));
     }
-    let bytes = tokio::fs::read(&path).await.map_err(|e| format!("Could not open that file: {e}"))?;
-    let text = String::from_utf8(bytes).map_err(|_| "That file is not a StreamNook overlay file.".to_string())?;
+    let bytes = tokio::fs::read(&path).await.map_err(|e| {
+        crate::services::i18n::t_args(
+            "rs-overlay-file-open-failed",
+            &[("error", sn_i18n::FluentValue::from(e.to_string()))],
+        )
+    })?;
+    let text = String::from_utf8(bytes).map_err(|_| t("rs-overlay-file-invalid"))?;
     parse_overlay_file(&text).map(Some)
 }
 
 #[cfg(target_os = "ios")]
 #[tauri::command]
 pub async fn import_overlay_file(_app: AppHandle, _window: Window) -> Result<Option<ImportedOverlay>, String> {
-    Err(crate::ios_ffi::not_wired("Importing overlay files"))
+    Err(crate::ios_ffi::not_wired(&t("rs-overlay-file-ios-import")))
 }
 
 #[cfg(test)]
@@ -717,7 +732,7 @@ mod tests {
     #[test]
     fn empty_name_falls_back_and_file_names_are_safe() {
         let imported = parse_overlay_file(&json!({ "format": OVERLAY_FILE_FORMAT, "version": 1, "style": {} }).to_string()).unwrap();
-        assert_eq!(imported.name, DEFAULT_NAME);
+        assert_eq!(imported.name, "Imported overlay");
         assert_eq!(file_name_for("a/b:c*?"), "a b c.snoverlay");
         assert_eq!(file_name_for("   "), "Imported overlay.snoverlay");
     }

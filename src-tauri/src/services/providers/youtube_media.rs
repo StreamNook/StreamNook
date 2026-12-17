@@ -13,6 +13,7 @@
 //! per-channel metadata cache.
 
 use crate::models::provider_stream::{CategoryPage, ProviderCategory, ProviderStream, StreamPage};
+use crate::services::i18n::{t, t_args};
 use crate::services::providers::hls_master;
 use crate::services::providers::key::make_key;
 use crate::services::providers::source::{
@@ -23,6 +24,7 @@ use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use once_cell::sync::Lazy;
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 use std::time::Duration;
 
 const INNERTUBE: &str = "https://www.youtube.com/youtubei/v1";
@@ -223,7 +225,10 @@ async fn live_video_id(identifier: &str) -> Result<String> {
     }
     // Channel pages without a live broadcast fall back to their first video,
     // which is NOT what "watch this channel" means — so treat it as offline.
-    Err(anyhow!("{} isn't live right now", identifier))
+    Err(anyhow!(t_args(
+        "rs-youtube-media-not-live",
+        &[("channel", FluentValue::from(identifier))]
+    )))
 }
 
 /// The sentence to show the user when a player response describes a broadcast
@@ -251,12 +256,30 @@ fn not_started_yet(player: &Value, channel: &str) -> Option<String> {
         .filter(|s| !s.trim().is_empty())
         .unwrap_or(channel);
     match scheduled_in(player) {
-        Some(when) => Some(format!(
-            "{} isn't live yet. The stream is scheduled to start {}",
-            name, when
+        Some(ScheduledIn::Minutes(count)) => Some(t_args(
+            "rs-youtube-media-scheduled-minutes",
+            &[
+                ("channel", FluentValue::from(name)),
+                ("count", FluentValue::from(count)),
+            ],
         )),
-        None => Some(format!("{} isn't live right now", name)),
+        Some(ScheduledIn::Hours(count)) => Some(t_args(
+            "rs-youtube-media-scheduled-hours",
+            &[
+                ("channel", FluentValue::from(name)),
+                ("count", FluentValue::from(count)),
+            ],
+        )),
+        None => Some(t_args(
+            "rs-youtube-media-not-live",
+            &[("channel", FluentValue::from(name))],
+        )),
     }
+}
+
+enum ScheduledIn {
+    Minutes(i64),
+    Hours(i64),
 }
 
 /// How long until a waiting room's scheduled start, worded for a toast, and only
@@ -266,7 +289,7 @@ fn not_started_yet(player: &Value, channel: &str) -> Option<String> {
 /// bug was scheduled for 2017 and still fronts its channel's /live URL - so a
 /// timestamp printed unconditionally reads like a broken app where a plain
 /// "isn't live right now" is simply true.
-fn scheduled_in(player: &Value) -> Option<String> {
+fn scheduled_in(player: &Value) -> Option<ScheduledIn> {
     let at = player
         .pointer("/playabilityStatus/liveStreamability/liveStreamabilityRenderer/offlineSlate/liveStreamOfflineSlateRenderer/scheduledStartTime")
         .and_then(|v| v.as_str())
@@ -275,10 +298,8 @@ fn scheduled_in(player: &Value) -> Option<String> {
     let mins = (at - chrono::Utc::now()).num_minutes();
     match mins {
         m if m < 1 => None,
-        1 => Some("in a minute".to_string()),
-        m if m < 60 => Some(format!("in {} minutes", m)),
-        m if m < 120 => Some("in about an hour".to_string()),
-        m if m < 60 * 24 => Some(format!("in about {} hours", m / 60)),
+        m if m < 60 => Some(ScheduledIn::Minutes(m)),
+        m if m < 60 * 24 => Some(ScheduledIn::Hours(m / 60)),
         _ => None,
     }
 }
@@ -1617,9 +1638,7 @@ impl YouTubeSource {
                     // Cookies are verified healthy; do not spawn a hidden webview
                     // or burn the recovery cooldown.
                     if is_login_required(&fail.reason) {
-                        return Err(anyhow!(
-                            "YouTube blocked playback from this connection (VPN or shared IP) even while signed in. Try switching servers or turning off your VPN."
-                        ));
+                        return Err(anyhow!(t("rs-youtube-media-vpn-blocked")));
                     }
                     return Err(anyhow!(fail.reason));
                 }
@@ -1661,20 +1680,20 @@ impl YouTubeSource {
                     SessionValidation::Expired => {
                         return Err(sign_in_or_desktop_only_error(
                             channel,
-                            format!(
-                                "Your YouTube session expired. Sign in again to watch '{display_name}'."
+                            t_args(
+                                "rs-youtube-media-session-expired",
+                                &[("channel", FluentValue::from(display_name))],
                             ),
-                            format!(
-                                "Your YouTube session expired. Sign in on desktop to watch '{display_name}'."
+                            t_args(
+                                "rs-youtube-media-session-expired-mobile",
+                                &[("channel", FluentValue::from(display_name))],
                             ),
                         ));
                     }
                     SessionValidation::Valid | SessionValidation::Recovered
                         if is_login_required(&fail.reason) =>
                     {
-                        return Err(anyhow!(
-                            "YouTube blocked playback from this connection (VPN or shared IP) even while signed in. Try switching servers or turning off your VPN."
-                        ));
+                        return Err(anyhow!(t("rs-youtube-media-vpn-blocked")));
                     }
                     _ => {}
                 }
@@ -1855,7 +1874,10 @@ impl StreamSource for YouTubeSource {
             if !crate::services::youtube_auth_service::is_connected() {
                 return Err(sign_in_or_desktop_only_error(
                     channel,
-                    format!("'{display}' is members-only. Sign in to YouTube to watch it."),
+                    t_args(
+                        "rs-youtube-media-members-only-signin",
+                        &[("channel", FluentValue::from(display.as_str()))],
+                    ),
                     format!(
                         "'{display}' is members-only. YouTube sign-in is only available on desktop right now."
                     ),
@@ -1881,7 +1903,10 @@ impl StreamSource for YouTubeSource {
             if !crate::services::youtube_auth_service::is_connected() {
                 return Err(sign_in_or_desktop_only_error(
                     channel,
-                    format!("'{display}' is age-restricted. Sign in to YouTube to watch it."),
+                    t_args(
+                        "rs-youtube-media-age-restricted-signin",
+                        &[("channel", FluentValue::from(display.as_str()))],
+                    ),
                     format!(
                         "'{display}' is age-restricted. YouTube sign-in is only available on desktop right now."
                     ),
@@ -1914,26 +1939,36 @@ impl StreamSource for YouTubeSource {
                         if e.downcast_ref::<SignInRequired>().is_some() {
                             return e;
                         }
-                        anyhow!("couldn't resolve a YouTube stream for '{}': {}", display, e)
+                        anyhow!(t_args(
+                            "rs-youtube-media-resolve-failed",
+                            &[
+                                ("channel", FluentValue::from(display.as_str())),
+                                ("error", FluentValue::from(e.to_string())),
+                            ],
+                        ))
                     });
             }
             if saw_login_required {
                 return Err(sign_in_or_desktop_only_error(
                     channel,
-                    format!(
-                        "YouTube asked you to sign in before watching '{display}'. Sign in to YouTube to continue."
+                    t_args(
+                        "rs-youtube-media-login-required-signin",
+                        &[("channel", FluentValue::from(display.as_str()))],
                     ),
-                    format!(
-                        "YouTube requires signing in to watch '{display}', which is only available on desktop right now."
+                    t_args(
+                        "rs-youtube-media-login-required-mobile",
+                        &[("channel", FluentValue::from(display.as_str()))],
                     ),
                 ));
             }
         }
-        Err(anyhow!(
-            "couldn't resolve a YouTube stream for '{}': {}",
-            display,
-            reason
-        ))
+        Err(anyhow!(t_args(
+            "rs-youtube-media-resolve-failed",
+            &[
+                ("channel", FluentValue::from(display.as_str())),
+                ("error", FluentValue::from(reason.as_str())),
+            ],
+        )))
     }
 
     async fn channel_meta(&self, channel: &str) -> Result<ProviderStream> {
@@ -3689,12 +3724,13 @@ pub async fn user_profile(channel_id: &str) -> Result<YouTubeUserProfile> {
 /// youtube.com follows it (InnerTube `navigation/resolve_url`), never rewritten
 /// into a handle. The errors are worded for the add box that shows them.
 pub async fn resolve_legacy_channel(path: &str) -> Result<String> {
-    let path = legacy_channel_path(path).ok_or_else(|| anyhow!("That isn't a YouTube channel link."))?;
+    let path = legacy_channel_path(path)
+        .ok_or_else(|| anyhow!(t("rs-youtube-media-invalid-channel-link")))?;
     let body = json!({
         "url": format!("https://www.youtube.com/{}", path),
         "context": { "client": { "clientName": "WEB", "clientVersion": "2.20240101.00.00", "hl": "en", "gl": "US" } }
     });
-    let unreachable = || anyhow!("Couldn't reach YouTube to look that link up. Please try again.");
+    let unreachable = || anyhow!(t("rs-youtube-media-lookup-unreachable"));
     let resp = HTTP
         .post(format!("{}/navigation/resolve_url?key={}", INNERTUBE, INNERTUBE_KEY))
         .header(reqwest::header::CONTENT_TYPE, "application/json")
@@ -3704,13 +3740,14 @@ pub async fn resolve_legacy_channel(path: &str) -> Result<String> {
         .map_err(|_| unreachable())?;
     // An unknown name answers 404 ("Requested entity was not found").
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
-        return Err(anyhow!("YouTube has no channel at that link."));
+        return Err(anyhow!(t("rs-youtube-media-no-channel-at-link")));
     }
     if !resp.status().is_success() {
         return Err(unreachable());
     }
     let answer: Value = resp.json().await.map_err(|_| unreachable())?;
-    channel_id_from_resolve(&answer).ok_or_else(|| anyhow!("YouTube has no channel at that link."))
+    channel_id_from_resolve(&answer)
+        .ok_or_else(|| anyhow!(t("rs-youtube-media-no-channel-at-link")))
 }
 
 /// `c/NAME` or `user/NAME` (kind lowercased, any leading slash dropped), or None

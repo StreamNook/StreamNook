@@ -11,6 +11,7 @@ use crate::commands::settings::{commit_badge_lists, commit_settings_patch};
 use crate::commands::settings_lists::{badge_list_route, BADGE_LIST_PATHS, BADGE_ORDER_PATH, HIDDEN_BADGES_PATH};
 use crate::models::settings::{AppState, Settings};
 use crate::rt::AppHandle;
+use crate::services::i18n::t;
 use serde_json::{Map, Value};
 use tauri::State;
 
@@ -262,7 +263,7 @@ pub fn patch_for_changes(current: &Settings, changes: &Map<String, Value>) -> Re
     for (path, value) in changes {
         let top = path.split('.').next().unwrap_or_default().to_string();
         if top.is_empty() {
-            return Err("an empty settings path".to_string());
+            return Err(t("rs-settings-fields-empty-path"));
         }
         set_path(&mut root, path, value.clone());
         if !touched.contains(&top) {

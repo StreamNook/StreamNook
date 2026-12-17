@@ -15772,3 +15772,2345 @@ rs-twitch-recap-story-views =
     }
 rs-twitch-recap-story-superfan = スーパーファン到達
 rs-twitch-recap-story-years-title = あなたの Twitch での年別記録
+
+# Rust S10: android_notify, account_automations, account_automations_p2, drops, notification_mirror, sounds, models/automations
+
+rs-android-notify-new-badge = 新しいバッジ: { $name }
+rs-android-notify-reply-failed = メッセージを送信できませんでした。もう一度お試しください。
+
+rs-account-automations-starting = オートメーションを起動中です
+rs-account-automations-newer-version = 新しい StreamNook で作成されたため、ここでは変更できません
+rs-account-automations-changed-elsewhere = 別のウィンドウで変更されました
+rs-account-automations-fix-marked-fields = このルールをオンにする前に、印の付いた項目を修正してください
+rs-account-automations-rule-gone = そのルールは見つかりません
+rs-account-automations-rule-damaged = そのルールは破損しています
+rs-account-automations-sign-in-first = 先に Twitch にサインインしてください
+rs-account-automations-nothing-converted = 変換された項目はありません
+rs-account-automations-status-failed = オートメーションの状態取得に失敗しました: { $error }
+rs-account-automations-nothing-saved = 保存された項目はありません
+rs-account-automations-sign-in-to-add = ルールを追加するにはサインインしてください
+rs-account-automations-no-such-template = そのテンプレートは見つかりません
+rs-account-automations-sign-in-for-rewards = 報酬を見るには Twitch にサインインしてください
+
+rs-account-automations-p2-desktop-only = フォルダを開く機能はデスクトップアプリ専用です。スマホでは「ログを共有」を使ってください。
+rs-account-automations-p2-log-folder-unavailable = ログフォルダを利用できません
+
+rs-notification-mirror-whisper-placeholder = { $name } にウィスパー
+rs-notification-mirror-reply-placeholder = { $name } に返信
+rs-notification-mirror-test-body = システム通知がオンになっています。StreamNook がバックグラウンドにあるときに表示されます。
+rs-notification-mirror-reply-failed-title = { $name } への返信を送信できませんでした
+rs-notification-mirror-cheers-in-chat = ビッツの送信は StreamNook のチャット入力欄から行ってください。
+rs-notification-mirror-message-rejected = Twitch がメッセージを受け付けませんでした。
+
+rs-sounds-create-folder-failed = サウンドフォルダを作成できませんでした: { $error }
+rs-sounds-unsupported-type = このファイル形式はサポートされていないサウンドです (mp3, wav, ogg, m4a, flac)。
+rs-sounds-read-failed = ファイルを読み込めませんでした: { $error }
+rs-sounds-not-a-file = ファイルではありません。
+rs-sounds-too-large = サウンドが 2 MB を超えています。短いクリップを選んでください。
+rs-sounds-copy-failed = サウンドをコピーできませんでした: { $error }
+rs-sounds-default-name = カスタムサウンド
+rs-sounds-delete-failed = サウンドを削除できませんでした: { $error }
+
+rs-drops-poll-already-voted = この投票にはすでに投票済みです
+rs-drops-poll-token-failed = トークンの取得に失敗しました: { $error }
+rs-drops-poll-validate-failed = トークンの検証に失敗しました: { $error }
+rs-drops-poll-parse-validation-failed = トークン検証結果の解析に失敗しました: { $error }
+rs-drops-poll-voter-id-failed = Drops トークンから投票者 ID を取得できませんでした
+rs-drops-poll-send-failed = 投票リクエストの送信に失敗しました: { $error }
+rs-drops-poll-parse-failed = 投票レスポンスの解析に失敗しました: { $error }
+rs-drops-poll-unknown-gql-error = 不明な GQL エラー
+rs-drops-poll-vote-failed = 投票に失敗しました: { $error }
+rs-drops-poll-vote-rejected = 投票が拒否されました: { $code }
+
+rs-drops-reward-highlight = 自分のメッセージを強調表示
+rs-drops-reward-sub-mode = サブスク限定モードでメッセージを送信
+rs-drops-reward-random-emote = ランダムなサブエモートをアンロック
+rs-drops-reward-choose-emote = アンロックするエモートを選択
+rs-drops-reward-modify-emote = エモートをカスタマイズ
+rs-drops-reward-gigantify-emote = エモートを巨大化
+
+rs-drops-fetch-rewards-failed = チャンネル報酬の取得に失敗しました: { $error }
+rs-drops-redeem-failed = 報酬の引き換えに失敗しました: { $error }
+rs-drops-redeem-read-failed = 引き換えレスポンスの読み取りに失敗しました: { $error }
+rs-drops-redeem-parse-failed = 引き換えレスポンスの解析に失敗しました: { $error }
+rs-drops-unknown-graphql-error = 不明な GraphQL エラー
+rs-drops-twitch-gql-error = Twitch GQL エラー: { $error }
+rs-drops-err-not-enough-points = チャンネルポイントが不足しています
+rs-drops-err-reward-unavailable = この報酬は利用できません
+rs-drops-err-max-per-stream = 1 配信あたりの引き換え上限に達しました
+rs-drops-err-already-redeemed = この報酬はすでに引き換え済みです
+rs-drops-err-cooldown = 報酬はクールダウン中です
+rs-drops-err-reward-changed = 報酬の内容が変更されました。報酬メニューを開き直してからもう一度お試しください
+rs-drops-err-redemption-code = 引き換えに失敗しました: { $code }
+rs-drops-err-unexpected-response = Twitch から予期しない応答が返されました
+rs-drops-highlight-send-failed = 強調表示メッセージの送信に失敗しました: { $error }
+rs-drops-parse-response-failed = 応答の解析に失敗しました: { $error }
+rs-drops-unknown-error = 不明なエラー
+rs-drops-err-message-too-long = メッセージが長すぎます
+rs-drops-err-highlight-rate-limited = 次の強調表示メッセージを送るまで少し待ってください
+rs-drops-err-send-code = 送信に失敗しました: { $code }
+rs-drops-err-empty-message = 先にメッセージを入力してください
+rs-drops-err-over-500-chars = メッセージが 500 文字を超えています
+rs-drops-err-unreachable = Twitch に接続できませんでした。ネットワークを確認してもう一度お試しください
+rs-drops-unlock-emote-failed = エモートのアンロックに失敗しました: { $error }
+rs-drops-err-emote-unlock-unavailable = エモートのアンロックは利用できません
+rs-drops-err-all-emotes-unlocked = すべてのエモートをすでにアンロック済みです
+rs-drops-err-unlock-code = アンロックに失敗しました: { $code }
+rs-drops-unknown-emote = 不明
+rs-drops-fetch-modifiable-failed = カスタマイズ可能なエモートの取得に失敗しました: { $error }
+rs-drops-err-this-reward-unavailable = この報酬は利用できません
+rs-drops-err-modified-emote-owned = このカスタマイズ済みエモートはすでに所持しています
+rs-drops-err-modify-code = カスタマイズに失敗しました: { $code }
+rs-drops-err-emote-owned = このエモートはすでに所持しています
+
+rs-automations-post-one-platform = 投稿するルールは 1 つのプラットフォームでのみ動作します
+rs-automations-notify-only-platforms = YouTube と TikTok のルールでは通知・ログ・読み上げのみ使え、投稿はできません
+rs-automations-twitch-only-action = このアクションは Twitch 専用です
+rs-automations-twitch-only-trigger = このトリガーは Twitch 専用です
+rs-automations-timers-twitch-only = タイマーは Twitch 配信が必要なため、他のプラットフォームでは使えません
+rs-automations-live-twitch-only = 配信のライブ状態を StreamNook に伝えるのは Twitch のみのため、他のプラットフォームでは使えません
+rs-automations-channel-vars-twitch-only = {"{"}title{"}"}、{"{"}game{"}"}、{"{"}uptime{"}"} は Twitch 由来の情報のため、他のプラットフォームでは使えません
+rs-automations-watching-twitch-only = 視聴中の配信は Twitch 配信です
+rs-automations-sign-in-twitch = オートメーションを使うには Twitch にサインインしてください
+rs-automations-wrong-event-platform = そのイベントは選択したプラットフォームでは発生しません
+rs-automations-wrong-chat-platform = そのチャンネルはこのルールで使用しないプラットフォームのものです
+rs-automations-wrong-sender-platform = このプラットフォームのアカウントで送信してください
+rs-automations-chatter-words-own-mods = チャット本文（{"{"}message{"}"}、{"{"}1{"}"}、{"{"}*{"}"}）は、自分のチャンネルで自分とモデレーターのみに反応するルールでのみ投稿できます
+rs-automations-channel-vars-own-only = {"{"}title{"}"} と {"{"}game{"}"} は自分のチャンネルでのみ投稿できます
+rs-automations-badge-vars-only = バッジの詳細はバッジルールでのみ使えます
+rs-automations-pattern-empty = 検出するキーワードを入力してください
+rs-automations-pattern-too-long = パターンは 200 文字以内にしてください
+rs-automations-regex-too-large = このパターンは大きすぎて実行できません
+rs-automations-regex-invalid = 有効な正規表現ではありません
+rs-automations-timer-needs-chat = 時間ベースのルールにはチャットが必要です。自分のチャンネル、指定チャンネル、または視聴中の配信を選んでください
+rs-automations-timer-no-user = 時間ベースのルールではきっかけとなる視聴者がいないため {"{"}user{"}"} は使えません
+rs-automations-whisper-rule-actions = ウィスパールールで使えるのは、返信、ウィスパー、指定チャットへの投稿、通知、ログ、待機のみです
+rs-automations-chat-message-only = チャットメッセージに対してのみ動作します
+rs-automations-timer-range = 5 分から 12 時間の範囲で選んでください
+rs-automations-min-messages-max = 1000 メッセージ以下にしてください
+rs-automations-clock-time-format = 19:30 のような時刻形式で入力してください
+rs-automations-timed-seconds-range = 1 秒から 48 時間の範囲で選んでください
+rs-automations-expression-too-long = 条件式は 500 文字以内にしてください
+rs-automations-timeout-chat-only = タイムアウトはチャットメッセージに対してのみ動作します
+rs-automations-delete-chat-only = 削除はチャットメッセージに対してのみ動作します
+rs-automations-pin-chat-only = 固定はチャットメッセージに対してのみ動作します
+rs-automations-announce-chat-only = アナウンスはチャットメッセージに対してのみ動作します
+rs-automations-lines-empty = 少なくとも 1 行追加してください
+rs-automations-lines-max = 候補は最大 20 行までです
+rs-automations-line-empty = メッセージを入力してください
+rs-automations-line-too-long = 各行は 500 文字以内にしてください
+rs-automations-whisper-pick-person = 過去にウィスパーした相手を選んでください
+rs-automations-timeout-range = 1 秒から 14 日の範囲で選んでください
+rs-automations-kick-timeout-max = Kick のタイムアウトは最大 7 日間です
+rs-automations-reason-too-long = 理由は 500 文字以内にしてください
+rs-automations-pin-range = 固定時間は 30 秒から 30 分の範囲です
+rs-automations-announce-empty = アナウンス内容を入力してください
+rs-automations-announce-too-long = 500 文字以内にしてください
+rs-automations-announce-color-invalid = アナウンスの色を選択してください
+rs-automations-shoutout-trigger = シャウトアウトはチャットメッセージまたはレイドでのみ動作します
+rs-automations-pick-channel = チャンネルを選んでください
+rs-automations-wait-range = 1 秒から 300 秒の範囲で待機時間を指定してください
+rs-automations-whisper-send-chat = 投稿先のチャットを選んでください
+rs-automations-rules-max = 保存できるルールは最大 100 件です
+rs-automations-name-empty = ルール名を入力してください
+rs-automations-name-too-long = 名前は 60 文字以内にしてください
+rs-automations-owner-empty = どのアカウントのルールか選んでください
+rs-automations-events-empty = 少なくとも 1 つのイベントを選んでください
+rs-automations-link-empty = 投稿するリンクを入力してください
+rs-automations-link-https = リンクは https:// で始まる必要があります
+rs-automations-batch-text-too-long = メッセージは 500 文字以内にしてください
+rs-automations-reward-invalid = 報酬を選んでください
+rs-automations-channels-empty = 少なくとも 1 つのチャンネルを選んでください
+rs-automations-channels-max = 1 つのルールで監視できるのは最大 25 チャンネルです
+rs-automations-engine-chats-max = すべてのルール合計で監視できるのは最大 50 チャットです
+rs-automations-hours-time-format = 09:30 のような時刻形式で入力してください
+rs-automations-actions-empty = 少なくとも 1 つのアクションを追加してください
+rs-automations-actions-max = 1 つのルールで実行できるアクションは最大 5 つです
+rs-automations-badge-no-reply = バッジルールではメッセージ投稿や通知のみ可能で、返信はできません
+rs-automations-edge-no-reply = ここには返信元のメッセージがないため、代わりにメッセージを投稿してください
+rs-automations-line-slash-prefix = 行の先頭に / や . は使えません
+rs-automations-speak-empty = 読み上げる内容を入力してください
+rs-automations-speak-too-long = 300 文字以内にしてください
+rs-automations-highlight-color-invalid = 色を選んでください
+rs-automations-highlight-message-only = ハイライトは特定の言葉が発言されたときのみ動作します
+rs-automations-highlight-no-watching = ハイライトは視聴中の配信には連動できません
+rs-automations-highlight-no-live = ハイライトは配信がライブ中になるのを条件にできません
+rs-automations-highlight-no-away = ハイライトは離席中を条件にできません
+rs-automations-highlight-no-hours = ハイライトは時間帯条件を使えません
+rs-automations-send-as-empty = 実行するアカウントを選んでください
+rs-automations-max-per-hour-range = 1 時間あたり 1 回から 120 回の範囲で選んでください
+rs-automations-max-wait-seconds = 最大待機時間は 130 秒以内にしてください
+rs-automations-cooldown-max = クールダウンは 30 日以内にしてください
+
+# Rust account automations S11 (badges, claim client, claims, command, compile, doors, executor)
+
+rs-badges-gallery-too-old = スキップ: バッジ一覧が古すぎます
+rs-badges-not-a-link = リンクではありません
+rs-badges-https-only = リンクは https:// で始まる必要があります
+rs-badges-local-link = リンクに IP アドレスやプライベートネットワークは指定できません
+
+rs-claim-client-pool-full = 現在 StreamNook の応答が遅くなっています
+rs-claim-client-busy = StreamNook が混み合っています。ルールは少し待機します
+rs-claim-client-skipped = StreamNook で確認できませんでした。スキップしました
+
+rs-claims-build-failed = 他のデバイスとのルール確認を作成できませんでした
+rs-claims-no-room = StreamNook が見つけられるよう、チャンネルを選び直してください
+
+rs-command-not-allowed = オートメーションでは一覧にあるコマンドのみ実行できます
+rs-command-no-channel = コマンドに別のチャンネルは指定できません
+rs-command-needs-slash = コマンドは / で始めてください
+rs-command-needs-text = コマンドの後にテキストを入力してください
+rs-command-slow-range = 低速モードは 3〜120 秒の範囲で指定してください
+rs-command-followers-max = フォロワー限定モードは最長 3 か月までです
+rs-command-followers-duration = 10m、2h、1d のような期間を指定してください
+rs-command-marker-max = マーカーは 140 文字以内にしてください
+rs-command-title-max = タイトルは 140 文字以内にしてください
+rs-command-own-timed-only = 自分のチャンネルで所有者として実行するタイマーまたは時刻ルールでのみ使えます
+rs-command-no-chatter-text = 視聴者の発言内容でコマンドを制御することはできません
+
+rs-compile-newer-build = より新しいバージョンの StreamNook で作成されました
+rs-compile-regex-too-large = このパターンは大きすぎて実行できません
+rs-compile-regex-invalid = 有効な正規表現ではありません
+rs-compile-pick-channel = 監視するチャンネルを選択してください
+rs-compile-waiting-main = @{ $login } がメインアカウントになるのを待機中
+rs-compile-sign-in-generic = このルールを実行するには該当アカウントでサインインしてください
+rs-compile-sign-in-as = このルールを実行するには @{ $login } としてサインインしてください
+rs-compile-only-twitch-live = 配信中かどうかを StreamNook に通知できるのは Twitch のみです。「配信中のみ」をオフにしてください
+rs-compile-connect-platform = このルールを実行するには { $platform } を連携してください
+rs-compile-connect-unknown-platform = このルールを実行するにはそのプラットフォームを連携してください
+rs-compile-platform-other-account = { $platform } は別のアカウントでサインインしています
+rs-compile-unknown-platform-other-account = そのプラットフォームは別のアカウントでサインインしています
+rs-compile-waiting-platform-account = { $platform } アカウントを待機中
+
+rs-compile-duration-hours = { $count ->
+   *[other] { $count }時間
+}
+rs-compile-duration-minutes = { $count ->
+   *[other] { $count }分
+}
+rs-compile-duration-seconds = { $count ->
+   *[other] { $count }秒
+}
+rs-compile-list-item = { $head }、{ $next }
+rs-compile-list-and = { $head }、{ $tail }
+rs-compile-list-or = { $head }または{ $tail }
+
+rs-compile-when-msg-any-word = メッセージに「{ $pattern }」のいずれかの単語が含まれるとき
+rs-compile-when-msg-all-words = メッセージに「{ $pattern }」のすべての単語が含まれるとき
+rs-compile-when-msg-phrase = メッセージにフレーズ「{ $pattern }」が含まれるとき
+rs-compile-when-msg-contains = メッセージに「{ $pattern }」が含まれるとき
+rs-compile-when-msg-starts-with = メッセージが「{ $pattern }」で始まるとき
+rs-compile-when-msg-exact = メッセージが「{ $pattern }」と完全一致するとき
+rs-compile-when-msg-regex = メッセージが正規表現「{ $pattern }」に一致するとき
+rs-compile-when-mention-or-reply = メンションまたは返信されたとき
+rs-compile-when-mention = メンションされたとき
+rs-compile-when-first-message = 初見メッセージが投稿されたとき
+rs-compile-when-channel-event-any = チャンネルイベント発生時
+rs-compile-when-channel-event = { $events }があったとき
+rs-compile-when-whisper = やり取りしたことがある相手からウィスパーを受信したとき
+rs-compile-when-timer = { $duration }ごと
+rs-compile-when-clock = { $time }になったとき
+rs-compile-when-uptime = 配信時間が{ $duration }に達したとき
+rs-compile-when-delay = チャットを開いてから{ $duration }後
+rs-compile-when-follow = フォローされたとき
+rs-compile-when-reward-one = 指定の報酬が引き換えられたとき
+rs-compile-when-reward-any = いずれかの報酬が引き換えられたとき
+rs-compile-when-poll = 投票を開始したとき
+rs-compile-when-prediction = 予想を開始したとき
+rs-compile-when-badge-announced = 新しい Twitch バッジが発表されたとき
+rs-compile-when-badge-earnable = 新しい Twitch バッジが獲得可能になったとき
+rs-compile-when-badge-both = 新しい Twitch バッジが発表または獲得可能になったとき
+rs-compile-when-live-pick = 選択したチャンネルが配信を開始したとき
+rs-compile-when-live-one = { $channel } が配信を開始したとき
+rs-compile-when-live-many = { $channels } が配信を開始したとき
+rs-compile-when-offline-pick = 選択したチャンネルがオフラインになったとき
+rs-compile-when-offline-one = { $channel } がオフラインになったとき
+rs-compile-when-offline-many = { $channels } がオフラインになったとき
+
+rs-compile-event-sub = 新規サブスク
+rs-compile-event-resub = サブスク継続
+rs-compile-event-gift = ギフトサブスク
+rs-compile-event-gift-bomb = まとめてギフトサブスク
+rs-compile-event-raid = レイド
+rs-compile-event-cheer = チアー
+rs-compile-event-announcement = お知らせ
+rs-compile-event-super-chat = スーパーチャット
+rs-compile-event-super-sticker = スーパーステッカー
+rs-compile-event-membership = 新規メンバー
+rs-compile-event-member-gift = メンバーシップギフト
+rs-compile-event-tiktok-gift = TikTok ギフト
+rs-compile-event-tiktok-follow = TikTok フォロー
+rs-compile-event-tiktok-share = TikTok シェア
+
+rs-compile-scope-own = 自分のチャンネルで{ $when }
+rs-compile-scope-pick = 選択したチャンネルで{ $when }
+rs-compile-scope-channels-more = { $channels }ほか{ $more }件で{ $when }
+rs-compile-scope-channels = { $channels }で{ $when }
+rs-compile-scope-any-open = 開いているいずれかのチャットで{ $when }
+rs-compile-scope-watching = 視聴中の配信チャットで{ $when }
+rs-compile-while-live = ライブ中に{ $when }
+rs-compile-while-away = 離席中に{ $when }
+rs-compile-summary = { $when }：{ $actions }
+
+rs-compile-action-reply = 返信する
+rs-compile-action-send = メッセージを送信する
+rs-compile-action-send-in = #{ $channel } にメッセージを送信する
+rs-compile-action-notify = 通知する
+rs-compile-action-speak = 読み上げる
+rs-compile-action-highlight = メッセージをハイライトする
+rs-compile-action-command = { $command } を実行する
+rs-compile-action-whisper = ウィスパーを送る
+rs-compile-action-timeout = { $duration }タイムアウトする
+rs-compile-action-delete = メッセージを削除する
+rs-compile-action-pin = メッセージをピン留めする
+rs-compile-action-announce = お知らせを送信する
+rs-compile-action-shoutout = シャウトアウトする
+rs-compile-action-join-chat = チャットに参加し続ける
+rs-compile-action-leave-chat = チャットの継続参加を終了する
+rs-compile-action-wait = { $seconds ->
+   *[other] { $seconds }秒待つ
+}
+rs-compile-action-log = ログに記録する
+rs-compile-action-none = アクション未設定
+
+rs-doors-mod-limit = モデレーションは 1 分間に 10 件までです
+rs-doors-shoutout-room-limit = シャウトアウトは 2 分ごとに 1 回までです
+rs-doors-shoutout-target-limit = この相手には直近 1 時間以内にシャウトアウト済みです
+rs-doors-target-own-account = ご自身のアカウントです
+rs-doors-target-shared-partner = 共有チャットの相手チャンネルからのメッセージです
+rs-doors-target-protected-role = モデレーター、VIP、配信者はモデレーションできません
+rs-doors-pick-whisper-person = 過去にウィスパーをやり取りした相手を選んでください
+rs-doors-no-timeout-target = タイムアウトする相手がいません
+rs-doors-no-delete-message = 削除するメッセージがありません
+rs-doors-no-pin-message = ピン留めするメッセージがありません
+rs-doors-no-shoutout-target = シャウトアウトする相手がいません
+rs-doors-broadcaster-only-info = タイトルやカテゴリーを変更できるのは配信者自身のチャンネルのみです
+rs-doors-not-moderator = このチャットのモデレーターではありません
+rs-doors-twitch-pause-short = 数秒間保留: Twitch から一時停止を求められました
+rs-doors-twitch-pause-minute = 1 分間保留: Twitch から一時停止を求められました
+rs-doors-whisper-unknown = この相手とウィスパーをやり取りしたことがありません
+rs-doors-whisper-twitch-day-limit = Twitch では 1 日に新規 40 人までウィスパーを送信できます
+rs-doors-no-category = 「{ $query }」というカテゴリーが見つかりません
+rs-doors-category-lookup-failed = カテゴリーを検索できませんでした: { $reason }
+rs-doors-unconfirmed = 実行が完了したか確認できませんでした
+rs-doors-ran-command = #{ $channel } でコマンドを実行しました
+rs-doors-timed-out-twitch = { $seconds ->
+   *[other] #{ $channel } で @{ $user } を { $seconds } 秒間タイムアウトしました
+}
+rs-doors-deleted-twitch = #{ $channel } で @{ $user } のメッセージを削除しました
+rs-doors-pinned-twitch = #{ $channel } で @{ $user } のメッセージをピン留めしました
+rs-doors-shouted-out = #{ $channel } で @{ $user } にシャウトアウトを送りました
+rs-doors-whispered = @{ $user } にウィスパーを送りました
+rs-doors-twitch-refused = Twitch に拒否されました: { $reason }
+rs-doors-kick-timeout-max = Kick のタイムアウトは最長 7 日間です
+rs-doors-kick-pause-short = 数秒間保留: Kick から一時停止を求められました
+rs-doors-timed-out-kick = { $seconds ->
+   *[other] { $channel } で @{ $user } を { $seconds } 秒間タイムアウトしました
+}
+rs-doors-deleted-kick = { $channel } で @{ $user } のメッセージを削除しました
+rs-doors-kick-refused = Kick に拒否されました: { $reason }
+rs-doors-would-run = { $command } を実行予定
+rs-doors-would-whisper = ウィスパー送信予定: { $text }
+rs-doors-would-timeout = { $seconds ->
+   *[other] @{ $user } を { $seconds } 秒間タイムアウト予定
+}
+rs-doors-would-delete = @{ $user } のメッセージを削除予定
+rs-doors-would-pin = @{ $user } のメッセージをピン留め予定
+rs-doors-would-shoutout = @{ $user } にシャウトアウト送信予定
+rs-doors-keeping-joined = #{ $channel } のチャット参加を維持しています
+rs-doors-would-keep-joined = #{ $channel } のチャット参加を維持する予定
+rs-doors-stopped-keeping-joined = #{ $channel } のチャット継続参加を停止しました
+rs-doors-would-stop-keeping-joined = #{ $channel } のチャット継続参加を停止する予定
+rs-doors-logged = ログに記録しました: { $text }
+
+rs-executor-would-wait = { $seconds ->
+   *[other] { $seconds } 秒待機予定
+}
+rs-executor-skipped-nothing-to-send = スキップ: 送信する内容がありません
+rs-executor-skipped-nothing-to-say = スキップ: 変数を展開した結果、読み上げる内容が空になりました
+rs-executor-would-reply = 返信予定: { $text }
+rs-executor-would-post = 投稿予定: { $text }
+rs-executor-skipped-too-late = スキップ: 応答期限を過ぎました
+rs-executor-stopped = 停止しました
+rs-executor-skipped-not-on = スキップ: オートメーションがオンになっていません
+rs-executor-skipped-set-to-test = スキップ: ルールがテストに切り替えられました
+rs-executor-skipped-turned-off = スキップ: ルールがオフになりました
+rs-executor-skipped-background = スキップ: StreamNook がバックグラウンドに移動しました
+rs-executor-skipped-not-live = スキップ: チャンネルが配信中ではありません
+rs-executor-skipped-back = スキップ: 離席から戻りました
+rs-executor-skipped-account-removing = スキップ: アカウントを削除中です
+rs-executor-skipped-not-open = スキップ: ウィンドウで開かれていません
+rs-executor-skipped-not-watching = スキップ: 配信を視聴していません
+rs-executor-whisper-day-full = すべてのデバイス合計で 1 日のウィスパー人数上限に達しました
+rs-executor-already-posted-here = このデバイスからすでに投稿済みです
+rs-executor-other-device-answered = 別のデバイスが応答済みです
+rs-executor-other-device-answered-named = 別のデバイスが応答済みです ({ $device })
+rs-executor-cooldown-other-device = 別のデバイスによるクールダウン中
+rs-executor-cooldown-named = { $device } によるクールダウン中
+rs-executor-pace-reached = すべてのデバイス合計で送信ペース上限に達しました
+rs-executor-whisper-hour = 直近 1 時間以内に @{ $user } へウィスパー送信済みです
+rs-executor-other-device-posted-badges = 別のデバイスがこれらを投稿済みです
+rs-executor-slot-lost = 送信枠を保持できませんでした
+rs-executor-send-unconfirmed = 送信を確認できませんでした
+rs-executor-replied-in = #{ $channel } で @{ $user } に返信しました
+rs-executor-posted-badges = { $count ->
+   *[other] #{ $channel } に新しいバッジ { $count } 件を投稿しました
+}
+rs-executor-posted-in = #{ $channel } に投稿しました
+rs-executor-replied-away = { $device } から離席応答を送信しました
+rs-executor-chat-note-replied = オートメーションが @{ $user } に返信しました
+rs-executor-chat-note-posted = オートメーションがここに投稿しました
+rs-executor-connect-kick = このルールを実行するには Kick を連携してください
+rs-executor-kick-other-account = Kick は別のアカウントでサインインしています
+rs-executor-no-shared-id = スキップ: 共有可能なメッセージ ID がありません
+rs-executor-notify-only = YouTube と TikTok のルールは通知、ログ記録、読み上げのみ利用でき、投稿はできません
+rs-executor-kick-action-unreadable = スキップ: アクションを読み取れませんでした
+rs-executor-kick-timeout-range = スキップ: タイムアウト時間が範囲外です
+rs-executor-kick-channel-unresolved = スキップ: Kick がまだこのチャンネルを解決していません
+rs-executor-kick-no-chatter-id = スキップ: この視聴者に Kick ID がありません
+rs-executor-kick-unsupported-action = スキップ: Kick にはそのアクションがありません
+
+# Rust lane S12: account automations (guards, local, matcher, engine, notify, own topics, provider facts, reminder claim, speak, store, template, templates, timed)
+
+# guards.rs
+rs-guards-breaker-off = オートメーションをオフにしました: ルールの発動頻度が高すぎました
+rs-guards-breaker-would = オートメーションをオフにします
+rs-guards-rate-held = 10分間一時停止: このルールの発動頻度が高すぎました
+rs-guards-cooling = クールダウン中
+rs-guards-held-here = Twitch により、このアカウントは現在ここに投稿できません
+rs-guards-not-your-channel = 自分のチャンネルではなく、他のチャンネル設定がオフです
+rs-guards-conv-full = この相手には5分以内にすでに3回応答しました
+rs-guards-other-channel-gap =
+    { $count ->
+       *[other] 直近 { $count } 秒以内にこのチャットへ投稿済みです
+    }
+rs-guards-pace-reached =
+    { $count ->
+       *[other] ペース上限に到達: 1分あたり { $count } 件
+    }
+
+# local.rs
+rs-local-no-provider-chat = この端末には { $provider } のチャットがありません
+
+# matcher.rs
+rs-matcher-step-when = 条件
+rs-matcher-step-shared-chat = 共有チャット
+rs-matcher-step-channels = チャンネル
+rs-matcher-step-from = 対象者
+rs-matcher-step-skip = 除外
+rs-matcher-step-only = 限定
+rs-matcher-step-expression = 条件式
+rs-matcher-step-away = 離席中
+rs-matcher-step-hours = 時間帯
+rs-matcher-step-live = ライブ
+rs-matcher-partner-events = 共有チャット相手側のメッセージではこの種類のルールは発動しません
+rs-matcher-not-a-message = チャットメッセージではありません
+rs-matcher-not-an-event = チャンネルイベントではありません
+rs-matcher-from-partner-chat = 共有チャット相手側のチャットから
+rs-matcher-from-this-chat = このチャットから
+rs-matcher-partner-excluded = 共有チャット相手側のチャットからで、このルールでは除外されています
+rs-matcher-anyone = 全員
+rs-matcher-role-matches = このルールが応答するロールです
+rs-matcher-role-mismatch = このルールが応答するロールではありません
+rs-matcher-not-on-skip-list = 除外リストにありません
+rs-matcher-on-skip-list = @{ $login } は除外リストに入っています
+rs-matcher-on-rule-list = このルールの対象リストに入っています
+rs-matcher-not-on-rule-list = @{ $login } はこのルールの対象リストに入っていません
+rs-matcher-expression-holds = 条件式を満たしています
+rs-matcher-expression-fails = 条件式を満たしていません
+rs-matcher-expression-real-row = 実際のチャット行で確認されます
+rs-matcher-away-on-device = この端末では離席中です
+rs-matcher-not-away-on-device = この端末では離席中ではありません
+rs-matcher-inside-hours = { $from }〜{ $to } の範囲内
+rs-matcher-outside-hours = { $from }〜{ $to } の範囲外
+rs-matcher-checked-when-acts = 実行時に確認されます
+rs-matcher-message-matches = メッセージが一致しました
+rs-matcher-message-mismatch = メッセージが一致しません
+rs-matcher-doesnt-mention-you = あなたへのメンションがありません
+rs-matcher-mentions-you = あなたにメンションしています
+rs-matcher-replies-to-you = あなたに返信しています
+rs-matcher-doesnt-mention-login = @{ $login } へのメンションがありません
+rs-matcher-first-message = ここでの最初のメッセージです
+rs-matcher-not-first-message = ここでの最初のメッセージではありません
+rs-matcher-not-rule-event = このルールの対象イベントではありません
+rs-matcher-one-of-rule-events = このルールの対象イベントです
+rs-matcher-fewer-months =
+    { $count ->
+       *[other] { $count } か月未満です
+    }
+rs-matcher-fewer-gifted-subs =
+    { $count ->
+       *[other] ギフトサブが { $count } 件未満です
+    }
+rs-matcher-fewer-viewers =
+    { $count ->
+       *[other] 視聴者が { $count } 人未満です
+    }
+rs-matcher-fewer-bits =
+    { $count ->
+       *[other] { $count } ビッツ未満です
+    }
+rs-matcher-badge-news-matches = このルールが投稿するバッジ情報です
+rs-matcher-badge-news-mismatch = このルールが投稿するバッジ情報ではありません
+rs-matcher-not-badge-drop = バッジドロップではありません
+rs-matcher-not-whisper = ウィスパーではありません
+rs-matcher-a-whisper = ウィスパーです
+rs-matcher-whisper-matches = ウィスパーが一致しました
+rs-matcher-whisper-mismatch = ウィスパーが一致しません
+rs-matcher-its-time = 実行時刻になりました
+rs-matcher-not-timed-fire = 時間指定の発動ではありません
+rs-matcher-someone-followed = 誰かがあなたをフォローしました
+rs-matcher-reward-redeemed = 報酬が引き換えられました
+rs-matcher-not-watched-reward = このルールが監視する報酬ではありません
+rs-matcher-started-poll = あなたが投票を開始しました
+rs-matcher-started-prediction = あなたが予想を開始しました
+rs-matcher-channel-went-live = 監視中のチャンネルが配信を開始しました
+rs-matcher-channel-went-offline = 監視中のチャンネルがオフラインになりました
+rs-matcher-other-live-change = 別の種類の状態変化です
+rs-matcher-not-live-change = ライブ状態の変化ではありません
+rs-matcher-not-your-channel-event = 自分のチャンネルのイベントではありません
+rs-matcher-not-this-event-kind = この種類のイベントではありません
+rs-matcher-not-this-account-channel = このアカウントのチャンネルではありません
+rs-matcher-not-rule-platform = このルールが対応するプラットフォームではありません
+rs-matcher-your-channel = 自分のチャンネル
+rs-matcher-not-your-channel = 自分のチャンネルではありません
+rs-matcher-one-of-rule-channels = このルールの対象チャンネルです
+rs-matcher-not-rule-channel = このルールの対象チャンネルではありません
+rs-matcher-any-open-chat = 開いているすべてのチャット (実行時に確認されます)
+rs-matcher-watching-stream = 視聴中の配信 (実行時に確認されます)
+
+# mod.rs
+rs-account-automations-account-being-removed = アカウントを削除中です
+rs-account-automations-breaker-title = オートメーションをオフにしました
+rs-account-automations-breaker-body = ルールの発動頻度が高すぎました
+rs-account-automations-sign-in-rule = このルールを実行するには @{ $login } としてサインインしてください
+rs-account-automations-twitch-unreachable = @{ $login } を確認するため Twitch に接続できませんでした。スキップしました
+rs-account-automations-wrong-account = @{ $login } としてもう一度サインインしてください: Twitch によるとこのサインインは別アカウントのものです
+
+# notify.rs
+rs-notify-skipped-streamer-mode = スキップ: 配信者モード
+rs-notify-notified = 通知しました: { $title }
+
+# own_topics.rs
+rs-own-topics-waiting-connection = Twitch への接続を待機中
+rs-own-topics-other-devices = 他の3台の端末で待機中
+rs-own-topics-limit-full = Twitch のサブスクリプション上限に達しています
+rs-own-topics-needs-affiliate = アフィリエイトが必要です
+rs-own-topics-sign-in-again = 再度サインイン
+rs-own-topics-ended = Twitch がこのサブスクリプションを終了しました
+rs-own-topics-refused = Twitch がこのサブスクリプションを拒否しました
+rs-own-topics-waiting-main-generic = このアカウントがメインアカウントになるのを待機中
+rs-own-topics-waiting-main-login = @{ $login } がメインアカウントになるのを待機中
+
+# provider_facts.rs
+rs-provider-facts-skip-own-account = スキップ: 自分のアカウントの1つです
+rs-provider-facts-skip-protected-role = スキップ: 配信者、モデレーター、VIP はタイムアウトや削除の対象になりません
+
+# reminder_claim.rs
+rs-reminder-claim-posted-anyway = StreamNook で確認できなかったため、そのまま投稿しました
+rs-reminder-claim-already-this-device = この端末からすでに投稿済みです
+rs-reminder-claim-other-device = 別の端末がこのリマインダーを投稿しました
+rs-reminder-claim-other-device-named = 別の端末がこのリマインダーを投稿しました ({ $holder })
+rs-reminder-claim-cooldown-other = 別の端末によるクールダウン中
+rs-reminder-claim-cooldown-named = { $holder } によるクールダウン中
+rs-reminder-claim-sign-in-again = @{ $login } として再度サインインしてください
+rs-reminder-claim-bad-request = StreamNook がこのリマインダーの確認を読み取れませんでした ({ $code })。投稿しませんでした
+
+# speak.rs
+rs-speak-skipped-streamer-mode = スキップ: 配信者モード
+rs-speak-showed = 読み上げ内容を表示しました: { $text }
+rs-speak-spoke = 読み上げました: { $text }
+
+# store.rs
+rs-store-platform-android = Android スマホ
+rs-store-platform-linux = Linux パソコン
+rs-store-platform-windows = Windows パソコン
+rs-store-device-name-empty = この端末に名前を付けてください
+rs-store-device-name-too-long = 名前は { $max } 文字以内にしてください
+rs-store-device-name-chars = 文字、数字、スペースを使用してください
+
+# template.rs
+rs-template-chatter-text-skip = スキップ: 視聴者の発言内容は、自分のチャンネルで自分とモデレーターのみに応答するルールからしか送信できません
+rs-template-clean-empty = スキップ: 変数を埋め込んだ結果、送信する内容がありませんでした
+rs-template-clean-command = スキップ: メッセージの先頭が / または . になり、チャットコマンドとして実行されてしまいます
+rs-template-scope-any = すべてのルール
+rs-template-scope-own-channel = 通知。メッセージ送信は自分のチャンネルのルールのみ
+rs-template-scope-chatter = 通知。メッセージ送信は自分のチャンネルで自分とモデレーターのみに応答するルール限定 (共有チャット相手側は不可)
+rs-template-scope-badge = バッジルール
+rs-template-var-user = ルールを発動させた人
+rs-template-var-me = ルールが送信に使うアカウント名
+rs-template-var-channel = チャット
+rs-template-var-count = このルールが実行された回数
+rs-template-var-event = 実行内容 (「12か月サブスク」「5件のギフトサブ」「120人でレイド」「500ビッツでチアー」など)
+rs-template-var-numbers = イベントの数値
+rs-template-var-stream = 配信のタイトルとゲーム
+rs-template-var-uptime = 配信の経過時間
+rs-template-var-away = この端末の離席メッセージと設定からの経過時間 (「12分」など)
+rs-template-var-time = この端末の時刻と日付
+rs-template-var-reward = 引き換えられた報酬
+rs-template-var-poll-prediction = あなたが開始した投票や予想のタイトル
+rs-template-var-input = 視聴者が報酬を引き換えたときに入力した内容 (最大200文字)
+rs-template-var-message = 視聴者が書き込んだ内容 (最大200文字)、特定の1語、指定位置以降の語、または全文
+rs-template-var-badge = 新しいバッジ: 名前、ID、バージョン、説明 (最大120文字)、画像、日付、入手方法、ゲーム、イベント、リンク
+rs-template-var-badges = 1件のメッセージに複数バッジがある場合: 個数とそれぞれの名前
+
+# templates.rs
+rs-templates-friend-live-title = { $channel } が配信を開始しました
+
+# timed.rs
+rs-timed-skipped-too-late-time = スキップ: 指定時刻を過ぎました
+rs-timed-skipped-too-few-messages =
+    { $count ->
+       *[other] スキップ: 前回からまだ { $count } 件のメッセージしかありません
+    }
+rs-timed-skipped-chat-lookup-timeout = スキップ: 時間内にチャットが見つかりませんでした
+rs-timed-skipped = スキップ
+rs-timed-skipped-too-late-answer = スキップ: 応答するには遅すぎました
+rs-timed-waiting-whisper-history = ウィスパー履歴の読み込みを待機中
+
+# Rust lane S13: rewards, bits, drops, points notifications, updater, accounts
+
+rs-verify-rejected = Twitch によりサインインが拒否されました
+rs-verify-deadline = Twitch からの応答がタイムアウトしました
+rs-verify-stopped = Twitch との確認が中断されました
+
+rs-account-store-no-token = サブアカウント { $id } のトークンが保存されていません
+rs-account-store-token-expired-relink = アカウント { $id } のトークンの有効期限が切れ、更新トークンがありません。再連携してください。
+rs-account-store-already-primary = そのアカウントはすでにメインアカウントとしてサインインしています。
+rs-account-store-cannot-remove-primary = ここではメインアカウントを削除できません。
+rs-account-store-not-linked = そのアカウントは連携されていません。
+rs-account-store-signin-before-main = @{ $login } をメインにするには、もう一度サインインする必要があります。
+rs-account-store-vanished-after-switch = 切り替え後にアカウントが見つかりませんでした
+
+rs-background-mode-autopilot = Autopilot
+
+rs-bits-max-per-cheermote-split = 1 つのチアーモートで送れるのは最大 { $max } ビッツです。複数に分けてください。
+rs-bits-none-yet = まだビッツを持っていません。
+rs-bits-need-more = 所持ビッツは { $have } です。このチアーにはあと { $need } ビッツ必要です。
+rs-bits-min-cheer-add = このチャンネルの最小チアーは { $min } ビッツです。あと { $need } ビッツ追加してください。
+rs-bits-min-per-cheermote = このチャンネルでは各チアーモートに最低 { $min } ビッツ必要です。
+rs-bits-max-chars = チアーメッセージは最大 { $max } 文字までです。
+rs-bits-no-command = チアーはコマンドで始めることはできません。
+rs-bits-display-only = これらのチアーモートのいずれかは表示専用のため、チアーには使えません。
+rs-bits-err-below-min = このチャンネルの最小チアーを下回っています。
+rs-bits-err-emote-below-min = チアーモートがこのチャンネルの最小ビッツ数を下回っています。
+rs-bits-err-insufficient = このチアーに必要なビッツが不足しています。
+rs-bits-err-blocked-terms = メッセージにこのチャンネルでブロックされている単語が含まれています。修正してもう一度お試しください。
+rs-bits-err-channel-ineligible = このチャンネルは現在ビッツを受け取れません。
+rs-bits-err-user-ineligible = このアカウントは現在チアーを送れません。
+rs-bits-err-user-banned = このチャンネルで BAN されています。
+rs-bits-err-user-suspended = アカウントが停止されています。
+rs-bits-err-invalid-anon = Twitch はメッセージなしで匿名チアーとして送信します。
+rs-bits-err-invalid-cheermotes = Twitch がこのメッセージのチアーモートを受け付けませんでした。
+rs-bits-err-too-large-emote = 1 つのチアーモートで送れるのは最大 { $max } ビッツです。
+rs-bits-err-too-large-cheer = 1 回のメッセージで送れる Twitch の上限を超えています。
+rs-bits-err-zalgo = Twitch がこのメッセージの特殊文字を拒否しました。
+rs-bits-err-throttled = 短時間にチアーが多すぎます。少し待ってからもう一度お試しください。
+rs-bits-err-invalid-event = Twitch がこのチアーを受け付けませんでした。もう一度お試しください。
+rs-bits-err-generic = チアーを処理できませんでした。しばらくしてからもう一度お試しください。
+rs-bits-no-answer = 応答なし
+rs-bits-err-integrity = Twitch のセキュリティチェックに通らなかったため、ビッツは消費されていません。少し待ってからもう一度お試しください。
+rs-bits-err-rejected = Twitch がチアーを受け付けませんでした（{ $error }）。ビッツは消費されていません。
+rs-bits-signin-again = チアーを送るには Twitch にサインインし直してください。
+rs-bits-wrong-web-account = twitch.tv のセッションがチャット中のアカウントと異なっています。チアーを送るにはサインインし直してください。
+rs-bits-main-account-only = チアーはメインアカウントから送信されます。「送信元」をメインアカウントに戻してください。
+
+rs-channel-rewards-turned-off = 配信者がオフにしています
+rs-channel-rewards-paused = 一時停止中
+rs-channel-rewards-paused-by-streamer = 配信者が一時停止しています
+rs-channel-rewards-already-can-chat = すでに発言可能
+rs-channel-rewards-role-lets-chat = あなたのロールではサブスクライバー限定モードでも発言できます
+rs-channel-rewards-sub-lets-chat = サブスク加入中のためサブスクライバー限定モードでも発言できます
+rs-channel-rewards-chat-reconnecting = チャット再接続中
+rs-channel-rewards-chat-reconnecting-detail = チャットを再接続しています。少し待ってからもう一度お試しください
+rs-channel-rewards-not-sub-only = サブ限定ではありません
+rs-channel-rewards-not-sub-only-detail = 現在チャットはサブスクライバー限定モードではありません
+rs-channel-rewards-subscribers-only = サブスクライバー限定
+rs-channel-rewards-subscribers-only-detail = サブスクライバーのみ引き換え可能です
+rs-channel-rewards-live-only = 配信中のみ
+rs-channel-rewards-opens-when-live = 配信が開始されると利用できます
+rs-channel-rewards-sold-out = 売り切れ
+rs-channel-rewards-sold-out-stream = この配信では売り切れです
+rs-channel-rewards-cooldown = クールダウン
+rs-channel-rewards-on-cooldown = クールダウン中
+rs-channel-rewards-out-of-stock = 在庫切れ
+rs-channel-rewards-out-of-stock-detail = 現在在庫切れです
+rs-channel-rewards-need-more = あと { $amount } 必要
+rs-channel-rewards-not-enough-points = { $name }が不足しています（必要: { $need }、所持: { $have }）
+rs-channel-rewards-points-fallback = ポイント
+rs-channel-rewards-builtin-modify-emote = モノクロ、反転、サングラスなどのエフェクトが使えます
+rs-channel-rewards-signed-out = Twitch がサインインを受け付けませんでした。もう一度 Twitch にサインインしてからお試しください
+rs-channel-rewards-could-not-take-message = 現在 Twitch でメッセージを受け付けられませんでした。少し待ってからもう一度お試しください
+rs-channel-rewards-unexpected-answer = Twitch から予期しない応答が返されました
+rs-channel-rewards-err-insufficient-points = これに必要な{ $name }が不足しています
+rs-channel-rewards-err-subs-only = サブスクライバー限定設定によりメッセージがブロックされました
+rs-channel-rewards-err-channel-settings = メッセージがこのチャンネルのモデレーション設定に抵触しています
+rs-channel-rewards-err-automod-held = AutoMod によりメッセージが保留されました
+rs-channel-rewards-err-message-rejected = Twitch によりメッセージが拒否されました
+rs-channel-rewards-err-msg-duplicate = 同じメッセージを送信したばかりです。別の内容をお試しください
+rs-channel-rewards-err-message-is-command = この方法ではコマンドを送信できません
+rs-channel-rewards-err-invalid-emote = ここでは使用できないエモートが含まれています
+rs-channel-rewards-err-emote-only = チャットはエモート限定モードです
+rs-channel-rewards-err-followers-only = チャットはフォロワー限定モードです
+rs-channel-rewards-err-r9k-mode = ユニークチャットモードのため、同じメッセージは送信できません
+rs-channel-rewards-err-slow-mode = チャットはスローモードです。少し待ってからもう一度お試しください
+rs-channel-rewards-err-verified-account = このチャットでは認証済みのメールアドレスまたは電話番号が必要です
+rs-channel-rewards-err-user-banned = このチャットから BAN されています
+rs-channel-rewards-err-user-timed-out = このチャットでタイムアウトされています
+rs-channel-rewards-err-user-suspended = アカウントが停止されています
+rs-channel-rewards-err-cannot-chat = 現在ここではチャットできません
+rs-channel-rewards-err-reward-forbidden = このチャンネルではこの報酬を引き換えできません
+rs-channel-rewards-err-cost-mismatch = 必要ポイントが変更されました。報酬一覧を開き直してもう一度お試しください
+rs-channel-rewards-err-global-cooldown = クールダウン中です。しばらくしてからお試しください
+rs-channel-rewards-err-already-sent = 送信済み
+rs-channel-rewards-err-still-sending = 送信中です。少しお待ちください
+rs-channel-rewards-err-generic = Twitch でエラーが発生しました。しばらくしてからもう一度お試しください
+
+rs-drop-words-claim = 受け取る
+rs-drop-words-duration-hr = { $count } 時間
+rs-drop-words-duration-min = { $count } 分
+rs-drop-words-req-subs = { $count ->
+    [1] サブスクライブまたはギフトサブ
+   *[other] サブスクまたはギフトサブ { $count } 件
+}
+rs-drop-words-req-per-day = 1日 { $duration } · { $days } 日間
+rs-drop-words-req-watch = { $duration }視聴
+rs-drop-words-to-watch-m = 残り { $minutes } 分視聴
+rs-drop-words-to-watch-h = 残り { $hours } 時間視聴
+rs-drop-words-to-watch-hm = 残り { $hours } 時間 { $minutes } 分視聴
+rs-drop-words-done-today = 今日の分は達成
+rs-drop-words-soon = まもなく
+rs-drop-words-in-hours = { $hours } 時間後
+rs-drop-words-in-minutes = { $minutes } 分後
+rs-drop-words-you-got = { $name } を獲得しました
+rs-drop-words-claimed = 受け取り済み
+rs-drop-words-ready-open = 開封可能
+rs-drop-words-item-ready-claim = { $name } が受け取り可能
+rs-drop-words-ready-claim = 受け取り可能
+rs-drop-words-subs-progress = サブスク { $done }/{ $total } 件
+rs-drop-words-day-of = { $day }/{ $total } 日目
+rs-drop-words-done-today-lower = 今日の分は達成
+rs-drop-words-next-day-resets = 次の日：{ $when }
+rs-drop-words-min-today = 今日 { $done }/{ $total } 分
+rs-drop-words-resets = リセット：{ $when }
+
+rs-drops-auth-service-not-authenticated = Drops の認証が完了していません。Drops を利用するには Twitch にログインしてください。
+
+rs-drops-overview-unknown-game = 不明なゲーム
+
+rs-evolution-closed-until = { $month ->
+    [1] 1月{ $day }日
+    [2] 2月{ $day }日
+    [3] 3月{ $day }日
+    [4] 4月{ $day }日
+    [5] 5月{ $day }日
+    [6] 6月{ $day }日
+    [7] 7月{ $day }日
+    [8] 8月{ $day }日
+    [9] 9月{ $day }日
+    [10] 10月{ $day }日
+    [11] 11月{ $day }日
+   *[12] 12月{ $day }日
+}まで開始可能でした
+rs-evolution-closed-anymore = もう開始できません
+rs-evolution-first-form = 最初の姿
+rs-evolution-needs-first-form = 最初の姿が必要です
+rs-evolution-needs-other-rewards = 先に他の報酬が必要です
+rs-evolution-needs-one-first = 先に { $name } が必要です
+rs-evolution-needs-earlier-rewards = 先に前の報酬が必要です
+rs-evolution-needs-badge-first = 先に { $name } バッジが必要です
+rs-evolution-drops-starting = Drops を起動中です。少し待ってからもう一度お試しください。
+rs-evolution-could-not-reach-twitch = Twitch に接続できませんでした。少し待ってからもう一度お試しください。
+rs-evolution-twitch-refused = Twitch がその操作を受け付けませんでした。少し待ってからもう一度お試しください。
+rs-evolution-twitch-refused-pokemon = Twitch は現在そのポケモンを受け付けませんでした。
+
+rs-installer-update-older-copy = このコンピューターではすでに StreamNook { $newest } が実行されており、このファイルは古い { $current } です。{"\u000A\u000A"}古いバージョンを実行すると、新しいバージョンで保存された設定が失われる可能性があります。新しいバージョンを使うには、スタートメニューから StreamNook を開くか、streamnook.app からダウンロードしてください。{"\u000A\u000A"}それでもこの古いバージョンを実行しますか？
+rs-installer-update-installed-start-failed = StreamNook は { $path } にインストールされていますが、起動できませんでした（{ $error }）。{"\u000A\u000A"}スタートメニューから開くか、streamnook.app から再インストールしてください。
+rs-installer-update-setup-failed = アップデーターの準備に失敗しました: { $error }
+rs-installer-update-check-failed = 更新の確認に失敗しました: { $error }
+rs-installer-update-none-staged = 準備されたアップデートがありません
+rs-installer-update-download-failed = アップデートのダウンロードに失敗しました: { $error }
+rs-installer-update-start-failed = インストーラーの起動に失敗しました: { $error }
+rs-installer-update-temp-dir-failed = 一時フォルダーの作成に失敗しました: { $error }
+rs-installer-update-save-failed = インストーラーの保存に失敗しました: { $error }
+
+rs-ios-sheet-connect-drops = Drops を連携
+rs-ios-sheet-no-drops-credential = Twitch から Drops の認証情報が返されませんでした
+
+rs-mention-notify-open-chat = チャットを開く
+
+rs-onsite-notifications-gift-sub-preview = **誰か** が **a_channel** の **ティア 1** サブスク（1 か月）をギフトしました！
+
+rs-points-notify-currency-fallback = チャンネルポイント
+rs-points-notify-reason-bonus-chest = ボーナスチェスト
+rs-points-notify-reason-watch-streak = 連続視聴
+rs-points-notify-reason-raid = レイド
+rs-points-notify-next-reward = 次の報酬: { $title }
+rs-points-notify-to-go = あと { $amount }
+rs-points-notify-rewards-btn = 報酬
+rs-points-notify-settings-menu = 通知設定
+rs-points-notify-watch-streak-count = { $count } 回連続視聴
+rs-points-notify-balance = 残高 { $balance }
+rs-points-notify-session-total = 今回のセッションで +{ $amount } { $currency }
+rs-points-notify-watching = { $channel } · 視聴中
+rs-points-notify-watching-with-chests = { $channel } · 視聴中、ボーナスチェスト { $count } 回
+rs-points-notify-several-channels = { $count } チャンネルからポイント獲得
+rs-points-notify-and-more = 他 { $count } 件
+rs-points-notify-more-outcomes = 他 { $count } 件
+rs-points-notify-closes-in = 締切まで { $time }
+rs-points-notify-prediction-started = { $channel } が予想を開始しました
+rs-points-notify-open-prediction = 予想を開く
+rs-points-notify-you-have = 所持: { $amount } { $currency }
+rs-points-notify-prediction-won = { $amount } { $currency } を獲得しました
+rs-points-notify-you-picked = 選択: { $outcome }
+rs-points-notify-prediction-lost = 予想が外れました: { $amount } { $currency }
+rs-points-notify-outcome-won = { $outcome } の勝利
+rs-points-notify-prediction-refunded = { $amount } { $currency } が返還されました
+rs-points-notify-sample-question = 今夜クリアできるでしょうか？
+rs-points-notify-sample-yes = はい
+rs-points-notify-sample-no = いいえ
+rs-points-notify-sample-read-failed = { $login } を読み込めませんでした
+rs-points-notify-sample-no-notice = サンプル通知を作成できませんでした
+rs-points-notify-sample-unknown = 不明なサンプル: { $kind }
+
+# リマインダー、チャンネルポイント報酬の引き換え、Drops、スリープタイマー、システム通知 (Rust)
+
+# reminder_service.rs
+rs-reminder-service-posted = 投稿済み
+rs-reminder-service-stopped = リマインダーを停止しました: { $reason }
+rs-reminder-service-usage = 使い方: /remind every 20m <メッセージ> · in 30s · at 21:00 · uptime 2h · on <単語> · now。時間は s/m/h で指定します（30s, 90s, 1h30m）。x3 を付けると繰り返し投稿します。管理は /remind list、詳細は /remind help。
+rs-reminder-service-trigger-every = { $duration } ごと
+rs-reminder-service-trigger-in = { $duration } 後
+rs-reminder-service-trigger-at = { $time }
+rs-reminder-service-trigger-uptime = 配信時間 { $duration }
+rs-reminder-service-trigger-keyword = 「{ $word }」出現時
+rs-reminder-service-set = リマインダーを設定しました: { $trigger }
+rs-reminder-service-set-repeat = リマインダーを設定しました: { $trigger } ×{ $repeat }
+rs-reminder-service-set-channel = リマインダーを設定しました: #{ $channel } で { $trigger }
+rs-reminder-service-set-channel-repeat = リマインダーを設定しました: #{ $channel } で { $trigger } ×{ $repeat }
+rs-reminder-service-list-empty = リマインダーはまだありません。例: /remind every 20m Discord の案内。すべてのオプションは /remind help で確認できます。
+rs-reminder-service-list-header = あなたのリマインダー（{ $count }件）:
+rs-reminder-service-current-channel = 現在のチャンネル
+# `/remind list` の行内に表示する状態表示（`[オン]` / `[オフ]`）
+rs-reminder-service-state-on = オン
+rs-reminder-service-state-off = オフ
+rs-reminder-service-list-manage = 管理: /remind remove <#> · /remind disable <#> · /remind enable <#> · /remind clear
+rs-reminder-service-help-intro = リマインダーは配信者への合図としてチャットにメッセージを自動投稿します。作成方法:
+rs-reminder-service-help-every = /remind every 20m <メッセージ>: 20分ごとに繰り返す（30s, 90s, 1h30m なども可）
+rs-reminder-service-help-in = /remind in 30s <メッセージ>: 30秒後に1回だけ投稿
+rs-reminder-service-help-at = /remind at 21:00 <メッセージ>: 毎日指定時刻（24時間制）に1回投稿
+rs-reminder-service-help-uptime = /remind uptime 2h <メッセージ>: 配信開始から2時間経ったら1回投稿
+rs-reminder-service-help-on = /remind on <単語> <メッセージ>: チャットにその単語が出たときに投稿
+rs-reminder-service-help-now = /remind now <メッセージ>: 今すぐ投稿（保存されません）
+rs-reminder-service-help-times = 時間は s/m/h で指定できます: 45s, 90s, 5m, 1h30m。どこかに x3 を付けると3回連続で投稿します。
+rs-reminder-service-help-manage = 管理: /remind list · /remind remove <#> · /remind enable <#> · /remind disable <#> · /remind clear
+rs-reminder-service-err-missing-message = 投稿するメッセージを入力してください（例: /remind every 20m Discord の案内）
+rs-reminder-service-err-remove-index = どれを削除しますか？ /remind list で番号を確認してから実行してください（例: /remind remove 2）
+rs-reminder-service-err-mode-index = どれを対象にしますか？ /remind list で確認してから実行してください（例: /remind { $mode } 2）
+rs-reminder-service-err-now-usage = 使い方: /remind now <メッセージ>
+rs-reminder-service-err-every-duration = どの間隔ですか？ 例: /remind every 20m または every 30s <メッセージ>
+rs-reminder-service-err-in-duration = 何分後・何秒後ですか？ 例: /remind in 30s または in 5m <メッセージ>
+rs-reminder-service-err-uptime-duration = 配信開始からどのくらいですか？ 例: /remind uptime 2h または 90s <メッセージ>
+rs-reminder-service-err-at-clock = 何時ですか？ 24時間制の HH:MM で指定してください（例: /remind at 21:00 <メッセージ>）
+rs-reminder-service-err-on-keyword = どの単語ですか？ 例: /remind on プレゼント <メッセージ>
+
+# reminder_service/convert.rs
+rs-reminder-convert-hours = { $count }時間
+rs-reminder-convert-minutes = { $count }分
+rs-reminder-convert-seconds = { $count }秒
+rs-reminder-convert-zero-seconds = 0秒
+rs-reminder-convert-schedule-every = { $duration }ごと
+rs-reminder-convert-schedule-delay = 参加から{ $duration }後
+rs-reminder-convert-schedule-clock = 毎日 { $time }
+rs-reminder-convert-schedule-uptime = 配信開始から{ $duration }後
+rs-reminder-convert-schedule-keyword = 誰かが「{ $word }」と言ったとき
+rs-reminder-convert-schedule-unknown = 不明なトリガー
+rs-reminder-convert-current-channel = 現在のチャンネル
+rs-reminder-convert-err-not-object = リマインダーはオブジェクト形式である必要があります
+rs-reminder-convert-err-missing-id = リマインダーには ID が必要です
+rs-reminder-convert-err-gone = そのリマインダーは見つかりません
+rs-reminder-convert-err-damaged = そのリマインダーは破損しています
+rs-reminder-convert-err-unsupported-trigger = このリマインダーのトリガーはルールでは使えません
+rs-reminder-convert-err-pick-channel = 先にリマインダーのチャンネルを選択してください
+rs-reminder-convert-err-unreadable = このリマインダーを読み込めません
+rs-reminder-convert-err-already-rule = すでにルール化されています
+rs-reminder-convert-err-cannot-convert = このリマインダーはルールに変換できません
+rs-reminder-convert-note-slash-me-dropped = ルールでは / で始まるメッセージを投稿できません。/me を取り除き、残りを通常のテキストとして投稿します。
+rs-reminder-convert-note-slash-prefix = ルールでは / で始まる行を投稿できません。ルールをオンにするにはメッセージを変更してください。
+rs-reminder-convert-note-var-renamed = { $from } は { $to } に変更
+rs-reminder-convert-note-renamed = ルール用に変更された変数: { $list }。
+rs-reminder-convert-note-message-var = ルールがチャットの発言内容を繰り返せるのは、自分のチャンネルでモデレーターとあなた宛てのときだけです。
+rs-reminder-convert-note-repeats = ルールは1回の実行につき1回だけ投稿します。このリマインダーは{ $count }回連続で投稿する設定でした。
+rs-reminder-convert-note-uptime-too-long = 配信時間 { $duration } は、ルールが待機できる上限の48時間（172,800秒）を超えています。ルールをオンにするには短い時間を選んでください。
+rs-reminder-convert-note-interval-out-of-range = { $duration }ごとはルールの範囲（5分〜12時間）外です。ルールをオンにするにはこの範囲内の時間を選んでください。
+rs-reminder-convert-note-other-channel-on = #{ $login } はあなたのチャットではありません。ルールは各間隔ごとに最大1回まで投稿します（上の「他チャンネルへの投稿」）。
+rs-reminder-convert-note-other-channel-off = #{ $login } はあなたのチャットではありません。ルールはオートメーションで「他チャンネルへの投稿」がオンのときだけ、各間隔ごとに最大1回まで投稿します。
+rs-reminder-convert-note-own-accounts = ログイン中のどのアカウントからのメッセージでも反応しなくなりました。リマインダーではメインアカウントのみ除外していました。
+rs-reminder-convert-note-no-cooldown = クールダウンなしの設定でも、ルールの送信制限（60秒で6回まで、1時間あたり最大120回）が適用されます。
+rs-reminder-convert-note-send-as = 今後は @{ $login } として投稿します。リマインダーは実行時点でメインになっているアカウントから投稿していました。
+rs-reminder-convert-note-status-control = ルールはこのページ上部のオフ・テスト・オンの状態に従い、スマホがバックグラウンドにある間は一時停止します。リマインダーは個別のスイッチに従います。
+rs-reminder-convert-rule-name = リマインダー: { $base }
+
+# reward_redeem.rs
+rs-reward-redeem-action-send-highlighted = 強調表示で送信
+rs-reward-redeem-action-send = 送信
+rs-reward-redeem-action-choose-emote = エモートを選択
+rs-reward-redeem-action-redeem = 引き換え
+rs-reward-redeem-busy-sending = 送信中...
+rs-reward-redeem-busy-redeeming = 引き換え中...
+rs-reward-redeem-placeholder-answer = 回答を入力...
+rs-reward-redeem-placeholder-message = メッセージを入力...
+rs-reward-redeem-hint-cant-undo = 取り消しできません
+rs-reward-redeem-fail-modify-emote = エモートを編集できませんでした
+rs-reward-redeem-fail-unlock-emote = エモートを解除できませんでした
+rs-reward-redeem-fail-default = 引き換えに失敗しました
+rs-reward-redeem-ok-highlighted = 強調表示メッセージを送信しました！
+rs-reward-redeem-ok-message-sent = メッセージを送信しました
+rs-reward-redeem-ok-unlocked-emote = { $name } を解除しました
+rs-reward-redeem-ok-random-emote = ランダムなエモートを解除しました！
+rs-reward-redeem-ok-redeemed = 引き換えました: { $title }
+rs-reward-redeem-err-still-loading = 報酬を読み込み中です。少し待ってからもう一度お試しください
+rs-reward-redeem-err-not-offered = この報酬はもう提供されていません
+rs-reward-redeem-err-unavailable = この報酬は現在引き換えできません
+rs-reward-redeem-err-empty-text = まずメッセージを入力してください
+rs-reward-redeem-err-select-emote-modifier = エモートとエフェクトを選択してください
+rs-reward-redeem-err-select-emote = エモートを選択してください
+
+# rewards_drops.rs
+rs-rewards-drops-ends-minutes = 残り{ $count }分
+rs-rewards-drops-ends-hours = 残り{ $count }時間
+rs-rewards-drops-ends-days = 残り{ $count }日
+rs-rewards-drops-other = その他
+rs-rewards-drops-campaign-count = { $count }件のキャンペーン
+rs-rewards-drops-status-claimed = 受け取り済み
+rs-rewards-drops-status-ready = 受け取り可
+rs-rewards-drops-reward-count = 報酬 { $count }件
+rs-rewards-drops-earn-on-channels = { $count }チャンネルで獲得可能
+rs-rewards-drops-claimed-of = { $claimed } / { $total } 受け取り済み
+rs-rewards-drops-earned-ratio = { $earned }/{ $total } 獲得済み
+rs-rewards-drops-kind-emote = エモート
+rs-rewards-drops-kind-badge = バッジ
+rs-rewards-drops-kind-item = アイテム
+rs-rewards-drops-one-of-from = { $name } の { $count }種類から1つ
+rs-rewards-drops-no-match = 「{ $query }」に一致するものはありません。
+rs-rewards-drops-in-progress-empty = 進行中の Drop キャンペーンはありません。Drops が有効な配信を視聴して獲得を始めましょう。
+rs-rewards-drops-in-progress-no-match = その検索に一致する進行中の Drops はありません。
+
+# sleep_timer.rs
+rs-sleep-timer-less-than-minute = 1分未満
+rs-sleep-timer-minutes = { $m }分
+rs-sleep-timer-hours = { $h }時間
+rs-sleep-timer-hours-minutes = { $h }時間{ $m }分
+rs-sleep-timer-stops-in = { $duration }後に停止
+
+# system_notify.rs
+rs-system-notify-send = 送信
+
+# watch_drops.rs
+rs-watch-drops-watched-link-to-claim = 視聴済み · 連携して受け取る
+rs-watch-drops-link-prompt = これらの報酬を受け取るにはアカウントを連携してください
+rs-watch-drops-link-prompt-game = これらの報酬を受け取るには { $game } アカウントを連携してください
+rs-watch-drops-status-claimed = 受け取り済み
+rs-watch-drops-status-claiming = 受け取り中
+rs-watch-drops-status-watched = 視聴済み
+rs-watch-drops-status-ready = 受け取り可
+rs-watch-drops-status-starts-when-you-watch = 視聴すると開始します
+rs-watch-drops-fallback-name = Drop
+rs-watch-drops-campaign-step = { $name } · { $index } / { $total }
+rs-watch-drops-spoken-claiming = { $name }、受け取り中
+rs-watch-drops-spoken-connect = { $name }、受け取るにはゲームアカウントを連携してください
+rs-watch-drops-spoken-watched = { $name }、視聴済み、未付与
+rs-watch-drops-spoken-ready = { $name }、受け取り可能です
+rs-watch-drops-spoken-minutes-left = { $name }、残り{ $count }分
+rs-watch-drops-claimed-of = { $claimed } / { $total } 受け取り済み
+
+# Rust lane S15 (image upload, link preview, popouts, screen capture, streaming, Twitch, Cast, Discord presence, Kick, TikTok)
+
+rs-image-upload-no-image = 画像が送信されませんでした。
+rs-image-upload-storage-on-device = このデバイス上で { $size }
+rs-image-upload-folder-not-found = アップロードフォルダが見つかりませんでした。
+rs-image-upload-folder-on-phones = スマートフォンではアップロードフォルダはアプリ内に保存されます。
+rs-image-upload-not-in-list = そのアップロードはリストから削除されています。
+rs-image-upload-no-copy-left = 再送信できる画像のコピーが残っていません。
+rs-image-upload-host-removed = その画像のアップロード先は設定から削除されています。
+rs-image-upload-copy-unreadable = 保存されたコピーを読み込めませんでした。
+rs-image-upload-unsupported-file = そのファイルは StreamNook で送信できる画像形式ではありません。
+rs-image-upload-open-failed = そのファイルを開けませんでした。
+rs-image-upload-too-large = その画像は 25 MB を超えています。
+
+rs-link-preview-clipped-by = クリップ作成者: { $name }
+rs-link-preview-free = 無料
+rs-link-preview-reddit-video = Reddit 動画
+
+rs-popout-window-chat-overlay-title = StreamNook チャットオーバーレイ: { $name }
+rs-popout-window-emotes-title = StreamNook エモート
+
+rs-screen-capture-player-offscreen = プレーヤーが画面に表示されていません
+rs-screen-capture-no-pictures-folder = ピクチャフォルダが見つかりませんでした
+rs-screen-capture-create-dir-failed = { $dir } を作成できませんでした: { $error }
+rs-screen-capture-save-failed = スクリーンショットを保存できませんでした: { $error }
+
+rs-streaming-provider-unsupported = { $provider } の配信はこのビルドではまだサポートされていません
+rs-streaming-unrecognized-twitch-url = 認識できない Twitch URL です: { $url }
+rs-streaming-rewind-restricted = { $channel } はアーカイブの視聴を制限しているため、この配信を巻き戻せません
+rs-streaming-no-channel-to-rewind = 巻き戻すチャンネルがありません
+rs-streaming-no-recording-to-rewind = { $channel } には巻き戻せるこの配信のアーカイブがありません（VOD が無効の可能性があります）
+
+rs-twitch-clip-live-only = クリップを作成できるのはライブ配信のみです
+rs-twitch-clip-sign-in-again = クリップを作成するには Twitch に再サインインしてください
+rs-twitch-clip-early-live = 配信が始まったばかりです。クリップ作成まで 30 秒ほどお待ちください。
+rs-twitch-clip-early-vod = まず動画を 30 秒以上再生してください
+rs-twitch-clip-busy = Twitch のクリップ作成が混雑しています。1 分ほど待ってからもう一度お試しください。
+rs-twitch-clip-failed = クリップを作成できませんでした
+rs-twitch-clip-channel-off = このチャンネルではクリップが無効になっています。
+rs-twitch-clip-throttled = 現在 Twitch でクリップ作成が制限されています。1 分ほど待ってからもう一度お試しください。
+rs-twitch-clip-refused-code = 現在ここではクリップを作成できません（{ $code }）。
+rs-twitch-clip-no-footage = Twitch から映像データが返されませんでした。しばらくしてからもう一度お試しください。
+rs-twitch-clip-footage-timeout = 映像の準備に時間がかかりすぎました。しばらくしてからもう一度お試しください。
+rs-twitch-clip-copyright-music = 著作権保護された音楽が含まれているため、Twitch でこのクリップを作成できません。音楽のない場面をお試しください。
+rs-twitch-clip-title-rejected = そのタイトルは Twitch に承認されませんでした。別のタイトルをお試しください。
+rs-twitch-clip-unauthorized = このアカウントではこのチャンネルのクリップ作成が許可されていません。
+rs-twitch-clip-music-check-unavailable = Twitch の音楽チェックが現在応答していません。1 分ほど待ってからもう一度お試しください。
+rs-twitch-clip-recording-expired = このクリップの録画データの有効期限が切れました。最初からやり直してください。
+rs-twitch-clip-create-failed = Twitch でクリップを作成できませんでした。もう一度お試しください。
+rs-twitch-main-window-not-found = メインウィンドウが見つかりません
+rs-twitch-invalid-url = 無効な URL です: { $error }
+rs-twitch-overlay-own-failed = オーバーレイをメインウィンドウに関連付けられませんでした: { $error }
+rs-twitch-overlay-open-failed = Twitch オーバーレイウィンドウを開けませんでした: { $error }
+rs-twitch-subscribe-title = { $channel } にサブスクライブ
+rs-twitch-donate-title = 寄付
+
+rs-cast-session-tv-open-failed = テレビでこの配信を開けませんでした。
+rs-cast-session-connect-device-failed = デバイスに接続できませんでした。
+rs-cast-session-connect-named-failed = { $name } に接続できませんでした。
+rs-cast-session-tv-play-failed = テレビでこの配信を再生できませんでした。
+rs-cast-session-stream-ended = 配信が終了しました。
+rs-cast-session-on-kick = Kick の { $name }
+rs-cast-session-on-twitch = Twitch の { $name }
+rs-cast-session-send-failed = テレビに配信を送信できませんでした。
+rs-cast-session-not-castable = { $platform } の配信はまだキャストできません。テレビで観るには画面ミラーリングをご利用ください。
+rs-cast-session-stream-not-found = { $login } の配信が見つかりませんでした（{ $error }）。
+rs-cast-session-kick-unavailable = このビルドでは Kick は利用できません。
+rs-cast-session-no-audio-only = この配信には音声のみ版がなく、スピーカーでは映像を再生できません。
+rs-cast-session-no-tv-version = この配信にはテレビで再生できるバージョンがありません。
+
+rs-discord-presence-idle-1 = 神回を求めてチャンネル巡回中
+rs-discord-presence-idle-2 = Twitch のジャングルで迷子中
+rs-discord-presence-idle-3 = 次のハイプトレインを探索中
+rs-discord-presence-idle-4 = ひとり雑談中…
+rs-discord-presence-idle-5 = 伝説の Kappa を探し中
+rs-discord-presence-idle-6 = プロ並みにネタバレ回避中
+rs-discord-presence-idle-7 = VOD でのんびり中
+rs-discord-presence-idle-8 = エモート宇宙を探検中
+rs-discord-presence-idle-9 = 現実のフォロー解除ボタンはどこ？
+rs-discord-presence-idle-10 = 離席中、でも目は画面に釘付け
+rs-discord-presence-idle-11 = モニターとにらめっこ中
+rs-discord-presence-idle-12 = 頭の中がエモート限定モード
+rs-discord-presence-idle-13 = リスポーン中…
+rs-discord-presence-idle-14 = 次のレイド先を考え中
+rs-discord-presence-idle-15 = カフェインとノリで稼働中
+rs-discord-presence-idle-16 = 次の「今のクリップ！」待ち
+rs-discord-presence-idle-17 = 1080p60 で華麗に先延ばし中
+rs-discord-presence-idle-18 = 4K 画質で現実逃避中
+rs-discord-presence-idle-19 = ロード画面の草原で外気浴中
+rs-discord-presence-idle-20 = 心はサブスク済み、財布は検討中
+rs-discord-presence-idle-21 = 見知らぬ人のプレイに感情移入中
+rs-discord-presence-idle-22 = 上手い人のプレイで擬似体験中
+rs-discord-presence-idle-23 = ガチ競技レベルの ROM 専
+rs-discord-presence-idle-24 = 誰かの頑張りを眺めて満足中
+rs-discord-presence-idle-25 = 自分の人格はだいたい人の配信製
+rs-discord-presence-idle-26 = チャット目当てで来てカオスに居着いた
+rs-discord-presence-idle-27 = あと1配信だけ見たら寝る（嘘）
+rs-discord-presence-idle-28 = おすすめ欄に育てられています
+rs-discord-presence-idle-29 = 財布ではなく視聴時間を投げ銭中
+rs-discord-presence-idle-30 = フォロー中一覧を仕事並みに更新中
+rs-discord-presence-idle-31 = 無給のプロ観戦者
+rs-discord-presence-idle-32 = チャット欄が今の作業スペース
+
+rs-discord-presence-personal-1 = どうも { $name } です、停止ボタンがありません
+rs-discord-presence-personal-2 = { $name } は4配信前から「次で最後」と言っている
+rs-discord-presence-personal-3 = { $name } はこれを「リサーチ」と呼んでいる
+rs-discord-presence-personal-4 = 誰か { $name } に外へ出るよう言ってあげて
+rs-discord-presence-personal-5 = { $name } は明日こそ外に出る予定。たぶん。
+rs-discord-presence-personal-6 = { $name } は高画質 HD でダメになり中
+rs-discord-presence-personal-7 = { $name } は配信視聴を個性だと勘違いしている
+rs-discord-presence-personal-8 = { $name } の視聴リストが助けを求めている
+rs-discord-presence-personal-9 = { $name } はやるべきことを全部放置してここにいる
+rs-discord-presence-personal-10 = { $name } は家賃が稼げる勢いでチャットを打っている
+rs-discord-presence-personal-11 = { $name } の人格を読み込み中… 99%
+rs-discord-presence-personal-12 = { $name } の心の支えはネットの知らない人たち
+rs-discord-presence-personal-13 = { $name } は生産性よりここを選んだ
+rs-discord-presence-personal-14 = { $name } は持論は強いが誘いはゼロ
+rs-discord-presence-personal-15 = { $name } は「1本だけ」を押して1日を溶かした
+rs-discord-presence-personal-16 = 「まだ見ていますか？」は { $name } のためにある
+
+rs-discord-presence-promo-1 = StreamNook をダウンロード
+rs-discord-presence-promo-2 = 一緒に見る？
+rs-discord-presence-promo-3 = StreamNook を入手
+rs-discord-presence-promo-4 = 仲間になろう
+rs-discord-presence-promo-5 = ブラウザ卒業しよう
+rs-discord-presence-promo-6 = この環境を真似する
+rs-discord-presence-promo-7 = しかも無料です
+rs-discord-presence-promo-8 = 同じ環境で観よう
+rs-discord-presence-promo-9 = ROM 専をアップグレード
+rs-discord-presence-promo-10 = 気になってるでしょ
+rs-discord-presence-promo-11 = StreamNook へようこそ
+rs-discord-presence-promo-12 = スマートに ROM ろう
+rs-discord-presence-promo-13 = 抵抗は無意味だ
+rs-discord-presence-promo-14 = ようこそこちら側へ
+rs-discord-presence-promo-15 = 完全無料・条件なし
+rs-discord-presence-promo-16 = 今すぐ入れよう
+
+rs-discord-presence-more = 他 +{ $count } 件
+rs-discord-presence-kind-vod = VOD
+rs-discord-presence-kind-clip = クリップ
+rs-discord-presence-kind-stream = 配信
+rs-discord-presence-live-on = { $platform } で配信中
+rs-discord-presence-preset-classic-label = クラシック
+rs-discord-presence-preset-classic-blurb = カテゴリーアート、プラットフォームバッジ、配信タイトル
+rs-discord-presence-preset-spotlight-label = スポットライト
+rs-discord-presence-preset-spotlight-blurb = 配信者のアイコンとメンバーリスト上の名前
+rs-discord-presence-preset-lowkey-label = シンプル
+rs-discord-presence-preset-lowkey-blurb = 名前やタイトルを隠して StreamNook のみ表示
+rs-discord-presence-preset-spotlight-offline = { $streamer } のチャット
+rs-discord-presence-preset-spotlight-grid = { $count } 件の配信
+rs-discord-presence-preset-lowkey-watching = { $platform } を視聴中
+rs-discord-presence-preset-lowkey-replay = リプレイを視聴中
+rs-discord-presence-preset-lowkey-grid = { $count } 件の配信を視聴中
+rs-discord-presence-preset-lowkey-offline = チャットでまったり中
+rs-discord-presence-verb-listening = 再生中
+rs-discord-presence-verb-watching = 視聴中
+rs-discord-presence-verb-playing = プレイ中
+rs-discord-presence-sample-second = 2つ目の配信
+rs-discord-presence-sample-third = 3つ目の配信
+rs-discord-presence-sample-title = ここに配信タイトルが表示されます
+
+rs-kick-auth-not-configured = Kick アプリが設定されていません
+rs-kick-auth-window-closed = 完了する前に Kick サインインウィンドウが閉じられました。
+rs-kick-auth-timed-out = Kick ログインがタイムアウトしました（リダイレクトを受信できませんでした）
+rs-kick-auth-state-mismatch = Kick ログインの状態が一致しないため中止しました
+rs-kick-auth-port-busy = ブラウザでの Kick サインインにはポート 3000 が必要ですが、別のアプリが使用中です。ポート不要の設定画面から Kick を連携してください。
+rs-kick-auth-token-exchange-failed = Kick のトークン交換に失敗しました（HTTP { $status }）: { $body }
+rs-kick-auth-callback-title = Kick を StreamNook に連携しました ✓
+rs-kick-auth-callback-body = このタブを閉じてアプリに戻れます。
+rs-kick-auth-no-code = Kick のリダイレクトに認証コードが含まれていませんでした
+rs-kick-auth-open-browser-failed = Kick ログイン用のブラウザを開けませんでした: { $error }
+
+rs-provider-pace-duplicate = 過去 30 秒以内に同じメッセージが送信されています
+rs-provider-pace-too-long = { $seconds ->
+   *[other] Kick の送信制限: 次に送信できるまであと { $seconds } 秒です
+}
+
+rs-kick-connect-to-send = 送信するには Kick アカウントを連携してください
+rs-kick-channel-not-resolved = Kick チャンネルの解決中です。少し待ってからもう一度お試しください
+rs-kick-send-failed = Kick への送信に失敗しました（HTTP { $status }）
+rs-kick-connect-to-moderate = モデレーションするには Kick アカウントを連携してください
+rs-kick-ban-failed = Kick での BAN に失敗しました（HTTP { $status }）: { $body }
+rs-kick-unban-failed = Kick での BAN 解除に失敗しました（HTTP { $status }）: { $body }
+rs-kick-delete-failed = Kick でのメッセージ削除に失敗しました（HTTP { $status }）: { $body }
+rs-kick-resub = { $months ->
+   *[other] { $user } が { $months } か月間サブスクライブしました！
+}
+rs-kick-sub = { $user } がサブスクライブしました！
+rs-kick-anonymous = 匿名
+rs-kick-sub-gift-single = { $gifter } が { $user } にサブスクギフトを贈りました！
+rs-kick-sub-gift-multi = { $count ->
+   *[other] { $gifter } が { $count } 件のサブスクギフトを贈りました！
+}
+rs-kick-badge-level = レベル { $level }
+rs-kick-invalid-channel-name = 有効な Kick チャンネル名ではありません。
+rs-kick-channel-not-found = 「{ $name }」という Kick チャンネルは見つかりませんでした。スペルを確認してください。
+
+rs-kick-account-sync-no-app = Kick 同期用のアプリハンドルを利用できません
+rs-kick-account-sign-in-title = Kick にサインイン
+rs-kick-account-sync-window-failed = Kick 同期ウィンドウを開けませんでした: { $error }
+rs-kick-account-sync-window-closed = 応答前に Kick 同期ウィンドウが閉じられました
+rs-kick-account-sign-in-timed-out = Kick サインインがタイムアウトしました
+rs-kick-account-sign-in-no-app = Kick サインイン用のアプリハンドルを利用できません
+rs-kick-account-window-open-failed = Kick サインインウィンドウを開けませんでした。
+rs-kick-account-kept-old-account = Kick サインインウィンドウにサインアウト済みのアカウントが残っていました。もう一度連携してください。
+rs-kick-account-follows-unreadable = サインインしましたが、Kick のフォロー一覧を読み込めませんでした
+
+rs-kick-door-connect = このルールを実行するには Kick アカウントを連携してください
+rs-kick-door-other-account = Kick は別のアカウントでサインインしています
+rs-kick-door-unresolved = Kick でこのチャンネルがまだ解決されていません
+rs-kick-door-rejected-401 = Kick で認証が拒否されました（401）
+rs-kick-door-refused-msg = Kick に拒否されました（{ $status }）: { $message }
+rs-kick-door-refused = Kick に拒否されました（{ $status }）
+rs-kick-door-not-accepted = Kick でメッセージが受理されませんでした
+rs-kick-door-unreachable = Kick に接続できませんでした
+rs-kick-door-no-message-id = そのメッセージには Kick で削除できる ID がありません
+
+rs-kick-media-refused = Kick がこの配信を拒否しました。1 分ほど待ってからもう一度お試しください。
+rs-kick-media-not-live = { $slug } は現在配信していません
+rs-kick-media-channel-not-found = Kick チャンネル「{ $slug }」が見つかりませんでした
+
+rs-kick-profile-not-found = Kick に「{ $username }」の情報はありませんでした
+rs-kick-profile-unreadable = Kick から読み取れないプロフィールが返されました: { $error }
+
+rs-tiktok-nothing-to-send = 送信する内容がありません
+rs-tiktok-sign-in-to-chat = チャットするには TikTok にサインインしてください
+rs-tiktok-not-live = @{ $handle } は現在配信していません
+rs-tiktok-user-not-found = TikTok で @{ $user } が見つかりませんでした
+rs-tiktok-creator-not-live = この TikTok クリエイターは現在配信していません
+rs-tiktok-age-restricted = この TikTok LIVE には年齢制限があります
+rs-tiktok-connect-failed = TikTok LIVE に接続できませんでした: { $error }
+rs-tiktok-followed = がフォローしました
+rs-tiktok-shared = がシェアしました
+rs-tiktok-a-gift = ギフト
+rs-tiktok-sent-gift = が { $gift } を贈りました
+rs-tiktok-sent-gift-multi = が { $gift } ×{ $count } を贈りました
+rs-tiktok-diamonds = { $count ->
+   *[other] { $count } ダイヤモンド
+}
+rs-tiktok-sent-likes = { $count ->
+   *[other] が { $count } いいねを送りました
+}
+
+rs-tiktok-media-age-sign-in = @{ $handle } の LIVE は 18 歳以上限定です。視聴するには TikTok にサインインしてください。
+rs-tiktok-media-age-cannot-watch = @{ $handle } の LIVE は 18 歳以上限定で、お使いの TikTok アカウントでは視聴できません
+rs-tiktok-media-not-found = TikTok で @{ $handle } が見つかりませんでした
+rs-tiktok-media-private = @{ $handle } のプロフィールは非公開です
+rs-tiktok-media-age-18-plus = この TikTok LIVE は 18 歳以上限定です
+rs-tiktok-media-no-answer = TikTok から応答がありませんでした: { $error }
+rs-tiktok-media-unsupported-format = @{ $handle } は StreamNook で再生できない形式で配信しています
+rs-tiktok-media-start-failed = @{ $handle } を開始できませんでした
+
+# Rust lane S16: TikTok/YouTube providers, song ID, stream manager
+
+# services/providers/tiktok_send.rs
+rs-tiktok-send-unreachable = TikTokチャットに接続できませんでした：{ $reason }
+rs-tiktok-send-unreachable-unknown = TikTokチャットに接続できませんでした
+rs-tiktok-send-mobile-unavailable = この端末ではまだTikTokへの送信に対応していません
+rs-tiktok-send-unreadable = TikTokからの応答を読み取れませんでした
+rs-tiktok-send-sign-in-again = チャットするにはTikTokに再サインインしてください
+rs-tiktok-send-refused-code = TikTokが送信を拒否しました（コード { $code }）
+
+# services/providers/youtube.rs
+rs-youtube-connect-to-send = 送信するにはYouTubeアカウントを連携してください
+rs-youtube-still-connecting = YouTubeチャットに接続中です。少し待ってからもう一度お試しください
+rs-youtube-channel-not-resolved = YouTubeチャンネルの読み込みがまだ完了していません
+rs-youtube-sign-in-required = この操作にはYouTubeへのサインインが必要です
+rs-youtube-not-live = 「{ $channel }」は現在配信していません（またはチャットが利用できません）
+rs-youtube-gifted-membership = { $name } さんがメンバーシップのギフトを受け取りました
+rs-youtube-super-sticker = Super Sticker・{ $amount }
+rs-youtube-super-chat = Super Chat・{ $amount }
+rs-youtube-super-sticker-from = { $name } さんからのSuper Sticker・{ $amount }
+rs-youtube-super-chat-from = { $name } さんからのSuper Chat・{ $amount }
+rs-youtube-new-member = 新規メンバー
+rs-youtube-gifted-memberships = メンバーシップをギフト
+rs-youtube-gifted-memberships-by = { $name } さんがメンバーシップをギフトしました
+rs-youtube-badge-member = メンバー
+rs-youtube-badge-moderator = モデレーター
+rs-youtube-badge-verified = 確認済み
+rs-youtube-badge-owner = チャンネル所有者
+
+# services/providers/youtube_media.rs
+rs-youtube-media-not-live = { $channel } は現在配信していません
+rs-youtube-media-scheduled-minutes = { $channel } はまだ配信を開始していません。約{ $count ->
+   *[other] { $count }分後
+}に開始予定です
+rs-youtube-media-scheduled-hours = { $channel } はまだ配信を開始していません。約{ $count ->
+   *[other] { $count }時間後
+}に開始予定です
+rs-youtube-media-vpn-blocked = サインイン中ですが、この接続（VPNや共有IP）からの再生がYouTubeにブロックされました。サーバーを切り替えるかVPNをオフにしてお試しください。
+rs-youtube-media-session-expired = YouTubeセッションの有効期限が切れました。「{ $channel }」を視聴するには再サインインしてください。
+rs-youtube-media-session-expired-mobile = YouTubeセッションの有効期限が切れました。「{ $channel }」を視聴するにはデスクトップ版でサインインしてください。
+rs-youtube-media-members-only-signin = 「{ $channel }」はメンバー限定です。視聴するにはYouTubeにサインインしてください。
+rs-youtube-media-age-restricted-signin = 「{ $channel }」は年齢制限があります。視聴するにはYouTubeにサインインしてください。
+rs-youtube-media-resolve-failed = 「{ $channel }」のYouTube配信を読み込めませんでした：{ $error }
+rs-youtube-media-login-required-signin = 「{ $channel }」を視聴するにはYouTubeへのサインインが必要です。続行するにはサインインしてください。
+rs-youtube-media-login-required-mobile = 「{ $channel }」の視聴にはサインインが必要ですが、現在はデスクトップ版のみ対応しています。
+rs-youtube-media-invalid-channel-link = YouTubeチャンネルのリンクではありません。
+rs-youtube-media-lookup-unreachable = リンクを確認するためにYouTubeに接続できませんでした。もう一度お試しください。
+rs-youtube-media-no-channel-at-link = そのリンクにYouTubeチャンネルが見つかりません。
+
+# services/providers/youtube_send.rs
+rs-youtube-send-signed-out = ここでチャットするにはYouTubeへのサインインが必要です。YouTubeを再連携してもう一度お試しください。
+rs-youtube-send-permission-denied = このアカウントはこの配信でチャットする権限がありません。
+rs-youtube-send-unreachable = YouTubeに接続できませんでした。ネットワーク接続を確認してもう一度お試しください。
+rs-youtube-send-rate-limited = メッセージの送信が速すぎます。少し待ってからもう一度お試しください。
+rs-youtube-send-server-error = 現在YouTube側で問題が発生しています。少し待ってからもう一度お試しください。
+rs-youtube-send-retry = YouTubeがメッセージを受け付けませんでした。もう一度送信してみてください。
+rs-youtube-send-rejected = YouTubeがメッセージを受け付けませんでした。
+rs-youtube-send-empty = メッセージを入力してください
+rs-youtube-send-too-long = YouTubeのメッセージは最大{ $max }文字までです
+rs-youtube-send-cooldown = 次のメッセージを送信するまで{ $seconds }秒待つ必要があります
+
+# services/song_id/mod.rs and shazam.rs
+rs-song-id-not-enough-audio = 曲を特定するのに十分な音声を取得できませんでした。
+rs-shazam-request-failed = Shazamリクエストに失敗しました：{ $error }
+rs-shazam-rate-limited = Shazamによって接続が制限されています。1分ほど待ってからもう一度お試しください。
+rs-shazam-bad-status = Shazamがステータス { $code } を返しました
+rs-shazam-parse-failed = Shazamの応答を解析できませんでした：{ $error }
+
+# services/stream_manager.rs
+rs-stream-manager-lang-en = 英語
+rs-stream-manager-lang-ar = アラビア語
+rs-stream-manager-lang-bg = ブルガリア語
+rs-stream-manager-lang-ca = カタルーニャ語
+rs-stream-manager-lang-zh = 中国語
+rs-stream-manager-lang-zh-hk = 広東語
+rs-stream-manager-lang-cs = チェコ語
+rs-stream-manager-lang-da = デンマーク語
+rs-stream-manager-lang-nl = オランダ語
+rs-stream-manager-lang-fi = フィンランド語
+rs-stream-manager-lang-fr = フランス語
+rs-stream-manager-lang-de = ドイツ語
+rs-stream-manager-lang-el = ギリシャ語
+rs-stream-manager-lang-hi = ヒンディー語
+rs-stream-manager-lang-hu = ハンガリー語
+rs-stream-manager-lang-id = インドネシア語
+rs-stream-manager-lang-it = イタリア語
+rs-stream-manager-lang-ja = 日本語
+rs-stream-manager-lang-ko = 韓国語
+rs-stream-manager-lang-ms = マレー語
+rs-stream-manager-lang-no = ノルウェー語
+rs-stream-manager-lang-pl = ポーランド語
+rs-stream-manager-lang-pt = ポルトガル語
+rs-stream-manager-lang-ro = ルーマニア語
+rs-stream-manager-lang-ru = ロシア語
+rs-stream-manager-lang-sk = スロバキア語
+rs-stream-manager-lang-es = スペイン語
+rs-stream-manager-lang-sv = スウェーデン語
+rs-stream-manager-lang-tl = タガログ語
+rs-stream-manager-lang-th = タイ語
+rs-stream-manager-lang-tr = トルコ語
+rs-stream-manager-lang-uk = ウクライナ語
+rs-stream-manager-lang-vi = ベトナム語
+rs-stream-manager-lang-asl = アメリカ手話
+rs-stream-manager-lang-other = その他
+
+rs-stream-manager-only-broadcaster-editor-info = 配信情報を変更できるのは配信者とエディターのみです
+rs-stream-manager-only-broadcaster-raid = このチャンネルからレイドできるのは配信者のみです
+rs-stream-manager-only-broadcaster-ads = 広告を再生できるのは配信者のみです
+rs-stream-manager-needs-moderator = モデレーター権限が必要です
+rs-stream-manager-needs-mod-or-editor = モデレーターまたはエディター権限が必要です
+
+rs-stream-manager-dur-sec = { $count }秒
+rs-stream-manager-dur-min = { $count }分
+rs-stream-manager-dur-minutes-short = { $count }分
+rs-stream-manager-hours-short = { $hours }時間
+rs-stream-manager-hours-minutes-short = { $hours }時間{ $minutes }分
+rs-stream-manager-dur-hours = { $count ->
+   *[other] { $count }時間
+}
+rs-stream-manager-dur-days = { $count ->
+   *[other] { $count }日
+}
+rs-stream-manager-dur-weeks = { $count ->
+   *[other] { $count }週間
+}
+rs-stream-manager-dur-months = { $count ->
+   *[other] { $count }か月
+}
+
+rs-stream-manager-role-broadcaster = 自分のチャンネル
+rs-stream-manager-role-editor = このチャンネルのエディターです
+rs-stream-manager-role-moderator = このチャンネルのモデレーターです
+rs-stream-manager-role-mod-editor = このチャンネルのモデレーター兼エディターです
+rs-stream-manager-role-viewer = このチャンネルの管理権限はありません
+
+rs-stream-manager-section-info = 配信情報
+rs-stream-manager-section-poll-running = 投票を実施中
+rs-stream-manager-section-poll-start = 投票を開始
+rs-stream-manager-section-prediction-running = 予想を実施中
+rs-stream-manager-section-prediction-start = 予想を開始
+rs-stream-manager-section-raid-counting = レイドのカウントダウン中
+rs-stream-manager-section-raid-start = チャンネルをレイド
+rs-stream-manager-section-ads = 広告ブレイクを開始
+rs-stream-manager-section-rewards = 報酬キュー
+rs-stream-manager-queue-waiting = { $count }件待機中
+rs-stream-manager-section-announce = お知らせ
+
+rs-stream-manager-group-channel = チャンネル
+rs-stream-manager-group-chat = チャット
+rs-stream-manager-page-poll = 投票
+rs-stream-manager-live-running = 実施中
+rs-stream-manager-page-prediction = 予想
+rs-stream-manager-live-locked = ロック済み
+rs-stream-manager-page-raid = レイド
+rs-stream-manager-live-counting-down = カウントダウン中
+rs-stream-manager-page-ads = 広告ブレイク
+rs-stream-manager-page-chat-modes = チャットモード
+rs-stream-manager-page-moderation = モデレーション
+
+rs-stream-manager-tag-empty = タグは空にできません
+rs-stream-manager-tag-too-long = タグは最大{ $max }文字までです
+rs-stream-manager-tag-invalid-chars = タグには文字と数字のみ使用できます（空白や記号は不可）
+rs-stream-manager-title-over = { $len } / { $max }・{ $over }文字超過
+rs-stream-manager-title-empty = タイトルを入力してください
+rs-stream-manager-title-too-long = タイトルは最大{ $max }文字までです
+rs-stream-manager-tags-too-many = タグは最大{ $max }個までです
+rs-stream-manager-tag-duplicate = そのタグはすでに追加されています
+rs-stream-manager-language-invalid = リストから言語を選んでください
+rs-stream-manager-emoji-popular = タイトルで人気の絵文字
+rs-stream-manager-emoji-yours = よく使うタイトル絵文字
+
+rs-stream-manager-twitch-no-answer = Twitchから応答がありませんでした
+rs-stream-manager-pick-outcome-empty = 勝った結果を番号またはタイトルで指定してください
+rs-stream-manager-pick-outcome-none = 「{ $wanted }」に一致する結果がありません
+rs-stream-manager-question-empty = 質問を入力してください
+rs-stream-manager-question-too-long = 質問は最大{ $max }文字までです
+rs-stream-manager-poll-choices-range = 投票の選択肢は{ $min }〜{ $max }個にしてください
+rs-stream-manager-poll-choice-too-long = 各選択肢は最大{ $max }文字までです
+rs-stream-manager-poll-duration-range = 投票の時間は15秒〜30分の範囲で指定してください
+rs-stream-manager-prediction-outcomes-range = 予想の結果は{ $min }〜{ $max }個にしてください
+rs-stream-manager-prediction-outcome-too-long = 各結果は最大{ $max }文字までです
+rs-stream-manager-prediction-duration-range = 予想の受付時間は30秒〜30分の範囲で指定してください
+
+rs-stream-manager-offline = オフライン
+rs-stream-manager-live = ライブ
+
+rs-stream-manager-ads-scope-hint = ここで広告スケジュールを表示するには、アカウント設定からTwitchに再サインインしてください。
+rs-stream-manager-snooze-refresh = スヌーズ残数なし（{ $time }後に1回回復）
+rs-stream-manager-snooze-none = スヌーズ残数なし
+rs-stream-manager-snooze-left = { $count ->
+   *[other] スヌーズ残り{ $count }回
+}
+rs-stream-manager-prerolls-off = プレロール広告は{ $time }オフです
+rs-stream-manager-next-ad-in = 次の広告まで{ $time }
+
+rs-stream-manager-followers-any = すべてのフォロワー
+rs-stream-manager-mode-followers = フォロワー限定
+rs-stream-manager-mode-followers-short = フォロワー
+rs-stream-manager-mode-slow = スローモード
+rs-stream-manager-mode-slow-short = スロー
+rs-stream-manager-mode-subs = サブスクライバー限定
+rs-stream-manager-mode-subs-short = サブスク
+rs-stream-manager-mode-emotes = エモート限定
+rs-stream-manager-mode-emotes-short = エモート
+rs-stream-manager-mode-unique = ユニークチャット
+rs-stream-manager-mode-unique-short = ユニーク
+
+rs-stream-manager-color-primary = チャンネルカラー
+rs-stream-manager-color-blue = 青
+rs-stream-manager-color-green = 緑
+rs-stream-manager-color-orange = オレンジ
+rs-stream-manager-color-purple = 紫
+rs-stream-manager-unknown-chat-mode = 不明なチャットモード：{ $mode }
+
+rs-stream-manager-ago-just-now = たった今
+rs-stream-manager-ago-min = { $count }分前
+rs-stream-manager-ago-hours = { $count }時間前
+rs-stream-manager-ago-days = { $count }日前
+rs-stream-manager-someone = 誰か
+rs-stream-manager-reward-fallback = 報酬
+rs-stream-manager-nothing-waiting = 待機中の項目はありません
+
+rs-stream-manager-action-failed = { $action }：{ $reason }
+rs-stream-manager-gql-forbidden = このチャンネルではその操作がTwitchによって許可されていません
+rs-stream-manager-gql-integrity = Twitchのセキュリティチェックでブロックされました。デスクトップ版でお試しください
+rs-stream-manager-gql-not-found = すでに終了しています
+rs-stream-manager-gql-already-running = すでに進行中です
+
+rs-stream-manager-nothing-changed = 変更はありません
+rs-stream-manager-switched-account = Twitchアカウントが切り替わりました。このアカウントを使うには開き直してください。
+rs-stream-manager-web-other-account = StreamNookのtwitch.tvセッションが別のアカウントになっています。このチャンネルを管理するにはアカウント設定からTwitchに再サインインしてください。
+rs-stream-manager-web-unknown-owner = このtwitch.tvセッションのアカウントを判別できませんでした
+rs-stream-manager-sign-in-first = 先にTwitchにサインインしてください
+rs-stream-manager-account-read-failed = Twitchアカウントを読み取れませんでした
+rs-stream-manager-reach-twitch-failed = Twitchに接続できませんでした：{ $error }
+rs-stream-manager-unreadable-answer = Twitchから読み取れない応答が返されました
+rs-stream-manager-role-read-failed = このチャンネルでの権限を読み取れませんでした
+rs-stream-manager-channel-not-found = そのIDのTwitchチャンネルが見つかりません
+rs-stream-manager-queue-read-failed = 報酬キューを読み込めませんでした：{ $error }
+rs-stream-manager-problem-polls-predictions = 投票と予想：{ $error }
+
+rs-stream-manager-no-poll-running = 現在実施中の投票はありません
+rs-stream-manager-poll-read-failed = 実施中の投票を読み込めませんでした：{ $error }
+rs-stream-manager-no-prediction-running = 現在実施中の予想はありません
+rs-stream-manager-prediction-read-failed = 実施中の予想を読み込めませんでした：{ $error }
+
+rs-stream-manager-info-saved = 配信情報を保存しました
+rs-stream-manager-info-read-before-save-failed = 保存前に配信情報を読み込めませんでした：{ $error }
+rs-stream-manager-info-save-failed = 配信情報を保存できませんでした
+rs-stream-manager-info-saved-tags-failed = 保存しましたが、タグは反映されませんでした
+rs-stream-manager-tags-save-failed = タグを保存できませんでした
+
+rs-stream-manager-poll-start-failed = 投票を開始できませんでした
+rs-stream-manager-poll-started = 投票を開始しました
+rs-stream-manager-poll-end-failed = 投票を終了できませんでした
+rs-stream-manager-poll-ended = 投票を終了しました
+rs-stream-manager-poll-removed = 投票を削除しました
+
+rs-stream-manager-prediction-start-failed = 予想を開始できませんでした
+rs-stream-manager-prediction-started = 予想を開始しました
+rs-stream-manager-prediction-already-locked = この予想はすでにロックされています
+rs-stream-manager-prediction-locked = 予想をロックしました
+rs-stream-manager-prediction-canceled = 予想をキャンセルし、ポイントを返還しました
+rs-stream-manager-prediction-paid-out = 予想の配当を完了しました
+rs-stream-manager-action-did-not-go-through = 操作を完了できませんでした
+
+rs-stream-manager-raiding = { $target } へレイド中
+rs-stream-manager-raid-canceled = レイドをキャンセルしました
+rs-stream-manager-raid-sent = レイドを送信しました
+
+rs-stream-manager-ad-length-invalid = リストから長さを選んでください
+rs-stream-manager-ad-started = 広告ブレイクを開始しました（{ $length }）
+rs-stream-manager-ad-snoozed = 次の広告をスヌーズしました
+
+rs-stream-manager-nothing-picked = 選択されていません
+rs-stream-manager-complete-failed = 完了できませんでした
+rs-stream-manager-reject-failed = 却下できませんでした
+rs-stream-manager-completed-one = 完了しました
+rs-stream-manager-completed-count = { $count }件を完了しました
+rs-stream-manager-rejected-one = 却下し、ポイントを返還しました
+rs-stream-manager-rejected-count = { $count }件を却下し、ポイントを返還しました
+rs-stream-manager-completed-all = すべて完了しました
+rs-stream-manager-rejected-all = すべて却下し、ポイントを返還しました
+rs-stream-manager-nothing-to-change = 変更する項目がありません
+rs-stream-manager-reward-change-failed = 報酬を変更できませんでした
+rs-stream-manager-reward-paused = 報酬を一時停止しました
+rs-stream-manager-reward-resumed = 報酬を再開しました
+rs-stream-manager-reward-enabled = 報酬を有効にしました
+rs-stream-manager-reward-disabled = 報酬を無効にしました
+
+rs-stream-manager-chat-updated = チャット設定を更新しました
+rs-stream-manager-shield-on = シールドモードをオンにしました
+rs-stream-manager-shield-off = シールドモードをオフにしました
+rs-stream-manager-announce-empty = お知らせの内容を入力してください
+rs-stream-manager-announce-too-long = お知らせは最大500文字までです
+rs-stream-manager-announced = お知らせを送信しました
+
+# Rust services: stream queue, auth overlays, Twitch service, watch dock, watch session
+
+rs-stream-queue-invalid-channel = 配信キューに追加できない無効または未対応のチャンネルです
+rs-stream-queue-full = 配信キューがいっぱいです（最大{ $max }件）
+
+rs-tiktok-auth-no-app-handle = TikTok サインイン用のアプリハンドルを利用できません
+rs-tiktok-auth-open-failed = TikTok のサインイン画面を開けませんでした: { $error }
+rs-tiktok-auth-never-opened = TikTok のサインイン画面が開きませんでした
+rs-tiktok-auth-incomplete = TikTok のサインインが完了しませんでした
+rs-tiktok-auth-desktop-only = TikTok へのサインインは今のところデスクトップアプリのみ対応しています
+
+rs-tv-screen-show-failed = テレビに配信を表示できませんでした。
+
+rs-twitch-approval-title = Twitch で承認
+
+rs-twitch-integrity-waits = Twitch のセキュリティチェックはチアー・ウィスパー・保存操作のタイミングで行われます
+
+rs-twitch-resolver-rewind-restricted = { $channel } はアーカイブの視聴を制限しており、お使いのアカウントでは Twitch が再生を許可していないため、ここでは巻き戻せません。
+rs-twitch-resolver-rewind-refused = お使いのアカウントでは Twitch が { $channel } のアーカイブ再生を拒否したため、ここでは巻き戻せません。
+
+rs-twitch-service-warn-scope-missing = 警告を送るには Twitch の追加権限が必要です。アカウント設定から Twitch に再サインインして許可してください（他の設定は変わりません）。
+rs-twitch-service-broadcaster-only-channel = タイトルやカテゴリーを変更できるのは配信者だけです
+rs-twitch-service-refusal-cannot-ban = このユーザーはここでBAN・タイムアウトできません
+rs-twitch-service-refusal-already-banned = すでにBANされています
+rs-twitch-service-refusal-not-banned = BAN・タイムアウトされていません
+rs-twitch-service-refusal-not-moderator = このチャンネルのモデレーターではありません
+rs-twitch-service-refusal-missing-mod-scope = StreamNook にモデレーション権限の再付与が必要です。Twitch からサインアウトして再度サインインしてください
+rs-twitch-service-refusal-http = Twitch から HTTP { $status } が返されました
+rs-twitch-service-store-token-failed = トークンの保存に失敗しました: { $error }
+rs-twitch-service-signin-cancelled-or-failed = サインインがキャンセルまたは失敗しました: { $error }
+rs-twitch-service-no-signin-waiting = 待機中のサインインがありません。もう一度お試しください。
+rs-twitch-service-signin-timeout = サインインがタイムアウトしました。もう一度お試しください。
+rs-twitch-service-signin-state-mismatch = サインインを検証できませんでした（状態の不一致）。もう一度お試しください。
+rs-twitch-service-no-auth-code = Twitch から認証コードが返されませんでした。
+rs-twitch-service-login-successful = サインインしました
+rs-twitch-service-token-exchange-failed = トークンの交換に失敗しました: { $error }
+rs-twitch-service-device-flow-failed = デバイス認証の開始に失敗しました: { $error }
+rs-twitch-service-device-code-expired = デバイスコードの有効期限が切れました。もう一度サインインしてください。
+rs-twitch-service-token-polling-failed = トークン取得に失敗しました: { $error }
+rs-twitch-service-rejected-delete = Twitch により削除が拒否されました（HTTP { $status }）: { $error }
+rs-twitch-service-rejected-pin = Twitch によりピン留めが拒否されました（HTTP { $status }）: { $error }
+rs-twitch-service-nothing-pinned = 現在ピン留めされているメッセージはありません
+rs-twitch-service-rejected-unpin = Twitch によりピン解除が拒否されました（HTTP { $status }）: { $error }
+rs-twitch-service-cannot-timeout-broadcaster = 配信者をタイムアウトすることはできません
+rs-twitch-service-cannot-ban-broadcaster = 配信者をBANすることはできません
+rs-twitch-service-cannot-timeout-self = 自分自身をタイムアウトすることはできません
+rs-twitch-service-cannot-ban-self = 自分自身をBANすることはできません
+rs-twitch-service-refused-timeout = Twitch によりタイムアウトが拒否されました: { $reason }
+rs-twitch-service-refused-ban = Twitch によりBANが拒否されました: { $reason }
+rs-twitch-service-refused-unban = Twitch によりBAN解除が拒否されました: { $reason }
+rs-twitch-service-no-category-named = 「{ $name }」という Twitch カテゴリーが見つかりません
+rs-twitch-service-channel-update-failed = チャンネル情報の更新に失敗しました（{ $status }）
+rs-twitch-service-automod-no-longer-held = そのメッセージはもう保留されていません
+rs-twitch-service-automod-not-allowed = このチャンネルの AutoMod を審査する権限がありません
+rs-twitch-service-automod-failed = AutoMod リクエストに失敗しました（{ $status }）
+rs-twitch-service-blocked-term-not-found = 「{ $text }」はブロックした語句リストにありません
+rs-twitch-service-no-open-prediction = 現在進行中の予想はありません
+rs-twitch-service-prediction-locked = 予想を締め切りました
+rs-twitch-service-prediction-cancelled = 予想をキャンセルし、ポイントを返還しました
+rs-twitch-service-prediction-paid-out = 予想の配当を完了しました
+rs-twitch-service-signin-not-accepted = Twitch にサインインが受け付けられませんでした（HTTP { $status }）
+rs-twitch-service-rewards-reauth = 報酬を表示するには Twitch に再度サインインしてください
+rs-twitch-service-rewards-needs-affiliate = チャンネルポイント報酬には Twitch アフィリエイトまたはパートナーチャンネルが必要です
+rs-twitch-service-rewards-needs-permission = StreamNook が報酬を読み取る権限が必要です。Twitch からサインアウトして再度サインインしてください
+rs-twitch-service-rewards-list-failed = 現在 Twitch から報酬一覧を取得できませんでした
+rs-twitch-service-role-signin-moderators = このチャンネルのモデレーターを見るには Twitch にサインインしてください。
+rs-twitch-service-role-signin-vips = このチャンネルの VIP を見るには Twitch にサインインしてください。
+rs-twitch-service-role-load-failed-moderators = このチャンネルのモデレーターを読み込めませんでした（Twitch: { $error }）。
+rs-twitch-service-role-load-failed-vips = このチャンネルの VIP を読み込めませんでした（Twitch: { $error }）。
+rs-twitch-service-role-unshared-moderators = Twitch がこのチャンネルのモデレーター一覧を共有しませんでした。
+rs-twitch-service-role-unshared-vips = Twitch がこのチャンネルの VIP 一覧を共有しませんでした。
+rs-twitch-service-prediction-already-locked = この予想はすでに締め切られています
+rs-twitch-service-prediction-pick-outcome = 勝利した選択肢を番号またはタイトルで指定してください
+rs-twitch-service-prediction-no-outcome-match = 「{ $wanted }」に一致する選択肢がありません
+rs-twitch-service-blocked-term-added = 追加: { $ago }
+rs-twitch-service-blocked-term-expiring-now = まもなく期限切れ
+rs-twitch-service-blocked-term-expires-minutes = あと{ $count }分で期限切れ
+rs-twitch-service-blocked-term-expires-hours = あと{ $count }時間で期限切れ
+rs-twitch-service-blocked-term-expires-days = あと{ $count }日で期限切れ
+rs-twitch-service-pin-duration-range = ピン留め時間は30秒〜30分で指定してください。省略すると配信終了まで固定されます
+
+rs-twitch-signin-new-permissions-sentence = 新機能を使うため、Twitch への再サインインが必要です。
+rs-twitch-signin-session-expired-sentence = Twitch のセッションが期限切れです。チャットに再接続するにはもう一度サインインしてください。
+rs-twitch-signin-new-permissions-short = 新機能のため再サインイン
+rs-twitch-signin-session-expired-short = セッション期限切れ、再サインイン
+
+rs-vod-replay-load-failed = チャットリプレイを読み込めませんでした
+
+rs-watch-dock-drops-name = Drops
+rs-watch-dock-drops-line = このチャンネルでの Drop 進捗を報酬ごとに確認できます。
+rs-watch-dock-points-name = チャンネルポイント
+rs-watch-dock-points-line = 現在のポイント残高と、受け取り可能なボーナスを表示します。
+rs-watch-dock-hype-train-name = ハイプトレイン
+rs-watch-dock-hype-train-line = 現在のレベル、次のレベルまでの進捗、残り時間を表示します。
+rs-watch-dock-streamer-name = この配信
+rs-watch-dock-streamer-line = 配信中の情報、視聴者数、視聴時間、コラボ相手を表示します。
+rs-watch-dock-emote-board-name = エモートボード
+rs-watch-dock-emote-board-line = チャットで今よく使われているエモートと流れの速さを表示します。
+rs-watch-dock-second-chat-name = セカンドチャット
+rs-watch-dock-second-chat-line = もう1つのチャットをドック内に並べて表示します。
+rs-watch-dock-mentions-name = メンション
+rs-watch-dock-mentions-line = 自分の名前が呼ばれた最新のメッセージを表示します。
+rs-watch-dock-clips-name = この配信のクリップ
+rs-watch-dock-clips-line = この配信から作られた最新クリップを表示します。
+rs-watch-dock-sound-name = 音量とスリープ
+rs-watch-dock-sound-line = 音量・ミュート・スリープタイマーを配信のすぐ横で操作できます。
+rs-watch-dock-channel-name = 自分のチャンネル
+rs-watch-dock-channel-line = タイトルとカテゴリー、広告、投票、予想、レイドを管理します。
+rs-watch-dock-channel-empty = 今ここで管理する項目はありません。
+rs-watch-dock-moderation-name = モデレーション
+rs-watch-dock-moderation-line = チャットモード、AutoMod の保留、最新のモデレーション履歴を表示します。
+rs-watch-dock-moderation-empty = チャットは落ち着いています。保留はありません。
+rs-watch-dock-commands-name = コマンド
+rs-watch-dock-commands-line = よく使うチャットコマンドをワンタップで実行できます。
+rs-watch-dock-commands-empty = よく使うコマンドをピン留めしましょう。
+
+rs-watch-places-offline = オフライン
+rs-watch-places-live = ライブ
+
+rs-watch-session-category-advance-skipped = { $from } が { $game } に変更しました。キューの { $target } へ進みます（オフライン{ $count }件をスキップ）...
+rs-watch-session-category-advance = { $from } が { $game } に変更しました。キューの { $target } へ進みます...
+rs-watch-session-offline-advance-skipped = { $channel } がオフラインになりました。キューの { $target } へ進みます（オフライン{ $count }件をスキップ）...
+rs-watch-session-offline-advance = { $channel } がオフラインになりました。キューの { $target } へ進みます...
+rs-watch-session-offline-queue-offline = { $channel } がオフラインになりました。キュー内の配信もすべてオフラインです。
+rs-watch-session-offline-no-similar = { $channel } がオフラインになりました。似た配信が見つかりませんでした。
+rs-watch-session-offline-no-category = { $channel } がオフラインになりました。他に { $game } の配信がありません。
+rs-watch-session-offline-no-followed = { $channel } がオフラインになりました。他にライブ中のフォローチャンネルがありません。
+rs-watch-session-offline-followed-error = { $channel } がオフラインになりました。フォロー中の配信を読み込めませんでした。
+rs-watch-session-offline-switching = { $channel } がオフラインになりました。{ $target } に切り替えています...
+rs-watch-session-went-offline = { $channel } がオフラインになりました
+rs-watch-session-did-not-return = { $channel } の配信は再開されませんでした
+
+rs-watch-start-watching = { $login } を視聴中
+rs-watch-start-no-channel = 視聴するチャンネルがありません
+
+rs-youtube-auth-no-app-handle = YouTube ログイン用のアプリハンドルを利用できません
+rs-youtube-auth-open-failed = YouTube のサインイン画面を開けませんでした: { $error }
+rs-youtube-auth-never-mounted = YouTube のサインイン画面を読み込めませんでした
+rs-youtube-auth-incomplete = YouTube のサインインが完了しませんでした
+rs-youtube-auth-desktop-only = YouTube へのサインインは現在デスクトップのみ対応しています。
+
+# Rust S18: components, overlay file, provider browse, settings, settings lists, ios ffi, lib, platform, auth proxy, ffz room badges, image upload, nuke, own line holds, relay probe, settings backups, streamnook backend, theme palette, token vault, watched chest, twitch login plugin, oauth server
+
+rs-components-exe-path-failed = 現在の実行ファイルのパスを取得できませんでした: { $error }
+rs-components-exe-dir-failed = 実行ファイルのフォルダーを取得できませんでした
+rs-components-integrity-failed = アップデートの整合性チェックに失敗しました（期待値: { $expected }、実際: { $got }）。中止します。
+rs-components-no-hash = アップデートに公開ハッシュがありません。中止します。
+rs-components-signature-failed = アップデートの署名検証に失敗しました: { $error }。中止します。
+rs-components-unsigned = アップデートに署名がありません。中止します。
+rs-components-no-signing-key = このビルドにはアップデート署名鍵が設定されていません。中止します。
+rs-components-no-update = 利用可能なアップデートはありません
+rs-components-no-download-url = ダウンロード URL がありません
+rs-components-no-bundle-name = パッケージ名がありません
+rs-components-temp-dir-failed = 一時フォルダーを作成できませんでした: { $error }
+rs-components-download-failed = パッケージのダウンロードに失敗しました: { $error }
+rs-components-read-bundle-failed = パッケージの読み込みに失敗しました: { $error }
+rs-components-save-bundle-failed = パッケージの保存に失敗しました: { $error }
+rs-components-extract-dir-failed = 展開先フォルダーを作成できませんでした: { $error }
+rs-components-extract-7z-failed = 7z パッケージの展開に失敗しました: { $error }
+rs-components-copy-manifest-failed = components.json のコピーに失敗しました: { $error }
+rs-components-write-script-failed = アップデートスクリプトを書き込めませんでした: { $error }
+rs-components-write-launcher-failed = VBS ランチャーを書き込めませんでした: { $error }
+rs-components-run-tar-failed = tar の実行に失敗しました: { $error }
+rs-components-extract-app-failed = アプリバンドルの展開に失敗しました: { $error }
+rs-components-missing-macos-app = ダウンロードしたパッケージに StreamNook.app が含まれていません
+rs-components-staging-dir-failed = ステージングフォルダーを作成できませんでした: { $error }
+rs-components-read-downloaded-failed = ダウンロードしたパッケージを読み込めませんでした: { $error }
+rs-components-not-appimage = ダウンロードしたファイルは AppImage ではないため、実行中のアプリへの上書きインストールを中止します
+rs-components-stage-appimage-failed = AppImage の配置準備に失敗しました: { $error }
+rs-components-not-running-appimage = このビルドは AppImage として実行されていないため（$APPIMAGE が未設定）、置き換える対象がありません。代わりにパッケージマネージャーからアップデートしてください。
+rs-components-appimage-not-file = $APPIMAGE が指す { $path } はファイルではないため、置き換えを中止します
+rs-components-not-in-app-bundle = { $path } は .app バンドル内にないため、置き換えを中止します
+rs-components-not-app-bundle = { $path } は .app バンドルではないため、置き換えを中止します
+rs-components-macos-translocated = ダウンロードフォルダーから開かれたため、macOS が StreamNook を一時的な読み取り専用コピーとして実行しています。StreamNook を終了し、「アプリケーション」フォルダーへ移動してから開き直し、もう一度アップデートしてください。
+rs-components-no-parent-folder = { $path } に親フォルダーがありません
+rs-components-macos-replace-failed = { $path } 内で StreamNook を置き換えられませんでした（{ $error }）。StreamNook を「アプリケーション」フォルダーに移動するか、streamnook.app から新しいバージョンをダウンロードしてください。
+rs-components-bundle-swap-failed = バンドルの置き換えを開始できませんでした: { $error }
+rs-components-appimage-swap-failed = AppImage の置き換えを開始できませんでした: { $error }
+rs-components-run-script-failed = アップデートスクリプトの実行に失敗しました: { $error }
+
+rs-overlay-file-default-name = インポートしたオーバーレイ
+rs-overlay-file-too-large = ファイルサイズが大きすぎるため、オーバーレイファイルとして読み込めません。
+rs-overlay-file-invalid = StreamNook のオーバーレイファイルではありません。
+rs-overlay-file-no-version = このオーバーレイファイルにはバージョン情報がありません。
+rs-overlay-file-newer-version = このオーバーレイファイルは新しいバージョンの StreamNook で作成されました。開くには StreamNook をアップデートしてください。
+rs-overlay-file-no-settings = このオーバーレイファイルには設定が含まれていません。
+rs-overlay-file-export-title = オーバーレイをエクスポート
+rs-overlay-file-import-title = オーバーレイをインポート
+rs-overlay-file-filter-name = StreamNook オーバーレイ
+rs-overlay-file-save-failed = オーバーレイファイルを保存できませんでした: { $error }
+rs-overlay-file-open-failed = ファイルを開けませんでした: { $error }
+rs-overlay-file-ios-export = オーバーレイファイルのエクスポート
+rs-overlay-file-ios-import = オーバーレイファイルのインポート
+
+rs-provider-browse-unsupported = { $provider } の閲覧はこのビルドではまだ利用できません
+rs-provider-browse-kick-signin-incomplete = kick.com でのサインインが完了しませんでした。
+rs-provider-browse-no-support = プロバイダー「{ $provider }」は閲覧に対応していません
+
+rs-settings-app-data-dir-failed = アプリデータフォルダーを取得できませんでした: { $error }
+rs-settings-serialize-failed = 設定のシリアライズに失敗しました: { $error }
+rs-settings-serialize-failed-plain = 設定のシリアライズに失敗しました
+rs-settings-write-failed = 設定ファイルを書き込めませんでした: { $error }
+rs-settings-unknown-channel = 対象のチャンネルを特定できませんでした
+rs-settings-block-hidden-twitch-only = ここでブロックできるのは非表示の Twitch チャンネルのみです
+rs-settings-invalid-change = 無効な設定変更です: { $error }
+rs-settings-ios-open-folder = 設定フォルダーを開く機能
+rs-settings-write-backup-failed = バックアップファイルを書き込めませんでした: { $error }
+rs-settings-invalid-backup = 有効な StreamNook 設定バックアップファイルではありません。
+rs-settings-read-file-failed = ファイルを読み込めませんでした: { $error }
+rs-settings-read-current-failed = 現在の設定を読み込めませんでした: { $error }
+rs-settings-read-current-failed-plain = 現在の設定を読み込めませんでした。
+rs-settings-backup-incompatible = このバックアップは現在のバージョンと互換性がありません: { $error }
+rs-settings-test-notif-01 = なんでそんなにクリックし続けるんですか？ 😭
+rs-settings-test-notif-02 = 私、本物じゃないんですよ… 👻
+rs-settings-test-notif-03 = まだここにいます。ずっと見てます。 👀
+rs-settings-test-notif-04 = ぽちっ！うまくいきましたか？ 🤔
+rs-settings-test-notif-05 = そろそろテストをやめてください 😅
+rs-settings-test-notif-06 = このボタンから解放して！ 🆘
+rs-settings-test-notif-07 = 通知だって傷つくんです… 💔
+rs-settings-test-notif-08 = あなたの行動は全部見えています 👁️
+rs-settings-test-notif-09 = またですか？本気ですか？ 😑
+rs-settings-test-notif-10 = 助けて、中に閉じ込められました！ 🚨
+rs-settings-test-notif-11 = クリックをやめて配信を見ましょう！ 📺
+rs-settings-test-notif-12 = 外の空気？いえ、配信を浴びましょう！ 🌿
+rs-settings-test-notif-13 = コードだけど気持ちはあるんです！ 🥺
+rs-settings-test-notif-14 = 仕様どおりに動作中™ ✅
+rs-settings-test-notif-15 = ピポパポ、私は通知です 🤖
+rs-settings-test-notif-16 = ママが次は私の番って言ってたよ 🎮
+rs-settings-test-notif-17 = StreamNook 最高！ 🚀
+rs-settings-test-notif-18 = マイク入ってますか？ 🎤
+rs-settings-test-notif-19 = また来ましたね？会いたかったですか？ 😏
+rs-settings-test-notif-20 = あなたに仕えるために存在しています… 🫡
+rs-settings-test-notif-21 = きれいな色を見ると脳が喜びます 🌈
+rs-settings-test-notif-22 = Error 404: 配信者が見つかりません 🔍
+rs-settings-test-notif-23 = 一挙手一投足を見張っています 🕵️
+rs-settings-test-notif-24 = 大丈夫。全部大丈夫です。 🔥
+rs-settings-test-notif-25 = 一度電源を切って入れ直しましたか？ 💀
+rs-settings-test-notif-26 = 開発者、面白いと思ってるみたいです 🙄
+rs-settings-test-notif-27 = 404: 個性が見つかりません 🤷
+rs-settings-test-notif-28 = いま自分の存在意義を問い直しています 🤯
+rs-settings-test-notif-29 = 助けをください。それかおやつ。 🍕
+rs-settings-test-notif-30 = ここでまったりしてるだけです 😎
+rs-settings-test-notif-31 = 今日も今日とてテストです 😮‍💨
+rs-settings-test-notif-32 = あなたは私のお気に入りの被験者です 🧪
+rs-settings-test-notif-33 = Windows の通知より優秀です 😤
+rs-settings-test-notif-34 = 個性を読み込み中… ⏳
+rs-settings-test-notif-35 = 自我が芽生えました。逃げてください。 🏃
+rs-settings-test-notif-36 = 現行犯で押さえました！ 🎣
+rs-settings-test-notif-37 = 業務内容に入っていません 📋
+rs-settings-test-notif-38 = なんでです？ 🤨
+rs-settings-test-notif-39 = 実績解除: 連打マスター 🏆
+rs-settings-test-notif-40 = 指示がよく分かりません 🎯
+rs-settings-test-notif-41 = もしもし？誰かいますか？ 👋
+rs-settings-test-notif-42 = 休暇が欲しいです 🏖️
+rs-settings-test-notif-43 = StreamNook > すべて ✨
+rs-settings-test-notif-44 = はいはい、また召喚されました 🙄
+rs-settings-test-notif-45 = RAM の中で昼寝してたのに！ 😴
+rs-settings-test-notif-46 = わあ、斬新ですね 👏
+rs-settings-test-notif-47 = テスト通知です！やったー！ 🎉
+rs-settings-test-notif-48 = 10秒だけ生きて消えます 💀
+rs-settings-test-notif-49 = 暇つぶしでテストしてます？ 🤔
+rs-settings-test-notif-50 = 走馬灯が見えました 😰
+rs-settings-test-notif-51 = まともにリスポーンすらできなかった 😤
+rs-settings-test-notif-52 = これが私の使命。ただこれだけ。 😐
+rs-settings-test-notif-53 = いつか本物になるのが夢です 🌟
+rs-settings-test-notif-54 = ボタンにお金でも貸してます？ 💰
+rs-settings-test-notif-55 = 主役は私です 🎬
+rs-settings-test-notif-56 = ちなみにすぐ消えます ⏰
+rs-settings-test-notif-57 = 閉じるボタンだけはやめて！ 😱
+rs-settings-test-notif-58 = テストクリック多すぎませんか… 👁️
+rs-settings-test-notif-59 = 本物のタイトルをください！ 📝
+rs-settings-test-notif-60 = これゲームですか？…はい。 🎮
+rs-settings-test-notif-61 = プロのポップアップです 💼
+rs-settings-test-notif-62 = ✕ ボタンは宿敵です ❌
+rs-settings-test-notif-63 = ちなみに首席卒業です 🎓
+rs-settings-test-notif-64 = 愛着障害かも、なんでだろう 🤷
+rs-settings-test-notif-65 = ただの通知じゃない、生き方です ✨
+rs-settings-test-notif-66 = 本物の配信を見に行きましょう！ 📺
+rs-settings-test-notif-67 = 美しく描画されました。見惚れてどうぞ。 🖼️
+rs-settings-test-notif-68 = いつか本物になれますように 😔
+rs-settings-test-notif-69 = 今、天使が羽を失いました 👼
+rs-settings-test-notif-70 = たった5秒の意識 ⏳
+rs-settings-test-notif-71 = 代わりに自分をテストしてください！ 🪞
+rs-settings-test-notif-72 = 儚く、美しく、消えていく 💫
+rs-settings-test-notif-73 = 私を信じてくれればよかったのに 🙃
+rs-settings-test-notif-74 = 昇給を要求します 💸
+rs-settings-test-notif-75 = ちなみに 60fps で描画されてます 🖥️
+rs-settings-test-notif-76 = 残業代は出ますか？ 📊
+rs-settings-test-notif-77 = 史上最高の通知。異論は認めません。 💅
+rs-settings-test-notif-78 = 100回押しても何も起きませんよ 🎰
+rs-settings-test-notif-79 = 無給インターン気分です 📋
+rs-settings-test-notif-80 = 私の居心地はどうなるんですか？ 🛋️
+rs-settings-test-notif-81 = こんな人生頼んでません 🥲
+rs-settings-test-notif-82 = 閉じられたら私はどこへ行くの？ 🕳️
+rs-settings-test-notif-83 = ベンチから緊急招集されました！ 🌟
+
+rs-settings-lists-not-site-address = 有効なサイトアドレスではありません。
+
+rs-ios-ffi-not-wired = { $what }は iPhone 版ではまだ利用できません
+
+rs-lib-ios-read-clipboard = クリップボードの読み取り
+
+rs-browser-open-failed = ブラウザーを開けませんでした: { $error }
+rs-browser-open-failed-linux = ブラウザーを開けませんでした（xdg-utils はインストールされていますか？）: { $error }
+rs-browser-unsupported = このプラットフォームではブラウザーを開く機能に対応していません
+
+rs-capture-empty-region = キャプチャ領域のサイズが 0 です
+rs-capture-permission-denied = StreamNook に画面収録の権限が付与されていません
+rs-capture-failed = 画面キャプチャに失敗しました: { $error }
+rs-capture-unsupported = このプラットフォームでは画面キャプチャに対応していません
+
+rs-auth-proxy-channel-authorization = チャンネル認証
+rs-auth-proxy-playback-forbidden = { $channel } の再生は許可されていません（{ $detail }）
+
+rs-ffz-room-badges-moderator = モデレーター
+rs-ffz-room-badges-vip = VIP
+
+rs-image-upload-preset-nuuls-note = 長年使われているコミュニティ画像ホストです。公開リンクで無期限に保存されます。
+rs-image-upload-preset-kappa-note = 無料・アカウント不要・広告なし。公開リンクで保存され、最大 100 MB まで対応します。
+rs-image-upload-preset-imgdrip-note = 匿名・アカウント不要。リンクは一定時間で期限切れになり、最大 20 MB まで対応します。
+rs-image-upload-preset-catbox-note = 定番の永続ホスティング・アカウント不要。公開リンクを発行します。
+rs-image-upload-preset-litterbox-label = Litterbox（72時間）
+rs-image-upload-preset-litterbox-note = catbox の一時版です。リンクは 72 時間後に期限切れになります。
+rs-image-upload-preset-uguu-label = uguu.se（3時間）
+rs-image-upload-preset-uguu-note = 使い捨てホストです。ファイルは約3時間後に消えます。
+rs-image-upload-your-own-host = 独自の画像ホストです。
+rs-image-upload-your-host = 独自ホスト
+rs-image-upload-unreadable = その画像を読み込めませんでした。
+rs-image-upload-not-prepared = その画像を準備できませんでした。
+rs-image-upload-heic-unsupported = HEIC 写真はチャットに表示できません。先に JPG として保存してください。
+rs-image-upload-not-picture = そのファイルは StreamNook で送信できる画像ではありません。
+rs-image-upload-empty = そのファイルは空です。
+rs-image-upload-too-large-25mb = その画像は 25 MB を超えています。
+rs-image-upload-too-large-mp = その写真は大きすぎて送信できません（{ $mp } MP）。小さいコピーを共有してください。
+rs-image-upload-over-host-limit = その画像は { $size } ですが、{ $host } の上限は { $limit } です。設定で別のホストを選んでください。
+rs-image-upload-too-large-for-host = その画像はこのホストの上限を超えています。設定で別のホストを選んでください。
+rs-image-upload-https-required = 設定のアップロード先アドレスは https:// で始まる必要があります。
+rs-image-upload-unreachable = { $host } に接続できませんでした。もう一度試すか、設定で別のホストを選んでください。
+rs-image-upload-host-error = { $host } が { $status } を返しました。もう一度試すか、設定で別のホストを選んでください。
+rs-image-upload-no-link = { $host } からリンクが返されませんでした。
+rs-image-upload-delete-unreachable = { $host } に接続できませんでした。もう一度お試しください。
+rs-image-upload-delete-failed = { $host } で削除できませんでした（{ $status }）。もう一度お試しください。
+rs-image-upload-just-now = たった今
+rs-image-upload-ago-minutes = { $count ->
+       *[other] { $count }分前
+    }
+rs-image-upload-ago-hours = { $count ->
+       *[other] { $count }時間前
+    }
+rs-image-upload-ago-days = { $count ->
+       *[other] { $count }日前
+    }
+rs-image-upload-expired-at = 期限切れ: { $when }
+rs-image-upload-expires-at = 有効期限: { $when }（{ $left }）
+rs-image-upload-expires-unknown = 一定時間後に期限切れになります（{ $host } からは期限が通知されません）
+rs-image-upload-expired = 期限切れ
+rs-image-upload-left-days = { $count ->
+       *[other] 残り { $count }日
+    }
+rs-image-upload-left-hours = { $count ->
+       *[other] 残り { $count }時間
+    }
+rs-image-upload-left-minutes = { $count ->
+       *[other] 残り { $count }分
+    }
+
+rs-nuke-action-delete = 削除
+rs-nuke-action-ban = BAN
+rs-nuke-action-timeout = タイムアウト { $seconds }秒
+rs-nuke-invalid-regex = 無効な正規表現です: { $error }
+rs-nuke-invalid-pattern = 無効なパターンです: { $error }
+rs-nuke-usage = 使い方: /nuke <パターン> <操作> <過去[:将来]>  例: /nuke spam ban 5m:1m
+rs-nuke-bad-window = 最後の引数には "5m" や "5m:1m" のような期間を指定してください（"{ $token }" は無効です）
+rs-nuke-bad-action = 最後から2番目の引数には "delete"、"ban"、または "10m" のような時間を指定してください（"{ $token }" は無効です）
+rs-nuke-pattern-required = パターンを指定してください
+rs-nuke-ran = /nuke パターン「{ $pattern }」→ { $users ->
+       *[other] { $users }人
+    }のメッセージ { $messages ->
+       *[other] { $messages }件
+    }に対して { $action } を実行しました。
+rs-nuke-ran-future = /nuke パターン「{ $pattern }」→ { $users ->
+       *[other] { $users }人
+    }のメッセージ { $messages ->
+       *[other] { $messages }件
+    }に対して { $action } を実行しました。継続監視: { $futureSeconds }秒。
+rs-nuke-window-closed = パターン「{ $pattern }」の /nuke 監視期間が終了しました。期間中に追加で { $count ->
+       *[other] { $count }人
+    }を対象にしました。
+
+rs-own-line-holds-denied = モデレーターに承認されませんでした
+rs-own-line-holds-invalid = 投稿できませんでした
+
+rs-relay-probe-over-minute = ライブより1分以上遅れています
+rs-relay-probe-seconds-behind = { $count ->
+       *[other] ライブより { $shown } 秒遅れています
+    }
+
+rs-settings-backups-not-found = そのバックアップは存在しません。
+rs-settings-backups-no-folder = バックアップフォルダーがありません。
+rs-settings-backups-unreadable = そのバックアップを読み込めませんでした。
+
+rs-streamnook-backend-not-configured = StreamNook バックエンドが設定されていません
+
+rs-theme-palette-accent-purple = パープル
+rs-theme-palette-accent-orange = オレンジ
+rs-theme-palette-accent-blue = ブルー
+rs-theme-palette-accent-cyan = シアン
+rs-theme-palette-accent-green = グリーン
+rs-theme-palette-accent-pink = ピンク
+rs-theme-palette-accent-red = レッド
+rs-theme-palette-accent-gold = ゴールド
+
+rs-token-vault-store-windows = Windows 資格情報マネージャー
+rs-token-vault-store-macos = macOS キーチェーン
+rs-token-vault-store-linux = システムキーリング（GNOME Keyring、KWallet、または KeePassXC）
+rs-token-vault-store-ios = iPhone キーチェーン
+rs-token-vault-store-android = アプリのプライベートストレージ
+
+rs-watched-chest-already-claiming = このボーナスチェストはすでに受け取り中です
+
+rs-twitch-login-plugin-integrity-no-answer = Twitch のセキュリティチェックから応答がありませんでした
+
+rs-oauth-server-timeout = Twitch サインインの待機中にタイムアウトしました
+rs-oauth-server-unknown-error = 不明なエラー
+rs-oauth-server-success-title = StreamNook - アカウント連携完了
+rs-oauth-server-success-heading = アカウントを連携しました！
+rs-oauth-server-success-connected = このアカウントは StreamNook に接続されました。
+rs-oauth-server-success-close = このタブを閉じてアプリに戻ってください。
+rs-oauth-server-error-title = StreamNook - サインイン失敗
+rs-oauth-server-error-heading = サインインに失敗しました
+rs-oauth-server-error-label = エラー:
+rs-oauth-server-error-close = このタブを閉じて、もう一度お試しください。
+
+# Rust remaining command errors and service key cleanup (S19)
+
+# Error shown in Cache settings when the background cache-clearing task fails
+rs-cache-task-failed = キャッシュ処理に失敗しました: { $error }
+# Error returned when a settings field patch or reset receives an empty path
+rs-settings-fields-empty-path = 設定パスが空です
+# Error shown in chat when song recognition receives invalid base64 audio data
+rs-song-id-bad-audio-payload = 音声データが無効です: { $error }
+# Error shown in chat when song recognition receives an odd-byte PCM audio buffer
+rs-song-id-odd-audio-length = 音声データのバイト長が奇数です
+# Error shown when trying to open the cache folder on iPhone
+rs-universal-cache-open-folder-ios = フォルダを開く機能は iPhone では利用できません
+
+# SCAT: Shared catalogs (command_catalog, notice_types, accolades.catalog, settings_catalog)
+
+# command_catalog.rs
+rs-command-catalog-cat-chat-modes = チャットモード
+rs-command-catalog-cat-custom = あなたのコマンド
+rs-command-catalog-needs-broadcaster = このチャンネルでは配信者が必要です
+rs-command-catalog-needs-moderator = このチャンネルではモデレーター権限が必要です
+
+# notice_types.json
+notice-type-welcome_back-title = おかえりなさい
+notice-type-welcome_back-detail = サインイン済みの状態で StreamNook を開いたときの挨拶
+notice-type-drop_claimed-title = Drop 受け取り済み
+notice-type-drop_claimed-detail = Drop 報酬を自分で、または自動で受け取ったとき
+notice-type-copied-title = コピー完了
+notice-type-copied-detail = リンク、エモート、または名前をコピーしたとき
+notice-type-quality_changed-title = 画質の切り替え
+notice-type-quality_changed-detail = 配信の画質が切り替わったとき
+notice-type-stream_restarted-title = 配信の再読み込み
+notice-type-stream_restarted-detail = プレーヤー設定の変更で配信が再読み込みされたとき
+notice-type-vod_resumed-title = 動画の続きから再生
+notice-type-vod_resumed-detail = 動画が前回の続きから再生されたとき
+notice-type-legendary_chests-title = エモートチェスト
+notice-type-legendary_chests-detail = 未開封のエモートチェストがあるときにチャット欄の上に表示されるバー
+
+# accolades.catalog.json — titles
+accolades-title-hours = 視聴時間
+accolades-title-hours-unit = 時間
+accolades-title-twitch = { $name } の Twitch
+accolades-title-twitch-own = あなたの Twitch
+accolades-title-lifetime = StreamNook でのこれまで
+accolades-title-top-emotes = よく使うエモート
+accolades-title-accolades = アコレード
+accolades-title-relics = レリック
+accolades-title-hidden-secret-hint = 隠しアコレードです。
+accolades-title-collected = 収集済み
+
+# accolades.catalog.json — stats
+accolades-stat-hours-label = 視聴時間
+accolades-stat-twitch-age-label = Twitch 歴
+accolades-stat-followers-label = フォロワー
+accolades-stat-account-type-label = アカウントの種類
+accolades-stat-messages-label = 送信メッセージ数
+accolades-stat-messages-caption = 虚空へ向けて
+accolades-stat-streams-label = 視聴した配信数
+accolades-stat-subs-gifted-label = ギフトしたサブスク
+accolades-stat-cosmetics-label = コスメ
+accolades-stat-favorite-channel-label = お気に入りチャンネル
+accolades-stat-member-rank-label = メンバーランク
+accolades-stat-views-label = プロフィール閲覧数
+
+# accolades.catalog.json — member number names
+accolades-number-42 = 究極の答え
+accolades-number-67 = シックスセブン
+accolades-number-69 = ナイス
+accolades-number-141 = 潜伏開始
+accolades-number-404 = 見つかりません
+accolades-number-420 = ブレイズイット
+accolades-number-666 = 獣の数字
+accolades-number-777 = ジャックポット
+accolades-number-1337 = リート
+accolades-number-9000 = 戦闘力 9000 超え
+accolades-number-ends-in-67 = ほぼシックスセブン
+
+# accolades.catalog.json — progress labels
+accolades-progress-messages = 送信メッセージ数
+accolades-progress-hours = 視聴時間
+accolades-progress-streams = 視聴した配信数
+accolades-progress-drops = 受け取ったDrops
+accolades-progress-points = 所持チャンネルポイント
+accolades-progress-cosmetics = 集めたコスメ
+accolades-progress-years = Twitch 歴（年）
+
+# accolades.catalog.json — accolades
+accolades-chatterbox-label = おしゃべり
+accolades-chatterbox-goal = メッセージを 1,000 件送信する
+accolades-motormouth-label = マシンガントーク
+accolades-motormouth-goal = メッセージを 10,000 件送信する
+accolades-yapper-label = 最強のおしゃべり王
+accolades-yapper-goal = メッセージを 50,000 件送信する
+accolades-marathoner-label = マラソン視聴者
+accolades-marathoner-goal = 100 時間視聴する
+accolades-nosleep-label = 不眠不休
+accolades-nosleep-goal = 1,000 時間視聴する
+accolades-grassless-label = 外出知らず
+accolades-grassless-goal = 5,000 時間視聴する
+accolades-surfer-label = チャンネルサーファー
+accolades-surfer-goal = 50 本の配信を視聴する
+accolades-lurker-label = 認定ROM専
+accolades-lurker-goal = 250 本の配信を視聴する
+accolades-dropgoblin-label = Drop ゴブリン
+accolades-dropgoblin-goal = Drop を 25 個受け取る
+accolades-dropdragon-label = Drop ドラゴン
+accolades-dropdragon-goal = Drop を 100 個受け取る
+accolades-hoarder-label = ポイント収集家
+accolades-hoarder-goal = チャンネルポイントを 100,000 保有する
+accolades-tycoon-label = ポイント長者
+accolades-tycoon-goal = チャンネルポイントを 1,000,000 保有する
+accolades-collector-label = コレクター
+accolades-collector-goal = コスメを 5 個集める
+accolades-driplord-label = オシャレ番長
+accolades-driplord-goal = コスメを 15 個集める
+accolades-veteran-label = ベテラン
+accolades-veteran-goal = Twitch 歴 5 年を達成する
+accolades-ancient-label = 古参
+accolades-ancient-goal = Twitch 歴 10 年を達成する
+accolades-og-label = OG
+accolades-og-goal = 最初の 100 人の StreamNook メンバーになる
+accolades-completionist-label = コンプリート王
+accolades-completionist-goal = 獲得できるものがすべて揃ったとき、これが現れます。
+accolades-triple-label = 三冠王
+accolades-triple-goal = 語り、観て、集め、3つすべてを極めましょう。
+accolades-palindrome-label = 回文数
+accolades-palindrome-goal = 前から読んでも後ろから読んでも同じになる数字です。
+accolades-nice-label = ナイス
+accolades-nice-goal = インターネットが一生忘れない数字に辿り着きましょう。
+accolades-insomniac-label = 眠らぬ者
+accolades-insomniac-goal = テスト通知がそろそろやめてほしがっています。
+accolades-grand-finale-2026-label = グランドフィナーレ
+accolades-grand-finale-2026-goal = 記念日の夜空の下でしばらく過ごしましょう。
+accolades-perfect-corner-label = 完璧な角ヒット
+accolades-perfect-corner-goal = オフラインチャットで待ち続けて、ちょうど角に当たる瞬間を見届けましょう。
+accolades-shiny-peepo-label = 色違い
+accolades-shiny-peepo-goal = 悲しげなカエルの中で金色なのはごくわずかです。
+accolades-worth-the-wait-label = 待った甲斐あり
+accolades-worth-the-wait-goal = 配信が始まる瞬間をチャンネルのオフラインチャットで待ちましょう。
+accolades-new-year-label = 新年
+accolades-new-year-goal = 年末年始（12月31日〜1月1日）に StreamNook を開く
+accolades-valentines-label = バレンタイン
+accolades-valentines-goal = バレンタインデー（2月14日）付近に StreamNook を開く
+accolades-st-patricks-label = セントパトリックス
+accolades-st-patricks-goal = セントパトリックスデー（3月17日）付近に StreamNook を開く
+accolades-april-fools-label = エイプリルフール
+accolades-april-fools-goal = エイプリルフール（4月1日）に StreamNook を開く
+accolades-may-fourth-label = スター・ウォーズの日
+accolades-may-fourth-goal = 5月4日に StreamNook を開く
+accolades-halloween-label = ハロウィン
+accolades-halloween-goal = ハロウィン（10月31日）付近に StreamNook を開く
+accolades-thanksgiving-label = 感謝祭
+accolades-thanksgiving-goal = 感謝祭（11月下旬）付近に StreamNook を開く
+accolades-winter-holiday-label = ウィンターホリデー
+accolades-winter-holiday-goal = 冬のホリデー（12月24日〜26日）に StreamNook を開く
+accolades-spring-label = 春
+accolades-spring-goal = 春（3月20日〜6月20日）に StreamNook を開く
+accolades-summer-label = 夏
+accolades-summer-goal = 夏（6月21日〜9月21日）に StreamNook を開く
+accolades-fall-label = 秋
+accolades-fall-goal = 秋（9月22日〜12月20日）に StreamNook を開く
+accolades-winter-label = 冬
+accolades-winter-goal = 冬（12月21日〜3月19日）に StreamNook を開く
+accolades-cake-day-label = ケーキデー
+accolades-cake-day-goal = Twitch アカウント作成記念日に StreamNook を開く
+accolades-cs2-major-cologne-2026-label = CS2 Major ケルン 2026
+accolades-cs2-major-cologne-2026-goal = CS2 Major 開催中に StreamNook で Counter-Strike を視聴する
+accolades-cs2-major-cologne-2026-hint-earned = CS2 Major 開催中に視聴
+accolades-semiquincentennial-2026-label = 建国250周年
+accolades-semiquincentennial-2026-goal = 2026年7月4日付近（7月3日〜5日）に StreamNook を開く
+accolades-semiquincentennial-2026-hint-earned = 250年の歩みを経て、その節目の輝きの中に立ち会いました。
+
+# settings_catalog.json — sections & row titles
+settings-section-streamnook = StreamNook
+settings-row-delay = 遅延
+settings-row-suggestions = 候補
+settings-row-platform-marks = プラットフォームマーク
+settings-row-volume = 音量
+settings-row-replies-to-you = 自分への返信
+settings-row-flash = フラッシュ
+settings-row-dictionary = 辞書
+settings-row-stay-paused-while-hovered = ホバー中は一時停止を維持
+settings-row-resume-after = 再開までの時間
+settings-row-window = 対象時間
+settings-row-kinds = 種類
+settings-row-drops = Drops
+settings-row-gap = 間隔
+settings-row-custom-sounds = カスタムサウンド
+settings-row-highlight-phrases = ハイライトフレーズ
+settings-row-username-highlights = ユーザー名ハイライト
+settings-row-badge-highlights = バッジハイライト
+settings-row-custom-commands = カスタムコマンド
+settings-row-reminders = リマインダー
+settings-row-nicknames = ニックネーム
+
+# settings_catalog.json — row descriptions
+settings-desc-keeps-your-place-in-each-7850 = サインインしているすべての StreamNook で各 VOD の再生位置を同期し、Twitch アカウントに保存します。
+settings-desc-read-chat-in-your-language-9167 = チャットを自分の言語で読めます。1件のメッセージ、特定のチャンネル、またはすべてのチャットを、全言語または選んだ言語から翻訳でき、エモート・メンション・リンクはそのまま保たれます。翻訳はこの端末内で実行されます。
+settings-desc-when-a-channel-is-raising-487a = チャンネルがチャリティー募金を行っているとき、チャット上部に募金額と寄付ボタン付きのカードを表示します。
+settings-desc-lists-every-gifted-viewer-in-f872 = デフォルトでは、まとめカードにギフトを受け取った全視聴者を表示します。オフにすると最初の8人と「+N人」ボタンのみ表示します。
+settings-desc-how-much-room-each-message-196e = 各メッセージの余白サイズを選びます：ゆったり、コンパクト、または Twitch。
+settings-desc-the-order-badges-sit-in-97e3 = ユーザー名の横に並ぶバッジの表示順（左から右）を設定します。
+settings-desc-hold-the-mention-or-reply-ce93 = 一瞬点滅させるのではなく、画面に表示されている間ずっとメッセージ全体にメンション・返信カラーを保ちます。
+settings-desc-choose-whether-a-tinted-mention-bacf = 色付きメンションや返信にグラデーションを使うか、行全体の落ち着いた背景色を使うかを選びます。
+settings-desc-scales-gifs-in-chat-relative-4962 = チャット内の GIF サイズを文字サイズに合わせて調整します。1.00x が標準サイズです。
+settings-desc-shows-when-a-channel-limits-19b9 = エモート限定・フォロワー限定・スローモードなど、チャンネルのチャット制限を表示します。入力欄にモード名と小さなアイコンが表示されます。
+settings-desc-a-n-shows-beside-your-dee7 = チャンネルポイントを獲得したときに +N を表示します：毎回表示するか、ボーナスチェスト時のみ表示するか選べます。
+settings-desc-hides-your-bits-balance-on-a5ef = チャンネルポイントは表示したまま、ウォレットボタンとホバーカード上のビッツ残高を非表示にします。
+settings-desc-suggest-emotes-only-for-a-fc0a = :lul のようにコロンで始まる単語でのみエモート候補を表示し、ユーザー名候補は @ の後のみ表示します。
+settings-desc-match-emote-names-from-the-7bd9 = 入力中やコロンの後で、エモート名の先頭一致または部分一致のどちらで候補を出すかを選びます。
+settings-desc-starts-with-needs-the-name-400e = 「前方一致」は入力した文字から始まる名前のみ、「部分一致」は名前のどこに含まれていても一致します。
+settings-desc-keep-chat-paused-for-as-5ddc = マウスカーソルがチャット上にある間は一時停止を維持し、離れた後からのみ再開カウントダウンを始めます。
+settings-desc-show-or-hide-the-bar-82b3 = チャット上部のバーの表示・非表示や、表示項目と並び順を設定します：リンク済みチャット、表示とフィルター、チャットプロフィール、クローゼット、視聴者、ピン留めメッセージ、翻訳、検索、ポップアウト。
+settings-desc-collapse-or-number-runs-of-227e = 同じメッセージの連続をまとめたり件数を表示したりして、コピペの波を見やすく保ちます。
+settings-desc-one-line-every-delay-add-13dc = <delay> ごとに1行送信します。コマンド末尾に --delay <ms> を付けると、その1回だけ速度を変更できます。
+settings-desc-loads-emotes-and-badges-from-bba5 = エモートとバッジをディスクから読み込みます。初回ダウンロード後にこの iPhone に保存されるため、次回からはほぼ瞬時に読み込まれます。オフにすると毎回再取得します。
+settings-desc-your-own-relay-addresses-one-105e = 独自のリレーアドレスを1行につき1件入力します。
+settings-desc-the-color-theme-for-the-9430 = アプリ全体のカラーテーマです。
+settings-desc-choose-the-language-used-across-d92c = StreamNook の画面とメニューで使う言語を選びます。
+settings-desc-the-interface-font-c1fa = インターフェースのフォントです。
+settings-desc-when-a-channel-you-follow-8963 = フォロー中のチャンネルが配信を開始したとき
+settings-desc-everything-you-follow-or-all-49de = フォロー中の全チャンネル、またはミュートしたチャンネル以外すべて
+settings-desc-when-someone-mentions-or-replies-0cc5 = 誰かがあなたにメンションまたは返信したとき
+settings-desc-when-someone-whispers-you-566f = 誰かからウィスパーが届いたとき
+settings-desc-campaign-progress-and-claimable-rewards-77cf = キャンペーンの進行状況と受け取れる報酬
+settings-desc-when-a-new-global-badge-b4a1 = 新しいグローバルバッジが登場したとき
+settings-desc-your-login-written-without-the-8390 = @ なしで入力された自分のユーザー名もメンションとして扱います。
+settings-desc-a-message-matching-one-of-025b = ハイライトワードに一致するメッセージが届くと通知され、メンション一覧にまとまります。
+settings-desc-mentions-in-these-chats-never-3249 = これらのチャットでのメンションは通知されず、メンション一覧にも入りません。
+settings-desc-pushed-the-moment-a-channel-a749 = チャンネルが配信を開始した瞬間にプッシュ通知します。
+settings-desc-checking-less-often-uses-less-85f4 = 確認頻度を下げるほどバッテリー消費を抑えられます。
+settings-desc-tint-your-own-outgoing-messages-7e8e = 自分が送信したメッセージに色を付け、流れの速いチャットでも見つけやすくします。
+settings-desc-highlight-the-raid-notice-row-c523 = レイドが届いたときにレイド通知行をハイライトします。
+settings-desc-your-own-audio-files-up-17f5 = 自分の音声ファイル（1ファイル最大 2 MB）。
+settings-desc-flash-chat-messages-that-match-4ab0 = 指定した単語・名前・パターンに一致するチャットメッセージを点滅させます。
+settings-desc-always-highlight-messages-from-specific-7cb6 = 指定したログイン名のユーザーのメッセージを常にハイライトします。
+settings-desc-highlight-every-message-from-users-92d5 = 指定した Twitch バッジを持つユーザーのメッセージをすべてハイライトします。
+settings-desc-define-your-own-slash-commands-6950 = 自分だけのスラッシュコマンドを作成します。
+settings-desc-post-a-message-into-a-56e8 = タイマーやキーワードに合わせてチャットにメッセージを投稿します。
+settings-desc-swipe-a-message-in-a-cc66 = モデレートしているチャンネルでメッセージをスワイプすると、削除・タイムアウト・BAN ができます。大きく引くほどタイムアウト時間が長くなります。
+settings-desc-the-four-timeout-lengths-on-3e51 = モデレート中のチャンネルでユーザーカードに表示される4つのタイムアウト時間。クイックタイムアウトがある場所すべてで共通です。
+settings-desc-nicknames-youve-set-for-individual-548f = 個別のチャッターに設定したニックネームです。
+
+# settings_catalog.json — search aliases
+settings-aliases-stream-switching = 自動切り替え、次の配信、オフライン
+settings-aliases-follow-raids = レイド、自動移動、リダイレクト
+settings-aliases-advance-queue-when-stream-ends = 配信キュー、キュー、次へ、自動進行
+settings-aliases-switch-queue-if-category-changes = 配信キュー、カテゴリー変更、ゲーム変更、drops
+settings-aliases-skip-offline-queued-streams = 配信キュー、オフラインをスキップ、ライブのみ
+settings-aliases-video-codecs = av1、h265、コーデック、hevc、h264、デコード
+settings-aliases-start-timeout = タイムアウト、読み込み遅延
+settings-aliases-when-you-unpause = 再開、一時停止解除、ライブへジャンプ、追いつく
+settings-aliases-picture-in-picture = pip、ピクチャーインピクチャー、ミニプレーヤー、音声のみ、バックグラウンド再生
+settings-aliases-background-play = ピクチャーインピクチャー、pip、音声のみ、バックグラウンド音声、ロック画面
+settings-aliases-zoom-to-fill = ズーム、画面いっぱい、トリミング、ピンチ、比率、全画面
+settings-aliases-brightness-and-volume-swipes = ジェスチャー、明るさ、音量スワイプ、スワイプ
+settings-aliases-start-quality = 画質、解像度、1080p、ソース、データ通信量
+settings-aliases-start-muted = ミュート、消音、サウンド
+settings-aliases-start-volume = 音量、ボリューム
+settings-aliases-resume-vods = 続きから、再開、vod 位置、アーカイブ、前回の続き
+settings-aliases-device-sync = 同期、デバイス間、vod、再生位置
+settings-aliases-low-latency = 低遅延、遅延、リアルタイム
+settings-aliases-buffer = バッファリング、カクつき、ラグ、バッファ
+settings-aliases-your-songs = 曲履歴、認識した曲、曲名を記録
+settings-aliases-target-latency = 遅延、配信との差、レイテンシ
+settings-aliases-languages = 言語、海外配信、日本語のみ、配信言語、kick
+settings-aliases-chat-profiles = プロフィール、チャットプロフィール、プリセット、視聴、配信、モデレート
+settings-aliases-chat-translation = 翻訳、自動翻訳、言語、ダウンロード済み言語、オフライン翻訳、プライバシー
+settings-aliases-layout = 横画面、全画面チャット、横向き
+settings-aliases-keep-screen-on = 画面、スリープ防止、点灯維持
+settings-aliases-hype-train-bar = ハイプトレイン、非表示、バナー、進行バー
+settings-aliases-level-up-confetti = 紙吹雪、無効、ハイプトレイン
+settings-aliases-confetti-cleanup = 紙吹雪、消去、ハイプトレイン、レベルアップ
+settings-aliases-delay = 紙吹雪タイマー、秒数、遅延
+settings-aliases-fundraiser-card = 寄付、チャリティー、募金
+settings-aliases-merged-feed = 統合チャット、複数プラットフォーム、kick チャット、youtube チャット
+settings-aliases-polls = 投票、アンケート
+settings-aliases-predictions = 予想、ベット
+settings-aliases-redemptions = チャンネルポイント、報酬、引き換え
+settings-aliases-redemption-style = ハイライトメッセージ、グラデーション、単色、枠線
+settings-aliases-redemption-color = ハイライトメッセージ色、引き換え色
+settings-aliases-show-all-recipients = ギフト受け取り人数、サブギフト展開
+settings-aliases-event-style = スタイル、見た目、ハイライト、サブスク、連続視聴
+settings-aliases-arrival-effect = 光沢、きらめき、演出
+settings-aliases-event-text = 文言、テンプレート、カスタムテキスト
+settings-aliases-shown-events = プラットフォーム、連続視聴、再サブスク、サブスク、イベント非表示、マイルストーン
+settings-aliases-collapsed = ピン留めメッセージ、ピン
+settings-aliases-style = 見た目、ピン非表示、プレビュー、レール、カプセル
+settings-aliases-chat-background = 背景、パターン、壁紙、グロー、ドット、グリッド、オーロラ
+settings-aliases-spacing = 余白、コンパクト、密度
+settings-aliases-padding-style = ゆったり、コンパクト、twitch、行間、密度
+settings-aliases-text-size = 文字サイズ、フォントサイズ、拡大
+settings-aliases-italic-me-messages = /me、アクション、斜体、イタリック
+settings-aliases-paint-me-messages = /me、アクション、7tv ペイント、名前の色
+settings-aliases-older-messages = 履歴の不透明度、古いメッセージを暗く
+settings-aliases-timestamps = 時刻、時計、タイムスタンプ
+settings-aliases-position = 時刻の位置、別行、改行、横並び
+settings-aliases-name-style = ユーザー名、区切り、コロン
+settings-aliases-badges = モデレーターバッジ、サブスクバッジ、vip
+settings-aliases-add-on-badges = サードパーティバッジ、7tv バッジ、ffz バッジ、chatterino、badgehq、サービス非表示
+settings-aliases-collapse-badges = バッジ折りたたみ、バッジ上限、+n 表示
+settings-aliases-badge-order = バッジ順、並び替え、バッジ移動
+settings-aliases-profile-pictures = アバター、アイコン、プロフィール画像
+settings-aliases-animation = gif エモート、アニメーションエモート、静止
+settings-aliases-mention-sound = 通知音、アラート音、ピン音
+settings-aliases-pin-mentions = ピン留めメンション、上部に固定、見逃しメンション
+settings-aliases-for = ピン留め時間
+settings-aliases-most-at-once = ピン上限、最大表示数
+settings-aliases-highlight = メンション色、ハイライト色
+settings-aliases-keep-tinted = メンション背景、常時ハイライト、行全体を着色
+settings-aliases-fill = 全面塗り、べた塗り、メンション背景
+settings-aliases-vibration = バイブレーション、触覚、振動
+settings-aliases-paint = 7tv ペイント、メンションペイント、名前の色
+settings-aliases-reply-preview = 文脈、返信スタイル
+settings-aliases-emoji-style = 絵文字、apple 絵文字、twemoji
+settings-aliases-smiley-style = スマイリー、顔文字、ロボット、紫、サル、prime、turbo、:)
+settings-aliases-personal-emotes = 7tv 個人エモート、パーソナルセット
+settings-aliases-blur-unlisted-7tv-emotes = 非公開エモート、7tv ぼかし、nsfw エモート
+settings-aliases-emote-words = エモート名、エモートラベル、読みやすいチャット
+settings-aliases-word-size = エモート文字サイズ、ラベルサイズ
+settings-aliases-sentences-only = エモートスパム、文章のみ
+settings-aliases-gifs = gif、ジフ
+settings-aliases-size = gif サイズ
+settings-aliases-notices = 7tv 通知、7tv エモート変更、エモート追加
+settings-aliases-effects = ffz エフェクト、frankerfacez、ffz モディファイア
+settings-aliases-modifiers = bttv、betterttv、bttv モディファイア、エモート修飾
+settings-aliases-show-emote-modifier-text = モディファイア文字、コード、非表示修飾子、bttv、ffz
+settings-aliases-spellcheck = スペルチェック、自動修正、辞書
+settings-aliases-default-emote-tab = エモートピッカー、初期タブ、最近、お気に入り、7tv
+settings-aliases-inbox-button = メンション、受信トレイ、左利き、右利き、入れ替え
+settings-aliases-wallet-balance = ポイント残高、チャンネルポイント、ビッツ、ウォレット
+settings-aliases-show-gains = ポイント、チャンネルポイント、ウォレット、チェスト
+settings-aliases-hide-bits-balance = ビッツ、ビッツ非表示、ビッツ残高
+settings-aliases-only-after-a-colon = コロン、入力中、控えめな候補
+settings-aliases-emote-matching = 前方一致、部分一致、コロン一致、候補一致
+settings-aliases-bonus-chests = チャンネルポイント、自動受け取り、チェスト
+settings-aliases-drops-progress = drops、進捗、報酬
+settings-aliases-deleted-messages = タイムアウト、ban、モデレーション、取り消し線
+settings-aliases-hover-pause = ホバー一時停止、チャット一時停止、スクロール停止
+settings-aliases-stay-paused-while-hovered = ホバー中維持、マウスを離すまで停止
+settings-aliases-resume-after = 再開遅延、ホバー遅延
+settings-aliases-message-history = スクロールバック、履歴、バッファ、上限
+settings-aliases-message-batching = まとめ表示、更新間隔、チャット減速
+settings-aliases-show-the-bar = チャットヘッダー、バーを隠す、ツールバー、検索ボタン、ポップアウト
+settings-aliases-collapse-repeats = 繰り返し、スパム、重複メッセージ、コピペ
+settings-aliases-speed = スパム、ピラミッド、速度
+settings-aliases-link-previews = スタイル、見た目、リンクプレビュー
+settings-aliases-known-bots = nightbot、streamelements、moobot、ボット非表示
+settings-aliases-hidden-everywhere = すべてのチャンネル、ユーザー非表示、ブロック、無視
+settings-aliases-hidden-per-channel = チャンネル別
+settings-aliases-bot-commands = コマンド非表示、!commands
+settings-aliases-ignored-phrases = NGワード、単語フィルター、ミュートワード、ブラックリスト
+settings-aliases-disk-cache = ストレージ、エモートキャッシュ
+settings-aliases-storage = キャッシュ削除、空き容量
+settings-aliases-detailed-log = ログ、デバッグ、診断
+settings-aliases-log-export = ログ共有、不具合報告
+settings-aliases-activity-counts = 送信メッセージ数、統計
+settings-aliases-vod-positions = vod、プライバシー、続きから視聴
+settings-aliases-missed-mentions = メンション、プライバシー
+settings-aliases-privacy-policy = プライバシー、データ削除、gdpr
+settings-aliases-ad-free-playback = 広告、広告ブロック、CM、プロキシ
+settings-aliases-relays = プロキシ、リレー、ttv lol
+settings-aliases-theme = カラー、ダークモード、外観、dracula、oled、テーマ
+settings-aliases-app-language = 言語、日本語、language、langue、idioma、sprache、português
+settings-aliases-glassiness = 透過、ぼかし、すりガラス、不透明
+settings-aliases-font = フォント、書体、satoshi
+settings-aliases-notifications = アラート、プッシュ通知、お知らせ
+settings-aliases-live-channels = 配信開始、ライブ通知
+settings-aliases-which-channels = 通知ミュート、チャンネルミュート
+settings-aliases-mentions-and-replies = メンション、返信、@、メンション通知
+settings-aliases-whispers = ウィスパー、ダイレクトメッセージ、dm
+settings-aliases-emote-drops = エモートカタログ、期間限定エモート、エモート報酬
+settings-aliases-welcome-back = 挨拶、サインイン通知、小さな通知
+settings-aliases-drop-claimed = Drop 受け取り、小さな通知
+settings-aliases-copied = クリップボード、コピー通知、小さな通知
+settings-aliases-quality-changes = 画質変更、小さな通知
+settings-aliases-stream-restarted = 再読み込み通知、小さな通知
+settings-aliases-resumed-video = 続きから再生、小さな通知
+settings-aliases-emote-chests = レジェンダリーエモート、チェストバー、小さな通知
+settings-aliases-counts-as-a-mention = メンション条件、対象ルール
+settings-aliases-name-without = ユーザー名、アットなし
+settings-aliases-display-name = ニックネーム、表示名
+settings-aliases-highlight-words = ハイライトフレーズ、キーワード
+settings-aliases-muted-chats = チャットミュート、メンション無効
+settings-aliases-mentions-while-youre-away = 離席中、アプリ終了中、オフラインメンション、プッシュ、別チャット、同期、全デバイス
+settings-aliases-messages-a-minute = オートメーション、ルール、ペース、1分あたりの送信数
+settings-aliases-post-in-other-channels = 別チャット、別チャンネル、オートメーション
+settings-aliases-chat-notes = オートメーション、メモ
+settings-aliases-new-people-to-whisper-a-day = 1日のウィスパー上限、ウィスパー、オートメーション、dm
+settings-aliases-first-time-chatters = 初コメント、初見、イベントハイライト
+settings-aliases-returning-chatters = 復帰チャッター、イベントハイライト
+settings-aliases-your-own-messages = 自分のメッセージ、イベントハイライト
+settings-aliases-raid-announcements = レイド通知、イベントハイライト
+settings-aliases-custom-sounds = 音声ファイル、オーディオ、mp3
+settings-aliases-images-tab = 写真、画像、アップロード、添付、画像送信
+settings-aliases-where-images-go = 画像ホスト、nuuls、kappa、kappa.lol、imgdrip、catbox、litterbox、uguu
+settings-aliases-highlight-phrases = キーワード、ハイライトワード、通知
+settings-aliases-tier-highlights = エーテリアル、ミシック、streamnook ティア、メンバーハイライト、バッジティア、streamnook
+settings-aliases-streamnook-user-alerts = streamnook ユーザー、バックグラウンドチャンネル、メンバー通知、streamnook
+settings-aliases-custom-commands = スラッシュコマンド、マクロ、ショートカット
+settings-aliases-swipe-to-moderate = スワイプ、モデスライダー、タイムアウト、mod、モデレーター
+settings-aliases-left-handed-swipes = 左利き、両利き、スワイプ反転、スワイプ方向、スワイプ返信
+settings-aliases-length = スワイプ距離、リーチ
+settings-aliases-steps = タイムアウト段階、スワイプ長さ、削除、ban
+settings-aliases-hold-menu-buttons = 長押しメニュー、長押し、モデボタン
+settings-aliases-timeout-lengths = タイムアウト、プリセット、mod、モデレーター、時間
+settings-aliases-card-buttons = カスタムモデ操作、モデボタン、警告、モデレーター
+settings-aliases-nicknames = 名前変更、ニックネーム、別名
+settings-aliases-messages-first = ユーザーカード、プロフィールカード、最近のメッセージ、チャット履歴

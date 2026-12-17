@@ -21,8 +21,10 @@
 
 use std::time::Duration;
 
+use crate::services::i18n;
 use async_trait::async_trait;
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 
 /// Kick's official API.
 pub const KICK_API: &str = "https://api.kick.com";
@@ -139,14 +141,23 @@ fn json_message(body: &[u8]) -> Option<String> {
 /// The words for a refused status: Kick's own message when the body has one.
 pub fn refusal_words(status: u16, body: &[u8]) -> String {
     if status == 401 {
-        return "Kick rejected the sign-in (401)".to_string();
+        return i18n::t("rs-kick-door-rejected-401");
     }
     match json_message(body) {
-        Some(message) => format!(
-            "Kick refused it ({status}): {}",
-            message.chars().take(120).collect::<String>()
+        Some(message) => i18n::t_args(
+            "rs-kick-door-refused-msg",
+            &[
+                ("status", FluentValue::from(status.to_string())),
+                (
+                    "message",
+                    FluentValue::from(message.chars().take(120).collect::<String>()),
+                ),
+            ],
         ),
-        None => format!("Kick refused it ({status})"),
+        None => i18n::t_args(
+            "rs-kick-door-refused",
+            &[("status", FluentValue::from(status.to_string()))],
+        ),
     }
 }
 
@@ -172,7 +183,7 @@ pub fn classify_send(status: u16, body: &[u8]) -> KickOutcome {
                 .filter(|id| !id.is_empty())
                 .map(str::to_string),
         },
-        Some(false) => refused("Kick didn't accept the message"),
+        Some(false) => refused(&i18n::t("rs-kick-door-not-accepted")),
         None => KickOutcome::Unknown,
     }
 }
@@ -194,7 +205,7 @@ pub fn classify_moderation(status: u16, body: &[u8]) -> KickOutcome {
 /// A transport error: refused only when nothing could have left.
 pub fn classify_transport(e: &reqwest::Error) -> KickOutcome {
     if e.is_connect() || e.is_builder() {
-        refused("Couldn't reach Kick")
+        refused(&i18n::t("rs-kick-door-unreachable"))
     } else {
         KickOutcome::Unknown
     }
@@ -220,8 +231,8 @@ async fn finish(
 fn wrong_account(src: &dyn KickSource, expected: &str) -> Option<KickOutcome> {
     match src.account_id() {
         Some(id) if id == expected => None,
-        Some(_) => Some(refused(OTHER_ACCOUNT_WORDS)),
-        None => Some(refused(CONNECT_KICK_WORDS)),
+        Some(_) => Some(refused(&i18n::t("rs-kick-door-other-account"))),
+        None => Some(refused(&i18n::t("rs-kick-door-connect"))),
     }
 }
 
@@ -238,7 +249,7 @@ pub(crate) async fn send_with(
         return refusal;
     }
     let Some(token) = src.access_token().await else {
-        return refused(CONNECT_KICK_WORDS);
+        return refused(&i18n::t("rs-kick-door-connect"));
     };
     // SECOND-CHECK: a refresh keeps the account, but the check is made again
     // and nothing awaits between it and the request.
@@ -247,7 +258,7 @@ pub(crate) async fn send_with(
     }
     let slug = slug.trim().to_lowercase();
     let Some(broadcaster) = src.broadcaster_id(&slug) else {
-        return refused(UNRESOLVED_WORDS);
+        return refused(&i18n::t("rs-kick-door-unresolved"));
     };
     let mut body = json!({
         "broadcaster_user_id": broadcaster,
@@ -288,7 +299,7 @@ pub(crate) async fn moderate_with(
         return refusal;
     }
     let Some(token) = src.access_token().await else {
-        return refused(CONNECT_KICK_WORDS);
+        return refused(&i18n::t("rs-kick-door-connect"));
     };
     // SECOND-CHECK: as in the send.
     if let Some(refusal) = wrong_account(src, expected) {
@@ -316,7 +327,7 @@ pub(crate) async fn moderate_with(
         KickModeration::Delete { message_id } => {
             // The id is a path segment: one that is not a plain id is never sent.
             if !plain_id(message_id) {
-                return refused("That message has no id Kick can delete");
+                return refused(&i18n::t("rs-kick-door-no-message-id"));
             }
             io.client
                 .delete(format!("{}/public/v1/chat/{message_id}", io.base))

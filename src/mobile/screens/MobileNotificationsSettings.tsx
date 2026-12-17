@@ -361,7 +361,8 @@ const MobileNotificationsSettings: React.FC = () => {
                 <React.Fragment key={type.id}>
                   <SettingsRow
                     title={type.title}
-                    description={type.detail}
+                    shownTitle={t.or(`alert-type-${type.id}-title`, type.title)}
+                    description={t.or(`alert-type-${type.id}-detail`, type.detail)}
                     onReset={resetWith([type.setting, true])}
                     control={
                       <Toggle
@@ -416,7 +417,8 @@ const MobileNotificationsSettings: React.FC = () => {
                   <SettingsRow
                     key={notice.id}
                     title={notice.title}
-                    description={notice.detail}
+                    shownTitle={t.or(`notice-type-${notice.id}-title`, notice.title)}
+                    description={t.or(`notice-type-${notice.id}-detail`, notice.detail)}
                     onReset={resetWith([notice.setting, true])}
                     control={
                       <Toggle

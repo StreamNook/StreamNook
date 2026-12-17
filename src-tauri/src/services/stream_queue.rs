@@ -16,9 +16,11 @@ use crate::models::settings::{
 };
 use crate::models::stream::TwitchStream;
 use crate::rt::AppHandle;
+use crate::services::i18n::{t, t_args};
 use crate::services::providers::key::{make_key, parse_key, stream_key};
 use crate::services::twitch_service::TwitchService;
 use crate::services::unified_discover::DiscoverRow;
+use sn_i18n::FluentValue;
 
 pub const STREAM_QUEUE_CHANGED: &str = "stream-queue://changed";
 
@@ -277,7 +279,7 @@ pub fn add_item_in(
     prepend: bool,
 ) -> Result<bool, String> {
     let Some(mut clean) = sanitize_queued_stream(item) else {
-        return Err("Invalid or unsupported channel for Stream Queue".to_string());
+        return Err(t("rs-stream-queue-invalid-channel"));
     };
     if clean.added_at_ms == 0 {
         clean.added_at_ms = chrono::Utc::now().timestamp_millis().max(0) as u64;
@@ -311,7 +313,10 @@ pub fn add_item_in(
         return Ok(true);
     }
     if queue.items.len() >= MAX_QUEUE_ITEMS {
-        return Err(format!("Stream Queue is full ({MAX_QUEUE_ITEMS} max)"));
+        return Err(t_args(
+            "rs-stream-queue-full",
+            &[("max", FluentValue::from(MAX_QUEUE_ITEMS as i64))],
+        ));
     }
     queue.items.push(clean);
     Ok(true)

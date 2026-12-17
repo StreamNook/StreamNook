@@ -144,7 +144,7 @@ pub async fn get() -> Result<Integrity, String> {
         return Ok(t);
     }
     if !may_mint() {
-        return Err("Twitch's security check waits for you to cheer, whisper or save".into());
+        return Err(crate::services::i18n::t("rs-twitch-integrity-waits"));
     }
     get_with(mint()).await
 }

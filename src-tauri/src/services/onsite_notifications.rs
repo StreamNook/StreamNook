@@ -631,12 +631,12 @@ pub async fn emit_preview(app: &AppHandle) -> Result<()> {
     let item = real.unwrap_or_else(|| {
         // Placeholder names on purpose: a mock must never bake in a real
         // handle. Empty thumbnail so the glyph fallback gets exercised too.
-        let body = "**Someone** gifted you a **Tier 1** Subscription (1 Month) to **a_channel**!";
+        let body = crate::services::i18n::t("rs-onsite-notifications-gift-sub-preview");
         let now = chrono::Utc::now();
         GiftSubNotification {
             id: format!("preview-{}", now.timestamp_millis()),
-            body_plain: strip_bold(body),
-            body_spans: parse_body(body),
+            body_plain: strip_bold(&body),
+            body_spans: parse_body(&body),
             created_at: now.to_rfc3339(),
             thumbnail_url: String::new(),
             channel_login: None,

@@ -23,9 +23,11 @@ use super::{
 use crate::models::chat_layout::{
     Badge, ChatMessage, LayoutResult, MessageMetadata, MessageSegment,
 };
+use crate::services::i18n;
 use crate::utils::capped::{capped, Capped};
 use anyhow::Result;
 use async_trait::async_trait;
+use sn_i18n::FluentValue;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
@@ -219,14 +221,17 @@ impl ChatProvider for TikTokProvider {
         };
         let text = text.trim();
         if text.is_empty() {
-            return Ok(refused("Nothing to send"));
+            return Ok(refused(&i18n::t("rs-tiktok-nothing-to-send")));
         }
         if !crate::services::tiktok_auth_service::is_connected() {
-            return Ok(refused("Sign in to TikTok to chat"));
+            return Ok(refused(&i18n::t("rs-tiktok-sign-in-to-chat")));
         }
         let handle = clean_handle(channel).to_lowercase();
         let Some(room_id) = crate::services::providers::tiktok_media::room_id_for(&handle).await? else {
-            return Ok(refused(&format!("@{} isn't live right now", handle)));
+            return Ok(refused(&i18n::t_args(
+                "rs-tiktok-not-live",
+                &[("handle", FluentValue::from(handle.as_str()))],
+            )));
         };
         crate::services::providers::tiktok_send::send(&room_id, text).await
     }
@@ -261,10 +266,16 @@ fn clean_handle(channel: &str) -> String {
 fn friendly_resolve_error(e: &tiktok_live::errors::TikTokLiveError) -> String {
     use tiktok_live::errors::TikTokLiveError as E;
     match e {
-        E::UserNotFound(u) => format!("@{} not found on TikTok", u),
-        E::HostNotOnline(_) | E::RoomIdMissing => "This TikTok creator isn't live right now".to_string(),
-        E::AgeRestricted(_) => "This TikTok LIVE is age-restricted".to_string(),
-        other => format!("Couldn't connect to TikTok LIVE: {}", other),
+        E::UserNotFound(u) => i18n::t_args(
+            "rs-tiktok-user-not-found",
+            &[("user", FluentValue::from(u.as_str()))],
+        ),
+        E::HostNotOnline(_) | E::RoomIdMissing => i18n::t("rs-tiktok-creator-not-live"),
+        E::AgeRestricted(_) => i18n::t("rs-tiktok-age-restricted"),
+        other => i18n::t_args(
+            "rs-tiktok-connect-failed",
+            &[("error", FluentValue::from(other.to_string()))],
+        ),
     }
 }
 
@@ -322,12 +333,12 @@ async fn handle_event(event: TikTokLiveEvent, channel_key: &str, id_lc: &str) {
             }
         }
         TikTokLiveEvent::Follow(m) => {
-            if let Some(msg) = build_social_message(&m, channel_key, "tiktok_follow", "followed") {
+            if let Some(msg) = build_social_message(&m, channel_key, "tiktok_follow", &i18n::t("rs-tiktok-followed")) {
                 publish_chat_message(&msg).await;
             }
         }
         TikTokLiveEvent::Share(m) => {
-            if let Some(msg) = build_social_message(&m, channel_key, "tiktok_share", "shared") {
+            if let Some(msg) = build_social_message(&m, channel_key, "tiktok_share", &i18n::t("rs-tiktok-shared")) {
                 publish_chat_message(&msg).await;
             }
         }
@@ -452,7 +463,7 @@ fn build_gift_message(m: &WebcastGiftMessage, channel_key: &str) -> Option<ChatM
             }
         })
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "a gift".to_string());
+        .unwrap_or_else(|| i18n::t("rs-tiktok-a-gift"));
     let count = m.repeat_count.max(1);
     let diamonds = m.diamond_total().max(0);
     let icon_url = m
@@ -460,11 +471,29 @@ fn build_gift_message(m: &WebcastGiftMessage, channel_key: &str) -> Option<ChatM
         .as_ref()
         .and_then(|g| image_url(&g.gift_image).or_else(|| image_url(&g.icon)));
     let phrase = if count > 1 {
-        format!("sent {} \u{00d7}{}", gift_name, count)
+        i18n::t_args(
+            "rs-tiktok-sent-gift-multi",
+            &[
+                ("gift", FluentValue::from(gift_name.as_str())),
+                (
+                    "count",
+                    FluentValue::from(i64::try_from(count).unwrap_or(i64::MAX)),
+                ),
+            ],
+        )
     } else {
-        format!("sent {}", gift_name)
+        i18n::t_args(
+            "rs-tiktok-sent-gift",
+            &[("gift", FluentValue::from(gift_name.as_str()))],
+        )
     };
-    let diamond_text = format!("{} diamond{}", diamonds, if diamonds == 1 { "" } else { "s" });
+    let diamond_text = i18n::t_args(
+        "rs-tiktok-diamonds",
+        &[(
+            "count",
+            FluentValue::from(i64::try_from(diamonds).unwrap_or(i64::MAX)),
+        )],
+    );
     let system = format!("{} ({})", phrase, diamond_text);
     // Lead with the gift's own (often animated) icon so chat shows WHICH gift it is.
     let mut segments = Vec::new();
@@ -547,7 +576,13 @@ fn build_like_message(m: &WebcastLikeMessage, channel_key: &str) -> Option<ChatM
     }
     let n = m.like_count.max(1);
     let id = msg_id(m.common.as_ref().map(|c| c.msg_id).unwrap_or(0));
-    let phrase = format!("sent {} like{}", n, if n == 1 { "" } else { "s" });
+    let phrase = i18n::t_args(
+        "rs-tiktok-sent-likes",
+        &[(
+            "count",
+            FluentValue::from(i64::try_from(n).unwrap_or(i64::MAX)),
+        )],
+    );
     let segments = vec![MessageSegment::Text {
         content: phrase.clone(),
     }];

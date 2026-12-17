@@ -118,24 +118,24 @@ pub struct CredentialStorage {
     /// is kept in a file beside them.
     pub key_on_disk: bool,
     /// What this platform's keyring is called, for the explanation.
-    pub system_store: &'static str,
+    pub system_store: String,
 }
 
 pub fn credential_storage() -> CredentialStorage {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     return CredentialStorage {
         key_on_disk: !os_store::system().reachable(),
-        system_store: os_store::STORE_NAME,
+        system_store: os_store::store_name(),
     };
     #[cfg(target_os = "ios")]
     return CredentialStorage {
         key_on_disk: crate::ios_ffi::vault_key().is_none(),
-        system_store: "the iPhone Keychain",
+        system_store: crate::services::i18n::t("rs-token-vault-store-ios"),
     };
     #[cfg(target_os = "android")]
     return CredentialStorage {
         key_on_disk: false,
-        system_store: "the app's private storage",
+        system_store: crate::services::i18n::t("rs-token-vault-store-android"),
     };
 }
 

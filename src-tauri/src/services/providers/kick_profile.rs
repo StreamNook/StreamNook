@@ -12,9 +12,11 @@
 //! per-room endpoint is undocumented, so every field is optional and a missing
 //! one degrades the card instead of failing it.
 
+use crate::services::i18n;
 use crate::services::providers::kick;
 use serde::Serialize;
 use serde_json::Value;
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -127,14 +129,19 @@ pub async fn fetch(room: &str, username: &str) -> Result<KickUserProfile, String
         "https://kick.com/api/v2/channels/{}/users/{}",
         room_lc, user_lc
     );
-    let resp = kick::browser_get(&url, &room_lc)
-        .await
-        .ok_or_else(|| format!("Kick had nothing for '{}'", username))?;
+    let resp = kick::browser_get(&url, &room_lc).await.ok_or_else(|| {
+        i18n::t_args(
+            "rs-kick-profile-not-found",
+            &[("username", FluentValue::from(username))],
+        )
+    })?;
     let core_ms = started.elapsed().as_millis();
-    let in_room: Value = resp
-        .json()
-        .await
-        .map_err(|e| format!("Kick sent an unreadable profile: {}", e))?;
+    let in_room: Value = resp.json().await.map_err(|e| {
+        i18n::t_args(
+            "rs-kick-profile-unreadable",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     let mut profile = KickUserProfile {
         user_id: in_room.get("id").and_then(|v| v.as_i64()),

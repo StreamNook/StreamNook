@@ -42,9 +42,11 @@ const ChangedRow: React.FC<{
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] leading-6 text-textPrimary">
             <CatalogLogo logo={row.logo} size={14} />
-            {row.title}
+            {row.title_text ?? row.title}
           </span>
-          <span className="block truncate text-[13px] leading-[18px] text-textSecondary">{row.section}</span>
+          <span className="block truncate text-[13px] leading-[18px] text-textSecondary">
+            {row.section_text ?? row.section}
+          </span>
         </span>
       </button>
       {row.paths.length > 0 && (
@@ -52,7 +54,7 @@ const ChangedRow: React.FC<{
           onClick={() => onReset(row)}
           disabled={busy}
           className="sn-touch flex shrink-0 items-center justify-center text-textSecondary active:text-textPrimary disabled:opacity-50"
-          aria-label={t('m-changed-settings-reset-aria', { title: row.title })}
+          aria-label={t('m-changed-settings-reset-aria', { title: row.title_text ?? row.title })}
         >
           <RotateCcw size={15} />
         </button>
@@ -95,7 +97,10 @@ const ChangedSettings: React.FC = () => {
       await load();
     } catch (e) {
       Logger.warn('[ChangedSettings] reset_settings failed:', e);
-      addToast(translate('m-changed-settings-reset-failed', { title: row.title, error: String(e) }), 'error');
+      addToast(
+        translate('m-changed-settings-reset-failed', { title: row.title_text ?? row.title, error: String(e) }),
+        'error',
+      );
     } finally {
       setResetting(null);
     }

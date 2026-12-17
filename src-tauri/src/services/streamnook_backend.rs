@@ -37,7 +37,7 @@ pub fn configured() -> bool {
 }
 
 async fn get(table: &str, query: &str) -> Result<Vec<Value>, String> {
-    let (url, key) = creds().ok_or_else(|| "StreamNook backend not configured".to_string())?;
+    let (url, key) = creds().ok_or_else(|| crate::services::i18n::t("rs-streamnook-backend-not-configured"))?;
     let res = crate::services::http::client()
         .get(format!("{url}/rest/v1/{table}?{query}"))
         .header("apikey", key)
@@ -77,7 +77,7 @@ pub async fn select_all(table: &str, query: &str) -> Result<Vec<Value>, String> 
 /// A database function the anon key may call (the `security definer` ones that
 /// check their own arguments), answering what it returns.
 pub async fn rpc(name: &str, args: Value) -> Result<Value, String> {
-    let (url, key) = creds().ok_or_else(|| "StreamNook backend not configured".to_string())?;
+    let (url, key) = creds().ok_or_else(|| crate::services::i18n::t("rs-streamnook-backend-not-configured"))?;
     let res = crate::services::http::client()
         .post(format!("{url}/rest/v1/rpc/{name}"))
         .header("apikey", key)
@@ -118,7 +118,7 @@ fn rpc_body(body: &str) -> Result<Value, serde_json::Error> {
 /// The legacy direct write: an upsert under the anon key. Used only while the
 /// server path for a write is switched off (`client_config.write_via_api`).
 pub async fn upsert(table: &str, on_conflict: &str, row: Value) -> Result<(), String> {
-    let (url, key) = creds().ok_or_else(|| "StreamNook backend not configured".to_string())?;
+    let (url, key) = creds().ok_or_else(|| crate::services::i18n::t("rs-streamnook-backend-not-configured"))?;
     let res = crate::services::http::client()
         .post(format!("{url}/rest/v1/{table}?on_conflict={on_conflict}"))
         .header("apikey", key)
@@ -141,7 +141,7 @@ pub async fn upsert(table: &str, on_conflict: &str, row: Value) -> Result<(), St
 /// created it; a duplicate answers an empty list and is false. One request per
 /// row, so a refused row never fails the others.
 pub async fn insert_ignore(table: &str, on_conflict: &str, row: Value) -> Result<bool, String> {
-    let (url, key) = creds().ok_or_else(|| "StreamNook backend not configured".to_string())?;
+    let (url, key) = creds().ok_or_else(|| crate::services::i18n::t("rs-streamnook-backend-not-configured"))?;
     let res = crate::services::http::client()
         .post(format!("{url}/rest/v1/{table}?on_conflict={on_conflict}"))
         .header("apikey", key)

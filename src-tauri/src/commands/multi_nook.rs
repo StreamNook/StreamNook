@@ -639,7 +639,9 @@ fn kick_refresher(stream_id: &str, provider: &str, channel: &str, quality: &str)
                 Ok(url) => Some(url),
                 Err(e) => {
                     let msg = e.to_string();
-                    if msg.contains("not live") {
+                    if crate::services::providers::kick_media::is_not_live_err(&e)
+                        || msg.contains("not live")
+                    {
                         match crate::commands::streaming::confirm_kick_liveness(&ch).await {
                             crate::commands::streaming::Liveness::Offline => {
                                 log::info!("[MultiNook] Kick '{}' has ended (verified)", ch);

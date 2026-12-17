@@ -73,15 +73,35 @@ pub struct Catalog {
 #[serde(deny_unknown_fields)]
 pub struct Titles {
     pub hours: String,
+    #[serde(default)]
+    pub hours_key: Option<String>,
     pub hours_unit: String,
+    #[serde(default)]
+    pub hours_unit_key: Option<String>,
     pub twitch: String,
+    #[serde(default)]
+    pub twitch_key: Option<String>,
     pub twitch_own: String,
+    #[serde(default)]
+    pub twitch_own_key: Option<String>,
     pub lifetime: String,
+    #[serde(default)]
+    pub lifetime_key: Option<String>,
     pub top_emotes: String,
+    #[serde(default)]
+    pub top_emotes_key: Option<String>,
     pub accolades: String,
+    #[serde(default)]
+    pub accolades_key: Option<String>,
     pub relics: String,
+    #[serde(default)]
+    pub relics_key: Option<String>,
     pub hidden_secret_hint: String,
+    #[serde(default)]
+    pub hidden_secret_hint_key: Option<String>,
     pub collected: String,
+    #[serde(default)]
+    pub collected_key: Option<String>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -89,18 +109,24 @@ pub struct Titles {
 pub struct StatDef {
     pub key: String,
     pub label: String,
+    #[serde(default)]
+    pub label_key: Option<String>,
     pub icon: String,
     #[serde(default)]
     pub caption: Option<String>,
+    #[serde(default)]
+    pub caption_key: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct NumberNames {
-    /// Member number (as text) to its name.
+    /// Member number (as text) to its name (plus optional `"<n>_key"` sibling entries).
     pub exact: std::collections::HashMap<String, String>,
     /// The name of any other number ending in 67.
     pub ends_in_67: String,
+    #[serde(default)]
+    pub ends_in_67_key: Option<String>,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
@@ -171,6 +197,8 @@ pub struct Window {
 pub struct AccoladeDef {
     pub id: String,
     pub label: String,
+    #[serde(default)]
+    pub label_key: Option<String>,
     pub icon: String,
     pub colors: [String; 2],
     pub kind: Kind,
@@ -178,15 +206,48 @@ pub struct AccoladeDef {
     #[serde(default)]
     pub progress: Option<String>,
     #[serde(default)]
+    pub progress_key: Option<String>,
+    #[serde(default)]
     pub goal: String,
+    #[serde(default)]
+    pub goal_key: Option<String>,
     #[serde(default)]
     pub hint: Option<String>,
     #[serde(default)]
+    pub hint_key: Option<String>,
+    #[serde(default)]
     pub hint_earned: Option<String>,
+    #[serde(default)]
+    pub hint_earned_key: Option<String>,
     #[serde(default)]
     pub window: Option<Window>,
     #[serde(default)]
     pub ended: bool,
+}
+
+struct CatalogKey<'a>(&'a str);
+
+impl CatalogKey<'_> {
+    fn catalog_key(&self) -> &str {
+        self.0
+    }
+}
+
+fn localized(key: Option<&str>, fallback: &str) -> String {
+    key.map(CatalogKey)
+        .and_then(|k| crate::services::i18n::try_t(k.catalog_key()))
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+fn localized_with_count(key: Option<&str>, count: &str, fallback: &str, unit_token: &str) -> String {
+    key.map(CatalogKey)
+        .and_then(|k| {
+            crate::services::i18n::try_t_args(
+                k.catalog_key(),
+                &[("count", sn_i18n::FluentValue::from(count))],
+            )
+        })
+        .unwrap_or_else(|| fallback.replacen(unit_token, count, 1))
 }
 
 impl Catalog {
@@ -203,7 +264,14 @@ impl Catalog {
     pub fn stat(&self, key: &str) -> StatDef {
         self.stats.iter().find(|s| s.key == key).cloned().unwrap_or_else(|| {
             debug_assert!(false, "no stat tile named {key} in the catalog");
-            StatDef { key: key.to_string(), label: key.to_string(), icon: String::new(), caption: None }
+            StatDef {
+                key: key.to_string(),
+                label: key.to_string(),
+                label_key: None,
+                icon: String::new(),
+                caption: None,
+                caption_key: None,
+            }
         })
     }
 }
@@ -272,6 +340,8 @@ struct RoastLine {
     tone: Tone,
     text: String,
     #[serde(default)]
+    text_key: Option<String>,
+    #[serde(default)]
     requires: Option<Unit>,
 }
 
@@ -282,6 +352,8 @@ pub struct Roasts {
     divisors: Divisors,
     low_hours_max: f64,
     low_hours: Vec<String>,
+    #[serde(default)]
+    low_hours_keys: Vec<String>,
     pool: Vec<RoastLine>,
 }
 
@@ -332,18 +404,33 @@ impl Roasts {
     /// rounds to two or more (so "1 full days" is never said).
     pub fn candidates(&self, hours: f64) -> Vec<Roast> {
         if self.is_low(hours) {
-            return self.low_hours.iter().map(|t| Roast { text: t.clone(), tone: Tone::Roast }).collect();
+            return self
+                .low_hours
+                .iter()
+                .enumerate()
+                .map(|(i, text)| {
+                    let key = self.low_hours_keys.get(i).map(String::as_str);
+                    Roast { text: localized(key, text), tone: Tone::Roast }
+                })
+                .collect();
         }
         let units = self.units(hours);
         self.pool
             .iter()
             .filter_map(|line| match line.requires {
-                None => Some(Roast { text: line.text.clone(), tone: line.tone }),
+                None => Some(Roast {
+                    text: localized(line.text_key.as_deref(), &line.text),
+                    tone: line.tone,
+                }),
                 Some(unit) => {
                     let n = units[unit as usize];
-                    (n >= 2.0).then(|| Roast {
-                        text: line.text.replacen(&format!("{{{}}}", unit.key()), &grouped(n as u64), 1),
-                        tone: line.tone,
+                    (n >= 2.0).then(|| {
+                        let count = grouped(n as u64);
+                        let token = format!("{{{}}}", unit.key());
+                        Roast {
+                            text: localized_with_count(line.text_key.as_deref(), &count, &line.text, &token),
+                            tone: line.tone,
+                        }
                     })
                 }
             })
@@ -451,10 +538,17 @@ fn is_palindrome(n: Option<u32>) -> bool {
 /// The name a meme member number goes by, if it is one.
 fn number_name(cat: &Catalog, n: Option<u32>) -> Option<String> {
     let n = n.filter(|n| *n > 0)?;
-    if let Some(name) = cat.member_number_names.exact.get(&n.to_string()) {
-        return Some(name.clone());
+    let num_str = n.to_string();
+    if let Some(name) = cat.member_number_names.exact.get(&num_str) {
+        let key = cat.member_number_names.exact.get(&format!("{num_str}_key")).map(String::as_str);
+        return Some(localized(key, name));
     }
-    (n % 100 == 67).then(|| cat.member_number_names.ends_in_67.clone())
+    (n % 100 == 67).then(|| {
+        localized(
+            cat.member_number_names.ends_in_67_key.as_deref(),
+            &cat.member_number_names.ends_in_67,
+        )
+    })
 }
 
 /// The stat's visibility key, for the stats a public wall reads. Drops and
@@ -487,7 +581,7 @@ fn stat_value(input: &WallInput, stat: StatKind) -> f64 {
 }
 
 fn progress_text(def: &AccoladeDef, rule: &StatRule, input: &WallInput) -> Option<String> {
-    let label = def.progress.as_ref()?;
+    let label = def.progress.as_deref().map(|p| localized(def.progress_key.as_deref(), p))?;
     let value = match rule.stat {
         StatKind::Hours => grouped(input.hours.max(0.0).round() as u64),
         StatKind::Messages => grouped(input.messages),
@@ -503,19 +597,22 @@ fn progress_text(def: &AccoladeDef, rule: &StatRule, input: &WallInput) -> Optio
 /// What a public wall says under a medallion; never a hidden number, never one
 /// the public view does not read, never how to earn a secret.
 fn public_hint(cat: &Catalog, def: &AccoladeDef, earned: bool, input: &WallInput, unknown: &[StatKind]) -> String {
-    let hint = def.hint.clone().unwrap_or_default();
+    let hint = def.hint.as_deref().map(|h| localized(def.hint_key.as_deref(), h)).unwrap_or_default();
     match def.kind {
-        Kind::Secret => cat.titles.hidden_secret_hint.clone(),
+        Kind::Secret => localized(cat.titles.hidden_secret_hint_key.as_deref(), &cat.titles.hidden_secret_hint),
         Kind::Seasonal | Kind::Cake => {
             if earned {
-                cat.titles.collected.clone()
+                localized(cat.titles.collected_key.as_deref(), &cat.titles.collected)
             } else {
                 hint
             }
         }
         Kind::Event => {
             if earned {
-                def.hint_earned.clone().unwrap_or(hint)
+                def.hint_earned
+                    .as_deref()
+                    .map(|h| localized(def.hint_earned_key.as_deref(), h))
+                    .unwrap_or(hint)
             } else {
                 hint
             }
@@ -527,9 +624,9 @@ fn public_hint(cat: &Catalog, def: &AccoladeDef, earned: bool, input: &WallInput
                     && !unknown.contains(&rule.stat)
                     && !hidden_key(rule.stat).is_some_and(|k| is_stat_hidden(&input.hidden, k)) =>
             {
-                progress_text(def, rule, input).unwrap_or_else(|| def.goal.clone())
+                progress_text(def, rule, input).unwrap_or_else(|| localized(def.goal_key.as_deref(), &def.goal))
             }
-            _ => def.goal.clone(),
+            _ => localized(def.goal_key.as_deref(), &def.goal),
         },
     }
 }
@@ -589,28 +686,31 @@ fn optimistic_ids(cat: &Catalog, input: &WallInput) -> Vec<String> {
 /// stat they can read, the goal alone for one whose input never answered, and a
 /// secret's own cryptic hint.
 fn own_hint(cat: &Catalog, def: &AccoladeDef, earned: bool, input: &WallInput, unknown: &[StatKind]) -> String {
-    let hint = def.hint.clone().unwrap_or_default();
+    let hint = def.hint.as_deref().map(|h| localized(def.hint_key.as_deref(), h)).unwrap_or_default();
     match def.kind {
         Kind::Secret | Kind::Offline => hint,
         Kind::Seasonal | Kind::Cake => {
             if earned {
-                cat.titles.collected.clone()
+                localized(cat.titles.collected_key.as_deref(), &cat.titles.collected)
             } else {
                 hint
             }
         }
         Kind::Event => {
             if earned {
-                def.hint_earned.clone().unwrap_or(hint)
+                def.hint_earned
+                    .as_deref()
+                    .map(|h| localized(def.hint_earned_key.as_deref(), h))
+                    .unwrap_or(hint)
             } else {
                 hint
             }
         }
         Kind::Base => match &def.rule {
             RuleDef::Stat(rule) if !unknown.contains(&rule.stat) => {
-                progress_text(def, rule, input).unwrap_or_else(|| def.goal.clone())
+                progress_text(def, rule, input).unwrap_or_else(|| localized(def.goal_key.as_deref(), &def.goal))
             }
-            _ => def.goal.clone(),
+            _ => localized(def.goal_key.as_deref(), &def.goal),
         },
     }
 }
@@ -694,8 +794,10 @@ pub fn wall_core(cat: &Catalog, input: &WallInput, unknown: &[StatKind], mode: W
         let mystery = own && def.kind == Kind::Secret && !earned;
         let label = match &def.rule {
             _ if mystery => MYSTERY_LABEL.to_string(),
-            RuleDef::Special(rule) if rule.special == Special::Nice => name.clone().unwrap_or_else(|| def.label.clone()),
-            _ => def.label.clone(),
+            RuleDef::Special(rule) if rule.special == Special::Nice => {
+                name.clone().unwrap_or_else(|| localized(def.label_key.as_deref(), &def.label))
+            }
+            _ => localized(def.label_key.as_deref(), &def.label),
         };
         items.push(AccoladeMedal {
             id: def.id.clone(),
@@ -1064,6 +1166,22 @@ fn twitch_title(template: &str, name: &str) -> String {
     }
 }
 
+fn localized_twitch_title(titles: &Titles, name: &str) -> String {
+    if let Some(key) = titles.twitch_key.as_deref() {
+        let k = CatalogKey(key);
+        if let Some(translated) = crate::services::i18n::try_t_args(
+            k.catalog_key(),
+            &[("name", sn_i18n::FluentValue::from(name))],
+        ) {
+            if (name.ends_with('s') || name.ends_with('S')) && translated.contains(&format!("{name}'s")) {
+                return translated.replacen(&format!("{name}'s"), &format!("{name}'"), 1);
+            }
+            return translated;
+        }
+    }
+    twitch_title(&titles.twitch, name)
+}
+
 /// The account type the tile shows: Twitch's own roles first (IVR is reliable),
 /// then Helix's often-empty `broadcaster_type`.
 pub fn account_type(ivr: Option<&IvrUserSummary>, broadcaster_type: &str) -> String {
@@ -1166,13 +1284,15 @@ pub fn shape(f: &MemberFacts, ctx: &ShapeCtx) -> Shaped {
     let entries = registry::catalog();
     let tile = |key: &str, value: String, caption: Option<String>, detail: Option<String>| -> MemberStat {
         let def = cat.stat(key);
-        MemberStat { key: key.to_string(), label: def.label, value, caption: caption.or(def.caption), detail }
+        let label = localized(def.label_key.as_deref(), &def.label);
+        let default_caption = def.caption.as_deref().map(|c| localized(def.caption_key.as_deref(), c));
+        MemberStat { key: key.to_string(), label, value, caption: caption.or(default_caption), detail }
     };
 
     let hours = (stats_known && !hidden("hours")).then(|| HoursHero {
-        label: cat.titles.hours.clone(),
+        label: localized(cat.titles.hours_key.as_deref(), &cat.titles.hours),
         value: grouped(hours_f.round() as u64),
-        unit: cat.titles.hours_unit.clone(),
+        unit: localized(cat.titles.hours_unit_key.as_deref(), &cat.titles.hours_unit),
         roast: None,
     });
     let roast_hours = (hours.is_some() && !hidden("roast_line")).then_some(hours_f);
@@ -1214,7 +1334,7 @@ pub fn shape(f: &MemberFacts, ctx: &ShapeCtx) -> Shaped {
     let name = if ctx.display_name.is_empty() { ctx.login } else { ctx.display_name };
     let twitch = (!twitch_tiles.is_empty()).then(|| StatSection {
         key: "twitch".to_string(),
-        title: twitch_title(&cat.titles.twitch, name),
+        title: localized_twitch_title(&cat.titles, name),
         tiles: twitch_tiles,
     });
 
@@ -1287,7 +1407,7 @@ pub fn shape(f: &MemberFacts, ctx: &ShapeCtx) -> Shaped {
     }
     let lifetime = (!lifetime_tiles.is_empty()).then(|| StatSection {
         key: "lifetime".to_string(),
-        title: cat.titles.lifetime.clone(),
+        title: localized(cat.titles.lifetime_key.as_deref(), &cat.titles.lifetime),
         tiles: lifetime_tiles,
     });
 

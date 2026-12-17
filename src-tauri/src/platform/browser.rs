@@ -24,7 +24,15 @@ use anyhow::{anyhow, Result};
 pub fn open_in_browser(url: &str) -> Result<()> {
     #[cfg(target_os = "ios")]
     {
-        return crate::ios_ffi::open_url(url).map_err(|e| anyhow!("couldn't open the browser: {e}"));
+        return crate::ios_ffi::open_url(url).map_err(|e| {
+            anyhow!(
+                "{}",
+                crate::services::i18n::t_args(
+                    "rs-browser-open-failed",
+                    &[("error", sn_i18n::FluentValue::from(e))],
+                )
+            )
+        });
     }
 
     #[cfg(windows)]
@@ -35,7 +43,15 @@ pub fn open_in_browser(url: &str) -> Result<()> {
         std::process::Command::new("rundll32.exe")
             .args(["url.dll,FileProtocolHandler", url])
             .spawn()
-            .map_err(|e| anyhow!("couldn't open the browser: {}", e))?;
+            .map_err(|e| {
+                anyhow!(
+                    "{}",
+                    crate::services::i18n::t_args(
+                        "rs-browser-open-failed",
+                        &[("error", sn_i18n::FluentValue::from(e.to_string()))],
+                    )
+                )
+            })?;
         return Ok(());
     }
 
@@ -44,7 +60,15 @@ pub fn open_in_browser(url: &str) -> Result<()> {
         std::process::Command::new("/usr/bin/open")
             .arg(url)
             .spawn()
-            .map_err(|e| anyhow!("couldn't open the browser: {}", e))?;
+            .map_err(|e| {
+                anyhow!(
+                    "{}",
+                    crate::services::i18n::t_args(
+                        "rs-browser-open-failed",
+                        &[("error", sn_i18n::FluentValue::from(e.to_string()))],
+                    )
+                )
+            })?;
         return Ok(());
     }
 
@@ -53,13 +77,21 @@ pub fn open_in_browser(url: &str) -> Result<()> {
         std::process::Command::new("xdg-open")
             .arg(url)
             .spawn()
-            .map_err(|e| anyhow!("couldn't open the browser (is xdg-utils installed?): {}", e))?;
+            .map_err(|e| {
+                anyhow!(
+                    "{}",
+                    crate::services::i18n::t_args(
+                        "rs-browser-open-failed-linux",
+                        &[("error", sn_i18n::FluentValue::from(e.to_string()))],
+                    )
+                )
+            })?;
         return Ok(());
     }
 
     #[cfg(not(any(windows, unix)))]
     {
         let _ = url;
-        Err(anyhow!("opening a browser is not supported on this platform"))
+        Err(anyhow!("{}", crate::services::i18n::t("rs-browser-unsupported")))
     }
 }

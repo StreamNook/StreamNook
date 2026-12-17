@@ -12,6 +12,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use sn_i18n::FluentValue;
 
 use super::{reminder_name, spec_of, Reminder};
 use crate::models::automations::{
@@ -19,6 +20,7 @@ use crate::models::automations::{
 };
 use crate::models::settings::Settings;
 use crate::services::account_automations::reminder_claim::ReminderKind;
+use crate::services::i18n::{t, t_args};
 
 /// One reminder as the Automations group and the iPhone's Reminders section list it. The same
 /// fields on every platform.
@@ -121,15 +123,27 @@ fn write_list(settings: &mut Settings, list: Vec<Value>) {
 /// "1 hour 30 minutes", "10 minutes", "45 seconds".
 pub(crate) fn long_duration(total: u64) -> String {
     let (h, m, s) = (total / 3600, (total % 3600) / 60, total % 60);
-    let part = |n: u64, unit: &str| {
-        (n > 0).then(|| format!("{n} {unit}{}", if n == 1 { "" } else { "s" }))
-    };
-    let parts: Vec<String> = [part(h, "hour"), part(m, "minute"), part(s, "second")]
-        .into_iter()
-        .flatten()
-        .collect();
+    let mut parts: Vec<String> = Vec::with_capacity(3);
+    if h > 0 {
+        parts.push(t_args(
+            "rs-reminder-convert-hours",
+            &[("count", FluentValue::from(h as i64))],
+        ));
+    }
+    if m > 0 {
+        parts.push(t_args(
+            "rs-reminder-convert-minutes",
+            &[("count", FluentValue::from(m as i64))],
+        ));
+    }
+    if s > 0 {
+        parts.push(t_args(
+            "rs-reminder-convert-seconds",
+            &[("count", FluentValue::from(s as i64))],
+        ));
+    }
     if parts.is_empty() {
-        "0 seconds".to_string()
+        t("rs-reminder-convert-zero-seconds")
     } else {
         parts.join(" ")
     }
@@ -137,22 +151,34 @@ pub(crate) fn long_duration(total: u64) -> String {
 
 fn schedule_words(r: &Reminder) -> String {
     match r.trigger.as_str() {
-        "interval" => format!("Every {}", long_duration(r.interval())),
-        "delay" => format!("{} after you join", long_duration(r.delay())),
-        "clock" => format!("Daily at {}", r.clock_time.as_deref().unwrap_or("?").trim()),
-        "uptime" => format!("At {} of uptime", long_duration(r.uptime())),
-        "keyword" => format!(
-            "When someone says \"{}\"",
-            r.keyword.as_deref().unwrap_or_default().trim()
+        "interval" => t_args(
+            "rs-reminder-convert-schedule-every",
+            &[("duration", FluentValue::from(long_duration(r.interval())))],
         ),
-        _ => "Unknown trigger".to_string(),
+        "delay" => t_args(
+            "rs-reminder-convert-schedule-delay",
+            &[("duration", FluentValue::from(long_duration(r.delay())))],
+        ),
+        "clock" => t_args(
+            "rs-reminder-convert-schedule-clock",
+            &[("time", FluentValue::from(r.clock_time.as_deref().unwrap_or("?").trim()))],
+        ),
+        "uptime" => t_args(
+            "rs-reminder-convert-schedule-uptime",
+            &[("duration", FluentValue::from(long_duration(r.uptime())))],
+        ),
+        "keyword" => t_args(
+            "rs-reminder-convert-schedule-keyword",
+            &[("word", FluentValue::from(r.keyword.as_deref().unwrap_or_default().trim()))],
+        ),
+        _ => t("rs-reminder-convert-schedule-unknown"),
     }
 }
 
 fn chat_words(r: &Reminder) -> String {
     match r.pinned_channel() {
         Some(login) if !login.is_empty() => format!("#{login}"),
-        _ => "Current channel".to_string(),
+        _ => t("rs-reminder-convert-current-channel"),
     }
 }
 
@@ -183,14 +209,14 @@ pub fn summaries(settings: &Settings) -> Vec<ReminderSummary> {
 /// the key, unknown keys stay), or append it. Answers whether anything changed.
 fn upsert_in(list: &mut Vec<Value>, reminder: Value) -> Result<bool, String> {
     let Value::Object(incoming) = reminder else {
-        return Err("A reminder is an object".into());
+        return Err(t("rs-reminder-convert-err-not-object"));
     };
     let id = incoming
         .get("id")
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .ok_or("A reminder needs an id")?
+        .ok_or_else(|| t("rs-reminder-convert-err-missing-id"))?
         .to_string();
     match list.iter_mut().find(|r| id_of(r) == id) {
         Some(stored) => {
@@ -219,7 +245,7 @@ fn move_in(list: &mut Vec<Value>, id: &str, to: usize) -> Result<bool, String> {
     let from = list
         .iter()
         .position(|r| id_of(r) == id)
-        .ok_or("That reminder is gone")?;
+        .ok_or_else(|| t("rs-reminder-convert-err-gone"))?;
     let to = to.min(list.len() - 1);
     if from == to {
         return Ok(false);
@@ -233,7 +259,7 @@ fn set_enabled_in(list: &mut [Value], id: &str, enabled: bool) -> Result<bool, S
     let stored = list
         .iter_mut()
         .find(|r| id_of(r) == id)
-        .ok_or("That reminder is gone")?;
+        .ok_or_else(|| t("rs-reminder-convert-err-gone"))?;
     if stored.get("enabled").and_then(Value::as_bool) == Some(enabled) {
         return Ok(false);
     }
@@ -242,7 +268,7 @@ fn set_enabled_in(list: &mut [Value], id: &str, enabled: bool) -> Result<bool, S
             map.insert("enabled".to_string(), Value::Bool(enabled));
             Ok(true)
         }
-        None => Err("That reminder is damaged".into()),
+        None => Err(t("rs-reminder-convert-err-damaged")),
     }
 }
 
@@ -332,29 +358,40 @@ fn prepare_text(message: &str) -> (String, Vec<Change>) {
         text = text[3..].trim_start().to_string();
         changes.push(change(
             "actions[0].texts",
-            "A rule can't start a message with /. The /me is dropped and the rest posts as plain text.",
+            t("rs-reminder-convert-note-slash-me-dropped"),
         ));
     } else if text.starts_with('/') {
         changes.push(change(
             "actions[0].texts",
-            "A rule can't post a line that starts with /. Change the message to turn the rule on.",
+            t("rs-reminder-convert-note-slash-prefix"),
         ));
     }
     let (rewritten, renamed) = rewrite_variables(&text);
     if !renamed.is_empty() {
         let list: Vec<String> = renamed
             .iter()
-            .map(|(was, now)| format!("{{{was}}} is now {{{now}}}"))
+            .map(|(was, now)| {
+                t_args(
+                    "rs-reminder-convert-note-var-renamed",
+                    &[
+                        ("from", FluentValue::from(format!("{{{was}}}"))),
+                        ("to", FluentValue::from(format!("{{{now}}}"))),
+                    ],
+                )
+            })
             .collect();
         changes.push(change(
             "actions[0].texts",
-            format!("Renamed for rules: {}.", list.join(", ")),
+            t_args(
+                "rs-reminder-convert-note-renamed",
+                &[("list", FluentValue::from(list.join(", ")))],
+            ),
         ));
     }
     if rewritten.contains("{message}") {
         changes.push(change(
             "actions[0].texts",
-            "A rule may repeat what a chatter wrote only in your own channel, for moderators and you.",
+            t("rs-reminder-convert-note-message-var"),
         ));
     }
     (rewritten, changes)
@@ -373,7 +410,7 @@ struct Built {
 /// `{ seconds, late_ok }`, a Delay `{ seconds }`.
 fn build_rule(r: &Reminder, env: &ConvertEnv) -> Result<Built, String> {
     let kind = ReminderKind::from_word(r.trigger.as_str())
-        .ok_or("This reminder's trigger isn't one a rule can use")?;
+        .ok_or_else(|| t("rs-reminder-convert-err-unsupported-trigger"))?;
     let mut changes: Vec<Change> = Vec::new();
     let (text, text_changes) = prepare_text(&r.message);
     changes.extend(text_changes);
@@ -382,7 +419,10 @@ fn build_rule(r: &Reminder, env: &ConvertEnv) -> Result<Built, String> {
     if repeats > 1 {
         changes.push(change(
             "repeat_count",
-            format!("A rule posts once each time. This reminder posts {repeats} copies."),
+            t_args(
+                "rs-reminder-convert-note-repeats",
+                &[("count", FluentValue::from(repeats as i64))],
+            ),
         ));
     }
 
@@ -410,9 +450,9 @@ fn build_rule(r: &Reminder, env: &ConvertEnv) -> Result<Built, String> {
             if secs > 172_800 {
                 changes.push(change(
                     "when.seconds",
-                    format!(
-                        "An uptime of {} is more than the 48 hours (172,800 seconds) a rule can wait. Pick a shorter one to turn the rule on.",
-                        long_duration(secs)
+                    t_args(
+                        "rs-reminder-convert-note-uptime-too-long",
+                        &[("duration", FluentValue::from(long_duration(secs)))],
                     ),
                 ));
             }
@@ -438,9 +478,9 @@ fn build_rule(r: &Reminder, env: &ConvertEnv) -> Result<Built, String> {
     if kind == ReminderKind::Interval && !(300..=43_200).contains(&seconds) {
         changes.push(change(
             "when.every_seconds",
-            format!(
-                "Every {} is outside a rule's range (5 minutes to 12 hours). Pick a time in that range to turn the rule on.",
-                long_duration(seconds)
+            t_args(
+                "rs-reminder-convert-note-interval-out-of-range",
+                &[("duration", FluentValue::from(long_duration(seconds)))],
             ),
         ));
     }
@@ -450,7 +490,7 @@ fn build_rule(r: &Reminder, env: &ConvertEnv) -> Result<Built, String> {
     let owner_login = env.owner.login.to_lowercase();
     let (channels, other_chat) = match &pinned {
         None => (json!({ "kind": "watching" }), None),
-        Some(login) if login.is_empty() => return Err("Pick the reminder's channel first".into()),
+        Some(login) if login.is_empty() => return Err(t("rs-reminder-convert-err-pick-channel")),
         Some(login) if *login == owner_login => (json!({ "kind": "own" }), None),
         Some(login) => {
             let room = env
@@ -466,11 +506,14 @@ fn build_rule(r: &Reminder, env: &ConvertEnv) -> Result<Built, String> {
         }
     };
     if let Some(login) = &other_chat {
-        let words = if env.other_channels_on {
-            format!("#{login} isn't your chat. A rule posts there at most once per gap (Other channels, above).")
-        } else {
-            format!("#{login} isn't your chat. A rule posts there only while Other channels is on in Automations, and then at most once per gap.")
-        };
+        let words = t_args(
+            if env.other_channels_on {
+                "rs-reminder-convert-note-other-channel-on"
+            } else {
+                "rs-reminder-convert-note-other-channel-off"
+            },
+            &[("login", FluentValue::from(login.as_str()))],
+        );
         changes.push(change("only_if.channels", words));
     }
 
@@ -489,26 +532,26 @@ fn build_rule(r: &Reminder, env: &ConvertEnv) -> Result<Built, String> {
     if kind == ReminderKind::Keyword {
         changes.push(change(
             "when",
-            "Messages from any of your signed-in accounts no longer trigger it. A reminder only ignored your main account's.",
+            t("rs-reminder-convert-note-own-accounts"),
         ));
         if spec.cooldown_s == 0 {
             changes.push(change(
                 "limits.rule_cooldown_seconds",
-                "No cooldown now meets a rule's rate hold (6 in 60 seconds) and at most 120 an hour.",
+                t("rs-reminder-convert-note-no-cooldown"),
             ));
         }
     }
 
     changes.push(change(
         "send_as",
-        format!(
-            "Posts as @{} from now on. A reminder posts as whichever account is your main one when it fires.",
-            env.owner.login
+        t_args(
+            "rs-reminder-convert-note-send-as",
+            &[("login", FluentValue::from(env.owner.login.as_str()))],
         ),
     ));
     changes.push(change(
         "enabled",
-        "Rules follow the Off, Test and On status at the top of this page and pause while the phone is in the background. Reminders follow their own switches.",
+        t("rs-reminder-convert-note-status-control"),
     ));
 
     let owner = serde_json::to_value(&env.owner).unwrap_or(Value::Null);
@@ -537,7 +580,13 @@ fn build_rule(r: &Reminder, env: &ConvertEnv) -> Result<Built, String> {
             label
         }
     };
-    let name: String = format!("Reminder: {base}").chars().take(60).collect();
+    let name: String = t_args(
+        "rs-reminder-convert-rule-name",
+        &[("base", FluentValue::from(base))],
+    )
+    .chars()
+    .take(60)
+    .collect();
     let rule = json!({
         "id": "",
         "name": name.trim(),
@@ -585,9 +634,9 @@ pub fn convert_in(
     let index = list
         .iter()
         .position(|r| id_of(r) == id)
-        .ok_or("That reminder is gone")?;
+        .ok_or_else(|| t("rs-reminder-convert-err-gone"))?;
     let reminder: Reminder = serde_json::from_value(list[index].clone())
-        .map_err(|_| "This reminder can't be read".to_string())?;
+        .map_err(|_| t("rs-reminder-convert-err-unreadable"))?;
     let origin = format!("reminder:{id}");
     let group = &settings.automations;
     let rule_exists = group
@@ -595,12 +644,12 @@ pub fn convert_in(
         .iter()
         .any(|raw| raw.get("origin").and_then(Value::as_str) == Some(origin.as_str()));
     if rule_exists || group.converted_reminders.iter().any(|c| c == id) {
-        return Err("Already a rule".into());
+        return Err(t("rs-reminder-convert-err-already-rule"));
     }
 
     let built = build_rule(&reminder, env)?;
     let mut rule = Rule::from_value(&built.rule)
-        .map_err(|_| "This reminder can't become a rule".to_string())?;
+        .map_err(|_| t("rs-reminder-convert-err-cannot-convert"))?;
     let spec = spec_of(&reminder);
     let (trigger_kind, scope_kind, scope_key, send_to) = ClaimAs::shape_of(&rule);
     rule.claim_as = Some(ClaimAs {
@@ -647,7 +696,7 @@ pub fn restore_in(settings: &mut Settings, id: &str) -> Result<bool, String> {
     let index = list
         .iter()
         .position(|r| id_of(r) == id)
-        .ok_or("That reminder is gone")?;
+        .ok_or_else(|| t("rs-reminder-convert-err-gone"))?;
     if !settings
         .automations
         .converted_reminders

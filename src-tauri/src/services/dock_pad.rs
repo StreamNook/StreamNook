@@ -10,7 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::services::command_catalog::{lock_for, Builtin, UserCommand, BUILTINS};
+use crate::services::command_catalog::{localized_lock_for, Builtin, UserCommand, BUILTINS};
 use crate::services::i18n::t;
 use crate::services::slash_dispatch::{custom_command_wins, expand_with, find_user_command, resolve_alias, script_steps};
 // `script_steps` answers `ScriptRefusal` on a refused script: the pad treats it as running nothing.
@@ -82,7 +82,7 @@ fn lock(b: &Builtin, role: Option<&str>) -> Option<String> {
     if b.category == "Channel" && role == "viewer" {
         return Some(t("rs-dock-pad-lock-mod-or-editor"));
     }
-    lock_for(b.category, is_mod, is_broadcaster).map(str::to_string)
+    localized_lock_for(b.category, is_mod, is_broadcaster)
 }
 
 /// The command "/name" runs here: a custom command where it wins the name, else the built-in.
@@ -197,7 +197,7 @@ pub fn pad(saved: Option<&[String]>, user: &[UserCommand], role: Option<&str>, p
                         row.shadowed_by = Some(format!("custom:{}", uc.trigger.to_lowercase()));
                     }
                     if row.lock.is_none() && row.shadowed_by.is_none() {
-                        chip = Some(PadChip { entry: entry.clone(), label: row.label.clone(), description: b.description.to_string(), run: builtin_run(b).to_string() });
+                        chip = Some(PadChip { entry: entry.clone(), label: row.label.clone(), description: b.localized_description(), run: builtin_run(b).to_string() });
                     }
                 }
             }

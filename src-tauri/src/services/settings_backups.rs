@@ -106,11 +106,12 @@ pub fn list() -> Vec<BackupInfo> {
 /// A kept copy's settings, by day.
 pub fn read(id: &str) -> Result<Value, String> {
     if !id.chars().all(|c| c.is_ascii_digit() || c == '-') {
-        return Err("That backup does not exist.".into());
+        return Err(crate::services::i18n::t("rs-settings-backups-not-found"));
     }
-    let dir = dir().ok_or("No backups folder.")?;
-    let text = std::fs::read_to_string(dir.join(file_name(id))).map_err(|_| "That backup does not exist.".to_string())?;
-    serde_json::from_str(&text).map_err(|_| "That backup could not be read.".to_string())
+    let dir = dir().ok_or_else(|| crate::services::i18n::t("rs-settings-backups-no-folder"))?;
+    let text = std::fs::read_to_string(dir.join(file_name(id)))
+        .map_err(|_| crate::services::i18n::t("rs-settings-backups-not-found"))?;
+    serde_json::from_str(&text).map_err(|_| crate::services::i18n::t("rs-settings-backups-unreadable"))
 }
 
 /// The settings rebuilt from `backup` over a fresh install: every portable key

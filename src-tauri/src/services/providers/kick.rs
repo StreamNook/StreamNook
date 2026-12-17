@@ -20,12 +20,14 @@ use super::{
 use crate::models::chat_layout::{
     Badge, ChatMessage, LayoutResult, MessageMetadata, MessageSegment, ReplyInfo,
 };
+use crate::services::i18n;
 use crate::services::seventv_eventapi;
 use crate::utils::capped::{capped, put_keeping, Capped};
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use futures::{SinkExt, StreamExt};
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
@@ -367,12 +369,12 @@ impl ChatProvider for KickProvider {
         };
 
         let Some(token) = crate::services::kick_auth_service::access_token().await else {
-            return Ok(drop("Connect your Kick account to send"));
+            return Ok(drop(&i18n::t("rs-kick-connect-to-send")));
         };
         // The official chat API addresses the channel by its numeric broadcaster
         // user id, which we captured into the channel metadata during resolve.
         let Some(broadcaster_user_id) = channel_meta(&slug).and_then(|m| m.user_id) else {
-            return Ok(drop("Kick channel isn't resolved yet — try again in a moment"));
+            return Ok(drop(&i18n::t("rs-kick-channel-not-resolved")));
         };
 
         // Kick renders a native emote only from its `[emote:id:name]` token, so
@@ -400,7 +402,10 @@ impl ChatProvider for KickProvider {
             let status = resp.status();
             let body = resp.text().await.unwrap_or_default();
             log::warn!("[Kick] send failed (HTTP {}): {}", status, body);
-            return Ok(drop(&format!("Kick send failed (HTTP {status})")));
+            return Ok(drop(&i18n::t_args(
+                "rs-kick-send-failed",
+                &[("status", FluentValue::from(status.to_string()))],
+            )));
         }
         // A typed send counts toward Kick's pace for automated posts and is
         // never refused by it; the result below is exactly what it was.
@@ -597,7 +602,7 @@ pub async fn ban_user(
 ) -> Result<()> {
     let token = crate::services::kick_auth_service::access_token()
         .await
-        .ok_or_else(|| anyhow!("Connect your Kick account to moderate"))?;
+        .ok_or_else(|| anyhow!("{}", i18n::t("rs-kick-connect-to-moderate")))?;
     let mut body = json!({
         "broadcaster_user_id": broadcaster_user_id,
         "user_id": target_user_id,
@@ -617,7 +622,16 @@ pub async fn ban_user(
     if !resp.status().is_success() {
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
-        return Err(anyhow!("Kick ban failed (HTTP {}): {}", status, text));
+        return Err(anyhow!(
+            "{}",
+            i18n::t_args(
+                "rs-kick-ban-failed",
+                &[
+                    ("status", FluentValue::from(status.to_string())),
+                    ("body", FluentValue::from(text)),
+                ],
+            )
+        ));
     }
     Ok(())
 }
@@ -626,7 +640,7 @@ pub async fn ban_user(
 pub async fn unban_user(broadcaster_user_id: u64, target_user_id: u64) -> Result<()> {
     let token = crate::services::kick_auth_service::access_token()
         .await
-        .ok_or_else(|| anyhow!("Connect your Kick account to moderate"))?;
+        .ok_or_else(|| anyhow!("{}", i18n::t("rs-kick-connect-to-moderate")))?;
     let resp = crate::services::http::client_unbounded()
         .delete("https://api.kick.com/public/v1/moderation/bans")
         .bearer_auth(&token)
@@ -639,7 +653,16 @@ pub async fn unban_user(broadcaster_user_id: u64, target_user_id: u64) -> Result
     if !resp.status().is_success() {
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
-        return Err(anyhow!("Kick unban failed (HTTP {}): {}", status, text));
+        return Err(anyhow!(
+            "{}",
+            i18n::t_args(
+                "rs-kick-unban-failed",
+                &[
+                    ("status", FluentValue::from(status.to_string())),
+                    ("body", FluentValue::from(text)),
+                ],
+            )
+        ));
     }
     Ok(())
 }
@@ -649,7 +672,7 @@ pub async fn unban_user(broadcaster_user_id: u64, target_user_id: u64) -> Result
 pub async fn delete_message(message_id: &str) -> Result<()> {
     let token = crate::services::kick_auth_service::access_token()
         .await
-        .ok_or_else(|| anyhow!("Connect your Kick account to moderate"))?;
+        .ok_or_else(|| anyhow!("{}", i18n::t("rs-kick-connect-to-moderate")))?;
     let url = format!("https://api.kick.com/public/v1/chat/{}", message_id);
     let resp = crate::services::http::client_unbounded()
         .delete(&url)
@@ -659,7 +682,16 @@ pub async fn delete_message(message_id: &str) -> Result<()> {
     if !resp.status().is_success() {
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
-        return Err(anyhow!("Kick delete failed (HTTP {}): {}", status, text));
+        return Err(anyhow!(
+            "{}",
+            i18n::t_args(
+                "rs-kick-delete-failed",
+                &[
+                    ("status", FluentValue::from(status.to_string())),
+                    ("body", FluentValue::from(text)),
+                ],
+            )
+        ));
     }
     Ok(())
 }
@@ -1965,10 +1997,25 @@ fn parse_subscription(frame: &Value, channel_key: &str) -> Option<ChatMessage> {
     let (msg_id, system_msg) = if months > 1 {
         (
             "resub",
-            format!("{} subscribed for {} months!", username, months),
+            i18n::t_args(
+                "rs-kick-resub",
+                &[
+                    ("user", FluentValue::from(username.as_str())),
+                    (
+                        "months",
+                        FluentValue::from(i64::try_from(months).unwrap_or(i64::MAX)),
+                    ),
+                ],
+            ),
         )
     } else {
-        ("sub", format!("{} subscribed!", username))
+        (
+            "sub",
+            i18n::t_args(
+                "rs-kick-sub",
+                &[("user", FluentValue::from(username.as_str()))],
+            ),
+        )
     };
     let mut msg = build_event_message(channel_key, &username, msg_id, &system_msg, &user_id);
     // Carry the cumulative months in the Twitch tag vocabulary so the activity feed's
@@ -1991,7 +2038,7 @@ fn parse_gifted_subs(frame: &Value, channel_key: &str) -> Option<ChatMessage> {
     let data: Value = serde_json::from_str(frame.get("data")?.as_str()?).ok()?;
     let gifter = name_from(data.get("gifter_username"))
         .or_else(|| name_from(data.get("gifter")))
-        .unwrap_or_else(|| "Anonymous".to_string());
+        .unwrap_or_else(|| i18n::t("rs-kick-anonymous"));
     let recipients: Vec<String> = data
         .get("gifted_usernames")
         .or_else(|| data.get("giftees"))
@@ -2005,12 +2052,27 @@ fn parse_gifted_subs(frame: &Value, channel_key: &str) -> Option<ChatMessage> {
     let (msg_id, system_msg) = if recipients.len() == 1 {
         (
             "subgift",
-            format!("{} gifted a subscription to {}!", gifter, recipients[0]),
+            i18n::t_args(
+                "rs-kick-sub-gift-single",
+                &[
+                    ("gifter", FluentValue::from(gifter.as_str())),
+                    ("user", FluentValue::from(recipients[0].as_str())),
+                ],
+            ),
         )
     } else {
         (
             "submysterygift",
-            format!("{} gifted {} subscriptions!", gifter, recipients.len()),
+            i18n::t_args(
+                "rs-kick-sub-gift-multi",
+                &[
+                    ("gifter", FluentValue::from(gifter.as_str())),
+                    (
+                        "count",
+                        FluentValue::from(i64::try_from(recipients.len()).unwrap_or(i64::MAX)),
+                    ),
+                ],
+            ),
         )
     };
     // The gifter is the actor on this row, so their id (when the payload carries
@@ -2338,7 +2400,13 @@ fn parse_badges(identity: Option<&Value>, slug: &str) -> Vec<Badge> {
             // Friendly tooltip: "Level 16" when the metadata carries a level.
             let level = b.pointer("/metadata/level").and_then(|l| l.as_u64());
             let title = match (name, level) {
-                ("level", Some(n)) => format!("Level {}", n),
+                ("level", Some(n)) => i18n::t_args(
+                    "rs-kick-badge-level",
+                    &[(
+                        "level",
+                        FluentValue::from(i64::try_from(n).unwrap_or(i64::MAX)),
+                    )],
+                ),
                 _ => name.to_string(),
             };
             ordered.push((
@@ -2960,7 +3028,7 @@ fn kick_slug_spellings(name: &str) -> Vec<String> {
 pub async fn resolve_slug(name: &str) -> Result<String, String> {
     let name = name.trim().trim_start_matches('@').to_ascii_lowercase();
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
-        return Err("That isn't a Kick channel name.".to_string());
+        return Err(i18n::t("rs-kick-invalid-channel-name"));
     }
     let mut unreachable = false;
     for spelling in kick_slug_spellings(&name) {
@@ -2973,7 +3041,10 @@ pub async fn resolve_slug(name: &str) -> Result<String, String> {
     if unreachable {
         Ok(name)
     } else {
-        Err(format!("No Kick channel called \"{}\". Check the spelling.", name))
+        Err(i18n::t_args(
+            "rs-kick-channel-not-found",
+            &[("name", FluentValue::from(name.as_str()))],
+        ))
     }
 }
 

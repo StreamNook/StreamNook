@@ -125,8 +125,8 @@ impl Needs {
 /// One kind of widget: its words for the gallery, its sizes and its heights per size.
 pub struct Kind {
     pub kind: &'static str,
-    pub name: &'static str,
-    pub line: &'static str,
+    pub name_key: &'static str,
+    pub line_key: &'static str,
     /// Allowed sizes, smallest first.
     pub sizes: &'static [Size],
     pub default: Size,
@@ -141,47 +141,78 @@ pub struct Kind {
     /// leftover past its maximum, folds out of a strip shorter than its minimum, and gets its
     /// large size back once a fold frees the room (DOCK.md slice 3).
     pub working: bool,
-    /// What the card says when it has nothing to show ("" when it never needs to).
+    /// Catalog key for what the card says when it has nothing to show ("" when it never needs to).
+    pub empty_key: &'static str,
+    /// Legacy English empty line kept for `commands/dock_cards.rs` until it switches to `empty_text()`.
     pub empty: &'static str,
+}
+
+impl Kind {
+    pub fn name_key(&self) -> &'static str {
+        self.name_key
+    }
+
+    pub fn line_key(&self) -> &'static str {
+        self.line_key
+    }
+
+    pub fn empty_key(&self) -> &'static str {
+        self.empty_key
+    }
+
+    pub fn name_text(&self) -> String {
+        crate::services::i18n::t(self.name_key())
+    }
+
+    pub fn line_text(&self) -> String {
+        crate::services::i18n::t(self.line_key())
+    }
+
+    pub fn empty_text(&self) -> Option<String> {
+        (!self.empty_key.is_empty()).then(|| crate::services::i18n::t(self.empty_key()))
+    }
 }
 
 /// Every widget kind, in the gallery's order.
 pub const KINDS: [Kind; 12] = [
     Kind {
         kind: "drops",
-        name: "Drops",
-        line: "Your drop progress on this channel, reward by reward.",
+        name_key: "rs-watch-dock-drops-name",
+        line_key: "rs-watch-dock-drops-line",
         sizes: &[Size::Medium, Size::Large],
         default: Size::Medium,
         min: [0.0, 132.0, 240.0],
         max: [0.0, 200.0, 340.0],
         needs: Needs::Anyone,
         working: false,
+        empty_key: "",
         empty: "",
     },
     Kind {
         kind: "points",
-        name: "Channel points",
-        line: "Your balance here, and the bonus when it is ready.",
+        name_key: "rs-watch-dock-points-name",
+        line_key: "rs-watch-dock-points-line",
         sizes: &[Size::Small, Size::Medium],
         default: Size::Small,
         min: [104.0, 96.0, 0.0],
         max: [150.0, 130.0, 0.0],
         needs: Needs::Anyone,
         working: false,
+        empty_key: "",
         empty: "",
     },
     // The app's own hype train bar, drawn as is: a full-width strip, so medium only.
     Kind {
         kind: "hype_train",
-        name: "Hype train",
-        line: "The level, how close the next one is and the time left.",
+        name_key: "rs-watch-dock-hype-train-name",
+        line_key: "rs-watch-dock-hype-train-line",
         sizes: &[Size::Medium],
         default: Size::Medium,
         min: [0.0, 64.0, 0.0],
         max: [0.0, 76.0, 0.0],
         needs: Needs::Anyone,
         working: false,
+        empty_key: "",
         empty: "",
     },
     // One card for everything about the stream: who is live and for how long, the viewers and their line, your
@@ -189,8 +220,8 @@ pub const KINDS: [Kind; 12] = [
     // `live_pulse` and `together` widgets read as this one (`merged_kind`).
     Kind {
         kind: "streamer",
-        name: "This stream",
-        line: "Who is live, how many are watching, your time here and who they stream with.",
+        name_key: "rs-watch-dock-streamer-name",
+        line_key: "rs-watch-dock-streamer-line",
         sizes: &[Size::Medium, Size::Large],
         default: Size::Medium,
         // Medium: the face row and one facts row (links join when the row grows to its max).
@@ -198,49 +229,53 @@ pub const KINDS: [Kind; 12] = [
         max: [0.0, 172.0, 380.0],
         needs: Needs::Anyone,
         working: false,
+        empty_key: "",
         empty: "",
     },
     // Slice 2 (DOCK.md P1 to P25).
     Kind {
         kind: "emote_board",
-        name: "Emote board",
-        line: "The emotes chat is using most right now, and how fast it is moving.",
+        name_key: "rs-watch-dock-emote-board-name",
+        line_key: "rs-watch-dock-emote-board-line",
         sizes: &[Size::Medium],
         default: Size::Medium,
         min: [0.0, 132.0, 0.0],
         max: [0.0, 170.0, 0.0],
         needs: Needs::Anyone,
         working: false,
+        empty_key: "",
         empty: "",
     },
     Kind {
         kind: "second_chat",
-        name: "Second chat",
-        line: "Another chat beside this one, right in the dock.",
+        name_key: "rs-watch-dock-second-chat-name",
+        line_key: "rs-watch-dock-second-chat-line",
         sizes: &[Size::Medium, Size::Large],
         default: Size::Large,
         min: [0.0, 150.0, 240.0],
         max: [0.0, 220.0, 420.0],
         needs: Needs::Anyone,
         working: false,
+        empty_key: "",
         empty: "",
     },
     Kind {
         kind: "mentions",
-        name: "Your mentions",
-        line: "The latest times someone said your name.",
+        name_key: "rs-watch-dock-mentions-name",
+        line_key: "rs-watch-dock-mentions-line",
         sizes: &[Size::Small, Size::Medium],
         default: Size::Medium,
         min: [150.0, 120.0, 0.0],
         max: [170.0, 150.0, 0.0],
         needs: Needs::Anyone,
         working: false,
+        empty_key: "",
         empty: "",
     },
     Kind {
         kind: "clips",
-        name: "Clips this stream",
-        line: "The newest clips from this broadcast.",
+        name_key: "rs-watch-dock-clips-name",
+        line_key: "rs-watch-dock-clips-line",
         sizes: &[Size::Medium, Size::Large],
         default: Size::Medium,
         // Medium holds one clip row (its 81 pt thumbnail under the label); taller is blank glass.
@@ -248,28 +283,30 @@ pub const KINDS: [Kind; 12] = [
         max: [0.0, 150.0, 340.0],
         needs: Needs::Anyone,
         working: false,
+        empty_key: "",
         empty: "",
     },
     // The player's controls in one card: the volume, mute and the sleep timer (small stacks
     // them, medium sets them side by side). An old saved `sleep_timer` reads as this one.
     Kind {
         kind: "sound",
-        name: "Sound and sleep",
-        line: "The volume, mute and a sleep timer, right beside the stream.",
+        name_key: "rs-watch-dock-sound-name",
+        line_key: "rs-watch-dock-sound-line",
         sizes: &[Size::Small, Size::Medium],
         default: Size::Small,
         min: [136.0, 104.0, 0.0],
         max: [160.0, 124.0, 0.0],
         needs: Needs::Anyone,
         working: false,
+        empty_key: "",
         empty: "",
     },
     // Slice 3: the working cards (DOCK.md "Slice 3 design" and revisions 1 to 11). Their slots
     // have fixed heights, summed from their parts (padding 28, header 44, gaps 8).
     Kind {
         kind: "channel",
-        name: "Your channel",
-        line: "Your title and category, ads, polls, predictions and raids.",
+        name_key: "rs-watch-dock-channel-name",
+        line_key: "rs-watch-dock-channel-line",
         sizes: &[Size::Medium, Size::Large],
         default: Size::Medium,
         // Medium: the 54 pt title row as the header, then one chip row (28 + 54 + 8 + 30 = 120).
@@ -277,12 +314,13 @@ pub const KINDS: [Kind; 12] = [
         max: [0.0, 150.0, 380.0],
         needs: Needs::Editor,
         working: true,
+        empty_key: "rs-watch-dock-channel-empty",
         empty: "Nothing to manage here right now.",
     },
     Kind {
         kind: "moderation",
-        name: "Moderation",
-        line: "Chat modes, what AutoMod is holding and the latest mod actions.",
+        name_key: "rs-watch-dock-moderation-name",
+        line_key: "rs-watch-dock-moderation-line",
         sizes: &[Size::Medium, Size::Large],
         default: Size::Medium,
         // Medium: header, the mode grid (2 x 36 + 8) and the held slot (58): 28 + 44 + 8 + 80
@@ -293,12 +331,13 @@ pub const KINDS: [Kind; 12] = [
         max: [0.0, 250.0, 340.0],
         needs: Needs::Moderator,
         working: true,
+        empty_key: "rs-watch-dock-moderation-empty",
         empty: "Chat's calm. Nothing held.",
     },
     Kind {
         kind: "commands",
-        name: "Commands",
-        line: "Your go-to chat commands, one tap away.",
+        name_key: "rs-watch-dock-commands-name",
+        line_key: "rs-watch-dock-commands-line",
         sizes: &[Size::Small, Size::Medium, Size::Large],
         default: Size::Medium,
         // Small and medium: header and two chip rows (28 + 44 + 8 + 30 + 6 + 30 = 146).
@@ -306,6 +345,7 @@ pub const KINDS: [Kind; 12] = [
         max: [176.0, 184.0, 380.0],
         needs: Needs::Anyone,
         working: true,
+        empty_key: "rs-watch-dock-commands-empty",
         empty: "Pin the commands you use most.",
     },
 ];
@@ -346,8 +386,8 @@ pub fn registry() -> Vec<RegistryRow> {
         .iter()
         .map(|k| RegistryRow {
             kind: k.kind.to_string(),
-            name: k.name.to_string(),
-            line: k.line.to_string(),
+            name: k.name_text(),
+            line: k.line_text(),
             sizes: k.sizes.iter().map(|s| s.word().to_string()).collect(),
             default: k.default.word().to_string(),
             min: k.min,
@@ -355,7 +395,7 @@ pub fn registry() -> Vec<RegistryRow> {
             chat_copy: chat_copy(k.kind).map(str::to_string),
             needs: k.needs.word().to_string(),
             working: k.working,
-            empty: (!k.empty.is_empty()).then(|| k.empty.to_string()),
+            empty: k.empty_text(),
         })
         .collect()
 }
@@ -599,8 +639,8 @@ fn gallery(widgets: &[DockWidget], role: Option<&str>) -> Vec<GalleryItem> {
         .filter(|k| k.needs.met_by(role) && !widgets.iter().any(|w| w.kind == k.kind))
         .map(|k| GalleryItem {
             kind: k.kind.to_string(),
-            name: k.name.to_string(),
-            line: k.line.to_string(),
+            name: k.name_text(),
+            line: k.line_text(),
             sizes: k.sizes.to_vec(),
             size: k.default,
         })
@@ -1599,7 +1639,7 @@ mod tests {
     #[test]
     fn every_kind_has_words_sizes_and_heights() {
         for k in &KINDS {
-            assert!(!k.name.is_empty() && k.line.ends_with('.'));
+            assert!(!k.name_text().is_empty() && k.line_text().ends_with('.'));
             assert!(k.sizes.contains(&k.default));
             assert!(k.sizes.iter().any(|s| *s != Size::Small), "{}: a lone small needs a two-column size", k.kind);
             for s in [Size::Small, Size::Medium, Size::Large] {
@@ -1610,6 +1650,20 @@ mod tests {
         }
         for (k, s) in DEFAULT_WIDGETS {
             assert!(kind_of(k).is_some_and(|i| i.sizes.contains(&s)));
+        }
+    }
+
+    #[test]
+    fn every_kind_key_resolves_in_every_locale() {
+        for &locale in sn_i18n::LocaleId::ALL {
+            let tr = sn_i18n::Translator::new(locale);
+            for k in &KINDS {
+                assert!(tr.try_t(k.name_key()).is_some(), "{:?} missing {}", locale, k.name_key());
+                assert!(tr.try_t(k.line_key()).is_some(), "{:?} missing {}", locale, k.line_key());
+                if !k.empty_key().is_empty() {
+                    assert!(tr.try_t(k.empty_key()).is_some(), "{:?} missing {}", locale, k.empty_key());
+                }
+            }
         }
     }
 

@@ -20,9 +20,6 @@ pub const KEEP_FOR: Duration = Duration::from_secs(10 * 60);
 /// At most this many settled message ids per room.
 pub const MAX_SETTLED: usize = 32;
 
-pub const DENIED_REASON: &str = "a moderator didn't approve it";
-pub const INVALID_REASON: &str = "it can't be posted";
-
 /// A line AutoMod is holding, as the send knew it.
 #[derive(Debug, Clone, Copy)]
 pub struct HeldLine<'a> {
@@ -170,8 +167,14 @@ impl OwnLineHolds {
         }
         let (code, reason) = match status {
             "approved" => (None, None),
-            "denied" => (Some("automod_denied"), Some(DENIED_REASON)),
-            "invalid" => (Some("automod_invalid"), Some(INVALID_REASON)),
+            "denied" => (
+                Some("automod_denied"),
+                Some(crate::services::i18n::t("rs-own-line-holds-denied")),
+            ),
+            "invalid" => (
+                Some("automod_invalid"),
+                Some(crate::services::i18n::t("rs-own-line-holds-invalid")),
+            ),
             _ => return None,
         };
         let line = room.take_match(user_id, text)?;
@@ -183,7 +186,7 @@ impl OwnLineHolds {
                     local_id: line.local_id,
                     kind: RefusalKind::Refused,
                     code: code.to_string(),
-                    reason: reason.to_string(),
+                    reason,
                     text: line.text,
                     reply_parent_id: None,
                     slow_mode_wait_ms: None,

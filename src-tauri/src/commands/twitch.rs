@@ -3,9 +3,11 @@ use crate::models::stream::{TwitchClip, TwitchStream, TwitchVideo};
 use crate::models::user::{ChannelInfo, UserInfo};
 use crate::services::clip_session::ClipFail;
 use crate::services::drops_auth_service::DropsAuthService;
+use crate::services::i18n;
 use crate::services::twitch_service::{DeviceCodeInfo, TokenHealthStatus, TwitchService};
 use anyhow::Result;
 use log::{debug, error, warn};
+use sn_i18n::FluentValue;
 use std::path::PathBuf;
 use std::sync::Arc;
 use crate::rt::AppHandle;
@@ -448,12 +450,12 @@ pub struct MadeClip {
 /// Kept as they were until that sheet is gone.
 fn clip_failure_words(fail: &ClipFail) -> String {
     match fail {
-        ClipFail::Offline => "You can only clip a live stream".to_string(),
-        ClipFail::Reauth => "Sign in to Twitch again to make clips".to_string(),
-        ClipFail::EarlyLive => "This stream just started. Give it 30 seconds before clipping.".to_string(),
-        ClipFail::EarlyVod => "Play at least 30 seconds of the video first".to_string(),
-        ClipFail::Throttled => "Twitch is busy making clips. Try again in a minute.".to_string(),
-        _ => "Could not make a clip".to_string(),
+        ClipFail::Offline => i18n::t("rs-twitch-clip-live-only"),
+        ClipFail::Reauth => i18n::t("rs-twitch-clip-sign-in-again"),
+        ClipFail::EarlyLive => i18n::t("rs-twitch-clip-early-live"),
+        ClipFail::EarlyVod => i18n::t("rs-twitch-clip-early-vod"),
+        ClipFail::Throttled => i18n::t("rs-twitch-clip-busy"),
+        _ => i18n::t("rs-twitch-clip-failed"),
     }
 }
 
@@ -716,7 +718,7 @@ pub async fn clip_finish(
     let token = sessions.backend().token().await.ok();
     let owner = sessions.backend().owner();
     match sessions.feed(Ev::Finish { id, start, length, title, token, owner }) {
-        (Answer::Stale, _) => Err(clip_session::STALE_WORDS.to_string()),
+        (Answer::Stale, _) => Err(clip_session::stale_words()),
         (_, state) => Ok(state),
     }
 }
@@ -808,15 +810,14 @@ mod quick_clip_tests {
 /// screen). An unknown code keeps the code so a report can name it.
 fn raw_media_refusal(code: Option<&str>, detail: &str) -> String {
     match code {
-        Some("CHANNEL_NOT_CLIPPABLE") => "This channel has clips turned off.".to_string(),
-        Some("REQUEST_THROTTLED") => {
-            "Twitch is limiting clips right now. Wait a minute and try again.".to_string()
-        }
-        Some(other) => format!("Twitch won't make a clip here right now ({other})."),
-        None if detail.contains("THROTTLED") => {
-            "Twitch is limiting clips right now. Wait a minute and try again.".to_string()
-        }
-        None => "Twitch didn't answer with any footage. Try again in a moment.".to_string(),
+        Some("CHANNEL_NOT_CLIPPABLE") => i18n::t("rs-twitch-clip-channel-off"),
+        Some("REQUEST_THROTTLED") => i18n::t("rs-twitch-clip-throttled"),
+        Some(other) => i18n::t_args(
+            "rs-twitch-clip-refused-code",
+            &[("code", FluentValue::from(other))],
+        ),
+        None if detail.contains("THROTTLED") => i18n::t("rs-twitch-clip-throttled"),
+        None => i18n::t("rs-twitch-clip-no-footage"),
     }
 }
 
@@ -996,7 +997,7 @@ async fn begin_clip_edit_inner(
         return Err(ClipFail::Network);
     }
     Err(ClipFail::Words {
-        text: "The footage took too long to get ready. Try again in a moment.".to_string(),
+        text: i18n::t("rs-twitch-clip-footage-timeout"),
         retry: true,
     })
 }
@@ -1060,9 +1061,9 @@ async fn finalize_clip_inner(
         if code == "CONTENT_CHECK_UNAVAILABLE" && attempt == 0 {
             continue;
         }
-        return Err(ClipFail::Words { text: message.to_string(), retry });
+        return Err(ClipFail::Words { text: message, retry });
     }
-    Err(ClipFail::Words { text: clip_error_message("CONTENT_CHECK_UNAVAILABLE").0.to_string(), retry: true })
+    Err(ClipFail::Words { text: clip_error_message("CONTENT_CHECK_UNAVAILABLE").0, retry: true })
 }
 
 /// The code in a `createClipFromRawMedia` error: Twitch sends the code as a string, or an
@@ -1079,17 +1080,14 @@ fn clip_error_code(err: &serde_json::Value) -> Option<String> {
 /// `ClipCreationErrorCode`: CATALOG_DETECTED, CONTENT_CHECK_UNAVAILABLE, RAW_MEDIA_NOT_FOUND,
 /// TITLE_FAILED, UNAUTHORIZED, UNKNOWN), and whether trying again can help. A clip that Twitch
 /// refuses for copyrighted music, a refused title or a refused account never succeeds on a retry.
-fn clip_error_message(code: &str) -> (&'static str, bool) {
+fn clip_error_message(code: &str) -> (String, bool) {
     match code {
-        "CATALOG_DETECTED" => (
-            "Twitch won't make this clip because it has copyrighted music in it. Try a moment without music.",
-            false,
-        ),
-        "TITLE_FAILED" => ("Twitch didn't accept that title. Try a different one.", false),
-        "UNAUTHORIZED" => ("Twitch didn't let your account clip this channel.", false),
-        "CONTENT_CHECK_UNAVAILABLE" => ("Twitch's music check isn't answering right now. Try again in a minute.", true),
-        "RAW_MEDIA_NOT_FOUND" => ("The recording for this clip expired. Start the clip again.", true),
-        _ => ("Twitch couldn't make the clip. Try again.", true),
+        "CATALOG_DETECTED" => (i18n::t("rs-twitch-clip-copyright-music"), false),
+        "TITLE_FAILED" => (i18n::t("rs-twitch-clip-title-rejected"), false),
+        "UNAUTHORIZED" => (i18n::t("rs-twitch-clip-unauthorized"), false),
+        "CONTENT_CHECK_UNAVAILABLE" => (i18n::t("rs-twitch-clip-music-check-unavailable"), true),
+        "RAW_MEDIA_NOT_FOUND" => (i18n::t("rs-twitch-clip-recording-expired"), true),
+        _ => (i18n::t("rs-twitch-clip-create-failed"), true),
     }
 }
 
@@ -1340,7 +1338,7 @@ fn sign_in_popup(
     };
     let builder = crate::rt::WebviewWindowBuilder::new(app, &label, WebviewUrl::External(blank))
         .window_features(features)
-        .title("Sign in")
+        .title(i18n::t("common-sign-in"))
         .on_document_title_changed(|window, title| {
             let _ = window.set_title(&title);
         })
@@ -1548,14 +1546,19 @@ pub async fn mount_twitch_overlay(
 
     let main = app
         .get_webview_window("main")
-        .ok_or_else(|| "main window not found".to_string())?;
+        .ok_or_else(|| i18n::t("rs-twitch-main-window-not-found"))?;
     let profile = match profile.as_deref() {
         Some("kick-account") => crate::services::providers::kick::account_profile_dir(&app),
         Some("youtube-account") => crate::services::youtube_auth_service::youtube_profile_dir(),
         Some("tiktok-account") => crate::services::tiktok_auth_service::tiktok_profile_dir(),
         _ => active_twitch_web_profile_dir()?,
     };
-    let parsed = url.parse().map_err(|e| format!("Invalid URL: {}", e))?;
+    let parsed = url.parse().map_err(|e| {
+        i18n::t_args(
+            "rs-twitch-invalid-url",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     let mut builder = WebviewWindowBuilder::new(&app, label.clone(), WebviewUrl::External(parsed))
         .data_directory(profile)
@@ -1594,11 +1597,17 @@ pub async fn mount_twitch_overlay(
     // Linux, so there the ownership is written onto the X window after the
     // build (WM_TRANSIENT_FOR, which is what GTK's `parent` set underneath).
     #[cfg(not(target_os = "linux"))]
-    let builder = builder
-        .parent(&main)
-        .map_err(|e| format!("Failed to own overlay to main window: {}", e))?;
+    let builder = builder.parent(&main).map_err(|e| {
+        i18n::t_args(
+            "rs-twitch-overlay-own-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     let win = builder.build().map_err(|e| {
-        let msg = format!("Failed to open Twitch overlay window: {}", e);
+        let msg = i18n::t_args(
+            "rs-twitch-overlay-open-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        );
         error!("[overlay] {}", msg);
         msg
     })?;
@@ -1977,7 +1986,12 @@ pub async fn open_subscribe_window(
     provider: Option<String>,
 ) -> Result<String, String> {
     let (url, _) = subscribe_target(provider.as_deref(), &channel_login)?;
-    let title = title.unwrap_or_else(|| format!("Subscribe to {}", channel_login));
+    let title = title.unwrap_or_else(|| {
+        i18n::t_args(
+            "rs-twitch-subscribe-title",
+            &[("channel", FluentValue::from(channel_login.as_str()))],
+        )
+    });
     #[cfg(target_os = "android")]
     crate::twitch_login_plugin::open_overlay(&app, &url, &title)?;
     #[cfg(target_os = "ios")]
@@ -2048,11 +2062,11 @@ pub async fn open_charity_window(app: AppHandle, channel_login: String) -> Resul
     use crate::services::ios_sheet as overlay;
 
     let url = charity_url(&channel_login)?;
-    let title = "Donate";
+    let title = i18n::t("rs-twitch-donate-title");
     #[cfg(target_os = "android")]
-    crate::twitch_login_plugin::open_overlay(&app, &url, title)?;
+    crate::twitch_login_plugin::open_overlay(&app, &url, &title)?;
     #[cfg(target_os = "ios")]
-    crate::services::ios_sheet::open_overlay(&app, &url, title)?;
+    crate::services::ios_sheet::open_overlay(&app, &url, &title)?;
     let login = channel_login.trim().trim_start_matches('#').to_ascii_lowercase();
     let watched = app.clone();
     tauri::async_runtime::spawn(async move {

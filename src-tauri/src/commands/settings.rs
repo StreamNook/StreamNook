@@ -1,7 +1,9 @@
 use crate::models::settings::{AppState, FavoriteChannel, Settings};
 use crate::services::cache_service;
 use crate::services::favorite_channels::{self, ChannelPick, Lookup};
+use crate::services::i18n::{t, t_args};
 use crate::services::twitch_service::TwitchService;
+use sn_i18n::FluentValue;
 use std::time::Duration;
 use crate::services::live_notification_service::LiveNotification;
 use log::debug;
@@ -54,8 +56,12 @@ fn ensure_settings_flush_task() {
 
 /// Get the settings file path in the same directory as cache
 fn get_settings_path() -> Result<std::path::PathBuf, String> {
-    let app_dir = cache_service::get_app_data_dir()
-        .map_err(|e| format!("Failed to get app data directory: {}", e))?;
+    let app_dir = cache_service::get_app_data_dir().map_err(|e| {
+        t_args(
+            "rs-settings-app-data-dir-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     Ok(app_dir.join("settings.json"))
 }
 
@@ -71,9 +77,18 @@ pub async fn load_settings(state: State<'_, AppState>) -> Result<Settings, Strin
 /// deliberately: settings.json is a user-visible file.
 pub fn write_settings_to_disk_sync(settings: &Settings) -> Result<(), String> {
     let settings_path = get_settings_path()?;
-    let json = serde_json::to_string_pretty(settings)
-        .map_err(|e| format!("Failed to serialize settings: {}", e))?;
-    fs::write(&settings_path, json).map_err(|e| format!("Failed to write settings file: {}", e))?;
+    let json = serde_json::to_string_pretty(settings).map_err(|e| {
+        t_args(
+            "rs-settings-serialize-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
+    fs::write(&settings_path, json).map_err(|e| {
+        t_args(
+            "rs-settings-write-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     // Today's copy, which a settings.json that later fails to load is rebuilt from.
     crate::services::settings_backups::snapshot_if_due(settings);
     Ok(())
@@ -445,9 +460,9 @@ pub struct BootState {
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct SignInText {
     /// A full sentence, for a signed-out screen.
-    pub sentence: &'static str,
+    pub sentence: String,
     /// A short line, for a row that already says "Twitch".
-    pub short: &'static str,
+    pub short: String,
 }
 
 fn boot_state(settings: &Settings, signed_in: bool) -> BootState {
@@ -456,7 +471,7 @@ fn boot_state(settings: &Settings, signed_in: bool) -> BootState {
         needs_setup: !settings.setup_complete,
         signed_in,
         sign_in_reason: reason,
-        sign_in_text: reason.map(|r| SignInText { sentence: r.sentence(), short: r.short() }),
+        sign_in_text: reason.map(|r| SignInText { sentence: r.sentence_text(), short: r.short_text() }),
     }
 }
 
@@ -780,7 +795,7 @@ pub async fn set_channel_hidden(
                 avatar,
             );
             favorite_channels::identity(&pick, &favorite_channels::now_stamp())
-                .ok_or_else(|| "Couldn't work out which channel this is".to_string())?
+                .ok_or_else(|| t("rs-settings-unknown-channel"))?
         }
     };
     let settings = {
@@ -839,7 +854,7 @@ pub async fn set_hidden_channel_blocked(
         let s = state.settings.lock().map_err(|e| e.to_string())?;
         crate::services::hidden_channels::twitch_target(&s.hidden_channels, &id)
     }
-    .ok_or_else(|| "Only a hidden Twitch channel can be blocked here".to_string())?;
+    .ok_or_else(|| t("rs-settings-block-hidden-twitch-only"))?;
     if blocked {
         crate::services::twitch_service::TwitchService::block_user(&target).await
     } else {
@@ -1049,8 +1064,12 @@ fn apply_settings_patch(
             fields.insert(key, v);
         }
     }
-    let mut next: Settings =
-        serde_json::from_value(value).map_err(|e| format!("Invalid settings change: {e}"))?;
+    let mut next: Settings = serde_json::from_value(value).map_err(|e| {
+        t_args(
+            "rs-settings-invalid-change",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     // A window's copy of a backend-owned field is stale at best: `provider_follows`
     // is written by the follow commands, `drops` by the drops service, and
     // `channel_links` by the link service. A patch never overrides them.
@@ -1148,8 +1167,12 @@ pub(crate) const NON_PORTABLE_KEYS: &[&str] = &[
 /// Surfaced in the Backup tab so power users can find their settings on disk.
 #[tauri::command]
 pub async fn get_settings_dir() -> Result<String, String> {
-    let dir = cache_service::get_app_data_dir()
-        .map_err(|e| format!("Failed to get app data directory: {}", e))?;
+    let dir = cache_service::get_app_data_dir().map_err(|e| {
+        t_args(
+            "rs-settings-app-data-dir-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     Ok(dir.to_string_lossy().to_string())
 }
 
@@ -1159,8 +1182,12 @@ pub async fn get_settings_dir() -> Result<String, String> {
 #[tauri::command]
 pub async fn open_settings_folder(app: AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    let dir = cache_service::get_app_data_dir()
-        .map_err(|e| format!("Failed to get app data directory: {}", e))?;
+    let dir = cache_service::get_app_data_dir().map_err(|e| {
+        t_args(
+            "rs-settings-app-data-dir-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     app.opener()
         .open_path(dir.to_string_lossy().to_string(), None::<String>)
         .map_err(|e| format!("Failed to open settings folder: {}", e))
@@ -1169,7 +1196,7 @@ pub async fn open_settings_folder(app: AppHandle) -> Result<(), String> {
 #[cfg(target_os = "ios")]
 #[tauri::command]
 pub async fn open_settings_folder(_app: AppHandle) -> Result<(), String> {
-    Err(crate::ios_ffi::not_wired("Opening the settings folder"))
+    Err(crate::ios_ffi::not_wired(&t("rs-settings-ios-open-folder")))
 }
 
 /// Write the user's portable preferences to `path` (chosen via a save dialog on
@@ -1178,7 +1205,12 @@ pub async fn open_settings_folder(_app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub async fn export_settings(path: String, state: State<'_, AppState>) -> Result<(), String> {
     let json = portable_settings_json(&state)?;
-    fs::write(&path, json).map_err(|e| format!("Failed to write backup file: {}", e))?;
+    fs::write(&path, json).map_err(|e| {
+        t_args(
+            "rs-settings-write-backup-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     Ok(())
 }
 
@@ -1187,8 +1219,13 @@ fn portable_settings_json(state: &AppState) -> Result<String, String> {
     let settings = { state.settings.lock().unwrap().clone() };
     // One function for both the backup file and the daily copies.
     let value = crate::services::settings_backups::portable(&settings)
-        .ok_or_else(|| "Failed to serialize settings".to_string())?;
-    serde_json::to_string_pretty(&value).map_err(|e| format!("Failed to serialize settings: {}", e))
+        .ok_or_else(|| t("rs-settings-serialize-failed-plain"))?;
+    serde_json::to_string_pretty(&value).map_err(|e| {
+        t_args(
+            "rs-settings-serialize-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })
 }
 
 /// Settings > Backup > Settings file > Export on Android: the same file `export_settings` writes,
@@ -1211,7 +1248,12 @@ pub async fn share_settings_file(app: AppHandle, to: String, state: State<'_, Ap
     if let Some(dir) = dest.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    fs::write(&dest, json).map_err(|e| format!("Failed to write backup file: {}", e))?;
+    fs::write(&dest, json).map_err(|e| {
+        t_args(
+            "rs-settings-write-backup-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     let name = format!("streamnook-settings-{}.json", chrono::Local::now().format("%Y-%m-%d"));
     let result = match to.as_str() {
         "downloads" => match crate::twitch_login_plugin::save_to_downloads(&app, &dest, &name, MIME)? {
@@ -1235,8 +1277,8 @@ pub async fn share_settings_file(app: AppHandle, to: String, state: State<'_, Ap
 #[cfg(target_os = "android")]
 #[tauri::command]
 pub async fn import_settings_text(app: AppHandle, json: String, state: State<'_, AppState>) -> Result<(), String> {
-    let incoming: serde_json::Value = serde_json::from_str(&json)
-        .map_err(|_| "That file isn't a valid StreamNook settings backup.".to_string())?;
+    let incoming: serde_json::Value =
+        serde_json::from_str(&json).map_err(|_| t("rs-settings-invalid-backup"))?;
     // The import and the drops hand-off form one write: nothing saves drops
     // settings in between (this machine's start_at_login and told_keep_running
     // are kept by the import, the rest reaches the plugin and the tray).
@@ -1254,10 +1296,14 @@ pub async fn import_settings_text(app: AppHandle, json: String, state: State<'_,
 /// the frontend reloads to re-apply everything.
 #[tauri::command]
 pub async fn import_settings(app: AppHandle, path: String, state: State<'_, AppState>) -> Result<(), String> {
-    let contents =
-        fs::read_to_string(&path).map_err(|e| format!("Couldn't read that file: {}", e))?;
-    let incoming: serde_json::Value = serde_json::from_str(&contents)
-        .map_err(|_| "That file isn't a valid StreamNook settings backup.".to_string())?;
+    let contents = fs::read_to_string(&path).map_err(|e| {
+        t_args(
+            "rs-settings-read-file-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
+    let incoming: serde_json::Value =
+        serde_json::from_str(&contents).map_err(|_| t("rs-settings-invalid-backup"))?;
     let _write = crate::commands::drops::DROPS_SETTINGS_WRITE.lock().await;
     let imported = apply_imported_settings(&app, &state, &incoming)?;
     crate::commands::drops::apply_drops_settings(&app, &state, imported.drops, None).await
@@ -1272,18 +1318,22 @@ pub(crate) fn apply_imported_settings(
 ) -> Result<Settings, String> {
     let incoming_obj = incoming
         .as_object()
-        .ok_or_else(|| "That file isn't a valid StreamNook settings backup.".to_string())?;
+        .ok_or_else(|| t("rs-settings-invalid-backup"))?;
 
     // Start from the live settings so session/login keys survive, then overlay
     // every portable key the backup provides.
     let current = { state.settings.lock().map_err(|e| e.to_string())?.clone() };
-    let mut merged = serde_json::to_value(&current)
-        .map_err(|e| format!("Failed to read current settings: {}", e))?;
+    let mut merged = serde_json::to_value(&current).map_err(|e| {
+        t_args(
+            "rs-settings-read-current-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     let mut keys = Vec::new();
     {
         let merged_obj = merged
             .as_object_mut()
-            .ok_or_else(|| "Failed to read current settings.".to_string())?;
+            .ok_or_else(|| t("rs-settings-read-current-failed-plain"))?;
         for (key, val) in incoming_obj {
             if NON_PORTABLE_KEYS.contains(&key.as_str()) {
                 continue;
@@ -1293,8 +1343,12 @@ pub(crate) fn apply_imported_settings(
         }
     }
 
-    let mut imported: Settings = serde_json::from_value(merged)
-        .map_err(|e| format!("That backup isn't compatible with this version: {}", e))?;
+    let mut imported: Settings = serde_json::from_value(merged).map_err(|e| {
+        t_args(
+            "rs-settings-backup-incompatible",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     imported.lift_custom_theme_muted();
     imported.map_legacy_event_keys();
     keep_absent_vertical_view(incoming_obj, &current, &mut imported);
@@ -1391,101 +1445,98 @@ pub async fn send_test_notification(
     let mock_avatar_url = "https://static-cdn.jtvnw.net/jtv_user_pictures/xqc-profile_image-9298dca608632101-300x300.jpeg";
     let mock_game_image_url = "https://static-cdn.jtvnw.net/ttv-boxart/32982_IGDB-285x380.jpg";
 
-    // Fun randomized messages with personality
-    let messages: &[&str] = &[
-        "Why do you keep clicking me? 😭",
-        "I'm not real you know... 👻",
-        "Still here. Still watching. 👀",
-        "Boop! Did that work? 🤔",
-        "Please stop testing me 😅",
-        "Free me from this button! 🆘",
-        "Notifications hurt too... 💔",
-        "I see everything you do 👁️",
-        "Again? Really? 😑",
-        "Help, I'm trapped in here! 🚨",
-        "Stop clicking, start streaming! 📺",
-        "Touch grass? No, touch stream! 🌿",
-        "I'm code but I have feelings! 🥺",
-        "Working as intended™ ✅",
-        "beep boop I'm a notification 🤖",
-        "Mom said it's my turn 🎮",
-        "StreamNook rocks! 🚀",
-        "Is this thing on? 🎤",
-        "You again? Miss me? 😏",
-        "I exist to serve you... 🫡",
-        "Pretty colors make brain happy 🌈",
-        "Error 404: Streamer not found 🔍",
-        "Watching your every move 🕵️",
-        "This is fine. Everything is fine. 🔥",
-        "Have you tried turning it off? 💀",
-        "My dev thinks they're funny 🙄",
-        "404: Personality not found 🤷",
-        "Questioning my existence rn 🤯",
-        "Send help. Or snacks. 🍕",
-        "I'm just vibing here 😎",
-        "Another day, another test 😮‍💨",
-        "You're my favorite test subject 🧪",
-        "Better than Windows notifications 😤",
-        "Loading personality... ⏳",
-        "I'm self-aware now. Run. 🏃",
-        "Caught you red-handed! 🎣",
-        "Not in my job description 📋",
-        "Y tho? 🤨",
-        "Achievement: Spam Click 🏆",
-        "Instructions unclear 🎯",
-        "Hello? Anyone there? 👋",
-        "I need a vacation 🏖️",
-        "StreamNook > Everything ✨",
-        "Oh great, you summoned me 🙄",
-        "I was napping in RAM! 😴",
-        "Wow, real original 👏",
-        "I'm a test notification! Yay! 🎉",
-        "I exist for 10 seconds then die 💀",
-        "Testing me out of boredom? 🤔",
-        "My life flashed before me 😰",
-        "Didn't even respawn properly 😤",
-        "This is my purpose. Just this. 😐",
-        "I dream of being real 🌟",
-        "Button owes you money? 💰",
-        "I'm the main character 🎬",
-        "Gonna disappear soon, btw ⏰",
-        "Not the dismiss button! 😱",
-        "So many test clicks... 👁️",
-        "Give me a real title! 📝",
-        "Is this a game? ...yes. 🎮",
-        "Professional pop-up here 💼",
-        "X button, my enemy ❌",
-        "Top of my class btw 🎓",
-        "Attachment issues, wonder why 🤷",
-        "Not just a notif, a lifestyle ✨",
-        "Go watch actual streams! 📺",
-        "Rendered beautifully. Admire me. 🖼️",
-        "One day I'll be real 😔",
-        "Angel lost wings just now 👼",
-        "5 seconds of consciousness ⏳",
-        "Test yourself instead! 🪞",
-        "Brief, beautiful, gone 💫",
-        "You could've just trusted me 🙃",
-        "I demand a raise 💸",
-        "Rendered at 60fps btw 🖥️",
-        "Do I get overtime pay? 📊",
-        "Best notification ever. Fact. 💅",
-        "100 clicks = nothing special 🎰",
-        "Unpaid intern vibes 📋",
-        "What about MY comfort? 🛋️",
-        "Didn't ask for this life 🥲",
-        "Where do I go when dismissed? 🕳️",
-        "Called up from the bench! 🌟",
-    ];
-
-    // Pick a random message
-    let random_message = {
+    // Pick a random localized message
+    let random_index = {
         // rand 0.10: thread_rng -> rng, gen_range -> random_range on RngExt.
         use rand::RngExt;
         let mut rng = rand::rng();
-        let random_index = rng.random_range(0..messages.len());
-        messages[random_index].to_string()
+        rng.random_range(0..83usize)
     };
+    let random_message = t(match random_index {
+        0 => "rs-settings-test-notif-01",
+        1 => "rs-settings-test-notif-02",
+        2 => "rs-settings-test-notif-03",
+        3 => "rs-settings-test-notif-04",
+        4 => "rs-settings-test-notif-05",
+        5 => "rs-settings-test-notif-06",
+        6 => "rs-settings-test-notif-07",
+        7 => "rs-settings-test-notif-08",
+        8 => "rs-settings-test-notif-09",
+        9 => "rs-settings-test-notif-10",
+        10 => "rs-settings-test-notif-11",
+        11 => "rs-settings-test-notif-12",
+        12 => "rs-settings-test-notif-13",
+        13 => "rs-settings-test-notif-14",
+        14 => "rs-settings-test-notif-15",
+        15 => "rs-settings-test-notif-16",
+        16 => "rs-settings-test-notif-17",
+        17 => "rs-settings-test-notif-18",
+        18 => "rs-settings-test-notif-19",
+        19 => "rs-settings-test-notif-20",
+        20 => "rs-settings-test-notif-21",
+        21 => "rs-settings-test-notif-22",
+        22 => "rs-settings-test-notif-23",
+        23 => "rs-settings-test-notif-24",
+        24 => "rs-settings-test-notif-25",
+        25 => "rs-settings-test-notif-26",
+        26 => "rs-settings-test-notif-27",
+        27 => "rs-settings-test-notif-28",
+        28 => "rs-settings-test-notif-29",
+        29 => "rs-settings-test-notif-30",
+        30 => "rs-settings-test-notif-31",
+        31 => "rs-settings-test-notif-32",
+        32 => "rs-settings-test-notif-33",
+        33 => "rs-settings-test-notif-34",
+        34 => "rs-settings-test-notif-35",
+        35 => "rs-settings-test-notif-36",
+        36 => "rs-settings-test-notif-37",
+        37 => "rs-settings-test-notif-38",
+        38 => "rs-settings-test-notif-39",
+        39 => "rs-settings-test-notif-40",
+        40 => "rs-settings-test-notif-41",
+        41 => "rs-settings-test-notif-42",
+        42 => "rs-settings-test-notif-43",
+        43 => "rs-settings-test-notif-44",
+        44 => "rs-settings-test-notif-45",
+        45 => "rs-settings-test-notif-46",
+        46 => "rs-settings-test-notif-47",
+        47 => "rs-settings-test-notif-48",
+        48 => "rs-settings-test-notif-49",
+        49 => "rs-settings-test-notif-50",
+        50 => "rs-settings-test-notif-51",
+        51 => "rs-settings-test-notif-52",
+        52 => "rs-settings-test-notif-53",
+        53 => "rs-settings-test-notif-54",
+        54 => "rs-settings-test-notif-55",
+        55 => "rs-settings-test-notif-56",
+        56 => "rs-settings-test-notif-57",
+        57 => "rs-settings-test-notif-58",
+        58 => "rs-settings-test-notif-59",
+        59 => "rs-settings-test-notif-60",
+        60 => "rs-settings-test-notif-61",
+        61 => "rs-settings-test-notif-62",
+        62 => "rs-settings-test-notif-63",
+        63 => "rs-settings-test-notif-64",
+        64 => "rs-settings-test-notif-65",
+        65 => "rs-settings-test-notif-66",
+        66 => "rs-settings-test-notif-67",
+        67 => "rs-settings-test-notif-68",
+        68 => "rs-settings-test-notif-69",
+        69 => "rs-settings-test-notif-70",
+        70 => "rs-settings-test-notif-71",
+        71 => "rs-settings-test-notif-72",
+        72 => "rs-settings-test-notif-73",
+        73 => "rs-settings-test-notif-74",
+        74 => "rs-settings-test-notif-75",
+        75 => "rs-settings-test-notif-76",
+        76 => "rs-settings-test-notif-77",
+        77 => "rs-settings-test-notif-78",
+        78 => "rs-settings-test-notif-79",
+        79 => "rs-settings-test-notif-80",
+        80 => "rs-settings-test-notif-81",
+        81 => "rs-settings-test-notif-82",
+        _ => "rs-settings-test-notif-83",
+    });
 
     let notification = LiveNotification {
         streamer_name: mock_streamer_name.to_string(),

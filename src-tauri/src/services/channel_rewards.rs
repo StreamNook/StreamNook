@@ -29,6 +29,8 @@ use log::debug;
 use tauri::Emitter;
 
 use crate::models::drops::{ChannelReward, ChannelRewardsSnapshot, RedemptionResult, RewardAvailability, RewardBlock};
+use crate::services::i18n;
+use sn_i18n::FluentValue;
 
 pub const EVENT: &str = "channel-rewards";
 
@@ -736,26 +738,31 @@ pub fn reward_availability(reward: &ChannelReward, ctx: &RewardContext, now_ms: 
 /// Each says only what the reward's title does not: the title already names
 /// what the reward is, so the words carry the current state.
 fn words(block: RewardBlock, reward: &ChannelReward, ctx: &RewardContext) -> (String, String) {
-    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
-    let shared = |(a, b): (&str, &str)| (a.to_string(), b.to_string());
     match block {
-        RewardBlock::Disabled => pair("Off", "Turned off by the streamer"),
-        RewardBlock::Paused => pair("Paused", "Paused by the streamer"),
-        RewardBlock::AlreadyCanChat => shared(ALREADY_CAN_CHAT),
-        RewardBlock::ChatReconnecting => shared(CHAT_RECONNECTING),
-        RewardBlock::NeedsSubOnlyMode => shared(NOT_SUB_ONLY),
-        RewardBlock::SubscribersOnly => pair("Subscribers only", "Only subscribers can redeem this"),
-        RewardBlock::OnlyWhileLive => pair("Live only", "Opens when the stream goes live"),
-        RewardBlock::MaxPerStreamReached => pair("Sold out", "Sold out for this stream"),
-        RewardBlock::OnCooldown => pair("Cooldown", "On cooldown"),
-        RewardBlock::OutOfStock => pair("Out of stock", "Out of stock right now"),
+        RewardBlock::Disabled => (i18n::t("common-off"), i18n::t("rs-channel-rewards-turned-off")),
+        RewardBlock::Paused => (i18n::t("rs-channel-rewards-paused"), i18n::t("rs-channel-rewards-paused-by-streamer")),
+        RewardBlock::AlreadyCanChat => (i18n::t("rs-channel-rewards-already-can-chat"), i18n::t("rs-channel-rewards-role-lets-chat")),
+        RewardBlock::ChatReconnecting => (i18n::t("rs-channel-rewards-chat-reconnecting"), i18n::t("rs-channel-rewards-chat-reconnecting-detail")),
+        RewardBlock::NeedsSubOnlyMode => (i18n::t("rs-channel-rewards-not-sub-only"), i18n::t("rs-channel-rewards-not-sub-only-detail")),
+        RewardBlock::SubscribersOnly => (i18n::t("rs-channel-rewards-subscribers-only"), i18n::t("rs-channel-rewards-subscribers-only-detail")),
+        RewardBlock::OnlyWhileLive => (i18n::t("rs-channel-rewards-live-only"), i18n::t("rs-channel-rewards-opens-when-live")),
+        RewardBlock::MaxPerStreamReached => (i18n::t("rs-channel-rewards-sold-out"), i18n::t("rs-channel-rewards-sold-out-stream")),
+        RewardBlock::OnCooldown => (i18n::t("rs-channel-rewards-cooldown"), i18n::t("rs-channel-rewards-on-cooldown")),
+        RewardBlock::OutOfStock => (i18n::t("rs-channel-rewards-out-of-stock"), i18n::t("rs-channel-rewards-out-of-stock-detail")),
         RewardBlock::NotEnoughPoints => {
             let cost = i64::from(reward.cost);
             let have = ctx.balance.unwrap_or(0);
             let name = points_word(ctx.points_name.as_deref());
             (
-                format!("Need {} more", group(cost - have)),
-                format!("Not enough {name} (need {}, you have {})", group(cost), group(have)),
+                i18n::t_args("rs-channel-rewards-need-more", &[("amount", FluentValue::from(group(cost - have)))]),
+                i18n::t_args(
+                    "rs-channel-rewards-not-enough-points",
+                    &[
+                        ("name", FluentValue::from(name.as_str())),
+                        ("need", FluentValue::from(group(cost))),
+                        ("have", FluentValue::from(group(have))),
+                    ],
+                ),
             )
         }
     }
@@ -766,9 +773,13 @@ const NOT_SUB_ONLY: (&str, &str) = ("Chat isn't sub-only", "Chat isn't in sub-on
 const ALREADY_CAN_CHAT: (&str, &str) = ("You can already chat", "Your role lets you chat in sub-only mode");
 const CHAT_RECONNECTING: (&str, &str) = ("Chat reconnecting", "Chat is reconnecting. Try again in a moment");
 
-/// The channel's name for its points, or "points".
-fn points_word(points_name: Option<&str>) -> &str {
-    points_name.map(str::trim).filter(|n| !n.is_empty()).unwrap_or("points")
+/// The channel's name for its points, or the localized "points".
+fn points_word(points_name: Option<&str>) -> String {
+    points_name
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| i18n::t("rs-channel-rewards-points-fallback"))
 }
 
 /// `1234567` as "1,234,567".
@@ -795,6 +806,14 @@ pub fn built_in_description(reward_type: &str) -> Option<&'static str> {
         "CHOSEN_MODIFIED_SUB_EMOTE_UNLOCK" => "Effects include black and white, flipped and sunglasses",
         _ => return None,
     })
+}
+
+/// Localized version of [`built_in_description`].
+pub fn built_in_description_text(reward_type: &str) -> Option<String> {
+    match reward_type {
+        "CHOSEN_MODIFIED_SUB_EMOTE_UNLOCK" => Some(i18n::t("rs-channel-rewards-builtin-modify-emote")),
+        _ => None,
+    }
 }
 
 /// Twitch's own document for the bypass send, as its web client writes it
@@ -830,6 +849,22 @@ pub fn sub_mode_send_refusal(login: &str) -> Option<(&'static str, &'static str)
     }
 }
 
+/// Localized version of [`sub_mode_send_refusal`].
+pub fn sub_mode_send_refusal_text(login: &str) -> Option<(&'static str, String)> {
+    let room = room_of(login);
+    if room.viewer_privileged == Some(true) {
+        return Some(("ALREADY_CAN_CHAT", i18n::t("rs-channel-rewards-role-lets-chat")));
+    }
+    if room.viewer_is_sub == Some(true) {
+        return Some(("ALREADY_CAN_CHAT", i18n::t("rs-channel-rewards-sub-lets-chat")));
+    }
+    match room.subs_only {
+        None => Some(("ROOM_UNKNOWN", i18n::t("rs-channel-rewards-chat-reconnecting-detail"))),
+        Some(false) => Some(("SUBS_ONLY_OFF", i18n::t("rs-channel-rewards-not-sub-only-detail"))),
+        Some(true) => None,
+    }
+}
+
 /// The id Twitch uses to recognise a retry of the same redeem. The menu keeps
 /// one per message, so a retry after a lost answer is not sent and charged
 /// twice; a missing or malformed id gets a fresh one.
@@ -860,6 +895,11 @@ pub fn sub_mode_message_request(channel_id: &str, message: &str, cost: i32, tran
 /// What the viewer reads when Twitch no longer accepts the reward token.
 pub const SIGNED_OUT_TEXT: &str = "Twitch didn't accept your sign-in. Sign in to Twitch again and retry";
 
+/// Localized version of [`SIGNED_OUT_TEXT`].
+pub fn signed_out_text() -> String {
+    i18n::t("rs-channel-rewards-signed-out")
+}
+
 /// The code Twitch answers when a transaction id was already spent: the
 /// earlier attempt went through, so a retry reads as sent.
 pub const ALREADY_COMMITTED: &str = "TRANSACTION_ALREADY_COMMITTED";
@@ -877,14 +917,14 @@ pub fn sub_mode_message_outcome(status: u16, resp: &serde_json::Value, points_na
     };
     // An expired or revoked token answers 401 with Twitch's own error object.
     if status == 401 || resp["status"].as_u64() == Some(401) {
-        return fail("UNAUTHORIZED", SIGNED_OUT_TEXT.to_string());
+        return fail("UNAUTHORIZED", signed_out_text());
     }
     if resp["errors"].as_array().is_some_and(|e| !e.is_empty()) {
-        return fail("GQL_ERROR", "Twitch couldn't take the message right now. Try again in a moment".to_string());
+        return fail("GQL_ERROR", i18n::t("rs-channel-rewards-could-not-take-message"));
     }
     let payload = &resp["data"]["sendChatMessageThroughSubscriberMode"];
     if !payload.is_object() {
-        return fail("UNKNOWN", "Unexpected answer from Twitch".to_string());
+        return fail("UNKNOWN", i18n::t("rs-channel-rewards-unexpected-answer"));
     }
     let sent = |balance: Option<i32>| RedemptionResult {
         success: true,
@@ -910,36 +950,39 @@ pub fn sub_mode_message_outcome(status: u16, resp: &serde_json::Value, points_na
 /// Message). `points_name` is the channel's name for its points.
 pub fn sub_mode_error_text(code: &str, points_name: Option<&str>) -> String {
     if code == "INSUFFICIENT_POINTS" {
-        return format!("You don't have enough {} for this", points_word(points_name));
+        let name = points_word(points_name);
+        return i18n::t_args(
+            "rs-channel-rewards-err-insufficient-points",
+            &[("name", FluentValue::from(name.as_str()))],
+        );
     }
-    let text = match code {
-        "SUBS_ONLY" => "Chat's sub-only setting blocked the message",
-        "CHANNEL_SETTINGS" => "Your message conflicts with this channel's moderation settings",
-        "AUTOMOD_HELD" => "AutoMod held your message",
-        "MESSAGE_REJECTED" => "Twitch rejected the message",
-        "MSG_DUPLICATE" => "You just sent that. Try something different",
-        "MESSAGE_IS_COMMAND" => "Commands can't be sent this way",
-        "INVALID_EMOTE" => "Your message has an emote you can't use here",
-        "EMOTE_ONLY" => "Chat is in emote-only mode",
-        "FOLLOWERS_ONLY" | "FOLLOWERS_ONLY_ZERO" => "Chat is in followers-only mode",
-        "R9K_MODE" => "Chat is in unique-chat mode and that message isn't unique",
-        "SLOW_MODE" => "Chat is in slow mode. Wait a moment and try again",
-        "BLIZZARD_CONNECT_MODE" | "VERIFIED_ACCOUNT" => "This chat needs a verified email or phone number",
-        "USER_BANNED" => "You're banned from this chat",
-        "USER_TIMED_OUT" => "You're timed out in this chat",
-        "USER_SUSPENDED" => "Your account is suspended",
-        "USER_HAS_CHAT_CONSEQUENCE" | "RESTRICTED_SUSPICIOUS_USER" => "You can't chat here right now",
-        "REWARD_DISABLED" => "Turned off by the streamer",
-        "REWARD_FORBIDDEN" => "You can't redeem this reward on this channel",
-        "REWARD_COST_MISMATCH" => "The price changed. Reopen rewards and try again",
-        "REWARD_GLOBAL_COOLDOWN" => "On cooldown. Try again soon",
-        "REWARD_MAX_PER_STREAM" | "REWARD_MAX_PER_USER_PER_STREAM" => "Sold out for this stream",
-        "STREAM_NOT_LIVE" => "Opens when the stream goes live",
-        "TRANSACTION_ALREADY_COMMITTED" => "Already sent",
-        "TRANSACTION_IN_PROGRESS" => "Still sending. Give it a moment",
-        _ => "Something went wrong on Twitch. Try again later",
-    };
-    text.to_string()
+    i18n::t(match code {
+        "SUBS_ONLY" => "rs-channel-rewards-err-subs-only",
+        "CHANNEL_SETTINGS" => "rs-channel-rewards-err-channel-settings",
+        "AUTOMOD_HELD" => "rs-channel-rewards-err-automod-held",
+        "MESSAGE_REJECTED" => "rs-channel-rewards-err-message-rejected",
+        "MSG_DUPLICATE" => "rs-channel-rewards-err-msg-duplicate",
+        "MESSAGE_IS_COMMAND" => "rs-channel-rewards-err-message-is-command",
+        "INVALID_EMOTE" => "rs-channel-rewards-err-invalid-emote",
+        "EMOTE_ONLY" => "rs-channel-rewards-err-emote-only",
+        "FOLLOWERS_ONLY" | "FOLLOWERS_ONLY_ZERO" => "rs-channel-rewards-err-followers-only",
+        "R9K_MODE" => "rs-channel-rewards-err-r9k-mode",
+        "SLOW_MODE" => "rs-channel-rewards-err-slow-mode",
+        "BLIZZARD_CONNECT_MODE" | "VERIFIED_ACCOUNT" => "rs-channel-rewards-err-verified-account",
+        "USER_BANNED" => "rs-channel-rewards-err-user-banned",
+        "USER_TIMED_OUT" => "rs-channel-rewards-err-user-timed-out",
+        "USER_SUSPENDED" => "rs-channel-rewards-err-user-suspended",
+        "USER_HAS_CHAT_CONSEQUENCE" | "RESTRICTED_SUSPICIOUS_USER" => "rs-channel-rewards-err-cannot-chat",
+        "REWARD_DISABLED" => "rs-channel-rewards-turned-off",
+        "REWARD_FORBIDDEN" => "rs-channel-rewards-err-reward-forbidden",
+        "REWARD_COST_MISMATCH" => "rs-channel-rewards-err-cost-mismatch",
+        "REWARD_GLOBAL_COOLDOWN" => "rs-channel-rewards-err-global-cooldown",
+        "REWARD_MAX_PER_STREAM" | "REWARD_MAX_PER_USER_PER_STREAM" => "rs-channel-rewards-sold-out-stream",
+        "STREAM_NOT_LIVE" => "rs-channel-rewards-opens-when-live",
+        "TRANSACTION_ALREADY_COMMITTED" => "rs-channel-rewards-err-already-sent",
+        "TRANSACTION_IN_PROGRESS" => "rs-channel-rewards-err-still-sending",
+        _ => "rs-channel-rewards-err-generic",
+    })
 }
 
 #[cfg(test)]

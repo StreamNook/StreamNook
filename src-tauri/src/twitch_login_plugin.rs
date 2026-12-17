@@ -241,7 +241,7 @@ pub fn mint_integrity(app: &AppHandle<Rt>, url: &str, script: &str, deadline_ms:
     match (resp.url, resp.error) {
         (Some(u), _) if !u.is_empty() => Ok(u),
         (_, Some(e)) if !e.is_empty() => Err(e),
-        _ => Err("Twitch's security check gave no answer".into()),
+        _ => Err(crate::services::i18n::t("rs-twitch-login-plugin-integrity-no-answer")),
     }
 }
 
