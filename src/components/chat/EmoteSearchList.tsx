@@ -187,7 +187,7 @@ const EmoteSearchList: React.FC<EmoteSearchListProps> = ({
                   <span className="w-8 h-8 shrink-0 rounded-md bg-white/[0.04] flex items-center justify-center">
                     <EmoteThumb emote={row} size={26} />
                   </span>
-                  <span className="min-w-0 truncate text-[13px] text-textPrimary/80">
+                  <span className="shrink-0 max-w-[calc(100%-76px)] truncate text-[13px] text-textPrimary/80">
                     <RowName row={row} />
                   </span>
                   <span className="ml-auto min-w-[24px] shrink-[100] overflow-hidden inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-textPrimary/[0.06] text-[10px] leading-none text-textMuted">

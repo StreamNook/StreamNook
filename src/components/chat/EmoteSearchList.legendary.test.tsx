@@ -49,7 +49,7 @@ describe('EmoteSearchList Legendary rows', () => {
 
   it('lets the source chip give way before the name people type', () => {
     const html = render([LEGENDARY]);
-    expect(html).toContain('<span class="min-w-0 truncate text-[13px]');
+    expect(html).toContain('<span class="shrink-0 max-w-[calc(100%-76px)] truncate text-[13px]');
     expect(html).toMatch(/class="ml-auto min-w-\[24px\] shrink-\[100\] overflow-hidden /);
     expect(html).not.toContain('flex-1 min-w-0 truncate text-[13px]');
   });
