@@ -1482,6 +1482,16 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         )
       : body;
   const parentGoneNote = <span className="italic text-textMuted">{t('chat-reply-removed')}</span>;
+  const replyHoverContent = replyInfo ? (
+    <span className="block max-w-[300px] whitespace-normal break-words text-left text-[12.5px] leading-[1.45]">
+      <span className="block font-semibold" style={{ color: quotedInk ?? 'var(--color-text-secondary)' }}>
+        <bdi>{quotedName}</bdi>
+      </span>
+      <span className={`block text-textSecondary${thread?.parentGone && isModerator ? ' line-through decoration-textMuted/70' : ''}`}>
+        {thread?.parentGone && !isModerator ? parentGoneNote : quotePreview(replyPreviewSegments, replyInfo.parentMsgBody)}
+      </span>
+    </span>
+  ) : null;
   const replyMentionNode =
     replyStyle === 'mention' && replyInfo ? (
       <>
@@ -1489,15 +1499,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           side="top"
           slot="card"
           requirePointerMove
+          suppressPointerFocus
           describe
-          content={
-            <span className="block max-w-[260px] whitespace-normal text-left text-[12.5px] leading-[1.45]">
-              <span className="block font-semibold" style={{ color: quotedInk }}>{quotedName}</span>
-              <span className="block text-textSecondary">
-                {thread?.parentGone && !isModerator ? parentGoneNote : quotePreview(replyPreviewSegments, replyInfo.parentMsgBody)}
-              </span>
-            </span>
-          }
+          content={replyHoverContent}
         >
           <button
             type="button"
@@ -4425,6 +4429,14 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         </RedemptionLabel>
       )}
       {parsed.replyInfo && replyStyle === 'full' && !threadJoined && (
+          <Tooltip
+            side="top"
+            slot="card"
+            requirePointerMove
+            suppressPointerFocus
+            describe
+            content={replyHoverContent}
+          >
           <div
             role="button"
             tabIndex={0}
@@ -4615,6 +4627,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               </span>
             </div>
           </div>
+          </Tooltip>
       )}
 
       <div className={threadJoined || threadDown ? 'relative' : undefined}>
