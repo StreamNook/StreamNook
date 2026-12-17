@@ -24,6 +24,7 @@ val keystoreProperties = Properties().apply {
     }
 }
 val hasReleaseKeystore = keystoreProperties.getProperty("storeFile") != null
+val isSideBySideTestApp = System.getenv("SN_TEST_APP") == "1"
 
 android {
     compileSdk = 36
@@ -54,6 +55,14 @@ android {
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        if (isSideBySideTestApp) {
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+        }
+    }
+    if (isSideBySideTestApp) {
+        sourceSets.getByName("debug").res.srcDir("src/sideBySideTest/res")
+        sourceSets.getByName("release").res.srcDir("src/sideBySideTest/res")
     }
     signingConfigs {
         if (hasReleaseKeystore) {
@@ -151,6 +160,6 @@ apply(from = "tauri.build.gradle.kts")
 // (google-services.json is committed, but a stripped clone or a fork without a
 // Firebase project must still build), so the plugin only applies when it can
 // possibly work. Without it push stays dormant and the poll lane delivers.
-if (file("google-services.json").exists()) {
+if (file("google-services.json").exists() && !isSideBySideTestApp) {
     apply(plugin = "com.google.gms.google-services")
 }
