@@ -47,7 +47,7 @@ pub async fn push_viewer_watching(app: &crate::rt::AppHandle, tick: bool) {
         None
     };
     let retry_stop = VIEWER_RETRY_STOP.load(Ordering::Acquire);
-    if !should_tell(tick, watching.is_some()) && !(tick && retry_stop) {
+    if !should_tell_with_retry(tick, watching.is_some(), retry_stop) {
         return;
     }
     let earns = watching
@@ -92,10 +92,16 @@ pub async fn push_viewer_watching(app: &crate::rt::AppHandle, tick: bool) {
 }
 
 /// Pure: a flip is always told (a pause ends the hold with a message of its
-/// own); the watch tick repeats only while something plays.
+/// own); the watch tick repeats only while something plays, or while a prior
+/// stop-watching push failed/timed out and needs retry.
 #[cfg(desktop)]
 fn should_tell(tick: bool, playing: bool) -> bool {
     !tick || playing
+}
+
+#[cfg(desktop)]
+fn should_tell_with_retry(tick: bool, playing: bool, retry_stop: bool) -> bool {
+    should_tell(tick, playing) || (tick && retry_stop)
 }
 
 pub fn start_background_emitters(host: Arc<HostInner>) {
@@ -180,6 +186,13 @@ mod tests {
         assert!(should_tell(false, true));
         assert!(should_tell(true, true));
         assert!(!should_tell(true, false));
+    }
+
+    #[test]
+    fn a_failed_stop_push_is_retried_on_the_next_watch_tick() {
+        assert!(!should_tell_with_retry(true, false, false));
+        assert!(should_tell_with_retry(true, false, true));
+        assert!(should_tell_with_retry(false, false, false));
     }
 
     #[test]

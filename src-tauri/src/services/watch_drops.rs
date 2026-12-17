@@ -598,7 +598,7 @@ fn rows<'a>(
     let mut tiers: Vec<&TimeBasedDrop> = c
         .time_based_drops
         .iter()
-        .filter(|d| d.required_minutes_watched > 0)
+        .filter(|d| d.required_minutes_watched > 0 && d.is_collectible)
         .collect();
     tiers.sort_by_key(|d| d.required_minutes_watched);
     let minutes = |d: &TimeBasedDrop| -> i32 {

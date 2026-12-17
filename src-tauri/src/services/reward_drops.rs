@@ -507,6 +507,73 @@ fn mark_containers(campaigns: &mut [DropCampaign]) {
             .is_some_and(|e| e.distribution_type.as_deref() == Some("POOL"));
         d.obtains_container = earned_container || d.pool_rewards.iter().any(|r| drawn_elsewhere.contains(&r.id));
     }
+
+    // Mirror the container supply check on watch tiers that open a sub-earned
+    // container (e.g. Great Ball 1 of 3): once every earned sub container has
+    // already been opened or is ready to open (`sub_earned <= watch_used`),
+    // extra watch repeats without an open window or held ball cannot advance
+    // by watching, so mark them non-collectible instead of offering Collect.
+    let tier_grants = |d: &TimeBasedDrop| -> u32 {
+        d.progress.as_ref().map_or(0, |p| {
+            let g = p.twitch_progress.as_ref().map_or(0, |t| t.days_done);
+            if g > 0 {
+                g
+            } else if p.is_claimed
+                || p.twitch_progress.as_ref().is_some_and(|t| t.ready_to_claim)
+            {
+                1
+            } else {
+                0
+            }
+        })
+    };
+    let mut sub_earned: HashMap<String, u32> = HashMap::new();
+    let mut watch_used: HashMap<String, u32> = HashMap::new();
+    for d in campaigns.iter().flat_map(|c| &c.time_based_drops) {
+        let grants = tier_grants(d);
+        if d.obtains_container {
+            for b in &d.benefit_edges {
+                if b.distribution_type.as_deref() == Some("POOL") {
+                    *sub_earned.entry(b.id.clone()).or_insert(0) += grants;
+                }
+            }
+        } else if d.required_subs == 0 && d.required_minutes_watched > 0 {
+            for b in &d.benefit_edges {
+                if b.distribution_type.as_deref() == Some("POOL") {
+                    *watch_used.entry(b.id.clone()).or_insert(0) += grants;
+                }
+            }
+        }
+    }
+    for d in campaigns.iter_mut().flat_map(|c| c.time_based_drops.iter_mut()) {
+        if d.required_subs > 0 || d.required_minutes_watched <= 0 {
+            continue;
+        }
+        let claimed = d.progress.as_ref().is_some_and(|p| p.is_claimed);
+        let ready = d
+            .progress
+            .as_ref()
+            .and_then(|p| p.twitch_progress.as_ref())
+            .is_some_and(|t| t.ready_to_claim);
+        let window_open = d
+            .progress
+            .as_ref()
+            .and_then(|p| p.twitch_progress.as_ref())
+            .is_some_and(|t| t.window_expires_at.is_some());
+        let needs_more_subs = d
+            .benefit_edges
+            .iter()
+            .filter(|b| b.distribution_type.as_deref() == Some("POOL"))
+            .any(|b| {
+                sub_earned.get(&b.id).is_some_and(|&earned| {
+                    let used = watch_used.get(&b.id).copied().unwrap_or(0);
+                    earned <= used
+                })
+            });
+        if needs_more_subs && !d.holds_container && !window_open && !claimed && !ready {
+            d.is_collectible = false;
+        }
+    }
 }
 
 /// The tiers Twitch holds until their campaign's other rewards are earned
@@ -1158,6 +1225,56 @@ mod tests {
                            "earnedReward": { "id": "great", "name": "Great Ball", "thumbnailURL": "https://art/great.png" } });
         let c = built(Value::Null, inv("g-sub2", ball));
         assert!(c[1].time_based_drops[0].obtains_container);
+    }
+
+    #[test]
+    fn repeatable_great_ball_with_one_sub_and_one_opened_is_not_collectible() {
+        let make = |sub_grants: u32, watch_grants: u32, held_ball: bool| {
+            let mut d = details(Value::Null, json!([]));
+            let mut watch = d["c1"]["rewardGroups"][0].clone();
+            watch["id"] = json!("g-great-watch");
+            watch["progressCriteria"] = json!({
+                "requirementType": "WATCH",
+                "requirements": { "minutesWatched": 20, "subs": null },
+                "repeatableConfig": { "repeatableTimes": 3 }
+            });
+            watch["self"] = json!({
+                "status": "IN_PROGRESS",
+                "currentMinutesWatched": 0,
+                "grantCount": watch_grants,
+                "currentWindow": null
+            });
+            d["c1"]["rewardGroups"][0]["self"] = json!({
+                "status": if sub_grants > 0 { "CLAIMED" } else { "IN_PROGRESS" },
+                "currentSubs": sub_grants,
+                "grantCount": sub_grants
+            });
+            d["c1"]["rewardGroups"].as_array_mut().unwrap().push(watch);
+            if held_ball {
+                d["currentUser"]["inventory"]["earnedDropRewards"]["edges"] = json!([
+                    { "node": { "status": "CLAIMED", "item": { "id": "great" } } }
+                ]);
+            }
+            let c = build(&list(), &d, &mut HashMap::new(), now());
+            c[1].time_based_drops
+                .iter()
+                .find(|t| t.id == "g-great-watch")
+                .unwrap()
+                .clone()
+        };
+
+        assert!(
+            !make(1, 1, false).is_collectible,
+            "1 sub earned + 1 Great Ball opened -> remaining repeats are not watch-collectible"
+        );
+        assert!(
+            make(2, 1, false).is_collectible,
+            "earning a 2nd sub unlocks Great Ball #2 as watch-collectible"
+        );
+        assert!(
+            make(0, 0, true).is_collectible,
+            "holding an unopened ball in earnedDropRewards keeps the watch tier collectible"
+        );
     }
 
     #[test]

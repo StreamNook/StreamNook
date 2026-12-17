@@ -118,13 +118,13 @@ pub async fn variant_url(client: &Client, token: &str, login: &str) -> Result<Ur
             ("token", value),
         ],
     )?;
-    let resp = client.get(master_url).timeout(Duration::from_secs(10)).send().await?;
+    let resp = client.get(master_url.clone()).timeout(Duration::from_secs(10)).send().await?;
     if !resp.status().is_success() {
         return Err(anyhow!("usher HTTP {}", resp.status()));
     }
     let master = resp.text().await?;
     let variant = lowest_video_variant(&master).ok_or_else(|| anyhow!("no video rendition"))?;
-    Ok(Url::parse(&variant)?)
+    Ok(master_url.join(&variant)?)
 }
 
 /// The lowest-bandwidth rendition that carries video (audio-only is skipped:
@@ -142,7 +142,15 @@ pub fn lowest_video_variant(master: &str) -> Option<String> {
             .find_map(|a| a.strip_prefix("BANDWIDTH="))
             .and_then(|v| v.parse().ok())
             .unwrap_or(u64::MAX);
-        let Some(url) = lines.get(i + 1).map(|l| l.trim()).filter(|l| !l.is_empty() && !l.starts_with('#')) else {
+        // Skip optional HLS tag/comment/blank lines between #EXT-X-STREAM-INF
+        // and its variant URI, stopping at the next stream entry.
+        let Some(url) = lines
+            .iter()
+            .skip(i + 1)
+            .take_while(|l| !l.trim().starts_with("#EXT-X-STREAM-INF:"))
+            .map(|l| l.trim())
+            .find(|l| !l.is_empty() && !l.starts_with('#'))
+        else {
             continue;
         };
         if best.as_ref().is_none_or(|(b, _)| bandwidth < *b) {
@@ -344,5 +352,26 @@ mod tests {
             "yielded during 10s sleep in {:?}, not waiting out target duration",
             started.elapsed()
         );
+    }
+
+    #[test]
+    fn lowest_video_variant_skips_comments_and_resolves_relative_urls() {
+        let master = "\
+#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=800000,VIDEO=\"audio_only\"
+audio.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=1200000,VIDEO=\"720p\"
+#EXT-X-TWITCH-INFO:NODE=\"edge\"
+variant/720p.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=400000,VIDEO=\"160p\"
+#EXT-X-TWITCH-INFO:NODE=\"edge\"
+
+variant/160p.m3u8
+";
+        let picked = lowest_video_variant(master).expect("picks lowest video variant past comment/blank lines");
+        assert_eq!(picked, "variant/160p.m3u8");
+        let base = Url::parse("https://usher.ttvnw.net/api/channel/hls/test.m3u8").unwrap();
+        let joined = base.join(&picked).unwrap();
+        assert_eq!(joined.as_str(), "https://usher.ttvnw.net/api/channel/hls/variant/160p.m3u8");
     }
 }

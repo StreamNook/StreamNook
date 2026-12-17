@@ -274,7 +274,7 @@ pub async fn autopilot_using_background_slot(app: &AppHandle) -> bool {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .get(&plugin_id)
-        .is_some_and(|note| note.active);
+        .is_some_and(|note| note.holding_slot);
     autopilot_uses_slot(true, points_enabled, mining_active)
 }
 
@@ -2487,5 +2487,29 @@ mod pins {
             &fn_text(THIS_RS, "pub fn emit_state_changed("),
             "(STATE_EVENT, ())"
         ));
+    }
+
+    #[test]
+    fn autopilot_slot_check_uses_holding_slot_so_held_miner_frees_multinook_slot() {
+        let fn_body = fn_text(THIS_RS, "pub async fn autopilot_using_background_slot(");
+        assert!(
+            fn_body.contains("note.holding_slot"),
+            "autopilot_using_background_slot must check holding_slot, not active"
+        );
+        let held = super::miner_note(&serde_json::json!({
+            "active": true,
+            "is_active": false,
+            "looking_for": "camp-1",
+            "held_by_viewer": { "login": "kathi", "earning": true }
+        }));
+        assert!(held.active);
+        assert!(!held.holding_slot, "held miner does not hold a background slot");
+
+        let mid_switch = super::miner_note(&serde_json::json!({
+            "active": true,
+            "is_active": false,
+            "looking_for": "camp-1"
+        }));
+        assert!(mid_switch.holding_slot, "mid-switch miner still holds its slot");
     }
 }
