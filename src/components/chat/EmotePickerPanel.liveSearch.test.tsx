@@ -272,7 +272,7 @@ describe('EmotePickerPanel live externalQuery search', () => {
       favTab.click();
     });
     await flush(10);
-    expect(host.textContent).toContain('No emotes found for "peep"');
+    expect(host.textContent).toContain('No emotes found for “peep”');
 
     await act(async () => {
       root.render(

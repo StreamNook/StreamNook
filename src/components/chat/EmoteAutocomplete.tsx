@@ -7,6 +7,9 @@ import EmoteThumb from './EmoteThumb';
 import EmoteProviderLogo from './EmoteProviderLogo';
 import { GLAZE_PILL } from '../ui/glazeButtons';
 import { LegendaryName, LegendaryTierWord } from './LegendaryName';
+import { useT } from '../../i18n';
+
+const TAB_KEY_CAP = 'TAB';
 
 interface EmoteAutocompleteProps {
   current: EmoteTabCandidate;
@@ -60,6 +63,7 @@ const CandidateThumb: React.FC<{ tok: EmoteTabCandidate; size: number }> = ({ to
  * purely a preview of what comes next.
  */
 const EmoteAutocomplete: React.FC<EmoteAutocompleteProps> = ({ current, backwards, forwards, onSwitchToList }) => {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -118,16 +122,16 @@ const EmoteAutocomplete: React.FC<EmoteAutocompleteProps> = ({ current, backward
             </span>
           )}
           {current.chatter && (
-            <span className="ml-1.5 text-[9px] uppercase tracking-wider text-white/40">user</span>
+            <span className="ml-1.5 text-[9px] uppercase tracking-wider text-white/40">{t('emote-menu-ac-user')}</span>
           )}
         </span>
         <span className="shrink-0 flex items-center gap-2">
           <span className="flex items-center gap-1 opacity-60">
-            <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-mono text-white tracking-widest border border-white/10 leading-none">TAB</kbd>
-            <span className="text-[10px] text-white">cycle</span>
+            <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-mono text-white tracking-widest border border-white/10 leading-none">{TAB_KEY_CAP}</kbd>
+            <span className="text-[10px] text-white">{t('emote-menu-ac-cycle')}</span>
           </span>
           {onSwitchToList && (
-            <Tooltip content="Make Tab open the emote list instead" describe>
+            <Tooltip content={t('emote-menu-ac-list-tip')} describe>
               <button
                 type="button"
                 className={`${GLAZE_PILL} inline-flex h-6 items-center gap-1 px-2.5 text-[11px] leading-none`}
@@ -138,7 +142,7 @@ const EmoteAutocomplete: React.FC<EmoteAutocompleteProps> = ({ current, backward
                 }}
               >
                 <List className="w-3.5 h-3.5" />
-                List
+                {t('emote-menu-ac-list')}
               </button>
             </Tooltip>
           )}
