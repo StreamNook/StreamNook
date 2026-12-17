@@ -68,8 +68,8 @@ export function desktopHints(s: {
   motionMode: string | undefined;
   lowPower: boolean;
 }): HintGate {
-  const layer = s.teaches && s.empty && !s.remindOverlay && hintsMayMove(s.motionMode, s.lowPower);
-  return { layer, active: layer && !s.engaged && s.slowWait <= 0 && !s.replying };
+  const layer = s.teaches && s.empty && !s.remindOverlay && !s.replying && hintsMayMove(s.motionMode, s.lowPower);
+  return { layer, active: layer && !s.engaged && s.slowWait <= 0 };
 }
 
 /**

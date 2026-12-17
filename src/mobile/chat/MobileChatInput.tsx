@@ -777,7 +777,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
   const hintGate = phoneHints({
     gifs: deckGifs,
     plainPrompt:
-      !restriction && !gating.warning && !shareArmed && !gating.blocked && slowWait <= 0 && !hidePlaceholder && !roomModes?.prompt && !needsKickSignIn && !needsTwitchSignIn,
+      !restriction && !gating.warning && !shareArmed && !gating.blocked && slowWait <= 0 && !hidePlaceholder && !roomModes?.prompt && !replyTo && !needsKickSignIn && !needsTwitchSignIn,
     empty: text === '',
     typing,
     motionMode,
