@@ -56,7 +56,7 @@ import {
   type PersonalOverride,
 } from '../../services/emoteMatch';
 import { EmoteCreditLine } from './EmoteCreditLine';
-import { useLocale, useT } from '../../i18n';
+import { useLocale, useT, type TranslateFn } from '../../i18n';
 import {
   getGifPickerStatus,
   searchGifs,
@@ -165,6 +165,10 @@ function hoverImageUrl(emote: Emote): string {
   if (emote.provider === '7tv') return sevenTvTierUrl(emote.id, '4x');
   if (emote.provider === 'twitch') return emote.url.replace(/\/1\.0$/, '/3.0');
   return emote.localUrl || emote.url;
+}
+
+function emojiCategoryLabel(category: string, translate: TranslateFn): string {
+  return translate.or(`emote-menu-emoji-${category.toLowerCase()}`, category);
 }
 
 function SectionMark({ tab, sectionKey }: { tab: ProviderTab; sectionKey: string }) {
@@ -817,7 +821,7 @@ function EmotePickerPanelView({
         if (outcome.sent) {
           onClose();
         } else {
-          setGifNotice(gifSendMessage(outcome));
+          setGifNotice(gifSendMessage(outcome, translate));
         }
       } catch {
         setGifNotice(translate('emote-menu-gifs-send-failed'));
@@ -1016,6 +1020,7 @@ function EmotePickerPanelView({
     if (!emojiData) return [];
     const query = effectiveQuery.toLowerCase();
     return Object.entries(emojiData.EMOJI_CATEGORIES)
+      .map(([category, emojis]): [string, string[]] => [emojiCategoryLabel(category, translate), emojis])
       .map(([category, emojis]): [string, string[]] =>
         !query || category.toLowerCase().includes(query)
           ? [category, emojis]
@@ -1029,7 +1034,7 @@ function EmotePickerPanelView({
             ],
       )
       .filter(([, emojis]) => emojis.length > 0);
-  }, [emojiData, effectiveQuery]);
+  }, [emojiData, effectiveQuery, translate]);
   // The same matches as one list, for the cross-source search results.
   const filteredEmojis = useMemo(
     () => emojiSections.flatMap(([category, emojis]) => emojis.map((emoji) => ({ emoji, category }))),
