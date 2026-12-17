@@ -13,11 +13,7 @@ import { InlineSlider, SubControl, SubControls } from '../plugins/settingsPageKi
 import { DEFAULT_AUDIO_BOOST, DEFAULT_SONG_ID } from '../../types';
 import { aboutRevealNeedsShift } from '../../utils/playerMouseControls';
 import { Fader } from '../AudioBoostFaders';
-import {
-  audioBoostFaderDefs,
-  AUDIO_GRAPH_SUPPORTED,
-  AUDIO_GRAPH_REFUSAL,
-} from '../../utils/audioBoost';
+import { audioBoostFaderDefs, AUDIO_GRAPH_SUPPORTED } from '../../utils/audioBoost';
 import { reportCodecPreference } from '../../utils/codecPreference';
 import { openSongs } from '../../utils/songHistory';
 import { GLAZE_PILL } from '../ui/glazeButtons';
@@ -67,7 +63,7 @@ const OVERLAY_BUTTONS: { id: string; label: string; description?: string }[] = [
   { id: 'multinook', label: 'Add to MultiNook' },
   { id: 'refresh', label: 'Refresh' },
   { id: 'close', label: 'Close Stream' },
-];
+].filter((b) => AUDIO_GRAPH_SUPPORTED || b.id !== 'song');
 
 /** Rebuilds Home's Continue Watching row after a resume setting changes. The
  *  phones draw no such row, and a VOD opened there pulls its own synced place
@@ -1178,20 +1174,12 @@ const PlayerSettings = () => {
       </SettingsSection>
       )}
 
-      {!IS_MOBILE && (
+      {!IS_MOBILE && AUDIO_GRAPH_SUPPORTED && (
       <SettingsSection
         id="settings-section-audio-boost"
         label="Audio Boost"
-        description={`Even out loud and quiet moments and push the stream a little louder than the source, without the harsh clipping you get from raising volume past 100%.${
-          AUDIO_GRAPH_SUPPORTED ? '' : ` ${AUDIO_GRAPH_REFUSAL}`
-        }`}
+        description="Even out loud and quiet moments and push the stream a little louder than the source, without the harsh clipping you get from raising volume past 100%."
       >
-        {/* Dimmed rather than hidden on the shells that cannot run the audio
-            graph, for the same reason the MultiNook overlay button is: a
-            feature that silently vanishes reads as a bug, while a dimmed
-            control with the reason above it reads as a limitation. The wrapper
-            is a plain box so the rows keep the card's own padding maths. */}
-        <div className={AUDIO_GRAPH_SUPPORTED ? '' : 'opacity-50 pointer-events-none'}>
         <SettingsRow
           title="Volume leveling"
           onReset={resetFor(['video_player.audio_boost.enabled', DEFAULT_AUDIO_BOOST.enabled])}
@@ -1259,31 +1247,24 @@ const PlayerSettings = () => {
             </SubControls>
           )}
         </SettingsRow>
-        </div>
       </SettingsSection>
       )}
 
+      {AUDIO_GRAPH_SUPPORTED && (
       <SettingsSection
         id="settings-section-song-id"
         label="Song Identification"
-        description={`The /song command and the player's music button listen to a few seconds of the stream and name the track.${
-          AUDIO_GRAPH_SUPPORTED ? '' : ` ${AUDIO_GRAPH_REFUSAL}`
-        }`}
+        description="The /song command and the player's music button listen to a few seconds of the stream and name the track."
       >
-        {/* Recognition listens through the same tap Audio Boost uses, so it is
-            closed on exactly the same shells. */}
-        <div className={AUDIO_GRAPH_SUPPORTED ? '' : 'opacity-50 pointer-events-none'}>
-        {AUDIO_GRAPH_SUPPORTED && (
-          <SettingsRow
-            title="Your songs"
-            description="Every song you identified, newest first, with its links and where you heard it."
-            control={
-              <button type="button" onClick={() => openSongs()} className={`${GLAZE_PILL} h-8 px-3.5 text-[12.5px]`}>
-                Open
-              </button>
-            }
-          />
-        )}
+        <SettingsRow
+          title="Your songs"
+          description="Every song you identified, newest first, with its links and where you heard it."
+          control={
+            <button type="button" onClick={() => openSongs()} className={`${GLAZE_PILL} h-8 px-3.5 text-[12.5px]`}>
+              Open
+            </button>
+          }
+        />
         <SettingsRow
           title={`Listen time: ${songId.capture_seconds}s`}
           onReset={resetFor(['video_player.song_id.capture_seconds', DEFAULT_SONG_ID.capture_seconds])}
@@ -1316,8 +1297,8 @@ const PlayerSettings = () => {
             className="w-full accent-accent cursor-pointer"
           />
         </SettingsRow>
-        </div>
       </SettingsSection>
+      )}
 
       {/* Phone-only: the phones have no Interface page, so the one Languages
           setting the desktop draws under Interface > Discover lives here. */}
