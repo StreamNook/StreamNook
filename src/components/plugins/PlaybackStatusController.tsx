@@ -19,7 +19,7 @@ export default function PlaybackStatusController() {
     const hydrateStatus = async (pluginId: string) => {
       const startTick = statusEventTickRef.current;
       try {
-        const value = await invoke<unknown>('plugins_get_status_slot', {
+        const value = await invoke<unknown>('plugins_get_slot_value', {
           pluginId,
           slot: PLAYBACK_STATUS_SLOT,
         });
@@ -92,7 +92,7 @@ export default function PlaybackStatusController() {
     if (!provider) return;
     let disposed = false;
     const startTick = statusEventTickRef.current;
-    void invoke<unknown>('plugins_get_status_slot', {
+    void invoke<unknown>('plugins_get_slot_value', {
       pluginId: provider,
       slot: PLAYBACK_STATUS_SLOT,
     })

@@ -428,6 +428,13 @@ impl HostInner {
             hand_back::hand_back_streams(self, plugin_id, false).await;
             if self.is_enabled_now(plugin_id).await {
                 self.hand_back.clear_stopping(plugin_id);
+                if let Some(generation) = self.running.read().await.get(plugin_id).map(|h| h.generation) {
+                    let host = self.clone();
+                    let id = plugin_id.to_string();
+                    tauri::async_runtime::spawn(async move {
+                        hand_back::re_adopt_streams(&host, &id, generation).await;
+                    });
+                }
                 return Ok(());
             }
             if let Some(handle) = self.running.read().await.get(plugin_id) {
@@ -1027,10 +1034,11 @@ impl PluginHost {
         )
     }
 
-    fn announce_ui_state(&self, plugin: &registry::InstalledPlugin) {
+    async fn announce_ui_state(&self, plugin: &registry::InstalledPlugin) {
         if plugin.kind == "ui" || plugin.ui_entry.is_some() {
             let enabled = plugin.is_enabled();
-            let running = plugin.kind == "ui" && enabled;
+            let running = enabled
+                && (plugin.kind == "ui" || self.inner.running.read().await.contains_key(&plugin.id));
             let _ = self.inner.app.emit(
                 "plugin://state-changed",
                 json!({ "plugin_id": plugin.id, "running": running, "enabled": enabled }),
@@ -1080,7 +1088,7 @@ impl PluginHost {
         }
         match outcome {
             Ok(record) => {
-                self.announce_ui_state(&record);
+                self.announce_ui_state(&record).await;
                 catalog::recompute_soon(&self.inner);
                 Ok(self
                     .find_info(&plugin_id)
@@ -1580,7 +1588,7 @@ impl PluginHost {
     /// The last value `plugin_id` published into `slot`, if any. Used by
     /// frontend controllers to hydrate live status on mount or remount without
     /// waiting for the plugin's next periodic resend.
-    pub fn get_status_slot(&self, plugin_id: &str, slot: &str) -> Option<Value> {
+    pub fn slot_value(&self, plugin_id: &str, slot: &str) -> Option<Value> {
         self.inner
             .slot_values
             .lock()
@@ -1833,7 +1841,9 @@ mod power_flow_tests {
         let src = source();
         let write = &src[src.find("pub async fn write_power").unwrap()..src.find("pub async fn switch_power").unwrap()];
         assert!(write.contains("self.running.read().await.contains_key(plugin_id)"));
-        let announce = &src[src.find("fn announce_ui_state").unwrap()..src.find("pub async fn commit_install").unwrap()];
-        assert!(announce.contains("plugin.kind == \"ui\" && enabled"));
+        let announce = &src[src.find("async fn announce_ui_state").unwrap()..src.find("pub async fn commit_install").unwrap()];
+        assert!(announce.contains("self.inner.running.read().await.contains_key(&plugin.id)"));
+        let switch = &src[src.find("pub async fn switch_power").unwrap()..src.find("async fn is_enabled_now").unwrap()];
+        assert!(switch.contains("hand_back::re_adopt_streams(&host, &id, generation)"));
     }
 }

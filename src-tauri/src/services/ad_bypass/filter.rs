@@ -310,6 +310,33 @@ pub fn filter_ad_segments_through(playlist: &str, through_end: bool) -> (String,
     (joined, FilterOutcome { dropped, real, newest_is_ad })
 }
 
+/// Strip `#EXT-X-PREFETCH-DISCONTINUITY` and any trailing `#EXT-X-TWITCH-PREFETCH:`
+/// hints after it so iOS/mobile `promote=1` never fetches incoming ad-pod segments
+/// before `#EXTINF` flags the break. Returns `None` when nothing changed.
+pub fn strip_prefetch_after_discontinuity(playlist: &str) -> Option<String> {
+    if !playlist.contains("#EXT-X-PREFETCH-DISCONTINUITY") {
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut after_disc = false;
+    for line in playlist.lines() {
+        let t = line.trim();
+        if t == "#EXT-X-PREFETCH-DISCONTINUITY" {
+            after_disc = true;
+            continue;
+        }
+        if after_disc && t.starts_with("#EXT-X-TWITCH-PREFETCH:") {
+            continue;
+        }
+        out.push(line);
+    }
+    let mut joined = out.join("\n");
+    if playlist.ends_with('\n') {
+        joined.push('\n');
+    }
+    Some(joined)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -325,6 +352,25 @@ mod tests {
         assert_eq!((o.dropped, o.real), (1, 1));
         assert!(!out.contains("ad0.ts"));
         assert!(out.contains("real0.ts"));
+    }
+
+    #[test]
+    fn drops_dcm_pipe_titles_quartile_tags_and_prefetch_discontinuity() {
+        let pl = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:10\n\
+#EXT-X-DATERANGE:ID=\"q-1\",CLASS=\"twitch-ad-quartile\",START-DATE=\"2026-12-17T18:06:21Z\",DURATION=2.0,X-TV-TWITCH-AD-QUARTILE=\"0\"\n\
+#EXTINF:2.002,DCM|268245620\nhttps://cdn/ad0.ts\n\
+#EXTINF:2.0,live\nhttps://cdn/real0.ts\n";
+        let (out, o) = filter_ad_segments(pl);
+        assert_eq!((o.dropped, o.real), (1, 1));
+        assert!(!out.contains("ad0.ts"));
+        assert!(!out.contains("twitch-ad-quartile"));
+        assert!(out.contains("real0.ts"));
+
+        let pf = "#EXTM3U\n#EXTINF:2.0,live\na.ts\n#EXT-X-TWITCH-PREFETCH:https://cdn/ok.ts\n#EXT-X-PREFETCH-DISCONTINUITY\n#EXT-X-TWITCH-PREFETCH:https://cdn/ad.ts\n";
+        let stripped = strip_prefetch_after_discontinuity(pf).expect("discontinuity stripped");
+        assert!(stripped.contains("ok.ts"));
+        assert!(!stripped.contains("EXT-X-PREFETCH-DISCONTINUITY"));
+        assert!(!stripped.contains("ad.ts"));
     }
 
     #[test]

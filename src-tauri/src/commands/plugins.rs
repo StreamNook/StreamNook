@@ -264,12 +264,12 @@ pub async fn plugins_provides(
 
 /// Returns the last cached value a plugin published into `slot`, if any.
 #[tauri::command]
-pub async fn plugins_get_status_slot(
+pub async fn plugins_get_slot_value(
     plugin_id: String,
     slot: String,
     state: State<'_, AppState>,
 ) -> Result<Option<Value>, String> {
-    Ok(state.plugin_host.get_status_slot(&plugin_id, &slot))
+    Ok(state.plugin_host.slot_value(&plugin_id, &slot))
 }
 
 /// The bundled module source of an enabled ui plugin, read for the frontend

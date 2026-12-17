@@ -245,6 +245,8 @@ pub async fn fetch_clean_direct_backup(channel: &str, quality: &str) -> Option<(
                 &[
                     ("allow_source", "true"),
                     ("allow_audio_only", "true"),
+                    ("playlist_include_framerate", "true"),
+                    ("supported_codecs", "av1,h264,h265"),
                     ("fast_bread", "true"),
                     ("player_type", player_type),
                     ("platform", platform),
@@ -253,11 +255,16 @@ pub async fn fetch_clean_direct_backup(channel: &str, quality: &str) -> Option<(
                 ],
             )
             .ok()?;
+            let referer = if player_type == "site" {
+                "https://www.twitch.tv"
+            } else {
+                "https://player.twitch.tv"
+            };
             let master_resp = client
                 .get(url)
                 .header("User-Agent", USER_AGENT)
-                .header("Referer", "https://player.twitch.tv")
-                .header("Origin", "https://player.twitch.tv")
+                .header("Referer", referer)
+                .header("Origin", referer)
                 .timeout(Duration::from_secs(3))
                 .send()
                 .await

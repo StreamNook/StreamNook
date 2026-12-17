@@ -63,7 +63,7 @@ pub(crate) fn tell_playback_ended(host: std::sync::Arc<crate::plugin_host::Plugi
     tell_session_ended(host, stream_id, sid);
 }
 
-fn tell_session_ended(
+pub(crate) fn tell_session_ended(
     host: std::sync::Arc<crate::plugin_host::PluginHost>,
     stream_id: String,
     sid: Option<String>,
@@ -130,6 +130,13 @@ fn tell_playback_entitled(
 ///
 /// A promoted tile's session that this start replaces is ended only after the
 /// plugin answered, so the picture on screen keeps its feed until then.
+pub(crate) struct PluginResolved {
+    pub resolved: tr::ResolvedLive,
+    pub plugin_id: String,
+    pub generation: u64,
+    pub sid: Option<String>,
+}
+
 pub(crate) async fn resolve_via_plugin(
     state: &State<'_, AppState>,
     stream_id: &str,
@@ -138,20 +145,44 @@ pub(crate) async fn resolve_via_plugin(
     core: &Result<tr::ResolvedLive, anyhow::Error>,
 ) -> Option<tr::ResolvedLive> {
     let replaced = state.plugin_host.hand_back().take_promoted(stream_id);
-    let resolved = ask_playback_plugin(state, stream_id, channel, quality, core).await;
+    let answered = ask_playback_plugin_raw(state, stream_id, channel, quality, core).await;
     if let Some((plugin_stream_id, sid)) = replaced {
         tell_session_ended(state.plugin_host.clone(), plugin_stream_id, sid);
     }
-    resolved
+    let answered = answered?;
+    state.plugin_host.hand_back().note_served(
+        &answered.plugin_id,
+        answered.generation,
+        stream_id,
+        channel,
+        quality,
+        &answered.resolved.url,
+        answered.sid.as_deref(),
+    );
+    Some(answered.resolved)
 }
 
-async fn ask_playback_plugin(
+/// Variant of `resolve_via_plugin` for background `re_adopt_streams`: returns
+/// the metadata without calling `note_served` yet so the caller can re-verify
+/// `still_wanted_now` and `apply(...)` before recording the note, and cleanly
+/// end the orphaned `sid` if the viewer switched channels in the meantime.
+pub(crate) async fn resolve_via_plugin_for_adopt(
     state: &State<'_, AppState>,
     stream_id: &str,
     channel: &str,
     quality: &str,
     core: &Result<tr::ResolvedLive, anyhow::Error>,
-) -> Option<tr::ResolvedLive> {
+) -> Option<PluginResolved> {
+    ask_playback_plugin_raw(state, stream_id, channel, quality, core).await
+}
+
+async fn ask_playback_plugin_raw(
+    state: &State<'_, AppState>,
+    stream_id: &str,
+    channel: &str,
+    quality: &str,
+    core: &Result<tr::ResolvedLive, anyhow::Error>,
+) -> Option<PluginResolved> {
     match core {
         Ok(resolved) if resolved.status.entitled => {
             tell_playback_entitled(state.plugin_host.clone(), stream_id, channel, &resolved.status.mode);
@@ -201,21 +232,17 @@ async fn ask_playback_plugin(
         .map(String::from);
     let sid = answer.get("sid").and_then(|s| s.as_str()).map(String::from);
     match tr::resolve_from_master(channel, master, quality, base, region) {
-        Ok(r) => {
+        Ok(resolved) => {
             debug!(
                 "[Streaming] {} resolved by a playback plugin (region={:?})",
-                channel, r.status.proxy_region
+                channel, resolved.status.proxy_region
             );
-            state.plugin_host.hand_back().note_served(
-                &answered.plugin_id,
-                answered.generation,
-                stream_id,
-                channel,
-                quality,
-                &r.url,
-                sid.as_deref(),
-            );
-            Some(r)
+            Some(PluginResolved {
+                resolved,
+                plugin_id: answered.plugin_id,
+                generation: answered.generation,
+                sid,
+            })
         }
         Err(e) => {
             debug!(
@@ -1006,6 +1033,8 @@ async fn start_stream_inner(
     // and session resume all keep working with no new command surface.
     if let WatchTarget::Provider { provider, channel } = watch_urls::classify(&url) {
         tell_playback_ended(state.plugin_host.clone(), crate::services::stream_server::SOLO_STREAM_ID);
+        #[cfg(mobile)]
+        crate::services::ad_bypass::stand_down();
         crate::services::live_bookmark::starting(None);
         #[cfg(target_os = "android")]
         if crate::services::cast_session::takes_stream(provider) {
@@ -1026,6 +1055,8 @@ async fn start_stream_inner(
     // Clip → signed MP4, loaded directly by the player (no HLS proxy).
     if let Some(slug) = tr::clip_slug_from_url(&url) {
         tell_playback_ended(state.plugin_host.clone(), crate::services::stream_server::SOLO_STREAM_ID);
+        #[cfg(mobile)]
+        crate::services::ad_bypass::stand_down();
         crate::services::live_bookmark::starting(None);
         let r = tr::resolve_clip(&slug, oauth.as_deref(), &quality)
             .await
@@ -1054,6 +1085,8 @@ async fn start_stream_inner(
     // VOD → HLS media playlist, relayed through the local stream server.
     if let Some(vod_id) = tr::vod_id_from_url(&url) {
         tell_playback_ended(state.plugin_host.clone(), crate::services::stream_server::SOLO_STREAM_ID);
+        #[cfg(mobile)]
+        crate::services::ad_bypass::stand_down();
         crate::services::live_bookmark::starting(None);
         let (mut result, late) = start_vod(&vod_id, oauth.as_deref(), &quality, &state, None, want)
             .await
@@ -1081,6 +1114,8 @@ async fn start_stream_inner(
 
     #[cfg(target_os = "android")]
     if crate::services::cast_session::takes_stream("twitch") {
+        tell_playback_ended(state.plugin_host.clone(), crate::services::stream_server::SOLO_STREAM_ID);
+        crate::services::ad_bypass::stand_down();
         return Ok(StreamStartResult { ticket: Some(ticket), ..cast_placeholder("twitch", &channel, &quality) });
     }
     // retry_streams = delay between attempts, stream_timeout = total budget, so a
@@ -1560,6 +1595,9 @@ pub async fn rewind_live_stream(
     let want = wanted_view(view.as_deref(), &state);
     state.watch_heartbeat.clear_target().await;
     crate::services::stream_server::set_solo_session(None);
+    tell_playback_ended(state.plugin_host.clone(), crate::services::stream_server::SOLO_STREAM_ID);
+    #[cfg(mobile)]
+    crate::services::ad_bypass::stand_down();
     let oauth = state.twitch_auth.get_token().await.ok();
     let (mut result, late) = start_vod(
         &archive.video_id,
@@ -1625,6 +1663,8 @@ pub async fn stop_stream_if(still_current: &(impl Fn() -> bool + Sync)) -> Resul
     if let Some(app) = crate::services::stream_server::app_handle() {
         tell_playback_ended_from_app(&app, crate::services::stream_server::SOLO_STREAM_ID);
     }
+    #[cfg(mobile)]
+    crate::services::ad_bypass::stand_down();
     #[cfg(target_os = "android")]
     crate::services::tv_screen::on_local_stream(None);
     // Tear down the YouTube DASH relay for this stream too. Unconditional: it is

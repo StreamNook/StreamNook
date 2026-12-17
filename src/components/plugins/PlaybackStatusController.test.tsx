@@ -38,7 +38,7 @@ beforeEach(async () => {
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockImplementation(async (cmd: string) => {
     if (cmd === 'plugins_provides') return 'ad-bypass';
-    if (cmd === 'plugins_get_status_slot') return null;
+    if (cmd === 'plugins_get_slot_value') return null;
     return null;
   });
   usePlaybackStatus.getState().clear();
@@ -57,7 +57,7 @@ afterEach(() => {
 describe('PlaybackStatusController', () => {
   it('asks who provides playback.resolve and hydrates cached status', () => {
     expect(invoke).toHaveBeenCalledWith('plugins_provides', { feature: 'playback.resolve' });
-    expect(invoke).toHaveBeenCalledWith('plugins_get_status_slot', {
+    expect(invoke).toHaveBeenCalledWith('plugins_get_slot_value', {
       pluginId: 'ad-bypass',
       slot: 'playback.status',
     });
@@ -68,7 +68,7 @@ describe('PlaybackStatusController', () => {
     usePlaybackStatus.getState().clear();
     vi.mocked(invoke).mockImplementation(async (cmd: string) => {
       if (cmd === 'plugins_provides') return 'ad-bypass';
-      if (cmd === 'plugins_get_status_slot') return streams('hydrated');
+      if (cmd === 'plugins_get_slot_value') return streams('hydrated');
       return null;
     });
     root = createRoot(host);
@@ -84,7 +84,7 @@ describe('PlaybackStatusController', () => {
     expect(usePlaybackStatus.getState().byStream).toEqual({});
     vi.mocked(invoke).mockImplementation(async (cmd: string) => {
       if (cmd === 'plugins_provides') return 'ad-bypass';
-      if (cmd === 'plugins_get_status_slot') return streams('resumed');
+      if (cmd === 'plugins_get_slot_value') return streams('resumed');
       return null;
     });
     await act(async () => {

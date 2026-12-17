@@ -361,17 +361,17 @@ fn registry_save_writes_a_temp_file_and_renames() {
 #[test]
 fn the_host_side_tells_background_mode() {
     let process = norm(PROCESS);
-    let removal = "remove_if_owned(&mut *host.running.write().await, &plugin_id, generation);";
+    let removal = "remove_if_owned(&mut *host.running.write().await, &plugin_id, generation)";
     assert_eq!(process.matches(removal).count(), 2);
     assert_eq!(
         process
             .matches(&format!(
-                "{removal}\n        if let Ok(mut slots) = host.slot_values.lock() {{\n            slots.remove(&plugin_id);\n        }}\n        // Whatever status this provider last sent no longer holds.\n        #[cfg(desktop)]\n        crate::services::background_mode::note_provider_stopped(&plugin_id);"
+                "let removed = {removal};\n        if removed {{\n            if let Ok(mut slots) = host.slot_values.lock() {{\n                slots.remove(&plugin_id);\n            }}\n            // Whatever status this provider last sent no longer holds.\n            #[cfg(desktop)]\n            crate::services::background_mode::note_provider_stopped(&plugin_id);"
             ))
             .count()
             + process
                 .matches(&format!(
-                    "{removal}\n    #[cfg(desktop)]\n    crate::services::background_mode::note_provider_stopped(&plugin_id);"
+                    "if {removal} {{\n        if let Ok(mut slots) = host.slot_values.lock() {{\n            slots.remove(&plugin_id);\n        }}\n        #[cfg(desktop)]\n        crate::services::background_mode::note_provider_stopped(&plugin_id);"
                 ))
                 .count(),
         2

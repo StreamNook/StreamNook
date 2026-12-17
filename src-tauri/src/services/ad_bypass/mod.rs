@@ -135,8 +135,10 @@ fn serve(playlist: &str, now: Instant, coast: &mut Coast) -> (Option<String>, fi
     let body = if raw {
         let (through, kept) = filter::filter_ad_segments_through(playlist, true);
         (kept.dropped > 0).then_some(through)
+    } else if outcome.dropped > 0 {
+        Some(stripped)
     } else {
-        (outcome.dropped > 0).then_some(stripped)
+        filter::strip_prefetch_after_discontinuity(playlist)
     };
     (body, outcome, raw)
 }
@@ -362,9 +364,89 @@ pub(crate) async fn resolve_through_relay(
 }
 
 /// Give the stream back to the normal path: no relay in use, no pivot armed.
-fn stand_down() {
+pub(crate) fn stand_down() {
     ACTIVE.store(false, Ordering::Relaxed);
     pivot::disarm();
+}
+
+static LAST_MOBILE_SETTING: Mutex<Option<(bool, String)>> = Mutex::new(None);
+
+/// Apply live mobile Ad-Free settings changes (`ad_bypass_enabled` or
+/// `ad_bypass_proxies`) to any active solo Twitch stream without waiting for
+/// the viewer to restart playback.
+#[cfg(mobile)]
+pub(crate) fn refresh_settings(video: &VideoPlayerSettings) {
+    let next = (video.ad_bypass_enabled, video.ad_bypass_proxies.trim().to_string());
+    let changed = {
+        let mut guard = LAST_MOBILE_SETTING.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = guard.as_ref().is_some_and(|prev| *prev != next);
+        *guard = Some(next.clone());
+        changed
+    };
+    ENABLED.store(video.ad_bypass_enabled, Ordering::Relaxed);
+    if !changed {
+        return;
+    }
+    if !video.ad_bypass_enabled {
+        stand_down();
+    }
+    if !crate::services::stream_server::solo_session_active() {
+        return;
+    }
+    let Some(channel) = crate::services::stream_server::solo_channel() else {
+        return;
+    };
+    if crate::services::auth_proxy::get_status(&channel).is_some_and(|s| s.entitled) {
+        return;
+    }
+    let Some(app) = crate::services::stream_server::app_handle() else {
+        return;
+    };
+    let ticket = crate::services::twitch_view::current_start_ticket();
+    let video = video.clone();
+    tauri::async_runtime::spawn(async move {
+        use tauri::Manager;
+        let state = app.state::<crate::models::settings::AppState>();
+        let (quality, stream_timeout) = {
+            let Ok(s) = state.settings.lock() else { return };
+            (s.quality.clone(), s.streamlink.stream_timeout)
+        };
+        let auth = state.twitch_auth.clone();
+        let oauth = auth.get_token().await.ok();
+        let core = tr::resolve_live_resilient(&channel, oauth.as_deref(), &quality, 0, stream_timeout)
+            .await
+            .ok();
+        if !crate::services::twitch_view::start_ticket_is_current(ticket) {
+            return;
+        }
+        let target = if video.ad_bypass_enabled {
+            resolve_master(&channel, &quality, core.as_ref(), &video, auth)
+                .await
+                .or(core)
+        } else {
+            core
+        };
+        let Some(resolved) = target else { return };
+        if !crate::services::twitch_view::start_ticket_is_current(ticket) {
+            return;
+        }
+        let serve = crate::services::link_adapt::begin(
+            crate::services::link_adapt::SOLO,
+            &tr::playable_variants(&resolved.master, &resolved.status.channel),
+            &resolved.url,
+            crate::commands::streaming::is_auto_quality(&resolved.quality),
+            crate::services::stream_server::solo_twitch_route(),
+        )
+        .map_or_else(|| resolved.url.clone(), |rung| rung.url);
+        let meta = crate::services::stream_server::SwapMeta {
+            mode: resolved.status.mode.clone(),
+            entitled: resolved.status.entitled,
+            region: resolved.status.proxy_region.clone(),
+        };
+        if crate::services::stream_server::swap_upstream_with(serve, meta).await.is_ok() {
+            crate::services::auth_proxy::set_status(resolved.status);
+        }
+    });
 }
 
 /// A vertical view start (SN-40) plays the portrait ladder straight from

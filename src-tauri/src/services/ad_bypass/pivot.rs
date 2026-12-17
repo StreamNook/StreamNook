@@ -262,7 +262,12 @@ async fn run(generation: u64) {
         crate::services::stream_server::solo_twitch_route(),
     )
     .map_or_else(|| resolved.url.clone(), |rung| rung.url);
-    match crate::services::stream_server::swap_upstream(serve).await {
+    let meta = crate::services::stream_server::SwapMeta {
+        mode: resolved.status.mode.clone(),
+        entitled: resolved.status.entitled,
+        region: resolved.status.proxy_region.clone(),
+    };
+    match crate::services::stream_server::swap_upstream_with(serve, meta).await {
         Ok(()) => {
             crate::services::auth_proxy::set_status(resolved.status.clone());
             {

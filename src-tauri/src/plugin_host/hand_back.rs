@@ -463,7 +463,7 @@ pub fn tile_swap_for(previous_codecs: Option<&str>, next_codecs: Option<&str>) -
 const TILE_RESTART_EVENT: &str = "multi-nook://tile-restart";
 
 #[cfg(desktop)]
-fn ask_tile_restart(host: &Arc<HostInner>, stream_id: &str) {
+pub(crate) fn ask_tile_restart(host: &Arc<HostInner>, stream_id: &str) {
     use tauri::Emitter;
     let _ = host.app.emit(TILE_RESTART_EVENT, serde_json::json!({ "slotId": stream_id }));
 }
@@ -488,6 +488,7 @@ async fn apply_tile(host: &Arc<HostInner>, session: &Session, resolved: &tr::Res
         ask_tile_restart(host, &session.stream_id);
         return true;
     }
+    let was_ll = MultiNookServer::is_low_latency(&session.stream_id).await;
     let rung = begin_adapting(
         &session.stream_id,
         resolved,
@@ -512,6 +513,9 @@ async fn apply_tile(host: &Arc<HostInner>, session: &Session, resolved: &tr::Res
         },
     )
     .await;
+    if MultiNookServer::is_low_latency(&session.stream_id).await != was_ll {
+        ask_tile_restart(host, &session.stream_id);
+    }
     true
 }
 
@@ -681,7 +685,12 @@ pub async fn re_adopt_streams(host: &Arc<HostInner>, plugin_id: &str, generation
         let core = core_resolve(host, session)
             .await
             .ok_or_else(|| anyhow::anyhow!("no core resolution within the deadline"));
-        let Some(resolved) = crate::commands::streaming::resolve_via_plugin(
+        // Re-check before invoking the plugin: the viewer may have switched
+        // channels or stopped playback while `core_resolve` was in flight.
+        if !still_wanted_now(session).await {
+            return;
+        }
+        let Some(answered) = crate::commands::streaming::resolve_via_plugin_for_adopt(
             &state,
             &session.stream_id,
             &session.channel,
@@ -692,7 +701,31 @@ pub async fn re_adopt_streams(host: &Arc<HostInner>, plugin_id: &str, generation
         else {
             return;
         };
-        apply(host, session, &resolved, false).await;
+        if !still_wanted_now(session).await {
+            crate::commands::streaming::tell_session_ended(
+                state.plugin_host.clone(),
+                session.stream_id.clone(),
+                answered.sid,
+            );
+            return;
+        }
+        if apply(host, session, &answered.resolved, false).await {
+            host.hand_back.note_served(
+                &answered.plugin_id,
+                answered.generation,
+                &session.stream_id,
+                &session.channel,
+                &session.quality,
+                &answered.resolved.url,
+                answered.sid.as_deref(),
+            );
+        } else {
+            crate::commands::streaming::tell_session_ended(
+                state.plugin_host.clone(),
+                session.stream_id.clone(),
+                answered.sid,
+            );
+        }
     }))
     .await;
 }
@@ -973,5 +1006,18 @@ mod tests {
         assert_eq!(merged[0].ticket, 7, "parked entry wins on duplicate stream_id");
         assert_eq!(merged[1].stream_id, "tile-b");
         assert_eq!(merged[1].channel, "beta");
+    }
+
+    #[test]
+    fn re_adopt_rechecks_still_wanted_and_cleans_up_orphaned_sid() {
+        let src = include_str!("hand_back.rs").replace("\r\n", "\n");
+        let fn_body = &src[src.find("pub async fn re_adopt_streams").unwrap()..src.find("#[cfg(test)]").unwrap()];
+        let resolve_at = fn_body.find("resolve_via_plugin_for_adopt").unwrap();
+        let apply_at = fn_body.find("if apply(host, session").unwrap();
+        let note_at = fn_body.find("host.hand_back.note_served(").unwrap();
+        assert!(fn_body[..resolve_at].contains("still_wanted_now(session).await"));
+        assert!(fn_body[resolve_at..apply_at].contains("still_wanted_now(session).await"));
+        assert!(apply_at < note_at, "note_served runs only after apply succeeds");
+        assert!(fn_body.contains("tell_session_ended("));
     }
 }

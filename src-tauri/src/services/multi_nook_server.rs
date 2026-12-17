@@ -758,7 +758,7 @@ impl MultiNookServer {
         if origin.parked_or_idle() {
             return Err(anyhow::Error::new(crate::services::link_adapt::RelayParked));
         }
-        let splice = same_decoder && ll_origin::engine_disabled() && !origin.is_active();
+        let splice = same_decoder && !origin.is_active();
         if splice {
             crate::services::hls_projection::begin_switch(stream_id);
             *proxy_url.lock().await = Some(playlist_url.to_string());
@@ -1118,7 +1118,7 @@ impl MultiNookServer {
             // survive Twitch's ad-stitched sequence rewrites).
             let stabilize_ok = profile == TileProfile::Twitch
                 && is_live
-                && crate::services::ll_origin::engine_disabled();
+                && (crate::services::ll_origin::engine_disabled() || !origin.is_active());
             let work: String =
                 ad_detect::retarget_playlist(text).unwrap_or_else(|| text.to_string());
             bytes = if stabilize_ok {
