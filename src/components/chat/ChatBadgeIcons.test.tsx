@@ -59,6 +59,10 @@ vi.mock('../../utils/openBadgesInMain', () => routes);
 // Called as a plain function below, outside a React render: its Battery Saver
 // hook stands in as off.
 vi.mock('../../utils/lowPower', () => ({ useLowPower: () => false, useStillChat: () => false }));
+vi.mock('../../i18n', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../i18n')>();
+  return { ...actual, useT: () => actual.t };
+});
 // Its failed-art read is a hook too, so it stands in as "nothing has failed".
 vi.mock('../../utils/badgeArtFailures', () => ({
   useFailedBadgeArt: () => '',

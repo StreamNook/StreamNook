@@ -434,7 +434,7 @@ export const CosmeticsScreen: React.FC = () => {
     if (!userId || applyingLookId) return;
     try {
       const res = await useCosmeticsClosetStore.getState().applyLook(lookId, userId, login);
-      const summary = formatClosetApplySummary(res);
+      const summary = formatClosetApplySummary(res, t);
       addToast(
         summary.message,
         summary.kind === 'error' ? 'error' : summary.kind === 'warning' ? 'warning' : 'success',
@@ -529,7 +529,7 @@ export const CosmeticsScreen: React.FC = () => {
                 {t('m-cosmetics-screen-save-look')}
               </button>
               {closetLooks.map((look) => {
-                const issues = diagnoseLookIssues(look, ext, sn);
+                const issues = diagnoseLookIssues(look, ext, sn, t);
                 const uniqueWarnings = [...new Set(issues.map((i) => i.label))];
                 const busy = applyingLookId === look.id;
                 const paintVal = look.seventvPaint.mode === 'set' ? look.seventvPaint.value : null;

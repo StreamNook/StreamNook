@@ -105,20 +105,22 @@ pub struct Dated {
     pub precision: Precision,
 }
 
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
+pub(crate) fn month_name(month0: u32) -> String {
+    crate::services::i18n::t(match month0 {
+        0 => "rs-badge-index-month-january",
+        1 => "rs-badge-index-month-february",
+        2 => "rs-badge-index-month-march",
+        3 => "rs-badge-index-month-april",
+        4 => "rs-badge-index-month-may",
+        5 => "rs-badge-index-month-june",
+        6 => "rs-badge-index-month-july",
+        7 => "rs-badge-index-month-august",
+        8 => "rs-badge-index-month-september",
+        9 => "rs-badge-index-month-october",
+        10 => "rs-badge-index-month-november",
+        _ => "rs-badge-index-month-december",
+    })
+}
 
 fn in_range(ms: i64) -> bool {
     (MS_MIN..MS_MAX).contains(&ms)
@@ -135,10 +137,27 @@ impl Dated {
         let Some(at) = chrono::DateTime::from_timestamp_millis(self.ms) else {
             return String::new();
         };
-        let month = MONTHS[at.month0() as usize];
+        let month = month_name(at.month0());
+        let year = at.year().to_string();
         match self.precision {
-            Precision::Month => format!("{month} {}", at.year()),
-            _ => format!("{} {month} {}", at.day(), at.year()),
+            Precision::Month => crate::services::i18n::t_args(
+                "rs-badge-index-date-month-year",
+                &[
+                    ("month", sn_i18n::FluentValue::from(month.as_str())),
+                    ("year", sn_i18n::FluentValue::from(year.as_str())),
+                ],
+            ),
+            _ => {
+                let day = at.day().to_string();
+                crate::services::i18n::t_args(
+                    "rs-badge-index-date-day-month-year",
+                    &[
+                        ("day", sn_i18n::FluentValue::from(day.as_str())),
+                        ("month", sn_i18n::FluentValue::from(month.as_str())),
+                        ("year", sn_i18n::FluentValue::from(year.as_str())),
+                    ],
+                )
+            }
         }
     }
 }

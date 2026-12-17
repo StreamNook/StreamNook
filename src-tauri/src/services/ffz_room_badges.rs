@@ -76,10 +76,21 @@ impl RoomRoleArt {
     }
 
     /// (Twitch set id, Twitch's title, art) for each role this room replaces.
-    fn roles(&self) -> impl Iterator<Item = (&'static str, &'static str, &RoleArt)> {
-        [("moderator", "Moderator", self.moderator.as_ref()), ("vip", "VIP", self.vip.as_ref())]
-            .into_iter()
-            .filter_map(|(set, title, art)| art.map(|a| (set, title, a)))
+    fn roles(&self) -> impl Iterator<Item = (&'static str, String, &RoleArt)> {
+        [
+            ("moderator", "rs-ffz-room-badges-moderator", self.moderator.as_ref()),
+            ("vip", "rs-ffz-room-badges-vip", self.vip.as_ref()),
+        ]
+        .into_iter()
+        .filter_map(|(set, key, art)| {
+            art.map(|a| {
+                let title = crate::services::i18n::t(match key {
+                    "rs-ffz-room-badges-moderator" => "rs-ffz-room-badges-moderator",
+                    _ => "rs-ffz-room-badges-vip",
+                });
+                (set, title, a)
+            })
+        })
     }
 
     /// The art for one Twitch set id, if this room replaces it.
@@ -505,8 +516,8 @@ macro_rules! role_art_target {
                                 image_url_1x: role.x1.clone(),
                                 image_url_2x: role.x2.clone(),
                                 image_url_4x: role.x4.clone(),
-                                title: title.to_string(),
-                                description: title.to_string(),
+                                title: title.clone(),
+                                description: title,
                                 click_action: None,
                                 click_url: None,
                             }],

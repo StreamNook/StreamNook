@@ -18,6 +18,7 @@ import { playheadSecs, registerPlayheadClock } from '../keybindings/playerContro
 import type { BackendChatMessage } from '../services/twitchChat';
 import { EMPTY_ROOM_STATE } from './chatConnectionStore';
 import { Logger } from '../utils/logger';
+import { t as translate } from '../i18n';
 
 interface ReplayStep {
   /** Drop every replay row before adding `rows` (a seek, or the first rows). */
@@ -257,7 +258,7 @@ export function beginVodReplay(id: string, login: string, opts?: BeginReplayOpti
     .catch((e) => {
       if (mine !== token) return;
       Logger.warn('[VodReplay] could not start:', e);
-      useVodReplayStore.setState({ error: 'Could not load chat replay' });
+      useVodReplayStore.setState({ error: translate('vod-replay-store-load-failed') });
     });
 }
 

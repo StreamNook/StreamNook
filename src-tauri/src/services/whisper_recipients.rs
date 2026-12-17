@@ -14,11 +14,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
+
+use crate::services::i18n::t_args;
 
 pub const FILE: &str = "automation_whisper_recipients.json";
 pub const DAY_MS: i64 = 24 * 3_600_000;
 /// Twitch's own limit: new people an account may whisper in 24 hours.
 pub const TWITCH_PER_DAY: usize = 40;
+
+fn daily_limit_error() -> String {
+    t_args(
+        "rs-whisper-recipients-daily-limit",
+        &[("count", FluentValue::from(TWITCH_PER_DAY as i64))],
+    )
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
@@ -75,7 +85,7 @@ impl Recipients {
             && !self.has(sender, recipient, now)
             && self.counted(sender, now) >= TWITCH_PER_DAY
         {
-            return Err("Twitch allows whispering 40 new people a day".to_string());
+            return Err(daily_limit_error());
         }
         self.by_sender
             .entry(sender.to_string())
@@ -223,7 +233,7 @@ pub fn check_recipient(
             && !store.has(sender, recipient, now_ms)
             && store.counted(sender, now_ms) >= TWITCH_PER_DAY
         {
-            Err("Twitch allows whispering 40 new people a day".to_string())
+            Err(daily_limit_error())
         } else {
             Ok(())
         }

@@ -8,10 +8,12 @@
 //! installed (services/song_id/app_links.rs).
 
 use crate::rt::AppHandle;
+use crate::services::i18n::{t, t_args};
 use crate::services::song_id::app_links::{self, SongApp};
 use crate::services::song_id::cover_tint::{self, Priority};
 use crate::services::song_id::{self, history, SongMatch};
 use base64::{engine::general_purpose, Engine};
+use sn_i18n::FluentValue;
 
 /// Run the history's file work off the async runtime.
 async fn blocking<R: Send + 'static>(
@@ -34,10 +36,10 @@ pub async fn identify_song(
 ) -> Result<Option<SongMatch>, String> {
     let bytes = general_purpose::STANDARD
         .decode(audio_b64.as_bytes())
-        .map_err(|e| format!("bad audio payload: {}", e))?;
+        .map_err(|e| t_args("rs-song-id-bad-audio-payload", &[("error", FluentValue::from(e.to_string()))]))?;
 
     if bytes.len() % 2 != 0 {
-        return Err("audio payload has an odd byte length".to_string());
+        return Err(t("rs-song-id-odd-audio-length"));
     }
 
     // Where it was heard is a note on the song: a source that does not read

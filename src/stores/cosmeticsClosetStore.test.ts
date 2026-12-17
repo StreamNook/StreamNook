@@ -1,6 +1,7 @@
 // Unit tests for cosmeticsClosetStore: tagged slot cache sync, safe Keep capture, color normalization, and upfront diagnostics.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { t } from '../i18n';
 import type { ExternalPickerView, StreamNookPickerView } from '../types/profileView';
 
 const { applyLocalMock, invokeMock, listenMock, picksState } = vi.hoisted(() => {
@@ -90,7 +91,7 @@ function sampleExt(overrides?: Partial<ExternalPickerView>): ExternalPickerView 
     twitch_earned: [],
     chat_clients: [],
     chat_color: '#1e90ff',
-    named_colors: [...NAMED_TWITCH_CHAT_COLORS],
+    named_colors: NAMED_TWITCH_CHAT_COLORS.map((c) => ({ label: t(c.labelKey), value: c.value, hex: c.hex })),
     ...overrides,
   };
 }
@@ -233,6 +234,7 @@ describe('cosmeticsClosetStore', () => {
       look,
       sampleExt({ drops_signed_in: false }),
       sampleSn({ badges: [] }),
+      t,
       { isMember: false },
     );
     expect(issues).toEqual([
@@ -246,6 +248,7 @@ describe('cosmeticsClosetStore', () => {
       look,
       sampleExt({ seventv_signed_in: false }),
       sampleSn(),
+      t,
       { isMember: true },
     );
     expect(disconnectedIssues.filter((i) => i.label === 'Connect 7TV')).toHaveLength(2);

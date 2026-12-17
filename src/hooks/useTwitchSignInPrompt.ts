@@ -3,6 +3,7 @@ import { useAppStore } from '../stores/AppStore';
 import { useAccountRosterStore } from '../stores/accountRosterStore';
 import { createSignInPrompt, twitchSignInReason } from '../utils/twitchSignIn';
 import { IS_MOBILE } from '../utils/platform';
+import { t as translate } from '../i18n';
 
 /**
  * The toast stays until it is dismissed or a sign-in clears the reason.
@@ -24,7 +25,7 @@ function signInPrompt() {
       useAppStore.getState().addToast(
         text,
         'warning',
-        { label: 'Sign in', onClick: () => void useAppStore.getState().loginToTwitch() },
+        { label: translate('common-sign-in'), onClick: () => void useAppStore.getState().loginToTwitch() },
         { sticky: true, id },
       );
       return id;

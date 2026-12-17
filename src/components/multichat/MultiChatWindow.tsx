@@ -2300,7 +2300,7 @@ export default function MultiChatWindow() {
       if (!alert?.id || !alert?.open_key) return;
       const { addToast, settings } = useAppStore.getState();
       addToast(
-        formatStreamnookAlertText(alert),
+        formatStreamnookAlertText(alert, translate),
         'info',
         { label: translate('multi-chat-window-view'), onClick: () => jumpStreamnookAlertRef.current(alert) },
         { skipIsland: true, alwaysShow: true },
@@ -4534,7 +4534,7 @@ function AddChannelPanel({
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold text-textSecondary">{item.displayName}</div>
-                  <div className="truncate text-[11px] text-textMuted">{lastLiveLabel(item.lastLiveAt)}</div>
+                  <div className="truncate text-[11px] text-textMuted">{lastLiveLabel(item.lastLiveAt, t)}</div>
                 </div>
               </button>
             ))}

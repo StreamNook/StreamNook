@@ -2,7 +2,7 @@
 // reward's own picture, kind, box art, end time and the campaign's other
 // rewards. A source may send only some of it (the Autopilot plugin sends no
 // pictures), so the rest is filled from the app's last Drops page model.
-import { t as translate, type TranslateFn } from '../../i18n';
+import type { TranslateFn } from '../../i18n';
 import type { CurrentDropInfo, DropBenefit, DropCampaign, DropRewardKind, DropsOverview, DropTierPreview } from '../../types';
 
 export function rewardKind(distribution: string | undefined): DropRewardKind | undefined {
@@ -100,7 +100,7 @@ export function currentTierIndex(drop: CurrentDropInfo): number {
 }
 
 /** "3d left", worded as Rust's `rewards_drops::ends_in` words it. */
-export function endsIn(iso: string | undefined, nowMs: number, t: TranslateFn = translate): string | undefined {
+export function endsIn(iso: string | undefined, nowMs: number, t: TranslateFn): string | undefined {
   if (!iso) return undefined;
   const end = Date.parse(iso);
   if (Number.isNaN(end)) return undefined;
@@ -113,7 +113,7 @@ export function endsIn(iso: string | undefined, nowMs: number, t: TranslateFn = 
 }
 
 /** "4h 49m to go"; undefined once the minutes are in. */
-export function minutesToGo(current: number, required: number, t: TranslateFn = translate): string | undefined {
+export function minutesToGo(current: number, required: number, t: TranslateFn): string | undefined {
   const left = Math.max(0, required - current);
   if (left <= 0 || required <= 0) return undefined;
   if (left < 60) return t('drop-preview-to-go-minutes', { minutes: left });

@@ -15,8 +15,10 @@ use reqwest::header::AUTHORIZATION;
 use reqwest::Method;
 use serde::Serialize;
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 
 use crate::services::follow_lookup;
+use crate::services::i18n;
 use crate::services::twitch_service::{ChannelRole, TwitchService};
 
 const APP_CLIENT_ID: &str = env!("TWITCH_APP_CLIENT_ID");
@@ -50,25 +52,28 @@ pub fn group(n: i64) -> String {
     out
 }
 
-fn plural(n: i64, word: &str) -> String {
-    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
-}
-
 /// How long from `from` to `to`, in calendar units: "2 years, 3 months, 4 days",
 /// or hours and minutes under a day.
 pub fn span_words(from: DateTime<Utc>, to: DateTime<Utc>) -> String {
     if to <= from {
-        return "less than a minute".into();
+        return i18n::t("rs-slash-commands-less-than-minute");
     }
     let secs = (to - from).num_seconds();
     if secs < 86_400 {
         let h = secs / 3600;
         let m = (secs % 3600) / 60;
         return match (h, m) {
-            (0, 0) => "less than a minute".into(),
-            (0, m) => plural(m, "minute"),
-            (h, 0) => plural(h, "hour"),
-            (h, m) => format!("{}, {}", plural(h, "hour"), plural(m, "minute")),
+            (0, 0) => i18n::t("rs-slash-commands-less-than-minute"),
+            (0, m) => i18n::t_args("rs-slash-commands-unit-minute", &[("count", FluentValue::from(m))]),
+            (h, 0) => i18n::t_args("rs-slash-commands-unit-hour", &[("count", FluentValue::from(h))]),
+            (h, m) => {
+                let a = i18n::t_args("rs-slash-commands-unit-hour", &[("count", FluentValue::from(h))]);
+                let b = i18n::t_args("rs-slash-commands-unit-minute", &[("count", FluentValue::from(m))]);
+                i18n::t_args(
+                    "rs-slash-commands-span-two",
+                    &[("a", FluentValue::from(a.as_str())), ("b", FluentValue::from(b.as_str()))],
+                )
+            }
         };
     }
     let mut cursor = from;
@@ -85,15 +90,30 @@ pub fn span_words(from: DateTime<Utc>, to: DateTime<Utc>) -> String {
     let days = (to - cursor).num_days();
     let mut parts = Vec::new();
     if years > 0 {
-        parts.push(plural(years, "year"));
+        parts.push(i18n::t_args("rs-slash-commands-unit-year", &[("count", FluentValue::from(years))]));
     }
     if months > 0 {
-        parts.push(plural(months, "month"));
+        parts.push(i18n::t_args("rs-slash-commands-unit-month", &[("count", FluentValue::from(months))]));
     }
     if days > 0 || parts.is_empty() {
-        parts.push(plural(days, "day"));
+        parts.push(i18n::t_args("rs-slash-commands-unit-day", &[("count", FluentValue::from(days))]));
     }
-    parts.join(", ")
+    match parts.as_slice() {
+        [a] => a.clone(),
+        [a, b] => i18n::t_args(
+            "rs-slash-commands-span-two",
+            &[("a", FluentValue::from(a.as_str())), ("b", FluentValue::from(b.as_str()))],
+        ),
+        [a, b, c] => i18n::t_args(
+            "rs-slash-commands-span-three",
+            &[
+                ("a", FluentValue::from(a.as_str())),
+                ("b", FluentValue::from(b.as_str())),
+                ("c", FluentValue::from(c.as_str())),
+            ],
+        ),
+        _ => parts.join(", "),
+    }
 }
 
 fn date_of(t: DateTime<Utc>) -> String {
@@ -113,7 +133,12 @@ fn helix_error(status: reqwest::StatusCode, body: &str) -> String {
         .ok()
         .and_then(|v| v["message"].as_str().map(str::to_string))
         .filter(|m| !m.is_empty())
-        .unwrap_or_else(|| format!("Twitch answered HTTP {}", status.as_u16()))
+        .unwrap_or_else(|| {
+            i18n::t_args(
+                "rs-slash-commands-twitch-http-error",
+                &[("status", FluentValue::from(i64::from(status.as_u16())))],
+            )
+        })
 }
 
 /// A Helix call that did not succeed: the HTTP status when Twitch answered,
@@ -142,7 +167,7 @@ pub async fn helix(method: Method, path: &str, body: Option<Value>) -> Result<Va
 pub async fn helix_call(method: Method, path: &str, body: Option<Value>) -> Result<Value, HelixError> {
     let token = TwitchService::get_token()
         .await
-        .map_err(|_| HelixError::local("Sign in to Twitch to use this command"))?;
+        .map_err(|_| HelixError::local(i18n::t("rs-slash-commands-sign-in-required")))?;
     let mut req = crate::services::http::client()
         .clone()
         .request(method, format!("https://api.twitch.tv/helix/{path}"))
@@ -151,10 +176,12 @@ pub async fn helix_call(method: Method, path: &str, body: Option<Value>) -> Resu
     if let Some(b) = body {
         req = req.json(&b);
     }
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| HelixError::local(format!("Could not reach Twitch: {e}")))?;
+    let resp = req.send().await.map_err(|e| {
+        HelixError::local(i18n::t_args(
+            "rs-slash-commands-could-not-reach-twitch",
+            &[("error", FluentValue::from(e.to_string()))],
+        ))
+    })?;
     let status = resp.status();
     let reset_at = resp
         .headers()
@@ -168,7 +195,8 @@ pub async fn helix_call(method: Method, path: &str, body: Option<Value>) -> Resu
     if text.trim().is_empty() {
         return Ok(Value::Null);
     }
-    serde_json::from_str(&text).map_err(|_| HelixError::local("Twitch sent an answer that could not be read"))
+    serde_json::from_str(&text)
+        .map_err(|_| HelixError::local(i18n::t("rs-slash-commands-twitch-answer-unreadable")))
 }
 
 /// How long to wait after a 429: until Twitch's `Ratelimit-Reset`, at least a
@@ -228,21 +256,21 @@ fn display(user: &Value) -> String {
 async fn require_user(login: &str) -> Result<Value, String> {
     user_by_login(login)
         .await?
-        .ok_or_else(|| format!("There is no Twitch user named {login}"))
+        .ok_or_else(|| i18n::t_args("rs-slash-commands-no-twitch-user", &[("login", FluentValue::from(login))]))
 }
 
 /// The signed-in account: (id, login).
 pub async fn me() -> Result<(String, String), String> {
     let info = TwitchService::get_user_info()
         .await
-        .map_err(|_| "Sign in to Twitch to use this command".to_string())?;
+        .map_err(|_| i18n::t("rs-slash-commands-sign-in-required"))?;
     Ok((info.id, info.login))
 }
 
-async fn require_broadcaster(broadcaster_id: &str, what: &str) -> Result<(), String> {
+async fn require_broadcaster(broadcaster_id: &str, refusal: impl FnOnce() -> String) -> Result<(), String> {
     let (id, _) = me().await?;
     if id != broadcaster_id {
-        return Err(format!("Only the broadcaster can {what}"));
+        return Err(refusal());
     }
     Ok(())
 }
@@ -252,13 +280,40 @@ async fn require_broadcaster(broadcaster_id: &str, what: &str) -> Result<(), Str
 pub fn followage_text(user: &str, channel: &str, followed_at: Option<DateTime<Utc>>, now: DateTime<Utc>) -> String {
     let you = user == "You";
     match followed_at {
-        Some(t) => format!(
-            "{user} {} followed {channel} for {} (since {}).",
-            if you { "have" } else { "has" },
-            span_words(t, now),
-            date_of(t)
-        ),
-        None => format!("{user} {} not follow {channel}.", if you { "do" } else { "does" }),
+        Some(at) => {
+            let duration = span_words(at, now);
+            let date = date_of(at);
+            if you {
+                i18n::t_args(
+                    "rs-slash-commands-followage-self",
+                    &[
+                        ("channel", FluentValue::from(channel)),
+                        ("duration", FluentValue::from(duration.as_str())),
+                        ("date", FluentValue::from(date.as_str())),
+                    ],
+                )
+            } else {
+                i18n::t_args(
+                    "rs-slash-commands-followage-user",
+                    &[
+                        ("user", FluentValue::from(user)),
+                        ("channel", FluentValue::from(channel)),
+                        ("duration", FluentValue::from(duration.as_str())),
+                        ("date", FluentValue::from(date.as_str())),
+                    ],
+                )
+            }
+        }
+        None => {
+            if you {
+                i18n::t_args("rs-slash-commands-followage-self-not", &[("channel", FluentValue::from(channel))])
+            } else {
+                i18n::t_args(
+                    "rs-slash-commands-followage-user-not",
+                    &[("user", FluentValue::from(user)), ("channel", FluentValue::from(channel))],
+                )
+            }
+        }
     }
 }
 
@@ -272,7 +327,7 @@ pub async fn followage(channel_login: &str, user_login: Option<&str>) -> Result<
     let target = user_login.unwrap_or(&my_login).to_string();
     if target.eq_ignore_ascii_case(&my_login) {
         if channel_id == my_id {
-            return Ok("You can't follow your own channel.".into());
+            return Ok(i18n::t("rs-slash-commands-followage-own-channel"));
         }
         let v = helix(
             Method::GET,
@@ -303,13 +358,26 @@ pub async fn followage(channel_login: &str, user_login: Option<&str>) -> Result<
 /// When no source can say: Twitch shares a channel's followers only with the
 /// channel's broadcaster and moderators.
 pub fn followage_unknown_text(user: &str, channel: &str) -> String {
-    format!("StreamNook can't see whether {user} follows {channel}: Twitch only shares a channel's followers with its moderators. Run /followage with no username to check your own follow.")
+    i18n::t_args(
+        "rs-slash-commands-followage-unknown",
+        &[("user", FluentValue::from(user)), ("channel", FluentValue::from(channel))],
+    )
 }
 
 pub fn follower_count_text(channel: &str, total: Option<i64>) -> String {
     match total {
-        Some(n) => format!("{channel} has {} {}.", group(n), if n == 1 { "follower" } else { "followers" }),
-        None => format!("Twitch did not give a follower count for {channel}."),
+        Some(n) => {
+            let shown = group(n);
+            i18n::t_args(
+                "rs-slash-commands-follower-count",
+                &[
+                    ("channel", FluentValue::from(channel)),
+                    ("count", FluentValue::from(n)),
+                    ("shown", FluentValue::from(shown.as_str())),
+                ],
+            )
+        }
+        None => i18n::t_args("rs-slash-commands-follower-count-missing", &[("channel", FluentValue::from(channel))]),
     }
 }
 
@@ -323,8 +391,19 @@ pub async fn follower_count(channel_login: &str) -> Result<String, String> {
 
 pub fn account_age_text(user: &str, created_at: Option<DateTime<Utc>>, now: DateTime<Utc>) -> String {
     match created_at {
-        Some(t) => format!("{user}'s account is {} old (created {}).", span_words(t, now), date_of(t)),
-        None => format!("Twitch did not say when {user}'s account was made."),
+        Some(at) => {
+            let duration = span_words(at, now);
+            let date = date_of(at);
+            i18n::t_args(
+                "rs-slash-commands-account-age",
+                &[
+                    ("user", FluentValue::from(user)),
+                    ("duration", FluentValue::from(duration.as_str())),
+                    ("date", FluentValue::from(date.as_str())),
+                ],
+            )
+        }
+        None => i18n::t_args("rs-slash-commands-account-age-missing", &[("user", FluentValue::from(user))]),
     }
 }
 
@@ -336,8 +415,18 @@ pub async fn account_age(user_login: &str) -> Result<String, String> {
 
 pub fn viewer_count_text(channel: &str, stream: Option<&Value>) -> String {
     match stream.and_then(|s| s["viewer_count"].as_i64()) {
-        Some(n) => format!("{channel} is live with {} {}.", group(n), if n == 1 { "viewer" } else { "viewers" }),
-        None => format!("{channel} is offline."),
+        Some(n) => {
+            let shown = group(n);
+            i18n::t_args(
+                "rs-slash-commands-viewer-count-live",
+                &[
+                    ("channel", FluentValue::from(channel)),
+                    ("count", FluentValue::from(n)),
+                    ("shown", FluentValue::from(shown.as_str())),
+                ],
+            )
+        }
+        None => i18n::t_args("rs-slash-commands-viewer-count-offline", &[("channel", FluentValue::from(channel))]),
     }
 }
 
@@ -353,20 +442,28 @@ pub async fn viewer_count(channel_login: &str) -> Result<String, String> {
 pub fn founders_lines(channel: &str, body: &Value) -> Vec<String> {
     let list = body["founders"].as_array().cloned().unwrap_or_default();
     if list.is_empty() {
-        return vec![format!("{channel} has no founders.")];
+        return vec![i18n::t_args("rs-slash-commands-founders-none", &[("channel", FluentValue::from(channel))])];
     }
     let names: Vec<String> = list
         .iter()
         .map(|f| {
             let name = f["displayName"].as_str().or_else(|| f["login"].as_str()).unwrap_or("?");
             if f["isSubscribed"].as_bool() == Some(false) {
-                format!("{name} (no longer subscribed)")
+                i18n::t_args("rs-slash-commands-founder-unsubscribed", &[("name", FluentValue::from(name))])
             } else {
                 name.to_string()
             }
         })
         .collect();
-    vec![format!("The founders of {channel} ({}): {}", list.len(), names.join(", "))]
+    let joined = names.join(", ");
+    vec![i18n::t_args(
+        "rs-slash-commands-founders-list",
+        &[
+            ("channel", FluentValue::from(channel)),
+            ("count", FluentValue::from(list.len() as i64)),
+            ("names", FluentValue::from(joined.as_str())),
+        ],
+    )]
 }
 
 /// `/founders [channel]`. Twitch has no Helix list; api.ivr.fi reads the
@@ -376,15 +473,29 @@ pub async fn founders(channel_login: &str) -> Result<Vec<String>, String> {
         .get(format!("https://api.ivr.fi/v2/twitch/founders/{channel_login}"))
         .send()
         .await
-        .map_err(|e| format!("Could not reach the founders lookup: {e}"))?;
+        .map_err(|e| {
+            i18n::t_args(
+                "rs-slash-commands-founders-unreachable",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
     let status = resp.status();
     if status.as_u16() == 404 {
-        return Ok(vec![format!("{channel_login} has no founders.")]);
+        return Ok(vec![i18n::t_args(
+            "rs-slash-commands-founders-none",
+            &[("channel", FluentValue::from(channel_login))],
+        )]);
     }
     if !status.is_success() {
-        return Err(format!("The founders lookup answered HTTP {}", status.as_u16()));
+        return Err(i18n::t_args(
+            "rs-slash-commands-founders-http-error",
+            &[("status", FluentValue::from(i64::from(status.as_u16())))],
+        ));
     }
-    let body: Value = resp.json().await.map_err(|_| "The founders lookup sent an unreadable answer".to_string())?;
+    let body: Value = resp
+        .json()
+        .await
+        .map_err(|_| i18n::t("rs-slash-commands-founders-unreadable"))?;
     Ok(founders_lines(channel_login, &body))
 }
 
@@ -406,14 +517,29 @@ pub fn name_history_lines(current: &str, body: &Value) -> Vec<String> {
         .iter()
         .filter(|r| !r.0.eq_ignore_ascii_case(current))
         .map(|r| match (r.1, r.2) {
-            (Some(a), Some(b)) => format!("{} ({} to {})", r.0, date_of(a), date_of(b)),
+            (Some(a), Some(b)) => {
+                let from = date_of(a);
+                let to = date_of(b);
+                i18n::t_args(
+                    "rs-slash-commands-name-history-entry",
+                    &[
+                        ("name", FluentValue::from(r.0.as_str())),
+                        ("from", FluentValue::from(from.as_str())),
+                        ("to", FluentValue::from(to.as_str())),
+                    ],
+                )
+            }
             _ => r.0.clone(),
         })
         .collect();
     if others.is_empty() {
-        vec![format!("No earlier names are known for {current}.")]
+        vec![i18n::t_args("rs-slash-commands-name-history-none", &[("user", FluentValue::from(current))])]
     } else {
-        vec![format!("Earlier names of {current}: {}", others.join(", "))]
+        let joined = others.join(", ");
+        vec![i18n::t_args(
+            "rs-slash-commands-name-history-list",
+            &[("user", FluentValue::from(current)), ("names", FluentValue::from(joined.as_str()))],
+        )]
     }
 }
 
@@ -430,11 +556,22 @@ pub async fn name_history(user: &str) -> Result<Vec<String>, String> {
         .get(format!("https://logs.zonian.dev/namehistory/{id}"))
         .send()
         .await
-        .map_err(|e| format!("Could not reach the name history lookup: {e}"))?;
+        .map_err(|e| {
+            i18n::t_args(
+                "rs-slash-commands-name-history-unreachable",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
     if !resp.status().is_success() {
-        return Err(format!("The name history lookup answered HTTP {}", resp.status().as_u16()));
+        return Err(i18n::t_args(
+            "rs-slash-commands-name-history-http-error",
+            &[("status", FluentValue::from(i64::from(resp.status().as_u16())))],
+        ));
     }
-    let body: Value = resp.json().await.map_err(|_| "The name history lookup sent an unreadable answer".to_string())?;
+    let body: Value = resp
+        .json()
+        .await
+        .map_err(|_| i18n::t("rs-slash-commands-name-history-unreadable"))?;
     Ok(name_history_lines(&name, &body))
 }
 
@@ -448,11 +585,11 @@ pub fn rules_request(login: &str) -> Value {
 
 pub fn rules_lines(login: &str, body: &Value) -> Result<Vec<String>, String> {
     if let Some(msg) = body["errors"][0]["message"].as_str() {
-        return Err(format!("Twitch refused the rules lookup ({msg})"));
+        return Err(i18n::t_args("rs-slash-commands-rules-refused", &[("error", FluentValue::from(msg))]));
     }
     let user = &body["data"]["user"];
     if user.is_null() {
-        return Err(format!("There is no Twitch channel named {login}"));
+        return Err(i18n::t_args("rs-slash-commands-no-twitch-channel", &[("login", FluentValue::from(login))]));
     }
     let name = user["displayName"].as_str().unwrap_or(login);
     let rules: Vec<String> = user["chatSettings"]["rules"]
@@ -463,9 +600,9 @@ pub fn rules_lines(login: &str, body: &Value) -> Result<Vec<String>, String> {
         .filter_map(|r| r.as_str().map(str::trim).filter(|r| !r.is_empty()).map(str::to_string))
         .collect();
     if rules.is_empty() {
-        return Ok(vec![format!("{name} has not set any chat rules.")]);
+        return Ok(vec![i18n::t_args("rs-slash-commands-rules-none", &[("channel", FluentValue::from(name))])]);
     }
-    let mut out = vec![format!("{name}'s chat rules:")];
+    let mut out = vec![i18n::t_args("rs-slash-commands-rules-header", &[("channel", FluentValue::from(name))])];
     out.extend(rules.iter().enumerate().map(|(i, r)| format!("{}. {r}", i + 1)));
     Ok(out)
 }
@@ -478,8 +615,16 @@ pub async fn chat_rules(channel_login: &str) -> Result<Vec<String>, String> {
         .json(&rules_request(channel_login))
         .send()
         .await
-        .map_err(|e| format!("Could not reach Twitch: {e}"))?;
-    let body: Value = resp.json().await.map_err(|_| "Twitch sent an unreadable answer".to_string())?;
+        .map_err(|e| {
+            i18n::t_args(
+                "rs-slash-commands-could-not-reach-twitch",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
+    let body: Value = resp
+        .json()
+        .await
+        .map_err(|_| i18n::t("rs-slash-commands-twitch-unreadable"))?;
     rules_lines(channel_login, &body)
 }
 
@@ -487,23 +632,53 @@ pub async fn chat_rules(channel_login: &str) -> Result<Vec<String>, String> {
 /// not list it; `in_chat` is who of it is in chat now (Twitch's public
 /// chatters list), shown only then.
 pub fn role_list_lines(role: ChannelRole, listed: Option<&[String]>, signed_in: bool, in_chat: &[String]) -> Vec<String> {
-    let (group, list) = match role {
-        ChannelRole::Moderators => ("moderators", "moderator list"),
-        ChannelRole::Vips => ("VIPs", "VIP list"),
-    };
-    let line = match listed {
-        Some([]) => format!("There are no {group} of this channel."),
-        Some(all) => format!("The {group} of this channel are: {}", all.join(", ")),
-        None => {
-            let why = if signed_in {
-                format!("Twitch would not share this channel's {list}.")
-            } else {
-                format!("Sign in to see this channel's {list}.")
-            };
+    let line = match (role, listed) {
+        (ChannelRole::Moderators, Some([])) => i18n::t("rs-slash-commands-mods-none"),
+        (ChannelRole::Vips, Some([])) => i18n::t("rs-slash-commands-vips-none"),
+        (ChannelRole::Moderators, Some(all)) => {
+            let names = all.join(", ");
+            i18n::t_args("rs-slash-commands-mods-list", &[("names", FluentValue::from(names.as_str()))])
+        }
+        (ChannelRole::Vips, Some(all)) => {
+            let names = all.join(", ");
+            i18n::t_args("rs-slash-commands-vips-list", &[("names", FluentValue::from(names.as_str()))])
+        }
+        (ChannelRole::Moderators, None) => {
             if in_chat.is_empty() {
-                why
+                i18n::t(if signed_in {
+                    "rs-slash-commands-mods-unavailable"
+                } else {
+                    "rs-slash-commands-mods-sign-in"
+                })
             } else {
-                format!("{why} In chat now: {}", in_chat.join(", "))
+                let names = in_chat.join(", ");
+                i18n::t_args(
+                    if signed_in {
+                        "rs-slash-commands-mods-unavailable-in-chat"
+                    } else {
+                        "rs-slash-commands-mods-sign-in-in-chat"
+                    },
+                    &[("names", FluentValue::from(names.as_str()))],
+                )
+            }
+        }
+        (ChannelRole::Vips, None) => {
+            if in_chat.is_empty() {
+                i18n::t(if signed_in {
+                    "rs-slash-commands-vips-unavailable"
+                } else {
+                    "rs-slash-commands-vips-sign-in"
+                })
+            } else {
+                let names = in_chat.join(", ");
+                i18n::t_args(
+                    if signed_in {
+                        "rs-slash-commands-vips-unavailable-in-chat"
+                    } else {
+                        "rs-slash-commands-vips-sign-in-in-chat"
+                    },
+                    &[("names", FluentValue::from(names.as_str()))],
+                )
             }
         }
     };
@@ -520,7 +695,12 @@ pub async fn role_list(
     let callers = crate::services::twitch_service::role_list_callers(Some(auth)).await;
     let members = TwitchService::channel_role_members(channel_login, role, &callers)
         .await
-        .map_err(|e| format!("Could not reach Twitch: {e}"))?;
+        .map_err(|e| {
+            i18n::t_args(
+                "rs-slash-commands-could-not-reach-twitch",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
     let logins_of = |rows: &[Value], key: &str| -> Vec<String> {
         rows.iter().filter_map(|r| r[key].as_str().map(str::to_string)).collect()
     };
@@ -543,26 +723,35 @@ pub async fn role_list(
 /// `/sharedchat`: who is in this channel's Shared Chat session.
 pub fn shared_chat_lines(channel: &str, host: Option<&str>, members: &[Value]) -> Vec<String> {
     if members.is_empty() {
-        return vec![format!("{channel} is not in a Shared Chat session.")];
+        return vec![i18n::t_args("rs-slash-commands-shared-chat-none", &[("channel", FluentValue::from(channel))])];
     }
     let names: Vec<String> = members
         .iter()
         .map(|u| {
             let n = display(u);
             if host.is_some() && u["id"].as_str() == host {
-                format!("{n} (host)")
+                i18n::t_args("rs-slash-commands-shared-chat-host", &[("name", FluentValue::from(n.as_str()))])
             } else {
                 n
             }
         })
         .collect();
-    vec![format!("{channel} is sharing chat with: {}", names.join(", "))]
+    let joined = names.join(", ");
+    vec![i18n::t_args(
+        "rs-slash-commands-shared-chat-list",
+        &[("channel", FluentValue::from(channel)), ("names", FluentValue::from(joined.as_str()))],
+    )]
 }
 
 pub async fn shared_chat(broadcaster_id: &str, channel: &str) -> Result<Vec<String>, String> {
     let session = TwitchService::get_shared_chat_session(broadcaster_id)
         .await
-        .map_err(|e| format!("Could not read the Shared Chat session: {e}"))?;
+        .map_err(|e| {
+            i18n::t_args(
+                "rs-slash-commands-shared-chat-error",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
     let Some((host, ids)) = session else {
         return Ok(shared_chat_lines(channel, None, &[]));
     };
@@ -575,16 +764,43 @@ pub fn raid_candidate_lines(streams: &[crate::models::stream::TwitchStream], own
     let mut live: Vec<&crate::models::stream::TwitchStream> =
         streams.iter().filter(|s| !s.user_login.eq_ignore_ascii_case(own_login)).collect();
     if live.is_empty() {
-        return vec!["None of the channels you follow are live right now.".into()];
+        return vec![i18n::t("rs-slash-commands-raid-none-live")];
     }
     live.sort_by(|a, b| b.viewer_count.cmp(&a.viewer_count));
-    let mut out = vec![format!("{} followed channels are live. Raid one with /raid <channel>:", live.len())];
+    let mut out = vec![i18n::t_args(
+        "rs-slash-commands-raid-live-header",
+        &[("count", FluentValue::from(live.len() as i64))],
+    )];
     for s in live.iter().take(limit) {
-        let game = if s.game_name.is_empty() { String::new() } else { format!(", {}", s.game_name) };
-        out.push(format!("{} ({} viewers{game})", s.user_login, group(i64::from(s.viewer_count))));
+        let count = i64::from(s.viewer_count);
+        let shown = group(count);
+        let entry = if s.game_name.is_empty() {
+            i18n::t_args(
+                "rs-slash-commands-raid-candidate",
+                &[
+                    ("channel", FluentValue::from(s.user_login.as_str())),
+                    ("count", FluentValue::from(count)),
+                    ("shown", FluentValue::from(shown.as_str())),
+                ],
+            )
+        } else {
+            i18n::t_args(
+                "rs-slash-commands-raid-candidate-game",
+                &[
+                    ("channel", FluentValue::from(s.user_login.as_str())),
+                    ("count", FluentValue::from(count)),
+                    ("shown", FluentValue::from(shown.as_str())),
+                    ("game", FluentValue::from(s.game_name.as_str())),
+                ],
+            )
+        };
+        out.push(entry);
     }
     if live.len() > limit {
-        out.push(format!("...and {} more, with fewer viewers.", live.len() - limit));
+        out.push(i18n::t_args(
+            "rs-slash-commands-raid-more",
+            &[("count", FluentValue::from((live.len() - limit) as i64))],
+        ));
     }
     out
 }
@@ -596,19 +812,24 @@ pub fn raid_candidate_lines(streams: &[crate::models::stream::TwitchStream], own
 async fn private_session() -> Result<(String, String), String> {
     let token = crate::services::drops_auth_service::DropsAuthService::get_token()
         .await
-        .map_err(|_| "This needs your Twitch rewards sign-in (Settings, Accounts)".to_string())?;
+        .map_err(|_| i18n::t("rs-slash-commands-rewards-sign-in-required"))?;
     let v: Value = crate::services::http::client()
         .get("https://id.twitch.tv/oauth2/validate")
         .header("Authorization", format!("OAuth {token}"))
         .send()
         .await
-        .map_err(|e| format!("Could not reach Twitch: {e}"))?
+        .map_err(|e| {
+            i18n::t_args(
+                "rs-slash-commands-could-not-reach-twitch",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?
         .json()
         .await
-        .map_err(|_| "Could not check your Twitch session".to_string())?;
+        .map_err(|_| i18n::t("rs-slash-commands-session-check-failed"))?;
     let user_id = v["user_id"]
         .as_str()
-        .ok_or("Your Twitch rewards sign-in has expired. Sign in again in Settings, Accounts")?
+        .ok_or_else(|| i18n::t("rs-slash-commands-rewards-sign-in-expired"))?
         .to_string();
     Ok((token, user_id))
 }
@@ -625,8 +846,16 @@ async fn private_gql(token: &str, body: &Value) -> Result<Value, String> {
         .json(body)
         .send()
         .await
-        .map_err(|e| format!("Could not reach Twitch: {e}"))?;
-    let v: Value = resp.json().await.map_err(|_| "Twitch sent an unreadable answer".to_string())?;
+        .map_err(|e| {
+            i18n::t_args(
+                "rs-slash-commands-could-not-reach-twitch",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
+    let v: Value = resp
+        .json()
+        .await
+        .map_err(|_| i18n::t("rs-slash-commands-twitch-unreadable"))?;
     // A batched answer is an array; these requests send one operation.
     Ok(match v {
         Value::Array(mut a) if !a.is_empty() => a.remove(0),
@@ -683,24 +912,43 @@ pub fn editor_request(add: bool, channel_id: &str, target_login: &str) -> Value 
 pub fn gql_write_outcome(body: &Value, payload: Option<&str>, flag: Option<&str>, failed: &str) -> Result<(), String> {
     if let Some(msg) = body["errors"][0]["message"].as_str() {
         return Err(match msg {
-            "PersistedQueryNotFound" => format!("{failed}: Twitch changed this request, so StreamNook needs an update"),
-            "service error" | "service timeout" => format!("{failed}: Twitch had a problem, try again"),
-            other => format!("{failed} ({other})"),
+            "PersistedQueryNotFound" => i18n::t_args(
+                "rs-slash-commands-gql-needs-update",
+                &[("action", FluentValue::from(failed))],
+            ),
+            "service error" | "service timeout" => i18n::t_args(
+                "rs-slash-commands-gql-twitch-problem",
+                &[("action", FluentValue::from(failed))],
+            ),
+            other => i18n::t_args(
+                "rs-slash-commands-gql-error-detail",
+                &[("action", FluentValue::from(failed)), ("detail", FluentValue::from(other))],
+            ),
         });
     }
     let Some(field) = payload else { return Ok(()) };
     let p = &body["data"][field];
     if p.is_null() {
-        return Err(format!("{failed}: Twitch refused it"));
+        return Err(i18n::t_args(
+            "rs-slash-commands-gql-refused",
+            &[("action", FluentValue::from(failed))],
+        ));
     }
     let err = &p["error"];
     if !err.is_null() {
         let code = err["code"].as_str().or_else(|| err.as_str()).unwrap_or("UNKNOWN");
-        return Err(format!("{failed}: {}", role_error_text(code)));
+        let reason = role_error_text(code);
+        return Err(i18n::t_args(
+            "rs-slash-commands-gql-reason",
+            &[("action", FluentValue::from(failed)), ("reason", FluentValue::from(reason.as_str()))],
+        ));
     }
     if let Some(flag) = flag {
         if p[flag].as_bool() != Some(true) {
-            return Err(format!("{failed}: Twitch refused it"));
+            return Err(i18n::t_args(
+                "rs-slash-commands-gql-refused",
+                &[("action", FluentValue::from(failed))],
+            ));
         }
     }
     Ok(())
@@ -708,14 +956,14 @@ pub fn gql_write_outcome(body: &Value, payload: Option<&str>, flag: Option<&str>
 
 fn role_error_text(code: &str) -> String {
     match code {
-        "FORBIDDEN" | "PERMISSION_DENIED" | "UNAUTHORIZED" => "you don't have permission in this channel".into(),
-        "TARGET_NOT_FOUND" | "USER_NOT_FOUND" => "that user doesn't exist".into(),
-        "TARGET_ALREADY_EDITOR" | "ALREADY_EDITOR" => "they are already an editor".into(),
-        "TARGET_NOT_EDITOR" | "NOT_EDITOR" => "they are not an editor".into(),
-        "TARGET_NOT_MOD" | "NOT_MODERATOR" => "they need to be a moderator first".into(),
-        "ROLE_ALREADY_ASSIGNED" | "ALREADY_ASSIGNED" => "they already have that role".into(),
-        "ROLE_NOT_ASSIGNED" | "NOT_ASSIGNED" => "they don't have that role".into(),
-        "TARGET_BANNED" => "they are banned in this channel".into(),
+        "FORBIDDEN" | "PERMISSION_DENIED" | "UNAUTHORIZED" => i18n::t("rs-slash-commands-role-err-permission"),
+        "TARGET_NOT_FOUND" | "USER_NOT_FOUND" => i18n::t("rs-slash-commands-role-err-user-not-found"),
+        "TARGET_ALREADY_EDITOR" | "ALREADY_EDITOR" => i18n::t("rs-slash-commands-role-err-already-editor"),
+        "TARGET_NOT_EDITOR" | "NOT_EDITOR" => i18n::t("rs-slash-commands-role-err-not-editor"),
+        "TARGET_NOT_MOD" | "NOT_MODERATOR" => i18n::t("rs-slash-commands-role-err-not-mod"),
+        "ROLE_ALREADY_ASSIGNED" | "ALREADY_ASSIGNED" => i18n::t("rs-slash-commands-role-err-already-role"),
+        "ROLE_NOT_ASSIGNED" | "NOT_ASSIGNED" => i18n::t("rs-slash-commands-role-err-not-role"),
+        "TARGET_BANNED" => i18n::t("rs-slash-commands-role-err-banned"),
         other => other.to_ascii_lowercase().replace('_', " "),
     }
 }
@@ -723,32 +971,36 @@ fn role_error_text(code: &str) -> String {
 /// Read GoRaid's answer: a request-level error, or `goRaid.error` when Twitch
 /// took the request and refused it (no raid counting down, not allowed).
 pub fn go_raid_outcome(body: &Value) -> Result<(), String> {
-    const FAILED: &str = "Could not send the raid";
-    gql_write_outcome(body, None, None, FAILED)?;
+    let failed = i18n::t("rs-slash-commands-raid-send-failed");
+    gql_write_outcome(body, None, None, &failed)?;
     let err = &body["data"]["goRaid"]["error"];
     if err.is_null() {
         return Ok(());
     }
     let code = err["code"].as_str().or_else(|| err.as_str()).unwrap_or("UNKNOWN");
-    Err(format!("{FAILED}: {}", raid_error_text(code)))
+    let reason = raid_error_text(code);
+    Err(i18n::t_args(
+        "rs-slash-commands-gql-reason",
+        &[("action", FluentValue::from(failed.as_str())), ("reason", FluentValue::from(reason.as_str()))],
+    ))
 }
 
 fn raid_error_text(code: &str) -> String {
     match code {
         "RAID_NOT_FOUND" | "NOT_FOUND" | "NO_RAID" | "NO_ACTIVE_RAID" | "RAID_DOES_NOT_EXIST" => {
-            "no raid is counting down. Start one with /raid <channel>".into()
+            i18n::t("rs-slash-commands-raid-err-none")
         }
-        "RAID_ALREADY_SENT" | "ALREADY_RAIDED" => "the raid has already gone".into(),
+        "RAID_ALREADY_SENT" | "ALREADY_RAIDED" => i18n::t("rs-slash-commands-raid-err-already-gone"),
         other => role_error_text(other),
     }
 }
 
 /// `/raidsend`: end the running raid countdown now.
 pub async fn raid_now(broadcaster_id: &str) -> Result<(), String> {
-    require_broadcaster(broadcaster_id, "send a raid").await?;
+    require_broadcaster(broadcaster_id, || i18n::t("rs-slash-commands-only-broadcaster-raid")).await?;
     let (token, user_id) = private_session().await?;
     if user_id != broadcaster_id {
-        return Err("Your Twitch rewards sign-in is a different account than this channel".into());
+        return Err(i18n::t("rs-slash-commands-rewards-wrong-account"));
     }
     let body = private_gql(&token, &go_raid_request(broadcaster_id)).await?;
     go_raid_outcome(&body)
@@ -756,31 +1008,35 @@ pub async fn raid_now(broadcaster_id: &str) -> Result<(), String> {
 
 /// `/leadmod` and `/unleadmod`.
 pub async fn lead_mod(broadcaster_id: &str, target_user_id: &str, assign: bool) -> Result<(), String> {
-    require_broadcaster(broadcaster_id, "change lead moderators").await?;
+    require_broadcaster(broadcaster_id, || i18n::t("rs-slash-commands-only-broadcaster-lead-mods")).await?;
     let (token, user_id) = private_session().await?;
     if user_id != broadcaster_id {
-        return Err("Your Twitch rewards sign-in is a different account than this channel".into());
+        return Err(i18n::t("rs-slash-commands-rewards-wrong-account"));
     }
     let body = private_gql(&token, &lead_mod_request(assign, broadcaster_id, target_user_id)).await?;
     if assign {
-        gql_write_outcome(&body, Some("assignChannelRole"), Some("isAssigned"), "Could not add the lead moderator")
+        let failed = i18n::t("rs-slash-commands-lead-mod-add-failed");
+        gql_write_outcome(&body, Some("assignChannelRole"), Some("isAssigned"), &failed)
     } else {
-        gql_write_outcome(&body, Some("unassignChannelRole"), Some("isUnassigned"), "Could not remove the lead moderator")
+        let failed = i18n::t("rs-slash-commands-lead-mod-remove-failed");
+        gql_write_outcome(&body, Some("unassignChannelRole"), Some("isUnassigned"), &failed)
     }
 }
 
 /// `/editor` and `/uneditor`.
 pub async fn editor(broadcaster_id: &str, target_login: &str, add: bool) -> Result<(), String> {
-    require_broadcaster(broadcaster_id, "change editors").await?;
+    require_broadcaster(broadcaster_id, || i18n::t("rs-slash-commands-only-broadcaster-editors")).await?;
     let (token, user_id) = private_session().await?;
     if user_id != broadcaster_id {
-        return Err("Your Twitch rewards sign-in is a different account than this channel".into());
+        return Err(i18n::t("rs-slash-commands-rewards-wrong-account"));
     }
     let body = private_gql(&token, &editor_request(add, broadcaster_id, target_login)).await?;
     if add {
-        gql_write_outcome(&body, Some("addEditor"), None, "Could not add the editor")
+        let failed = i18n::t("rs-slash-commands-editor-add-failed");
+        gql_write_outcome(&body, Some("addEditor"), None, &failed)
     } else {
-        gql_write_outcome(&body, Some("removeEditor"), None, "Could not remove the editor")
+        let failed = i18n::t("rs-slash-commands-editor-remove-failed");
+        gql_write_outcome(&body, Some("removeEditor"), None, &failed)
     }
 }
 
@@ -1148,7 +1404,7 @@ pub fn viewable_poll_request(channel_id: &str) -> Value {
 /// channel shows no poll.
 pub fn viewable_poll_payload(channel_id: &str, body: &Value) -> Result<Option<Value>, String> {
     if let Some(msg) = body["errors"][0]["message"].as_str() {
-        return Err(format!("Twitch refused the poll lookup ({msg})"));
+        return Err(i18n::t_args("rs-slash-commands-poll-refused", &[("error", FluentValue::from(msg))]));
     }
     let poll = &body["data"]["user"]["viewablePoll"];
     if poll.is_null() || poll["id"].as_str().unwrap_or("").is_empty() {
@@ -1197,10 +1453,15 @@ pub async fn fetch_viewable_poll(channel_id: &str) -> Result<Option<Value>, Stri
             .json(&request)
             .send()
             .await
-            .map_err(|e| format!("Could not reach Twitch: {e}"))?
+            .map_err(|e| {
+                i18n::t_args(
+                    "rs-slash-commands-could-not-reach-twitch",
+                    &[("error", FluentValue::from(e.to_string()))],
+                )
+            })?
             .json()
             .await
-            .map_err(|_| "Twitch sent an unreadable answer".to_string())?,
+            .map_err(|_| i18n::t("rs-slash-commands-twitch-unreadable"))?,
     };
     viewable_poll_payload(channel_id, &body)
 }
@@ -1348,14 +1609,19 @@ pub fn pick_choice(poll: &CachedPoll, arg: &str) -> Result<(String, String), Str
     let arg = arg.trim();
     if arg.is_empty() {
         let list: Vec<String> = poll.choices.iter().enumerate().map(|(i, c)| format!("{} {}", i + 1, c.1)).collect();
-        return Err(format!("Say which option: {}", list.join(", ")));
+        let options = list.join(", ");
+        return Err(i18n::t_args(
+            "rs-slash-commands-poll-pick-option",
+            &[("options", FluentValue::from(options.as_str()))],
+        ));
     }
     if let Ok(n) = arg.parse::<usize>() {
-        return poll
-            .choices
-            .get(n.wrapping_sub(1))
-            .cloned()
-            .ok_or_else(|| format!("This poll has {} options", poll.choices.len()));
+        return poll.choices.get(n.wrapping_sub(1)).cloned().ok_or_else(|| {
+            i18n::t_args(
+                "rs-slash-commands-poll-option-count",
+                &[("count", FluentValue::from(poll.choices.len() as i64))],
+            )
+        });
     }
     let lower = arg.to_lowercase();
     if let Some(c) = poll.choices.iter().find(|c| c.1.to_lowercase() == lower) {
@@ -1364,8 +1630,8 @@ pub fn pick_choice(poll: &CachedPoll, arg: &str) -> Result<(String, String), Str
     let starts: Vec<&(String, String)> = poll.choices.iter().filter(|c| c.1.to_lowercase().starts_with(&lower)).collect();
     match starts.as_slice() {
         [one] => Ok((*one).clone()),
-        [] => Err(format!("No option matches \"{arg}\"")),
-        _ => Err(format!("\"{arg}\" matches more than one option. Use its number")),
+        [] => Err(i18n::t_args("rs-slash-commands-poll-no-match", &[("query", FluentValue::from(arg))])),
+        _ => Err(i18n::t_args("rs-slash-commands-poll-ambiguous", &[("query", FluentValue::from(arg))])),
     }
 }
 
@@ -1381,21 +1647,18 @@ pub fn delete_refusal_text(err: &str) -> String {
         .and_then(|s| s.split([' ', ')']).next())
         .and_then(|s| s.parse::<u16>().ok());
     if status == Some(404) {
-        "Twitch won't delete that message. Announcements can't be deleted, and neither can messages \
-         older than 6 hours or from the broadcaster or another moderator. /clear clears the whole chat \
-         if you need it gone."
-            .into()
+        i18n::t("rs-slash-commands-delete-refused-404")
     } else if status == Some(403) {
-        "You need to be a moderator here to delete messages.".into()
+        i18n::t("rs-slash-commands-delete-refused-403")
     } else if status == Some(401) {
-        "StreamNook needs moderation access again: sign out and back in to Twitch.".into()
+        i18n::t("rs-slash-commands-delete-refused-401")
     } else {
         match (status, err.split_once("): ")) {
-            (Some(status), Some((_, body))) => format!(
-                "Could not delete the message: {}",
-                crate::services::twitch_service::helix_refusal_text(status, body)
-            ),
-            _ => format!("Could not delete the message: {err}"),
+            (Some(status), Some((_, body))) => {
+                let reason = crate::services::twitch_service::helix_refusal_text(status, body);
+                i18n::t_args("rs-slash-commands-delete-failed", &[("error", FluentValue::from(reason.as_str()))])
+            }
+            _ => i18n::t_args("rs-slash-commands-delete-failed", &[("error", FluentValue::from(err))]),
         }
     }
 }
@@ -1489,12 +1752,12 @@ pub async fn start_mass_unban<F>(broadcaster_id: String, emit: F) -> Result<(), 
 where
     F: Fn(MassUnbanProgress) + Send + 'static,
 {
-    require_broadcaster(&broadcaster_id, "unban everyone").await?;
+    require_broadcaster(&broadcaster_id, || i18n::t("rs-slash-commands-only-broadcaster-unban-all")).await?;
     let stop = Arc::new(AtomicBool::new(false));
     {
         let mut jobs = unban_jobs();
         if jobs.contains_key(&broadcaster_id) {
-            return Err("A mass unban is already running here. Stop it with /massunban stop".into());
+            return Err(i18n::t("rs-slash-commands-mass-unban-already-running"));
         }
         jobs.insert(broadcaster_id.clone(), stop.clone());
     }
@@ -1542,7 +1805,15 @@ where
                     }
                 }
                 if (unbanned + failed) % 25 == 0 {
-                    emit(progress(unbanned, failed, "running", format!("Unbanned {unbanned} so far...")));
+                    emit(progress(
+                        unbanned,
+                        failed,
+                        "running",
+                        i18n::t_args(
+                            "rs-slash-commands-mass-unban-progress",
+                            &[("unbanned", FluentValue::from(i64::from(unbanned)))],
+                        ),
+                    ));
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(MASS_UNBAN_SPACING_MS)).await;
             }
@@ -1551,11 +1822,53 @@ where
             cursor = None;
         };
         unban_jobs().remove(&broadcaster_id);
-        let tail = if failed > 0 { format!(", {failed} could not be unbanned") } else { String::new() };
         emit(match outcome {
-            Ok("stopped") => progress(unbanned, failed, "stopped", format!("Mass unban stopped after {unbanned}{tail}.")),
-            Ok(_) => progress(unbanned, failed, "done", format!("Mass unban finished: {unbanned} unbanned{tail}.")),
-            Err(e) => progress(unbanned, failed, "error", format!("Mass unban stopped after {unbanned}: {e}")),
+            Ok("stopped") => {
+                let msg = if failed > 0 {
+                    i18n::t_args(
+                        "rs-slash-commands-mass-unban-stopped-with-failed",
+                        &[
+                            ("unbanned", FluentValue::from(i64::from(unbanned))),
+                            ("failed", FluentValue::from(i64::from(failed))),
+                        ],
+                    )
+                } else {
+                    i18n::t_args(
+                        "rs-slash-commands-mass-unban-stopped",
+                        &[("unbanned", FluentValue::from(i64::from(unbanned)))],
+                    )
+                };
+                progress(unbanned, failed, "stopped", msg)
+            }
+            Ok(_) => {
+                let msg = if failed > 0 {
+                    i18n::t_args(
+                        "rs-slash-commands-mass-unban-done-with-failed",
+                        &[
+                            ("unbanned", FluentValue::from(i64::from(unbanned))),
+                            ("failed", FluentValue::from(i64::from(failed))),
+                        ],
+                    )
+                } else {
+                    i18n::t_args(
+                        "rs-slash-commands-mass-unban-done",
+                        &[("unbanned", FluentValue::from(i64::from(unbanned)))],
+                    )
+                };
+                progress(unbanned, failed, "done", msg)
+            }
+            Err(e) => progress(
+                unbanned,
+                failed,
+                "error",
+                i18n::t_args(
+                    "rs-slash-commands-mass-unban-error",
+                    &[
+                        ("unbanned", FluentValue::from(i64::from(unbanned))),
+                        ("error", FluentValue::from(e.as_str())),
+                    ],
+                ),
+            ),
         });
     });
     Ok(())
@@ -1568,24 +1881,43 @@ where
 pub async fn low_trust_lines(channel: &str) -> Result<Vec<String>, String> {
     let flagged = crate::services::suspicious_users::SuspiciousUsers::list(channel);
     if flagged.is_empty() {
-        return Ok(vec![
-            "No monitored or restricted users have been seen in this channel yet. They show here once Twitch reports one."
-                .into(),
-        ]);
+        return Ok(vec![i18n::t("rs-slash-commands-low-trust-empty")]);
     }
     let ids: Vec<String> = flagged.iter().map(|f| f.0.clone()).collect();
     let users = users_by_ids(&ids).await.unwrap_or_default();
-    let mut out = vec![format!("{} low-trust users in this channel:", flagged.len())];
+    let mut out = vec![i18n::t_args(
+        "rs-slash-commands-low-trust-header",
+        &[("count", FluentValue::from(flagged.len() as i64))],
+    )];
     for (id, status) in flagged {
         let user = users.iter().find(|u| u["id"].as_str() == Some(id.as_str()));
         let login = user.and_then(|u| u["login"].as_str()).unwrap_or(&id).to_string();
         let name = user.map(display).unwrap_or_else(|| id.clone());
+        let status_label = match status.as_str() {
+            "restricted" => i18n::t("rs-slash-commands-low-trust-status-restricted"),
+            "monitored" => i18n::t("rs-slash-commands-low-trust-status-monitored"),
+            _ => status,
+        };
         let recent = recent_messages_of(channel, &login, 3);
         if recent.is_empty() {
-            out.push(format!("{name} ({status}): no recent messages"));
+            out.push(i18n::t_args(
+                "rs-slash-commands-low-trust-no-messages",
+                &[
+                    ("name", FluentValue::from(name.as_str())),
+                    ("status", FluentValue::from(status_label.as_str())),
+                ],
+            ));
         } else {
             let texts: Vec<String> = recent.iter().map(|m| format!("\"{}\"", m.content)).collect();
-            out.push(format!("{name} ({status}): {}", texts.join(" / ")));
+            let messages = texts.join(" / ");
+            out.push(i18n::t_args(
+                "rs-slash-commands-low-trust-messages",
+                &[
+                    ("name", FluentValue::from(name.as_str())),
+                    ("status", FluentValue::from(status_label.as_str())),
+                    ("messages", FluentValue::from(messages.as_str())),
+                ],
+            ));
         }
     }
     Ok(out)
@@ -1609,7 +1941,10 @@ pub fn exports_dir() -> Result<PathBuf, String> {
 pub fn highlight_line(now: &str, channel: &str, uptime: Option<&str>, title: Option<&str>, comment: &str) -> String {
     let mut parts = vec![now.to_string(), channel.to_string()];
     if let Some(u) = uptime.filter(|u| !u.is_empty()) {
-        parts.push(format!("uptime {u}"));
+        parts.push(i18n::t_args(
+            "rs-slash-commands-highlight-uptime",
+            &[("uptime", FluentValue::from(u))],
+        ));
     }
     if let Some(t) = title.filter(|t| !t.is_empty()) {
         parts.push(format!("\"{}\"", t.replace(['\r', '\n'], " ")));
@@ -1646,11 +1981,24 @@ pub async fn add_stream_highlight(channel_login: &str, comment: &str) -> Result<
         .create(true)
         .append(true)
         .open(&path)
-        .map_err(|e| format!("Could not open the highlights file: {e}"))?;
-    writeln!(f, "{line}").map_err(|e| format!("Could not write the highlight: {e}"))?;
+        .map_err(|e| {
+            i18n::t_args(
+                "rs-slash-commands-highlights-open-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
+    writeln!(f, "{line}").map_err(|e| {
+        i18n::t_args(
+            "rs-slash-commands-highlights-write-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     Ok(match uptime {
-        Some(u) => format!("Highlight saved at {u} of the stream. /openstreamhighlights shows the list."),
-        None => "Highlight saved (the stream looks offline). /openstreamhighlights shows the list.".into(),
+        Some(u) => i18n::t_args(
+            "rs-slash-commands-highlight-saved",
+            &[("uptime", FluentValue::from(u.as_str()))],
+        ),
+        None => i18n::t("rs-slash-commands-highlight-saved-offline"),
     })
 }
 
@@ -1661,6 +2009,11 @@ pub const EXPORT_EXTENSIONS: [&str; 5] = ["txt", "csv", "log", "md", "json"];
 /// What `/exporttext` and `/openfile` say when a file name is refused.
 pub const EXPORT_NAME_RULE: &str =
     "Use a plain file name (letters, digits, spaces, - and _) ending in .txt, .csv, .log, .md or .json; no ending means .txt";
+
+/// Localized text of [`EXPORT_NAME_RULE`] for `/exporttext` and `/openfile`.
+pub fn export_name_rule() -> String {
+    i18n::t("rs-slash-commands-export-name-rule")
+}
 
 /// A file name `/exporttext` and `/openfile` may use: letters, digits, space,
 /// `-`, `_` and `.`, no path, one of [`EXPORT_EXTENSIONS`] (`.txt` added when
@@ -1695,7 +2048,7 @@ pub fn safe_export_name(raw: &str) -> Option<String> {
 
 /// `/exporttext <file> <text>`: append a line to a file in the exports folder.
 pub fn export_text(file: &str, text: &str) -> Result<PathBuf, String> {
-    let name = safe_export_name(file).ok_or(EXPORT_NAME_RULE)?;
+    let name = safe_export_name(file).ok_or_else(export_name_rule)?;
     let dir = exports_dir()?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(name);
@@ -1704,7 +2057,16 @@ pub fn export_text(file: &str, text: &str) -> Result<PathBuf, String> {
         .create(true)
         .append(true)
         .open(&path)
-        .map_err(|e| format!("Could not open {}: {e}", path.display()))?;
+        .map_err(|e| {
+            let shown_path = path.display().to_string();
+            i18n::t_args(
+                "rs-slash-commands-export-open-failed",
+                &[
+                    ("path", FluentValue::from(shown_path.as_str())),
+                    ("error", FluentValue::from(e.to_string())),
+                ],
+            )
+        })?;
     writeln!(f, "{text}").map_err(|e| e.to_string())?;
     Ok(path)
 }
@@ -1718,13 +2080,13 @@ pub fn export_text(file: &str, text: &str) -> Result<PathBuf, String> {
 pub fn check_raw_line(line: &str) -> Result<String, String> {
     let line = line.trim();
     if line.is_empty() {
-        return Err("Usage: /raw <IRC line>".into());
+        return Err(i18n::t("rs-slash-commands-raw-usage"));
     }
     if line.contains(['\r', '\n', '\0']) {
-        return Err("A raw line must be a single line".into());
+        return Err(i18n::t("rs-slash-commands-raw-single-line"));
     }
     if line.len() > 510 {
-        return Err("IRC lines are limited to 510 bytes".into());
+        return Err(i18n::t("rs-slash-commands-raw-too-long"));
     }
     let mut words = line.split_whitespace().peekable();
     if words.peek().is_some_and(|w| w.starts_with('@')) {
@@ -1735,12 +2097,13 @@ pub fn check_raw_line(line: &str) -> Result<String, String> {
     }
     let verb = words.next().unwrap_or("").to_ascii_uppercase();
     match verb.as_str() {
-        "" => Err("Usage: /raw <IRC line>".into()),
-        "PASS" | "NICK" | "USER" | "CAP" | "QUIT" => {
-            Err(format!("{verb} would break the chat connection, so /raw won't send it"))
-        }
-        "PART" => Err("A raw PART leaves the chat without StreamNook knowing. Use /part to close a chat".into()),
-        "JOIN" => Err("A raw JOIN opens a chat StreamNook doesn't show. Use /join to open a chat".into()),
+        "" => Err(i18n::t("rs-slash-commands-raw-usage")),
+        "PASS" | "NICK" | "USER" | "CAP" | "QUIT" => Err(i18n::t_args(
+            "rs-slash-commands-raw-blocked-verb",
+            &[("verb", FluentValue::from(verb.as_str()))],
+        )),
+        "PART" => Err(i18n::t("rs-slash-commands-raw-part")),
+        "JOIN" => Err(i18n::t("rs-slash-commands-raw-join")),
         _ => Ok(line.to_string()),
     }
 }

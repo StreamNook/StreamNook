@@ -4,6 +4,8 @@
 //! surface prints these: the Rewards campaign sheet and the in-player bar.
 
 use crate::models::drops::{DropProgress, TimeBasedDrop};
+use crate::services::i18n;
+use sn_i18n::FluentValue;
 
 /// A container that gives one reward from a pool is opened, not claimed.
 pub fn is_draw(drop: &TimeBasedDrop, progress: Option<&DropProgress>) -> bool {
@@ -16,19 +18,19 @@ pub fn is_draw(drop: &TimeBasedDrop, progress: Option<&DropProgress>) -> bool {
 }
 
 /// "Open" for a draw, "Claim" for anything else.
-pub fn claim_label(drop: &TimeBasedDrop) -> &'static str {
+pub fn claim_label(drop: &TimeBasedDrop) -> String {
     if is_draw(drop, drop.progress.as_ref()) {
-        "Open"
+        i18n::t("common-open")
     } else {
-        "Claim"
+        i18n::t("rs-drop-words-claim")
     }
 }
 
 fn minutes_label(minutes: f64) -> String {
     if minutes >= 60.0 && minutes % 60.0 == 0.0 {
-        format!("{} hr", (minutes / 60.0) as i64)
+        i18n::t_args("rs-drop-words-duration-hr", &[("count", FluentValue::from((minutes / 60.0) as i64))])
     } else {
-        format!("{} min", minutes.round() as i64)
+        i18n::t_args("rs-drop-words-duration-min", &[("count", FluentValue::from(minutes.round() as i64))])
     }
 }
 
@@ -37,16 +39,19 @@ fn minutes_label(minutes: f64) -> String {
 pub fn requirement_text(drop: &TimeBasedDrop) -> Option<String> {
     let subs = drop.required_subs;
     if subs > 0 {
-        return Some(if subs == 1 {
-            "Subscribe or gift a sub".to_string()
-        } else {
-            format!("{subs} subs or gift subs")
-        });
+        return Some(i18n::t_args("rs-drop-words-req-subs", &[("count", FluentValue::from(subs))]));
     }
     let days = drop.required_days;
     if days > 1 && drop.required_minutes_watched > 0 {
         let per_day = drop.required_minutes_watched as f64 / days as f64;
-        return Some(format!("{} a day · {days} days", minutes_label(per_day)));
+        let duration = minutes_label(per_day);
+        return Some(i18n::t_args(
+            "rs-drop-words-req-per-day",
+            &[
+                ("duration", FluentValue::from(duration.as_str())),
+                ("days", FluentValue::from(days)),
+            ],
+        ));
     }
     None
 }
@@ -55,8 +60,10 @@ pub fn requirement_text(drop: &TimeBasedDrop) -> Option<String> {
 /// plain watch-time drop. None for a drop with neither (an event reward).
 pub fn requirement_line(drop: &TimeBasedDrop) -> Option<String> {
     requirement_text(drop).or_else(|| {
-        (drop.required_minutes_watched > 0)
-            .then(|| format!("Watch {}", minutes_label(drop.required_minutes_watched as f64)))
+        (drop.required_minutes_watched > 0).then(|| {
+            let duration = minutes_label(drop.required_minutes_watched as f64);
+            i18n::t_args("rs-drop-words-req-watch", &[("duration", FluentValue::from(duration.as_str()))])
+        })
     })
 }
 
@@ -64,11 +71,14 @@ pub fn requirement_line(drop: &TimeBasedDrop) -> Option<String> {
 pub fn to_watch(minutes: i32) -> String {
     let m = minutes.max(0);
     if m < 60 {
-        return format!("{m}m to watch");
+        return i18n::t_args("rs-drop-words-to-watch-m", &[("minutes", FluentValue::from(m))]);
     }
     match m % 60 {
-        0 => format!("{}h to watch", m / 60),
-        rest => format!("{}h {rest}m to watch", m / 60),
+        0 => i18n::t_args("rs-drop-words-to-watch-h", &[("hours", FluentValue::from(m / 60))]),
+        rest => i18n::t_args(
+            "rs-drop-words-to-watch-hm",
+            &[("hours", FluentValue::from(m / 60)), ("minutes", FluentValue::from(rest))],
+        ),
     }
 }
 
@@ -88,7 +98,7 @@ pub fn watch_status(drop: &TimeBasedDrop, left: i32) -> String {
         .and_then(|p| p.twitch_progress.as_ref())
         .map_or(0, |t| t.minutes_today as i32);
     match per_day - today {
-        m if m <= 0 => "Done for today".to_string(),
+        m if m <= 0 => i18n::t("rs-drop-words-done-today"),
         m => to_watch(m.min(left.max(0))),
     }
 }
@@ -98,13 +108,13 @@ pub fn resets_in(at_ms: Option<i64>, now_ms: i64) -> String {
     let Some(at) = at_ms else { return String::new() };
     let left = at - now_ms;
     if left <= 60_000 {
-        return "soon".to_string();
+        return i18n::t("rs-drop-words-soon");
     }
     let hours = left / 3_600_000;
     if hours >= 1 {
-        format!("in {hours}h")
+        i18n::t_args("rs-drop-words-in-hours", &[("hours", FluentValue::from(hours))])
     } else {
-        format!("in {}m", (left + 59_999) / 60_000)
+        i18n::t_args("rs-drop-words-in-minutes", &[("minutes", FluentValue::from((left + 59_999) / 60_000))])
     }
 }
 
@@ -119,26 +129,31 @@ pub fn minutes_a_day(drop: &TimeBasedDrop) -> u32 {
 /// nothing beyond minutes.
 pub fn progress_line(drop: &TimeBasedDrop, now_ms: i64) -> Option<String> {
     let progress = drop.progress.as_ref()?;
-    let t = progress.twitch_progress.as_ref()?;
+    let tp = progress.twitch_progress.as_ref()?;
     if progress.is_claimed {
-        return Some(match &t.earned {
-            Some(e) => format!("You got {}", e.name),
-            None => "Claimed".to_string(),
+        return Some(match &tp.earned {
+            Some(e) => i18n::t_args("rs-drop-words-you-got", &[("name", FluentValue::from(e.name.as_str()))]),
+            None => i18n::t("rs-drop-words-claimed"),
         });
     }
-    if t.ready_to_claim {
+    if tp.ready_to_claim {
         if is_draw(drop, Some(progress)) {
-            return Some("Ready to open".to_string());
+            return Some(i18n::t("rs-drop-words-ready-open"));
         }
-        return Some(match &t.earned {
-            Some(e) => format!("{} ready to claim", e.name),
-            None => "Ready to claim".to_string(),
+        return Some(match &tp.earned {
+            Some(e) => i18n::t_args("rs-drop-words-item-ready-claim", &[("name", FluentValue::from(e.name.as_str()))]),
+            None => i18n::t("rs-drop-words-ready-claim"),
         });
     }
     let subs = drop.required_subs;
     if subs > 0 {
-        let unit = if subs == 1 { "sub" } else { "subs" };
-        return Some(format!("{} of {subs} {unit}", t.subs_done.min(subs)));
+        return Some(i18n::t_args(
+            "rs-drop-words-subs-progress",
+            &[
+                ("done", FluentValue::from(tp.subs_done.min(subs))),
+                ("total", FluentValue::from(subs)),
+            ],
+        ));
     }
     let days = drop.required_days;
     if days > 1 && drop.required_minutes_watched > 0 {
@@ -146,20 +161,32 @@ pub fn progress_line(drop: &TimeBasedDrop, now_ms: i64) -> Option<String> {
         // Twitch counts today in days_done as soon as today's minutes are in
         // ("20/20m (Day 2)" at days_done 2); the next day opens when this
         // window closes.
-        let today_done = t.minutes_today >= per_day;
-        let day = if today_done { t.days_done } else { t.days_done + 1 }.clamp(1, days);
-        let expires = t.window_expires_at.map(|d| d.timestamp_millis());
+        let today_done = tp.minutes_today >= per_day;
+        let day = if today_done { tp.days_done } else { tp.days_done + 1 }.clamp(1, days);
+        let expires = tp.window_expires_at.map(|d| d.timestamp_millis());
         let opens = resets_in(expires, now_ms);
-        let mut parts = vec![format!("Day {day} of {days}")];
+        let mut parts = vec![i18n::t_args(
+            "rs-drop-words-day-of",
+            &[("day", FluentValue::from(day)), ("total", FluentValue::from(days))],
+        )];
         if today_done {
-            parts.push("done for today".to_string());
+            parts.push(i18n::t("rs-drop-words-done-today-lower"));
             if expires.is_some() && !opens.is_empty() && day < days {
-                parts.push(format!("next day {opens}"));
+                parts.push(i18n::t_args(
+                    "rs-drop-words-next-day-resets",
+                    &[("when", FluentValue::from(opens.as_str()))],
+                ));
             }
         } else {
-            parts.push(format!("{}/{per_day} min today", t.minutes_today));
+            parts.push(i18n::t_args(
+                "rs-drop-words-min-today",
+                &[("done", FluentValue::from(tp.minutes_today)), ("total", FluentValue::from(per_day))],
+            ));
             if expires.is_some() && !opens.is_empty() {
-                parts.push(format!("resets {opens}"));
+                parts.push(i18n::t_args(
+                    "rs-drop-words-resets",
+                    &[("when", FluentValue::from(opens.as_str()))],
+                ));
             }
         }
         return Some(parts.join(" · "));

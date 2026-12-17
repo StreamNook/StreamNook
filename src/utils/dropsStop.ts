@@ -3,11 +3,12 @@
 // Autopilot (0.5.11 and later) stops collecting and holds there until Resume on
 // its Right now card, and Skip goes last; an older Autopilot just stops.
 
-/** The toast every Stop route shows while an Autopilot that can resume is running a mode. */
-export const AUTOPILOT_PAUSED_TOAST =
-  'Autopilot is paused. Press Resume on its Right now card to carry on.';
+import type { TranslateFn } from '../i18n';
 
-export const DROPS_PAGE_STOP_TOAST = 'Autopilot stopped.';
+/** The toast every Stop route shows while an Autopilot that can resume is running a mode. */
+export const AUTOPILOT_PAUSED_TOAST_KEY = 'drops-stop-autopilot-paused';
+
+export const DROPS_PAGE_STOP_TOAST_KEY = 'drops-stop-autopilot-stopped';
 
 let autopilotResumes = false;
 
@@ -17,8 +18,8 @@ export function setAutopilotResumes(resumes: boolean): void {
   autopilotResumes = resumes;
 }
 
-export function stoppedCollectingToast(game: string): string {
-  return `Stopped collecting ${game} drops.`;
+export function stoppedCollectingToast(game: string, t: TranslateFn): string {
+  return t('drops-stop-stopped-collecting', { game });
 }
 
 /** The args of a `drops.stop` action: the campaign the control shows, when it
@@ -32,9 +33,10 @@ export function stopArgs(campaignId?: string | null): { campaign_id?: string } {
 export function stopToast(
   drops: { collect_missing_badges?: boolean; automation_enabled?: boolean } | null | undefined,
   plain: string,
+  t: TranslateFn,
   resumes: boolean = autopilotResumes,
 ): string {
   const inMode = drops?.collect_missing_badges || drops?.automation_enabled;
   if (!inMode) return plain;
-  return resumes ? AUTOPILOT_PAUSED_TOAST : DROPS_PAGE_STOP_TOAST;
+  return resumes ? t(AUTOPILOT_PAUSED_TOAST_KEY) : t(DROPS_PAGE_STOP_TOAST_KEY);
 }

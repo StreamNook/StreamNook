@@ -6,6 +6,7 @@
 import { moderateChatter } from '../services/moderation';
 import type { BackendChatMessage } from '../services/twitchChat';
 import { useAppStore } from '../stores/AppStore';
+import { t as translate } from '../i18n';
 import type { ProviderId } from '../types/providers';
 import { resolveCommandAlias } from './chatCommands';
 import { applySlashOutcome, runSlashCommand } from './commandHandler';
@@ -72,12 +73,12 @@ export async function runProviderSlashCommand(
     typed: string | null = null,
   ) => {
     if (!ctx.isModerator || (ctx.provider !== 'kick' && ctx.provider !== 'youtube')) {
-      ctx.notice(`You don't have moderator permissions in this channel.`);
+      ctx.notice(translate('provider-slash-command-no-mod'));
       return;
     }
     const target = findTarget(args[0] || '');
     if (!target) {
-      ctx.notice(`Can't find "${args[0] || ''}" in recent chat. Moderate from their message instead.`);
+      ctx.notice(translate('provider-slash-command-not-found', { name: args[0] || '' }));
       return;
     }
     try {
@@ -121,6 +122,6 @@ export async function runProviderSlashCommand(
       await runModeration('unban', null);
       return;
     default:
-      ctx.notice(`/${cmd} works in Twitch chats only.`);
+      ctx.notice(translate('provider-slash-command-twitch-only', { cmd }));
   }
 }

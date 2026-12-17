@@ -34,6 +34,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::services::emote_service::{Emote, EmoteService, HelixOutcome};
+use crate::services::i18n::t;
 use crate::services::twitch_integrity::Integrity;
 use crate::services::twitch_service::TwitchService;
 use crate::services::twitch_smilies::{
@@ -1313,7 +1314,11 @@ pub async fn switch(key: &str) -> Result<SmileyStyle, String> {
                     background_check_with(&WebGql, &check, &waits.slow).await;
                 });
             }
-            Err(failure.text.to_string())
+            Err(t(match failure.text {
+                TEXT_NEEDS_PRIME => "rs-twitch-smiley-style-needs-prime",
+                TEXT_UNCONFIRMED => "rs-twitch-smiley-style-unconfirmed",
+                _ => "rs-twitch-smiley-style-failed",
+            }))
         }
     }
 }

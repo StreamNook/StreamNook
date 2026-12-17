@@ -6,6 +6,7 @@ import { watchChannel, unwatchChannel } from '../stores/channelStateStore';
 import { chatKey, dockView, startChatDock, useChatDockStore, type ChatChannel, type DockedChat } from '../stores/chatDockStore';
 import { streamProvider } from '../utils/streamProvider';
 import { Logger } from '../utils/logger';
+import { useT } from '../i18n';
 
 export function useLiveChatChannel(): ChatChannel | null {
   const login = useAppStore((s) => s.currentStream?.user_login ?? null);
@@ -32,9 +33,10 @@ export function nameFloor(name: string): string {
 }
 
 export function useCapsuleName(): string {
+  const t = useT();
   const { shown } = useDockView();
   const stream = useAppStore((s) => s.currentStream);
-  return shown ? shown.display_name || shown.login : stream?.user_name || stream?.user_login || 'Stream chat';
+  return shown ? shown.display_name || shown.login : stream?.user_name || stream?.user_login || t('use-chat-dock-stream-chat');
 }
 
 /**

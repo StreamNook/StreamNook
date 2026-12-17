@@ -12,8 +12,10 @@ use crate::models::drops::{
 };
 use crate::services::drop_words;
 use crate::services::game_suggest::sized_box_art;
-use crate::services::watch_drops::{link_prompt, needs_linked_account, WATCHED_LINK_TO_CLAIM};
+use crate::services::i18n::{t, t_args};
+use crate::services::watch_drops::{link_prompt, needs_linked_account, watched_link_to_claim};
 use serde::Serialize;
+use sn_i18n::FluentValue;
 use std::sync::Mutex;
 
 /// Drops earned lately: the first this many, in Twitch's order.
@@ -478,10 +480,6 @@ fn apply_locked(view: &mut RewardsDrops, locked: &std::collections::HashMap<Stri
     }
 }
 
-fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
-}
-
 /// "<m>m left" under an hour (at least 1), "<h>h left" under 48 hours,
 /// otherwise "<d>d left"; None once over.
 pub fn ends_in(end_ms: i64, now_ms: i64) -> Option<String> {
@@ -491,11 +489,12 @@ pub fn ends_in(end_ms: i64, now_ms: i64) -> Option<String> {
     }
     let hours = left / 3_600_000;
     Some(if hours < 1 {
-        format!("{}m left", ((left as f64 / 60_000.0).round() as i64).max(1))
+        let mins = ((left as f64 / 60_000.0).round() as i64).max(1);
+        t_args("rs-rewards-drops-ends-minutes", &[("count", FluentValue::from(mins))])
     } else if hours < 48 {
-        format!("{hours}h left")
+        t_args("rs-rewards-drops-ends-hours", &[("count", FluentValue::from(hours))])
     } else {
-        format!("{}d left", hours / 24)
+        t_args("rs-rewards-drops-ends-days", &[("count", FluentValue::from(hours / 24))])
     })
 }
 
@@ -507,24 +506,25 @@ fn matches(query: &str, game: &str, name: &str) -> bool {
     game.to_lowercase().contains(&q) || name.to_lowercase().contains(&q)
 }
 
-fn game_label(campaign: &DropCampaign) -> String {
+fn game_key_and_label(campaign: &DropCampaign) -> (String, String) {
     if campaign.game_name.is_empty() {
-        "Other".to_string()
+        ("Other".to_string(), t("rs-rewards-drops-other"))
     } else {
-        campaign.game_name.clone()
+        (campaign.game_name.clone(), campaign.game_name.clone())
     }
 }
 
 /// Group rows by game: busiest game first, then by name, so the list never
 /// reshuffles between reads. Inside a game, campaigns keep the order they came
 /// in.
-fn group(section: &str, rows: Vec<(String, String, CampaignCard)>) -> Vec<DropsGroup> {
+fn group(section: &str, rows: Vec<(String, String, String, CampaignCard)>) -> Vec<DropsGroup> {
     let mut groups: Vec<DropsGroup> = Vec::new();
-    for (game, art, card) in rows {
-        match groups.iter_mut().find(|g| g.game == game) {
+    for (game_key, game, art, card) in rows {
+        let key = format!("{section}:{game_key}");
+        match groups.iter_mut().find(|g| g.key == key) {
             Some(g) => g.campaigns.push(card),
             None => groups.push(DropsGroup {
-                key: format!("{section}:{game}"),
+                key,
                 game,
                 art: if art.is_empty() { String::new() } else { sized_box_art(&art) },
                 count_label: String::new(),
@@ -534,7 +534,10 @@ fn group(section: &str, rows: Vec<(String, String, CampaignCard)>) -> Vec<DropsG
     }
     groups.sort_by(|a, b| b.campaigns.len().cmp(&a.campaigns.len()).then_with(|| a.game.cmp(&b.game)));
     for g in &mut groups {
-        g.count_label = plural(g.campaigns.len(), "campaign", "campaigns");
+        g.count_label = t_args(
+            "rs-rewards-drops-campaign-count",
+            &[("count", FluentValue::from(g.campaigns.len() as i64))],
+        );
     }
     groups
 }
@@ -557,11 +560,11 @@ fn drop_row(drop: &TimeBasedDrop, unlinked: bool, now_ms: i64) -> DropRow {
         .or(drop.next_reward.as_ref())
         .or(drop.benefit_edges.first());
     let status = if claimed {
-        "Claimed".to_string()
+        t("rs-rewards-drops-status-claimed")
     } else if earned && needs_link {
-        WATCHED_LINK_TO_CLAIM.to_string()
+        watched_link_to_claim()
     } else if done {
-        "Ready".to_string()
+        t("rs-rewards-drops-status-ready")
     } else if need > 0 {
         drop_words::watch_status(drop, need - have)
     } else {
@@ -611,7 +614,10 @@ fn card(campaign: &DropCampaign, item: Option<&InventoryItem>, now_ms: i64) -> C
             sized_box_art(&campaign.image_url)
         }
     });
-    let rewards_label = plural(rewards, "reward", "rewards");
+    let rewards_label = t_args(
+        "rs-rewards-drops-reward-count",
+        &[("count", FluentValue::from(rewards as i64))],
+    );
     let detail = match ends_in(campaign.end_at.timestamp_millis(), now_ms) {
         Some(left) => format!("{rewards_label} · {left}"),
         None => rewards_label.clone(),
@@ -619,7 +625,10 @@ fn card(campaign: &DropCampaign, item: Option<&InventoryItem>, now_ms: i64) -> C
     let channels_label = if campaign.allowed_channels.is_empty() {
         String::new()
     } else {
-        format!("Earn on {}", plural(campaign.allowed_channels.len(), "channel", "channels"))
+        t_args(
+            "rs-rewards-drops-earn-on-channels",
+            &[("count", FluentValue::from(campaign.allowed_channels.len() as i64))],
+        )
     };
     let find_stream = (!campaign.game_id.is_empty() && !campaign.game_name.is_empty() && campaign.has_category)
         .then(|| CategoryRef {
@@ -634,9 +643,21 @@ fn card(campaign: &DropCampaign, item: Option<&InventoryItem>, now_ms: i64) -> C
     let claimed_text = item.map(|i| {
         if !campaign.time_based_drops.is_empty() {
             let numer = (i.claimed_drops.max(0) as usize).min(earnable_total);
-            format!("{numer} of {earnable_total} claimed")
+            t_args(
+                "rs-rewards-drops-claimed-of",
+                &[
+                    ("claimed", FluentValue::from(numer as i64)),
+                    ("total", FluentValue::from(earnable_total as i64)),
+                ],
+            )
         } else {
-            format!("{} of {} claimed", i.claimed_drops, i.total_drops)
+            t_args(
+                "rs-rewards-drops-claimed-of",
+                &[
+                    ("claimed", FluentValue::from(i.claimed_drops as i64)),
+                    ("total", FluentValue::from(i.total_drops as i64)),
+                ],
+            )
         }
     });
     let percent = match item {
@@ -690,22 +711,28 @@ impl CampaignCard {
         self.rewards_label = if self.rewards.is_empty() {
             String::new()
         } else {
-            format!("{}/{} earned", self.rewards.iter().filter(|r| r.held).count(), self.rewards.len())
+            t_args(
+                "rs-rewards-drops-earned-ratio",
+                &[
+                    ("earned", FluentValue::from(self.rewards.iter().filter(|r| r.held).count() as i64)),
+                    ("total", FluentValue::from(self.rewards.len() as i64)),
+                ],
+            )
         };
         self
     }
 }
 
 /// A lone reward's kind label, from Twitch's type, then its art and name.
-fn benefit_kind(b: &crate::models::drops::DropBenefit) -> &'static str {
+fn benefit_kind(b: &crate::models::drops::DropBenefit) -> String {
     let name = b.name.to_lowercase();
     let image = b.image_url.to_lowercase();
     if image.contains("/emoticons/") || name.contains("emote") {
-        "Emote"
+        t("rs-rewards-drops-kind-emote")
     } else if b.distribution_type.as_deref() == Some("BADGE") || image.contains("/badges/") || name.contains("badge") {
-        "Badge"
+        t("rs-rewards-drops-kind-badge")
     } else {
-        "Item"
+        t("rs-rewards-drops-kind-item")
     }
 }
 
@@ -731,20 +758,26 @@ fn reward_tiles(drops: &[&TimeBasedDrop]) -> Vec<RewardTile> {
                 if tiles.iter().any(|(_, t)| t.id == m.id) {
                     continue;
                 }
-                let kind = match m.kind.as_str() {
-                    "badge" => "Badge",
-                    "emote" => "Emote",
-                    _ => "Item",
-                };
+                let kind = t(match m.kind.as_str() {
+                    "badge" => "rs-rewards-drops-kind-badge",
+                    "emote" => "rs-rewards-drops-kind-emote",
+                    _ => "rs-rewards-drops-kind-item",
+                });
                 tiles.push((order, RewardTile {
                     id: m.id.clone(),
                     drop_id: d.id.clone(),
                     name: m.name.clone(),
                     image: m.image_url.clone(),
-                    kind: kind.to_string(),
+                    kind,
                     held: m.held,
                     locked: false,
-                    from: format!("One of {} from {}", d.pool_rewards.len(), d.name),
+                    from: t_args(
+                        "rs-rewards-drops-one-of-from",
+                        &[
+                            ("count", FluentValue::from(d.pool_rewards.len() as i64)),
+                            ("name", FluentValue::from(d.name.as_str())),
+                        ],
+                    ),
                 }));
             }
             continue;
@@ -761,7 +794,7 @@ fn reward_tiles(drops: &[&TimeBasedDrop]) -> Vec<RewardTile> {
             drop_id: d.id.clone(),
             name: if b.name.is_empty() { d.name.clone() } else { b.name.clone() },
             image: b.image_url.clone(),
-            kind: benefit_kind(b).to_string(),
+            kind: benefit_kind(b),
             held: claimed,
             locked: false,
             from: String::new(),
@@ -800,12 +833,18 @@ pub fn build(
     let progress_rows = in_progress
         .iter()
         .filter(|i| matches(query, &i.campaign.game_name, &i.campaign.name))
-        .map(|i| (game_label(&i.campaign), i.campaign.image_url.clone(), card(&i.campaign, Some(i), now_ms)))
+        .map(|i| {
+            let (game_key, game) = game_key_and_label(&i.campaign);
+            (game_key, game, i.campaign.image_url.clone(), card(&i.campaign, Some(i), now_ms))
+        })
         .collect();
     let available_rows = available
         .iter()
         .filter(|c| matches(query, &c.game_name, &c.name))
-        .map(|c| (game_label(c), c.image_url.clone(), card(c, None, now_ms)))
+        .map(|c| {
+            let (game_key, game) = game_key_and_label(c);
+            (game_key, game, c.image_url.clone(), card(c, None, now_ms))
+        })
         .collect();
     let completed: &[CompletedDrop] = inventory.map(|i| i.completed_drops.as_slice()).unwrap_or_default();
     // A search narrows what was earned too, so nothing unrelated reads as a match.
@@ -826,14 +865,18 @@ pub fn build(
     RewardsDrops {
         connected: true,
         query: query.to_string(),
-        no_match: if !query.is_empty() && nothing { format!("Nothing matches \u{201C}{query}\u{201D}.") } else { String::new() },
+        no_match: if !query.is_empty() && nothing {
+            t_args("rs-rewards-drops-no-match", &[("query", FluentValue::from(query))])
+        } else {
+            String::new()
+        },
         in_progress,
         available,
         earned,
         in_progress_empty: if query.is_empty() {
-            "No drop campaigns in progress. Watch a drops-enabled stream to start earning.".to_string()
+            t("rs-rewards-drops-in-progress-empty")
         } else {
-            "No drops in progress match that search.".to_string()
+            t("rs-rewards-drops-in-progress-no-match")
         },
         inventory_stale: false,
     }

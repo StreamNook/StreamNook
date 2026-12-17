@@ -19,6 +19,8 @@ import type {
   SourceInfo,
 } from '../types/plugins';
 import { Logger } from '../utils/logger';
+import { t as translate, type TranslateFn } from '../i18n';
+import type { AppFormatter } from '../i18n/format';
 
 export interface PluginUpdate {
   id: string;
@@ -56,42 +58,51 @@ export function updatesFromCatalog(updates: CatalogUpdate[]): PluginUpdate[] {
   return updates.map((u) => ({ id: u.id, name: u.name, version: u.version }));
 }
 
-export function installProgressLabel(progress: InstallProgress | undefined): string {
-  if (!progress) return 'Waiting for you';
+export function installProgressLabel(progress: InstallProgress | undefined, t: TranslateFn): string {
+  if (!progress) return t('plugin-updates-store-waiting');
   if (progress.phase === 'downloading') {
-    return progress.percent == null ? 'Downloading' : `Downloading ${Math.round(progress.percent)}%`;
+    return progress.percent == null
+      ? t('plugin-updates-store-downloading')
+      : t('plugin-updates-store-downloading-percent', { percent: Math.round(progress.percent) });
   }
-  return progress.phase === 'checking' ? 'Checking' : 'Installing';
+  return progress.phase === 'checking'
+    ? t('plugin-updates-store-checking')
+    : t('plugin-updates-store-installing');
 }
 
 export function installToast(
   result: PluginInfo,
-  before: PluginInfo | undefined
+  before: PluginInfo | undefined,
+  t: TranslateFn,
 ): { message: string; action?: { label: string; target: 'changes' | 'home' | 'installed' } } {
   if (before) {
     const revived = before.status?.reason?.kind === 'crashed';
     return {
       message: revived
-        ? `${result.name} updated to ${result.version} and turned back on.`
-        : `${result.name} updated to ${result.version}`,
-      action: { label: "What's new", target: 'changes' },
+        ? t('plugin-updates-store-updated-revived', { name: result.name, version: result.version })
+        : t('plugin-updates-store-updated', { name: result.name, version: result.version }),
+      action: { label: t('plugin-updates-store-whats-new'), target: 'changes' },
     };
   }
   if (result.home) {
-    return { message: `${result.name} is on`, action: { label: `Open in ${result.home.place}`, target: 'home' } };
+    return {
+      message: t('plugin-updates-store-plugin-on', { name: result.name }),
+      action: { label: t('plugin-updates-store-open-in', { place: result.home.place }), target: 'home' },
+    };
   }
   if (result.has_panel) {
-    return { message: `${result.name} is on`, action: { label: 'Open settings', target: 'installed' } };
+    return {
+      message: t('plugin-updates-store-plugin-on', { name: result.name }),
+      action: { label: t('plugin-updates-store-open-settings'), target: 'installed' },
+    };
   }
-  return { message: `${result.name} is on` };
+  return { message: t('plugin-updates-store-plugin-on', { name: result.name }) };
 }
 
-export function describePluginUpdatesReady(updates: PluginUpdate[]): string {
+export function describePluginUpdatesReady(updates: PluginUpdate[], t: TranslateFn, fmt: AppFormatter): string {
   const named = updates.map((u) => `${u.name} ${u.version}`);
-  if (named.length === 0) return 'Marketplace';
-  if (named.length === 1) return `${named[0]} is ready`;
-  if (named.length === 2) return `${named[0]} and ${named[1]} are ready`;
-  return `${named.slice(0, -1).join(', ')}, and ${named[named.length - 1]} are ready`;
+  if (named.length === 0) return t('plugin-updates-store-marketplace');
+  return t('plugin-updates-store-updates-ready', { count: named.length, items: fmt.list(named) });
 }
 
 const markUpdating = (ids: string[], id: string) => (ids.includes(id) ? ids : [...ids, id]);
@@ -157,7 +168,7 @@ export const usePluginUpdates = create<PluginUpdatesState>((set, get) => ({
             updated: existing ? { ...s.updated, [id]: result.version } : s.updated,
           }));
           await useInstalledPlugins.getState().refresh();
-          const shown = installToast(result, existing);
+          const shown = installToast(result, existing, translate);
           const open = shown.action?.target;
           const app = () => useAppStore.getState();
           toast(

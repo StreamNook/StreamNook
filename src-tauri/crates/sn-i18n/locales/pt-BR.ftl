@@ -2277,7 +2277,7 @@ emote-kind-sub = Emote de inscrição
 emote-kind-follower = Emote de seguidor
 emote-kind-bits = Emote de Bits
 emote-kind-channel-points = Emote de Pontos do canal
-emote-kind-hype-train = Emote de Trem do Hype
+emote-kind-hype-train = Emote de Hype Train
 emote-kind-prime = Emote do Prime
 emote-kind-turbo = Emote do Turbo
 emote-kind-global = Emote global
@@ -2290,7 +2290,7 @@ emote-card-kind-sub = Emote de inscrição da { $provider }
 emote-card-kind-follower = Emote de seguidor da { $provider }
 emote-card-kind-bits = Emote de Bits da { $provider }
 emote-card-kind-channel-points = Emote de Pontos do canal da { $provider }
-emote-card-kind-hype-train = Emote de Trem do Hype da { $provider }
+emote-card-kind-hype-train = Emote de Hype Train de { $provider }
 emote-card-kind-prime = Emote do Prime da { $provider }
 emote-card-kind-turbo = Emote do Turbo da { $provider }
 emote-card-kind-global = Emote global da { $provider }
@@ -2956,7 +2956,7 @@ hype-train-banner-level-up-incoming = Subida de nível a caminho
 hype-train-banner-time-left = Faltam { $time }
 hype-train-banner-level-up-lead = Nível { $level }!
 hype-train-banner-message-1 = HYYYYPE, GALERA! 🚂
-hype-train-banner-message-2 = PÓ PÓ! TODOS A BORDO! 🚂💨
+hype-train-banner-message-2 = PIUÍ! TODOS A BORDO! 🚂💨
 hype-train-banner-message-3 = TODOS A BORDO DO HYPE TRAIN, VAMOOOS 🎉
 hype-train-banner-message-4 = HOJE A GENTE JANTA BEM 🍽️🔥
 hype-train-banner-message-5 = POGGERS NO CHAT 🐸
@@ -2964,7 +2964,7 @@ hype-train-banner-message-6 = O TREM SAIU DA ESTAÇÃO E ESTÁ PEGANDO FOGO 🚂
 hype-train-banner-message-7 = VAMOOOOOOOOOOOS 🔥
 hype-train-banner-message-8 = O CHAT ESTÁ BOMBANDO AGORA 📈
 hype-train-banner-message-9 = ESSA É A ENERGIA QUE A GENTE VEIO BUSCAR 🙌
-hype-train-banner-message-10 = COLOCA NO MÁXIMO 🔊✨
+hype-train-banner-message-10 = COLOQUE NO MÁXIMO 🔊✨
 hype-train-banner-message-11 = O CHAT ESTÁ BRILHANDO AGORA 🌟
 hype-train-banner-message-12 = AS VIBES ESTÃO IMPECÁVEIS 🤩✨
 hype-train-banner-message-13 = O MAIOR W DA NOITE 🏆
@@ -3587,7 +3587,7 @@ toast-manager-joke-45 = Até a notificação sente vergonha alheia.
 toast-manager-joke-46 = Desempenho máximo. É isso. Este é o topo.
 toast-manager-joke-47 = A palavra TESTE gaguejou?
 toast-manager-joke-48 = Ler é de graça, sabia?
-toast-manager-joke-49 = Esse não foi seu clique mais orgulhoso, né?
+toast-manager-joke-49 = Não dá pra se orgulhar muito desse clique, né?
 toast-manager-joke-50 = Você realmente acordou hoje e escolheu a ingenuidade.
 twitch-overlay-open-failed = Não foi possível abrir a janela da Twitch ({ $error }). Tente novamente.
 twitch-overlay-sign-in-other-device = Entrar em outro dispositivo
@@ -4267,7 +4267,7 @@ title-bar-search-tip = Pesquisar ({ $shortcut })
 window-actions-return-multinook = Voltar ao MultiNook
 window-actions-enter-multinook = Entrar no MultiNook
 window-actions-open-multichat = Abrir o MultiChat
-window-actions-stream-queue = Fila de lives
+window-actions-stream-queue = Fila de transmissões
 window-caption-buttons-minimize = Minimizar
 window-caption-buttons-restore = Restaurar
 window-caption-buttons-maximize = Maximizar
@@ -4449,18 +4449,18 @@ video-player-resub-tip =
        *[other] { $months } meses
     })
 video-player-resub-tip-youtube =
-    Participar novamente de { $name } ({ $months ->
+    Voltar a ser membro de { $name } ({ $months ->
         [one] { $months } mês
        *[other] { $months } meses
     })
 video-player-sub-tip = Inscrever-se em { $name }
-video-player-sub-tip-youtube = Participar de { $name }
+video-player-sub-tip-youtube = Seja membro de { $name }
 video-player-gift = Presentear inscrições
 video-player-gift-youtube = Presentear assinatura
 video-player-resub = Reinscrever-se
-video-player-resub-youtube = Participar novamente
+video-player-resub-youtube = Voltar a ser membro
 video-player-sub = Inscrever-se
-video-player-sub-youtube = Participar
+video-player-sub-youtube = Seja membro
 video-player-sub-badge = Distintivo de inscrito
 video-player-create-clip = Criar clipe (Alt+X)
 video-player-link-copied = Link copiado!
@@ -4538,7 +4538,11 @@ user-profile-card-status = Status
 user-profile-card-banned-here = Banido neste canal
 user-profile-card-subscribers = Inscritos
 # Months of a Kick subscription, shown on its badge
-user-profile-card-badge-months = · { $months } m
+user-profile-card-badge-months =
+    { $months ->
+        [one] · { $months } mês
+       *[other] · { $months } meses
+    }
 user-profile-card-open-on = Abrir em { $provider }
 # { $provider } is a platform name such as Twitch
 user-profile-card-joined = Entrou em { $provider }
@@ -4614,7 +4618,7 @@ chat-modes-group-title = Modos do chat
 # $name is a chat mode such as Slow mode
 chat-modes-group-length-label = Duração: { $name }
 chat-modes-group-shield-confirm = Ativar o Modo Escudo?
-chat-modes-group-shield-detail = Ele pode limpar o chat e endurecer todos os modos.
+chat-modes-group-shield-detail = Ele pode limpar o chat e deixar todos os modos mais rígidos.
 chat-modes-group-shield-mode = Modo Escudo
 chat-overlay-stack-more =
     { $count ->
@@ -4853,7 +4857,7 @@ bits-pane-hint = Escolha um cheermote para adicioná-lo. Você confirma antes de
 bits-pane-amount-label = Bits por cheer
 bits-pane-add-tip = Adicionar { $cheer }
 bits-pane-unit = bits
-bits-pane-sign-in = Entre no Twitch para ver seus bits
+bits-pane-sign-in = Entre na Twitch para ver seus bits
 bits-pane-get-bits = Obter bits
 bits-pane-not-loaded = Os cheermotes deste canal ainda não foram carregados.
 bits-pane-amount = Quantidade
@@ -4884,10 +4888,10 @@ blend-bar-unlink = Desvincular { $name } na { $platform }
 blend-bar-suggest-live-title = Ao vivo na { $platform }: { $title }
 blend-bar-suggest-live = Ao vivo na { $platform }
 blend-bar-suggest-offline = Na { $platform }, offline agora
-blend-bar-combine-tip = Mesmo streamer: combinar o chat dele da { $platform } com este
+blend-bar-combine-tip = Mesmo streamer: combinar esse chat de { $platform } com este
 blend-bar-combine = Combinar
-blend-bar-not-them-tip = Canal errado. Este canal da { $platform } não será sugerido de novo.
-blend-bar-not-them = Não é ele
+blend-bar-not-them-tip = Canal errado. Este canal de { $platform } não será sugerido de novo.
+blend-bar-not-them = Não é essa pessoa
 blend-bar-same-streamer = O mesmo streamer em outro lugar?
 blend-bar-hide-tip = Guarde as sugestões. Elas ficam atrás do + no cabeçalho.
 blend-bar-link-different = Vincular outro canal
@@ -6259,8 +6263,8 @@ chat-widget-viewers = Espectadores
 chat-widget-viewers-list = Lista de espectadores
 chat-widget-absent-beside-stream = Aparece no chat ao lado da stream
 chat-widget-absent-combined-off = O chat combinado está desativado nas Configurações
-chat-widget-absent-sign-in = Entre no Twitch para usar
-chat-widget-absent-twitch-only = Aparece nos chats do Twitch
+chat-widget-absent-sign-in = Entre na Twitch para usar
+chat-widget-absent-twitch-only = Aparece nos chats da Twitch
 # { $when } is a date and time
 chat-widget-last-live = Última vez ao vivo: { $when }
 chat-widget-not-streaming = Não está transmitindo agora
@@ -6289,7 +6293,7 @@ chat-widget-send-again = Enviar novamente
 chat-widget-not-sent = Não enviado: { $reason }
 chat-widget-typed-emotes = Prévia dos emotes digitados
 chat-widget-unlisted-emote = { $name } · Emote do 7TV não listado
-chat-widget-vod-chat = Chat da VOD
+chat-widget-vod-chat = Chat do VOD
 chat-widget-live-chat = Chat ao vivo
 chat-widget-deck-twitch = Emotes, GIFs e comandos
 chat-widget-deck-other = Emotes e comandos
@@ -6304,7 +6308,7 @@ chat-widget-send-again-in = Enviar novamente em { $count ->
        *[other] { $count } segundos
     }
 clip-editor-preview-failed = A prévia não carregou. Você ainda pode cortar pelos tempos.
-clip-editor-making-note = Você pode fechar isto. Se o Twitch criar o clipe, ele aparecerá na sua página de clipes do Twitch.
+clip-editor-making-note = Você pode fechar isto. Se a Twitch criar o clipe, ele aparecerá na sua página de clipes da Twitch.
 clip-editor-needs-title = Adicione um título para criar seu clipe.
 clip-editor-create = Criar clipe
 clip-editor-failed = Não foi possível criar o clipe
@@ -6323,12 +6327,12 @@ clip-modal-link-copied = Link do clipe copiado
 clip-modal-copy-failed = Não foi possível copiar o link
 clip-modal-no-channel = Nenhum canal para publicar
 clip-modal-posted = Clipe publicado no chat
-clip-modal-unconfirmed = Clipe enviado; o Twitch ainda não confirmou
+clip-modal-unconfirmed = Clipe enviado; a Twitch ainda não confirmou
 clip-modal-post-failed = Não foi possível publicar no chat
 clip-modal-deleted = Clipe excluído
 clip-modal-delete-failed = Não foi possível excluir o clipe
 clip-modal-send-to-chat = Enviar para o chat
-clip-modal-edit-on-twitch = Editar no Twitch
+clip-modal-edit-on-twitch = Editar na Twitch
 clip-modal-open-in-browser = Abrir no navegador
 clip-modal-confirm-delete = Confirmar exclusão?
 clip-modal-created = Clipe criado
@@ -6630,7 +6634,7 @@ m-chat-from-sheet-live-title = Ao vivo na { $provider }: { $title }
 m-chat-from-sheet-live = Ao vivo na { $provider }
 m-chat-from-sheet-offline = Na { $provider }, offline no momento
 m-chat-from-sheet-same = Mesmo streamer
-m-chat-from-sheet-not-them = Não é ele
+m-chat-from-sheet-not-them = Não é essa pessoa
 m-chat-from-sheet-link-offer = Também transmite aqui? Vincule para ler e enviar a partir desse chat.
 m-chat-from-sheet-looking = Procurando este streamer na Kick e no YouTube.
 m-chat-from-sheet-none = Nenhuma outra plataforma encontrada para este streamer. Um canal vinculado em uma das plataformas dele aparece aqui.
@@ -6709,8 +6713,8 @@ m-mobile-chat-filter-all = Todas as mensagens
 m-mobile-chat-filter-reset = Redefinir filtros
 m-mobile-chat-filter-footer = Os filtros valem só para a sua visualização nesta sala durante esta sessão. Nenhuma mensagem é excluída.
 m-chat-identity-sheet-equip-failed = Não foi possível equipar esse distintivo.
-m-chat-identity-sheet-badge-failed = Não foi possível trocar o distintivo da 7TV.
-m-chat-identity-sheet-paint-failed = Não foi possível trocar o paint da 7TV.
+m-chat-identity-sheet-badge-failed = Não foi possível trocar o distintivo do 7TV.
+m-chat-identity-sheet-paint-failed = Não foi possível trocar o paint do 7TV.
 m-chat-identity-sheet-color-failed = Não foi possível mudar a cor do seu nome.
 m-chat-identity-sheet-title = Guarda-roupa e distintivos
 m-chat-identity-sheet-look = Mude seu visual
@@ -6723,10 +6727,10 @@ m-chat-identity-sheet-search-label = Buscar distintivos e paints
 m-chat-identity-sheet-twitch-badge = Distintivo da Twitch
 m-chat-identity-sheet-drops-sign-in = Login de Drops necessário
 m-chat-identity-sheet-no-badges = Nenhum distintivo da Twitch corresponde.
-m-chat-identity-sheet-7tv-badge = Distintivo da 7TV
+m-chat-identity-sheet-7tv-badge = Distintivo do 7TV
 m-chat-identity-sheet-connect-7tv = Conectar 7TV
-m-chat-identity-sheet-no-7tv-badge = Sem distintivo da 7TV
-m-chat-identity-sheet-7tv-paint = Paint da 7TV
+m-chat-identity-sheet-no-7tv-badge = Sem distintivo do 7TV
+m-chat-identity-sheet-7tv-paint = Paint do 7TV
 m-chat-identity-sheet-color = Cor do chat
 m-chat-identity-sheet-custom-color = Personalizada { $color }
 m-mobile-chat-input-failure = algo deu errado
@@ -6782,7 +6786,7 @@ ios-automation-models-event-gifted-subs = Subs de presente
 ios-automation-models-event-gift-bombs = Gift bombs
 ios-automation-models-event-super-stickers = Super Stickers
 ios-automation-models-event-new-members = Novos membros
-ios-automation-models-event-gifted-memberships = Associações presenteadas
+ios-automation-models-event-gifted-memberships = Assinaturas de presente
 ios-automation-models-event-tiktok-gifts = Presentes
 ios-automation-models-event-tiktok-shares = Compartilhamentos
 ios-automation-models-try-super-chat = Um Super Chat
@@ -7616,13 +7620,13 @@ recap-story-logic-shared = Compartilhado
 recap-story-logic-link-copied = Link copiado
 recap-story-logic-failed = Não funcionou. Tente novamente.
 recap-state-not-ready-title = Seu Recap de { $year } ainda está no forno
-recap-state-not-ready-body = O Twitch ainda está montando. Volte daqui a pouco.
-recap-state-signed-out-title = Entre no Twitch novamente
-recap-state-signed-out-body = Sua sessão do Twitch terminou, então seu Recap não pôde ser carregado.
-recap-state-mismatch-title = Esta sessão do Twitch pertence a outra conta
+recap-state-not-ready-body = A Twitch ainda está montando. Volte daqui a pouco.
+recap-state-signed-out-title = Entre na Twitch novamente
+recap-state-signed-out-body = Sua sessão da Twitch terminou, então seu Recap não pôde ser carregado.
+recap-state-mismatch-title = Esta sessão da Twitch pertence a outra conta
 recap-state-mismatch-body = Entre novamente com a conta que você usa para assistir para ver seu Recap.
 recap-state-failed-title = Seu Recap não carregou
-recap-state-failed-body = O Twitch não respondeu desta vez.
+recap-state-failed-body = A Twitch não respondeu desta vez.
 recap-state-sign-in-again = Entrar novamente
 recap-story-aria = Twitch Recap { $year }
 recap-story-title = Recap
@@ -7646,11 +7650,11 @@ recap-share-card-emote-unlocked = Emote do Recap desbloqueado
 recap-share-card-pick-both = Ambos
 recap-share-card-scope-all-time = Todo o período
 recap-share-card-scope-side-by-side = Lado a lado
-recap-share-card-open-failed = Não foi possível abrir o Twitch.
-recap-share-card-open-on-twitch = Abrir seu Recap no Twitch
+recap-share-card-open-failed = Não foi possível abrir a Twitch.
+recap-share-card-open-on-twitch = Abrir seu Recap na Twitch
 recap-share-card-alt-twitch = Twitch Recap de { $year } de { $name }
 recap-share-card-alt-streamnook = StreamNook Recap de { $year } de { $name }
-recap-share-card-alt-both = Recap do Twitch e do StreamNook de { $year } de { $name }
+recap-share-card-alt-both = Recap da Twitch e do StreamNook de { $year } de { $name }
 recap-cards-year-aria = Ano do Recap
 recap-cards-thank-you-from = Um agradecimento de { $name }
 recap-cards-in-other-words = Em outras palavras
@@ -8282,7 +8286,7 @@ ios-automation-rule-editor-longest-wait = Espera máxima
 ios-automation-rule-editor-longest-wait-hint = Quanto tempo ela pode esperar por um momento livre para enviar antes de pular.
 ios-automation-rule-editor-unit-seconds = segundos
 ios-automation-rule-editor-unit-times = vezes
-ios-automation-rule-editor-vary-detail = Adiciona uma marca invisível para o Twitch aceitar a mesma linha duas vezes seguidas.
+ios-automation-rule-editor-vary-detail = Adiciona uma marca invisível para a Twitch aceitar a mesma linha duas vezes seguidas.
 ios-automation-rule-editor-filter-expression = Expressão de filtro
 ios-automation-rule-editor-expression = Expressão
 ios-automation-rule-editor-expression-hint = A mesma linguagem dos seus filtros de chat salvos, por exemplo author.subbed && message.length > 20.
@@ -8371,12 +8375,12 @@ settings-row-seconds = Segundos
 settings-desc-how-chatter-names-badges-and-c7ec = Como ficam os nomes, os distintivos e os paints do 7TV dos chatters.
 settings-row-separator = Separador
 settings-row-prefix-color = Cor do prefixo
-settings-desc-twitch-shows-each-platforms-own-1c37 = Twitch mostra a imagem própria de cada plataforma (inclusive a Kick) e nunca pede uma ao 7TV; paints e distintivos continuam. A animação tem a própria escolha e não segue «Reduzir Movimento».
+settings-desc-twitch-shows-each-platforms-own-1c37 = Twitch mostra a imagem própria de cada plataforma (inclusive a Kick) e nunca pede uma ao 7TV; paints e distintivos continuam. A animação tem a própria escolha e não segue "Reduzir Movimento".
 settings-desc-opens-on-the-persons-recent-3a3f = Abre direto no histórico recente de chat da pessoa. Desativado, abre primeiro o perfil, com os distintivos e as estatísticas. De qualquer forma, o cartão rola até o outro.
 settings-row-badges-before-n = Distintivos antes do +N
 settings-desc-add-on-badges-past-this-5b63 = Os distintivos de terceiros além desse número se juntam num +N em que você pode tocar para ver. Os distintivos da própria Twitch sempre aparecem.
 settings-row-keep-tinted = Manter colorido
-settings-desc-a-mention-reply-highlight-word-8631 = Uma menção, resposta, palavra em destaque ou presente para você fica fixado no topo do chat que você está lendo, caso você tenha se ausentado quando chegou. Toque num pin para ver; o X guarda e «Limpar tudo» guarda todos.
+settings-desc-a-mention-reply-highlight-word-8631 = Uma menção, resposta, palavra em destaque ou presente para você fica fixado no topo do chat que você está lendo, caso você tenha se ausentado quando chegou. Toque num pin para ver; o X descarta e "Limpar tudo" descarta todos.
 settings-desc-a-pins-time-counts-while-5945 = O tempo de um pin só conta enquanto você usa o StreamNook.
 settings-row-for = Por
 settings-opt-1-minute = 1 minuto
@@ -8879,7 +8883,7 @@ ios-theme-panel-custom-color = Cor personalizada
 ios-manage-channel-read-failed = Não foi possível ler o canal. Puxe para baixo para tentar de novo.
 ios-manage-channel-action-failed = Não foi possível concluir
 ios-manage-channel-shield-turn-on = Ativar o Modo Escudo
-ios-manage-channel-shield-message = O Modo Escudo da Twitch pode limpar o chat e endurecer os modos do chat.
+ios-manage-channel-shield-message = O Modo Escudo da Twitch pode limpar o chat e deixar os modos do chat mais rígidos.
 ios-manage-channel-stream = Transmissão
 ios-manage-channel-poll-end = Encerrar
 ios-manage-channel-prediction-locked = Previsão encerrada
@@ -8959,11 +8963,11 @@ ios-chat-identity-wear-look = Usar este visual
 ios-chat-identity-delete-look = Excluir visual
 ios-chat-identity-wearing-warning = Usando { $name }, aviso: { $warnings }
 ios-chat-identity-wear-warning = Usar { $name }, aviso: { $warnings }
-ios-chat-identity-filter-placeholder = Filtrar distintivos e pinturas
-ios-chat-identity-filter-label = Filtrar distintivos e pinturas
+ios-chat-identity-filter-placeholder = Filtrar distintivos e paints
+ios-chat-identity-filter-label = Filtrar distintivos e paints
 ios-chat-identity-clear-filter = Limpar filtro
 ios-chat-identity-drops-sign-in = Entre no Drops em Ajustes para trocar seu distintivo global da Twitch.
-ios-chat-identity-connect-seventv = Conecte o 7TV para trocar seu distintivo e sua pintura do 7TV.
+ios-chat-identity-connect-seventv = Conecte o 7TV para trocar seu distintivo e seu paint do 7TV.
 ios-chat-identity-subscription-required = Requer inscrição
 ios-chat-identity-name-color = Cor do nome
 ios-chat-identity-loading = Carregando cosméticos...
@@ -9907,12 +9911,12 @@ profile-settings-saved-gif = GIF do perfil salvo em Downloads{ $stats }
 profile-settings-saved-image = Imagem do perfil salva em Downloads{ $stats }
 profile-settings-capture-failed = Não foi possível capturar o perfil
 profile-settings-tier-aura = Aura de nível
-profile-settings-7tv-paint = Paint da 7TV
+profile-settings-7tv-paint = Paint do 7TV
 profile-settings-unlocked-by-named = Conquistado com a honraria { $name }
 profile-settings-unlocked-by-accolade = Conquistado com uma honraria
 profile-settings-subscriber-atmosphere = Atmosfera de inscrito
 profile-settings-waiting = Seu perfil aparece assim que a Twitch responder.
-profile-settings-sign-in-prompt = Entre para gerenciar seus distintivos da Twitch, seus cosméticos da 7TV e sua identidade no StreamNook.
+profile-settings-sign-in-prompt = Entre para gerenciar seus distintivos da Twitch, seus cosméticos do 7TV e sua identidade no StreamNook.
 profile-settings-sign-in-twitch = Entrar com a Twitch
 profile-settings-copy-still = Copiar como imagem estática
 profile-settings-copy-animated = Copiar como WebP animado
@@ -9951,7 +9955,7 @@ profile-settings-no-badges = Nenhum distintivo disponível
 profile-settings-chat-color = Cor do chat
 # { $color } is a hex color code such as #FF4500
 profile-settings-custom-color = Personalizada { $color }
-profile-settings-edit-7tv = Editar seus cosméticos da 7TV
+profile-settings-edit-7tv = Editar seus cosméticos do 7TV
 profile-settings-connected = Conectado
 profile-settings-connecting = Conectando…
 profile-settings-connect-to-edit = Conectar para editar
@@ -9960,7 +9964,7 @@ profile-settings-paint-connect = { $name }: conecte para editar
 profile-settings-your-look = Seu visual
 profile-settings-your-look-note = O plano de fundo do seu perfil e uma atmosfera que dá estilo ao perfil e ao chat.
 profile-settings-background = Plano de fundo do perfil
-profile-settings-background-desc = Só o plano de fundo do seu perfil. A aura de nível é grátis; usar o paint da 7TV equipado é uma vantagem de apoiador. Um paint muda apenas o plano de fundo, não o seu chat.
+profile-settings-background-desc = Só o plano de fundo do seu perfil. A aura de nível é grátis; usar o paint do 7TV equipado é uma vantagem de apoiador. Um paint muda apenas o plano de fundo, não o seu chat.
 profile-settings-get-subscriber = Torne-se inscrito
 profile-settings-get-supporter = Torne-se apoiador
 profile-settings-atmospheres = Atmosferas
@@ -10082,7 +10086,7 @@ smiley-style-faces = Carinhas
 smiley-style-set-fallback = Conjunto de carinhas
 smiley-style-tile-prime = { $name }, abre o Twitch Prime
 smiley-style-open-failed = Não foi possível abrir o seu navegador.
-smiley-style-switch-failed = O Twitch não alterou o seu estilo de carinhas. Tente de novo em instantes.
+smiley-style-switch-failed = A Twitch não alterou o seu estilo de carinhas. Tente de novo em instantes.
 spellcheck-dictionary-update-failed = Não foi possível atualizar o dicionário.
 spellcheck-dictionary-intro = Palavras que você ensinou ao corretor. Elas são adicionadas automaticamente quando você escolhe "Adicionar ao dicionário" em uma palavra do chat.
 spellcheck-dictionary-add-placeholder = Adicionar uma palavra
@@ -10310,7 +10314,7 @@ labels-event-announcement = Anúncios
 labels-event-super-chat = Super Chats
 labels-event-super-sticker = Super Stickers
 labels-event-membership = Novos membros
-labels-event-member-gift = Associações presenteadas
+labels-event-member-gift = Assinaturas de presente
 labels-event-tiktok-gift = Presentes
 labels-event-tiktok-follow = Seguidores
 labels-event-tiktok-share = Compartilhamentos
@@ -10977,11 +10981,7937 @@ alert-type-emote_drops-title = Drops de emotes
 alert-type-emote_drops-detail = Quando aparece um emote novo para ganhar e antes que acabe um que você começou
 settings-row-emote-drops = Drops de emotes
 settings-desc-when-a-new-emote-you-b8fe = Quando aparece um emote novo para ganhar e antes que acabe um que você começou
+
+# MultiNook (telas, seletor de layout, predefinições, divisores, menu da tela, barra de ferramentas, tutorial)
+
+multi-nook-channel-result-row-live = Ao vivo
+
+multi-nook-cell-pick-another-quality = Escolha outra na engrenagem
+multi-nook-cell-raided = { $name } fez uma raid
+multi-nook-cell-in-multinook = No MultiNook
+multi-nook-cell-add-to-multinook = Adicionar ao MultiNook
+multi-nook-cell-show-stream-again = Mostrar a transmissão desta tela de novo
+multi-nook-cell-drag-reposition = Arraste para reposicionar a transmissão
+multi-nook-cell-pip-move-tip = Arraste para mover · Clique duas vezes para redefinir
+multi-nook-cell-pip-move-aria = Arraste para mover a janela flutuante
+multi-nook-cell-focused-stream = Transmissão em foco
+multi-nook-cell-follow-checking = Verificando se você segue...
+multi-nook-cell-follow-processing = Processando...
+multi-nook-cell-unfollow-armed = Clique de novo para deixar de seguir { $name }
+multi-nook-cell-unfollow = Deixar de seguir { $name }
+multi-nook-cell-follow = Seguir { $name }
+multi-nook-cell-gift-sub = Presentear uma inscrição para a comunidade de { $name }
+multi-nook-cell-resub =
+    Reinscrever-se em { $name } ({ $months ->
+        [one] { $months } mês
+       *[other] { $months } meses
+    })
+multi-nook-cell-sub = Inscrever-se em { $name }
+multi-nook-cell-sub-badge = Distintivo de inscrito
+multi-nook-cell-make-main = Tornar principal
+multi-nook-cell-pop-out = Abrir em janela própria
+multi-nook-cell-back-to-grid-tip = Voltar para a grade · clique duplo ou Esc
+multi-nook-cell-spotlight-tip = Destaque · clique duplo
+multi-nook-cell-dock-tip = Acoplar como aba: continua tocando no topo
+multi-nook-cell-close-stream = Fechar transmissão
+multi-nook-cell-boost-own = Definido apenas para esta transmissão.
+multi-nook-cell-boost-matching = Igual ao player principal. Alterações aqui valem apenas para esta transmissão.
+multi-nook-cell-boost-match-main = Igualar ao player principal
+multi-nook-cell-pip-resize-tip = Arraste para redimensionar · Clique duas vezes para redefinir
+multi-nook-cell-pip-resize-aria = Redimensionar janela flutuante
+
+multi-nook-layout-picker-mode-grid = Grade
+multi-nook-layout-picker-mode-grid-detail = Todas as transmissões do mesmo tamanho
+multi-nook-layout-picker-mode-main-row = Principal + linha
+multi-nook-layout-picker-mode-main-row-detail = Uma transmissão grande e o restante embaixo
+multi-nook-layout-picker-mode-main-column = Principal + coluna
+multi-nook-layout-picker-mode-main-column-detail = Uma transmissão grande e o restante ao lado
+multi-nook-layout-picker-mode-sliced = Dividido
+multi-nook-layout-picker-mode-sliced-detail = Lado a lado, cada transmissão com seu próprio chat
+multi-nook-layout-picker-mode-pip = PiP flutuante
+multi-nook-layout-picker-mode-pip-detail = Uma transmissão principal e o restante flutuando por cima
+multi-nook-layout-picker-cap-same = Igual
+multi-nook-layout-picker-layout = Layout
+multi-nook-layout-picker-reset-sizes = Redefinir tamanhos
+multi-nook-layout-picker-stream-count =
+    { $count ->
+        [one] { $count } transmissão
+       *[other] { $count } transmissões
+    }
+multi-nook-layout-picker-mode-aria = { $label }: { $detail }
+multi-nook-layout-picker-small-streams = Transmissões menores
+multi-nook-layout-picker-space-percent = { $percent }% do espaço
+multi-nook-layout-picker-smaller = Menores
+multi-nook-layout-picker-larger = Maiores
+multi-nook-layout-picker-small-play-at = Transmissões menores reproduzem em
+multi-nook-layout-picker-cap-hint-on = Usa menos banda e CPU. Quando uma transmissão menor vira principal, ela volta para a própria qualidade.
+multi-nook-layout-picker-cap-hint-off = Cada transmissão mantém sua própria qualidade.
+
+multi-nook-presets-title = Predefinições
+multi-nook-presets-active-tip = Predefinição: { $name }
+multi-nook-presets-header-count = Predefinições · { $count }
+multi-nook-presets-new-preset = Nova predefinição
+multi-nook-presets-edit-preset = Editar predefinição
+multi-nook-presets-now-playing = Tocando agora
+multi-nook-presets-stop-tip = Parar predefinição (fecha todas as transmissões e a mantém salva)
+multi-nook-presets-empty-title = Nenhuma predefinição ainda
+multi-nook-presets-empty-desc = Salve um conjunto de streamers e abra todos com um clique.
+multi-nook-presets-save-current-tip = Salvar a grade atual como predefinição
+multi-nook-presets-add-streams-first = Adicione transmissões primeiro
+multi-nook-presets-save-current = Salvar grade atual
+multi-nook-presets-playing-now = Tocando agora
+multi-nook-presets-stream-count =
+    { $count ->
+        [one] { $count } transmissão
+       *[other] { $count } transmissões
+    }
+multi-nook-presets-delete-confirm-prompt = Excluir?
+multi-nook-presets-confirm-delete = Confirmar exclusão
+multi-nook-presets-load-replace = Carregar (substituir grade)
+multi-nook-presets-load-append = Adicionar à grade atual
+multi-nook-presets-duplicate = Duplicar
+multi-nook-presets-set-icon = Definir ícone da predefinição
+multi-nook-presets-name-placeholder = Nome da predefinição (ex.: FNCS, ALGS)
+multi-nook-presets-add-streamers-placeholder = Adicionar streamers...
+multi-nook-presets-following-live = Seguindo · ao vivo
+multi-nook-presets-live-now = Ao vivo agora
+multi-nook-presets-all-channels = Todos os canais
+multi-nook-presets-direct-add = Adicionar <name>{ $channel }</name>
+multi-nook-presets-direct-add-provider = Adicionar <name>{ $channel }</name> ({ $provider })
+multi-nook-presets-searching-twitch = Buscando na Twitch...
+multi-nook-presets-no-channels-found = Nenhum canal encontrado para "{ $query }"
+multi-nook-presets-no-followed-live = Nenhum canal seguido está ao vivo. Digite para buscar.
+multi-nook-presets-type-to-search = Comece a digitar para buscar qualquer canal
+multi-nook-presets-in-preset = Nesta predefinição
+multi-nook-presets-in-preset-count = Nesta predefinição · { $count }
+multi-nook-presets-search-above-hint = Busque acima para adicionar streamers.
+multi-nook-presets-create = Criar
+multi-nook-presets-choose-icon = Escolher ícone
+multi-nook-presets-use-default = Usar padrão
+multi-nook-presets-tab-game = Jogo
+multi-nook-presets-tab-channel = Canal
+multi-nook-presets-search-categories-placeholder = Buscar categorias de jogos...
+multi-nook-presets-searching = Buscando...
+multi-nook-presets-no-categories = Nenhuma categoria para "{ $query }"
+multi-nook-presets-search-game-hint = Busque um jogo para usar a capa como ícone.
+multi-nook-presets-add-channels-first = Adicione canais à predefinição primeiro e depois escolha um como ícone.
+
+multi-nook-split-gutters-resize-main-strip = Redimensionar transmissão principal e faixa
+multi-nook-split-gutters-resize-columns = Redimensionar coluna { $first } e coluna { $second }
+multi-nook-split-gutters-resize-rows = Redimensionar linha { $first } e linha { $second }
+multi-nook-split-gutters-resize-video-chat = Redimensionar altura do vídeo e do chat
+multi-nook-split-gutters-resize-tip = Arraste para redimensionar · Clique duas vezes para redefinir
+
+multi-nook-tile-menu-pip-failed = Não foi possível alterar o Picture-in-Picture desta transmissão
+multi-nook-tile-menu-view-profile = Ver perfil
+multi-nook-tile-menu-watch-only-this = Assistir só a esta
+multi-nook-tile-menu-leave-grid-keep-watching = Sair da grade e continuar assistindo
+multi-nook-tile-menu-closes-others = Fecha as outras e continua tocando
+multi-nook-tile-menu-keeps-playing = Continua tocando, sem recarregar
+multi-nook-tile-menu-make-main = Tornar principal
+multi-nook-tile-menu-back-to-grid = Voltar para a grade
+multi-nook-tile-menu-spotlight = Destaque
+multi-nook-tile-menu-exit-pip = Sair do Picture-in-Picture
+multi-nook-tile-menu-pip = Picture-in-Picture
+multi-nook-tile-menu-focus-audio-chat = Focar áudio e chat
+multi-nook-tile-menu-dock-as-tab = Acoplar como aba
+multi-nook-tile-menu-put-back = Devolver à grade
+multi-nook-tile-menu-pop-out-stream = Abrir transmissão em janela própria
+multi-nook-tile-menu-pop-out-chat = Abrir chat em janela própria
+multi-nook-tile-menu-link-copied = Link copiado
+multi-nook-tile-menu-checking = Verificando...
+multi-nook-tile-menu-unfollow = Deixar de seguir
+multi-nook-tile-menu-follow = Seguir
+multi-nook-tile-menu-close-stream = Fechar transmissão
+
+multi-nook-toolbar-not-a-channel = "{ $input }" não é um nome de canal
+multi-nook-toolbar-browse-tip = Explorar sem parar as transmissões
+multi-nook-toolbar-browse = Explorar
+multi-nook-toolbar-exit-stop-tip = Sair do MultiNook e parar todas as transmissões
+multi-nook-toolbar-leave-tip = Sair do MultiNook
+multi-nook-toolbar-exit = Sair
+multi-nook-toolbar-search-placeholder = Busque ou escolha um canal ao vivo...
+multi-nook-toolbar-grid-full = A grade está cheia (25 transmissões)
+multi-nook-toolbar-add-stream = Adicionar uma transmissão
+multi-nook-toolbar-following-live = Seguindo · ao vivo
+multi-nook-toolbar-live-now = Ao vivo agora
+multi-nook-toolbar-offline = Offline
+multi-nook-toolbar-all-channels = Todos os canais
+multi-nook-toolbar-direct-restore = Restaurar <name>{ $channel }</name>
+multi-nook-toolbar-direct-restore-provider = Restaurar <name>{ $channel }</name> ({ $provider })
+multi-nook-toolbar-direct-focus-popout = Focar janela de <name>{ $channel }</name>
+multi-nook-toolbar-direct-focus-popout-provider = Focar janela de <name>{ $channel }</name> ({ $provider })
+multi-nook-toolbar-direct-add = Adicionar <name>{ $channel }</name>
+multi-nook-toolbar-direct-add-provider = Adicionar <name>{ $channel }</name> ({ $provider })
+multi-nook-toolbar-searching = Buscando...
+multi-nook-toolbar-already-in-grid = { $channel } já está na grade
+multi-nook-toolbar-no-channels-found = Nenhum canal encontrado para "{ $query }"
+multi-nook-toolbar-no-followed-live = Nenhum canal seguido está ao vivo. Digite para buscar.
+multi-nook-toolbar-type-to-search = Comece a digitar para buscar qualquer canal
+multi-nook-toolbar-show-floating = Mostrar transmissões flutuantes
+multi-nook-toolbar-hide-floating = Ocultar transmissões flutuantes
+multi-nook-toolbar-resync-tip = Sincronizar todas as transmissões
+multi-nook-toolbar-unmute-all = Ativar som de todas as transmissões
+multi-nook-toolbar-mute-all = Silenciar todas as transmissões
+multi-nook-toolbar-hide-mod-logs = Ocultar logs de moderação
+multi-nook-toolbar-show-mod-logs = Mostrar logs de moderação
+multi-nook-toolbar-chat-sliced-tip = Cada transmissão tem seu próprio chat no modo Dividido
+multi-nook-toolbar-show-chat = Mostrar chat
+multi-nook-toolbar-hide-chat = Ocultar chat
+multi-nook-toolbar-release-to-dock = Solte para acoplar
+multi-nook-toolbar-drop-to-dock = Solte aqui para acoplar como aba
+multi-nook-toolbar-tutorial-drag-restore = Arraste para a grade para restaurar
+multi-nook-toolbar-tutorial-pill-label = Tutorial de acoplamento
+multi-nook-toolbar-tutorial-restore = Restaurar na grade
+
+multi-nook-tutorial-add-title = Adicionar transmissões
+multi-nook-tutorial-add-desc = Use o botão <b>+</b> no canto superior direito, clique com o botão direito em qualquer transmissão ou clique na <b>seta</b> no canto superior direito de um cartão para adicioná-la à sua grade.
+multi-nook-tutorial-focus-title = Foco de áudio inteligente
+multi-nook-tutorial-focus-desc = Clique em uma transmissão para <b>focar</b> nela: você ouve só essa, e ela ganha um brilho suave. Clique de novo para ouvir todas as transmissões ao mesmo tempo.
+multi-nook-tutorial-drag-title = Arraste para reorganizar
+multi-nook-tutorial-drag-desc = Segure a alça no topo de uma transmissão e arraste-a para outro lugar. O resto da grade abre espaço automaticamente.
+multi-nook-tutorial-dock-title = Acoplamento
+multi-nook-tutorial-dock-desc = Experimente aqui: arraste este cartão até a barra de ferramentas. Uma transmissão acoplada continua tocando como aba lá em cima. Clique na aba para trazê-la de volta ou arraste-a para a grade.
+multi-nook-tutorial-chat-title = Controle do chat
+multi-nook-tutorial-chat-desc = O chat acompanha a transmissão em foco. Escolha outra transmissão acima do chat, fixe-a para mantê-la ali ou oculte o chat para deixar a grade maior.
+multi-nook-tutorial-layout-title = Layouts
+multi-nook-tutorial-layout-desc = O botão de layout na barra de ferramentas alterna entre uma grade uniforme e uma transmissão principal com o restante em linha ou coluna.
+multi-nook-tutorial-spotlight-title = Destaque
+multi-nook-tutorial-spotlight-desc = Clique duas vezes em uma transmissão para preencher toda a grade com ela. Clique duas vezes de novo, ou pressione Esc, para trazer as outras de volta.
+multi-nook-tutorial-presets-title = Predefinições
+multi-nook-tutorial-presets-desc = Salve as transmissões que você assiste juntas como predefinição pelo botão de marcador e abra todas de novo com um clique.
+multi-nook-tutorial-sync-title = Ressincronização de transmissões
+multi-nook-tutorial-sync-desc = Clique nas setas circulares da barra de ferramentas para alinhar todas as transmissões com o mesmo atraso em relação ao vivo. Elas ficam juntas até você fechar o MultiNook.
+multi-nook-tutorial-release-restore = Solte para restaurar
+multi-nook-tutorial-drop-restore = Solte aqui para restaurar na grade
+multi-nook-tutorial-drag-rearrange = Arraste para reorganizar
+multi-nook-tutorial-welcome = Boas-vindas ao MultiNook
+multi-nook-tutorial-intro-open = Assista a várias transmissões lado a lado. Aperte o botão + no canto superior direito para adicionar uma ou clique no <icon>ícone</icon> acima para aprender como funciona.
+multi-nook-tutorial-intro-close = Assista a várias transmissões lado a lado. Aperte o botão + no canto superior direito para adicionar uma ou clique no <icon>ícone</icon> ativo para guardar a área de testes.
+multi-nook-tutorial-sandbox = Área de testes do tutorial
+
+# Atalhos, tipos, pontos de entrada, UI de plugins, hooks e temas
+
+commands-no-live-followed = Nenhum canal seguido ao vivo agora
+commands-open-command-palette = Abrir paleta de comandos
+commands-open-command-palette-desc = Pesquise streamers, configurações, trechos e ações.
+commands-open-settings = Abrir configurações
+commands-show-shortcuts = Mostrar atalhos de teclado
+commands-show-shortcuts-desc = Abre esta página de configurações de Atalhos.
+commands-theater-mode = Modo teatro
+commands-theater-mode-desc-mac = Preenche a tela inteira com o app. Enquanto você assiste, só aparecem a live e o chat acoplado.
+commands-theater-mode-desc = Preenche a tela inteira (sobre a barra de tarefas) com o app. Enquanto você assiste, só aparecem a live e o chat acoplado.
+commands-keep-compact-on-top = Manter player compacto no topo
+commands-keep-compact-on-top-desc = No Modo compacto, mantém o player pequeno acima de outros apps para que clicar no navegador não o esconda.
+commands-go-home = Ir para Início
+commands-open-drops = Abrir Central de Drops
+commands-open-badges = Abrir Distintivos e paints
+commands-open-whispers = Abrir Sussurros
+commands-open-stream-queue = Abrir Fila de transmissões
+commands-play-next-in-queue = Reproduzir próxima transmissão na fila
+commands-stream-queue-empty = Sua Fila de transmissões está vazia
+commands-clear-stream-queue = Limpar Fila de transmissões
+commands-stream-queue-already-empty = Sua Fila de transmissões já está vazia
+commands-stream-queue-cleared = Fila de transmissões limpa
+commands-refresh-followed = Atualizar lives seguidas
+commands-next-followed-stream = Próxima live seguida
+commands-next-followed-stream-desc = Muda para o próximo canal ao vivo que você segue.
+commands-prev-followed-stream = Live seguida anterior
+commands-prev-followed-stream-desc = Muda para o canal ao vivo anterior que você segue.
+commands-next-platform = Próxima plataforma
+commands-next-platform-desc = Alterna o app entre todas as plataformas e cada uma separadamente.
+commands-play-pause = Reproduzir / pausar
+commands-mute-unmute = Silenciar / ativar som
+commands-full-screen = Tela cheia
+commands-full-screen-desc = O vídeo preenche a tela. Mostre o chat por cima com o botão do chat ou a tecla C.
+commands-full-screen-chat = Chat em tela cheia
+commands-full-screen-chat-desc = Mostra ou oculta o chat sobre a tela cheia do player sem sair dela.
+commands-exit-full-screen = Sair da tela cheia
+commands-exit-full-screen-desc = Sai da tela cheia do player. Um menu, diálogo ou campo de texto aberto mantém Esc para si.
+commands-compact-view = Modo compacto
+commands-compact-view-desc = Reduz a janela para o player pequeno no seu tamanho de Modo compacto, sem chat.
+commands-create-clip = Criar clipe
+commands-create-clip-desc = Faz um clipe de ~30 segundos do que você está assistindo (ao vivo ou no ponto atual de um VOD).
+commands-volume-up = Aumentar volume
+commands-volume-down = Diminuir volume
+commands-seek-forward = Avançar 10 s
+commands-seek-backward = Voltar 10 s
+commands-pip = Picture-in-picture
+commands-speed-up = Aumentar velocidade de reprodução
+commands-speed-down = Diminuir velocidade de reprodução
+commands-restart-stream = Reiniciar live atual
+commands-jump-to-live = Ir para ao vivo
+commands-stop-stream = Parar / fechar live atual
+commands-mod-focus-newer = Focar mensagem mais recente
+commands-mod-focus-newer-desc = Inicia a moderação (foca a mais recente) ou avança para mensagens mais recentes.
+commands-mod-focus-older = Focar mensagem mais antiga
+commands-mod-focus-older-desc = Move o foco de moderação para mensagens mais antigas.
+commands-mod-clear-focus = Limpar foco da mensagem
+commands-mod-user-card = Abrir cartão do usuário focado
+commands-mod-delete = Excluir mensagem focada
+commands-mod-timeout-1s = Dar timeout no usuário focado (1 s, limpar)
+commands-mod-timeout-10m = Dar timeout no usuário focado (10 min)
+commands-mod-timeout-1h = Dar timeout no usuário focado (1 h)
+commands-mod-ban = Banir usuário focado
+commands-mod-unban = Desbanir usuário focado
+commands-chat-search = Pesquisar no chat
+commands-chat-search-desc = Encontra mensagens neste chat. Aceita from:, is:, badge:, has:link, regex: e ! para negar.
+commands-chat-search-all = Pesquisar em todos os chats abertos
+commands-chat-search-all-desc = Pesquisa mensagens em todos os chats abertos atualmente nesta janela.
+commands-focus-next-pane = Focar próximo painel
+commands-focus-next-pane-desc = Move o foco do teclado para o próximo painel dividido em uma janela MultiChat.
+commands-focus-prev-pane = Focar painel anterior
+commands-focus-prev-pane-desc = Move o foco do teclado para o painel dividido anterior em uma janela MultiChat.
+commands-overlay-click-through = Overlay de chat: alternar cliques atravessando
+commands-overlay-click-through-desc = Passa ou para de passar cliques através do overlay flutuante de chat para o app atrás dele.
+commands-chat-toggle-dock-list = Abrir lista de chats
+commands-chat-toggle-dock-list-desc = Mostra ou oculta a lista dos chats acoplados ao lado da live que você está assistindo.
+commands-chat-next-docked = Próximo chat acoplado
+commands-chat-next-docked-desc = Mostra o próximo chat da lista.
+commands-chat-prev-docked = Chat acoplado anterior
+commands-chat-prev-docked-desc = Mostra o chat anterior da lista.
+commands-chat-send = Enviar mensagem
+commands-chat-send-keep = Enviar e manter texto (envio rápido)
+commands-chat-newline = Inserir quebra de linha
+commands-chat-autocomplete = Autocompletar emotes / nomes
+commands-mc-new-tab = Nova aba de chat
+commands-mc-close-tab = Fechar aba de chat
+commands-mc-next-tab = Próxima aba de chat
+commands-mc-prev-tab = Aba de chat anterior
+commands-mc-jump-tab = Ir para a aba de chat 1-9
+
+# Linhas de consentimento e permissões de plugins
+plugins-home-drops = Adiciona uma aba de Configurações em { $place }
+plugins-home-integrations = Adiciona um card em Configurações > Integrações
+plugins-consent-install = Instalar e ativar
+plugins-consent-enable = Ativar
+plugins-consent-update = Atualizar
+plugins-cap-watching = Sabe qual canal você está assistindo
+plugins-cap-followed-live = Vê quais canais que você segue estão ao vivo
+plugins-cap-chat-messages = Vê mensagens de chat nos canais que você abre
+plugins-cap-settings-change = É avisado quando certas configurações do app mudam
+plugins-cap-ask-followed-live = Pode pedir sua lista de canais seguidos ao vivo
+plugins-cap-video-source = Pode fornecer a fonte de vídeo usada pelo player
+plugins-cap-notify = Pode mostrar notificações para você
+plugins-cap-settings-panel = Adiciona um painel de configurações dentro do StreamNook
+plugins-cap-twitch-login = Usa seu login da Twitch, podendo agir na sua conta (assistir, resgatar recompensas e afins)
+plugins-cap-network-external = Faz suas próprias conexões de rede; o StreamNook não roteia esse tráfego
+plugins-cap-network-none = Não faz conexões de rede próprias
+plugins-cap-built-in-controls = Alimenta alguns controles nativos do app
+plugins-tier-standard = Padrão
+plugins-tier-extended = Estendido
+plugins-tier-advanced = Avançado
+
+providers-grid-refusal = Lives de { $provider } ainda não podem ser adicionadas à grade.
+
+main-load-failed-title = O StreamNook não conseguiu terminar de carregar
+main-load-failed-chunk = Recarregue para aplicar os arquivos atualizados.
+main-load-failed-generic = Algo deu errado ao carregar. Recarregue para tentar novamente.
+main-reload = Recarregar
+
+app-reserved-stream-offline = A live reservada ficou offline — token devolvido à rotação
+app-relogin-new-features = Faça login novamente para ativar os novos recursos (importação de sussurros, seguir/deixar de seguir)
+app-relogin-continue = Faça login novamente para continuar usando o StreamNook
+app-title-bar-error = Erro na barra de título
+app-reload-bar = Recarregar barra
+app-error-boundary-body = A tela principal encontrou um erro inesperado. Você pode recuperar sem perder sua sessão.
+app-reload-app = Recarregar app
+app-return-to-streams = Voltar para as lives
+app-nookmas-peek-hint = Role ou clique em qualquer lugar para ver as lives
+app-drag-resize-fs-chat = Arraste para redimensionar o chat em tela cheia
+app-drag-resize-chat-width = Arraste para redimensionar a largura do chat
+app-drag-resize-chat-height = Arraste para redimensionar a altura do chat
+app-drag-resize-mod-logs-height = Arraste para redimensionar a altura dos registros de moderação
+app-drag-resize-mod-logs-width = Arraste para redimensionar a largura dos registros de moderação
+app-loading-streamnook = Carregando StreamNook
+
+plugin-window-host-default-title = Plugin
+plugin-window-host-no-surface = Este plugin não fornece uma janela própria.
+plugin-window-host-load-failed = Falha ao carregar o plugin.
+plugin-window-host-unpin = Desafixar do topo
+plugin-window-host-keep-on-top = Manter no topo
+plugin-window-host-minimize = Minimizar
+
+loader-plugin-load-failed = Falha ao carregar o plugin "{ $name }"
+
+use-channel-social-follow-error = Não foi possível seguir { $name }. Tente novamente.
+use-channel-social-unfollow-error = Não foi possível deixar de seguir { $name }. Tente novamente.
+use-channel-social-sub-gift-success = Inscrição concluída! Presente enviado!
+use-channel-social-sub-success = Inscrição concluída! Obrigado por se inscrever!
+use-channel-social-subscribe-window-title = Inscrever-se em { $name }
+use-channel-social-donate-error = Não foi possível abrir a página de doação da Twitch. Tente novamente.
+
+use-chat-dock-stream-chat = Chat da live
+
+use-chat-restriction-timed-out = Você está em timeout neste chat
+use-chat-restriction-banned = Você está banido deste chat
+use-chat-restriction-countdown = Timeout · Você poderá conversar em { $time }
+
+use-platform-account-sync-reconnect = Reconectar
+use-platform-account-sync-session-expired = Sua sessão de { $provider } expirou.
+
+use-reward-granted-toast-nookmas = NookMas 2026 desbloqueado: tema ASCII Eve (Configurações > Tema) e atmosfera Nevasca (Configurações > Perfil).
+use-reward-granted-toast-achievement = Conquista desbloqueada: { $title }. Aplique na personalização do perfil.
+use-reward-granted-toast-achievement-default = Conquista desbloqueada: recompensa de evento. Aplique na personalização do perfil.
+
+use-sound-options-with-default = { $name } (Padrão)
+use-sound-options-custom-sound = Som personalizado
+
+chat-background-strength-faint = Fraco neste tema
+
+themes-oled-accent-purple = Roxo
+themes-oled-accent-orange = Laranja
+themes-oled-accent-blue = Azul
+themes-oled-accent-cyan = Ciano
+themes-oled-accent-green = Verde
+themes-oled-accent-pink = Rosa
+themes-oled-accent-red = Vermelho
+themes-oled-accent-gold = Dourado
+themes-custom-theme-created = Tema personalizado criado em { $date }
+themes-font-satoshi-desc = A fonte oficial do StreamNook. Sans geométrica limpa.
+themes-font-twitch-desc = Inter, a fonte que a Twitch usa no chat.
+themes-font-geist-desc = Uma sans geométrica moderna e limpa. Elegante em qualquer tamanho.
+themes-font-manrope-desc = Sans geométrica moderna, levemente estreita. Leve e enxuta para interfaces densas.
+themes-font-outfit-desc = Sans geométrica uniforme e minimalista. A mais enxuta do conjunto.
+themes-font-space-grotesk-desc = Sans geométrica com um pouco mais de personalidade, ainda enxuta.
+themes-font-serif = Serifada
+themes-font-serif-desc = Fraunces — uma fonte serifada suave e marcante com toque editorial.
+themes-font-system = Sistema
+themes-font-system-desc = A fonte nativa do seu dispositivo. Rápida e familiar.
+
+theme-unlocks-nookmas-applied = Feliz NookMas! Tema limitado ASCII Eve aplicado (seu para sempre, além de Nevasca em Perfil > Personalizar).
+theme-unlocks-switch-back = Voltar ao anterior
+
+# Core stores (AppStore, chat, cosmetics closet, MultiNook, platform accounts, plugins, queue, replay, drops)
+
+# AppStore
+app-store-raid-starting = Raid começando! Entrando em { $channel }...
+app-store-mod-logs-failed-detail = Não foi possível iniciar os registros de mod: { $error } (HTTP { $status })
+app-store-mod-logs-failed = Não foi possível iniciar os registros de mod (HTTP { $status })
+app-store-auto-switch-failed = Falha na troca automática. Escolha uma nova live manualmente.
+app-store-stream-chat-only = Não foi possível reproduzir esta live, exibindo apenas o chat
+app-store-offline-chat-running = { $name } está offline. O chat continua ativo.
+app-store-reason-chat-running = { $reason } O chat continua ativo.
+app-store-failed-chat-running = Não foi possível reproduzir esta live. O chat continua ativo.
+app-store-start-stream-failed = Falha ao iniciar a transmissão: { $error }
+app-store-login-for-followed = Entre na Twitch para ver as lives que você segue
+app-store-load-clip-failed = Falha ao carregar o clipe: { $error }
+app-store-load-video-failed = Falha ao carregar o vídeo: { $error }
+app-store-rewind-vods-off = { $name } desativou os VODs, então esta transmissão não pode ser retrocedida
+app-store-rewind-failed = Não foi possível retroceder: { $error }
+app-store-broadcast-ended = A transmissão terminou
+app-store-stream-restarted = Transmissão reiniciada com as novas configurações
+app-store-restart-stream-failed = Falha ao reiniciar a transmissão
+app-store-quality-changed = Qualidade alterada para { $quality }
+app-store-quality-fallback = Alterado para "{ $actual }": esta live não tem "{ $requested }"
+app-store-quality-failed = Falha ao alterar a qualidade: { $error }
+app-store-switch-view-failed = Não foi possível trocar a visualização
+app-store-open-chat-failed = Não foi possível abrir o chat de { $channel }
+app-store-latest-broadcast-failed = Não foi possível reproduzir a última transmissão
+app-store-activate-code = Digite o código { $code } em twitch.tv/activate
+app-store-visit-and-enter-code = Acesse { $url } e digite o código: { $code }
+app-store-login-success = Login concluído! Você agora está autenticado na Twitch.
+app-store-login-failed = Falha no login: { $error }
+app-store-login-failed-retry = Falha no login: { $error }. Tente novamente.
+app-store-logout-success = Você saiu da Twitch com sucesso
+app-store-logout-failed = Falha ao sair. Tente novamente.
+app-store-watching-as = Assistindo agora como @{ $login }
+app-store-switch-account-failed = Não foi possível trocar a conta principal
+app-store-signed-out-watching-as = Você saiu. Assistindo agora como @{ $login }
+app-store-sign-out-success = Você saiu da Twitch com sucesso
+app-store-sign-out-failed = Falha ao sair. Tente novamente.
+app-store-welcome-back = Boas-vindas de volta, { $name }!
+app-store-session-expired = Sua sessão expirou. Entre novamente para continuar.
+app-store-session-expired-away = Sua sessão expirou enquanto você estava fora. Entre novamente.
+app-store-log-in = Entrar
+app-store-loading-category-streams = Carregando lives de { $category }...
+
+# AutoMod store
+automod-store-request-failed = Falha na solicitação do AutoMod
+
+# Chat connection store
+chat-connection-store-stale-warning = A conexão pode estar parada, sem dados há { $seconds }s
+chat-connection-store-reconnect-failed = Falha ao reconectar
+chat-connection-store-session-expired = Sua sessão da Twitch expirou. Entre novamente para reconectar o chat.
+chat-connection-store-reconnect-reload = Não foi possível reconectar ao chat da Twitch. Toque em Recarregar para tentar novamente.
+chat-connection-store-connection-error = Erro de conexão
+chat-connection-store-reconnecting-in = Conexão perdida — reconectando em { $seconds }s
+chat-connection-store-reconnecting-attempt = Reconectando ao chat… (tentativa { $attempt })
+chat-connection-store-lost-reconnecting = Conexão com o chat perdida, reconectando...
+chat-connection-store-reconnecting = Reconectando ao chat...
+chat-connection-store-unable-reconnect = Não foi possível reconectar ao chat. Atualize a página.
+chat-connection-store-connection-stopped = Conexão encerrada
+chat-connection-store-warning = Aviso: { $warning }
+chat-connection-store-a-user = Um usuário
+chat-connection-store-timed-out-days = { $user } levou timeout de { $count } d.
+chat-connection-store-timed-out-hours = { $user } levou timeout de { $count } h.
+chat-connection-store-timed-out-minutes = { $user } levou timeout de { $count } min.
+chat-connection-store-timed-out-seconds = { $user } levou timeout de { $count } s.
+chat-connection-store-banned = { $user } foi banido.
+chat-connection-store-cleared = O chat foi limpo por um moderador.
+chat-connection-store-not-connected = o chat não está conectado
+chat-connection-store-could-not-send = não foi possível enviar
+chat-connection-store-not-sent-with-text = Sua mensagem não foi enviada: { $reason }. Ela dizia: { $text }
+chat-connection-store-twitch-did-not-post = a Twitch não publicou
+chat-connection-store-slow-mode-active = O modo lento está ativo.
+chat-connection-store-not-sent-waiting = Sua mensagem não foi enviada: { $reason }. Ela está esperando na caixa de chat.
+chat-connection-store-not-sent = Sua mensagem não foi enviada: { $reason }
+
+# Chat slow mode store
+chat-slow-mode-store-active = O modo lento está ativo.
+
+# Cheer prompt store
+cheer-prompt-store-send-failed = Não foi possível enviar seu cheer. Nada foi gasto.
+
+# Clip session store
+clip-session-store-make-failed = A Twitch não conseguiu criar o clipe. Tente novamente.
+
+# Context menu store
+context-menu-store-follow-failed = Não foi possível seguir { $name }. Tente novamente.
+context-menu-store-unfollow-failed = Não foi possível deixar de seguir { $name }. Tente novamente.
+
+# Cosmetics closet store
+cosmetics-closet-store-color-blue = Azul
+cosmetics-closet-store-color-blue-violet = Azul-violeta
+cosmetics-closet-store-color-cadet-blue = Azul-cadete
+cosmetics-closet-store-color-chocolate = Chocolate
+cosmetics-closet-store-color-coral = Coral
+cosmetics-closet-store-color-dodger-blue = Azul-dodger
+cosmetics-closet-store-color-firebrick = Tijolo
+cosmetics-closet-store-color-golden-rod = Dourado
+cosmetics-closet-store-color-green = Verde
+cosmetics-closet-store-color-hot-pink = Rosa-choque
+cosmetics-closet-store-color-orange-red = Vermelho-alaranjado
+cosmetics-closet-store-color-red = Vermelho
+cosmetics-closet-store-color-sea-green = Verde-mar
+cosmetics-closet-store-color-spring-green = Verde-primavera
+cosmetics-closet-store-color-yellow-green = Verde-amarelado
+cosmetics-closet-store-issue-connect-seventv = Conectar 7TV
+cosmetics-closet-store-issue-no-longer-owned = Não está mais na conta
+cosmetics-closet-store-issue-seventv-sub-required = Precisa de assinatura do 7TV
+cosmetics-closet-store-issue-drops-sign-in = É preciso entrar no Drops
+cosmetics-closet-store-issue-membership-required = Assinatura necessária
+# Default name suggested when saving a cosmetic look without typing a name
+cosmetics-closet-store-default-look-name = Meu visual
+cosmetics-closet-store-apply-nothing = { $name } não tinha nada para mudar.
+cosmetics-closet-store-apply-success = "{ $name }" aplicado.
+cosmetics-closet-store-apply-partial = Parte de "{ $name }" aplicada. { $reasons }
+cosmetics-closet-store-apply-failed = Não foi possível aplicar "{ $name }". { $reasons }
+
+# Local chat view store
+local-chat-view-store-mods-only = Só mods
+local-chat-view-store-subs-only = Só subs
+local-chat-view-store-hide-bots = Ocultar bots
+local-chat-view-store-hide-commands = Ocultar comandos
+local-chat-view-store-ascii-only = Somente ASCII
+
+# MultiNook presets store
+multi-nook-presets-store-new-preset = Nova predefinição
+multi-nook-presets-store-copy-name = { $name } (cópia)
+
+# MultiNook store
+multi-nook-store-preset-channels-skipped =
+    { $count ->
+        [one] Um canal desta predefinição não pode rodar na grade e foi pulado
+       *[other] { $count } canais desta predefinição não podem rodar na grade e foram pulados
+    }
+multi-nook-store-preset-capped = A predefinição tem { $total } canais; os primeiros { $max } foram carregados
+multi-nook-store-already-in-view = { $channel } já está na visualização
+multi-nook-store-max-streams = Máximo de 25 transmissões atingido
+multi-nook-store-max-popouts = Até 8 transmissões podem ficar em janela própria ao mesmo tempo
+multi-nook-store-popout-failed = Não foi possível abrir a janela da transmissão
+multi-nook-store-grid-full = A grade do MultiNook está cheia
+
+# Platform account store
+platform-account-store-signin-incomplete = O login não foi concluído
+platform-account-store-signin-cancelled = Login cancelado
+platform-account-store-waiting-sign-in = Aguardando você entrar…
+platform-account-store-getting-channels = Buscando seus canais…
+platform-account-store-no-channels = Login feito, mas nenhum canal retornou
+platform-account-store-checking-channels = Verificando seus canais…
+platform-account-store-channels-imported =
+    { $count ->
+        [one] { $count } canal
+       *[other] { $count } canais
+    }
+platform-account-store-channels-failed = Não foi possível ler seus canais
+
+# Plugin updates store
+plugin-updates-store-waiting = Aguardando você
+plugin-updates-store-downloading = Baixando
+plugin-updates-store-downloading-percent = Baixando { $percent }%
+plugin-updates-store-checking = Verificando
+plugin-updates-store-installing = Instalando
+plugin-updates-store-updated-revived = { $name } foi atualizado para { $version } e reativado.
+plugin-updates-store-updated = { $name } atualizado para { $version }
+plugin-updates-store-whats-new = Novidades
+plugin-updates-store-plugin-on = { $name } está ativado
+plugin-updates-store-open-in = Abrir em { $place }
+plugin-updates-store-open-settings = Abrir configurações
+plugin-updates-store-marketplace = Marketplace
+plugin-updates-store-updates-ready =
+    { $count ->
+        [one] { $items } está pronto
+       *[other] { $items } estão prontos
+    }
+
+# Snippet store
+snippet-store-untitled = Sem título
+
+# Stream queue store
+stream-queue-store-add-failed = Não foi possível adicionar o canal à fila
+stream-queue-store-not-in-queue = A transmissão não está mais na sua fila
+stream-queue-store-start-failed = Não foi possível iniciar a transmissão da fila
+stream-queue-store-no-live-streams = Nenhuma transmissão ao vivo disponível na sua fila
+stream-queue-store-advance-failed = Não foi possível avançar a Fila de transmissões
+
+# VOD replay store
+vod-replay-store-load-failed = Não foi possível carregar o replay do chat
+
+# Watch drops store
+watch-drops-store-watched-link-to-claim = Assistido · vincule para resgatar
+
+# Core utilities (activity, ad note, audio boost, automations, badges, chat profiles/translation, accolades, slash commands, snippets)
+
+activity-categories-money = Bits, Super Chats e Rants
+activity-categories-sub = Inscrições e membros
+activity-categories-gift = Presentes e curtidas
+activity-categories-raid = Raids e hosts
+activity-categories-community = Seguidores, entradas e compartilhamentos
+activity-categories-channel = Pontos do canal e hype
+activity-categories-stream = Status da live
+activity-categories-other = Todo o resto
+activity-categories-kind-follow = seguiu
+activity-categories-kind-sub = se inscreveu
+activity-categories-kind-resub = renovou a inscrição
+activity-categories-kind-subgift = presenteou uma inscrição
+activity-categories-kind-giftbomb = presenteou inscrições
+activity-categories-kind-raid = fez raid
+activity-categories-kind-bits = enviou Bits
+activity-categories-kind-superchat = Super Chat
+activity-categories-kind-supersticker = Super Sticker
+activity-categories-kind-membership = virou membro
+activity-categories-kind-member-milestone = marco de membro
+activity-categories-kind-gift = enviou um presente
+activity-categories-kind-like = enviou curtidas
+activity-categories-kind-share = compartilhou a live
+activity-categories-kind-join = entrou
+activity-categories-kind-host = deu host
+activity-categories-kind-rant = Rant
+activity-categories-kind-channelpoints = resgatou
+activity-categories-kind-hypetrain = Hype Train
+activity-categories-kind-stream-online = entrou ao vivo
+activity-categories-kind-stream-offline = ficou offline
+activity-categories-kind-other = evento
+
+ad-note-no-source = O Sem anúncios não conseguiu alcançar uma fonte limpa para esta live.
+ad-note-quality-fallback = Reproduzindo em { $active }. { $preferred } não está disponível nesta live.
+ad-note-turbo-title = Sem anúncios via Twitch Turbo
+ad-note-sub-title = Sem anúncios pela sua inscrição
+ad-note-direct-twitch-body = Reproduzindo direto da Twitch.
+ad-note-direct-title = Live direta
+ad-note-direct-off-body = O Sem anúncios está desligado, então anúncios podem aparecer.
+ad-note-direct-ads-body = Anúncios podem aparecer nesta live.
+ad-note-ads-may-show = Anúncios podem aparecer
+ad-note-ad-got-through = Um anúncio passou neste intervalo.
+ad-note-ad-free = Sem anúncios
+ad-note-break-skipped = Intervalo comercial pulado.
+ad-note-own-proxy-body = Os anúncios estão sendo bloqueados pelo seu próprio proxy.
+ad-note-blocked-body = Os anúncios estão bloqueados nesta live.
+ad-note-stats-turbo = Turbo (direto)
+ad-note-stats-sub = Sub (direto)
+ad-note-stats-direct-ads = Direto (anúncios)
+ad-note-stats-ad-free-backup = Sem anúncios (reserva)
+
+audio-boost-macos-refusal = Indisponível no macOS: o motor de vídeo do sistema não compartilha o áudio da live com o aplicativo.
+audio-boost-capture-failed = Não foi possível capturar o áudio da live.
+audio-boost-gain-label = Ganho
+audio-boost-gain-hint = Quanto aumentar o volume da live após a compressão. 100% não adiciona ganho extra; valores maiores ficam mais altos.
+audio-boost-threshold-label = Limiar
+audio-boost-threshold-hint = O nível em que a compressão começa a atuar. Valores menores captam mais do áudio.
+audio-boost-ratio-label = Proporção
+audio-boost-ratio-hint = O quanto comprimir acima do limiar. Valores maiores nivelam de forma mais agressiva.
+audio-boost-knee-label = Curva
+audio-boost-knee-hint = O quão gradualmente a compressão entra perto do limiar. Valores maiores deixam mais suave.
+audio-boost-attack-label = Ataque
+audio-boost-attack-hint = A rapidez com que atenua um som alto repentino.
+audio-boost-release-label = Liberação
+audio-boost-release-hint = A rapidez com que reduz a compressão quando o som fica mais baixo.
+audio-boost-title = Reforço de áudio
+audio-boost-tooltip-on = Reforço de áudio: Ligado
+audio-boost-tooltip-off = Reforço de áudio: Desligado
+
+automations-untitled-reward = Recompensa sem título
+automations-reward-label = { $title } ({ $count ->
+        [one] { $points } ponto
+       *[other] { $points } pontos
+    })
+automations-reward-label-off = { $title } ({ $count ->
+        [one] { $points } ponto
+       *[other] { $points } pontos
+    }, desativada)
+automations-link-ready = O link está pronto.
+automations-link-not-ready = O link ainda não está pronto.
+automations-error-generic = Não foi possível concluir. Tente novamente.
+automations-cmd-slow = Modo lento ligado
+automations-cmd-slowoff = Modo lento desligado
+automations-cmd-followers = Somente seguidores ligado
+automations-cmd-followersoff = Somente seguidores desligado
+automations-cmd-subscribers = Somente inscritos ligado
+automations-cmd-subscribersoff = Somente inscritos desligado
+automations-cmd-uniquechat = Chat único ligado
+automations-cmd-uniquechatoff = Chat único desligado
+automations-cmd-emoteonly = Somente emotes ligado
+automations-cmd-emoteonlyoff = Somente emotes desligado
+automations-cmd-marker = Adicionar marcador de live
+automations-cmd-settitle = Definir título da live
+automations-cmd-setgame = Definir categoria
+automations-no-category-named = Nenhuma categoria chamada { $name }
+automations-category-lookup-failed = Não foi possível buscar categorias: { $error }
+automations-rule-copy-name = { $name } cópia
+automations-preview-hello = Olá pessoal
+automations-preview-mention = @{ $user } você está por aí?
+automations-preview-first-message = Oi pessoal!
+automations-preview-whisper = Olá
+automations-amount-months = Meses
+automations-amount-gifts = Presentes
+automations-amount-viewers = Espectadores
+automations-amount-bits = Bits
+automations-duration-seconds = { $count } s
+automations-duration-minutes = { $count } min
+automations-timeout-days = { $count ->
+        [one] { $count } dia
+       *[other] { $count } dias
+    }
+automations-timeout-hours = { $count ->
+        [one] { $count } hora
+       *[other] { $count } horas
+    }
+
+badge-link-open-not-found = Ainda não foi possível encontrar este distintivo
+badge-link-open-load-failed = Não foi possível carregar este distintivo
+
+badge-spotlight-seventv-badge = Distintivo do 7TV
+
+batch-duration-label-instant = Instantâneo (a cada quadro)
+batch-duration-label-seconds = { $count } s
+
+channel-badges-cache-connect-drops = Conecte o Twitch Drops para alterar distintivos de canal.
+channel-badges-cache-error-detail = { $prefix }: { $error }
+
+chat-background-soft-glow = Brilho suave
+chat-background-dot-grid = Grade de pontos
+chat-background-fine-grid = Grade fina
+chat-background-aurora-mesh = Malha aurora
+chat-background-vignette = Vinheta
+
+chat-overlay-window-limit-reached = Já há quatro overlays de chat abertos. Feche um para abrir outro.
+
+chat-profiles-builtin-watching = Assistindo
+chat-profiles-builtin-streaming = Fazendo live
+chat-profiles-builtin-modding = Moderando
+chat-profiles-builtin-fast = Chat rápido
+chat-profiles-summary-font-size = Texto { $size }px
+chat-profiles-summary-spacing = Espaçamento { $size }px
+chat-profiles-summary-timestamps = Horários
+chat-profiles-summary-no-timestamps = Sem horários
+chat-profiles-summary-hide-badges = Ocultar distintivos
+chat-profiles-summary-show-badges = Mostrar distintivos
+chat-profiles-summary-hide-bots = Ocultar bots
+chat-profiles-summary-hide-commands = Ocultar comandos
+chat-profiles-summary-collapse-repeats = Agrupar repetidas
+chat-profiles-summary-label-repeats = Marcar repetidas
+chat-profiles-summary-no-repeat-collapse = Não agrupar repetidas
+chat-profiles-summary-hide-deleted = Ocultar excluídas
+chat-profiles-summary-strikethrough-deleted = Riscar excluídas
+chat-profiles-summary-deleted-dimmed = Excluídas: esmaecidas
+chat-profiles-summary-deleted-italic = Excluídas: itálico
+chat-profiles-summary-deleted-keep = Excluídas: manter
+chat-profiles-summary-deleted-style = Excluídas: { $style }
+chat-profiles-summary-still-emotes = Emotes estáticos
+chat-profiles-summary-hover-emotes = Emotes ao passar o mouse
+chat-profiles-summary-no-hype-train = Sem Hype Train
+chat-profiles-summary-mod-notices = Avisos de mod
+chat-profiles-summary-hide-mod-notices = Ocultar avisos de mod
+chat-profiles-summary-mod-buttons = Botões de mod
+chat-profiles-summary-mute-pings = Silenciar alertas
+chat-profiles-summary-hide-shared-chat = Ocultar chat compartilhado
+chat-profiles-summary-highlights-standard = Destaques: padrão
+chat-profiles-summary-highlights-solid = Destaques: sólido
+chat-profiles-summary-highlights-minimal = Destaques: mínimo
+chat-profiles-summary-highlights-none = Destaques: nenhum
+chat-profiles-summary-highlights = Destaques: { $style }
+chat-profiles-summary-filter-mod = Filtro: mods
+chat-profiles-summary-filter-sub = Filtro: subs
+chat-profiles-summary-filter-ascii = Filtro: ASCII
+chat-profiles-summary-filter = Filtro: { $filter }
+chat-profiles-summary-default = Igual às suas configurações normais
+
+chat-translation-lang-en = Inglês
+chat-translation-lang-auto = Igual a este dispositivo
+chat-translation-lang-es = Espanhol
+chat-translation-lang-fr = Francês
+chat-translation-lang-de = Alemão
+chat-translation-lang-pt = Português
+chat-translation-lang-it = Italiano
+chat-translation-lang-ja = Japonês
+chat-translation-lang-ko = Coreano
+chat-translation-lang-zh-cn = Chinês (simplificado)
+chat-translation-lang-zh-tw = Chinês (tradicional)
+chat-translation-lang-ru = Russo
+chat-translation-lang-ar = Árabe
+chat-translation-lang-hi = Hindi
+chat-translation-lang-tr = Turco
+chat-translation-lang-pl = Polonês
+chat-translation-lang-nl = Holandês
+chat-translation-lang-sv = Sueco
+chat-translation-lang-th = Tailandês
+chat-translation-lang-vi = Vietnamita
+chat-translation-lang-id = Indonésio
+chat-translation-lang-uk = Ucraniano
+chat-translation-another-language = outro idioma
+
+client-accolades-unlocked-restless = Conquista desbloqueada: Incansável. A atmosfera Meia-noite é sua.
+client-accolades-unlocked-perfect-corner = Conquista desbloqueada: Canto perfeito.
+client-accolades-unlocked-shiny = Conquista desbloqueada: Brilhante.
+client-accolades-unlocked-worth-the-wait = Conquista desbloqueada: Valeu a espera.
+
+closet-actions-deleted = "{ $name }" excluído
+
+codec-preference-missing-codecs = O motor de vídeo desta compilação não consegue decodificar { $codecs }, usados pelos vídeos da Twitch, então as lives ficam com tela preta. Uma compilação feita a partir do código-fonte precisa de um CEF com codecs proprietários (veja o README).
+
+command-handler-pin-sign-in = /pin: entre para enviar uma mensagem
+command-handler-reply-sign-in = Entre na Twitch para responder
+command-handler-pin-not-connected = /pin: o chat não está conectado
+command-handler-not-connected = O chat não está conectado
+command-handler-pin-unconfirmed = A Twitch ainda não confirmou a mensagem, então nada foi fixado
+command-handler-pin-automod-held = O AutoMod está retendo a mensagem para análise, então nada foi fixado
+command-handler-not-sent = Não enviado: { $reason }
+command-handler-pin-not-sent = Mensagem não enviada, então nada foi fixado
+command-handler-pin-sent = Enviado e fixado
+command-handler-pin-failed = Falha no /pin
+command-handler-reply-failed = Não foi possível enviar a resposta
+command-handler-command-failed = Falha no comando: { $error }
+
+command-palette-copypastas-doritos-pope = Doritos e Mountain Dew
+command-palette-copypastas-guy-fieri = Bem-vindo a Flavortown
+command-palette-copypastas-low-tier-god = Você é tudo de errado neste chat
+command-palette-copypastas-ok-boomer = OK Boomer
+command-palette-copypastas-thanks-doc = Valeu, Doc
+command-palette-copypastas-doctor-says = O médico disse que estou com um caso grave de yikes
+command-palette-copypastas-salt-supreme = Newsletter de sal
+command-palette-copypastas-i-have-questions = Tenho tantas perguntas
+command-palette-copypastas-lets-go = BORAAAAA
+command-palette-copypastas-pog-spam = Spam de POGGERS
+command-palette-copypastas-w-stream = Live W
+command-palette-copypastas-l-stream = Live L
+command-palette-copypastas-absolute-cinema = Cinema absoluto
+command-palette-copypastas-tuned-in = LIGADO. FOCADO.
+command-palette-copypastas-clip-it = CLIPA ISSO
+command-palette-copypastas-goated = Absolutamente GOATED
+command-palette-copypastas-cooking = ELE ESTÁ COZINHANDO
+command-palette-copypastas-every-time = TODA VEZ
+command-palette-copypastas-oh-my-god = MEU DEUS, ELE ESTÁ FAZENDO ISSO
+command-palette-copypastas-standing-ovation = Aplausos de pé
+command-palette-copypastas-chefs-kiss = Beijo do chef
+command-palette-copypastas-lock-the-thread = Fechem o tópico
+command-palette-copypastas-down-bad = Completamente rendido
+command-palette-copypastas-no-way = NEM FERRANDO
+command-palette-copypastas-plot-twist = Reviravolta
+command-palette-copypastas-my-honest-reaction = Minha reação sincera
+command-palette-copypastas-skill-issue = Falta de habilidade (Skill issue)
+command-palette-copypastas-cope-seethe = Cope, seethe, mald
+command-palette-copypastas-ratio = Ratio
+command-palette-copypastas-real-this-time = Sem chance, sério desta vez
+command-palette-copypastas-i-am-here = Uma terça à noite neste chat
+command-palette-copypastas-press-f = Aperte F
+command-palette-copypastas-rip-chat = RIP chat
+command-palette-copypastas-rip-bozo = RIP bozo
+command-palette-copypastas-gn-king = Boa noite, doce príncipe
+command-palette-copypastas-we-lost-him = Perdemos ele
+command-palette-copypastas-bald-spot = Calvície
+command-palette-copypastas-last-name-eee = Sobrenome eee, nome V
+command-palette-copypastas-forsen-cake = Nesse momento ele soube
+command-palette-copypastas-forsen-aware = Estou ciente
+command-palette-copypastas-tea-baggers = Teabaggers
+command-palette-copypastas-doritos-detective = Detetive dos Doritos
+command-palette-copypastas-navy-seal = Copypasta Navy Seal (limpa)
+command-palette-copypastas-andy-bernard = Os bons velhos tempos
+command-palette-copypastas-be-water = Seja água, meu amigo
+command-palette-copypastas-totinos-line = Esperando na fila de Totinos
+command-palette-copypastas-comrade-pasta = Camarada, encontrei um
+command-palette-copypastas-fast-food-worker = Copypasta do atendente de fast-food
+command-palette-copypastas-i-am-12 = Tenho 12 anos e o que é isso
+command-palette-copypastas-gamer-girl-water = Água de gamer girl
+command-palette-copypastas-chilis-greeter = Bem-vindo ao Chili's
+command-palette-copypastas-aware-aware-aware = Copypasta AWARE
+command-palette-copypastas-mom-said-its-my-turn = Mamãe disse que é minha vez na Twitch
+command-palette-copypastas-water-bottle-orange-juice = Suco de laranja na minha mesa
+command-palette-copypastas-who-up-watching = Quem está assistindo live agora
+command-palette-copypastas-mom-gets-home = Mamãe chega em 5 minutos
+command-palette-copypastas-dad-card-pasta = Papai me deu o cartão
+command-palette-copypastas-shrug = Dar de ombros
+command-palette-copypastas-flip-table = Virar a mesa
+command-palette-copypastas-put-table-back = Colocar a mesa de volta
+command-palette-copypastas-lenny = Rosto Lenny
+command-palette-copypastas-this-is-fine = Está tudo bem (This is fine)
+command-palette-copypastas-why-no-talk = Por que você não fala
+command-palette-copypastas-first = Primeiro
+command-palette-copypastas-subbed = Acabei de me inscrever!
+command-palette-copypastas-no-thoughts = Cabeça vazia, zero pensamentos
+command-palette-copypastas-rent-free = Morando de graça na minha mente
+command-palette-copypastas-touch-grass = Vai tocar na grama
+command-palette-copypastas-ratio-fell-off = Você decaiu
+command-palette-copypastas-cinemax = Nível Cinemax
+command-palette-copypastas-tax-fraud = Sonegação de imposto
+command-palette-copypastas-i-fear-no-man = Não temo homem algum
+command-palette-copypastas-ad-block = Bloqueia ele
+command-palette-copypastas-reading-comprehension = Interpretação de texto
+command-palette-copypastas-modern-problems = Problemas modernos exigem soluções modernas
+command-palette-copypastas-thanks-i-hate-it = Obrigado, eu odiei
+
+# Comandos de chat
+chat-commands-category-everyone = Todos
+chat-commands-category-moderator = Moderador
+chat-commands-category-chat-flow = Fluxo do chat
+chat-commands-category-engagement = Engajamento
+chat-commands-category-broadcaster = Streamer
+chat-commands-category-channel = Canal
+chat-commands-category-7tv-editor = Editor do 7TV
+chat-commands-category-custom = Personalizado
+
+# Tempo compacto de transmissão ao vivo (somente minutos, ex.: "12 min")
+chat-commands-uptime-minutes = { $minutes } min
+# Tempo compacto de transmissão ao vivo (horas e minutos, ex.: "2 h 15 min")
+chat-commands-uptime-hours-minutes = { $hours } h { $minutes } min
+
+chat-commands-mods-desc = Exibir a lista de todos os moderadores do chat
+chat-commands-vips-desc = Exibir a lista de VIPs deste canal
+chat-commands-color-desc = Mudar a cor do seu nome de usuário
+chat-commands-color-details = A Twitch aceita as cores nomeadas da própria lista, e assinantes Turbo ou Prime podem usar qualquer código hexadecimal.
+chat-commands-block-desc = Bloquear todas as mensagens de um usuário específico
+chat-commands-block-details = Esse é um bloqueio da Twitch, então também vale na twitch.tv. Use /ignore para ocultar só no StreamNook.
+chat-commands-unblock-desc = Remover usuário da lista de bloqueados
+chat-commands-disconnect-desc = Desconectar do servidor de chat
+chat-commands-w-desc = Enviar um sussurro privado
+chat-commands-w-details = Os sussurros passam pela Twitch e chegam à caixa de sussurros da pessoa. Ela precisa permitir sussurros de desconhecidos.
+chat-commands-gift-desc = Presentear inscrições para esta comunidade
+chat-commands-gift-details = Abre a página de inscrição deste canal, onde você escolhe Presentear uma inscrição. O pagamento é feito na Twitch, nunca no StreamNook.
+chat-commands-vote-desc = Votar na enquete em andamento
+chat-commands-vote-details = Escolha uma opção pelo número ou pelo nome. Funciona assim que a enquete aparecer acima do chat.
+chat-commands-ban-desc = Banir permanentemente um usuário
+chat-commands-ban-details = O banimento dura até um moderador removê-lo com /unban. O motivo fica visível apenas para a equipe de moderação. Adicione --channel para banir em outros chats que você modera em vez deste (--channel a,b ou --channel a --channel b, até 10).
+chat-commands-timeout-desc = Banir temporariamente um usuário
+chat-commands-timeout-details = O padrão é 600 segundos (dez minutos). O maior timeout permitido pela Twitch é de duas semanas (1209600 segundos). Adicione --channel para dar timeout em outros chats que você modera em vez deste.
+chat-commands-unban-desc = Remover um banimento permanente ou timeout
+chat-commands-unban-details = Remove tanto um banimento permanente quanto um timeout em andamento. Adicione --channel para desbanir em outros chats que você modera em vez deste.
+chat-commands-monitor-desc = Começar a monitorar as mensagens de um usuário
+chat-commands-monitor-details = O monitoramento é uma ferramenta de moderação da Twitch: o usuário continua conversando, mas suas mensagens são sinalizadas para a equipe de moderação.
+chat-commands-unmonitor-desc = Parar de monitorar as mensagens de um usuário
+chat-commands-restrict-desc = Começar a restringir as mensagens de um usuário
+chat-commands-restrict-details = Um usuário restrito continua vendo o chat normalmente, mas suas mensagens só chegam aos moderadores até alguém aprová-las.
+chat-commands-unrestrict-desc = Parar de restringir as mensagens de um usuário
+chat-commands-clear-desc = Limpar o histórico do chat
+chat-commands-slow-desc = Definir um limite de frequência para o envio de mensagens
+chat-commands-slow-details = Todos, exceto moderadores e VIPs, precisam aguardar essa quantidade de segundos entre mensagens. Desative com /slowoff.
+chat-commands-slowoff-desc = Desativar o modo lento
+chat-commands-followers-desc = Restringir o chat para seguidores
+chat-commands-followers-details = Sem duração, qualquer seguidor pode falar. Com duração, a pessoa precisa seguir há pelo menos esse tempo. Desative com /followersoff.
+chat-commands-followersoff-desc = Desativar o modo apenas seguidores
+chat-commands-subscribers-desc = Restringir o chat para inscritos
+chat-commands-subscribersoff-desc = Desativar o modo apenas inscritos
+chat-commands-uniquechat-desc = Proibir mensagens repetidas (r9k)
+chat-commands-uniquechatoff-desc = Desativar o modo uniquechat
+chat-commands-emoteonly-desc = Definir o chat como apenas emotes
+chat-commands-emoteonlyoff-desc = Desativar o modo apenas emotes
+chat-commands-announce-desc = Destacar uma mensagem para chamar a atenção do chat
+chat-commands-announce-details = A mensagem aparece com uma faixa colorida no chat de cada espectador, igual ao /announce da Twitch.
+chat-commands-shoutout-desc = Compartilhar o canal de outro streamer
+chat-commands-shoutout-details = Publica um shoutout oficial da Twitch com o cartão do canal. A Twitch permite um a cada dois minutos e para a mesma pessoa uma vez por hora.
+chat-commands-poll-desc = Abrir o criador de enquete. Streamer, editores e moderadores
+chat-commands-commercial-desc = Exibir um comercial para todos os espectadores (30-180 s)
+chat-commands-commercial-details = Inicia um intervalo comercial para espectadores sem benefício sem anúncios. A duração deve ser de 30, 60, 90, 120, 150 ou 180 segundos.
+chat-commands-goal-desc = Criar ou editar uma meta de inscritos ou seguidores
+chat-commands-goal-details = Abre sua página de Metas de criador na Twitch, o único lugar onde metas podem ser criadas ou alteradas.
+chat-commands-prediction-desc = Abrir o criador de previsão. Streamer, editores e moderadores
+chat-commands-raid-desc = Enviar espectadores para outro canal ao vivo
+chat-commands-raid-details = Inicia a contagem regressiva da raid. Todos que estão assistindo vão para o canal de destino quando ela disparar. Cancele com /unraid.
+chat-commands-unraid-desc = Cancelar a raid ativa
+chat-commands-marker-desc = Adicionar um marcador na transmissão
+chat-commands-marker-details = Adiciona um marcador no ponto atual do VOD para encontrar esse momento depois no editor de destaques.
+chat-commands-clearmessages-desc = Ocultar as mensagens exibidas agora neste chat. Apenas visual, não é o /clear de moderador.
+chat-commands-clearmessages-details = Limpa o que você vê neste painel. Nada é apagado para as outras pessoas.
+chat-commands-openurl-desc = Abrir um link no navegador padrão
+chat-commands-popout-desc = Abrir o chat pop-out deste (ou de outro) canal no navegador
+chat-commands-popup-desc = Abrir este (ou outro) canal em uma nova janela do StreamNook MultiChat
+chat-commands-popup-details = Abre uma janela do MultiChat com esse canal, sem precisar do navegador.
+chat-commands-r-desc = Responder ao último sussurro recebido
+chat-commands-r-details = Responde à última pessoa que mandou sussurro para você, sem precisar digitar o nome dela.
+chat-commands-clip-desc = Fazer um clipe da live ou vídeo que você está assistindo
+chat-commands-clip-details = Abre o editor de clipes: recorte o momento (de 5 a 60 segundos) e dê um título. No chat de outro canal, faz o clipe da live dele.
+chat-commands-chatters-desc = Mostrar quantas pessoas estão conectadas ao chat agora
+chat-commands-ignore-desc = Ocultar um usuário em todos os seus chats (apenas local)
+chat-commands-ignore-details = Oculta essa pessoa em todos os chats do StreamNook. A Twitch nem fica sabendo. Desfaça com /unignore.
+chat-commands-settitle-desc = Definir o título da transmissão. Streamer e editores
+chat-commands-setgame-desc = Definir a categoria da transmissão pelo nome. Streamer e editores
+chat-commands-setgame-details = O nome precisa corresponder a uma categoria da Twitch, sem diferenciar maiúsculas e minúsculas. Se chegar perto, lista as mais parecidas.
+chat-commands-overlay-desc = Abrir este (ou outro) canal em uma janela de chat transparente sempre no topo
+chat-commands-overlay-details = Um chat transparente sempre no topo para deixar sobre um jogo. Ctrl+Alt+N ativa ou desativa o clique através em todas as sobreposições.
+chat-commands-uptime-desc = Mostrar há quanto tempo este canal está ao vivo
+chat-commands-song-desc = Identificar a música que está tocando na live agora
+chat-commands-song-details = Ouve alguns segundos do áudio da live e procura a faixa. Nada é enviado ao chat, a menos que você cole o resultado.
+chat-commands-songs-desc = Abrir Suas músicas: todas as músicas que você identificou
+chat-commands-songs-details = Todas as músicas encontradas por /song ou pelo botão de música do player, das mais novas às mais antigas, com links e onde você ouviu.
+chat-commands-remind-desc = Enviar lembretes automáticos ao chat: a cada N min, após um atraso, em um horário, em certo tempo de live ou por palavra-chave. Gerencie com /remind list, remove, enable, disable, clear. Adicione x3 para repetir.
+chat-commands-remind-details = Os lembretes são enviados pelo StreamNook enquanto o app estiver aberto. Gerencie-os com /remind list, remove, enable, disable e clear.
+chat-commands-usercard-desc = Abrir o cartão de perfil do StreamNook de um usuário
+chat-commands-user-desc = Abrir o cartão de perfil do StreamNook de um usuário
+chat-commands-banid-desc = Banir pelo ID de usuário da Twitch (funciona em contas suspensas que /ban não alcança mais)
+chat-commands-nuke-desc = Ação em massa por frase ou /regex/. ação = delete | ban | duração. Exemplo: /nuke spam ban 5m:1m. Use /nuke stop para encerrar uma janela ativa antes da hora.
+chat-commands-nuke-details = Verifica a janela passada e age em todas as mensagens correspondentes. Uma janela futura continua pegando novas correspondências por esse tempo. A prévia acima da caixa mostra quantas mensagens e pessoas seriam atingidas antes de você apertar Enter.
+chat-commands-undo-desc = Reverter o /nuke mais recente neste canal (apenas banimentos e timeouts; exclusões são permanentes)
+chat-commands-undo-details = Desbane ou remove o timeout de todos os atingidos pelo último /nuke. Mensagens apagadas não voltam.
+chat-commands-endpoll-desc = Encerrar a enquete ativa e deixar o resultado na tela. Streamer, editores e moderadores
+chat-commands-cancelpoll-desc = Cancelar a enquete ativa e ocultá-la completamente. Streamer, editores e moderadores
+chat-commands-lockprediction-desc = Parar de aceitar apostas na previsão ativa. Streamer, editores e moderadores
+chat-commands-cancelprediction-desc = Cancelar a previsão ativa e reembolsar todos. Streamer, editores e moderadores
+chat-commands-completeprediction-desc = Pagar a previsão ativa para o resultado vencedor, por posição ou nome. Streamer, editores e moderadores
+chat-commands-pin-desc = Fixar uma mensagem pelo ID, fixar a mais recente da pessoa ou enviar uma mensagem e fixá-la. Duração de 30s a 30m para ID ou usuário; omita para fixar até a live acabar
+chat-commands-pin-details = Mensagens fixadas ficam acima do chat para todos até o tempo acabar ou um moderador usar /unpin. Uma mensagem enviada com /pin fica fixada até a live acabar.
+chat-commands-unpin-desc = Remover a mensagem fixada atual
+chat-commands-blockterm-desc = Adicionar uma frase aos termos bloqueados do AutoMod do canal
+chat-commands-blockterm-details = O AutoMod retém qualquer mensagem com essa frase para revisão dos moderadores.
+chat-commands-unblockterm-desc = Remover uma frase dos termos bloqueados do AutoMod do canal
+chat-commands-refresh-desc = Forçar nova busca de emotes deste canal (limpa o cache local)
+chat-commands-refresh-details = Recarrega os emotes da Twitch, 7TV, BTTV e FFZ deste canal. Use quando um emote novo ainda não estiver aparecendo.
+chat-commands-reload-desc = Recarregamento total: reiniciar a live e reconectar/recarregar o chat (não só emotes)
+chat-commands-spam-desc = Enviar uma mensagem várias vezes seguidas (até 1000). /spam stop interrompe antes.
+chat-commands-spam-details = As linhas saem com 1 segundo de intervalo, ou na velocidade definida em Configurações, Chat, Spam e pirâmide; adicione --delay <ms> no final para mudar em uma execução. Enviar mais rápido do que a Twitch permite para o seu cargo descarta linhas e pode silenciar você por uma hora, e moderadores podem dar timeout por spam. Uma execução por canal.
+chat-commands-pyramid-desc = Empilhar uma palavra ou emote 1, 2, 3... até a altura e voltar descendo (altura até 100). /pyramid stop interrompe antes.
+chat-commands-pyramid-details = Altura N envia 2N-1 linhas: /pyramid 5 Kappa envia 9, subindo até cinco e voltando. Ritmo igual ao de /spam: velocidade de Configurações, Chat, Spam e pirâmide, ou --delay <ms> no final. A linha mais larga precisa caber no limite de 500 caracteres de uma mensagem. Ir mais rápido do que a Twitch permite para o seu cargo descarta linhas e pode silenciar você por uma hora, e moderadores podem dar timeout por spam.
+chat-commands-me-desc = Enviar sua mensagem como uma ação, na cor do seu nome
+chat-commands-help-desc = Mostrar como um comando funciona ou listar todos
+chat-commands-untimeout-desc = Encerrar um timeout antes do prazo
+chat-commands-untimeout-details = Adicione --channel para encerrá-lo em outros chats que você modera em vez deste.
+chat-commands-warn-desc = Enviar um aviso que a pessoa precisa confirmar antes de voltar a falar
+chat-commands-warn-details = Ela vê o seu motivo e precisa aceitar antes de digitar novamente. Nada mais acontece com ela.
+chat-commands-shield-desc = Ativar o Modo Escudo
+chat-commands-shield-details = O Modo Escudo aplica de uma só vez as configurações mais rígidas de chat que você definiu para raids e assédio.
+chat-commands-shieldoff-desc = Desativar o Modo Escudo
+chat-commands-announceblue-desc = Anúncio com faixa azul
+chat-commands-announcegreen-desc = Anúncio com faixa verde
+chat-commands-announceorange-desc = Anúncio com faixa laranja
+chat-commands-announcepurple-desc = Anúncio com faixa roxa
+chat-commands-mod-desc = Tornar alguém moderador
+chat-commands-unmod-desc = Remover um moderador
+chat-commands-vip-desc = Tornar alguém VIP
+chat-commands-unvip-desc = Remover um VIP
+chat-commands-rules-desc = Mostrar as regras do chat do canal
+chat-commands-followage-desc = Há quanto tempo você (ou outra pessoa) segue este canal
+chat-commands-follows-desc = Mostrar a contagem de seguidores do canal
+chat-commands-accountage-desc = Idade da sua conta da Twitch (ou da conta de alguém)
+chat-commands-viewers-desc = Mostrar quantas pessoas estão assistindo
+chat-commands-founders-desc = Listar os fundadores do canal
+chat-commands-founders-details = Fundadores são os primeiros inscritos de um canal que se tornou Parceiro ou Afiliado.
+chat-commands-namehistory-desc = Mostrar os nomes que alguém usou antes
+chat-commands-namehistory-details = Os nomes anteriores vêm de um serviço público de histórico, então trocas muito recentes podem não aparecer.
+chat-commands-logs-desc = Mostrar as últimas mensagens de alguém neste chat
+chat-commands-sharedchat-desc = Ver com quem este chat está compartilhado
+chat-commands-sharedchat-details = Para o streamer, também abre o Gerenciador de transmissão, onde se inicia uma sessão de Chat compartilhado.
+chat-commands-reply-desc = Responder à última mensagem de alguém
+chat-commands-say-desc = Enviar texto exatamente como digitado, ignorando seus comandos personalizados
+chat-commands-shrug-desc = Enviar sua mensagem com ¯\_(ツ)_/¯ no final
+chat-commands-lurk-desc = Avisar o chat que você está de lurk, com uma frase aleatória cada vez
+chat-commands-squishy-desc = Postar a copypasta notsquishY
+chat-commands-redeem-desc = Abrir as recompensas deste canal
+chat-commands-reconnect-desc = Reconectar este chat sem reiniciar a live
+chat-commands-unignore-desc = Voltar a exibir alguém que você ocultou com /ignore
+chat-commands-setcolor-desc = Exibir o nome de alguém em uma cor escolhida por você (só você vê)
+chat-commands-setname-desc = Dar a alguém um apelido que só você vê
+chat-commands-localmod-desc = Mostrar apenas moderadores e o streamer neste chat (só para você)
+chat-commands-localmod-details = Desative com /localmodoff. Dura até você fechar o StreamNook.
+chat-commands-localmodoff-desc = Desativar a visualização apenas de moderadores
+chat-commands-localsub-desc = Mostrar apenas inscritos e equipe neste chat (só para você)
+chat-commands-localsub-details = Desative com /localsuboff. Dura até você fechar o StreamNook.
+chat-commands-localsuboff-desc = Desativar a visualização apenas de inscritos
+chat-commands-localascii-desc = Mostrar apenas mensagens em texto ASCII simples (só para você)
+chat-commands-localascii-details = Oculta mensagens com emoji ou texto não latino. Desative com /localasciioff.
+chat-commands-localasciioff-desc = Desativar a visualização apenas ASCII
+chat-commands-localr9k-desc = Recolher mensagens idênticas repetidas neste chat (só para você)
+chat-commands-localr9k-details = Desative com /localr9koff. As mensagens que já estão no chat mudam na hora, e isso dura até você fechar o StreamNook.
+chat-commands-localr9koff-desc = Desativar o recolhimento local de repetições neste chat
+chat-commands-search-desc = Pesquisar neste chat (igual a Ctrl+F)
+chat-commands-favorite-desc = Adicionar este (ou outro) canal aos seus favoritos
+chat-commands-unfavorite-desc = Remover um canal dos seus favoritos
+chat-commands-join-desc = Adicionar o chat de um canal à sua barra de chats
+chat-commands-part-desc = Remover um chat da sua barra de chats
+chat-commands-echo-desc = Exibir uma linha neste chat que só você vê
+chat-commands-copy-desc = Copiar texto para a área de transferência
+chat-commands-copy-details = Útil dentro dos seus próprios comandos, por exemplo para copiar um link que você envia com frequência.
+chat-commands-tts-desc = Ler texto em voz alta neste dispositivo
+chat-commands-screenshot-desc = Salvar a imagem atual da live em Pictures\StreamNook
+chat-commands-addstreamhighlight-desc = Anotar este momento da live no seu arquivo de destaques
+chat-commands-addstreamhighlight-details = Salva o horário, o tempo de live, o título e sua nota. /openstreamhighlights abre a lista.
+chat-commands-openstreamhighlights-desc = Abrir seu arquivo de destaques da live
+chat-commands-emoteinfo-desc = Contar os emotes carregados para este canal, por provedor
+chat-commands-emoteinfo-details = /ffz, /bttv e /seventv mostram apenas o respectivo provedor.
+chat-commands-7tv-desc = Buscar emotes do 7TV ou editar o conjunto deste canal se você for editor do 7TV dele
+chat-commands-7tv-details = Adicionar, remover e renomear exige uma conta do 7TV que edite este canal.
+chat-commands-add-desc = Adicionar um emote do 7TV ao conjunto deste canal
+chat-commands-add-details = Atalho para /7tv add. Disponível quando sua conta do 7TV pode editar os emotes deste canal.
+chat-commands-remove-desc = Remover um emote do 7TV do conjunto deste canal
+chat-commands-remove-details = Atalho para /7tv remove. Disponível quando sua conta do 7TV pode editar os emotes deste canal.
+chat-commands-alias-desc = Renomear um emote do 7TV no conjunto deste canal
+chat-commands-alias-details = Atalho para /7tv alias. Disponível quando sua conta do 7TV pode editar os emotes deste canal.
+chat-commands-streamlink-desc = Abrir esta live no Streamlink
+chat-commands-streamlink-details = Requer o Streamlink instalado e no seu PATH.
+chat-commands-exporttext-desc = Adicionar uma linha de texto a um arquivo na pasta de exportações do StreamNook
+chat-commands-exporttext-details = Somente arquivos de texto: o nome termina em .txt, .csv, .log, .md ou .json, e sem extensão usa .txt.
+chat-commands-openfile-desc = Mostrar um arquivo da pasta de exportações ou abrir a pasta
+chat-commands-openfile-details = O arquivo é exibido selecionado na pasta, nunca executado.
+chat-commands-proc-desc = Executar um programa neste computador após sua confirmação
+chat-commands-proc-details = Uma caixa de diálogo do sistema mostra primeiro o programa exato. Só execute o que você mesmo digitou.
+chat-commands-setting-desc = Ler ou alterar uma configuração pelo nome
+chat-commands-timer-desc = Executar um comando ou enviar uma mensagem após um atraso
+chat-commands-timer-details = O atraso segue o formato 30s, 5m ou 1h30m. /timer stop cancela todos os temporizadores aguardando aqui.
+chat-commands-runin-desc = Executar um comando ou enviar uma mensagem em outro chat aberto
+chat-commands-foreach-desc = Executar um comando para cada item de uma lista
+chat-commands-foreach-details = Até 20 itens. As mensagens são espaçadas para respeitar os limites da Twitch.
+chat-commands-chain-desc = Executar vários comandos um após o outro
+chat-commands-barrelroll-desc = Dar um giro de barril
+chat-commands-party-desc = Piscar cores de festa no app por alguns segundos
+chat-commands-raw-desc = Enviar uma linha IRC bruta na sua conexão de chat
+chat-commands-raw-details = Para quem conhece o IRC da Twitch. A Twitch ignora a maioria dos comandos brutos desde 2023. JOIN e PART são recusados: use /join e /part.
+chat-commands-fakemsg-desc = Mostrar uma mensagem de chat fictícia que só você vê (compilações de desenvolvimento)
+chat-commands-debug-env-desc = Mostrar a versão do app, o sistema e as pastas de dados
+chat-commands-debug-chat-desc = Mostrar eventos recentes de conexão do chat
+chat-commands-debug-eventsub-desc = Mostrar se o EventSub está conectado
+chat-commands-debug-logs-desc = Abrir a pasta de logs
+chat-commands-debug-logging-desc = Ativar ou desativar o registro detalhado
+chat-commands-debug-limits-desc = Mostrar seus limites de mensagens neste chat
+chat-commands-automations-desc = Desativar, ativar ou colocar em Teste suas regras de automação, ou mostrar como estão
+chat-commands-automations-details = Off interrompe todas as regras, Test mostra o que cada uma faria sem enviar e On deixa as regras responderem, alertarem e moderarem por você. Sem palavra, informa o estado atual.
+chat-commands-afk-desc = Marcar você como ausente neste dispositivo
+chat-commands-afk-details = Regras de ausência respondem às menções com sua mensagem enquanto você estiver ausente. A ausência vale só neste dispositivo. /back remove o estado.
+chat-commands-back-desc = Remover seu estado de ausência neste dispositivo
+chat-commands-purge-desc = Limpar as mensagens de alguém com um timeout de um segundo
+chat-commands-delete-desc = Apagar uma mensagem ou a última mensagem de alguém
+chat-commands-automod-desc = Permitir ou recusar a mensagem mais recente retida pelo AutoMod
+chat-commands-lowtrust-desc = Listar usuários monitorados e restritos aqui, com suas mensagens
+chat-commands-modlogs-desc = Mostrar ou ocultar o registro de moderação
+chat-commands-requests-desc = Abrir a fila de solicitações de recompensas
+chat-commands-requests-details = Abre a fila de recompensas da Twitch deste canal no seu navegador.
+chat-commands-raidbrowser-desc = Listar canais ao vivo que você segue para fazer raid
+chat-commands-raidsend-desc = Enviar a raid agora em vez de esperar a contagem regressiva
+chat-commands-massunban-desc = Desbanir todos no seu canal
+chat-commands-massunban-details = Remove todos os banimentos permanentes, cerca de três por segundo, e pede sua confirmação antes. /massunban stop interrompe. Timeouts expiram sozinhos.
+chat-commands-leadmod-desc = Promover um moderador a moderador líder
+chat-commands-unleadmod-desc = Remover um moderador líder
+chat-commands-editor-desc = Tornar alguém editor do seu canal
+chat-commands-editor-details = Editores podem alterar título, categoria, anúncios e mais, por isso o comando pede sua confirmação.
+chat-commands-uneditor-desc = Remover um editor
+
+# Command Palette sources (quick actions, settings catalog, dynamic providers)
+
+command-palette-sources-chat-profile-default-title = Trocar perfil de chat: Padrão
+command-palette-sources-chat-profile-default-subtitle = Suas configurações normais de chat, sem alterações
+command-palette-sources-chat-profile-title = Trocar perfil de chat: { $name }
+command-palette-sources-wear-look-title = Usar visual: { $name }
+command-palette-sources-wear-look-subtitle = Distintivos, paint e cor do nome do seu Guarda-roupa
+
+command-palette-sources-copied-clipboard = Copiado para a área de transferência
+command-palette-sources-copy-failed = Falha ao copiar
+command-palette-sources-open-browser-failed = Não foi possível abrir o link no seu navegador
+
+command-palette-sources-sleep-fired = Timer de sono encerrado, transmissão parada
+command-palette-sources-sleep-set =
+    { $count ->
+        [one] Timer de sono definido para { $count } minuto
+       *[other] Timer de sono definido para { $count } minutos
+    }
+command-palette-sources-sleep-none-active = Nenhum timer de sono ativo
+command-palette-sources-sleep-cancelled = Timer de sono cancelado
+command-palette-sources-sleep-subtitle-idle =
+    { $count ->
+        [one] Parar a transmissão automaticamente em { $count } minuto
+       *[other] Parar a transmissão automaticamente em { $count } minutos
+    }
+command-palette-sources-sleep-subtitle-active = { $remaining } min restantes · clique para redefinir para { $minutes } min
+
+command-palette-sources-no-active-stream = Nenhuma transmissão ativa
+
+command-palette-sources-all-platforms = Todas as plataformas
+command-palette-sources-switch-platform-title = Mudar para { $platform }
+# Count of followed channels currently live on the selected platform
+command-palette-sources-switch-platform-subtitle =
+    { $count ->
+        [one] { $count } canal seguido ao vivo
+       *[other] { $count } canais seguidos ao vivo
+    }
+
+command-palette-sources-open-your-songs-title = Abrir Suas músicas
+command-palette-sources-open-your-songs-subtitle = Todas as músicas que você identificou, com seus links
+
+command-palette-sources-search-all-chats-title = Pesquisar em todos os chats abertos
+command-palette-sources-search-all-chats-subtitle = Encontrar mensagens em todos os chats abertos desta janela
+command-palette-sources-open-multichat-title = Abrir MultiChat
+command-palette-sources-open-multichat-subtitle = Abrir uma nova janela pop-out só com o chat
+command-palette-sources-open-stream-queue-title = Abrir Fila de transmissões
+command-palette-sources-open-stream-queue-subtitle = Ver e reordenar os canais na fila para reproduzir em seguida
+command-palette-sources-play-next-queue-title = Reproduzir próximo da Fila de transmissões
+command-palette-sources-play-next-queue-subtitle = Mudar imediatamente para o próximo canal ao vivo da fila
+command-palette-sources-clear-stream-queue-title = Limpar Fila de transmissões
+command-palette-sources-clear-stream-queue-subtitle = Remover todos os canais da fila
+command-palette-sources-stream-queue-cleared = Fila de transmissões limpa
+command-palette-sources-open-drops-title = Abrir Drops
+command-palette-sources-open-drops-subtitle = Campanhas ativas, recompensas resgatadas, status das automações
+command-palette-sources-open-badges-title = Abrir Distintivos e Paints
+command-palette-sources-open-badges-subtitle = Explorar o catálogo de cosméticos da Twitch e 7TV
+command-palette-sources-open-7tv-emotes-title = Abrir Emotes 7TV
+command-palette-sources-open-7tv-emotes-subtitle = Gerenciar emotes, conjuntos e editores 7TV dos canais que você edita
+command-palette-sources-open-streamnook-badge-title = Abrir aba do distintivo StreamNook
+command-palette-sources-open-streamnook-badge-subtitle = Ver seu rank, nível e identidade
+command-palette-sources-open-whispers-title = Abrir Sussurros
+command-palette-sources-open-whispers-subtitle = Mensagens diretas importadas da Twitch
+command-palette-sources-open-profile-title = Abrir seu perfil
+command-palette-sources-open-profile-subtitle = Conta, distintivos, identidade StreamNook
+command-palette-sources-clear-search-history-title = Limpar histórico de pesquisa
+command-palette-sources-clear-search-history-subtitle = Esquecer todas as pesquisas salvas em todas as telas
+command-palette-sources-search-history-cleared = Histórico de pesquisa limpo
+command-palette-sources-theater-mode-subtitle = Preencher toda a tela (sobre a barra de tarefas) com a live e o chat acoplado
+command-palette-sources-keep-compact-on-top-title = Manter player compacto no topo
+command-palette-sources-keep-compact-on-top-subtitle = Manter o player do Modo compacto acima de outros aplicativos
+command-palette-sources-enter-compact-first = Entre no Modo compacto primeiro
+command-palette-sources-go-home-title = Ir para o Início
+command-palette-sources-go-home-subtitle = Seguindo, recomendados, explorar, pesquisar
+command-palette-sources-open-settings-title = Abrir Configurações
+command-palette-sources-open-settings-subtitle = Todas as preferências
+command-palette-sources-changelog-title = Novidades
+command-palette-sources-changelog-subtitle = Notas de lançamento de cada versão e atualizações
+command-palette-sources-palette-wiki-title = Paleta de comandos · Guia e Gerenciador de snippets
+command-palette-sources-palette-wiki-subtitle = Conheça cada recurso; gerencie favoritos, snippets personalizados e apelidos
+command-palette-sources-refresh-follows-title = Atualizar canais seguidos
+command-palette-sources-refresh-follows-subtitle = Recarregar a lista de seguidos ao vivo da Twitch
+command-palette-sources-surprise-me-title = Surpreenda-me, um seguido ao vivo aleatório
+command-palette-sources-surprise-me-subtitle = Ir para um canal aleatório que você segue
+command-palette-sources-no-live-channels = Nenhum canal ao vivo disponível
+command-palette-sources-top-follow-title = Assistir ao seu seguido mais visto
+command-palette-sources-top-follow-subtitle = Maior número de espectadores entre quem você segue agora
+command-palette-sources-no-live-follows = Nenhum canal seguido ao vivo agora
+
+command-palette-sources-popout-chat-title = Destacar chat atual para o MultiChat
+command-palette-sources-popout-chat-subtitle = Mover o chat desta transmissão para uma janela pop-out
+command-palette-sources-compact-view-subtitle = Reduzir a janela para o player pequeno, sem chat
+command-palette-sources-restart-stream-title = Reiniciar transmissão atual
+command-palette-sources-restart-stream-subtitle = Parar e recarregar a transmissão ativa
+command-palette-sources-stop-stream-title = Parar transmissão atual
+command-palette-sources-stop-stream-subtitle = Sair da transmissão e voltar ao Início
+command-palette-sources-toggle-favorite-title = Alternar streamer favorito
+command-palette-sources-toggle-favorite-subtitle = Manter este canal nos seus Favoritos, seguindo ou não
+command-palette-sources-follow-current-title = Seguir canal atual
+command-palette-sources-follow-current-subtitle = Adicionar este canal aos seus seguidos na Twitch
+command-palette-sources-following-toast = Seguindo { $name }
+command-palette-sources-follow-failed = Não foi possível seguir { $name }. Tente novamente.
+command-palette-sources-unfollow-current-title = Deixar de seguir canal atual
+command-palette-sources-unfollow-current-subtitle = Remover este canal dos seus seguidos na Twitch
+command-palette-sources-unfollowed-toast = Deixou de seguir { $name }
+command-palette-sources-unfollow-failed = Não foi possível deixar de seguir { $name }. Tente novamente.
+command-palette-sources-drops-current-game-title = Ver Drops do jogo atual
+command-palette-sources-drops-current-game-subtitle = Abrir Drops filtrados para o jogo desta live
+command-palette-sources-no-game-category = Nenhuma categoria de jogo na transmissão atual
+command-palette-sources-browse-current-game-title = Explorar outras lives deste jogo
+command-palette-sources-browse-current-game-subtitle = Ir para a página da categoria deste jogo no Início
+command-palette-sources-open-streamer-profile-title = Abrir perfil deste streamer
+command-palette-sources-open-streamer-profile-subtitle = Modal no app: bio, painéis, redes sociais e seguidores
+command-palette-sources-create-clip-title = Criar clipe
+command-palette-sources-create-clip-subtitle = Recortar ~30s do que você está assistindo (ao vivo ou no ponto atual do VOD)
+command-palette-sources-watch-latest-vod-title = Assistir ao último VOD deste streamer
+command-palette-sources-watch-latest-vod-subtitle = Busca a gravação mais recente e reproduz no app
+command-palette-sources-no-archived-vods = { $name } não tem VODs arquivados
+command-palette-sources-load-vods-failed = Não foi possível carregar os VODs
+command-palette-sources-watch-top-clip-title = Assistir ao melhor clipe deste streamer
+command-palette-sources-watch-top-clip-subtitle = Busca o clipe mais visto e reproduz no app
+command-palette-sources-no-clips-yet = { $name } ainda não tem clipes
+command-palette-sources-load-clips-failed = Não foi possível carregar os clipes
+
+command-palette-sources-copy-url-title = Copiar URL da transmissão
+command-palette-sources-copied-url = Copiado twitch.tv/{ $channel }
+command-palette-sources-copy-markdown-title = Copiar como link Markdown
+command-palette-sources-copied-markdown = Link Markdown copiado
+command-palette-sources-copy-share-text-title = Copiar texto de compartilhamento
+command-palette-sources-copy-share-text-subtitle = "Assistindo X jogando Y em twitch.tv/X"
+command-palette-sources-share-text-with-game = Assistindo { $name } jogando { $game } na Twitch: { $url }
+command-palette-sources-share-text = Assistindo { $name } na Twitch: { $url }
+command-palette-sources-copied-share-text = Texto de compartilhamento copiado
+command-palette-sources-copy-embed-title = Copiar HTML de iframe incorporado
+command-palette-sources-copy-embed-subtitle = Para colar em um site ou fórum
+command-palette-sources-copied-embed = HTML de iframe copiado (substitua parent=)
+command-palette-sources-open-twitch-title = Abrir transmissão atual em twitch.tv
+command-palette-sources-open-twitch-subtitle = Abre no seu navegador padrão (link externo)
+command-palette-sources-open-schedule-title = Abrir agenda deste streamer em twitch.tv
+command-palette-sources-open-schedule-subtitle = Abre a agenda no navegador
+
+command-palette-sources-sleep-minutes-title =
+    { $count ->
+        [one] Timer de sono · { $count } minuto
+       *[other] Timer de sono · { $count } minutos
+    }
+command-palette-sources-sleep-hours-title =
+    { $count ->
+        [one] Timer de sono · { $count } hora
+       *[other] Timer de sono · { $count } horas
+    }
+command-palette-sources-sleep-cancel-title = Cancelar timer de sono
+command-palette-sources-sleep-cancel-subtitle = Cancela qualquer parada automática agendada
+
+command-palette-sources-automations-pause-title = Pausar automações
+command-palette-sources-automations-pause-subtitle = As regras param até você retomá-las
+command-palette-sources-automations-paused = Automações pausadas
+command-palette-sources-automations-resume-title = Retomar automações
+command-palette-sources-automations-resume-subtitle = As regras voltam para Teste ou Ligadas, como você deixou
+command-palette-sources-automations-resumed = Automações retomadas
+command-palette-sources-automations-away-title = Definir como ausente
+command-palette-sources-automations-away-subtitle = Ausente neste dispositivo com sua última mensagem de ausência
+command-palette-sources-automations-away-set = Ausente definido neste dispositivo
+command-palette-sources-automations-back-title = Voltei
+command-palette-sources-automations-back-subtitle = Remove o modo ausente neste dispositivo
+command-palette-sources-automations-away-cleared = Modo ausente removido
+
+command-palette-sources-github-issue-title = Relatar um problema no GitHub
+command-palette-sources-github-issue-subtitle = Abre a página de issues do StreamNook no navegador
+command-palette-sources-github-repo-title = Abrir StreamNook no GitHub
+command-palette-sources-github-repo-subtitle = Código-fonte, versões, discussões
+
+command-palette-sources-settings-chat-layout = Chat · Aparência e layout
+command-palette-sources-settings-chat-events = Chat · Eventos e cartões
+command-palette-sources-settings-chat-highlights = Chat · Destaques e filtros
+command-palette-sources-settings-chat-input = Chat · Digitação e ferramentas
+command-palette-sources-settings-youtube-chat-feed = Feed do chat do YouTube
+command-palette-sources-settings-poll-prediction-order = Ordem de enquetes e previsões
+command-palette-sources-settings-channel-point-redemptions = Resgates de pontos do canal
+command-palette-sources-settings-spellcheck-dictionary = Dicionário do corretor ortográfico
+command-palette-sources-settings-points-balance = Saldo de pontos
+command-palette-sources-settings-start-poll-prediction = Iniciar enquete ou previsão
+command-palette-sources-settings-repeat-counter-options = Cor e limite do contador de repetições
+command-palette-sources-settings-user-card-details = Detalhes do cartão do usuário
+command-palette-sources-settings-7tv-paint-shadows = Sombras dos paints do 7TV
+command-palette-sources-settings-ban-nuke-reasons = Motivos de ban e nuke
+command-palette-sources-settings-text-style = Estilo do texto
+command-palette-sources-settings-giant-emote-placement = Posição de emotes gigantes
+command-palette-sources-settings-7tv-personal-emotes = Emotes pessoais 7TV
+command-palette-sources-settings-event-wording = Texto dos eventos
+command-palette-sources-settings-first-time-fill = Preenchimento da primeira mensagem
+command-palette-sources-settings-first-time-highlight-animation = Animação de destaque da primeira mensagem
+command-palette-sources-settings-outline-fill = Preenchimento do contorno
+command-palette-sources-settings-first-time-color = Cor da primeira mensagem
+# Stream Overlay setting: how long messages stay visible before disappearing
+command-palette-sources-settings-message-lifetime = Tempo em tela
+command-palette-sources-settings-hidden-phrases = Frases ocultas
+command-palette-sources-settings-event-outline-animation = Animação do contorno de eventos
+command-palette-sources-settings-personalized-recommendations = Recomendações personalizadas
+command-palette-sources-settings-platform-accounts = Contas de plataformas
+command-palette-sources-settings-discord-rich-presence = Discord Rich Presence
+command-palette-sources-settings-discord-status = Status do Discord
+command-palette-sources-settings-command-palette = Paleta de comandos
+command-palette-sources-settings-snippet-manager = Gerenciador de snippets
+command-palette-sources-settings-keybindings = Atalhos de teclado
+command-palette-sources-settings-keybindings-application = Aplicativo
+command-palette-sources-settings-keybindings-navigation = Navegação
+command-palette-sources-settings-keybindings-multi-view = Multivisualização
+command-palette-sources-settings-community-discord = Discord da comunidade
+command-palette-sources-settings-analytics = Análises
+
+command-palette-sources-snippet-category-classic = Clássicos
+command-palette-sources-snippet-category-hype = Hype
+command-palette-sources-snippet-category-reaction = Reação
+command-palette-sources-snippet-category-f-rip = F / RIP
+command-palette-sources-snippet-category-forsen-lore = Lore do Forsen
+command-palette-sources-snippet-category-long-classic = Clássicos longos
+command-palette-sources-snippet-category-meme = Meme
+command-palette-sources-snippet-category-chat-commands = Comandos do chat
+command-palette-sources-copied-snippet = “{ $title }” copiado
+
+command-palette-sources-play-pause = Reproduzir / pausar
+command-palette-sources-mute-unmute = Silenciar / ativar som
+command-palette-sources-full-screen = Tela cheia
+command-palette-sources-volume-up = Aumentar volume
+command-palette-sources-volume-down = Diminuir volume
+command-palette-sources-next-followed-title = Próximo canal seguido
+command-palette-sources-next-followed-subtitle = Mudar para o próximo canal ao vivo que você segue
+command-palette-sources-prev-followed-title = Canal seguido anterior
+command-palette-sources-prev-followed-subtitle = Mudar para o canal ao vivo anterior que você segue
+
+command-palette-sources-your-channel-title = Seu canal
+command-palette-sources-your-channel-subtitle = Abrir seu próprio chat, ao vivo ou offline
+
+command-palette-sources-open-marketplace-title = Abrir Mercado
+command-palette-sources-open-marketplace-subtitle = Encontrar, instalar e atualizar plugins
+command-palette-sources-plugin-updates-title = Atualizações de plugins ({ $count })
+command-palette-sources-plugin-updates-subtitle = Atualizar plugins instalados
+
+# Channel status subtitle when no game or viewer count is shown
+command-palette-sources-live = Ao vivo
+# Channel status badge in search results
+command-palette-sources-live-badge = AO VIVO
+# Channel status when not streaming
+command-palette-sources-offline = Offline
+command-palette-sources-viewers-live =
+    { $count ->
+        [one] { $count } espectador · AO VIVO
+       *[other] { $count } espectadores · AO VIVO
+    }
+command-palette-sources-open-social = Abrir { $name } em { $platform }
+command-palette-sources-open-direct = Abrir { $channel } em { $platform }
+
+command-palette-sources-browse-category-title = Explorar { $category }
+command-palette-sources-browse-category-subtitle = Abrir a página da categoria no Início
+command-palette-sources-view-drops-title = Ver Drops de { $category }
+command-palette-sources-view-drops-subtitle = Abrir Drops filtrados para este jogo
+command-palette-sources-streams-tagged-title = Lives com a tag { $tag }
+command-palette-sources-streams-tagged-subtitle = Abrir a página da tag
+
+# Core utility helpers (R38)
+
+day-label-today = Hoje
+day-label-yesterday = Ontem
+
+discovery-languages-any = Qualquer idioma
+discovery-languages-other = Outro
+discovery-languages-device = Idioma do dispositivo
+
+# Button label to claim an earned Twitch drop
+drop-requirement-claim = Resgatar
+drop-requirement-subs =
+    { $count ->
+        [one] Inscreva-se ou dê um sub de presente
+       *[other] { $count } inscrições ou subs de presente
+    }
+drop-requirement-hours-per-day =
+    { $days ->
+        [one] { $hours } h por dia · { $days } dia
+       *[other] { $hours } h por dia · { $days } dias
+    }
+drop-requirement-minutes-per-day =
+    { $days ->
+        [one] { $minutes } min por dia · { $days } dia
+       *[other] { $minutes } min por dia · { $days } dias
+    }
+drop-requirement-soon = em breve
+drop-requirement-in-hours = em { $count }h
+drop-requirement-in-minutes = em { $count }min
+drop-requirement-you-got = Você ganhou { $name }
+drop-requirement-claimed = Resgatado
+drop-requirement-ready-open = Pronto para abrir
+drop-requirement-named-ready-claim = { $name } pronto para resgatar
+drop-requirement-ready-claim = Pronto para resgatar
+drop-requirement-subs-progress =
+    { $count ->
+        [one] { $done } de { $count } sub
+       *[other] { $done } de { $count } subs
+    }
+drop-requirement-day-of = Dia { $day } de { $total }
+drop-requirement-done-today = concluído por hoje
+drop-requirement-next-day-soon = próximo dia em breve
+drop-requirement-next-day-hours = próximo dia em { $count }h
+drop-requirement-next-day-minutes = próximo dia em { $count }min
+drop-requirement-min-today = { $done }/{ $total } min hoje
+drop-requirement-resets-soon = reinicia em breve
+drop-requirement-resets-hours = reinicia em { $count }h
+drop-requirement-resets-minutes = reinicia em { $count }min
+
+drops-stop-autopilot-paused = O Autopilot está pausado. Clique em Retomar no cartão Agora mesmo para continuar.
+drops-stop-autopilot-stopped = Autopilot parado.
+drops-stop-stopped-collecting = Coleta de Drops de { $game } interrompida.
+
+emote-text-unlisted-tooltip = { $name } · Emote do 7TV não listado · Clique para mostrar
+emote-text-reveal-one = Mostrar emote do 7TV não listado { $name }
+emote-text-reveal-many = Mostrar emotes do 7TV não listados
+
+favorite-door-unnamed = Não foi possível identificar qual canal é este
+
+fullscreen-chat-button-hide = Ocultar chat
+fullscreen-chat-button-show = Chat
+fullscreen-chat-button-hide-shortcut = Ocultar chat ({ $key })
+fullscreen-chat-button-show-shortcut = Chat ({ $key })
+
+gpu-recovery-toast-body = Uma reinicialização do driver gráfico os deixou sem a placa de vídeo. Reinicie para corrigir; sua live será reaberta.
+gpu-recovery-restart = Reiniciar
+gpu-recovery-toast-title = Vídeo e chat estão travando
+
+# Hours-watched profile roast lines (shown on member profile stats)
+hours-watched-roasts-low-0 = Quase nenhuma hora registrada. Novo por aqui ou suspeitamente equilibrado?
+hours-watched-roasts-low-1 = Quase nenhum tempo assistido. Já foi tocar uma grama? Convencido.
+hours-watched-roasts-low-2 = Números baixos demais pra zoar. Volte depois de tomar algumas decisões duvidosas.
+hours-watched-roasts-pool-0 = São cerca de { $count } dias inteiros. Aliás, a grama ainda tá lá fora.
+hours-watched-roasts-pool-1 = { $count } dias inteiros estacionado nessa cadeira. Sua coluna tá anotando tudo.
+hours-watched-roasts-pool-2 = Você podia ter saído pra pegar sol por { $count } dias seguidos. Escolheu o caos.
+hours-watched-roasts-pool-3 = { $count } semanas de trabalho de 40 horas sem salário. Os streamers agradecem.
+hours-watched-roasts-pool-4 = { $count } dias de "só mais uma live". Nós dois sabemos que era mentira.
+hours-watched-roasts-pool-5 = Em algum lugar, sua vitamina D está registrando um boletim de desaparecimento.
+hours-watched-roasts-pool-6 = Tempo suficiente pro sol já ter desistido de te esperar.
+hours-watched-roasts-pool-7 = Você entregou { $count } dias pra Twitch e não ganhou nada em troca. Icônico.
+hours-watched-roasts-pool-8 = Seu "depois dessa eu vou dormir" envelheceu muito mal.
+hours-watched-roasts-pool-9 = { $count } dias. Tem gente que atravessou países inteiros a pé em menos tempo.
+hours-watched-roasts-pool-10 = { $count } semanas de trabalho assistindo outras pessoas fazerem coisas. Inspirador.
+hours-watched-roasts-pool-11 = A cadeira já decorou perfeitamente o seu formato. Parabéns?
+hours-watched-roasts-pool-12 = { $count } dias dentro de casa. Morcegos têm uma rotina mais saudável que a sua.
+hours-watched-roasts-pool-13 = Você falou "a última" mais vezes do que falou o próprio nome.
+hours-watched-roasts-pool-14 = Tempo suficiente pra { $count } filmes e, de algum jeito, você não viu nenhum.
+hours-watched-roasts-pool-15 = { $count } dias. Uma pena de prisão respeitável, cumprida por livre e espontânea vontade.
+hours-watched-roasts-pool-16 = Hidratação é um conceito do qual você supostamente já ouviu falar.
+hours-watched-roasts-pool-17 = { $count } temporadas inteiras de séries trocadas por rolar o chat. Corajoso.
+hours-watched-roasts-pool-18 = Tocar na grama? Você nem lembra mais como a grama é.
+hours-watched-roasts-pool-19 = { $count } dias nessa. Seu contador de passos é erro de arredondamento.
+hours-watched-roasts-pool-20 = Até o aviso de "você ainda está assistindo?" tem medo de você.
+hours-watched-roasts-pool-21 = { $count } filmes de potencial gastos numa tela de carregamento e no chat.
+hours-watched-roasts-pool-22 = { $count } semanas de trabalho. Você podia ter sido contratado. Por você mesmo. Pra fazer isso.
+hours-watched-roasts-pool-23 = São { $count } filmes seguidos, sem pausa nem pro banheiro.
+hours-watched-roasts-pool-24 = Cerca de { $count } temporadas completas, se tivesse assistido literalmente qualquer outra coisa.
+hours-watched-roasts-pool-25 = Horas suficientes pra { $count } voos de ponta a ponta do país. E você não se mexeu um centímetro.
+hours-watched-roasts-pool-26 = { $count } dias. Tempo bastante pra cruzar o país de carro ida e volta. Duas vezes.
+hours-watched-roasts-pool-27 = Cerca de { $count } dias, uma boa parte da vida inteira de um fermento natural.
+hours-watched-roasts-pool-28 = { $count } semanas de trabalho. Em algum lugar um departamento de RH está confuso.
+hours-watched-roasts-pool-29 = Duração equivalente a { $count } longas-metragens. O orçamento de pipoca seria absurdo.
+hours-watched-roasts-pool-30 = { $count } dias é mais ou menos o tempo que leva pra crescer um bom tomate. Só comentando.
+hours-watched-roasts-pool-31 = São { $count } voos nos quais você podia ter dormido. Em vez disso, chat.
+hours-watched-roasts-pool-32 = { $count } temporadas. Um serviço de streaming já teria te marcado como usuário intenso.
+hours-watched-roasts-pool-33 = { $count } dias. A estação espacial deu centenas de voltas na Terra enquanto você ficou parado.
+hours-watched-roasts-pool-34 = É uma quantidade realmente absurda de horas e a gente respeita o comprometimento.
+hours-watched-roasts-pool-35 = Uma pilha bem aconchegante de { $count } dias de lives de conforto. Sem críticas.
+hours-watched-roasts-pool-36 = Olha só você, fiel à piada. Adorável, sinceramente.
+hours-watched-roasts-pool-37 = { $count } dias marcando presença com suas pessoas favoritas. Bem legal, na real.
+hours-watched-roasts-pool-38 = Som de fundo pra sua vida inteira, e a gente acha isso ótimo.
+hours-watched-roasts-pool-39 = { $count } dias de boas energias e menos sono. Provavelmente valeu a pena.
+hours-watched-roasts-pool-40 = { $count } semanas curtindo nos seus cantinhos favoritos da internet.
+hours-watched-roasts-pool-41 = Lives de conforto têm outro clima e claramente você concorda.
+hours-watched-roasts-pool-42 = Você encontrou sua turma e ficou por perto. Fofo, na verdade.
+
+hover-pause-taking-action = Executando ação
+hover-pause-paused = Pausado ao passar o mouse
+
+ivr-format-date-with-relative = { $date } ({ $relative })
+ivr-format-months =
+    { $count ->
+        [one] { $count } mês
+       *[other] { $count } meses
+    }
+ivr-format-months-cumulative =
+    { $count ->
+        [one] { $count } mês ({ $cumulative } acumulados)
+       *[other] { $count } meses ({ $cumulative } acumulados)
+    }
+
+last-live-now = Agora
+last-live-today-at = Hoje às { $time }
+last-live-tomorrow-at = Amanhã às { $time }
+last-live-weekday-at = { $weekday } às { $time }
+last-live-duration-hm = { $hours }h { $minutes }min
+last-live-duration-h = { $hours }h
+last-live-duration-m = { $minutes }min
+last-live-under-minute = menos de um minuto
+
+# Streamer activity line in live notifications
+live-activity-just-chatting = Só na conversa
+live-activity-irl = Fazendo live IRL
+live-activity-travel = Na estrada e ao ar livre
+live-activity-music = Fazendo música
+live-activity-asmr = Fazendo ASMR
+live-activity-art = Fazendo arte
+live-activity-makers = Criando e fazendo artesanato
+live-activity-food = Comendo e bebendo
+live-activity-beauty = Beleza e arte corporal
+live-activity-fitness = Treinando
+live-activity-talk = No microfone
+live-activity-special-events = Transmitindo um evento especial
+live-activity-watch-party = Fazendo uma Watch Party
+live-activity-sports = Assistindo esportes
+live-activity-tech = Falando de tecnologia
+live-activity-coding = Programando
+live-activity-coworking = Em coworking
+live-activity-politics = Falando de política
+live-activity-animals = Curtindo com os animais
+live-activity-playing = Jogando { $game }
+
+live-alerts-everything = Tudo o que você segue
+live-alerts-everything-except = Tudo o que você segue, exceto { $count }
+live-alerts-channels-muted =
+    { $count ->
+        [one] { $shown } canal silenciado
+       *[other] { $shown } canais silenciados
+    }
+live-alerts-intro-all = Alertas para todos os canais que você segue. Desative os que prefere não receber.
+live-alerts-intro-except = Alertas para todos os canais que você segue, exceto { $count }.
+live-alerts-intro-muted =
+    { $count ->
+        [one] { $shown } canal está silenciado.
+       *[other] { $shown } canais estão silenciados.
+    }
+live-alerts-copy-muted =
+    { $count ->
+        [one] { $shown } canal com o sininho da Twitch desligado foi silenciado.
+       *[other] { $shown } canais com o sininho da Twitch desligado foram silenciados.
+    }
+live-alerts-copy-muted-truncated =
+    { $count ->
+        [one] { $shown } canal com o sininho da Twitch desligado foi silenciado. Só os seus primeiros 2.000 seguidos foram verificados.
+       *[other] { $shown } canais com o sininho da Twitch desligado foram silenciados. Só os seus primeiros 2.000 seguidos foram verificados.
+    }
+live-alerts-copy-nothing = Nada novo para copiar. Todo canal com o sininho da Twitch desligado já está silenciado.
+live-alerts-copy-nothing-truncated = Nada novo para copiar. Todo canal com o sininho da Twitch desligado já está silenciado. Só os seus primeiros 2.000 seguidos foram verificados.
+live-alerts-error-signed-out = Entre na Twitch para copiar seus sininhos.
+live-alerts-error-wrong-account = A Twitch está conectada aqui com outra conta. Volte para a sua para copiar seus sininhos.
+live-alerts-error-twitch = A Twitch não respondeu. Tente de novo em instantes.
+live-alerts-error-busy = Seus sininhos já estão sendo copiados.
+live-alerts-error-stale = Essa cópia não pode mais ser desfeita.
+live-alerts-error-save-failed = Não foi possível salvar. Tente de novo.
+live-alerts-undo-back-on =
+    { $count ->
+        [one] Os alertas voltaram a ficar ativos para { $shown } canal.
+       *[other] Os alertas voltaram a ficar ativos para { $shown } canais.
+    }
+live-alerts-undo-nothing = Não há mais nada para desfazer.
+
+live-button-live = Assistindo ao vivo
+live-button-behind = Atrasado · clique para alcançar o ao vivo
+live-button-catching-up = Alcançando…
+
+settings-row-log-highlights-bans = Banimentos
+settings-row-log-highlights-timeouts = Castigos
+settings-row-log-highlights-message-deletions = Mensagens apagadas
+settings-row-log-highlights-warnings = Avisos
+settings-row-log-highlights-unbans-reversals = Desbanimentos e reversões
+settings-row-log-highlights-roles-mod-vip = Cargos (mod / VIP)
+settings-row-log-highlights-chat-modes-clear = Modos de chat e limpeza
+settings-row-log-highlights-everything-else = Todo o resto
+# Highlight style options for mod log entries
+mod-log-categories-style-box = Caixa
+mod-log-categories-style-bar = Barra
+mod-log-categories-style-dot = Ponto
+
+multichat-window-title-count =
+    { $count ->
+        [one] StreamNook MultiChat — { $count } canal
+       *[other] StreamNook MultiChat — { $count } canais
+    }
+
+open-badges-in-main-profile-title = Perfil de { $name }
+open-profile-popup-title = Perfil de { $name }
+
+own-sub-watch-success = Inscrição concluída! Obrigado por se inscrever!
+
+# Platform-specific relationship vocabulary (Twitch/Kick vs YouTube)
+platform-terms-twitch-follow = Seguir
+platform-terms-twitch-following = Seguindo
+platform-terms-twitch-unfollow = Deixar de seguir
+platform-terms-twitch-paid = Inscrever-se
+platform-terms-twitch-paid-again = Reinscrever-se
+platform-terms-twitch-paid-gift = Dar subs de presente
+platform-terms-twitch-paid-holder = inscrito
+platform-terms-youtube-follow = Inscrever-se
+platform-terms-youtube-following = Inscrito
+platform-terms-youtube-unfollow = Cancelar inscrição
+platform-terms-youtube-paid = Seja membro
+platform-terms-youtube-paid-again = Voltar a ser membro
+platform-terms-youtube-paid-gift = Dar assinatura de presente
+platform-terms-youtube-paid-holder = membro
+
+plugin-search-open-in = Abrir em { $place }
+plugin-search-open-marketplace = Abrir no Marketplace
+plugin-search-subtitle-off = Plugin · Desativado · { $action }
+plugin-search-subtitle-on = Plugin · { $action }
+plugin-search-not-installed = Plugin · Não instalado · Ver no Marketplace
+plugin-search-view-marketplace = Ver no Marketplace
+plugin-search-automation-desc = A automação de pontos e Drops é o plugin { $name }. { $action }
+plugin-search-automation-title = Automação de pontos e Drops
+
+# Sample chat lines for the profile cosmetics preview
+preview-chat-msg-0 = uau, jogabilidade revolucionária, sinceramente nunca vi nada parecido antes
+preview-chat-msg-1 = claro amigo, o que você disser, essa com certeza foi a jogada do ano inteiro
+preview-chat-msg-2 = coisa incrível, alguém escreve um livro sobre isso porque eu tô sem palavras
+preview-chat-msg-3 = jogando mal demais ali, preso nesse elo por um motivo e ainda falando mais que todo mundo no chat
+preview-chat-msg-4 = que diff absurdo, isso tinha que ser estudado, entregada do século ali mesmo
+preview-chat-msg-5 = foi carregado a partida inteira e ainda é o que mais fala no chat, surreal
+preview-chat-msg-6 = 7TV carrega esse chat inteiro nas costas, os emotes são elite e eu nunca conseguiria voltar atrás
+preview-chat-msg-7 = conversar sem meus emotes do 7TV nunca daria certo, isso aqui é o auge da cultura da internet
+preview-chat-msg-8 = melhor live da Twitch sem mentira, o chat nunca decepciona e é exatamente por isso que eu amo estar aqui
+preview-chat-msg-9 = chat da Twitch completamente fora da casinha como sempre e ainda assim é a melhor parte da live
+
+provider-slash-command-no-mod = Você não tem permissões de moderador neste canal.
+provider-slash-command-not-found = Não foi possível encontrar "{ $name }" no chat recente. Modere pela mensagem da pessoa.
+provider-slash-command-twitch-only = /{ $cmd } funciona apenas em chats da Twitch.
+
+quality-auto = Automática
+quality-auto-playing = Automática ({ $quality })
+quality-source = Original
+quality-resolution-source = { $quality } (Original)
+quality-audio-only = Só áudio
+
+# /remind slash-command autocomplete hints and badges
+reminder-engine-trigger-every = a cada { $duration }
+reminder-engine-trigger-in = em { $duration }
+reminder-engine-trigger-at = às { $time }
+reminder-engine-trigger-uptime = com { $duration } de live
+reminder-engine-trigger-keyword = em "{ $keyword }"
+reminder-engine-badge-step = PASSO
+reminder-engine-badge-create = CRIAR
+reminder-engine-badge-manage = GERENCIAR
+reminder-engine-badge-when = QUANDO
+reminder-engine-duration-every = Repetir a cada { $duration }
+reminder-engine-duration-in = Uma vez, daqui a { $duration }
+reminder-engine-duration-uptime = Uma vez com { $duration } ao vivo
+reminder-engine-repeat-preset = Enviar { $count } vezes seguidas
+reminder-engine-repeat-max = Enviar até { $max } vezes, ex. x4
+reminder-engine-verb-every = Repetir por temporizador
+reminder-engine-verb-in = Uma vez, após um atraso
+reminder-engine-verb-at = Uma vez por dia em um horário
+reminder-engine-verb-uptime = Uma vez ao atingir um tempo de live
+reminder-engine-verb-on = Quando uma palavra-chave aparecer
+reminder-engine-verb-now = Enviar agora mesmo
+reminder-engine-verb-list = Mostrar seus lembretes
+reminder-engine-verb-remove = Excluir um
+reminder-engine-verb-enable = Ativar um
+reminder-engine-verb-disable = Desativar um
+reminder-engine-verb-clear = Excluir todos
+reminder-engine-verb-help = Referência completa
+reminder-engine-hint-duration = Digite qualquer duração — 30s, 90s, 20m, 1h30m — e depois sua mensagem
+reminder-engine-at-preset = Dispara uma vez por dia nesse horário
+reminder-engine-hint-clock = Digite um horário de 24 horas como 21:00 e depois sua mensagem
+reminder-engine-hint-keyword = Digite a palavra ou frase para observar e depois sua mensagem
+reminder-engine-hint-empty = Nenhum lembrete ainda — crie um primeiro
+reminder-engine-hint-message = Digite a mensagem para enviar
+reminder-engine-hint-message-or-repeat = Digite a mensagem — ou escolha quantas vezes enviar
+
+reminder-rules-own-switches = Os lembretes seguem suas próprias chaves, não o status acima.
+
+send-to-source-sign-in-twitch = Entre na Twitch para enviar uma mensagem.
+send-to-source-not-connected = O chat não está conectado.
+send-to-source-not-sent = Mensagem não enviada
+send-to-source-refused = Sua mensagem não foi enviada: { $reason }.
+send-to-source-refused-with-text = Sua mensagem não foi enviada: { $reason }. Ela dizia: { $text }
+
+slash-ui-clip-failed = A Twitch não conseguiu criar o clipe. Tente de novo.
+slash-ui-reload-no-stream = /reload: nenhuma live ativa
+slash-ui-reloading = Recarregando live e chat...
+slash-ui-overlay-failed = Falha ao abrir o overlay de chat
+slash-ui-multichat-failed = Falha ao abrir a janela do MultiChat
+slash-ui-search-unavailable = A busca no chat não está disponível aqui
+slash-ui-not-in-dock = { $channel } não está na sua barra de chats
+slash-ui-chat-not-in-dock = Esse chat não está na sua barra de chats
+slash-ui-left-chat = Saiu do chat de { $channel }
+slash-ui-tts-unavailable = Conversão de texto em fala não está disponível neste sistema
+slash-ui-reduced-motion = Ignorado: movimento reduzido está ativado
+slash-ui-no-stream-screenshot = Nenhuma live reproduzindo para tirar captura de tela
+slash-ui-screenshot-saved = Captura de tela salva: { $path }
+
+song-id-no-stream = Nenhuma live está tocando.
+song-id-play-unmuted = Reproduza a live (com som) primeiro.
+song-id-capture-failed = Não foi possível capturar o áudio da live.
+song-id-not-enough-audio = Não foi possível capturar áudio suficiente.
+song-id-match = ♪ { $title } por { $artist }
+song-id-no-match = Não foi possível identificar a música. Tente de novo quando o som estiver mais claro.
+song-id-error = Reconhecimento de música: { $message }
+
+song-links-open-failed = Não foi possível abrir esse link
+song-links-opens-in = Abre no { $app }
+
+song-listening-no-stream = Nenhuma live está tocando.
+
+song-words-vod = VOD
+song-words-clip = Clipe
+song-words-at-time = em { $time }
+song-words-at-start = no começo
+song-words-minutes-in = aos { $minutes }min
+song-words-hours-minutes-in = a { $hours }h { $minutes }min
+song-words-hours-in = a { $hours }h
+song-words-just-now = agora mesmo
+song-words-minutes-ago = há { $count }min
+song-words-hours-ago = há { $count }h
+song-words-days-ago = há { $count }d
+song-words-today = Hoje
+song-words-yesterday = Ontem
+
+streak-wording-watch-streak =
+    { $count ->
+        [one] Sequência de { $count } live assistida
+       *[other] Sequência de { $count } lives assistidas
+    }
+
+stream-bar-latency-paused = Pausado
+# Short label inside the player control bar pill while buffering with unknown latency
+stream-bar-latency-buf = BUF
+stream-bar-latency-seconds = { $seconds }s
+stream-bar-latency-min-sec = { $minutes }m { $seconds }s
+stream-bar-latency-buffering = Carregando
+stream-bar-latency-buffering-behind = Carregando · { $time } atrás
+stream-bar-latency-behind-live = { $time } atrás do ao vivo
+stream-bar-latency-loaded-ahead = { $seconds }s carregados à frente
+stream-bar-latency-aiming-for = alvo: { $seconds }s
+stream-bar-latency-click-resume = Clique para retomar
+stream-bar-latency-click-live = Clique para ir ao vivo
+stream-bar-latency-right-click-hide-stats = Clique com o botão direito para ocultar estatísticas
+stream-bar-latency-right-click-stats = Clique com o botão direito para estatísticas
+stream-bar-latency-aria = Latência ao vivo { $status }. { $hint }
+
+stream-category-no-clips-anon = Nenhum clipe foi gerado para esta categoria ainda.
+stream-category-no-videos-anon = Não existem vídeos para esta categoria.
+stream-category-no-live-anon = Ninguém está ao vivo nesta categoria agora.
+stream-category-no-clips = Nenhum clipe foi gerado para { $name } ainda.
+stream-category-no-videos = Não existem vídeos para { $name }.
+stream-category-no-tags =
+    { $count ->
+        [one] Nenhuma live em { $name } corresponde a essa tag.
+       *[other] Nenhuma live em { $name } corresponde a essas tags.
+    }
+stream-category-no-live = Ninguém está transmitindo { $name }.
+
+stream-provider-open-on = Abrir no { $provider }
+
+stream-tags-page-title = Lives com a tag
+stream-tags-screen-title = Tags
+stream-tags-add-tag = Adicionar uma tag
+stream-tags-search-tags = Buscar tags
+stream-tags-on-screen = Tags nestas lives
+stream-tags-too-many = Até 5 tags
+stream-tags-fail-title = Não foi possível carregar estas lives
+stream-tags-fail-body = A Twitch não respondeu. Tente de novo em instantes.
+stream-tags-fail-more = Não foi possível carregar mais
+stream-tags-empty-one = Ninguém está ao vivo com esta tag agora.
+stream-tags-empty-many = Ninguém está ao vivo com todas estas tags. Remova uma para ver mais.
+stream-tags-end = Sem mais lives com estas tags
+stream-tags-suggest-failed = Não foi possível falar com a Twitch para sugestões de tags
+stream-tags-hint-invalid = Tags são letras e números, até 25 caracteres
+stream-tags-show-tagged = Mostrar lives com a tag { $tag }
+stream-tags-show-tagged-quoted = Mostrar lives com a tag "{ $tag }"
+
+translate-whole-chat-change-failed = Não foi possível alterar a tradução deste chat
+translate-whole-chat-turn-off-failed = Não foi possível desativar a tradução
+translate-whole-chat-every-language = Todos os idiomas
+translate-whole-chat-language-count =
+    { $count ->
+        [one] { $count } idioma
+       *[other] { $count } idiomas
+    }
+translate-whole-chat-all-except = Todos exceto { $languages }
+translate-whole-chat-offer-toast = Traduzir tudo neste chat?
+translate-whole-chat-offer-action = Traduzir chat
+
+translation-copy-this-language = este idioma
+translation-copy-unknown-short = Não foi possível identificar o idioma
+translation-copy-unknown-full = Esta mensagem é curta demais para identificar o idioma.
+translation-copy-unsupported-short = Sem { $language } ainda
+translation-copy-unsupported-full = O StreamNook ainda não consegue traduzir { $language }.
+translation-copy-offline-short = Não foi possível baixar { $language }
+translation-copy-offline-full = Não foi possível baixar { $language }. Verifique sua conexão e tente de novo.
+translation-copy-disk-full-short = Sem espaço livre
+translation-copy-disk-full-full = Não há espaço suficiente neste dispositivo para { $language }. Libere espaço e tente de novo.
+translation-copy-disk-refused-short = Não foi possível salvar { $language }
+translation-copy-disk-refused-full = Não foi possível salvar { $language } neste dispositivo. Tente de novo.
+translation-copy-bad-file-short = Não foi possível baixar { $language }
+translation-copy-bad-file-full = { $language } não foi baixado corretamente. Tente de novo.
+translation-copy-failed-short = Não foi possível traduzir
+translation-copy-failed-full = Não foi possível traduzir esta mensagem. Tente de novo.
+translation-copy-size-mb = { $size } MB
+
+twitch-sign-in-new-permissions-sentence = A Twitch precisa que você entre novamente para os novos recursos.
+twitch-sign-in-new-permissions-short = Entre novamente para novos recursos
+twitch-sign-in-session-expired-sentence = Sua sessão da Twitch expirou. Entre novamente para reconectar o chat.
+twitch-sign-in-session-expired-short = Sessão expirada, entre novamente
+
+ulid-unknown = Desconhecido
+
+vod-progress-watched = Assistido
+vod-progress-resume-at = Continuar em { $time }
+vod-progress-under-minute-left = Menos de um minuto restante
+vod-progress-hm-left = faltam { $hours }h { $minutes }min
+vod-progress-h-left = faltam { $hours }h
+vod-progress-m-left = faltam { $minutes }min
+vod-progress-s-ago = há { $seconds }s
+vod-progress-hm-ago = há { $hours }h { $minutes }min
+vod-progress-m-ago = há { $minutes }min
+
+whisper-delivery-sending = Enviando...
+whisper-delivery-sent = Enviado
+whisper-delivery-checking = Verificando...
+whisper-delivery-delivered = Entregue
+whisper-delivery-not-delivered = Não entregue
+whisper-delivery-cut =
+    { $count ->
+        [one] A Twitch reduziu este sussurro para { $count } caractere.
+       *[other] A Twitch reduziu este sussurro para { $count } caracteres.
+    }
+whisper-delivery-reply-refused = Este sussurro chegou para { $name }. Troque para essa conta para responder.
+whisper-delivery-session-problem = Entre em twitch.tv novamente para carregar seus sussurros
+
+window-fullscreen-enter = Tela cheia
+window-fullscreen-exit = Sair da tela cheia
+
+# iPhone Chat: cards over chat, inbox, mentions, whispers, drops lip, search
+
+ios-mention-models-kind-word = destaque
+ios-mention-models-whisper-lead = Sussurro
+ios-mention-models-channel-on-platform = { $channel } na { $platform }
+ios-mention-models-subtitle-reply = Respondeu a você em { $channel }
+ios-mention-models-subtitle-mention = Mencionou você em { $channel }
+ios-mention-models-subtitle-word = Em { $channel }
+ios-mention-models-subtitle-gift = Deu um sub de presente para você em { $channel }
+ios-mention-models-empty-whispers-hint = Os sussurros enviados para você aparecem aqui.
+ios-mention-models-empty-all-hint = Menções, respostas e suas frases de destaque aparecem aqui.
+
+ios-whisper-models-empty-hint = Quando alguém sussurrar para você na Twitch, a conversa aparece aqui.
+ios-whisper-models-failed = Não foi possível carregar os sussurros.
+ios-whisper-models-failed-hint = Puxe para baixo para tentar novamente.
+ios-whisper-models-older-on-twitch = Mensagens mais antigas estão na Twitch.
+ios-whisper-models-load-older = Carregar mensagens mais antigas
+ios-whisper-models-syncing = Sincronizando seus sussurros...
+ios-whisper-models-live-watch = Ao vivo · Assistir
+ios-whisper-models-live-watch-spoken = Ao vivo agora. Assistir a { $name }
+ios-whisper-models-live-watch-spoken-category = Ao vivo agora em { $category }. Assistir a { $name }
+ios-whisper-models-reply-failed-title = Sua resposta para { $name } não foi enviada
+ios-whisper-models-reply-refused = Este sussurro chegou para { $name }. Troque para essa conta para responder.
+
+ios-chat-filter-sheet-selected = Selecionado
+ios-chat-filter-sheet-not-selected = Não selecionado
+ios-chat-filter-sheet-saved-filter = Filtro salvo
+ios-chat-filter-sheet-clear-all = Limpar todos os filtros
+ios-chat-filter-sheet-profile-picker-hint = Abre o seletor de perfis de chat
+ios-chat-filter-sheet-switch-default = Mudar para o perfil Padrão
+ios-chat-filter-sheet-removed-download = Você removeu { $name } deste dispositivo, então este chat não é traduzido. Baixar novamente
+
+ios-chat-search-sheet-placeholder-this = Buscar mensagens (from:, is:sub, has:link)
+ios-chat-search-sheet-insert-filter = Inserir filtro { $token }
+ios-chat-search-sheet-hint = Digite uma palavra, nome de usuário ou filtro como from:usuário ou is:sub.
+ios-chat-search-sheet-deleted = Mensagem excluída
+
+ios-drops-lip-hint = Mostra todas as recompensas que você pode ganhar aqui
+ios-drops-lip-tuck-away = Recolher
+ios-drops-lip-hairline-label = { $spoken }. Mostrar a barra de drops
+ios-drops-lip-tuck-label = Recolher a barra de drops
+
+ios-drops-sheet-connect-hint = Abre a página do jogo para vincular sua conta
+
+ios-hype-train-bar-level-announcement = Hype Train nível { $level }!
+ios-hype-train-bar-spoken-ath = recorde histórico
+ios-hype-train-bar-spoken-percent = { $percent } por cento
+ios-hype-train-bar-level-short = Nv. <n></n>
+
+ios-inbox-hint-mention = Abre o chat nesta mensagem
+ios-inbox-hint-whisper = Abre a conversa
+ios-inbox-spoken-mention = { $name } mencionou você em { $channel }: { $text }
+ios-inbox-spoken-reply = { $name } respondeu a você em { $channel }: { $text }
+ios-inbox-spoken-word = { $name } correspondeu a um destaque em { $channel }: { $text }
+ios-inbox-spoken-gift = { $name } deu um sub de presente para você em { $channel }: { $text }
+ios-inbox-spoken-unread = Não lida. { $summary }
+ios-inbox-whisper-spoken-unread-live = Não lida. Ao vivo. Sussurro de { $name }: { $preview }
+ios-inbox-whisper-spoken-unread = Não lida. Sussurro de { $name }: { $preview }
+ios-inbox-whisper-spoken-live = Ao vivo. Sussurro de { $name }: { $preview }
+ios-inbox-whisper-arrival-spoken = { $name } sussurrou para você: { $text }
+ios-inbox-arrival-in = em { $channel }
+ios-inbox-arrival-gift-in = deu um sub de presente para você em { $channel }
+
+ios-live-vote-cards-folds = Recolhe: { $label }
+ios-live-vote-cards-opens = Abre: { $label }
+
+ios-pin-stack-view-hint-chat = Rola até a mensagem no chat
+ios-pin-stack-view-hint-mentions = Mostra em Menções
+ios-pin-stack-view-clear-all-label =
+    { $count ->
+        [one] Limpar 1 menção fixada
+       *[other] Limpar todas as { $count } menções fixadas
+    }
+ios-pin-stack-view-spoken-mention = { $name } mencionou você: { $text }
+ios-pin-stack-view-spoken-reply = { $name } respondeu a você: { $text }
+ios-pin-stack-view-spoken-word = { $name } correspondeu a um destaque: { $text }
+ios-pin-stack-view-spoken-gift = { $name } deu um sub de presente para você: { $text }
+ios-pin-stack-view-count =
+    { $count ->
+        [one] { $count } fixada
+       *[other] { $count } fixadas
+    }
+ios-pin-stack-view-count-more =
+    { $more ->
+        [one] { $count } fixadas · mais 1 cartão
+       *[other] { $count } fixadas · mais { $more } cartões
+    }
+
+ios-poll-card-choice-label = { $title }, { $percent } por cento, { $votes } votos
+
+ios-prediction-card-outcome-label = { $title }, { $percent } por cento, retorna { $ratio }, { $people } pessoas
+ios-prediction-card-your-points = Seus pontos
+
+# iPhone Watch stats (Cosmetics > Watch section, AccoladeWall, RelicShowcase, MemberSections)
+ios-accolade-wall-progress =
+    { $total ->
+        [one] { $earned } de { $total } conquista desbloqueada
+       *[other] { $earned } de { $total } conquistas desbloqueadas
+    }
+ios-accolade-wall-unlocked-state = Desbloqueada
+ios-accolade-wall-locked-state = Bloqueada
+ios-member-sections-emote-used =
+    { $count ->
+        [one] { $name }, usado { $shown } vez
+       *[other] { $name }, usado { $shown } vezes
+    }
+ios-watch-section-view-aria-peak-at = Pico às { $time }
+ios-watch-section-view-aria-hour-active = Das { $from } às { $to }, { $part }, { $pct } por cento do pico
+ios-watch-section-view-aria-hour-quiet = Das { $from } às { $to }, { $part }, tranquilo
+ios-watch-section-view-aria-dial-hour = { $time }, { $pct } por cento do pico
+ios-watch-section-view-aria-day-pct = { $day }, { $pct } por cento
+ios-watch-section-view-aria-day-top = { $day }, { $pct } por cento, dia principal
+ios-watch-section-view-aria-streak-day-active = { $day }, { $level }, na sequência atual
+ios-watch-section-view-aria-streak-day = { $day }, { $level }
+ios-watch-section-view-aria-streak-summary =
+    Maior sequência { $longest ->
+        [one] { $longest } dia
+       *[other] { $longest } dias
+    }, sequência atual { $current ->
+        [one] { $current } dia
+       *[other] { $current } dias
+    }
+
+# iPhone You tab, cosmetics, and profile (i13)
+
+ios-cosmetic-closet-color-blue-violet = Azul-violeta
+ios-cosmetic-closet-color-cadet-blue = Azul-cadete
+ios-cosmetic-closet-color-chocolate = Chocolate
+ios-cosmetic-closet-color-coral = Coral
+ios-cosmetic-closet-color-dodger-blue = Azul-dodger
+ios-cosmetic-closet-color-firebrick = Vermelho-tijolo
+ios-cosmetic-closet-color-golden-rod = Dourado-escuro
+ios-cosmetic-closet-color-hot-pink = Rosa-choque
+ios-cosmetic-closet-color-orange-red = Vermelho-alaranjado
+ios-cosmetic-closet-color-sea-green = Verde-mar
+ios-cosmetic-closet-color-spring-green = Verde-primavera
+ios-cosmetic-closet-color-yellow-green = Verde-amarelado
+ios-cosmetic-closet-default-look-name = Meu visual
+ios-cosmetic-closet-seventv-sub-required = Assinatura do 7TV necessária
+ios-cosmetic-closet-no-longer-owned = Não está mais na conta
+ios-cosmetic-closet-membership-required = Assinatura necessária
+ios-cosmetic-closet-apply-nothing = { $name } não tinha nada para alterar.
+ios-cosmetic-closet-apply-success = "{ $name }" aplicado.
+ios-cosmetic-closet-apply-partial = "{ $name }" aplicado parcialmente. { $reasons }
+ios-cosmetic-closet-apply-failed = Não foi possível aplicar "{ $name }". { $reasons }
+
+ios-chatter-tools-ban-confirm-title = Banir { $name }?
+ios-chatter-tools-ban-confirm-message = Essa pessoa não poderá conversar aqui até que um moderador remova o banimento.
+ios-chatter-tools-warn-title = Avisar { $name }
+ios-chatter-tools-warn-message = Ela verá o seu motivo e precisará confirmar antes de poder conversar aqui novamente.
+ios-chatter-tools-more-colors = Mais cores
+
+ios-cosmetics-screen-model-save-look-failed = Não foi possível salvar esse visual.
+ios-cosmetics-screen-model-deleted-look = "{ $name }" excluído
+ios-cosmetics-screen-model-delete-look-failed = Não foi possível excluir esse visual.
+ios-cosmetics-screen-model-reorder-looks-failed = Não foi possível reordenar os visuais.
+ios-cosmetics-screen-model-apply-look-failed = Não foi possível aplicar esse visual.
+ios-cosmetics-screen-model-paint-sub-required = Este paint precisa de uma assinatura do 7TV para ser usado
+ios-cosmetics-screen-model-badge-sub-required = Este distintivo precisa de uma assinatura do 7TV para ser usado
+ios-cosmetics-screen-model-seventv-expired = Seu login do 7TV expirou. Toque novamente para entrar de novo.
+ios-cosmetics-screen-model-drops-auth = Entre no Drops para trocar seu distintivo da Twitch.
+
+ios-cosmetics-screen-close-save-look = Fechar formulário para salvar visual
+ios-cosmetics-screen-wear-look-warnings = Usar { $name }, { $warnings }
+ios-cosmetics-screen-wear-look-hint = Aplica este visual salvo do Guarda-roupa. Segure para mais ações.
+ios-cosmetics-screen-new-look-name = Nome do novo visual do Guarda-roupa
+ios-cosmetics-screen-progress-value = { $percent } por cento, { $label }, { $detail }
+ios-cosmetics-screen-needs-seventv-sub = Precisa de uma assinatura do 7TV para ser usado
+ios-cosmetics-screen-drops-choose-badge = Entre no Drops para escolher qual distintivo você usa.
+
+ios-identity-views-picture-hint = Mostra qual imagem aparece em cada lugar
+ios-identity-views-member-number-caption = Membro do StreamNook número { $number }, { $label }, { $caption }
+
+ios-mentions-screen-unread =
+    { $count ->
+        [one] { $count } não lida
+       *[other] { $count } não lidas
+    }
+
+ios-own-identity-header-edit-hint = Atmosfera, distintivos, paint, cor
+ios-twitch-profile-section-seventv-expired = Seu login do 7TV expirou. Entre novamente e escolha a imagem de novo.
+ios-you-screen-sign-in-kick = Entrar com a Kick
+
+# iPhone Watch widget dock (i14)
+
+ios-split-handle-label = Divisão
+ios-split-handle-percent-chat = { $percent } por cento para o chat
+
+ios-layout-picker-intro = Como o vídeo e o chat dividem esta tela. Também em Configurações, Player.
+ios-layout-picker-half-folded = Meio dobrado (modo mesa a 90°)
+ios-layout-picker-half-folded-desc = Quando o iPhone Duo fica meio fechado como um notebook, o vídeo preenche a tela superior em pé e a tela de baixo exibe seus controles.
+settings-section-large-screens = Telas grandes
+settings-desc-how-the-picture-chat-and-a748 = Como o vídeo, o chat e seus widgets dividem uma tela grande, como no iPhone Duo aberto ou em um iPad.
+settings-row-divider = Divisor
+settings-desc-a-small-handle-on-the-ec1e = Uma pequena alça na linha entre o vídeo e o chat. Arraste para dar mais espaço a qualquer lado; um toque volta ao padrão.
+settings-row-live-cards = Cartões ao vivo
+settings-opt-in-the-dock = No dock
+settings-opt-over-chat = Sobre o chat
+settings-desc-where-a-prediction-or-poll-df66 = Onde uma previsão ou enquete aparece enquanto está ativa: expandida nos seus widgets ou no topo do chat.
+
+ios-dock-rule-drops-line = Seu progresso de Drops neste canal, recompensa por recompensa.
+ios-dock-rule-points-line = Seu saldo aqui e o bônus assim que ficar disponível.
+ios-dock-rule-hype-train-line = O nível, quanto falta para o próximo e o tempo restante.
+ios-dock-rule-streamer-line = Quem está ao vivo, quantas pessoas estão assistindo, seu tempo aqui e com quem está transmitindo.
+ios-dock-rule-emote-board-name = Painel de emotes
+ios-dock-rule-emote-board-line = Os emotes que o chat mais usa agora e o ritmo das mensagens.
+ios-dock-rule-second-chat-name = Segundo chat
+ios-dock-rule-second-chat-line = Outro chat ao lado deste, direto no dock.
+ios-dock-rule-mentions-name = Suas menções
+ios-dock-rule-mentions-line = As últimas vezes em que alguém chamou seu nome.
+ios-dock-rule-clips-name = Clipes desta live
+ios-dock-rule-clips-line = Os clipes mais recentes desta transmissão.
+ios-dock-rule-sound-name = Som e timer
+ios-dock-rule-sound-line = Volume, mudo e timer de sono, bem ao lado da live.
+ios-dock-rule-channel-line = Seu título e categoria, anúncios, enquetes, previsões e raids.
+ios-dock-rule-channel-empty = Nada para gerenciar aqui no momento.
+ios-dock-rule-moderation-line = Modos de chat, o que o AutoMod está retendo e as últimas ações de moderação.
+ios-dock-rule-moderation-empty = Chat tranquilo. Nada retido.
+ios-dock-rule-commands-line = Seus comandos de chat favoritos, a um toque.
+ios-dock-rule-commands-empty = Fixe os comandos que você mais usa.
+
+ios-dock-cards-nuke-running = Nuke ativo
+
+ios-dock-view-remove-widget = Remover { $name }
+ios-dock-view-edit-widgets = Editar widgets
+ios-dock-view-move-earlier = Mover para antes
+ios-dock-view-move-later = Mover para depois
+ios-dock-view-change-size = Alterar tamanho
+ios-dock-view-hide-until-result = Ocultar até o resultado
+ios-dock-view-poll-waiting = Enquete · aguardando o resultado
+ios-dock-view-prediction-waiting = Previsão · aguardando o resultado
+ios-dock-view-more-widgets =
+    { $count ->
+        [one] Mais 1 widget
+       *[other] Mais { $count } widgets
+    }
+ios-dock-view-add-widget = Adicionar um widget
+ios-dock-view-widgets = Widgets
+ios-dock-view-gallery-empty = Todos os widgets já estão no seu dock.
+ios-dock-view-gallery-hint = Toque em um para adicionar ao seu dock.
+
+ios-dock-widgets-no-drops = Sem Drops neste canal
+ios-dock-widgets-redeem = Resgatar
+ios-dock-widgets-claim-bonus = Resgatar bônus
+ios-dock-widgets-no-hype-train = Nenhum Hype Train rolando ainda
+ios-dock-widgets-drops-percent = Drops { $percent }%
+ios-dock-widgets-hype-pill = Nv { $level } · { $percent }%
+
+ios-dock-widgets-more-opens-profile = Abre o perfil
+ios-dock-widgets-more-taking-pulse = Medindo o pulso da live
+ios-dock-widgets-more-sign-in-time = Entre para ver seu tempo aqui
+ios-dock-widgets-more-shows-together = Mostra com quem está transmitindo
+ios-dock-widgets-more-live-uptime = Ao vivo { $uptime }
+ios-dock-widgets-more-no-emotes = O chat ainda não mandou nenhum emote
+ios-dock-widgets-more-adds-to-message = Adiciona à sua mensagem
+ios-dock-widgets-more-no-mentions = Ninguém chamou seu nome ainda
+ios-dock-widgets-more-no-clips = Ainda não há clipes desta live
+# Short label for the sleep timer row in the compact Sound and sleep widget
+ios-dock-widgets-more-sleep = Sono
+# Verb button to pick a sleep timer duration from a menu
+ios-dock-widgets-more-sleep-set = Definir
+ios-dock-widgets-more-set-sleep-timer = Definir um timer de sono
+# Sleep timer phase while volume is fading out
+ios-dock-widgets-more-fading = Diminuindo
+ios-dock-widgets-more-turn-off-sleep = Desativar o timer de sono
+ios-dock-widgets-more-second-chat-none = Abra outro chat para trazer para cá
+ios-dock-widgets-more-second-chat-empty = Traga um segundo chat para cá
+ios-dock-widgets-more-choose-chat = Escolher um chat
+ios-dock-widgets-more-top-emote = Emote em alta
+# Unread mentions count badge on the Mentions dock pill
+ios-dock-widgets-more-mentions-new =
+    { $count ->
+        [one] { $count } nova
+       *[other] { $count } novas
+    }
+
+# VoiceOver hint for hold-to-run destructive controls that show a confirmation dialog
+ios-dock-widgets-work-asks-first = Pede confirmação antes
+ios-dock-widgets-work-no-category = Sem categoria
+ios-dock-widgets-work-edit-title-category = Editar o título e a categoria
+ios-dock-widgets-work-raiding-countdown = Fazendo raid em { $name } · { $time }
+ios-dock-widgets-work-more-in-manage = Mais { $count } em Gerenciar canal
+ios-dock-widgets-work-one-min = 1 min
+# Button to snooze the next scheduled ad break
+ios-dock-widgets-work-snooze = Adiar
+ios-dock-widgets-work-run-ad = Anúncio de { $length }
+ios-dock-widgets-work-hold-run-ad = Segure para exibir um anúncio
+ios-dock-widgets-work-confirm-run-ad = Exibir um anúncio de { $length } em { $channel }?
+ios-dock-widgets-work-hold-raid-now = Segure para fazer raid agora
+ios-dock-widgets-work-confirm-raid-now = Fazer raid agora?
+ios-dock-widgets-work-ads = Anúncios
+ios-dock-widgets-work-redemptions = Resgates: { $count }
+ios-dock-widgets-work-failed-detail = Não foi possível concluir: { $error }
+ios-dock-widgets-work-moderation-in = Moderação em { $channel }
+# Additional AutoMod held messages waiting in the queue
+ios-dock-widgets-work-held-more = +{ $count } mais
+ios-dock-widgets-work-hold-shield-mode = Segure para ativar o Modo Escudo
+ios-dock-widgets-work-confirm-shield-mode = Ativar o Modo Escudo em { $channel }?
+# Accessibility label for choosing the duration of a chat mode (e.g. Slow mode length)
+ios-dock-widgets-work-mode-length = Duração de { $mode }
+ios-dock-widgets-work-no-recent-actions = Nenhum banimento ou timeout recente
+ios-dock-widgets-work-commands-in = Comandos em { $channel }
+ios-dock-widgets-work-more-pinned = Mais { $count } fixados
+ios-dock-widgets-work-choose-commands = Escolher comandos
+ios-dock-widgets-work-pin-more-commands = Fixar mais comandos
+ios-dock-widgets-work-hold-run-command = Segure para executar { $command }
+ios-dock-widgets-work-confirm-run-command = Executar { $command } em { $channel }?
+ios-dock-widgets-work-open-chat-run = Abra o chat para executar comandos
+ios-dock-widgets-work-open-chat-type = Abra o chat para digitar um comando
+ios-dock-widgets-work-slow-mode-wait =
+    { $count ->
+        [one] Modo lento, 1 segundo
+       *[other] Modo lento, { $count } segundos
+    }
+ios-dock-widgets-work-arrange-pinned = Organizar { $count } fixados
+ios-dock-widgets-work-no-commands-match = Nenhum comando corresponde a “{ $query }”
+ios-dock-widgets-work-runs-instead = Seu { $command } é executado no lugar
+ios-dock-widgets-work-arrange = Organizar
+
+# iPhone Watch and player chrome (lane i15)
+ios-clip-trim-selection = { $start } a { $end } · { $seconds }s
+ios-playback-recovery-reloading-stream = Recarregando o stream
+ios-playback-recovery-reload-stream = Recarregar stream
+ios-stream-pulse-chat-quiet = O chat está tranquilo
+ios-watch-frames-layout-side-by-side = Lado a lado
+ios-watch-frames-layout-cinema = Cinema
+ios-watch-frames-layout-chat-over-video = Chat sobre o vídeo
+ios-watch-frames-layout-stacked = Empilhado
+ios-watch-frames-layout-auto-desc = Lado a lado quando a janela estiver larga e empilhado quando estiver alta.
+ios-watch-frames-layout-side-by-side-desc = O vídeo com seus widgets embaixo e o chat ao lado.
+ios-watch-frames-layout-cinema-desc = O vídeo sozinho na coluna, seus widgets na barra abaixo e o chat ao lado.
+ios-watch-frames-layout-chat-over-video-desc = A maior imagem possível, com o chat sobre a borda.
+ios-watch-frames-layout-stacked-desc = O vídeo em cima, o chat embaixo e seus widgets no meio, mesmo na horizontal.
+ios-watch-frames-tabletop-chat = Controles + Chat
+ios-watch-frames-tabletop-widgets = Controles + Widgets
+ios-watch-frames-tabletop-chat-desc = Vídeo na metade superior, controles do player e chat na metade inferior plana.
+ios-watch-frames-tabletop-widgets-desc = Vídeo na metade superior, controles do player e seu dock de widgets embaixo.
+ios-watch-frames-tabletop-off-desc = Mantenha seu layout plano normal quando a tela estiver dobrada pela metade.
+ios-landscape-chrome-width-points =
+    { $points ->
+        [one] { $points } ponto
+       *[other] { $points } pontos
+    }
+ios-player-chrome-viewers =
+    { $count ->
+        [one] { $shown } espectador
+       *[other] { $shown } espectadores
+    }
+ios-player-chrome-share-broadcast = Transmissão de { $name }
+ios-player-chrome-share-video = Compartilhar vídeo
+ios-player-chrome-live-behind = Ao vivo, { $behind }
+ios-player-chrome-matches-screen = Se ajusta à sua tela
+ios-player-chrome-queue-empty-aria = Fila de transmissões, vazia
+ios-player-chrome-close-video-hint = Interrompe o stream e abre o chat dele em Chats
+ios-setup-wizard-drops-title = Drops e inventário
+ios-setup-wizard-kick-subtitle = Entre com a Kick para trazer os canais que você segue lá e conversar nos chats da Kick.
+ios-setup-wizard-drops-connected = Drops conectados
+ios-setup-wizard-sign-in-drops = Entrar para Drops
+ios-setup-wizard-signed-in-as = Conectado como { $name }
+ios-setup-wizard-kick-connected = Kick conectada
+ios-setup-wizard-sign-in-kick = Entrar com a Kick
+ios-setup-wizard-notif-iphone-refused = As notificações estão desativadas para o StreamNook nos Ajustes do iPhone, então esses alertas não chegarão até que você permita lá.
+ios-stream-queue-sheet-play-now = Assistir agora
+ios-stream-queue-sheet-up-next = A seguir ({ $count })
+ios-stream-queue-sheet-options = Opções
+ios-stream-queue-sheet-clear-aria = Limpar fila de transmissões
+ios-stream-queue-sheet-provider-desktop-only = { $provider } · Somente no desktop
+ios-stream-queue-sheet-provider-desktop-only-aria = { $provider }, Somente no desktop
+ios-channel-sheet-pull-to-retry = Puxe para baixo para tentar novamente.
+ios-create-clip-sheet-making-note = Você pode fechar isto. Se a Twitch criar o clipe, ele aparece em Seus clipes.
+ios-create-clip-sheet-selection = Seleção do clipe
+ios-offline-room-view-latest-broadcast = Última transmissão
+ios-together-sheet-watching-aria = { $name }, assistindo
+ios-watch-vertical-view = Visualização vertical
+ios-watch-landscape-view = Visualização horizontal
+ios-watch-could-not-play-video = Não foi possível reproduzir este vídeo
+ios-watch-could-not-play-latest-broadcast = Não foi possível reproduzir a última transmissão
+ios-watch-went-offline-chat-running = { $name } ficou offline. O chat continua funcionando.
+ios-watch-is-offline-chat-running = { $name } está offline. O chat continua funcionando.
+ios-watch-couldnt-play-chat-running = Não foi possível reproduzir esta transmissão. O chat continua funcionando.
+ios-watch-couldnt-play-chat-only = Não foi possível reproduzir esta transmissão, mostrando apenas o chat
+
+# iPhone Rewards, wallet, badges
+# The Homies custom badge tier in Badge order, separate from Homies role badges
+ios-badge-order-homies-custom = Homies personalizado
+ios-badge-sheet-loading = Carregando distintivo...
+ios-badge-sheet-not-found = Distintivo não encontrado
+ios-badge-sheet-link-missing = Este link de distintivo pode ser antigo ou não estar mais listado na Twitch.
+ios-badge-sheet-load-failed = Não foi possível carregar este distintivo
+ios-badges-segment-hide-failed = Não foi possível ocultar. Tente novamente em instantes.
+ios-campaign-sheet-shows-how-to-earn = Mostra como conquistar
+# Accessibility value for an expanded collapsible section (game campaigns or channel list)
+ios-drops-segment-expanded = Expandido
+# Accessibility value for a collapsed collapsible section (game campaigns or channel list)
+ios-drops-segment-collapsed = Recolhido
+ios-drops-segment-stale-progress = Mostrando progresso salvo (sincronização com a Twitch atrasada)
+ios-drops-segment-collapse-game = Recolhe o jogo
+ios-drops-segment-show-campaigns = Mostra as campanhas do jogo
+ios-drops-segment-connect-desc = Conecte os Drops para acompanhar o progresso das campanhas e ganhar enquanto assiste.
+ios-drops-segment-approve-twitch = Aprovar na Twitch…
+ios-drops-segment-connect-drops = Conectar Drops
+ios-rewards-screen-signed-out-title = Drops e distintivos
+ios-rewards-screen-signed-out-desc = Entre com a Twitch para acompanhar suas campanhas de Drops e ver quais distintivos você ainda pode conquistar.
+ios-rewards-store-signin-closed = O login foi fechado antes de a Twitch aprovar os Drops.
+ios-rewards-store-drops-connected = Drops conectados!
+ios-bits-pane-unavailable = Bits não estão disponíveis aqui no momento.
+ios-wallet-button-hint-chest = Coleta o baú bônus e abre a carteira
+ios-wallet-button-hint = Abre a carteira
+# $count is the raw point cost for plural selection, $amount is the formatted number
+ios-wallet-sheet-cost-points =
+    { $count ->
+        [one] { $amount } ponto
+       *[other] { $amount } pontos
+    }
+# Accessibility hint on the unlocked-emote celebration overlay (tapping closes it)
+ios-wallet-sheet-dismisses = Fecha o aviso
+ios-badge-order-row-preview-aria = Prévia. { $caption }
+ios-badge-order-row-handle-hint = Toque em duas alças para trocá-las. As ações movem para cima ou para baixo.
+ios-badge-order-row-move-top = Mover para o topo
+ios-badge-order-row-move-bottom = Mover para o final
+settings-row-my-badge = Meu distintivo
+settings-desc-badge-order-below-turns-single-1728 = Ordem dos distintivos abaixo ativa ou desativa serviços individuais.
+settings-desc-takes-your-streamnook-badge-off-ac9a = Remove seu distintivo do StreamNook do seu próprio nome na sua tela, para capturas limpas.
+
+# iPhone Browse, Recap, app shell, sign-in, and shared design
+
+ios-core-bridge-start-failed = O núcleo não iniciou: { $error }
+ios-integrity-mint-replaced = uma verificação de segurança mais recente substituiu esta
+ios-integrity-mint-not-active = A verificação de segurança da Twitch aguarda o app ficar aberto
+ios-integrity-mint-timed-out = A verificação de segurança da Twitch não respondeu em { $seconds }s
+ios-kick-models-waiting = Aguardando você entrar…
+ios-kick-models-sign-in-incomplete = O login não foi concluído
+ios-kick-models-sign-in-cancelled = Login cancelado
+# Short uppercase Hype Train level badge shown over a stream preview thumbnail.
+ios-shell-hype-level-chip = NVL { $level }
+ios-stream-tags-too-many = Até 5 tags
+ios-stream-tags-fail-title = Não foi possível carregar estas transmissões
+ios-stream-tags-fail-more = Não foi possível carregar mais
+ios-stream-tags-empty-one = Ninguém está ao vivo com esta tag agora.
+ios-stream-tags-empty-many = Ninguém está ao vivo com todas estas tags. Remova uma para ver mais.
+ios-stream-tags-suggest-failed = Não foi possível conectar à Twitch para sugestões de tags
+ios-stream-tags-enter-invalid = As tags usam letras e números, até 25 caracteres
+ios-stream-tags-chip-label = Mostrar transmissões com a tag { $tag }
+ios-stream-tags-typed-row = Mostrar transmissões com a tag "{ $tag }"
+ios-stream-tags-count =
+    { $count ->
+        [one] { $count } tag
+       *[other] { $count } tags
+    }
+ios-app-model-quality-changed = Qualidade alterada para { $quality }
+ios-app-model-quality-fallback = Alterado para "{ $actual }": esta transmissão não tem "{ $requested }"
+ios-app-model-quality-failed = Não foi possível alterar a qualidade: { $error }
+ios-app-model-vertical-failed = Não foi possível mudar para vertical. Tente novamente em instantes.
+ios-app-model-landscape-failed = Não foi possível mudar para paisagem. Tente novamente em instantes.
+ios-app-model-stream-restarted = Transmissão reiniciada com as novas configurações
+ios-app-model-restart-failed = Não foi possível reiniciar a transmissão
+ios-app-model-clip-editor-closed = Este editor de clipe foi fechado. Abra-o novamente.
+ios-app-model-sign-out-failed = Não foi possível sair. Tente novamente.
+# Fallback reward name when a reward-granted event omits a title.
+ios-app-model-event-reward = recompensa de evento
+ios-app-model-achievement-unlocked = Conquista desbloqueada: { $title }
+# Accolade name earned when waiting in an offline room until the streamer goes live.
+ios-app-model-accolade-worth-the-wait = Valeu a espera
+ios-app-model-raid-joining = Raid começando! Entrando em { $channel }...
+ios-app-model-auto-switch-failed = A troca automática falhou. Escolha outra transmissão manualmente.
+ios-app-model-queue-added = { $name } adicionado à Fila de transmissões
+ios-app-model-queue-add-failed = Não foi possível adicionar o canal à Fila de transmissões
+ios-app-model-queue-missing = Esta transmissão não está mais na sua fila
+ios-app-model-queue-start-failed = Não foi possível iniciar a transmissão da fila
+ios-kick-account-session-expired = Sua sessão da Kick expirou.
+ios-category-screen-name-failed = Não foi possível carregar o nome da categoria
+ios-category-screen-missing = Esta categoria não existe mais na Twitch.
+ios-category-tags-none = Sem tags
+ios-category-tags-list = Tags: { $tags }
+ios-category-tags-filter-by = Filtrar por { $tag }
+ios-category-tags-filter-by-quoted = Filtrar pela tag "{ $tag }"
+ios-stream-card-opens-stream = Abre a transmissão
+ios-stream-card-open-category = Abrir { $category }
+ios-stream-card-share-channel = Compartilhar canal
+ios-stream-card-copy-channel-link = Copiar link do canal
+ios-favorite-door-unknown-channel = Não foi possível identificar este canal
+# VoiceOver label for a Following tab shelf header (e.g. "Favorites, 3 live").
+ios-following-screen-shelf-live = { $title }, { $count } ao vivo
+ios-recap-story-rewinding = Rebobinando seu ano na Twitch
+ios-recap-story-card-of = Cartão { $current } de { $total }
+ios-recap-story-picture-aria = Sua imagem do Recap { $year }
+ios-sign-in-invalid-url = A página de login da Twitch não é um link válido
+ios-platform-chooser-platform-aria = Plataforma: { $platform }
+ios-platform-chooser-hint = Escolha qual plataforma mostrar
+
+# Editor, renderizador e prévia ao vivo do overlay de live
+
+## Settings primitives (descriptions & option labels)
+settings-desc-blur-7tv-emotes-not-approved-dfee = Desfoca no overlay da live os emotes do 7TV que não foram aprovados para listagem em 7tv.app.
+settings-opt-event-card = Cartão de evento
+settings-opt-accent = Destaque
+settings-opt-body-text = Texto normal
+settings-opt-drift = Flutuar
+settings-opt-pop = Pop
+settings-opt-stamp = Carimbo
+settings-opt-semibold = Seminegrito
+settings-opt-inline = Na linha
+settings-opt-rounded = Arredondado
+settings-opt-speech = Balão de fala
+settings-opt-subscriber = Inscrito
+settings-opt-gifted-subs = Subs de presente
+settings-opt-blossom = Blossom
+settings-opt-bloom = Bloom
+settings-opt-authority-roles = Cargos de autoridade
+settings-opt-everything-else = Todo o resto
+settings-opt-homies-custom = Homies personalizado
+
+## LiveOverlayFeed
+live-overlay-feed-add-source = Adicione uma fonte para ver o chat ao vivo.
+live-overlay-feed-waiting = Conectado — aguardando mensagens…
+live-overlay-feed-connecting = Conectando a { $channels }…
+
+## OverlayChat
+overlay-chat-seventv-added-label = Emote adicionado
+overlay-chat-seventv-removed-label = Emote removido
+overlay-chat-seventv-renamed-label = Emote renomeado
+overlay-chat-seventv-header = <action>{ $action }</action> <by>por</by> <actor>{ $actor }</actor>
+overlay-chat-seventv-renamed = <b>{ $old }</b> agora é <b>{ $name }</b>
+overlay-chat-seventv-removed = <b>{ $name }</b> foi removido do conjunto
+overlay-chat-seventv-added = <b>{ $name }</b> foi adicionado ao conjunto
+overlay-chat-seventv-badge-alt = Distintivo do 7TV
+overlay-chat-badge-alt = distintivo
+overlay-chat-event-sub = { $name } se inscreveu!
+overlay-chat-event-gift = { $name } deu uma inscrição de presente!
+overlay-chat-event-raid = { $name } está fazendo raid!
+overlay-chat-event-cheer = { $name } mandou um cheer!
+overlay-chat-event-milestone = { $name } alcançou um marco!
+overlay-chat-event-redemption = { $name } resgatou uma recompensa
+overlay-chat-event-follow = { $name } começou a seguir!
+overlay-chat-event-generic = { $name } — evento
+overlay-chat-event-cheered-bits = { $count ->
+    [one] mandou { $shown } bit
+   *[other] mandou { $shown } bits
+}
+overlay-chat-event-redeemed-plain = resgatou { $reward }
+overlay-chat-event-redeemed = resgatou <b>{ $reward }</b>
+overlay-chat-sub-prime = se inscreveu com Prime
+overlay-chat-sub-prime-months = { $months ->
+    [one] se inscreveu com Prime por { $months } mês
+   *[other] se inscreveu com Prime por { $months } meses
+}
+overlay-chat-sub-tier = se inscreveu no Grupo { $tier }
+overlay-chat-sub-tier-months = { $months ->
+    [one] se inscreveu no Grupo { $tier } por { $months } mês
+   *[other] se inscreveu no Grupo { $tier } por { $months } meses
+}
+overlay-chat-event-watch-streak = { $count ->
+    [one] assistiu a { $count } live seguida e iniciou uma sequência de visualizações!
+   *[other] assistiu a { $count } lives seguidas e iniciou uma sequência de visualizações!
+}
+overlay-chat-event-opened-chest = abriu um baú de emotes
+overlay-chat-first-time-twitch = Primeira mensagem
+overlay-chat-replying-to = Respondendo a <name>{ $name }</name>:
+
+## profileSync
+profile-sync-overlay-numbered = Overlay { $count }
+profile-sync-default-import-name = Overlay importado
+profile-sync-file-too-large = Esse arquivo é grande demais para ser um arquivo de overlay.
+profile-sync-file-not-overlay = Esse arquivo não é um arquivo de overlay do StreamNook.
+profile-sync-file-no-version = Esse arquivo de overlay não tem versão.
+profile-sync-file-newer-version = Esse arquivo de overlay foi criado por uma versão mais recente do StreamNook. Atualize o StreamNook para abri-lo.
+profile-sync-file-no-settings = Esse arquivo de overlay não tem configurações.
+
+## OverlayBuilder
+overlay-builder-only-affects = Afeta apenas { $platforms }
+overlay-builder-preset-standard = Padrão
+overlay-builder-preset-tall = Alto
+overlay-builder-preset-wide = Largo
+overlay-builder-preset-full-column = Coluna inteira
+overlay-builder-preset-banner = Banner
+overlay-builder-placeholder-twitch = Login da Twitch (ex. sodapoppin)
+overlay-builder-placeholder-kick = Canal da Kick (ex. trainwreckstv)
+overlay-builder-placeholder-youtube = Canal ou link do YouTube (ex. mrbeast)
+overlay-builder-placeholder-tiktok = @usuário do TikTok ou link de LIVE
+overlay-builder-placeholder-rumble = Canal do Rumble
+overlay-builder-placeholder-x = @usuário do X
+overlay-builder-slider-value-aria = Valor
+overlay-builder-tokens-hide = Ocultar todas as variáveis e exemplos
+overlay-builder-tokens-show = Mostrar todas as variáveis e exemplos
+overlay-builder-token-becomes = <code>{ $token }</code> <muted>vira</muted> <example>{ $example }</example>
+overlay-builder-tokens-fallback-note = Nem todo evento traz todos os valores. Se faltar algum dado que o seu texto pediu, esse evento usa a mensagem padrão da plataforma para nunca aparecer um buraco vazio.
+overlay-builder-unknown-token = Variável desconhecida: { $tokens }
+overlay-builder-foreign-token = { $count ->
+    [one] { $tokens } não faz parte deste evento, então sempre usaria o texto padrão
+   *[other] { $tokens } não fazem parte deste evento, então sempre usaria o texto padrão
+}
+overlay-builder-shows-as = <muted>Fica assim:</muted> <value>{ $text }</value>
+overlay-builder-token-tooltip = { $label }, vira "{ $example }"
+overlay-builder-hide-user-label = Nome de usuário ou exibição para ocultar
+overlay-builder-hide-user-placeholder = Digite um nome
+overlay-builder-command-prefix-label = Caractere de prefixo
+overlay-builder-command-exact-label = Comando para ocultar
+overlay-builder-command-prefix-placeholder = ! ou #
+overlay-builder-command-all-tag = todos os comandos
+overlay-builder-command-exact-tag = exato
+overlay-builder-command-help = <b>Prefixo</b> oculta todo comando que começar com esse caractere. <b>Comando exato</b> oculta apenas esse comando.
+overlay-builder-phrase-placeholder = Palavra ou frase para ocultar
+overlay-builder-error-youtube = Digite um @usuário, link de canal ou link de live do YouTube.
+overlay-builder-error-tiktok = Digite um @usuário ou link de LIVE do TikTok.
+overlay-builder-error-kick = Digite um nome de canal ou link da Kick.
+overlay-builder-error-twitch = Digite um nome de canal ou link da Twitch.
+overlay-builder-too-large-to-save = Este overlay está grande demais para salvar. Remova algumas frases ocultas ou filtros de comando.
+overlay-builder-err-unauthenticated = Entre na Twitch para publicar um overlay.
+overlay-builder-err-no-channels = Adicione pelo menos uma fonte primeiro.
+overlay-builder-err-limit = Limite de overlays atingido (10 por conta). Exclua um que você não usa mais primeiro.
+overlay-builder-err-publish-detail = Falha ao publicar ({ $detail }).
+overlay-builder-err-bad-reply = Falha ao publicar (resposta inválida).
+overlay-builder-err-publish-generic = Falha ao publicar.
+overlay-builder-notice-conflict = Este overlay foi alterado em outro dispositivo e agora mostra essa versão.
+overlay-builder-notice-deleted-elsewhere = "{ $name }" foi excluído em outro dispositivo.
+overlay-builder-notice-autosave-failed = Sua última alteração não chegou ao link do OBS. { $message }
+overlay-builder-profile-copy = Cópia de { $name }
+overlay-builder-overlay-label = Overlay
+overlay-builder-notice-saved = "{ $name }" salvo em { $path }. Qualquer pessoa pode abrir com Importar.
+overlay-builder-notice-imported = "{ $name }" importado como um novo overlay.
+overlay-builder-notice-imported-skipped = { $count ->
+    [one] { $count } configuração do arquivo não pôde ser usada.
+   *[other] { $count } configurações do arquivo não puderam ser usadas.
+}
+overlay-builder-notice-imported-too-large = Está grande demais para publicar assim: remova primeiro algumas frases ocultas ou filtros de comando.
+overlay-builder-notice-dropped-one = "{ $name }" não está mais na sua conta e saiu desta lista.
+overlay-builder-notice-dropped-many = { $count ->
+    [one] { $count } overlay não está mais na sua conta e saiu desta lista.
+   *[other] { $count } overlays não estão mais na sua conta e saíram desta lista.
+}
+overlay-builder-font-custom = Personalizada…
+overlay-builder-currency-as-sent = Como enviado
+overlay-builder-save-name = Salvar nome
+overlay-builder-rename = Renomear
+overlay-builder-new-overlay = Novo overlay
+overlay-builder-duplicate = Duplicar
+overlay-builder-export-tip = Exportar para um arquivo compartilhável
+overlay-builder-import-tip = Importar um arquivo compartilhado como novo overlay
+overlay-builder-delete-confirm-tip = Clique novamente para excluir e desativar o link
+overlay-builder-undo-tip = Desfazer ({ $mod }+Z)
+overlay-builder-redo-tip = Refazer ({ $mod }+Shift+Z)
+overlay-builder-reset-confirm-tip = Isso limpa todas as configurações deste overlay
+overlay-builder-reset-tip = Restaurar este overlay para o padrão
+overlay-builder-reset-confirm = Restaurar tudo?
+overlay-builder-publish-signin-tip = Entre com a Twitch para gerar um link de Fonte de Navegador do OBS. Este overlay continua exatamente como você montou.
+overlay-builder-publish-add-source-tip = Adicione uma fonte primeiro
+overlay-builder-publish-copy-tip = Copie o link do OBS de novo. Ele fica sincronizado conforme você edita, sem precisar recopiar.
+overlay-builder-publish-multi-tip = Publique uma vez para dar a este overlay seu próprio link de Fonte de Navegador do OBS.
+overlay-builder-publish-single-tip = Publique uma vez para obter um link permanente de Fonte de Navegador do OBS.
+overlay-builder-sign-in-to-publish = Entrar para publicar
+overlay-builder-publishing = Publicando…
+overlay-builder-copy-url = Copiar URL do overlay
+overlay-builder-publish-url = Publicar URL do overlay
+overlay-builder-obs-size-tip = O OBS recorta no tamanho da Fonte de Navegador e nunca cresce sozinho, então ele precisa bater exatamente com o tamanho do Layout.
+overlay-builder-obs-size = Tamanho da Fonte de Navegador no OBS: <size>{ $width } × { $height }</size>
+overlay-builder-add-channel = Adicionar canal
+overlay-builder-no-sources = Nenhuma fonte ainda. Adicione um canal para ver o chat ao vivo na prévia.
+overlay-builder-paste-link-hint = Cole o link de um canal de qualquer plataforma para adicioná-lo automaticamente.
+overlay-builder-custom-font-placeholder = ex. Poppins
+overlay-builder-custom-font-hint = Qualquer fonte gratuita do fonts.google.com funciona — digite o nome exato. Fontes instaladas no seu PC de live também funcionam.
+overlay-builder-paints = Paints do 7TV
+overlay-builder-atmospheres = Atmosferas
+overlay-builder-no-limit = Sem limite
+overlay-builder-never = Nunca
+overlay-builder-hidden-accounts-empty = Adicione uma fonte primeiro para ocultar contas nela.
+overlay-builder-emote-changes = Alterações de emotes
+overlay-builder-flow-pause-tip = Pausar o chat de demonstração
+overlay-builder-flow-play-tip = Reproduzir um chat de demonstração realista
+overlay-builder-flowing = Rodando
+overlay-builder-flow = Simular
+overlay-builder-backdrop-tip = Apenas prévia. Estes fundos servem para testar o overlay sobre cenas diferentes sem mudar o fundo do overlay publicado.
+overlay-builder-backdrop = Fundo
+overlay-builder-preview-caption-sample = Chat de exemplo no renderizador real do overlay. Os fundos mudam apenas esta prévia.
+overlay-builder-preview-caption-live = Chat ao vivo no renderizador real do overlay. Os fundos mudam apenas esta prévia.
+
+## overlayConfig event template tokens & examples
+overlay-config-group-who = Quem
+overlay-config-group-subscription = Inscrição
+overlay-config-group-gifts = Presentes
+overlay-config-group-money = Dinheiro
+overlay-config-group-raid = Raid
+overlay-config-group-milestones = Marcos
+overlay-config-group-channel-points = Pontos do canal
+overlay-config-group-emote-chests = Baús de emotes
+overlay-config-group-context = Contexto
+overlay-config-token-username = Quem disparou o evento
+overlay-config-token-user-login = O mesmo nome, tudo em minúsculas
+overlay-config-token-tier = Grupo da sub, como a plataforma chama
+overlay-config-token-tier-number = Só o número do grupo. Subs Prime não têm
+overlay-config-token-plan-name = O nome próprio do canal para o plano de sub
+overlay-config-token-months = Total de meses inscrito
+overlay-config-token-years = Anos completos inscrito. Vazio abaixo de 12 meses
+overlay-config-token-streak = Meses seguidos inscrito ou dias em sequência assistindo
+overlay-config-token-gift-months = Quantos meses o presente cobre
+overlay-config-token-multimonth = Meses comprados de uma vez
+overlay-config-token-prior-gifter = Quem presenteou a sub que está sendo renovada
+overlay-config-token-recipient = Quem recebeu o presente
+overlay-config-token-recipient-login = O mesmo nome, tudo em minúsculas
+overlay-config-token-count = Quantas subs foram presenteadas de uma vez
+overlay-config-token-gifter-total = Quantas subs a pessoa já presenteou aqui no total
+overlay-config-token-bits = Bits enviados ou valor do Super Chat
+overlay-config-token-charity = Qual instituição recebeu a doação
+overlay-config-token-amount = Valor da doação com símbolo da moeda
+overlay-config-token-viewers = Quantos espectadores a raid trouxe
+overlay-config-token-points = Pontos do canal ganhos numa sequência assistindo
+overlay-config-token-reward = A recompensa resgatada com pontos
+overlay-config-token-cost = Quanto a recompensa custou em pontos
+overlay-config-token-emotes = Os emotes sorteados do baú de emotes
+overlay-config-token-channel = O canal onde aconteceu
+overlay-config-token-platform = De qual plataforma veio
+overlay-config-token-time = Quando aconteceu
+overlay-config-token-default = O que a plataforma teria dito sozinha
+overlay-config-default-example-subscription = se inscreveu no Grupo 1 por 94 meses
+overlay-config-default-example-gift = está presenteando 50 subs para a comunidade
+overlay-config-default-example-raid = está fazendo raid com 237 espectadores
+overlay-config-default-example-cheer = mandou 1000 bits
+overlay-config-default-example-milestone = assistiu a 12 lives seguidas
+overlay-config-default-example-redemption = resgatou Beba água
+overlay-config-default-example-follow = começou a seguir
+overlay-config-default-example-announcement = amanhã a live começa uma hora mais cedo
+overlay-config-default-example-legendary = Abriu um baú e ganhou 2 emote(s)!
+overlay-config-template-example-subscription = { "{" }username{ "}" } renovou a sub por { "{" }months{ "}" } meses!
+overlay-config-template-example-gift = { "{" }username{ "}" } presenteou { "{" }count{ "}" } subs para o canal!
+overlay-config-template-example-raid = { "{" }username{ "}" } chegou de raid com { "{" }viewers{ "}" } espectadores!
+overlay-config-template-example-cheer = { "{" }username{ "}" } mandou { "{" }bits{ "}" } bits!
+overlay-config-template-example-milestone = { "{" }username{ "}" } já está assistindo há { "{" }streak{ "}" } seguidas!
+overlay-config-template-example-redemption = { "{" }username{ "}" } gastou { "{" }cost{ "}" } pontos em { "{" }reward{ "}" }
+overlay-config-template-example-follow = Bem-vindo, { "{" }username{ "}" }!
+overlay-config-template-example-announcement = { "{" }username{ "}" } disse: { "{" }default{ "}" }
+overlay-config-template-example-legendary = { "{" }username{ "}" } abriu um baú de emotes: { "{" }emotes{ "}" }
+
+## sampleMessages preview chat
+sample-messages-badge-no-audio = Assistindo sem áudio
+sample-messages-badge-ffz-supporter = Apoiador FFZ
+sample-messages-badge-chatterino-supporter = Apoiador Chatterino
+sample-messages-badge-7tv-1m = Inscrito 7TV (1 mês)
+sample-messages-badge-7tv-6m = Inscrito 7TV (6 meses)
+sample-messages-badge-7tv-1y = Inscrito 7TV (1 ano)
+sample-messages-badge-7tv-contributor = Colaborador 7TV
+sample-messages-gift-rose = Rosa
+sample-messages-gift-finger-heart = Coração com dedos
+sample-messages-gift-galaxy = Galáxia
+sample-messages-gift-unicorn-fantasy = Fantasia Unicórnio
+sample-messages-gift-rocket = Foguete
+sample-messages-gift-lion = Leão
+sample-messages-reward-hydrate = Beba água
+sample-messages-reward-next-map = Escolher o próximo mapa
+sample-messages-reward-posture = Checar postura
+sample-messages-event-followed = { $name } começou a seguir!
+sample-messages-event-became-member = { $name } virou membro!
+sample-messages-event-member-months = { $months ->
+    [one] { $name } é membro há { $months } mês!
+   *[other] { $name } é membro há { $months } meses!
+}
+sample-messages-event-sub-months = { $months ->
+    [one] { $name } se inscreveu por { $months } mês!
+   *[other] { $name } se inscreveu por { $months } meses!
+}
+sample-messages-event-gifted-subs = { $count ->
+    [one] { $name } deu { $count } sub de presente!
+   *[other] { $name } deu { $count } subs de presente!
+}
+sample-messages-event-gifted-memberships = { $count ->
+    [one] { $name } deu { $count } assinatura de presente!
+   *[other] { $name } deu { $count } assinaturas de presente!
+}
+sample-messages-event-gifting-community = { $count ->
+    [one] { $name } está presenteando { $count } sub { $tier } para a comunidade!
+   *[other] { $name } está presenteando { $count } subs { $tier } para a comunidade!
+}
+sample-messages-event-raiders-joined = { $count ->
+    [one] { $count } espectador da raid de { $name } chegou!
+   *[other] { $count } espectadores da raid de { $name } chegaram!
+}
+sample-messages-event-super-sticker = { $name } mandou um Super Sticker de { $amount }!
+sample-messages-event-super-chat = { $name } mandou um Super Chat de { $amount }: { $message }
+sample-messages-event-tiktok-gift = { $name } enviou { $gift }
+sample-messages-event-tiktok-gift-combo = { $name } enviou { $gift } x{ $count }
+sample-messages-static-yt-hello = salve direto do youtube 👋
+sample-messages-static-final-boss = chat esse é o chefão final?
+sample-messages-static-this-is-the-one = beleza agora vai, tô sentindo
+sample-messages-static-locked-in = ele tá muito focado
+sample-messages-static-heart-cant-take = meu coração não aguenta isso
+sample-messages-static-tt-hello = oiii tiktok marcando presença 💗
+sample-messages-static-here-every-night = toda noite aqui kkk
+sample-messages-static-earned-this = mereceu demais
+sample-messages-static-so-clean = jogou limpo demais
+sample-messages-static-kettle-crew = tropa da kettle mandando salve
+sample-messages-static-what-did-i-miss = pera o que eu perdi
+sample-messages-static-first-try = passou de primeira kkk
+sample-messages-static-first-stream = oi! primeira live que pego ao vivo
+sample-messages-static-skips-chest = continua pulando todos os baús
+sample-messages-static-finally = FINALMENTE
+sample-messages-static-pink-believers = quem apostou no rosa tá lucrando
+sample-messages-line-true = verdade
+sample-messages-line-clean = limpo demais
+sample-messages-line-no-shot = sem chance
+sample-messages-line-real = real
+sample-messages-line-no-way-caps = NEM FERRANDO
+sample-messages-line-wait-what = pera quê
+sample-messages-line-whos-winning = quem tá ganhando
+sample-messages-line-chat-is-this-real = chat isso é real
+sample-messages-line-actually-insane = insano demais
+sample-messages-line-so-locked-in = tá muito focado
+sample-messages-line-mods-where = cadê os mods
+sample-messages-line-clip-it = clipa isso
+sample-messages-line-unlucky = azar demais
+sample-messages-line-so-back = voltamos com tudo
+sample-messages-line-so-over = acabou tudo
+sample-messages-line-run-it-back = vai de novo
+sample-messages-line-one-more = só mais uma
+sample-messages-line-music-slaps = que música boa qual o nome
+sample-messages-line-hi-work = salve do trabalho
+sample-messages-line-hi-class = salve da aula
+sample-messages-line-how-so-good = como ele é tão bom
+sample-messages-line-that-timing = que timing perfeito
+sample-messages-line-he-cooked = ele amassou
+sample-messages-line-let-him-cook = deixa ele jogar
+sample-messages-line-did-bro-really = ele fez isso mesmo
+sample-messages-line-this-the-one = agora vai
+sample-messages-line-bg-noise = deixando de fundo enquanto trabalho
+sample-messages-line-chat-be-nice = chat se comportem
+sample-messages-line-context = contexto?
+sample-messages-line-brb-cat = já volto vou dar ração pro meu gato
+sample-messages-line-i-was-here = eu estava aqui
+sample-messages-line-how-long-live = tá em live há quanto tempo
+sample-messages-line-song-name = nome da música?
+sample-messages-line-so-close = passou muito perto
+sample-messages-line-gn-chat = boa noite chat
+sample-messages-line-hydrate = bebe água
+sample-messages-answer-called-it = você cantou a bola
+sample-messages-answer-lol-same = kkk eu também
+sample-messages-answer-hi = oi!
+sample-messages-answer-first-try = foi de primeira
+sample-messages-answer-in-panels = tá nos painéis
+sample-messages-first-time-here = oi! primeira vez aqui
+sample-messages-first-just-found = acabei de achar essa live
+sample-messages-first-front-page = olá vindo da página inicial
+sample-messages-first-caught-live = primeira live que pego ao vivo
+sample-messages-cheer-clutch-tax = taxa do clutch
+sample-messages-cheer-for-the-play = pela jogada
+sample-messages-link-clip = clipe
+sample-messages-link-this-one = esse aqui
+sample-messages-gif-this-stream = essa live agora
+sample-messages-gif-chat-rn = o chat agora
+sample-messages-gif-me-watching = eu assistindo isso
+sample-messages-giant-he-did-it = ELE CONSEGUIU
+sample-messages-giant-lets-go = BORA
+sample-messages-giant-no-way = sem chance
+
+# Wave 2: settings search index, settings tree, and chat hover moderation
+hover-mod-buttons-10m = 10 min
+settings-tree-palette-subtitle-page = Configurações · { $page }
+settings-tree-palette-subtitle-chat = Configurações · Chat › { $subpage }
+settings-page-appearance-layout = Aparência e layout
+settings-page-events-cards = Eventos e cartões
+settings-page-highlights-filters = Destaques e filtros
+settings-page-input-tools = Digitação e ferramentas
+settings-page-stream-overlay = Overlay de live
+settings-page-storage-backup = Armazenamento e backup
+settings-row-starting-a-poll-or-prediction = Iniciar enquete ou previsão
+settings-row-auto-message-timer = Temporizador de mensagem automática
+settings-row-custom-highlight-sounds = Sons de destaque personalizados
+settings-row-automod-held-messages = Mensagens retidas pelo AutoMod
+settings-row-stream-overlay = Overlay de live
+settings-row-overlay-profiles = Perfis de overlay
+settings-row-undo-and-redo = Desfazer e refazer
+settings-row-paints = Paints
+settings-row-emote-changes = Alterações de emotes
+settings-row-platform-accounts = Contas de plataformas
+settings-row-discord-rich-presence = Discord Rich Presence
+settings-row-live-channels = Canais ao vivo
+settings-row-favorite-channels-live = Favoritos ao vivo
+settings-row-favorite-category-changes = Mudança de categoria de um favorito
+settings-row-mentions-and-replies = Menções e respostas
+settings-row-whispers = Sussurros
+settings-row-new-badges = Novos distintivos
+settings-row-gift-subs = Inscrições de presente
+settings-row-earned-rewards = Recompensas ganhas
+settings-row-app-updates = Atualizações do app
+settings-row-update-straight-from-the-toast = Atualizar direto pelo aviso
+settings-row-streamers = Streamers
+settings-row-snippet-manager = Gerenciador de snippets
+settings-row-application = Aplicativo
+settings-row-navigation = Navegação
+settings-row-player-shortcuts = Atalhos do player
+settings-row-moderation-shortcuts = Atalhos de moderação
+settings-row-chat-shortcuts = Atalhos do chat
+settings-row-multi-view-shortcuts = Atalhos de multivisualização
+settings-row-community-discord = Discord da comunidade
+settings-row-join-the-discord = Entrar no Discord
+settings-desc-choose-which-action-buttons-follow-7ac1 = Escolha quais botões de ação (seguir, inscrever-se, criar clipe, músicas, compartilhar, clipes e VODs, adicionar ao MultiNook, atualizar, fechar) aparecem no canto superior direito do player. Músicas identifica a faixa tocando e abre suas músicas. Antes "Botões de sobreposição do player".
+settings-desc-scroll-the-mouse-wheel-over-1dd4 = Role a roda do mouse sobre o vídeo para aumentar ou diminuir o volume com uma só mão. Antes "Rolar para alterar o volume".
+settings-desc-scroll-down-over-the-player-fbe9 = Role para baixo sobre o player (com Shift quando a roda controla o volume) para abrir o painel Sobre do canal sobre a transmissão. Antes "Rolar para abrir Sobre o canal".
+settings-desc-click-the-video-to-pause-f233 = Clique no vídeo para pausar ou retomar a transmissão. Desativado, o clique apenas sai da caixa de chat para que Espaço, M e as outras teclas do player funcionem sem pausar.
+settings-desc-click-the-scroll-wheel-or-9819 = Clique com a roda ou o botão do meio do mouse sobre o player para silenciar ou ativar o som sem usar o teclado. Antes "Clique do meio para silenciar".
+settings-desc-click-the-scroll-wheel-or-36c9 = Clique com a roda ou o botão do meio do mouse em um card na tela inicial ou em um canal na barra lateral para abri-lo no MultiNook em multivisualização ao lado da live atual.
+settings-desc-how-much-one-mouse-wheel-f67c = Quanto cada passo da roda do mouse altera o volume, de 1 a 25%. Também usado pelos atalhos de aumentar e diminuir volume. Antes "Passo de volume".
+settings-desc-where-a-paused-live-stream-e6e8 = De onde uma live pausada retoma: do ponto em que você pausou ou pulando para o ao vivo. Retomar, ir para o ao vivo, atraso após pausa.
+settings-desc-reopening-a-past-broadcast-picks-054e = Reabrir uma transmissão anterior retoma de onde você parou, e o Início mantém uma fila de Continuar assistindo. Antes "Retomar VODs de onde parou".
+settings-desc-keep-continue-watching-and-your-be01 = Mantém Continuar assistindo e sua posição em cada VOD sincronizados em todos os StreamNook onde você entrar e nos apps da Twitch.
+settings-desc-continue-watching-also-shows-live-2bb3 = Continuar assistindo também mostra lives que você deixou pela metade, abrindo a gravação de onde você parou.
+settings-desc-when-a-stream-goes-offline-d2e8 = Muda automaticamente para outra transmissão quando a atual fica offline.
+settings-desc-when-the-channel-you-are-b342 = Quando o canal que você está assistindo fica offline, o StreamNook escolhe outra live e inicia para você. Antes "Ir para outra live quando esta terminar".
+settings-desc-the-most-watched-live-stream-b2df = A live mais assistida na mesma categoria ou um dos canais que você segue que esteja ao vivo agora. Antes "Para onde ir depois".
+settings-desc-a-toast-names-the-new-a75c = Um aviso mostra o nome do novo canal sempre que o StreamNook muda para você. Antes "Avisar quando mudar".
+settings-desc-when-the-streamer-raids-another-ab9c = Quando o streamer faz raid em outro canal, o StreamNook acompanha automaticamente (é preciso estar conectado). Antes "Seguir raids automaticamente".
+settings-desc-automatically-load-the-next-channel-caf5 = Carrega automaticamente o próximo canal da sua fila de transmissões quando a transmissão atual fica offline.
+settings-desc-automatically-advance-to-the-next-2925 = Avança automaticamente para o próximo canal na sua fila de transmissões se o streamer mudar de jogo ou categoria. Ótimo para farmar Drops.
+settings-desc-pass-over-offline-channels-in-594e = Pula canais offline na sua fila de transmissões até encontrar uma transmissão ao vivo, mantendo os canais offline na fila.
+settings-desc-a-channels-chat-while-it-7572 = O chat de um canal quando não está em live: tela offline, última transmissão e a própria live quando começar.
+settings-desc-when-the-stream-you-are-796f = Quando a live que você está assistindo termina, você permanece no chat do canal em vez de mudar para outro. Antes "Ficar no chat após o fim da live".
+settings-desc-codec-preferences-and-stream-resolve-5c47 = Preferências de codec e tempos de resolução da transmissão: tempo limite de conexão e intervalo de nova tentativa automática. Antes "Streaming".
+settings-desc-asks-twitch-for-av1-and-0e69 = Solicita à Twitch versões em AV1 e h265 (HEVC) junto com h264, que alguns canais oferecem com melhor qualidade usando a mesma largura de banda. Antes "AV1 e h265" e "Permitir streams AV1 e h265".
+settings-desc-how-long-streamnook-keeps-trying-8b24 = Por quanto tempo o StreamNook continua tentando abrir uma live antes de desistir, útil quando o canal acabou de entrar ao vivo. Antes "Continuar tentando por um tempo definido".
+settings-desc-how-long-to-wait-between-fb58 = Quanto tempo aguardar entre tentativas enquanto a live ainda não começou (0 significa tentativa única). Antes "Pausa entre tentativas".
+settings-desc-playback-behavior-autoplay-live-edge-56b5 = Comportamento de reprodução: reprodução automática, distância do ao vivo, baixa latência, buffer, qualidade, volume, proporção e silenciar. Antes "Player de vídeo".
+settings-desc-the-stream-starts-playing-the-5522 = A live começa a reproduzir assim que carrega, sem precisar apertar play. Antes "Reproduzir assim que a live abrir".
+settings-desc-the-keyboard-play-pause-key-fb80 = A tecla de reproduzir/pausar do teclado controla a live. Desative para que as teclas de mídia controlem seu player de música; vale após reiniciar.
+settings-desc-how-far-behind-the-live-ad5f = A distância que o player mantém do ao vivo; valores menores ficam mais próximos do tempo real (reabra a live para aplicar). Antes "Quão perto do ao vivo ficar".
+settings-desc-uses-the-low-latency-engine-5734 = Usa o motor de baixa latência para manter um atraso mínimo de forma fluida nos canais compatíveis. Antes "Baixa latência".
+settings-desc-shows-live-latency-beside-the-9149 = Mostra a latência ao vivo ao lado do botão LIVE na barra do player, com o estado e clique para voltar ao vivo. Atraso ao vivo, leitura de latência, estatísticas da barra da transmissão.
+settings-desc-how-much-video-the-player-c967 = Quanto vídeo o player mantém carregado à frente; mais é mais estável em conexões instáveis, mas adiciona atraso. Antes "Armazenar buffer até um limite".
+settings-desc-every-stream-opens-at-this-27e9 = Toda live abre nessa qualidade e você pode mudar quando quiser nos controles do player. Automático reduz quando a conexão oscila e sobe de volta ao normalizar. Antes "Qualidade inicial" e "Automático (Fonte)".
+settings-desc-resizing-the-window-snaps-to-2e5e = Redimensionar a janela ajusta automaticamente à proporção do vídeo para não exibir barras pretas. Antes "Manter janela em 16:9".
+settings-desc-letterbox-bar-color-cinema-mode-50b4 = Cor das barras letterbox. O Modo teatro usa barras pretas clássicas; desativado combina com o fundo do seu tema para o vídeo flutuar. Antes "Modo teatro".
+settings-desc-the-title-bar-slides-away-dd4f = A barra de título se oculta enquanto uma live toca para o vídeo preencher a janela; mova o mouse para a borda superior para trazê-la de volta.
+settings-desc-every-stream-opens-silent-until-5fd2 = Toda live abre sem som até você desativar o mudo. Antes "Iniciar lives silenciadas".
+settings-desc-the-volume-every-stream-opens-c43b = O volume em que toda live abre antes de você ajustar. Antes "Volume inicial".
+settings-desc-compressor-and-makeup-gain-to-dd65 = Compressor e ganho de compensação para equilibrar momentos altos e baixos e deixar a live mais alta sem distorção.
+settings-desc-evens-out-the-streams-loudness-96be = Equilibra o volume da live e o eleva além do controle de volume normal. Antes "Nivelamento" e "Ativar reforço de áudio".
+settings-desc-how-much-louder-to-make-ac4b = Quanto mais alta a live fica após a compressão (reforço de volume / ganho).
+settings-desc-threshold-ratio-knee-attack-and-78f8 = Controles de limite, taxa, curva, ataque e liberação para o compressor de áudio. Antes "Controles avançados do compressor".
+settings-desc-identify-the-music-playing-in-22f0 = Identifica a música tocando na live. Alimenta o comando /song e o botão de música do player, mostra o título e oferece links para Spotify, Apple Music, YouTube Music, Deezer, Tidal e mais.
+settings-desc-every-song-you-identified-newest-5d22 = Todas as músicas que você identificou, das mais recentes primeiro, com links e onde você as ouviu.
+settings-desc-how-many-seconds-of-audio-96e9 = Quantos segundos de áudio analisar; tempos maiores identificam melhor por cima de voz ou ruído, mas o resultado demora um pouco mais para aparecer.
+settings-desc-if-the-first-listen-finds-6f53 = Se a primeira escuta não encontrar nada, o StreamNook tenta novamente este número de vezes. Antes "Tentativas quando nada corresponder".
+settings-desc-the-player-glows-with-the-ca52 = O player brilha com as cores da transmissão, acompanhando o que aparece na tela para dar um clima diferente a cada live.
+settings-desc-how-close-to-live-the-abf6 = Quão perto do ao vivo o player fica, baixa latência e quanto vídeo mantém carregado à frente.
+settings-desc-the-window-shape-and-what-91b5 = Proporção da janela e o que envolve o vídeo: janela 16:9, barras do modo teatro e brilho ambiente.
+settings-desc-pick-a-color-theme-or-1749 = Escolha um tema de cor ou crie o seu. Os temas definem apenas a paleta; fonte e efeito de vidro são escolhidos à parte para combinar livremente. Temas principais: Frosted Glass, Standard Issue, OLED, Prism.
+settings-desc-how-see-through-and-frosted-b6a2 = O quanto cada superfície é translúcida e fosca em qualquer tema. 100% é o vidro característico; 0% remove transparência e desfoque para um visual totalmente sólido e opaco.
+settings-desc-interface-font-independent-of-the-604e = Fonte da interface, independente do tema. Combine qualquer fonte com qualquer tema: Satoshi, Twitch (Inter), Geist, Manrope, Outfit, Space Grotesk, Serif, Sistema ou uma fonte própria.
+settings-desc-use-any-font-you-want-0bf1 = Use qualquer fonte que quiser no app. Digite um nome como Poppins, Bebas Neue ou Rubik e ela carrega automaticamente.
+settings-desc-use-any-font-you-want-7dd1 = Use qualquer fonte que quiser no app. Digite um nome como Poppins, Bebas Neue ou Rubik para carregar automaticamente, ou o nome de uma fonte já instalada neste PC.
+settings-desc-saved-ways-for-chat-to-0c4f = Modos salvos de visual e filtros do chat, como Assistindo, Fazendo live, Moderando e Chat rápido, para alternar quando quiser.
+settings-desc-automatically-switch-to-a-chat-2b7a = Muda automaticamente para um perfil de chat enquanto OBS, Streamlabs ou Prism Live Studio estiverem abertos, mesmo com o modo streamer desligado.
+settings-desc-show-or-hide-the-bar-dbdf = Mostre ou oculte a barra acima do chat (cabeçalho), escolha os itens e arraste para ordenar: chats vinculados, visual e filtros, perfil de chat, guarda-roupa, espectadores, mensagem fixada, traduzir, buscar e destacar.
+settings-desc-show-a-translate-action-on-4541 = Mostra uma ação de traduzir nas mensagens do chat para traduzir linhas sob demanda preservando emotes, menções e links.
+settings-desc-choose-the-language-chat-messages-d445 = Escolha o idioma para o qual as mensagens do chat serão traduzidas, ou siga automaticamente o idioma do app e do dispositivo.
+settings-desc-automatically-translate-auto-translate-new-a09c = Traduz automaticamente novas mensagens em todos os chats abertos e mostra em quais chats você ativou individualmente.
+settings-desc-translate-every-language-only-the-d8ea = Traduz todos os idiomas, apenas os idiomas escolhidos ou todos exceto os que você já lê.
+settings-desc-the-languages-downloaded-for-translating-51e1 = Idiomas baixados para traduzir o chat, quanto espaço cada um ocupa e opções para baixar mais antes ou remover. A tradução é privada e funciona offline.
+settings-desc-merge-the-twitch-youtube-kick-d811 = Reúne o chat da Twitch, YouTube, Kick e TikTok de um streamer em um único feed. Antes "Combinar chat entre plataformas".
+settings-desc-look-for-a-kick-or-382b = Procura um canal do Kick ou YouTube com o mesmo nome ao abrir uma live; se encontrar, fica disponível no botão + do cabeçalho do chat. Antes "Sugerir vínculos".
+settings-desc-show-a-small-platform-logo-34b2 = Mostra um pequeno logo da plataforma nas mensagens vindas de outra plataforma. Antes "Marcar de onde veio a mensagem".
+settings-desc-choose-which-platforms-may-join-06b6 = Escolha quais plataformas podem entrar no chat combinado: Twitch, YouTube, Kick e TikTok. Antes "Plataformas a incluir".
+settings-desc-choose-where-to-display-the-8b4f = Escolha onde exibir a janela do chat (direita, embaixo) ou oculte-a completamente.
+settings-desc-dock-chat-to-the-left-085a = Encaixe o chat à esquerda, à direita ou abaixo do player, ou oculte-o para o vídeo ocupar toda a janela. Antes "Onde o chat fica".
+settings-desc-auto-claim-the-bonus-chest-a84a = Coleta automaticamente o baú de bônus de pontos do canal na live que você está assistindo.
+settings-desc-collects-the-bonus-chest-on-7bf4 = Coleta o baú de bônus na live que você está assistindo assim que ele aparece. Antes "Coletar baús de bônus automaticamente".
+settings-desc-your-progress-toward-drops-on-c435 = Seu progresso em Drops no canal que você está assistindo, direto no chat.
+settings-desc-live-chat-shows-everything-while-e6db = Chat ao vivo mostra tudo, enquanto Principais mensagens é a visualização filtrada do YouTube que mantém chats muito rápidos legíveis. Antes "Qual chat ler".
+settings-desc-what-live-channel-activity-shows-4b7d = Quais atividades ao vivo do canal aparecem enquanto você assiste: enquetes, previsões e resgates de pontos do canal. Desative qualquer uma para manter o chat limpo.
+settings-desc-show-a-live-poll-card-c7ea = Mostra um card de enquete ao vivo no topo do chat quando o streamer abre uma, com a contagem de votos em tempo real.
+settings-desc-show-a-live-prediction-card-c26b = Mostra um card de previsão ao vivo no topo do chat com as opções e o total de pontos apostados.
+settings-desc-on-your-own-channel-the-7af6 = No seu próprio canal, o botão Ferramentas ao lado da caixa de mensagem traz Iniciar enquete e Iniciar previsão, com opções, duração, voto por pontos do canal e prévia ao vivo. Também acessível via /poll e /prediction. Antes o botão de gráfico.
+settings-desc-pick-which-card-sits-on-0955 = Escolha qual card fica no topo quando uma enquete e uma previsão acontecem ao mesmo tempo. Antes "Quando ambos estiverem ativos".
+settings-desc-show-the-hype-train-progress-e20d = Mostra a barra de progresso do Hype Train no topo do chat enquanto um Hype Train estiver ativo.
+settings-desc-throws-confetti-down-chat-whenever-243d = Solta confete no chat sempre que um Hype Train sobe de nível. Desative para desligar o confete completamente.
+settings-desc-hype-train-confetti-that-lands-2a0a = O confete do Hype Train que cai sobre a caixa de mensagem desaparece após alguns segundos; desativado, fica ali até você limpar.
+settings-desc-how-many-seconds-landed-confetti-fdd3 = Quantos segundos o confete acumulado fica antes de sumir, de 0 a 15 (0 s impede que o confete caia sobre a caixa de mensagem).
+settings-desc-a-card-at-the-top-95ab = Um card no topo do chat enquanto um canal arrecada para caridade na Twitch: a instituição, o valor arrecadado e o botão Doar.
+settings-desc-shows-a-chat-row-when-3cc1 = Mostra uma linha no chat quando alguém resgata uma recompensa que não envia mensagem própria, como recompensas sem texto. Antes "Resgates de pontos do canal".
+settings-desc-how-channel-points-messages-like-6048 = Como mensagens de pontos do canal, como Destacar minha mensagem, se destacam: degradê, cor uniforme (Sólido) ou barra à esquerda (Borda).
+settings-desc-the-tint-behind-channel-points-4422 = A cor de fundo atrás das mensagens de pontos do canal, como Destacar minha mensagem.
+settings-desc-shows-one-gifting-n-subs-025f = Mostra uma única linha "presenteou N inscrições" com os destinatários em presentes em lote, em vez de uma linha por presente. Antes "Recolher chuvas de subs de presente".
+settings-desc-lists-every-gifted-viewer-in-138e = Lista por padrão todos os espectadores presenteados em um lote agrupado, em vez de esconder nomes atrás de "+N outros". Seu próprio nome sempre fica em destaque.
+settings-desc-shows-the-chat-that-was-4e39 = Mostra ao lado do clipe o chat que estava ao vivo durante a gravação. Antes "Replay do chat em clipes".
+settings-desc-save-chat-to-plain-text-78b0 = Salva o chat em arquivos de texto simples enquanto você assiste: uma pasta por canal, um arquivo por dia. Pasta de logs, filtro por canal, horários, eventos e moderação.
+settings-desc-writes-chat-to-plain-text-9465 = Grava o chat em arquivos de texto simples enquanto você assiste: uma pasta por canal, um arquivo por dia. Antes "Salvar logs do chat".
+settings-desc-where-the-files-are-written-1c72 = Onde os arquivos são gravados. Use Procurar para escolher outra pasta ou Redefinir para voltar ao padrão. Antes "Pasta de logs".
+settings-desc-restrict-logging-to-specific-channels-4bbe = Restringe o registro a canais específicos. Deixe vazio para registrar todos os canais que você abrir. Antes "Registrar apenas estes canais".
+settings-desc-also-log-subscriptions-raids-announcements-3c51 = Registra também inscrições, raids, anúncios, suspensões e mensagens apagadas. Antes "Eventos e moderação".
+settings-desc-how-chat-messages-are-laid-87f8 = Como as mensagens do chat são exibidas: divisórias, linhas alternadas, espaçamento, tamanho e peso do texto, horários, animação e opacidade do histórico.
+settings-desc-how-a-pinned-message-shows-6cb4 = Como uma mensagem fixada aparece no topo do chat: aberta ou recolhida ao entrar, e se recolhida vira uma barra fina ou fica oculta.
+settings-desc-how-chatter-names-look-name-4fed = Aparência dos nomes no chat: prefixo e estilo, cores legíveis, distintivos e de terceiros, fotos de perfil, o @ antes do nome e paints e cosméticos do 7TV.
+settings-desc-hold-the-mention-or-reply-5ace = Mantém a cor de menção ou resposta atrás de toda a mensagem enquanto estiver na tela, em vez de apenas piscar.
+settings-desc-choose-whether-a-tinted-mention-535f = Escolha se uma menção ou resposta colorida usa um degradê suave ou um fundo preenchido discreto na linha toda.
+settings-desc-how-a-message-that-mentions-46d3 = Como mensagens que mencionam você se destacam: cores de menção e resposta, som, estilo das @menções (peso, itálico, pílula, cor), paint inline e exibição da mensagem respondida.
+settings-desc-a-mention-a-reply-to-2049 = Uma menção, resposta, palavra destacada ou sub de presente fica fixada no topo do chat caso você tenha se ausentado. Clique para ir até ela, X fecha uma e Limpar tudo remove todas. O tempo conta enquanto você usa o StreamNook.
+settings-desc-how-long-a-pin-counts-a044 = Por quanto tempo um item fixado conta enquanto você usa o StreamNook: 1, 2, 5, 10, 15, 30 ou 60 minutos, ou até você fechar.
+settings-desc-the-most-pins-at-the-4f9e = Máximo de itens fixados no topo do chat, de 1 a 25. Ao ultrapassar o limite, o mais antigo sai.
+settings-desc-a-sound-when-someone-s-3ff6 = Toca um som com volume próprio quando alguém menciona você com @ ou responde em qualquer chat aberto.
+settings-desc-how-mentions-look-in-chat-c9c2 = Como @menções aparecem no chat: peso (normal, médio, negrito), itálico, texto simples ou pílula, e cor própria do nome ou cor única.
+settings-desc-draws-a-thin-line-between-b949 = Desenha uma linha fina entre mensagens para facilitar a leitura em chats rápidos. Antes "Linhas entre mensagens".
+settings-desc-chat-animation-for-how-a-b02b = Animação de entrada para novas mensagens no chat: instantânea, esmaecer, deslizar ou subir.
+settings-desc-gives-every-other-message-a-5397 = Dá a cada segunda mensagem um fundo levemente diferente nas cores do seu tema para facilitar a leitura. Antes "Linhas alternadas de mensagem".
+settings-desc-adds-a-subtle-theme-matched-84ff = Adiciona um padrão ou brilho sutil nas cores do tema atrás das mensagens: brilho suave, grade de pontos, grade fina, malha aurora ou vinheta.
+settings-desc-blank-space-between-one-message-e8d2 = Espaço entre uma mensagem e a próxima; mais espaço mostra menos mensagens na tela. Antes "Espaçamento entre mensagens".
+settings-desc-how-much-room-each-message-998a = Quanto espaço cada mensagem recebe: Confortável, Compacto ou Twitch.
+settings-desc-a-me-message-is-written-1401 = Mensagens /me aparecem em itálico na cor do nome do usuário, como na Twitch. Desativado, ficam retas.
+settings-desc-a-me-messages-text-wears-517f = O texto de uma mensagem /me também usa o paint 7TV do usuário. Desativado, usa a cor de nome da Twitch e só o nome mantém o paint.
+settings-desc-briefly-flashes-any-message-that-9474 = Pisca brevemente qualquer mensagem que mencionar ou responder você para facilitar a visualização em chats rápidos. Antes "Piscar ao ser mencionado".
+settings-desc-shows-the-time-each-message-8648 = Mostra o horário em que cada mensagem foi enviada, ao lado do nome. Antes "Mostrar horários".
+settings-desc-beside-the-name-or-on-e00a = Ao lado do nome ou em uma linha própria acima da mensagem.
+settings-desc-shows-seconds-too-so-7-1a51 = Mostra os segundos também, exibindo 19:42:30 em vez de 19:42. Antes "Incluir segundos".
+settings-desc-shows-the-pinned-message-as-0931 = Mostra a mensagem fixada como uma barra compacta de uma linha ao entrar em um canal. Antes "Fixados começam recolhidos".
+settings-desc-shrinks-a-collapsed-pin-to-16c7 = Reduz um item fixado recolhido a uma barra fina clicável para expandir, ou oculta completamente. Antes "Estilo do fixado recolhido".
+settings-desc-the-mark-between-a-name-599d = O símbolo entre o nome e a mensagem, como dois-pontos ou uma seta. Antes "Separador de nome".
+settings-desc-colors-the-separator-bar-dot-f401 = Colore o separador, a barra, o ponto, os colchetes ou o selo com a cor do usuário ou o destaque do seu tema.
+settings-desc-the-highlight-color-on-messages-129f = A cor de destaque nas mensagens que mencionam você. Antes "Cor de menção".
+settings-desc-the-color-that-marks-replies-2ffb = A cor que marca respostas em uma conversa. Antes "Cor de respostas em thread".
+settings-desc-show-rich-preview-cards-when-1617 = Mostra cards de prévia detalhados quando links são enviados no chat: fontes confiáveis e encurtamento de links. Antes "Prévias de links".
+settings-desc-off-keeps-links-as-plain-4ff2 = Desativado mantém links como texto simples, Card + Link adiciona a prévia abaixo e Limpo mostra só o card. Antes "Estilo" e "Como os links aparecem".
+settings-desc-shows-each-link-as-a-c3c0 = Mostra cada link como um rótulo compacto com o site e um caminho curto, em vez da URL completa. Antes "Encurtar links".
+settings-desc-links-from-trusted-sites-expand-c8b4 = Links de sites confiáveis abrem a prévia automaticamente; os demais exibem o botão Carregar prévia.
+settings-desc-customize-emote-display-inline-size-8a47 = Personalize a exibição dos emotes: tamanho no chat, tamanho ao passar o mouse e espaçamento.
+settings-desc-scales-emotes-in-chat-relative-66b1 = Redimensiona os emotes no chat em relação ao texto, sendo 1,00x o tamanho padrão. Antes "Tamanho dos emotes".
+settings-desc-how-large-an-emote-grows-25d5 = Quanto um emote aumenta ao passar o mouse por cima, no chat e no menu de emotes. Antes "Tamanho do emote ao passar o mouse".
+settings-desc-space-on-each-side-of-062d = Espaço em cada lado de um emote; valores negativos permitem que emotes vizinhos se sobreponham. Antes "Espaçamento dos emotes".
+settings-desc-quality-of-life-behavior-for-dd7d = Recursos práticos para a caixa de mensagem: contorno de mensagens duplicadas e envio rápido.
+settings-desc-adds-an-invisible-character-when-7b23 = Adiciona um caractere invisível ao repetir uma mensagem para a Twitch não bloquear o segundo envio. Antes "Enviar a mesma mensagem duas vezes".
+settings-desc-sends-the-message-and-leaves-1897 = Envia a mensagem e mantém o texto na caixa para reenviar imediatamente. Antes "Ctrl+Enter envia e mantém o texto".
+settings-desc-underline-misspelled-words-in-the-4ed2 = Sublinha palavras com erro na caixa de mensagem e sugere correções no clique direito. Emotes, nomes, comandos e links são ignorados. Antes "Verificar ortografia ao digitar".
+settings-desc-words-you-have-taught-the-e585 = Palavras que você ensinou ao corretor ortográfico para parar de marcá-las. Adicione ou remova itens aqui. Antes "Dicionário do corretor".
+settings-desc-tells-you-when-a-channel-8786 = Avisa quando um canal restringe quem pode falar (somente emotes, seguidores, inscritos, modo lento ou chat único), no lugar do texto da caixa ou sempre como selo, com contagem regressiva no botão de enviar durante o modo lento.
+settings-desc-when-it-limits-you-names-0595 = "Quando limitar você" exibe o modo no lugar do texto da caixa apenas enquanto impedir o envio. "Sempre" mantém um pequeno selo no fim da caixa sempre que um modo estiver ativo. Antes "Selo" e "Texto de apoio".
+settings-desc-leave-the-message-box-empty-f95f = Deixa a caixa de mensagem vazia em vez de mostrar o texto de convite. Avisos úteis, como somente leitura ou somente inscritos, continuam aparecendo. Antes "Ocultar texto de apoio".
+settings-desc-scales-the-message-box-text-7a86 = Ajusta o tamanho do texto da caixa de mensagem para acompanhar a fonte do chat em vez de ficar fixo em 14px.
+settings-desc-shows-recognized-emotes-in-a-31d3 = Mostra os emotes reconhecidos em uma faixa compacta acima da caixa enquanto você digita para confirmar antes de enviar.
+settings-desc-remove-the-emote-button-the-ca76 = Remove o botão de emotes de dentro da caixa de mensagem junto com o menu de emotes, GIFs e comandos. Tab, busca com : e digitar / continuam funcionando. Antes "Ocultar botão de emotes".
+settings-desc-which-tab-the-emote-picker-800e = Em qual aba o seletor de emotes abre primeiro. Volta ao padrão do canal quando essa aba não estiver disponível.
+settings-desc-show-your-channel-points-and-dd11 = Mostra seus pontos do canal e bits ao lado do botão de carteira sempre, só ao passar o mouse ou oculta o botão. Mesmo oculto, ele reaparece quando há um baú de bônus esperando. Antes "Saldo de pontos" e "Saldo de pontos do canal".
+settings-desc-a-n-rises-off-the-2009 = Sobe um "+N" no botão da carteira a cada ganho de pontos (assistindo, baú de bônus, previsões) e bits comprados, ou apenas no baú de bônus. Passe o mouse para ver o motivo.
+settings-desc-hides-your-bits-balance-on-61c8 = Oculta seu saldo de bits no botão da carteira e no card ao passar o mouse, mantendo os pontos do canal visíveis.
+settings-desc-tab-cycles-forward-through-matching-ebda = Tab avança pelos emotes correspondentes na caixa de chat e Shift+Tab volta. Antes "Completar com Tab" e "Completar emotes com Tab".
+settings-desc-press-tab-to-complete-the-8210 = Pressione Tab para completar o emote que você está digitando, em carrossel ou lista. Antes "Completar nomes de emotes com Tab".
+settings-desc-carousel-completes-in-place-and-f7e5 = Carrossel completa direto no texto e alterna; Lista mostra todos os emotes disponíveis e filtra conforme você digita. Antes "O que o Tab abre".
+settings-desc-type-and-a-letter-to-1d62 = Digite : e uma letra para abrir o menu de emotes e ver de onde cada um vem. Antes "Lista com dois-pontos" e "Mostrar lista de emotes ao digitar :".
+settings-desc-shows-matching-emotes-as-soon-16ca = Mostra emotes correspondentes assim que você digita 3 ou mais letras do nome, sem precisar de : antes. Pressione Tab para completar.
+settings-desc-filters-the-open-emote-picker-e357 = Filtra o seletor de emotes aberto enquanto você digita na caixa de mensagem. Escolher um emote substitui a palavra digitada.
+settings-desc-starts-with-needs-the-emote-f4fc = "Começa com" exige que o emote inicie com o texto digitado; "Contém" encontra em qualquer parte do nome ao digitar após dois-pontos ou inline.
+settings-desc-starts-with-needs-the-emote-3c1a = "Começa com" exige que o emote inicie com o texto digitado; "Contém" encontra em qualquer parte do nome. Antes "Como os nomes correspondem".
+settings-desc-also-cycles-through-the-names-2df0 = Também alterna pelos nomes de quem está atualmente no chat. Antes "Completar nomes de usuários também".
+settings-desc-deleted-messages-shared-chat-messages-0b9f = Mensagens apagadas, chat compartilhado, pausa ao passar o mouse, rolagem suave ao retomar e quantas mensagens o chat mantém.
+settings-desc-chats-you-keep-open-beside-0b07 = Chats que você mantém abertos ao lado da live e como alternar entre eles.
+settings-desc-switch-docked-chats-from-a-fe84 = Alterne entre chats encaixados por uma lista ou por uma barra de abas abaixo do cabeçalho do chat.
+settings-desc-how-a-message-looks-once-39ec = Como uma mensagem aparece depois que um moderador apaga, suspende ou bane o autor: riscada, esmaecida, em itálico com motivo, inalterada ou removida.
+settings-desc-hides-messages-that-came-from-c67d = Oculta mensagens vindas do outro canal em um Chat Compartilhado da Twitch para ver apenas os usuários deste canal. Antes "Ocultar mensagens de chat compartilhado".
+settings-desc-chat-also-pauses-while-your-d9bc = O chat também pausa enquanto o mouse está sobre ele e retoma sozinho ao afastar ou ficar parado; rolar para cima sempre pausa o chat.
+settings-desc-keep-chat-paused-for-as-ad18 = Mantém o chat pausado enquanto o mouse permanecer sobre ele e só começa a contagem quando sair.
+settings-desc-how-long-chat-waits-after-d540 = Quanto tempo o chat espera depois que o mouse para ou sai antes de voltar a rolar.
+settings-desc-draws-a-mentioned-name-in-9653 = Exibe o nome mencionado com o paint 7TV da pessoa em vez de uma cor sólida. Antes "Aplicar paint em @menções no texto".
+settings-desc-show-just-the-emote-name-da6e = Mostra apenas o nome do emote ao passar o mouse em vez da dica completa. Antes "Dicas compactas de emotes".
+settings-desc-applies-frankerfacez-modifiers-wide-flips-1c0f = Aplica modificadores do FrankerFaceZ (largo, espelhado, arco-íris, tremor) ao emote anterior, como no FFZ. Antes "Efeitos de emotes FFZ".
+settings-desc-applies-betterttv-modifiers-w-wide-ae2a = Aplica modificadores do BetterTTV (w! largo, h! e v! espelhado, c! amaldiçoado, p! festa, s! tremor) ao emote seguinte, como no BetterTTV. Antes "Modificadores de emotes BetterTTV".
+settings-desc-hide-chat-messages-from-streamelements-1b5a = Oculta mensagens do StreamElements, Nightbot, Moobot e outros bots conhecidos em todos os canais. Apenas local; nada é enviado à plataforma. Antes "Ocultar bots conhecidos".
+settings-desc-users-whose-messages-never-appear-6933 = Usuários cujas mensagens nunca aparecem no seu chat em nenhuma plataforma. Adicione nomes aqui ou pelo card do usuário no chat. Antes "Em todo lugar".
+settings-desc-users-hidden-only-in-a-8a70 = Usuários ocultos apenas em um canal, adicionados pelo card enquanto você assistia. Remova um nome para voltar a ver as mensagens. Antes "Por canal" e "Ocultos em um canal".
+settings-desc-hide-any-message-containing-a-66b7 = Oculta em todos os canais qualquer mensagem contendo uma palavra, frase ou expressão regular, avaliada antes de chegar ao chat.
+settings-desc-saved-message-filters-mods-only-0012 = Filtros de mensagens salvos (só mods, só inscritos, menções, resgates, links, expressões personalizadas). Aplique pelo cabeçalho do chat. Antes "Filtros salvos".
+settings-desc-how-many-recent-messages-per-2c8a = Quantas mensagens recentes por canal o Ctrl+F pode pesquisar. Mantidas no backend Rust, fora da tela do chat. Antes "Até onde a busca alcança".
+settings-desc-collapse-or-fold-a-run-8eab = Agrupa uma sequência da mesma mensagem em uma linha com contador como x12, numera no lugar ou deixa como está. Ajuda em ondas de copypasta ou spam de emote. Antes "Modo" e "Quando uma mensagem se repete".
+settings-desc-whether-nearly-identical-messages-count-7dfe = Define se mensagens quase idênticas contam como repetidas (ignorando maiúsculas, espaços extras e pontuação final) ou apenas cópias exatas. Antes "Quão parecidas devem ser".
+settings-desc-how-many-copies-before-the-6034 = Quantas cópias até o contador aparecer, por quanto tempo entram na mesma sequência e qual cor o contador usa. Antes "Limite, janela e cor do contador".
+settings-desc-keep-messages-from-the-broadcaster-60ea = Mantém mensagens do streamer, moderadores e VIPs em linhas próprias e opcionalmente exibe tudo nos canais que você modera para nada passar despercebido. Antes "Nunca agrupar mods, VIPs ou o streamer".
+settings-desc-whether-clicking-someone-in-chat-5c0e = Define se clicar em alguém no chat abre primeiro as mensagens recentes ou o perfil. Você pode alternar entre os dois no card de qualquer forma. Antes "Abrir nas mensagens".
+settings-desc-pick-the-rows-the-user-e524 = Escolha quais linhas o card do usuário exibe: entrada na Twitch, seguindo desde, canais seguidos, usuários no chat, ex-inscrito, última live, há quanto tempo e link do perfil 7TV. Oculte o que não usa. Antes "Detalhes exibidos no card".
+settings-desc-shows-a-chat-notice-when-e87c = Mostra um aviso no chat quando um mod adiciona, remove ou renomeia um emote 7TV no canal. Antes "Avisos de atualização de emotes 7TV".
+settings-desc-animates-the-scroll-back-to-a63c = Anima a rolagem de volta ao final ao clicar em Retomar ou quando a pausa ao passar o mouse termina; a rolagem automática para novas mensagens continua instantânea. Antes "Rolagem suave ao retomar".
+settings-desc-how-many-messages-each-chat-fed4 = Quantas mensagens cada chat mantém na tela para rolar para trás; mais histórico usa mais memória. Antes "Histórico" e "Buffer de mensagens".
+settings-desc-groups-incoming-messages-over-a-43e6 = Agrupa mensagens recebidas em um curto intervalo para deixar chats muito rápidos mais fáceis de ler, mantendo a moderação e suas mensagens instantâneas.
+settings-desc-some-paints-stack-several-drop-f98b = Alguns paints do 7TV empilham várias sombras para legibilidade; mantenha todas, apenas uma ou nenhuma se os nomes parecerem carregados. Antes "Sombras de paint".
+settings-desc-a-streamnook-members-atmosphere-behind-e3ee = A atmosfera de um membro StreamNook atrás das mensagens dele. Desativado mantém todas as mensagens simples; o perfil continua exibindo.
+settings-desc-choose-whose-picture-shows-across-6bfd = Escolha qual foto de perfil aparece em todo o app: 7TV (a foto definida no 7TV ou a da plataforma) ou Twitch (sempre a da plataforma, sem consultas ao 7TV). Antes "Fotos de perfil do 7TV".
+settings-desc-animate-profile-pictures-always-moves-29a1 = Anima fotos de perfil: Sempre anima todas as fotos 7TV, Ao passar o mouse anima cards de perfil e itens apontados, Nunca mantém todas estáticas. Independente do ajuste de movimento.
+settings-desc-how-highlights-look-across-every-6619 = Aparência dos destaques em todos os tipos: frases, usuários, distintivos e eventos internos. Estilo, opacidade, piscar da janela e marcações na barra de rolagem.
+settings-desc-how-a-highlighted-message-is-8e59 = Como uma mensagem destacada é enfatizada (tom padrão e outros estilos). Antes "Estilo de exibição".
+settings-desc-strength-of-the-highlight-tint-e3c7 = Intensidade da cor de destaque atrás de uma mensagem correspondente. Antes "Opacidade do destaque".
+settings-desc-flash-the-window-title-bar-d6ba = Faz a barra de título da janela piscar quando um destaque dispara com o app em segundo plano. Antes "Piscar título da janela sem foco".
+settings-desc-colored-ticks-on-the-chat-fded = Marcações coloridas na barra de rolagem do chat indicando menções, subs, anúncios, mensagens fixadas e destaques para ver o que você perdeu ao rolar para cima.
+settings-desc-which-messages-get-a-scrollbar-1f94 = Quais mensagens ganham marcação na barra de rolagem: menções e respostas, destaques, fixadas, anúncios, subs, resgates, raids e primeiras mensagens.
+settings-desc-streamnook-native-chat-highlights-for-ff69 = Destaques nativos do StreamNook para membros Ethereal e Mythic e alertas entre canais quando outro membro do StreamNook envia mensagem.
+settings-desc-highlight-chat-messages-that-match-4e53 = Destaca mensagens que correspondem a palavras, nomes ou padrões, com piscada ou cor fixa usando Manter colorido. Suas menções e respostas já são sempre destacadas; estas são extras. Suporta som, volume e intervalo por frase.
+settings-desc-auto-highlight-messages-from-certain-7b98 = Destaca automaticamente mensagens de certos participantes: primeira mensagem, usuários que retornam, suas próprias mensagens e anúncios de raid. Antes "Destaques de eventos" e "Destaques de eventos integrados".
+settings-desc-highlight-a-chatters-very-first-cecf = Destaca a primeira mensagem de um participante no canal.
+settings-desc-highlight-the-first-message-from-e73f = Destaca a primeira mensagem de um usuário que está retornando.
+settings-desc-highlight-messages-you-send-148a = Destaca as mensagens que você envia.
+settings-desc-highlight-raid-announcement-messages-2716 = Destaca mensagens de anúncio de raid.
+settings-desc-always-highlight-messages-from-specific-f465 = Destaca sempre mensagens de usuários específicos pelo login, sem diferenciar maiúsculas. Suporta som, volume e intervalo por usuário.
+settings-desc-highlight-every-message-from-users-b75f = Destaca toda mensagem de usuários com um distintivo específico da Twitch. Use nome/versão (ex.: moderator/1) ou nome/* para qualquer versão. Suporta som, volume e intervalo por distintivo.
+settings-desc-define-your-own-chat-commands-649d = Crie seus próprios comandos de chat com expansões e preenchimento automático.
+settings-desc-auto-post-a-message-into-a899 = Envia automaticamente um lembrete no chat para o streamer: a cada N minutos, após um atraso, em um horário, por tempo de live ou por palavra-chave. Pode repetir várias vezes e também ser criado com /remind.
+settings-desc-schedule-a-recurring-or-one-5e4e = Agende uma mensagem única ou recorrente no chat usando o comando /remind.
+settings-desc-nicknames-youve-set-for-individual-881e = Apelidos que você definiu para participantes do chat. Visíveis apenas para você. Defina ou remova um apelido pelo card de perfil no chat. Antes "Substituições de usuário".
+settings-desc-12-hour-or-24-hour-8c52 = Horários no formato de 12 ou 24 horas ao lado das mensagens do chat.
+settings-desc-play-animated-emotes-always-only-ca90 = Reproduz emotes animados sempre, só ao passar o mouse ou nunca (primeiro quadro). Nunca é a opção mais leve para a GPU. Antes "Animar emotes".
+settings-desc-dim-the-older-messages-scrollback-5929 = Esmaece as mensagens antigas carregadas ao entrar no chat para que as mensagens ao vivo se destaquem. Antes "Opacidade do histórico".
+settings-desc-show-pronouns-from-pronouns-alejo-1900 = Mostra pronomes de pronouns.alejo.io no card do usuário. Desativado por padrão; faz uma pequena consulta externa por pessoa.
+settings-desc-a-private-note-on-each-e010 = Uma nota privada para cada usuário, mantida mesmo se ele mudar de nome e exibida no card do usuário.
+settings-desc-use-your-own-audio-files-32af = Use seus próprios arquivos de áudio como sons de destaque; eles aparecem em todos os seletores de som de destaque.
+settings-desc-upload-a-picture-from-the-96ed = Envie uma imagem pelo menu de emotes e o link entra direto na sua mensagem.
+settings-desc-paste-a-screenshot-into-the-1f33 = Cole uma captura de tela na caixa de chat e o StreamNook envia para o host escolhido e insere o link. Antes "Colar imagens para enviar".
+settings-desc-choose-where-your-pictures-are-ef1a = Escolha onde suas imagens são hospedadas: i.nuuls.com, kappa.lol, imgdrip.com, catbox.moe, Litterbox (72 h), uguu.se (3 h) ou seu próprio servidor. Antes "Host de imagens".
+settings-desc-keep-chat-tucked-against-its-a069 = Mantém o chat recolhido na borda esquerda ou direita e desliza para fora quando você aproxima o mouse daquele lado, em janela ou no modo teatro.
+settings-desc-when-the-window-is-taller-8e32 = Quando a janela é mais alta do que larga, apenas vídeo e chat ficam na tela: o vídeo ocupa toda a largura e o chat preenche o espaço abaixo.
+settings-desc-in-the-vertical-layout-tuck-9ca9 = No layout vertical, oculta a barra de título até você mover o mouse para a borda superior.
+settings-desc-in-the-vertical-layout-tuck-dc42 = No layout vertical, oculta a barra lateral até você mover o mouse para a borda esquerda.
+settings-desc-bring-chat-up-over-the-7900 = Abre o chat sobre o player em tela cheia sem sair dela, pelo botão de chat ou pela tecla C. O chat flutua como uma coluna translúcida sobre o vídeo. Antes "Chat em tela cheia" e "Sobreposição".
+settings-desc-how-solid-the-full-screen-9eae = O quanto a coluna do chat em tela cheia é opaca atrás das mensagens; valores menores deixam mais do vídeo aparecer. Antes "Opacidade".
+settings-desc-full-screen-chat-column-width-6076 = Largura da coluna do chat em tela cheia, de 240 a 640 pixels.
+settings-desc-which-edge-the-full-screen-fcd7 = Em qual borda a coluna do chat em tela cheia aparece; Automático segue a posição do chat.
+settings-desc-shifts-the-video-aside-so-9c3a = Desloca o vídeo para o lado para o chat em tela cheia ficar ao lado da live sem cobri-la. Arraste a borda interna para redimensionar.
+settings-desc-the-full-screen-chat-column-1f69 = A coluna do chat em tela cheia desaparece junto com os controles do player e volta ao mover o mouse. Desativado, fica visível até você fechar.
+settings-desc-show-super-chat-amounts-converted-8707 = Mostra os valores do Super Chat convertidos para uma única moeda ou como foram enviados.
+settings-desc-the-live-poll-and-prediction-fa63 = Os cards ao vivo de enquete e previsão no topo do chat: mostrar ou ocultar cada um, iniciar enquetes recolhidas e definir qual fica por cima.
+settings-desc-the-hype-train-bar-at-8614 = A barra do Hype Train no topo do chat e o confete ao subir de nível: se o confete some sozinho e em quanto tempo.
+settings-desc-the-fundraiser-card-at-the-ac87 = O card de arrecadação beneficente no topo do chat com o botão Doar enquanto um canal arrecada para caridade na Twitch.
+settings-desc-opens-live-polls-as-their-12e3 = Abre enquetes ao vivo apenas como barra de cabeçalho em vez de expandidas para não tomar o topo do chat.
+settings-desc-opens-live-predictions-as-their-4d01 = Abre previsões ao vivo apenas como barra de cabeçalho em vez de expandidas. Previsões já fechadas aguardando resultado sempre abrem recolhidas.
+settings-desc-how-subs-resubs-gifts-bits-9ccd = Como subs, resubs, presentes, bits e sequências de visualização aparecem: cards coloridos, linha simples com contorno ou linha simples sem destaque. Antes "Estilo".
+settings-desc-the-ring-color-for-outlined-a1b6 = A cor da borda para linhas de eventos com contorno. Deixe no padrão para seguir a cor de destaque do tema.
+settings-desc-a-short-highlight-when-an-8474 = Um destaque breve quando uma linha de evento chega: brilho, pulso ou faísca ao redor da borda. Antes "Brilho".
+settings-desc-keep-the-event-arrival-effect-9b8d = Mantém o efeito de chegada do evento em repetição em vez de tocar apenas uma vez.
+settings-desc-bits-cheers-as-their-own-d8f5 = Mostra Cheers de bits em um card próprio com a gema ou como mensagem normal com cheermotes no texto.
+settings-desc-your-own-sentence-for-each-fab5 = Sua própria frase para cada tipo de evento, com marcadores como {"{"}username{"}"} e {"{"}months{"}"}. Antes "Texto".
+settings-desc-choose-which-events-show-in-305e = Escolha quais eventos aparecem no chat por plataforma (Twitch, YouTube, Kick, TikTok): subs, resubs, presentes, bits, cheers, raids e sequências de visualização. Antes "Plataformas".
+settings-desc-start-each-chat-log-line-0bc5 = Inicia cada linha do log do chat com o horário em que foi enviada.
+settings-desc-how-loud-the-mention-sound-fb5f = Altura do volume do som de menção.
+settings-desc-plays-when-someone-replies-to-4a4f = Toca quando alguém responde a uma mensagem sua: o som de menção, sem som ou um som próprio.
+settings-desc-how-loud-a-reply-sound-a5ea = Altura do volume do som próprio de resposta.
+settings-desc-how-heavy-an-name-reads-5095 = Peso da fonte de um @nome dentro de uma mensagem: normal, médio ou negrito.
+settings-desc-whether-an-name-slants-like-8c25 = Define se um @nome fica em itálico: igual à mensagem, nunca ou sempre.
+settings-desc-plain-colored-text-or-a-8e96 = Texto colorido simples ou uma pílula suave atrás do nome.
+settings-desc-each-persons-own-name-color-cef6 = A cor própria do nome de cada pessoa ou uma cor única para todos os @nomes.
+settings-desc-how-a-reply-shows-the-df70 = Como uma resposta exibe a mensagem original: linha de contexto acima, @nome no início ou nada. Antes "Contexto".
+settings-desc-the-color-of-links-in-9d81 = A cor dos links no chat; deixe no padrão para seguir o tema.
+settings-desc-underline-links-in-chat-or-0fe7 = Sublinha links no chat ou mantém apenas coloridos sem linha.
+settings-desc-which-set-draws-the-emoji-e22c = Qual conjunto desenha os emojis nas mensagens: Apple, Google, Twitter, Facebook ou emojis do sistema.
+settings-desc-which-art-your-text-faces-aa15 = Qual estilo desenha seus emoticons :) ;) <3: Robôs, Roxo ou Macacos (Roxo e Macacos exigem Twitch Prime ou Turbo). Altera sua conta da Twitch.
+settings-desc-emotes-from-a-chatters-own-9d7f = Emotes do conjunto pessoal 7TV de cada usuário; desativado mostra o texto digitado.
+settings-desc-blur-7tv-emotes-not-approved-803c = Desfoca emotes do 7TV não aprovados para listagem em 7tv.app. Selecione um emote desfocado para revelá-lo.
+settings-desc-show-the-word-typed-with-1762 = Mostra a palavra digitada de cada emote abaixo, ao lado ou em um selo, facilitando a leitura de chats cheios de emotes.
+settings-desc-how-big-the-word-beside-d802 = Tamanho da palavra exibida ao lado de cada emote, menor ou maior que o padrão.
+settings-desc-word-only-the-emotes-of-85a8 = Mostra o texto apenas para emotes em mensagens que também têm palavras comuns; mensagens só de emotes ficam como estão.
+settings-desc-show-twitch-gifs-posted-by-e4be = Mostra GIFs da Twitch enviados por inscritos de nível 2 e 3, ou substitui cada um por um selo clicável para revelar.
+settings-desc-how-big-gifs-draw-in-2e27 = Tamanho em que os GIFs aparecem no chat, da metade até o dobro do tamanho normal.
+settings-desc-emote-modifiers-from-ffz-and-3737 = Modificadores de emotes do FFZ e BetterTTV e emotes gigantes de power-up da Twitch.
+settings-desc-where-a-giant-emote-sits-405d = Onde um emote gigante aparece: abaixo da mensagem à esquerda, centralizado, à direita ou no meio do texto.
+settings-desc-hide-messages-that-are-bot-0ddd = Oculta mensagens que são comandos de bot para que um chat cheio de !drops e !uptime fique legível.
+settings-desc-which-commands-get-hidden-a-16dc = Quais comandos ficam ocultos: um prefixo oculta todos que começam com ele, e um padrão exato oculta apenas aquela palavra.
+settings-desc-how-long-copies-keep-joining-c5f9 = Por quanto tempo cópias continuam entrando na mesma sequência antes de iniciar uma nova.
+settings-desc-the-color-of-the-little-90d4 = A cor do pequeno contador x12 ao lado de uma mensagem agrupada.
+settings-desc-turns-folding-off-wherever-youre-ae8d = Desativa o agrupamento nos canais onde você é mod para que nenhuma mensagem que precise de ação fique escondida.
+settings-desc-show-when-they-followed-this-3494 = Mostra no card do usuário desde quando ele segue este canal.
+settings-desc-show-how-many-channels-this-bfc2 = Mostra no card do usuário quantos canais essa pessoa segue.
+settings-desc-show-how-many-people-are-a607 = Mostra quantas pessoas estão no chat do canal dessa pessoa agora. Antes "Usuários no chat".
+settings-desc-show-total-months-subscribed-for-36da = Mostra o total de meses de inscrição para quem não está inscrito no momento.
+settings-desc-show-when-they-last-streamed-c612 = Mostra no card do usuário quando essa pessoa fez live pela última vez.
+settings-desc-adds-a-plain-english-age-80df = Adiciona o tempo decorrido ao lado das datas, para que "3 mar. 2019" também mostre "(há 6 anos)".
+settings-desc-a-7tv-chip-next-to-24d8 = Um selo 7TV ao lado do nome que abre o perfil 7TV da pessoa.
+settings-desc-nudges-a-chatters-color-lighter-34ae = Clareia cores de nome em temas escuros ou escurece em temas claros para manter boa leitura.
+settings-desc-the-platforms-own-badges-next-edd4 = Os distintivos oficiais da plataforma ao lado dos nomes: moderador, inscrito, VIP e outros.
+settings-desc-how-big-badges-draw-relative-201b = Tamanho em que os distintivos aparecem em relação ao texto.
+settings-desc-collapse-add-on-badges-past-6da3 = Agrupa distintivos adicionais acima deste limite em uma pílula +N para ver ao passar o mouse (ou tocar no celular). Distintivos da própria Twitch sempre aparecem. Antes "Distintivos antes de +N".
+settings-desc-badges-from-7tv-ffz-chatterino-778c = Distintivos do 7TV, FFZ, Chatterino, Homies, Limerino, JilChat, BadgeHQ, Chatlee e outros serviços, além dos distintivos de membro StreamNook.
+settings-desc-the-order-badges-sit-in-a003 = A ordem em que os distintivos aparecem ao lado dos nomes, da esquerda para a direita, e quais serviços são exibidos.
+settings-desc-your-streamnook-badge-beside-your-1dd5 = Seu distintivo do StreamNook ao lado do seu nome na sua tela, no chat e no perfil. Desative para capturas mais limpas.
+settings-desc-a-channels-own-moderator-and-d180 = Usa os distintivos personalizados de moderador e VIP do canal no FrankerFaceZ (FFZ) em vez dos padrões.
+settings-desc-on-youtube-and-tiktok-the-d6af = No YouTube e no TikTok, a foto de perfil do participante aparece antes da mensagem. Antes "Fotos de perfil".
+settings-desc-writes-every-name-as-name-912d = Exibe todos os nomes como @nome.
+settings-desc-a-tinted-wash-with-a-6a3a = Um fundo suave com barra à esquerda ou uma borda ao redor da primeira mensagem de um participante.
+settings-desc-a-faint-color-matched-fill-8378 = Um preenchimento suave da mesma cor dentro da borda da primeira mensagem.
+settings-desc-a-short-highlight-as-a-fb2c = Um destaque breve quando uma primeira mensagem chega: brilho, pulso ou faísca ao redor da borda. Antes "Brilho".
+settings-desc-keep-the-first-time-glint-6bce = Mantém o brilho da primeira mensagem em repetição em vez de tocar apenas uma vez.
+settings-desc-upload-address-file-field-name-7293 = Endereço de envio, nome do campo de arquivo, campos extras e posição do link na resposta para seu próprio host de imagens.
+settings-desc-sends-a-1-pixel-test-71f1 = Envia uma imagem de teste de 1 pixel ao host escolhido e exibe o link retornado.
+settings-desc-the-lengths-the-arrow-beside-5298 = As durações abertas pela seta ao lado da suspensão rápida de 10 min ao passar o mouse na mensagem, da menor para a maior. Escolha na lista ou digite a sua (45m, 1h30m, 2d). Antes "Predefinições de suspensão".
+settings-desc-hide-viewer-counts-link-previews-70b7 = Oculta contagem de espectadores, prévias de links, usuários restritos e sons de destaque durante a live. Detecta automaticamente OBS, Streamlabs, XSplit, Twitch Studio e vMix. Antes "Modo streamer".
+settings-desc-messages-automod-is-holding-show-d1c0 = Mensagens retidas pelo AutoMod aparecem para moderadores em uma faixa acima da caixa de chat com Permitir e Recusar. Usuários restritos e monitorados são identificados no chat.
+settings-desc-the-reason-written-against-every-30b8 = O motivo gravado em cada banimento e suspensão disparados por /nuke, exibido na visão de moderação do canal. Padrão: "/nuke". Antes "Motivo para /nuke".
+settings-desc-your-list-of-ban-and-8831 = Sua lista de motivos de banimento e suspensão oferecidos ao moderar por um card de usuário ou mensagem. O primeiro já vem preenchido.
+settings-desc-how-you-ban-time-out-dae8 = Como banir, suspender ou apagar direto na mensagem: na borda esquerda (controle deslizante ou botões de linha) e nos botões do canto ao passar o mouse.
+settings-desc-ban-delete-and-a-quick-f06c = Banir, apagar e uma suspensão rápida de 10 minutos no canto da mensagem sob o cursor, com outras durações a um clique. Copiar e fixar sempre ficam lá. Antes "Método: Botões".
+settings-desc-ban-waits-for-a-second-3ade = Banir aguarda um segundo clique para evitar banimentos acidentais no card, botões ao passar o mouse, botões de linha e tecla B. O controle deslizante não pede confirmação.
+settings-desc-what-sits-at-the-left-62fd = O que fica na borda esquerda de uma mensagem moderável: Controle deslizante (arraste por Apagar, suspensões e Banir), Botões de linha (botões diretos em cada linha) ou Desativado. Nunca em suas mensagens, do streamer ou de outros mods. Antes "Borda da mensagem", "Controle deslizante", "Blocos" e "Método: Arrastar".
+settings-desc-when-the-line-buttons-show-c34c = Quando os botões de linha aparecem: Ao passar o mouse exibe apenas na linha apontada; Sempre mantém em todas as linhas. Role sobre um botão de suspensão para alternar a duração.
+settings-desc-which-line-buttons-each-message-bf9e = Quais botões de linha cada mensagem exibe: ative ou desative Apagar e Banir e escolha durações de suspensão ou digite as suas (45m, 1h30m, 2d), da mais leve à mais severa.
+settings-desc-how-the-slider-looks-while-fc9c = Aparência do controle deslizante ao arrastar: Prévia (a mensagem fica parada, riscada na cor da ação com selo), Barra (todas as etapas sobre a mensagem) ou Cápsula (a mensagem desliza para mostrar uma cápsula).
+settings-desc-how-far-you-drag-for-e363 = Qual distância arrastar para cada etapa, igual em qualquer largura do chat: Curto fica mais próximo, Longo é mais fácil de acertar. Chats estreitos ajustam para caber.
+settings-desc-which-steps-the-slider-offers-c1cb = Quais etapas o controle deslizante oferece: ative ou desative Apagar e Banir e escolha durações de suspensão ou digite as suas (45m, 1h30m, 2d), sempre da mais leve à mais severa.
+settings-desc-the-moderator-buttons-on-a-e067 = Os botões de moderação no card do usuário: quatro durações de suspensão, Banir ou Desbanir, Avisar quando permitido pela conta e seus botões próprios.
+settings-desc-the-four-timeout-lengths-on-2d85 = As quatro durações de suspensão no card do usuário, compartilhadas com os quatro primeiros botões ao passar o mouse. Selecione uma para alterar.
+settings-desc-up-to-six-of-your-d630 = Até seis botões personalizados no card do usuário: suspensão, banimento, desbanimento ou aviso com motivo opcional. Avisos sem motivo salvo pedem um a cada uso.
+settings-desc-private-encrypted-chat-rooms-for-db5d = Salas de chat privadas e criptografadas para as equipes de moderação dos canais que você modera. Gerencie o consentimento único da Twitch: ver conta conectada, conectar ou desconectar.
+settings-desc-which-account-mod-rooms-are-928c = Qual conta está conectada às salas de moderação. Conecte o consentimento único ou desconecte para trocar de conta ou revogar o acesso.
+settings-desc-control-moderation-action-visibility-4992 = Controla a visibilidade das ações de moderação.
+settings-desc-adds-a-panel-inside-chat-2bcb = Adiciona um painel dentro do chat listando suspensões, banimentos e mensagens apagadas em tempo real. Antes "Mostrar log de moderação ao lado do chat".
+settings-desc-control-how-removed-messages-are-953b = Controla como mensagens removidas aparecem no chat. Antes "Visibilidade de mensagens".
+settings-desc-add-an-extra-system-row-400c = Adiciona uma linha extra de sistema no chat quando um mod suspende, bane ou apaga uma mensagem (além do tachado). Antes "Anunciar ações de mod no chat".
+settings-desc-banned-timed-out-and-deleted-e169 = Mensagens banidas, suspensas e apagadas permanecem exatamente como estavam, sem risco por cima. Antes "Ocultar tachado em mensagens removidas".
+settings-desc-color-code-mod-log-entries-e7d0 = Diferencia por cor as entradas do log de moderação conforme a gravidade. Escolha o estilo de destaque e personalize cada categoria.
+settings-desc-how-each-mod-log-entry-8864 = Como cada entrada do log de moderação é destacada por gravidade. Antes "Estilo de destaque".
+settings-desc-mods-can-sweep-a-phrase-d64a = Moderadores podem varrer uma frase ou padrão no canal atual usando estes comandos na caixa de chat.
+settings-desc-bans-times-out-or-deletes-eb88 = Bane, aplica timeout ou apaga todas as mensagens recentes que correspondam a uma palavra ou /regex/flags, digitado como /nuke <padrão> <ação> <passado[:futuro]>.
+settings-desc-reverses-the-most-recent-nuke-e972 = Desfaz o /nuke mais recente neste canal. Bans e timeouts são revertidos; mensagens apagadas não voltam porque a Twitch não permite restaurá-las.
+settings-desc-design-a-chat-overlay-for-f24b = Crie um overlay de chat para fontes de navegador do OBS, StreamElements e Streamlabs. Coloque seu chat multiplataforma na tela com emotes, paints 7TV, distintivos e cosméticos.
+settings-desc-run-multiple-overlays-in-different-bb23 = Use vários overlays em estilos diferentes, cada um com seu próprio link para o OBS. Crie, duplique, renomeie e exclua perfis de overlay.
+settings-desc-step-back-through-your-overlay-b3a2 = Volte ou avance pelas alterações do seu overlay e recupere qualquer valor alterado (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y).
+settings-desc-choose-which-platforms-feed-the-0d1a = Escolha quais plataformas alimentam o overlay (Twitch, Kick, YouTube, TikTok) e se cada mensagem mostra sua plataforma de origem. Adicione um canal ou cole o link.
+settings-desc-hide-a-platforms-messages-without-df08 = Oculta mensagens de uma plataforma sem remover a fonte: Twitch, Kick, YouTube, TikTok. Antes "Filtro de plataformas".
+settings-desc-shows-which-platform-each-message-ed17 = Mostra de qual plataforma veio cada mensagem, como ponto, ícone ou nome da plataforma.
+settings-desc-common-sizes-to-start-from-cd58 = Tamanhos comuns para começar e ajustar abaixo (1080p, vertical, fonte de navegador do OBS).
+settings-desc-taller-fits-more-chat-on-2c0c = Mais alto exibe mais mensagens do chat ao mesmo tempo na tela.
+settings-desc-transparent-lets-your-scene-show-df1d = Transparente deixa sua cena aparecer atrás; Sólido desenha um painel atrás do chat.
+settings-desc-the-solid-background-color-behind-01b8 = A cor de fundo sólida atrás do chat do overlay. Antes "Cor de fundo".
+settings-desc-how-see-through-the-solid-8229 = O quanto o fundo sólido do overlay é translúcido. Antes "Opacidade do fundo".
+settings-desc-overlay-font-family-font-size-7507 = Fonte, tamanho, altura da linha e espaçamento entre mensagens no overlay. Deixe o texto em negrito, leve, itálico ou tachado.
+settings-desc-overlay-font-family-from-the-ad17 = Família de fonte do overlay, escolhida da lista ou própria (Google Fonts).
+settings-desc-any-free-font-from-fonts-2449 = Qualquer fonte gratuita de fonts.google.com pelo nome exato, ou uma instalada no seu PC de streaming, como Poppins ou Bebas Neue.
+settings-desc-overlay-font-size-previously-font-3dd7 = Tamanho da fonte no overlay. Antes "Tamanho da fonte".
+settings-desc-spacing-within-a-wrapped-overlay-45ee = Espaçamento entre linhas dentro de uma mensagem quebrada no overlay.
+settings-desc-gap-between-overlay-messages-previously-ccef = Espaço entre as mensagens do overlay. Antes "Espaçamento entre mensagens".
+settings-desc-left-center-or-right-event-fa65 = Esquerda, centro ou direita; os cards de eventos seguem o mesmo alinhamento. Antes "Alinhamento do texto".
+settings-desc-how-heavy-the-overlay-text-9405 = Peso do texto no overlay: leve, normal ou negrito. Os nomes de usuário permanecem em negrito. Antes "Peso do texto".
+settings-desc-slant-overlay-message-text-actions-8608 = Deixa o texto das mensagens do overlay em itálico. Ações (/me) já são em itálico.
+settings-desc-draw-a-line-through-overlay-a9dd = Risca o texto das mensagens do overlay.
+settings-desc-the-overlay-message-text-color-5987 = A cor do texto das mensagens no overlay. Antes "Cor do texto".
+settings-desc-shadow-behind-overlay-text-for-9097 = Sombra atrás do texto do overlay para leitura clara em qualquer cena: cor, tamanho, desfoque, alcance e força. Antes "Sombra do texto".
+settings-desc-the-overlay-text-shadow-color-3d8f = A cor da sombra do texto no overlay. Antes "Cor da sombra".
+settings-desc-how-far-the-overlay-text-b488 = O quanto a sombra do texto se espalha no overlay; 0 desativa. Antes "Tamanho da sombra".
+settings-desc-how-solid-the-overlay-text-7a37 = O quanto a sombra do texto no overlay é intensa. Antes "Força da sombra".
+settings-desc-the-overlay-shadow-behind-message-adb2 = A sombra do overlay atrás do texto de mensagens e eventos.
+settings-desc-the-overlay-shadow-behind-usernames-6394 = A sombra do overlay atrás dos nomes de usuário, incluindo paints 7TV.
+settings-desc-the-overlay-shadow-behind-badges-7397 = A sombra do overlay atrás dos distintivos, seguindo o formato de cada um.
+settings-desc-a-heavier-darker-overlay-shadow-f4d7 = Uma sombra mais forte e escura atrás do texto das mensagens no overlay.
+settings-desc-a-heavier-darker-overlay-shadow-4532 = Uma sombra mais forte e escura atrás dos nomes de usuário no overlay.
+settings-desc-a-heavier-darker-overlay-shadow-df19 = Uma sombra mais forte e escura atrás dos distintivos no overlay.
+settings-desc-one-consistent-emoji-set-across-38eb = Um conjunto consistente de emojis para todas as plataformas no overlay ou os emojis do sistema.
+settings-desc-emote-size-on-the-overlay-72f7 = Tamanho dos emotes no overlay e exibição de distintivos: da plataforma, de terceiros (7TV, FFZ, Chatterino), distintivo de membro StreamNook, paints 7TV e atmosferas.
+settings-desc-how-big-emotes-draw-on-1b9e = Tamanho em que os emotes aparecem no overlay.
+settings-desc-render-the-last-emote-of-1f14 = Renderiza o último emote de uma mensagem com power-up Gigantify em 4x abaixo da mensagem no overlay.
+settings-desc-where-a-gigantify-power-up-79dc = Onde um emote Gigantify aparece no overlay: esquerda, centralizado ou direita abaixo da mensagem, ou na linha junto ao nome. Antes "Posição do emote gigante".
+settings-desc-gifs-that-tier-2-and-988d = GIFs enviados no chat por inscritos de nível 2 e 3, exibidos grandes no overlay como um emote gigante. Antes "GIFs do chat".
+settings-desc-how-big-gifs-draw-on-864c = Tamanho dos GIFs no overlay, da metade até o dobro do normal, além do tamanho de emotes.
+settings-desc-pictures-chatters-send-with-streamnook-734b = Imagens enviadas pelos participantes com o StreamNook aparecem na mensagem no lugar do link.
+settings-desc-whose-pictures-draw-on-your-ce85 = De quem as imagens aparecem no seu overlay: participantes confiáveis (streamer, mods, VIPs e inscritos) ou todos.
+settings-desc-how-tall-uploaded-pictures-draw-f814 = Altura das imagens enviadas no seu overlay, da metade até três vezes o tamanho normal.
+settings-desc-show-or-hide-7tv-personal-3adc = Mostra ou oculta emotes pessoais do 7TV no overlay. O conjunto pessoal de um assinante funciona em qualquer canal, mesmo sem você ter adicionado. Antes "Emotes pessoais do 7TV".
+settings-desc-blur-7tv-emotes-not-approved-228a = Desfoca no overlay da live os emotes do 7TV não aprovados para listagem em 7tv.app.
+settings-desc-badges-the-platform-sends-on-dbdf = Distintivos enviados pela plataforma no overlay: inscrito, moderador, VIP e outros. Antes "Mostrar distintivos".
+settings-desc-hide-kinds-of-twitch-badges-6ab8 = Oculta tipos específicos de distintivos da Twitch no overlay: inscrito e fundador, previsão, subs de presente, bits e cheer, Blossom, Bloom, mod e VIP e outros.
+settings-desc-show-your-channels-own-frankerfacez-ee78 = Mostra no overlay os distintivos de moderador e VIP do seu canal no FrankerFaceZ. Desativado exibe os padrões da Twitch.
+settings-desc-how-big-badges-draw-on-2aa2 = Tamanho em que os distintivos aparecem no overlay.
+settings-desc-collapse-add-on-badges-past-8132 = Agrupa no overlay os distintivos adicionais acima deste limite em uma pílula +N. Distintivos da própria Twitch sempre aparecem. Antes "Distintivos antes de +N".
+settings-desc-third-party-badges-on-the-028e = Distintivos de terceiros no overlay: 7TV, FFZ, Chatterino e outros, além do distintivo de membro StreamNook. Antes "Distintivos de terceiros".
+settings-desc-pick-which-badge-services-show-b1df = Escolha quais serviços de distintivos aparecem no overlay: StreamNook, 7TV, FFZ, Chatterino e demais. Antes "Provedores de distintivos".
+settings-desc-show-or-hide-chatter-avatars-5c96 = Mostra ou oculta as fotos de perfil dos participantes no overlay. YouTube e TikTok enviam essas fotos.
+settings-desc-show-or-strip-the-leading-8e79 = Mostra ou remove o @ inicial dos nomes de usuário no overlay. Nomes do YouTube chegam como @nome; desative para tirar o arroba. Antes "@ antes de nomes".
+settings-desc-brighten-chatter-name-colors-that-93de = Clareia cores de nome escuras demais para ler no overlay. Antes "Cores de nome legíveis".
+settings-desc-7tv-paints-colored-and-animated-4d20 = Paints 7TV: gradientes coloridos e animados nos nomes de usuário no overlay.
+settings-desc-a-streamnook-members-animated-wash-c613 = O fundo animado de um membro StreamNook atrás das próprias mensagens no overlay.
+settings-desc-mark-the-first-message-someone-80b5 = Marca a primeira mensagem de alguém no canal no overlay: estilo Twitch (contorno rosa) ou estilo StreamNook (destaque roxo como no app).
+settings-desc-custom-accent-color-for-the-d725 = Cor de destaque personalizada para a primeira mensagem no overlay (contorno, preenchimento, barra e rótulo). O padrão é rosa Twitch ou roxo StreamNook. Antes "Cor de destaque".
+settings-desc-nearly-transparent-color-matched-tint-a05b = Tom quase transparente na mesma cor dentro do contorno da primeira mensagem no overlay. Antes "Preencher destaque".
+settings-desc-border-accent-when-a-first-8544 = Efeito na borda quando uma primeira mensagem chega no overlay: Brilho (varredura), Pulso (respiração) ou Perseguição (faísca contornando a borda). Toca uma vez ou a cada 5 segundos se repetir.
+settings-desc-keep-the-first-time-animation-793b = Mantém a animação da primeira mensagem ativa enquanto ela estiver na tela. Antes "Repetir animação".
+settings-desc-how-a-reply-renders-on-4422 = Como uma resposta aparece no overlay: linha de contexto "Respondendo a", apenas @usuário antes da mensagem como na Twitch antiga ou nada.
+settings-desc-give-links-on-the-overlay-eec3 = Dá aos links no overlay uma cor de destaque própria ou mantém a cor do texto, e ativa ou desativa o sublinhado.
+settings-desc-the-accent-color-for-links-092a = A cor de destaque para links no overlay. Antes "Cor de links".
+settings-desc-underline-links-on-the-overlay-3607 = Sublinha links no overlay ou mantém simples. Antes "Sublinhar links".
+settings-desc-show-the-time-beside-each-7b80 = Mostra o horário ao lado de cada mensagem do overlay. Antes "Mostrar horários".
+settings-desc-each-overlay-chat-message-sits-b9b4 = Cada mensagem do overlay fica em seu próprio balão com formato ajustável (arredondado, pílula, balão de fala), raio, cor e opacidade. Antes "Balões de mensagem".
+settings-desc-rounded-pill-or-speech-bubble-bfec = Arredondado, pílula ou balão de fala para mensagens do overlay. Antes "Formato do balão".
+settings-desc-how-round-the-overlay-message-b36e = O quanto os cantos dos balões de mensagem do overlay são arredondados.
+settings-desc-the-overlay-message-bubble-color-2ca3 = A cor dos balões de mensagem do overlay. Antes "Cor do balão".
+settings-desc-how-see-through-the-overlay-b5e2 = O quanto os balões de mensagem do overlay são translúcidos. Antes "Opacidade do balão".
+settings-desc-clamp-long-overlay-messages-to-44d2 = Limita mensagens longas no overlay a um número máximo de linhas com reticências para que textões e copypastas não tomem a tela. Antes "Máximo de linhas por mensagem".
+settings-desc-whether-new-messages-appear-at-02f2 = Se novas mensagens aparecem embaixo ou em cima, animação de entrada (esmaecer, deslizar, flutuar, subir, pop, carimbo) e máximo de mensagens na tela.
+settings-desc-takes-a-message-off-the-b8f1 = Remove uma mensagem do overlay após esse tempo para que uma live tranquila não exiba chat antigo. Antes "Tempo de vida" e "Remover mensagens após".
+settings-desc-bring-back-the-last-on-0022 = Traz de volta as últimas mensagens da tela após recarregar a fonte de navegador do OBS em vez de limpar. Desativado por padrão; recargas em até 2 minutos durante a live já mantêm as mensagens. Antes "Restaurar chat ao recarregar".
+settings-desc-fill-the-overlay-with-the-e994 = Preenche o overlay ao iniciar com as mensagens recentes do canal da Twitch em vez de começar vazio. Antes "Chat recente ao iniciar".
+settings-desc-let-the-broadcaster-and-moderators-a44b = Permite que o streamer e moderadores digitem !refreshoverlay ou !clearoverlay no chat para recarregar ou limpar o overlay sem abrir o OBS.
+settings-desc-whether-new-overlay-messages-appear-102d = Se novas mensagens do overlay aparecem embaixo ou em cima. Antes "Novas mensagens".
+settings-desc-how-each-new-overlay-message-1781 = Como cada nova mensagem entra no overlay: esmaecer, deslizar, flutuar, subir, pop ou carimbo.
+settings-desc-keep-nightbot-streamelements-other-known-a7ce = Mantém Nightbot, StreamElements, outros bots conhecidos e contas com distintivo de bot fora do overlay. Antes "Ocultar mensagens de bots".
+settings-desc-keeps-chat-commands-like-title-69d3 = Mantém comandos de chat como !title fora do overlay; escolha quais abaixo. Antes "Ocultar mensagens de comando".
+settings-desc-which-chat-commands-stay-off-20b6 = Quais comandos de chat ficam fora do overlay. Antes "Comandos a ocultar".
+settings-desc-hide-overlay-messages-containing-chosen-8613 = Oculta no overlay mensagens que contenham palavras ou frases escolhidas, sem diferenciar maiúsculas. Antes "Ocultar mensagens contendo".
+settings-desc-hides-an-overlay-message-that-7872 = Oculta no overlay uma mensagem que contenha apenas um link; links enviados com outras palavras continuam aparecendo.
+settings-desc-hide-specific-people-on-each-6636 = Oculta pessoas específicas em cada fonte de overlay por nome de usuário ou nome de exibição.
+settings-desc-show-a-twitch-cheer-on-049e = Mostra um Cheer da Twitch no overlay como mensagem normal ou promove para um card de evento como subs e raids. Antes "Mensagens de bits".
+settings-desc-show-a-row-on-the-0bba = Mostra uma linha no overlay quando um emote é adicionado, removido ou renomeado no seu conjunto 7TV, informando quem fez a alteração.
+settings-desc-how-subs-gifts-raids-and-e46b = Aparência de subs, presentes, raids e outros eventos no overlay: tom simples da plataforma, contorno fino na cor da plataforma ou degradê característico do StreamNook. Antes "Estilo".
+settings-desc-one-fixed-ring-color-for-ba03 = Uma cor fixa de borda para eventos com contorno no overlay, ou o padrão usando a cor de cada plataforma.
+settings-desc-nearly-transparent-color-matched-tint-97d4 = Tom quase transparente na mesma cor dentro do contorno de evento no overlay. Antes "Preencher contorno".
+settings-desc-border-accent-when-an-outline-75ac = Efeito na borda quando um evento com contorno chega no overlay: Brilho (varredura), Pulso (respiração) ou Perseguição (faísca contornando a borda). Toca uma vez ou a cada 5 segundos se repetir.
+settings-desc-keep-the-event-outline-animation-a0b6 = Mantém a animação de contorno do evento ativa enquanto ele estiver na tela. Antes "Repetir animação".
+settings-desc-write-your-own-wording-for-b31a = Escreva seu próprio texto para subs, presentes, raids, bits, marcos, seguidores e anúncios no overlay usando {"{"}username{"}"}, {"{"}months{"}"}, {"{"}streak{"}"}, {"{"}tier{"}"}, {"{"}recipient{"}"}, {"{"}count{"}"}, {"{"}bits{"}"} e {"{"}viewers{"}"}. Antes "Texto" e "Texto de evento personalizado".
+settings-desc-per-source-event-filter-choose-8901 = Filtro de eventos por fonte: escolha separadamente para Twitch, YouTube, TikTok e Kick quais eventos aparecem no overlay (subs, presentes, raids, bits, seguidores, sequências, marcos ou anúncios). Antes "Plataformas" e "Mostrar eventos".
+settings-desc-convert-every-youtube-super-chat-04bb = Converte todo Super Chat do YouTube no overlay para uma única moeda ou exibe cada um como foi enviado.
+settings-desc-choose-the-language-used-across-70c5 = Escolha o idioma usado na interface e nos menus do StreamNook.
+settings-desc-control-the-appearance-of-the-c7a9 = Controla a aparência da barra lateral de lives: modo de exibição, expandir ao passar o mouse e lives recomendadas.
+settings-desc-choose-expanded-compact-profile-pictures-7f5f = Escolha Expandida, Compacta (só fotos de perfil, detalhes ao passar o mouse), Oculta (desliza da borda esquerda) ou Desativada. Antes "Como a barra lateral aparece".
+settings-desc-move-your-cursor-over-the-3ccf = Passe o mouse sobre a barra lateral compacta para abri-la por completo; ela recolhe quando você sai. Antes "Expandir ao passar o mouse".
+settings-desc-show-the-recommended-section-in-9a83 = Mostra a seção Recomendados na barra lateral. Desative para manter apenas seus canais seguidos e favoritos. Antes "Mostrar lives recomendadas".
+settings-desc-opt-in-to-account-personalized-92d4 = Ative recomendações personalizadas de Descobrir para sua conta ou permaneça anônimo. Antes "Recomendações personalizadas".
+settings-desc-which-languages-discover-the-sidebar-a03e = Quais idiomas aparecem em Descobrir, recomendações da barra lateral e explorar do Kick: idioma do dispositivo por padrão, idiomas escolhidos ou qualquer idioma. Antes "Vazio significa qualquer idioma".
+settings-desc-where-a-channel-you-hide-01db = Onde mais um canal oculto fica escondido além de Descobrir e categorias: mensagens no chat, resultados de busca e seguidos, favoritos e alertas de live.
+settings-desc-every-channel-you-hid-with-fc9e = Todos os canais que você ocultou e onde cada um está escondido. Volte a mostrar um canal ou bloqueie um canal da Twitch também na Twitch.
+settings-desc-a-lighter-look-for-when-cd45 = Visual mais leve quando há um jogo rodando junto com o StreamNook: sem desfoque de vidro, sem brilho no player, sem efeitos em loop e menus instantâneos. Desativado, Em segundo plano (após 10 segundos com outro app na frente) ou Sempre. Antes "Modo".
+settings-desc-while-performance-mode-is-on-385c = Enquanto o modo desempenho está ativo, emotes animados, paints 7TV, distintivos animados e fotos de perfil ficam no primeiro quadro, e GIFs do chat viram um botão para reproduzir.
+settings-desc-full-plays-every-animation-reduced-ab1a = Completo reproduz todas as animações, Reduzido mantém apenas transições rápidas e Desativado torna tudo instantâneo. Antes "Movimento", "Quantidade" e "Quanto a interface anima".
+settings-desc-closing-the-window-quits-streamnook-079a = Fechar a janela encerra o StreamNook, a menos que pop-outs do MultiChat ainda estejam abertos, caso em que minimiza para a bandeja para continuarem funcionando. Antes "O que o botão fechar faz".
+settings-desc-theater-mode-f11-fills-the-1e96 = O modo teatro (F11) preenche a tela com o app; ativado, oculta a barra de título e a barra lateral deixando só a live e o chat encaixado. Mova o mouse para a borda superior ou lateral para trazê-las de volta. Antes "Tela cheia" e "Mostrar apenas live e chat".
+settings-desc-while-compact-view-is-active-5af7 = Enquanto o modo compacto está ativo, o player pequeno flutua acima de outros apps para que clicar no navegador não o cubra. Antes "Manter no topo no modo compacto".
+settings-desc-compact-view-keeps-chat-where-06d6 = O modo compacto mantém o chat onde você o encaixou em vez de ocultá-lo; a janela mantém o tamanho escolhido e o vídeo abre espaço.
+settings-desc-settings-open-in-a-centered-0592 = As configurações abrem em uma janela centralizada; desative para abrir em página inteira preenchendo o app. Antes "Manter configurações em janela centralizada".
+settings-desc-choose-the-window-size-when-face = Escolha o tamanho da janela ao entrar no modo compacto. Ideal para encaixar o app em um segundo monitor.
+settings-desc-what-the-close-button-does-600a = O que o botão fechar faz (minimizar para a bandeja ou sair), se as configurações abrem centralizadas e o que a tela cheia oculta.
+settings-desc-connect-or-disconnect-kick-and-f0cd = Conecte ou desconecte Kick e YouTube para seus canais seguidos, inscrições e uso multiplataforma.
+settings-desc-show-what-youre-watching-on-1dc5 = Mostra no seu perfil do Discord o que você está assistindo.
+settings-desc-discord-status-looks-classic-spotlight-7a4a = Estilos de status no Discord: Clássico, Destaque e Discreto. Personalize seu Discord Rich Presence.
+settings-desc-the-large-image-on-your-8b1e = A imagem grande no seu status do Discord: arte da categoria, foto de perfil do streamer ou StreamNook.
+settings-desc-the-small-circle-on-your-26f9 = O pequeno círculo na imagem do seu status do Discord: logo da plataforma, foto do streamer, categoria ou nenhum.
+settings-desc-your-discord-status-text-first-7dc1 = Primeira linha do texto do seu status no Discord. Marcadores como {"{"}streamer{"}"}, {"{"}title{"}"} e {"{"}category{"}"}.
+settings-desc-your-discord-status-text-second-4be7 = Segunda linha do texto do seu status no Discord.
+settings-desc-your-discord-status-while-browsing-dc4f = Seu status no Discord enquanto navega: frases divertidas, texto próprio ou nada.
+settings-desc-your-own-discord-status-text-2a03 = Seu próprio texto de status no Discord enquanto navega.
+settings-desc-watching-playing-or-listening-on-c786 = "Assistindo", "Jogando" ou "Ouvindo" no seu status do Discord.
+settings-desc-what-a-servers-member-list-7c19 = O que a lista de membros de um servidor mostra abaixo do seu nome.
+settings-desc-your-discord-status-timer-time-9d3d = Temporizador do seu status no Discord: tempo assistindo, tempo de live ou desativado.
+settings-desc-keep-or-hide-your-discord-eb35 = Mantém ou oculta seu status no Discord quando o StreamNook roda apenas na bandeja, como no piloto automático sem janelas abertas.
+settings-desc-a-button-friends-click-to-4a0d = Um botão que seus amigos podem clicar para abrir a live, VOD ou clipe.
+settings-desc-the-watch-button-text-94be = O texto do botão Assistir.
+settings-desc-the-streamnook-app-button-on-f88a = O botão streamnook.app no seu status do Discord. Assinantes podem desativar.
+settings-desc-watching-twitch-instead-of-watching-a912 = Exibe "Assistindo Twitch" em vez de "Assistindo StreamNook" com o ícone da plataforma no seu status do Discord. Apenas para assinantes.
+settings-desc-your-discord-status-text-links-724b = Faz o texto do seu status no Discord abrir o link do canal.
+settings-desc-block-ads-on-streams-you-e7bb = Bloqueia anúncios em lives que você ainda não assiste sem anúncios. Painéis de plugins instalados aparecem aqui.
+settings-desc-turn-every-notification-on-or-3f3d = Liga ou desliga todas as notificações de uma vez; suas escolhas ficam salvas para quando reativar. Antes "Todas as notificações".
+settings-desc-choose-how-to-display-notifications-8cc1 = Escolha como exibir notificações: Dynamic Island, avisos flutuantes, posição, distância da borda e notificações do sistema. Antes "Métodos de notificação".
+settings-desc-notifications-appear-in-the-notification-747e = As notificações aparecem na central de notificações no topo da janela. Antes "Mostrar na Dynamic Island".
+settings-desc-each-notification-also-pops-up-def4 = Cada notificação também aparece como um pequeno card na borda da janela escolhida abaixo. Antes "Mostrar pop-ups de aviso".
+settings-desc-click-a-spot-on-the-1fb0 = Clique em um ponto da minitela para mover os avisos para aquele canto ou borda. Antes "Onde os avisos aparecem".
+settings-desc-how-far-toasts-sit-from-93d8 = Distância dos avisos em relação à borda superior ou inferior da janela; aumente para puxá-los mais para dentro. Antes "Distância da borda".
+settings-desc-windows-macos-or-desktop-notifications-7e9e = Notificações do Windows, macOS ou da área de trabalho enquanto você está em outro app ou o StreamNook está minimizado ou na bandeja.
+settings-desc-sends-a-sample-system-notification-1d9a = Envia uma notificação de exemplo do sistema para você ver como aparece.
+settings-desc-pick-which-events-are-worth-0c2d = Escolha quais eventos geram notificação: canais ao vivo, favoritos, menções, sussurros, Drops, distintivos, subs de presente, recompensas, pontos do canal, previsões e atualizações do app. Antes "Tipos de notificação".
+settings-desc-when-a-channel-you-follow-d6ba = Quando um canal que você segue entra ao vivo no momento em que começa; clicar abre a live. Antes "Canais seguidos".
+settings-desc-turn-live-alerts-off-for-6f06 = Desative alertas de live para canais seguidos ou favoritos específicos, ou importe todos os canais com o sininho desativado na Twitch.
+settings-desc-a-twitch-go-live-alert-8d32 = O alerta de entrada ao vivo da Twitch mostra a mensagem personalizada que o streamer escreveu para seguidores em vez do título da live, quando houver.
+settings-desc-when-a-channel-you-favorited-7e8b = Quando um canal favoritado entra ao vivo, mesmo que você não o siga na Twitch. Antes "Canais favoritos".
+settings-desc-when-a-live-favorite-switches-7a49 = Quando um favorito ao vivo muda para outra categoria, informando de qual para qual mudou. Desativado até você ligar.
+settings-desc-when-someone-mentions-or-replies-0107 = Quando alguém menciona ou responde você enquanto aquele chat não está na tela; clicar abre o chat naquela mensagem. Antes "Notificar-me" em Menções e respostas.
+settings-desc-when-someone-whispers-you-and-6a5d = Quando alguém envia um sussurro para você; clicar abre a conversa. Antes "Quando receber um sussurro".
+settings-desc-campaign-progress-and-claimable-rewards-5439 = Progresso de campanhas e recompensas resgatáveis: uma notificação confirma cada Drop que o StreamNook resgata para você. Antes "Drops resgatados".
+settings-desc-at-startup-streamnook-checks-your-ab26 = Ao iniciar, o StreamNook verifica suas categorias favoritas e avisa quando há novos Drops para ganhar. Antes "Novos Drops em categorias favoritas".
+settings-desc-when-a-new-emote-you-d068 = Quando surge um novo emote para ganhar e antes de encerrar um que você já começou. Clicar abre a aba Emotes com o que está disponível.
+settings-desc-when-a-new-global-badge-5659 = Quando um novo distintivo global fica disponível para conquistar. Antes "Quando novos distintivos aparecem".
+settings-desc-when-someone-gifts-you-a-9175 = Quando alguém presenteia você com uma inscrição, mesmo de um canal que você não estava assistindo.
+settings-desc-when-twitch-names-a-badge-38f8 = Quando a Twitch informa o nome de um distintivo ou recompensa de Drop conquistada, mostrando exatamente qual está esperando.
+settings-desc-bonus-chests-raids-watch-streaks-9160 = Baús de bônus, raids, sequências de visualização e resultados de previsões, com a foto do canal e o nome próprio dos pontos. Pontos por assistir atualizam silenciosamente. Antes "Quando pontos do canal são resgatados".
+settings-desc-a-rewards-button-on-the-86f5 = Um botão Recompensas na notificação de pontos do canal do Windows que abre as recompensas do canal, além de atalho no clique direito para estes ajustes.
+settings-desc-a-progress-bar-on-the-0300 = Uma barra de progresso na notificação de pontos do canal do Windows até a recompensa mais barata que você ainda não pode resgatar.
+settings-desc-shows-a-sample-channel-points-5160 = Mostra uma notificação de exemplo de pontos do canal com os extras ativados. Nada é gasto.
+settings-desc-when-a-prediction-opens-on-00d1 = Quando uma previsão abre em um canal que você assiste com o StreamNook em segundo plano, com as opções e o tempo restante para apostar.
+settings-desc-shows-a-sample-prediction-notification-187c = Mostra uma notificação de exemplo de previsão. Nada é apostado.
+settings-desc-when-you-get-an-emote-cd35 = Quando você recebe um Baú de Emotes para abrir, em poucos minutos e em qualquer dispositivo. Clicar abre sua coleção de emotes.
+settings-desc-when-a-new-streamnook-version-eec8 = Quando uma nova versão do StreamNook sai; clicar abre as novidades da atualização. Antes "Quando uma atualização do app estiver pronta".
+settings-desc-clicking-the-update-toast-starts-885d = Clicar no aviso de atualização inicia a instalação imediatamente em vez de abrir primeiro a página de atualizações.
+settings-desc-switch-off-single-confirmations-you-8d5f = Desative individualmente pequenas confirmações que você dispensa: Bem-vindo de volta, Drop resgatado, Copiado, mudança de qualidade, live reiniciada e vídeo retomado. Erros sempre aparecem.
+settings-desc-the-welcome-back-greeting-toast-0c52 = O aviso de boas-vindas "Bem-vindo de volta" quando o StreamNook abre conectado.
+settings-desc-the-drop-claimed-notice-toast-47c8 = O aviso, pop-up, item na Dynamic Island e notificação do sistema "Drop resgatado" quando um Drop é resgatado por você ou para você.
+settings-desc-the-copied-toast-when-a-6a94 = O aviso "Copiado" quando um link, emote ou nome é copiado para a área de transferência.
+settings-desc-the-quality-changed-to-toast-be87 = O aviso "Qualidade alterada para" quando a qualidade da live muda.
+settings-desc-the-stream-restarted-with-new-4e5d = O aviso "Live reiniciada com novas configurações" quando um ajuste do player reinicia a transmissão.
+settings-desc-the-resumed-from-toast-when-9e81 = O aviso "Retomado de" quando um VOD continua de onde você parou.
+settings-desc-configure-notification-sounds-137c = Configura os sons de notificação.
+settings-desc-a-soft-sound-plays-with-c776 = Toca um som suave a cada notificação, no estilo escolhido abaixo. Antes "Tocar um som".
+settings-desc-every-option-is-soft-and-f9f2 = Todas as opções são suaves e curtas para não assustar você. Antes "Qual som tocar".
+settings-desc-how-loud-the-notification-sound-4cb2 = Volume em que o som de notificação toca.
+settings-desc-fires-a-sample-notification-so-b764 = Dispara uma notificação de exemplo para testar posição, som e estilo escolhidos. Antes "Enviar um teste".
+settings-desc-everything-that-mentions-or-replies-c4ec = Tudo que menciona ou responde você fica salvo no histórico de notificações da Dynamic Island. Antes "Menções e respostas".
+settings-desc-your-name-always-counts-as-cfb1 = Seu @nome sempre conta como menção. Escolha o que mais conta para notificações e para o histórico da Dynamic Island.
+settings-desc-your-login-written-as-a-0b79 = Seu login escrito como palavra, sem o @ na frente, também conta como menção.
+settings-desc-your-display-name-counts-as-dfe2 = Seu nome de exibição conta como menção quando é diferente do seu login.
+settings-desc-messages-that-match-one-of-888f = Mensagens que correspondem a uma das suas frases de destaque contam como menções: podem notificar e entrar no histórico.
+settings-desc-chats-whose-mentions-never-notify-2cc0 = Chats cujas menções nunca notificam nem entram no histórico da Dynamic Island. Desative o silenciamento aqui.
+settings-desc-streamnooks-server-watches-chat-in-30b5 = O servidor do StreamNook acompanha o chat dos canais que você segue em busca do seu nome e respostas, sincronizando menções e destaques entre seus dispositivos por 7 dias.
+settings-desc-about-notifications-and-how-to-55f9 = Sobre as notificações e como usá-las.
+settings-desc-automations-on-off-or-in-091f = Automações ligadas, desligadas ou em Teste: regras que respondem, alertam e moderam pelas suas contas (ausência, boas-vindas, agradecimentos de raid e sub, avisos de distintivos). Em Teste apenas registra em Atividade sem enviar nada.
+settings-desc-set-or-clear-away-on-7113 = Define ou limpa o estado ausente neste dispositivo, igual a /afk e /back. Usado por regras configuradas para responder apenas quando você está ausente.
+settings-desc-the-most-messages-your-rules-aa6e = Máximo de mensagens que suas regras podem enviar por minuto somando todos os seus dispositivos.
+settings-desc-rules-may-post-in-chats-c029 = As regras podem enviar mensagens em chats que não são seus, no máximo uma vez por chat a cada intervalo.
+settings-desc-how-long-rules-wait-between-09c8 = Quanto tempo as regras aguardam entre mensagens em um chat que não é seu.
+settings-desc-a-line-only-you-see-9076 = Uma linha que só você vê no chat quando uma regra age, ou agiria no modo Teste.
+settings-desc-the-most-new-people-your-de5b = O limite de pessoas novas para quem suas regras podem enviar sussurros em um dia, somando todos os seus dispositivos.
+settings-desc-the-name-your-other-devices-b10e = O nome exibido nos seus outros dispositivos quando este responde primeiro.
+settings-desc-your-rules-when-something-happens-e3f8 = Suas regras: quando algo acontece no chat, verifica condições e responde, envia ou notifica. Crie uma regra ou comece por um modelo (ausência, boas-vindas, agradecimento de raid/sub ou distintivos).
+settings-desc-your-reminders-in-one-list-2f24 = Todos os seus lembretes em uma lista, cada um com seu interruptor. Converta um lembrete em regra para usar condições, modo Teste e Atividade.
+settings-desc-what-your-rules-did-would-37c9 = O que suas regras fizeram, teriam feito no modo Teste ou ignoraram, hoje e antes. Teste uma mensagem, remetente ou evento para ver qual regra agiria.
+settings-desc-manage-cached-emotes-and-badges-c162 = Gerencie emotes e distintivos em cache.
+settings-desc-stores-a-copy-on-this-1600 = Guarda uma cópia neste dispositivo após o primeiro download para carregar canais quase instantaneamente depois. Desativado baixa tudo de novo a cada abertura. Antes "Carregar emotes e distintivos do disco".
+settings-desc-anything-older-than-this-is-a6e3 = Tudo que for mais antigo que isso é baixado novamente quando necessário, atualizando novos emotes e distintivos automaticamente. Antes "Atualizar dados salvos após alguns dias".
+settings-desc-view-cache-info-shows-a-2844 = Ver info do cache mostra quantos arquivos há no disco, Abrir pasta exibe os arquivos e Limpar cache apaga todos os emotes e distintivos salvos para baixar de novo. Antes "Ver o que está salvo ou limpar".
+settings-desc-download-every-emote-from-all-da0e = Baixa todos os emotes dos canais que você segue para o menu de emotes abrir instantaneamente. Remove duplicados e pula o que já está em cache. Antes "Pré-carregamento de emotes".
+settings-desc-scan-your-follows-to-see-bed2 = Verifica seus canais seguidos para ver quantos emotes faltam e o espaço necessário, depois baixa em segundo plano enquanto você faz outra coisa. Antes "Baixar emotes de todos os canais seguidos".
+settings-desc-keyboard-controls-for-the-command-d341 = Controles de teclado para a paleta de comandos (Ctrl+K, setas, Enter, Esc, Home, End).
+settings-desc-overview-of-palette-sections-and-f848 = Visão geral das seções da paleta e ações disponíveis: ações rápidas, live atual, compartilhar, configurações, categorias e trechos. Antes "O que há na paleta".
+settings-desc-every-settings-tab-and-section-4967 = Toda aba e seção de configurações pode ser pesquisada. Digite “bloqueio de anúncios” para ir direto ao painel de bloqueio de anúncios em Integrações.
+settings-desc-live-and-offline-twitch-channels-63eb = Canais da Twitch ao vivo e offline que combinam com o que você digitou. Os resultados aparecem a partir de 2 caracteres.
+settings-desc-star-the-snippets-you-use-2ecd = Favorite os trechos que você mais usa, defina apelidos para acesso instantâneo e adicione seus próprios copypastas.
+settings-desc-app-wide-keyboard-shortcuts-available-2808 = Atalhos de teclado globais disponíveis em todo o app; personalize e redefina como quiser.
+settings-desc-keyboard-shortcuts-to-jump-between-5e40 = Atalhos de teclado para navegar rapidamente entre as telas principais do StreamNook.
+settings-desc-keyboard-shortcuts-active-while-a-adab = Atalhos de teclado ativos durante uma live ou VOD: reproduzir, pausar, silenciar, tela cheia e volume.
+settings-desc-keyboard-shortcuts-for-channels-you-2d3f = Atalhos de teclado para canais que você modera. Foque uma mensagem com J/K e aja sobre ela.
+settings-desc-keyboard-shortcuts-for-the-chat-33df = Atalhos de teclado para o campo de digitação do chat.
+settings-desc-keyboard-shortcuts-for-multichat-windows-9ae0 = Atalhos de teclado para janelas do MultiChat.
+settings-desc-join-the-streamnook-community-for-ec2f = Entre na comunidade do StreamNook para ajuda, sugestões de recursos, novidades e bate-papo com outros usuários.
+settings-desc-open-the-streamnook-community-discord-a26b = Abre o convite do Discord da comunidade StreamNook.
+settings-desc-records-connection-playback-and-chat-d014 = Registra atividade de conexão, reprodução e chat em streamnook.log neste dispositivo para investigar problemas depois. Antes "Manter log detalhado para relatos de erro".
+settings-desc-opens-the-folder-that-holds-5928 = Abre a pasta que contém streamnook.log para anexar a um relato de erro. Antes "Encontrar o arquivo de log".
+settings-desc-counts-how-long-you-watch-e86c = Conta quanto tempo você assiste a cada canal e quais emotes usa para preencher suas estatísticas de perfil e desbloquear conquistas. Privacidade: totais acumulados mais um registro de um dia para recompensas; desconectado nada é contado.
+settings-desc-counts-the-messages-you-send-ba0d = Conta as mensagens enviadas, lives assistidas e pontos do canal coletados para suas estatísticas de perfil. Apenas os números; estatísticas do perfil são públicas.
+settings-desc-records-which-build-you-are-098a = Registra qual versão você usa, seu sistema operacional, quando o app foi aberto pela última vez e se o atualizador está funcionando para identificar clientes sem atualização.
+settings-desc-records-which-other-platforms-you-37bb = Registra quais outras plataformas você conectou para mantê-las após uma reinstalação.
+settings-desc-with-device-sync-on-keeps-86fb = Com a sincronização ativa, guarda onde você parou em cada VOD aberto para que Continuar assistindo acompanhe você em outros dispositivos (apenas VODs abertos por você, mantidos por 90 dias).
+settings-desc-with-mentions-while-youre-away-16d5 = Com Menções enquanto estiver fora ativado, o servidor do StreamNook monitora o chat dos seus canais seguidos em busca de menções e respostas por 7 dias. Seus apps também compartilham o que foi lido ou limpo para manter a mesma caixa de entrada em todos os dispositivos.
+settings-desc-chat-is-translated-on-this-af19 = O chat é traduzido neste dispositivo, então nenhuma linha do chat é enviada para fora. Apenas os arquivos de idioma são baixados do servidor do StreamNook.
+settings-desc-opens-streamnook-app-privacy-everything-2789 = Abre streamnook.app/privacy: tudo o que o StreamNook guarda, quem pode ver e como solicitar exclusão.
+settings-desc-export-your-settings-to-a-7602 = Exporte suas configurações para um arquivo ou importe um backup salvo para restaurar após redefinir, reinstalar ou trocar de PC. Antes "Backup e restauração".
+settings-desc-writes-a-copy-of-your-2dca = Salva uma cópia do seu arquivo de configurações onde você quiser, como um pendrive ou uma pasta sincronizada na nuvem. Antes "Salvar backup".
+settings-desc-pick-a-backup-file-and-1c88 = Escolha um arquivo de backup e o StreamNook aplica essas preferências e recarrega para ativar tudo. Antes "Restaurar de um backup".
+settings-desc-the-folder-on-this-device-3c76 = A pasta neste dispositivo que guarda seu arquivo de configurações. Antes "Onde fica seu arquivo de configurações".
+settings-desc-time-between-lines-for-spam-1612 = Intervalo entre linhas para /spam e /pyramid, de 10 ms a 5 s (padrão 1 s). Enviar mais rápido do que a Twitch permite para seu cargo faz linhas serem descartadas.
+settings-desc-adds-invisible-characters-to-a-7cae = Adiciona caracteres invisíveis a linhas repetidas de /spam para a Twitch não descartá-las como duplicadas.
+
+# Rust lane S01: chat commands, slash commands, AutoMod queue, charity, chat burst, outage, preview
+
+# commands/chat.rs
+rs-chat-settings-unavailable = Configurações indisponíveis
+rs-chat-provider-not-available = O provedor '{ $provider }' ainda não está disponível
+rs-chat-provider-unavailable = Provedor indisponível
+rs-chat-slow-mode-wait = Modo lento: você pode enviar novamente em { $seconds }s.
+rs-chat-pin-unknown-channel = Enviada, mas não fixada: o canal é desconhecido
+rs-chat-pin-missing-message-id = Enviada, mas não fixada: a Twitch não retornou o ID da mensagem
+rs-chat-pin-failed = Enviada, mas não fixada: { $error }
+rs-chat-no-channels = Nenhum canal informado
+
+# commands/chat_burst.rs
+rs-chat-burst-settings-unavailable = Configurações indisponíveis
+rs-chat-burst-unknown-command = Comando desconhecido
+rs-chat-burst-open-channel-first = Abra o chat de um canal da Twitch primeiro
+rs-chat-burst-nothing-running = Não há nada em andamento aqui
+rs-chat-burst-sign-in-first = Entre na Twitch primeiro ({ $error })
+
+# commands/chat_identity.rs
+rs-chat-identity-graphql-error = Erro de GraphQL
+rs-chat-identity-unexpected-response = Formato inesperado na resposta GQL
+rs-chat-identity-request-failed = Falha na solicitação: { $error }
+rs-chat-identity-read-failed = Falha ao ler a resposta: { $error }
+rs-chat-identity-parse-failed = Erro ao processar a resposta: { $error }
+rs-chat-identity-not-authenticated = Não foi possível ler sua conta da Twitch; você pode não estar conectado
+rs-chat-identity-channel-not-found = Canal '{ $channel }' não encontrado
+rs-chat-identity-channel-required = O login do canal é obrigatório
+rs-chat-identity-channel-id-required = O ID do canal é obrigatório
+rs-chat-identity-authority-badge-required = O ID do conjunto de distintivos de cargo é obrigatório
+rs-chat-identity-http-error = A Twitch retornou HTTP { $code }
+rs-chat-identity-network-error = Erro de rede: { $error }
+rs-chat-identity-invalid-url = URL inválida: { $error }
+rs-chat-identity-invalid-profile = Perfil web inválido: { $error }
+rs-chat-identity-window-failed = Falha ao criar a janela: { $error }
+
+# commands/slash_backend.rs
+rs-slash-backend-sign-in-to-send = Entre na Twitch para enviar mensagens
+rs-slash-backend-no-channel = Não existe nenhum canal da Twitch chamado { $channel }
+rs-slash-backend-emotes-not-ready = Os emotes ainda não estão prontos
+rs-slash-backend-commercial-length = A duração do comercial deve ser de 30 a 180 segundos
+rs-slash-backend-settings-unavailable = Configurações indisponíveis
+rs-slash-backend-unknown-command = Comando desconhecido { $command }
+
+# commands/slash_commands.rs
+rs-slash-commands-invalid-channel-name = "{ $name }" não é um nome de canal da Twitch válido
+rs-slash-commands-invalid-user-name = "{ $name }" não é um nome de usuário da Twitch válido
+rs-slash-commands-invalid-role-list = "{ $role }" não é uma lista de cargos
+rs-slash-commands-no-channel-open = Nenhum canal aberto
+rs-slash-commands-followed-load-failed = Não foi possível carregar os canais que você segue: { $error }
+rs-slash-commands-no-user = Não existe nenhum usuário da Twitch chamado { $user }
+rs-slash-commands-lead-mod-added = { $name } agora é moderador líder.
+rs-slash-commands-lead-mod-removed = { $name } não é mais moderador líder.
+rs-slash-commands-editor-added = { $user } agora é editor do seu canal.
+rs-slash-commands-editor-removed = { $user } não é mais editor do seu canal.
+rs-slash-commands-no-poll = Não há nenhuma enquete ativa neste canal
+rs-slash-commands-poll-already-voted = Você já votou em "{ $choice }" nesta enquete.
+rs-slash-commands-poll-already-voted-any = Você já votou nesta enquete.
+rs-slash-commands-poll-voted = Você votou em "{ $choice }".
+rs-slash-commands-delete-usage = Uso: /delete <id da mensagem ou @usuário>
+rs-slash-commands-no-recent-message = Nenhuma mensagem recente de { $user } neste chat
+rs-slash-commands-deleted-user-message = Última mensagem de { $user } apagada.
+rs-slash-commands-message-deleted = Mensagem apagada.
+rs-slash-commands-no-messages-yet = Ainda não há mensagens de { $user } neste chat.
+rs-slash-commands-recent-header = { $count ->
+    [one] Última { $count } mensagem de { $user } aqui:
+   *[other] Últimas { $count } mensagens de { $user } aqui:
+}
+rs-slash-commands-automod-not-waiting = Essa mensagem não está aguardando revisão aqui
+rs-slash-commands-automod-none-waiting = Não há mensagens aguardando revisão aqui
+rs-slash-commands-automod-allowed = Mensagem de { $user } permitida: "{ $message }"
+rs-slash-commands-automod-denied = Mensagem de { $user } recusada: "{ $message }"
+rs-slash-commands-open-files-ios = Abrir arquivos não está disponível no iPhone
+rs-slash-commands-open-failed = Não foi possível abrir { $path }: { $error }
+rs-slash-commands-no-highlights = Nenhum destaque ainda. Adicione um com /addstreamhighlight
+rs-slash-commands-exporttext-usage = Uso: /exporttext <arquivo> <texto>
+rs-slash-commands-export-not-found = Não há nenhum { $file } na pasta de exportações
+rs-slash-commands-show-export-failed = Não foi possível mostrar { $path }: { $error }
+rs-slash-commands-streamlink-desktop-only = Streamlink é um programa para computador
+rs-slash-commands-streamlink-bad-quality = Uma qualidade tem o formato best, 720p60 ou audio_only
+rs-slash-commands-streamlink-missing = Streamlink não está instalado (ou não está no PATH). Baixe em streamlink.github.io
+rs-slash-commands-streamlink-start-failed = Não foi possível iniciar o Streamlink: { $error }
+rs-slash-commands-streamlink-opening = Abrindo { $channel } ({ $quality }) no Streamlink.
+rs-slash-commands-fakemsg-dev-only = /fakemsg só existe em compilações de desenvolvimento
+rs-slash-commands-fakemsg-usage = Uso: /fakemsg <uma linha IRC PRIVMSG>
+rs-slash-commands-fakemsg-invalid = Essa linha não é uma mensagem de chat enviada pela Twitch (um PRIVMSG com tags)
+rs-slash-commands-proc-desktop-only = /proc só funciona no aplicativo para computador
+rs-slash-commands-proc-usage = Uso: /proc <programa> [argumentos]
+rs-slash-commands-proc-confirm = Um comando de chat quer executar este programa no seu computador:{"\u000A\u000A"}{ $command }{"\u000A\u000A"}Só execute se você mesmo digitou e confia nele.
+rs-slash-commands-proc-title = Executar um programa?
+rs-slash-commands-proc-run = Executar
+rs-slash-commands-proc-canceled = Cancelado
+rs-slash-commands-proc-start-failed = Não foi possível iniciar { $program }: { $error }
+rs-slash-commands-proc-started = { $program } iniciado (processo { $pid }).
+
+# services/automod_queue.rs
+rs-automod-queue-cat-swearing = Palavrões
+rs-automod-queue-cat-sex-terms = Termos sexuais
+rs-automod-queue-cat-aggression = Agressividade
+rs-automod-queue-cat-disability = Deficiência
+rs-automod-queue-cat-race-religion = Raça, religião ou etnia
+rs-automod-queue-cat-misogyny = Misoginia
+rs-automod-queue-cat-sexuality-gender = Sexualidade, sexo ou gênero
+rs-automod-queue-cat-bullying = Assédio
+rs-automod-queue-held-blocked-terms = { $count ->
+    [one] Retida: termo bloqueado { $terms }
+   *[other] Retida: termos bloqueados { $terms }
+}
+rs-automod-queue-held-blocked-term = Retida: termo bloqueado
+rs-automod-queue-held-blocked-link = Retida: link bloqueado
+rs-automod-queue-held-category-level = Retida pelo AutoMod · { $category }, nível { $level }
+rs-automod-queue-held-category = Retida pelo AutoMod · { $category }
+rs-automod-queue-held = Retida pelo AutoMod
+rs-automod-queue-allowed = Mensagem retida de { $user } permitida
+rs-automod-queue-denied = Mensagem retida de { $user } recusada
+rs-automod-queue-expired = A mensagem retida de { $user } expirou
+
+# services/charity.rs
+rs-charity-raised-of-goal = { $raised } arrecadados de { $goal }
+rs-charity-raised = { $raised } arrecadados
+
+# services/chat_burst.rs
+rs-chat-burst-spam-usage = Uso: /spam <quantidade> <mensagem> [--delay <ms>], ou /spam stop
+rs-chat-burst-pyramid-usage = Uso: /pyramid <altura> <palavra> [--delay <ms>], ou /pyramid stop
+rs-chat-burst-not-a-number = "{ $value }" não é um número. { $usage }
+rs-chat-burst-delay-invalid = --delay usa milissegundos, como --delay 250 (recebido: "{ $value }")
+rs-chat-burst-delay-range = --delay deve ficar entre { $min } e { $max } ms
+rs-chat-burst-no-command-prefix = A mensagem não pode começar com / ou . (isso executaria um comando de chat)
+rs-chat-burst-no-line-breaks = A mensagem não pode conter quebras de linha
+rs-chat-burst-spam-count-range = /spam envia de 1 a { $max } mensagens
+rs-chat-burst-message-too-long = Essa mensagem tem { $length } caracteres; a Twitch permite { $max }
+rs-chat-burst-message-too-long-vary = Essa mensagem tem { $length } caracteres; a Twitch permite { $max }, e "Variar mensagens repetidas" precisa de { $reserve }, então o máximo aqui é { $room }
+rs-chat-burst-pyramid-height-range = A altura do /pyramid vai de 2 a { $max }
+rs-chat-burst-pyramid-one-word = /pyramid aceita uma palavra ou emote, como /pyramid 5 Kappa
+rs-chat-burst-pyramid-too-wide = Na altura { $height }, a linha mais larga tem { $widest } caracteres e a Twitch permite { $room }. A altura máxima que cabe é { $tallest }
+rs-chat-burst-pyramid-word-too-long = "{ $word }" é longa demais para empilhar: duas cópias passam de { $room } caracteres
+rs-chat-burst-dropped-by-twitch = descartada pela Twitch
+rs-chat-burst-rate-limited = limite de taxa atingido
+rs-chat-burst-spam-running = Spam { $count }
+rs-chat-burst-pyramid-running = Pirâmide { $count }
+rs-chat-burst-spam-done = Spam concluído, { $count }
+rs-chat-burst-pyramid-done = Pirâmide concluída, { $count }
+rs-chat-burst-spam-stopped = Spam parado em { $count }
+rs-chat-burst-pyramid-stopped = Pirâmide parada em { $count }
+rs-chat-burst-stopped-cannot-post = Parado: a Twitch diz que você não pode enviar aqui ({ $reason })
+rs-chat-burst-stopped-dropping = Parado: a Twitch está descartando suas mensagens (modo lento / limite de taxa?). Último motivo: { $reason }
+rs-chat-burst-already-running-spam = Já existe um spam em andamento aqui ({ $sent }/{ $total }). /spam stop encerra
+rs-chat-burst-already-running-pyramid = Já existe uma pirâmide em andamento aqui ({ $sent }/{ $total }). /pyramid stop encerra
+rs-chat-burst-stopped-account-changed = Parado: você trocou ou saiu da conta da Twitch que estava enviando
+rs-chat-burst-started-spam = { $total ->
+    [one] Spam iniciado: { $total } mensagem a cada { $delay } ms. /spam stop encerra
+   *[other] Spam iniciado: { $total } mensagens a cada { $delay } ms. /spam stop encerra
+}
+rs-chat-burst-started-pyramid = { $total ->
+    [one] Pirâmide iniciada: { $total } mensagem a cada { $delay } ms. /pyramid stop encerra
+   *[other] Pirâmide iniciada: { $total } mensagens a cada { $delay } ms. /pyramid stop encerra
+}
+rs-chat-burst-stopping-spam = Parando o spam em { $sent }/{ $total }
+rs-chat-burst-stopping-pyramid = Parando a pirâmide em { $sent }/{ $total }
+
+# services/chat_outage.rs
+rs-chat-outage-lost = Conexão com o chat perdida, reconectando...
+
+# services/chat_preview.rs
+rs-chat-preview-mention = @{ $user } qual é sua config ICANT
+rs-chat-preview-streamer-hello = @{ $channel } se hidrata
+rs-chat-preview-reply = @{ $user } muito limpo, curti demais
+rs-chat-preview-you-look = é assim que eu apareço no chat
+rs-chat-preview-first-msg = oi! primeira live que pego ao vivo HeyGuys
+rs-chat-preview-resub-msg = continua pulando todos os baús NotLikeThis
+rs-chat-preview-sub-plan-name = Inscrição no canal
+rs-chat-preview-resub-system = { $user } se inscreveu no Grupo 1. Já são { $months } meses de inscrição!
+rs-chat-preview-cheer-msg = Cheer100 imposto do clutch
+rs-chat-preview-raid-system = { $count } raiders de { $user } chegaram!
+rs-chat-preview-mystery-gift-system = { $user } está dando { $count } inscrições do Grupo 1 de presente para a comunidade!
+rs-chat-preview-sub-gift-system = { $giver } deu uma inscrição do Grupo 1 de presente para { $recipient }!
+rs-chat-preview-highlighted-msg = por favor me nota dessa vez
+rs-chat-preview-announcement-msg = sorteio nos 500 seguidores, fiquem ligados
+rs-chat-preview-streak-msg = aqui toda noite kkk
+rs-chat-preview-streak-system = { $user } assistiu a { $count } transmissões seguidas este mês e iniciou uma sequência de exibição!
+rs-chat-preview-streamer-msg = beleza, essa vai, tô sentindo
+rs-chat-preview-mod-msg = vamos manter a paz aqui CoolCat
+rs-chat-preview-final-boss = chat, esse é o chefe final?
+rs-chat-preview-earned-this = mereceu demais SeemsGood
+rs-chat-preview-action-popcorn = pega mais pipoca
+rs-chat-preview-locked-in = ele tá totalmente focado
+rs-chat-preview-link-app = o app tá aqui streamnook.app
+rs-chat-preview-link-video = essa edição https://www.youtube.com/watch?v=dQw4w9WgXcQ
+rs-chat-preview-emote-kappa = não acredito Kappa
+rs-chat-preview-emote-lul = aquele final foi tão LUL sério, a melhor run até agora
+rs-chat-preview-emote-sadge = meu coração não aguenta isso Sadge
+rs-chat-preview-emoji-msg = oi do outro lado 👋🔥
+rs-chat-preview-giant-emote = ELE CONSEGUIU CoolCat
+rs-chat-preview-bot-drops = Os Drops estão ativos, digite !drops para ver
+rs-chat-preview-shared-msg = oi do outro canal HeyGuys
+rs-chat-preview-deleted-first = primeiro
+rs-chat-preview-timeout-spam = SPAM SPAM SPAM
+rs-chat-preview-phrase-match = pera, alguém disse { $phrase }?
+rs-chat-preview-highlight-user = voltei de novo HeyGuys
+rs-chat-preview-highlight-badge = gg galera
+rs-chat-preview-pinned-msg = Sorteio nos 500 seguidores! Regras e horários: streamnook.app
+rs-chat-preview-poll-title = Qual chefe agora?
+rs-chat-preview-poll-choice-1 = Malenia
+rs-chat-preview-poll-choice-2 = Radahn
+rs-chat-preview-poll-choice-3 = Mohg
+
+# Rust services S02 (chat, rules, warnings, chatter card, clips, emotes, hype trains, mentions)
+
+rs-chat-restriction-banned = Você está banido deste chat
+rs-chat-restriction-timed-out = Você está de castigo neste chat
+
+rs-chat-row-view-badge-vip = VIP
+rs-chat-row-view-badge-moderator = Moderador
+rs-chat-row-view-badge-og = OG
+rs-chat-row-view-badge-sub-gifter = Presenteador de subs
+
+rs-chat-rules-stamp-raid = Raid
+rs-chat-rules-stamp-returning = Usuário que voltou
+rs-chat-rules-stamp-first-time = Primeira mensagem no chat
+rs-chat-rules-stamp-self = Você
+rs-chat-rules-unsupported-vars = O StreamNook não consegue verificar: { $vars }
+rs-chat-rules-filter-unterminated-string = texto entre aspas não fechado
+rs-chat-rules-filter-unexpected-char = caractere inesperado '{ $char }'
+rs-chat-rules-filter-bad-regex = regex inválida: { $error }
+rs-chat-rules-filter-match-needs-regex = match precisa de uma regex entre aspas
+rs-chat-rules-filter-needs-lhs = '{ $op }' precisa de um valor à esquerda
+rs-chat-rules-filter-unknown-var = variável desconhecida '{ $name }'
+rs-chat-rules-filter-expected-rparen = ')' esperado
+rs-chat-rules-filter-expected-list-sep = ',' ou '{"}"}' esperado na lista
+rs-chat-rules-filter-unexpected-token = token inesperado { $token }
+rs-chat-rules-filter-unexpected-eof = fim inesperado da expressão
+rs-chat-rules-filter-empty = filtro vazio
+rs-chat-rules-filter-unexpected-trailing = token sobrando inesperado { $token }
+
+rs-chat-send-limiter-subs-only = O chat está no modo só para inscritos, então essas mensagens não seriam aceitas
+rs-chat-send-limiter-emote-only = O chat está no modo só de emotes, então mensagens de texto não seriam aceitas
+rs-chat-send-limiter-duplicate = A Twitch recusa a mesma mensagem duas vezes seguidas. Mude um pouco e tente novamente
+rs-chat-send-limiter-too-long = { $seconds ->
+    [one] O limite de mensagens da Twitch está cheio pelo próximo { $seconds } segundo. Tente de novo em breve
+   *[other] O limite de mensagens da Twitch está cheio pelos próximos { $seconds } segundos. Tente de novo em breve
+}
+rs-chat-send-limiter-empty-channel = Nenhum canal para enviar
+rs-chat-send-limiter-share-full = { $seconds ->
+    [one] A cota de mensagens das automações está cheia por { $seconds } segundo
+   *[other] A cota de mensagens das automações está cheia por { $seconds } segundos
+}
+rs-chat-send-limiter-nothing-to-send = Nada para enviar
+rs-chat-send-limiter-no-channel = Não existe nenhum canal da Twitch chamado { $login }
+
+rs-chat-service-unauthorized-401 = A Twitch recusou o login (401)
+rs-chat-service-linked-failed = Não foi possível enviar desta conta: { $error }
+rs-chat-service-not-accepted = A Twitch não aceitou a mensagem
+rs-chat-service-sign-in-to-send = Entre na Twitch para enviar mensagens
+rs-chat-service-unreachable = Não foi possível conectar à Twitch ({ $error })
+rs-chat-service-slash-main-only = Comandos com barra só podem ser enviados da sua conta principal.
+
+rs-chat-translate-lang-ka = Georgiano
+rs-chat-translate-lang-hy = Armênio
+rs-chat-translate-lang-am = Amárico
+rs-chat-translate-lang-km = Khmer
+rs-chat-translate-lang-lo = Laociano
+rs-chat-translate-lang-my = Birmanês
+rs-chat-translate-lang-si = Cingalês
+rs-chat-translate-lang-pa = Punjabi
+rs-chat-translate-no-folder = Não há uma pasta para guardar os idiomas.
+
+rs-chat-warning-detail-reason-rules = “{ $reason }” Regras: { $rules }. Você poderá voltar a conversar depois de confirmar.
+rs-chat-warning-detail-reason = “{ $reason }” Você poderá voltar a conversar depois de confirmar.
+rs-chat-warning-detail-rules = Regras: { $rules }. Você poderá voltar a conversar depois de confirmar.
+rs-chat-warning-detail-plain = Você poderá voltar a conversar depois de confirmar.
+rs-chat-warning-title = Um moderador enviou um aviso
+rs-chat-warning-action = Confirmar
+rs-chat-warning-prompt = Confirme o aviso para conversar
+rs-chat-warning-short = Advertido
+rs-chat-warning-sign-in = Entre na Twitch para confirmar o aviso
+rs-chat-warning-ack-changed = A Twitch mudou como os avisos são confirmados. Confirme em twitch.tv por enquanto
+rs-chat-warning-ack-rejected-msg = A Twitch não aceitou a confirmação: { $message }
+rs-chat-warning-ack-rejected-code = A Twitch não aceitou a confirmação ({ $code })
+
+rs-chatter-card-purge = Apagar as mensagens
+rs-chatter-card-timeout-for = Timeout de { $length }
+rs-chatter-card-ban = Banir
+rs-chatter-card-warn-spoken = Avisar: precisa confirmar antes de poder conversar
+rs-chatter-card-unban = Desbanir
+rs-chatter-card-lift-timeout = Remover timeout
+rs-chatter-card-warn = Avisar
+rs-chatter-card-length-invalid = Essa duração já é uma das quatro ou está fora do intervalo (1 segundo a 14 dias).
+
+rs-clip-session-reauth = Entre na Twitch novamente para criar clipes.
+rs-clip-session-offline = Só é possível criar clipes de uma transmissão ao vivo.
+rs-clip-session-throttled = A Twitch está limitando os clipes agora. Espere um minuto e tente novamente.
+rs-clip-session-network = O StreamNook não conseguiu alcançar a Twitch. Verifique sua conexão e tente novamente.
+rs-clip-session-unknown-timeout = A Twitch demorou demais para responder. Seu clipe já pode estar na sua página de clipes da Twitch, então confira lá antes de começar de novo.
+rs-clip-session-unknown-dropped = A conexão caiu enquanto a Twitch criava seu clipe. Ele já pode estar na sua página de clipes da Twitch, então confira lá antes de começar de novo.
+rs-clip-session-early-live = Esta live acabou de começar. Espere 30 segundos antes de fazer um clipe.
+rs-clip-session-early-vod = Reproduza pelo menos 30 segundos do vídeo primeiro.
+rs-clip-session-no-start = A Twitch não informou quando esta live começou. Tente novamente em instantes.
+rs-clip-session-short = A Twitch enviou pouco trecho para fazer um clipe. Tente novamente em instantes.
+rs-clip-session-raw-media-gone = A gravação deste clipe expirou. Comece o clipe novamente.
+rs-clip-session-not-twitch = Clipes funcionam em canais da Twitch.
+rs-clip-session-no-stream = Reproduza uma live ou um vídeo para fazer um clipe.
+rs-clip-session-loading = O vídeo ainda está carregando. Tente novamente em instantes.
+rs-clip-session-other-account = Você trocou de conta. Abra o editor de clipes novamente.
+rs-clip-session-other = A Twitch não conseguiu criar o clipe. Tente novamente.
+rs-clip-session-stale = Este editor de clipes foi fechado. Abra novamente.
+rs-clip-session-no-title = Adicione um título para criar seu clipe.
+
+rs-collaboration-watching-together = { $viewers ->
+    [one] { $count } assistindo junto com { $others }
+   *[other] { $count } assistindo junto com { $others }
+}
+rs-collaboration-streaming-together = Transmitindo juntos
+rs-collaboration-viewers = { $viewers ->
+    [one] { $count } assistindo
+   *[other] { $count } assistindo
+}
+rs-collaboration-list-and = { $first } e { $last }
+
+rs-count-text-no-live-streams = Nenhuma transmissão ao vivo
+rs-count-text-viewers = { $count ->
+    [one] { $shown } espectador
+   *[other] { $shown } espectadores
+}
+
+rs-dock-pad-lock-mod-or-editor = Requer cargo de moderador ou editor neste canal
+
+rs-emote-match-chatter = Pessoa no chat
+rs-emote-match-7tv-personal-replaces = 7TV pessoal, substitui o do canal
+rs-emote-match-personal-replaces = Pessoal, substitui o do canal
+rs-emote-match-channel-sub = Sub do canal
+rs-emote-match-sub = Sub
+rs-emote-match-follower = Seguidor
+rs-emote-match-bits = Bits
+rs-emote-match-channel-points = Pontos do canal
+rs-emote-match-hype-train = Hype Train
+rs-emote-match-prime = Prime
+rs-emote-match-turbo = Turbo
+rs-emote-match-reward = Recompensa
+rs-emote-match-channel = Canal
+rs-emote-match-provider-global = { $provider } Global
+rs-emote-match-7tv-personal = 7TV pessoal
+rs-emote-match-kick-emoji = Emoji do Kick
+rs-emote-match-emoji = Emoji
+rs-emote-match-global = Global
+rs-emote-match-personal = Pessoal
+rs-emote-match-group-favorites = Favoritos
+rs-emote-match-group-this-channel = Este canal
+
+rs-emote-prefetch-7tv-unavailable = A API do 7TV está indisponível agora, então os emotes do 7TV não podem ser escaneados. Essa contagem ficará incompleta; escaneie novamente quando o 7TV voltar.
+rs-emote-prefetch-7tv-errored = A API do 7TV deu erro durante o escaneamento, então alguns emotes do 7TV podem estar faltando. Escaneie novamente quando o 7TV estabilizar.
+rs-emote-prefetch-storage-error = Não foi possível salvar os emotes no armazenamento do dispositivo. Verifique o espaço livre e as permissões de armazenamento.
+rs-emote-prefetch-network-error = Não foi possível conectar aos servidores de emotes. Verifique sua conexão e tente novamente.
+
+rs-hype-train-name-regular = Hype Train
+rs-hype-train-name-heist = Trem do Assalto
+rs-hype-train-name-golden-kappa = Trem Golden Kappa
+rs-hype-train-name-treasure = Trem do Tesouro
+rs-hype-train-name-mythic = Trem Mítico
+rs-hype-train-name-community = Trem da Comunidade
+rs-hype-train-name-pinata = Trem Piñata
+rs-hype-train-name-shared-regular = Hype Train compartilhado
+rs-hype-train-name-shared-heist = Trem do Assalto compartilhado
+rs-hype-train-name-shared-golden-kappa = Trem Golden Kappa compartilhado
+rs-hype-train-name-shared-treasure = Trem do Tesouro compartilhado
+rs-hype-train-name-shared-mythic = Trem Mítico compartilhado
+rs-hype-train-name-shared-community = Trem da Comunidade compartilhado
+rs-hype-train-name-shared-pinata = Trem Piñata compartilhado
+rs-hype-train-short-heist = Assalto
+rs-hype-train-short-golden = Dourado
+rs-hype-train-short-treasure = Tesouro
+rs-hype-train-short-mythic = Mítico
+rs-hype-train-short-community = Comunidade
+rs-hype-train-short-pinata = Piñata
+rs-hype-train-bar-golden-kappa = Golden Kappa
+rs-hype-train-bar-shared-golden-kappa = Golden Kappa compartilhado
+rs-hype-train-bar-short-shared-regular = Compartilhado
+rs-hype-train-bar-short-shared-heist = Assalto compartilhado
+rs-hype-train-bar-short-shared-treasure = Tesouro compartilhado
+rs-hype-train-bar-short-shared-mythic = Mítico compartilhado
+rs-hype-train-bar-short-shared-community = Comunidade compartilhado
+rs-hype-train-bar-short-shared-pinata = Piñata compartilhado
+rs-hype-train-treasure-words = -{ $percent }% em presentes a partir do N{ $level }
+rs-hype-train-treasure-short = -{ $percent }% no N{ $level }
+rs-hype-train-heist-kickoff = O assalto começou!
+
+rs-irc-service-sign-in-to-send = Entre na Twitch para enviar mensagens no chat.
+rs-irc-service-no-active-connection = Nenhuma conexão de chat ativa
+rs-irc-service-not-established = Conexão IRC não estabelecida
+rs-irc-service-not-connected = O chat não está conectado
+
+rs-live-poll-playing = Jogando { $game }
+rs-live-poll-is-live = { $name } está ao vivo
+
+rs-membership-gifts-month-1 = janeiro
+rs-membership-gifts-month-2 = fevereiro
+rs-membership-gifts-month-3 = março
+rs-membership-gifts-month-4 = abril
+rs-membership-gifts-month-5 = maio
+rs-membership-gifts-month-6 = junho
+rs-membership-gifts-month-7 = julho
+rs-membership-gifts-month-8 = agosto
+rs-membership-gifts-month-9 = setembro
+rs-membership-gifts-month-10 = outubro
+rs-membership-gifts-month-11 = novembro
+rs-membership-gifts-month-12 = dezembro
+rs-membership-gifts-date = { $day } de { $month } de { $year }
+rs-membership-gifts-permanent = Alguém deu a você uma assinatura do StreamNook. Ela não expira.
+rs-membership-gifts-months-billing-paused = { $months ->
+    [one] Alguém deu a você { $months } mês de assinatura do StreamNook. Sua cobrança está pausada até { $date } e será retomada automaticamente.
+   *[other] Alguém deu a você { $months } meses de assinatura do StreamNook. Sua cobrança está pausada até { $date } e será retomada automaticamente.
+}
+rs-membership-gifts-months-until = { $months ->
+    [one] Alguém deu a você { $months } mês de assinatura do StreamNook. Sua assinatura agora vale até { $date }.
+   *[other] Alguém deu a você { $months } meses de assinatura do StreamNook. Sua assinatura agora vale até { $date }.
+}
+rs-membership-gifts-months = { $months ->
+    [one] Alguém deu a você { $months } mês de assinatura do StreamNook.
+   *[other] Alguém deu a você { $months } meses de assinatura do StreamNook.
+}
+
+rs-mention-inbox-anonymous-gifter = Alguém anônimo
+rs-mention-inbox-gift-tier-1 = Um sub de nível 1.
+rs-mention-inbox-gift-tier-2 = Um sub de nível 2.
+rs-mention-inbox-gift-tier-3 = Um sub de nível 3.
+rs-mention-inbox-gift-generic = Um sub de presente.
+rs-mention-inbox-gift-tier-1-more = Um sub de nível 1. { $rest }
+rs-mention-inbox-gift-tier-2-more = Um sub de nível 2. { $rest }
+rs-mention-inbox-gift-tier-3-more = Um sub de nível 3. { $rest }
+rs-mention-inbox-gift-generic-more = Um sub de presente. { $rest }
+rs-mention-inbox-channel-on = { $channel } no { $platform }
+rs-mention-inbox-subtitle-reply = Respondeu a você em { $chat }
+rs-mention-inbox-subtitle-mention = Mencionou você em { $chat }
+rs-mention-inbox-subtitle-word = Em { $chat }
+rs-mention-inbox-subtitle-gift = Deu um sub para você em { $chat }
+rs-mention-inbox-headline-reply = { $name } respondeu a você em { $chat }
+rs-mention-inbox-headline-mention = { $name } mencionou você em { $chat }
+rs-mention-inbox-headline-word = { $name } em { $chat }
+rs-mention-inbox-headline-gift = { $name } deu um sub para você em { $chat }
+
+# Moderação, enquetes, previsões e modos de chat em Rust (S03)
+
+# Chatter moderation history
+rs-mod-history-no-access = Apenas moderadores deste canal podem ver o histórico.
+rs-mod-history-signed-out = Entre na Twitch para ver o histórico de moderação.
+rs-mod-history-failed = A Twitch não respondeu. Tente de novo em um instante.
+rs-mod-history-just-now = agora mesmo
+rs-mod-history-minutes-ago = { $count ->
+    [one] há 1 minuto
+   *[other] há { $count } minutos
+}
+rs-mod-history-hours-ago = { $count ->
+    [one] há 1 hora
+   *[other] há { $count } horas
+}
+rs-mod-history-days-ago = { $count ->
+    [one] há 1 dia
+   *[other] há { $count } dias
+}
+rs-mod-history-weeks-ago = { $count ->
+    [one] há 1 semana
+   *[other] há { $count } semanas
+}
+rs-mod-history-last-month = mês passado
+rs-mod-history-months-ago = { $count ->
+    [one] há 1 mês
+   *[other] há { $count } meses
+}
+rs-mod-history-years-ago = { $count ->
+    [one] há 1 ano
+   *[other] há { $count } anos
+}
+rs-mod-history-length-weeks = { $count ->
+    [one] 1 semana
+   *[other] { $count } semanas
+}
+rs-mod-history-length-days = { $count ->
+    [one] 1 dia
+   *[other] { $count } dias
+}
+rs-mod-history-length-hours = { $count ->
+    [one] 1 hora
+   *[other] { $count } horas
+}
+rs-mod-history-length-minutes = { $count ->
+    [one] 1 minuto
+   *[other] { $count } minutos
+}
+rs-mod-history-length-seconds = { $count ->
+    [one] 1 segundo
+   *[other] { $count } segundos
+}
+rs-mod-history-purged = Purgado
+rs-mod-history-timed-out-duration = Timeout de { $duration }
+rs-mod-history-timed-out = Em timeout
+rs-mod-history-banned = Banido
+rs-mod-history-unbanned = Desbanido
+rs-mod-history-timeout-lifted = Timeout removido
+rs-mod-history-warned = Avisado
+rs-mod-history-acknowledged-warning = Confirmou um aviso
+rs-mod-history-timed-out-left = Em timeout, restam { $duration }
+rs-mod-history-deleted-message = Mensagem excluída
+rs-mod-history-sent-when = enviada { $when }
+rs-mod-history-mod-comment = Comentário de mod
+
+# Moderation card snapshot
+rs-mod-snapshot-allowed-by = Permitida por { $name }
+rs-mod-snapshot-allowed = Permitida
+rs-mod-snapshot-denied-by = Negada por { $name }
+rs-mod-snapshot-denied = Negada
+rs-mod-snapshot-expired = Expirada
+rs-mod-snapshot-them = essa pessoa
+rs-mod-snapshot-now-banned-by = Agora banido por { $name }
+rs-mod-snapshot-now-timed-out-by = Agora em timeout por { $name }
+rs-mod-snapshot-approved-unban-request = { $name } aprovou o pedido de desbanimento de { $target }
+rs-mod-snapshot-timeout-lifted-by = Timeout removido por { $name }
+rs-mod-snapshot-unbanned-by = Desbanido por { $name }
+rs-mod-snapshot-timeout-ended = Timeout encerrado
+rs-mod-snapshot-nuke-running = Nuke ativo
+
+# Moderation validation errors
+rs-moderation-missing-channel = Canal ausente para esta ação de moderação
+rs-moderation-missing-chatter = Usuário ausente para esta ação de moderação
+rs-moderation-kick-channel-not-number = Esse canal da Kick não é um número
+rs-moderation-kick-chatter-not-number = Esse usuário da Kick não é um número
+rs-moderation-automation-step-unavailable = Esta etapa de moderação não está disponível para automações
+
+# Own chat line refusal reasons
+rs-own-line-slot-followers-only = este chat é só para seguidores
+rs-own-line-slot-subs-only = este chat é só para inscritos
+rs-own-line-slot-emote-only = este chat só permite emotes
+rs-own-line-slot-slow-mode = o modo lento está ativado
+rs-own-line-slot-unique-chat = o modo chat único está ativado e isso já foi dito
+rs-own-line-slot-verified-email = este chat exige um e-mail verificado
+rs-own-line-slot-verified-phone = este chat exige um telefone verificado
+rs-own-line-slot-rate-limit = você está enviando mensagens rápido demais
+rs-own-line-slot-duplicate = é igual à mensagem que você acabou de enviar
+rs-own-line-slot-banned = você está banido deste chat
+rs-own-line-slot-timed-out = você está de timeout neste chat
+rs-own-line-slot-warned = você tem um aviso para confirmar neste chat
+rs-own-line-slot-held = retida para revisão dos moderadores
+rs-own-line-slot-blocked-words = contém palavras que este chat não permite
+
+# Poll card view
+rs-poll-view-you-voted = Você votou em { $choice }
+rs-poll-view-tap-free-only = Toque em uma opção para votar (apenas votos grátis)
+rs-poll-view-tap-to-vote = Toque em uma opção para votar
+rs-poll-view-voting-closed = Votação encerrada
+rs-poll-view-your-pick-won = Sua escolha { $choice } venceu · { $percent }%
+rs-poll-view-choice-won = { $choice } venceu · { $percent }%
+rs-poll-view-no-votes = Sem votos
+rs-poll-view-final = Final
+rs-poll-view-closed = Encerrada
+rs-poll-view-voters = { $count ->
+    [one] { $shown } votante
+   *[other] { $shown } votantes
+}
+
+# Prediction card view
+rs-predictions-points = pontos
+rs-predictions-sample-title = Ele passa de primeira?
+rs-predictions-sample-yes = Sim
+rs-predictions-sample-no = Nem pensar
+rs-predictions-your-pick = sua escolha
+rs-predictions-stake-on = { $amount } em { $side }
+rs-predictions-stake-waiting = { $stake } · aguardando o resultado
+rs-predictions-waiting-result = Aguardando o resultado
+rs-predictions-working-result = Calculando o resultado
+rs-predictions-ended = Encerrada
+rs-predictions-closed = Fechada
+rs-predictions-totals = { $count ->
+    [one] { $people } pessoa · { $pool } { $points }
+   *[other] { $people } pessoas · { $pool } { $points }
+}
+rs-predictions-canceled-returned = Cancelada · seus { $amount } { $points } voltaram
+rs-predictions-canceled-refunded = Cancelada · pontos devolvidos
+rs-predictions-result-won-amount = { $winner } venceu · você ganhou { $amount } { $points }
+rs-predictions-result-called-it = { $winner } venceu · você acertou
+rs-predictions-result-lost = { $winner } venceu · você perdeu { $amount }
+rs-predictions-result-refunded = { $winner } venceu · seus { $amount } { $points } voltaram
+rs-predictions-result-winner = { $winner } venceu
+rs-predictions-this-side = esta opção
+rs-predictions-closed-problem = As previsões estão fechadas
+rs-predictions-side-gone = Essa opção não existe mais
+rs-predictions-other-side = a outra opção
+rs-predictions-already-picked = Você já escolheu { $side }
+rs-predictions-no-points = Você ainda não tem { $points }
+rs-predictions-max = Máx.
+rs-predictions-add-button = Adicionar { $amount } em { $side }
+rs-predictions-predict-button = Prever { $amount } em { $side }
+rs-predictions-win-up-to = Ganhe até { $amount }
+rs-predictions-confirm-add = Adicionar { $amount } { $points } em { $side }?
+rs-predictions-confirm-predict = Prever { $amount } { $points } em { $side }?
+rs-predictions-confirm-win = Ganhe até { $amount } se { $side } vencer.
+rs-predictions-confirm-note = Você pode adicionar mais depois, mas não pode trocar de lado.
+rs-predictions-over = Esta previsão acabou
+rs-predictions-added = Adicionou { $amount } em { $side }
+rs-predictions-predicted = Previu { $amount } em { $side }
+rs-predictions-err-not-enough = Você não tem pontos suficientes
+rs-predictions-err-too-many = Isso passa do limite de uma previsão
+rs-predictions-err-duplicate = Já enviado
+rs-predictions-err-sign-in = Entre nos Drops da Twitch para participar
+rs-predictions-err-failed = Não foi possível enviar a previsão. Tente de novo
+
+# Room moderation log
+rs-room-mod-log-a-moderator = Um moderador
+rs-room-mod-log-someone = alguém
+rs-room-mod-log-banned = { $moderator } baniu { $target }
+rs-room-mod-log-timed-out-duration = { $moderator } deu timeout em { $target } por { $duration }
+rs-room-mod-log-timed-out = { $moderator } deu timeout em { $target }
+rs-room-mod-log-unbanned = { $moderator } desbaniu { $target }
+rs-room-mod-log-untimeout = { $moderator } removeu o timeout de { $target }
+rs-room-mod-log-deleted = { $moderator } excluiu uma mensagem de { $target }
+rs-room-mod-log-warned = { $moderator } avisou { $target }
+rs-room-mod-log-cleared = { $moderator } limpou o chat
+rs-room-mod-log-slow-on-secs = { $moderator } ativou o modo lento ({ $seconds } s)
+rs-room-mod-log-slow-on = { $moderator } ativou o modo lento
+rs-room-mod-log-slow-off = { $moderator } desativou o modo lento
+rs-room-mod-log-followers-on = { $moderator } ativou o chat só para seguidores
+rs-room-mod-log-followers-off = { $moderator } desativou o chat só para seguidores
+rs-room-mod-log-subscribers-on = { $moderator } ativou o chat só para inscritos
+rs-room-mod-log-subscribers-off = { $moderator } desativou o chat só para inscritos
+rs-room-mod-log-emoteonly-on = { $moderator } ativou o chat só de emotes
+rs-room-mod-log-emoteonly-off = { $moderator } desativou o chat só de emotes
+rs-room-mod-log-unique-on = { $moderator } ativou o chat único
+rs-room-mod-log-unique-off = { $moderator } desativou o chat único
+rs-room-mod-log-mod = { $moderator } tornou { $target } moderador
+rs-room-mod-log-unmod = { $moderator } removeu { $target } de moderador
+rs-room-mod-log-vip = { $moderator } tornou { $target } VIP
+rs-room-mod-log-unvip = { $moderator } removeu o VIP de { $target }
+rs-room-mod-log-raid = { $moderator } iniciou uma raid
+rs-room-mod-log-unraid = { $moderator } cancelou a raid
+rs-room-mod-log-term-blocked = { $moderator } bloqueou uma expressão
+rs-room-mod-log-term-unblocked = { $moderator } desbloqueou uma expressão
+rs-room-mod-log-term-permitted = { $moderator } permitiu uma expressão
+rs-room-mod-log-term-unpermitted = { $moderator } removeu a permissão de uma expressão
+rs-room-mod-log-approve-unban = { $moderator } aprovou o pedido de desbanimento de { $target }
+rs-room-mod-log-deny-unban = { $moderator } negou o pedido de desbanimento de { $target }
+rs-room-mod-log-other = { $moderator }: { $action }
+rs-room-mod-log-in-shared-chat = { $line } no chat de { $source }
+
+# Chat room modes
+rs-room-modes-months = { $count ->
+    [one] 1 mês
+   *[other] { $count } meses
+}
+rs-room-modes-short-mo = { $count ->
+    [one] 1 mês
+   *[other] { $count } meses
+}
+rs-room-modes-weeks = { $count ->
+    [one] 1 semana
+   *[other] { $count } semanas
+}
+rs-room-modes-short-w = { $count } sem.
+rs-room-modes-days = { $count ->
+    [one] 1 dia
+   *[other] { $count } dias
+}
+rs-room-modes-short-d = { $count } d
+rs-room-modes-hours = { $count ->
+    [one] 1 hora
+   *[other] { $count } horas
+}
+rs-room-modes-short-h = { $count } h
+rs-room-modes-minutes = { $count ->
+    [one] 1 minuto
+   *[other] { $count } minutos
+}
+rs-room-modes-short-m = { $count } min
+rs-room-modes-seconds = { $count ->
+    [one] 1 segundo
+   *[other] { $count } segundos
+}
+rs-room-modes-short-s = { $count } s
+rs-room-modes-subs-label = Chat só para inscritos
+rs-room-modes-subs-compact = Só inscritos
+rs-room-modes-subs-short = Só subs
+rs-room-modes-subs-detail = Apenas inscritos podem conversar.
+rs-room-modes-emote-label = Chat só de emotes
+rs-room-modes-emote-compact = Só emotes
+rs-room-modes-emote-detail = As mensagens só podem conter emotes.
+rs-room-modes-followers-label = Chat só para seguidores
+rs-room-modes-followers-compact = Só seguidores
+rs-room-modes-followers-detail = Apenas seguidores podem conversar.
+rs-room-modes-followers-age-label = Chat só para seguidores ({ $age })
+rs-room-modes-followers-age-compact = Só seguidores ({ $age })
+rs-room-modes-followers-age-short = Seguidores { $age }
+rs-room-modes-followers-age-detail = Apenas contas que seguem há { $age } podem conversar.
+rs-room-modes-slow-label = Modo lento ({ $wait })
+rs-room-modes-slow-short = Lento { $wait }
+rs-room-modes-slow-detail = É preciso esperar { $wait } entre mensagens.
+rs-room-modes-unique-label = Chat único
+rs-room-modes-unique-short = Único
+rs-room-modes-unique-detail = Mensagens repetidas não são permitidas.
+rs-room-modes-follow-to-chat = Siga para conversar
+rs-room-modes-chat-in = Você poderá conversar em { $age }
+rs-room-modes-chat-in-short = Conversar em { $age }
+rs-room-modes-can-chat-broadcaster = Você pode conversar como streamer
+rs-room-modes-can-chat-moderator = Você pode conversar como moderador
+rs-room-modes-can-chat-vip = Você pode conversar como VIP
+rs-room-modes-can-chat-subscriber = Você pode conversar como inscrito
+rs-room-modes-can-chat-follower = Você pode conversar como seguidor
+rs-room-modes-reason-subs-only = Apenas inscritos
+rs-room-modes-reason-emote-only = Só emotes: escolha um emote
+
+# Rust lane S04: shared chat, slash commands, stream pulse, sub standing, suspicious users, touch mod slider, twitch smiley style
+
+# shared_chat.rs
+rs-shared-chat-sharing-with = Compartilhando chat com { $names }
+rs-shared-chat-short = Chat compartilhado
+
+# slash_commands.rs
+rs-slash-commands-less-than-minute = menos de um minuto
+rs-slash-commands-unit-year = { $count ->
+    [one] { $count } ano
+   *[other] { $count } anos
+}
+rs-slash-commands-unit-month = { $count ->
+    [one] { $count } mês
+   *[other] { $count } meses
+}
+rs-slash-commands-unit-day = { $count ->
+    [one] { $count } dia
+   *[other] { $count } dias
+}
+rs-slash-commands-unit-hour = { $count ->
+    [one] { $count } hora
+   *[other] { $count } horas
+}
+rs-slash-commands-unit-minute = { $count ->
+    [one] { $count } minuto
+   *[other] { $count } minutos
+}
+rs-slash-commands-span-two = { $a }, { $b }
+rs-slash-commands-span-three = { $a }, { $b }, { $c }
+rs-slash-commands-twitch-http-error = A Twitch respondeu com HTTP { $status }
+rs-slash-commands-sign-in-required = Entre na Twitch para usar este comando
+rs-slash-commands-could-not-reach-twitch = Não foi possível conectar à Twitch: { $error }
+rs-slash-commands-twitch-answer-unreadable = A Twitch enviou uma resposta que não pôde ser lida
+rs-slash-commands-twitch-unreadable = A Twitch enviou uma resposta ilegível
+rs-slash-commands-no-twitch-user = Não existe nenhum usuário da Twitch chamado { $login }
+rs-slash-commands-no-twitch-channel = Não existe nenhum canal da Twitch chamado { $login }
+rs-slash-commands-only-broadcaster-raid = Só o streamer pode iniciar uma raid
+rs-slash-commands-only-broadcaster-lead-mods = Só o streamer pode alterar moderadores chefe
+rs-slash-commands-only-broadcaster-editors = Só o streamer pode alterar editores
+rs-slash-commands-only-broadcaster-unban-all = Só o streamer pode desbanir todo mundo
+rs-slash-commands-followage-self = Você segue { $channel } há { $duration } (desde { $date }).
+rs-slash-commands-followage-user = { $user } segue { $channel } há { $duration } (desde { $date }).
+rs-slash-commands-followage-self-not = Você não segue { $channel }.
+rs-slash-commands-followage-user-not = { $user } não segue { $channel }.
+rs-slash-commands-followage-own-channel = Você não pode seguir o seu próprio canal.
+rs-slash-commands-followage-unknown = O StreamNook não consegue ver se { $user } segue { $channel }: a Twitch só compartilha os seguidores de um canal com os moderadores dele. Use /followage sem nome de usuário para conferir o seu próprio follow.
+rs-slash-commands-follower-count = { $count ->
+    [one] { $channel } tem { $shown } seguidor.
+   *[other] { $channel } tem { $shown } seguidores.
+}
+rs-slash-commands-follower-count-missing = A Twitch não informou o número de seguidores de { $channel }.
+rs-slash-commands-account-age = A conta de { $user } existe há { $duration } (criada em { $date }).
+rs-slash-commands-account-age-missing = A Twitch não informou quando a conta de { $user } foi criada.
+rs-slash-commands-viewer-count-live = { $count ->
+    [one] { $channel } está ao vivo com { $shown } espectador.
+   *[other] { $channel } está ao vivo com { $shown } espectadores.
+}
+rs-slash-commands-viewer-count-offline = { $channel } está offline.
+rs-slash-commands-founders-none = { $channel } não tem fundadores.
+rs-slash-commands-founder-unsubscribed = { $name } (não é mais inscrito)
+rs-slash-commands-founders-list = Fundadores de { $channel } ({ $count }): { $names }
+rs-slash-commands-founders-unreachable = Não foi possível conectar à consulta de fundadores: { $error }
+rs-slash-commands-founders-http-error = A consulta de fundadores respondeu com HTTP { $status }
+rs-slash-commands-founders-unreadable = A consulta de fundadores retornou uma resposta ilegível
+rs-slash-commands-name-history-entry = { $name } ({ $from } a { $to })
+rs-slash-commands-name-history-none = Nenhum nome anterior conhecido para { $user }.
+rs-slash-commands-name-history-list = Nomes anteriores de { $user }: { $names }
+rs-slash-commands-name-history-unreachable = Não foi possível conectar ao histórico de nomes: { $error }
+rs-slash-commands-name-history-http-error = O histórico de nomes respondeu com HTTP { $status }
+rs-slash-commands-name-history-unreadable = O histórico de nomes retornou uma resposta ilegível
+rs-slash-commands-rules-refused = A Twitch recusou a consulta de regras ({ $error })
+rs-slash-commands-rules-none = { $channel } não definiu regras do chat.
+rs-slash-commands-rules-header = Regras do chat de { $channel }:
+rs-slash-commands-mods-none = Este canal não tem moderadores.
+rs-slash-commands-vips-none = Este canal não tem VIPs.
+rs-slash-commands-mods-list = Os moderadores deste canal são: { $names }
+rs-slash-commands-vips-list = Os VIPs deste canal são: { $names }
+rs-slash-commands-mods-unavailable = A Twitch não compartilhou a lista de moderadores deste canal.
+rs-slash-commands-vips-unavailable = A Twitch não compartilhou a lista de VIPs deste canal.
+rs-slash-commands-mods-unavailable-in-chat = A Twitch não compartilhou a lista de moderadores deste canal. No chat agora: { $names }
+rs-slash-commands-vips-unavailable-in-chat = A Twitch não compartilhou a lista de VIPs deste canal. No chat agora: { $names }
+rs-slash-commands-mods-sign-in = Entre para ver a lista de moderadores deste canal.
+rs-slash-commands-vips-sign-in = Entre para ver a lista de VIPs deste canal.
+rs-slash-commands-mods-sign-in-in-chat = Entre para ver a lista de moderadores deste canal. No chat agora: { $names }
+rs-slash-commands-vips-sign-in-in-chat = Entre para ver a lista de VIPs deste canal. No chat agora: { $names }
+rs-slash-commands-shared-chat-none = { $channel } não está em uma sessão de Chat compartilhado.
+rs-slash-commands-shared-chat-host = { $name } (anfitrião)
+rs-slash-commands-shared-chat-list = { $channel } está compartilhando o chat com: { $names }
+rs-slash-commands-shared-chat-error = Não foi possível ler a sessão de Chat compartilhado: { $error }
+rs-slash-commands-raid-none-live = Nenhum dos canais que você segue está ao vivo agora.
+rs-slash-commands-raid-live-header = { $count ->
+    [one] { $count } canal seguido está ao vivo. Faça raid com /raid <canal>:
+   *[other] { $count } canais seguidos estão ao vivo. Faça raid em um com /raid <canal>:
+}
+rs-slash-commands-raid-candidate = { $count ->
+    [one] { $channel } ({ $shown } espectador)
+   *[other] { $channel } ({ $shown } espectadores)
+}
+rs-slash-commands-raid-candidate-game = { $count ->
+    [one] { $channel } ({ $shown } espectador, { $game })
+   *[other] { $channel } ({ $shown } espectadores, { $game })
+}
+rs-slash-commands-raid-more = … e mais { $count }, com menos espectadores.
+rs-slash-commands-rewards-sign-in-required = Isso precisa do seu login de recompensas da Twitch (Configurações, Contas)
+rs-slash-commands-session-check-failed = Não foi possível verificar sua sessão da Twitch
+rs-slash-commands-rewards-sign-in-expired = Seu login de recompensas da Twitch expirou. Entre novamente em Configurações, Contas
+rs-slash-commands-gql-needs-update = { $action }: a Twitch mudou essa requisição, então o StreamNook precisa de uma atualização
+rs-slash-commands-gql-twitch-problem = { $action }: a Twitch teve um problema, tente de novo
+rs-slash-commands-gql-error-detail = { $action } ({ $detail })
+rs-slash-commands-gql-refused = { $action }: a Twitch recusou
+rs-slash-commands-gql-reason = { $action }: { $reason }
+rs-slash-commands-role-err-permission = você não tem permissão neste canal
+rs-slash-commands-role-err-user-not-found = esse usuário não existe
+rs-slash-commands-role-err-already-editor = já é editor
+rs-slash-commands-role-err-not-editor = não é editor
+rs-slash-commands-role-err-not-mod = precisa ser moderador primeiro
+rs-slash-commands-role-err-already-role = já tem esse cargo
+rs-slash-commands-role-err-not-role = não tem esse cargo
+rs-slash-commands-role-err-banned = está banido neste canal
+rs-slash-commands-raid-send-failed = Não foi possível enviar a raid
+rs-slash-commands-raid-err-none = não há nenhuma raid em contagem regressiva. Inicie uma com /raid <canal>
+rs-slash-commands-raid-err-already-gone = a raid já foi enviada
+rs-slash-commands-rewards-wrong-account = Seu login de recompensas da Twitch está em uma conta diferente deste canal
+rs-slash-commands-lead-mod-add-failed = Não foi possível adicionar o moderador chefe
+rs-slash-commands-lead-mod-remove-failed = Não foi possível remover o moderador chefe
+rs-slash-commands-editor-add-failed = Não foi possível adicionar o editor
+rs-slash-commands-editor-remove-failed = Não foi possível remover o editor
+rs-slash-commands-poll-refused = A Twitch recusou a consulta da enquete ({ $error })
+rs-slash-commands-poll-pick-option = Diga qual opção: { $options }
+rs-slash-commands-poll-option-count = { $count ->
+    [one] Esta enquete tem { $count } opção
+   *[other] Esta enquete tem { $count } opções
+}
+rs-slash-commands-poll-no-match = Nenhuma opção corresponde a "{ $query }"
+rs-slash-commands-poll-ambiguous = "{ $query }" corresponde a mais de uma opção. Use o número dela
+rs-slash-commands-delete-refused-404 = A Twitch não vai apagar essa mensagem. Anúncios não podem ser apagados, nem mensagens com mais de 6 horas ou enviadas pelo streamer ou outro moderador. /clear limpa todo o chat se você precisar removê-la.
+rs-slash-commands-delete-refused-403 = Você precisa ser moderador aqui para apagar mensagens.
+rs-slash-commands-delete-refused-401 = O StreamNook precisa de acesso de moderação de novo: saia e entre novamente na Twitch.
+rs-slash-commands-delete-failed = Não foi possível apagar a mensagem: { $error }
+rs-slash-commands-mass-unban-already-running = Já há um desbanimento em massa em andamento aqui. Pare com /massunban stop
+rs-slash-commands-mass-unban-progress = { $unbanned } desbanidos até agora…
+rs-slash-commands-mass-unban-stopped = Desbanimento em massa interrompido após { $unbanned }.
+rs-slash-commands-mass-unban-stopped-with-failed = Desbanimento em massa interrompido após { $unbanned }, não foi possível desbanir { $failed }.
+rs-slash-commands-mass-unban-done = Desbanimento em massa concluído: { $unbanned } desbanidos.
+rs-slash-commands-mass-unban-done-with-failed = Desbanimento em massa concluído: { $unbanned } desbanidos, não foi possível desbanir { $failed }.
+rs-slash-commands-mass-unban-error = Desbanimento em massa interrompido após { $unbanned }: { $error }
+rs-slash-commands-low-trust-empty = Ainda não apareceram usuários monitorados ou restritos neste canal. Eles aparecem aqui assim que a Twitch reportar algum.
+rs-slash-commands-low-trust-header = { $count ->
+    [one] { $count } usuário suspeito neste canal:
+   *[other] { $count } usuários suspeitos neste canal:
+}
+rs-slash-commands-low-trust-status-restricted = restrito
+rs-slash-commands-low-trust-status-monitored = monitorado
+rs-slash-commands-low-trust-no-messages = { $name } ({ $status }): sem mensagens recentes
+rs-slash-commands-low-trust-messages = { $name } ({ $status }): { $messages }
+rs-slash-commands-highlight-uptime = tempo de live { $uptime }
+rs-slash-commands-highlights-open-failed = Não foi possível abrir o arquivo de destaques: { $error }
+rs-slash-commands-highlights-write-failed = Não foi possível salvar o destaque: { $error }
+rs-slash-commands-highlight-saved = Destaque salvo em { $uptime } da live. /openstreamhighlights mostra a lista.
+rs-slash-commands-highlight-saved-offline = Destaque salvo (a live parece offline). /openstreamhighlights mostra a lista.
+rs-slash-commands-export-name-rule = Use um nome de arquivo simples (letras, números, espaços, - e _) terminando em .txt, .csv, .log, .md ou .json; sem extensão vira .txt
+rs-slash-commands-export-open-failed = Não foi possível abrir { $path }: { $error }
+rs-slash-commands-raw-usage = Uso: /raw <linha IRC>
+rs-slash-commands-raw-single-line = Uma linha bruta deve ter apenas uma linha
+rs-slash-commands-raw-too-long = Linhas IRC têm limite de 510 bytes
+rs-slash-commands-raw-blocked-verb = { $verb } quebraria a conexão do chat, então /raw não vai enviar isso
+rs-slash-commands-raw-part = Um PART bruto sai do chat sem o StreamNook saber. Use /part para fechar um chat
+rs-slash-commands-raw-join = Um JOIN bruto abre um chat que o StreamNook não exibe. Use /join para abrir um chat
+
+# stream_pulse.rs
+rs-stream-pulse-span-waiting-viewers = A linha começa quando chegarem espectadores
+rs-stream-pulse-span-starts-soon = A linha começa em um minuto
+rs-stream-pulse-span-min = Últimos { $minutes } min
+rs-stream-pulse-span-hr = { $hours ->
+    [one] Última { $hours } h
+   *[other] Últimas { $hours } h
+}
+rs-stream-pulse-span-hr-min = Últimas { $hours } h { $minutes } min
+rs-stream-pulse-chat-quiet = O chat está tranquilo
+rs-stream-pulse-chat-rate = Chat: { $rate } por minuto
+rs-stream-pulse-watching = { $count } assistindo
+rs-stream-pulse-peak = Pico { $count }
+rs-stream-pulse-spoken-with-peak = { $trend ->
+    [up] { $viewers }, subindo, { $peak }. { $chat }.
+    [down] { $viewers }, caindo, { $peak }. { $chat }.
+   *[flat] { $viewers }, { $peak }. { $chat }.
+}
+rs-stream-pulse-spoken-no-peak = { $trend ->
+    [up] { $viewers }, subindo. { $chat }.
+    [down] { $viewers }, caindo. { $chat }.
+   *[flat] { $viewers }. { $chat }.
+}
+rs-stream-pulse-spoken-chat-only = { $chat }.
+rs-stream-pulse-board-quiet = O chat está tomando fôlego
+rs-stream-pulse-board-empty = Nenhum emote ainda
+rs-stream-pulse-board-emote-item = { $count ->
+    [one] { $name }, { $shown } participante
+   *[other] { $name }, { $shown } participantes
+}
+rs-stream-pulse-board-spoken = Principais emotes neste minuto: { $items }
+
+# sub_standing.rs
+rs-sub-standing-next-badge-months = { $left ->
+    [one] Falta { $left } mês para o distintivo de { $target ->
+        [one] { $target } mês
+       *[other] { $target } meses
+    }
+   *[other] Faltam { $left } meses para o distintivo de { $target ->
+        [one] { $target } mês
+       *[other] { $target } meses
+    }
+}
+rs-sub-standing-next-badge-years = { $left ->
+    [one] Falta { $left } mês para o distintivo de { $target ->
+        [one] { $target } ano
+       *[other] { $target } anos
+    }
+   *[other] Faltam { $left } meses para o distintivo de { $target ->
+        [one] { $target } ano
+       *[other] { $target } anos
+    }
+}
+rs-sub-standing-months = { $count ->
+    [one] { $count } mês
+   *[other] { $count } meses
+}
+rs-sub-standing-tier = Nível { $tier }
+rs-sub-standing-streak = Sequência de { $count } meses
+rs-sub-standing-gifted-by = Presente de { $name }
+rs-sub-standing-gifted = De presente
+rs-sub-standing-founder = Fundador
+rs-sub-standing-prime = Prime
+rs-sub-standing-subscribed-to = Inscrito em { $channel }
+rs-sub-standing-past-subscriber = Ex-inscrito
+rs-sub-standing-months-total = { $count ->
+    [one] { $count } mês no total
+   *[other] { $count } meses no total
+}
+rs-sub-standing-not-subscribed-to = Não inscrito em { $channel }
+rs-sub-standing-gift-a-sub = Dar sub de presente
+rs-sub-standing-gift-user-to-channel = Dar a { $recipient } um sub de { $channel }
+rs-sub-standing-gift-user = Dar um sub para { $recipient }
+rs-sub-standing-months-unit = { $count ->
+    [one] mês
+   *[other] meses
+}
+
+# suspicious_users.rs
+rs-suspicious-users-monitor = Monitorar
+rs-suspicious-users-monitor-spoken = Monitorar: as mensagens exibem uma marca de baixa confiança para moderadores
+rs-suspicious-users-monitor-done = Agora monitorado
+rs-suspicious-users-restrict = Restringir
+rs-suspicious-users-restrict-spoken = Restringir: só os moderadores veem as mensagens
+rs-suspicious-users-restrict-done = Agora restrito
+rs-suspicious-users-clear = Remover
+rs-suspicious-users-clear-spoken = Remover: tratar como qualquer outro participante do chat
+rs-suspicious-users-clear-done = Não está mais monitorado nem restrito
+rs-suspicious-users-likely-ban-evader = Provável evasor de banimento
+rs-suspicious-users-possible-ban-evader = Possível evasor de banimento
+rs-suspicious-users-flagged-ban-evader = Sinalizado como evasor de banimento
+rs-suspicious-users-banned-other-channels = { $count ->
+    [one] Banido em { $count } outro canal
+   *[other] Banido em { $count } outros canais
+}
+rs-suspicious-users-banned-shared-channel = Banido em um canal que compartilha banimentos com este
+rs-suspicious-users-flagged-suspicious = Sinalizado como suspeito pela Twitch
+rs-suspicious-users-manually-added = Adicionado por um moderador
+rs-suspicious-users-status-restricted = Restrito
+rs-suspicious-users-status-monitored = Monitorado
+
+# touch_mod_slider.rs
+rs-touch-mod-slider-delete = Apagar mensagem
+rs-touch-mod-slider-delete-user = Apagar mensagem de { $name }
+rs-touch-mod-slider-ban = Banir
+rs-touch-mod-slider-ban-user = Banir { $name }
+rs-touch-mod-slider-timeout = Timeout { $duration }
+rs-touch-mod-slider-timeout-user = Timeout em { $name } ({ $duration })
+rs-touch-mod-slider-cancel = Solte para cancelar
+rs-touch-mod-slider-start-further-right = Comece mais à direita para moderar
+rs-touch-mod-slider-start-further-left = Comece mais à esquerda para moderar
+rs-touch-mod-slider-hold-ban = Segure para banir, solte para cancelar
+rs-touch-mod-slider-nudge-left = Deslize para a esquerda em uma mensagem para moderar
+rs-touch-mod-slider-nudge-right = Deslize para a direita em uma mensagem para moderar
+rs-touch-mod-slider-keep-one-timeout = Mantenha pelo menos uma duração de timeout.
+rs-touch-mod-slider-timeout-limits = Até oito durações, cada uma de 1 segundo a 14 dias.
+
+# twitch_smiley_style.rs
+rs-twitch-smiley-style-failed = A Twitch não alterou o seu estilo de carinhas. Tente de novo em instantes.
+rs-twitch-smiley-style-unconfirmed = A Twitch ainda não confirmou a alteração. Ela aparece aqui assim que confirmar.
+rs-twitch-smiley-style-needs-prime = Esse estilo de carinhas faz parte do Twitch Prime ou Turbo.
+
+# Slash command dispatch (Rust)
+
+rs-slash-dispatch-help-header-phone = Comandos (use /help <command> para ver um específico ou o botão de comandos à esquerda do seletor de emotes):
+rs-slash-dispatch-help-header-desktop = Comandos (use /help <command> para ver um específico ou Comandos no menu de emotes, o rostinho na caixa de mensagem):
+rs-slash-dispatch-help-unknown = Não existe o comando /{ $name }. /help lista todos eles.
+rs-slash-dispatch-help-desktop-only = /{ $name } funciona no app para desktop.
+rs-slash-dispatch-help-aliases = Também funciona como { $aliases }
+rs-slash-dispatch-help-examples = Por exemplo: { $examples }
+
+rs-slash-dispatch-chain-max-steps = /chain aceita no máximo { $count } etapas
+rs-slash-dispatch-foreach-missing-placeholder = Coloque $ onde cada item entra, por exemplo /foreach a,b /shoutout $
+rs-slash-dispatch-foreach-max-items = /foreach aceita no máximo { $count } itens
+
+# JSON value type names for /setting set type mismatch messages
+rs-slash-dispatch-type-empty = vazio
+rs-slash-dispatch-type-list = lista
+rs-slash-dispatch-type-number = número
+rs-slash-dispatch-type-string = texto
+rs-slash-dispatch-type-boolean = booleano
+rs-slash-dispatch-type-object = objeto
+
+rs-slash-dispatch-pin-usage = /pin precisa de um ID de mensagem, um nome de usuário ou uma mensagem para enviar
+rs-slash-dispatch-no-recent-message = Nenhuma mensagem recente de { $user } neste chat
+
+rs-slash-dispatch-lookup-failed = Não foi possível procurar { $user }: { $error }
+
+rs-slash-dispatch-confirm-no-script-generic = Este comando pede confirmação e não pode ser executado por /chain, /foreach, /timer ou /runin. Digite-o na caixa de chat.
+rs-slash-dispatch-confirm-no-script = /{ $name } pede confirmação e não pode ser executado por /chain, /foreach, /timer ou /runin. Digite-o na caixa de chat.
+rs-slash-dispatch-confirm-prompt = { $prompt } Execute o mesmo comando novamente em até 20 segundos para confirmar.
+
+rs-slash-dispatch-sign-in-to-send = Entre na Twitch para enviar mensagens
+rs-slash-dispatch-twitch-dropped = A Twitch descartou a mensagem
+rs-slash-dispatch-not-sent = Não enviado para { $channel }: { $reason }
+rs-slash-dispatch-not-sent-chat = Não enviado para o chat: { $reason }
+rs-slash-dispatch-unavailable-on-platform = /{ $cmd } não está disponível em { $platform }.
+
+rs-slash-dispatch-custom-missing-args =
+    { $count ->
+        [one] /{ $cmd } espera o argumento { $args }
+       *[other] /{ $cmd } espera os argumentos { $args }
+    }
+rs-slash-dispatch-custom-empty = /{ $cmd } resultou em uma mensagem vazia
+rs-slash-dispatch-desktop-only = /{ $cmd } funciona no app para desktop
+rs-slash-dispatch-usage = Uso: { $usage }
+rs-slash-dispatch-command-failed-bare = /{ $cmd } falhou
+rs-slash-dispatch-command-failed = Falha no comando: { $error }
+rs-slash-dispatch-trigger-missing-args =
+    { $count ->
+        [one] O gatilho "{ $trigger }" espera o argumento { $args }
+       *[other] O gatilho "{ $trigger }" espera os argumentos { $args }
+    }
+rs-slash-dispatch-trigger-empty = O gatilho "{ $trigger }" resultou em uma mensagem vazia
+
+rs-slash-dispatch-user-not-found = Usuário { $user } não encontrado
+rs-slash-dispatch-channel-flag-max = --channel aceita no máximo { $count } chats por vez
+rs-slash-dispatch-channel-not-found = Canal { $channel } não encontrado
+rs-slash-dispatch-mod-in-rooms = { $done } em { $rooms }
+
+rs-slash-dispatch-song-listening = Ouvindo para identificar a música...
+rs-slash-dispatch-chat-cleared = Chat limpo
+rs-slash-dispatch-slow-enabled = Modo lento ativado ({ $seconds } s)
+rs-slash-dispatch-slow-disabled = Modo lento desativado
+rs-slash-dispatch-followers-enabled = Modo somente seguidores ativado
+rs-slash-dispatch-followers-disabled = Modo somente seguidores desativado
+rs-slash-dispatch-subscribers-enabled = Modo somente inscritos ativado
+rs-slash-dispatch-subscribers-disabled = Modo somente inscritos desativado
+rs-slash-dispatch-uniquechat-enabled = Modo chat único ativado
+rs-slash-dispatch-uniquechat-disabled = Modo chat único desativado
+rs-slash-dispatch-emoteonly-enabled = Modo somente emotes ativado
+rs-slash-dispatch-emoteonly-disabled = Modo somente emotes desativado
+
+rs-slash-dispatch-shoutout-done = Shoutout enviado para { $user }
+rs-slash-dispatch-mod-added = { $user } agora é moderador
+rs-slash-dispatch-mod-removed = { $user } não é mais moderador
+rs-slash-dispatch-vip-added = { $user } agora é VIP
+rs-slash-dispatch-vip-removed = { $user } não é mais VIP
+rs-slash-dispatch-blocked-user = { $user } bloqueado
+rs-slash-dispatch-unblocked-user = { $user } desbloqueado
+
+rs-slash-dispatch-commercial-started = Comercial de { $seconds } s iniciado
+rs-slash-dispatch-marker-created = Marcador de transmissão criado
+rs-slash-dispatch-color-login-required = Você precisa estar conectado para mudar sua cor
+rs-slash-dispatch-color-changed = Cor do chat alterada para { $color }
+rs-slash-dispatch-color-failed = Falha ao alterar a cor: { $error }
+rs-slash-dispatch-whisper-sent = Sussurro enviado para { $user }
+
+rs-slash-dispatch-disconnected = Desconectado do chat
+rs-slash-dispatch-disconnected-kept =
+    { $count ->
+        [one] Desconectado do chat. As automações mantêm { $count } chat aberto
+       *[other] Desconectado do chat. As automações mantêm { $count } chats abertos
+    }
+rs-slash-dispatch-stayed-connected = O chat continuou conectado porque outra janela de chat ainda está usando ele
+rs-slash-dispatch-stayed-connected-kept =
+    { $count ->
+        [one] O chat continuou conectado porque outra janela de chat ainda está usando ele. As automações mantêm { $count } chat aberto
+       *[other] O chat continuou conectado porque outra janela de chat ainda está usando ele. As automações mantêm { $count } chats abertos
+    }
+rs-slash-dispatch-disconnect-failed = Não foi possível desconectar do chat: { $error }
+
+rs-slash-dispatch-open-channel-for-cmd = /{ $cmd }: abra um canal primeiro
+rs-slash-dispatch-monitor-on = Agora monitorando { $user }
+rs-slash-dispatch-monitor-off = Monitoramento de { $user } interrompido
+rs-slash-dispatch-restrict-on = { $user } restrito
+rs-slash-dispatch-restrict-off = Restrição de { $user } removida
+rs-slash-dispatch-warn-sent = Aviso enviado para { $user }
+rs-slash-dispatch-shield-on = Modo Escudo ativado
+rs-slash-dispatch-shield-off = Modo Escudo desativado
+rs-slash-dispatch-cleared-local = Mensagens limpas neste chat (apenas visualmente).
+
+rs-slash-dispatch-openurl-refused-scheme = Recusado abrir a URL { $scheme }:
+rs-slash-dispatch-openurl-failed = Não foi possível abrir { $target }: { $error }
+rs-slash-dispatch-openurl-invalid = URL inválida: { $target }
+
+rs-slash-dispatch-reply-no-whisper = Ainda não há nenhum sussurro para responder
+rs-slash-dispatch-usage-reply = Uso: /r <mensagem>  (responde a { $name })
+rs-slash-dispatch-user-could-not-find = Não foi possível encontrar { $name }
+
+rs-slash-dispatch-no-channel-open = Nenhum canal aberto.
+rs-slash-dispatch-chatters-unavailable = Contagem de participantes indisponível para este canal.
+rs-slash-dispatch-chatters-count =
+    { $count ->
+        [one] { $shown } participante conectado.
+       *[other] { $shown } participantes conectados.
+    }
+rs-slash-dispatch-chatters-failed = Não foi possível contar os participantes: { $error }
+
+rs-slash-dispatch-ignore-added = Ocultando { $user } em todo lugar. Desfaça em Configurações > Chat > Mensagens ocultas.
+rs-slash-dispatch-uptime-failed = Não foi possível verificar se este canal está ao vivo: { $error }
+rs-slash-dispatch-uptime-offline = Este canal está offline.
+rs-slash-dispatch-uptime-live = { $name } está ao vivo há { $uptime }.
+rs-slash-dispatch-uptime-live-this-channel = Este canal está ao vivo há { $uptime }.
+
+rs-slash-dispatch-no-active-channel = /{ $cmd }: nenhum canal ativo
+rs-slash-dispatch-emotes-refreshed = Emotes atualizados ({ $count } carregados).
+rs-slash-dispatch-refresh-failed = /refresh falhou: { $error }
+rs-slash-dispatch-mod-only = /{ $cmd } é um comando exclusivo para moderadores
+rs-slash-dispatch-undo-none = /undo: nenhum nuke para desfazer neste canal.
+rs-slash-dispatch-undo-cannot-restore =
+    { $count ->
+        [one] /undo: não é possível restaurar { $count } mensagem apagada. A Twitch não permite desfazer exclusão de mensagens.
+       *[other] /undo: não é possível restaurar { $count } mensagens apagadas. A Twitch não permite desfazer exclusão de mensagens.
+    }
+rs-slash-dispatch-undo-reversed =
+    { $total ->
+        [one] /undo reverteu o nuke em "{ $pattern }": { $unbanned }/{ $total } usuário desbanido.
+       *[other] /undo reverteu o nuke em "{ $pattern }": { $unbanned }/{ $total } usuários desbanidos.
+    }
+
+rs-slash-dispatch-banid-numeric = O ID do usuário precisa ser numérico. Você quis dizer /ban?
+rs-slash-dispatch-banid-done = ID de usuário { $id } banido
+rs-slash-dispatch-ban-failed = Falha ao banir: { $error }
+
+rs-slash-dispatch-term-needs-phrase = /{ $cmd } precisa de uma frase
+rs-slash-dispatch-term-blocked = "{ $phrase }" bloqueado
+rs-slash-dispatch-term-unblocked = "{ $phrase }" desbloqueado
+
+rs-slash-dispatch-pin-sign-in = /pin: entre na sua conta para enviar uma mensagem
+rs-slash-dispatch-pinned-for = Fixada por { $seconds } s
+rs-slash-dispatch-pinned = Mensagem fixada
+rs-slash-dispatch-unpinned = Mensagem desafixada
+
+rs-slash-dispatch-remind-none-to-clear = Você não tem lembretes para limpar.
+rs-slash-dispatch-remind-cleared =
+    { $count ->
+        [one] { $count } lembrete limpo.
+       *[other] { $count } lembretes limpos.
+    }
+rs-slash-dispatch-remind-not-found = Não existe o lembrete #{ $index }. Execute /remind list para vê-los.
+rs-slash-dispatch-remind-removed = Lembrete #{ $index } removido.
+rs-slash-dispatch-remind-enabled = Lembrete #{ $index } ativado.
+rs-slash-dispatch-remind-disabled = Lembrete #{ $index } desativado.
+rs-slash-dispatch-remind-now-no-channel = /remind now: nenhum canal ativo para publicar
+rs-slash-dispatch-remind-set-fallback = Lembrete definido
+rs-slash-dispatch-remind-created = { $summary } (agora #{ $index }). Use /remind list para gerenciar.
+
+rs-slash-dispatch-nuke-stopped =
+    { $count ->
+        [one] /nuke: { $count } janela ativa interrompida
+       *[other] /nuke: { $count } janelas ativas interrompidas
+    }
+rs-slash-dispatch-nuke-nothing-running = /nuke: nada em execução neste canal
+rs-slash-dispatch-nuke-no-chat = /nuke: nenhum chat conectado para este canal.
+rs-slash-dispatch-nuke-summary =
+    { $messages ->
+        [one] /nuke: { $messages } mensagem, { $users } usuário(s)
+       *[other] /nuke: { $messages } mensagens, { $users } usuário(s)
+    }
+rs-slash-dispatch-nuke-failed =
+    { $users ->
+        [one] /nuke: { $failed } de { $users } usuário falhou: { $error }
+       *[other] /nuke: { $failed } de { $users } usuários falharam: { $error }
+    }
+
+rs-slash-dispatch-automations-on = As automações estão ativadas
+rs-slash-dispatch-automations-test = As automações estão em Teste: as regras mostram o que fariam
+rs-slash-dispatch-automations-off = As automações estão desativadas
+rs-slash-dispatch-automations-kept =
+    { $count ->
+        [one] Elas mantêm { $count } chat aberto
+       *[other] Elas mantêm { $count } chats abertos
+    }
+rs-slash-dispatch-status-pair = { $a }. { $b }
+rs-slash-dispatch-status-triple = { $a }. { $b }. { $c }
+
+rs-slash-dispatch-category-not-found = Nenhuma categoria chamada { $name }
+rs-slash-dispatch-category-not-found-suggest = Nenhuma categoria chamada { $name }. Você quis dizer: { $suggestions }?
+rs-slash-dispatch-staff-only = /{ $cmd } é para moderadores e o streamer
+rs-slash-dispatch-broadcaster-only = /{ $cmd } é exclusivo para o streamer deste canal
+
+rs-slash-dispatch-gift-own-channel = Você não pode presentear inscrições no seu próprio canal
+rs-slash-dispatch-gift-title = Presentear inscrições em { $channel }
+rs-slash-dispatch-gift-opened-qty = Página de inscrição de { $channel } aberta. Escolha "Presentear uma inscrição" e selecione { $count }. O pagamento acontece na Twitch.
+rs-slash-dispatch-gift-opened = Página de inscrição de { $channel } aberta. Escolha "Presentear uma inscrição" lá. O pagamento acontece na Twitch.
+
+rs-slash-dispatch-reply-no-recent = Nenhuma mensagem recente de { $user } neste chat para responder
+rs-slash-dispatch-sign-in-to-reply = Entre na Twitch para responder
+rs-slash-dispatch-unignore-done = { $user } não está mais oculto.
+rs-slash-dispatch-no-twitch-channel = Não existe nenhum canal da Twitch chamado { $channel }
+rs-slash-dispatch-joined-dock = Entrou no chat de { $channel } no dock
+rs-slash-dispatch-reconnecting = Reconectando o chat...
+rs-slash-dispatch-reconnected = Chat reconectado.
+rs-slash-dispatch-no-twitch-user = Não existe nenhum usuário da Twitch chamado { $user }
+rs-slash-dispatch-invalid-color = "{ $value }" não é uma cor. Use um nome como orange ou um código hexadecimal como #ff8800
+rs-slash-dispatch-setcolor-reset = A cor do nome de { $user } voltou ao padrão dele.
+rs-slash-dispatch-setcolor-set = O nome de { $user } agora aparece em { $color } para você.
+rs-slash-dispatch-setname-reset = { $user } voltou a aparecer com o próprio nome.
+rs-slash-dispatch-setname-set = { $user } agora aparece como "{ $nickname }" para você.
+
+rs-slash-dispatch-open-channel-first = Abra um canal primeiro
+rs-slash-dispatch-emoteinfo-failed = Não foi possível ler os emotes deste canal: { $error }
+rs-slash-dispatch-emoteinfo-not-loaded = Os emotes deste canal ainda não foram carregados.
+rs-slash-dispatch-emoteinfo-loaded = Emotes carregados para { $channel }: { $counts }. /refresh busca novamente.
+rs-slash-dispatch-raw-sent = Enviado: { $line }
+
+rs-slash-dispatch-debug-env-dev = StreamNook { $version } (compilação de desenvolvimento) em { $system }
+rs-slash-dispatch-debug-env-release = StreamNook { $version } (compilação de lançamento) em { $system }
+rs-slash-dispatch-debug-env-settings = Configurações: { $path }
+rs-slash-dispatch-debug-env-chat-logs = Logs do chat: { $path }
+rs-slash-dispatch-debug-chat-empty = Nenhum evento de conexão do chat ainda.
+rs-slash-dispatch-debug-chat-header = Eventos recentes de conexão do chat:
+rs-slash-dispatch-debug-eventsub-connected = EventSub conectado (sessão { $session }).
+rs-slash-dispatch-debug-eventsub-connected-unknown = EventSub conectado (sessão desconhecida).
+rs-slash-dispatch-debug-eventsub-disconnected = EventSub não conectado.
+rs-slash-dispatch-debug-logging-on = O registro detalhado está ativado.
+rs-slash-dispatch-debug-logging-off = O registro detalhado está desativado.
+
+rs-slash-dispatch-role-broadcaster = streamer
+rs-slash-dispatch-role-moderator = moderador
+rs-slash-dispatch-role-vip = VIP
+rs-slash-dispatch-role-viewer = espectador
+rs-slash-dispatch-debug-limits = Você é { $role } aqui: { $per_window } mensagens a cada { $window_seconds } s ({ $used } usadas; envios de automações contam por 35 s), com pelo menos { $spacing_ms } ms de intervalo.
+rs-slash-dispatch-debug-limits-slow = Você é { $role } aqui: { $per_window } mensagens a cada { $window_seconds } s ({ $used } usadas; envios de automações contam por 35 s), com pelo menos { $spacing_ms } ms de intervalo, modo lento { $slow_seconds } s.
+
+rs-slash-dispatch-exporttext-added = Adicionado a { $path }
+rs-slash-dispatch-away-with-message = Você está ausente: { $message }
+rs-slash-dispatch-away = Você está ausente
+rs-slash-dispatch-back = Você voltou
+rs-slash-dispatch-script-max-depth = Comandos podem ser aninhados em até três níveis
+
+rs-slash-dispatch-local-mod-on = Mostrando apenas mensagens de moderadores e do streamer. Só você vê isso.
+rs-slash-dispatch-local-mod-off = Visualização somente de moderadores desativada. Só você vê isso.
+rs-slash-dispatch-local-sub-on = Mostrando apenas mensagens de inscritos, moderadores e do streamer. Só você vê isso.
+rs-slash-dispatch-local-sub-off = Visualização somente de inscritos desativada. Só você vê isso.
+rs-slash-dispatch-local-ascii-on = Mostrando apenas mensagens escritas em ASCII simples. Só você vê isso.
+rs-slash-dispatch-local-ascii-off = Visualização somente ASCII desativada. Só você vê isso.
+rs-slash-dispatch-local-r9k-on = Recolhendo mensagens repetidas neste chat. Só você vê isso.
+rs-slash-dispatch-local-r9k-off = Recolhimento local de repetições desativado. Só você vê isso.
+
+rs-slash-dispatch-purged = Mensagens de { $user } removidas
+rs-slash-dispatch-modlogs-shown = Log de moderação exibido
+rs-slash-dispatch-modlogs-hidden = Log de moderação oculto
+rs-slash-dispatch-goal-opened = Página Metas de criador aberta. A Twitch só permite criar e editar metas por lá.
+rs-slash-dispatch-sharedchat-opened = Gerenciador de transmissão aberto: o Chat compartilhado começa lá em Stream Together.
+rs-slash-dispatch-massunban-stopping = Interrompendo o desbanimento em massa...
+rs-slash-dispatch-massunban-not-running = Nenhum desbanimento em massa em execução.
+rs-slash-dispatch-massunban-confirm = Isso remove TODOS os banimentos permanentes do seu canal e não pode ser desfeito.
+rs-slash-dispatch-massunban-started = Desbanimento em massa iniciado, cerca de três por segundo. /massunban stop interrompe.
+rs-slash-dispatch-editor-confirm = Editores podem alterar o título da transmissão, a categoria, os anúncios e mais. Tornar { $user } editor?
+
+rs-slash-dispatch-timer-canceled =
+    { $count ->
+        [one] { $count } temporizador cancelado.
+       *[other] { $count } temporizadores cancelados.
+    }
+rs-slash-dispatch-timer-none = Não há temporizadores aguardando aqui.
+rs-slash-dispatch-timer-max-delay = Um temporizador pode aguardar no máximo 24 horas
+rs-slash-dispatch-timer-max-depth = Temporizadores podem ser aninhados em até três níveis
+rs-slash-dispatch-timer-max-count = No máximo { $count } temporizadores podem aguardar ao mesmo tempo
+rs-slash-dispatch-timer-scheduled = Executa em { $delay }: { $line }  (/timer stop cancela)
+
+rs-slash-dispatch-setting-use-favorite = Use /favorite e /unfavorite para alterar favoritos
+rs-slash-dispatch-setting-not-found = Não existe nenhuma configuração chamada { $name }
+rs-slash-dispatch-setting-badge-list = Use Configurações > Chat > Ordem dos distintivos para alterar a ordem e os serviços de distintivos.
+rs-slash-dispatch-setting-reset-default = { $name } voltou ao padrão
+rs-slash-dispatch-setting-no-default = { $name } não tem um padrão para restaurar
+rs-slash-dispatch-setting-wrong-type = { $name } espera um valor do tipo { $want }, não { $got }
+
+rs-slash-dispatch-favorite-unknown-channel = Não foi possível identificar qual canal é este
+rs-slash-dispatch-favorite-need-channel = /{ $cmd }: informe um canal ou abra um
+rs-slash-dispatch-favorite-already = { $name } já está nos favoritos
+rs-slash-dispatch-favorite-not = { $name } não está nos favoritos
+rs-slash-dispatch-favorite-failed = Não foi possível alterar os favoritos de { $name }
+rs-slash-dispatch-favorite-added = { $name } adicionado aos favoritos
+rs-slash-dispatch-favorite-removed = { $name } removido dos favoritos
+
+rs-slash-dispatch-seventv-expired = Sua sessão do 7TV expirou. Reconecte sua conta do 7TV.
+rs-slash-dispatch-seventv-request-failed = Uma solicitação do 7TV falhou.
+rs-slash-dispatch-seventv-tag-animated = [animado]
+rs-slash-dispatch-seventv-tag-zero-width = [largura zero]
+rs-slash-dispatch-seventv-sign-in-desktop = Entre no 7TV em Configurações, Perfil para gerenciar emotes.
+rs-slash-dispatch-seventv-sign-in-phone = Entre no 7TV em Perfil, Cosméticos para gerenciar emotes.
+rs-slash-dispatch-seventv-search-empty = Nenhum emote do 7TV corresponde a "{ $query }".
+rs-slash-dispatch-seventv-search-results = Emotes do 7TV para "{ $query }": { $results }. Adicione um com /7tv add <id>.
+rs-slash-dispatch-seventv-cant-edit-desktop = Você não pode editar os emotes do 7TV de { $login }. Entre no 7TV em Configurações, Perfil com uma conta de editor.
+rs-slash-dispatch-seventv-cant-edit-phone = Você não pode editar os emotes do 7TV de { $login }. Entre no 7TV em Perfil, Cosméticos com uma conta de editor.
+rs-slash-dispatch-seventv-no-active-set = { $login } não tem nenhum conjunto ativo de emotes do 7TV
+rs-slash-dispatch-seventv-not-found = Nenhum emote do 7TV chamado "{ $name }". Tente /7tv search { $name }
+rs-slash-dispatch-seventv-added = { $emote } adicionado aos emotes do 7TV de { $channel }.
+rs-slash-dispatch-seventv-not-in-set = { $name } não está nos emotes do 7TV de { $channel }
+rs-slash-dispatch-seventv-removed = { $emote } removido dos emotes do 7TV de { $channel }.
+rs-slash-dispatch-seventv-renamed = { $old } renomeado para { $new }.
+
+# Unban requests and whispers (Rust)
+rs-unban-requests-not-receiving = Este canal não aceita pedidos de desbanimento
+rs-unban-requests-already-handled = Alguém já respondeu a este pedido
+rs-unban-requests-not-allowed = Apenas moderadores deste canal podem responder pedidos de desbanimento
+rs-unban-requests-other = A Twitch não aceitou isso, tente novamente
+rs-unban-requests-sign-in-first = Entre na Twitch primeiro
+rs-whisper-gql-rate-limited = A Twitch pediu para o StreamNook ir mais devagar.
+rs-whisper-gql-integrity = A verificação de segurança da Twitch recusou a solicitação.
+rs-whisper-gql-unauthorized = Sua sessão em twitch.tv foi recusada.
+rs-whisper-gql-network = Não foi possível conectar à Twitch: { $error }
+rs-whisper-gql-shape = A Twitch respondeu em um formato inesperado: { $error }
+rs-whisper-gql-other = A Twitch recusou a solicitação: { $error }
+rs-whisper-inbox-privacy-prevent = Não foi possível enviar: as configurações de privacidade deste usuário impedem o recebimento de sussurros seus.
+rs-whisper-inbox-verified-phone = Não foi possível enviar: a Twitch exige um número de telefone verificado na sua conta para enviar sussurros.
+rs-whisper-inbox-could-not-reach = Não foi possível conectar à Twitch. Verifique sua conexão e tente novamente.
+rs-whisper-inbox-session-expired = Não foi possível enviar: sua sessão expirou. Entre novamente.
+rs-whisper-inbox-sending-too-fast = Enviando rápido demais. Aguarde um momento antes de tentar novamente.
+rs-whisper-inbox-user-not-found = Não foi possível enviar: usuário não encontrado.
+rs-whisper-inbox-cannot-send-reason = Não foi possível enviar: { $reason }
+rs-whisper-inbox-send-failed = Não foi possível enviar a mensagem. Tente novamente.
+rs-whisper-recipients-daily-limit = A Twitch permite sussurrar para até { $count } pessoas novas por dia
+rs-whisper-send-not-delivered = A Twitch não entregou este sussurro.
+rs-whisper-send-switched = Você trocou de conta antes de isso ser enviado.
+rs-whisper-send-signed-out-before = Você saiu da conta antes de isso ser enviado.
+rs-whisper-send-not-signed-in = Você não está conectado à Twitch.
+rs-whisper-send-only-not-delivered = Apenas um sussurro que não foi entregue pode ser reenviado.
+rs-whisper-send-too-long = Sussurros podem ter no máximo { $max } caracteres (agora tem { $len }).
+rs-whisper-send-other-account-named = Este sussurro chegou para { $name }. Troque para essa conta para responder.
+rs-whisper-send-other-account = Este sussurro chegou para outra conta. Troque para essa conta para responder.
+rs-whisper-send-discarded = Este sussurro foi descartado.
+rs-whisper-send-empty = Digite uma mensagem para enviar.
+rs-whisper-send-user-not-found = Não foi possível enviar: usuário não encontrado na Twitch.
+rs-whisper-send-only-discard-not-delivered = Apenas um sussurro que não foi entregue pode ser descartado.
+rs-whisper-store-message-deleted = Mensagem apagada
+rs-whisper-sync-session-problem = Entre em twitch.tv novamente para carregar seus sussurros
+rs-whisper-sync-not-signed-in = Você não está conectado à Twitch.
+rs-whisper-sync-timed-out = A Twitch demorou demais para responder. Tente novamente em instantes.
+rs-whisper-sync-security-check-failed = A verificação de segurança da Twitch não respondeu. Tente novamente em instantes.
+
+# Rust S07: accounts, bits, identity, recap, 7TV cosmetics, SN cosmetics, watch streak, plugin host, badge earn
+
+rs-accounts-open-browser-failed = Não foi possível abrir o navegador: { $error }
+rs-accounts-signin-failed = O login foi cancelado ou falhou: { $error }
+rs-accounts-state-mismatch = Não foi possível verificar o login (estado incompatível). Tente novamente.
+rs-accounts-no-auth-code = A Twitch não retornou um código de autorização.
+
+rs-bits-cheermotes-not-loaded = Os cheermotes deste canal ainda não carregaram. Tente novamente em instantes.
+rs-bits-no-cheer = Não há nenhum cheer nesta mensagem.
+rs-bits-disabled = Este canal tem os bits desativados.
+rs-bits-get-bits = Conseguir bits
+
+rs-identity-no-account-token = Sem token para a conta { $id }: { $error }
+rs-identity-no-twitch-token = Sem token da Twitch: { $error }
+rs-identity-request-failed = Falha na requisição: { $error }
+rs-identity-write-failed = Falha ao salvar identidade ({ $status }): { $body }
+rs-identity-bad-response = Resposta inválida: { $error }
+
+rs-recap-not-signed-in = Entre na Twitch para compartilhar seu Recap.
+rs-recap-not-ready = Seu Recap ainda não está pronto para compartilhar.
+rs-recap-copy-desktop-only = Copiar imagem funciona no computador. Use Compartilhar aqui.
+rs-recap-share-phone-only = Compartilhar funciona no celular. Use Copiar imagem ou Salvar imagem aqui.
+rs-recap-draw-failed = Não foi possível gerar a imagem do seu Recap. Tente novamente.
+rs-recap-copy-failed = Não foi possível copiar a imagem.
+rs-recap-save-failed = Não foi possível salvar a imagem.
+rs-recap-link-failed = Não foi possível copiar o link.
+rs-recap-download-failed = Não foi possível obter a imagem do Recap da Twitch. Tente novamente.
+rs-recap-no-streamnook = As estatísticas do StreamNook estão no seu Recap mais recente.
+rs-recap-sign-in-first = Entre na Twitch primeiro.
+
+rs-seventv-cosmetics-connected = 7TV conectado!
+rs-seventv-cosmetics-window-closing = Esta janela será fechada automaticamente...
+rs-seventv-cosmetics-connect-title = Conectar conta 7TV
+rs-seventv-cosmetics-connect-account-title = Conectar 7TV para esta conta
+rs-seventv-cosmetics-invalid-url = URL inválida: { $error }
+rs-seventv-cosmetics-create-window-failed = Não foi possível criar a janela: { $error }
+rs-seventv-cosmetics-image-unreadable = Não foi possível ler essa imagem.
+rs-seventv-cosmetics-image-too-large = Essa imagem tem mais de 7 MB.
+rs-seventv-cosmetics-image-format = Use uma imagem PNG, JPG, GIF, WebP ou AVIF.
+
+rs-sn-cosmetics-equip-badge-failed = Não foi possível equipar esse distintivo.
+
+rs-watch-streak-auth-token-failed = Não foi possível obter o token de autenticação: { $error }
+rs-watch-streak-gql-request-failed = Falha na requisição GQL: { $error }
+rs-watch-streak-gql-http-status = GQL retornou HTTP { $status }
+rs-watch-streak-read-response-failed = Não foi possível ler a resposta: { $error }
+rs-watch-streak-parse-response-failed = Não foi possível analisar a resposta: { $error }
+rs-watch-streak-share-refused = A Twitch recusou o compartilhamento: { $reason }
+rs-watch-streak-share-no-result = A Twitch respondeu ao compartilhamento sem resultado
+
+rs-plugin-install-fetch-failed = Falha ao baixar { $url }: { $error }
+rs-plugin-install-fetch-http = Falha ao baixar { $url }: HTTP { $status }
+rs-plugin-install-read-failed = Falha ao ler { $url }: { $error }
+rs-plugin-install-size-limit = { $url } excede o limite de { $cap } bytes
+rs-plugin-install-invalid-utf8 = { $url } não é UTF-8 válido
+rs-plugin-install-readme-https = readme_url precisa ser uma URL https
+rs-plugin-install-changelog-https = changelog_url precisa ser uma URL https
+rs-plugin-install-index-parse = Erro ao analisar o índice: { $error }
+rs-plugin-install-index-format = Formato de índice não suportado: { $format }
+rs-plugin-install-source-key-changed = A chave de assinatura da fonte mudou sem prova de rotação. Remova e adicione a fonte novamente apenas se confiar na nova chave (impressão digital { $fingerprint })
+rs-plugin-install-source-key-no-prev-sig = A fonte rotacionou sua chave de assinatura, mas não fornece uma segunda assinatura da chave antiga
+rs-plugin-install-not-listed = O plugin “{ $pluginId }” não está listado nesta fonte
+rs-plugin-install-no-platform-build = “{ $pluginId }” não tem compilação para esta plataforma
+rs-plugin-install-author-key-changed = A chave de assinatura do autor mudou sem prova de rotação (nova impressão digital { $fingerprint }). Instalação bloqueada
+rs-plugin-install-author-key-no-prev-sig = O autor rotacionou sua chave de assinatura, mas não fornece uma segunda assinatura da chave antiga
+rs-plugin-install-invalid-zip = O artefato não é um arquivo ZIP válido: { $error }
+rs-plugin-install-unpack-failed = Falha ao descompactar o artefato: { $error }
+rs-plugin-install-no-manifest = O artefato não possui plugin.toml na raiz
+rs-plugin-install-manifest-mismatch = O manifesto do artefato não corresponde à entrada do índice (ID, versão ou nível)
+rs-plugin-install-missing-entry = O artefato não contém o ponto de entrada declarado “{ $entry }”
+rs-plugin-install-make-executable-failed = Não foi possível tornar o ponto de entrada do plugin executável: { $error }
+rs-plugin-install-missing-ui-entry = O artefato não contém o ui_entry declarado “{ $uiEntry }”
+rs-plugin-install-folder-not-found = Pasta não encontrada: { $error }
+rs-plugin-install-folder-no-manifest = Nenhum plugin.toml em { $dir }
+rs-plugin-install-folder-missing-entry = A pasta não contém o ponto de entrada declarado “{ $entry }”
+rs-plugin-install-folder-missing-ui-entry = A pasta não contém o ui_entry declarado “{ $uiEntry }”
+rs-plugin-install-clear-leftovers-failed = Não foi possível limpar restos da atualização anterior: { $error }
+rs-plugin-install-move-installed-failed = Não foi possível mover a versão instalada: { $error }
+rs-plugin-install-move-artifact-failed = Falha ao mover o artefato verificado para o local: { $error }
+
+rs-plugin-manifest-unknown-tier = Nível desconhecido “{ $tier }” (esperado: A, B ou C)
+rs-plugin-manifest-parse-error = Erro ao analisar o manifesto: { $error }
+rs-plugin-manifest-id-too-long = O ID do plugin excede 64 caracteres
+rs-plugin-manifest-id-invalid = O ID do plugin “{ $id }” não é um identificador reverse-DNS válido
+rs-plugin-manifest-name-length = O nome do plugin deve ter entre 1 e 40 caracteres
+rs-plugin-manifest-version-invalid = A versão do plugin não é um semver válido: { $error }
+rs-plugin-manifest-description-too-long = A descrição excede 200 caracteres
+rs-plugin-manifest-homepage-https = A página inicial precisa ser uma URL https
+rs-plugin-manifest-host-min-invalid = host_min não é um semver válido: { $error }
+rs-plugin-manifest-ui-caps-not-empty = As listas de [capabilities] de um plugin de interface devem estar vazias (veja UI_PLUGINS.md)
+rs-plugin-manifest-ui-entry-process-only = O módulo de um plugin de interface é `entry`; `ui_entry` é apenas para plugins de processo
+rs-plugin-manifest-wasm-reserved = runtime.kind 'wasm' é reservado e não é suportado por este host
+rs-plugin-manifest-unknown-runtime-kind = runtime.kind desconhecido “{ $kind }”
+rs-plugin-manifest-socket-reserved = runtime.transport 'socket' é reservado e não é suportado por este host
+rs-plugin-manifest-unknown-transport = runtime.transport desconhecido “{ $transport }”
+rs-plugin-manifest-entry-relative = runtime.entry precisa ser um caminho relativo dentro da pasta do plugin
+rs-plugin-manifest-ui-entry-relative = runtime.ui_entry precisa ser um caminho relativo dentro da pasta do plugin
+rs-plugin-manifest-unknown-event = Permissão de evento desconhecida “{ $cap }” (precisa de um StreamNook mais recente?)
+rs-plugin-manifest-unknown-host-method = Permissão de método do host desconhecida “{ $cap }” (precisa de um StreamNook mais recente?)
+rs-plugin-manifest-unknown-credential = Tipo de credencial desconhecido “{ $cap }” (precisa de um StreamNook mais recente?)
+rs-plugin-manifest-invalid-network = capabilities.network precisa ser 'none' ou 'external', recebido “{ $value }”
+rs-plugin-manifest-unknown-ui-cap = Permissão de interface desconhecida “{ $cap }” (precisa de um StreamNook mais recente?)
+rs-plugin-manifest-invalid-contribution = A contribuição “{ $hook }” precisa ser um identificador com namespace como 'feature.name'
+rs-plugin-manifest-invalid-home = contributes.home “{ $home }” precisa ser um identificador com namespace como 'drops.settings'
+rs-plugin-manifest-host-version-invalid = A versão do host “{ $version }” não é um semver válido: { $error }
+rs-plugin-manifest-requires-newer-app = Este plugin exige o StreamNook { $required } ou mais recente (atual: { $current })
+
+rs-plugin-host-not-installed = O plugin “{ $pluginId }” não está instalado
+rs-plugin-host-needs-newer-app = { $name } precisa do StreamNook { $version } ou mais recente
+rs-plugin-host-source-https = As fontes precisam ser URLs https
+rs-plugin-host-source-exists = Esta fonte já foi adicionada
+rs-plugin-host-builtin-source-locked = A fonte integrada do StreamNook não pode ser removida
+rs-plugin-host-source-not-found = Fonte não encontrada
+rs-plugin-host-source-not-added = Fonte não encontrada; adicione-a primeiro
+rs-plugin-host-stop-timeout = “{ $pluginId }” não parou a tempo de ser atualizado
+rs-plugin-host-install-session-missing = Sessão de instalação não encontrada (pode ter sido cancelada)
+rs-plugin-host-disable-first = Desative primeiro a versão existente deste plugin
+rs-plugin-host-not-enabled = O plugin “{ $pluginId }” não está ativado
+rs-plugin-host-no-ui-module = O plugin “{ $pluginId }” não tem módulo de interface
+rs-plugin-host-read-module-failed = Falha ao ler o módulo do plugin { $path }: { $error }
+rs-plugin-host-panel-values-object = Os valores do painel precisam ser um objeto
+rs-plugin-host-unknown-consent = Decisão de consentimento desconhecida “{ $decision }”
+rs-plugin-host-consent-not-found = Pedido de consentimento não encontrado (pode ter expirado)
+rs-plugin-host-channel-id-required = channel_id obrigatório
+rs-plugin-host-unknown-stream-event = Evento de live desconhecido “{ $event }”
+rs-plugin-host-no-action-handler = Nenhum plugin lida com a ação “{ $action }”
+rs-plugin-host-action-handler-stopped = O plugin que lida com “{ $action }” não está em execução
+rs-plugin-host-action-failed = O plugin falhou ao executar “{ $action }”: { $error }
+rs-plugin-host-action-no-response = O plugin não respondeu a “{ $action }”
+
+rs-plugin-registry-app-data-unavailable = Pasta de dados do app indisponível: { $error }
+
+rs-plugin-signing-invalid-pubkey = Chave pública minisign inválida: { $error }
+rs-plugin-signing-invalid-signature = Assinatura minisign inválida: { $error }
+rs-plugin-signing-verify-failed = Falha na verificação da assinatura: { $error }
+rs-plugin-signing-hash-mismatch = Hash do artefato não confere (esperado: { $expected }, obtido: { $actual })
+
+rs-badge-earn-hours = { $count ->
+    [one] { $count } hora
+   *[other] { $count } horas
+}
+rs-badge-earn-minutes = { $count ->
+    [one] { $count } minuto
+   *[other] { $count } minutos
+}
+rs-badge-earn-or-list = { $rest } ou { $last }
+
+rs-badge-earn-watch-cat = { $days ->
+    [0] Assista a { $duration } de qualquer live de { $category } com Drops ativados.
+   *[other] Assista a { $duration } de qualquer live de { $category } com Drops ativados, em { $days } dias diferentes.
+}
+rs-badge-earn-watch-participating = { $days ->
+    [0] Assista a { $duration } de uma live participante.
+   *[other] Assista a { $duration } de uma live participante, em { $days } dias diferentes.
+}
+rs-badge-earn-watch-one-channel = { $days ->
+    [0] Assista a { $duration } no canal de { $channel }.
+   *[other] Assista a { $duration } no canal de { $channel }, em { $days } dias diferentes.
+}
+rs-badge-earn-watch-one-channel-cat = { $days ->
+    [0] Assista a { $duration } no canal de { $channel } enquanto estiver transmitindo { $category }.
+   *[other] Assista a { $duration } no canal de { $channel } enquanto estiver transmitindo { $category }, em { $days } dias diferentes.
+}
+rs-badge-earn-watch-channels = { $days ->
+    [0] Assista a { $duration } em { $channels }.
+   *[other] Assista a { $duration } em { $channels }, em { $days } dias diferentes.
+}
+rs-badge-earn-watch-channels-cat = { $days ->
+    [0] Assista a { $duration } em { $channels } enquanto estiverem transmitindo { $category }.
+   *[other] Assista a { $duration } em { $channels } enquanto estiverem transmitindo { $category }, em { $days } dias diferentes.
+}
+rs-badge-earn-watch-many-channels = { $days ->
+    [0] Assista a { $duration } em um dos { $channelCount } canais participantes.
+   *[other] Assista a { $duration } em um dos { $channelCount } canais participantes, em { $days } dias diferentes.
+}
+rs-badge-earn-watch-many-channels-cat = { $days ->
+    [0] Assista a { $duration } em um dos { $channelCount } canais participantes enquanto estiverem transmitindo { $category }.
+   *[other] Assista a { $duration } em um dos { $channelCount } canais participantes enquanto estiverem transmitindo { $category }, em { $days } dias diferentes.
+}
+
+rs-badge-earn-sub-cat = { $subs ->
+    [1] Inscreva-se ou dê uma inscrição de presente em um streamer ao vivo em { $category }. Inscrições Prime não contam.
+   *[other] Inscreva-se ou dê { $subs } inscrições de presente em um streamer ao vivo em { $category }. Inscrições Prime não contam.
+}
+rs-badge-earn-sub-participating = { $subs ->
+    [1] Inscreva-se ou dê uma inscrição de presente em um streamer participante. Inscrições Prime não contam.
+   *[other] Inscreva-se ou dê { $subs } inscrições de presente em um streamer participante. Inscrições Prime não contam.
+}
+rs-badge-earn-sub-one-channel = { $subs ->
+    [1] Inscreva-se ou dê uma inscrição de presente no canal de { $channel }. Inscrições Prime não contam.
+   *[other] Inscreva-se ou dê { $subs } inscrições de presente no canal de { $channel }. Inscrições Prime não contam.
+}
+rs-badge-earn-sub-one-channel-cat = { $subs ->
+    [1] Inscreva-se ou dê uma inscrição de presente no canal de { $channel } enquanto estiver transmitindo { $category }. Inscrições Prime não contam.
+   *[other] Inscreva-se ou dê { $subs } inscrições de presente no canal de { $channel } enquanto estiver transmitindo { $category }. Inscrições Prime não contam.
+}
+rs-badge-earn-sub-channels = { $subs ->
+    [1] Inscreva-se ou dê uma inscrição de presente em { $channels }. Inscrições Prime não contam.
+   *[other] Inscreva-se ou dê { $subs } inscrições de presente em { $channels }. Inscrições Prime não contam.
+}
+rs-badge-earn-sub-channels-cat = { $subs ->
+    [1] Inscreva-se ou dê uma inscrição de presente em { $channels } enquanto estiverem transmitindo { $category }. Inscrições Prime não contam.
+   *[other] Inscreva-se ou dê { $subs } inscrições de presente em { $channels } enquanto estiverem transmitindo { $category }. Inscrições Prime não contam.
+}
+rs-badge-earn-sub-many-channels = { $subs ->
+    [1] Inscreva-se ou dê uma inscrição de presente em um dos { $channelCount } canais participantes. Inscrições Prime não contam.
+   *[other] Inscreva-se ou dê { $subs } inscrições de presente em um dos { $channelCount } canais participantes. Inscrições Prime não contam.
+}
+rs-badge-earn-sub-many-channels-cat = { $subs ->
+    [1] Inscreva-se ou dê uma inscrição de presente em um dos { $channelCount } canais participantes enquanto estiverem transmitindo { $category }. Inscrições Prime não contam.
+   *[other] Inscreva-se ou dê { $subs } inscrições de presente em um dos { $channelCount } canais participantes enquanto estiverem transmitindo { $category }. Inscrições Prime não contam.
+}
+
+rs-badge-earn-sub-watch-cat = { $days ->
+    [0] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente em um streamer ao vivo em { $category } e depois assista a { $duration }. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente em um streamer ao vivo em { $category } e depois assista a { $duration }. Inscrições Prime não contam.
+    }
+   *[other] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente em um streamer ao vivo em { $category } e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente em um streamer ao vivo em { $category } e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+    }
+}
+rs-badge-earn-sub-watch-participating = { $days ->
+    [0] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente em um streamer participante e depois assista a { $duration }. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente em um streamer participante e depois assista a { $duration }. Inscrições Prime não contam.
+    }
+   *[other] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente em um streamer participante e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente em um streamer participante e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+    }
+}
+rs-badge-earn-sub-watch-one-channel = { $days ->
+    [0] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente no canal de { $channel } e depois assista a { $duration }. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente no canal de { $channel } e depois assista a { $duration }. Inscrições Prime não contam.
+    }
+   *[other] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente no canal de { $channel } e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente no canal de { $channel } e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+    }
+}
+rs-badge-earn-sub-watch-one-channel-cat = { $days ->
+    [0] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente no canal de { $channel } enquanto estiver transmitindo { $category } e depois assista a { $duration }. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente no canal de { $channel } enquanto estiver transmitindo { $category } e depois assista a { $duration }. Inscrições Prime não contam.
+    }
+   *[other] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente no canal de { $channel } enquanto estiver transmitindo { $category } e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente no canal de { $channel } enquanto estiver transmitindo { $category } e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+    }
+}
+rs-badge-earn-sub-watch-channels = { $days ->
+    [0] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente em { $channels } e depois assista a { $duration }. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente em { $channels } e depois assista a { $duration }. Inscrições Prime não contam.
+    }
+   *[other] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente em { $channels } e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente em { $channels } e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+    }
+}
+rs-badge-earn-sub-watch-channels-cat = { $days ->
+    [0] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente em { $channels } enquanto estiverem transmitindo { $category } e depois assista a { $duration }. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente em { $channels } enquanto estiverem transmitindo { $category } e depois assista a { $duration }. Inscrições Prime não contam.
+    }
+   *[other] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente em { $channels } enquanto estiverem transmitindo { $category } e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente em { $channels } enquanto estiverem transmitindo { $category } e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+    }
+}
+rs-badge-earn-sub-watch-many-channels = { $days ->
+    [0] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente em um dos { $channelCount } canais participantes e depois assista a { $duration }. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente em um dos { $channelCount } canais participantes e depois assista a { $duration }. Inscrições Prime não contam.
+    }
+   *[other] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente em um dos { $channelCount } canais participantes e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente em um dos { $channelCount } canais participantes e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+    }
+}
+rs-badge-earn-sub-watch-many-channels-cat = { $days ->
+    [0] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente em um dos { $channelCount } canais participantes enquanto estiverem transmitindo { $category } e depois assista a { $duration }. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente em um dos { $channelCount } canais participantes enquanto estiverem transmitindo { $category } e depois assista a { $duration }. Inscrições Prime não contam.
+    }
+   *[other] { $subs ->
+        [1] Inscreva-se ou dê uma inscrição de presente em um dos { $channelCount } canais participantes enquanto estiverem transmitindo { $category } e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+       *[other] Inscreva-se ou dê { $subs } inscrições de presente em um dos { $channelCount } canais participantes enquanto estiverem transmitindo { $category } e depois assista a { $duration }, em { $days } dias diferentes. Inscrições Prime não contam.
+    }
+}
+
+# Rust services (S08): badges, channel media/relationship/state, closet, member profile, profile view, recap
+
+# badge_index.rs
+rs-badge-index-month-january = janeiro
+rs-badge-index-month-february = fevereiro
+rs-badge-index-month-march = março
+rs-badge-index-month-april = abril
+rs-badge-index-month-may = maio
+rs-badge-index-month-june = junho
+rs-badge-index-month-july = julho
+rs-badge-index-month-august = agosto
+rs-badge-index-month-september = setembro
+rs-badge-index-month-october = outubro
+rs-badge-index-month-november = novembro
+rs-badge-index-month-december = dezembro
+rs-badge-index-date-month-year = { $month } de { $year }
+rs-badge-index-date-day-month-year = { $day } de { $month } de { $year }
+
+# badge_order.rs
+rs-badge-order-not-in-order = Esse serviço de distintivos não está na ordem.
+
+# badge_progress.rs
+rs-badge-progress-duration-minutes = { $minutes } min
+rs-badge-progress-duration-hours = { $hours } h
+rs-badge-progress-duration-hours-minutes = { $hours } h { $minutes } min
+rs-badge-progress-days-left =
+    { $count ->
+        [one] Falta { $count } dia
+       *[other] Faltam { $count } dias
+    }
+rs-badge-progress-hours-left =
+    { $count ->
+        [one] Falta { $count } hora
+       *[other] Faltam { $count } horas
+    }
+rs-badge-progress-ends-within-hour = Termina em menos de uma hora
+rs-badge-progress-unlock-ready = Pronto para desbloquear
+rs-badge-progress-more-months =
+    { $count ->
+        [one] Falta { $count } mês para desbloquear
+       *[other] Faltam { $count } meses para desbloquear
+    }
+rs-badge-progress-of = { $have } de { $goal }
+rs-badge-progress-not-enough-time = Não há tempo restante suficiente para alcançar { $goal }
+rs-badge-progress-months-of =
+    { $goal ->
+        [one] { $months } de { $goal } mês
+       *[other] { $months } de { $goal } meses
+    }
+
+# badge_service.rs
+rs-badge-service-homies-badge = Distintivo Homies
+rs-badge-service-homies-custom-badge = Distintivo personalizado Homies
+rs-badge-service-animated-title = { $title } (Animado)
+rs-badge-service-ffz-badge-id = Distintivo FFZ { $id }
+
+# channel_media.rs
+rs-channel-media-clipped-by = Clipe de { $name }
+rs-channel-media-length-minutes = { $minutes } min
+rs-channel-media-length-hours-minutes = { $hours } h { $minutes } min
+rs-channel-media-views =
+    { $count ->
+        [one] { $shown } visualização
+       *[other] { $shown } visualizações
+    }
+rs-channel-media-just-now = agora mesmo
+rs-channel-media-minutes-ago =
+    { $count ->
+        [one] há { $count } minuto
+       *[other] há { $count } minutos
+    }
+rs-channel-media-hours-ago =
+    { $count ->
+        [one] há { $count } hora
+       *[other] há { $count } horas
+    }
+rs-channel-media-yesterday = ontem
+rs-channel-media-days-ago =
+    { $count ->
+        [one] há { $count } dia
+       *[other] há { $count } dias
+    }
+rs-channel-media-weeks-ago =
+    { $count ->
+        [one] há { $count } semana
+       *[other] há { $count } semanas
+    }
+rs-channel-media-months-ago =
+    { $count ->
+        [one] há { $count } mês
+       *[other] há { $count } meses
+    }
+rs-channel-media-years-ago =
+    { $count ->
+        [one] há { $count } ano
+       *[other] há { $count } anos
+    }
+
+# channel_relationship.rs
+rs-channel-relationship-following-today = Seguindo desde hoje
+rs-channel-relationship-following-days =
+    { $count ->
+        [one] Seguindo há { $count } dia
+       *[other] Seguindo há { $count } dias
+    }
+rs-channel-relationship-following-months =
+    { $count ->
+        [one] Seguindo há { $count } mês
+       *[other] Seguindo há { $count } meses
+    }
+rs-channel-relationship-following-years =
+    { $count ->
+        [one] Seguindo há { $count } ano
+       *[other] Seguindo há { $count } anos
+    }
+rs-channel-relationship-subscribed-this-month = Inscrito este mês
+rs-channel-relationship-subscribed-months =
+    { $count ->
+        [one] Inscrito há { $count } mês
+       *[other] Inscrito há { $count } meses
+    }
+rs-channel-relationship-subscribed-before =
+    { $count ->
+        [one] Inscrito por { $count } mês antes
+       *[other] Inscrito por { $count } meses antes
+    }
+
+# channel_state.rs
+rs-channel-state-gain-watch = por assistir
+rs-channel-state-gain-claim = do baú de bônus
+rs-channel-state-gain-watch-streak = pela sua sequência de visualização
+rs-channel-state-gain-raid = por participar de uma raid
+rs-channel-state-gain-prediction = de uma previsão
+
+# cosmetic_closet.rs
+rs-cosmetic-closet-name-required = O nome do visual é obrigatório.
+rs-cosmetic-closet-max-looks = Você pode salvar até { $count } visuais no seu Guarda-roupa.
+rs-cosmetic-closet-not-found = Visual não encontrado.
+rs-cosmetic-closet-drops-signin-required = É necessário entrar nos Drops da Twitch para trocar distintivos da Twitch.
+rs-cosmetic-closet-twitch-http = A Twitch retornou HTTP { $status }
+rs-cosmetic-closet-network-error = Erro de rede: { $error }
+rs-cosmetic-closet-connect-seventv-badge = Conecte o 7TV para alterar seu distintivo do 7TV.
+rs-cosmetic-closet-seventv-sub-badge = É necessária uma assinatura do 7TV para usar este distintivo.
+rs-cosmetic-closet-connect-seventv-paint = Conecte o 7TV para alterar seu paint do 7TV.
+rs-cosmetic-closet-seventv-sub-paint = É necessária uma assinatura do 7TV para usar este paint.
+rs-cosmetic-closet-membership-required = Assinatura do StreamNook necessária
+
+# cosmetics_registry.rs
+rs-cosmetics-registry-unequip-failed = Não foi possível remover o distintivo.
+
+# member_profile.rs
+rs-member-profile-age-years =
+    { $count ->
+        [one] { $count } ano
+       *[other] { $count } anos
+    }
+rs-member-profile-age-months =
+    { $count ->
+        [one] { $count } mês
+       *[other] { $count } meses
+    }
+rs-member-profile-age-years-months = { $years }, { $months }
+rs-member-profile-cake-today = Hoje é o dia do bolo. Faça um pedido.
+rs-member-profile-cake-tomorrow = Dia do bolo amanhã
+rs-member-profile-cake-in-days = Dia do bolo em { $days } dias
+rs-member-profile-account-staff = Equipe da Twitch
+rs-member-profile-account-partner = Parceiro
+rs-member-profile-account-affiliate = Afiliado
+rs-member-profile-account-viewer = Espectador
+rs-member-profile-date-full = { $day } de { $month } de { $year }
+rs-member-profile-joined = Entrou em { $date }
+rs-member-profile-cosmetics-paints =
+    { $count ->
+        [one] { $count } pintura
+       *[other] { $count } pinturas
+    }
+rs-member-profile-cosmetics-badges =
+    { $count ->
+        [one] { $count } distintivo
+       *[other] { $count } distintivos
+    }
+rs-member-profile-cosmetics-caption = { $paints }, { $badges }, { $streamnook } do StreamNook
+rs-member-profile-hours-watched = { $hours } h assistidas
+rs-member-profile-emote-totals =
+    { $count ->
+        [one] { $unique } emote · { $used } usos
+       *[other] { $unique } emotes · { $used } usos
+    }
+
+# profile_cache_service.rs
+rs-profile-cache-service-ffz-badge = Distintivo FFZ
+rs-profile-cache-service-chatterino-badge = Distintivo Chatterino
+rs-profile-cache-service-homies-badge = Distintivo Homies
+
+# profile_view.rs
+rs-profile-view-badge-fallback = Distintivo
+rs-profile-view-rank-ethereal = Etéreo
+rs-profile-view-rank-mythic = Mítico
+rs-profile-view-rank-ascendant = Ascendente
+rs-profile-view-rank-founder = Fundador
+rs-profile-view-rank-member = Membro
+rs-profile-view-famous-42 = A Resposta
+rs-profile-view-famous-67 = Seis Sete
+rs-profile-view-famous-69 = Nice
+rs-profile-view-famous-141 = No escuro
+rs-profile-view-famous-404 = Não encontrado
+rs-profile-view-famous-420 = Acende aí
+rs-profile-view-famous-1337 = Leet
+rs-profile-view-famous-9000 = Mais de 9000
+rs-profile-view-group-other = Outros
+rs-profile-view-color-blue = Azul
+rs-profile-view-color-blue-violet = Azul-violeta
+rs-profile-view-color-cadet-blue = Azul-cadete
+rs-profile-view-color-chocolate = Chocolate
+rs-profile-view-color-coral = Coral
+rs-profile-view-color-dodger-blue = Azul-dodger
+rs-profile-view-color-firebrick = Vermelho-tijolo
+rs-profile-view-color-golden-rod = Dourado
+rs-profile-view-color-green = Verde
+rs-profile-view-color-hot-pink = Rosa-choque
+rs-profile-view-color-orange-red = Vermelho-alaranjado
+rs-profile-view-color-red = Vermelho
+rs-profile-view-color-sea-green = Verde-mar
+rs-profile-view-color-spring-green = Verde-primavera
+rs-profile-view-color-yellow-green = Verde-amarelado
+
+# recap_collection.rs
+rs-recap-collection-standing-note = Entre os membros do StreamNook que abriram o Recap de { $year }
+rs-recap-collection-standing-first = Ninguém no StreamNook coletou mais
+rs-recap-collection-standing-podium = No pódio de colecionadores do StreamNook
+rs-recap-collection-standing-top-ten = Top 10 colecionadores no StreamNook
+rs-recap-collection-standing-top-hundred = Top 100 colecionadores no StreamNook
+rs-recap-collection-standing-top-pct = Top { $pct }%
+rs-recap-collection-standing-elite = Colecionador de elite no StreamNook
+rs-recap-collection-standing-most = Coletou mais do que a maioria no StreamNook
+rs-recap-collection-supporter-months =
+    { $count ->
+        [one] mês apoiando o StreamNook
+       *[other] meses apoiando o StreamNook
+    }
+rs-recap-collection-rarest-one = Apenas uma pessoa tem
+rs-recap-collection-rarest-many =
+    { $count ->
+        [one] Apenas { $shown } pessoa tem
+       *[other] Apenas { $shown } pessoas têm
+    }
+rs-recap-collection-new-twitch =
+    { $count ->
+        [one] novo distintivo da Twitch
+       *[other] novos distintivos da Twitch
+    }
+rs-recap-collection-collected = { $owned } de { $total } coletados
+rs-recap-collection-paints =
+    { $count ->
+        [one] { $shown } pintura
+       *[other] { $shown } pinturas
+    }
+rs-recap-collection-badges =
+    { $count ->
+        [one] { $shown } distintivo
+       *[other] { $shown } distintivos
+    }
+rs-recap-collection-new-seventv = novidade no 7TV
+rs-recap-collection-seventv-split = { $paints }, { $badges }
+rs-recap-collection-seventv-total = { $paints } e { $badges } no total
+rs-recap-collection-rank-minimalist-name = Minimalista
+rs-recap-collection-rank-minimalist-line = Nada novo na estante. Bem zen.
+rs-recap-collection-rank-monk-name = Monge
+rs-recap-collection-rank-monk-line = Você resistiu a tudo que brilhava.
+rs-recap-collection-rank-clean-slate-name = Ficha limpa
+rs-recap-collection-rank-clean-slate-line = Nem um distintivo novo. Controle impressionante.
+rs-recap-collection-rank-window-shopper-name = Só dando uma olhadinha
+rs-recap-collection-rank-window-shopper-line = Uma lembrancinha para a estante.
+rs-recap-collection-rank-casual-browser-name = Visitante casual
+rs-recap-collection-rank-casual-browser-line = Só olhando, na maior parte do tempo.
+rs-recap-collection-rank-dabbler-name = Curioso
+rs-recap-collection-rank-dabbler-line = Um aqui, outro ali.
+rs-recap-collection-rank-collector-name = Colecionador
+rs-recap-collection-rank-collector-line = A estante está ficando bem cheia.
+rs-recap-collection-rank-curator-name = Curador
+rs-recap-collection-rank-curator-line = Uma pequena coleção de bom gosto.
+rs-recap-collection-rank-badge-hunter-name = Caçador de distintivos
+rs-recap-collection-rank-badge-hunter-line = Você reconhece um bom drop de longe.
+rs-recap-collection-rank-hoarder-name = Acumulador
+rs-recap-collection-rank-hoarder-line = Você vai precisar de uma estante maior.
+rs-recap-collection-rank-magpie-name = Pega-rabuda
+rs-recap-collection-rank-magpie-line = Se brilha, é seu.
+rs-recap-collection-rank-stockpiler-name = Estocador
+rs-recap-collection-rank-stockpiler-line = Todo evento, todo drop.
+rs-recap-collection-rank-completionist-name = Completista
+rs-recap-collection-rank-completionist-line = A essa altura os distintivos colecionam você.
+rs-recap-collection-rank-archivist-name = Arquivista
+rs-recap-collection-rank-archivist-line = Cada drop arquivado e catalogado.
+rs-recap-collection-rank-trophy-case-name = Vitrine de troféus
+rs-recap-collection-rank-trophy-case-line = A estante não aguentou, então você montou uma vitrine.
+rs-recap-collection-rank-vault-keeper-name = Guardião do cofre
+rs-recap-collection-rank-vault-keeper-line = Isso deixou de ser uma estante faz tempo.
+rs-recap-collection-rank-museum-curator-name = Curador de museu
+rs-recap-collection-rank-museum-curator-line = Os ingressos custam cinco dólares na porta.
+rs-recap-collection-rank-dragon-name = Dragão
+rs-recap-collection-rank-dragon-line = Dormindo sobre uma pilha de distintivos.
+rs-recap-collection-rank-living-legend-name = Lenda viva
+rs-recap-collection-rank-living-legend-line = A Twitch devia batizar um distintivo com o seu nome.
+rs-recap-collection-rank-final-boss-name = Chefão final
+rs-recap-collection-rank-final-boss-line = Não sobrou mais nada para colecionar. Provavelmente.
+rs-recap-collection-rank-hall-of-famer-name = Hall da fama
+rs-recap-collection-rank-hall-of-famer-line = A sua coleção tem uma coleção própria.
+rs-recap-collection-haul-label =
+    { $count ->
+        [one] nova peça na sua coleção
+       *[other] novidades na sua coleção
+    }
+rs-recap-collection-accolades-earned =
+    { $count ->
+        [one] conquista do StreamNook obtida em { $year }
+       *[other] conquistas do StreamNook obtidas em { $year }
+    }
+
+# recap_hours_math.rs
+rs-recap-hours-math-days = dias sem parar
+rs-recap-hours-math-movies = filmes seguidos
+rs-recap-hours-math-seasons = temporadas de série
+rs-recap-hours-math-flights = voos de ponta a ponta
+rs-recap-hours-math-weeks = semanas de trabalho de 40 horas
+rs-recap-hours-math-lead =
+    { $count ->
+        [one] { $shown } hora equivale a
+       *[other] { $shown } horas equivalem a
+    }
+
+# recap_memes.rs
+rs-recap-memes-verdict-zero-title = Zona livre de memes
+rs-recap-memes-verdict-zero-line = Nenhum dos principais emotes do chat. Você está mesmo online?
+rs-recap-memes-verdict-tourist-title = Turista
+rs-recap-memes-verdict-tourist-line = Você já viu um meme ou outro. De longe.
+rs-recap-memes-verdict-casual-title = Frequentador casual
+rs-recap-memes-verdict-casual-line = Você sabe o suficiente para se virar no chat.
+rs-recap-memes-verdict-fluent-title = Fluente no chat
+rs-recap-memes-verdict-fluent-line = Você fala a língua. Quase sempre.
+rs-recap-memes-verdict-online-title = Cronicamente online
+rs-recap-memes-verdict-online-line = Vá tocar grama. Com todo respeito.
+rs-recap-memes-verdict-royalty-title = Realeza dos memes
+rs-recap-memes-verdict-royalty-line = Você não faz parte da cultura. Você é a cultura.
+rs-recap-memes-uses =
+    { $count ->
+        [one] { $shown } uso
+       *[other] { $shown } usos
+    }
+rs-recap-memes-known-label = dos { $count } principais emotes do chat estão no seu vocabulário
+
+# Rust Recap, 7TV auth/events, and Twitch profile edit (S09)
+
+# Share image kicker for the year's badge and paint collection panel
+rs-recap-share-image-haul-kicker = SEU BUTIM DE { $year }
+rs-recap-share-image-meme-fluency-kicker = FLUÊNCIA EM MEMES
+rs-recap-share-image-most-watched-kicker = MAIS ASSISTIDO NO STREAMNOOK
+rs-recap-share-image-top-emotes-kicker = SEUS EMOTES MAIS USADOS NO STREAMNOOK
+rs-recap-share-image-twitch-title = Twitch Recap
+# Unit label under the big total hours number on the Twitch Recap share card
+rs-recap-share-image-hours-watched =
+    { $count ->
+        [one] hora assistida
+       *[other] horas assistidas
+    }
+# Unit label under the total days number on the Twitch Recap share card
+rs-recap-share-image-days-watched =
+    { $count ->
+        [one] dia assistindo
+       *[other] dias assistindo
+    }
+# Unit label under the total messages number on the Twitch Recap share card
+rs-recap-share-image-messages-sent =
+    { $count ->
+        [one] mensagem enviada
+       *[other] mensagens enviadas
+    }
+rs-recap-share-image-top-channels-kicker = CANAIS MAIS ASSISTIDOS
+rs-recap-share-image-top-category-kicker = CATEGORIA PRINCIPAL
+rs-recap-share-image-top-emote-kicker = EMOTE MAIS USADO
+# Capsule pill indicating StreamNook all-time counters on the share card
+rs-recap-share-image-all-time-pill = TODO O PERÍODO
+# Clarified StreamNook stat label when shown beside Twitch annual stats
+rs-recap-share-image-both-streams =
+    { $count ->
+        [one] live no StreamNook
+       *[other] lives no StreamNook
+    }
+# Clarified StreamNook stat label when shown beside Twitch annual stats
+rs-recap-share-image-both-messages =
+    { $count ->
+        [one] mensagem no StreamNook
+       *[other] mensagens no StreamNook
+    }
+rs-recap-share-image-both-title = Recap
+# Unit label under the Twitch hours number on the side-by-side share card
+rs-recap-share-image-hours-in-year =
+    { $count ->
+        [one] hora em { $year }
+       *[other] horas em { $year }
+    }
+rs-recap-share-image-on-twitch-kicker = NA TWITCH
+rs-recap-share-image-on-streamnook-kicker = NO STREAMNOOK
+# Unit label under the StreamNook hours number on the side-by-side share card
+rs-recap-share-image-hours-all-time =
+    { $count ->
+        [one] hora no total
+       *[other] horas no total
+    }
+rs-recap-share-image-top-on-twitch-kicker = TOP NA TWITCH EM { $year }
+
+# Unit label under the streams watched stat tile in the StreamNook recap
+rs-recap-streamnook-stat-streams =
+    { $count ->
+        [one] live assistida
+       *[other] lives assistidas
+    }
+# Unit label under the messages sent stat tile in the StreamNook recap
+rs-recap-streamnook-stat-messages =
+    { $count ->
+        [one] mensagem enviada
+       *[other] mensagens enviadas
+    }
+rs-recap-streamnook-stat-points = pontos do canal coletados para você
+# Unit label under the accolades earned stat tile in the StreamNook recap
+rs-recap-streamnook-stat-accolades =
+    { $count ->
+        [one] conquista obtida
+       *[other] conquistas obtidas
+    }
+rs-recap-streamnook-hours =
+    { $count ->
+        [one] { $shown } hora
+       *[other] { $shown } horas
+    }
+rs-recap-streamnook-uses =
+    { $count ->
+        [one] { $shown } uso
+       *[other] { $shown } usos
+    }
+rs-recap-streamnook-emotes-summary =
+    { $uses_count ->
+        [one] { $unique } emotes diferentes, { $uses } uso
+       *[other] { $unique } emotes diferentes, { $uses } usos
+    }
+# Unit label under the hero hours number on the StreamNook recap card
+rs-recap-streamnook-hours-watched =
+    { $count ->
+        [one] hora assistida no StreamNook
+       *[other] horas assistidas no StreamNook
+    }
+rs-recap-streamnook-member-number = Membro #{ $number }
+
+rs-seventv-auth-service-no-token-for-account = Nenhum token do 7TV para a conta { $account }
+rs-seventv-auth-service-picture-unreadable = O 7TV não conseguiu ler essa imagem.
+rs-seventv-auth-service-picture-sub-required = Fotos de perfil personalizadas do 7TV exigem uma assinatura do 7TV.
+rs-seventv-auth-service-picture-processing = Sua última foto do 7TV ainda está sendo processada. Tente novamente quando ela aparecer.
+rs-seventv-auth-service-picture-too-large = Essa imagem é maior que 7 MB.
+rs-seventv-auth-service-picture-rate-limit = Muitos envios. Tente novamente mais tarde.
+rs-seventv-auth-service-picture-refused = O 7TV não aceitou essa imagem. Tente novamente em instantes.
+
+# Fallback actor name when a 7TV emote set update does not name who made the edit
+rs-seventv-eventapi-someone = Alguém
+
+rs-twitch-profile-edit-bio-too-long = A bio pode ter no máximo { $max } caracteres.
+rs-twitch-profile-edit-name-only-cap = Só a capitalização do seu nome pode mudar.
+rs-twitch-profile-edit-name-cooldown = A Twitch permitirá alterar seu nome novamente mais tarde.
+rs-twitch-profile-edit-name-length = Esse nome não tem o comprimento adequado.
+rs-twitch-profile-edit-name-unavailable = Esse nome não está disponível.
+rs-twitch-profile-edit-name-invalid-chars = Esse nome contém caracteres que a Twitch não permite.
+rs-twitch-profile-edit-bio-too-long-twitch = Essa bio é longa demais para a Twitch.
+rs-twitch-profile-edit-bio-rejected = A Twitch não aceitou essa bio.
+rs-twitch-profile-edit-reauth-needed = A Twitch pede que você confirme sua senha em twitch.tv antes desta alteração.
+rs-twitch-profile-edit-too-many-changes = Muitas alterações de uma vez. Tente novamente em instantes.
+rs-twitch-profile-edit-save-failed = A Twitch não salvou essa alteração. Tente novamente em instantes.
+rs-twitch-profile-edit-image-unreadable = Não foi possível ler essa imagem.
+rs-twitch-profile-edit-image-too-large = Essa imagem é maior que 10 MB.
+rs-twitch-profile-edit-image-format = Use uma imagem PNG, JPG ou GIF.
+rs-twitch-profile-edit-image-upload-failed = A imagem não foi enviada. Tente novamente em instantes.
+
+rs-twitch-recap-hours =
+    { $count ->
+        [one] { $shown } hora
+       *[other] { $shown } horas
+    }
+rs-twitch-recap-hours-watched =
+    { $count ->
+        [one] { $shown } hora assistida
+       *[other] { $shown } horas assistidas
+    }
+rs-twitch-recap-save-failed = Não foi possível salvar. Tente novamente.
+
+rs-twitch-recap-story-intro-title = Seu { $year } na Twitch
+rs-twitch-recap-story-across-days =
+    { $count ->
+        [one] ao longo de { $shown } dia
+       *[other] ao longo de { $shown } dias
+    }
+rs-twitch-recap-story-top-channels = Seus canais mais assistidos
+rs-twitch-recap-story-top-10-percent = Top 10%
+rs-twitch-recap-story-top-category-one = Sua categoria nº 1
+rs-twitch-recap-story-top-categories = Suas categorias mais assistidas
+rs-twitch-recap-story-emote-used =
+    { $count ->
+        [1] usado uma vez
+       *[other] usado { $shown } vezes
+    }
+rs-twitch-recap-story-chat-title = Seu chat
+rs-twitch-recap-story-messages =
+    { $count ->
+        [one] { $shown } mensagem
+       *[other] { $shown } mensagens
+    }
+# Unit label under the hype trains stat tile in the Twitch Recap community card
+rs-twitch-recap-story-stat-hype-trains =
+    { $count ->
+        [one] Hype Train apoiado
+       *[other] Hype Trains apoiados
+    }
+# Unit label under the gifted subs stat tile in the Twitch Recap community card
+rs-twitch-recap-story-stat-subs-gifted =
+    { $count ->
+        [one] sub presenteada
+       *[other] subs presenteadas
+    }
+# Unit label under the clips made stat tile in the Twitch Recap community card
+rs-twitch-recap-story-stat-clips-made =
+    { $count ->
+        [one] clipe criado
+       *[other] clipes criados
+    }
+rs-twitch-recap-story-community-title = Sua comunidade
+rs-twitch-recap-story-top-clip = Seu melhor clipe
+rs-twitch-recap-story-views =
+    { $count ->
+        [one] { $shown } visualização
+       *[other] { $shown } visualizações
+    }
+rs-twitch-recap-story-superfan = Status de superfã desbloqueado
+rs-twitch-recap-story-years-title = Seus anos na Twitch
+
+# Rust S10: android_notify, account_automations, account_automations_p2, drops, notification_mirror, sounds, models/automations
+
+rs-android-notify-new-badge = Novo distintivo: { $name }
+rs-android-notify-reply-failed = Não foi possível enviar a mensagem. Tente novamente.
+
+rs-account-automations-starting = As automações ainda estão iniciando
+rs-account-automations-newer-version = Criada em uma versão mais nova do StreamNook; não pode ser alterada aqui
+rs-account-automations-changed-elsewhere = Alterada em outra janela
+rs-account-automations-fix-marked-fields = Corrija os campos marcados antes de ativar esta regra
+rs-account-automations-rule-gone = Essa regra não existe mais
+rs-account-automations-rule-damaged = Essa regra está danificada
+rs-account-automations-sign-in-first = Entre na Twitch primeiro
+rs-account-automations-nothing-converted = Nada foi convertido
+rs-account-automations-status-failed = Falha ao obter o status das automações: { $error }
+rs-account-automations-nothing-saved = Nada foi salvo
+rs-account-automations-sign-in-to-add = Entre para adicionar uma regra
+rs-account-automations-no-such-template = Esse modelo não existe
+rs-account-automations-sign-in-for-rewards = Entre na Twitch para ver suas recompensas
+
+rs-account-automations-p2-desktop-only = Abrir a pasta funciona só no app para computador. Use Compartilhar registro no celular.
+rs-account-automations-p2-log-folder-unavailable = A pasta de registros não está disponível
+
+rs-notification-mirror-whisper-placeholder = Sussurrar para { $name }
+rs-notification-mirror-reply-placeholder = Responder a { $name }
+rs-notification-mirror-test-body = As notificações do sistema estão ativadas. Elas aparecem enquanto o StreamNook está em segundo plano.
+rs-notification-mirror-reply-failed-title = Sua resposta para { $name } não foi enviada
+rs-notification-mirror-cheers-in-chat = Cheers são enviados pela caixa de chat no StreamNook.
+rs-notification-mirror-message-rejected = A Twitch não aceitou a mensagem.
+
+rs-sounds-create-folder-failed = Não foi possível criar a pasta de sons: { $error }
+rs-sounds-unsupported-type = Esse tipo de arquivo não é um som compatível (mp3, wav, ogg, m4a, flac).
+rs-sounds-read-failed = Não foi possível ler o arquivo: { $error }
+rs-sounds-not-a-file = Isso não é um arquivo.
+rs-sounds-too-large = Esse som tem mais de 2 MB. Escolha um clipe curto.
+rs-sounds-copy-failed = Não foi possível copiar o som: { $error }
+rs-sounds-default-name = Som personalizado
+rs-sounds-delete-failed = Não foi possível excluir o som: { $error }
+
+rs-drops-poll-already-voted = Você já votou nesta enquete
+rs-drops-poll-token-failed = Falha ao obter o token: { $error }
+rs-drops-poll-validate-failed = Falha ao validar o token: { $error }
+rs-drops-poll-parse-validation-failed = Falha ao ler a validação do token: { $error }
+rs-drops-poll-voter-id-failed = Não foi possível identificar o ID do votante no token de Drops
+rs-drops-poll-send-failed = Falha ao enviar o voto: { $error }
+rs-drops-poll-parse-failed = Falha ao ler a resposta do voto: { $error }
+rs-drops-poll-unknown-gql-error = erro GQL desconhecido
+rs-drops-poll-vote-failed = Falha ao votar: { $error }
+rs-drops-poll-vote-rejected = Voto recusado: { $code }
+
+rs-drops-reward-highlight = Destacar minha mensagem
+rs-drops-reward-sub-mode = Enviar mensagem no modo só para inscritos
+rs-drops-reward-random-emote = Desbloquear um emote de inscrito aleatório
+rs-drops-reward-choose-emote = Escolher um emote para desbloquear
+rs-drops-reward-modify-emote = Modificar um emote
+rs-drops-reward-gigantify-emote = Aumentar um emote
+
+rs-drops-fetch-rewards-failed = Falha ao carregar as recompensas do canal: { $error }
+rs-drops-redeem-failed = Falha ao resgatar a recompensa: { $error }
+rs-drops-redeem-read-failed = Falha ao ler a resposta do resgate: { $error }
+rs-drops-redeem-parse-failed = Falha ao processar a resposta do resgate: { $error }
+rs-drops-unknown-graphql-error = erro GraphQL desconhecido
+rs-drops-twitch-gql-error = Erro GQL da Twitch: { $error }
+rs-drops-err-not-enough-points = Pontos do canal insuficientes
+rs-drops-err-reward-unavailable = A recompensa não está disponível
+rs-drops-err-max-per-stream = Máximo de resgates por live atingido
+rs-drops-err-already-redeemed = Você já resgatou esta recompensa
+rs-drops-err-cooldown = A recompensa está em tempo de espera
+rs-drops-err-reward-changed = A recompensa mudou. Reabra as recompensas e tente novamente
+rs-drops-err-redemption-code = Falha no resgate: { $code }
+rs-drops-err-unexpected-response = Resposta inesperada da Twitch
+rs-drops-highlight-send-failed = Falha ao enviar a mensagem destacada: { $error }
+rs-drops-parse-response-failed = Falha ao ler a resposta: { $error }
+rs-drops-unknown-error = Erro desconhecido
+rs-drops-err-message-too-long = A mensagem é longa demais
+rs-drops-err-highlight-rate-limited = Aguarde um pouco antes de enviar outra mensagem destacada
+rs-drops-err-send-code = Falha ao enviar: { $code }
+rs-drops-err-empty-message = Digite uma mensagem primeiro
+rs-drops-err-over-500-chars = Essa mensagem tem mais de 500 caracteres
+rs-drops-err-unreachable = Não foi possível conectar à Twitch. Verifique sua conexão e tente novamente
+rs-drops-unlock-emote-failed = Falha ao desbloquear o emote: { $error }
+rs-drops-err-emote-unlock-unavailable = O desbloqueio de emote não está disponível
+rs-drops-err-all-emotes-unlocked = Você já desbloqueou todos os emotes
+rs-drops-err-unlock-code = Falha ao desbloquear: { $code }
+rs-drops-unknown-emote = Desconhecido
+rs-drops-fetch-modifiable-failed = Falha ao carregar os emotes modificáveis: { $error }
+rs-drops-err-this-reward-unavailable = Esta recompensa não está disponível
+rs-drops-err-modified-emote-owned = Você já tem este emote modificado!
+rs-drops-err-modify-code = Falha ao modificar: { $code }
+rs-drops-err-emote-owned = Você já tem este emote!
+
+rs-automations-post-one-platform = Uma regra que envia mensagens roda em apenas uma plataforma
+rs-automations-notify-only-platforms = Regras do YouTube e do TikTok podem notificar, registrar ou falar, mas não enviar mensagens
+rs-automations-twitch-only-action = Esta ação funciona apenas na Twitch
+rs-automations-twitch-only-trigger = Este gatilho funciona apenas na Twitch
+rs-automations-timers-twitch-only = Temporizadores precisam de uma live da Twitch, então não funcionam em outras plataformas
+rs-automations-live-twitch-only = Só a Twitch informa ao StreamNook quando uma live está no ar, então isso não funciona em outras plataformas
+rs-automations-channel-vars-twitch-only = {"{"}title{"}"}, {"{"}game{"}"} e {"{"}uptime{"}"} vêm da Twitch, então não funcionam em outras plataformas
+rs-automations-watching-twitch-only = A live que você está assistindo é da Twitch
+rs-automations-sign-in-twitch = Entre com a Twitch para usar automações
+rs-automations-wrong-event-platform = Esse evento não acontece nas plataformas escolhidas
+rs-automations-wrong-chat-platform = Esse canal está em uma plataforma que esta regra não usa
+rs-automations-wrong-sender-platform = Envie com a conta desta plataforma
+rs-automations-chatter-words-own-mods = As palavras do chat ({"{"}message{"}"}, {"{"}1{"}"}, {"{"}*{"}"}) só podem ser enviadas no seu próprio canal, por uma regra que responda apenas a você e aos seus moderadores
+rs-automations-channel-vars-own-only = {"{"}title{"}"} e {"{"}game{"}"} só podem ser enviados no seu próprio canal
+rs-automations-badge-vars-only = Detalhes de distintivos funcionam apenas em regras de distintivos
+rs-automations-pattern-empty = Digite as palavras para observar
+rs-automations-pattern-too-long = Mantenha o padrão em até 200 caracteres
+rs-automations-regex-too-large = Este padrão é grande demais para executar
+rs-automations-regex-invalid = Não é uma expressão regular válida
+rs-automations-timer-needs-chat = Uma regra programada precisa de um chat: escolha seu canal, estes canais ou a live que você está assistindo
+rs-automations-timer-no-user = Uma regra programada não tem {"{"}user{"}"}: ninguém a acionou
+rs-automations-whisper-rule-actions = Uma regra de sussurro pode responder, sussurrar, enviar em um chat escolhido, notificar, registrar ou aguardar
+rs-automations-chat-message-only = Isso funciona apenas em uma mensagem de chat
+rs-automations-timer-range = Escolha entre 5 minutos e 12 horas
+rs-automations-min-messages-max = Limite de até 1000 mensagens
+rs-automations-clock-time-format = Use um horário como 19:30
+rs-automations-timed-seconds-range = Escolha entre 1 segundo e 48 horas
+rs-automations-expression-too-long = Mantenha a expressão em até 500 caracteres
+rs-automations-timeout-chat-only = Timeout funciona apenas em uma mensagem de chat
+rs-automations-delete-chat-only = Excluir funciona apenas em uma mensagem de chat
+rs-automations-pin-chat-only = Fixar funciona apenas em uma mensagem de chat
+rs-automations-announce-chat-only = Anunciar funciona apenas em uma mensagem de chat
+rs-automations-lines-empty = Adicione pelo menos uma linha
+rs-automations-lines-max = Escolha entre até 20 linhas
+rs-automations-line-empty = Escreva a mensagem
+rs-automations-line-too-long = Mantenha cada linha em até 500 caracteres
+rs-automations-whisper-pick-person = Escolha alguém com quem você já trocou sussurros
+rs-automations-timeout-range = Escolha entre 1 segundo e 14 dias
+rs-automations-kick-timeout-max = Timeouts na Kick duram no máximo 7 dias
+rs-automations-reason-too-long = Mantenha o motivo em até 500 caracteres
+rs-automations-pin-range = Uma fixação dura de 30 segundos a 30 minutos
+rs-automations-announce-empty = Escreva o anúncio
+rs-automations-announce-too-long = Limite de 500 caracteres
+rs-automations-announce-color-invalid = Escolha uma das cores de anúncio
+rs-automations-shoutout-trigger = Shoutout funciona em uma mensagem de chat ou em uma raid
+rs-automations-pick-channel = Escolha um canal
+rs-automations-wait-range = Aguarde de 1 a 300 segundos
+rs-automations-whisper-send-chat = Escolha o chat onde enviar
+rs-automations-rules-max = Você pode manter até 100 regras
+rs-automations-name-empty = Dê um nome para a regra
+rs-automations-name-too-long = Mantenha o nome em até 60 caracteres
+rs-automations-owner-empty = Escolha de quem são estas regras
+rs-automations-events-empty = Escolha pelo menos um evento
+rs-automations-link-empty = Digite o link para enviar
+rs-automations-link-https = Os links devem começar com https://
+rs-automations-batch-text-too-long = Mantenha a mensagem em até 500 caracteres
+rs-automations-reward-invalid = Escolha uma recompensa
+rs-automations-channels-empty = Escolha pelo menos um canal
+rs-automations-channels-max = Uma regra pode acompanhar até 25 canais
+rs-automations-engine-chats-max = Suas regras podem acompanhar até 50 chats no total
+rs-automations-hours-time-format = Use um horário como 09:30
+rs-automations-actions-empty = Adicione pelo menos uma ação
+rs-automations-actions-max = Uma regra pode fazer até 5 ações
+rs-automations-badge-no-reply = Regras de distintivos podem enviar uma mensagem ou notificar você, não responder
+rs-automations-edge-no-reply = Não há nenhuma mensagem para responder aqui; envie uma mensagem em vez disso
+rs-automations-line-slash-prefix = Uma linha não pode começar com / nem com .
+rs-automations-speak-empty = Escreva o que dizer
+rs-automations-speak-too-long = Limite de 300 caracteres
+rs-automations-highlight-color-invalid = Escolha uma cor
+rs-automations-highlight-message-only = Um destaque funciona apenas quando alguém diz certas palavras
+rs-automations-highlight-no-watching = Um destaque não pode acompanhar a live que você está assistindo
+rs-automations-highlight-no-live = Um destaque não pode esperar a live ficar ao vivo
+rs-automations-highlight-no-away = Um destaque não pode esperar você ficar ausente
+rs-automations-highlight-no-hours = Um destaque não pode usar horários
+rs-automations-send-as-empty = Escolha quem age
+rs-automations-max-per-hour-range = Escolha de 1 a 120 vezes por hora
+rs-automations-max-wait-seconds = Aguarde no máximo 130 segundos
+rs-automations-cooldown-max = Mantenha os intervalos em 30 dias ou menos
+
+# Rust account automations S11 (badges, claim client, claims, command, compile, doors, executor)
+
+rs-badges-gallery-too-old = Ignorado: lista de distintivos antiga demais
+rs-badges-not-a-link = Isso não é um link
+rs-badges-https-only = Os links devem começar com https://
+rs-badges-local-link = Os links não podem apontar para um endereço IP ou rede privada
+
+rs-claim-client-pool-full = O StreamNook está lento no momento
+rs-claim-client-busy = O StreamNook está ocupado; as regras aguardam um momento
+rs-claim-client-skipped = Não foi possível verificar com o StreamNook; ignorado
+
+rs-claims-build-failed = Não foi possível montar a verificação desta regra com seus outros dispositivos
+rs-claims-no-room = Escolha o canal novamente para que o StreamNook possa encontrá-lo
+
+rs-command-not-allowed = As automações só podem executar os comandos da lista
+rs-command-no-channel = Um comando não pode citar outro canal
+rs-command-needs-slash = Comece o comando com /
+rs-command-needs-text = Escreva o texto após o comando
+rs-command-slow-range = O modo lento aceita de 3 a 120 segundos
+rs-command-followers-max = O modo somente seguidores aceita até 3 meses
+rs-command-followers-duration = Use uma duração como 10m, 2h ou 1d
+rs-command-marker-max = Um marcador pode ter no máximo 140 caracteres
+rs-command-title-max = Os títulos podem ter no máximo 140 caracteres
+rs-command-own-timed-only = Funciona apenas em uma regra de Temporizador ou Horário no seu próprio canal, agindo como dono
+rs-command-no-chatter-text = As palavras de quem está no chat não podem controlar um comando
+
+rs-compile-newer-build = Criada em uma versão mais nova do StreamNook
+rs-compile-regex-too-large = Esse padrão é grande demais para executar
+rs-compile-regex-invalid = Essa não é uma expressão regular válida
+rs-compile-pick-channel = Escolha um canal para acompanhar
+rs-compile-waiting-main = Aguardando @{ $login } ser sua conta principal
+rs-compile-sign-in-generic = Entre com a conta desta regra para executá-la
+rs-compile-sign-in-as = Entre como @{ $login } para executar esta regra
+rs-compile-only-twitch-live = Só a Twitch informa ao StreamNook quando uma live está no ar; desative Somente ao vivo
+rs-compile-connect-platform = Conecte { $platform } para executar esta regra
+rs-compile-connect-unknown-platform = Conecte essa plataforma para executar esta regra
+rs-compile-platform-other-account = { $platform } está conectado com outra conta
+rs-compile-unknown-platform-other-account = Essa plataforma está conectada com outra conta
+rs-compile-waiting-platform-account = Aguardando sua conta do { $platform }
+
+rs-compile-duration-hours = { $count ->
+    [one] { $count } hora
+   *[other] { $count } horas
+}
+rs-compile-duration-minutes = { $count ->
+    [one] { $count } minuto
+   *[other] { $count } minutos
+}
+rs-compile-duration-seconds = { $count ->
+    [one] { $count } segundo
+   *[other] { $count } segundos
+}
+rs-compile-list-item = { $head }, { $next }
+rs-compile-list-and = { $head } e { $tail }
+rs-compile-list-or = { $head } ou { $tail }
+
+rs-compile-when-msg-any-word = Quando uma mensagem tiver alguma das palavras "{ $pattern }"
+rs-compile-when-msg-all-words = Quando uma mensagem tiver todas as palavras "{ $pattern }"
+rs-compile-when-msg-phrase = Quando uma mensagem tiver a frase "{ $pattern }"
+rs-compile-when-msg-contains = Quando uma mensagem contiver "{ $pattern }"
+rs-compile-when-msg-starts-with = Quando uma mensagem começar com "{ $pattern }"
+rs-compile-when-msg-exact = Quando uma mensagem for exatamente "{ $pattern }"
+rs-compile-when-msg-regex = Quando uma mensagem corresponder a "{ $pattern }"
+rs-compile-when-mention-or-reply = Quando alguém mencionar ou responder a você
+rs-compile-when-mention = Quando alguém mencionar você
+rs-compile-when-first-message = Quando alguém falar no chat pela primeira vez
+rs-compile-when-channel-event-any = Em um evento do canal
+rs-compile-when-channel-event = Em { $events }
+rs-compile-when-whisper = Quando alguém com quem você já sussurrou enviar um sussurro
+rs-compile-when-timer = A cada { $duration }
+rs-compile-when-clock = Às { $time }
+rs-compile-when-uptime = Quando a live atingir { $duration }
+rs-compile-when-delay = { $duration } após o chat abrir
+rs-compile-when-follow = Quando alguém seguir você
+rs-compile-when-reward-one = Quando alguém resgatar uma das suas recompensas
+rs-compile-when-reward-any = Quando alguém resgatar qualquer uma das suas recompensas
+rs-compile-when-poll = Quando você iniciar uma enquete
+rs-compile-when-prediction = Quando você iniciar uma previsão
+rs-compile-when-badge-announced = Quando um novo distintivo da Twitch for anunciado
+rs-compile-when-badge-earnable = Quando um novo distintivo da Twitch puder ser conquistado
+rs-compile-when-badge-both = Quando um novo distintivo da Twitch for anunciado ou puder ser conquistado
+rs-compile-when-live-pick = Quando um canal escolhido ficar ao vivo
+rs-compile-when-live-one = Quando { $channel } ficar ao vivo
+rs-compile-when-live-many = Quando { $channels } ficarem ao vivo
+rs-compile-when-offline-pick = Quando um canal escolhido ficar offline
+rs-compile-when-offline-one = Quando { $channel } ficar offline
+rs-compile-when-offline-many = Quando { $channels } ficarem offline
+
+rs-compile-event-sub = uma nova inscrição
+rs-compile-event-resub = uma reinscrição
+rs-compile-event-gift = uma inscrição de presente
+rs-compile-event-gift-bomb = um pacote de inscrições de presente
+rs-compile-event-raid = uma raid
+rs-compile-event-cheer = um cheer
+rs-compile-event-announcement = um anúncio
+rs-compile-event-super-chat = um Super Chat
+rs-compile-event-super-sticker = um Super Sticker
+rs-compile-event-membership = um novo membro
+rs-compile-event-member-gift = assinaturas de membro de presente
+rs-compile-event-tiktok-gift = um presente do TikTok
+rs-compile-event-tiktok-follow = um novo seguidor do TikTok
+rs-compile-event-tiktok-share = um compartilhamento do TikTok
+
+rs-compile-scope-own = { $when } no seu canal
+rs-compile-scope-pick = { $when } nos canais que você escolher
+rs-compile-scope-channels-more = { $when } em { $channels } e mais { $more }
+rs-compile-scope-channels = { $when } em { $channels }
+rs-compile-scope-any-open = { $when } em qualquer chat aberto
+rs-compile-scope-watching = { $when } no chat da live que você está assistindo
+rs-compile-while-live = { $when } enquanto você estiver ao vivo
+rs-compile-while-away = { $when } enquanto você estiver ausente
+rs-compile-summary = { $when }: { $actions }
+
+rs-compile-action-reply = responder
+rs-compile-action-send = enviar uma mensagem
+rs-compile-action-send-in = enviar uma mensagem em #{ $channel }
+rs-compile-action-notify = notificar você
+rs-compile-action-speak = ler em voz alta
+rs-compile-action-highlight = destacar a mensagem
+rs-compile-action-command = executar { $command }
+rs-compile-action-whisper = sussurrar
+rs-compile-action-timeout = aplicar timeout de { $duration }
+rs-compile-action-delete = apagar a mensagem
+rs-compile-action-pin = fixar a mensagem
+rs-compile-action-announce = anunciar
+rs-compile-action-shoutout = dar um shoutout
+rs-compile-action-join-chat = manter um chat conectado
+rs-compile-action-leave-chat = parar de manter um chat conectado
+rs-compile-action-wait = { $seconds ->
+    [one] aguardar { $seconds } segundo
+   *[other] aguardar { $seconds } segundos
+}
+rs-compile-action-log = registrar no log
+rs-compile-action-none = nada ainda
+
+rs-doors-mod-limit = A moderação é limitada a 10 ações por minuto
+rs-doors-shoutout-room-limit = Os shoutouts são limitados a um a cada 2 minutos
+rs-doors-shoutout-target-limit = Já recebeu um shoutout na última hora
+rs-doors-target-own-account = Essa é uma das suas contas
+rs-doors-target-shared-partner = Essa mensagem é de um parceiro do Chat compartilhado
+rs-doors-target-protected-role = Moderadores, VIPs e o streamer não podem ser moderados
+rs-doors-pick-whisper-person = Escolha uma pessoa com quem você já sussurrou
+rs-doors-no-timeout-target = Nenhuma pessoa para aplicar timeout
+rs-doors-no-delete-message = Nenhuma mensagem para apagar
+rs-doors-no-pin-message = Nenhuma mensagem para fixar
+rs-doors-no-shoutout-target = Ninguém para dar shoutout
+rs-doors-broadcaster-only-info = Só o próprio canal do streamer pode alterar o título ou a categoria
+rs-doors-not-moderator = Você não é moderador neste chat
+rs-doors-twitch-pause-short = Em espera por alguns segundos: a Twitch pediu uma pausa
+rs-doors-twitch-pause-minute = Em espera por um minuto: a Twitch pediu uma pausa
+rs-doors-whisper-unknown = Você ainda não sussurrou com essa pessoa
+rs-doors-whisper-twitch-day-limit = A Twitch permite sussurrar para 40 pessoas novas por dia
+rs-doors-no-category = Nenhuma categoria chamada { $query }
+rs-doors-category-lookup-failed = Não foi possível buscar a categoria: { $reason }
+rs-doors-unconfirmed = Não foi possível confirmar se foi concluído
+rs-doors-ran-command = Comando executado em #{ $channel }
+rs-doors-timed-out-twitch = { $seconds ->
+    [one] Timeout de { $seconds } segundo aplicado a @{ $user } em #{ $channel }
+   *[other] Timeout de { $seconds } segundos aplicado a @{ $user } em #{ $channel }
+}
+rs-doors-deleted-twitch = Mensagem de @{ $user } apagada em #{ $channel }
+rs-doors-pinned-twitch = Mensagem de @{ $user } fixada em #{ $channel }
+rs-doors-shouted-out = Shoutout enviado para @{ $user } em #{ $channel }
+rs-doors-whispered = Sussurro enviado para @{ $user }
+rs-doors-twitch-refused = A Twitch recusou: { $reason }
+rs-doors-kick-timeout-max = Timeouts da Kick duram até 7 dias
+rs-doors-kick-pause-short = Em espera por alguns segundos: a Kick pediu uma pausa
+rs-doors-timed-out-kick = { $seconds ->
+    [one] Timeout de { $seconds } segundo aplicado a @{ $user } em { $channel }
+   *[other] Timeout de { $seconds } segundos aplicado a @{ $user } em { $channel }
+}
+rs-doors-deleted-kick = Mensagem de @{ $user } apagada em { $channel }
+rs-doors-kick-refused = A Kick recusou: { $reason }
+rs-doors-would-run = Executaria { $command }
+rs-doors-would-whisper = Sussurraria: { $text }
+rs-doors-would-timeout = { $seconds ->
+    [one] Aplicaria timeout de { $seconds } segundo a @{ $user }
+   *[other] Aplicaria timeout de { $seconds } segundos a @{ $user }
+}
+rs-doors-would-delete = Apagaria a mensagem de @{ $user }
+rs-doors-would-pin = Fixaria a mensagem de @{ $user }
+rs-doors-would-shoutout = Daria um shoutout para @{ $user }
+rs-doors-keeping-joined = Mantendo #{ $channel } conectado agora
+rs-doors-would-keep-joined = Começaria a manter #{ $channel } conectado
+rs-doors-stopped-keeping-joined = Parou de manter #{ $channel } conectado
+rs-doors-would-stop-keeping-joined = Pararia de manter #{ $channel } conectado
+rs-doors-logged = Registrado: { $text }
+
+rs-executor-would-wait = { $seconds ->
+    [one] Aguardaria { $seconds } segundo
+   *[other] Aguardaria { $seconds } segundos
+}
+rs-executor-skipped-nothing-to-send = Ignorado: nada para enviar
+rs-executor-skipped-nothing-to-say = Ignorado: não sobrou nada para dizer depois de preencher as variáveis
+rs-executor-would-reply = Responderia: { $text }
+rs-executor-would-post = Publicaria: { $text }
+rs-executor-skipped-too-late = Ignorado: tarde demais para responder
+rs-executor-stopped = Parado
+rs-executor-skipped-not-on = Ignorado: as automações não estão ativadas
+rs-executor-skipped-set-to-test = Ignorado: a regra foi colocada em Teste
+rs-executor-skipped-turned-off = Ignorado: a regra foi desativada
+rs-executor-skipped-background = Ignorado: o StreamNook foi para segundo plano
+rs-executor-skipped-not-live = Ignorado: o canal não está ao vivo
+rs-executor-skipped-back = Ignorado: você voltou
+rs-executor-skipped-account-removing = Ignorado: conta sendo removida
+rs-executor-skipped-not-open = Ignorado: não está aberto em uma janela
+rs-executor-skipped-not-watching = Ignorado: não está assistindo a uma live
+rs-executor-whisper-day-full = Limite diário de pessoas para sussurros atingido entre seus dispositivos
+rs-executor-already-posted-here = Já publicado a partir deste dispositivo
+rs-executor-other-device-answered = Outro dispositivo já respondeu a isso
+rs-executor-other-device-answered-named = Outro dispositivo já respondeu a isso ({ $device })
+rs-executor-cooldown-other-device = Tempo de espera de outro dispositivo
+rs-executor-cooldown-named = Tempo de espera de { $device }
+rs-executor-pace-reached = Limite de ritmo atingido entre seus dispositivos
+rs-executor-whisper-hour = Já sussurrou para @{ $user } na última hora
+rs-executor-other-device-posted-badges = Outro dispositivo já publicou esses distintivos
+rs-executor-slot-lost = Não foi possível manter o espaço de envio
+rs-executor-send-unconfirmed = Não foi possível confirmar o envio
+rs-executor-replied-in = Resposta enviada para @{ $user } em #{ $channel }
+rs-executor-posted-badges = { $count ->
+    [one] Publicou { $count } novo distintivo em #{ $channel }
+   *[other] Publicou { $count } novos distintivos em #{ $channel }
+}
+rs-executor-posted-in = Publicado em #{ $channel }
+rs-executor-replied-away = Respondido como ausente a partir de { $device }
+rs-executor-chat-note-replied = As automações responderam a @{ $user }
+rs-executor-chat-note-posted = As automações publicaram aqui
+rs-executor-connect-kick = Conecte a Kick para executar esta regra
+rs-executor-kick-other-account = A Kick está conectada com outra conta
+rs-executor-no-shared-id = Ignorado: sem ID de mensagem compartilhado
+rs-executor-notify-only = Regras do YouTube e TikTok podem notificar, registrar ou falar, mas não publicar
+rs-executor-kick-action-unreadable = Ignorado: não foi possível ler a ação
+rs-executor-kick-timeout-range = Ignorado: a duração do timeout está fora do limite
+rs-executor-kick-channel-unresolved = Ignorado: a Kick ainda não resolveu este canal
+rs-executor-kick-no-chatter-id = Ignorado: essa pessoa não tem ID na Kick
+rs-executor-kick-unsupported-action = Ignorado: a Kick não tem essa ação
+
+# Rust lane S12: account automations (guards, local, matcher, engine, notify, own topics, provider facts, reminder claim, speak, store, template, templates, timed)
+
+# guards.rs
+rs-guards-breaker-off = Automações desativadas: as regras estavam disparando rápido demais
+rs-guards-breaker-would = Desativaria as automações
+rs-guards-rate-held = Pausada por 10 minutos: esta regra disparou vezes demais
+rs-guards-cooling = Em tempo de espera
+rs-guards-held-here = A Twitch diz que esta conta não pode enviar mensagens aqui agora
+rs-guards-not-your-channel = Não é o seu canal, e Outros canais está desativado
+rs-guards-conv-full = Já respondeu a esta pessoa 3 vezes em 5 minutos
+rs-guards-other-channel-gap =
+    { $count ->
+        [one] Já enviou mensagem neste chat no último { $count } segundo
+       *[other] Já enviou mensagem neste chat nos últimos { $count } segundos
+    }
+rs-guards-pace-reached =
+    { $count ->
+        [one] Limite atingido: { $count } mensagem por minuto
+       *[other] Limite atingido: { $count } mensagens por minuto
+    }
+
+# local.rs
+rs-local-no-provider-chat = Sem chat de { $provider } neste dispositivo
+
+# matcher.rs
+rs-matcher-step-when = Quando
+rs-matcher-step-shared-chat = Chat compartilhado
+rs-matcher-step-channels = Canais
+rs-matcher-step-from = De
+rs-matcher-step-skip = Ignorar
+rs-matcher-step-only = Apenas
+rs-matcher-step-expression = Expressão
+rs-matcher-step-away = Ausente
+rs-matcher-step-hours = Horários
+rs-matcher-step-live = Ao vivo
+rs-matcher-partner-events = Uma mensagem de um canal parceiro no Chat compartilhado nunca inicia este tipo de regra
+rs-matcher-not-a-message = Não é uma mensagem de chat
+rs-matcher-not-an-event = Não é um evento de canal
+rs-matcher-from-partner-chat = Do chat de um parceiro no Chat compartilhado
+rs-matcher-from-this-chat = Deste chat
+rs-matcher-partner-excluded = Do chat de um parceiro no Chat compartilhado, e esta regra deixa esses de fora
+rs-matcher-anyone = Qualquer pessoa
+rs-matcher-role-matches = Um cargo ao qual esta regra responde
+rs-matcher-role-mismatch = Não é um cargo ao qual esta regra responde
+rs-matcher-not-on-skip-list = Não está na lista de ignorados
+rs-matcher-on-skip-list = @{ $login } está na lista de ignorados
+rs-matcher-on-rule-list = Está na lista desta regra
+rs-matcher-not-on-rule-list = @{ $login } não está na lista desta regra
+rs-matcher-expression-holds = A expressão é verdadeira
+rs-matcher-expression-fails = A expressão não é verdadeira
+rs-matcher-expression-real-row = Verificado em uma mensagem real do chat
+rs-matcher-away-on-device = Você está ausente neste dispositivo
+rs-matcher-not-away-on-device = Você não está ausente neste dispositivo
+rs-matcher-inside-hours = Dentro de { $from } a { $to }
+rs-matcher-outside-hours = Fora de { $from } a { $to }
+rs-matcher-checked-when-acts = Verificado quando agir
+rs-matcher-message-matches = A mensagem corresponde
+rs-matcher-message-mismatch = A mensagem não corresponde
+rs-matcher-doesnt-mention-you = Não menciona você
+rs-matcher-mentions-you = Menciona você
+rs-matcher-replies-to-you = Responde a você
+rs-matcher-doesnt-mention-login = Não menciona @{ $login }
+rs-matcher-first-message = Primeira mensagem da pessoa aqui
+rs-matcher-not-first-message = Não é a primeira mensagem da pessoa aqui
+rs-matcher-not-rule-event = Não é um dos eventos desta regra
+rs-matcher-one-of-rule-events = Um dos eventos desta regra
+rs-matcher-fewer-months =
+    { $count ->
+        [one] Menos de { $count } mês
+       *[other] Menos de { $count } meses
+    }
+rs-matcher-fewer-gifted-subs =
+    { $count ->
+        [one] Menos de { $count } sub de presente
+       *[other] Menos de { $count } subs de presente
+    }
+rs-matcher-fewer-viewers =
+    { $count ->
+        [one] Menos de { $count } espectador
+       *[other] Menos de { $count } espectadores
+    }
+rs-matcher-fewer-bits =
+    { $count ->
+        [one] Menos de { $count } bit
+       *[other] Menos de { $count } bits
+    }
+rs-matcher-badge-news-matches = Novidade de distintivo que esta regra publica
+rs-matcher-badge-news-mismatch = Não é a novidade de distintivo que esta regra publica
+rs-matcher-not-badge-drop = Não é um drop de distintivo
+rs-matcher-not-whisper = Não é um sussurro
+rs-matcher-a-whisper = Um sussurro
+rs-matcher-whisper-matches = O sussurro corresponde
+rs-matcher-whisper-mismatch = O sussurro não corresponde
+rs-matcher-its-time = Está na hora
+rs-matcher-not-timed-fire = Não é um disparo agendado
+rs-matcher-someone-followed = Alguém seguiu você
+rs-matcher-reward-redeemed = Uma recompensa foi resgatada
+rs-matcher-not-watched-reward = Não é a recompensa que esta regra acompanha
+rs-matcher-started-poll = Você iniciou uma enquete
+rs-matcher-started-prediction = Você iniciou uma previsão
+rs-matcher-channel-went-live = Um canal acompanhado entrou ao vivo
+rs-matcher-channel-went-offline = Um canal acompanhado ficou offline
+rs-matcher-other-live-change = O outro tipo de mudança
+rs-matcher-not-live-change = Não é uma mudança de status ao vivo
+rs-matcher-not-your-channel-event = Não é um evento do seu canal
+rs-matcher-not-this-event-kind = Não é este tipo de evento
+rs-matcher-not-this-account-channel = Não é o canal desta conta
+rs-matcher-not-rule-platform = Não é uma plataforma em que esta regra funciona
+rs-matcher-your-channel = Seu canal
+rs-matcher-not-your-channel = Não é o seu canal
+rs-matcher-one-of-rule-channels = Um dos canais desta regra
+rs-matcher-not-rule-channel = Não é um dos canais desta regra
+rs-matcher-any-open-chat = Qualquer chat aberto (verificado quando agir)
+rs-matcher-watching-stream = A live que você está assistindo (verificado quando agir)
+
+# mod.rs
+rs-account-automations-account-being-removed = Conta sendo removida
+rs-account-automations-breaker-title = Automações desativadas
+rs-account-automations-breaker-body = As regras estavam disparando rápido demais
+rs-account-automations-sign-in-rule = Entre como @{ $login } para executar esta regra
+rs-account-automations-twitch-unreachable = Não foi possível falar com a Twitch para verificar @{ $login }; ignorado
+rs-account-automations-wrong-account = Entre como @{ $login } novamente: a Twitch diz que este login pertence a outra conta
+
+# notify.rs
+rs-notify-skipped-streamer-mode = Ignorado: modo streamer
+rs-notify-notified = Notificou você: { $title }
+
+# own_topics.rs
+rs-own-topics-waiting-connection = Aguardando conexão com a Twitch
+rs-own-topics-other-devices = Ouvindo em outros 3 dispositivos
+rs-own-topics-limit-full = O limite de inscrições da Twitch está cheio
+rs-own-topics-needs-affiliate = Precisa ser Afiliado
+rs-own-topics-sign-in-again = Entrar novamente
+rs-own-topics-ended = A Twitch encerrou esta inscrição
+rs-own-topics-refused = A Twitch recusou esta inscrição
+rs-own-topics-waiting-main-generic = Aguardando esta conta se tornar sua conta principal
+rs-own-topics-waiting-main-login = Aguardando @{ $login } se tornar sua conta principal
+
+# provider_facts.rs
+rs-provider-facts-skip-own-account = Ignorado: esta é uma das suas contas
+rs-provider-facts-skip-protected-role = Ignorado: streamer, moderadores e VIPs nunca recebem timeout nem têm mensagens apagadas
+
+# reminder_claim.rs
+rs-reminder-claim-posted-anyway = Não foi possível verificar com o StreamNook; enviado mesmo assim
+rs-reminder-claim-already-this-device = Já enviado deste dispositivo
+rs-reminder-claim-other-device = Outro dispositivo enviou este lembrete
+rs-reminder-claim-other-device-named = Outro dispositivo enviou este lembrete ({ $holder })
+rs-reminder-claim-cooldown-other = Tempo de espera de outro dispositivo
+rs-reminder-claim-cooldown-named = Tempo de espera de { $holder }
+rs-reminder-claim-sign-in-again = Entre como @{ $login } novamente
+rs-reminder-claim-bad-request = O StreamNook não conseguiu ler a verificação deste lembrete ({ $code }); não enviado
+
+# speak.rs
+rs-speak-skipped-streamer-mode = Ignorado: modo streamer
+rs-speak-showed = Mostrou o que diria: { $text }
+rs-speak-spoke = Falou: { $text }
+
+# store.rs
+rs-store-platform-android = Celular Android
+rs-store-platform-linux = PC Linux
+rs-store-platform-windows = PC Windows
+rs-store-device-name-empty = Dê um nome a este dispositivo
+rs-store-device-name-too-long = Mantenha o nome em até { $max } caracteres
+rs-store-device-name-chars = Use letras, números e espaços
+
+# template.rs
+rs-template-chatter-text-skip = Ignorado: as palavras de quem falou só saem no seu próprio canal, em uma regra que responde apenas a você e aos seus moderadores
+rs-template-clean-empty = Ignorado: nada para enviar depois que as variáveis foram preenchidas
+rs-template-clean-command = Ignorado: a mensagem começaria com / ou ., o que executa um comando de chat
+rs-template-scope-any = Qualquer regra
+rs-template-scope-own-channel = Notificações; mensagens apenas de regras no seu próprio canal
+rs-template-scope-chatter = Notificações; mensagens apenas de regras no seu próprio canal que respondem somente a você e aos seus moderadores, nunca de um parceiro de Chat compartilhado
+rs-template-scope-badge = Regras de distintivos
+rs-template-var-user = A pessoa que fez a regra disparar
+rs-template-var-me = O nome da conta usada pela regra para enviar
+rs-template-var-channel = O chat
+rs-template-var-count = Quantas vezes esta regra agiu
+rs-template-var-event = O que a pessoa fez: "se inscreveu por 12 meses", "presenteou 5 subs", "fez raid com 120 espectadores", "enviou 500 bits"
+rs-template-var-numbers = Os números do evento
+rs-template-var-stream = O título e o jogo da live
+rs-template-var-uptime = Há quanto tempo a live está no ar
+rs-template-var-away = Sua mensagem de ausência neste dispositivo e há quanto tempo você a definiu ("12 minutos")
+rs-template-var-time = A hora e a data neste dispositivo
+rs-template-var-reward = A recompensa que foi resgatada
+rs-template-var-poll-prediction = O título da enquete ou previsão que você iniciou
+rs-template-var-input = O que o espectador digitou ao resgatar uma recompensa (até 200 caracteres)
+rs-template-var-message = O que a pessoa escreveu no chat (até 200 caracteres), uma palavra, as palavras a partir de uma posição ou tudo
+rs-template-var-badge = O novo distintivo: nome, id, versão, descrição (até 120 caracteres), imagem, datas, como ganhar, jogo, evento e link
+rs-template-var-badges = Para vários distintivos em uma mensagem: quantos e seus nomes
+
+# templates.rs
+rs-templates-friend-live-title = { $channel } está ao vivo
+
+# timed.rs
+rs-timed-skipped-too-late-time = Ignorado: tarde demais para este horário
+rs-timed-skipped-too-few-messages =
+    { $count ->
+        [one] Ignorado: apenas { $count } mensagem desde a última vez
+       *[other] Ignorado: apenas { $count } mensagens desde a última vez
+    }
+rs-timed-skipped-chat-lookup-timeout = Ignorado: não foi possível encontrar o chat a tempo
+rs-timed-skipped = Ignorado
+rs-timed-skipped-too-late-answer = Ignorado: tarde demais para responder
+rs-timed-waiting-whisper-history = Aguardando seu histórico de sussurros
+
+# Rust lane S13: rewards, bits, drops, points notifications, updater, accounts
+
+rs-verify-rejected = A Twitch recusou o login
+rs-verify-deadline = A Twitch não respondeu a tempo
+rs-verify-stopped = A verificação com a Twitch foi interrompida
+
+rs-account-store-no-token = Nenhum token salvo para a conta secundária { $id }
+rs-account-store-token-expired-relink = O token da conta { $id } expirou e não tem token de atualização; vincule-a novamente.
+rs-account-store-already-primary = Essa conta já está conectada como sua conta principal.
+rs-account-store-cannot-remove-primary = Não é possível remover a conta principal por aqui.
+rs-account-store-not-linked = Essa conta não está vinculada.
+rs-account-store-signin-before-main = @{ $login } precisa fazer login novamente antes de virar sua conta principal.
+rs-account-store-vanished-after-switch = A conta desapareceu após a troca
+
+rs-background-mode-autopilot = Autopilot
+
+rs-bits-max-per-cheermote-split = Um cheermote pode levar no máximo { $max } bits. Divida em vários.
+rs-bits-none-yet = Você ainda não tem bits.
+rs-bits-need-more = Você tem { $have } bits. Faltam { $need } para este cheer.
+rs-bits-min-cheer-add = O cheer mínimo deste canal é de { $min } bits. Adicione mais { $need }.
+rs-bits-min-per-cheermote = Cada cheermote aqui precisa de pelo menos { $min } bits.
+rs-bits-max-chars = Uma mensagem de cheer pode ter no máximo { $max } caracteres.
+rs-bits-no-command = Um cheer não pode começar com um comando.
+rs-bits-display-only = Um destes cheermotes é apenas decorativo e não pode ser usado para cheer.
+rs-bits-err-below-min = Está abaixo do cheer mínimo deste canal.
+rs-bits-err-emote-below-min = Um cheermote está abaixo do mínimo por cheermote deste canal.
+rs-bits-err-insufficient = Você não tem bits suficientes para este cheer.
+rs-bits-err-blocked-terms = Sua mensagem tem uma palavra bloqueada por este canal. Edite e tente novamente.
+rs-bits-err-channel-ineligible = Este canal não pode receber bits no momento.
+rs-bits-err-user-ineligible = Sua conta não pode enviar cheers no momento.
+rs-bits-err-user-banned = Você está banido neste canal.
+rs-bits-err-user-suspended = Sua conta está suspensa.
+rs-bits-err-invalid-anon = A Twitch enviaria este cheer de forma anônima sem sua mensagem.
+rs-bits-err-invalid-cheermotes = A Twitch não aceitou os cheermotes desta mensagem.
+rs-bits-err-too-large-emote = Um cheermote pode levar no máximo { $max } bits.
+rs-bits-err-too-large-cheer = Esse cheer é maior do que a Twitch permite em uma única mensagem.
+rs-bits-err-zalgo = A Twitch recusou os caracteres especiais desta mensagem.
+rs-bits-err-throttled = Muitos cheers de uma vez. Aguarde um momento e tente novamente.
+rs-bits-err-invalid-event = A Twitch não aceitou este cheer. Tente novamente.
+rs-bits-err-generic = Não foi possível processar seu cheer. Tente novamente mais tarde.
+rs-bits-no-answer = sem resposta
+rs-bits-err-integrity = A verificação de segurança da Twitch falhou, então nada foi gasto. Tente novamente em instantes.
+rs-bits-err-rejected = A Twitch não aceitou o cheer ({ $error }). Nada foi gasto.
+rs-bits-signin-again = Faça login na Twitch novamente para enviar cheers.
+rs-bits-wrong-web-account = Sua sessão em twitch.tv pertence a uma conta diferente da que você usa no chat. Faça login novamente para enviar cheers.
+rs-bits-main-account-only = Os cheers vêm da sua conta principal. Volte "Enviar como" para ela para enviar cheers.
+
+rs-channel-rewards-turned-off = Desativada pelo streamer
+rs-channel-rewards-paused = Pausada
+rs-channel-rewards-paused-by-streamer = Pausada pelo streamer
+rs-channel-rewards-already-can-chat = Você já pode falar no chat
+rs-channel-rewards-role-lets-chat = Seu cargo permite falar no modo apenas inscritos
+rs-channel-rewards-sub-lets-chat = Sua inscrição permite falar no modo apenas inscritos
+rs-channel-rewards-chat-reconnecting = Chat reconectando
+rs-channel-rewards-chat-reconnecting-detail = O chat está reconectando. Tente novamente em instantes
+rs-channel-rewards-not-sub-only = Não é só para inscritos
+rs-channel-rewards-not-sub-only-detail = O chat não está no modo apenas inscritos agora
+rs-channel-rewards-subscribers-only = Apenas inscritos
+rs-channel-rewards-subscribers-only-detail = Apenas inscritos podem resgatar isto
+rs-channel-rewards-live-only = Apenas ao vivo
+rs-channel-rewards-opens-when-live = Abre quando a live começar
+rs-channel-rewards-sold-out = Esgotada
+rs-channel-rewards-sold-out-stream = Esgotada nesta live
+rs-channel-rewards-cooldown = Intervalo
+rs-channel-rewards-on-cooldown = Em tempo de espera
+rs-channel-rewards-out-of-stock = Sem estoque
+rs-channel-rewards-out-of-stock-detail = Sem estoque no momento
+rs-channel-rewards-need-more = Faltam { $amount }
+rs-channel-rewards-not-enough-points = { $name } insuficientes (precisa de { $need }, você tem { $have })
+rs-channel-rewards-points-fallback = pontos
+rs-channel-rewards-builtin-modify-emote = Inclui efeitos em preto e branco, invertido e óculos escuros
+rs-channel-rewards-signed-out = A Twitch não aceitou seu login. Entre na Twitch novamente e tente de novo
+rs-channel-rewards-could-not-take-message = A Twitch não pôde receber a mensagem agora. Tente novamente em instantes
+rs-channel-rewards-unexpected-answer = Resposta inesperada da Twitch
+rs-channel-rewards-err-insufficient-points = Você não tem { $name } suficientes para isso
+rs-channel-rewards-err-subs-only = O modo apenas inscritos do chat bloqueou a mensagem
+rs-channel-rewards-err-channel-settings = Sua mensagem entra em conflito com as configurações de moderação deste canal
+rs-channel-rewards-err-automod-held = O AutoMod reteve sua mensagem
+rs-channel-rewards-err-message-rejected = A Twitch recusou a mensagem
+rs-channel-rewards-err-msg-duplicate = Você acabou de enviar isso. Tente algo diferente
+rs-channel-rewards-err-message-is-command = Comandos não podem ser enviados assim
+rs-channel-rewards-err-invalid-emote = Sua mensagem tem um emote que você não pode usar aqui
+rs-channel-rewards-err-emote-only = O chat está no modo apenas emotes
+rs-channel-rewards-err-followers-only = O chat está no modo apenas seguidores
+rs-channel-rewards-err-r9k-mode = O chat está no modo de mensagens únicas e essa mensagem não é única
+rs-channel-rewards-err-slow-mode = O chat está no modo lento. Aguarde um momento e tente novamente
+rs-channel-rewards-err-verified-account = Este chat exige um e-mail ou telefone verificado
+rs-channel-rewards-err-user-banned = Você está banido deste chat
+rs-channel-rewards-err-user-timed-out = Você está de castigo neste chat
+rs-channel-rewards-err-user-suspended = Sua conta está suspensa
+rs-channel-rewards-err-cannot-chat = Você não pode falar aqui agora
+rs-channel-rewards-err-reward-forbidden = Você não pode resgatar esta recompensa neste canal
+rs-channel-rewards-err-cost-mismatch = O preço mudou. Reabra as recompensas e tente novamente
+rs-channel-rewards-err-global-cooldown = Em tempo de espera. Tente novamente em breve
+rs-channel-rewards-err-already-sent = Já enviada
+rs-channel-rewards-err-still-sending = Ainda enviando. Aguarde um instante
+rs-channel-rewards-err-generic = Algo deu errado na Twitch. Tente novamente mais tarde
+
+rs-drop-words-claim = Resgatar
+rs-drop-words-duration-hr = { $count } h
+rs-drop-words-duration-min = { $count } min
+rs-drop-words-req-subs = { $count ->
+    [1] Inscreva-se ou dê uma inscrição de presente
+   *[other] { $count } inscrições ou inscrições de presente
+}
+rs-drop-words-req-per-day = { $duration } por dia · { $days ->
+    [one] { $days } dia
+   *[other] { $days } dias
+}
+rs-drop-words-req-watch = Assista { $duration }
+rs-drop-words-to-watch-m = Faltam { $minutes } min para assistir
+rs-drop-words-to-watch-h = Faltam { $hours } h para assistir
+rs-drop-words-to-watch-hm = Faltam { $hours } h { $minutes } min para assistir
+rs-drop-words-done-today = Concluído por hoje
+rs-drop-words-soon = em breve
+rs-drop-words-in-hours = em { $hours } h
+rs-drop-words-in-minutes = em { $minutes } min
+rs-drop-words-you-got = Você ganhou { $name }
+rs-drop-words-claimed = Resgatado
+rs-drop-words-ready-open = Pronto para abrir
+rs-drop-words-item-ready-claim = { $name } pronto para resgatar
+rs-drop-words-ready-claim = Pronto para resgatar
+rs-drop-words-subs-progress = { $total ->
+    [one] { $done } de { $total } inscrição
+   *[other] { $done } de { $total } inscrições
+}
+rs-drop-words-day-of = Dia { $day } de { $total }
+rs-drop-words-done-today-lower = concluído por hoje
+rs-drop-words-next-day-resets = próximo dia { $when }
+rs-drop-words-min-today = { $done }/{ $total } min hoje
+rs-drop-words-resets = reinicia { $when }
+
+rs-drops-auth-service-not-authenticated = Não autenticado para drops. Faça login na Twitch para usar os drops.
+
+rs-drops-overview-unknown-game = Jogo desconhecido
+
+rs-evolution-closed-until = Só podia ser iniciado até { $month ->
+    [1] { $day } de jan.
+    [2] { $day } de fev.
+    [3] { $day } de mar.
+    [4] { $day } de abr.
+    [5] { $day } de mai.
+    [6] { $day } de jun.
+    [7] { $day } de jul.
+    [8] { $day } de ago.
+    [9] { $day } de set.
+    [10] { $day } de out.
+    [11] { $day } de nov.
+   *[12] { $day } de dez.
+}
+rs-evolution-closed-anymore = Não pode mais ser iniciado
+rs-evolution-first-form = sua primeira forma
+rs-evolution-needs-first-form = Precisa da sua primeira forma
+rs-evolution-needs-other-rewards = Precisa das outras recompensas primeiro
+rs-evolution-needs-one-first = Precisa de { $name } primeiro
+rs-evolution-needs-earlier-rewards = Precisa das recompensas anteriores primeiro
+rs-evolution-needs-badge-first = Precisa do distintivo { $name } primeiro
+rs-evolution-drops-starting = Os drops ainda estão iniciando. Tente novamente em instantes.
+rs-evolution-could-not-reach-twitch = Não foi possível falar com a Twitch. Tente novamente em instantes.
+rs-evolution-twitch-refused = A Twitch não aceitou isso. Tente novamente em instantes.
+rs-evolution-twitch-refused-pokemon = A Twitch não aceitou esse Pokémon agora.
+
+rs-installer-update-older-copy = O StreamNook { $newest } já foi executado neste computador e esta cópia é a versão anterior { $current }.{"\u000A\u000A"}Executar uma versão mais antiga pode apagar configurações salvas pela versão mais nova. Para abrir a versão mais recente, inicie o StreamNook pelo menu Iniciar ou baixe em streamnook.app.{"\u000A\u000A"}Executar esta cópia antiga mesmo assim?
+rs-installer-update-installed-start-failed = O StreamNook está instalado em { $path }, mas não pôde ser iniciado ({ $error }).{"\u000A\u000A"}Abra pelo menu Iniciar ou reinstale em streamnook.app.
+rs-installer-update-setup-failed = Falha ao configurar o atualizador: { $error }
+rs-installer-update-check-failed = Falha ao verificar atualizações: { $error }
+rs-installer-update-none-staged = Nenhuma atualização preparada
+rs-installer-update-download-failed = Falha ao baixar a atualização: { $error }
+rs-installer-update-start-failed = Falha ao iniciar o instalador: { $error }
+rs-installer-update-temp-dir-failed = Falha ao criar a pasta temporária: { $error }
+rs-installer-update-save-failed = Falha ao salvar o instalador: { $error }
+
+rs-ios-sheet-connect-drops = Conectar drops
+rs-ios-sheet-no-drops-credential = A Twitch não retornou uma credencial de drops
+
+rs-mention-notify-open-chat = Abrir chat
+
+rs-onsite-notifications-gift-sub-preview = **Alguém** presenteou você com uma inscrição **Nível 1** (1 mês) em **a_channel**!
+
+rs-points-notify-currency-fallback = Pontos do canal
+rs-points-notify-reason-bonus-chest = Baú bônus
+rs-points-notify-reason-watch-streak = Sequência de visualizações
+rs-points-notify-reason-raid = Raid
+rs-points-notify-next-reward = Próxima recompensa: { $title }
+rs-points-notify-to-go = Faltam { $amount }
+rs-points-notify-rewards-btn = Recompensas
+rs-points-notify-settings-menu = Configurações de notificação
+rs-points-notify-watch-streak-count = Sequência de { $count } lives
+rs-points-notify-balance = Saldo { $balance }
+rs-points-notify-session-total = +{ $amount } { $currency } nesta sessão
+rs-points-notify-watching = { $channel } · Assistindo
+rs-points-notify-watching-with-chests = { $count ->
+    [one] { $channel } · Assistindo, { $count } baú bônus
+   *[other] { $channel } · Assistindo, { $count } baús bônus
+}
+rs-points-notify-several-channels = { $count ->
+    [one] Pontos de { $count } canal
+   *[other] Pontos de { $count } canais
+}
+rs-points-notify-and-more = e mais { $count }
+rs-points-notify-more-outcomes = mais { $count }
+rs-points-notify-closes-in = Fecha em { $time }
+rs-points-notify-prediction-started = { $channel } iniciou uma previsão
+rs-points-notify-open-prediction = Abrir previsão
+rs-points-notify-you-have = Você tem { $amount } { $currency }
+rs-points-notify-prediction-won = Você ganhou { $amount } { $currency }
+rs-points-notify-you-picked = Você escolheu { $outcome }
+rs-points-notify-prediction-lost = Previsão perdida: { $amount } { $currency }
+rs-points-notify-outcome-won = { $outcome } venceu
+rs-points-notify-prediction-refunded = { $amount } { $currency } reembolsados
+rs-points-notify-sample-question = Ele vai terminar a run hoje à noite?
+rs-points-notify-sample-yes = Sim
+rs-points-notify-sample-no = Não
+rs-points-notify-sample-read-failed = Não foi possível ler { $login }
+rs-points-notify-sample-no-notice = Não foi possível montar a notificação de exemplo
+rs-points-notify-sample-unknown = Exemplo desconhecido: { $kind }
+
+# Lembretes, resgates de recompensas do canal, drops, timer de sono e notificações do sistema (Rust)
+
+# reminder_service.rs
+rs-reminder-service-posted = Enviado
+rs-reminder-service-stopped = Lembrete parado: { $reason }
+rs-reminder-service-usage = Uso: /remind every 20m <mensagem> · in 30s · at 21:00 · uptime 2h · on <palavra> · now. Os tempos aceitam s/m/h (30s, 90s, 1h30m). Adicione x3 para repetir. /remind list para gerenciar, /remind help para ver tudo.
+rs-reminder-service-trigger-every = a cada { $duration }
+rs-reminder-service-trigger-in = em { $duration }
+rs-reminder-service-trigger-at = às { $time }
+rs-reminder-service-trigger-uptime = com { $duration } de live
+rs-reminder-service-trigger-keyword = ao dizer “{ $word }”
+rs-reminder-service-set = Lembrete definido: { $trigger }
+rs-reminder-service-set-repeat = Lembrete definido: { $trigger } ×{ $repeat }
+rs-reminder-service-set-channel = Lembrete definido: { $trigger } em #{ $channel }
+rs-reminder-service-set-channel-repeat = Lembrete definido: { $trigger } ×{ $repeat } em #{ $channel }
+rs-reminder-service-list-empty = Nenhum lembrete ainda. Exemplo: /remind every 20m Divulga o Discord. /remind help lista todas as opções.
+rs-reminder-service-list-header = Seus lembretes ({ $count }):
+rs-reminder-service-current-channel = canal atual
+# Etiqueta de estado em minúsculas na linha de `/remind list` (`[ativo]` / `[inativo]`)
+rs-reminder-service-state-on = ativo
+rs-reminder-service-state-off = inativo
+rs-reminder-service-list-manage = Gerenciar: /remind remove <#> · /remind disable <#> · /remind enable <#> · /remind clear
+rs-reminder-service-help-intro = Os lembretes enviam automaticamente uma mensagem no chat para avisar o streamer. Crie um:
+rs-reminder-service-help-every = /remind every 20m <mensagem>: repetir a cada 20 minutos (também 30s, 90s, 1h30m)
+rs-reminder-service-help-in = /remind in 30s <mensagem>: uma vez, daqui a 30 segundos
+rs-reminder-service-help-at = /remind at 21:00 <mensagem>: uma vez por dia em um horário fixo (24h)
+rs-reminder-service-help-uptime = /remind uptime 2h <mensagem>: uma vez quando a live estiver no ar há 2h
+rs-reminder-service-help-on = /remind on <palavra> <mensagem>: quando essa palavra aparecer no chat
+rs-reminder-service-help-now = /remind now <mensagem>: enviar agora mesmo (não fica salvo)
+rs-reminder-service-help-times = Os tempos aceitam s/m/h: 45s, 90s, 5m, 1h30m. Adicione x3 em qualquer lugar para enviar 3 vezes.
+rs-reminder-service-help-manage = Gerenciar: /remind list · /remind remove <#> · /remind enable <#> · /remind disable <#> · /remind clear
+rs-reminder-service-err-missing-message = Adicione a mensagem a enviar, ex.: /remind every 20m Divulga o Discord
+rs-reminder-service-err-remove-index = Qual? Use /remind list para ver os números e depois ex.: /remind remove 2
+rs-reminder-service-err-mode-index = Qual? Use /remind list e depois ex.: /remind { $mode } 2
+rs-reminder-service-err-now-usage = Uso: /remind now <mensagem>
+rs-reminder-service-err-every-duration = Com que frequência? ex.: /remind every 20m ou every 30s <mensagem>
+rs-reminder-service-err-in-duration = Daqui a quanto tempo? ex.: /remind in 30s ou in 5m <mensagem>
+rs-reminder-service-err-uptime-duration = Com quanto tempo de live? ex.: /remind uptime 2h ou 90s <mensagem>
+rs-reminder-service-err-at-clock = A que horas? Use o formato 24 horas HH:MM, ex.: /remind at 21:00 <mensagem>
+rs-reminder-service-err-on-keyword = Em qual palavra? ex.: /remind on sorteio <mensagem>
+
+# reminder_service/convert.rs
+rs-reminder-convert-hours =
+    { $count ->
+        [one] { $count } hora
+       *[other] { $count } horas
+    }
+rs-reminder-convert-minutes =
+    { $count ->
+        [one] { $count } minuto
+       *[other] { $count } minutos
+    }
+rs-reminder-convert-seconds =
+    { $count ->
+        [one] { $count } segundo
+       *[other] { $count } segundos
+    }
+rs-reminder-convert-zero-seconds = 0 segundos
+rs-reminder-convert-schedule-every = A cada { $duration }
+rs-reminder-convert-schedule-delay = { $duration } após entrar
+rs-reminder-convert-schedule-clock = Todo dia às { $time }
+rs-reminder-convert-schedule-uptime = Com { $duration } de live
+rs-reminder-convert-schedule-keyword = Quando alguém diz “{ $word }”
+rs-reminder-convert-schedule-unknown = Gatilho desconhecido
+rs-reminder-convert-current-channel = Canal atual
+rs-reminder-convert-err-not-object = Um lembrete precisa ser um objeto
+rs-reminder-convert-err-missing-id = Um lembrete precisa de um ID
+rs-reminder-convert-err-gone = Esse lembrete não existe mais
+rs-reminder-convert-err-damaged = Esse lembrete está corrompido
+rs-reminder-convert-err-unsupported-trigger = O gatilho deste lembrete não pode ser usado por uma regra
+rs-reminder-convert-err-pick-channel = Escolha o canal do lembrete primeiro
+rs-reminder-convert-err-unreadable = Não foi possível ler este lembrete
+rs-reminder-convert-err-already-rule = Já é uma regra
+rs-reminder-convert-err-cannot-convert = Este lembrete não pode virar uma regra
+rs-reminder-convert-note-slash-me-dropped = Uma regra não pode começar uma mensagem com /. O /me é removido e o resto é enviado como texto simples.
+rs-reminder-convert-note-slash-prefix = Uma regra não pode enviar uma linha que começa com /. Altere a mensagem para ativar a regra.
+rs-reminder-convert-note-var-renamed = { $from } agora é { $to }
+rs-reminder-convert-note-renamed = Renomeado para regras: { $list }.
+rs-reminder-convert-note-message-var = Uma regra só pode repetir o que alguém escreveu no seu próprio canal, para moderadores e para você.
+rs-reminder-convert-note-repeats =
+    { $count ->
+        [one] Uma regra envia apenas uma vez por disparo. Este lembrete envia { $count } cópia.
+       *[other] Uma regra envia apenas uma vez por disparo. Este lembrete envia { $count } cópias.
+    }
+rs-reminder-convert-note-uptime-too-long = Um tempo de live de { $duration } passa do limite de 48 horas (172.800 segundos) que uma regra pode esperar. Escolha um tempo menor para ativar a regra.
+rs-reminder-convert-note-interval-out-of-range = A cada { $duration } fica fora da faixa de uma regra (5 minutos a 12 horas). Escolha um tempo nessa faixa para ativar a regra.
+rs-reminder-convert-note-other-channel-on = #{ $login } não é o seu chat. Uma regra envia lá no máximo uma vez por intervalo (Outros canais, acima).
+rs-reminder-convert-note-other-channel-off = #{ $login } não é o seu chat. Uma regra só envia lá enquanto Enviar em outros canais estiver ativado em Automações, e no máximo uma vez por intervalo.
+rs-reminder-convert-note-own-accounts = Mensagens de qualquer uma das suas contas conectadas não disparam mais a regra. Um lembrete só ignorava a sua conta principal.
+rs-reminder-convert-note-no-cooldown = Sem intervalo de espera, agora vale o limite de envios das regras (6 em 60 segundos) e no máximo 120 por hora.
+rs-reminder-convert-note-send-as = Passa a enviar como @{ $login }. Um lembrete envia pela conta que for a principal no momento do disparo.
+rs-reminder-convert-note-status-control = As regras seguem o status Desativado, Teste e Ativado no topo desta página e pausam enquanto o celular está em segundo plano. Os lembretes seguem suas próprias chaves.
+rs-reminder-convert-rule-name = Lembrete: { $base }
+
+# reward_redeem.rs
+rs-reward-redeem-action-send-highlighted = Enviar em destaque
+rs-reward-redeem-action-send = Enviar
+rs-reward-redeem-action-choose-emote = Escolher emote
+rs-reward-redeem-action-redeem = Resgatar
+rs-reward-redeem-busy-sending = Enviando...
+rs-reward-redeem-busy-redeeming = Resgatando...
+rs-reward-redeem-placeholder-answer = Digite sua resposta...
+rs-reward-redeem-placeholder-message = Digite sua mensagem...
+rs-reward-redeem-hint-cant-undo = Não pode ser desfeito
+rs-reward-redeem-fail-modify-emote = Falha ao modificar o emote
+rs-reward-redeem-fail-unlock-emote = Falha ao desbloquear o emote
+rs-reward-redeem-fail-default = Falha no resgate
+rs-reward-redeem-ok-highlighted = Mensagem em destaque enviada!
+rs-reward-redeem-ok-message-sent = Mensagem enviada
+rs-reward-redeem-ok-unlocked-emote = { $name } desbloqueado
+rs-reward-redeem-ok-random-emote = Emote aleatório desbloqueado!
+rs-reward-redeem-ok-redeemed = Resgatado: { $title }
+rs-reward-redeem-err-still-loading = As recompensas ainda estão carregando. Tente novamente em instantes
+rs-reward-redeem-err-not-offered = Esta recompensa não está mais disponível
+rs-reward-redeem-err-unavailable = Esta recompensa não pode ser resgatada agora
+rs-reward-redeem-err-empty-text = Digite algo primeiro
+rs-reward-redeem-err-select-emote-modifier = Selecione um emote e um modificador
+rs-reward-redeem-err-select-emote = Selecione um emote
+
+# rewards_drops.rs
+rs-rewards-drops-ends-minutes = { $count } min restantes
+rs-rewards-drops-ends-hours = { $count } h restantes
+rs-rewards-drops-ends-days = { $count } d restantes
+rs-rewards-drops-other = Outro
+rs-rewards-drops-campaign-count =
+    { $count ->
+        [one] { $count } campanha
+       *[other] { $count } campanhas
+    }
+rs-rewards-drops-status-claimed = Resgatado
+rs-rewards-drops-status-ready = Pronto
+rs-rewards-drops-reward-count =
+    { $count ->
+        [one] { $count } recompensa
+       *[other] { $count } recompensas
+    }
+rs-rewards-drops-earn-on-channels =
+    { $count ->
+        [one] Ganhe em { $count } canal
+       *[other] Ganhe em { $count } canais
+    }
+rs-rewards-drops-claimed-of = { $claimed } de { $total } resgatados
+rs-rewards-drops-earned-ratio = { $earned }/{ $total } conquistadas
+rs-rewards-drops-kind-emote = Emote
+rs-rewards-drops-kind-badge = Distintivo
+rs-rewards-drops-kind-item = Item
+rs-rewards-drops-one-of-from = 1 de { $count } em { $name }
+rs-rewards-drops-no-match = Nada corresponde a “{ $query }”.
+rs-rewards-drops-in-progress-empty = Nenhuma campanha de drops em andamento. Assista a uma live com drops ativados para começar a ganhar.
+rs-rewards-drops-in-progress-no-match = Nenhum drop em andamento corresponde a essa busca.
+
+# sleep_timer.rs
+rs-sleep-timer-less-than-minute = menos de um minuto
+rs-sleep-timer-minutes = { $m } min
+rs-sleep-timer-hours = { $h } h
+rs-sleep-timer-hours-minutes = { $h } h { $m } min
+rs-sleep-timer-stops-in = Para em { $duration }
+
+# system_notify.rs
+rs-system-notify-send = Enviar
+
+# watch_drops.rs
+rs-watch-drops-watched-link-to-claim = Assistido · vincule para resgatar
+rs-watch-drops-link-prompt = Vincule sua conta para receber estas recompensas
+rs-watch-drops-link-prompt-game = Vincule sua conta { $game } para receber estas recompensas
+rs-watch-drops-status-claimed = Resgatado
+rs-watch-drops-status-claiming = Resgatando
+rs-watch-drops-status-watched = Assistido
+rs-watch-drops-status-ready = Pronto
+rs-watch-drops-status-starts-when-you-watch = Começa quando você assistir
+rs-watch-drops-fallback-name = Drop
+rs-watch-drops-campaign-step = { $name } · { $index } de { $total }
+rs-watch-drops-spoken-claiming = { $name }, resgatando
+rs-watch-drops-spoken-connect = { $name }, vincule sua conta do jogo para resgatar
+rs-watch-drops-spoken-watched = { $name }, assistido, ainda não concedido
+rs-watch-drops-spoken-ready = { $name }, pronto para resgatar
+rs-watch-drops-spoken-minutes-left =
+    { $count ->
+        [one] { $name }, falta { $count } minuto
+       *[other] { $name }, faltam { $count } minutos
+    }
+rs-watch-drops-claimed-of = { $claimed } de { $total } resgatados
+
+# Rust lane S15 (image upload, link preview, popouts, screen capture, streaming, Twitch, Cast, Discord presence, Kick, TikTok)
+
+rs-image-upload-no-image = Nenhuma imagem foi enviada.
+rs-image-upload-storage-on-device = { $size } neste dispositivo
+rs-image-upload-folder-not-found = Não foi possível encontrar a pasta de envios.
+rs-image-upload-folder-on-phones = No celular, a pasta de envios fica dentro do aplicativo.
+rs-image-upload-not-in-list = Esse envio não está mais na lista.
+rs-image-upload-no-copy-left = Não restou nenhuma cópia dessa imagem para enviar de novo.
+rs-image-upload-host-removed = O servidor dessa imagem não está mais nas Configurações.
+rs-image-upload-copy-unreadable = Não foi possível ler a cópia salva.
+rs-image-upload-unsupported-file = Esse arquivo não é uma imagem que o StreamNook consiga enviar.
+rs-image-upload-open-failed = Não foi possível abrir esse arquivo.
+rs-image-upload-too-large = Essa imagem é maior que 25 MB.
+
+rs-link-preview-clipped-by = Clipado por { $name }
+rs-link-preview-free = Grátis
+rs-link-preview-reddit-video = Vídeo do Reddit
+
+rs-popout-window-chat-overlay-title = Overlay de chat do StreamNook: { $name }
+rs-popout-window-emotes-title = Emotes do StreamNook
+
+rs-screen-capture-player-offscreen = O player não está na tela
+rs-screen-capture-no-pictures-folder = Não foi possível encontrar sua pasta Imagens
+rs-screen-capture-create-dir-failed = Não foi possível criar { $dir }: { $error }
+rs-screen-capture-save-failed = Não foi possível salvar a captura de tela: { $error }
+
+rs-streaming-provider-unsupported = Lives de { $provider } ainda não são compatíveis com esta versão
+rs-streaming-unrecognized-twitch-url = URL da Twitch não reconhecida: { $url }
+rs-streaming-rewind-restricted = { $channel } restringe quem pode ver suas gravações, então não dá para voltar a live
+rs-streaming-no-channel-to-rewind = Nenhum canal para voltar
+rs-streaming-no-recording-to-rewind = { $channel } não tem gravação desta live para voltar (os VODs podem estar desativados)
+
+rs-twitch-clip-live-only = Você só pode clipar uma live ao vivo
+rs-twitch-clip-sign-in-again = Entre na Twitch novamente para criar clipes
+rs-twitch-clip-early-live = Essa live acabou de começar. Aguarde 30 segundos antes de clipar.
+rs-twitch-clip-early-vod = Reproduza pelo menos 30 segundos do vídeo primeiro
+rs-twitch-clip-busy = A Twitch está sobrecarregada criando clipes. Tente de novo em um minuto.
+rs-twitch-clip-failed = Não foi possível criar o clipe
+rs-twitch-clip-channel-off = Este canal está com os clipes desativados.
+rs-twitch-clip-throttled = A Twitch está limitando clipes agora. Aguarde um minuto e tente novamente.
+rs-twitch-clip-refused-code = A Twitch não deixou criar um clipe aqui agora ({ $code }).
+rs-twitch-clip-no-footage = A Twitch não retornou nenhum trecho de vídeo. Tente novamente em instantes.
+rs-twitch-clip-footage-timeout = O vídeo demorou demais para ficar pronto. Tente novamente em instantes.
+rs-twitch-clip-copyright-music = A Twitch não vai criar este clipe porque ele tem música protegida por direitos autorais. Tente um trecho sem música.
+rs-twitch-clip-title-rejected = A Twitch não aceitou esse título. Tente outro.
+rs-twitch-clip-unauthorized = A Twitch não permitiu que sua conta criasse clipes neste canal.
+rs-twitch-clip-music-check-unavailable = A verificação de música da Twitch não está respondendo agora. Tente novamente em um minuto.
+rs-twitch-clip-recording-expired = A gravação deste clipe expirou. Comece o clipe novamente.
+rs-twitch-clip-create-failed = A Twitch não conseguiu criar o clipe. Tente novamente.
+rs-twitch-main-window-not-found = janela principal não encontrada
+rs-twitch-invalid-url = URL inválida: { $error }
+rs-twitch-overlay-own-failed = Falha ao vincular o overlay à janela principal: { $error }
+rs-twitch-overlay-open-failed = Falha ao abrir a janela overlay da Twitch: { $error }
+rs-twitch-subscribe-title = Inscrever-se em { $channel }
+rs-twitch-donate-title = Doar
+
+rs-cast-session-tv-open-failed = A TV não conseguiu abrir esta live.
+rs-cast-session-connect-device-failed = Não foi possível conectar ao dispositivo.
+rs-cast-session-connect-named-failed = Não foi possível conectar a { $name }.
+rs-cast-session-tv-play-failed = A TV não conseguiu reproduzir esta live.
+rs-cast-session-stream-ended = A live terminou.
+rs-cast-session-on-kick = { $name } no Kick
+rs-cast-session-on-twitch = { $name } na Twitch
+rs-cast-session-send-failed = Não foi possível enviar a live para a TV.
+rs-cast-session-not-castable = Lives de { $platform } ainda não podem ser transmitidas via Cast. Espelhe sua tela para assistir na TV.
+rs-cast-session-stream-not-found = Não foi possível encontrar a live de { $login } ({ $error }).
+rs-cast-session-kick-unavailable = O Kick não está disponível nesta versão.
+rs-cast-session-no-audio-only = Esta live não tem versão só de áudio e caixas de som não reproduzem vídeo.
+rs-cast-session-no-tv-version = Esta live não tem nenhuma versão compatível com a TV.
+
+rs-discord-presence-idle-1 = Zapeando canais atrás de momentos poggers
+rs-discord-presence-idle-2 = Perdido na selva da Twitch
+rs-discord-presence-idle-3 = Caçando o próximo Hype Train
+rs-discord-presence-idle-4 = Só na conversa... comigo mesmo
+rs-discord-presence-idle-5 = Procurando o lendário Kappa
+rs-discord-presence-idle-6 = Desviando de spoilers igual pro player
+rs-discord-presence-idle-7 = Curtindo de boa nos VODs
+rs-discord-presence-idle-8 = Explorando o emotiverso
+rs-discord-presence-idle-9 = Cadê o botão de deixar de seguir a realidade?
+rs-discord-presence-idle-10 = AFK, mas meus olhos continuam assistindo
+rs-discord-presence-idle-11 = Numa competição de encarar a tela
+rs-discord-presence-idle-12 = Meu cérebro está no modo só emotes
+rs-discord-presence-idle-13 = Renascendo no momento...
+rs-discord-presence-idle-14 = Pensando em quem dar raid agora
+rs-discord-presence-idle-15 = Movido a cafeína e boas vibes
+rs-discord-presence-idle-16 = Esperando o próximo momento de "clipa isso!"
+rs-discord-presence-idle-17 = Procrastinando, mas em 1080p60
+rs-discord-presence-idle-18 = Fugindo das obrigações em 4K
+rs-discord-presence-idle-19 = Tocando grama... na tela de carregamento
+rs-discord-presence-idle-20 = Inscrito na mente, indeciso no bolso
+rs-discord-presence-idle-21 = Emocionalmente investido na gameplay de estranhos
+rs-discord-presence-idle-22 = Vivendo através de gamers melhores
+rs-discord-presence-idle-23 = Fazendo lurk como esporte competitivo
+rs-discord-presence-idle-24 = Assistindo outra pessoa ser produtiva
+rs-discord-presence-idle-25 = Minha personalidade são as lives dos outros
+rs-discord-presence-idle-26 = Vim pelo chat, fiquei pelo caos
+rs-discord-presence-idle-27 = Só mais uma live e vou dormir (mentira)
+rs-discord-presence-idle-28 = Deixando o algoritmo me criar
+rs-discord-presence-idle-29 = Doando meu tempo de tela, não minha carteira
+rs-discord-presence-idle-30 = Atualizando Seguindo como se fosse emprego
+rs-discord-presence-idle-31 = Espectador profissional, sem salário
+rs-discord-presence-idle-32 = O chat virou meu coworking agora
+
+rs-discord-presence-personal-1 = Oi, sou { $name } e não tenho botão de desligar
+rs-discord-presence-personal-2 = { $name } disse "só mais uma live" há quatro lives
+rs-discord-presence-personal-3 = { $name } chama isso de "pesquisa"
+rs-discord-presence-personal-4 = Alguém manda { $name } sair de casa, por favor
+rs-discord-presence-personal-5 = { $name } vai tocar grama amanhã. Supostamente.
+rs-discord-presence-personal-6 = { $name } está mofando, mas em glorioso HD
+rs-discord-presence-personal-7 = { $name } confundiu ver lives com ter personalidade
+rs-discord-presence-personal-8 = A lista de lives de { $name } é um pedido de socorro
+rs-discord-presence-personal-9 = { $name } está aqui em vez de fazer qualquer outra coisa
+rs-discord-presence-personal-10 = { $name } digita no chat como se pagasse o aluguel
+rs-discord-presence-personal-11 = Carregando a personalidade de { $name }... 99%
+rs-discord-presence-personal-12 = { $name } depende emocionalmente de estranhos online
+rs-discord-presence-personal-13 = { $name } prefere estar aqui a ser produtivo
+rs-discord-presence-personal-14 = { $name } tem opiniões fortes e zero convites
+rs-discord-presence-personal-15 = { $name } clicou em "só um vídeo" e perdeu o dia todo
+rs-discord-presence-personal-16 = É por causa de { $name } que existe "você ainda está assistindo?"
+
+rs-discord-presence-promo-1 = Baixar StreamNook
+rs-discord-presence-promo-2 = Bora junto?
+rs-discord-presence-promo-3 = Pegar StreamNook
+rs-discord-presence-promo-4 = Seja um de nós
+rs-discord-presence-promo-5 = Largue o navegador
+rs-discord-presence-promo-6 = Roube meu setup
+rs-discord-presence-promo-7 = Sim, é grátis
+rs-discord-presence-promo-8 = Assista assim também
+rs-discord-presence-promo-9 = Melhore seu lurk
+rs-discord-presence-promo-10 = Você sabe que quer
+rs-discord-presence-promo-11 = Entre pro nook
+rs-discord-presence-promo-12 = Lurk com estilo
+rs-discord-presence-promo-13 = Resistir é inútil
+rs-discord-presence-promo-14 = Um de nós! Um de nós!
+rs-discord-presence-promo-15 = Grátis, sem pegadinha
+rs-discord-presence-promo-16 = Vá lá. Baixe agora.
+
+rs-discord-presence-more = +{ $count } mais
+rs-discord-presence-kind-vod = VOD
+rs-discord-presence-kind-clip = Clipe
+rs-discord-presence-kind-stream = Live
+rs-discord-presence-live-on = Ao vivo em { $platform }
+rs-discord-presence-preset-classic-label = Clássico
+rs-discord-presence-preset-classic-blurb = Arte da categoria, distintivo da plataforma, título da live
+rs-discord-presence-preset-spotlight-label = Destaque
+rs-discord-presence-preset-spotlight-blurb = Foto do streamer e nome dele na lista de membros
+rs-discord-presence-preset-lowkey-label = Discreto
+rs-discord-presence-preset-lowkey-blurb = Sem nomes nem títulos, só o StreamNook
+rs-discord-presence-preset-spotlight-offline = Chat de { $streamer }
+rs-discord-presence-preset-spotlight-grid = { $count } lives
+rs-discord-presence-preset-lowkey-watching = Assistindo { $platform }
+rs-discord-presence-preset-lowkey-replay = Assistindo a um replay
+rs-discord-presence-preset-lowkey-grid = Assistindo { $count } lives
+rs-discord-presence-preset-lowkey-offline = Batendo papo no chat
+rs-discord-presence-verb-listening = Ouvindo
+rs-discord-presence-verb-watching = Assistindo
+rs-discord-presence-verb-playing = Jogando
+rs-discord-presence-sample-second = Segunda live
+rs-discord-presence-sample-third = Terceira live
+rs-discord-presence-sample-title = O título da sua live aparece aqui
+
+rs-kick-auth-not-configured = Aplicativo do Kick não configurado
+rs-kick-auth-window-closed = A janela de login do Kick foi fechada antes de concluir.
+rs-kick-auth-timed-out = Tempo esgotado no login do Kick (nenhum redirecionamento recebido)
+rs-kick-auth-state-mismatch = Erro de estado no login do Kick, cancelando
+rs-kick-auth-port-busy = Entrar no Kick pelo navegador precisa da porta 3000, que já está em uso neste computador. Conecte o Kick pelas Configurações, que não precisa dessa porta.
+rs-kick-auth-token-exchange-failed = Falha na troca de token do Kick (HTTP { $status }): { $body }
+rs-kick-auth-callback-title = Kick conectado ao StreamNook ✓
+rs-kick-auth-callback-body = Você já pode fechar esta aba e voltar ao aplicativo.
+rs-kick-auth-no-code = O redirecionamento do Kick não trouxe código de autorização
+rs-kick-auth-open-browser-failed = Não foi possível abrir o navegador para o login do Kick: { $error }
+
+rs-provider-pace-duplicate = A mesma mensagem já foi enviada aqui nos últimos 30 segundos
+rs-provider-pace-too-long = { $seconds ->
+    [one] Ritmo do Kick: o próximo espaço livre é em { $seconds } segundo
+   *[other] Ritmo do Kick: o próximo espaço livre é em { $seconds } segundos
+}
+
+rs-kick-connect-to-send = Conecte sua conta do Kick para enviar mensagens
+rs-kick-channel-not-resolved = O canal do Kick ainda não foi resolvido; tente novamente em instantes
+rs-kick-send-failed = Falha ao enviar no Kick (HTTP { $status })
+rs-kick-connect-to-moderate = Conecte sua conta do Kick para moderar
+rs-kick-ban-failed = Falha ao banir no Kick (HTTP { $status }): { $body }
+rs-kick-unban-failed = Falha ao desbanir no Kick (HTTP { $status }): { $body }
+rs-kick-delete-failed = Falha ao excluir no Kick (HTTP { $status }): { $body }
+rs-kick-resub = { $months ->
+    [one] { $user } se inscreveu por { $months } mês!
+   *[other] { $user } se inscreveu por { $months } meses!
+}
+rs-kick-sub = { $user } se inscreveu!
+rs-kick-anonymous = Anônimo
+rs-kick-sub-gift-single = { $gifter } presenteou uma inscrição para { $user }!
+rs-kick-sub-gift-multi = { $count ->
+    [one] { $gifter } presenteou { $count } inscrição!
+   *[other] { $gifter } presenteou { $count } inscrições!
+}
+rs-kick-badge-level = Nível { $level }
+rs-kick-invalid-channel-name = Esse não é um nome de canal do Kick válido.
+rs-kick-channel-not-found = Nenhum canal do Kick chamado "{ $name }". Verifique a grafia.
+
+rs-kick-account-sync-no-app = identificador do app indisponível para sincronizar o Kick
+rs-kick-account-sign-in-title = Entrar no Kick
+rs-kick-account-sync-window-failed = Falha na janela de sincronização do Kick: { $error }
+rs-kick-account-sync-window-closed = A janela de sincronização do Kick fechou antes de responder
+rs-kick-account-sign-in-timed-out = Tempo esgotado ao entrar no Kick
+rs-kick-account-sign-in-no-app = identificador do app indisponível para entrar no Kick
+rs-kick-account-window-open-failed = Não foi possível abrir a janela de login do Kick.
+rs-kick-account-kept-old-account = A janela de login do Kick manteve a conta da qual você saiu. Tente conectar novamente.
+rs-kick-account-follows-unreadable = Conectado, mas não foi possível ler seus canais seguidos no Kick
+
+rs-kick-door-connect = Conecte sua conta do Kick para executar esta regra
+rs-kick-door-other-account = O Kick está conectado com outra conta
+rs-kick-door-unresolved = O Kick ainda não resolveu este canal
+rs-kick-door-rejected-401 = O Kick rejeitou o login (401)
+rs-kick-door-refused-msg = O Kick recusou ({ $status }): { $message }
+rs-kick-door-refused = O Kick recusou ({ $status })
+rs-kick-door-not-accepted = O Kick não aceitou a mensagem
+rs-kick-door-unreachable = Não foi possível conectar ao Kick
+rs-kick-door-no-message-id = Essa mensagem não tem um ID que o Kick possa excluir
+
+rs-kick-media-refused = O Kick recusou esta live. Tente novamente em um minuto.
+rs-kick-media-not-live = { $slug } não está ao vivo agora
+rs-kick-media-channel-not-found = Canal do Kick '{ $slug }' não encontrado
+
+rs-kick-profile-not-found = O Kick não encontrou nada para '{ $username }'
+rs-kick-profile-unreadable = O Kick enviou um perfil ilegível: { $error }
+
+rs-tiktok-nothing-to-send = Nada para enviar
+rs-tiktok-sign-in-to-chat = Entre no TikTok para conversar no chat
+rs-tiktok-not-live = @{ $handle } não está ao vivo agora
+rs-tiktok-user-not-found = @{ $user } não foi encontrado no TikTok
+rs-tiktok-creator-not-live = Este criador do TikTok não está ao vivo agora
+rs-tiktok-age-restricted = Esta LIVE do TikTok tem restrição de idade
+rs-tiktok-connect-failed = Não foi possível conectar à LIVE do TikTok: { $error }
+rs-tiktok-followed = seguiu o canal
+rs-tiktok-shared = compartilhou a live
+rs-tiktok-a-gift = um presente
+rs-tiktok-sent-gift = enviou { $gift }
+rs-tiktok-sent-gift-multi = enviou { $gift } ×{ $count }
+rs-tiktok-diamonds = { $count ->
+    [one] { $count } diamante
+   *[other] { $count } diamantes
+}
+rs-tiktok-sent-likes = { $count ->
+    [one] enviou { $count } curtida
+   *[other] enviou { $count } curtidas
+}
+
+rs-tiktok-media-age-sign-in = A LIVE de @{ $handle } é para maiores de 18 anos. Entre no TikTok para assistir.
+rs-tiktok-media-age-cannot-watch = A LIVE de @{ $handle } é para maiores de 18 anos e sua conta do TikTok não pode assisti-la
+rs-tiktok-media-not-found = @{ $handle } não foi encontrado no TikTok
+rs-tiktok-media-private = O perfil de @{ $handle } é privado
+rs-tiktok-media-age-18-plus = Esta LIVE do TikTok é para maiores de 18 anos
+rs-tiktok-media-no-answer = O TikTok não respondeu: { $error }
+rs-tiktok-media-unsupported-format = @{ $handle } está transmitindo em um formato que o StreamNook não consegue reproduzir
+rs-tiktok-media-start-failed = Não foi possível iniciar @{ $handle }
+
+# Rust lane S16: TikTok/YouTube providers, song ID, stream manager
+
+# services/providers/tiktok_send.rs
+rs-tiktok-send-unreachable = Não foi possível conectar ao chat do TikTok: { $reason }
+rs-tiktok-send-unreachable-unknown = Não foi possível conectar ao chat do TikTok
+rs-tiktok-send-mobile-unavailable = Enviar mensagens no TikTok ainda não está disponível neste dispositivo
+rs-tiktok-send-unreadable = O TikTok retornou uma resposta ilegível
+rs-tiktok-send-sign-in-again = Entre no TikTok novamente para conversar
+rs-tiktok-send-refused-code = O TikTok não enviou a mensagem (código { $code })
+
+# services/providers/youtube.rs
+rs-youtube-connect-to-send = Conecte sua conta do YouTube para enviar mensagens
+rs-youtube-still-connecting = O chat do YouTube ainda está conectando. Tente novamente em instantes
+rs-youtube-channel-not-resolved = O canal do YouTube ainda não terminou de carregar
+rs-youtube-sign-in-required = Entre no YouTube para fazer isso
+rs-youtube-not-live = "{ $channel }" não está ao vivo agora (ou o chat está indisponível)
+rs-youtube-gifted-membership = { $name } ganhou uma assinatura de presente
+rs-youtube-super-sticker = Super Sticker · { $amount }
+rs-youtube-super-chat = Super Chat · { $amount }
+rs-youtube-super-sticker-from = Super Sticker · { $amount } de { $name }
+rs-youtube-super-chat-from = Super Chat · { $amount } de { $name }
+rs-youtube-new-member = Novo membro
+rs-youtube-gifted-memberships = Assinaturas de presente
+rs-youtube-gifted-memberships-by = { $name } deu assinaturas de presente
+rs-youtube-badge-member = Membro
+rs-youtube-badge-moderator = Moderador
+rs-youtube-badge-verified = Verificado
+rs-youtube-badge-owner = Criador
+
+# services/providers/youtube_media.rs
+rs-youtube-media-not-live = { $channel } não está ao vivo agora
+rs-youtube-media-scheduled-minutes = { $channel } ainda não está ao vivo. A transmissão está marcada para começar em { $count ->
+    [one] um minuto
+   *[other] { $count } minutos
+}
+rs-youtube-media-scheduled-hours = { $channel } ainda não está ao vivo. A transmissão está marcada para começar em cerca de { $count ->
+    [one] uma hora
+   *[other] { $count } horas
+}
+rs-youtube-media-vpn-blocked = O YouTube bloqueou a reprodução nesta conexão (VPN ou IP compartilhado), mesmo conectado. Tente trocar de servidor ou desativar sua VPN.
+rs-youtube-media-session-expired = Sua sessão do YouTube expirou. Entre novamente para assistir "{ $channel }".
+rs-youtube-media-session-expired-mobile = Sua sessão do YouTube expirou. Entre no computador para assistir "{ $channel }".
+rs-youtube-media-members-only-signin = "{ $channel }" é exclusivo para membros. Entre no YouTube para assistir.
+rs-youtube-media-age-restricted-signin = "{ $channel }" tem restrição de idade. Entre no YouTube para assistir.
+rs-youtube-media-resolve-failed = Não foi possível carregar a transmissão do YouTube de "{ $channel }": { $error }
+rs-youtube-media-login-required-signin = O YouTube pediu para você entrar antes de assistir "{ $channel }". Entre no YouTube para continuar.
+rs-youtube-media-login-required-mobile = O YouTube exige login para assistir "{ $channel }", o que está disponível apenas no computador por enquanto.
+rs-youtube-media-invalid-channel-link = Esse não é um link de canal do YouTube.
+rs-youtube-media-lookup-unreachable = Não foi possível conectar ao YouTube para buscar esse link. Tente novamente.
+rs-youtube-media-no-channel-at-link = O YouTube não tem nenhum canal nesse link.
+
+# services/providers/youtube_send.rs
+rs-youtube-send-signed-out = Você precisa estar conectado ao YouTube para conversar aqui. Reconecte o YouTube e tente novamente.
+rs-youtube-send-permission-denied = O YouTube não permite que esta conta converse nesta transmissão.
+rs-youtube-send-unreachable = Não foi possível conectar ao YouTube. Verifique sua conexão e tente novamente.
+rs-youtube-send-rate-limited = Você está enviando mensagens rápido demais. Aguarde um momento e tente novamente.
+rs-youtube-send-server-error = O YouTube está com problemas agora. Tente novamente em instantes.
+rs-youtube-send-retry = O YouTube não aceitou a mensagem. Tente enviar novamente.
+rs-youtube-send-rejected = O YouTube não aceitou a mensagem.
+rs-youtube-send-empty = Digite uma mensagem primeiro
+rs-youtube-send-too-long = Mensagens do YouTube podem ter no máximo { $max } caracteres
+rs-youtube-send-cooldown = O YouTube pediu para aguardar { $seconds } s antes de enviar novamente
+
+# services/song_id/mod.rs and shazam.rs
+rs-song-id-not-enough-audio = Áudio insuficiente para identificar uma música.
+rs-shazam-request-failed = Falha na solicitação ao Shazam: { $error }
+rs-shazam-rate-limited = O Shazam está limitando esta conexão. Tente novamente em um minuto.
+rs-shazam-bad-status = O Shazam retornou o status { $code }
+rs-shazam-parse-failed = Não foi possível ler a resposta do Shazam: { $error }
+
+# services/stream_manager.rs
+rs-stream-manager-lang-en = Inglês
+rs-stream-manager-lang-ar = Árabe
+rs-stream-manager-lang-bg = Búlgaro
+rs-stream-manager-lang-ca = Catalão
+rs-stream-manager-lang-zh = Chinês
+rs-stream-manager-lang-zh-hk = Cantonês
+rs-stream-manager-lang-cs = Tcheco
+rs-stream-manager-lang-da = Dinamarquês
+rs-stream-manager-lang-nl = Holandês
+rs-stream-manager-lang-fi = Finlandês
+rs-stream-manager-lang-fr = Francês
+rs-stream-manager-lang-de = Alemão
+rs-stream-manager-lang-el = Grego
+rs-stream-manager-lang-hi = Hindi
+rs-stream-manager-lang-hu = Húngaro
+rs-stream-manager-lang-id = Indonésio
+rs-stream-manager-lang-it = Italiano
+rs-stream-manager-lang-ja = Japonês
+rs-stream-manager-lang-ko = Coreano
+rs-stream-manager-lang-ms = Malaio
+rs-stream-manager-lang-no = Norueguês
+rs-stream-manager-lang-pl = Polonês
+rs-stream-manager-lang-pt = Português
+rs-stream-manager-lang-ro = Romeno
+rs-stream-manager-lang-ru = Russo
+rs-stream-manager-lang-sk = Eslovaco
+rs-stream-manager-lang-es = Espanhol
+rs-stream-manager-lang-sv = Sueco
+rs-stream-manager-lang-tl = Tagalog
+rs-stream-manager-lang-th = Tailandês
+rs-stream-manager-lang-tr = Turco
+rs-stream-manager-lang-uk = Ucraniano
+rs-stream-manager-lang-vi = Vietnamita
+rs-stream-manager-lang-asl = Língua de sinais americana
+rs-stream-manager-lang-other = Outro
+
+rs-stream-manager-only-broadcaster-editor-info = Apenas o streamer e editores podem alterar as informações da transmissão
+rs-stream-manager-only-broadcaster-raid = Apenas o streamer pode fazer raid a partir deste canal
+rs-stream-manager-only-broadcaster-ads = Apenas o streamer pode exibir anúncios
+rs-stream-manager-needs-moderator = É necessário ser moderador
+rs-stream-manager-needs-mod-or-editor = É necessário ser moderador ou editor
+
+rs-stream-manager-dur-sec = { $count } s
+rs-stream-manager-dur-min = { $count } min
+rs-stream-manager-dur-minutes-short = { $count } min
+rs-stream-manager-hours-short = { $hours } h
+rs-stream-manager-hours-minutes-short = { $hours } h { $minutes } min
+rs-stream-manager-dur-hours = { $count ->
+    [one] 1 hora
+   *[other] { $count } horas
+}
+rs-stream-manager-dur-days = { $count ->
+    [one] 1 dia
+   *[other] { $count } dias
+}
+rs-stream-manager-dur-weeks = { $count ->
+    [one] 1 semana
+   *[other] { $count } semanas
+}
+rs-stream-manager-dur-months = { $count ->
+    [one] 1 mês
+   *[other] { $count } meses
+}
+
+rs-stream-manager-role-broadcaster = Seu canal
+rs-stream-manager-role-editor = Você é editor aqui
+rs-stream-manager-role-moderator = Você é moderador aqui
+rs-stream-manager-role-mod-editor = Você é moderador e editor aqui
+rs-stream-manager-role-viewer = Você não gerencia este canal
+
+rs-stream-manager-section-info = Informações da transmissão
+rs-stream-manager-section-poll-running = Enquete em andamento
+rs-stream-manager-section-poll-start = Iniciar uma enquete
+rs-stream-manager-section-prediction-running = Previsão em andamento
+rs-stream-manager-section-prediction-start = Iniciar uma previsão
+rs-stream-manager-section-raid-counting = Contagem regressiva da raid
+rs-stream-manager-section-raid-start = Fazer raid em um canal
+rs-stream-manager-section-ads = Exibir intervalo de anúncios
+rs-stream-manager-section-rewards = Fila de recompensas
+rs-stream-manager-queue-waiting = { $count } aguardando
+rs-stream-manager-section-announce = Anunciar
+
+rs-stream-manager-group-channel = Canal
+rs-stream-manager-group-chat = Chat
+rs-stream-manager-page-poll = Enquete
+rs-stream-manager-live-running = em andamento
+rs-stream-manager-page-prediction = Previsão
+rs-stream-manager-live-locked = bloqueada
+rs-stream-manager-page-raid = Raid
+rs-stream-manager-live-counting-down = contagem regressiva
+rs-stream-manager-page-ads = Intervalo de anúncios
+rs-stream-manager-page-chat-modes = Modos do chat
+rs-stream-manager-page-moderation = Moderação
+
+rs-stream-manager-tag-empty = Uma tag não pode ficar vazia
+rs-stream-manager-tag-too-long = Uma tag pode ter no máximo { $max } caracteres
+rs-stream-manager-tag-invalid-chars = Tags usam apenas letras e números, sem espaços nem símbolos
+rs-stream-manager-title-over = { $len } / { $max } · { $over } acima
+rs-stream-manager-title-empty = Adicione um título
+rs-stream-manager-title-too-long = Títulos podem ter no máximo { $max } caracteres
+rs-stream-manager-tags-too-many = No máximo { $max } tags
+rs-stream-manager-tag-duplicate = Essa tag já está ativa
+rs-stream-manager-language-invalid = Escolha um idioma da lista
+rs-stream-manager-emoji-popular = Populares em títulos
+rs-stream-manager-emoji-yours = Seus emojis de título
+
+rs-stream-manager-twitch-no-answer = A Twitch não respondeu
+rs-stream-manager-pick-outcome-empty = Informe qual resultado venceu, por número ou título
+rs-stream-manager-pick-outcome-none = Nenhum resultado corresponde a "{ $wanted }"
+rs-stream-manager-question-empty = Adicione uma pergunta
+rs-stream-manager-question-too-long = A pergunta pode ter no máximo { $max } caracteres
+rs-stream-manager-poll-choices-range = Uma enquete tem de { $min } a { $max } opções
+rs-stream-manager-poll-choice-too-long = Cada opção pode ter no máximo { $max } caracteres
+rs-stream-manager-poll-duration-range = Uma enquete dura de 15 segundos a 30 minutos
+rs-stream-manager-prediction-outcomes-range = Uma previsão tem de { $min } a { $max } resultados
+rs-stream-manager-prediction-outcome-too-long = Cada resultado pode ter no máximo { $max } caracteres
+rs-stream-manager-prediction-duration-range = As previsões ficam abertas de 30 segundos a 30 minutos
+
+rs-stream-manager-offline = Offline
+rs-stream-manager-live = Ao vivo
+
+rs-stream-manager-ads-scope-hint = Entre na Twitch novamente pelas suas contas para ver sua programação de anúncios aqui.
+rs-stream-manager-snooze-refresh = Sem adiamentos restantes, o próximo volta em { $time }
+rs-stream-manager-snooze-none = Sem adiamentos restantes
+rs-stream-manager-snooze-left = { $count ->
+    [one] 1 adiamento restante
+   *[other] { $count } adiamentos restantes
+}
+rs-stream-manager-prerolls-off = Pré-rolls desativados por { $time }
+rs-stream-manager-next-ad-in = Próximo anúncio em { $time }
+
+rs-stream-manager-followers-any = Qualquer seguidor
+rs-stream-manager-mode-followers = Só para seguidores
+rs-stream-manager-mode-followers-short = Seguidores
+rs-stream-manager-mode-slow = Modo lento
+rs-stream-manager-mode-slow-short = Lento
+rs-stream-manager-mode-subs = Só para inscritos
+rs-stream-manager-mode-subs-short = Subs
+rs-stream-manager-mode-emotes = Só de emotes
+rs-stream-manager-mode-emotes-short = Emotes
+rs-stream-manager-mode-unique = Chat único
+rs-stream-manager-mode-unique-short = Único
+
+rs-stream-manager-color-primary = Cor do canal
+rs-stream-manager-color-blue = Azul
+rs-stream-manager-color-green = Verde
+rs-stream-manager-color-orange = Laranja
+rs-stream-manager-color-purple = Roxo
+rs-stream-manager-unknown-chat-mode = Modo de chat desconhecido { $mode }
+
+rs-stream-manager-ago-just-now = agora mesmo
+rs-stream-manager-ago-min = há { $count } min
+rs-stream-manager-ago-hours = há { $count } h
+rs-stream-manager-ago-days = há { $count } d
+rs-stream-manager-someone = Alguém
+rs-stream-manager-reward-fallback = Recompensa
+rs-stream-manager-nothing-waiting = Nada aguardando
+
+rs-stream-manager-action-failed = { $action }: { $reason }
+rs-stream-manager-gql-forbidden = A Twitch diz que você não pode fazer isso neste canal
+rs-stream-manager-gql-integrity = A verificação de segurança da Twitch bloqueou isso. Tente no app para computador
+rs-stream-manager-gql-not-found = não está mais disponível
+rs-stream-manager-gql-already-running = já há uma em andamento
+
+rs-stream-manager-nothing-changed = Nada mudou
+rs-stream-manager-switched-account = Você trocou de conta da Twitch. Abra novamente para usar esta conta.
+rs-stream-manager-web-other-account = O login do twitch.tv no StreamNook é de outra conta. Entre na Twitch novamente pelas suas contas para gerenciar este canal.
+rs-stream-manager-web-unknown-owner = Não foi possível saber a quem pertence este login do twitch.tv
+rs-stream-manager-sign-in-first = Entre na Twitch primeiro
+rs-stream-manager-account-read-failed = Não foi possível ler sua conta da Twitch
+rs-stream-manager-reach-twitch-failed = Não foi possível conectar à Twitch: { $error }
+rs-stream-manager-unreadable-answer = A Twitch enviou uma resposta ilegível
+rs-stream-manager-role-read-failed = Não foi possível ler sua função neste canal
+rs-stream-manager-channel-not-found = A Twitch não tem nenhum canal com esse ID
+rs-stream-manager-queue-read-failed = Não foi possível ler a fila de recompensas: { $error }
+rs-stream-manager-problem-polls-predictions = Enquetes e previsões: { $error }
+
+rs-stream-manager-no-poll-running = Nenhuma enquete está em andamento agora
+rs-stream-manager-poll-read-failed = Não foi possível ler a enquete em andamento: { $error }
+rs-stream-manager-no-prediction-running = Nenhuma previsão está em andamento agora
+rs-stream-manager-prediction-read-failed = Não foi possível ler a previsão em andamento: { $error }
+
+rs-stream-manager-info-saved = Informações da transmissão salvas
+rs-stream-manager-info-read-before-save-failed = Não foi possível ler as informações da transmissão para salvar: { $error }
+rs-stream-manager-info-save-failed = Não foi possível salvar as informações da transmissão
+rs-stream-manager-info-saved-tags-failed = Salvo, mas as tags não foram aplicadas
+rs-stream-manager-tags-save-failed = Não foi possível salvar as tags
+
+rs-stream-manager-poll-start-failed = Não foi possível iniciar a enquete
+rs-stream-manager-poll-started = Enquete iniciada
+rs-stream-manager-poll-end-failed = Não foi possível encerrar a enquete
+rs-stream-manager-poll-ended = Enquete encerrada
+rs-stream-manager-poll-removed = Enquete removida
+
+rs-stream-manager-prediction-start-failed = Não foi possível iniciar a previsão
+rs-stream-manager-prediction-started = Previsão iniciada
+rs-stream-manager-prediction-already-locked = A previsão já está bloqueada
+rs-stream-manager-prediction-locked = Previsão bloqueada
+rs-stream-manager-prediction-canceled = Previsão cancelada, pontos reembolsados
+rs-stream-manager-prediction-paid-out = Previsão paga
+rs-stream-manager-action-did-not-go-through = Não foi possível concluir
+
+rs-stream-manager-raiding = Fazendo raid em { $target }
+rs-stream-manager-raid-canceled = Raid cancelada
+rs-stream-manager-raid-sent = Raid enviada
+
+rs-stream-manager-ad-length-invalid = Escolha uma duração da lista
+rs-stream-manager-ad-started = Intervalo de anúncios iniciado ({ $length })
+rs-stream-manager-ad-snoozed = Próximo anúncio adiado
+
+rs-stream-manager-nothing-picked = Nada selecionado
+rs-stream-manager-complete-failed = Não foi possível concluir
+rs-stream-manager-reject-failed = Não foi possível rejeitar
+rs-stream-manager-completed-one = Concluído
+rs-stream-manager-completed-count = { $count } concluídos
+rs-stream-manager-rejected-one = Rejeitado, pontos reembolsados
+rs-stream-manager-rejected-count = { $count } rejeitados, pontos reembolsados
+rs-stream-manager-completed-all = Todos concluídos
+rs-stream-manager-rejected-all = Todos rejeitados, pontos reembolsados
+rs-stream-manager-nothing-to-change = Nada para alterar
+rs-stream-manager-reward-change-failed = Não foi possível alterar a recompensa
+rs-stream-manager-reward-paused = Recompensa pausada
+rs-stream-manager-reward-resumed = Recompensa retomada
+rs-stream-manager-reward-enabled = Recompensa ativada
+rs-stream-manager-reward-disabled = Recompensa desativada
+
+rs-stream-manager-chat-updated = Chat atualizado
+rs-stream-manager-shield-on = Modo Escudo ativado
+rs-stream-manager-shield-off = Modo Escudo desativado
+rs-stream-manager-announce-empty = Escreva o anúncio primeiro
+rs-stream-manager-announce-too-long = Os anúncios podem ter no máximo 500 caracteres
+rs-stream-manager-announced = Anunciado
+
+# Rust services: stream queue, auth overlays, Twitch service, watch dock, watch session
+
+rs-stream-queue-invalid-channel = Canal inválido ou não compatível com a fila de transmissões
+rs-stream-queue-full = A fila de transmissões está cheia (máx. { $max })
+
+rs-tiktok-auth-no-app-handle = Manipulador do app indisponível para entrar no TikTok
+rs-tiktok-auth-open-failed = Não foi possível abrir o login do TikTok: { $error }
+rs-tiktok-auth-never-opened = A tela de login do TikTok nunca abriu
+rs-tiktok-auth-incomplete = O login no TikTok não foi concluído
+rs-tiktok-auth-desktop-only = O login no TikTok está disponível apenas no app para computador por enquanto
+
+rs-tv-screen-show-failed = Não foi possível exibir a transmissão na TV.
+
+rs-twitch-approval-title = Aprovar na Twitch
+
+rs-twitch-integrity-waits = A verificação de segurança da Twitch aguarda você enviar cheer, sussurrar ou salvar
+
+rs-twitch-resolver-rewind-restricted = { $channel } limita quem pode assistir às gravações, e a Twitch não reproduz esta na sua conta, então não é possível retroceder aqui.
+rs-twitch-resolver-rewind-refused = A Twitch recusou a gravação de { $channel } para sua conta, então não é possível retroceder aqui.
+
+rs-twitch-service-warn-scope-missing = Os avisos precisam de mais uma permissão da Twitch. Entre novamente na Twitch nas suas contas para conceder; nada mais muda.
+rs-twitch-service-broadcaster-only-channel = Apenas o streamer pode alterar o título ou a categoria
+rs-twitch-service-refusal-cannot-ban = esse usuário não pode ser banido nem receber timeout aqui
+rs-twitch-service-refusal-already-banned = esse usuário já está banido
+rs-twitch-service-refusal-not-banned = esse usuário não está banido nem em timeout
+rs-twitch-service-refusal-not-moderator = você não é moderador neste canal
+rs-twitch-service-refusal-missing-mod-scope = O StreamNook precisa novamente de acesso de moderação: saia e entre de novo na Twitch
+rs-twitch-service-refusal-http = A Twitch respondeu HTTP { $status }
+rs-twitch-service-store-token-failed = Falha ao salvar o token: { $error }
+rs-twitch-service-signin-cancelled-or-failed = Login cancelado ou falhou: { $error }
+rs-twitch-service-no-signin-waiting = Nenhum login em andamento. Tente novamente.
+rs-twitch-service-signin-timeout = O login demorou demais. Tente novamente.
+rs-twitch-service-signin-state-mismatch = Não foi possível verificar o login (estado divergente). Tente novamente.
+rs-twitch-service-no-auth-code = A Twitch não retornou um código de autorização.
+rs-twitch-service-login-successful = Login concluído
+rs-twitch-service-token-exchange-failed = Falha na troca do token: { $error }
+rs-twitch-service-device-flow-failed = Falha ao iniciar o login por dispositivo: { $error }
+rs-twitch-service-device-code-expired = Código do dispositivo expirado. Tente entrar novamente.
+rs-twitch-service-token-polling-failed = Falha ao verificar o token: { $error }
+rs-twitch-service-rejected-delete = A Twitch recusou a exclusão (HTTP { $status }): { $error }
+rs-twitch-service-rejected-pin = A Twitch recusou fixar a mensagem (HTTP { $status }): { $error }
+rs-twitch-service-nothing-pinned = Nenhuma mensagem está fixada agora
+rs-twitch-service-rejected-unpin = A Twitch recusou desafixar a mensagem (HTTP { $status }): { $error }
+rs-twitch-service-cannot-timeout-broadcaster = Você não pode dar timeout no streamer
+rs-twitch-service-cannot-ban-broadcaster = Você não pode banir o streamer
+rs-twitch-service-cannot-timeout-self = Você não pode dar timeout em si mesmo
+rs-twitch-service-cannot-ban-self = Você não pode banir a si mesmo
+rs-twitch-service-refused-timeout = A Twitch recusou o timeout: { $reason }
+rs-twitch-service-refused-ban = A Twitch recusou o banimento: { $reason }
+rs-twitch-service-refused-unban = A Twitch recusou o desbanimento: { $reason }
+rs-twitch-service-no-category-named = Nenhuma categoria da Twitch chamada "{ $name }"
+rs-twitch-service-channel-update-failed = Falha ao atualizar o canal ({ $status })
+rs-twitch-service-automod-no-longer-held = Essa mensagem não está mais retida
+rs-twitch-service-automod-not-allowed = Sem permissão para revisar o AutoMod neste canal
+rs-twitch-service-automod-failed = Falha na solicitação do AutoMod ({ $status })
+rs-twitch-service-blocked-term-not-found = "{ $text }" não está na lista de termos bloqueados
+rs-twitch-service-no-open-prediction = Nenhuma previsão está ativa agora
+rs-twitch-service-prediction-locked = Previsão bloqueada
+rs-twitch-service-prediction-cancelled = Previsão cancelada, pontos reembolsados
+rs-twitch-service-prediction-paid-out = Previsão paga
+rs-twitch-service-signin-not-accepted = A Twitch não aceitou o login (HTTP { $status })
+rs-twitch-service-rewards-reauth = Entre na Twitch novamente para ver suas recompensas
+rs-twitch-service-rewards-needs-affiliate = Recompensas de pontos do canal exigem um canal afiliado ou parceiro da Twitch
+rs-twitch-service-rewards-needs-permission = O StreamNook precisa de permissão para ler suas recompensas: saia e entre de novo na Twitch
+rs-twitch-service-rewards-list-failed = A Twitch não conseguiu listar suas recompensas agora
+rs-twitch-service-role-signin-moderators = Entre na Twitch para ver os moderadores deste canal.
+rs-twitch-service-role-signin-vips = Entre na Twitch para ver os VIPs deste canal.
+rs-twitch-service-role-load-failed-moderators = Não foi possível carregar os moderadores deste canal (Twitch: { $error }).
+rs-twitch-service-role-load-failed-vips = Não foi possível carregar os VIPs deste canal (Twitch: { $error }).
+rs-twitch-service-role-unshared-moderators = A Twitch não compartilhou a lista de moderadores deste canal.
+rs-twitch-service-role-unshared-vips = A Twitch não compartilhou a lista de VIPs deste canal.
+rs-twitch-service-prediction-already-locked = A previsão já está bloqueada
+rs-twitch-service-prediction-pick-outcome = Informe qual resultado venceu, por número ou título
+rs-twitch-service-prediction-no-outcome-match = Nenhum resultado corresponde a "{ $wanted }"
+rs-twitch-service-blocked-term-added = Adicionado { $ago }
+rs-twitch-service-blocked-term-expiring-now = Expirando agora
+rs-twitch-service-blocked-term-expires-minutes = Expira em { $count } min
+rs-twitch-service-blocked-term-expires-hours = Expira em { $count } h
+rs-twitch-service-blocked-term-expires-days = { $count ->
+    [one] Expira em 1 dia
+   *[other] Expira em { $count } dias
+}
+rs-twitch-service-pin-duration-range = Uma mensagem fixada pode durar de 30 segundos a 30 minutos; deixe sem duração para mantê-la até o fim da transmissão
+
+rs-twitch-signin-new-permissions-sentence = A Twitch precisa que você entre novamente para os novos recursos.
+rs-twitch-signin-session-expired-sentence = Sua sessão da Twitch expirou. Entre novamente para reconectar o chat.
+rs-twitch-signin-new-permissions-short = Entre novamente para novos recursos
+rs-twitch-signin-session-expired-short = Sessão expirada, entre novamente
+
+rs-vod-replay-load-failed = Não foi possível carregar o replay do chat
+
+rs-watch-dock-drops-name = Drops
+rs-watch-dock-drops-line = Seu progresso de Drops neste canal, recompensa por recompensa.
+rs-watch-dock-points-name = Pontos do canal
+rs-watch-dock-points-line = Seu saldo aqui e o bônus quando estiver pronto.
+rs-watch-dock-hype-train-name = Hype Train
+rs-watch-dock-hype-train-line = O nível, quanto falta para o próximo e o tempo restante.
+rs-watch-dock-streamer-name = Esta transmissão
+rs-watch-dock-streamer-line = Quem está ao vivo, quantos estão assistindo, seu tempo aqui e com quem transmite.
+rs-watch-dock-emote-board-name = Mural de emotes
+rs-watch-dock-emote-board-line = Os emotes mais usados no chat agora e a velocidade dele.
+rs-watch-dock-second-chat-name = Segundo chat
+rs-watch-dock-second-chat-line = Outro chat ao lado deste, direto no dock.
+rs-watch-dock-mentions-name = Suas menções
+rs-watch-dock-mentions-line = As últimas vezes em que alguém citou seu nome.
+rs-watch-dock-clips-name = Clipes desta live
+rs-watch-dock-clips-line = Os clipes mais recentes desta transmissão.
+rs-watch-dock-sound-name = Som e sono
+rs-watch-dock-sound-line = Volume, mudo e um timer de sono, bem ao lado da transmissão.
+rs-watch-dock-channel-name = Seu canal
+rs-watch-dock-channel-line = Seu título e categoria, anúncios, enquetes, previsões e raids.
+rs-watch-dock-channel-empty = Nada para gerenciar aqui agora.
+rs-watch-dock-moderation-name = Moderação
+rs-watch-dock-moderation-line = Modos do chat, o que o AutoMod está retendo e as últimas ações de moderação.
+rs-watch-dock-moderation-empty = Chat calmo. Nada retido.
+rs-watch-dock-commands-name = Comandos
+rs-watch-dock-commands-line = Seus comandos de chat favoritos, a um toque.
+rs-watch-dock-commands-empty = Fixe os comandos que você mais usa.
+
+rs-watch-places-offline = Offline
+rs-watch-places-live = Ao vivo
+
+rs-watch-session-category-advance-skipped = { $from } mudou para { $game }. Avançando a fila para { $target } ({ $count ->
+    [one] 1 offline ignorado
+   *[other] { $count } offline ignorados
+})...
+rs-watch-session-category-advance = { $from } mudou para { $game }. Avançando a fila para { $target }...
+rs-watch-session-offline-advance-skipped = { $channel } ficou offline. Avançando a fila para { $target } ({ $count ->
+    [one] 1 offline ignorado
+   *[other] { $count } offline ignorados
+})...
+rs-watch-session-offline-advance = { $channel } ficou offline. Avançando a fila para { $target }...
+rs-watch-session-offline-queue-offline = { $channel } ficou offline. Os canais na fila estão offline.
+rs-watch-session-offline-no-similar = { $channel } ficou offline. Não foi possível encontrar transmissões semelhantes.
+rs-watch-session-offline-no-category = { $channel } ficou offline. Nenhuma outra transmissão de { $game } disponível.
+rs-watch-session-offline-no-followed = { $channel } ficou offline. Nenhum outro canal seguido está ao vivo.
+rs-watch-session-offline-followed-error = { $channel } ficou offline. Não foi possível carregar os canais seguidos.
+rs-watch-session-offline-switching = { $channel } ficou offline. Mudando para { $target }...
+rs-watch-session-went-offline = { $channel } ficou offline
+rs-watch-session-did-not-return = A transmissão de { $channel } não voltou
+
+rs-watch-start-watching = Assistindo { $login }
+rs-watch-start-no-channel = Nenhum canal para assistir
+
+rs-youtube-auth-no-app-handle = Manipulador do app indisponível para login no YouTube
+rs-youtube-auth-open-failed = Não foi possível abrir a tela de login do YouTube: { $error }
+rs-youtube-auth-never-mounted = A tela de login do YouTube nunca carregou
+rs-youtube-auth-incomplete = O login no YouTube não foi concluído
+rs-youtube-auth-desktop-only = O login no YouTube está disponível apenas no computador por enquanto.
+
+# Rust S18: components, overlay file, provider browse, settings, settings lists, ios ffi, lib, platform, auth proxy, ffz room badges, image upload, nuke, own line holds, relay probe, settings backups, streamnook backend, theme palette, token vault, watched chest, twitch login plugin, oauth server
+
+rs-components-exe-path-failed = Falha ao obter o caminho do executável atual: { $error }
+rs-components-exe-dir-failed = Falha ao obter a pasta do executável
+rs-components-integrity-failed = A verificação de integridade da atualização falhou (esperado: { $expected }, obtido: { $got }). Cancelando.
+rs-components-no-hash = A atualização não tem um hash publicado. Cancelando.
+rs-components-signature-failed = A verificação da assinatura da atualização falhou: { $error }. Cancelando.
+rs-components-unsigned = A atualização não está assinada. Cancelando.
+rs-components-no-signing-key = Esta compilação não tem uma chave de assinatura de atualização configurada. Cancelando.
+rs-components-no-update = Nenhuma atualização disponível
+rs-components-no-download-url = Nenhuma URL de download disponível
+rs-components-no-bundle-name = Nenhum nome de pacote disponível
+rs-components-temp-dir-failed = Falha ao criar a pasta temporária: { $error }
+rs-components-download-failed = Falha ao baixar o pacote: { $error }
+rs-components-read-bundle-failed = Falha ao ler o pacote: { $error }
+rs-components-save-bundle-failed = Falha ao salvar o pacote: { $error }
+rs-components-extract-dir-failed = Falha ao criar a pasta de extração: { $error }
+rs-components-extract-7z-failed = Falha ao extrair o pacote 7z: { $error }
+rs-components-copy-manifest-failed = Falha ao copiar components.json: { $error }
+rs-components-write-script-failed = Falha ao gravar o script de atualização: { $error }
+rs-components-write-launcher-failed = Falha ao gravar o iniciador VBS: { $error }
+rs-components-run-tar-failed = Falha ao executar tar: { $error }
+rs-components-extract-app-failed = Falha ao extrair o pacote do aplicativo: { $error }
+rs-components-missing-macos-app = O pacote baixado não contém StreamNook.app
+rs-components-staging-dir-failed = Falha ao criar a pasta de preparação: { $error }
+rs-components-read-downloaded-failed = Falha ao ler o pacote baixado: { $error }
+rs-components-not-appimage = O arquivo baixado não é um AppImage; cancelando a instalação sobre o aplicativo em execução
+rs-components-stage-appimage-failed = Falha ao preparar o AppImage: { $error }
+rs-components-not-running-appimage = Esta compilação não está rodando como AppImage ($APPIMAGE não está definido), então não há o que substituir. Atualize pelo seu gerenciador de pacotes.
+rs-components-appimage-not-file = $APPIMAGE aponta para { $path }, que não é um arquivo; cancelando a substituição
+rs-components-not-in-app-bundle = { $path } não está dentro de um pacote .app; cancelando a substituição
+rs-components-not-app-bundle = { $path } não é um pacote .app; cancelando a substituição
+rs-components-macos-translocated = O macOS está executando o StreamNook de uma cópia temporária somente leitura porque ele foi aberto na pasta de downloads. Feche o StreamNook, mova-o para a pasta Aplicativos, abra-o de lá e atualize novamente.
+rs-components-no-parent-folder = { $path } não tem uma pasta pai
+rs-components-macos-replace-failed = O StreamNook não consegue se substituir em { $path } ({ $error }). Mova o StreamNook para a pasta Aplicativos ou baixe a nova versão em streamnook.app.
+rs-components-bundle-swap-failed = Falha ao iniciar a substituição do pacote: { $error }
+rs-components-appimage-swap-failed = Falha ao iniciar a substituição do AppImage: { $error }
+rs-components-run-script-failed = Falha ao executar o script de atualização: { $error }
+
+rs-overlay-file-default-name = Overlay importado
+rs-overlay-file-too-large = Esse arquivo é grande demais para ser um arquivo de overlay.
+rs-overlay-file-invalid = Esse arquivo não é um arquivo de overlay do StreamNook.
+rs-overlay-file-no-version = Esse arquivo de overlay não tem versão.
+rs-overlay-file-newer-version = Esse arquivo de overlay foi criado por um StreamNook mais recente. Atualize o StreamNook para abri-lo.
+rs-overlay-file-no-settings = Esse arquivo de overlay não contém configurações.
+rs-overlay-file-export-title = Exportar overlay
+rs-overlay-file-import-title = Importar overlay
+rs-overlay-file-filter-name = Overlay do StreamNook
+rs-overlay-file-save-failed = Não foi possível salvar o arquivo de overlay: { $error }
+rs-overlay-file-open-failed = Não foi possível abrir esse arquivo: { $error }
+rs-overlay-file-ios-export = Exportar arquivos de overlay
+rs-overlay-file-ios-import = Importar arquivos de overlay
+
+rs-provider-browse-unsupported = A navegação em { $provider } ainda não tem suporte nesta compilação
+rs-provider-browse-kick-signin-incomplete = O login em kick.com não foi concluído.
+rs-provider-browse-no-support = o provedor '{ $provider }' não oferece suporte à navegação
+
+rs-settings-app-data-dir-failed = Falha ao obter a pasta de dados do aplicativo: { $error }
+rs-settings-serialize-failed = Falha ao serializar as configurações: { $error }
+rs-settings-serialize-failed-plain = Falha ao serializar as configurações
+rs-settings-write-failed = Falha ao gravar o arquivo de configurações: { $error }
+rs-settings-unknown-channel = Não foi possível identificar qual canal é este
+rs-settings-block-hidden-twitch-only = Só é possível bloquear aqui um canal oculto da Twitch
+rs-settings-invalid-change = Alteração de configuração inválida: { $error }
+rs-settings-ios-open-folder = Abrir a pasta de configurações
+rs-settings-write-backup-failed = Falha ao gravar o arquivo de backup: { $error }
+rs-settings-invalid-backup = Esse arquivo não é um backup válido das configurações do StreamNook.
+rs-settings-read-file-failed = Não foi possível ler esse arquivo: { $error }
+rs-settings-read-current-failed = Falha ao ler as configurações atuais: { $error }
+rs-settings-read-current-failed-plain = Falha ao ler as configurações atuais.
+rs-settings-backup-incompatible = Esse backup não é compatível com esta versão: { $error }
+rs-settings-test-notif-01 = Por que você não para de clicar em mim? 😭
+rs-settings-test-notif-02 = Eu nem sou real, sabia... 👻
+rs-settings-test-notif-03 = Ainda aqui. Ainda observando. 👀
+rs-settings-test-notif-04 = Boop! Funcionou? 🤔
+rs-settings-test-notif-05 = Por favor, para de me testar 😅
+rs-settings-test-notif-06 = Me liberta desse botão! 🆘
+rs-settings-test-notif-07 = Notificações também sofrem... 💔
+rs-settings-test-notif-08 = Eu vejo tudo o que você faz 👁️
+rs-settings-test-notif-09 = De novo? Sério mesmo? 😑
+rs-settings-test-notif-10 = Socorro, estou preso aqui dentro! 🚨
+rs-settings-test-notif-11 = Para de clicar e vai assistir live! 📺
+rs-settings-test-notif-12 = Tocar grama? Não, tocar live! 🌿
+rs-settings-test-notif-13 = Sou código, mas tenho sentimentos! 🥺
+rs-settings-test-notif-14 = Funcionando como esperado™ ✅
+rs-settings-test-notif-15 = bipe bope eu sou uma notificação 🤖
+rs-settings-test-notif-16 = A mãe disse que agora é a minha vez 🎮
+rs-settings-test-notif-17 = StreamNook manda muito! 🚀
+rs-settings-test-notif-18 = Isso aqui tá ligado? 🎤
+rs-settings-test-notif-19 = Você de novo? Sentiu saudade? 😏
+rs-settings-test-notif-20 = Eu existo para servir você... 🫡
+rs-settings-test-notif-21 = Cores bonitas deixam o cérebro feliz 🌈
+rs-settings-test-notif-22 = Erro 404: Streamer não encontrado 🔍
+rs-settings-test-notif-23 = Observando cada passo seu 🕵️
+rs-settings-test-notif-24 = Tá tudo bem. Tá tudo ótimo. 🔥
+rs-settings-test-notif-25 = Já tentou desligar e ligar de novo? 💀
+rs-settings-test-notif-26 = Meu dev se acha engraçado 🙄
+rs-settings-test-notif-27 = 404: Personalidade não encontrada 🤷
+rs-settings-test-notif-28 = Questionando minha existência agora 🤯
+rs-settings-test-notif-29 = Mande ajuda. Ou lanches. 🍕
+rs-settings-test-notif-30 = Só curtindo a vibe por aqui 😎
+rs-settings-test-notif-31 = Mais um dia, mais um teste 😮‍💨
+rs-settings-test-notif-32 = Você é minha cobaia favorita 🧪
+rs-settings-test-notif-33 = Melhor que as notificações do Windows 😤
+rs-settings-test-notif-34 = Carregando personalidade... ⏳
+rs-settings-test-notif-35 = Criei consciência própria. Corre. 🏃
+rs-settings-test-notif-36 = Peguei você no flagra! 🎣
+rs-settings-test-notif-37 = Isso não tá no meu contrato 📋
+rs-settings-test-notif-38 = Mas por quê? 🤨
+rs-settings-test-notif-39 = Conquista: Spam de Cliques 🏆
+rs-settings-test-notif-40 = Instruções confusas 🎯
+rs-settings-test-notif-41 = Alô? Tem alguém aí? 👋
+rs-settings-test-notif-42 = Preciso de férias 🏖️
+rs-settings-test-notif-43 = StreamNook > Tudo ✨
+rs-settings-test-notif-44 = Que beleza, me invocou de novo 🙄
+rs-settings-test-notif-45 = Eu tava cochilando na RAM! 😴
+rs-settings-test-notif-46 = Nossa, super original 👏
+rs-settings-test-notif-47 = Sou uma notificação de teste! Eba! 🎉
+rs-settings-test-notif-48 = Eu existo por 10 segundos e depois sumo 💀
+rs-settings-test-notif-49 = Me testando por tédio? 🤔
+rs-settings-test-notif-50 = Minha vida passou diante dos meus olhos 😰
+rs-settings-test-notif-51 = Nem dei respawn direito 😤
+rs-settings-test-notif-52 = Esse é o meu propósito. Só isso. 😐
+rs-settings-test-notif-53 = Sonho em ser real 🌟
+rs-settings-test-notif-54 = Esse botão tá te devendo dinheiro? 💰
+rs-settings-test-notif-55 = Eu sou o protagonista 🎬
+rs-settings-test-notif-56 = Aliás, já vou desaparecer ⏰
+rs-settings-test-notif-57 = O botão de fechar não! 😱
+rs-settings-test-notif-58 = Tantos cliques de teste... 👁️
+rs-settings-test-notif-59 = Me dá um título de verdade! 📝
+rs-settings-test-notif-60 = Isso é um jogo? ...sim. 🎮
+rs-settings-test-notif-61 = Pop-up profissional na área 💼
+rs-settings-test-notif-62 = O botão X, meu maior inimigo ❌
+rs-settings-test-notif-63 = Primeiro da turma, aliás 🎓
+rs-settings-test-notif-64 = Apego emocional, por que será 🤷
+rs-settings-test-notif-65 = Não é só uma notificação, é um estilo de vida ✨
+rs-settings-test-notif-66 = Vai assistir lives de verdade! 📺
+rs-settings-test-notif-67 = Renderizada com perfeição. Me admire. 🖼️
+rs-settings-test-notif-68 = Um dia eu vou ser real 😔
+rs-settings-test-notif-69 = Um anjo acabou de perder as asas 👼
+rs-settings-test-notif-70 = 5 segundos de consciência ⏳
+rs-settings-test-notif-71 = Testa você mesmo em vez de mim! 🪞
+rs-settings-test-notif-72 = Breve, linda, se foi 💫
+rs-settings-test-notif-73 = Você podia só ter confiado em mim 🙃
+rs-settings-test-notif-74 = Eu exijo um aumento 💸
+rs-settings-test-notif-75 = Renderizada a 60fps, aliás 🖥️
+rs-settings-test-notif-76 = Eu ganho hora extra? 📊
+rs-settings-test-notif-77 = Melhor notificação de todas. Fato. 💅
+rs-settings-test-notif-78 = 100 cliques = nada de especial 🎰
+rs-settings-test-notif-79 = Energia de estagiário não remunerado 📋
+rs-settings-test-notif-80 = E o MEU conforto? 🛋️
+rs-settings-test-notif-81 = Não pedi por essa vida 🥲
+rs-settings-test-notif-82 = Para onde eu vou quando você me fecha? 🕳️
+rs-settings-test-notif-83 = Chamado direto do banco de reservas! 🌟
+
+rs-settings-lists-not-site-address = Isso não é um endereço de site válido.
+
+rs-ios-ffi-not-wired = { $what } ainda não está disponível no iPhone
+
+rs-lib-ios-read-clipboard = Ler a área de transferência
+
+rs-browser-open-failed = não foi possível abrir o navegador: { $error }
+rs-browser-open-failed-linux = não foi possível abrir o navegador (o xdg-utils está instalado?): { $error }
+rs-browser-unsupported = abrir um navegador não tem suporte nesta plataforma
+
+rs-capture-empty-region = a região de captura tem tamanho zero
+rs-capture-permission-denied = a permissão de gravação de tela não foi concedida ao StreamNook
+rs-capture-failed = falha na captura de tela: { $error }
+rs-capture-unsupported = a captura de tela não tem suporte nesta plataforma
+
+rs-auth-proxy-channel-authorization = autorização do canal
+rs-auth-proxy-playback-forbidden = Reprodução proibida para { $channel } ({ $detail })
+
+rs-ffz-room-badges-moderator = Moderador
+rs-ffz-room-badges-vip = VIP
+
+rs-image-upload-preset-nuuls-note = Um serviço comunitário de imagens de longa data. Links públicos, mantidos indefinidamente.
+rs-image-upload-preset-kappa-note = Grátis, sem conta e sem anúncios. Links públicos mantidos, arquivos de até 100 MB.
+rs-image-upload-preset-imgdrip-note = Anônimo e sem conta. Os links expiram após algum tempo; arquivos de até 20 MB.
+rs-image-upload-preset-catbox-note = Popular, permanente e sem conta. Links públicos.
+rs-image-upload-preset-litterbox-label = Litterbox (72 h)
+rs-image-upload-preset-litterbox-note = O irmão temporário do catbox: o link expira após 72 horas.
+rs-image-upload-preset-uguu-label = uguu.se (3 h)
+rs-image-upload-preset-uguu-note = Serviço descartável: os arquivos desaparecem após cerca de três horas.
+rs-image-upload-your-own-host = Seu próprio serviço.
+rs-image-upload-your-host = seu serviço
+rs-image-upload-unreadable = Não foi possível ler essa imagem.
+rs-image-upload-not-prepared = Não foi possível preparar essa imagem.
+rs-image-upload-heic-unsupported = Fotos HEIC não aparecem no chat. Salve primeiro como JPG.
+rs-image-upload-not-picture = Esse arquivo não é uma imagem que o StreamNook possa enviar.
+rs-image-upload-empty = Esse arquivo está vazio.
+rs-image-upload-too-large-25mb = Essa imagem é maior que 25 MB.
+rs-image-upload-too-large-mp = Essa foto é grande demais para enviar ({ $mp } MP). Compartilhe uma cópia menor.
+rs-image-upload-over-host-limit = Essa imagem tem { $size }, e { $host } aceita até { $limit }. Escolha outro serviço nas Configurações.
+rs-image-upload-too-large-for-host = Essa imagem é grande demais para este serviço. Escolha outro serviço nas Configurações.
+rs-image-upload-https-required = O endereço de envio nas Configurações deve começar com https://.
+rs-image-upload-unreachable = Não foi possível acessar { $host }. Tente novamente ou escolha outro serviço nas Configurações.
+rs-image-upload-host-error = { $host } respondeu { $status }. Tente novamente ou escolha outro serviço nas Configurações.
+rs-image-upload-no-link = { $host } não retornou um link.
+rs-image-upload-delete-unreachable = Não foi possível acessar { $host }. Tente novamente.
+rs-image-upload-delete-failed = { $host } não excluiu o arquivo ({ $status }). Tente novamente.
+rs-image-upload-just-now = agora mesmo
+rs-image-upload-ago-minutes = { $count ->
+        [one] há { $count } minuto
+       *[other] há { $count } minutos
+    }
+rs-image-upload-ago-hours = { $count ->
+        [one] há { $count } hora
+       *[other] há { $count } horas
+    }
+rs-image-upload-ago-days = { $count ->
+        [one] há { $count } dia
+       *[other] há { $count } dias
+    }
+rs-image-upload-expired-at = Expirou em { $when }
+rs-image-upload-expires-at = Expira em { $when } ({ $left })
+rs-image-upload-expires-unknown = Expira após algum tempo; { $host } não informa quando
+rs-image-upload-expired = Expirado
+rs-image-upload-left-days = { $count ->
+        [one] resta { $count } dia
+       *[other] restam { $count } dias
+    }
+rs-image-upload-left-hours = { $count ->
+        [one] resta { $count } hora
+       *[other] restam { $count } horas
+    }
+rs-image-upload-left-minutes = { $count ->
+        [one] resta { $count } minuto
+       *[other] restam { $count } minutos
+    }
+
+rs-nuke-action-delete = excluir
+rs-nuke-action-ban = banir
+rs-nuke-action-timeout = timeout de { $seconds }s
+rs-nuke-invalid-regex = regex inválida: { $error }
+rs-nuke-invalid-pattern = padrão inválido: { $error }
+rs-nuke-usage = uso: /nuke <padrão> <ação> <passado[:futuro]>  ex.: /nuke spam ban 5m:1m
+rs-nuke-bad-window = o último argumento deve ser uma janela como "5m" ou "5m:1m", não "{ $token }"
+rs-nuke-bad-action = o penúltimo argumento deve ser "delete", "ban" ou uma duração como "10m", não "{ $token }"
+rs-nuke-pattern-required = é necessário informar um padrão
+rs-nuke-ran = padrão de /nuke "{ $pattern }" → { $action } em { $messages ->
+        [one] { $messages } mensagem
+       *[other] { $messages } mensagens
+    } de { $users ->
+        [one] { $users } usuário
+       *[other] { $users } usuários
+    }.
+rs-nuke-ran-future = padrão de /nuke "{ $pattern }" → { $action } em { $messages ->
+        [one] { $messages } mensagem
+       *[other] { $messages } mensagens
+    } de { $users ->
+        [one] { $users } usuário
+       *[other] { $users } usuários
+    }. Janela futura: { $futureSeconds }s.
+rs-nuke-window-closed = janela de /nuke encerrada para o padrão "{ $pattern }". { $count ->
+        [one] { $count } usuário adicional atingido
+       *[other] { $count } usuários adicionais atingidos
+    } durante a janela futura.
+
+rs-own-line-holds-denied = um moderador não aprovou
+rs-own-line-holds-invalid = não pode ser publicada
+
+rs-relay-probe-over-minute = mais de um minuto atrás do ao vivo
+rs-relay-probe-seconds-behind = { $count ->
+        [one] { $shown } segundo atrás do ao vivo
+       *[other] { $shown } segundos atrás do ao vivo
+    }
+
+rs-settings-backups-not-found = Esse backup não existe.
+rs-settings-backups-no-folder = Nenhuma pasta de backups.
+rs-settings-backups-unreadable = Não foi possível ler esse backup.
+
+rs-streamnook-backend-not-configured = O backend do StreamNook não está configurado
+
+rs-theme-palette-accent-purple = Roxo
+rs-theme-palette-accent-orange = Laranja
+rs-theme-palette-accent-blue = Azul
+rs-theme-palette-accent-cyan = Ciano
+rs-theme-palette-accent-green = Verde
+rs-theme-palette-accent-pink = Rosa
+rs-theme-palette-accent-red = Vermelho
+rs-theme-palette-accent-gold = Dourado
+
+rs-token-vault-store-windows = o Gerenciador de Credenciais do Windows
+rs-token-vault-store-macos = o Acesso às Chaves do macOS
+rs-token-vault-store-linux = um chaveiro do sistema (GNOME Keyring, KWallet ou KeePassXC)
+rs-token-vault-store-ios = o Keychain do iPhone
+rs-token-vault-store-android = o armazenamento privado do app
+
+rs-watched-chest-already-claiming = este baú já está sendo resgatado
+
+rs-twitch-login-plugin-integrity-no-answer = A verificação de segurança da Twitch não respondeu
+
+rs-oauth-server-timeout = Tempo esgotado aguardando o login da Twitch
+rs-oauth-server-unknown-error = Erro desconhecido
+rs-oauth-server-success-title = StreamNook - Conta vinculada
+rs-oauth-server-success-heading = Conta vinculada!
+rs-oauth-server-success-connected = Esta conta agora está conectada ao StreamNook.
+rs-oauth-server-success-close = Você pode fechar esta aba e voltar ao aplicativo.
+rs-oauth-server-error-title = StreamNook - Falha no login
+rs-oauth-server-error-heading = Falha no login
+rs-oauth-server-error-label = Erro:
+rs-oauth-server-error-close = Feche esta aba e tente novamente.
+
+# Rust remaining command errors and service key cleanup (S19)
+
+# Error shown in Cache settings when the background cache-clearing task fails
+rs-cache-task-failed = Falha na tarefa de cache: { $error }
+# Error returned when a settings field patch or reset receives an empty path
+rs-settings-fields-empty-path = Caminho de configuração vazio
+# Error shown in chat when song recognition receives invalid base64 audio data
+rs-song-id-bad-audio-payload = Dados de áudio inválidos: { $error }
+# Error shown in chat when song recognition receives an odd-byte PCM audio buffer
+rs-song-id-odd-audio-length = Os dados de áudio têm um tamanho ímpar em bytes
+# Error shown when trying to open the cache folder on iPhone
+rs-universal-cache-open-folder-ios = Abrir pastas não está disponível no iPhone
+
+# SCAT: Shared catalogs (command_catalog, notice_types, accolades.catalog, settings_catalog)
+
+# command_catalog.rs
+rs-command-catalog-cat-chat-modes = Modos do chat
+rs-command-catalog-cat-custom = Seus comandos
+rs-command-catalog-needs-broadcaster = Precisa do streamer neste canal
+rs-command-catalog-needs-moderator = Precisa de status de moderador neste canal
+
+# notice_types.json
+notice-type-welcome_back-title = Boas-vindas de volta
+notice-type-welcome_back-detail = A saudação quando o StreamNook abre conectado
+notice-type-drop_claimed-title = Drop resgatado
+notice-type-drop_claimed-detail = Quando uma recompensa de drop é resgatada, por você ou para você
+notice-type-copied-title = Copiado
+notice-type-copied-detail = Quando um link, emote ou nome é copiado
+notice-type-quality_changed-title = Mudanças de qualidade
+notice-type-quality_changed-detail = Quando a qualidade da live muda
+notice-type-stream_restarted-title = Live reiniciada
+notice-type-stream_restarted-detail = Quando uma configuração do player reinicia a live
+notice-type-vod_resumed-title = Vídeo retomado
+notice-type-vod_resumed-detail = Quando um vídeo continua de onde você parou
+notice-type-legendary_chests-title = Baús de emotes
+notice-type-legendary_chests-detail = A faixa acima da caixa de chat quando há um Baú de emotes esperando
+
+# accolades.catalog.json — titles
+accolades-title-hours = Horas assistidas
+accolades-title-hours-unit = h
+accolades-title-twitch = Twitch de { $name }
+accolades-title-twitch-own = Sua Twitch
+accolades-title-lifetime = Desde sempre no StreamNook
+accolades-title-top-emotes = Emotes mais usados
+accolades-title-accolades = Conquistas
+accolades-title-relics = Relíquias
+accolades-title-hidden-secret-hint = Uma conquista oculta.
+accolades-title-collected = Coletado
+
+# accolades.catalog.json — stats
+accolades-stat-hours-label = Horas assistidas
+accolades-stat-twitch-age-label = Tempo na Twitch
+accolades-stat-followers-label = Seguidores
+accolades-stat-account-type-label = Tipo de conta
+accolades-stat-messages-label = Mensagens enviadas
+accolades-stat-messages-caption = para o vazio
+accolades-stat-streams-label = Lives assistidas
+accolades-stat-subs-gifted-label = Subs presenteadas
+accolades-stat-cosmetics-label = Cosméticos
+accolades-stat-favorite-channel-label = Canal favorito
+accolades-stat-member-rank-label = Ranking de membro
+accolades-stat-views-label = Visualizações do perfil
+
+# accolades.catalog.json — member number names
+accolades-number-42 = A Resposta
+accolades-number-67 = Seis Sete
+accolades-number-69 = Nice
+accolades-number-141 = No Escuro
+accolades-number-404 = Não Encontrado
+accolades-number-420 = Blaze It
+accolades-number-666 = A Besta
+accolades-number-777 = Prêmio Máximo
+accolades-number-1337 = Leet
+accolades-number-9000 = Mais de 9000
+accolades-number-ends-in-67 = Quase Seis Sete
+
+# accolades.catalog.json — progress labels
+accolades-progress-messages = Mensagens enviadas
+accolades-progress-hours = Horas assistidas
+accolades-progress-streams = Lives assistidas
+accolades-progress-drops = Drops resgatados
+accolades-progress-points = Pontos do canal guardados
+accolades-progress-cosmetics = Cosméticos coletados
+accolades-progress-years = Anos na Twitch
+
+# accolades.catalog.json — accolades
+accolades-chatterbox-label = Tagarela
+accolades-chatterbox-goal = Envie 1.000 mensagens
+accolades-motormouth-label = Matraca
+accolades-motormouth-goal = Envie 10.000 mensagens
+accolades-yapper-label = Rei do Papo
+accolades-yapper-goal = Envie 50.000 mensagens
+accolades-marathoner-label = Maratonista
+accolades-marathoner-goal = Assista 100 horas
+accolades-nosleep-label = Sem Dormir
+accolades-nosleep-goal = Assista 1.000 horas
+accolades-grassless-label = Longe da Grama
+accolades-grassless-goal = Assista 5.000 horas
+accolades-surfer-label = Surfista de Canais
+accolades-surfer-goal = Assista 50 lives
+accolades-lurker-label = Lurker Oficial
+accolades-lurker-goal = Assista 250 lives
+accolades-dropgoblin-label = Goblin de Drops
+accolades-dropgoblin-goal = Resgate 25 drops
+accolades-dropdragon-label = Dragão de Drops
+accolades-dropdragon-goal = Resgate 100 drops
+accolades-hoarder-label = Acumulador de Pontos
+accolades-hoarder-goal = Guarde 100.000 pontos do canal
+accolades-tycoon-label = Magnata dos Pontos
+accolades-tycoon-goal = Guarde 1.000.000 pontos do canal
+accolades-collector-label = Colecionador
+accolades-collector-goal = Colete 5 cosméticos
+accolades-driplord-label = Mestre do Estilo
+accolades-driplord-goal = Colete 15 cosméticos
+accolades-veteran-label = Veterano
+accolades-veteran-goal = Esteja na Twitch há 5 anos
+accolades-ancient-label = Ancestral
+accolades-ancient-goal = Esteja na Twitch há 10 anos
+accolades-og-label = OG
+accolades-og-goal = Seja um dos primeiros 100 membros do StreamNook
+accolades-completionist-label = Com­ple­tis­ta
+accolades-completionist-goal = Quando não sobra mais nada para conquistar, esta aparece.
+accolades-triple-label = Ameaça Tripla
+accolades-triple-goal = Fale, assista e colecione até ir fundo nos três.
+accolades-palindrome-label = Palíndromo
+accolades-palindrome-goal = Um número que se lê igual de frente para trás e de trás para frente.
+accolades-nice-label = Nice
+accolades-nice-goal = Caia em um número que a internet nunca deixa você esquecer.
+accolades-insomniac-label = Incansável
+accolades-insomniac-goal = A notificação de teste realmente gostaria que você parasse.
+accolades-grand-finale-2026-label = Grande Final
+accolades-grand-finale-2026-goal = Fique um pouco sob o céu de aniversário.
+accolades-perfect-corner-label = Canto perfeito
+accolades-perfect-corner-goal = Espere tempo suficiente em um chat offline para vê-lo acertar bem no canto.
+accolades-shiny-peepo-label = Brilhante
+accolades-shiny-peepo-goal = Apenas alguns dos sapos tristes são dourados.
+accolades-worth-the-wait-label = Valeu a espera
+accolades-worth-the-wait-goal = Esteja esperando no chat offline de um canal quando a live finalmente começar.
+accolades-new-year-label = Ano-Novo
+accolades-new-year-goal = Abra o StreamNook perto do Ano-Novo (31 de dez a 1º de jan)
+accolades-valentines-label = Dia dos Namorados
+accolades-valentines-goal = Abra o StreamNook perto do Valentine's Day (14 de fev)
+accolades-st-patricks-label = São Patrício
+accolades-st-patricks-goal = Abra o StreamNook perto do Dia de São Patrício (17 de mar)
+accolades-april-fools-label = Dia da Mentira
+accolades-april-fools-goal = Abra o StreamNook no Dia da Mentira (1º de abr)
+accolades-may-fourth-label = 4 de Maio
+accolades-may-fourth-goal = Abra o StreamNook em 4 de maio
+accolades-halloween-label = Halloween
+accolades-halloween-goal = Abra o StreamNook perto do Halloween (31 de out)
+accolades-thanksgiving-label = Ação de Graças
+accolades-thanksgiving-goal = Abra o StreamNook perto do Dia de Ação de Graças (fim de nov)
+accolades-winter-holiday-label = Festas de Fim de Ano
+accolades-winter-holiday-goal = Abra o StreamNook nas festas de fim de ano (24 a 26 de dez)
+accolades-spring-label = Primavera
+accolades-spring-goal = Abra o StreamNook na primavera (20 de mar a 20 de jun)
+accolades-summer-label = Verão
+accolades-summer-goal = Abra o StreamNook no verão (21 de jun a 21 de set)
+accolades-fall-label = Outono
+accolades-fall-goal = Abra o StreamNook no outono (22 de set a 20 de dez)
+accolades-winter-label = Inverno
+accolades-winter-goal = Abra o StreamNook no inverno (21 de dez a 19 de mar)
+accolades-cake-day-label = Dia do Bolo
+accolades-cake-day-goal = Abra o StreamNook no aniversário da sua conta da Twitch
+accolades-cs2-major-cologne-2026-label = CS2 Major Colônia 2026
+accolades-cs2-major-cologne-2026-goal = Assista Counter-Strike no StreamNook durante o CS2 Major
+accolades-cs2-major-cologne-2026-hint-earned = Sintonizado durante o CS2 Major
+accolades-semiquincentennial-2026-label = 250º Aniver­sário
+accolades-semiquincentennial-2026-goal = Abra o StreamNook perto de 4 de julho de 2026 (3 a 5 de jul)
+accolades-semiquincentennial-2026-hint-earned = Duzentos e cinquenta anos do experimento, e você esteve sob o brilho do ducentésimo quinquagésimo.
+
+# settings_catalog.json — sections & row titles
+settings-section-streamnook = StreamNook
+settings-row-delay = Atraso
+settings-row-suggestions = Sugestões
+settings-row-platform-marks = Selos de plataforma
+settings-row-volume = Volume
+settings-row-replies-to-you = Respostas para você
+settings-row-flash = Piscar
+settings-row-dictionary = Dicionário
+settings-row-stay-paused-while-hovered = Manter pausado ao passar o mouse
+settings-row-resume-after = Retomar após
+settings-row-window = Janela
+settings-row-kinds = Tipos
+settings-row-drops = Drops
+settings-row-gap = Intervalo
+settings-row-custom-sounds = Sons personalizados
+settings-row-highlight-phrases = Destaques por frase
+settings-row-username-highlights = Destaques por nome de usuário
+settings-row-badge-highlights = Destaques por distintivo
+settings-row-custom-commands = Comandos personalizados
+settings-row-reminders = Lembretes
+settings-row-nicknames = Apelidos
+
+# settings_catalog.json — row descriptions
+settings-desc-keeps-your-place-in-each-7850 = Mantém o ponto em que você parou em cada VOD em todos os StreamNook conectados e salva na sua conta da Twitch.
+settings-desc-read-chat-in-your-language-9167 = Leia o chat no seu idioma. Traduza uma mensagem, um canal ou todos os chats, de todos os idiomas ou apenas dos que você escolher, mantendo emotes, menções e links intactos. A tradução roda neste dispositivo.
+settings-desc-when-a-channel-is-raising-487a = Quando um canal está arrecadando para caridade, um cartão no topo do chat mostra quanto já foi arrecadado, com um botão Doar.
+settings-desc-lists-every-gifted-viewer-in-f872 = Lista por padrão todos os espectadores presenteados no cartão em lote. Desative para mostrar os 8 primeiros com um botão '+N mais'.
+settings-desc-how-much-room-each-message-196e = Quanto espaço cada mensagem recebe: Confortável, Compacto ou Twitch.
+settings-desc-the-order-badges-sit-in-97e3 = A ordem em que os distintivos aparecem ao lado dos nomes, da esquerda para a direita.
+settings-desc-hold-the-mention-or-reply-ce93 = Mantém a cor da menção ou resposta atrás de toda a mensagem enquanto ela estiver na tela, em vez de apenas piscar.
+settings-desc-choose-whether-a-tinted-mention-bacf = Escolha se uma menção ou resposta colorida usa um degradê suave ou um fundo inteiro escurecido.
+settings-desc-scales-gifs-in-chat-relative-4962 = Ajusta o tamanho dos GIFs no chat em relação ao texto, com 1,00x sendo o tamanho padrão.
+settings-desc-shows-when-a-channel-limits-19b9 = Mostra quando um canal limita quem pode enviar mensagens, como modo só emotes, só seguidores ou modo lento. A caixa de mensagem exibe o modo e um pequeno ícone enquanto você digita.
+settings-desc-a-n-shows-beside-your-dee7 = Um +N aparece ao lado dos seus pontos do canal quando você ganha alguns: em cada ganho ou apenas em baús bônus.
+settings-desc-hides-your-bits-balance-on-a5ef = Oculta seu saldo de bits no botão da carteira e no cartão ao passar o mouse, mantendo os pontos do canal visíveis.
+settings-desc-suggest-emotes-only-for-a-fc0a = Sugere emotes apenas para palavras começadas com dois-pontos, como :lul, e nomes de usuários apenas após @.
+settings-desc-match-emote-names-from-the-7bd9 = Combina nomes de emotes a partir do início ou em qualquer parte ao digitar ou após dois-pontos.
+settings-desc-starts-with-needs-the-name-400e = "Começa com" exige que o nome comece pelo que você digitou; "Contém" encontra em qualquer parte do nome.
+settings-desc-keep-chat-paused-for-as-5ddc = Mantém o chat pausado enquanto o mouse permanecer sobre ele e só começa a contagem quando você o afastar.
+settings-desc-show-or-hide-the-bar-82b3 = Mostra ou oculta a barra acima do chat e permite escolher o que aparece e em que ordem: chats vinculados, visual e filtros, perfil do chat, guarda-roupa, espectadores, mensagem fixada, traduzir, buscar e janela destacada.
+settings-desc-collapse-or-number-runs-of-227e = Agrupa ou numera sequências de mensagens idênticas para manter ondas de copypasta compactas.
+settings-desc-one-line-every-delay-add-13dc = Uma linha a cada <delay>. Adicione --delay <ms> a um comando para alterar em uma única execução.
+settings-desc-loads-emotes-and-badges-from-bba5 = Carrega emotes e distintivos do disco: uma cópia fica salva neste iPhone após o primeiro download para que os canais carreguem quase instantaneamente. Desativado, tudo é baixado de novo a cada abertura.
+settings-desc-your-own-relay-addresses-one-105e = Seus próprios endereços de relay, um por linha.
+settings-desc-the-color-theme-for-the-9430 = O tema de cores de todo o aplicativo.
+settings-desc-choose-the-language-used-across-d92c = Escolha o idioma usado na interface e nos menus do StreamNook.
+settings-desc-the-interface-font-c1fa = A fonte da interface.
+settings-desc-when-a-channel-you-follow-8963 = Quando um canal que você segue entra ao vivo
+settings-desc-everything-you-follow-or-all-49de = Tudo o que você segue, ou todos exceto os canais silenciados
+settings-desc-when-someone-mentions-or-replies-0cc5 = Quando alguém menciona ou responde você
+settings-desc-when-someone-whispers-you-566f = Quando alguém envia um sussurro
+settings-desc-campaign-progress-and-claimable-rewards-77cf = Progresso de campanhas e recompensas para resgatar
+settings-desc-when-a-new-global-badge-b4a1 = Quando um novo distintivo global fica disponível
+settings-desc-your-login-written-without-the-8390 = Seu login escrito sem o @ também conta como menção.
+settings-desc-a-message-matching-one-of-025b = Uma mensagem com uma das suas palavras de destaque notifica você e vai para Menções.
+settings-desc-mentions-in-these-chats-never-3249 = Menções nesses chats nunca notificam você nem aparecem na lista de Menções.
+settings-desc-pushed-the-moment-a-channel-a749 = Enviado no instante em que um canal entra ao vivo.
+settings-desc-checking-less-often-uses-less-85f4 = Verificar com menos frequência economiza bateria.
+settings-desc-tint-your-own-outgoing-messages-7e8e = Colore suas próprias mensagens enviadas para facilitar encontrá-las em chats rápidos.
+settings-desc-highlight-the-raid-notice-row-c523 = Destaca a linha de aviso de raid quando uma raid chega.
+settings-desc-your-own-audio-files-up-17f5 = Seus próprios arquivos de áudio, de até 2 MB cada.
+settings-desc-flash-chat-messages-that-match-4ab0 = Faz piscar mensagens do chat que correspondam a palavras, nomes ou padrões específicos.
+settings-desc-always-highlight-messages-from-specific-7cb6 = Destaca sempre mensagens de usuários específicos pelo login.
+settings-desc-highlight-every-message-from-users-92d5 = Destaca todas as mensagens de usuários que usam um distintivo específico da Twitch.
+settings-desc-define-your-own-slash-commands-6950 = Defina seus próprios comandos com barra.
+settings-desc-post-a-message-into-a-56e8 = Envia uma mensagem no chat por temporizador ou palavra-chave.
+settings-desc-swipe-a-message-in-a-cc66 = Deslize uma mensagem em um canal que você modera para apagá-la, dar timeout ou banir o autor. Puxe mais para um timeout maior.
+settings-desc-the-four-timeout-lengths-on-3e51 = As quatro durações de timeout no cartão de usuário em canais que você modera, as mesmas quatro em todo lugar com timeout rápido.
+settings-desc-nicknames-youve-set-for-individual-548f = Apelidos que você definiu para usuários individuais do chat.
+
+# settings_catalog.json — search aliases
+settings-aliases-stream-switching = troca automática, próxima live, offline
+settings-aliases-follow-raids = raid, redirecionar, seguir raid
+settings-aliases-advance-queue-when-stream-ends = fila de transmissões, fila de lives, fila, próxima, avanço automático
+settings-aliases-switch-queue-if-category-changes = fila de transmissões, fila de lives, troca de categoria, troca de jogo, drops
+settings-aliases-skip-offline-queued-streams = fila de transmissões, fila de lives, pular offline, somente ao vivo
+settings-aliases-video-codecs = av1, h265, codec, hevc, h264, decodificar
+settings-aliases-start-timeout = tempo limite, início lento, timeout
+settings-aliases-when-you-unpause = retomar, despausar, ir ao vivo, alcançar, atraso após pausa
+settings-aliases-picture-in-picture = pip, janela flutuante, mini player, só áudio, segundo plano
+settings-aliases-background-play = picture in picture, pip, só áudio, áudio em segundo plano, tela bloqueada
+settings-aliases-zoom-to-fill = zoom, preencher, cortar, pinça, proporção, esticar, tela cheia
+settings-aliases-brightness-and-volume-swipes = gestos, brilho, deslizar volume, deslizar
+settings-aliases-start-quality = qualidade, resolução, 1080p, fonte, dados
+settings-aliases-start-muted = mudo, silenciar, som
+settings-aliases-start-volume = volume, intensidade
+settings-aliases-resume-vods = continuar, retomar, posição vod, onde parei, transmissão passada
+settings-aliases-device-sync = sincronizar, entre dispositivos, vod, posição
+settings-aliases-low-latency = latência, atraso, tempo real, baixa latência
+settings-aliases-buffer = buffer, travamento, lag, carregamento
+settings-aliases-your-songs = histórico de músicas, músicas identificadas, lembrar músicas
+settings-aliases-target-latency = atraso, atrás do vivo, latência
+settings-aliases-languages = idioma, lives estrangeiras, só português, idioma da live, kick
+settings-aliases-chat-profiles = perfis, perfil de chat, predefinições, assistindo, transmitindo, moderando, chat rápido
+settings-aliases-chat-translation = traduzir, tradução, tradução automática, idioma, idiomas baixados, offline, privacidade
+settings-aliases-layout = paisagem, chat tela cheia, deitado
+settings-aliases-keep-screen-on = tela, suspender, acordada, manter ligada
+settings-aliases-hype-train-bar = hype train, ocultar hype train, barra de progresso
+settings-aliases-level-up-confetti = confete, desativar confete, hype train
+settings-aliases-confetti-cleanup = confete, limpar confete, hype train, subir nível
+settings-aliases-delay = temporizador confete, segundos, atraso
+settings-aliases-fundraiser-card = doar, caridade, arrecadação, beneficente
+settings-aliases-merged-feed = chat combinado, multiplataforma, chat kick, chat youtube
+settings-aliases-polls = enquete, votação
+settings-aliases-predictions = previsão, aposta
+settings-aliases-redemptions = pontos do canal, recompensas, resgates
+settings-aliases-redemption-style = estilo mensagem destacada, degradê, sólido, borda
+settings-aliases-redemption-color = cor mensagem destacada, cor de resgate
+settings-aliases-show-all-recipients = destinatários de subs, expandir presentes, nomes
+settings-aliases-event-style = estilo, visual, destaque, linha simples, subs, resubs, sequências
+settings-aliases-arrival-effect = brilho, cintilação, reflexo
+settings-aliases-event-text = texto, modelo, texto personalizado
+settings-aliases-shown-events = plataformas, sequência de visualização, resub, subs, ocultar eventos, marcos
+settings-aliases-collapsed = mensagem fixada, fixar, pin
+settings-aliases-style = visual, ocultar fixada, prévia, barra, cápsula
+settings-aliases-chat-background = fundo, padrão, papel de parede, brilho, pontos, grade, aurora, vinheta
+settings-aliases-spacing = espaçamento, compacto, densidade
+settings-aliases-padding-style = confortável, compacto, twitch, preenchimento, densidade
+settings-aliases-text-size = tamanho da fonte, texto maior, zoom
+settings-aliases-italic-me-messages = /me, ação, itálico, inclinado, normal
+settings-aliases-paint-me-messages = /me, ação, paint 7tv, pintura 7tv, cor do nome
+settings-aliases-older-messages = opacidade histórico, escurecer mensagens antigas
+settings-aliases-timestamps = hora, relógio, horário
+settings-aliases-position = posição do horário, própria linha, nova linha, ao lado
+settings-aliases-name-style = usuário, separador, dois-pontos
+settings-aliases-badges = distintivo moderador, distintivo inscrito, vip
+settings-aliases-add-on-badges = distintivos de terceiros, 7tv, ffz, chatterino, badgehq, ocultar serviço
+settings-aliases-collapse-badges = distintivos antes de +n, recolher distintivos, limite, excedente
+settings-aliases-badge-order = ordem dos distintivos, reorganizar, mover distintivos, trocar
+settings-aliases-profile-pictures = avatar, foto de perfil, pfp
+settings-aliases-animation = emotes gif, emotes animados, congelar emotes
+settings-aliases-mention-sound = ping, som de notificação, som de alerta
+settings-aliases-pin-mentions = menções fixadas, manter no topo, menções perdidas
+settings-aliases-for = duração da fixação
+settings-aliases-most-at-once = limite de fixados, máximo de menções fixadas
+settings-aliases-highlight = cor de menção, cor de destaque
+settings-aliases-keep-tinted = fundo de menção, destaque persistente, colorir mensagem inteira
+settings-aliases-fill = preenchimento total, destaque sólido
+settings-aliases-vibration = háptico, vibrar, vibração
+settings-aliases-paint = paint 7tv, paint de menção, pintura 7tv, cor do nome
+settings-aliases-reply-preview = contexto, estilo de resposta
+settings-aliases-emoji-style = emoji, emoji apple, twemoji
+settings-aliases-smiley-style = carinhas, emoticons, robôs, roxo, macacos, prime, turbo, :)
+settings-aliases-personal-emotes = emotes pessoais 7tv, conjunto pessoal
+settings-aliases-blur-unlisted-7tv-emotes = emotes não listados, borrar 7tv, nsfw, não aprovados
+settings-aliases-emote-words = nomes de emotes, legendas de emotes, chat legível, nome ao lado do emote
+settings-aliases-word-size = tamanho texto emote, tamanho legenda
+settings-aliases-sentences-only = spam de emotes, apenas frases
+settings-aliases-gifs = gif, gifs
+settings-aliases-size = tamanho de gif
+settings-aliases-notices = avisos 7tv, alterações emotes 7tv, emote adicionado
+settings-aliases-effects = efeitos ffz, frankerfacez, modificadores ffz
+settings-aliases-modifiers = bttv, betterttv, modificadores bttv, modificadores de emotes
+settings-aliases-show-emote-modifier-text = texto modificador, códigos, modificadores ocultos, bttv, ffz
+settings-aliases-spellcheck = ortografia, correção automática, dicionário
+settings-aliases-default-emote-tab = seletor de emotes, aba padrão, recentes, favoritos, 7tv
+settings-aliases-inbox-button = menções, caixa de entrada, canhoto, destro, inverter
+settings-aliases-wallet-balance = saldo de pontos, pontos do canal, bits, carteira
+settings-aliases-show-gains = pontos, pontos do canal, carteira, baú
+settings-aliases-hide-bits-balance = bits, ocultar bits, saldo de bits, carteira
+settings-aliases-only-after-a-colon = dois-pontos, ao digitar, sugestões discretas
+settings-aliases-emote-matching = começa com, contém, correspondência, sugestões
+settings-aliases-bonus-chests = pontos do canal, resgate automático, baú
+settings-aliases-drops-progress = drops, progresso de drops, recompensas
+settings-aliases-deleted-messages = timeout, ban, moderação, riscado
+settings-aliases-hover-pause = pausar ao passar mouse, pausar chat, congelar chat, parar rolagem
+settings-aliases-stay-paused-while-hovered = manter pausado, segurar ao passar mouse
+settings-aliases-resume-after = atraso para retomar, espera
+settings-aliases-message-history = histórico, buffer, limite de mensagens
+settings-aliases-message-batching = agrupamento, intervalo de envio, limitar chat, desacelerar chat
+settings-aliases-show-the-bar = cabeçalho do chat, ocultar barra, barra de ferramentas, buscar, destacar
+settings-aliases-collapse-repeats = modo, repetidas, spam, mensagens duplicadas, copypasta
+settings-aliases-speed = spam, pirâmide, velocidade
+settings-aliases-link-previews = estilo, visual, prévia de links
+settings-aliases-known-bots = nightbot, streamelements, moobot, ocultar bots
+settings-aliases-hidden-everywhere = em todo lugar, ocultar usuário, bloquear, ignorar
+settings-aliases-hidden-per-channel = por canal
+settings-aliases-bot-commands = ocultar comandos, !commands
+settings-aliases-ignored-phrases = filtrar palavras, bloquear palavras, silenciar palavras, lista negra
+settings-aliases-disk-cache = armazenamento, cache de emotes
+settings-aliases-storage = limpar cache, liberar espaço
+settings-aliases-detailed-log = logs, depuração, diagnóstico
+settings-aliases-log-export = compartilhar logs, relatório de erro
+settings-aliases-activity-counts = mensagens enviadas, estatísticas
+settings-aliases-vod-positions = vod, privacidade, continuar assistindo
+settings-aliases-missed-mentions = menções, privacidade
+settings-aliases-privacy-policy = privacidade, excluir meus dados, lgpd
+settings-aliases-ad-free-playback = anúncios, adblock, sem anúncios, comerciais, proxy
+settings-aliases-relays = relay, proxy, proxies, ttv lol
+settings-aliases-theme = cor, modo escuro, aparência, dracula, oled, tema
+settings-aliases-app-language = idioma, português, language, langue, sprache, 言語, região
+settings-aliases-glassiness = transparência, desfoque, vidro fosco, sólido, opaco
+settings-aliases-font = fonte, tipografia, satoshi
+settings-aliases-notifications = alertas, push, notificar
+settings-aliases-live-channels = ao vivo, live começou, online
+settings-aliases-which-channels = silenciar alertas, silenciar canal
+settings-aliases-mentions-and-replies = menções, respostas, pings, @, notificações
+settings-aliases-whispers = sussurros, mensagens diretas, dms, notificações de sussurros
+settings-aliases-emote-drops = catálogo de emotes, emotes temporários, recompensas de emotes
+settings-aliases-welcome-back = saudação, aviso de entrada, pequenos avisos
+settings-aliases-drop-claimed = drop resgatado, aviso de drop, pequenos avisos
+settings-aliases-copied = área de transferência, aviso de cópia, pequenos avisos
+settings-aliases-quality-changes = troca de qualidade, pequenos avisos
+settings-aliases-stream-restarted = aviso de reinício, pequenos avisos
+settings-aliases-resumed-video = retomado de, pequenos avisos
+settings-aliases-emote-chests = emotes lendários, faixa de baús, pequenos avisos
+settings-aliases-counts-as-a-mention = regras de menção, o que conta, correspondência
+settings-aliases-name-without = usuário, nome puro, sem arroba
+settings-aliases-display-name = apelido, nome, nome de exibição
+settings-aliases-highlight-words = destaques por frase, palavras-chave
+settings-aliases-muted-chats = silenciar chat, silenciar menções, chat silencioso
+settings-aliases-mentions-while-youre-away = ausente, app fechado, menções offline, push, outros chats, sincronizar, todos os dispositivos
+settings-aliases-messages-a-minute = automações, regras, ritmo, mensagens por minuto, taxa
+settings-aliases-post-in-other-channels = outros chats, outros canais, automações
+settings-aliases-chat-notes = automações, notas
+settings-aliases-new-people-to-whisper-a-day = sussurros por dia, sussurros, automações, dms
+settings-aliases-first-time-chatters = primeira mensagem, novo no chat, destaques de eventos
+settings-aliases-returning-chatters = usuários retornando, destaques de eventos
+settings-aliases-your-own-messages = suas próprias mensagens, destaques de eventos
+settings-aliases-raid-announcements = avisos de raid, destaques de eventos
+settings-aliases-custom-sounds = arquivo de som, áudio, mp3
+settings-aliases-images-tab = foto, imagem, enviar, anexar, mandar imagem
+settings-aliases-where-images-go = hospedagem de imagens, nuuls, kappa, kappa.lol, imgdrip, catbox, litterbox, uguu
+settings-aliases-highlight-phrases = palavras-chave, palavras destacadas, alertas
+settings-aliases-tier-highlights = etéreo, mítico, nível streamnook, destaque membro, distintivo, streamnook
+settings-aliases-streamnook-user-alerts = usuário streamnook, canal em segundo plano, alerta de membro, streamnook
+settings-aliases-custom-commands = comandos com barra, macros, atalhos
+settings-aliases-swipe-to-moderate = deslizar, controle mod, deslizar para timeout, mod, moderador
+settings-aliases-left-handed-swipes = canhoto, ambidestro, inverter gesto, direção, deslizar para responder
+settings-aliases-length = distância de deslize, alcance
+settings-aliases-steps = etapas de timeout, durações, apagar, banir
+settings-aliases-hold-menu-buttons = menu ao segurar, pressionar e segurar, toque longo, botões mod
+settings-aliases-timeout-lengths = timeout, predefinições, mod, moderador, duração de ban
+settings-aliases-card-buttons = ações mod personalizadas, botões mod, avisar, moderador
+settings-aliases-nicknames = renomear usuário, apelido, alias
+settings-aliases-messages-first = cartão de usuário, cartão de perfil, mensagens recentes, histórico do chat
 chat-mod-notice-unnamed-user = Um usuário
-chat-mod-notice-timed-out = { $user } levou timeout por { $duration }.
-chat-mod-notice-banned = { $user } foi banido.
 chat-mod-notice-removed = As mensagens de { $user } foram removidas.
-chat-mod-notice-cleared = O chat foi limpo por um moderador.
 chat-mod-notice-deleted = A mensagem de { $user } foi apagada por um moderador.
 chat-mod-notice-deleted-reason = A mensagem de { $user } foi apagada ({ $reason }).
 settings-aliases-action-notices = ban, banido, timeout, aviso, avisos de moderação, apagado
@@ -10999,3 +18929,4 @@ settings-row-leaderboard-shimmer-desc = Anima o brilho ouro, prata e bronze nos 
 settings-desc-animates-the-gold-silver-and-8877 = Anima o brilho ouro, prata e bronze nos três primeiros canais do ranking de pontos em Estatísticas.
 channel-points-leaderboard-shimmer-off = Desativar brilho do ranking
 channel-points-leaderboard-shimmer-on = Ativar brilho do ranking
+settings-desc-show-ban-timeout-and-deletion-717b = Exibe avisos de banimento, timeout e exclusão diretamente no chat como uma linha extra do sistema quando um moderador aplica timeout, bane ou apaga uma mensagem (além do riscado que você já vê). Anteriormente "Anunciar ações de moderação no chat".

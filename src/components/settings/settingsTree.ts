@@ -23,7 +23,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { SettingsTab } from '../../stores/AppStore';
+import type { TranslateFn } from '../../i18n';
 import type { SettingsIndexEntry } from './searchIndex';
+import { slugifyKey } from './_primitives';
 import { sectionIdFromLabel } from './sectionId';
 
 export type SettingsGroupId = 'watching' | 'chat' | 'creator' | 'app';
@@ -484,16 +486,48 @@ export function settingsSearchGroup(
   };
 }
 
+const CHAT_SUBPAGE_KEY: Record<ChatSubpage, string> = {
+  layout: 'settings-page-chat-layout',
+  events: 'settings-page-chat-events',
+  highlights: 'settings-page-chat-highlights',
+  input: 'settings-page-chat-input',
+};
+
+function displayTopTabKey(tab: string): string {
+  switch (tab) {
+    case 'Overlay':
+      return 'settings-page-overlay';
+    case 'Keybindings':
+    case 'Command Palette':
+      return 'settings-page-shortcuts';
+    case 'Cache':
+    case 'Backup':
+      return 'settings-page-storage';
+    default:
+      return `settings-page-${slugifyKey(tab)}`;
+  }
+}
+
 /** Secondary subtitle shown under Settings entries in the Ctrl+K Command Palette. */
-export function settingsPaletteSubtitle(tab: SettingsTab, section?: string, sectionId?: string): string {
+export function settingsPaletteSubtitle(
+  t: TranslateFn,
+  tab: SettingsTab,
+  section?: string,
+  sectionId?: string,
+): string {
   if (!section && !sectionId) {
-    if (tab === 'Keybindings' || tab === 'Command Palette') return 'Settings · Shortcuts';
-    if (tab === 'Cache' || tab === 'Backup') return 'Settings · Storage & Backup';
-    return 'Settings';
+    if (tab === 'Keybindings' || tab === 'Command Palette') {
+      return t('settings-tree-palette-subtitle-page', { page: t('settings-page-shortcuts') });
+    }
+    if (tab === 'Cache' || tab === 'Backup') {
+      return t('settings-tree-palette-subtitle-page', { page: t('settings-page-storage') });
+    }
+    return t('common-settings');
   }
   if (tab === 'Chat') {
-    const sub = CHAT_SUBPAGE_LABEL[chatSubpageForSection(section, sectionId)];
-    return `Settings · Chat › ${sub}`;
+    const sub = chatSubpageForSection(section, sectionId);
+    return t('settings-tree-palette-subtitle-chat', { subpage: t(CHAT_SUBPAGE_KEY[sub]) });
   }
-  return `Settings · ${displayTopTab(tab)}`;
+  const top = displayTopTab(tab);
+  return t('settings-tree-palette-subtitle-page', { page: t.or(displayTopTabKey(tab), top) });
 }

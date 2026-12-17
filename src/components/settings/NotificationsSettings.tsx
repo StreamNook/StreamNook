@@ -20,6 +20,7 @@ import { SettingsSection, SettingsRow } from './_primitives';
 import { SoundVolume } from './SoundControls';
 import { useSettingReset } from './settingReset';
 import { t as translate, useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import { InlineSlider, SubControl, SubControls } from '../plugins/settingsPageKit';
 import { useSoundOptions } from '../../hooks/useSoundOptions';
 import { playTestNotificationSound } from '../../utils/notificationSound';
@@ -171,6 +172,7 @@ const TryButton = ({ onClick }: { onClick: () => void }) => {
 
 const NotificationsSettings = () => {
   const t = useT();
+  const fmt = useFormat();
   const settings = useAppStore((s) => s.settings);
   const { updateSettings, addToast } = useAppStore.getState();
   const resetFor = useSettingReset();
@@ -251,7 +253,7 @@ const NotificationsSettings = () => {
   const rawMuted = liveNotifications.muted_live_channels?.length ?? 0;
   const listLoaded = alertChannels.list !== null || alertChannels.failed;
   const mutedCount = !listLoaded ? undefined : (alertChannels.list?.muted_count ?? null);
-  const whichChannelsSummary = whichChannelsDetail(mutedCount, rawMuted);
+  const whichChannelsSummary = whichChannelsDetail(mutedCount, rawMuted, t, fmt);
 
   // System notifications on a Mac need its permission, asked the first time
   // they would be used: when they are turned on, or when a type is turned on
@@ -608,8 +610,9 @@ const NotificationsSettings = () => {
                   <SettingsRow
                     key={notice.id}
                     title={notice.title}
+                    shownTitle={t.or(`notice-type-${notice.id}-title`, notice.title)}
                     onReset={resetFor(notice.setting)}
-                    description={notice.detail}
+                    description={t.or(`notice-type-${notice.id}-detail`, notice.detail)}
                     control={
                       <Toggle
                         enabled={on}

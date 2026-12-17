@@ -1,6 +1,8 @@
 // Types for the plugin host UI. Mirrors the Rust types in
 // src-tauri/src/plugin_host/ and the contract in docs/plugins/.
 
+import type { TranslateFn } from '../i18n';
+
 export type PluginTier = 'A' | 'B' | 'C';
 
 export interface GrantedCaps {
@@ -260,74 +262,77 @@ export interface PanelSchema {
 export type PanelValues = Record<string, boolean | number | string | string[]>;
 
 // The exact consent lines from docs/plugins/CAPABILITIES.md, rendered verbatim.
-export function homeLine(home: PluginHome | null | undefined): string | null {
+export function homeLine(home: PluginHome | null | undefined, t: TranslateFn): string | null {
   if (!home) return null;
-  if (home.slot === 'drops.settings') return `Adds a Settings tab to ${home.place}`;
-  if (home.slot === 'integrations.settings') return 'Adds a card to Settings > Integrations';
+  if (home.slot === 'drops.settings') return t('plugins-home-drops', { place: home.place });
+  if (home.slot === 'integrations.settings') return t('plugins-home-integrations');
   return null;
 }
 
-export function consentButtonLabel(action: ConsentSubject['action']): string {
-  return action === 'Install' ? 'Install and turn on' : action;
+export function consentButtonLabel(action: ConsentSubject['action'], t: TranslateFn): string {
+  if (action === 'Install') return t('plugins-consent-install');
+  if (action === 'Enable') return t('plugins-consent-enable');
+  return t('plugins-consent-update');
 }
 
 export function capabilityLines(
   caps: GrantedCaps,
-  home?: PluginHome | null
+  t: TranslateFn,
+  home?: PluginHome | null,
 ): { text: string; warning: boolean }[] {
   const lines: { text: string; warning: boolean }[] = [];
   const watchEvents = ['on_stream_start', 'on_stream_stop', 'on_channel_change', 'on_watch_tick'];
   if (caps.events.some((e) => watchEvents.includes(e))) {
-    lines.push({ text: 'Knows which channel you are watching', warning: false });
+    lines.push({ text: t('plugins-cap-watching'), warning: false });
   }
   if (caps.events.includes('on_followed_live')) {
-    lines.push({ text: 'Sees which channels you follow are live', warning: false });
+    lines.push({ text: t('plugins-cap-followed-live'), warning: false });
   }
   if (caps.events.includes('on_chat_message')) {
-    lines.push({ text: 'Sees chat messages in channels you open', warning: false });
+    lines.push({ text: t('plugins-cap-chat-messages'), warning: false });
   }
   if (caps.events.includes('on_settings_change')) {
-    lines.push({ text: 'Is told when certain app settings change', warning: false });
+    lines.push({ text: t('plugins-cap-settings-change'), warning: false });
   }
   if (caps.host_methods.includes('get_followed_live')) {
-    lines.push({ text: 'Can ask for your list of live followed channels', warning: false });
+    lines.push({ text: t('plugins-cap-ask-followed-live'), warning: false });
   }
   if (caps.host_methods.includes('set_upstream')) {
-    lines.push({ text: 'Can supply the video source the player uses', warning: false });
+    lines.push({ text: t('plugins-cap-video-source'), warning: false });
   }
   if (caps.host_methods.includes('notify')) {
-    lines.push({ text: 'Can show you notifications', warning: false });
+    lines.push({ text: t('plugins-cap-notify'), warning: false });
   }
-  const placed = homeLine(home);
+  const placed = homeLine(home, t);
   if (placed) {
     lines.push({ text: placed, warning: false });
   } else if (caps.ui.includes('panel') || caps.host_methods.includes('register_panel')) {
-    lines.push({ text: 'Adds a settings panel inside StreamNook', warning: false });
+    lines.push({ text: t('plugins-cap-settings-panel'), warning: false });
   }
   for (const kind of caps.credentials) {
     if (kind === 'twitch.android') {
       lines.push({
-        text: 'Uses your Twitch login, so it can act on your account (watch, claim, and the like)',
+        text: t('plugins-cap-twitch-login'),
         warning: true,
       });
     }
   }
   if (caps.network === 'external') {
     lines.push({
-      text: 'Makes its own network connections; StreamNook does not route this traffic',
+      text: t('plugins-cap-network-external'),
       warning: false,
     });
   } else if (caps.network === 'none') {
-    lines.push({ text: 'Makes no network connections of its own', warning: false });
+    lines.push({ text: t('plugins-cap-network-none'), warning: false });
   }
   if (caps.provides && caps.provides.length > 0) {
-    lines.push({ text: "Powers some of the app's built-in controls", warning: false });
+    lines.push({ text: t('plugins-cap-built-in-controls'), warning: false });
   }
   return lines;
 }
 
-export const TIER_LABEL: Record<PluginTier, string> = {
-  A: 'Standard',
-  B: 'Extended',
-  C: 'Advanced',
+export const TIER_LABEL_KEY: Record<PluginTier, string> = {
+  A: 'plugins-tier-standard',
+  B: 'plugins-tier-extended',
+  C: 'plugins-tier-advanced',
 };

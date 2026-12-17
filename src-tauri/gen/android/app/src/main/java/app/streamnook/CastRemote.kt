@@ -279,18 +279,29 @@ object CastRemote {
     val app = appContext ?: return
     if (!isCasting) return
     MediaPlaybackService.castWanted = true
-    val on = if (deviceName.isEmpty()) "the TV" else deviceName
+    val lctx = AppLocale.context(app)
+    val resolvedTitle = cardTitle.ifEmpty {
+      if (deviceName.isEmpty()) {
+        lctx.getString(R.string.sn_cast_card_title_tv)
+      } else {
+        lctx.getString(R.string.sn_cast_card_title_device, deviceName)
+      }
+    }
+    val resolvedArtist = if (cardSubtitle.isEmpty()) {
+      "StreamNook"
+    } else if (deviceName.isEmpty()) {
+      lctx.getString(R.string.sn_cast_card_subtitle_tv, cardSubtitle)
+    } else {
+      lctx.getString(R.string.sn_cast_card_subtitle_device, cardSubtitle, deviceName)
+    }
     val intent = Intent(app, MediaPlaybackService::class.java).apply {
       action = if (MediaPlaybackService.isRunning) {
         MediaPlaybackService.ACTION_UPDATE
       } else {
         MediaPlaybackService.ACTION_START
       }
-      putExtra(MediaPlaybackService.EXTRA_TITLE, cardTitle.ifEmpty { "Casting to $on" })
-      putExtra(
-        MediaPlaybackService.EXTRA_ARTIST,
-        if (cardSubtitle.isEmpty()) "StreamNook" else "$cardSubtitle, on $on",
-      )
+      putExtra(MediaPlaybackService.EXTRA_TITLE, resolvedTitle)
+      putExtra(MediaPlaybackService.EXTRA_ARTIST, resolvedArtist)
       putExtra(MediaPlaybackService.EXTRA_PLAYING, playing)
     }
     try {

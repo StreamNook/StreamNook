@@ -377,7 +377,7 @@ function BroadcastTimelineBar({
         ? t('broadcast-timeline-live')
         : onMark
           ? t('broadcast-timeline-left-here', { time: formatVodTime(at) })
-          : `${formatVodTime(at)} · ${formatAgo(behind)}`;
+          : `${formatVodTime(at)} · ${formatAgo(behind, t)}`;
     const speed = drag != null ? dragSpeedLabel(dragRate) : '';
     if (speed) tip = `${tip} · ${speed}`;
   }

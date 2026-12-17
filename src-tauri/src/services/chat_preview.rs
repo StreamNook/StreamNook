@@ -11,8 +11,10 @@
 
 use crate::models::chat_layout::{ChatMessage, LayoutResult};
 use crate::services::chat_rules::ChatRules;
+use crate::services::i18n::{t, t_args};
 use crate::services::irc_service::IrcService;
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 
 /// An old send time: nothing treats these rows as live arrivals (sounds,
 /// title flashes). `fresh` rows get the current time so their arrival effects
@@ -196,12 +198,19 @@ fn lines(ask: &PreviewAsk, you_login: &str, you_id: &str) -> Vec<String> {
     let now = chrono::Utc::now().timestamp_millis();
     let you_name = if ask.you_name.is_empty() { you_login } else { ask.you_name.as_str() };
     let you_color = if ask.you_color.is_empty() { "#9147FF" } else { ask.you_color.as_str() };
-    let mention_text = format!("@{you_name} what are your settings ICANT");
+    let mention_text = t_args(
+        "rs-chat-preview-mention",
+        &[("user", FluentValue::from(you_name))],
+    );
     // A greeting to the streamer of the chat being shown (a real name, so the
     // @mention resolves like any other).
-    let streamer_hello = format!("@{} hydrate", ask.channel);
+    let streamer_hello = t_args(
+        "rs-chat-preview-streamer-hello",
+        &[("channel", FluentValue::from(ask.channel.as_str()))],
+    );
     let mention_ts = if ask.fresh { now } else { OLD_TS };
-    let you = |text: &'static str| {
+    let you_look = t("rs-chat-preview-you-look");
+    let you = |text: &str| {
         let mut l = Line::new("lc-you", you_login, you_color, text);
         l.name = you_name;
         l.user_id = you_id;
@@ -212,31 +221,43 @@ fn lines(ask: &PreviewAsk, you_login: &str, you_id: &str) -> Vec<String> {
         l.ts = mention_ts;
         l.privmsg(ask)
     };
-    let reply_text = format!("@{you_name} clean, love it");
+    let reply_text = t_args(
+        "rs-chat-preview-reply",
+        &[("user", FluentValue::from(you_name))],
+    );
     let reply = Line::new("lc-reply", "night_owl_nia", "#DA70D6", &reply_text)
         .badges("subscriber/3", "subscriber/3")
         .tag("reply-parent-msg-id", "lc-you")
         .tag("reply-parent-user-id", you_id)
         .tag("reply-parent-user-login", you_login)
         .tag("reply-parent-display-name", you_name)
-        .tag("reply-parent-msg-body", "this is how i look in chat")
+        .tag("reply-parent-msg-body", you_look.as_str())
         .tag("reply-thread-parent-msg-id", "lc-you")
         .tag("reply-thread-parent-user-login", you_login)
         .privmsg(ask);
-    let first = Line::new("lc-first", "saltwater_sam", "#DAA520", "hi! first stream i caught live HeyGuys")
+    let first = Line::new("lc-first", "saltwater_sam", "#DAA520", &t("rs-chat-preview-first-msg"))
         .emotes(&[HEY_GUYS])
         .tag("first-msg", "1")
         .privmsg(ask);
-    let resub = Line::new("lc-resub", "bram_jam", "#FF4500", "still skips every chest NotLikeThis")
+    let resub = Line::new("lc-resub", "bram_jam", "#FF4500", &t("rs-chat-preview-resub-msg"))
         .badges("subscriber/12", "subscriber/14")
         .emotes(&[NOT_LIKE_THIS])
         .tag("msg-id", "resub")
         .tag("msg-param-cumulative-months", "14")
         .tag("msg-param-sub-plan", "1000")
-        .tag("msg-param-sub-plan-name", "Channel Subscription")
-        .tag("system-msg", "bram_jam subscribed at Tier 1. They've subscribed for 14 months!")
+        .tag("msg-param-sub-plan-name", t("rs-chat-preview-sub-plan-name"))
+        .tag(
+            "system-msg",
+            t_args(
+                "rs-chat-preview-resub-system",
+                &[
+                    ("user", FluentValue::from("bram_jam")),
+                    ("months", FluentValue::from(14_i64)),
+                ],
+            ),
+        )
         .usernotice(ask);
-    let cheer = Line::new("lc-cheer", "bits_and_bobs", "#DAA520", "Cheer100 clutch tax")
+    let cheer = Line::new("lc-cheer", "bits_and_bobs", "#DAA520", &t("rs-chat-preview-cheer-msg"))
         .badges("bits/1000,subscriber/6", "subscriber/7")
         .tag("bits", "100")
         .privmsg(ask);
@@ -250,14 +271,32 @@ fn lines(ask: &PreviewAsk, you_login: &str, you_id: &str) -> Vec<String> {
                 .tag("msg-param-displayName", "CozyKettle")
                 .tag("msg-param-login", "cozykettle")
                 .tag("msg-param-viewerCount", "38")
-                .tag("system-msg", "38 raiders from CozyKettle have joined!")
+                .tag(
+                    "system-msg",
+                    t_args(
+                        "rs-chat-preview-raid-system",
+                        &[
+                            ("count", FluentValue::from(38_i64)),
+                            ("user", FluentValue::from("CozyKettle")),
+                        ],
+                    ),
+                )
                 .usernotice(ask),
             Line::new("lc-mystery", "tiny_tornado", "#FF7F50", "")
                 .badges("sub-gifter/50,subscriber/6", "subscriber/6")
                 .tag("msg-id", "submysterygift")
                 .tag("msg-param-mass-gift-count", "5")
                 .tag("msg-param-sub-plan", "1000")
-                .tag("system-msg", "tiny_tornado is gifting 5 Tier 1 Subs to the community!")
+                .tag(
+                    "system-msg",
+                    t_args(
+                        "rs-chat-preview-mystery-gift-system",
+                        &[
+                            ("user", FluentValue::from("tiny_tornado")),
+                            ("count", FluentValue::from(5_i64)),
+                        ],
+                    ),
+                )
                 .usernotice(ask),
             Line::new("lc-gift", "tiny_tornado", "#FF7F50", "")
                 .badges("sub-gifter/50,subscriber/6", "subscriber/6")
@@ -265,30 +304,49 @@ fn lines(ask: &PreviewAsk, you_login: &str, you_id: &str) -> Vec<String> {
                 .tag("msg-param-recipient-display-name", "quiet_quill")
                 .tag("msg-param-recipient-user-name", "quiet_quill")
                 .tag("msg-param-sub-plan", "1000")
-                .tag("system-msg", "tiny_tornado gifted a Tier 1 sub to quiet_quill!")
+                .tag(
+                    "system-msg",
+                    t_args(
+                        "rs-chat-preview-sub-gift-system",
+                        &[
+                            ("giver", FluentValue::from("tiny_tornado")),
+                            ("recipient", FluentValue::from("quiet_quill")),
+                        ],
+                    ),
+                )
                 .usernotice(ask),
             cheer,
-            Line::new("lc-highlighted", "fernlight", "#4FC3F7", "please notice me this time")
+            Line::new("lc-highlighted", "fernlight", "#4FC3F7", &t("rs-chat-preview-highlighted-msg"))
                 .tag("msg-id", "highlighted-message")
                 .privmsg(ask),
-            Line::new("lc-announce", "marlowe", "#9ACD32", "giveaway at 500 followers, stay tuned")
+            Line::new("lc-announce", "marlowe", "#9ACD32", &t("rs-chat-preview-announcement-msg"))
                 .badges("moderator/1", "")
                 .tag("msg-id", "announcement")
                 .tag("msg-param-color", "PRIMARY")
                 .usernotice(ask),
-            Line::new("lc-streak", "quietcomet", "#B39DDB", "here every night lol")
+            Line::new("lc-streak", "quietcomet", "#B39DDB", &t("rs-chat-preview-streak-msg"))
                 .tag("msg-id", "viewermilestone")
                 .tag("msg-param-category", "watch-streak")
                 .tag("msg-param-value", "12")
                 .tag("msg-param-copoReward", "450")
-                .tag("system-msg", "quietcomet watched 12 consecutive streams this month and sparked a watch streak!")
+                .tag(
+                    "system-msg",
+                    t_args(
+                        "rs-chat-preview-streak-system",
+                        &[
+                            ("user", FluentValue::from("quietcomet")),
+                            ("count", FluentValue::from(12_i64)),
+                        ],
+                    ),
+                )
                 .usernotice(ask),
         ],
         "names" => vec![
             // The broadcaster of the chat the rows are parsed for: you, when it
             // is your own chat.
             {
-                let mut l = Line::new("lc-streamer", ask.channel.as_str(), "#E0457B", "ok this is the one, i can feel it")
+                let text = t("rs-chat-preview-streamer-msg");
+                let mut l = Line::new("lc-streamer", ask.channel.as_str(), "#E0457B", &text)
                     .badges("broadcaster/1,partner/1", "");
                 if ask.channel.eq_ignore_ascii_case(you_login) {
                     l.name = you_name;
@@ -297,97 +355,111 @@ fn lines(ask: &PreviewAsk, you_login: &str, you_id: &str) -> Vec<String> {
                 }
                 l.privmsg(ask)
             },
-            Line::new("lc-mod", "marlowe", "#1E90FF", "keep it kind in here CoolCat")
+            Line::new("lc-mod", "marlowe", "#1E90FF", &t("rs-chat-preview-mod-msg"))
                 .badges("moderator/1,subscriber/24,premium/1", "subscriber/26")
                 .emotes(&[COOL_CAT])
                 .privmsg(ask),
             Line::new("lc-vip", "nightglass", "#A98BFF", &streamer_hello)
                 .badges("vip/1,founder/0", "founder/30")
                 .privmsg(ask),
-            Line::new("lc-pebble", "pebble_pusher", "#2E8B57", "chat is this the final boss")
+            Line::new("lc-pebble", "pebble_pusher", "#2E8B57", &t("rs-chat-preview-final-boss"))
                 .badges("subscriber/6,sub-gifter/10", "subscriber/8")
                 .privmsg(ask),
             cheer,
-            Line::new("lc-dark", "rainy_ren", "#1A237E", "he earned this SeemsGood")
+            Line::new("lc-dark", "rainy_ren", "#1A237E", &t("rs-chat-preview-earned-this"))
                 .badges("predictions/blue-1", "")
                 .emotes(&[SEEMS_GOOD])
                 .privmsg(ask),
-            Line::new("lc-action", "popcorn_pete", "#FF8C00", "\u{1}ACTION grabs more popcorn\u{1}").privmsg(ask),
-            you("this is how i look in chat"),
+            {
+                let action = format!("\u{1}ACTION {}\u{1}", t("rs-chat-preview-action-popcorn"));
+                Line::new("lc-action", "popcorn_pete", "#FF8C00", &action).privmsg(ask)
+            },
+            you(&you_look),
         ],
         "mentions" => vec![
-            Line::new("lc-dan", "driftwood_dan", "#5F9EA0", "he is so locked in").privmsg(ask),
+            Line::new("lc-dan", "driftwood_dan", "#5F9EA0", &t("rs-chat-preview-locked-in")).privmsg(ask),
             mention,
-            you("this is how i look in chat"),
+            you(&you_look),
             reply,
             Line::new("lc-lol", "popcorn_pete", "#FF8C00", "LUL LUL LUL").emotes(&[LUL]).privmsg(ask),
         ],
         "links" => vec![
-            Line::new("lc-link", "marlowe", "#1E90FF", "the app is here streamnook.app")
+            Line::new("lc-link", "marlowe", "#1E90FF", &t("rs-chat-preview-link-app"))
                 .badges("moderator/1", "")
                 .privmsg(ask),
-            Line::new("lc-yt", "tea_time_tom", "#4FC3F7", "this edit https://www.youtube.com/watch?v=dQw4w9WgXcQ").privmsg(ask),
+            Line::new("lc-yt", "tea_time_tom", "#4FC3F7", &t("rs-chat-preview-link-video")).privmsg(ask),
         ],
         "emotes" => vec![
-            Line::new("lc-kappa", "tea_time_tom", "#4FC3F7", "no way Kappa").emotes(&[KAPPA]).privmsg(ask),
-            Line::new("lc-words", "popcorn_pete", "#FF8C00", "that ending was so LUL honestly the best run yet")
+            Line::new("lc-kappa", "tea_time_tom", "#4FC3F7", &t("rs-chat-preview-emote-kappa")).emotes(&[KAPPA]).privmsg(ask),
+            Line::new("lc-words", "popcorn_pete", "#FF8C00", &t("rs-chat-preview-emote-lul"))
                 .emotes(&[LUL])
                 .privmsg(ask),
-            Line::new("lc-7tv", "pepe_patrol", "#3CB371", "my heart cant take this Sadge").privmsg(ask),
-            Line::new("lc-emoji", "lofi_lena", "#FF8A8A", "hi from the other side 👋🔥").privmsg(ask),
-            Line::new("lc-giant", "loud_lettuce", "#9ACD32", "HE DID IT CoolCat")
+            Line::new("lc-7tv", "pepe_patrol", "#3CB371", &t("rs-chat-preview-emote-sadge")).privmsg(ask),
+            Line::new("lc-emoji", "lofi_lena", "#FF8A8A", &t("rs-chat-preview-emoji-msg")).privmsg(ask),
+            Line::new("lc-giant", "loud_lettuce", "#9ACD32", &t("rs-chat-preview-giant-emote"))
                 .emotes(&[COOL_CAT])
                 .tag("msg-id", "gigantified-emote-message")
                 .privmsg(ask),
-            you("this is how i look in chat"),
+            you(&you_look),
         ],
         "hidden" => vec![
-            Line::new("lc-pebble", "pebble_pusher", "#2E8B57", "chat is this the final boss")
+            Line::new("lc-pebble", "pebble_pusher", "#2E8B57", &t("rs-chat-preview-final-boss"))
                 .badges("subscriber/6", "subscriber/8")
                 .privmsg(ask),
-            Line::new("lc-bot", "streamelements", "#5B99FF", "Drops are live, type !drops to see them")
+            Line::new("lc-bot", "streamelements", "#5B99FF", &t("rs-chat-preview-bot-drops"))
                 .badges("moderator/1", "")
                 .privmsg(ask),
             Line::new("lc-cmd", "bagel_baron", "#7BFF3C", "!drops").privmsg(ask),
-            Line::new("lc-shared", "driftwood_dan", "#5F9EA0", "hi from the other channel HeyGuys")
+            Line::new("lc-shared", "driftwood_dan", "#5F9EA0", &t("rs-chat-preview-shared-msg"))
                 .emotes(&[HEY_GUYS])
                 .tag("source-room-id", "9001")
                 .tag("source-id", "lc-shared-src")
                 .privmsg(ask),
-            Line::new("lc-deleted", "bram_jam", "#FF4500", "first").privmsg(ask),
-            Line::new("lc-timeout", "loud_lettuce", "#9ACD32", "SPAM SPAM SPAM").privmsg(ask),
-            you("this is how i look in chat"),
+            Line::new("lc-deleted", "bram_jam", "#FF4500", &t("rs-chat-preview-deleted-first")).privmsg(ask),
+            Line::new("lc-timeout", "loud_lettuce", "#9ACD32", &t("rs-chat-preview-timeout-spam")).privmsg(ask),
+            you(&you_look),
         ],
         "highlights" => {
             let mut out = vec![first];
             if let Some(p) = ask.phrase.as_deref().filter(|p| !p.trim().is_empty()) {
-                let text = format!("wait did someone say {}", p.trim());
+                let text = t_args(
+                    "rs-chat-preview-phrase-match",
+                    &[("phrase", FluentValue::from(p.trim()))],
+                );
                 out.push(Line::new("lc-phrase", "quiet_quill", "#20B2AA", &text).privmsg(ask));
             }
             if let Some(u) = ask.highlight_user.as_deref().filter(|u| !u.trim().is_empty()) {
                 let login = u.trim().to_lowercase();
-                out.push(Line::new("lc-hl-user", &login, "#FF69B4", "back again HeyGuys").emotes(&[HEY_GUYS]).privmsg(ask));
+                out.push(
+                    Line::new("lc-hl-user", &login, "#FF69B4", &t("rs-chat-preview-highlight-user"))
+                        .emotes(&[HEY_GUYS])
+                        .privmsg(ask),
+                );
             }
             if let Some(b) = ask.highlight_badge.as_deref().filter(|b| b.contains('/')) {
-                out.push(Line::new("lc-hl-badge", "kettle_crew_kai", "#87CEEB", "gg everyone").badges(b, "").privmsg(ask));
+                out.push(
+                    Line::new("lc-hl-badge", "kettle_crew_kai", "#87CEEB", &t("rs-chat-preview-highlight-badge"))
+                        .badges(b, "")
+                        .privmsg(ask),
+                );
             }
             out.push(mention);
             out.push(resub);
-            out.push(you("this is how i look in chat"));
+            out.push(you(&you_look));
             out
         }
         _ => vec![
-            Line::new("lc-pebble", "pebble_pusher", "#2E8B57", "chat is this the final boss")
+            Line::new("lc-pebble", "pebble_pusher", "#2E8B57", &t("rs-chat-preview-final-boss"))
                 .badges("subscriber/6,sub-gifter/10", "subscriber/8")
                 .privmsg(ask),
-            Line::new("lc-link", "marlowe", "#1E90FF", "the app is here streamnook.app")
+            Line::new("lc-link", "marlowe", "#1E90FF", &t("rs-chat-preview-link-app"))
                 .badges("moderator/1", "")
                 .privmsg(ask),
             first,
             mention,
-            you("this is how i look in chat"),
+            you(&you_look),
             reply,
-            Line::new("lc-deleted", "bram_jam", "#FF4500", "first").privmsg(ask),
+            Line::new("lc-deleted", "bram_jam", "#FF4500", &t("rs-chat-preview-deleted-first")).privmsg(ask),
             resub,
         ],
     }
@@ -437,7 +509,7 @@ pub fn preview(ask: &PreviewAsk) -> PreviewChat {
 /// A moderator's pin in the chat being shown, as the live pinned read builds
 /// one (`twitch_service`'s pinned messages).
 fn sample_pins(ask: &PreviewAsk) -> Vec<serde_json::Value> {
-    let text = "Giveaway at 500 followers! Rules and times: streamnook.app";
+    let text = t("rs-chat-preview-pinned-msg");
     // In your own chat you pinned it; elsewhere a moderator did.
     let yours = !ask.you_login.is_empty() && ask.channel.eq_ignore_ascii_case(&ask.you_login);
     let (by, by_id) = if yours { (ask.you_name.as_str(), ask.you_id.as_str()) } else { ("marlowe", "uid-marlowe") };
@@ -445,8 +517,8 @@ fn sample_pins(ask: &PreviewAsk) -> Vec<serde_json::Value> {
         "id": "preview-pin",
         "message_id": "lc-pinned",
         "type": "MOD",
-        "message_text": text,
-        "segments": crate::services::text_spans::pin_segments(text),
+        "message_text": text.as_str(),
+        "segments": crate::services::text_spans::pin_segments(&text),
         "sender_id": "uid-marlowe",
         "sender_name": "marlowe",
         "sender_login": "marlowe",
@@ -464,13 +536,13 @@ fn sample_pins(ask: &PreviewAsk) -> Vec<serde_json::Value> {
 /// An open poll's card, from the payload shape a live poll arrives in.
 fn sample_poll(channel_id: &str, now_ms: i64) -> Option<crate::services::poll_view::PollView> {
     let poll = serde_json::json!({
-        "channel_id": channel_id, "poll_id": "preview-poll", "title": "Which boss next?", "status": "ACTIVE",
+        "channel_id": channel_id, "poll_id": "preview-poll", "title": t("rs-chat-preview-poll-title"), "status": "ACTIVE",
         "remaining_ms": 84_000, "total_voters": 1204, "total_votes": 1204,
         "channel_points_voting": false,
         "choices": [
-            { "id": "a", "title": "Malenia", "total_votes": 698 },
-            { "id": "b", "title": "Radahn", "total_votes": 373 },
-            { "id": "c", "title": "Mohg", "total_votes": 133 },
+            { "id": "a", "title": t("rs-chat-preview-poll-choice-1"), "total_votes": 698 },
+            { "id": "b", "title": t("rs-chat-preview-poll-choice-2"), "total_votes": 373 },
+            { "id": "c", "title": t("rs-chat-preview-poll-choice-3"), "total_votes": 133 },
         ],
         "my_choice_id": null,
     });

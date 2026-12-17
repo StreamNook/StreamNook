@@ -154,7 +154,7 @@ export const RecapPhoneStory: React.FC<{ initialYear: number; onClose: () => voi
     if (stageRef.current) stageRef.current.scrollTop = 0;
   }, [cardKey]);
   const emoteGranted = story !== null && (story.share.emote === 'granted' || granted.includes(story.year));
-  const stateCopy = answer && answer.state !== 'ready' ? recapStateCopy(answer.state, year) : null;
+  const stateCopy = answer && answer.state !== 'ready' ? recapStateCopy(answer.state, year, t) : null;
 
   const turn = (step: 'next' | 'back') => {
     if (!story) return;

@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { MultiNookLayoutMode } from '../../types';
 import { usemultiNookStore } from '../../stores/multiNookStore';
 import { Tooltip } from '../ui/Tooltip';
+import { useT, type TranslateFn } from '../../i18n';
 import {
   DEFAULT_SHARE,
   GAP,
@@ -40,17 +41,23 @@ interface ActiveDrag {
 
 const KEYBOARD_STEP = 0.02;
 
-function gutterLabel(gutter: SplitGutter): string {
+function gutterLabel(gutter: SplitGutter, t: TranslateFn): string {
   switch (gutter.kind) {
     case 'strip_row':
     case 'strip_col':
-      return 'Resize main stream and strip';
+      return t('multi-nook-split-gutters-resize-main-strip');
     case 'col':
-      return `Resize column ${gutter.index + 1} and column ${gutter.index + 2}`;
+      return t('multi-nook-split-gutters-resize-columns', {
+        first: gutter.index + 1,
+        second: gutter.index + 2,
+      });
     case 'row':
-      return `Resize row ${gutter.index + 1} and row ${gutter.index + 2}`;
+      return t('multi-nook-split-gutters-resize-rows', {
+        first: gutter.index + 1,
+        second: gutter.index + 2,
+      });
     case 'slice_video':
-      return 'Resize video and chat height';
+      return t('multi-nook-split-gutters-resize-video-chat');
   }
 }
 
@@ -65,6 +72,7 @@ export const MultiNookSplitGutters: React.FC<MultiNookSplitGuttersProps> = ({
   rowWeights,
   sliceVideoShare,
 }) => {
+  const t = useT();
   const {
     setLayout,
     setDraftShare,
@@ -266,7 +274,7 @@ export const MultiNookSplitGutters: React.FC<MultiNookSplitGuttersProps> = ({
         return (
           <Tooltip
             key={g.id}
-            content="Drag to resize · Double-click to reset"
+            content={t('multi-nook-split-gutters-resize-tip')}
             describe
             suppressPointerFocus
             disabled={dragging}
@@ -277,7 +285,7 @@ export const MultiNookSplitGutters: React.FC<MultiNookSplitGuttersProps> = ({
               data-sn-owns-keys=""
               data-no-wheel-volume
               aria-orientation={g.orientation}
-              aria-label={gutterLabel(g)}
+              aria-label={gutterLabel(g, t)}
               aria-valuemin={g.valueMin}
               aria-valuemax={g.valueMax}
               aria-valuenow={g.valueNow}

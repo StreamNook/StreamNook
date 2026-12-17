@@ -11,7 +11,7 @@ import ChannelPickerModal, { type PickableChannel } from './ChannelPickerModal';
 
 import { Logger } from '../../utils/logger';
 import { claimLabel, dropPercent, dropRequirementText, obtainsContainer, twitchProgressLine } from '../../utils/dropRequirement';
-import { WATCHED_LINK_TO_CLAIM } from '../../stores/watchDropsStore';
+import { WATCHED_LINK_TO_CLAIM_KEY } from '../../stores/watchDropsStore';
 import { InventoryStalePill } from './InventoryStalePill';
 import { useT, type TranslateFn } from '../../i18n';
 import { Rich } from '../../i18n/Rich';
@@ -603,7 +603,7 @@ export default function GameDetailPanel({
                                             isEarnable,
                                             kind,
                                             requirement: !isCollectible && !held && !memberLocked
-                                                ? dropRequirementText(drop) ?? unlockRequirementText(t, m.name, campaignDescription)
+                                                ? dropRequirementText(drop, t) ?? unlockRequirementText(t, m.name, campaignDescription)
                                                 : null,
                                         };
                                     });
@@ -633,7 +633,7 @@ export default function GameDetailPanel({
                                     isEarnable,
                                     kind: getRewardKind(benefit, knownBadgeTitles),
                                     requirement: !isCollectible && !isClaimed && !isReady && !locked
-                                        ? dropRequirementText(drop) ?? unlockRequirementText(t, benefit?.name || drop.name, campaignDescription)
+                                        ? dropRequirementText(drop, t) ?? unlockRequirementText(t, benefit?.name || drop.name, campaignDescription)
                                         : null,
                                 }];
                             })
@@ -679,7 +679,7 @@ export default function GameDetailPanel({
                                             )
                                             : r.from
                                                 ? t('game-detail-panel-reward-from', { name: r.name, kind: rewardKindLabel(t, r.kind), from: r.from })
-                                                : `${r.name} · ${rewardKindLabel(t, r.kind)}${r.requiredMinutes > 0 ? ` · ${r.requiredMinutes}m` : ''}${r.waitsOnLink ? ` · ${WATCHED_LINK_TO_CLAIM}` : ''}`
+                                                : `${r.name} · ${rewardKindLabel(t, r.kind)}${r.requiredMinutes > 0 ? ` · ${r.requiredMinutes}m` : ''}${r.waitsOnLink ? ` · ${t(WATCHED_LINK_TO_CLAIM_KEY)}` : ''}`
                                 }
                                 delay={200}
                                 side="top"
@@ -1628,9 +1628,9 @@ function CampaignCard({
                         const earned = tp?.earned;
                         const lockedWords = !dp?.is_claimed ? lockedDrops[drop.id] : undefined;
                         const image = earned?.image_url || drop.next_reward?.image_url || drop.benefit_edges?.[0]?.image_url || '';
-                        const requirement = dropRequirementText(drop)
+                        const requirement = dropRequirementText(drop, t)
                             ?? (drop.required_minutes_watched > 0 ? `${drop.required_minutes_watched} min` : null);
-                        const line = twitchProgressLine(dp, drop)
+                        const line = twitchProgressLine(dp, drop, t)
                             ?? (dp && drop.required_minutes_watched > 0
                                 ? `${dp.current_minutes_watched}/${drop.required_minutes_watched} min`
                                 : t('game-detail-panel-not-started'));
@@ -1699,7 +1699,7 @@ function CampaignCard({
                                     </div>
                                     <div className="mt-1 flex items-center gap-2 text-[10px] text-textMuted min-w-0">
                                         <span className={`truncate ${ready ? 'text-success font-semibold' : ''}`}>{line}</span>
-                                        {waitsOnLink && <span className="shrink-0 text-textSecondary">· {WATCHED_LINK_TO_CLAIM}</span>}
+                                        {waitsOnLink && <span className="shrink-0 text-textSecondary">· {t(WATCHED_LINK_TO_CLAIM_KEY)}</span>}
                                         {!claimed && !earned && drop.next_reward && (
                                             <span className="shrink-0">· {t('game-detail-panel-gives', { name: drop.next_reward.name })}</span>
                                         )}
@@ -1716,7 +1716,7 @@ function CampaignCard({
                                         }}
                                         className="px-2.5 py-1 bg-success hover:bg-success/80 text-white text-[10px] font-bold rounded transition-all shrink-0"
                                     >
-                                        {claimLabel(drop, dp)}
+                                        {claimLabel(drop, t, dp)}
                                     </button>
                                 )}
                             </div>
@@ -1777,7 +1777,7 @@ function CampaignCard({
                                 return (
                                     <Tooltip
                                         key={r.dropId}
-                                        content={`${r.benefitName} · ${r.requiredMinutes}m${r.isClaimed ? ` · ${t('game-detail-panel-status-claimed')}` : r.isGloballyCompleted ? ` · ${t('game-detail-panel-status-earned')}` : reached ? (r.waitsOnLink ? ` · ${WATCHED_LINK_TO_CLAIM}` : ` · ${t('game-detail-panel-status-ready')}`) : ''}`}
+                                        content={`${r.benefitName} · ${r.requiredMinutes}m${r.isClaimed ? ` · ${t('game-detail-panel-status-claimed')}` : r.isGloballyCompleted ? ` · ${t('game-detail-panel-status-earned')}` : reached ? (r.waitsOnLink ? ` · ${t(WATCHED_LINK_TO_CLAIM_KEY)}` : ` · ${t('game-detail-panel-status-ready')}`) : ''}`}
                                         delay={150}
                                         side="top"
                                     >

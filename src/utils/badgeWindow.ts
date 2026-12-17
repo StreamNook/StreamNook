@@ -2,8 +2,8 @@
 // services/badge_window.rs; the runs it produces are read against the clock by
 // windowStatusAt in services/badgeStanding.ts.
 
+import type { AppFormatter } from '../i18n/format';
 import type { WindowRun } from '../services/badgeStanding';
-import { formatWhen } from './formatWhen';
 
 export type BadgeWindowStatus = 'available' | 'coming-soon' | 'expired';
 
@@ -96,14 +96,18 @@ export function decodeHtmlEntities(text: string): string {
  * therefore read as UTC rather than as local. The year is shown only when it is
  * not the current one, which keeps the common case short enough for a toast.
  */
-export function formatBadgeDateInfo(dateInfo?: string | null, now: number = Date.now()): string {
+export function formatBadgeDateInfo(
+  dateInfo: string | null | undefined,
+  fmt: AppFormatter,
+  now: number = Date.now(),
+): string {
   if (!dateInfo) return '';
   const currentYear = new Date(now).getFullYear();
   return decodeHtmlEntities(dateInfo)
     .replace(new RegExp(ISO_STAMP, 'g'), (stamp) => {
       const date = new Date(/[Zz]$/.test(stamp) ? stamp : `${stamp}Z`);
       if (isNaN(date.getTime())) return stamp;
-      return formatWhen(date, undefined, {
+      return fmt.date(date, {
         month: 'short',
         day: 'numeric',
         ...(date.getFullYear() === currentYear ? {} : { year: 'numeric' }),

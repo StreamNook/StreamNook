@@ -60,6 +60,7 @@ const SHAPE_EXPIRY_DAYS: u32 = 30;
 const SHAPE_RETRY_AFTER: Duration = Duration::from_secs(10 * 60);
 const OPAQUE_ALPHA: u8 = 128;
 
+#[cfg(test)]
 const HOW_TO_EARN: [&str; 4] =
     ["legendary-earn-subs", "legendary-earn-gifts", "legendary-earn-streak", "legendary-earn-open"];
 
@@ -884,7 +885,12 @@ pub(crate) fn season_view(
         bonus,
         ends_line: ends_line(season.ends_at.as_deref(), now, tr),
         ends_at: season.ends_at.clone(),
-        how_to_earn: HOW_TO_EARN.iter().map(|key| tr.t(key)).collect(),
+        how_to_earn: vec![
+            tr.t("legendary-earn-subs"),
+            tr.t("legendary-earn-gifts"),
+            tr.t("legendary-earn-streak"),
+            tr.t("legendary-earn-open"),
+        ],
     }
 }
 
@@ -1420,8 +1426,10 @@ fn notices_on() -> bool {
 /// "You got 2 Emote Chests"; "Premium" only when every chest in the rise is.
 #[cfg(any(desktop, test))]
 pub(crate) fn notice_line(rise: Counts, tr: &Translator) -> String {
-    let key = if rise.paid == rise.total() { "legendary-notice-premium" } else { "legendary-notice-chests" };
-    tr.t_args(key, &[("count", count_arg(rise.total()))])
+    tr.t_args(
+        if rise.paid == rise.total() { "legendary-notice-premium" } else { "legendary-notice-chests" },
+        &[("count", count_arg(rise.total()))],
+    )
 }
 
 #[cfg(desktop)]

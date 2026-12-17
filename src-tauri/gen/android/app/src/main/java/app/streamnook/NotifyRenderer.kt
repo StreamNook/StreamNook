@@ -55,7 +55,7 @@ object NotifyRenderer {
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     // Created defensively: both callers can run in a process where the web
     // shell has never booted, so neither can assume the channels exist.
-    NotifyChannels.ensure(nm)
+    NotifyChannels.ensure(context, nm)
 
     // Alert at most once per channel within a 2-second burst window (covering
     // both batch WorkManager polls and rapid back-to-back FCM pushes) while

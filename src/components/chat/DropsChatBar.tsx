@@ -19,7 +19,7 @@ import { DropArt } from './DropArt';
 import { ConnectButton } from './DropsConnectButton';
 import { useDropClaim } from './useDropClaim';
 import { splitStatus } from './dropsStatusText';
-import { t as translate, useT, type TranslateFn } from '../../i18n';
+import { useT, type TranslateFn } from '../../i18n';
 
 // The drawer's code loads on first open (or first hover of the bar), so a chat
 // that never opens it pays nothing for it.
@@ -76,7 +76,7 @@ function withLinkCue(line: BarLine, t: TranslateFn): BarLine {
 
 /** The lead reward; with none under way yet, the first reward a campaign here
  *  will start on; with nothing left to earn here, no bar. */
-export function barLine(view: WatchDrops, t: TranslateFn = translate): BarLine | null {
+export function barLine(view: WatchDrops, t: TranslateFn): BarLine | null {
   const line = leadOrWaiting(view, t);
   return line && withLinkCue(line, t);
 }

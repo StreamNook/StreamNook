@@ -15,11 +15,13 @@
 //! Only trusted hosts auto-expand (the allowlist lives there too), so this never
 //! auto-fetches the whole firehose.
 
+use crate::services::i18n::{t, t_args};
 use crate::services::twitch_service::TwitchService;
 use log::debug;
 use regex::Regex;
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -818,7 +820,7 @@ async fn twitch_clip_gql_preview(url: &str, clip_id: &str) -> Option<LinkPreview
     let description = clip
         .get("curator")
         .and_then(|c| str_field(c, "displayName"))
-        .map(|c| format!("Clipped by {}", c));
+        .map(|c| t_args("rs-link-preview-clipped-by", &[("name", FluentValue::from(c))]));
     let image = str_field(clip, "thumbnailURL");
     let view_count = clip.get("viewCount").and_then(|v| v.as_u64());
     let duration = clip.get("durationSeconds").and_then(|v| v.as_f64());
@@ -880,7 +882,8 @@ async fn twitch_clip_preview(url: &str, clip_id: &str) -> Result<LinkPreview, St
                         let title = str_field("title").map(|s| truncate(&s, 300));
                         let broadcaster = str_field("broadcaster_name");
                         // "Clipped by X" goes in the description line.
-                        let description = str_field("creator_name").map(|c| format!("Clipped by {}", c));
+                        let description = str_field("creator_name")
+                            .map(|c| t_args("rs-link-preview-clipped-by", &[("name", FluentValue::from(c))]));
                         let image = str_field("thumbnail_url");
                         let view_count = clip.get("view_count").and_then(|v| v.as_u64());
                         let duration = clip.get("duration").and_then(|v| v.as_f64());
@@ -1224,7 +1227,7 @@ async fn steam_preview(url: &str, app_id: &str) -> Result<LinkPreview, String> {
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
     let price = if is_free {
-        Some("Free".to_string())
+        Some(t("rs-link-preview-free"))
     } else {
         data.get("price_overview")
             .and_then(|p| p.get("final_formatted"))
@@ -1791,7 +1794,7 @@ fn reddit_card(
 fn unresolved_reddit_card(url: &str, subreddit: Option<String>, video: bool) -> Result<LinkPreview, String> {
     if video {
         let mut card = reddit_card(url, None, None, None, None);
-        card.site_name = Some("Reddit video".to_string());
+        card.site_name = Some(t("rs-link-preview-reddit-video"));
         return Ok(card);
     }
     match subreddit {

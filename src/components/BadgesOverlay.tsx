@@ -2130,7 +2130,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
               
               <div>
                 <span className="text-xs text-textSecondary uppercase tracking-wider">{t('badges-overlay-added')}</span>
-                <p className="text-textPrimary mt-1">{getFormattedCreationDate(selectedSeventvBadge.id)}</p>
+                <p className="text-textPrimary mt-1">{getFormattedCreationDate(selectedSeventvBadge.id, t, fmt)}</p>
               </div>
               
               {isAnimatedBadge(selectedSeventvBadge) && (
@@ -2197,7 +2197,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
               
               <div>
                 <span className="text-xs text-textSecondary uppercase tracking-wider">{t('badges-overlay-added')}</span>
-                <p className="text-textPrimary mt-1">{getFormattedCreationDate(selectedSeventvPaint.id)}</p>
+                <p className="text-textPrimary mt-1">{getFormattedCreationDate(selectedSeventvPaint.id, t, fmt)}</p>
               </div>
 
               {paintUsage.has(selectedSeventvPaint.id) && (

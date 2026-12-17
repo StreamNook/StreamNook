@@ -13,10 +13,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Serialize;
+use sn_i18n::FluentValue;
 
 use super::activity::{EntryKind, NewEntry};
 use super::notify::NotifyRequest;
 use super::Engine;
+use crate::services::i18n::{t, t_args};
 
 /// What a Speak action asks for.
 #[derive(Clone, Debug, PartialEq)]
@@ -118,7 +120,7 @@ pub(crate) async fn deliver(engine: &Arc<Engine>, request: SpeakRequest) {
     match decided {
         SpeakRoute::Nothing => {
             if streamer {
-                engine.log(log(EntryKind::Skipped, "Skipped: streamer mode".into()));
+                engine.log(log(EntryKind::Skipped, t("rs-speak-skipped-streamer-mode")));
             }
         }
         SpeakRoute::System => {
@@ -128,7 +130,7 @@ pub(crate) async fn deliver(engine: &Arc<Engine>, request: SpeakRequest) {
             engine.local.system_notice(&as_notice(), id);
             engine.log(log(
                 EntryKind::Acted,
-                format!("Showed what it would say: {}", request.text),
+                t_args("rs-speak-showed", &[("text", FluentValue::from(request.text.as_str()))]),
             ));
         }
         SpeakRoute::Players => {
@@ -142,7 +144,10 @@ pub(crate) async fn deliver(engine: &Arc<Engine>, request: SpeakRequest) {
                     channel: request.channel.clone(),
                 },
             );
-            engine.log(log(EntryKind::Acted, format!("Spoke: {}", request.text)));
+            engine.log(log(
+                EntryKind::Acted,
+                t_args("rs-speak-spoke", &[("text", FluentValue::from(request.text.as_str()))]),
+            ));
             if cfg!(desktop) {
                 let engine = engine.clone();
                 let notice = as_notice();

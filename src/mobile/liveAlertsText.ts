@@ -1,7 +1,7 @@
 // Every sentence the phones show about live alerts: the Which channels detail,
 // the sheet's intro and Copy from Twitch's result line. Pure, so the wording is
 // tested in one place.
-import { t as translate, type TranslateFn } from '../i18n';
+import type { TranslateFn } from '../i18n';
 import type { CopyAnswer, CopyCode } from './notifyChannels';
 
 /** The Which channels row's detail. `mutedCount` is Rust's count of muted
@@ -10,7 +10,7 @@ import type { CopyAnswer, CopyCode } from './notifyChannels';
 export function whichChannelsDetail(
   mutedCount: number | null | undefined,
   rawLength: number,
-  t: TranslateFn = translate,
+  t: TranslateFn,
 ): string {
   if (mutedCount === undefined) {
     return rawLength > 0 ? t('m-live-alerts-text-everything-except', { count: rawLength }) : t('m-live-alerts-text-everything');
@@ -22,7 +22,7 @@ export function whichChannelsDetail(
 }
 
 /** The sheet's opening line, from the same numbers. */
-export function sheetIntro(mutedCount: number | null | undefined, rawLength: number, t: TranslateFn = translate): string {
+export function sheetIntro(mutedCount: number | null | undefined, rawLength: number, t: TranslateFn): string {
   if (mutedCount === undefined || mutedCount === null) {
     if (rawLength === 0) return t('m-live-alerts-text-intro-all');
     return mutedCount === undefined
@@ -33,7 +33,7 @@ export function sheetIntro(mutedCount: number | null | undefined, rawLength: num
 }
 
 /** What one Copy from Twitch did. */
-export function copyResultText(answer: Pick<CopyAnswer, 'added' | 'truncated'>, t: TranslateFn = translate): string {
+export function copyResultText(answer: Pick<CopyAnswer, 'added' | 'truncated'>, t: TranslateFn): string {
   const n = answer.added.length;
   if (n > 0) {
     return answer.truncated
@@ -44,7 +44,7 @@ export function copyResultText(answer: Pick<CopyAnswer, 'added' | 'truncated'>, 
 }
 
 /** Why a Copy or an Undo did nothing. */
-export function copyErrorText(code: CopyCode, t: TranslateFn = translate): string {
+export function copyErrorText(code: CopyCode, t: TranslateFn): string {
   switch (code) {
     case 'signed-out':
       return t('m-live-alerts-text-error-signed-out');
@@ -63,6 +63,6 @@ export function copyErrorText(code: CopyCode, t: TranslateFn = translate): strin
 }
 
 /** What an Undo did. */
-export function undoResultText(removed: number, t: TranslateFn = translate): string {
+export function undoResultText(removed: number, t: TranslateFn): string {
   return removed > 0 ? t('m-live-alerts-text-undo-back-on', { count: removed }) : t('m-live-alerts-text-undo-nothing');
 }

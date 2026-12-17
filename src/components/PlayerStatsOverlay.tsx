@@ -316,7 +316,7 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
 
   if (!open) return null;
 
-  const sourceLabel = adSource ? statsSourceLabel(adSource, liveStatus) : null;
+  const sourceLabel = adSource ? statsSourceLabel(adSource, liveStatus, t) : null;
 
   // Go Live is for genuine drift (a scrub-back or latency creep), not the path's
   // natural floor: every mode rides ~syncTarget behind the download frontier plus

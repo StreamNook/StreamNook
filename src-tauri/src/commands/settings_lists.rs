@@ -304,7 +304,8 @@ fn apply(kind: Kind, list: &[Value], edit: ListEdit) -> Result<Option<Vec<Value>
         ListEdit::Add { item } => match kind {
             Kind::Hosts => {
                 let raw = item.as_ref().and_then(Value::as_str).unwrap_or_default();
-                let host = trustable_host(raw).ok_or_else(|| "That is not a site address.".to_string())?;
+                let host = trustable_host(raw)
+                    .ok_or_else(|| crate::services::i18n::t("rs-settings-lists-not-site-address"))?;
                 if list.iter().any(|v| v.as_str() == Some(host.as_str())) {
                     return Ok(None);
                 }

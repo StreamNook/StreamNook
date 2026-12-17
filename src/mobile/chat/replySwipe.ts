@@ -2,7 +2,7 @@
 // way round): the rules both phones follow, run on every finger move (so
 // they stay out of Rust, as the mod slider's per-move lookups do). The iPhone's twin is SNKit
 // ReplySwipe; both are tested against replySwipeCases.json.
-import { t as translate, type TranslateFn } from '../../i18n';
+import type { TranslateFn } from '../../i18n';
 import { pickFittingText } from './placeholderFit';
 
 /** A leftward slide starts after this many px (the mod slider's own distance). */
@@ -142,8 +142,8 @@ export function replyAfterSend(draftId: string | null, sentWith: string | null):
 export function replyHintWords(
   width: number,
   measure: (text: string) => number | null,
-  flipped = false,
-  t: TranslateFn = translate,
+  flipped: boolean,
+  t: TranslateFn,
 ): string {
   const words = flipped
     ? [t('m-reply-swipe-hint-flipped'), t('m-reply-swipe-hint-short-flipped')]

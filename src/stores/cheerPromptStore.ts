@@ -89,7 +89,7 @@ export const useCheerPromptStore = create<CheerState>((set, get) => ({
         status: {
           kind: 'refused',
           check,
-          problem: typeof err === 'string' ? err : "Your cheer couldn't be sent. Nothing was spent.",
+          problem: typeof err === 'string' ? err : translate('cheer-prompt-store-send-failed'),
           canContinue: false,
           needsBits: false,
         },

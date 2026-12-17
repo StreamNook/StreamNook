@@ -185,6 +185,7 @@ function useVariables(): AutomationVariable[] {
 }
 
 function usePreview(draft: AutomationRule): AutomationTestRule | null {
+  const t = useT();
   const [result, setResult] = useState<AutomationTestRule | null>(null);
   const key = JSON.stringify(draft);
   useEffect(() => {
@@ -192,7 +193,7 @@ function usePreview(draft: AutomationRule): AutomationTestRule | null {
     const timer = window.setTimeout(() => {
       const rule = JSON.parse(key) as AutomationRule;
       automationsApi
-        .test(previewSample(rule))
+        .test(previewSample(rule, t))
         .then((r) => {
           if (live) setResult(r.rules[0] ?? null);
         })
@@ -204,7 +205,7 @@ function usePreview(draft: AutomationRule): AutomationTestRule | null {
       live = false;
       window.clearTimeout(timer);
     };
-  }, [key]);
+  }, [key, t]);
   return result;
 }
 
@@ -400,8 +401,8 @@ export function RuleEditor({
   const limits = draft.limits;
   const paceSummary = fmt.list(
     [
-      !badge ? t('rule-editor-pace-per-chat', { time: secondsText(limits.rule_cooldown_seconds) }) : null,
-      !badge ? t('rule-editor-pace-per-person', { time: secondsText(limits.user_cooldown_seconds) }) : null,
+      !badge ? t('rule-editor-pace-per-chat', { time: secondsText(limits.rule_cooldown_seconds, t) }) : null,
+      !badge ? t('rule-editor-pace-per-person', { time: secondsText(limits.user_cooldown_seconds, t) }) : null,
       t('rule-editor-pace-per-hour', { count: limits.max_per_hour }),
     ].filter((part): part is string => part !== null),
     'unit',

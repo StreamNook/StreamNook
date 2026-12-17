@@ -17,6 +17,7 @@ import { Logger } from '../../utils/logger';
 import { boundedAdd } from '../../utils/boundedMap';
 import { foldBadges, foldKind, type FoldKind } from '../../utils/badgeFold';
 import { markBadgeArtFailed, useFailedBadgeArt } from '../../utils/badgeArtFailures';
+import { useT } from '../../i18n';
 
 /** How long the pointer rests on a badge before its card shows: the same quick
  *  60 ms as an emote's (ChatMessage `EMOTE_TOOLTIP_DELAY_MS`), so the two kinds
@@ -167,6 +168,7 @@ export function ChatBadgeIcons({
   rank,
 }: ChatBadgeIconsProps) {
   // Battery Saver or Freeze emotes: the 7TV badge's published still (utils/lowPower).
+  const t = useT();
   const stillBadges = useStillChat();
   // A tap on the phone opens the badge sheet (openBadgeInfo); touch has no
   // hover, so the hover card never offers a click there.
@@ -232,7 +234,7 @@ export function ChatBadgeIcons({
   });
 
   if (seventvBadge) {
-    const ref = sevenTvBadgeRef(seventvBadge);
+    const ref = sevenTvBadgeRef(seventvBadge, t);
     const url = getBadgeImageUrl(seventvBadge, stillBadges);
     const img = (
       <FallbackImage

@@ -34,7 +34,7 @@ import {
 import { extractChannelLogins, splitChannelMentions } from '../utils/badgeChannels';
 import { dedupeResolvedLinks } from '../utils/badgeLinks';
 import { resolveWatchPlaces, type PlaceCategory, type PlaceChannel } from '../services/watchPlaces';
-import { BADGE_LOAD_FAILED_TEXT, BADGE_NOT_FOUND_TEXT } from '../utils/badgeLinkOpen';
+import { BADGE_LOAD_FAILED_KEY, BADGE_NOT_FOUND_KEY } from '../utils/badgeLinkOpen';
 import type { SelectedBadge } from './BadgeDetailSlot';
 import { formatWhen } from '../utils/formatWhen';
 import { useT } from '../i18n';
@@ -213,10 +213,10 @@ function BadgeLinkBody({
             <div className="h-[34px] w-[34px] animate-pulse rounded-lg bg-white/10" />
           </div>
         )}
-        {state === 'missing' && <p className="text-sm text-textSecondary">{BADGE_NOT_FOUND_TEXT}</p>}
+        {state === 'missing' && <p className="text-sm text-textSecondary">{t(BADGE_NOT_FOUND_KEY)}</p>}
         {showFailed && (
           <div className="flex flex-col items-start gap-3">
-            <p className="text-sm text-textSecondary">{BADGE_LOAD_FAILED_TEXT}</p>
+            <p className="text-sm text-textSecondary">{t(BADGE_LOAD_FAILED_KEY)}</p>
             <button
               type="button"
               aria-disabled={retrying}

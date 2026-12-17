@@ -11,6 +11,7 @@ import { barLine, DropsChatBarView, DropsHairline, showsHere, tuckDropsLip } fro
 import { useDropClaim } from '../../components/chat/useDropClaim';
 import { DrawerBody } from '../../components/chat/DropsDrawer';
 import { MobileSheet } from '../ui/MobileSheet';
+import { useT } from '../../i18n';
 
 interface Props {
   /** This chat's Twitch channel id ('' while it is still looked up). */
@@ -21,10 +22,11 @@ interface Props {
 const TUCK_PX = 22;
 
 export const MobileDropsLip: React.FC<Props> = ({ channelId, login }) => {
+  const t = useT();
   const enabled = useAppStore((s) => s.settings.chat_design?.show_drops_in_chat ?? true);
   const snapshot = useWatchDrops(enabled);
   const view = snapshot?.view ?? null;
-  const line = view && showsHere(view, channelId, login) ? barLine(view) : null;
+  const line = view && showsHere(view, channelId, login) ? barLine(view, t) : null;
   const [open, setOpen] = useState(false);
   const { claiming, claim } = useDropClaim();
   const [pull, setPull] = useState(0);

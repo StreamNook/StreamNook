@@ -1,5 +1,6 @@
+import type { TranslateFn } from '../i18n';
+import type { AppFormatter } from '../i18n/format';
 import type { VodProgressSummary } from '../types';
-import { formatWhen } from './formatWhen';
 
 /**
  * Presentation helpers for the Rust-owned VOD watch position. Rust joins
@@ -34,24 +35,28 @@ export function formatVodTime(secs: number): string {
 
 /** "Watched" or "Resume at h:mm:ss" for a card's meta row. Null when the video
  *  was never watched far enough to matter (mirrors Rust's 30 s floor). */
-export function vodProgressLabel(progress: VodProgressSummary | undefined): string | null {
+export function vodProgressLabel(progress: VodProgressSummary | undefined, t: TranslateFn): string | null {
   if (!progress) return null;
-  if (progress.completed) return 'Watched';
+  if (progress.completed) return t('vod-progress-watched');
   if (progress.position_secs < 30) return null;
-  return `Resume at ${formatVodTime(progress.position_secs)}`;
+  return t('vod-progress-resume-at', { time: formatVodTime(progress.position_secs) });
 }
 
 /** "1h 54m left" / "12m left" / "Under a minute left" for a Continue Watching
  *  card. Remaining time is what a viewer deciding whether to resume actually
  *  weighs, so it leads the card; the exact resume point stays in the label. */
-export function formatRemaining(positionSecs: number, durationSecs: number): string | null {
+export function formatRemaining(positionSecs: number, durationSecs: number, t: TranslateFn): string | null {
   if (!Number.isFinite(durationSecs) || durationSecs <= 0) return null;
   const s = Math.max(0, Math.round(durationSecs - Math.max(0, positionSecs)));
-  if (s < 60) return 'Under a minute left';
+  if (s < 60) return t('vod-progress-under-minute-left');
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
-  if (h > 0) return m > 0 ? `${h}h ${m}m left` : `${h}h left`;
-  return `${m}m left`;
+  if (h > 0) {
+    return m > 0
+      ? t('vod-progress-hm-left', { hours: h, minutes: m })
+      : t('vod-progress-h-left', { hours: h });
+  }
+  return t('vod-progress-m-left', { minutes: m });
 }
 
 /** What a media card is showing, for its corner pill. */
@@ -83,10 +88,10 @@ export function videoDurationLabel(video: { duration: string; length_seconds?: n
 }
 
 /** "Sep 12, 2026" for a card's date slot; empty for an unparseable stamp. */
-export function formatCardDate(iso: string): string {
+export function formatCardDate(iso: string, fmt: Pick<AppFormatter, 'date'>): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return formatWhen(d, undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return fmt.date(d, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 /** The image Twitch serves for a VOD that has no usable thumbnail yet. */
@@ -105,11 +110,11 @@ export function vodThumbUrl(url: string | undefined, width = 440, height = 248):
 }
 
 /** "42s ago" / "42m ago" / "1h 05m ago" for a distance behind live. */
-export function formatAgo(behindSecs: number): string {
+export function formatAgo(behindSecs: number, t: TranslateFn): string {
   const s = Math.max(0, Math.round(behindSecs));
-  if (s < 60) return `${s}s ago`;
+  if (s < 60) return t('vod-progress-s-ago', { seconds: s });
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
-  if (h > 0) return `${h}h ${m.toString().padStart(2, '0')}m ago`;
-  return `${m}m ago`;
+  if (h > 0) return t('vod-progress-hm-ago', { hours: h, minutes: m.toString().padStart(2, '0') });
+  return t('vod-progress-m-ago', { minutes: m });
 }

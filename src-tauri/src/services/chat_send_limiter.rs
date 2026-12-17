@@ -61,7 +61,9 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
+use crate::services::i18n::{t, t_args};
 use crate::services::room_modes::{describe_with, ModesIn, OwnFollow, Standing};
+use sn_i18n::FluentValue;
 
 /// Twitch's rolling window for the message budget.
 pub const WINDOW: Duration = Duration::from_secs(30);
@@ -157,16 +159,18 @@ impl Refusal {
     /// Words for the person who asked for the send.
     pub fn text(&self) -> String {
         match self {
-            Refusal::SubsOnly => "Chat is in sub-only mode, so these messages would not be accepted".into(),
-            Refusal::EmoteOnly => "Chat is in emote-only mode, so text messages would not be accepted".into(),
-            Refusal::Duplicate => "Twitch refuses the same message twice in a row. Change it a little and try again".into(),
-            Refusal::TooLong { wait_secs } => format!(
-                "Twitch's message limit is full for the next {wait_secs} seconds. Try again shortly"
+            Refusal::SubsOnly => t("rs-chat-send-limiter-subs-only"),
+            Refusal::EmoteOnly => t("rs-chat-send-limiter-emote-only"),
+            Refusal::Duplicate => t("rs-chat-send-limiter-duplicate"),
+            Refusal::TooLong { wait_secs } => t_args(
+                "rs-chat-send-limiter-too-long",
+                &[("seconds", FluentValue::from(i64::try_from(*wait_secs).unwrap_or(i64::MAX)))],
             ),
-            Refusal::EmptyChannel => "No channel to send to".into(),
-            Refusal::ShareFull { wait_secs } => {
-                format!("Automations' share of the message limit is full for {wait_secs} seconds")
-            }
+            Refusal::EmptyChannel => t("rs-chat-send-limiter-empty-channel"),
+            Refusal::ShareFull { wait_secs } => t_args(
+                "rs-chat-send-limiter-share-full",
+                &[("seconds", FluentValue::from(i64::try_from(*wait_secs).unwrap_or(i64::MAX)))],
+            ),
         }
     }
 }
@@ -1654,7 +1658,7 @@ impl PacedIo for RealPacedIo {
             None => crate::services::twitch_service::TwitchService::get_user_info()
                 .await
                 .map(|u| u.id)
-                .map_err(|_| "Sign in to Twitch to send messages".to_string()),
+                .map_err(|_| t("rs-chat-service-sign-in-to-send")),
         }
     }
 
@@ -1690,7 +1694,7 @@ pub async fn paced_send<I: PacedIo>(io: &I, channel: &str, channel_id: Option<St
         return Err(PacedFail::Before(Refusal::EmptyChannel.text()));
     }
     if text.trim().is_empty() {
-        return Err(PacedFail::Before("Nothing to send".into()));
+        return Err(PacedFail::Before(t("rs-chat-send-limiter-nothing-to-send")));
     }
     let sender_id = io.sender_id().await.map_err(PacedFail::Before)?;
     let broadcaster_id = match channel_id.map(|id| id.trim().to_string()).filter(|id| !id.is_empty()) {
@@ -1700,7 +1704,12 @@ pub async fn paced_send<I: PacedIo>(io: &I, channel: &str, channel_id: Option<St
             .await
             .map_err(PacedFail::Before)?
             .and_then(|u| u["id"].as_str().map(str::to_string))
-            .ok_or_else(|| PacedFail::Before(format!("There is no Twitch channel named {login}")))?,
+            .ok_or_else(|| {
+                PacedFail::Before(t_args(
+                    "rs-chat-send-limiter-no-channel",
+                    &[("login", FluentValue::from(login.as_str()))],
+                ))
+            })?,
     };
     io.acquire(&login, text).await.map_err(|r| PacedFail::Before(r.text()))?;
     let sent = io.send(text, &login, &broadcaster_id, &sender_id).await.map_err(|e| {

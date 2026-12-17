@@ -40,6 +40,8 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::rt::AppHandle;
+use crate::services::i18n;
+use sn_i18n::FluentValue;
 
 /// The placeholder in `tauri.windows.conf.json` until the real key is set.
 const PUBKEY_PLACEHOLDER: &str = "STREAMNOOK_UPDATER_PUBKEY_NOT_SET";
@@ -144,6 +146,17 @@ pub fn install_kind() -> InstallKind {
     }
 }
 
+/// Startup runs before Tauri initializes settings/i18n, so read `app_language`
+/// from `settings.json` before formatting a native Windows MessageBox.
+fn load_startup_locale() {
+    let lang = crate::services::cache_service::get_app_data_dir()
+        .ok()
+        .and_then(|dir| std::fs::read_to_string(dir.join("settings.json")).ok())
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .and_then(|v| v.get("app_language").and_then(|s| s.as_str()).map(str::to_string));
+    i18n::refresh_language(lang);
+}
+
 fn message_box(text: &str, yes_no: bool) -> bool {
     use windows::core::HSTRING;
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -219,11 +232,13 @@ fn guard_against_downgrade() {
             }
         }
         StampVerdict::Older { newest } => {
-            let text = format!(
-                "StreamNook {newest} has already run on this computer, and this copy is the older {current}.\n\n\
-                 Running an older version can lose settings the newer one saved. To get the newer version, \
-                 open StreamNook from the Start menu or download it from streamnook.app.\n\n\
-                 Run this older copy anyway?"
+            load_startup_locale();
+            let text = i18n::t_args(
+                "rs-installer-update-older-copy",
+                &[
+                    ("newest", FluentValue::from(newest.as_str())),
+                    ("current", FluentValue::from(current)),
+                ],
             );
             if !message_box(&text, true) {
                 std::process::exit(0);
@@ -256,14 +271,17 @@ pub fn startup() {
             match std::process::Command::new(&exe).args(&args).spawn() {
                 Ok(_) => std::process::exit(0),
                 Err(e) => {
-                    message_box(
-                        &format!(
-                            "StreamNook is installed in {}, but it could not be started ({e}).\n\n\
-                             Open it from the Start menu, or reinstall it from streamnook.app.",
-                            exe.parent().map(|p| p.display().to_string()).unwrap_or_default()
-                        ),
-                        false,
+                    load_startup_locale();
+                    let path = exe.parent().map(|p| p.display().to_string()).unwrap_or_default();
+                    let err = e.to_string();
+                    let text = i18n::t_args(
+                        "rs-installer-update-installed-start-failed",
+                        &[
+                            ("path", FluentValue::from(path.as_str())),
+                            ("error", FluentValue::from(err.as_str())),
+                        ],
                     );
+                    message_box(&text, false);
                     std::process::exit(1);
                 }
             }
@@ -371,10 +389,15 @@ pub async fn check(app: &AppHandle) -> Result<Option<Update>, String> {
     // its endpoints in order and moves on when one fails.
     builder = builder
         .endpoints(crate::services::sn_transport::ordered_urls(TAURI_MANIFEST_URL))
-        .map_err(|e| format!("updater setup: {e}"))?
+        .map_err(|e| i18n::t_args("rs-installer-update-setup-failed", &[("error", FluentValue::from(e.to_string()))]))?
         .timeout(CHECK_TIMEOUT);
-    let updater = builder.build().map_err(|e| format!("updater setup: {e}"))?;
-    let found = updater.check().await.map_err(|e| format!("update check: {e}"))?;
+    let updater = builder
+        .build()
+        .map_err(|e| i18n::t_args("rs-installer-update-setup-failed", &[("error", FluentValue::from(e.to_string()))]))?;
+    let found = updater
+        .check()
+        .await
+        .map_err(|e| i18n::t_args("rs-installer-update-check-failed", &[("error", FluentValue::from(e.to_string()))]))?;
     *staged() = found.clone().map(|update| Staged { update, bytes: None, first_install });
     Ok(found)
 }
@@ -382,7 +405,10 @@ pub async fn check(app: &AppHandle) -> Result<Option<Update>, String> {
 /// Download and verify the staged update, reporting progress on the same
 /// `bundle-update-progress` channel the exe-swap path uses.
 pub async fn download(app: &AppHandle) -> Result<(), String> {
-    let update = staged().as_ref().map(|s| s.update.clone()).ok_or("No update staged")?;
+    let update = staged()
+        .as_ref()
+        .map(|s| s.update.clone())
+        .ok_or_else(|| i18n::t("rs-installer-update-none-staged"))?;
     let _ = app.emit("bundle-update-progress", "Downloading 0%");
     let progress = app.clone();
     let mut downloaded: u64 = 0;
@@ -407,7 +433,7 @@ pub async fn download(app: &AppHandle) -> Result<(), String> {
             if is_permanent(&e) {
                 *staged() = None;
             }
-            format!("Update download failed: {e}")
+            i18n::t_args("rs-installer-update-download-failed", &[("error", FluentValue::from(e.to_string()))])
         })?;
     if let Some(s) = staged().as_mut() {
         s.bytes = Some(bytes);
@@ -434,7 +460,7 @@ pub fn apply(app: &AppHandle) -> Result<bool, String> {
         // /P /UPDATE /R and exits the process.
         update.install(&bytes).map_err(|e| {
             note_failure(&e);
-            format!("Failed to start the installer: {e}")
+            i18n::t_args("rs-installer-update-start-failed", &[("error", FluentValue::from(e.to_string()))])
         })?;
         return Ok(true);
     }
@@ -442,15 +468,17 @@ pub fn apply(app: &AppHandle) -> Result<bool, String> {
     // skip the Start Menu and desktop shortcuts. /P = small progress window,
     // /R = start the installed app when done.
     let dir = std::env::temp_dir().join("StreamNook-update");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create temp directory: {e}"))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| i18n::t_args("rs-installer-update-temp-dir-failed", &[("error", FluentValue::from(e.to_string()))]))?;
     let installer = dir.join("StreamNook-Setup.exe");
-    std::fs::write(&installer, &bytes).map_err(|e| format!("Failed to save the installer: {e}"))?;
+    std::fs::write(&installer, &bytes)
+        .map_err(|e| i18n::t_args("rs-installer-update-save-failed", &[("error", FluentValue::from(e.to_string()))]))?;
     crate::services::app_exit::record("update: installing StreamNook in place of the portable copy");
     crate::commands::components::flush_stores_before_hard_exit(app);
     std::process::Command::new(&installer)
         .args(["/P", "/R"])
         .spawn()
-        .map_err(|e| format!("Failed to start the installer: {e}"))?;
+        .map_err(|e| i18n::t_args("rs-installer-update-start-failed", &[("error", FluentValue::from(e.to_string()))]))?;
     app.cleanup_before_exit();
     crate::services::app_exit::process_exit(0, "update: installer started over the portable copy");
 }

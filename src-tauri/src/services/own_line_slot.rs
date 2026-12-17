@@ -14,6 +14,8 @@ use std::sync::{Arc, LazyLock, Mutex};
 use tokio::sync::Notify;
 use tokio::time::{Duration, Instant};
 
+use crate::services::i18n::t;
+
 /// How long the next own line in a channel waits for the previous line's answer.
 pub const GATE_WAIT: Duration = Duration::from_secs(2);
 /// How long a line waits for its answer when no other line wants the channel.
@@ -41,92 +43,29 @@ impl RefusalKind {
     }
 }
 
-/// Twitch's NOTICE `msg-id`s that refuse a line, each with why in plain words.
-const REFUSALS: &[(&str, RefusalKind, &str)] = &[
-    (
-        "msg_followersonly",
-        RefusalKind::Refused,
-        "this chat is followers-only",
-    ),
-    (
-        "msg_followersonly_followed",
-        RefusalKind::Refused,
-        "this chat is followers-only",
-    ),
-    (
-        "msg_followersonly_zero",
-        RefusalKind::Refused,
-        "this chat is followers-only",
-    ),
-    (
-        "msg_subsonly",
-        RefusalKind::Refused,
-        "this chat is subscribers-only",
-    ),
-    (
-        "msg_emoteonly",
-        RefusalKind::Refused,
-        "this chat is emote-only",
-    ),
-    ("msg_slowmode", RefusalKind::Refused, "slow mode is on"),
-    (
-        "msg_r9k",
-        RefusalKind::Refused,
-        "unique-chat mode is on and this was said already",
-    ),
-    (
-        "msg_verified_email",
-        RefusalKind::Refused,
-        "this chat needs a verified email",
-    ),
-    (
-        "msg_requires_verified_phone_number",
-        RefusalKind::Refused,
-        "this chat needs a verified phone number",
-    ),
-    (
-        "msg_ratelimit",
-        RefusalKind::Refused,
-        "you are sending messages too quickly",
-    ),
-    (
-        "msg_duplicate",
-        RefusalKind::Refused,
-        "it matches the message you just sent",
-    ),
-    (
-        "msg_banned",
-        RefusalKind::Refused,
-        "you are banned from this chat",
-    ),
-    (
-        "msg_timedout",
-        RefusalKind::Refused,
-        "you are timed out in this chat",
-    ),
-    (
-        "msg_warned",
-        RefusalKind::Refused,
-        "you have a warning to acknowledge in this chat",
-    ),
-    (
-        "msg_rejected",
-        RefusalKind::Held,
-        "held for moderator review",
-    ),
-    (
-        "msg_rejected_mandatory",
-        RefusalKind::Refused,
-        "it has words this chat doesn't allow",
-    ),
-];
-
 /// The kind and plain words of a refusal `msg-id`, or None for any other NOTICE.
-pub fn refusal_of(code: &str) -> Option<(RefusalKind, &'static str)> {
-    REFUSALS
-        .iter()
-        .find(|(c, _, _)| *c == code)
-        .map(|(_, kind, words)| (*kind, *words))
+pub fn refusal_of(code: &str) -> Option<(RefusalKind, String)> {
+    match code {
+        "msg_followersonly" | "msg_followersonly_followed" | "msg_followersonly_zero" => {
+            Some((RefusalKind::Refused, t("rs-own-line-slot-followers-only")))
+        }
+        "msg_subsonly" => Some((RefusalKind::Refused, t("rs-own-line-slot-subs-only"))),
+        "msg_emoteonly" => Some((RefusalKind::Refused, t("rs-own-line-slot-emote-only"))),
+        "msg_slowmode" => Some((RefusalKind::Refused, t("rs-own-line-slot-slow-mode"))),
+        "msg_r9k" => Some((RefusalKind::Refused, t("rs-own-line-slot-unique-chat"))),
+        "msg_verified_email" => Some((RefusalKind::Refused, t("rs-own-line-slot-verified-email"))),
+        "msg_requires_verified_phone_number" => {
+            Some((RefusalKind::Refused, t("rs-own-line-slot-verified-phone")))
+        }
+        "msg_ratelimit" => Some((RefusalKind::Refused, t("rs-own-line-slot-rate-limit"))),
+        "msg_duplicate" => Some((RefusalKind::Refused, t("rs-own-line-slot-duplicate"))),
+        "msg_banned" => Some((RefusalKind::Refused, t("rs-own-line-slot-banned"))),
+        "msg_timedout" => Some((RefusalKind::Refused, t("rs-own-line-slot-timed-out"))),
+        "msg_warned" => Some((RefusalKind::Refused, t("rs-own-line-slot-warned"))),
+        "msg_rejected" => Some((RefusalKind::Held, t("rs-own-line-slot-held"))),
+        "msg_rejected_mandatory" => Some((RefusalKind::Refused, t("rs-own-line-slot-blocked-words"))),
+        _ => None,
+    }
 }
 
 /// The words the user typed, without the duplicate-bypass tail.
@@ -460,7 +399,7 @@ impl OwnLineSlots {
                 local_id: local_id.clone(),
                 kind,
                 code: code.to_string(),
-                reason: reason.to_string(),
+                reason,
                 text,
                 reply_parent_id: refused.reply_parent_id.clone(),
                 slow_mode_wait_ms: if code == "msg_slowmode" {
@@ -714,7 +653,7 @@ mod tests {
         );
         assert_eq!(
             refusal_of("msg_rejected_mandatory"),
-            Some((RefusalKind::Refused, "it has words this chat doesn't allow"))
+            Some((RefusalKind::Refused, "it has words this chat doesn't allow".to_string()))
         );
     }
 

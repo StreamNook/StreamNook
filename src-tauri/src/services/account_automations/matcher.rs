@@ -10,17 +10,14 @@
 
 use chrono::{Datelike, NaiveDateTime, Timelike};
 use serde::Serialize;
+use sn_i18n::FluentValue;
 
 use super::badges;
 use super::compile::{Compiled, CompiledRule};
 use super::facts::{Facts, OwnKind, RowKind};
 use crate::models::automations::{parse_hhmm, Away, ChannelScope, EventKind, Hours, Trigger, Weekday};
 use crate::services::chat_rules::mentions_login;
-
-/// A Shared Chat partner's row never starts an event or first-message rule.
-pub const PARTNER_EVENTS: &str = "A Shared Chat partner's row never starts this kind of rule";
-const NOT_A_MESSAGE: &str = "Not a chat message";
-const NOT_AN_EVENT: &str = "Not a channel event";
+use crate::services::i18n::{t, t_args};
 
 /// The local time a rule's hours are judged at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,7 +69,7 @@ pub struct Ctx<'a> {
 /// One condition, explained.
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct Trace {
-    pub step: &'static str,
+    pub step: String,
     pub ok: bool,
     pub detail: String,
 }
@@ -98,7 +95,7 @@ struct Run<'v> {
 impl Run<'_> {
     /// Record one condition. False when the rule is done: it missed and
     /// nothing is being traced.
-    fn check(&mut self, step: &'static str, ok: bool, pass: impl FnOnce() -> String, fail: impl FnOnce() -> String) -> bool {
+    fn check(&mut self, step: String, ok: bool, pass: impl FnOnce() -> String, fail: impl FnOnce() -> String) -> bool {
         if ok {
             if self.trace {
                 self.v.trace.push(Trace { step, ok: true, detail: pass() });
@@ -140,29 +137,30 @@ fn check_rule(cr: &CompiledRule, facts: &Facts, ctx: &Ctx, run: &mut Run) {
     let when = trigger_fit(cr, facts);
     let when_ok = when.is_ok();
     if !run.check(
-        "When",
+        t("rs-matcher-step-when"),
         when_ok,
-        || when.clone().map(str::to_string).unwrap_or_default(),
-        || when.clone().err().unwrap_or_default(),
+        || when.as_ref().ok().cloned().unwrap_or_default(),
+        || when.as_ref().err().cloned().unwrap_or_default(),
     ) {
         return;
     }
     if matches!(facts.kind, RowKind::Message | RowKind::Notice) {
         let partner_ok = !facts.shared_partner || rule.only_if.shared_chat;
         if !run.check(
-            "Shared Chat",
+            t("rs-matcher-step-shared-chat"),
             partner_ok,
-            || if facts.shared_partner { "From a Shared Chat partner's chat" } else { "From this chat" }.to_string(),
-            || "From a Shared Chat partner's chat, and this rule leaves those out".to_string(),
+            || t(if facts.shared_partner { "rs-matcher-from-partner-chat" } else { "rs-matcher-from-this-chat" }),
+            || t("rs-matcher-partner-excluded"),
         ) {
             return;
         }
         let channels = channel_fit(cr, facts);
+        let channels_ok = channels.is_ok();
         if !run.check(
-            "Channels",
-            channels.is_ok(),
-            || channels.unwrap_or_default().to_string(),
-            || channels.err().unwrap_or_default().to_string(),
+            t("rs-matcher-step-channels"),
+            channels_ok,
+            || channels.as_ref().ok().cloned().unwrap_or_default(),
+            || channels.as_ref().err().cloned().unwrap_or_default(),
         ) {
             return;
         }
@@ -171,25 +169,30 @@ fn check_rule(cr: &CompiledRule, facts: &Facts, ctx: &Ctx, run: &mut Run) {
         // moderator (badged lead_moderator only) does not pass.
         let role_ok = super::facts::role_passes(&rule.only_if, facts);
         if !run.check(
-            "From",
+            t("rs-matcher-step-from"),
             role_ok,
-            || if roles.is_empty() { "Anyone" } else { "A role this rule answers" }.to_string(),
-            || "Not a role this rule answers".to_string(),
+            || t(if roles.is_empty() { "rs-matcher-anyone" } else { "rs-matcher-role-matches" }),
+            || t("rs-matcher-role-mismatch"),
         ) {
             return;
         }
         let login = facts.user_login.as_str();
         let skipped = rule.only_if.skip_users.iter().any(|u| u == login);
-        if !run.check("Skip", !skipped, || "Not on the skip list".to_string(), || format!("@{login} is on the skip list")) {
+        if !run.check(
+            t("rs-matcher-step-skip"),
+            !skipped,
+            || t("rs-matcher-not-on-skip-list"),
+            || t_args("rs-matcher-on-skip-list", &[("login", FluentValue::from(login))]),
+        ) {
             return;
         }
         let only = &rule.only_if.only_users;
         let listed = only.is_empty() || only.iter().any(|u| u == login);
         if !run.check(
-            "Only",
+            t("rs-matcher-step-only"),
             listed,
-            || if only.is_empty() { "Anyone" } else { "On this rule's list" }.to_string(),
-            || format!("@{login} isn't on this rule's list"),
+            || t(if only.is_empty() { "rs-matcher-anyone" } else { "rs-matcher-on-rule-list" }),
+            || t_args("rs-matcher-not-on-rule-list", &[("login", FluentValue::from(login))]),
         ) {
             return;
         }
@@ -197,157 +200,191 @@ fn check_rule(cr: &CompiledRule, facts: &Facts, ctx: &Ctx, run: &mut Run) {
     if let (Some(program), Some(message)) = (&cr.filter, &facts.message) {
         let mentioned = cr.owner_login.is_empty() == false && mentions_login(&facts.text, &cr.owner_login);
         if !run.check(
-            "Expression",
+            t("rs-matcher-step-expression"),
             program.matches(message, mentioned),
-            || "The expression holds".to_string(),
-            || "The expression doesn't hold".to_string(),
+            || t("rs-matcher-expression-holds"),
+            || t("rs-matcher-expression-fails"),
         ) {
             return;
         }
     } else if cr.filter.is_some() && run.trace {
-        run.v.trace.push(Trace { step: "Expression", ok: true, detail: "Checked on a real chat row".to_string() });
+        run.v.trace.push(Trace {
+            step: t("rs-matcher-step-expression"),
+            ok: true,
+            detail: t("rs-matcher-expression-real-row"),
+        });
     }
     if rule.only_if.only_away
         && !run.check(
-            "Away",
+            t("rs-matcher-step-away"),
             ctx.away.is_some(),
-            || "You're away on this device".to_string(),
-            || "You're not away on this device".to_string(),
+            || t("rs-matcher-away-on-device"),
+            || t("rs-matcher-not-away-on-device"),
         )
     {
         return;
     }
     if let Some(hours) = &rule.only_if.hours {
         if !run.check(
-            "Hours",
+            t("rs-matcher-step-hours"),
             in_hours(hours, ctx.local),
-            || format!("Inside {} to {}", hours.from, hours.to),
-            || format!("Outside {} to {}", hours.from, hours.to),
+            || {
+                t_args(
+                    "rs-matcher-inside-hours",
+                    &[
+                        ("from", FluentValue::from(hours.from.as_str())),
+                        ("to", FluentValue::from(hours.to.as_str())),
+                    ],
+                )
+            },
+            || {
+                t_args(
+                    "rs-matcher-outside-hours",
+                    &[
+                        ("from", FluentValue::from(hours.from.as_str())),
+                        ("to", FluentValue::from(hours.to.as_str())),
+                    ],
+                )
+            },
         ) {
             return;
         }
     }
     if rule.only_if.only_live && run.trace {
-        run.v.trace.push(Trace { step: "Live", ok: true, detail: "Checked when it acts".to_string() });
+        run.v.trace.push(Trace {
+            step: t("rs-matcher-step-live"),
+            ok: true,
+            detail: t("rs-matcher-checked-when-acts"),
+        });
     }
 }
 
-fn trigger_fit(cr: &CompiledRule, facts: &Facts) -> Result<&'static str, String> {
+fn trigger_fit(cr: &CompiledRule, facts: &Facts) -> Result<String, String> {
     let rule = &cr.rule;
     let chat_row = facts.kind == RowKind::Message;
     match &rule.when {
         Trigger::Message { .. } => {
             if !chat_row {
-                return Err(NOT_A_MESSAGE.to_string());
+                return Err(t("rs-matcher-not-a-message"));
             }
             if cr.test.matches(facts) {
-                Ok("The message matches")
+                Ok(t("rs-matcher-message-matches"))
             } else {
-                Err("The message doesn't match".to_string())
+                Err(t("rs-matcher-message-mismatch"))
             }
         }
         Trigger::Mention { replies_too } => {
             if !chat_row {
-                return Err(NOT_A_MESSAGE.to_string());
+                return Err(t("rs-matcher-not-a-message"));
             }
             let (login, id) = mention_identity(cr, facts);
             if login.is_empty() {
-                return Err("Doesn't mention you".to_string());
+                return Err(t("rs-matcher-doesnt-mention-you"));
             }
             if mentions_login(&facts.text, &login) {
-                return Ok("Mentions you");
+                return Ok(t("rs-matcher-mentions-you"));
             }
             if *replies_too && !facts.reply_parent_user_id.is_empty() && facts.reply_parent_user_id == id {
-                return Ok("Replies to you");
+                return Ok(t("rs-matcher-replies-to-you"));
             }
-            Err(format!("Doesn't mention @{login}"))
+            Err(t_args("rs-matcher-doesnt-mention-login", &[("login", FluentValue::from(login.as_str()))]))
         }
         Trigger::FirstMessage {} => {
             if !chat_row {
-                return Err(NOT_A_MESSAGE.to_string());
+                return Err(t("rs-matcher-not-a-message"));
             }
             if facts.shared_partner {
-                return Err(PARTNER_EVENTS.to_string());
+                return Err(t("rs-matcher-partner-events"));
             }
             if facts.first_message {
-                Ok("Their first message here")
+                Ok(t("rs-matcher-first-message"))
             } else {
-                Err("Not their first message here".to_string())
+                Err(t("rs-matcher-not-first-message"))
             }
         }
         Trigger::ChannelEvent { events, min_months, min_gifts, min_viewers, min_bits } => {
             if facts.kind == RowKind::Badge {
-                return Err(NOT_AN_EVENT.to_string());
+                return Err(t("rs-matcher-not-an-event"));
             }
             if facts.shared_partner {
-                return Err(PARTNER_EVENTS.to_string());
+                return Err(t("rs-matcher-partner-events"));
             }
             let Some(event) = &facts.event else {
-                return Err(NOT_AN_EVENT.to_string());
+                return Err(t("rs-matcher-not-an-event"));
             };
             if !events.contains(&event.kind) {
-                return Err("Not one of this rule's events".to_string());
+                return Err(t("rs-matcher-not-rule-event"));
             }
-            let (have, need, what) = match event.kind {
-                EventKind::Sub | EventKind::Resub => (event.months, *min_months, "months"),
-                EventKind::Gift | EventKind::GiftBomb => (event.gifts, *min_gifts, "gifted subs"),
-                EventKind::Raid => (event.viewers, *min_viewers, "viewers"),
-                EventKind::Cheer => (event.bits, *min_bits, "bits"),
-                EventKind::Announcement => (0, 0, ""),
+            let min_miss = match event.kind {
+                EventKind::Sub | EventKind::Resub if event.months < *min_months => Some(t_args(
+                    "rs-matcher-fewer-months",
+                    &[("count", FluentValue::from(i64::from(*min_months)))],
+                )),
+                EventKind::Gift | EventKind::GiftBomb if event.gifts < *min_gifts => Some(t_args(
+                    "rs-matcher-fewer-gifted-subs",
+                    &[("count", FluentValue::from(i64::from(*min_gifts)))],
+                )),
+                EventKind::Raid if event.viewers < *min_viewers => Some(t_args(
+                    "rs-matcher-fewer-viewers",
+                    &[("count", FluentValue::from(i64::from(*min_viewers)))],
+                )),
+                EventKind::Cheer if event.bits < *min_bits => Some(t_args(
+                    "rs-matcher-fewer-bits",
+                    &[("count", FluentValue::from(i64::from(*min_bits)))],
+                )),
                 // No amount to reach: a kind in the rule's list fires.
-                EventKind::SuperChat
-                | EventKind::SuperSticker
-                | EventKind::Membership
-                | EventKind::MemberGift
-                | EventKind::TikTokGift
-                | EventKind::TikTokFollow
-                | EventKind::TikTokShare => (0, 0, ""),
+                _ => None,
             };
-            if have >= need {
-                Ok("One of this rule's events")
+            if let Some(reason) = min_miss {
+                Err(reason)
             } else {
-                Err(format!("Fewer than {need} {what}"))
+                Ok(t("rs-matcher-one-of-rule-events"))
             }
         }
         Trigger::BadgeDrop { on, .. } => match &facts.badge {
-            Some(seen) if badges::wants(*on, seen) => Ok("Badge news this rule posts"),
-            Some(_) => Err("Not the badge news this rule posts".to_string()),
-            None => Err("Not a badge drop".to_string()),
+            Some(seen) if badges::wants(*on, seen) => Ok(t("rs-matcher-badge-news-matches")),
+            Some(_) => Err(t("rs-matcher-badge-news-mismatch")),
+            None => Err(t("rs-matcher-not-badge-drop")),
         },
         Trigger::Whisper { text } => {
             if facts.kind != RowKind::Whisper {
-                return Err("Not a whisper".to_string());
+                return Err(t("rs-matcher-not-whisper"));
             }
             match text.as_ref().filter(|t| !t.pattern.trim().is_empty()) {
-                None => Ok("A whisper"),
-                Some(_) if cr.test.matches(facts) => Ok("The whisper matches"),
-                Some(_) => Err("The whisper doesn't match".to_string()),
+                None => Ok(t("rs-matcher-a-whisper")),
+                Some(_) if cr.test.matches(facts) => Ok(t("rs-matcher-whisper-matches")),
+                Some(_) => Err(t("rs-matcher-whisper-mismatch")),
             }
         }
         Trigger::Timer { .. } | Trigger::Clock { .. } | Trigger::Uptime { .. } | Trigger::Delay { .. } => {
             if facts.kind == RowKind::Timed {
-                Ok("Its time")
+                Ok(t("rs-matcher-its-time"))
             } else {
-                Err("Not a timed fire".to_string())
+                Err(t("rs-matcher-not-timed-fire"))
             }
         }
-        Trigger::Follow {} => own_fit(cr, facts, |k| matches!(k, OwnKind::Follow), "Someone followed you"),
+        Trigger::Follow {} => own_fit(cr, facts, |k| matches!(k, OwnKind::Follow), || t("rs-matcher-someone-followed")),
         Trigger::RewardRedeemed { reward_id } => {
-            let ok = own_fit(cr, facts, |k| matches!(k, OwnKind::Reward), "A reward was redeemed")?;
+            let ok = own_fit(cr, facts, |k| matches!(k, OwnKind::Reward), || t("rs-matcher-reward-redeemed"))?;
             let wanted = reward_id.as_deref().map(str::trim).filter(|r| !r.is_empty());
             match (wanted, &facts.own) {
-                (Some(want), Some(own)) if own.reward_id != want => Err("Not the reward this rule watches".to_string()),
+                (Some(want), Some(own)) if own.reward_id != want => Err(t("rs-matcher-not-watched-reward")),
                 _ => Ok(ok),
             }
         }
-        Trigger::PollStarted {} => own_fit(cr, facts, |k| matches!(k, OwnKind::Poll), "You started a poll"),
-        Trigger::PredictionStarted {} => own_fit(cr, facts, |k| matches!(k, OwnKind::Prediction), "You started a prediction"),
+        Trigger::PollStarted {} => own_fit(cr, facts, |k| matches!(k, OwnKind::Poll), || t("rs-matcher-started-poll")),
+        Trigger::PredictionStarted {} => own_fit(
+            cr,
+            facts,
+            |k| matches!(k, OwnKind::Prediction),
+            || t("rs-matcher-started-prediction"),
+        ),
         Trigger::LiveChange { online } => match facts.own.as_ref().map(|o| o.kind) {
             Some(OwnKind::Live { online: seen }) if seen == *online => {
-                Ok(if *online { "A watched channel went live" } else { "A watched channel went offline" })
+                Ok(t(if *online { "rs-matcher-channel-went-live" } else { "rs-matcher-channel-went-offline" }))
             }
-            Some(OwnKind::Live { .. }) => Err("The other kind of change".to_string()),
-            _ => Err("Not a live change".to_string()),
+            Some(OwnKind::Live { .. }) => Err(t("rs-matcher-other-live-change")),
+            _ => Err(t("rs-matcher-not-live-change")),
         },
     }
 }
@@ -357,18 +394,18 @@ fn own_fit(
     cr: &CompiledRule,
     facts: &Facts,
     want: impl Fn(&OwnKind) -> bool,
-    ok: &'static str,
-) -> Result<&'static str, String> {
+    ok: impl FnOnce() -> String,
+) -> Result<String, String> {
     let Some(own) = &facts.own else {
-        return Err("Not an event from your channel".to_string());
+        return Err(t("rs-matcher-not-your-channel-event"));
     };
     if !want(&own.kind) {
-        return Err("Not this kind of event".to_string());
+        return Err(t("rs-matcher-not-this-event-kind"));
     }
     if own.owner_id != cr.rule.owner.id {
-        return Err("Not this account's channel".to_string());
+        return Err(t("rs-matcher-not-this-account-channel"));
     }
-    Ok(ok)
+    Ok(ok())
 }
 
 /// The platform of a row: the part of its chat key before the colon.
@@ -390,28 +427,28 @@ fn mention_identity(cr: &CompiledRule, facts: &Facts) -> (String, String) {
         .unwrap_or_default()
 }
 
-fn channel_fit(cr: &CompiledRule, facts: &Facts) -> Result<&'static str, &'static str> {
+fn channel_fit(cr: &CompiledRule, facts: &Facts) -> Result<String, String> {
     let platform = row_platform(facts);
     if !cr.rule.only_if.platforms.iter().any(|p| p.as_str() == platform) {
-        return Err("Not a platform this rule works on");
+        return Err(t("rs-matcher-not-rule-platform"));
     }
     match &cr.rule.only_if.channels {
         ChannelScope::Own {} => {
             if cr.own_keys.contains(&facts.channel_key) || (!cr.own_key.is_empty() && facts.channel_key == cr.own_key) {
-                Ok("Your channel")
+                Ok(t("rs-matcher-your-channel"))
             } else {
-                Err("Not your channel")
+                Err(t("rs-matcher-not-your-channel"))
             }
         }
         ChannelScope::These { .. } => {
             if cr.these_keys.iter().any(|k| *k == facts.channel_key) {
-                Ok("One of this rule's channels")
+                Ok(t("rs-matcher-one-of-rule-channels"))
             } else {
-                Err("Not one of this rule's channels")
+                Err(t("rs-matcher-not-rule-channel"))
             }
         }
-        ChannelScope::AnyOpen {} => Ok("Any chat you have open (checked when it acts)"),
-        ChannelScope::Watching {} => Ok("The stream you're watching (checked when it acts)"),
+        ChannelScope::AnyOpen {} => Ok(t("rs-matcher-any-open-chat")),
+        ChannelScope::Watching {} => Ok(t("rs-matcher-watching-stream")),
     }
 }
 
@@ -707,7 +744,7 @@ mod tests {
         assert!(quiet.trace.is_empty());
         assert_eq!(quiet.reason.as_deref(), Some("Doesn't mention @me"));
         let traced = evaluate_rule(&c, 0, &row("no mention here"), &Ctx { away: None, local: noon(), trace: true });
-        let steps: Vec<(&str, bool)> = traced.trace.iter().map(|t| (t.step, t.ok)).collect();
+        let steps: Vec<(&str, bool)> = traced.trace.iter().map(|t| (t.step.as_str(), t.ok)).collect();
         assert_eq!(
             steps,
             vec![
@@ -727,7 +764,7 @@ mod tests {
         let c = compiled_with(&[mention(false)], RunState::On);
         let ok = evaluate_rule(&c, 0, &row("@me hi"), &Ctx { away: None, local: noon(), trace: true });
         assert!(ok.fired && ok.reason.is_none());
-        assert_eq!(ok.trace[0], Trace { step: "When", ok: true, detail: "Mentions you".into() });
+        assert_eq!(ok.trace[0], Trace { step: "When".into(), ok: true, detail: "Mentions you".into() });
     }
 
     #[test]
@@ -886,7 +923,7 @@ mod tests {
         let c = compiled_with(&[r], RunState::On);
         let verdict = evaluate_rule(&c, 0, &whisper_row("hi"), &Ctx { away: None, local: noon(), trace: true });
         assert!(verdict.fired, "{:?}", verdict.reason);
-        let steps: Vec<&str> = verdict.trace.iter().map(|t| t.step).collect();
+        let steps: Vec<&str> = verdict.trace.iter().map(|t| t.step.as_str()).collect();
         assert_eq!(steps, vec!["When"], "no Shared Chat, Channels, From, Skip or Only step for a whisper");
     }
 }

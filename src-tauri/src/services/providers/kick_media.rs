@@ -17,6 +17,7 @@
 
 use crate::models::provider_stream::{CategoryPage, ProviderCategory, ProviderStream, StreamPage};
 use crate::services::browse_languages;
+use crate::services::i18n;
 use crate::services::kick_auth_service;
 use crate::services::providers::hls_master;
 use crate::services::providers::key::make_key;
@@ -28,6 +29,7 @@ use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use once_cell::sync::Lazy;
 use serde::Deserialize;
+use sn_i18n::FluentValue;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::Mutex;
@@ -271,15 +273,32 @@ fn signature_refused(e: &anyhow::Error) -> bool {
     })
 }
 
-/// What the viewer reads once even a freshly signed master was refused.
-const KICK_REFUSED: &str = "Kick refused this stream. Try again in a minute.";
+/// Typed error for a Kick channel that reported offline, so callers checking
+/// liveness do not have to match localized English words.
+#[derive(Debug)]
+struct KickChannelOffline(String);
+
+impl std::fmt::Display for KickChannelOffline {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&i18n::t_args(
+            "rs-kick-media-not-live",
+            &[("slug", FluentValue::from(self.0.as_str()))],
+        ))
+    }
+}
+
+impl std::error::Error for KickChannelOffline {}
+
+pub(crate) fn is_not_live_err(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<KickChannelOffline>().is_some()
+}
 
 /// A master still refused after re-signing reads in plain words; the HTTP
 /// status stays in the log.
 fn refused_in_plain_words(slug: &str, e: anyhow::Error) -> anyhow::Error {
     if signature_refused(&e) {
         log::warn!("[Kick] re-signed master for '{}' was refused too ({})", slug, e);
-        anyhow!(KICK_REFUSED)
+        anyhow!("{}", i18n::t("rs-kick-media-refused"))
     } else {
         e
     }
@@ -573,7 +592,7 @@ impl KickSource {
         }
         let meta = kick::ensure_resolved(slug, true).await?;
         if !meta.is_live {
-            return Err(anyhow!("{} is not live right now", slug));
+            return Err(KickChannelOffline(slug.to_string()).into());
         }
         let master_url = meta
             .playback_url
@@ -663,10 +682,15 @@ impl StreamSource for KickSource {
             urlencoding::encode(&slug)
         ))
         .await?;
-        let row = rows
-            .into_iter()
-            .next()
-            .ok_or_else(|| anyhow!("Kick channel '{}' not found", slug))?;
+        let row = rows.into_iter().next().ok_or_else(|| {
+            anyhow!(
+                "{}",
+                i18n::t_args(
+                    "rs-kick-media-channel-not-found",
+                    &[("slug", FluentValue::from(slug.as_str()))],
+                )
+            )
+        })?;
         let id = row.broadcaster_user_id;
         let mut named = None;
         let mut avatar = None;

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { abortableSleep, CAPTURE_FAILED, CAPTURE_START_MS, captureStreamSamples, LEVEL_MS } from './audioBoost';
+import { t } from '../i18n';
+import { abortableSleep, CAPTURE_FAILED_KEY, CAPTURE_START_MS, captureStreamSamples, LEVEL_MS } from './audioBoost';
 
 class FakeNode {
   connected = 0;
@@ -141,12 +142,12 @@ describe('captureStreamSamples', () => {
     vi.useFakeTimers();
     FakeContext.resume = () => new Promise<void>(() => {});
     const run = captureStreamSamples(element(), 5);
-    const failed = expect(run).rejects.toThrow(CAPTURE_FAILED);
+    const failed = expect(run).rejects.toThrow(t(CAPTURE_FAILED_KEY));
     await vi.advanceTimersByTimeAsync(CAPTURE_START_MS - 1);
     expect(FakeWorkletNode.made).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1);
     await failed;
-    expect(CAPTURE_FAILED).toBe('Could not capture the stream audio.');
+    expect(t(CAPTURE_FAILED_KEY)).toBe('Could not capture the stream audio.');
   });
 
   it('gives up after 3 s on a tap that never loads, and loads it afresh next time', async () => {
@@ -155,7 +156,7 @@ describe('captureStreamSamples', () => {
     const first = captureStreamSamples(video, 1);
     const ctx = FakeContext.made[0];
     ctx.audioWorklet.addModule.mockImplementationOnce(() => new Promise<void>(() => {}));
-    const failed = expect(first).rejects.toThrow(CAPTURE_FAILED);
+    const failed = expect(first).rejects.toThrow(t(CAPTURE_FAILED_KEY));
     await vi.advanceTimersByTimeAsync(CAPTURE_START_MS);
     await failed;
     expect(FakeWorkletNode.made).toHaveLength(0);

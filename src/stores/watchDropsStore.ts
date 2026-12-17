@@ -76,7 +76,7 @@ export interface HereCampaign {
 }
 
 /** What a reward reads once its minutes are in while the game account it needs is not linked. */
-export const WATCHED_LINK_TO_CLAIM = 'Watched · link to claim';
+export const WATCHED_LINK_TO_CLAIM_KEY = 'watch-drops-store-watched-link-to-claim';
 
 /** Rust `watch_drops::WatchDrops`. An empty `channel_id` is the empty view. */
 export interface WatchDrops {

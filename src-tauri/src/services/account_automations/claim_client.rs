@@ -40,6 +40,7 @@ use super::outward::Outward;
 use super::store::Device;
 use super::verify::TokenRefusal;
 use super::{lock, now_ms, Spawn};
+use crate::services::i18n::t;
 
 /// A release's owner check spends at most this long, per attempt.
 const RELEASE_VERIFY: Duration = Duration::from_secs(5);
@@ -205,13 +206,18 @@ pub enum Unknown {
 }
 
 impl Unknown {
-    /// The Activity words.
-    pub fn words(&self) -> &'static str {
+    /// The catalog key for the Activity words.
+    pub fn words_key(&self) -> &'static str {
         match self {
-            Unknown::PoolFull => "StreamNook is slow right now",
-            Unknown::Busy => "StreamNook is busy; rules wait a moment",
-            _ => "Couldn't check with StreamNook; skipped",
+            Unknown::PoolFull => "rs-claim-client-pool-full",
+            Unknown::Busy => "rs-claim-client-busy",
+            _ => "rs-claim-client-skipped",
         }
+    }
+
+    /// The Activity words.
+    pub fn words(&self) -> String {
+        t(self.words_key())
     }
 
     fn counts_toward_outage(&self) -> bool {
@@ -756,6 +762,30 @@ mod tests {
     /// The database's default element object as the claim function sends it
     /// (every key present, `same_device` false). The skipped rail's
     /// `same_device: null` is the tolerance case: a present null still reads.
+    #[test]
+    fn unknown_words_keys_resolve_in_every_locale() {
+        let variants = [
+            Unknown::PoolFull,
+            Unknown::Deadline,
+            Unknown::Busy,
+            Unknown::Network,
+            Unknown::Server(500),
+            Unknown::Unreadable,
+            Unknown::NotReached(400),
+        ];
+        for locale in sn_i18n::LocaleId::ALL {
+            let tr = sn_i18n::Translator::new(*locale);
+            for variant in &variants {
+                assert!(
+                    tr.try_t(variant.words_key()).is_some(),
+                    "missing {} in {}",
+                    variant.words_key(),
+                    locale.code()
+                );
+            }
+        }
+    }
+
     #[test]
     fn the_databases_default_element_shape_parses() {
         use super::super::executor::{read_answer, Reading};

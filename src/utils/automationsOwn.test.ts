@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { t } from '../i18n';
+import { formatNow } from '../i18n/format';
 
 const invoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
@@ -75,12 +77,13 @@ describe('P3 triggers and actions', () => {
 
   it('previews a P3 rule with no chat text', () => {
     const rule = withTrigger(blankRule(owner), 'follow');
-    expect(previewSample(rule).text).toBe('');
+    expect(previewSample(rule, t).text).toBe('');
   });
 
   it('labels a reward with its price and says when it is off', () => {
-    expect(rewardLabel({ id: 'a', title: 'Hydrate', cost: 1500, enabled: true, needs_input: false })).toBe('Hydrate (1,500 points)');
-    expect(rewardLabel({ id: 'a', title: ' ', cost: 5, enabled: false, needs_input: false })).toBe('Untitled reward (5 points, off)');
+    const fmt = formatNow();
+    expect(rewardLabel({ id: 'a', title: 'Hydrate', cost: 1500, enabled: true, needs_input: false }, t, fmt)).toBe('Hydrate (1,500 points)');
+    expect(rewardLabel({ id: 'a', title: ' ', cost: 5, enabled: false, needs_input: false }, t, fmt)).toBe('Untitled reward (5 points, off)');
   });
 
   it('asks for the owner rewards by the literal command name', async () => {

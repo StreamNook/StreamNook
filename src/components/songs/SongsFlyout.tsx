@@ -10,6 +10,7 @@ import { ChevronDown, ChevronRight, Loader2, Music } from 'lucide-react';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { useAppStore } from '../../stores/AppStore';
 import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import { subscribeTheme, themeVersion } from '../../themes';
 import { readSurface, rowTint } from '../../utils/coverTint';
 import { Logger } from '../../utils/logger';
@@ -87,6 +88,7 @@ export function SongsFlyoutBody({
   onOpenAll,
 }: SongsFlyoutBodyProps) {
   const t = useT();
+  const fmt = useFormat();
   return (
     <>
       <div className="flex shrink-0 items-baseline gap-3 px-4 pb-2.5 pt-4">
@@ -136,7 +138,7 @@ export function SongsFlyoutBody({
                       <span className="truncate text-[14px] font-semibold leading-[19px] text-textPrimary">{row.title}</span>
                       <span className="truncate text-[13px] leading-[18px] text-textSecondary">{row.artist}</span>
                     </span>
-                    <span className="shrink-0 self-start pt-0.5 text-[12px] tabular-nums text-textMuted">{heardAgo(row.last_ms)}</span>
+                    <span className="shrink-0 self-start pt-0.5 text-[12px] tabular-nums text-textMuted">{heardAgo(row.last_ms, t, fmt)}</span>
                   </button>
                 );
               })}

@@ -2,16 +2,17 @@
 // one prompt that says so. Rust holds the reason (services/twitch_signin.rs) on
 // the Twitch roster row; this file only words it and keeps the prompt in step.
 
+import { t as translate, type TranslateFn } from '../i18n';
 import { useAccountRosterStore, type AccountRoster, type SignInReason } from '../stores/accountRosterStore';
 
-const REASON_TEXT: Record<SignInReason, { sentence: string; short: string }> = {
+const REASON_KEYS: Record<SignInReason, { sentence: string; short: string }> = {
   new_permissions: {
-    sentence: 'Twitch needs you to sign in again for new features.',
-    short: 'Sign in again for new features',
+    sentence: 'twitch-sign-in-new-permissions-sentence',
+    short: 'twitch-sign-in-new-permissions-short',
   },
   session_expired: {
-    sentence: 'Your Twitch session expired. Sign in again to reconnect chat.',
-    short: 'Session expired, sign in again',
+    sentence: 'twitch-sign-in-session-expired-sentence',
+    short: 'twitch-sign-in-session-expired-short',
   },
 };
 
@@ -23,8 +24,12 @@ export function twitchSignInReason(roster: AccountRoster | null | undefined): Si
 
 /** Spoken to the viewer: a full sentence, or the `short` line for a row that
  *  already says "Twitch". */
-export function signInReasonText(reason: SignInReason, form: 'sentence' | 'short' = 'sentence'): string {
-  return (REASON_TEXT[reason] ?? REASON_TEXT.session_expired)[form];
+export function signInReasonText(
+  reason: SignInReason,
+  t: TranslateFn,
+  form: 'sentence' | 'short' = 'sentence',
+): string {
+  return t((REASON_KEYS[reason] ?? REASON_KEYS.session_expired)[form]);
 }
 
 export function useTwitchSignInReason(): SignInReason | null {
@@ -61,6 +66,6 @@ export function createSignInPrompt(deps: SignInPromptDeps): (reason: SignInReaso
     if (deps.isSignedIn()) deps.markSignedOut();
     if (shownFor === reason) return;
     shownFor = reason;
-    handle = deps.show(signInReasonText(reason));
+    handle = deps.show(signInReasonText(reason, translate));
   };
 }

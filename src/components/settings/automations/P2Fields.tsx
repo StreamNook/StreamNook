@@ -241,7 +241,7 @@ function CommandFields({
         >
           {forms.map((f) => (
             <option key={f.word} value={f.word}>
-              {f.label}
+              {t(f.labelKey)}
             </option>
           ))}
         </select>
@@ -352,7 +352,7 @@ export function P2ActionFields({
               >
                 <Minus size={13} />
               </button>
-              <span className="min-w-[8ch] text-center text-[13px] tabular-nums text-textPrimary">{timeoutWords(action.seconds)}</span>
+              <span className="min-w-[8ch] text-center text-[13px] tabular-nums text-textPrimary">{timeoutWords(action.seconds, t)}</span>
               <button
                 type="button"
                 aria-label={t('p2-fields-longer')}

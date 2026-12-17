@@ -19,9 +19,11 @@ use crate::models::settings::Settings;
 use crate::services::account_automations::activity::EntryKind;
 use crate::services::account_automations::reminder_claim::{self, ClaimInput, Decision, ReminderDoor, ReminderSlot, ReminderSpec};
 use crate::services::chat_send_limiter::{self, CopyResult, PacedIo};
+use crate::services::i18n::{t, t_args};
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
@@ -619,7 +621,12 @@ pub(crate) async fn run_fire(env: &dyn FireEnv, r: &Reminder, f: &Fire) -> FireE
     if !posted_any {
         return FireEnd::Quiet;
     }
-    env.note_posted(&f.id, &name, &f.login, if anyway { reminder_claim::POSTED_ANYWAY } else { "Posted" });
+    let outcome_text = if anyway {
+        reminder_claim::posted_anyway()
+    } else {
+        t("rs-reminder-service-posted")
+    };
+    env.note_posted(&f.id, &name, &f.login, &outcome_text);
     FireEnd::Posted { anyway, released }
 }
 
@@ -660,7 +667,11 @@ async fn post_text_with<I: PacedIo>(
         let refusal = result.as_ref().err().map(chat_send_limiter::fail_text);
         results.push(result);
         if let Some(refusal) = refusal {
-            crate::services::slash_dispatch::post_room_notice(channel, &format!("Reminder stopped: {refusal}")).await;
+            let notice = t_args(
+                "rs-reminder-service-stopped",
+                &[("reason", FluentValue::from(refusal.as_str()))],
+            );
+            crate::services::slash_dispatch::post_room_notice(channel, &notice).await;
             break;
         }
     }
@@ -703,7 +714,9 @@ pub enum RemindParse {
     Error(String),
 }
 
-const REMIND_USAGE: &str = "Usage: /remind every 20m <message> · in 30s · at 21:00 · uptime 2h · on <word> · now. Times accept s/m/h (30s, 90s, 1h30m). Add x3 to repeat. /remind list to manage, /remind help for everything.";
+fn remind_usage() -> String {
+    t("rs-reminder-service-usage")
+}
 
 /// The leading integer of `raw`, the way JavaScript's `parseInt` reads it.
 fn leading_int(raw: &str) -> Option<i64> {
@@ -785,11 +798,26 @@ fn seconds_of(r: &Value, secs: &str, minutes: &str) -> f64 {
 /// "every 20m", "in 30s", "at 21:00", "at 2h uptime", "on \"word\"".
 fn trigger_phrase(r: &Value) -> String {
     match r["trigger"].as_str().unwrap_or("") {
-        "interval" => format!("every {}", format_duration(seconds_of(r, "interval_seconds", "interval_minutes"))),
-        "delay" => format!("in {}", format_duration(seconds_of(r, "delay_seconds", "delay_minutes"))),
-        "clock" => format!("at {}", r["clock_time"].as_str().unwrap_or("undefined")),
-        "uptime" => format!("at {} uptime", format_duration(seconds_of(r, "uptime_seconds", "uptime_minutes"))),
-        "keyword" => format!("on \"{}\"", r["keyword"].as_str().unwrap_or("undefined")),
+        "interval" => t_args(
+            "rs-reminder-service-trigger-every",
+            &[("duration", FluentValue::from(format_duration(seconds_of(r, "interval_seconds", "interval_minutes"))))],
+        ),
+        "delay" => t_args(
+            "rs-reminder-service-trigger-in",
+            &[("duration", FluentValue::from(format_duration(seconds_of(r, "delay_seconds", "delay_minutes"))))],
+        ),
+        "clock" => t_args(
+            "rs-reminder-service-trigger-at",
+            &[("time", FluentValue::from(r["clock_time"].as_str().unwrap_or("undefined")))],
+        ),
+        "uptime" => t_args(
+            "rs-reminder-service-trigger-uptime",
+            &[("duration", FluentValue::from(format_duration(seconds_of(r, "uptime_seconds", "uptime_minutes"))))],
+        ),
+        "keyword" => t_args(
+            "rs-reminder-service-trigger-keyword",
+            &[("word", FluentValue::from(r["keyword"].as_str().unwrap_or("undefined")))],
+        ),
         _ => String::new(),
     }
 }
@@ -806,10 +834,36 @@ fn pinned_login(r: &Value) -> Option<&str> {
 }
 
 fn describe_reminder(r: &Value) -> String {
+    let trigger = trigger_phrase(r);
     let repeat = repeat_of(r);
-    let times = if repeat > 1 { format!(" ×{repeat}") } else { String::new() };
-    let place = pinned_login(r).map(|l| format!(" in #{l}")).unwrap_or_default();
-    format!("Reminder set: {}{times}{place}", trigger_phrase(r))
+    match (pinned_login(r), repeat > 1) {
+        (Some(channel), true) => t_args(
+            "rs-reminder-service-set-channel-repeat",
+            &[
+                ("trigger", FluentValue::from(trigger.as_str())),
+                ("repeat", FluentValue::from(repeat as i64)),
+                ("channel", FluentValue::from(channel)),
+            ],
+        ),
+        (Some(channel), false) => t_args(
+            "rs-reminder-service-set-channel",
+            &[
+                ("trigger", FluentValue::from(trigger.as_str())),
+                ("channel", FluentValue::from(channel)),
+            ],
+        ),
+        (None, true) => t_args(
+            "rs-reminder-service-set-repeat",
+            &[
+                ("trigger", FluentValue::from(trigger.as_str())),
+                ("repeat", FluentValue::from(repeat as i64)),
+            ],
+        ),
+        (None, false) => t_args(
+            "rs-reminder-service-set",
+            &[("trigger", FluentValue::from(trigger.as_str()))],
+        ),
+    }
 }
 
 fn cut(text: &str, keep: usize, over: usize) -> String {
@@ -823,37 +877,43 @@ fn cut(text: &str, keep: usize, over: usize) -> String {
 /// The numbered list `/remind list` prints.
 pub fn format_reminder_list(reminders: &[Value]) -> Vec<String> {
     if reminders.is_empty() {
-        return vec!["No reminders yet. Example: /remind every 20m Plug the Discord. /remind help lists every option.".to_string()];
+        return vec![t("rs-reminder-service-list-empty")];
     }
-    let mut lines = vec![format!("Your reminders ({}):", reminders.len())];
+    let mut lines = vec![t_args(
+        "rs-reminder-service-list-header",
+        &[("count", FluentValue::from(reminders.len() as i64))],
+    )];
     for (i, r) in reminders.iter().enumerate() {
         let repeat = repeat_of(r);
         let times = if repeat > 1 { format!(" ×{repeat}") } else { String::new() };
-        let place = pinned_login(r).map(|l| format!("#{l}")).unwrap_or_else(|| "current channel".to_string());
-        let state = if r["enabled"].as_bool().unwrap_or(false) { "on" } else { "off" };
+        let place = pinned_login(r)
+            .map(|l| format!("#{l}"))
+            .unwrap_or_else(|| t("rs-reminder-service-current-channel"));
+        let state = t(if r["enabled"].as_bool().unwrap_or(false) {
+            "rs-reminder-service-state-on"
+        } else {
+            "rs-reminder-service-state-off"
+        });
         let msg = cut(r["message"].as_str().unwrap_or(""), 57, 60);
         lines.push(format!("#{} [{state}] {}{times} · {place} · \"{msg}\"", i + 1, trigger_phrase(r)));
     }
-    lines.push("Manage: /remind remove <#> · /remind disable <#> · /remind enable <#> · /remind clear".to_string());
+    lines.push(t("rs-reminder-service-list-manage"));
     lines
 }
 
 /// What `/remind help` prints.
 pub fn remind_help_lines() -> Vec<String> {
-    [
-        "Reminders auto-post a message into chat to nudge the streamer. Make one:",
-        "/remind every 20m <message>: repeat every 20 minutes (also 30s, 90s, 1h30m)",
-        "/remind in 30s <message>: once, 30 seconds from now",
-        "/remind at 21:00 <message>: once a day at a set time (24h)",
-        "/remind uptime 2h <message>: once when the stream has been live 2h",
-        "/remind on <word> <message>: when that word shows up in chat",
-        "/remind now <message>: post it right now (not saved)",
-        "Times take s/m/h: 45s, 90s, 5m, 1h30m. Add x3 anywhere to post it 3 times.",
-        "Manage: /remind list · /remind remove <#> · /remind enable <#> · /remind disable <#> · /remind clear",
+    vec![
+        t("rs-reminder-service-help-intro"),
+        t("rs-reminder-service-help-every"),
+        t("rs-reminder-service-help-in"),
+        t("rs-reminder-service-help-at"),
+        t("rs-reminder-service-help-uptime"),
+        t("rs-reminder-service-help-on"),
+        t("rs-reminder-service-help-now"),
+        t("rs-reminder-service-help-times"),
+        t("rs-reminder-service-help-manage"),
     ]
-    .iter()
-    .map(|s| s.to_string())
-    .collect()
 }
 
 fn repeat_token(t: &str) -> Option<u32> {
@@ -882,7 +942,7 @@ pub fn parse_remind_command(args: &[&str], login: &str, id: &str, new_id: &str) 
         }
     }
     if rest.is_empty() {
-        return RemindParse::Error(REMIND_USAGE.to_string());
+        return RemindParse::Error(remind_usage());
     }
     let base = |trigger: &str| -> serde_json::Map<String, Value> {
         let mut m = serde_json::Map::new();
@@ -904,7 +964,7 @@ pub fn parse_remind_command(args: &[&str], login: &str, id: &str, new_id: &str) 
     let finish = |mut m: serde_json::Map<String, Value>, message: String| -> RemindParse {
         let message = message.trim().to_string();
         if message.is_empty() {
-            return RemindParse::Error("Add the message to post, e.g. /remind every 20m Plug the Discord".to_string());
+            return RemindParse::Error(t("rs-reminder-service-err-missing-message"));
         }
         m.insert("message".into(), json!(message));
         let reminder = Value::Object(m);
@@ -920,7 +980,7 @@ pub fn parse_remind_command(args: &[&str], login: &str, id: &str, new_id: &str) 
         "clear" | "clearall" | "removeall" => RemindParse::Clear,
         "remove" | "delete" | "rm" | "del" => match index(rest.get(1)) {
             Some(index) => RemindParse::Manage { op: "remove", index },
-            None => RemindParse::Error("Which one? Run /remind list for the numbers, then e.g. /remind remove 2".to_string()),
+            None => RemindParse::Error(t("rs-reminder-service-err-remove-index")),
         },
         "enable" | "disable" | "toggle" => match index(rest.get(1)) {
             Some(index) => RemindParse::Manage {
@@ -931,21 +991,24 @@ pub fn parse_remind_command(args: &[&str], login: &str, id: &str, new_id: &str) 
                 },
                 index,
             },
-            None => RemindParse::Error(format!("Which one? Run /remind list, then e.g. /remind {mode} 2")),
+            None => RemindParse::Error(t_args(
+                "rs-reminder-service-err-mode-index",
+                &[("mode", FluentValue::from(mode.as_str()))],
+            )),
         },
         "now" => {
             let message = tail(1).trim().to_string();
             if message.is_empty() {
-                RemindParse::Error("Usage: /remind now <message>".to_string())
+                RemindParse::Error(t("rs-reminder-service-err-now-usage"))
             } else {
                 RemindParse::SendNow { message, repeat }
             }
         }
         "every" | "in" | "uptime" => {
-            let (trigger, field, error) = match mode.as_str() {
-                "every" => ("interval", "interval_seconds", "How often? e.g. /remind every 20m or every 30s <message>"),
-                "in" => ("delay", "delay_seconds", "How long from now? e.g. /remind in 30s or in 5m <message>"),
-                _ => ("uptime", "uptime_seconds", "At what uptime? e.g. /remind uptime 2h or 90s <message>"),
+            let (trigger, field) = match mode.as_str() {
+                "every" => ("interval", "interval_seconds"),
+                "in" => ("delay", "delay_seconds"),
+                _ => ("uptime", "uptime_seconds"),
             };
             match parse_duration_seconds(rest.get(1).copied().unwrap_or("")).filter(|s| *s >= 1) {
                 Some(secs) => {
@@ -953,7 +1016,11 @@ pub fn parse_remind_command(args: &[&str], login: &str, id: &str, new_id: &str) 
                     m.insert(field.into(), json!(secs));
                     finish(m, tail(2))
                 }
-                None => RemindParse::Error(error.to_string()),
+                None => RemindParse::Error(t(match mode.as_str() {
+                    "every" => "rs-reminder-service-err-every-duration",
+                    "in" => "rs-reminder-service-err-in-duration",
+                    _ => "rs-reminder-service-err-uptime-duration",
+                })),
             }
         }
         "at" => match parse_clock(rest.get(1).copied().unwrap_or("")) {
@@ -962,7 +1029,7 @@ pub fn parse_remind_command(args: &[&str], login: &str, id: &str, new_id: &str) 
                 m.insert("clock_time".into(), json!(clock));
                 finish(m, tail(2))
             }
-            None => RemindParse::Error("What time? Use 24-hour HH:MM, e.g. /remind at 21:00 <message>".to_string()),
+            None => RemindParse::Error(t("rs-reminder-service-err-at-clock")),
         },
         "on" => match rest.get(1) {
             Some(keyword) => {
@@ -973,7 +1040,7 @@ pub fn parse_remind_command(args: &[&str], login: &str, id: &str, new_id: &str) 
                 m.insert("keyword_cooldown_minutes".into(), json!(5));
                 finish(m, tail(2))
             }
-            None => RemindParse::Error("On what word? e.g. /remind on giveaway <message>".to_string()),
+            None => RemindParse::Error(t("rs-reminder-service-err-on-keyword")),
         },
         _ => {
             // Shorthands with no verb: "/remind 20m <message>", "/remind 21:00 <message>".
@@ -988,7 +1055,7 @@ pub fn parse_remind_command(args: &[&str], login: &str, id: &str, new_id: &str) 
                     m.insert("interval_seconds".into(), json!(secs));
                     finish(m, tail(1))
                 }
-                None => RemindParse::Error(REMIND_USAGE.to_string()),
+                None => RemindParse::Error(remind_usage()),
             }
         }
     }
@@ -1351,8 +1418,8 @@ mod tests {
         );
         assert_eq!(parse("enable x"), RemindParse::Error("Which one? Run /remind list, then e.g. /remind enable 2".into()));
         assert_eq!(parse("every 20m"), RemindParse::Error("Add the message to post, e.g. /remind every 20m Plug the Discord".into()));
-        assert_eq!(parse("x3"), RemindParse::Error(REMIND_USAGE.into()));
-        assert_eq!(parse("whenever hi"), RemindParse::Error(REMIND_USAGE.into()));
+        assert_eq!(parse("x3"), RemindParse::Error(remind_usage()));
+        assert_eq!(parse("whenever hi"), RemindParse::Error(remind_usage()));
         assert_eq!(parse("now"), RemindParse::Error("Usage: /remind now <message>".into()));
     }
 

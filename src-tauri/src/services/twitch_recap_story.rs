@@ -52,11 +52,13 @@ use log::{debug, warn};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 use tauri::Emitter;
 use tokio::sync::watch;
 
 use crate::rt::AppHandle;
 use crate::services::account_store::{AccountStore, StoredAccount};
+use crate::services::i18n::{self, t, t_args};
 use crate::services::member_profile::tile_number;
 use crate::services::twitch_integrity::Integrity;
 use crate::services::twitch_recap::{self as recap, ViewerPayload};
@@ -267,23 +269,13 @@ pub(crate) struct CachedStory {
     pub days: i64,
     #[serde(default)]
     pub messages: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locale: Option<String>,
     pub story: RecapStory,
 }
 
 /// Account id, then year.
 type StoryCache = BTreeMap<String, BTreeMap<i32, CachedStory>>;
-
-// ── Words ──────────────────────────────────────────────────────────────────
-
-/// "1,551 hours", "1 hour".
-pub(crate) fn count_words(n: i64, one: &str, many: &str) -> String {
-    let n = n.max(0);
-    format!(
-        "{} {}",
-        tile_number(n as u64),
-        if n == 1 { one } else { many }
-    )
-}
 
 // ── Reading Twitch's answer ────────────────────────────────────────────────
 
@@ -333,10 +325,23 @@ fn intro_card(year: i32, viewer: &Value) -> Result<Option<RecapCard>, String> {
         return Err("no hours watched".into());
     }
     let days = count(viewer, "distinctDaysWatched");
+    let year_text = year.to_string();
     Ok(Some(RecapCard::Intro {
-        title: format!("Your {year} on Twitch"),
+        title: t_args(
+            "rs-twitch-recap-story-intro-title",
+            &[("year", FluentValue::from(year_text.as_str()))],
+        ),
         hours_text: recap::hours_words(hours),
-        days_text: (days > 0).then(|| format!("across {}", count_words(days, "day", "days"))),
+        days_text: (days > 0).then(|| {
+            let shown = tile_number(days as u64);
+            t_args(
+                "rs-twitch-recap-story-across-days",
+                &[
+                    ("count", FluentValue::from(days)),
+                    ("shown", FluentValue::from(shown.as_str())),
+                ],
+            )
+        }),
     }))
 }
 
@@ -351,7 +356,7 @@ fn channels_card(viewer: &Value) -> Result<Option<RecapCard>, String> {
         let hours = count(entry, "totalHoursWatched");
         channels.push(RecapChannel {
             avatar_url: https(text(entry, "/channel/owner/profileImageURL")),
-            line: (hours > 0).then(|| format!("{} watched", count_words(hours, "hour", "hours"))),
+            line: (hours > 0).then(|| recap::hours_watched_words(hours)),
             login,
             name,
         });
@@ -360,7 +365,7 @@ fn channels_card(viewer: &Value) -> Result<Option<RecapCard>, String> {
         }
     }
     Ok((!channels.is_empty()).then(|| RecapCard::Channels {
-        title: "Your top channels".into(),
+        title: t("rs-twitch-recap-story-top-channels"),
         channels,
     }))
 }
@@ -378,21 +383,18 @@ fn categories_card(viewer: &Value) -> Result<Option<RecapCard>, String> {
             art_url: https(text(entry, "/category/avatarURL")),
             // 2023 to 2025 only; Twitch's 2023 page says "Top 10%!".
             top_line: (entry.get("isTopPercentile").and_then(Value::as_bool) == Some(true))
-                .then(|| "Top 10%".to_string()),
+                .then(|| t("rs-twitch-recap-story-top-10-percent")),
         });
         if categories.len() == MAX_ITEMS {
             break;
         }
     }
-    let title = if categories.len() == 1 {
-        "Your #1 category"
+    let title = t(if categories.len() == 1 {
+        "rs-twitch-recap-story-top-category-one"
     } else {
-        "Your top categories"
-    };
-    Ok((!categories.is_empty()).then(|| RecapCard::Categories {
-        title: title.into(),
-        categories,
-    }))
+        "rs-twitch-recap-story-top-categories"
+    });
+    Ok((!categories.is_empty()).then(|| RecapCard::Categories { title, categories }))
 }
 
 fn chat_card(viewer: &Value) -> Result<Option<RecapCard>, String> {
@@ -406,13 +408,16 @@ fn chat_card(viewer: &Value) -> Result<Option<RecapCard>, String> {
             continue;
         }
         let used = count(entry, "timesUsed");
+        let used_shown = tile_number(used as u64);
         emotes.push(RecapEmote {
             image_url: format!("https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/3.0"),
-            count_text: if used == 1 {
-                "used once".to_string()
-            } else {
-                format!("used {} times", tile_number(used as u64))
-            },
+            count_text: t_args(
+                "rs-twitch-recap-story-emote-used",
+                &[
+                    ("count", FluentValue::from(used)),
+                    ("shown", FluentValue::from(used_shown.as_str())),
+                ],
+            ),
             id,
             text: code,
         });
@@ -423,36 +428,41 @@ fn chat_card(viewer: &Value) -> Result<Option<RecapCard>, String> {
     if messages == 0 && emotes.is_empty() {
         return Ok(None);
     }
+    let messages_shown = tile_number(messages as u64);
     Ok(Some(RecapCard::Chat {
-        title: "Your chat".into(),
-        messages_text: count_words(messages, "message", "messages"),
+        title: t("rs-twitch-recap-story-chat-title"),
+        messages_text: t_args(
+            "rs-twitch-recap-story-messages",
+            &[
+                ("count", FluentValue::from(messages)),
+                ("shown", FluentValue::from(messages_shown.as_str())),
+            ],
+        ),
         emotes,
     }))
 }
 
 fn community_card(viewer: &Value) -> Result<Option<RecapCard>, String> {
     let mut stats = Vec::new();
-    for (key, field, one, many) in [
-        (
-            "hype_trains",
-            "totalHypeTrainsContributed",
-            "hype train joined",
-            "hype trains joined",
-        ),
-        (
-            "subs_gifted",
-            "totalSubsGifted",
-            "sub gifted",
-            "subs gifted",
-        ),
-        ("clips_made", "totalClipsCreated", "clip made", "clips made"),
+    for (key, field) in [
+        ("hype_trains", "totalHypeTrainsContributed"),
+        ("subs_gifted", "totalSubsGifted"),
+        ("clips_made", "totalClipsCreated"),
     ] {
         let n = count(viewer, field);
         if n > 0 {
+            let label = t_args(
+                match key {
+                    "hype_trains" => "rs-twitch-recap-story-stat-hype-trains",
+                    "subs_gifted" => "rs-twitch-recap-story-stat-subs-gifted",
+                    _ => "rs-twitch-recap-story-stat-clips-made",
+                },
+                &[("count", FluentValue::from(n))],
+            );
             stats.push(RecapStat {
                 key: key.into(),
                 value_text: tile_number(n as u64),
-                label: (if n == 1 { one } else { many }).into(),
+                label,
             });
         }
     }
@@ -465,7 +475,7 @@ fn community_card(viewer: &Value) -> Result<Option<RecapCard>, String> {
         return Ok(None);
     }
     Ok(Some(RecapCard::Community {
-        title: "Your community".into(),
+        title: t("rs-twitch-recap-story-community-title"),
         stats,
         top_clip,
     }))
@@ -473,11 +483,19 @@ fn community_card(viewer: &Value) -> Result<Option<RecapCard>, String> {
 
 fn top_clip(clip: &Value) -> Option<RecapClip> {
     let slug = text(clip, "/slug").filter(|s| url_safe(s))?;
+    let views = count(clip, "viewCount");
+    let views_shown = tile_number(views as u64);
     Some(RecapClip {
         url: format!("https://clips.twitch.tv/{slug}"),
-        title: text(clip, "/title").unwrap_or_else(|| "Your top clip".into()),
+        title: text(clip, "/title").unwrap_or_else(|| t("rs-twitch-recap-story-top-clip")),
         thumb_url: https(text(clip, "/assets/0/thumbnailURL")),
-        views_text: count_words(count(clip, "viewCount"), "view", "views"),
+        views_text: t_args(
+            "rs-twitch-recap-story-views",
+            &[
+                ("count", FluentValue::from(views)),
+                ("shown", FluentValue::from(views_shown.as_str())),
+            ],
+        ),
     })
 }
 
@@ -492,7 +510,7 @@ fn thank_you_card(viewer: &Value) -> Result<Option<RecapCard>, String> {
         };
         let (mp4_url, webm_url) = video_pair(&video);
         return Ok(Some(RecapCard::ThankYou {
-            title: "Superfan status unlocked".into(),
+            title: t("rs-twitch-recap-story-superfan"),
             streamer_name,
             mp4_url,
             webm_url,
@@ -565,6 +583,7 @@ pub(crate) fn build_story(
         hours: count(viewer, "totalHoursWatched"),
         days: count(viewer, "distinctDaysWatched"),
         messages: count(viewer, "totalChatsSent"),
+        locale: Some(i18n::locale().code().to_string()),
         story: RecapStory {
             year,
             years: Vec::new(),
@@ -605,12 +624,12 @@ pub(crate) fn years_card(year: i32, hours: i64, year_hours: &[(i32, i64)]) -> Op
     }
     let most = by_year.values().copied().max().unwrap_or(1).max(1) as f64;
     Some(RecapCard::Years {
-        title: "Your years on Twitch".into(),
+        title: t("rs-twitch-recap-story-years-title"),
         bars: by_year
             .into_iter()
             .map(|(year, h)| RecapYearBar {
                 year,
-                hours_text: count_words(h, "hour", "hours"),
+                hours_text: recap::hours_words(h),
                 fraction: h as f64 / most,
             })
             .collect(),
@@ -936,8 +955,11 @@ pub(crate) async fn answer(app: &AppHandle, year: i32, refresh: bool) -> RecapSt
         return RecapStoryAnswer::Failed;
     };
     if !refresh {
+        let current_locale = i18n::locale().code();
         if let Some(cached) = read_story_at(&path, &account.user_id, year) {
-            if is_fresh(cached.fetched_ms, now_ms()) {
+            if is_fresh(cached.fetched_ms, now_ms())
+                && cached.locale.as_deref() == Some(current_locale)
+            {
                 return RecapStoryAnswer::Ready {
                     story: finish(cached, &account.user_id),
                 };

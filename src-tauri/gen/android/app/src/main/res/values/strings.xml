@@ -1,4 +1,52 @@
 <resources>
-    <string name="app_name">StreamNook</string>
-    <string name="main_activity_title">StreamNook</string>
+    <string name="app_name" translatable="false">StreamNook</string>
+    <string name="main_activity_title" translatable="false">StreamNook</string>
+
+    <!-- Notification channels -->
+    <string name="sn_channel_live_name">Channels going live</string>
+    <string name="sn_channel_live_desc">A channel you follow started streaming</string>
+    <string name="sn_channel_drops_name">Drops</string>
+    <string name="sn_channel_drops_desc">Rewards ready to claim, and rewards claimed for you</string>
+    <string name="sn_channel_badges_name">New badges</string>
+    <string name="sn_channel_badges_desc">A new global badge became available</string>
+    <string name="sn_channel_points_name">Channel points</string>
+    <string name="sn_channel_points_desc">Bonus chests collected in the background</string>
+    <string name="sn_channel_mentions_name">Mentions and replies</string>
+    <string name="sn_channel_mentions_desc">Someone mentioned or replied to you in a chat</string>
+    <string name="sn_channel_whispers_name">Whispers</string>
+    <string name="sn_channel_whispers_desc">Someone whispered you on Twitch</string>
+    <string name="sn_channel_playback_name">Playback</string>
+    <string name="sn_channel_playback_desc">Media controls for the stream you are listening to</string>
+
+    <!-- Picture-in-picture & media playback controls -->
+    <string name="sn_pip_mute">Mute</string>
+    <string name="sn_pip_unmute">Unmute</string>
+    <string name="sn_media_play">Play</string>
+    <string name="sn_media_pause">Pause</string>
+    <string name="sn_media_stop">Stop</string>
+
+    <!-- Mentions, whispers & live notifications -->
+    <string name="sn_notify_you">You</string>
+    <string name="sn_whisper_reply_action">Reply</string>
+    <string name="sn_whisper_reply_failed_title">Your reply to %1$s was not sent</string>
+    <string name="sn_whisper_reply_empty">Type a message to send.</string>
+    <string name="sn_whisper_reply_send_failed">Failed to send message. Please try again.</string>
+    <string name="sn_mention_subtext">Mentions</string>
+    <string name="sn_mention_summary_chats">From %1$d chats</string>
+    <string name="sn_streamnook_alert_title">%1$s (StreamNook) in #%2$s</string>
+    <string name="sn_notify_live_fallback_title">%1$s is live</string>
+
+    <!-- Cast & TV screen mode -->
+    <string name="sn_cast_card_title_tv">Casting to the TV</string>
+    <string name="sn_cast_card_title_device">Casting to %1$s</string>
+    <string name="sn_cast_card_subtitle_tv">%1$s, on the TV</string>
+    <string name="sn_cast_card_subtitle_device">%1$s, on %2$s</string>
+    <string name="sn_tv_fallback_name">TV</string>
+    <string name="sn_tv_error_refused">The TV stopped accepting the picture.</string>
+    <string name="sn_tv_error_playback">The TV couldn\'t play this stream.</string>
+
+    <!-- In-app sign-in & security check -->
+    <string name="sn_login_default_title">Sign in to Twitch</string>
+    <string name="sn_login_close">Close</string>
+    <string name="sn_login_checking_twitch">Checking with Twitch…</string>
 </resources>

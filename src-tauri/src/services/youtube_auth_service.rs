@@ -661,11 +661,13 @@ pub async fn recover_stale_session() -> bool {
 /// them (the same reason Kick reads its site session this way).
 #[cfg(desktop)]
 pub async fn connect() -> Result<()> {
+    use crate::services::i18n::{t, t_args};
     use crate::services::sign_in_profile;
+    use sn_i18n::FluentValue;
     use tauri::Manager;
 
     let app = crate::services::providers::app_handle()
-        .ok_or_else(|| anyhow!("app handle not available for YouTube login"))?;
+        .ok_or_else(|| anyhow!("{}", t("rs-youtube-auth-no-app-handle")))?;
 
     // With nothing stored this is a fresh sign-in, and a session the profile
     // still holds belongs to an account that signed out: the loop below would
@@ -684,7 +686,12 @@ pub async fn connect() -> Result<()> {
         "fullbody",
         Some("youtube-account"),
     )
-    .map_err(|e| anyhow!("couldn't open the YouTube sign-in overlay: {}", e))?;
+    .map_err(|e| {
+        anyhow!(
+            "{}",
+            t_args("rs-youtube-auth-open-failed", &[("error", FluentValue::from(e))])
+        )
+    })?;
 
     // The overlay mounts asynchronously (Rust asks, React measures, Rust builds),
     // so wait for the window to exist before addressing it.
@@ -698,7 +705,7 @@ pub async fn connect() -> Result<()> {
     }
     if !mounted {
         crate::commands::twitch::dismiss_login_overlay(&app, LOGIN_WINDOW_LABEL);
-        return Err(anyhow!("YouTube sign-in overlay never mounted"));
+        return Err(anyhow!("{}", t("rs-youtube-auth-never-mounted")));
     }
 
     // Belt and braces: the session the profile held when this began is never
@@ -740,7 +747,7 @@ pub async fn connect() -> Result<()> {
         log::info!("[YouTube] sign-in overlay dismissed by the user");
         return Err(anyhow!("Sign-in was cancelled"));
     }
-    let cookies = harvested.ok_or_else(|| anyhow!("YouTube sign-in wasn't completed"))?;
+    let cookies = harvested.ok_or_else(|| anyhow!("{}", t("rs-youtube-auth-incomplete")))?;
     let sess = YouTubeSession {
         cookies,
         account_name: None,
@@ -781,9 +788,7 @@ pub async fn connect() -> Result<()> {
 
 #[cfg(mobile)]
 pub async fn connect() -> Result<()> {
-    Err(anyhow!(
-        "YouTube sign-in is only available on desktop right now."
-    ))
+    Err(anyhow!("{}", crate::services::i18n::t("rs-youtube-auth-desktop-only")))
 }
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";

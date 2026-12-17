@@ -30,6 +30,7 @@ import {
 } from '../../stores/cosmeticsClosetStore';
 import { usePicksStore } from '../../mobile/profile/picksStore';
 import { clearChannelBadgesCacheForTest, type ChannelBadgesResult } from '../../utils/channelBadgesCache';
+import { t } from '../../i18n';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -44,7 +45,11 @@ const SAMPLE_EXT: ExternalPickerView = {
   twitch_earned: [],
   chat_clients: [],
   chat_color: '#1e90ff',
-  named_colors: [...NAMED_TWITCH_CHAT_COLORS],
+  named_colors: NAMED_TWITCH_CHAT_COLORS.map(({ labelKey, value, hex }) => ({
+    label: t(labelKey),
+    value,
+    hex,
+  })),
 };
 
 beforeEach(() => {

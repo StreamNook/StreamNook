@@ -1,6 +1,6 @@
 import { useState, useEffect, useSyncExternalStore } from 'react';
 import { isChatBackgroundFaint, subscribeTheme, themeVersion } from '../../themes';
-import { CHAT_BACKGROUND_FAINT_TAG } from '../../themes/chatBackgroundStrength';
+import { CHAT_BACKGROUND_FAINT_TAG_KEY } from '../../themes/chatBackgroundStrength';
 import { LiveChatPreview } from './LiveChatPreview';
 import { useRequestSettingsWide } from './settingsWide';
 import type { ChatSubpage } from './settingsTree';
@@ -45,7 +45,7 @@ import { usePhonePrefs } from '../../mobile/phonePrefs';
 import { sideChatMin } from '../../mobile/watch/sideChat';
 import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { CURRENCY_OPTIONS } from '../../services/currencyService';
-import { EVENT_TEMPLATE_EXAMPLES, PROVIDER_EVENT_CATEGORIES } from '../overlay/overlayConfig';
+import { EVENT_TEMPLATE_EXAMPLES, EVENT_TEMPLATE_EXAMPLE_KEYS, PROVIDER_EVENT_CATEGORIES } from '../overlay/overlayConfig';
 import { eventCategoryLabel } from './eventCategoryLabel';
 import type {
   ChatBackgroundStyle,
@@ -578,7 +578,7 @@ const ChatSettings = ({
   const batchDurationMs = Number.isFinite(rawBatchDurationMs)
     ? Math.max(0, Math.min(1000, Math.round(rawBatchDurationMs)))
     : 0;
-  const batchLabel = batchDurationLabel(batchDurationMs);
+  const batchLabel = batchDurationLabel(batchDurationMs, t);
   // Twitch's roster row says true on every build; before the roster answers it
   // is assumed, so the Twitch line never blinks in.
   const twitchWatch = useAccountRosterStore((s) => s.roster?.main.find((a) => a.id === 'twitch')?.can_watch ?? true);
@@ -652,8 +652,9 @@ const ChatSettings = ({
 
   const stored = settings.chat_design;
   const backgroundOptions = CHAT_BACKGROUND_OPTIONS.map((option) => ({
-    ...option,
-    note: option.value !== 'default' && isChatBackgroundFaint(option.value) ? CHAT_BACKGROUND_FAINT_TAG : undefined,
+    value: option.value,
+    label: t(option.labelKey),
+    note: option.value !== 'default' && isChatBackgroundFaint(option.value) ? t(CHAT_BACKGROUND_FAINT_TAG_KEY) : undefined,
   }));
   const cd = {
     show_dividers: stored?.show_dividers ?? true,
@@ -1031,7 +1032,7 @@ const ChatSettings = ({
               <input
                 type="text"
                 value={chatEvents.event_templates?.[cat] ?? ''}
-                placeholder={EVENT_TEMPLATE_EXAMPLES[cat]}
+                placeholder={t.or(EVENT_TEMPLATE_EXAMPLE_KEYS[cat], EVENT_TEMPLATE_EXAMPLES[cat])}
                 maxLength={200}
                 onChange={(e) =>
                   setEvents({ event_templates: { ...chatEvents.event_templates, [cat]: e.target.value } })

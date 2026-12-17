@@ -136,15 +136,26 @@ pub(crate) struct HaulAnswer {
 /// The standing in words. The server answers a place (top hundred) or a top
 /// percent, never both and never how many members there are.
 pub(crate) fn standing_words(answer: &HaulAnswer, year: i32) -> Option<HaulStanding> {
-    let note = format!("Among StreamNook members who opened their {year} Recap");
+    let year_text = year.to_string();
+    let note = crate::services::i18n::t_args(
+        "rs-recap-collection-standing-note",
+        &[("year", sn_i18n::FluentValue::from(year_text.as_str()))],
+    );
     let (place_text, line) = match (answer.place, answer.top_percent) {
-        (Some(1), _) => ("#1".to_string(), "Nobody on StreamNook hauled more".to_string()),
-        (Some(p @ 2..=3), _) => (format!("#{p}"), "On StreamNook's collector podium".to_string()),
-        (Some(p @ 4..=10), _) => (format!("#{p}"), "Top ten collector on StreamNook".to_string()),
-        (Some(p), _) if p > 0 => (format!("#{p}"), "Top hundred collector on StreamNook".to_string()),
+        (Some(1), _) => ("#1".to_string(), crate::services::i18n::t("rs-recap-collection-standing-first")),
+        (Some(p @ 2..=3), _) => (format!("#{p}"), crate::services::i18n::t("rs-recap-collection-standing-podium")),
+        (Some(p @ 4..=10), _) => (format!("#{p}"), crate::services::i18n::t("rs-recap-collection-standing-top-ten")),
+        (Some(p), _) if p > 0 => (format!("#{p}"), crate::services::i18n::t("rs-recap-collection-standing-top-hundred")),
         (None, Some(pct)) if (1..=50).contains(&pct) => (
-            format!("Top {pct}%"),
-            if pct <= 10 { "Elite collector on StreamNook" } else { "Out-collected most of StreamNook" }.to_string(),
+            crate::services::i18n::t_args(
+                "rs-recap-collection-standing-top-pct",
+                &[("pct", sn_i18n::FluentValue::from(i64::from(pct)))],
+            ),
+            crate::services::i18n::t(if pct <= 10 {
+                "rs-recap-collection-standing-elite"
+            } else {
+                "rs-recap-collection-standing-most"
+            }),
         ),
         _ => return None,
     };
@@ -155,7 +166,10 @@ fn supporter_stat(months: Option<u32>) -> Option<RecapStat> {
     months.filter(|m| *m > 0).map(|m| RecapStat {
         key: "supporter".into(),
         value_text: member_profile::grouped(m.into()),
-        label: if m == 1 { "month supporting StreamNook".into() } else { "months supporting StreamNook".into() },
+        label: crate::services::i18n::t_args(
+            "rs-recap-collection-supporter-months",
+            &[("count", sn_i18n::FluentValue::from(i64::from(m)))],
+        ),
     })
 }
 
@@ -194,10 +208,6 @@ fn year_of(ms: i64) -> Option<i32> {
     Utc.timestamp_millis_opt(ms).single().map(|t| t.year())
 }
 
-fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{} {}", member_profile::grouped(n as u64), if n == 1 { one } else { many })
-}
-
 /// The Twitch part from the badge wall's tiles: owned tiles dated in the year.
 pub(crate) fn twitch_part(tiles: &[BadgeTile], year: i32) -> Option<TwitchBadgesPart> {
     let owned: Vec<&BadgeTile> = tiles.iter().filter(|t| t.owned).collect();
@@ -218,18 +228,34 @@ pub(crate) fn twitch_part(tiles: &[BadgeTile], year: i32) -> Option<TwitchBadges
         .map(|t| RarestBadge {
             badge: badge(t),
             line: match t.usage {
-                1 => "Only one person has it".to_string(),
-                n => format!("Only {} people have it", member_profile::grouped(n)),
+                1 => crate::services::i18n::t("rs-recap-collection-rarest-one"),
+                n => {
+                    let shown = member_profile::grouped(n);
+                    crate::services::i18n::t_args(
+                        "rs-recap-collection-rarest-many",
+                        &[
+                            ("count", sn_i18n::FluentValue::from(i64::try_from(n).unwrap_or(i64::MAX))),
+                            ("shown", sn_i18n::FluentValue::from(shown.as_str())),
+                        ],
+                    )
+                }
             },
         });
+    let owned_text = member_profile::grouped(owned.len() as u64);
+    let tiles_text = member_profile::grouped(tiles.len() as u64);
     Some(TwitchBadgesPart {
         count_text: member_profile::grouped(new.len() as u64),
         count: new.len(),
-        label: format!("new Twitch {}", if new.len() == 1 { "badge" } else { "badges" }),
-        total_text: format!(
-            "{} of {} collected",
-            member_profile::grouped(owned.len() as u64),
-            member_profile::grouped(tiles.len() as u64)
+        label: crate::services::i18n::t_args(
+            "rs-recap-collection-new-twitch",
+            &[("count", sn_i18n::FluentValue::from(new.len() as i64))],
+        ),
+        total_text: crate::services::i18n::t_args(
+            "rs-recap-collection-collected",
+            &[
+                ("owned", sn_i18n::FluentValue::from(owned_text.as_str())),
+                ("total", sn_i18n::FluentValue::from(tiles_text.as_str())),
+            ],
         ),
         badges: new.iter().take(TWITCH_SHOWN).map(|t| badge(t)).collect(),
         rarest,
@@ -282,42 +308,178 @@ pub(crate) fn seventv_part(paints: &[Value], badges: &[Value], year: i32) -> Opt
         })
         .take(SEVENTV_BADGES_SHOWN)
         .collect();
+    let paints_count = |n: usize| {
+        let shown = member_profile::grouped(n as u64);
+        crate::services::i18n::t_args(
+            "rs-recap-collection-paints",
+            &[
+                ("count", sn_i18n::FluentValue::from(n as i64)),
+                ("shown", sn_i18n::FluentValue::from(shown.as_str())),
+            ],
+        )
+    };
+    let badges_count = |n: usize| {
+        let shown = member_profile::grouped(n as u64);
+        crate::services::i18n::t_args(
+            "rs-recap-collection-badges",
+            &[
+                ("count", sn_i18n::FluentValue::from(n as i64)),
+                ("shown", sn_i18n::FluentValue::from(shown.as_str())),
+            ],
+        )
+    };
+    let new_paints_text = paints_count(new_paints.len());
+    let new_badges_text = badges_count(new_badges.len());
+    let all_paints_text = paints_count(paints.len());
+    let all_badges_text = badges_count(badges.len());
     Some(SevenTvPart {
         count_text: member_profile::grouped(count as u64),
-        label: "new on 7TV".into(),
-        split_text: format!("{}, {}", plural(new_paints.len(), "paint", "paints"), plural(new_badges.len(), "badge", "badges")),
-        total_text: format!(
-            "{} and {} in all",
-            plural(paints.len(), "paint", "paints"),
-            plural(badges.len(), "badge", "badges")
+        label: crate::services::i18n::t("rs-recap-collection-new-seventv"),
+        split_text: crate::services::i18n::t_args(
+            "rs-recap-collection-seventv-split",
+            &[
+                ("paints", sn_i18n::FluentValue::from(new_paints_text.as_str())),
+                ("badges", sn_i18n::FluentValue::from(new_badges_text.as_str())),
+            ],
+        ),
+        total_text: crate::services::i18n::t_args(
+            "rs-recap-collection-seventv-total",
+            &[
+                ("paints", sn_i18n::FluentValue::from(all_paints_text.as_str())),
+                ("badges", sn_i18n::FluentValue::from(all_badges_text.as_str())),
+            ],
         ),
         paints: new_paints.into_iter().take(PAINTS_SHOWN).collect(),
         badges: shown_badges,
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CollectorRank {
+    Minimalist,
+    Monk,
+    CleanSlate,
+    WindowShopper,
+    CasualBrowser,
+    Dabbler,
+    Collector,
+    Curator,
+    BadgeHunter,
+    Hoarder,
+    Magpie,
+    Stockpiler,
+    Completionist,
+    Archivist,
+    TrophyCase,
+    VaultKeeper,
+    MuseumCurator,
+    Dragon,
+    LivingLegend,
+    FinalBoss,
+    HallOfFamer,
+}
+
+impl CollectorRank {
+    #[cfg(test)]
+    const ALL: &'static [CollectorRank] = &[
+        Self::Minimalist,
+        Self::Monk,
+        Self::CleanSlate,
+        Self::WindowShopper,
+        Self::CasualBrowser,
+        Self::Dabbler,
+        Self::Collector,
+        Self::Curator,
+        Self::BadgeHunter,
+        Self::Hoarder,
+        Self::Magpie,
+        Self::Stockpiler,
+        Self::Completionist,
+        Self::Archivist,
+        Self::TrophyCase,
+        Self::VaultKeeper,
+        Self::MuseumCurator,
+        Self::Dragon,
+        Self::LivingLegend,
+        Self::FinalBoss,
+        Self::HallOfFamer,
+    ];
+
+    fn name_key(self) -> &'static str {
+        match self {
+            Self::Minimalist => "rs-recap-collection-rank-minimalist-name",
+            Self::Monk => "rs-recap-collection-rank-monk-name",
+            Self::CleanSlate => "rs-recap-collection-rank-clean-slate-name",
+            Self::WindowShopper => "rs-recap-collection-rank-window-shopper-name",
+            Self::CasualBrowser => "rs-recap-collection-rank-casual-browser-name",
+            Self::Dabbler => "rs-recap-collection-rank-dabbler-name",
+            Self::Collector => "rs-recap-collection-rank-collector-name",
+            Self::Curator => "rs-recap-collection-rank-curator-name",
+            Self::BadgeHunter => "rs-recap-collection-rank-badge-hunter-name",
+            Self::Hoarder => "rs-recap-collection-rank-hoarder-name",
+            Self::Magpie => "rs-recap-collection-rank-magpie-name",
+            Self::Stockpiler => "rs-recap-collection-rank-stockpiler-name",
+            Self::Completionist => "rs-recap-collection-rank-completionist-name",
+            Self::Archivist => "rs-recap-collection-rank-archivist-name",
+            Self::TrophyCase => "rs-recap-collection-rank-trophy-case-name",
+            Self::VaultKeeper => "rs-recap-collection-rank-vault-keeper-name",
+            Self::MuseumCurator => "rs-recap-collection-rank-museum-curator-name",
+            Self::Dragon => "rs-recap-collection-rank-dragon-name",
+            Self::LivingLegend => "rs-recap-collection-rank-living-legend-name",
+            Self::FinalBoss => "rs-recap-collection-rank-final-boss-name",
+            Self::HallOfFamer => "rs-recap-collection-rank-hall-of-famer-name",
+        }
+    }
+
+    fn line_key(self) -> &'static str {
+        match self {
+            Self::Minimalist => "rs-recap-collection-rank-minimalist-line",
+            Self::Monk => "rs-recap-collection-rank-monk-line",
+            Self::CleanSlate => "rs-recap-collection-rank-clean-slate-line",
+            Self::WindowShopper => "rs-recap-collection-rank-window-shopper-line",
+            Self::CasualBrowser => "rs-recap-collection-rank-casual-browser-line",
+            Self::Dabbler => "rs-recap-collection-rank-dabbler-line",
+            Self::Collector => "rs-recap-collection-rank-collector-line",
+            Self::Curator => "rs-recap-collection-rank-curator-line",
+            Self::BadgeHunter => "rs-recap-collection-rank-badge-hunter-line",
+            Self::Hoarder => "rs-recap-collection-rank-hoarder-line",
+            Self::Magpie => "rs-recap-collection-rank-magpie-line",
+            Self::Stockpiler => "rs-recap-collection-rank-stockpiler-line",
+            Self::Completionist => "rs-recap-collection-rank-completionist-line",
+            Self::Archivist => "rs-recap-collection-rank-archivist-line",
+            Self::TrophyCase => "rs-recap-collection-rank-trophy-case-line",
+            Self::VaultKeeper => "rs-recap-collection-rank-vault-keeper-line",
+            Self::MuseumCurator => "rs-recap-collection-rank-museum-curator-line",
+            Self::Dragon => "rs-recap-collection-rank-dragon-line",
+            Self::LivingLegend => "rs-recap-collection-rank-living-legend-line",
+            Self::FinalBoss => "rs-recap-collection-rank-final-boss-line",
+            Self::HallOfFamer => "rs-recap-collection-rank-hall-of-famer-line",
+        }
+    }
+}
+
 /// One collector rank: its name, its line, and the 7TV emote (by its
 /// `recap_hours_math::DECOR` name) the haul card wears beside the title.
-type Rank = (&'static str, &'static str, &'static str);
+type Rank = (String, String, &'static str);
 
 /// The ranks by haul size. Each tier has a few names, so two members with the
 /// same haul (or one member's different years) are not all "Completionist".
-const RANKS: [(usize, [(&str, &str); 3], &str); 7] = [
-    (0, [("Minimalist", "Nothing new on the shelf. Very zen."), ("Monk", "You resisted every shiny thing."), ("Clean slate", "Not one new badge. Impressive restraint.")], "FeelsOkayMan"),
-    (1, [("Window shopper", "A little something for the shelf."), ("Casual browser", "Just looking, mostly."), ("Dabbler", "One here, one there.")], "Stare"),
-    (3, [("Collector", "The shelf is filling up nicely."), ("Curator", "A tasteful little collection."), ("Badge hunter", "You know a good drop when you see one.")], "peepoHappy"),
-    (6, [("Hoarder", "You are going to need a bigger shelf."), ("Magpie", "If it shines, it is yours."), ("Stockpiler", "Every event, every drop.")], "FeelsDankMan"),
-    (12, [("Completionist", "At this point the badges collect you."), ("Archivist", "Every drop, filed and labeled."), ("Trophy case", "The shelf gave up, so you built a case.")], "EZ"),
-    (25, [("Vault keeper", "This stopped being a shelf a while ago."), ("Museum curator", "Tickets are five dollars at the door."), ("Dragon", "Sleeping on a pile of badges.")], "FeelsStrongMan"),
-    (50, [("Living legend", "Twitch should name a badge after you."), ("Final boss", "There is nothing left to collect. Probably."), ("Hall of famer", "The collection has its own collection.")], "BasedGod"),
+const RANKS: [(usize, [CollectorRank; 3], &str); 7] = [
+    (0, [CollectorRank::Minimalist, CollectorRank::Monk, CollectorRank::CleanSlate], "FeelsOkayMan"),
+    (1, [CollectorRank::WindowShopper, CollectorRank::CasualBrowser, CollectorRank::Dabbler], "Stare"),
+    (3, [CollectorRank::Collector, CollectorRank::Curator, CollectorRank::BadgeHunter], "peepoHappy"),
+    (6, [CollectorRank::Hoarder, CollectorRank::Magpie, CollectorRank::Stockpiler], "FeelsDankMan"),
+    (12, [CollectorRank::Completionist, CollectorRank::Archivist, CollectorRank::TrophyCase], "EZ"),
+    (25, [CollectorRank::VaultKeeper, CollectorRank::MuseumCurator, CollectorRank::Dragon], "FeelsStrongMan"),
+    (50, [CollectorRank::LivingLegend, CollectorRank::FinalBoss, CollectorRank::HallOfFamer], "BasedGod"),
 ];
 
 /// The collector rank for a year's haul. `seed` picks the name within the
 /// tier: the same member and year always get the same one.
 fn rank(haul: usize, seed: u64) -> Rank {
     let (_, names, emote) = RANKS.iter().rev().find(|(from, _, _)| haul >= *from).unwrap_or(&RANKS[0]);
-    let (name, line) = names[(seed % names.len() as u64) as usize];
-    (name, line, emote)
+    let choice = names[(seed % names.len() as u64) as usize];
+    (crate::services::i18n::t(choice.name_key()), crate::services::i18n::t(choice.line_key()), emote)
 }
 
 /// A stable seed for a member's year (FNV-1a), so a rank never changes between
@@ -343,9 +505,12 @@ pub(crate) fn page(
     let (name, line, emote) = rank(haul, seed);
     Some(RecapCollection {
         haul_text: member_profile::grouped(haul as u64),
-        haul_label: if haul == 1 { "new piece in your collection".into() } else { "new in your collection".into() },
-        rank: name.into(),
-        rank_line: line.into(),
+        haul_label: crate::services::i18n::t_args(
+            "rs-recap-collection-haul-label",
+            &[("count", sn_i18n::FluentValue::from(haul as i64))],
+        ),
+        rank: name,
+        rank_line: line,
         rank_emote: emote.into(),
         twitch,
         seventv,
@@ -356,13 +521,19 @@ pub(crate) fn page(
 }
 
 fn accolades_stat(count: usize, year: i32) -> Option<RecapStat> {
-    (count > 0).then(|| RecapStat {
-        key: "accolades".into(),
-        value_text: member_profile::grouped(count as u64),
-        label: format!(
-            "StreamNook {} earned in {year}",
-            if count == 1 { "accolade" } else { "accolades" }
-        ),
+    (count > 0).then(|| {
+        let year_text = year.to_string();
+        RecapStat {
+            key: "accolades".into(),
+            value_text: member_profile::grouped(count as u64),
+            label: crate::services::i18n::t_args(
+                "rs-recap-collection-accolades-earned",
+                &[
+                    ("count", sn_i18n::FluentValue::from(count as i64)),
+                    ("year", sn_i18n::FluentValue::from(year_text.as_str())),
+                ],
+            ),
+        }
     })
 }
 
@@ -552,12 +723,23 @@ mod tests {
     #[test]
     fn a_rank_is_steady_for_a_member_and_year_and_varies_across_them() {
         assert_eq!(rank_seed("123", 2024), rank_seed("123", 2024));
-        let names: std::collections::HashSet<&str> =
+        let names: std::collections::HashSet<String> =
             (2019..2027).map(|y| rank(16, rank_seed("123", y)).0).collect();
         assert!(names.len() > 1, "one member's years get different names: {names:?}");
         let decor = crate::services::recap_hours_math::decor();
         for (_, _, emote) in RANKS {
             assert!(decor.iter().any(|e| e.text == emote), "{emote} is in the story's decor");
+        }
+    }
+
+    #[test]
+    fn collector_rank_keys_resolve_in_every_locale() {
+        for locale in sn_i18n::LocaleId::ALL {
+            let tr = sn_i18n::Translator::new(*locale);
+            for r in CollectorRank::ALL {
+                assert!(tr.try_t(r.name_key()).is_some(), "{} missing in {}", r.name_key(), locale.code());
+                assert!(tr.try_t(r.line_key()).is_some(), "{} missing in {}", r.line_key(), locale.code());
+            }
         }
     }
 

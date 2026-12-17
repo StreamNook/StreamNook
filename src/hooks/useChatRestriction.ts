@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { twitchRoomLogin } from '../utils/providerKey';
 import { formatCountdown } from '../utils/rewardStatus';
 import { setTimeoutUntil } from '../utils/timerUntil';
+import { useT } from '../i18n';
 
 interface Restriction {
   expires_at_ms: number | null;
@@ -20,6 +21,7 @@ export interface RestrictionNotice {
 
 /** The moderation state belongs to the account sending the message in each room. */
 export function useChatRestrictions(channels: readonly string[], accountId: string | null | undefined): ReadonlyMap<string, RestrictionNotice> {
+  const t = useT();
   const rooms = [...new Set(channels.map(twitchRoomLogin).filter(Boolean))].sort().join(',');
   const [snapshot, setSnapshot] = useState<{ account: string; entries: Map<string, Restriction> } | null>(null);
   const [now, setNow] = useState(Date.now);
@@ -99,18 +101,22 @@ export function useChatRestrictions(channels: readonly string[], accountId: stri
       const reason = restriction.reason?.trim() || undefined;
       const timedOutBy = restriction.timed_out_by?.trim() || undefined;
       if (restriction.duration_unknown) {
-        messages.set(channel, { message: "You're timed out in this chat", reason, timedOutBy });
+        messages.set(channel, { message: t('use-chat-restriction-timed-out'), reason, timedOutBy });
       } else if (restriction.expires_at_ms === null) {
-        messages.set(channel, { message: "You're banned from this chat" });
+        messages.set(channel, { message: t('use-chat-restriction-banned') });
       } else {
         const remaining = restriction.expires_at_ms - now;
         if (remaining <= 0) continue;
-        messages.set(channel, { message: `Timed out · You can chat in ${formatCountdown(remaining)}`, reason, timedOutBy });
+        messages.set(channel, {
+          message: t('use-chat-restriction-countdown', { time: formatCountdown(remaining) }),
+          reason,
+          timedOutBy,
+        });
         nextTick = Math.min(nextTick, now + (remaining % 1000 || 1000));
       }
     }
     return { messages, nextTick };
-  }, [rooms, accountId, snapshot, now]);
+  }, [rooms, accountId, snapshot, now, t]);
   useEffect(() => {
     if (!Number.isFinite(nextTick)) return;
     return setTimeoutUntil(nextTick, setNow, Date.now);

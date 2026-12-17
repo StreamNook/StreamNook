@@ -1,4 +1,4 @@
-import { t as translate, type TranslateFn } from '../../i18n';
+import type { TranslateFn } from '../../i18n';
 
 /** What the resume circle shows once messages arrived while paused: "+1" up to
  *  "+99", then "99+". Never more than three characters, so it fits the circle;
@@ -14,7 +14,7 @@ export function resumeCountText(count: number): string {
  *  starts in fast chat. */
 export const RESUME_COUNT_STEP_MS = 160;
 
-export function resumeLabel(count: number, t: TranslateFn = translate): string {
+export function resumeLabel(count: number, t: TranslateFn): string {
   if (count <= 0) return t('m-resume-label-scroll-latest');
   return t('m-resume-label-new-messages', { count });
 }

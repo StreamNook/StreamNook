@@ -42,7 +42,9 @@ use crate::commands::notification_mirror::{self, MirroredNotice, NoticeAction, R
 use crate::models::settings::AppState;
 use crate::rt::AppHandle;
 use crate::services::channel_points_summary::ChannelEarned;
+use crate::services::i18n;
 use crate::services::system_notify::{self, RichToast, ToastProgress, ToastRow};
+use sn_i18n::FluentValue;
 
 const LOOK_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 const LOOK_MISS_TTL: Duration = Duration::from_secs(10 * 60);
@@ -53,7 +55,7 @@ const DRESS_WAIT: Duration = Duration::from_secs(2);
 const DRESS_MAX: usize = 12;
 const STREAK_WAIT: Duration = Duration::from_secs(2);
 const GROUP: &str = "channel-points";
-const HEADER: (&str, &str) = ("channel-points", "Channel points");
+const HEADER_ID: &str = "channel-points";
 /// Points notifications leave Action Center after this long.
 const KEEP_FOR: Duration = Duration::from_secs(6 * 60 * 60);
 const MAX_ROWS: usize = 3;
@@ -98,8 +100,10 @@ pub struct PointsLook {
 }
 
 impl PointsLook {
-    fn currency(&self) -> &str {
-        self.points_name.as_deref().unwrap_or("Channel Points")
+    fn currency(&self) -> String {
+        self.points_name
+            .clone()
+            .unwrap_or_else(|| i18n::t("rs-points-notify-currency-fallback"))
     }
 }
 
@@ -273,11 +277,11 @@ fn is_streak(c: &ChannelEarned) -> bool {
 
 /// The reason, worded for the notification. Codes not worded here stay
 /// unnamed rather than guessed.
-fn reason_words(code: &str) -> Option<&'static str> {
+fn reason_words(code: &str) -> Option<String> {
     Some(match code.to_ascii_uppercase().as_str() {
-        "CLAIM" => "Bonus chest",
-        "WATCH_STREAK" => "Watch streak",
-        "RAID" => "Raid",
+        "CLAIM" => i18n::t("rs-points-notify-reason-bonus-chest"),
+        "WATCH_STREAK" => i18n::t("rs-points-notify-reason-watch-streak"),
+        "RAID" => i18n::t("rs-points-notify-reason-raid"),
         _ => return None,
     })
 }
@@ -347,10 +351,13 @@ fn fmt_num(n: i64) -> String {
 fn next_reward(rewards: &[RewardCost], balance: i64) -> Option<ToastProgress> {
     let next = rewards.iter().filter(|r| r.cost > balance).min_by_key(|r| r.cost)?;
     Some(ToastProgress {
-        title: format!("Next reward: {}", next.title),
+        title: i18n::t_args("rs-points-notify-next-reward", &[("title", FluentValue::from(next.title.as_str()))]),
         value: balance.max(0) as f64 / next.cost as f64,
         value_text: format!("{} / {}", fmt_num(balance.max(0)), fmt_num(next.cost)),
-        status: format!("{} to go", fmt_num(next.cost - balance.max(0))),
+        status: i18n::t_args(
+            "rs-points-notify-to-go",
+            &[("amount", FluentValue::from(fmt_num(next.cost - balance.max(0))))],
+        ),
     })
 }
 
@@ -530,7 +537,7 @@ fn new_id(prefix: &str) -> String {
 /// the tag that makes a newer one replace it, and how long it stays.
 fn base_rich(tag: String, keep_for: Duration) -> RichToast {
     RichToast {
-        header: Some((HEADER.0.to_string(), HEADER.1.to_string())),
+        header: Some((HEADER_ID.to_string(), i18n::t("alert-type-channel_points-title"))),
         tag: Some(tag),
         group: Some(GROUP.to_string()),
         expires_in: Some(keep_for),
@@ -545,8 +552,8 @@ fn add_extras(rich: &mut RichToast, look: &PointsLook, balance: Option<i64>, wan
         rich.progress = balance.and_then(|b| next_reward(&look.rewards, b));
     }
     if wants.rewards_button {
-        rich.buttons.push(("Rewards".into(), NoticeAction::Rewards { channel: look.login.clone() }));
-        rich.menu.push(("Notification settings".into(), NoticeAction::Settings { tab: "Notifications".into() }));
+        rich.buttons.push((i18n::t("rs-points-notify-rewards-btn"), NoticeAction::Rewards { channel: look.login.clone() }));
+        rich.menu.push((i18n::t("rs-points-notify-settings-menu"), NoticeAction::Settings { tab: "Notifications".into() }));
     }
 }
 
@@ -561,7 +568,7 @@ fn points_notice(id: String, look: &PointsLook, title: String, body: String, sys
         round_image: true,
         // The system notification opens the channel from its body; a MultiChat
         // card needs a label to be clickable at all.
-        action_label: (!system).then(|| "Watch".to_string()),
+        action_label: (!system).then(|| i18n::t("common-watch")),
         action: Some(NoticeAction::Watch { channel: look.login.clone() }),
         reply: None,
     }
@@ -581,12 +588,12 @@ async fn one_channel(
     let streak_moment = is_streak(c);
     let (title, body) = if streak_moment {
         let title = match streak.filter(|n| *n > 0) {
-            Some(n) => format!("{n}-stream watch streak"),
-            None => "Watch streak".to_string(),
+            Some(n) => i18n::t_args("rs-points-notify-watch-streak-count", &[("count", FluentValue::from(n))]),
+            None => i18n::t("rs-points-notify-reason-watch-streak"),
         };
         (title, format!("+{points} {currency} \u{b7} {name}"))
     } else {
-        let mut words: Vec<&str> = c.reasons.iter().filter(|r| r.points > 0).filter_map(|r| reason_words(&r.name)).collect();
+        let mut words: Vec<String> = c.reasons.iter().filter(|r| r.points > 0).filter_map(|r| reason_words(&r.name)).collect();
         words.dedup();
         let body = if words.is_empty() { name.clone() } else { format!("{name} \u{b7} {}", words.join(", ")) };
         (format!("+{points} {currency}"), body)
@@ -597,7 +604,7 @@ async fn one_channel(
     }
     let mut rich = base_rich(format!("pts-{}", look.channel_id), KEEP_FOR);
     rich.logo_path = badge_for(look).await;
-    rich.attribution = c.balance.map(|b| format!("Balance {}", fmt_num(b)));
+    rich.attribution = c.balance.map(|b| i18n::t_args("rs-points-notify-balance", &[("balance", FluentValue::from(fmt_num(b)))]));
     if streak_moment {
         rich.hero_path = hero_for(look).await;
     }
@@ -607,17 +614,30 @@ async fn one_channel(
 
 /// A channel's quiet Action Center entry: what it gave this session.
 async fn quiet_entry(c: &ChannelEarned, look: &PointsLook, tally: Tally, wants: Wants) -> (MirroredNotice, RichToast) {
-    let title = format!("+{} {} this session", fmt_num(tally.total), look.currency());
-    let mut body = format!("{} \u{b7} Watching", look.display_name);
-    if tally.chests > 0 {
-        let s = if tally.chests == 1 { "" } else { "s" };
-        body.push_str(&format!(", {} bonus chest{s}", tally.chests));
-    }
+    let currency = look.currency();
+    let title = i18n::t_args(
+        "rs-points-notify-session-total",
+        &[
+            ("amount", FluentValue::from(fmt_num(tally.total))),
+            ("currency", FluentValue::from(currency.as_str())),
+        ],
+    );
+    let body = if tally.chests > 0 {
+        i18n::t_args(
+            "rs-points-notify-watching-with-chests",
+            &[
+                ("channel", FluentValue::from(look.display_name.as_str())),
+                ("count", FluentValue::from(tally.chests)),
+            ],
+        )
+    } else {
+        i18n::t_args("rs-points-notify-watching", &[("channel", FluentValue::from(look.display_name.as_str()))])
+    };
     let notice = points_notice(new_id(&format!("points-{}", look.channel_id)), look, title, body, true);
     let mut rich = base_rich(format!("pts-{}", look.channel_id), KEEP_FOR);
     rich.quiet = true;
     rich.logo_path = badge_for(look).await;
-    rich.attribution = c.balance.map(|b| format!("Balance {}", fmt_num(b)));
+    rich.attribution = c.balance.map(|b| i18n::t_args("rs-points-notify-balance", &[("balance", FluentValue::from(fmt_num(b)))]));
     add_extras(&mut rich, look, c.balance, wants);
     (notice, rich)
 }
@@ -629,7 +649,7 @@ fn several(picked: &[(&ChannelEarned, PointsLook)], system: bool) -> (MirroredNo
     let mut notice = points_notice(
         new_id("points-several"),
         first,
-        format!("Points from {} channels", picked.len()),
+        i18n::t_args("rs-points-notify-several-channels", &[("count", FluentValue::from(picked.len()))]),
         String::new(),
         system,
     );
@@ -644,7 +664,10 @@ fn several(picked: &[(&ChannelEarned, PointsLook)], system: bool) -> (MirroredNo
         .map(|(c, l)| ToastRow { face_url: l.avatar_url.clone(), name: l.display_name.clone(), value: line(c, l) })
         .collect();
     if picked.len() > MAX_ROWS {
-        rich.attribution = Some(format!("and {} more", picked.len() - MAX_ROWS));
+        rich.attribution = Some(i18n::t_args(
+            "rs-points-notify-and-more",
+            &[("count", FluentValue::from(picked.len() - MAX_ROWS))],
+        ));
     }
     (notice, Some(rich))
 }
@@ -769,13 +792,14 @@ fn outcome_title(p: &Prediction, outcome_id: &str) -> Option<String> {
 fn outcome_list(p: &Prediction) -> String {
     let mut titles: Vec<String> = p.outcomes.iter().take(3).map(|(_, t)| t.clone()).collect();
     if p.outcomes.len() > 3 {
-        titles.push(format!("{} more", p.outcomes.len() - 3));
+        titles.push(i18n::t_args("rs-points-notify-more-outcomes", &[("count", FluentValue::from(p.outcomes.len() - 3))]));
     }
     titles.join(" \u{b7} ")
 }
 
 fn closes_in(secs: i64) -> String {
-    format!("Closes in {}:{:02}", secs / 60, secs % 60)
+    let time = format!("{}:{:02}", secs / 60, secs % 60);
+    i18n::t_args("rs-points-notify-closes-in", &[("time", FluentValue::from(time.as_str()))])
 }
 
 async fn balance_on(login: &str) -> Option<i64> {
@@ -791,12 +815,12 @@ fn prediction_started_notice(
     let notice = MirroredNotice {
         id: new_id(&format!("prediction-{}", p.id)),
         kind: "channel_points".into(),
-        title: format!("{} started a prediction", look.display_name),
+        title: i18n::t_args("rs-points-notify-prediction-started", &[("channel", FluentValue::from(look.display_name.as_str()))]),
         body: p.title.clone(),
         quote: None,
         image_url: look.avatar_url.clone(),
         round_image: true,
-        action_label: Some("Open prediction".into()),
+        action_label: Some(i18n::t("rs-points-notify-open-prediction")),
         action: Some(NoticeAction::Watch { channel: look.login.clone() }),
         reply: None,
     };
@@ -804,12 +828,23 @@ fn prediction_started_notice(
         return (notice, None);
     }
     let window = p.window_secs.max(30);
+    let currency = look.currency();
     let mut rich = base_rich(format!("predopen-{}", p.id), Duration::from_secs(window as u64));
     rich.progress = Some(ToastProgress {
         title: outcome_list(p),
         value: 1.0,
         value_text: closes_in(window),
-        status: balance.map(|b| format!("You have {} {}", fmt_num(b), look.currency())).unwrap_or_default(),
+        status: balance
+            .map(|b| {
+                i18n::t_args(
+                    "rs-points-notify-you-have",
+                    &[
+                        ("amount", FluentValue::from(fmt_num(b))),
+                        ("currency", FluentValue::from(currency.as_str())),
+                    ],
+                )
+            })
+            .unwrap_or_default(),
     });
     (notice, Some(rich))
 }
@@ -859,16 +894,42 @@ fn prediction_result_notice(
     };
     let (title, body, won) = match result.to_ascii_uppercase().as_str() {
         "WIN" => (
-            format!("You won {} {currency}", fmt_num(points_won.filter(|w| *w > 0).unwrap_or(points))),
-            with(p.and_then(|p| outcome_title(p, outcome_id)).map(|t| format!("You picked {t}"))),
+            i18n::t_args(
+                "rs-points-notify-prediction-won",
+                &[
+                    ("amount", FluentValue::from(fmt_num(points_won.filter(|w| *w > 0).unwrap_or(points)))),
+                    ("currency", FluentValue::from(currency.as_str())),
+                ],
+            ),
+            with(p.and_then(|p| outcome_title(p, outcome_id)).map(|choice| {
+                i18n::t_args("rs-points-notify-you-picked", &[("outcome", FluentValue::from(choice.as_str()))])
+            })),
             true,
         ),
         "LOSE" => (
-            format!("Prediction lost: {} {currency}", fmt_num(points)),
-            with(p.and_then(|p| outcome_title(p, p.winner.as_deref()?)).map(|t| format!("{t} won"))),
+            i18n::t_args(
+                "rs-points-notify-prediction-lost",
+                &[
+                    ("amount", FluentValue::from(fmt_num(points))),
+                    ("currency", FluentValue::from(currency.as_str())),
+                ],
+            ),
+            with(p.and_then(|p| outcome_title(p, p.winner.as_deref()?)).map(|choice| {
+                i18n::t_args("rs-points-notify-outcome-won", &[("outcome", FluentValue::from(choice.as_str()))])
+            })),
             false,
         ),
-        "REFUND" => (format!("{} {currency} refunded", fmt_num(points)), with(None), false),
+        "REFUND" => (
+            i18n::t_args(
+                "rs-points-notify-prediction-refunded",
+                &[
+                    ("amount", FluentValue::from(fmt_num(points))),
+                    ("currency", FluentValue::from(currency.as_str())),
+                ],
+            ),
+            with(None),
+            false,
+        ),
         _ => return None,
     };
     let event = p.map(|p| p.id.clone()).unwrap_or_else(|| look.channel_id.clone());
@@ -880,7 +941,7 @@ fn prediction_result_notice(
         quote: None,
         image_url: look.avatar_url.clone(),
         round_image: true,
-        action_label: (!system).then(|| "Watch".to_string()),
+        action_label: (!system).then(|| i18n::t("common-watch")),
         action: Some(NoticeAction::Watch { channel: look.login.clone() }),
         reply: None,
     };
@@ -938,8 +999,6 @@ pub async fn prediction_result(
 
 // The Settings preview and the hand test
 
-const SAMPLE_QUESTION: &str = "Will he finish the run tonight?";
-
 fn sample_burst(look: &PointsLook, reasons: &[(&str, i64)], balance: i64) -> ChannelEarned {
     ChannelEarned {
         name: look.display_name.clone(),
@@ -960,8 +1019,11 @@ fn sample_prediction(look: &PointsLook) -> Prediction {
     Prediction {
         id: "sample".into(),
         channel_id: look.channel_id.clone(),
-        title: SAMPLE_QUESTION.into(),
-        outcomes: vec![("yes".into(), "Yes".into()), ("no".into(), "No".into())],
+        title: i18n::t("rs-points-notify-sample-question"),
+        outcomes: vec![
+            ("yes".into(), i18n::t("rs-points-notify-sample-yes")),
+            ("no".into(), i18n::t("rs-points-notify-sample-no")),
+        ],
         winner: Some("yes".into()),
         window_secs: 120,
     }
@@ -970,7 +1032,11 @@ fn sample_prediction(look: &PointsLook) -> Prediction {
 /// A sample of `kind` as a system notification, on real public channels with
 /// made-up numbers. Nothing is earned, spent or bet.
 async fn sample(kind: &str, wants: Wants) -> Result<(MirroredNotice, RichToast), String> {
-    let get = |login: &'static str| async move { look_by_login(login).await.ok_or(format!("could not read {login}")) };
+    let get = |login: &'static str| async move {
+        look_by_login(login).await.ok_or_else(|| {
+            i18n::t_args("rs-points-notify-sample-read-failed", &[("login", FluentValue::from(login))])
+        })
+    };
     let built = match kind {
         "one" => {
             let l = get("ludwig").await?;
@@ -1011,7 +1077,8 @@ async fn sample(kind: &str, wants: Wants) -> Result<(MirroredNotice, RichToast),
                 _ => ("REFUND", "yes"),
             };
             let (notice, mut rich, won) =
-                prediction_result_notice(&l, Some(&p), outcome, result, 500, Some(12_400), true).ok_or("no notice")?;
+                prediction_result_notice(&l, Some(&p), outcome, result, 500, Some(12_400), true)
+                    .ok_or_else(|| i18n::t("rs-points-notify-sample-no-notice"))?;
             if let Some(rich) = rich.as_mut() {
                 rich.logo_path = badge_for(&l).await;
                 if won {
@@ -1028,7 +1095,12 @@ async fn sample(kind: &str, wants: Wants) -> Result<(MirroredNotice, RichToast),
             }
             (notice, rich)
         }
-        other => return Err(format!("unknown sample {other}")),
+        other => {
+            return Err(i18n::t_args(
+                "rs-points-notify-sample-unknown",
+                &[("kind", FluentValue::from(other))],
+            ));
+        }
     };
     let (notice, rich) = built;
     let mut rich = rich.unwrap_or_default();

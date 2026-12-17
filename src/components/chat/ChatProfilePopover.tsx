@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { BookmarkSimple, Check, GearSix, Globe, SlidersHorizontal, X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import { switchActiveChatProfile } from '../../stores/chatProfileStore';
-import { getProfilesList, summarizeChatProfile } from '../../utils/chatProfiles';
+import { chatProfileDisplayName, getProfilesList, summarizeChatProfile } from '../../utils/chatProfiles';
 import { sectionIdFromLabel } from '../settings/sectionId';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { usePopoverTrigger, type PopoverControl } from './usePopoverTrigger';
@@ -148,7 +148,7 @@ export default function ChatProfilePopover({
   const isActive = profile !== null;
   const accentColor = profile?.color || undefined;
   const tooltipLabel = profile
-    ? t(isAuto ? 'chat-profile-popover-tooltip-auto' : 'chat-profile-popover-tooltip', { name: profile.name })
+    ? t(isAuto ? 'chat-profile-popover-tooltip-auto' : 'chat-profile-popover-tooltip', { name: chatProfileDisplayName(profile, t) })
     : t('chat-profile-popover-tooltip-default');
 
   const triggerButton = (
@@ -184,7 +184,7 @@ export default function ChatProfilePopover({
         )}
         {profile && (
           <span className="dropdown-label max-w-[96px] truncate text-[11px] font-medium">
-            {profile.name}
+            {chatProfileDisplayName(profile, t)}
           </span>
         )}
         {isAuto && (
@@ -272,7 +272,7 @@ export default function ChatProfilePopover({
                         <span className="min-w-0">
                           <span className="block truncate font-medium">
                             {t('chat-profile-popover-follow-global', {
-                              name: globalProfile ? globalProfile.name : t('common-default'),
+                              name: globalProfile ? chatProfileDisplayName(globalProfile, t) : t('common-default'),
                             })}
                           </span>
                           <span className="block truncate text-[10.5px] text-textMuted">
@@ -337,7 +337,7 @@ export default function ChatProfilePopover({
                           </span>
                           <span className="min-w-0">
                             <span className="flex items-center gap-1.5">
-                              <span className="truncate font-medium">{item.name}</span>
+                              <span className="truncate font-medium">{chatProfileDisplayName(item, t)}</span>
                               {itemAuto && (
                                 <span className="rounded bg-accent/15 px-1 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-accent-on-surface">
                                   {t('chat-profile-popover-auto')}
@@ -345,7 +345,7 @@ export default function ChatProfilePopover({
                               )}
                             </span>
                             <span className="line-clamp-2 text-[10.5px] leading-snug text-textMuted">
-                              {summarizeChatProfile(item)}
+                              {summarizeChatProfile(item, t)}
                             </span>
                           </span>
                         </span>

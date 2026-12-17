@@ -6,10 +6,11 @@
 // click handlers). Both the preview and the live overlay mount THIS component,
 // so what a streamer sees while editing is exactly what viewers get.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { KNOWN_BOTS, isChatBotBadge } from '../../utils/knownBots';
 import type { CSSProperties, HTMLAttributeReferrerPolicy, ReactNode } from 'react';
 import { Gift, Star, Users, Megaphone, DollarSign, Flame, Heart, Sparkles, Gem } from 'lucide-react';
+import { usePrimitiveLocale, usePrimitiveT, type PrimitiveTranslateFn } from '../settings/_primitives';
 import { computePaintStyle } from '../../services/paintStyle';
 import { PROVIDERS, type ProviderId } from '../../types/providers';
 import type { MessageSegment } from '../../services/twitchChat';
@@ -46,6 +47,50 @@ import { cachedBadgeUrl, emoteCandidates, gifLineIndex, hiResBadgeUrl, isLinkOnl
 // hosted page — and carried on the message; this is the fallback when a member has
 // no equipped cosmetic. Absolute so it loads both in-app and on the overlay page.
 const SN_DEFAULT_LOGO = 'https://streamnook.app/cosmetics/streamnook-logo.png';
+
+const numberFormatters = new Map<string, Intl.NumberFormat>();
+const formatOverlayNumber = (value: number, locale: string): string => {
+  let fmt = numberFormatters.get(locale);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale);
+    numberFormatters.set(locale, fmt);
+  }
+  return fmt.format(value);
+};
+
+const RICH_TOKEN = /<([a-zA-Z][\w-]*)>([\s\S]*?)<\/\1>/g;
+const RICH_SLOT = /\uE000(\d+)\uE001/g;
+
+function slotRichArgs<K extends string>(args: Record<K, string>): { slotted: Record<K, string>; values: string[] } {
+  const values: string[] = [];
+  const slotted = {} as Record<K, string>;
+  for (const [k, v] of Object.entries(args) as [K, string][]) {
+    slotted[k] = `\uE000${values.length}\uE001`;
+    values.push(v);
+  }
+  return { slotted, values };
+}
+
+function renderRichNodes(
+  message: string,
+  tags: Record<string, (content: ReactNode) => ReactNode>,
+  values: string[],
+): ReactNode[] {
+  const put = (s: string) => (s.includes('\uE000') ? s.replace(RICH_SLOT, (_, i: string) => values[Number(i)] ?? '') : s);
+  const nodes: ReactNode[] = [];
+  let last = 0;
+  let index = 0;
+  for (const match of message.matchAll(RICH_TOKEN)) {
+    const start = match.index ?? 0;
+    if (start > last) nodes.push(put(message.slice(last, start)));
+    const render = tags[match[1]];
+    const inner = put(match[2]);
+    nodes.push(<Fragment key={`${match[1]}-${index++}`}>{render ? render(inner) : inner}</Fragment>);
+    last = start + match[0].length;
+  }
+  if (last < message.length) nodes.push(put(message.slice(last)));
+  return nodes;
+}
 
 // The streamer's one shadow, from their color / size / strength, in the two forms
 // the overlay draws it. Text takes a text-shadow: a hard drop plus a soft halo at
@@ -468,10 +513,12 @@ const eventFrame = (
   };
 };
 
-const SEVENTV_CHANGE_LABEL: Record<SeventvEmoteChange['action'], string> = {
-  added: 'Added Emote',
-  removed: 'Removed Emote',
-  renamed: 'Renamed Emote',
+const seventvChangeLabel = (action: SeventvEmoteChange['action'], pt: PrimitiveTranslateFn): string => {
+  switch (action) {
+    case 'added': return pt('overlay-chat-seventv-added-label', 'Added Emote');
+    case 'removed': return pt('overlay-chat-seventv-removed-label', 'Removed Emote');
+    case 'renamed': return pt('overlay-chat-seventv-renamed-label', 'Renamed Emote');
+  }
 };
 
 // Twitch's own animated gem for the tier, matching the in-app cheer card.
@@ -506,16 +553,16 @@ const CATEGORY_GRADIENT: Record<EventCategory, string> = {
 
 // Fallback text only when the platform sent no system-msg (rare — every provider
 // event carries one). Category-appropriate, so it never mislabels a type.
-const eventFallback = (category: EventCategory, name: string): string => {
+const eventFallback = (category: EventCategory, name: string, pt: PrimitiveTranslateFn): string => {
   switch (category) {
-    case 'subscription': return `${name} subscribed!`;
-    case 'gift': return `${name} gifted a subscription!`;
-    case 'raid': return `${name} is raiding!`;
-    case 'cheer': return `${name} cheered!`;
-    case 'milestone': return `${name} hit a milestone!`;
-    case 'redemption': return `${name} redeemed a reward`;
-    case 'follow': return `${name} followed!`;
-    default: return `${name} — event`;
+    case 'subscription': return pt('overlay-chat-event-sub', `${name} subscribed!`, { name });
+    case 'gift': return pt('overlay-chat-event-gift', `${name} gifted a subscription!`, { name });
+    case 'raid': return pt('overlay-chat-event-raid', `${name} is raiding!`, { name });
+    case 'cheer': return pt('overlay-chat-event-cheer', `${name} cheered!`, { name });
+    case 'milestone': return pt('overlay-chat-event-milestone', `${name} hit a milestone!`, { name });
+    case 'redemption': return pt('overlay-chat-event-redemption', `${name} redeemed a reward`, { name });
+    case 'follow': return pt('overlay-chat-event-follow', `${name} followed!`, { name });
+    default: return pt('overlay-chat-event-generic', `${name} — event`, { name });
   }
 };
 
@@ -527,11 +574,13 @@ const LEGENDARY_TIER_INK: Record<'dark' | 'light', Record<OverlayLegendaryTier, 
   light: { uncommon: '#125029', rare: '#1e40af', epic: '#6b21a8', divine: '#733608' },
 };
 
-const LEGENDARY_TIER_LABEL: Record<OverlayLegendaryTier, string> = {
-  uncommon: 'Uncommon',
-  rare: 'Rare',
-  epic: 'Epic',
-  divine: 'Divine',
+const legendaryTierLabel = (tier: OverlayLegendaryTier, pt: PrimitiveTranslateFn): string => {
+  switch (tier) {
+    case 'uncommon': return pt('legendary-tier-uncommon', 'Uncommon');
+    case 'rare': return pt('legendary-tier-rare', 'Rare');
+    case 'epic': return pt('legendary-tier-epic', 'Epic');
+    case 'divine': return pt('legendary-tier-divine', 'Divine');
+  }
 };
 
 const LEGENDARY_TIER_RANK: Record<OverlayLegendaryTier, number> = { uncommon: 1, rare: 2, epic: 3, divine: 4 };
@@ -839,14 +888,14 @@ const tagText = (raw?: string): string | undefined => {
 // Twitch sends a charity donation as an integer in the currency's smallest unit
 // plus the exponent to shift by (1234 + exponent 2 = 12.34). Formatted here so a
 // template gets "$12.34" rather than a number it would have to caption itself.
-const charityAmount = (t: Record<string, string>): string | undefined => {
+const charityAmount = (t: Record<string, string>, locale: string): string | undefined => {
   const raw = Number.parseInt(t['msg-param-donation-amount'] ?? '', 10);
   if (!Number.isFinite(raw)) return undefined;
   const exponent = Number.parseInt(t['msg-param-exponent'] ?? '2', 10);
   const value = raw / Math.pow(10, Number.isFinite(exponent) ? exponent : 2);
   const currency = t['msg-param-donation-currency'] || 'USD';
   try {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(value);
+    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(value);
   } catch {
     // An unrecognized currency code throws rather than degrading, so fall back
     // to the bare number instead of losing the token entirely.
@@ -862,12 +911,14 @@ const eventTemplateContext = (
   category: EventCategory,
   bits: number,
   platformAction: string,
+  locale: string,
 ): EventTemplateContext => {
   const t = message.tags ?? {};
   const plan = t['msg-param-sub-plan'];
   const provider = (message.provider ?? 'twitch') as ProviderId;
   const months = tagCount(t['msg-param-cumulative-months']) ?? tagCount(t['msg-param-months']);
   const tierDigit = plan && /^[123]000$/.test(plan) ? Number.parseInt(plan.charAt(0), 10) : undefined;
+  const rewardCost = tagCount(t['sn-reward-cost']);
   return {
     username: message.display_name || message.username || undefined,
     userLogin: message.username || undefined,
@@ -894,14 +945,14 @@ const eventTemplateContext = (
 
     bits: bits > 0 ? bits : undefined,
     charity: tagText(t['msg-param-charity-name']),
-    amount: charityAmount(t),
+    amount: charityAmount(t, locale),
 
     viewers: tagCount(t['msg-param-viewerCount']),
 
     points: tagCount(t['msg-param-copoReward']),
 
     reward: tagText(t['sn-reward-title']),
-    cost: tagCount(t['sn-reward-cost'])?.toLocaleString(),
+    cost: rewardCost !== undefined ? formatOverlayNumber(rewardCost, locale) : undefined,
     emotes: category === 'legendary' ? legendaryTokensOf(message) : undefined,
 
     // The channel key is composite off Twitch ("youtube:slug"), so show the part
@@ -914,6 +965,8 @@ const eventTemplateContext = (
 };
 
 const OverlayRow = ({ message, style, expiring, enterDelay }: { message: OverlayMessage; style: OverlayStyle; expiring?: boolean; enterDelay?: number }) => {
+  const pt = usePrimitiveT();
+  const locale = usePrimitiveLocale();
   // Undefined: the row does not play its entrance (catch-up, or mounting again
   // later); otherwise how long it waits behind the rows that arrived with it.
   const enterVar = enterDelay ? ({ '--sn-ov-enter-delay': `${enterDelay}ms` } as CSSProperties) : undefined;
@@ -1120,7 +1173,7 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
         key,
         kind: 'seventv',
         url: message.seventvBadgeUrl,
-        node: <BadgeImg key={key} src={message.seventvBadgeUrl} alt={message.seventvBadgeTitle || '7TV badge'} boxPx={badgePx} style={{ height: badgeSize, width: badgeSize }} />,
+        node: <BadgeImg key={key} src={message.seventvBadgeUrl} alt={message.seventvBadgeTitle || pt('overlay-chat-seventv-badge-alt', '7TV badge')} boxPx={badgePx} style={{ height: badgeSize, width: badgeSize }} />,
       });
     }
     if (showExtraBadges) {
@@ -1136,7 +1189,7 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
             <BadgeImg
               key={key}
               src={b.url}
-              alt={b.title || 'badge'}
+              alt={b.title || pt('overlay-chat-badge-alt', 'badge')}
               boxPx={badgePx}
               style={{ height: badgeSize, width: badgeSize, ...(b.backdrop ? { backgroundColor: b.backdrop, borderRadius: `calc(${badgeSize} / 9)` } : null) }}
             />
@@ -1254,11 +1307,38 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
           ...(emoteChange.isUnlisted ? { is_unlisted: true } : {}),
         }
       : null;
-    const strong = (text: string) => <span style={{ fontWeight: 700 }}>{text}</span>;
-    const outcome =
-      emoteChange.action === 'renamed' && emoteChange.oldName
-        ? <>{strong(emoteChange.oldName)} is now {strong(emoteChange.name)}</>
-        : <>{strong(emoteChange.name)} was {emoteChange.action === 'removed' ? 'removed from' : 'added to'} the set</>;
+    const strong = (text: ReactNode) => <span style={{ fontWeight: 700 }}>{text}</span>;
+    const headerSlots = slotRichArgs({
+      action: seventvChangeLabel(emoteChange.action, pt),
+      actor: emoteChange.actor,
+    });
+    const header = renderRichNodes(
+      pt('overlay-chat-seventv-header', `<action>${headerSlots.slotted.action}</action> <by>by</by> <actor>${headerSlots.slotted.actor}</actor>`, headerSlots.slotted),
+      {
+        action: (c) => <span style={{ fontWeight: 700, color: SEVENTV_BLUE }}>{c}</span>,
+        by: (c) => <span style={{ opacity: 0.75 }}>{c}</span>,
+        actor: strong,
+      },
+      headerSlots.values,
+    );
+    const outcome = (() => {
+      if (emoteChange.action === 'renamed' && emoteChange.oldName) {
+        const s = slotRichArgs({ old: emoteChange.oldName, name: emoteChange.name });
+        return renderRichNodes(
+          pt('overlay-chat-seventv-renamed', `<b>${s.slotted.old}</b> is now <b>${s.slotted.name}</b>`, s.slotted),
+          { b: strong },
+          s.values,
+        );
+      }
+      const s = slotRichArgs({ name: emoteChange.name });
+      return renderRichNodes(
+        emoteChange.action === 'removed'
+          ? pt('overlay-chat-seventv-removed', `<b>${s.slotted.name}</b> was removed from the set`, s.slotted)
+          : pt('overlay-chat-seventv-added', `<b>${s.slotted.name}</b> was added to the set`, s.slotted),
+        { b: strong },
+        s.values,
+      );
+    })();
     return (
       <div className={`sn-ov-row ${entranceClass}${retractedClass}`} style={{ ...enterVar, flexShrink: 0, lineHeight: style.lineHeight, textShadow: rowTextShadow(style), display: 'flex', alignItems: 'flex-start', gap: '0.35em' }} data-provider={provider} data-ov-row="" data-ov-7tv={emoteChange.action}>
         {style.sourceTag !== 'none' && (
@@ -1272,9 +1352,7 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
           </span>
           <div style={{ minWidth: 0, color: style.bodyTextColor }}>
             <div className="min-w-0">
-              <span style={{ fontWeight: 700, color: SEVENTV_BLUE }}>{SEVENTV_CHANGE_LABEL[emoteChange.action]}</span>
-              <span style={{ opacity: 0.75 }}> by </span>
-              {strong(emoteChange.actor)}
+              {header}
             </div>
             <div style={{ display: 'flex', gap: '0.5em', marginTop: '0.2em', opacity: emoteChange.action === 'removed' ? 0.85 : 0.95 }}>
               <span aria-hidden="true" style={{ flexShrink: 0, width: '2px', borderRadius: '1px', background: 'color-mix(in srgb, currentColor 45%, transparent)' }} />
@@ -1303,11 +1381,12 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
   const rewardTitle = rewardTitleOf(message);
   if (systemMessage || asCheerEvent || rewardTitle || (msgType && !!CATEGORY_OF[msgType])) {
     const category: EventCategory = asCheerEvent ? 'cheer' : rewardTitle ? 'redemption' : categoryOf(msgType);
+    const shownCheerBits = asCheerEvent ? formatOverlayNumber(cheerBits, locale) : '';
     const rawEventText = asCheerEvent
-      ? `cheered ${cheerBits.toLocaleString()} ${cheerBits === 1 ? 'bit' : 'bits'}`
+      ? pt('overlay-chat-event-cheered-bits', cheerBits === 1 ? `cheered ${shownCheerBits} bit` : `cheered ${shownCheerBits} bits`, { count: cheerBits, shown: shownCheerBits })
       : rewardTitle
-        ? `redeemed ${rewardTitle}`
-        : systemMessage || eventFallback(category, message.display_name || message.username);
+        ? pt('overlay-chat-event-redeemed-plain', `redeemed ${rewardTitle}`, { reward: rewardTitle })
+        : systemMessage || eventFallback(category, message.display_name || message.username, pt);
     const converted = style.superchatCurrency && (msgType === 'superchat' || msgType === 'supersticker')
       ? convertMoneyInText(rawEventText, style.superchatCurrency)
       : rawEventText;
@@ -1321,7 +1400,7 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
     const platformAction = stripLeadingName(converted, [message.display_name, message.username]);
     const templated = renderEventTemplate(
       style.eventTemplates?.[category] ?? '',
-      eventTemplateContext(message, category, cheerBits, platformAction),
+      eventTemplateContext(message, category, cheerBits, platformAction, locale),
     );
     const text = templated ?? converted;
     // TikTok stamps the action itself as the message body (e.g. "sent Team Power",
@@ -1360,8 +1439,15 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
       const cumulative = message.tags?.['msg-param-cumulative-months'] || message.tags?.['msg-param-months'];
       const months = cumulative ? parseInt(cumulative, 10) : 0;
       if (plan) {
-        const planStr = /prime/i.test(plan) ? 'with Prime' : `at Tier ${plan.charAt(0)}`;
-        return `subscribed ${planStr}${months > 1 ? ` for ${months} months` : ''}`;
+        if (/prime/i.test(plan)) {
+          return months > 1
+            ? pt('overlay-chat-sub-prime-months', `subscribed with Prime for ${months} months`, { months })
+            : pt('overlay-chat-sub-prime', 'subscribed with Prime');
+        }
+        const tier = plan.charAt(0);
+        return months > 1
+          ? pt('overlay-chat-sub-tier-months', `subscribed at Tier ${tier} for ${months} months`, { tier, months })
+          : pt('overlay-chat-sub-tier', `subscribed at Tier ${tier}`, { tier });
       }
       const first = action.split(/\.\s+/)[0];
       const m = action.match(/(\d+)\s*months?/i);
@@ -1374,9 +1460,15 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
     const streakValue = isWatchStreak ? parseInt(message.tags?.['msg-param-value'] || '0', 10) : 0;
     const streakPoints = isWatchStreak ? parseInt(message.tags?.['msg-param-copoReward'] || '0', 10) : 0;
     const finalAction = !templated && isWatchStreak && streakValue > 0
-      ? `watched ${streakValue} consecutive streams and sparked a watch streak!`
+      ? pt(
+          'overlay-chat-event-watch-streak',
+          streakValue === 1
+            ? 'watched 1 consecutive stream and sparked a watch streak!'
+            : `watched ${streakValue} consecutive streams and sparked a watch streak!`,
+          { count: streakValue },
+        )
       : !templated && category === 'legendary'
-        ? 'opened an Emote Chest'
+        ? pt('overlay-chat-event-opened-chest', 'opened an Emote Chest')
         : shownAction;
     const legendaryPulls = category === 'legendary' ? legendaryPullsOf(message) : [];
     const legendaryInk = LEGENDARY_TIER_INK[style.eventStyle === 'streamnook' || overlayBackdropIsDark(style) ? 'dark' : 'light'];
@@ -1445,22 +1537,31 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
               {nameAndBadges}
               {/* Weight comes from the container (style.fontWeight), so event text
                   tracks the streamer's choice alongside message text. */}
-              {rewardTitle && !templated ? (
+              {rewardTitle && !templated ? (() => {
                 // Twitch's own wording, with the reward named in bold as Twitch chat does.
-                <span> redeemed <span style={{ fontWeight: 700 }}>{rewardTitle}</span></span>
-              ) : (
+                const s = slotRichArgs({ reward: rewardTitle });
+                return (
+                  <span>{' '}
+                    {renderRichNodes(
+                      pt('overlay-chat-event-redeemed', `redeemed <b>${s.slotted.reward}</b>`, s.slotted),
+                      { b: (c) => <span style={{ fontWeight: 700 }}>{c}</span> },
+                      s.values,
+                    )}
+                  </span>
+                );
+              })() : (
                 <span> {finalAction}</span>
               )}
               {streakPoints > 0 && (
                 <span style={{ color: '#fb923c', fontWeight: 700, marginLeft: '0.35em', whiteSpace: 'nowrap' }}>
                   <PointsGlyph />
-                  +{streakPoints.toLocaleString()}
+                  +{formatOverlayNumber(streakPoints, locale)}
                 </span>
               )}
               {rewardCost > 0 && !templated && (
                 <span style={{ opacity: 0.7, fontWeight: 600, marginLeft: '0.35em', whiteSpace: 'nowrap' }}>
                   <PointsGlyph />
-                  {rewardCost.toLocaleString()}
+                  {formatOverlayNumber(rewardCost, locale)}
                 </span>
               )}
               {giftSegments.map((seg, i) => (
@@ -1485,7 +1586,7 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
                         color: legendaryInk[pull.tier],
                       }}
                     >
-                      {LEGENDARY_TIER_LABEL[pull.tier]}
+                      {legendaryTierLabel(pull.tier, pt)}
                     </span>
                   </span>
                 ))}
@@ -1718,22 +1819,30 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
               marginBottom: '0.25em',
             }}
           >
-            First time chat
+            {pt('overlay-chat-first-time-twitch', 'First time chat')}
           </div>
         )}
         {firstTime === 'streamnook' && (
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <span style={{ fontSize: '0.72em', opacity: 0.6, color: ftAccent }}>
-              First message in chat
+              {pt('chat-message-event-first', 'First message in chat')}
             </span>
           </div>
         )}
-        {reply && (
-          <div style={{ fontSize: '0.82em', opacity: 0.7, marginBottom: '0.1em' }}>
-            <span aria-hidden="true" style={{ marginRight: '0.3em' }}>↳</span>
-            Replying to <span style={{ fontWeight: 700 }}>{showAt ? '@' : ''}<bdi>{stripAt(reply.parent_display_name)}</bdi></span>: <bdi>{renderReplyBody(reply.parent_msg_body)}</bdi>
-          </div>
-        )}
+        {reply && (() => {
+          const replySlots = slotRichArgs({ name: stripAt(reply.parent_display_name) });
+          return (
+            <div style={{ fontSize: '0.82em', opacity: 0.7, marginBottom: '0.1em' }}>
+              <span aria-hidden="true" style={{ marginRight: '0.3em' }}>↳</span>
+              {renderRichNodes(
+                pt('overlay-chat-replying-to', `Replying to <name>${replySlots.slotted.name}</name>:`, replySlots.slotted),
+                { name: (c) => <span style={{ fontWeight: 700 }}>{showAt ? '@' : ''}<bdi>{c}</bdi></span> },
+                replySlots.values,
+              )}{' '}
+              <bdi>{renderReplyBody(reply.parent_msg_body)}</bdi>
+            </div>
+          );
+        })()}
         {atmosphereFrost ? (
           // The app's .atm-frost, inline: the overlay page has no app stylesheet.
           // Its side padding is paid back with a negative margin so the text
@@ -1779,6 +1888,204 @@ function ensureLocalFontAlias(family: string): void {
   }
   el.textContent = localFontAliases.map(localFontFaceCss).join('\n');
 }
+
+const OVERLAY_STYLESHEET = `
+        @keyframes snOvFade { from { opacity: 0 } to { opacity: 1 } }
+        @keyframes snOvSlide { 0% { opacity: 0; transform: translateX(-44px) } 55% { opacity: 1 } 100% { opacity: 1; transform: none } }
+        @keyframes snOvDrift { from { opacity: 0; transform: translate(20px, 9px) } to { opacity: 1; transform: none } }
+        @keyframes snOvRise { 0% { opacity: 0; transform: translateY(26px) } 68% { opacity: 1; transform: translateY(-5px) } 100% { opacity: 1; transform: none } }
+        @keyframes snOvPop { 0% { opacity: 0; transform: scale(0.5) } 62% { opacity: 1; transform: scale(1.09) } 100% { opacity: 1; transform: scale(1) } }
+        @keyframes snOvStamp { 0% { opacity: 0; transform: scale(1.45) } 28% { opacity: 1 } 52% { transform: scale(0.93) } 76% { transform: scale(1.04) } 100% { opacity: 1; transform: scale(1) } }
+        @keyframes snOvOut { to { opacity: 0; transform: translateX(-12px) } }
+        .sn-ov-row { word-break: break-word; overflow-wrap: anywhere; direction: ltr; }
+        /* Border accent animations (first-time highlight + Outline events).
+           They ride the BORDER only, never the fill. Ring geometry: an ::after
+           masked to a band matching the em-sized border (the padding-box XOR
+           mask trick); bar geometry: a strip over the left border. Each type
+           has a one-shot form (plays on arrival, then still = no idle paint
+           work in OBS) and a .sn-ft-loop form that replays every ~5s. */
+        @property --sn-ft-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+        @keyframes snFtSweep { from { background-position: 130% 0 } to { background-position: -60% 0 } }
+        @keyframes snFtSweepLoop { 0% { background-position: 130% 0 } 22% { background-position: -60% 0 } 100% { background-position: -60% 0 } }
+        @keyframes snFtBarSweep { from { background-position: 0 -60% } to { background-position: 0 130% } }
+        @keyframes snFtBarSweepLoop { 0% { background-position: 0 -60% } 22% { background-position: 0 130% } 100% { background-position: 0 130% } }
+        @keyframes snFtPulse { 0% { opacity: 0 } 45% { opacity: 1 } 100% { opacity: 0 } }
+        @keyframes snFtPulseLoop { 0% { opacity: 0 } 12% { opacity: 1 } 24% { opacity: 0 } 100% { opacity: 0 } }
+        @keyframes snFtChase { from { --sn-ft-angle: 0deg } to { --sn-ft-angle: 360deg } }
+        .sn-ft-anim-ring::after {
+          content: '';
+          position: absolute;
+          inset: 0;
+          border-radius: inherit;
+          padding: 0.09em;
+          pointer-events: none;
+          background-repeat: no-repeat;
+          -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+          -webkit-mask-composite: xor;
+          mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+          mask-composite: exclude;
+        }
+        .sn-ft-anim-bar::after {
+          content: '';
+          position: absolute;
+          left: 0;
+          top: 0;
+          bottom: 0;
+          width: 0.27em;
+          pointer-events: none;
+          background-repeat: no-repeat;
+        }
+        /* Sheen: a diagonal glint sweeps across the ring band / down the bar.
+           (On the bar, Chase behaves like Sheen: there's no ring to orbit.) */
+        .sn-ft-anim-ring.sn-ft-t-sheen::after {
+          background-image: linear-gradient(105deg, transparent 38%, rgba(255,255,255,0.9) 50%, transparent 62%);
+          background-size: 250% 100%;
+          background-position: 130% 0;
+          animation: snFtSweep 1.1s ease-out 0.15s 1 both;
+        }
+        .sn-ft-anim-ring.sn-ft-t-sheen.sn-ft-loop::after { animation: snFtSweepLoop 5s ease-out 0.15s infinite; }
+        .sn-ft-anim-bar.sn-ft-t-sheen::after, .sn-ft-anim-bar.sn-ft-t-chase::after {
+          background-image: linear-gradient(180deg, transparent 38%, rgba(255,255,255,0.7) 50%, transparent 62%);
+          background-size: 100% 300%;
+          background-position: 0 -60%;
+          animation: snFtBarSweep 1s ease-out 0.15s 1 both;
+        }
+        .sn-ft-anim-bar.sn-ft-t-sheen.sn-ft-loop::after, .sn-ft-anim-bar.sn-ft-t-chase.sn-ft-loop::after { animation: snFtBarSweepLoop 5s ease-out 0.15s infinite; }
+        /* Pulse: the border band breathes brighter, then settles. */
+        .sn-ft-anim-ring.sn-ft-t-pulse::after, .sn-ft-anim-bar.sn-ft-t-pulse::after {
+          background-color: rgba(255,255,255,0.55);
+          opacity: 0;
+          animation: snFtPulse 1.2s ease-in-out 0.15s 1 both;
+        }
+        .sn-ft-anim-ring.sn-ft-t-pulse.sn-ft-loop::after, .sn-ft-anim-bar.sn-ft-t-pulse.sn-ft-loop::after { animation: snFtPulseLoop 5s ease-in-out 0.15s infinite; }
+        /* Chase: a spark orbits the ring (conic gradient rotating via the
+           registered --sn-ft-angle property; browsers without @property just
+           show a static highlight segment, never a broken row). One-shot does a
+           single orbit; repeat spins CONTINUOUSLY (a 360deg loop wraps
+           seamlessly, so it reads as endless rotation, no pause between laps). */
+        .sn-ft-anim-ring.sn-ft-t-chase::after {
+          background-image: conic-gradient(from var(--sn-ft-angle), transparent 0deg, rgba(255,255,255,0.9) 24deg, transparent 56deg);
+          background-size: 100% 100%;
+          animation: snFtChase 1.4s linear 0.15s 1 both;
+        }
+        .sn-ft-anim-ring.sn-ft-t-chase.sn-ft-loop::after { animation: snFtChase 1.8s linear 0.15s infinite; }
+        @media (prefers-reduced-motion: reduce) {
+          .sn-ft-anim-ring::after, .sn-ft-anim-bar::after { animation: none !important; opacity: 0 !important; }
+        }
+        /* Each entrance leans on a different axis so they don't all read as "a
+           fade": Fade is opacity only and quiet; Slide snaps in hard from the
+           far left; Drift is a slow, airy diagonal float; Rise springs up from
+           below and overshoots to settle; Pop scales up from small with a big
+           overshoot; Stamp slams down from oversized with a bounced settle.
+           Fill is backwards, never both: every entrance ends at the row's own
+           look, and a forwards fill keeps the finished animation in effect, so
+           Chromium kept each row on its own compositor layer for as long as it
+           stayed on screen. Backwards lets the row drop back into the page.
+           The delay comes from --sn-ov-enter-delay (rows that arrive together
+           enter one after another), so it never touches .sn-ov-out. */
+        .sn-ov-fade { animation: snOvFade 240ms ease-in-out var(--sn-ov-enter-delay, 0ms) backwards; }
+        .sn-ov-slide { animation: snOvSlide 320ms cubic-bezier(0.16, 1, 0.3, 1) var(--sn-ov-enter-delay, 0ms) backwards; }
+        .sn-ov-drift { animation: snOvDrift 500ms cubic-bezier(0.25, 0.8, 0.3, 1) var(--sn-ov-enter-delay, 0ms) backwards; }
+        .sn-ov-rise { animation: snOvRise 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--sn-ov-enter-delay, 0ms) backwards; transform-origin: left center; }
+        .sn-ov-pop { animation: snOvPop 360ms cubic-bezier(0.22, 1, 0.36, 1) var(--sn-ov-enter-delay, 0ms) backwards; transform-origin: left center; }
+        .sn-ov-stamp { animation: snOvStamp 340ms cubic-bezier(0.5, 0, 0.2, 1) var(--sn-ov-enter-delay, 0ms) backwards; transform-origin: left center; }
+        /* Moderation retract fade — declared AFTER the entrance classes so it
+           overrides them on the same row (same specificity, later wins). */
+        .sn-ov-out { animation: snOvOut 260ms ease both; pointer-events: none; }
+        /* The fold pill's rarity foil, the same tiers as chat's (globals.css
+           .sn-badge-fold-chip[data-tier]), as one still frame: an overlay has no
+           pointer, so the light rests where chat's does. */
+        .sn-ov-fold:not([data-tier='0']) { position: relative; isolation: isolate; overflow: hidden; }
+        .sn-ov-fold:not([data-tier='0'])::before, .sn-ov-fold:not([data-tier='0'])::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none; }
+        .sn-ov-fold:not([data-tier='0'])::before { opacity: var(--sn-foil-shim); mix-blend-mode: var(--sn-foil-blend, soft-light); background: linear-gradient(100deg, var(--sn-foil-s1), var(--sn-foil-s2) 50%, var(--sn-foil-s3)); }
+        .sn-ov-fold:not([data-tier='0'])::after { opacity: var(--sn-foil-light); mix-blend-mode: screen; background: linear-gradient(115deg, transparent 56%, rgba(255,255,255,0.6) 61%, transparent 65%), linear-gradient(115deg, transparent 12%, rgba(255,255,255,0.55) 32%, transparent 52%); }
+        .sn-ov-fold:not([data-tier='0']) > * { text-shadow: 0 0 2px rgba(0,0,0,0.6); }
+        .sn-ov-fold[data-tier='1'] { color: #eef1f6; background: #2b2f37; --sn-foil-s1: #8d96a6; --sn-foil-s2: #f4f7fb; --sn-foil-s3: #7a8394; --sn-foil-shim: 0.7; --sn-foil-light: 0.35; }
+        .sn-ov-fold[data-tier='2'] { color: #fff6dc; background: linear-gradient(120deg, #4a3410, #7a5a1c 45%, #3e2b0c); --sn-foil-s1: #c08a2a; --sn-foil-s2: #ffeab0; --sn-foil-s3: #a06b18; --sn-foil-shim: 0.85; --sn-foil-light: 0.45; }
+        .sn-ov-fold[data-tier='3'] { color: #fff; box-shadow: inset 0 0 0 1px rgba(230,170,255,0.55); background: radial-gradient(1px 1px at 30% 12%, #fff, transparent), radial-gradient(1px 1px at 62% 88%, #fff, transparent), radial-gradient(1.2px 1.2px at 94% 18%, #ffe9b0, transparent), radial-gradient(circle at 32% 40%, #b0389a, #3a1060 55%, #120720); --sn-foil-s1: #a77bff; --sn-foil-s2: #62e3ff; --sn-foil-s3: #ff6fc8; --sn-foil-shim: 0.55; --sn-foil-blend: overlay; --sn-foil-light: 0.4; }
+        .sn-ov-fold[data-tier='4'] { color: #fff; border: 1px solid transparent; background: linear-gradient(#1b1d2c, #1b1d2c) padding-box, conic-gradient(from 210deg, #ff7a7a, #ffd36b, #7dffb0, #6bc8ff, #c58bff, #ff7ad1, #ff7a7a) border-box; box-shadow: 0 0 10px rgba(180,150,255,0.45); --sn-foil-shim: 0.62; --sn-foil-blend: screen; --sn-foil-light: 0.45; }
+        .sn-ov-fold[data-tier='4']::before { background: linear-gradient(100deg, #ff7a7a, #ffd36b 20%, #7dffb0 40%, #6bc8ff 60%, #c58bff 80%, #ff7ad1); }
+        /* StreamNook event style — per-category washes baked from globals.css's
+           event gradients (highlight colors resolved to hex) so they render
+           self-contained on the hosted overlay, no theme vars needed. Each category
+           gets its own signature so a watch streak (fire), cheer (bits), sub
+           (iridescent), etc. never look alike. */
+        .sn-ev-subscription { background-color: #0c0c0d; background-size: 100% 100%;
+          background-image: linear-gradient(90deg,
+            color-mix(in srgb, #ff6b9d 15%, transparent) 0%,
+            color-mix(in srgb, #c06bff 12%, transparent) 20%,
+            color-mix(in srgb, #6b9dff 10%, transparent) 40%,
+            color-mix(in srgb, #6bffc0 8%, transparent) 60%,
+            color-mix(in srgb, #ffc06b 10%, transparent) 80%,
+            color-mix(in srgb, #ff6b9d 15%, transparent) 100%); }
+        .sn-ev-watchstreak { background-color: #0c0c0d; background-size: 100% 100%;
+          background-image: linear-gradient(90deg,
+            color-mix(in srgb, #ff9d6b 18%, transparent) 0%,
+            color-mix(in srgb, #ffc06b 15%, transparent) 20%,
+            color-mix(in srgb, #ff6b6b 12%, transparent) 40%,
+            color-mix(in srgb, #ff9d6b 12%, transparent) 60%,
+            color-mix(in srgb, #ffc06b 15%, transparent) 80%,
+            color-mix(in srgb, #ff9d6b 18%, transparent) 100%); }
+        .sn-ev-bits { background-color: #0c0c0d; background-size: 100% 100%;
+          background-image: linear-gradient(90deg,
+            color-mix(in srgb, #c06bff 18%, transparent) 0%,
+            color-mix(in srgb, #6b9dff 15%, transparent) 20%,
+            color-mix(in srgb, #6bffc0 12%, transparent) 40%,
+            color-mix(in srgb, #6b9dff 12%, transparent) 60%,
+            color-mix(in srgb, #c06bff 15%, transparent) 80%,
+            color-mix(in srgb, #c06bff 18%, transparent) 100%); }
+        .sn-ev-donation { background-color: #0c0c0d; background-size: 100% 100%;
+          background-image: linear-gradient(90deg,
+            color-mix(in srgb, #6bff9d 15%, transparent) 0%,
+            color-mix(in srgb, #6bff9d 12%, transparent) 25%,
+            color-mix(in srgb, #6bff9d 10%, transparent) 50%,
+            color-mix(in srgb, #6bff9d 12%, transparent) 75%,
+            color-mix(in srgb, #6bff9d 15%, transparent) 100%); }
+        .sn-ev-redemption { background-color: #0c0c0d; background-size: 100% 100%;
+          background-image: linear-gradient(90deg,
+            color-mix(in srgb, #9147ff 18%, transparent) 0%,
+            color-mix(in srgb, #bf94ff 14%, transparent) 33%,
+            color-mix(in srgb, #9147ff 11%, transparent) 66%,
+            color-mix(in srgb, #9147ff 16%, transparent) 100%); }
+        .sn-ev-raid { background-color: #0c0c0d; background-size: 100% 100%;
+          background-image: linear-gradient(90deg,
+            color-mix(in srgb, #6b9dff 16%, transparent) 0%,
+            color-mix(in srgb, #c06bff 13%, transparent) 33%,
+            color-mix(in srgb, #6b9dff 11%, transparent) 66%,
+            color-mix(in srgb, #6b9dff 16%, transparent) 100%); }
+        .sn-ev-follow { background-color: #0c0c0d; background-size: 100% 100%;
+          background-image: linear-gradient(90deg,
+            color-mix(in srgb, #ff6b9d 16%, transparent) 0%,
+            color-mix(in srgb, #ff6b6b 13%, transparent) 33%,
+            color-mix(in srgb, #ff6b9d 11%, transparent) 66%,
+            color-mix(in srgb, #ff6b9d 16%, transparent) 100%); }
+        .sn-ev-announcement { background-color: #0c0c0d; background-size: 100% 100%;
+          background-image: linear-gradient(90deg,
+            color-mix(in srgb, #ffc06b 16%, transparent) 0%,
+            color-mix(in srgb, #ff9d6b 13%, transparent) 33%,
+            color-mix(in srgb, #ffc06b 11%, transparent) 66%,
+            color-mix(in srgb, #ffc06b 16%, transparent) 100%); }
+        .sn-ev-seventv { background-color: #0c0c0d; background-size: 100% 100%;
+          background-image: linear-gradient(90deg,
+            color-mix(in srgb, #29b6f6 18%, transparent) 0%,
+            color-mix(in srgb, #4fc3f7 13%, transparent) 33%,
+            color-mix(in srgb, #29b6f6 10%, transparent) 66%,
+            color-mix(in srgb, #29b6f6 16%, transparent) 100%); }
+        /* Exact match to globals.css so the shared AtmosphereChatWash animates
+           identically on the hosted overlay (the component overrides the 16s/20s
+           base to 9s/12s inline, same as in-app chat). */
+        @keyframes sn-aurora-1 { 0% { transform: translate3d(0, 0, 0); opacity: 0.78 } 50% { transform: translate3d(-160px, -12px, 0); opacity: 1 } 100% { transform: translate3d(-320px, 0, 0); opacity: 0.78 } }
+        @keyframes sn-aurora-2 { 0% { transform: translate3d(0, 0, 0); opacity: 0.6 } 50% { transform: translate3d(120px, 12px, 0); opacity: 0.92 } 100% { transform: translate3d(240px, 0, 0); opacity: 0.6 } }
+        .sn-aurora-1 { animation: sn-aurora-1 16s linear infinite; will-change: transform, opacity; }
+        .sn-aurora-2 { animation: sn-aurora-2 20s linear infinite; will-change: transform, opacity; }
+        /* Snowfall (Christmas atmosphere, SN-789) falling-snow layers, matching theme-nookmas.css. */
+        @keyframes sn-nook-snow-far { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 120px, 0); } }
+        @keyframes sn-nook-snow-near { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(80px, 160px, 0); } }
+        .sn-nook-chat-snow { position: absolute; pointer-events: none; will-change: transform; background-repeat: repeat; }
+        .sn-nook-chat-snow--far { top: -120px; left: 0; right: 0; bottom: 0; background-size: 120px 120px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg font-family='Consolas,monospace' font-size='11' fill='%23f8fafc'%3E%3Ctext x='16' y='24' fill-opacity='0.34'%3E.%3C/text%3E%3Ctext x='56' y='12' fill-opacity='0.28'%3E%C2%B7%3C/text%3E%3Ctext x='96' y='36' fill-opacity='0.38'%3E.%3C/text%3E%3Ctext x='32' y='72' fill-opacity='0.32'%3E%C2%B7%3C/text%3E%3Ctext x='80' y='84' fill-opacity='0.36'%3E.%3C/text%3E%3Ctext x='104' y='108' fill-opacity='0.30'%3E.%3C/text%3E%3Ctext x='8' y='108' fill-opacity='0.32'%3E%C2%B7%3C/text%3E%3C/g%3E%3C/svg%3E"); animation: sn-nook-snow-far 7.5s steps(10, end) infinite; }
+        .sn-nook-chat-snow--near { top: -160px; left: -80px; right: 0; bottom: 0; background-size: 80px 160px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='160'%3E%3Cg font-family='Consolas,monospace' font-size='13' fill='%23ffffff'%3E%3Ctext x='8' y='32' fill-opacity='0.62'%3E*%3C/text%3E%3Ctext x='48' y='48' fill-opacity='0.52'%3E%C2%B7%3C/text%3E%3Ctext x='24' y='96' fill-opacity='0.58'%3E+%3C/text%3E%3Ctext x='64' y='112' fill-opacity='0.66'%3E*%3C/text%3E%3Ctext x='16' y='144' fill-opacity='0.50'%3E%C2%B7%3C/text%3E%3C/g%3E%3C/svg%3E"); animation: sn-nook-snow-near 5.5s steps(10, end) infinite; }
+        @media (prefers-reduced-motion: reduce) { .sn-nook-chat-snow { animation: none; } }
+      `;
 
 /**
  * Renders the overlay chat. Filters by selected sources, orders by direction, and
@@ -2234,203 +2541,7 @@ export const OverlayChat = ({ messages, style: rawStyle, superSample = 1 }: { me
 
   const inner = (
     <div ref={containerRef} style={containerStyle}>
-      <style>{`
-        @keyframes snOvFade { from { opacity: 0 } to { opacity: 1 } }
-        @keyframes snOvSlide { 0% { opacity: 0; transform: translateX(-44px) } 55% { opacity: 1 } 100% { opacity: 1; transform: none } }
-        @keyframes snOvDrift { from { opacity: 0; transform: translate(20px, 9px) } to { opacity: 1; transform: none } }
-        @keyframes snOvRise { 0% { opacity: 0; transform: translateY(26px) } 68% { opacity: 1; transform: translateY(-5px) } 100% { opacity: 1; transform: none } }
-        @keyframes snOvPop { 0% { opacity: 0; transform: scale(0.5) } 62% { opacity: 1; transform: scale(1.09) } 100% { opacity: 1; transform: scale(1) } }
-        @keyframes snOvStamp { 0% { opacity: 0; transform: scale(1.45) } 28% { opacity: 1 } 52% { transform: scale(0.93) } 76% { transform: scale(1.04) } 100% { opacity: 1; transform: scale(1) } }
-        @keyframes snOvOut { to { opacity: 0; transform: translateX(-12px) } }
-        .sn-ov-row { word-break: break-word; overflow-wrap: anywhere; direction: ltr; }
-        /* Border accent animations (first-time highlight + Outline events).
-           They ride the BORDER only, never the fill. Ring geometry: an ::after
-           masked to a band matching the em-sized border (the padding-box XOR
-           mask trick); bar geometry: a strip over the left border. Each type
-           has a one-shot form (plays on arrival, then still = no idle paint
-           work in OBS) and a .sn-ft-loop form that replays every ~5s. */
-        @property --sn-ft-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-        @keyframes snFtSweep { from { background-position: 130% 0 } to { background-position: -60% 0 } }
-        @keyframes snFtSweepLoop { 0% { background-position: 130% 0 } 22% { background-position: -60% 0 } 100% { background-position: -60% 0 } }
-        @keyframes snFtBarSweep { from { background-position: 0 -60% } to { background-position: 0 130% } }
-        @keyframes snFtBarSweepLoop { 0% { background-position: 0 -60% } 22% { background-position: 0 130% } 100% { background-position: 0 130% } }
-        @keyframes snFtPulse { 0% { opacity: 0 } 45% { opacity: 1 } 100% { opacity: 0 } }
-        @keyframes snFtPulseLoop { 0% { opacity: 0 } 12% { opacity: 1 } 24% { opacity: 0 } 100% { opacity: 0 } }
-        @keyframes snFtChase { from { --sn-ft-angle: 0deg } to { --sn-ft-angle: 360deg } }
-        .sn-ft-anim-ring::after {
-          content: '';
-          position: absolute;
-          inset: 0;
-          border-radius: inherit;
-          padding: 0.09em;
-          pointer-events: none;
-          background-repeat: no-repeat;
-          -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-          -webkit-mask-composite: xor;
-          mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-          mask-composite: exclude;
-        }
-        .sn-ft-anim-bar::after {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
-          width: 0.27em;
-          pointer-events: none;
-          background-repeat: no-repeat;
-        }
-        /* Sheen: a diagonal glint sweeps across the ring band / down the bar.
-           (On the bar, Chase behaves like Sheen: there's no ring to orbit.) */
-        .sn-ft-anim-ring.sn-ft-t-sheen::after {
-          background-image: linear-gradient(105deg, transparent 38%, rgba(255,255,255,0.9) 50%, transparent 62%);
-          background-size: 250% 100%;
-          background-position: 130% 0;
-          animation: snFtSweep 1.1s ease-out 0.15s 1 both;
-        }
-        .sn-ft-anim-ring.sn-ft-t-sheen.sn-ft-loop::after { animation: snFtSweepLoop 5s ease-out 0.15s infinite; }
-        .sn-ft-anim-bar.sn-ft-t-sheen::after, .sn-ft-anim-bar.sn-ft-t-chase::after {
-          background-image: linear-gradient(180deg, transparent 38%, rgba(255,255,255,0.7) 50%, transparent 62%);
-          background-size: 100% 300%;
-          background-position: 0 -60%;
-          animation: snFtBarSweep 1s ease-out 0.15s 1 both;
-        }
-        .sn-ft-anim-bar.sn-ft-t-sheen.sn-ft-loop::after, .sn-ft-anim-bar.sn-ft-t-chase.sn-ft-loop::after { animation: snFtBarSweepLoop 5s ease-out 0.15s infinite; }
-        /* Pulse: the border band breathes brighter, then settles. */
-        .sn-ft-anim-ring.sn-ft-t-pulse::after, .sn-ft-anim-bar.sn-ft-t-pulse::after {
-          background-color: rgba(255,255,255,0.55);
-          opacity: 0;
-          animation: snFtPulse 1.2s ease-in-out 0.15s 1 both;
-        }
-        .sn-ft-anim-ring.sn-ft-t-pulse.sn-ft-loop::after, .sn-ft-anim-bar.sn-ft-t-pulse.sn-ft-loop::after { animation: snFtPulseLoop 5s ease-in-out 0.15s infinite; }
-        /* Chase: a spark orbits the ring (conic gradient rotating via the
-           registered --sn-ft-angle property; browsers without @property just
-           show a static highlight segment, never a broken row). One-shot does a
-           single orbit; repeat spins CONTINUOUSLY (a 360deg loop wraps
-           seamlessly, so it reads as endless rotation, no pause between laps). */
-        .sn-ft-anim-ring.sn-ft-t-chase::after {
-          background-image: conic-gradient(from var(--sn-ft-angle), transparent 0deg, rgba(255,255,255,0.9) 24deg, transparent 56deg);
-          background-size: 100% 100%;
-          animation: snFtChase 1.4s linear 0.15s 1 both;
-        }
-        .sn-ft-anim-ring.sn-ft-t-chase.sn-ft-loop::after { animation: snFtChase 1.8s linear 0.15s infinite; }
-        @media (prefers-reduced-motion: reduce) {
-          .sn-ft-anim-ring::after, .sn-ft-anim-bar::after { animation: none !important; opacity: 0 !important; }
-        }
-        /* Each entrance leans on a different axis so they don't all read as "a
-           fade": Fade is opacity only and quiet; Slide snaps in hard from the
-           far left; Drift is a slow, airy diagonal float; Rise springs up from
-           below and overshoots to settle; Pop scales up from small with a big
-           overshoot; Stamp slams down from oversized with a bounced settle.
-           Fill is backwards, never both: every entrance ends at the row's own
-           look, and a forwards fill keeps the finished animation in effect, so
-           Chromium kept each row on its own compositor layer for as long as it
-           stayed on screen. Backwards lets the row drop back into the page.
-           The delay comes from --sn-ov-enter-delay (rows that arrive together
-           enter one after another), so it never touches .sn-ov-out. */
-        .sn-ov-fade { animation: snOvFade 240ms ease-in-out var(--sn-ov-enter-delay, 0ms) backwards; }
-        .sn-ov-slide { animation: snOvSlide 320ms cubic-bezier(0.16, 1, 0.3, 1) var(--sn-ov-enter-delay, 0ms) backwards; }
-        .sn-ov-drift { animation: snOvDrift 500ms cubic-bezier(0.25, 0.8, 0.3, 1) var(--sn-ov-enter-delay, 0ms) backwards; }
-        .sn-ov-rise { animation: snOvRise 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--sn-ov-enter-delay, 0ms) backwards; transform-origin: left center; }
-        .sn-ov-pop { animation: snOvPop 360ms cubic-bezier(0.22, 1, 0.36, 1) var(--sn-ov-enter-delay, 0ms) backwards; transform-origin: left center; }
-        .sn-ov-stamp { animation: snOvStamp 340ms cubic-bezier(0.5, 0, 0.2, 1) var(--sn-ov-enter-delay, 0ms) backwards; transform-origin: left center; }
-        /* Moderation retract fade — declared AFTER the entrance classes so it
-           overrides them on the same row (same specificity, later wins). */
-        .sn-ov-out { animation: snOvOut 260ms ease both; pointer-events: none; }
-        /* The fold pill's rarity foil, the same tiers as chat's (globals.css
-           .sn-badge-fold-chip[data-tier]), as one still frame: an overlay has no
-           pointer, so the light rests where chat's does. */
-        .sn-ov-fold:not([data-tier='0']) { position: relative; isolation: isolate; overflow: hidden; }
-        .sn-ov-fold:not([data-tier='0'])::before, .sn-ov-fold:not([data-tier='0'])::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none; }
-        .sn-ov-fold:not([data-tier='0'])::before { opacity: var(--sn-foil-shim); mix-blend-mode: var(--sn-foil-blend, soft-light); background: linear-gradient(100deg, var(--sn-foil-s1), var(--sn-foil-s2) 50%, var(--sn-foil-s3)); }
-        .sn-ov-fold:not([data-tier='0'])::after { opacity: var(--sn-foil-light); mix-blend-mode: screen; background: linear-gradient(115deg, transparent 56%, rgba(255,255,255,0.6) 61%, transparent 65%), linear-gradient(115deg, transparent 12%, rgba(255,255,255,0.55) 32%, transparent 52%); }
-        .sn-ov-fold:not([data-tier='0']) > * { text-shadow: 0 0 2px rgba(0,0,0,0.6); }
-        .sn-ov-fold[data-tier='1'] { color: #eef1f6; background: #2b2f37; --sn-foil-s1: #8d96a6; --sn-foil-s2: #f4f7fb; --sn-foil-s3: #7a8394; --sn-foil-shim: 0.7; --sn-foil-light: 0.35; }
-        .sn-ov-fold[data-tier='2'] { color: #fff6dc; background: linear-gradient(120deg, #4a3410, #7a5a1c 45%, #3e2b0c); --sn-foil-s1: #c08a2a; --sn-foil-s2: #ffeab0; --sn-foil-s3: #a06b18; --sn-foil-shim: 0.85; --sn-foil-light: 0.45; }
-        .sn-ov-fold[data-tier='3'] { color: #fff; box-shadow: inset 0 0 0 1px rgba(230,170,255,0.55); background: radial-gradient(1px 1px at 30% 12%, #fff, transparent), radial-gradient(1px 1px at 62% 88%, #fff, transparent), radial-gradient(1.2px 1.2px at 94% 18%, #ffe9b0, transparent), radial-gradient(circle at 32% 40%, #b0389a, #3a1060 55%, #120720); --sn-foil-s1: #a77bff; --sn-foil-s2: #62e3ff; --sn-foil-s3: #ff6fc8; --sn-foil-shim: 0.55; --sn-foil-blend: overlay; --sn-foil-light: 0.4; }
-        .sn-ov-fold[data-tier='4'] { color: #fff; border: 1px solid transparent; background: linear-gradient(#1b1d2c, #1b1d2c) padding-box, conic-gradient(from 210deg, #ff7a7a, #ffd36b, #7dffb0, #6bc8ff, #c58bff, #ff7ad1, #ff7a7a) border-box; box-shadow: 0 0 10px rgba(180,150,255,0.45); --sn-foil-shim: 0.62; --sn-foil-blend: screen; --sn-foil-light: 0.45; }
-        .sn-ov-fold[data-tier='4']::before { background: linear-gradient(100deg, #ff7a7a, #ffd36b 20%, #7dffb0 40%, #6bc8ff 60%, #c58bff 80%, #ff7ad1); }
-        /* StreamNook event style — per-category washes baked from globals.css's
-           event gradients (highlight colors resolved to hex) so they render
-           self-contained on the hosted overlay, no theme vars needed. Each category
-           gets its own signature so a watch streak (fire), cheer (bits), sub
-           (iridescent), etc. never look alike. */
-        .sn-ev-subscription { background-color: #0c0c0d; background-size: 100% 100%;
-          background-image: linear-gradient(90deg,
-            color-mix(in srgb, #ff6b9d 15%, transparent) 0%,
-            color-mix(in srgb, #c06bff 12%, transparent) 20%,
-            color-mix(in srgb, #6b9dff 10%, transparent) 40%,
-            color-mix(in srgb, #6bffc0 8%, transparent) 60%,
-            color-mix(in srgb, #ffc06b 10%, transparent) 80%,
-            color-mix(in srgb, #ff6b9d 15%, transparent) 100%); }
-        .sn-ev-watchstreak { background-color: #0c0c0d; background-size: 100% 100%;
-          background-image: linear-gradient(90deg,
-            color-mix(in srgb, #ff9d6b 18%, transparent) 0%,
-            color-mix(in srgb, #ffc06b 15%, transparent) 20%,
-            color-mix(in srgb, #ff6b6b 12%, transparent) 40%,
-            color-mix(in srgb, #ff9d6b 12%, transparent) 60%,
-            color-mix(in srgb, #ffc06b 15%, transparent) 80%,
-            color-mix(in srgb, #ff9d6b 18%, transparent) 100%); }
-        .sn-ev-bits { background-color: #0c0c0d; background-size: 100% 100%;
-          background-image: linear-gradient(90deg,
-            color-mix(in srgb, #c06bff 18%, transparent) 0%,
-            color-mix(in srgb, #6b9dff 15%, transparent) 20%,
-            color-mix(in srgb, #6bffc0 12%, transparent) 40%,
-            color-mix(in srgb, #6b9dff 12%, transparent) 60%,
-            color-mix(in srgb, #c06bff 15%, transparent) 80%,
-            color-mix(in srgb, #c06bff 18%, transparent) 100%); }
-        .sn-ev-donation { background-color: #0c0c0d; background-size: 100% 100%;
-          background-image: linear-gradient(90deg,
-            color-mix(in srgb, #6bff9d 15%, transparent) 0%,
-            color-mix(in srgb, #6bff9d 12%, transparent) 25%,
-            color-mix(in srgb, #6bff9d 10%, transparent) 50%,
-            color-mix(in srgb, #6bff9d 12%, transparent) 75%,
-            color-mix(in srgb, #6bff9d 15%, transparent) 100%); }
-        .sn-ev-redemption { background-color: #0c0c0d; background-size: 100% 100%;
-          background-image: linear-gradient(90deg,
-            color-mix(in srgb, #9147ff 18%, transparent) 0%,
-            color-mix(in srgb, #bf94ff 14%, transparent) 33%,
-            color-mix(in srgb, #9147ff 11%, transparent) 66%,
-            color-mix(in srgb, #9147ff 16%, transparent) 100%); }
-        .sn-ev-raid { background-color: #0c0c0d; background-size: 100% 100%;
-          background-image: linear-gradient(90deg,
-            color-mix(in srgb, #6b9dff 16%, transparent) 0%,
-            color-mix(in srgb, #c06bff 13%, transparent) 33%,
-            color-mix(in srgb, #6b9dff 11%, transparent) 66%,
-            color-mix(in srgb, #6b9dff 16%, transparent) 100%); }
-        .sn-ev-follow { background-color: #0c0c0d; background-size: 100% 100%;
-          background-image: linear-gradient(90deg,
-            color-mix(in srgb, #ff6b9d 16%, transparent) 0%,
-            color-mix(in srgb, #ff6b6b 13%, transparent) 33%,
-            color-mix(in srgb, #ff6b9d 11%, transparent) 66%,
-            color-mix(in srgb, #ff6b9d 16%, transparent) 100%); }
-        .sn-ev-announcement { background-color: #0c0c0d; background-size: 100% 100%;
-          background-image: linear-gradient(90deg,
-            color-mix(in srgb, #ffc06b 16%, transparent) 0%,
-            color-mix(in srgb, #ff9d6b 13%, transparent) 33%,
-            color-mix(in srgb, #ffc06b 11%, transparent) 66%,
-            color-mix(in srgb, #ffc06b 16%, transparent) 100%); }
-        .sn-ev-seventv { background-color: #0c0c0d; background-size: 100% 100%;
-          background-image: linear-gradient(90deg,
-            color-mix(in srgb, #29b6f6 18%, transparent) 0%,
-            color-mix(in srgb, #4fc3f7 13%, transparent) 33%,
-            color-mix(in srgb, #29b6f6 10%, transparent) 66%,
-            color-mix(in srgb, #29b6f6 16%, transparent) 100%); }
-        /* Exact match to globals.css so the shared AtmosphereChatWash animates
-           identically on the hosted overlay (the component overrides the 16s/20s
-           base to 9s/12s inline, same as in-app chat). */
-        @keyframes sn-aurora-1 { 0% { transform: translate3d(0, 0, 0); opacity: 0.78 } 50% { transform: translate3d(-160px, -12px, 0); opacity: 1 } 100% { transform: translate3d(-320px, 0, 0); opacity: 0.78 } }
-        @keyframes sn-aurora-2 { 0% { transform: translate3d(0, 0, 0); opacity: 0.6 } 50% { transform: translate3d(120px, 12px, 0); opacity: 0.92 } 100% { transform: translate3d(240px, 0, 0); opacity: 0.6 } }
-        .sn-aurora-1 { animation: sn-aurora-1 16s linear infinite; will-change: transform, opacity; }
-        .sn-aurora-2 { animation: sn-aurora-2 20s linear infinite; will-change: transform, opacity; }
-        /* Snowfall (Christmas atmosphere, SN-789) falling-snow layers, matching theme-nookmas.css. */
-        @keyframes sn-nook-snow-far { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 120px, 0); } }
-        @keyframes sn-nook-snow-near { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(80px, 160px, 0); } }
-        .sn-nook-chat-snow { position: absolute; pointer-events: none; will-change: transform; background-repeat: repeat; }
-        .sn-nook-chat-snow--far { top: -120px; left: 0; right: 0; bottom: 0; background-size: 120px 120px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg font-family='Consolas,monospace' font-size='11' fill='%23f8fafc'%3E%3Ctext x='16' y='24' fill-opacity='0.34'%3E.%3C/text%3E%3Ctext x='56' y='12' fill-opacity='0.28'%3E%C2%B7%3C/text%3E%3Ctext x='96' y='36' fill-opacity='0.38'%3E.%3C/text%3E%3Ctext x='32' y='72' fill-opacity='0.32'%3E%C2%B7%3C/text%3E%3Ctext x='80' y='84' fill-opacity='0.36'%3E.%3C/text%3E%3Ctext x='104' y='108' fill-opacity='0.30'%3E.%3C/text%3E%3Ctext x='8' y='108' fill-opacity='0.32'%3E%C2%B7%3C/text%3E%3C/g%3E%3C/svg%3E"); animation: sn-nook-snow-far 7.5s steps(10, end) infinite; }
-        .sn-nook-chat-snow--near { top: -160px; left: -80px; right: 0; bottom: 0; background-size: 80px 160px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='160'%3E%3Cg font-family='Consolas,monospace' font-size='13' fill='%23ffffff'%3E%3Ctext x='8' y='32' fill-opacity='0.62'%3E*%3C/text%3E%3Ctext x='48' y='48' fill-opacity='0.52'%3E%C2%B7%3C/text%3E%3Ctext x='24' y='96' fill-opacity='0.58'%3E+%3C/text%3E%3Ctext x='64' y='112' fill-opacity='0.66'%3E*%3C/text%3E%3Ctext x='16' y='144' fill-opacity='0.50'%3E%C2%B7%3C/text%3E%3C/g%3E%3C/svg%3E"); animation: sn-nook-snow-near 5.5s steps(10, end) infinite; }
-        @media (prefers-reduced-motion: reduce) { .sn-nook-chat-snow { animation: none; } }
-      `}</style>
+      <style>{OVERLAY_STYLESHEET}</style>
       {rendered.map((m) => (
         <OverlayRow key={m.id} message={m} style={style} expiring={expiringIds.has(m.id)} enterDelay={enterDelays.get(m.id)} />
       ))}

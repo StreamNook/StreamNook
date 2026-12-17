@@ -152,7 +152,7 @@ class MentionNotifyPlugin(private val activity: Activity) : Plugin(activity) {
       try {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return@execute
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        NotifyChannels.ensure(nm)
+        NotifyChannels.ensure(context, nm)
         val notifId = "sn-alert:$room".hashCode()
         val intent = Intent(context, MainActivity::class.java).apply {
           flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -164,7 +164,7 @@ class MentionNotifyPlugin(private val activity: Activity) : Plugin(activity) {
           intent,
           PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val title = "$displayName (StreamNook) in #$channel"
+        val title = AppLocale.getString(context, R.string.sn_streamnook_alert_title, displayName, channel)
         val builder = NotificationCompat.Builder(context, NotifyChannels.MENTIONS)
           .setSmallIcon(R.drawable.ic_stat_notify)
           .setContentTitle(title)
@@ -279,7 +279,7 @@ object MentionNotifier {
     val (face, art) = pictures(m)
     try {
       val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      NotifyChannels.ensure(nm)
+      NotifyChannels.ensure(context, nm)
       // The app and a push can post for the same chat at once; each reads the
       // chat's notification back and adds to it, so one at a time.
       synchronized(this) { postLocked(context, nm, m, face, art) }
@@ -294,7 +294,7 @@ object MentionNotifier {
     // there joins the same conversation instead of stacking a new row.
     val notifId = "mention:${m.room}".hashCode()
 
-    val me = Person.Builder().setName("You").build()
+    val me = Person.Builder().setName(AppLocale.getString(context, R.string.sn_notify_you)).build()
     val senderBuilder = Person.Builder()
       .setName(m.senderName.ifEmpty { m.senderLogin })
       .setKey("${m.platform}:${m.senderLogin}")
@@ -420,16 +420,17 @@ object MentionNotifier {
       if (title.isEmpty() && text.isEmpty()) continue
       lines.add(inboxLine(title, text))
     }
+    val lctx = AppLocale.context(context)
     val chats = 1 + others.size
     val inbox = NotificationCompat.InboxStyle()
     lines.forEach { inbox.addLine(it) }
-    if (chats > 1) inbox.setSummaryText("From $chats chats")
+    if (chats > 1) inbox.setSummaryText(lctx.getString(R.string.sn_mention_summary_chats, chats))
 
     val summary = NotificationCompat.Builder(context, NotifyChannels.MENTIONS)
       .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle(newestTitle)
       .setContentText(newestText)
-      .setSubText("Mentions")
+      .setSubText(lctx.getString(R.string.sn_mention_subtext))
       .setStyle(inbox)
       .setGroup(GROUP)
       .setGroupSummary(true)

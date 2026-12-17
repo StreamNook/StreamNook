@@ -47,12 +47,20 @@ pub fn follow_words(followed_at: &str, now_ms: i64) -> Option<String> {
     if days < 0 {
         return None;
     }
-    let plural = |n: i64, one: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") };
     Some(match days {
-        0 => "Following since today".to_string(),
-        d if d < 31 => format!("Following for {}", plural(d, "day")),
-        d if d < 365 => format!("Following for {}", plural((d / 30).max(1), "month")),
-        d => format!("Following for {}", plural(d / 365, "year")),
+        0 => crate::services::i18n::t("rs-channel-relationship-following-today"),
+        d if d < 31 => crate::services::i18n::t_args(
+            "rs-channel-relationship-following-days",
+            &[("count", sn_i18n::FluentValue::from(d))],
+        ),
+        d if d < 365 => crate::services::i18n::t_args(
+            "rs-channel-relationship-following-months",
+            &[("count", sn_i18n::FluentValue::from((d / 30).max(1)))],
+        ),
+        d => crate::services::i18n::t_args(
+            "rs-channel-relationship-following-years",
+            &[("count", sn_i18n::FluentValue::from(d / 365))],
+        ),
     })
 }
 
@@ -60,10 +68,16 @@ pub fn follow_words(followed_at: &str, now_ms: i64) -> Option<String> {
 /// months before" once lapsed; None with no months.
 pub fn sub_words(subscribed: bool, cumulative_months: i64) -> Option<String> {
     if cumulative_months <= 0 {
-        return subscribed.then(|| "Subscribed this month".to_string());
+        return subscribed.then(|| crate::services::i18n::t("rs-channel-relationship-subscribed-this-month"));
     }
-    let months = if cumulative_months == 1 { "1 month".to_string() } else { format!("{cumulative_months} months") };
-    Some(if subscribed { format!("Subscribed for {months}") } else { format!("Subscribed {months} before") })
+    Some(crate::services::i18n::t_args(
+        if subscribed {
+            "rs-channel-relationship-subscribed-months"
+        } else {
+            "rs-channel-relationship-subscribed-before"
+        },
+        &[("count", sn_i18n::FluentValue::from(cumulative_months))],
+    ))
 }
 
 /// The subscriber badge version Twitch shows for `months` (its tiers).

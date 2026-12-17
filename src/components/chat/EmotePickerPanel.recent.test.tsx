@@ -30,6 +30,7 @@ vi.mock('../../utils/platform', () => ({
   get IS_MOBILE() {
     return hoisted.isMobile;
   },
+  IS_MAC: false,
   IMG_DECODING: 'async',
 }));
 

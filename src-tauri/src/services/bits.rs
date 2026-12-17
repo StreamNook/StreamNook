@@ -25,8 +25,10 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
+use crate::services::i18n;
 use crate::services::irc_service::{match_cheermote, CheermoteSet};
 use crate::services::twitch_web_gql::post;
+use sn_i18n::FluentValue;
 
 /// Twitch's ceiling for one cheermote (`Cheer100000`).
 pub const MAX_PER_CHEERMOTE: u32 = 100_000;
@@ -190,47 +192,56 @@ pub fn problems(text: &str, c: &Cheers, ch: &ChannelBits, balance: Option<i64>) 
     let mut out = Vec::new();
     let mut needs_bits = false;
     if c.largest > MAX_PER_CHEERMOTE {
-        out.push(format!(
-            "One cheermote can carry at most {} bits. Split it into several.",
-            grouped(i64::from(MAX_PER_CHEERMOTE))
+        out.push(i18n::t_args(
+            "rs-bits-max-per-cheermote-split",
+            &[("max", FluentValue::from(grouped(i64::from(MAX_PER_CHEERMOTE))))],
         ));
     }
     if let Some(have) = balance {
         if i64::from(c.total) > have {
             needs_bits = true;
             out.push(if have <= 0 {
-                "You don't have any bits yet.".to_string()
+                i18n::t("rs-bits-none-yet")
             } else {
-                format!(
-                    "You have {} bits. This cheer needs {} more.",
-                    grouped(have),
-                    grouped(i64::from(c.total) - have)
+                i18n::t_args(
+                    "rs-bits-need-more",
+                    &[
+                        ("have", FluentValue::from(grouped(have))),
+                        ("need", FluentValue::from(grouped(i64::from(c.total) - have))),
+                    ],
                 )
             });
         }
     }
     if c.total < ch.cheer_min {
-        out.push(format!(
-            "This channel's smallest cheer is {} bits. Add {} more.",
-            grouped(i64::from(ch.cheer_min)),
-            grouped(i64::from(ch.cheer_min - c.total))
+        out.push(i18n::t_args(
+            "rs-bits-min-cheer-add",
+            &[
+                ("min", FluentValue::from(grouped(i64::from(ch.cheer_min)))),
+                ("need", FluentValue::from(grouped(i64::from(ch.cheer_min - c.total)))),
+            ],
         ));
     }
     if c.smallest < ch.emote_min {
-        out.push(format!(
-            "Each cheermote here needs at least {} bits.",
-            grouped(i64::from(ch.emote_min))
+        out.push(i18n::t_args(
+            "rs-bits-min-per-cheermote",
+            &[("min", FluentValue::from(grouped(i64::from(ch.emote_min))))],
         ));
     }
     if text.chars().count() > MAX_CHEER_CHARS {
-        out.push(format!("A cheer message can be at most {MAX_CHEER_CHARS} characters."));
+        out.push(i18n::t_args(
+            "rs-bits-max-chars",
+            &[("max", FluentValue::from(MAX_CHEER_CHARS))],
+        ));
     }
-    let t = text.trim_start();
-    if (t.starts_with('/') && !t.starts_with("/me")) || (t.starts_with('.') && !t.starts_with(".me")) {
-        out.push("A cheer can't start with a command.".to_string());
+    let trimmed = text.trim_start();
+    if (trimmed.starts_with('/') && !trimmed.starts_with("/me"))
+        || (trimmed.starts_with('.') && !trimmed.starts_with(".me"))
+    {
+        out.push(i18n::t("rs-bits-no-command"));
     }
     if c.display_only {
-        out.push("One of these cheermotes is for show only and can't be cheered with.".to_string());
+        out.push(i18n::t("rs-bits-display-only"));
     }
     (out, needs_bits)
 }
@@ -238,28 +249,28 @@ pub fn problems(text: &str, c: &Cheers, ch: &ChannelBits, balance: Option<i64>) 
 /// Twitch's `validationError.code` for a refused cheer, in words.
 pub fn error_words(code: &str) -> String {
     match code {
-        "AMOUNT_BELOW_MIN_BITS" => "That's below this channel's smallest cheer.".into(),
-        "EMOTE_AMOUNT_BELOW_MIN_BITS" => "A cheermote is below this channel's smallest amount per cheermote.".into(),
-        "INSUFFICIENT_BALANCE" => "You don't have enough bits for this cheer.".into(),
-        "CHANNEL_BLOCKED_TERMS" => "Your message has a word this channel blocks. Edit it and try again.".into(),
-        "CHANNEL_INELIGIBLE" => "This channel can't receive bits right now.".into(),
-        "USER_INELIGIBLE" => "Your account can't cheer right now.".into(),
-        "USER_BANNED" => "You're banned in this channel.".into(),
-        "USER_SUSPENDED" => "Your account is suspended.".into(),
-        "INVALID_ANONYMOUS_MESSAGE" => {
-            "Twitch would send this cheer anonymously without your message.".into()
+        "AMOUNT_BELOW_MIN_BITS" => i18n::t("rs-bits-err-below-min"),
+        "EMOTE_AMOUNT_BELOW_MIN_BITS" => i18n::t("rs-bits-err-emote-below-min"),
+        "INSUFFICIENT_BALANCE" => i18n::t("rs-bits-err-insufficient"),
+        "CHANNEL_BLOCKED_TERMS" => i18n::t("rs-bits-err-blocked-terms"),
+        "CHANNEL_INELIGIBLE" => i18n::t("rs-bits-err-channel-ineligible"),
+        "USER_INELIGIBLE" => i18n::t("rs-bits-err-user-ineligible"),
+        "USER_BANNED" => i18n::t("rs-bits-err-user-banned"),
+        "USER_SUSPENDED" => i18n::t("rs-bits-err-user-suspended"),
+        "INVALID_ANONYMOUS_MESSAGE" => i18n::t("rs-bits-err-invalid-anon"),
+        "INVALID_BITS_AMOUNT" | "INVALID_BITS_MESSAGE" => i18n::t("rs-bits-err-invalid-cheermotes"),
+        "MESSAGE_LENGTH_EXCEEDED" => {
+            i18n::t_args("rs-bits-max-chars", &[("max", FluentValue::from(MAX_CHEER_CHARS))])
         }
-        "INVALID_BITS_AMOUNT" | "INVALID_BITS_MESSAGE" => "Twitch didn't accept the cheermotes in this message.".into(),
-        "MESSAGE_LENGTH_EXCEEDED" => format!("A cheer message can be at most {MAX_CHEER_CHARS} characters."),
-        "TOO_LARGE_BITS_EMOTE" => format!(
-            "One cheermote can carry at most {} bits.",
-            grouped(i64::from(MAX_PER_CHEERMOTE))
+        "TOO_LARGE_BITS_EMOTE" => i18n::t_args(
+            "rs-bits-err-too-large-emote",
+            &[("max", FluentValue::from(grouped(i64::from(MAX_PER_CHEERMOTE))))],
         ),
-        "TOO_LARGE_CHEER" => "That cheer is larger than Twitch allows in one message.".into(),
-        "ZALGO_MESSAGE" => "Twitch refused the special characters in this message.".into(),
-        "REQUEST_THROTTLED" => "Too many cheers at once. Wait a moment and try again.".into(),
-        "INVALID_EVENT_ID" => "Twitch didn't accept this cheer. Try again.".into(),
-        _ => "Your cheer couldn't be processed. Try again later.".into(),
+        "TOO_LARGE_CHEER" => i18n::t("rs-bits-err-too-large-cheer"),
+        "ZALGO_MESSAGE" => i18n::t("rs-bits-err-zalgo"),
+        "REQUEST_THROTTLED" => i18n::t("rs-bits-err-throttled"),
+        "INVALID_EVENT_ID" => i18n::t("rs-bits-err-invalid-event"),
+        _ => i18n::t("rs-bits-err-generic"),
     }
 }
 
@@ -465,15 +476,16 @@ pub fn read_send(json: &serde_json::Value) -> CheerOutcome {
         let msg = json
             .pointer("/errors/0/message")
             .and_then(|v| v.as_str())
-            .unwrap_or("no answer");
+            .map(str::to_string)
+            .unwrap_or_else(|| i18n::t("rs-bits-no-answer"));
         log::warn!("[Bits] cheer failed: {msg}");
         let integrity_refused = json.pointer("/errors/0/extensions/code").and_then(|v| v.as_str())
             == Some("IntegrityCheckFailed")
             || msg.contains("integrity");
         let problem = if integrity_refused {
-            "Twitch's security check didn't pass, so nothing was spent. Try again in a moment.".to_string()
+            i18n::t("rs-bits-err-integrity")
         } else {
-            format!("Twitch didn't take the cheer ({msg}). Nothing was spent.")
+            i18n::t_args("rs-bits-err-rejected", &[("error", FluentValue::from(msg.as_str()))])
         };
         return CheerOutcome { sent: false, balance, problem: Some(problem), integrity_refused, ..Default::default() };
     }
@@ -542,22 +554,19 @@ pub async fn check_for(
     let balance = session.as_ref().map(|(_, b)| *b);
     let (mut list, needs_bits) = problems(text, cheers, ch, balance);
     match session {
-        None => list.push("Sign in to Twitch again to cheer.".to_string()),
+        None => list.push(i18n::t("rs-bits-signin-again")),
         Some((web_id, _)) => {
             if let Some(reason) = crate::services::chat_restriction::refusal(key, &web_id) {
                 list.push(reason.to_string());
             }
             let main = crate::services::account_store::AccountStore::primary().map(|a| a.user_id);
             if main.as_deref().is_some_and(|m| !web_id.is_empty() && m != web_id) {
-                list.push(
-                    "Your twitch.tv session belongs to a different account than the one you chat as. Sign in again to cheer."
-                        .to_string(),
-                );
+                list.push(i18n::t("rs-bits-wrong-web-account"));
             }
         }
     }
     if !sender_is_main {
-        list.push("Cheers come from your main account. Switch Send as back to it to cheer.".to_string());
+        list.push(i18n::t("rs-bits-main-account-only"));
     }
     CheerCheck {
         channel: key.to_string(),

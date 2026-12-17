@@ -17,7 +17,7 @@ import { useT, type TranslateFn } from '../../i18n';
 const qualityLabel = (q: string, autoPlaying: string | null, t: TranslateFn): string => {
   switch (q) {
     case 'best':
-      return menuLabel(q, autoPlaying);
+      return menuLabel(q, t, autoPlaying);
     case 'audio_only':
       return t('m-quality-sheet-audio-only');
     case 'worst':

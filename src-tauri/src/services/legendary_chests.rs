@@ -288,7 +288,7 @@ pub(crate) enum Refusal {
 }
 
 impl Refusal {
-    fn key(self) -> &'static str {
+    fn error_key(self) -> &'static str {
         match self {
             Refusal::Opening => "legendary-open-error-already-opening",
             Refusal::ResultsWaiting => "legendary-open-error-results-waiting",
@@ -589,7 +589,7 @@ pub async fn open(channel_id: Option<String>) -> Result<OpenStarted, String> {
     };
     let account = Acct::of(&key);
     let pushes = hermes_user::subscribe_pushes();
-    let attempt = machine().claim(&account).map_err(|r| tr.t(r.key()))?;
+    let attempt = machine().claim(&account).map_err(|r| tr.t(r.error_key()))?;
     opening_tx().send_replace(true);
     emit_changed(None);
     tauri::async_runtime::spawn(async move {
@@ -607,7 +607,7 @@ pub async fn share() -> Result<(), String> {
         return Err(tr.t("legendary-share-error-signed-out"));
     };
     let account = Acct::of(&key);
-    let (channel_id, token) = machine().take_share(&account).map_err(|r| tr.t(r.key()))?;
+    let (channel_id, token) = machine().take_share(&account).map_err(|r| tr.t(r.error_key()))?;
     let verdict = share_with(&LiveIo, &channel_id, &token).await;
     let spent = matches!(verdict, ShareVerdict::Shared | ShareVerdict::Gone);
     machine().end_share(&account, &token, spent);
@@ -616,7 +616,7 @@ pub async fn share() -> Result<(), String> {
     }
     match verdict {
         ShareVerdict::Shared => Ok(()),
-        other => Err(tr.t(other.key())),
+        other => Err(tr.t(other.error_key())),
     }
 }
 
@@ -997,7 +997,7 @@ pub(crate) enum OpenVerdict {
 }
 
 impl OpenVerdict {
-    pub(crate) fn key(&self) -> &'static str {
+    pub(crate) fn error_key(&self) -> &'static str {
         match self {
             OpenVerdict::NotSent => "legendary-open-error-offline",
             OpenVerdict::Integrity => "legendary-open-error-integrity",
@@ -1024,7 +1024,7 @@ pub(crate) enum ShareVerdict {
 }
 
 impl ShareVerdict {
-    pub(crate) fn key(self) -> &'static str {
+    pub(crate) fn error_key(self) -> &'static str {
         match self {
             ShareVerdict::Gone | ShareVerdict::Shared => "legendary-share-error-gone",
             ShareVerdict::Retry => "legendary-share-error-retry",
@@ -1361,10 +1361,6 @@ impl<Io: OpenIo> Run<'_, Io> {
         }
     }
 
-    fn end(&self, error: Option<&str>) {
-        self.end_words(error.map(|key| self.tr.t(key)));
-    }
-
     async fn read(&self) -> (SeasonRead, bool) {
         self.io.read(&self.account, &self.channel_id).await
     }
@@ -1405,13 +1401,13 @@ impl<Io: OpenIo> Run<'_, Io> {
     async fn go(&self, mut pushes: broadcast::Receiver<ChestPush>) {
         let before = match self.read().await.0 {
             SeasonRead::Answer(answer) => answer,
-            SeasonRead::Null => return self.end(Some("legendary-open-error-unavailable")),
+            SeasonRead::Null => return self.end_words(Some(self.tr.t("legendary-open-error-unavailable"))),
             SeasonRead::Refused(why) => return self.end_words(Some(why)),
-            SeasonRead::Failed(_) => return self.end(Some("legendary-open-error-other")),
+            SeasonRead::Failed(_) => return self.end_words(Some(self.tr.t("legendary-open-error-other"))),
         };
         let opened = before.chests;
         if opened.total() == 0 {
-            return self.end(Some("legendary-open-error-none"));
+            return self.end_words(Some(self.tr.t("legendary-open-error-none")));
         }
         if !self.still() {
             return;
@@ -1423,7 +1419,7 @@ impl<Io: OpenIo> Run<'_, Io> {
         };
         let _ = self.io.ready().await;
         let Some(session) = self.io.session().await else {
-            return self.end(Some("legendary-open-error-signed-out"));
+            return self.end_words(Some(self.tr.t("legendary-open-error-signed-out")));
         };
         loop {
             match pushes.try_recv() {
@@ -1442,9 +1438,9 @@ impl<Io: OpenIo> Run<'_, Io> {
             OpenVerdict::Unknown => None,
             OpenVerdict::CannotOpenNow => {
                 let _ = self.read().await;
-                return self.end(Some(OpenVerdict::CannotOpenNow.key()));
+                return self.end_words(Some(self.tr.t(OpenVerdict::CannotOpenNow.error_key())));
             }
-            other => return self.end(Some(other.key())),
+            other => return self.end_words(Some(self.tr.t(other.error_key()))),
         };
 
         let sent_at = Instant::now();
@@ -1530,12 +1526,12 @@ impl<Io: OpenIo> Run<'_, Io> {
                     }
                 }
                 (SeasonRead::Answer(_), true) => {
-                    return self.end(Some("legendary-open-error-nothing-opened"))
+                    return self.end_words(Some(self.tr.t("legendary-open-error-nothing-opened")))
                 }
-                _ => return self.end(Some("legendary-result-late")),
+                _ => return self.end_words(Some(self.tr.t("legendary-result-late"))),
             }
         }
-        self.end(None);
+        self.end_words(None);
     }
 }
 
@@ -2309,7 +2305,7 @@ mod tests {
         let tr = en();
         for (outcome, verdict, words) in cases {
             assert_eq!(open_verdict(&outcome), verdict, "{outcome:?}");
-            assert_eq!(tr.t(verdict.key()), words);
+            assert_eq!(tr.t(verdict.error_key()), words);
         }
         assert_eq!(open_verdict(&txn("t1")), OpenVerdict::Txn("t1".into()));
         assert_eq!(
@@ -2348,7 +2344,7 @@ mod tests {
             assert_eq!(share_verdict(&code(gone)), ShareVerdict::Gone);
         }
         assert_eq!(
-            tr.t(ShareVerdict::Gone.key()),
+            tr.t(ShareVerdict::Gone.error_key()),
             "These emotes can no longer be shared."
         );
         for retry in [
@@ -2360,7 +2356,7 @@ mod tests {
             assert_eq!(share_verdict(&retry), ShareVerdict::Retry, "{retry:?}");
         }
         assert_eq!(
-            tr.t(ShareVerdict::Retry.key()),
+            tr.t(ShareVerdict::Retry.error_key()),
             "Couldn't share to chat. Try again."
         );
         assert_eq!(

@@ -651,7 +651,7 @@ async fn read_clipboard_text_native(app: crate::rt::AppHandle) -> Result<String,
 #[cfg(target_os = "ios")]
 #[tauri::command]
 async fn read_clipboard_text_native(_app: crate::rt::AppHandle) -> Result<String, String> {
-    Err(ios_ffi::not_wired("Reading the clipboard"))
+    Err(ios_ffi::not_wired(&services::i18n::t("rs-lib-ios-read-clipboard")))
 }
 
 /// Development builds only: `StreamNook --print-credential <file name>` prints

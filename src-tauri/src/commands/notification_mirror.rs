@@ -47,9 +47,11 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use crate::rt::AppHandle;
+use crate::services::i18n::{t, t_args};
 use crate::services::inbound_link::{next_arrival, PendingLink};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use tauri::{Emitter, Manager};
 
 /// To the chosen MultiChat window: show this card.
@@ -130,8 +132,12 @@ impl NoticeReply {
     /// The reply box's hint.
     pub fn placeholder(&self) -> String {
         match self {
-            NoticeReply::Whisper { name, .. } => format!("Whisper {name}"),
-            NoticeReply::Chat { to_name, .. } => format!("Reply to {to_name}"),
+            NoticeReply::Whisper { name, .. } => {
+                t_args("rs-notification-mirror-whisper-placeholder", &[("name", FluentValue::from(name.as_str()))])
+            }
+            NoticeReply::Chat { to_name, .. } => {
+                t_args("rs-notification-mirror-reply-placeholder", &[("name", FluentValue::from(to_name.as_str()))])
+            }
         }
     }
 }
@@ -394,7 +400,7 @@ pub async fn test_system_notification(app: AppHandle) {
         id: "system-test".into(),
         kind: "update".into(),
         title: "StreamNook".into(),
-        body: "System notifications are on. They show while StreamNook is in the background.".into(),
+        body: t("rs-notification-mirror-test-body"),
         quote: None,
         image_url: None,
         round_image: false,
@@ -586,7 +592,7 @@ async fn send_reply(app: AppHandle, target: NoticeReply, text: String) {
         let notice = MirroredNotice {
             id: format!("reply-failed-{}", chrono::Utc::now().timestamp_millis()),
             kind: "update".into(),
-            title: format!("Your reply to {to} was not sent"),
+            title: t_args("rs-notification-mirror-reply-failed-title", &[("name", FluentValue::from(to.as_str()))]),
             body: e,
             quote: None,
             image_url: None,
@@ -610,7 +616,7 @@ async fn send_chat_reply(
     // needs the confirm card in the app.
     let state = app.state::<crate::models::settings::AppState>();
     if crate::services::bits::typed_cheer(&state.twitch_auth, text, channel, broadcaster_id, true).await.is_some() {
-        return Err("Cheers are sent from the chat box in StreamNook.".into());
+        return Err(t("rs-notification-mirror-cheers-in-chat"));
     }
     crate::services::chat_service::ChatService::send_message(
         text,
@@ -625,7 +631,7 @@ async fn send_chat_reply(
     .map_err(|e| e.to_string())
     .and_then(|sent| match sent.is_sent {
         true => Ok(()),
-        false => Err(sent.drop_reason.unwrap_or_else(|| "Twitch did not accept the message.".into())),
+        false => Err(sent.drop_reason.unwrap_or_else(|| t("rs-notification-mirror-message-rejected"))),
     })
 }
 

@@ -55,6 +55,25 @@ impl Builtin {
     pub fn seventv_editor(&self) -> bool {
         self.flags & SEVENTV_EDITOR != 0
     }
+    /// Catalog key for this command's one-line description (`chat-commands-<name>-desc`).
+    pub fn desc_key(&self) -> String {
+        format!("chat-commands-{}-desc", crate::services::i18n::slugify_key(self.name))
+    }
+    /// Catalog key for this command's longer explanation (`chat-commands-<name>-details`).
+    pub fn details_key(&self) -> String {
+        format!("chat-commands-{}-details", crate::services::i18n::slugify_key(self.name))
+    }
+    /// Localized one-line description, falling back to canonical English.
+    pub fn localized_description(&self) -> String {
+        crate::services::i18n::try_t(&self.desc_key()).unwrap_or_else(|| self.description.to_string())
+    }
+    /// Localized longer explanation, or empty when the command has none.
+    pub fn localized_details(&self) -> String {
+        if self.details.is_empty() {
+            return String::new();
+        }
+        crate::services::i18n::try_t(&self.details_key()).unwrap_or_else(|| self.details.to_string())
+    }
 }
 
 const fn cmd(
@@ -281,6 +300,20 @@ pub fn category_label(category: &str) -> &'static str {
     }
 }
 
+/// Localized section header for a category.
+pub fn localized_category_label(category: &str) -> String {
+    crate::services::i18n::t(match category {
+        "Everyone" => "chat-commands-category-everyone",
+        "Moderator" => "chat-commands-category-moderator",
+        "Chat Flow" => "rs-command-catalog-cat-chat-modes",
+        "Engagement" => "chat-commands-category-engagement",
+        "Channel" => "chat-commands-category-channel",
+        "Broadcaster" => "chat-commands-category-broadcaster",
+        "7TV editor" => "chat-commands-category-7tv-editor",
+        _ => "rs-command-catalog-cat-custom",
+    })
+}
+
 /// Everyone and custom commands never lock; Channel commands never lock either
 /// (editors run them, and chat cannot tell an editor: Rust refuses in words
 /// when the account may not), and 7TV editor commands are listed only to a 7TV
@@ -292,6 +325,16 @@ pub fn lock_for(category: &str, is_moderator: bool, is_broadcaster: bool) -> Opt
         "Everyone" | "Custom" | "Channel" | "7TV editor" => None,
         "Broadcaster" if !is_broadcaster => Some("Needs the broadcaster in this channel"),
         _ if !is_moderator && !is_broadcaster => Some("Needs moderator status in this channel"),
+        _ => None,
+    }
+}
+
+/// Localized lock explanation for a category and role in this room.
+pub fn localized_lock_for(category: &str, is_moderator: bool, is_broadcaster: bool) -> Option<String> {
+    match category {
+        "Everyone" | "Custom" | "Channel" | "7TV editor" => None,
+        "Broadcaster" if !is_broadcaster => Some(crate::services::i18n::t("rs-command-catalog-needs-broadcaster")),
+        _ if !is_moderator && !is_broadcaster => Some(crate::services::i18n::t("rs-command-catalog-needs-moderator")),
         _ => None,
     }
 }
@@ -357,7 +400,7 @@ fn custom_rows(commands: &[UserCommand]) -> Vec<(CatalogRow, String)> {
                     usage,
                     description,
                     category: "Custom".to_string(),
-                    label: category_label("Custom").to_string(),
+                    label: localized_category_label("Custom"),
                     lock: None,
                 },
                 haystack,
@@ -391,17 +434,27 @@ pub fn catalog(
     let mut rows: Vec<CatalogRow> = BUILTINS
         .iter()
         .filter(|b| listed(b, phone, cfg!(target_os = "ios"), dev, is_seventv_editor))
-        .filter(|b| {
-            let hay = format!("{} {} {} {} {}", b.name, b.usage, b.description, b.details, b.examples.join(" "));
-            matches(&hay, query)
-        })
-        .map(|b| CatalogRow {
-            name: b.name.to_string(),
-            usage: b.usage.to_string(),
-            description: b.description.to_string(),
-            category: b.category.to_string(),
-            label: category_label(b.category).to_string(),
-            lock: lock_for(b.category, is_moderator, is_broadcaster).map(String::from),
+        .filter_map(|b| {
+            let description = b.localized_description();
+            let details = b.localized_details();
+            let hay = format!(
+                "{} {} {} {} {} {} {}",
+                b.name,
+                b.usage,
+                b.description,
+                b.details,
+                description,
+                details,
+                b.examples.join(" ")
+            );
+            matches(&hay, query).then(|| CatalogRow {
+                name: b.name.to_string(),
+                usage: b.usage.to_string(),
+                description,
+                category: b.category.to_string(),
+                label: localized_category_label(b.category),
+                lock: localized_lock_for(b.category, is_moderator, is_broadcaster),
+            })
         })
         .collect();
     rows.extend(custom_rows(user_commands).into_iter().filter(|(_, hay)| matches(hay, query)).map(|(row, _)| row));
@@ -532,5 +585,30 @@ mod tests {
             assert_eq!(row.lock, None);
         }
         assert_eq!(editor.iter().find(|r| r.name == "7tv").unwrap().label, "Everyone");
+    }
+
+    #[test]
+    fn every_builtin_resolves_in_all_locales() {
+        for &locale in sn_i18n::LocaleId::ALL {
+            let tr = sn_i18n::Translator::new(locale);
+            for b in BUILTINS {
+                assert!(
+                    tr.try_t(&b.desc_key()).is_some(),
+                    "{}: missing {} in {}",
+                    b.name,
+                    b.desc_key(),
+                    locale.code()
+                );
+                if !b.details.is_empty() {
+                    assert!(
+                        tr.try_t(&b.details_key()).is_some(),
+                        "{}: missing {} in {}",
+                        b.name,
+                        b.details_key(),
+                        locale.code()
+                    );
+                }
+            }
+        }
     }
 }

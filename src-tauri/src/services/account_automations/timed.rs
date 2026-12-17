@@ -8,9 +8,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use sn_i18n::FluentValue;
+
 use super::reminder_claim::{delay_window_s, interval_window_s, offset_text, ReminderSlot};
 use crate::models::automations::{ChannelScope, Trigger};
 use crate::services::chat_rules::channel_filter_key;
+use crate::services::i18n::{t, t_args};
 
 use super::claims;
 use super::compile::{Compiled, CompiledRule};
@@ -248,7 +251,7 @@ async fn admit_fire(
         lock(&engine.timed).moved(&rule.id, &spec.chat_key, steady_ms, every_s);
     }
     if fire.missed {
-        engine.skip(rule, &spec.chat_key, "Skipped: too late for this time");
+        engine.skip(rule, &spec.chat_key, &t("rs-timed-skipped-too-late-time"));
         return;
     }
     // A Timer skips below `min_messages` other people's lines since its last run.
@@ -258,7 +261,10 @@ async fn admit_fire(
             engine.skip(
                 rule,
                 &spec.chat_key,
-                &format!("Skipped: only {since} messages since last time"),
+                &t_args(
+                    "rs-timed-skipped-too-few-messages",
+                    &[("count", FluentValue::from(since as i64))],
+                ),
             );
             return;
         }
@@ -274,7 +280,7 @@ async fn admit_fire(
             engine.skip(
                 rule,
                 &spec.chat_key,
-                "Skipped: couldn't find the chat in time",
+                &t("rs-timed-skipped-chat-lookup-timeout"),
             );
             return;
         }
@@ -298,17 +304,14 @@ async fn admit_fire(
     let ctx = engine.match_ctx(away.as_ref(), false);
     let verdict = matcher::evaluate_rule(compiled, index, &facts, &ctx);
     if !verdict.fired {
-        engine.skip(
-            rule,
-            &spec.chat_key,
-            verdict.reason.as_deref().unwrap_or("Skipped"),
-        );
+        let reason = verdict.reason.unwrap_or_else(|| t("rs-timed-skipped"));
+        engine.skip(rule, &spec.chat_key, &reason);
         return;
     }
     // Age counts from the deadline (D283); a `late_ok` Uptime from admission.
     let Some(bound) = timers::job_age_bound(&spec.kind, rule.limits.max_wait_seconds, fire.late_ms)
     else {
-        engine.skip(rule, &spec.chat_key, "Skipped: too late to answer");
+        engine.skip(rule, &spec.chat_key, &t("rs-timed-skipped-too-late-answer"));
         return;
     };
     engine.admit_rule(
@@ -381,7 +384,7 @@ pub(crate) async fn admit_whisper_now(
         let door = engine.outward.whisper_door();
         if !door.knows(&cr.rule.owner.id, &facts.user_id).await {
             if !door.history_complete(&cr.rule.owner.id).await {
-                engine.skip(&cr.rule, "whisper", "Waiting for your whisper history");
+                engine.skip(&cr.rule, "whisper", &t("rs-timed-waiting-whisper-history"));
             }
             continue;
         }

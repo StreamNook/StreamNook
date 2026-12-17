@@ -4,6 +4,7 @@
 //! `services::member_theme` and `services::profile_view`.
 
 use crate::services::cosmetics_registry::{self as registry, Atmosphere, MemberIds, Snapshot};
+use crate::services::i18n::t;
 use crate::services::member_link::{self, PageLinkAnswer};
 use crate::services::member_profile::AccoladeWall;
 use crate::services::member_theme::{self as themes, MemberTheme, ProfilePrefs};
@@ -75,7 +76,7 @@ pub async fn register_own_member_themes(member_ids: Vec<String>) {
 pub async fn equip_streamnook_badge(user_id: String, slug: Option<String>, hidden: Option<bool>) -> Result<(), String> {
     let equipped = registry::equip_badge(&user_id, slug.as_deref(), hidden.unwrap_or(false))
         .await
-        .map_err(|e| e.unwrap_or_else(|| "Could not equip that badge.".to_string()));
+        .map_err(|e| e.unwrap_or_else(|| t("rs-sn-cosmetics-equip-badge-failed")));
     // Their sheets show what they wear, whether or not this write landed.
     profile_view::bump_member_epoch(&user_id);
     equipped?;

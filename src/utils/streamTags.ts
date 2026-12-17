@@ -5,6 +5,7 @@
 // Rust's `pick_key` (`to_lowercase`); both are the Unicode default lowercase.
 // Whitespace is Unicode White_Space exactly, which is Rust's
 // `char::is_whitespace` (JS `\s` differs: it has U+FEFF and lacks U+0085).
+import type { TranslateFn } from '../i18n';
 import type { TwitchStream } from '../types';
 import type { ProviderId } from '../types/providers';
 import type { AppState } from '../stores/AppStore';
@@ -41,35 +42,35 @@ export function stripTagSpace(s: string): string {
 }
 
 /** The words every tag surface uses (desktop Tag page, phone Tag screen, search). */
-export const TAG_COPY = {
-  pageTitle: 'Streams tagged',
-  screenTitle: 'Tags',
-  addTag: 'Add a tag',
-  searchTags: 'Search tags',
-  onScreen: 'Tags on these streams',
-  tooMany: 'Up to 5 tags',
-  failTitle: "Couldn't load these streams",
-  failBody: "Twitch didn't answer. Try again in a moment.",
-  tryAgain: 'Try again',
-  failMore: "Couldn't load more",
-  emptyOne: 'Nobody is live with this tag right now.',
-  emptyMany: 'Nobody is live with all of these tags. Remove one to see more.',
-  end: 'No more streams with these tags',
-  suggestFailed: "Couldn't reach Twitch for tag suggestions",
+export const TAG_COPY_KEYS = {
+  pageTitle: 'stream-tags-page-title',
+  screenTitle: 'stream-tags-screen-title',
+  addTag: 'stream-tags-add-tag',
+  searchTags: 'stream-tags-search-tags',
+  onScreen: 'stream-tags-on-screen',
+  tooMany: 'stream-tags-too-many',
+  failTitle: 'stream-tags-fail-title',
+  failBody: 'stream-tags-fail-body',
+  tryAgain: 'common-try-again',
+  failMore: 'stream-tags-fail-more',
+  emptyOne: 'stream-tags-empty-one',
+  emptyMany: 'stream-tags-empty-many',
+  end: 'stream-tags-end',
+  suggestFailed: 'stream-tags-suggest-failed',
 } as const;
 
 /** What a tag box shows under its field for `TAG_HINT_MS` after an Enter that found nothing. */
-export const ENTER_HINT = {
-  invalid: 'Tags are letters and numbers, up to 25',
-  failed: "Couldn't reach Twitch for tag suggestions",
+export const ENTER_HINT_KEYS = {
+  invalid: 'stream-tags-hint-invalid',
+  failed: 'stream-tags-suggest-failed',
 } as const;
 
-export function tagChipLabel(tag: string): string {
-  return `Show streams tagged ${tag}`;
+export function tagChipLabel(tag: string, t: TranslateFn): string {
+  return t('stream-tags-show-tagged', { tag });
 }
 
-export function typedRowLabel(tag: string): string {
-  return `Show streams tagged "${tag}"`;
+export function typedRowLabel(tag: string, t: TranslateFn): string {
+  return t('stream-tags-show-tagged-quoted', { tag });
 }
 
 /** Same tags in the same order with the same text. Absent (null or undefined) equals only absent. */

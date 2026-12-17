@@ -30,7 +30,7 @@ fn mirrored(msg: &ChatMessage, notice: &MentionNotice) -> MirroredNotice {
         quote: notice.notice.quote.clone(),
         image_url: notice.sender_avatar.clone(),
         round_image: true,
-        action_label: Some("Open chat".into()),
+        action_label: Some(crate::services::i18n::t("rs-mention-notify-open-chat")),
         action: Some(NoticeAction::Mention { id: msg.id.clone(), channel: open_key(&msg.provider, &msg.channel) }),
         reply: twitch.then(|| NoticeReply::Chat {
             channel,

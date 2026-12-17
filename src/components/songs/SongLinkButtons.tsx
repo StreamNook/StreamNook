@@ -190,7 +190,7 @@ function ListenPill({
   const coded = qrFits(link.url);
   return (
     <span ref={shellRef} className={`${PILL_SHELL} text-[12.5px]`}>
-      <Tooltip content={songLinkTip(link.url, apps)} side="top" describe>
+      <Tooltip content={songLinkTip(link.url, apps, t)} side="top" describe>
         <button
           type="button"
           onClick={() => void openSongLink(link.url)}

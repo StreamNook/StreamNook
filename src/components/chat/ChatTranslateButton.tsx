@@ -1,6 +1,6 @@
 // The chat header's translate button. It is there while the chat translates itself, says what
 // it is doing, and opens the one small panel that controls it.
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -18,7 +18,6 @@ import { Tooltip } from '../ui/Tooltip';
 import { t as translate, useT } from '../../i18n';
 
 const PANEL_WIDTH = 252;
-const LANGUAGES = TARGET_LANGUAGE_OPTIONS.map(({ code, label }) => ({ value: code, label }));
 
 interface ChatTranslateButtonProps {
   /** The chat this button turns on and off. */
@@ -33,6 +32,10 @@ interface ChatTranslateButtonProps {
 
 export default function ChatTranslateButton({ chat, rooms, variant = 'header', always = false, onOpenChange }: ChatTranslateButtonProps) {
   const t = useT();
+  const languages = useMemo(
+    () => TARGET_LANGUAGE_OPTIONS.map(({ code, labelKey }) => ({ value: code, label: t(labelKey) })),
+    [t],
+  );
   const { open, close, toggle, triggerRef, panelRef, markInside, style } = useHeaderPanel(PANEL_WIDTH);
   const settings = useAppStore((s) => s.settings.chat_translation);
   const everyChat = settings?.auto_translate_global === true;
@@ -154,7 +157,7 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header', a
                     </>
                   ) : (
                     <div className="flex items-center justify-between gap-3">
-                      <span>{waiting.state === 'removed' ? t('chat-translate-button-removed-note', { name: waiting.name }) : languageProblem(waiting)}</span>
+                      <span>{waiting.state === 'removed' ? t('chat-translate-button-removed-note', { name: waiting.name }) : languageProblem(waiting, t)}</span>
                       <button
                         type="button"
                         onClick={getLanguage}
@@ -174,7 +177,7 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header', a
                   align="right"
                   ariaLabel={t('chat-translate-button-into-label')}
                   value={settings?.target_language ?? 'en'}
-                  options={LANGUAGES}
+                  options={languages}
                   onChange={changeLanguage}
                   className="rounded-lg px-1 py-1 text-[12px] text-textPrimary"
                 />

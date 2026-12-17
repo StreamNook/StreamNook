@@ -235,19 +235,6 @@ fn kind_of(row: &OwnedRow) -> Option<EmoteKind> {
     }
 }
 
-fn kind_key(kind: EmoteKind) -> &'static str {
-    match kind {
-        EmoteKind::Drops => "drops",
-        EmoteKind::Legendary => "legendary",
-        EmoteKind::HypeTrain => "hype-train",
-        EmoteKind::Events => "events",
-        EmoteKind::TwoFactor => "two-factor",
-        EmoteKind::Prime => "prime",
-        EmoteKind::Turbo => "turbo",
-        EmoteKind::Channel => "channel",
-    }
-}
-
 fn is_emote_benefit(kind: Option<&str>) -> bool {
     kind.is_some_and(|k| k.eq_ignore_ascii_case("EMOTE"))
 }
@@ -515,10 +502,27 @@ fn owned_tile(row: &OwnedRow) -> CatalogEmote {
 }
 
 fn group_words(kind: EmoteKind, owned: u32, tr: &Translator) -> (String, String, String) {
-    let key = kind_key(kind);
     (
-        tr.t(&format!("emote-catalog-group-{key}")),
-        tr.t(&format!("emote-catalog-how-{key}")),
+        tr.t(match kind {
+            EmoteKind::Drops => "emote-catalog-group-drops",
+            EmoteKind::Legendary => "emote-catalog-group-legendary",
+            EmoteKind::HypeTrain => "emote-catalog-group-hype-train",
+            EmoteKind::Events => "emote-catalog-group-events",
+            EmoteKind::TwoFactor => "emote-catalog-group-two-factor",
+            EmoteKind::Prime => "emote-catalog-group-prime",
+            EmoteKind::Turbo => "emote-catalog-group-turbo",
+            EmoteKind::Channel => "emote-catalog-group-channel",
+        }),
+        tr.t(match kind {
+            EmoteKind::Drops => "emote-catalog-how-drops",
+            EmoteKind::Legendary => "emote-catalog-how-legendary",
+            EmoteKind::HypeTrain => "emote-catalog-how-hype-train",
+            EmoteKind::Events => "emote-catalog-how-events",
+            EmoteKind::TwoFactor => "emote-catalog-how-two-factor",
+            EmoteKind::Prime => "emote-catalog-how-prime",
+            EmoteKind::Turbo => "emote-catalog-how-turbo",
+            EmoteKind::Channel => "emote-catalog-how-channel",
+        }),
         tr.t_args("emote-catalog-owned-count", &[("count", count(owned))]),
     )
 }

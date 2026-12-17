@@ -365,16 +365,16 @@ const ProfileOverview = ({
   // profile is open; reopening starts fresh.
   const lastRoast = useRef<string | null>(null);
   const rerollRoast = () => {
-    const picked = pickHoursRoast(hours, Math.random, lastRoast.current);
+    const picked = pickHoursRoast(hours, t, fmt, Math.random, lastRoast.current);
     lastRoast.current = picked.text;
     setRoast(picked);
   };
   useEffect(() => {
     if (!stats) return;
-    const picked = pickHoursRoast((stats.hours_watched ?? 0) + Number(stats.recap_hours ?? 0), Math.random, lastRoast.current);
+    const picked = pickHoursRoast((stats.hours_watched ?? 0) + Number(stats.recap_hours ?? 0), t, fmt, Math.random, lastRoast.current);
     lastRoast.current = picked.text;
     setRoast(picked);
-  }, [stats]);
+  }, [stats, t, fmt]);
 
   const [prevCacheKey, setPrevCacheKey] = useState(cacheKey);
   if (prevCacheKey !== cacheKey) {

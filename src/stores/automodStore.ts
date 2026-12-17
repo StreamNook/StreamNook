@@ -8,6 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { boundedSet } from '../utils/boundedMap';
 import { Logger } from '../utils/logger';
+import { t as translate } from '../i18n';
 
 export interface HeldMessage {
   message_id: string;
@@ -119,7 +120,7 @@ export const useAutomodStore = create<AutomodState>((set) => ({
       await invoke('resolve_automod_message', { messageId, allow });
       return null;
     } catch (err) {
-      return typeof err === 'string' ? err : 'AutoMod request failed';
+      return typeof err === 'string' ? err : translate('automod-store-request-failed');
     }
   },
 }));

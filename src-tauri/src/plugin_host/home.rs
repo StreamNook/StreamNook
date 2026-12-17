@@ -3,18 +3,23 @@
 //! plugins that predate the manifest `home` field.
 
 use super::registry::GrantedCaps;
+use crate::services::i18n::t;
 
 pub const DROPS_SETTINGS: &str = "drops.settings";
 pub const INTEGRATIONS_SETTINGS: &str = "integrations.settings";
 
-/// `(slot id, place name)`. The only table of homes: the host never names a plugin.
+/// `(slot id, place key)`. The only table of homes: the host never names a plugin.
 pub const HOME_PLACES: &[(&str, &str)] = &[
-    (DROPS_SETTINGS, "Drops"),
-    (INTEGRATIONS_SETTINGS, "Integrations"),
+    (DROPS_SETTINGS, "settings-section-drops"),
+    (INTEGRATIONS_SETTINGS, "settings-page-integrations"),
 ];
 
-pub fn place_of(slot: &str) -> Option<&'static str> {
-    HOME_PLACES.iter().find(|(s, _)| *s == slot).map(|(_, p)| *p)
+pub fn place_of(slot: &str) -> Option<String> {
+    match slot {
+        DROPS_SETTINGS => Some(t("settings-section-drops")),
+        INTEGRATIONS_SETTINGS => Some(t("settings-page-integrations")),
+        _ => None,
+    }
 }
 
 /// The home implied by the hook namespaces a plugin was granted: any action,
@@ -83,8 +88,8 @@ mod tests {
 
     #[test]
     fn every_home_has_a_place_name() {
-        for (slot, place) in HOME_PLACES {
-            assert_eq!(place_of(slot), Some(*place));
+        for (slot, _) in HOME_PLACES {
+            assert!(place_of(slot).is_some_and(|p| !p.is_empty()));
         }
     }
 }

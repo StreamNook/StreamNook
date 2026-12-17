@@ -378,11 +378,12 @@ const NookPopoutWindow: React.FC = () => {
         container,
         availableQualities,
         currentQuality: seed?.quality,
+        t,
         onSelectQuality: (quality) => sendAction({ kind: 'change_quality', quality }),
       });
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [availableQualities, seed?.quality, seed?.streamUrl, isPlaying, showControls, playerRef, sendAction]);
+  }, [availableQualities, seed?.quality, seed?.streamUrl, isPlaying, showControls, playerRef, sendAction, t]);
 
   useEffect(() => {
     const container = (
@@ -403,8 +404,8 @@ const NookPopoutWindow: React.FC = () => {
     const container = (
       playerRef.current as unknown as { elements?: { container?: HTMLElement } } | null
     )?.elements?.container;
-    updatePlyrQualityLabel(container, seed?.quality);
-  }, [seed?.quality, playerRef]);
+    updatePlyrQualityLabel(container, t, seed?.quality);
+  }, [seed?.quality, playerRef, t]);
 
   useEffect(() => {
     const el = rootRef.current;

@@ -12,9 +12,11 @@
 //! Every change is pushed as `sleep-timer://state`, and every label is worded here.
 
 use crate::rt::AppHandle;
+use crate::services::i18n::{t, t_args};
 use once_cell::sync::Lazy;
 use serde::Serialize;
-use std::sync::Mutex;
+use sn_i18n::FluentValue;
+use std::sync::{Mutex, Once};
 use std::time::Duration;
 use tauri::{Emitter, Manager};
 
@@ -36,6 +38,7 @@ struct Timer {
 
 static TIMER: Lazy<Mutex<Option<Timer>>> = Lazy::new(|| Mutex::new(None));
 static GENERATION: Lazy<Mutex<u64>> = Lazy::new(|| Mutex::new(0));
+static LOCALE_HOOK: Once = Once::new();
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -85,13 +88,16 @@ fn now_ms() -> i64 {
 /// "15 min", "1 h", "1 h 5 min", "less than a minute".
 pub fn duration_label(secs: u64) -> String {
     if secs < 60 {
-        return "less than a minute".to_string();
+        return t("rs-sleep-timer-less-than-minute");
     }
     let minutes = secs.div_ceil(60);
     match (minutes / 60, minutes % 60) {
-        (0, m) => format!("{m} min"),
-        (h, 0) => format!("{h} h"),
-        (h, m) => format!("{h} h {m} min"),
+        (0, m) => t_args("rs-sleep-timer-minutes", &[("m", FluentValue::from(m as i64))]),
+        (h, 0) => t_args("rs-sleep-timer-hours", &[("h", FluentValue::from(h as i64))]),
+        (h, m) => t_args(
+            "rs-sleep-timer-hours-minutes",
+            &[("h", FluentValue::from(h as i64)), ("m", FluentValue::from(m as i64))],
+        ),
     }
 }
 
@@ -109,7 +115,12 @@ fn snapshot(timer: Option<Timer>, now: i64, phase_override: Option<&'static str>
         }),
         ends_at_ms: timer.map(|t| t.ends_at_ms),
         remaining_secs: remaining,
-        row_label: remaining.map(|r| format!("Stops in {}", duration_label(r))),
+        row_label: remaining.map(|r| {
+            t_args(
+                "rs-sleep-timer-stops-in",
+                &[("duration", FluentValue::from(duration_label(r)))],
+            )
+        }),
         clock_label: remaining.map(clock_label),
         extend_minutes: EXTEND_MINUTES,
         extend_label: format!("+{EXTEND_MINUTES}"),
@@ -129,6 +140,11 @@ fn push(app: &AppHandle, state: &SleepTimerState) {
 
 /// Start (or restart) the timer for `minutes`, clamped to one minute through a day.
 pub fn start(app: &AppHandle, minutes: u32) -> SleepTimerState {
+    LOCALE_HOOK.call_once(|| {
+        crate::services::i18n::on_locale_changed(|app| {
+            push(app, &state());
+        });
+    });
     let minutes = minutes.clamp(1, MAX_MINUTES);
     let generation = {
         let mut g = GENERATION.lock().unwrap_or_else(|e| e.into_inner());

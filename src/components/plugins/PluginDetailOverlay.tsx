@@ -118,7 +118,7 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
   const actionLabel = needsApp
     ? t('plugin-needs-app', { version: needsApp })
     : installing
-      ? `${installProgressLabel(progress)}${progress?.percent == null && progress?.phase === 'downloading' ? '...' : ''}`
+      ? `${installProgressLabel(progress, t)}${progress?.percent == null && progress?.phase === 'downloading' ? '...' : ''}`
       : hasUpdate
         ? t('plugin-detail-update')
         : t('plugin-detail-install');

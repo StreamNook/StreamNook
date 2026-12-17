@@ -15,11 +15,13 @@ use crate::rt::AppHandle;
 use crate::services::discord_service::{
     CategoryIcon, DiscordService, DiscordUser, SendError, DISCORD_CLIENT_ID,
 };
+use crate::services::i18n;
 use discord_rich_presence::activity::{
     Activity, ActivityType, Assets, Button, StatusDisplayType, Timestamps,
 };
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -65,81 +67,96 @@ const OFFLINE_ROOM_WAIT: Duration = Duration::from_secs(3);
 const SAMPLE_ELAPSED_SECS: i64 = 72 * 60;
 
 // One pool of self-contained one-liners for the browsing status.
-const IDLE_PHRASES: &[&str] = &[
-    "Channel surfing for poggers",
-    "Lost in the Twitch jungle",
-    "Hunting for the next hype train",
-    "Just chatting... with myself",
-    "Searching for the legendary Kappa",
-    "Dodging spoilers like a pro gamer",
-    "Vibing in the VODs",
-    "Exploring the emote-verse",
-    "Where's the 'unfollow' button for reality?",
-    "AFK, but my eyes are still watching",
-    "In a staring contest with my screen",
-    "My brain is in emote-only mode",
-    "Currently respawning...",
-    "Thinking about what to raid next",
-    "Powered by caffeine and good vibes",
-    "Waiting for the next 'clip that!' moment",
-    "Procrastinating, but make it 1080p60",
-    "Avoiding responsibilities in 4K",
-    "Touching grass... in a loading screen",
-    "Mentally subscribed, financially undecided",
-    "Emotionally invested in strangers' gameplay",
-    "Living vicariously through better gamers",
-    "Lurking like it's a competitive sport",
-    "Watching someone else be productive",
-    "My personality is just other people's streams",
-    "Here for the chat, staying for the chaos",
-    "One more stream, then bed (a lie)",
-    "Letting the algorithm raise me",
-    "Donating my watch time, not my wallet",
-    "Refreshing the followed page like it's a job",
-    "Professional spectator, unpaid",
-    "Chat is my coworking space now",
-];
+const IDLE_PHRASE_COUNT: usize = 32;
 
-// Browsing lines that roast the Discord user by name; `{}` is the name.
-const PERSONALIZED_PHRASES: &[&str] = &[
-    "Hi, I'm {} and I have no off button",
-    "{} said 'one more stream' four streams ago",
-    "{} calls this 'research'",
-    "Somebody please tell {} to go outside",
-    "{} is touching grass tomorrow. Allegedly.",
-    "{} is rotting, but in glorious HD",
-    "{} mistook watching streams for a personality",
-    "{}'s watchlist is a cry for help",
-    "{} is here instead of doing literally anything else",
-    "{} types in chat like it pays the rent",
-    "Loading {}'s entire personality... 99%",
-    "{} is emotionally supported by strangers online",
-    "{} would rather be here than be productive",
-    "{} has strong opinions and zero invitations",
-    "{} clicked 'just one video' and lost the whole day",
-    "{} is why the 'are you still watching?' prompt exists",
-];
+fn idle_phrase_line(pick: usize) -> String {
+    i18n::t(match pick % IDLE_PHRASE_COUNT {
+        0 => "rs-discord-presence-idle-1",
+        1 => "rs-discord-presence-idle-2",
+        2 => "rs-discord-presence-idle-3",
+        3 => "rs-discord-presence-idle-4",
+        4 => "rs-discord-presence-idle-5",
+        5 => "rs-discord-presence-idle-6",
+        6 => "rs-discord-presence-idle-7",
+        7 => "rs-discord-presence-idle-8",
+        8 => "rs-discord-presence-idle-9",
+        9 => "rs-discord-presence-idle-10",
+        10 => "rs-discord-presence-idle-11",
+        11 => "rs-discord-presence-idle-12",
+        12 => "rs-discord-presence-idle-13",
+        13 => "rs-discord-presence-idle-14",
+        14 => "rs-discord-presence-idle-15",
+        15 => "rs-discord-presence-idle-16",
+        16 => "rs-discord-presence-idle-17",
+        17 => "rs-discord-presence-idle-18",
+        18 => "rs-discord-presence-idle-19",
+        19 => "rs-discord-presence-idle-20",
+        20 => "rs-discord-presence-idle-21",
+        21 => "rs-discord-presence-idle-22",
+        22 => "rs-discord-presence-idle-23",
+        23 => "rs-discord-presence-idle-24",
+        24 => "rs-discord-presence-idle-25",
+        25 => "rs-discord-presence-idle-26",
+        26 => "rs-discord-presence-idle-27",
+        27 => "rs-discord-presence-idle-28",
+        28 => "rs-discord-presence-idle-29",
+        29 => "rs-discord-presence-idle-30",
+        30 => "rs-discord-presence-idle-31",
+        _ => "rs-discord-presence-idle-32",
+    })
+}
+
+// Browsing lines that roast the Discord user by name.
+const PERSONALIZED_PHRASE_COUNT: usize = 16;
+
+fn personalized_phrase_line(pick: usize, name: &str) -> String {
+    i18n::t_args(
+        match pick % PERSONALIZED_PHRASE_COUNT {
+            0 => "rs-discord-presence-personal-1",
+            1 => "rs-discord-presence-personal-2",
+            2 => "rs-discord-presence-personal-3",
+            3 => "rs-discord-presence-personal-4",
+            4 => "rs-discord-presence-personal-5",
+            5 => "rs-discord-presence-personal-6",
+            6 => "rs-discord-presence-personal-7",
+            7 => "rs-discord-presence-personal-8",
+            8 => "rs-discord-presence-personal-9",
+            9 => "rs-discord-presence-personal-10",
+            10 => "rs-discord-presence-personal-11",
+            11 => "rs-discord-presence-personal-12",
+            12 => "rs-discord-presence-personal-13",
+            13 => "rs-discord-presence-personal-14",
+            14 => "rs-discord-presence-personal-15",
+            _ => "rs-discord-presence-personal-16",
+        },
+        &[("name", FluentValue::from(name))],
+    )
+}
 
 // Labels for the button to streamnook.app; only the wording rotates. Each fits
 // Discord's 32-character label limit.
-const PROMO_LABELS: &[&str] = &[
-    "Download StreamNook",
-    "Join them?",
-    "Get StreamNook",
-    "Become one of us",
-    "Ditch the browser",
-    "Steal my setup",
-    "yes, it's free",
-    "Watch like this too",
-    "Upgrade your lurking",
-    "You know you want it",
-    "Join the nook",
-    "Lurk in style",
-    "Resistance is futile",
-    "One of us. One of us.",
-    "Free, no catch",
-    "Do it. Do it now.",
-];
+const PROMO_LABEL_COUNT: usize = 16;
+
+fn promo_label(seed: u64) -> String {
+    i18n::t(match (seed % PROMO_LABEL_COUNT as u64) as usize {
+        0 => "rs-discord-presence-promo-1",
+        1 => "rs-discord-presence-promo-2",
+        2 => "rs-discord-presence-promo-3",
+        3 => "rs-discord-presence-promo-4",
+        4 => "rs-discord-presence-promo-5",
+        5 => "rs-discord-presence-promo-6",
+        6 => "rs-discord-presence-promo-7",
+        7 => "rs-discord-presence-promo-8",
+        8 => "rs-discord-presence-promo-9",
+        9 => "rs-discord-presence-promo-10",
+        10 => "rs-discord-presence-promo-11",
+        11 => "rs-discord-presence-promo-12",
+        12 => "rs-discord-presence-promo-13",
+        13 => "rs-discord-presence-promo-14",
+        14 => "rs-discord-presence-promo-15",
+        _ => "rs-discord-presence-promo-16",
+    })
+}
 
 // ---- Facts and scenes ----------------------------------------------------------------
 
@@ -497,12 +514,26 @@ pub(crate) fn join_names(names: &[String]) -> String {
         };
         let left = names.len() - i - 1;
         let tail = if left > 0 {
-            units(&format!(" +{left} more"))
+            let more = i18n::t_args(
+                "rs-discord-presence-more",
+                &[(
+                    "count",
+                    FluentValue::from(i64::try_from(left).unwrap_or(i64::MAX)),
+                )],
+            );
+            units(&format!(" {more}"))
         } else {
             0
         };
         if !out.is_empty() && units(&candidate) + tail > 100 {
-            return format!("{out} +{} more", names.len() - i);
+            let more = i18n::t_args(
+                "rs-discord-presence-more",
+                &[(
+                    "count",
+                    FluentValue::from(i64::try_from(names.len() - i).unwrap_or(i64::MAX)),
+                )],
+            );
+            return format!("{out} {more}");
         }
         out = candidate;
     }
@@ -518,12 +549,12 @@ pub(crate) fn platform_label(provider: &str) -> &'static str {
     }
 }
 
-fn kind_label(kind: SceneKind) -> &'static str {
-    match kind {
-        SceneKind::Vod => "VOD",
-        SceneKind::Clip => "Clip",
-        SceneKind::Live | SceneKind::Offline => "Stream",
-    }
+fn kind_label(kind: SceneKind) -> String {
+    i18n::t(match kind {
+        SceneKind::Vod => "rs-discord-presence-kind-vod",
+        SceneKind::Clip => "rs-discord-presence-kind-clip",
+        SceneKind::Live | SceneKind::Offline => "rs-discord-presence-kind-stream",
+    })
 }
 
 pub(crate) fn watch_url(provider: &str, login: &str) -> String {
@@ -773,7 +804,10 @@ pub(crate) fn scene_vars(scene: &Scene, grid: Option<&GridScene>) -> Vars {
     let platform = platform_label(&scene.provider).to_string();
     let title = if scene.title.trim().is_empty() && scene.kind == SceneKind::Live && grid.is_none()
     {
-        format!("Live on {platform}")
+        i18n::t_args(
+            "rs-discord-presence-live-on",
+            &[("platform", FluentValue::from(platform.as_str()))],
+        )
     } else {
         scene.title.clone()
     };
@@ -782,7 +816,7 @@ pub(crate) fn scene_vars(scene: &Scene, grid: Option<&GridScene>) -> Vars {
         title,
         category: scene.category.clone(),
         platform,
-        kind: kind_label(scene.kind).to_string(),
+        kind: kind_label(scene.kind),
         count: grid.map_or(1, |g| g.names.len()),
         streamers: grid.map_or(streamer, |g| join_names(&g.names)),
     }
@@ -916,9 +950,8 @@ pub(crate) fn build(shown: &Shown, ctx: &BuildCtx) -> Option<Payload> {
 }
 
 fn promo_button(seed: u64) -> PayloadButton {
-    let label = PROMO_LABELS[(seed % PROMO_LABELS.len() as u64) as usize];
     PayloadButton {
-        label: label.to_string(),
+        label: promo_label(seed),
         url: PROMO_URL.to_string(),
     }
 }
@@ -926,10 +959,8 @@ fn promo_button(seed: u64) -> PayloadButton {
 fn idle_phrase(seed: u64, name: Option<&str>) -> String {
     let pick = (seed >> 1) as usize;
     match name.filter(|n| !n.trim().is_empty()) {
-        Some(name) if seed % 2 == 0 => {
-            PERSONALIZED_PHRASES[pick % PERSONALIZED_PHRASES.len()].replace("{}", name)
-        }
-        _ => IDLE_PHRASES[pick % IDLE_PHRASES.len()].to_string(),
+        Some(name) if seed % 2 == 0 => personalized_phrase_line(pick, name),
+        _ => idle_phrase_line(pick),
     }
 }
 
@@ -960,8 +991,8 @@ fn build_idle(ctx: &BuildCtx) -> Option<Payload> {
 #[derive(Debug, Clone, Serialize)]
 pub struct Preset {
     pub id: &'static str,
-    pub label: &'static str,
-    pub blurb: &'static str,
+    pub label: String,
+    pub blurb: String,
     /// Only the fields this preset sets (the look); browsing and the promo
     /// button are never part of it, so applying it keeps the viewer's.
     pub fields: serde_json::Map<String, serde_json::Value>,
@@ -1024,19 +1055,31 @@ pub(crate) fn presets() -> Vec<Preset> {
         status_display: "top".into(),
         watching_top: "{streamer}".into(),
         replay_top: "{streamer}".into(),
-        offline_top: "{streamer}'s chat".into(),
-        grid_top: "{count} Streams".into(),
+        offline_top: i18n::t_args(
+            "rs-discord-presence-preset-spotlight-offline",
+            &[("streamer", FluentValue::from("{streamer}"))],
+        ),
+        grid_top: i18n::t_args(
+            "rs-discord-presence-preset-spotlight-grid",
+            &[("count", FluentValue::from("{count}"))],
+        ),
         ..DiscordPresenceSettings::default()
     };
     let lowkey = DiscordPresenceSettings {
         large_image: "streamnook".into(),
-        watching_top: "Watching {platform}".into(),
+        watching_top: i18n::t_args(
+            "rs-discord-presence-preset-lowkey-watching",
+            &[("platform", FluentValue::from("{platform}"))],
+        ),
         watching_bottom: String::new(),
-        replay_top: "Watching a replay".into(),
+        replay_top: i18n::t("rs-discord-presence-preset-lowkey-replay"),
         replay_bottom: String::new(),
-        grid_top: "Watching {count} Streams".into(),
+        grid_top: i18n::t_args(
+            "rs-discord-presence-preset-lowkey-grid",
+            &[("count", FluentValue::from("{count}"))],
+        ),
         grid_bottom: String::new(),
-        offline_top: "Hanging out in chat".into(),
+        offline_top: i18n::t("rs-discord-presence-preset-lowkey-offline"),
         offline_bottom: String::new(),
         watch_button: false,
         ..DiscordPresenceSettings::default()
@@ -1044,20 +1087,20 @@ pub(crate) fn presets() -> Vec<Preset> {
     [
         (
             "classic",
-            "Classic",
-            "Category art, platform badge, the stream title",
+            i18n::t("rs-discord-presence-preset-classic-label"),
+            i18n::t("rs-discord-presence-preset-classic-blurb"),
             classic,
         ),
         (
             "spotlight",
-            "Spotlight",
-            "The streamer's picture, their name in the member list",
+            i18n::t("rs-discord-presence-preset-spotlight-label"),
+            i18n::t("rs-discord-presence-preset-spotlight-blurb"),
             spotlight,
         ),
         (
             "lowkey",
-            "Low-key",
-            "No names or titles, just StreamNook",
+            i18n::t("rs-discord-presence-preset-lowkey-label"),
+            i18n::t("rs-discord-presence-preset-lowkey-blurb"),
             lowkey,
         ),
     ]
@@ -1522,6 +1565,14 @@ pub fn init(app: &AppHandle) {
     if APP.set(app.clone()).is_err() {
         return;
     }
+    i18n::on_locale_changed(|app| {
+        {
+            let mut p = lock();
+            p.rev = p.rev.saturating_add(1);
+        }
+        wake();
+        let _ = app.emit(CHANGED_EVENT, ());
+    });
     refresh();
     tauri::async_runtime::spawn(pump(app.clone()));
     wake();
@@ -2088,11 +2139,11 @@ fn display_image(image: &str, assets: &HashMap<String, String>) -> String {
 }
 
 fn preview_activity(payload: &Payload, assets: &HashMap<String, String>) -> PreviewActivity {
-    let verb = match payload.activity_type {
-        Some(2) => "Listening to",
-        Some(3) => "Watching",
-        _ => "Playing",
-    };
+    let verb = i18n::t(match payload.activity_type {
+        Some(2) => "rs-discord-presence-verb-listening",
+        Some(3) => "rs-discord-presence-verb-watching",
+        _ => "rs-discord-presence-verb-playing",
+    });
     let shown = match payload.status_display {
         Some(2) => payload.details.clone(),
         Some(1) => payload.state.clone(),
@@ -2103,7 +2154,7 @@ fn preview_activity(payload: &Payload, assets: &HashMap<String, String>) -> Prev
         .clone()
         .unwrap_or_else(|| "StreamNook".to_string());
     PreviewActivity {
-        verb: verb.to_string(),
+        verb,
         member_line: shown.unwrap_or_else(|| app_name.clone()),
         app_name,
         details: payload.details.clone(),
@@ -2128,9 +2179,9 @@ fn preview_activity(payload: &Payload, assets: &HashMap<String, String>) -> Prev
 fn samples(favorites: &[SampleChannel]) -> Vec<SampleChannel> {
     let mut list: Vec<SampleChannel> = favorites.iter().take(3).cloned().collect();
     let fillers = [
-        ("streamnook", "StreamNook"),
-        ("second", "Second stream"),
-        ("third", "Third stream"),
+        ("streamnook", "StreamNook".to_string()),
+        ("second", i18n::t("rs-discord-presence-sample-second")),
+        ("third", i18n::t("rs-discord-presence-sample-third")),
     ];
     for (channel, name) in fillers {
         if list.len() >= 3 {
@@ -2142,7 +2193,7 @@ fn samples(favorites: &[SampleChannel]) -> Vec<SampleChannel> {
         list.push(SampleChannel {
             provider: "twitch".into(),
             channel: channel.into(),
-            name: name.into(),
+            name,
             avatar: STREAMNOOK_LOGO_URL.into(),
         });
     }
@@ -2156,7 +2207,7 @@ fn sample_scene(c: &SampleChannel, kind: SceneKind) -> Scene {
         login: c.channel.clone(),
         user_id: String::new(),
         name: c.name.clone(),
-        title: "Your stream title shows here".into(),
+        title: i18n::t("rs-discord-presence-sample-title"),
         category: "Just Chatting".into(),
         category_art: twitch_boxart_url("Just Chatting"),
         avatar_url: c.avatar.clone(),
@@ -2456,7 +2507,7 @@ mod tests {
                 url: "https://twitch.tv/caster".into()
             }
         );
-        assert!(PROMO_LABELS.contains(&p.buttons[1].label.as_str()));
+        assert!((0..PROMO_LABEL_COUNT as u64).any(|s| promo_label(s) == p.buttons[1].label));
         assert_eq!(p.buttons[1].url, PROMO_URL);
 
         let boxart = twitch_boxart_url("Just Chatting");

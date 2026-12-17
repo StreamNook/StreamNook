@@ -34,6 +34,8 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use crate::services::account_automations::compile::AutoHighlight;
+use crate::services::i18n::{t, t_args};
+use sn_i18n::FluentValue;
 use std::sync::{Arc, OnceLock, RwLock};
 
 // ---------------------------------------------------------------------------
@@ -1655,25 +1657,25 @@ impl ChatRules {
             Some(BuiltInStamp {
                 kind: "raider".into(),
                 color: rules.raider.color.clone(),
-                label: "Raid".into(),
+                label: t("rs-chat-rules-stamp-raid"),
             })
         } else if facts.flags & F_RETURNING != 0 && rules.returning.enabled {
             Some(BuiltInStamp {
                 kind: "returning".into(),
                 color: rules.returning.color.clone(),
-                label: "Returning chatter".into(),
+                label: t("rs-chat-rules-stamp-returning"),
             })
         } else if facts.flags & F_FIRST != 0 && rules.first_time.enabled {
             Some(BuiltInStamp {
                 kind: "first_time".into(),
                 color: rules.first_time.color.clone(),
-                label: "First message in chat".into(),
+                label: t("rs-chat-rules-stamp-first-time"),
             })
         } else if is_own && rules.self_message.enabled {
             Some(BuiltInStamp {
                 kind: "self".into(),
                 color: rules.self_message.color.clone(),
-                label: "You".into(),
+                label: t("rs-chat-rules-stamp-self"),
             })
         } else {
             None
@@ -1782,7 +1784,10 @@ impl ChatRules {
     pub(crate) fn compile_expression(expr: &str) -> Result<FilterProgram, String> {
         let warnings = Self::validate_filter(expr)?;
         if !warnings.is_empty() {
-            return Err(format!("StreamNook can't check: {}", warnings.join(", ")));
+            return Err(t_args(
+                "rs-chat-rules-unsupported-vars",
+                &[("vars", FluentValue::from(warnings.join(", ")))],
+            ));
         }
         Ok(FilterProgram(parse_filter(expr)?))
     }
@@ -2075,7 +2080,7 @@ fn tokenize(src: &str) -> Result<Vec<Tok>, String> {
                 i += 1;
             }
             if !closed {
-                return Err("unterminated string literal".into());
+                return Err(t("rs-chat-rules-filter-unterminated-string"));
             }
             out.push(Tok::Str(s));
             continue;
@@ -2111,7 +2116,12 @@ fn tokenize(src: &str) -> Result<Vec<Tok>, String> {
             '}' => out.push(Tok::RBrace),
             ',' => out.push(Tok::Comma),
             '!' | '<' | '>' | '+' | '-' | '*' | '/' | '%' => out.push(Tok::Op(c.to_string())),
-            other => return Err(format!("unexpected character '{}'", other)),
+            other => {
+                return Err(t_args(
+                    "rs-chat-rules-filter-unexpected-char",
+                    &[("char", FluentValue::from(other.to_string()))],
+                ));
+            }
         }
         i += 1;
     }
@@ -2234,20 +2244,24 @@ impl Parser {
         if op == BinOp::Match {
             return match rhs {
                 Expr::Lit(Value::Str(pat)) => {
-                    let re = Regex::new(&pat).map_err(|e| format!("bad regex: {}", e))?;
+                    let re = Regex::new(&pat).map_err(|e| {
+                        t_args("rs-chat-rules-filter-bad-regex", &[("error", FluentValue::from(e.to_string()))])
+                    })?;
                     Ok(Expr::MatchRe(Box::new(lhs), re))
                 }
                 Expr::List(items) => {
                     // Chatterino's `{regex, group}` form: honour the regex, ignore the group.
                     match items.into_iter().next() {
                         Some(Expr::Lit(Value::Str(pat))) => {
-                            let re = Regex::new(&pat).map_err(|e| format!("bad regex: {}", e))?;
+                            let re = Regex::new(&pat).map_err(|e| {
+                                t_args("rs-chat-rules-filter-bad-regex", &[("error", FluentValue::from(e.to_string()))])
+                            })?;
                             Ok(Expr::MatchRe(Box::new(lhs), re))
                         }
-                        _ => Err("match needs a string literal regex".into()),
+                        _ => Err(t("rs-chat-rules-filter-match-needs-regex")),
                     }
                 }
-                _ => Err("match needs a string literal regex".into()),
+                _ => Err(t("rs-chat-rules-filter-match-needs-regex")),
             };
         }
         Ok(Expr::Bin(op, Box::new(lhs), Box::new(rhs)))
@@ -2300,13 +2314,13 @@ impl Parser {
                 "true" => Ok(Expr::Lit(Value::Bool(true))),
                 "false" => Ok(Expr::Lit(Value::Bool(false))),
                 "contains" | "startswith" | "endswith" | "in" | "match" => {
-                    Err(format!("'{}' needs a left-hand value", w))
+                    Err(t_args("rs-chat-rules-filter-needs-lhs", &[("op", FluentValue::from(w.as_str()))]))
                 }
                 _ => {
                     if KNOWN_VARS.contains(&w.as_str()) {
                         Ok(Expr::Var(w))
                     } else {
-                        Err(format!("unknown variable '{}'", w))
+                        Err(t_args("rs-chat-rules-filter-unknown-var", &[("name", FluentValue::from(w.as_str()))]))
                     }
                 }
             },
@@ -2314,7 +2328,7 @@ impl Parser {
                 let e = self.parse_or()?;
                 match self.next() {
                     Some(Tok::RParen) => Ok(e),
-                    _ => Err("expected ')'".into()),
+                    _ => Err(t("rs-chat-rules-filter-expected-rparen")),
                 }
             }
             Some(Tok::LBrace) => {
@@ -2328,13 +2342,16 @@ impl Parser {
                     match self.next() {
                         Some(Tok::Comma) => continue,
                         Some(Tok::RBrace) => break,
-                        _ => return Err("expected ',' or '}' in list".into()),
+                        _ => return Err(t("rs-chat-rules-filter-expected-list-sep")),
                     }
                 }
                 Ok(Expr::List(items))
             }
-            Some(t) => Err(format!("unexpected token {:?}", t)),
-            None => Err("unexpected end of expression".into()),
+            Some(tok) => Err(t_args(
+                "rs-chat-rules-filter-unexpected-token",
+                &[("token", FluentValue::from(format!("{:?}", tok)))],
+            )),
+            None => Err(t("rs-chat-rules-filter-unexpected-eof")),
         }
     }
 }
@@ -2342,12 +2359,15 @@ impl Parser {
 pub fn parse_filter(src: &str) -> Result<Expr, String> {
     let toks = tokenize(src)?;
     if toks.is_empty() {
-        return Err("empty filter".into());
+        return Err(t("rs-chat-rules-filter-empty"));
     }
     let mut p = Parser { toks, pos: 0 };
     let e = p.parse_or()?;
     if p.pos != p.toks.len() {
-        return Err(format!("unexpected trailing token {:?}", p.toks[p.pos]));
+        return Err(t_args(
+            "rs-chat-rules-filter-unexpected-trailing",
+            &[("token", FluentValue::from(format!("{:?}", p.toks[p.pos])))],
+        ));
     }
     Ok(e)
 }

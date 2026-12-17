@@ -96,7 +96,7 @@ describe('the player wires it, with no frame loop for the readout', () => {
 
   it('never schedules a frame for the readout', () => {
     const start = src.indexOf('const updateLiveTimeDisplay = useCallback(');
-    const end = src.indexOf('}, [stopLiveTick]);', start);
+    const end = src.indexOf('}, [stopLiveTick, t]);', start);
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     expect(src.slice(start, end)).not.toContain('requestAnimationFrame');

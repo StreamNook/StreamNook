@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BackendChatMessage } from '../../services/twitchChat';
 import type { HeldMessage } from '../../stores/automodStore';
 import { heldRowMessage, heldRows, isHeldRowId, mergeHeld, sentAt } from './heldRows';
+import { t } from '../../i18n';
 
 const held = (id: string, at: number, status = 'held'): HeldMessage => ({
   message_id: id,
@@ -51,7 +52,7 @@ describe('held rows', () => {
   });
 
   it('keeps waiting and decided rows in time order with the folded line', () => {
-    const rows = heldRows([held('h2', 300)], [{ held: held('h1', 100), status: 'denied', line: 'Denied Grumpy_Gus’s held message', moderator: 'kay' }]);
+    const rows = heldRows([held('h2', 300)], [{ held: held('h1', 100), status: 'denied', line: 'Denied Grumpy_Gus’s held message', moderator: 'kay' }], t);
     expect(rows.map((r) => r.held.message_id)).toEqual(['h1', 'h2']);
     expect(rows[0].line).toBe('Denied Grumpy_Gus’s held message');
     expect(rows[0].by).toBe('kay');

@@ -361,7 +361,8 @@ const MobileNotificationsSettings: React.FC = () => {
                 <React.Fragment key={type.id}>
                   <SettingsRow
                     title={type.title}
-                    description={type.detail}
+                    shownTitle={t.or(`alert-type-${type.id}-title`, type.title)}
+                    description={t.or(`alert-type-${type.id}-detail`, type.detail)}
                     onReset={resetWith([type.setting, true])}
                     control={
                       <Toggle
@@ -393,7 +394,7 @@ const MobileNotificationsSettings: React.FC = () => {
                         strokeWidth: GROUP_ICON_STROKE,
                         className: 'text-textSecondary',
                       })}
-                      detail={whichChannelsDetail(mutedCount, mutedList?.length ?? 0)}
+                      detail={whichChannelsDetail(mutedCount, mutedList?.length ?? 0, t)}
                       trailing={
                         <span className="flex h-6 shrink-0 items-center self-start">
                           <ChevronRight size={16} className="text-textMuted" />
@@ -416,7 +417,8 @@ const MobileNotificationsSettings: React.FC = () => {
                   <SettingsRow
                     key={notice.id}
                     title={notice.title}
-                    description={notice.detail}
+                    shownTitle={t.or(`notice-type-${notice.id}-title`, notice.title)}
+                    description={t.or(`notice-type-${notice.id}-detail`, notice.detail)}
                     onReset={resetWith([notice.setting, true])}
                     control={
                       <Toggle

@@ -12,11 +12,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use rand::seq::IndexedRandom;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sn_i18n::FluentValue;
 use uuid::Uuid;
 
 use super::links;
 use super::services;
 use super::signature_format::DecodedSignature;
+use crate::services::i18n::{t, t_args};
 
 /// One link of a song: the service it goes to and where. `search` marks a
 /// search page for the song's words rather than the track's own page.
@@ -126,19 +128,32 @@ pub async fn recognize(signature: &DecodedSignature) -> Result<Option<SongMatch>
         .json(&body)
         .send()
         .await
-        .map_err(|e| format!("Shazam request failed: {}", e))?;
+        .map_err(|e| {
+            t_args(
+                "rs-shazam-request-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
 
     if resp.status().as_u16() == 429 {
-        return Err("Shazam is rate-limiting this connection. Try again in a minute.".to_string());
+        return Err(t("rs-shazam-rate-limited"));
     }
     if !resp.status().is_success() {
-        return Err(format!("Shazam returned status {}", resp.status()));
+        return Err(t_args(
+            "rs-shazam-bad-status",
+            &[("code", FluentValue::from(resp.status().to_string()))],
+        ));
     }
 
     let json: Value = resp
         .json()
         .await
-        .map_err(|e| format!("Shazam response parse failed: {}", e))?;
+        .map_err(|e| {
+            t_args(
+                "rs-shazam-parse-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
 
     Ok(parse_track(&json))
 }

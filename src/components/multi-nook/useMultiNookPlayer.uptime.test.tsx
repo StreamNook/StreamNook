@@ -132,6 +132,7 @@ vi.mock('../../utils/windowFullscreen', () => ({
   claimPlayerFullscreen: vi.fn(),
   handOffPlayerFullscreen: vi.fn(),
   PLYR_FULLSCREEN_I18N: {},
+  plyrFullscreenI18n: () => ({}),
   syncTauriWindowFullscreen: vi.fn(),
 }));
 

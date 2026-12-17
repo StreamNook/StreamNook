@@ -2,7 +2,7 @@
 // when the link is not ready, and the one line for a batch.
 import { useState } from 'react';
 import type { AutomationBadgeLeg, AutomationBadgeLink, AutomationFieldError, AutomationTrigger } from '../../../types';
-import { automationsApi, errorAt, errorText, LINK_NOT_READY, LINK_READY } from '../../../utils/automations';
+import { automationsApi, errorAt, errorText, LINK_NOT_READY_KEY, LINK_READY_KEY } from '../../../utils/automations';
 import { IS_MOBILE } from '../../../utils/platform';
 import { SegmentedSelect } from '../_primitives';
 import { Field, HINT, INPUT, LIGHT_WARN, QUIET_BUTTON, SELECT } from './parts';
@@ -45,7 +45,7 @@ export function BadgeDropFields({
     setChecking(true);
     automationsApi
       .checkLink(link)
-      .then((ready) => setCheck({ link, ready, message: ready ? LINK_READY : LINK_NOT_READY }))
+      .then((ready) => setCheck({ link, ready, message: t(ready ? LINK_READY_KEY : LINK_NOT_READY_KEY) }))
       .catch((e: unknown) => setCheck({ link, ready: false, message: errorText(e) }))
       .finally(() => setChecking(false));
   };

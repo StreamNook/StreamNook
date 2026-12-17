@@ -25,9 +25,11 @@
 use crate::models::settings::AppState;
 use crate::rt::AppHandle;
 use crate::services::cast_pick::{pick_rendition, Rendition};
+use crate::services::i18n;
 use crate::services::twitch_resolver as tr;
 use crate::services::watch_session::WatchTarget;
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -279,7 +281,7 @@ fn handle(app: &AppHandle, event: NativeEvent) {
         NativeEvent::Media { state, idle_reason, custom } => on_media(app, state, idle_reason, custom),
         NativeEvent::LoadFailed { code } => {
             log::warn!("[Cast] load failed (status {code})");
-            reload_or_fail(app, "The TV couldn't open this stream.");
+            reload_or_fail(app, &i18n::t("rs-cast-session-tv-open-failed"));
         }
         NativeEvent::Display { present, name, width, height } => {
             let display = present.then(|| crate::services::tv_screen::TvDisplay { name, width, height });
@@ -342,8 +344,15 @@ fn on_session(app: &AppHandle, state: &str, device: String, video_out: bool) {
         // or ends on its own.
         "suspended" | "ending" => {}
         "failed" => {
-            let name = device_label(&device);
-            reset(app, Some(format!("Couldn't connect to {name}.")));
+            let msg = if device.is_empty() {
+                i18n::t("rs-cast-session-connect-device-failed")
+            } else {
+                i18n::t_args(
+                    "rs-cast-session-connect-named-failed",
+                    &[("name", FluentValue::from(device.as_str()))],
+                )
+            };
+            reset(app, Some(msg));
         }
         _ => reset(app, None),
     }
@@ -370,11 +379,11 @@ fn on_media(app: &AppHandle, state: String, idle_reason: String, custom: Option<
 
     if state == "idle" && with_inner(|i| i.state.phase == Phase::Casting && i.state.target.is_some()) {
         match idle_reason.as_str() {
-            "error" => reload_or_fail(app, "The TV couldn't play this stream."),
+            "error" => reload_or_fail(app, &i18n::t("rs-cast-session-tv-play-failed")),
             // A live stream that finished has ended. The watch session confirms
             // it and switches, which reaches the TV through `on_watch_target`.
             "finished" => {
-                with_inner(|i| i.state.error = Some("The stream ended.".into()));
+                with_inner(|i| i.state.error = Some(i18n::t("rs-cast-session-stream-ended")));
                 emit(app);
             }
             _ => {}
@@ -413,14 +422,6 @@ fn reset(app: &AppHandle, error: Option<String>) {
     });
     emit(app);
     crate::services::tv_screen::apply(app);
-}
-
-fn device_label(device: &str) -> String {
-    if device.is_empty() {
-        "the device".to_string()
-    } else {
-        device.to_string()
-    }
 }
 
 fn watched_target() -> Option<CastTarget> {
@@ -524,8 +525,14 @@ async fn load(app: AppHandle, target: CastTarget) {
     );
 
     let subtitle = match target.provider.as_str() {
-        "kick" => format!("{} on Kick", target.name),
-        _ => format!("{} on Twitch", target.name),
+        "kick" => i18n::t_args(
+            "rs-cast-session-on-kick",
+            &[("name", FluentValue::from(target.name.as_str()))],
+        ),
+        _ => i18n::t_args(
+            "rs-cast-session-on-twitch",
+            &[("name", FluentValue::from(target.name.as_str()))],
+        ),
     };
     let args = crate::cast_plugin::LoadArgs {
         url: picked.url,
@@ -537,7 +544,7 @@ async fn load(app: AppHandle, target: CastTarget) {
     };
     if let Err(e) = crate::cast_plugin::load(&app, args).await {
         log::warn!("[Cast] load call failed: {e}");
-        with_inner(|i| i.state.error = Some("Couldn't send the stream to the TV.".into()));
+        with_inner(|i| i.state.error = Some(i18n::t("rs-cast-session-send-failed")));
         emit(&app);
     }
 }
@@ -561,7 +568,10 @@ async fn resolve(app: &AppHandle, target: &CastTarget, audio_only: bool) -> Resu
 }
 
 fn not_castable(platform: &str) -> String {
-    format!("{platform} streams can't be cast yet. Mirror your screen to watch on the TV.")
+    i18n::t_args(
+        "rs-cast-session-not-castable",
+        &[("platform", FluentValue::from(platform))],
+    )
 }
 
 async fn resolve_twitch(app: &AppHandle, login: &str, audio_only: bool) -> Result<(String, String), String> {
@@ -583,7 +593,15 @@ async fn resolve_twitch(app: &AppHandle, login: &str, audio_only: bool) -> Resul
     let (master, cap) = match (relayed, core) {
         (Some(r), _) => (r.master, Some(RELAYED_HEIGHT_CAP)),
         (None, Ok(c)) => (c.master, None),
-        (None, Err(e)) => return Err(format!("Couldn't find {login}'s stream ({e}).")),
+        (None, Err(e)) => {
+            return Err(i18n::t_args(
+                "rs-cast-session-stream-not-found",
+                &[
+                    ("login", FluentValue::from(login)),
+                    ("error", FluentValue::from(e.to_string())),
+                ],
+            ))
+        }
     };
     let variants = tr::parse_master(&master);
     let renditions: Vec<Rendition> = variants
@@ -604,11 +622,19 @@ async fn resolve_kick(login: &str, audio_only: bool) -> Result<(String, String),
     let source = crate::services::providers::registry()
         .await
         .get_source("kick")
-        .ok_or_else(|| "Kick isn't available in this build.".to_string())?;
+        .ok_or_else(|| i18n::t("rs-cast-session-kick-unavailable"))?;
     let resolved = source
         .resolve_playback(CAST_STREAM_ID, login, "best")
         .await
-        .map_err(|e| format!("Couldn't find {login}'s stream ({e})."))?;
+        .map_err(|e| {
+            i18n::t_args(
+                "rs-cast-session-stream-not-found",
+                &[
+                    ("login", FluentValue::from(login)),
+                    ("error", FluentValue::from(e.to_string())),
+                ],
+            )
+        })?;
     let renditions: Vec<Rendition> = resolved
         .qualities
         .iter()
@@ -626,9 +652,9 @@ async fn resolve_kick(login: &str, audio_only: bool) -> Result<(String, String),
 
 fn no_rendition(audio_only: bool) -> String {
     if audio_only {
-        "This stream has no audio-only version, and speakers can't play video.".to_string()
+        i18n::t("rs-cast-session-no-audio-only")
     } else {
-        "This stream has no version the TV can play.".to_string()
+        i18n::t("rs-cast-session-no-tv-version")
     }
 }
 

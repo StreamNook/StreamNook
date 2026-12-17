@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '../stores/AppStore';
 import { getAccolades } from '../services/supabaseService';
 import { settingsOnceLoaded } from '../utils/settingsOnceLoaded';
+import { t as translate } from '../i18n';
 import type { Theme } from './index';
 
 export const NOOKMAS_ACCOLADE_ID = 'nookmas_2026';
@@ -86,10 +87,10 @@ export function useNookmasAutoApply(): void {
       const store = useAppStore.getState();
       void store.updateSettings({ ...store.settings, theme: 'nookmas' });
       store.addToast(
-        'Happy NookMas! Switched to the limited ASCII Eve theme (yours to keep forever, plus Snowfall in Profile > Customize).',
+        translate('theme-unlocks-nookmas-applied'),
         'success',
         {
-          label: 'Switch back',
+          label: translate('theme-unlocks-switch-back'),
           onClick: () => {
             const latest = useAppStore.getState();
             void latest.updateSettings({ ...latest.settings, theme: prevTheme });

@@ -90,15 +90,14 @@ fn gain(amount: i64, code: Option<&str>) -> WalletGain {
 /// worded here stay unnamed rather than guessed.
 pub fn gain_reason(code: &str) -> Option<String> {
     let code = code.to_ascii_uppercase();
-    let words = match code.as_str() {
-        "WATCH" => "for watching",
-        "CLAIM" => "from the bonus chest",
-        "WATCH_STREAK" => "for your watch streak",
-        "RAID" => "for joining a raid",
-        c if c.contains("PREDICTION") => "from a prediction",
+    Some(crate::services::i18n::t(match code.as_str() {
+        "WATCH" => "rs-channel-state-gain-watch",
+        "CLAIM" => "rs-channel-state-gain-claim",
+        "WATCH_STREAK" => "rs-channel-state-gain-watch-streak",
+        "RAID" => "rs-channel-state-gain-raid",
+        c if c.contains("PREDICTION") => "rs-channel-state-gain-prediction",
         _ => return None,
-    };
-    Some(words.to_string())
+    }))
 }
 
 /// The rise a poll saw that nothing reported: only against a known earlier

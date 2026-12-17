@@ -8,9 +8,11 @@
 
 use crate::models::provider_stream::{CategoryPage, ProviderStream, StreamPage};
 use crate::models::settings::{AppState, ProviderFollow};
+use crate::services::i18n::{t, t_args};
 use crate::services::providers::key::{make_key, normalize_channel, same_channel};
 use crate::services::providers::registry;
 use crate::services::providers::source::{SourceCaps, StreamSource};
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tauri::State;
@@ -19,7 +21,12 @@ async fn source_for(provider: &str) -> Result<Arc<dyn StreamSource>, String> {
     registry()
         .await
         .get_source(provider)
-        .ok_or_else(|| format!("{} browsing isn't supported in this build yet", provider))
+        .ok_or_else(|| {
+            t_args(
+                "rs-provider-browse-unsupported",
+                &[("provider", FluentValue::from(provider))],
+            )
+        })
 }
 
 /// What each platform's watch/browse adapter supports in this build. The
@@ -374,7 +381,7 @@ pub async fn kick_account_sync(
     }
     .map_err(|e| e.to_string())?;
     if report.status != "ok" {
-        return Err("Sign-in did not finish on kick.com.".to_string());
+        return Err(t("rs-provider-browse-kick-signin-incomplete"));
     }
     merge_kick_import(&state, report)
 }
@@ -776,7 +783,12 @@ pub async fn provider_categories(
     let reg = registry().await;
     let source = reg
         .get_source(&provider)
-        .ok_or_else(|| format!("provider '{}' has no browse support", provider))?;
+        .ok_or_else(|| {
+            t_args(
+                "rs-provider-browse-no-support",
+                &[("provider", FluentValue::from(provider.as_str()))],
+            )
+        })?;
     source
         .categories(cursor.as_deref(), limit.unwrap_or(40))
         .await

@@ -49,7 +49,7 @@ export function MentionContextCard({
     if (!isOpen) toggle?.();
   }, [placed, isOpen, toggle, entry.id]);
   const color = entry.sender_color || undefined;
-  const ago = agoLabel(new Date(entry.at_ms).toISOString());
+  const ago = agoLabel(new Date(entry.at_ms).toISOString(), t);
   const dismiss = (
     <button type="button" onClick={onDismiss} className={`${GLAZE_PILL} h-6 shrink-0 px-2.5 text-[12px]`}>
       {t('common-dismiss')}

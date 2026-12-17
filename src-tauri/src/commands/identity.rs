@@ -13,9 +13,11 @@
 //! upserts the row).
 
 use crate::services::account_store::AccountStore;
+use crate::services::i18n::t_args;
 use crate::services::shared_lookup::{Lookup, SharedLookup};
 use crate::services::twitch_service::TwitchService;
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -247,12 +249,18 @@ pub async fn set_streamnook_identity(
     // secondary), else the primary. The server upserts whichever account the
     // bearer token resolves to, so each account can only write its own row.
     let token = match account_id {
-        Some(id) => AccountStore::get_token_for(&id)
-            .await
-            .map_err(|e| format!("No token for account {}: {}", id, e))?,
-        None => TwitchService::get_token()
-            .await
-            .map_err(|e| format!("No Twitch token: {}", e))?,
+        Some(id) => AccountStore::get_token_for(&id).await.map_err(|e| {
+            t_args(
+                "rs-identity-no-account-token",
+                &[
+                    ("id", FluentValue::from(id.as_str())),
+                    ("error", FluentValue::from(e.to_string())),
+                ],
+            )
+        })?,
+        None => TwitchService::get_token().await.map_err(|e| {
+            t_args("rs-identity-no-twitch-token", &[("error", FluentValue::from(e.to_string()))])
+        })?,
     };
 
     let client = crate::services::http::client();
@@ -262,20 +270,25 @@ pub async fn set_streamnook_identity(
         customized,
         explicit_custom,
     });
-    let resp = crate::services::sn_transport::send(request)
-        .await
-        .map_err(|e| format!("Request failed: {}", e))?;
+    let resp = crate::services::sn_transport::send(request).await.map_err(|e| {
+        t_args("rs-identity-request-failed", &[("error", FluentValue::from(e.to_string()))])
+    })?;
 
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
-        return Err(format!("Identity write failed ({}): {}", status, body));
+        return Err(t_args(
+            "rs-identity-write-failed",
+            &[
+                ("status", FluentValue::from(status.to_string())),
+                ("body", FluentValue::from(body)),
+            ],
+        ));
     }
 
-    let mut result = resp
-        .json::<SetIdentityResult>()
-        .await
-        .map_err(|e| format!("Bad response: {}", e))?;
+    let mut result = resp.json::<SetIdentityResult>().await.map_err(|e| {
+        t_args("rs-identity-bad-response", &[("error", FluentValue::from(e.to_string()))])
+    })?;
     result.resolved = result.resolved.map(ResolvedIdentity::in_provider_order);
     // Every phone surface now reads what was just saved: the loadout cache holds
     // it (a read that began before the save loses to it), the member's sheets

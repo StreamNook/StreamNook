@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import type { TranslateFn } from '../i18n';
 import type { ActivityKind } from '../types/activity';
 
 // Visual grouping for activity events. Each kind maps to a category that drives
@@ -8,20 +9,20 @@ import type { ActivityKind } from '../types/activity';
 
 export interface ActivityCategory {
   key: string;
-  label: string;
+  labelKey: string;
   color: string;
   kinds: ActivityKind[];
 }
 
 export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
-  { key: 'money', label: 'Bits, super chats & rants', color: '#ffb224', kinds: ['bits', 'superchat', 'supersticker', 'rant'] },
-  { key: 'sub', label: 'Subs & members', color: '#8e4ec6', kinds: ['sub', 'resub', 'subgift', 'giftbomb', 'membership', 'member_milestone'] },
-  { key: 'gift', label: 'Gifts & likes', color: '#e5484d', kinds: ['gift', 'like'] },
-  { key: 'raid', label: 'Raids & hosts', color: '#f76808', kinds: ['raid', 'host'] },
-  { key: 'community', label: 'Follows, joins & shares', color: '#30a46c', kinds: ['follow', 'join', 'share'] },
-  { key: 'channel', label: 'Channel points & hype', color: '#0091ff', kinds: ['channelpoints', 'hypetrain'] },
-  { key: 'stream', label: 'Stream status', color: '#7c8694', kinds: ['stream_online', 'stream_offline'] },
-  { key: 'other', label: 'Everything else', color: '#7c8694', kinds: ['other'] },
+  { key: 'money', labelKey: 'activity-categories-money', color: '#ffb224', kinds: ['bits', 'superchat', 'supersticker', 'rant'] },
+  { key: 'sub', labelKey: 'activity-categories-sub', color: '#8e4ec6', kinds: ['sub', 'resub', 'subgift', 'giftbomb', 'membership', 'member_milestone'] },
+  { key: 'gift', labelKey: 'activity-categories-gift', color: '#e5484d', kinds: ['gift', 'like'] },
+  { key: 'raid', labelKey: 'activity-categories-raid', color: '#f76808', kinds: ['raid', 'host'] },
+  { key: 'community', labelKey: 'activity-categories-community', color: '#30a46c', kinds: ['follow', 'join', 'share'] },
+  { key: 'channel', labelKey: 'activity-categories-channel', color: '#0091ff', kinds: ['channelpoints', 'hypetrain'] },
+  { key: 'stream', labelKey: 'activity-categories-stream', color: '#7c8694', kinds: ['stream_online', 'stream_offline'] },
+  { key: 'other', labelKey: 'activity-categories-other', color: '#7c8694', kinds: ['other'] },
 ];
 
 const KIND_TO_CATEGORY: Record<string, ActivityCategory> = (() => {
@@ -38,33 +39,33 @@ export function colorForKind(kind: ActivityKind): string {
   return categoryForKind(kind).color;
 }
 
-const KIND_LABEL: Record<ActivityKind, string> = {
-  follow: 'followed',
-  sub: 'subscribed',
-  resub: 'resubscribed',
-  subgift: 'gifted a sub',
-  giftbomb: 'gifted subs',
-  raid: 'raided',
-  bits: 'cheered',
-  superchat: 'super chat',
-  supersticker: 'super sticker',
-  membership: 'became a member',
-  member_milestone: 'member milestone',
-  gift: 'sent a gift',
-  like: 'sent likes',
-  share: 'shared the stream',
-  join: 'joined',
-  host: 'hosted',
-  rant: 'rant',
-  channelpoints: 'redeemed',
-  hypetrain: 'hype train',
-  stream_online: 'went live',
-  stream_offline: 'went offline',
-  other: 'event',
+const KIND_LABEL_KEY: Record<ActivityKind, string> = {
+  follow: 'activity-categories-kind-follow',
+  sub: 'activity-categories-kind-sub',
+  resub: 'activity-categories-kind-resub',
+  subgift: 'activity-categories-kind-subgift',
+  giftbomb: 'activity-categories-kind-giftbomb',
+  raid: 'activity-categories-kind-raid',
+  bits: 'activity-categories-kind-bits',
+  superchat: 'activity-categories-kind-superchat',
+  supersticker: 'activity-categories-kind-supersticker',
+  membership: 'activity-categories-kind-membership',
+  member_milestone: 'activity-categories-kind-member-milestone',
+  gift: 'activity-categories-kind-gift',
+  like: 'activity-categories-kind-like',
+  share: 'activity-categories-kind-share',
+  join: 'activity-categories-kind-join',
+  host: 'activity-categories-kind-host',
+  rant: 'activity-categories-kind-rant',
+  channelpoints: 'activity-categories-kind-channelpoints',
+  hypetrain: 'activity-categories-kind-hypetrain',
+  stream_online: 'activity-categories-kind-stream-online',
+  stream_offline: 'activity-categories-kind-stream-offline',
+  other: 'activity-categories-kind-other',
 };
 
-export function labelForKind(kind: ActivityKind): string {
-  return KIND_LABEL[kind] ?? 'event';
+export function labelForKind(kind: ActivityKind, t: TranslateFn): string {
+  return t(KIND_LABEL_KEY[kind] ?? 'activity-categories-kind-other');
 }
 
 export function activityHighlightStyle(color: string): CSSProperties {

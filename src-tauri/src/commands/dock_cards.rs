@@ -10,8 +10,12 @@ use crate::services::dock_pad::{self, PadEdit, PadView};
 use tauri::State;
 
 /// The Commands card's line when no chip draws here (the registry's `empty`).
-fn empty_line() -> &'static str {
-    crate::services::watch_dock::KINDS.iter().find(|k| k.kind == "commands").map(|k| k.empty).unwrap_or("")
+fn empty_line() -> String {
+    crate::services::watch_dock::KINDS
+        .iter()
+        .find(|k| k.kind == "commands")
+        .and_then(|k| k.empty_text())
+        .unwrap_or_default()
 }
 
 /// The pinned commands for the account's role in this room (`stream_manager_role`'s answer, the
@@ -20,7 +24,7 @@ fn empty_line() -> &'static str {
 pub fn dock_command_pad(state: State<'_, AppState>, role: Option<String>) -> Result<PadView, String> {
     let settings = state.settings.lock().map_err(|e| e.to_string())?;
     let user = user_commands(settings.extra.get("chat_commands"));
-    Ok(dock_pad::pad(settings.watch_dock.commands.as_deref(), &user, role.as_deref(), true, empty_line()))
+    Ok(dock_pad::pad(settings.watch_dock.commands.as_deref(), &user, role.as_deref(), true, &empty_line()))
 }
 
 /// Pins, unpins or moves one command. Rust reads, changes and writes `watch_dock.commands` under

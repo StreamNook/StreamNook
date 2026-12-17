@@ -95,7 +95,7 @@ export const AudioBoostControls = ({
     {note && <p className="-mt-1 mb-3 text-[11px] text-textSecondary">{note}</p>}
     <div className={boost.enabled ? '' : 'opacity-50 pointer-events-none'}>
       <div className="flex flex-wrap items-end justify-center gap-x-3.5 gap-y-4">
-        {audioBoostFaderDefs(boost).map((d) => (
+        {audioBoostFaderDefs(boost, t).map((d) => (
           <Fader
             key={d.key}
             label={d.label}

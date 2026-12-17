@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { t } from '../i18n';
 import {
-  AUTOPILOT_PAUSED_TOAST,
-  DROPS_PAGE_STOP_TOAST,
+  AUTOPILOT_PAUSED_TOAST_KEY,
+  DROPS_PAGE_STOP_TOAST_KEY,
   setAutopilotResumes,
   stopArgs,
   stoppedCollectingToast,
@@ -23,31 +24,31 @@ describe('stopArgs', () => {
 
 describe('stopToast', () => {
   it('says Autopilot is paused while Missing badges is on and it can resume', () => {
-    expect(stopToast({ collect_missing_badges: true }, DROPS_PAGE_STOP_TOAST, true)).toBe(
+    expect(stopToast({ collect_missing_badges: true }, t(DROPS_PAGE_STOP_TOAST_KEY), t, true)).toBe(
       'Autopilot is paused. Press Resume on its Right now card to carry on.',
     );
   });
   it('says Autopilot is paused while All drops is on and it can resume', () => {
-    expect(stopToast({ automation_enabled: true }, DROPS_PAGE_STOP_TOAST, true)).toBe(AUTOPILOT_PAUSED_TOAST);
+    expect(stopToast({ automation_enabled: true }, t(DROPS_PAGE_STOP_TOAST_KEY), t, true)).toBe(t(AUTOPILOT_PAUSED_TOAST_KEY));
   });
   it('only says it stopped when an older Autopilot cannot resume', () => {
-    expect(stopToast({ automation_enabled: true }, DROPS_PAGE_STOP_TOAST, false)).toBe('Autopilot stopped.');
-    expect(stopToast({ collect_missing_badges: true }, 'x', false)).toBe(DROPS_PAGE_STOP_TOAST);
+    expect(stopToast({ automation_enabled: true }, t(DROPS_PAGE_STOP_TOAST_KEY), t, false)).toBe('Autopilot stopped.');
+    expect(stopToast({ collect_missing_badges: true }, 'x', t, false)).toBe(t(DROPS_PAGE_STOP_TOAST_KEY));
   });
   it('reads whether the running Autopilot resumes from its status', () => {
     setAutopilotResumes(false);
-    expect(stopToast({ automation_enabled: true }, 'x')).toBe(DROPS_PAGE_STOP_TOAST);
+    expect(stopToast({ automation_enabled: true }, 'x', t)).toBe(t(DROPS_PAGE_STOP_TOAST_KEY));
     setAutopilotResumes(true);
-    expect(stopToast({ automation_enabled: true }, 'x')).toBe(AUTOPILOT_PAUSED_TOAST);
+    expect(stopToast({ automation_enabled: true }, 'x', t)).toBe(t(AUTOPILOT_PAUSED_TOAST_KEY));
     setAutopilotResumes(false);
   });
   it('keeps the route words when neither mode is on', () => {
-    expect(stopToast({ collect_missing_badges: false, automation_enabled: false }, DROPS_PAGE_STOP_TOAST)).toBe(
+    expect(stopToast({ collect_missing_badges: false, automation_enabled: false }, t(DROPS_PAGE_STOP_TOAST_KEY), t)).toBe(
       'Autopilot stopped.',
     );
-    expect(stopToast({}, stoppedCollectingToast('Fallout 76'))).toBe('Stopped collecting Fallout 76 drops.');
-    expect(stopToast(null, DROPS_PAGE_STOP_TOAST)).toBe('Autopilot stopped.');
-    expect(AUTOPILOT_PAUSED_TOAST).not.toMatch(/—/);
+    expect(stopToast({}, stoppedCollectingToast('Fallout 76', t), t)).toBe('Stopped collecting Fallout 76 drops.');
+    expect(stopToast(null, t(DROPS_PAGE_STOP_TOAST_KEY), t)).toBe('Autopilot stopped.');
+    expect(t(AUTOPILOT_PAUSED_TOAST_KEY)).not.toMatch(/—/);
   });
 });
 

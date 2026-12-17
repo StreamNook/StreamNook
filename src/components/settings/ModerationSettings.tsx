@@ -5,7 +5,7 @@ import { useT } from '../../i18n';
 import { Logger } from '../../utils/logger';
 import { SettingsSection, SettingsRow, SegmentedSelect, slugifyKey, usePrimitiveT } from './_primitives';
 import { Dropdown } from '../ui/Dropdown';
-import { getProfilesList } from '../../utils/chatProfiles';
+import { chatProfileDisplayName, getProfilesList } from '../../utils/chatProfiles';
 import { SubControl, SubControls } from '../plugins/settingsPageKit';
 import { MOD_LOG_CATEGORIES, MOD_LOG_STYLES, highlightContainerStyle } from '../../utils/modLogCategories';
 import { Tooltip } from '../ui/Tooltip';
@@ -170,7 +170,7 @@ const ModerationSettings = () => {
                 { value: '', label: t('common-off') },
                 ...getProfilesList(settings.chat_profiles).map((p) => ({
                   value: p.id,
-                  label: p.name,
+                  label: chatProfileDisplayName(p, t),
                 })),
               ]}
               className="w-full"
@@ -429,7 +429,7 @@ const ModerationSettings = () => {
           description="How each entry is emphasized by severity. The previews use a sample event."
         >
           <div className="grid grid-cols-3 gap-2">
-            {MOD_LOG_STYLES.map(({ key, label }) => {
+            {MOD_LOG_STYLES.map(({ key, labelKey }) => {
               const active = (mod.mod_log_highlight_style ?? 'box') === key;
               const sample = '#e5484d'; // representative (ban) color
               return (
@@ -460,7 +460,7 @@ const ModerationSettings = () => {
                   <span
                     className={`text-[11px] ${active ? 'text-text font-medium' : 'text-textSecondary'}`}
                   >
-                    {label}
+                    {t(labelKey)}
                   </span>
                 </button>
               );

@@ -10,6 +10,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Bell, BellOff, X } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
 import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import { ProviderLogo } from '../ProviderLogo';
 import { Tooltip } from '../ui/Tooltip';
 import { Logger } from '../../utils/logger';
@@ -35,6 +36,7 @@ const rowKey = (c: AlertListChannel) => `${c.provider}:${c.user_id || c.user_log
 
 export function LiveAlertChannelsModal({ onClose }: { onClose: () => void }) {
   const t = useT();
+  const fmt = useFormat();
   const motionOff = useAppStore((s) => s.settings.motion_mode) === 'off';
   const { list, failed } = useLiveAlertChannels(true);
   const [query, setQuery] = useState('');
@@ -65,7 +67,7 @@ export function LiveAlertChannelsModal({ onClose }: { onClose: () => void }) {
     : channels;
   const rawLength = useAppStore((s) => s.settings.live_notifications?.muted_live_channels?.length ?? 0);
   // The phones' opening line: undefined while loading, null when the list failed.
-  const intro = sheetIntro(list ? list.muted_count : failed ? null : undefined, rawLength);
+  const intro = sheetIntro(list ? list.muted_count : failed ? null : undefined, rawLength, t, fmt);
   // The line under Copy from Twitch: this opening's own result, or (until it
   // has one) the last copy Rust still holds, so a copy that finished after the
   // list closed is never silent. Nothing while a copy runs.
@@ -74,7 +76,7 @@ export function LiveAlertChannelsModal({ onClose }: { onClose: () => void }) {
     ? null
     : (copyLine ??
       (lastCopy
-        ? { text: copyResultText(lastCopy), undoId: lastCopy.added.length > 0 ? lastCopy.copy_id : null }
+        ? { text: copyResultText(lastCopy, t, fmt), undoId: lastCopy.added.length > 0 ? lastCopy.copy_id : null }
         : null));
 
   const press = (c: AlertListChannel, on: boolean) => {
@@ -103,16 +105,16 @@ export function LiveAlertChannelsModal({ onClose }: { onClose: () => void }) {
     setCopyLine(null);
     invoke<CopyAnswer>('copy_twitch_live_mutes')
       .then((answer) =>
-        setCopyLine({ text: copyResultText(answer), undoId: answer.added.length > 0 ? answer.copy_id : null }),
+        setCopyLine({ text: copyResultText(answer, t, fmt), undoId: answer.added.length > 0 ? answer.copy_id : null }),
       )
-      .catch((err) => setCopyLine({ text: copyErrorText(err), undoId: null }))
+      .catch((err) => setCopyLine({ text: copyErrorText(err, t), undoId: null }))
       .finally(() => setCopying(false));
   };
 
   const undoCopy = (copyId: number) => {
     invoke<number>('undo_live_mutes', { copyId })
-      .then((count) => setCopyLine({ text: undoResultText(count), undoId: null }))
-      .catch((err) => setCopyLine({ text: copyErrorText(err), undoId: null }));
+      .then((count) => setCopyLine({ text: undoResultText(count, t, fmt), undoId: null }))
+      .catch((err) => setCopyLine({ text: copyErrorText(err, t), undoId: null }));
   };
 
   return createPortal(

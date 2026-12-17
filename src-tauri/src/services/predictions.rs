@@ -16,10 +16,12 @@ use std::sync::{Mutex, OnceLock};
 use log::debug;
 use serde::Serialize;
 use serde_json::Value;
+use sn_i18n::FluentValue;
 use tauri::Emitter;
 
 use crate::services::channel_state::ChannelPoints;
 use crate::services::count_text::compact;
+use crate::services::i18n::{t, t_args};
 
 /// `{ channel_id, view }`; `view` is null once the card should go.
 pub const EVENT: &str = "prediction-state";
@@ -173,8 +175,8 @@ fn points_word(points: Option<&ChannelPoints>) -> String {
         .and_then(|p| p.name.as_deref())
         .map(str::trim)
         .filter(|n| !n.is_empty())
-        .unwrap_or("points")
-        .to_string()
+        .map(str::to_string)
+        .unwrap_or_else(|| t("rs-predictions-points"))
 }
 
 fn grouped(n: i64) -> String {
@@ -215,11 +217,11 @@ pub(crate) fn sample_view(channel_id: &str, now_ms: i64) -> (PredictionView, Bet
     let p = Prediction {
         channel_id: channel_id.to_string(),
         id: "preview-prediction".into(),
-        title: "Does he beat it first try?".into(),
+        title: t("rs-predictions-sample-title"),
         status: "ACTIVE".into(),
         outcomes: vec![
-            Outcome { id: "yes".into(), title: "Yes".into(), color: "BLUE".into(), points: 182_400, users: 312 },
-            Outcome { id: "no".into(), title: "No way".into(), color: "PINK".into(), points: 96_150, users: 141 },
+            Outcome { id: "yes".into(), title: t("rs-predictions-sample-yes"), color: "BLUE".into(), points: 182_400, users: 312 },
+            Outcome { id: "no".into(), title: t("rs-predictions-sample-no"), color: "PINK".into(), points: 96_150, users: 141 },
         ],
         window_seconds: 120,
         created_at_ms: Some(now_ms - 34_000),
@@ -261,16 +263,19 @@ fn view_of(p: &Prediction, points: Option<&ChannelPoints>, now_ms: i64) -> Predi
         })
         .collect();
     let stake_words = p.stake.as_ref().map(|s| {
-        let side = p.outcome(&s.outcome_id).map(|o| o.title.as_str()).unwrap_or("your pick");
-        format!("{} on {side}", grouped(s.points))
+        let side = p.outcome(&s.outcome_id).map(|o| o.title.clone()).unwrap_or_else(|| t("rs-predictions-your-pick"));
+        t_args(
+            "rs-predictions-stake-on",
+            &[("amount", FluentValue::from(grouped(s.points))), ("side", FluentValue::from(side.as_str()))],
+        )
     });
     let status_line = match phase {
         "open" => stake_words.clone(),
         "locked" => Some(match &stake_words {
-            Some(s) => format!("{s} · waiting for the result"),
-            None => "Waiting for the result".into(),
+            Some(s) => t_args("rs-predictions-stake-waiting", &[("stake", FluentValue::from(s.as_str()))]),
+            None => t("rs-predictions-waiting-result"),
         }),
-        "resolving" => Some("Working out the result".into()),
+        "resolving" => Some(t("rs-predictions-working-result")),
         _ => None,
     };
     let result = (phase == "ended").then(|| result_of(p, &word));
@@ -283,19 +288,22 @@ fn view_of(p: &Prediction, points: Option<&ChannelPoints>, now_ms: i64) -> Predi
         deadline_ms: if open { p.deadline_ms() } else { None },
         badge: match phase {
             "open" => None,
-            "ended" => Some("Ended".into()),
-            _ => Some("Closed".into()),
+            "ended" => Some(t("rs-predictions-ended")),
+            _ => Some(t("rs-predictions-closed")),
         },
         outcomes,
         can_predict: open,
         picked,
         status_line,
         result,
-        totals_line: format!(
-            "{} {} · {} {word}",
-            grouped(people),
-            if people == 1 { "person" } else { "people" },
-            compact(pool.max(0) as u64)
+        totals_line: t_args(
+            "rs-predictions-totals",
+            &[
+                ("count", FluentValue::from(people)),
+                ("people", FluentValue::from(grouped(people))),
+                ("pool", FluentValue::from(compact(pool.max(0) as u64))),
+                ("points", FluentValue::from(word.as_str())),
+            ],
         ),
         points_name: word,
         points_icon: points.and_then(|p| p.icon_url.clone()),
@@ -308,8 +316,11 @@ fn result_of(p: &Prediction, word: &str) -> ResultView {
     let winner = p.winning_outcome_id.as_deref().and_then(|id| p.outcome(id)).map(|o| o.title.clone());
     if p.status == "CANCELED" || winner.is_none() {
         let line = match &p.stake {
-            Some(s) => format!("Canceled · your {} {word} came back", grouped(s.points)),
-            None => "Canceled · points refunded".into(),
+            Some(s) => t_args(
+                "rs-predictions-canceled-returned",
+                &[("amount", FluentValue::from(grouped(s.points))), ("points", FluentValue::from(word))],
+            ),
+            None => t("rs-predictions-canceled-refunded"),
         };
         return ResultView { tone: "refunded", line };
     }
@@ -318,23 +329,51 @@ fn result_of(p: &Prediction, word: &str) -> ResultView {
         (Some(_), Some(r)) if r.kind == "WIN" => ResultView {
             tone: "won",
             line: match r.points_won {
-                Some(won) if won > 0 => format!("{winner} won · you won {} {word}", grouped(won)),
-                _ => format!("{winner} won · you called it"),
+                Some(won) if won > 0 => t_args(
+                    "rs-predictions-result-won-amount",
+                    &[
+                        ("winner", FluentValue::from(winner.as_str())),
+                        ("amount", FluentValue::from(grouped(won))),
+                        ("points", FluentValue::from(word)),
+                    ],
+                ),
+                _ => t_args("rs-predictions-result-called-it", &[("winner", FluentValue::from(winner.as_str()))]),
             },
         },
-        (Some(s), Some(r)) if r.kind == "LOSE" => {
-            ResultView { tone: "lost", line: format!("{winner} won · you lost {}", grouped(s.points)) }
-        }
+        (Some(s), Some(r)) if r.kind == "LOSE" => ResultView {
+            tone: "lost",
+            line: t_args(
+                "rs-predictions-result-lost",
+                &[("winner", FluentValue::from(winner.as_str())), ("amount", FluentValue::from(grouped(s.points)))],
+            ),
+        },
         (Some(s), Some(r)) if r.kind == "REFUND" => ResultView {
             tone: "refunded",
-            line: format!("{winner} won · your {} {word} came back", grouped(s.points)),
+            line: t_args(
+                "rs-predictions-result-refunded",
+                &[
+                    ("winner", FluentValue::from(winner.as_str())),
+                    ("amount", FluentValue::from(grouped(s.points))),
+                    ("points", FluentValue::from(word)),
+                ],
+            ),
         },
         // A stake with no result yet: judged from the side it is on.
-        (Some(s), None) if Some(s.outcome_id.as_str()) == p.winning_outcome_id.as_deref() => {
-            ResultView { tone: "won", line: format!("{winner} won · you called it") }
-        }
-        (Some(s), None) => ResultView { tone: "lost", line: format!("{winner} won · you lost {}", grouped(s.points)) },
-        _ => ResultView { tone: "ended", line: format!("{winner} won") },
+        (Some(s), None) if Some(s.outcome_id.as_str()) == p.winning_outcome_id.as_deref() => ResultView {
+            tone: "won",
+            line: t_args("rs-predictions-result-called-it", &[("winner", FluentValue::from(winner.as_str()))]),
+        },
+        (Some(s), None) => ResultView {
+            tone: "lost",
+            line: t_args(
+                "rs-predictions-result-lost",
+                &[("winner", FluentValue::from(winner.as_str())), ("amount", FluentValue::from(grouped(s.points)))],
+            ),
+        },
+        _ => ResultView {
+            tone: "ended",
+            line: t_args("rs-predictions-result-winner", &[("winner", FluentValue::from(winner.as_str()))]),
+        },
     }
 }
 
@@ -390,17 +429,22 @@ fn bet_of(p: &Prediction, outcome_id: &str, asked: Option<&str>, points: Option<
     let wanted = digits.parse::<i64>().unwrap_or(10);
     let amount = wanted.clamp(1, max.max(1));
     let side = p.outcome(outcome_id);
-    let side_title = side.map(|o| o.title.clone()).unwrap_or_else(|| "this side".into());
+    let side_title = side.map(|o| o.title.clone()).unwrap_or_else(|| t("rs-predictions-this-side"));
     let topping_up = p.stake.as_ref().is_some_and(|s| s.outcome_id == outcome_id);
     let problem = if !p.open_at(now_ms) {
-        Some("Predictions are closed".to_string())
+        Some(t("rs-predictions-closed-problem"))
     } else if side.is_none() {
-        Some("That side is gone".to_string())
+        Some(t("rs-predictions-side-gone"))
     } else if p.stake.as_ref().is_some_and(|s| s.outcome_id != outcome_id) {
-        let mine = p.stake.as_ref().and_then(|s| p.outcome(&s.outcome_id)).map(|o| o.title.as_str()).unwrap_or("the other side");
-        Some(format!("You already picked {mine}"))
+        let mine = p
+            .stake
+            .as_ref()
+            .and_then(|s| p.outcome(&s.outcome_id))
+            .map(|o| o.title.clone())
+            .unwrap_or_else(|| t("rs-predictions-other-side"));
+        Some(t_args("rs-predictions-already-picked", &[("side", FluentValue::from(mine.as_str()))]))
     } else if balance == Some(0) {
-        Some(format!("You have no {word} yet"))
+        Some(t_args("rs-predictions-no-points", &[("points", FluentValue::from(word.as_str()))]))
     } else {
         None
     };
@@ -413,7 +457,7 @@ fn bet_of(p: &Prediction, outcome_id: &str, asked: Option<&str>, points: Option<
         .map(|n| BetPreset { label: compact(n as u64), amount: n })
         .collect();
     if max > 0 && max != 1_000 {
-        presets.push(BetPreset { label: "Max".into(), amount: max });
+        presets.push(BetPreset { label: t("rs-predictions-max"), amount: max });
     }
     BetView {
         amount,
@@ -421,15 +465,42 @@ fn bet_of(p: &Prediction, outcome_id: &str, asked: Option<&str>, points: Option<
         presets,
         ok: problem.is_none(),
         problem,
-        button: if topping_up { format!("Add {amount_words} to {side_title}") } else { format!("Predict {amount_words} on {side_title}") },
-        win_line: format!("Win up to {}", grouped(win)),
-        confirm_title: if topping_up {
-            format!("Add {amount_words} {word} to {side_title}?")
+        button: if topping_up {
+            t_args(
+                "rs-predictions-add-button",
+                &[("amount", FluentValue::from(amount_words.as_str())), ("side", FluentValue::from(side_title.as_str()))],
+            )
         } else {
-            format!("Predict {amount_words} {word} on {side_title}?")
+            t_args(
+                "rs-predictions-predict-button",
+                &[("amount", FluentValue::from(amount_words.as_str())), ("side", FluentValue::from(side_title.as_str()))],
+            )
         },
-        confirm_line: format!("Win up to {} if {side_title} wins.", grouped(win)),
-        confirm_note: (!topping_up).then(|| "You can add more later, but you can't switch sides.".to_string()),
+        win_line: t_args("rs-predictions-win-up-to", &[("amount", FluentValue::from(grouped(win)))]),
+        confirm_title: if topping_up {
+            t_args(
+                "rs-predictions-confirm-add",
+                &[
+                    ("amount", FluentValue::from(amount_words.as_str())),
+                    ("points", FluentValue::from(word.as_str())),
+                    ("side", FluentValue::from(side_title.as_str())),
+                ],
+            )
+        } else {
+            t_args(
+                "rs-predictions-confirm-predict",
+                &[
+                    ("amount", FluentValue::from(amount_words.as_str())),
+                    ("points", FluentValue::from(word.as_str())),
+                    ("side", FluentValue::from(side_title.as_str())),
+                ],
+            )
+        },
+        confirm_line: t_args(
+            "rs-predictions-confirm-win",
+            &[("amount", FluentValue::from(grouped(win))), ("side", FluentValue::from(side_title.as_str()))],
+        ),
+        confirm_note: (!topping_up).then(|| t("rs-predictions-confirm-note")),
         balance_line: balance.map(|b| format!("{} {word}", grouped(b))),
     }
 }
@@ -691,7 +762,7 @@ pub async fn bet(channel_id: &str, outcome_id: &str, amount: Option<&str>) -> Op
 /// prediction first, so a closed window or the other side is refused here.
 pub async fn predict(channel_id: &str, outcome_id: &str, amount: i64) -> PredictOutcome {
     let Some(p) = state().get(channel_id).cloned() else {
-        return PredictOutcome { success: false, message: "This prediction is over".into(), view: None };
+        return PredictOutcome { success: false, message: t("rs-predictions-over"), view: None };
     };
     let points = points_for(channel_id).await;
     let words = bet_of(&p, outcome_id, Some(&amount.to_string()), points.as_ref(), now_ms());
@@ -719,7 +790,17 @@ pub async fn predict(channel_id: &str, outcome_id: &str, amount: i64) -> Predict
             let amount = grouped(words.amount);
             PredictOutcome {
                 success: true,
-                message: if topping_up { format!("Added {amount} to {side}") } else { format!("Predicted {amount} on {side}") },
+                message: if topping_up {
+                    t_args(
+                        "rs-predictions-added",
+                        &[("amount", FluentValue::from(amount.as_str())), ("side", FluentValue::from(side.as_str()))],
+                    )
+                } else {
+                    t_args(
+                        "rs-predictions-predicted",
+                        &[("amount", FluentValue::from(amount.as_str())), ("side", FluentValue::from(side.as_str()))],
+                    )
+                },
                 view: view_now(channel_id).await,
             }
         }
@@ -731,12 +812,12 @@ pub async fn predict(channel_id: &str, outcome_id: &str, amount: i64) -> Predict
 fn failure_words(error: &str) -> String {
     let code = error.rsplit(':').next().unwrap_or("").trim();
     match code {
-        "NOT_ENOUGH_POINTS" => "You don't have enough points".into(),
-        "EVENT_NOT_ACTIVE" | "PREDICTION_LOCKED" | "EVENT_LOCKED" => "Predictions are closed".into(),
-        "MAX_POINTS_PER_EVENT" | "TOO_MANY_POINTS" => "That's more than one prediction can take".into(),
-        "DUPLICATE_TRANSACTION" => "Already sent".into(),
-        _ if error.contains("token") => "Sign in to Twitch drops to predict".into(),
-        _ => "Couldn't place the prediction. Try again".into(),
+        "NOT_ENOUGH_POINTS" => t("rs-predictions-err-not-enough"),
+        "EVENT_NOT_ACTIVE" | "PREDICTION_LOCKED" | "EVENT_LOCKED" => t("rs-predictions-closed-problem"),
+        "MAX_POINTS_PER_EVENT" | "TOO_MANY_POINTS" => t("rs-predictions-err-too-many"),
+        "DUPLICATE_TRANSACTION" => t("rs-predictions-err-duplicate"),
+        _ if error.contains("token") => t("rs-predictions-err-sign-in"),
+        _ => t("rs-predictions-err-failed"),
     }
 }
 

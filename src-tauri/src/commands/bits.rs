@@ -8,6 +8,7 @@ use tauri::{Emitter, State};
 use crate::models::settings::AppState;
 use crate::rt::AppHandle;
 use crate::services::bits::{self, CheerOutcome};
+use crate::services::i18n::t;
 use crate::services::irc_service::{channel_cheermote_set, IrcService};
 use crate::services::twitch_web_gql::web_session_token;
 
@@ -161,14 +162,14 @@ pub async fn send_cheer(
     continue_anyway: Option<bool>,
 ) -> Result<CheerOutcome, String> {
     let key = channel_login.trim().trim_start_matches('#').to_ascii_lowercase();
-    let set = channel_cheermote_set(&key).ok_or("This channel's cheermotes haven't loaded yet. Try again in a moment.")?;
+    let set = channel_cheermote_set(&key).ok_or_else(|| t("rs-bits-cheermotes-not-loaded"))?;
     let cheers = bits::scan(&text, &set);
     if cheers.count == 0 {
-        return Err("There's no cheer in this message.".to_string());
+        return Err(t("rs-bits-no-cheer"));
     }
     let ch = bits::channel_bits(&key).await?;
     if !ch.enabled {
-        return Err("This channel has bits turned off.".to_string());
+        return Err(t("rs-bits-disabled"));
     }
     let check = bits::check_for(&state.twitch_auth, &text, &key, &channel_id, &set, &cheers, &ch, true, true).await;
     if let Some(problem) = check.problems.first() {
@@ -224,7 +225,7 @@ pub fn open_bits_window(app: AppHandle) -> Result<String, String> {
 #[cfg(target_os = "android")]
 #[tauri::command]
 pub async fn open_bits_window(app: AppHandle) -> Result<String, String> {
-    crate::twitch_login_plugin::open_overlay(&app, GET_BITS_URL, "Get Bits")?;
+    crate::twitch_login_plugin::open_overlay(&app, GET_BITS_URL, &t("rs-bits-get-bits"))?;
     Ok("bits".to_string())
 }
 

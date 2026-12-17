@@ -44,7 +44,7 @@ export default function ChannelAboutReveal({ enabled, channelLogin, children }: 
   const playerOverlayButtons = useAppStore((s) => s.settings.player_overlay_buttons);
   // Platform vocabulary: YouTube calls the free relationship "Subscribe" and the
   // paid one "Join", which is the exact inverse of Twitch's wording.
-  const terms = platformTerms(streamProvider(currentStream));
+  const terms = platformTerms(streamProvider(currentStream), t);
   const openStreamerMedia = useAppStore((s) => s.openStreamerMedia);
 
   // Never reveal over a fullscreen stream. Best-effort via the Tauri window

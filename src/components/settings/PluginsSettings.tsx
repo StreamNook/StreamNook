@@ -464,7 +464,7 @@ const PluginsSettings = () => {
                         {entry.needs_app
                           ? t('plugins-settings-needs-app', { version: entry.needs_app })
                           : isBusy
-                            ? installProgressLabel(progress[entry.id])
+                            ? installProgressLabel(progress[entry.id], t)
                             : hasUpdate
                               ? t('plugins-settings-update')
                               : t('plugins-settings-get')}
@@ -641,7 +641,7 @@ const PluginsSettings = () => {
                 <Reveal open={confirmUninstall === plugin.id}>
                   <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2">
                     <span className="text-[12px] text-textPrimary">
-                      {uninstallCopy(plugin)}
+                      {uninstallCopy(plugin, t)}
                     </span>
                     <div className="flex flex-shrink-0 gap-2">
                       <Chip label={t('common-cancel')} onClick={() => setConfirmUninstall(null)} />
@@ -664,7 +664,7 @@ const PluginsSettings = () => {
                     <div className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-textMuted">
                       {t('plugins-settings-what-it-can-do')}
                     </div>
-                    {capabilityLines(plugin.granted).map((line) => (
+                    {capabilityLines(plugin.granted, t).map((line) => (
                       <div key={line.text} className="flex items-baseline gap-2 px-3 py-1">
                         <span
                           className={`h-1 w-1 flex-shrink-0 translate-y-[-2px] rounded-full ${

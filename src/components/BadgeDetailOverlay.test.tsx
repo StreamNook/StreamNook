@@ -53,7 +53,8 @@ vi.mock('./drops/ChannelPickerModal', () => ({
 import { invoke } from '@tauri-apps/api/core';
 import BadgeDetailOverlay from './BadgeDetailOverlay';
 import type { SelectedBadge } from './BadgeDetailSlot';
-import { BADGE_LOAD_FAILED_TEXT, BADGE_NOT_FOUND_TEXT } from '../utils/badgeLinkOpen';
+import { BADGE_LOAD_FAILED_KEY, BADGE_NOT_FOUND_KEY } from '../utils/badgeLinkOpen';
+import { t } from '../i18n';
 
 const badge = {
   id: '2',
@@ -179,15 +180,15 @@ describe('BadgeDetailOverlay with a link placeholder', () => {
 
   it('missing: the not-found words and no button in the body', async () => {
     await show(link('missing'));
-    expect(text()).toContain(BADGE_NOT_FOUND_TEXT);
+    expect(text()).toContain(t(BADGE_NOT_FOUND_KEY));
     expect(q('.custom-scrollbar button')).toBeNull();
     expect(q('.animate-pulse')).toBeNull();
   });
 
   it('failed: the could-not-load words and one Try again that asks the owner to read again', async () => {
     await show(link('failed'));
-    expect(text()).toContain(BADGE_LOAD_FAILED_TEXT);
-    expect(text()).not.toContain(BADGE_NOT_FOUND_TEXT);
+    expect(text()).toContain(t(BADGE_LOAD_FAILED_KEY));
+    expect(text()).not.toContain(t(BADGE_NOT_FOUND_KEY));
     await click(q('.custom-scrollbar button'));
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(onRetry).toHaveBeenCalledWith('clover/2');
@@ -219,7 +220,7 @@ describe('BadgeDetailOverlay with a link placeholder', () => {
     await show(link('failed', 2, true));
     await show(link('loading', 3, false, 'other/1'));
     expect(text()).toContain('Loading badge');
-    expect(text()).not.toContain(BADGE_LOAD_FAILED_TEXT);
+    expect(text()).not.toContain(t(BADGE_LOAD_FAILED_KEY));
     expect(q('.custom-scrollbar button')).toBeNull();
   });
 
@@ -229,7 +230,7 @@ describe('BadgeDetailOverlay with a link placeholder', () => {
     await show(link('loading', 2, true));
     await show(link('loading', 3));
     expect(text()).toContain('Loading badge');
-    expect(text()).not.toContain(BADGE_LOAD_FAILED_TEXT);
+    expect(text()).not.toContain(t(BADGE_LOAD_FAILED_KEY));
   });
 
   it('keeps the same card and backdrop when the badge arrives', async () => {

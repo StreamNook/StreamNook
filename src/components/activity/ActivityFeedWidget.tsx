@@ -537,7 +537,7 @@ const ActivityRow = memo(function ActivityRow({
       <div className="flex items-center gap-1.5">
         <ActorIdentity e={e} badgeRank={badgeRank} />
         <span className="flex-shrink-0 text-textMuted" style={{ fontSize: '0.85em' }}>
-          {labelForKind(e.kind)}
+          {labelForKind(e.kind, t)}
         </span>
         {isPrime ? (
           <>
@@ -638,7 +638,7 @@ function FoldedActivity({
             className="flex min-w-0 flex-1 items-center gap-1.5"
           >
             <ActorIdentity e={latest} badgeRank={badgeRank} />
-            <span className="shrink-0 text-textMuted">{gifted > 0 ? t('activity-feed-widget-gifted') : labelForKind(latest.kind)}</span>
+            <span className="shrink-0 text-textMuted">{gifted > 0 ? t('activity-feed-widget-gifted') : labelForKind(latest.kind, t)}</span>
             {said && <span className="min-w-0 truncate font-semibold text-textPrimary">{said}</span>}
           </motion.span>
           {count > 1 && <span className="shrink-0 text-[11.5px] tabular-nums text-textMuted">{t('activity-feed-widget-new', { count })}</span>}
@@ -1015,7 +1015,7 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
                         )}
                       </span>
                       <span className={`capitalize ${shown ? 'text-textSecondary' : 'text-textMuted line-through'}`}>
-                        {labelForKind(kind)}
+                        {labelForKind(kind, t)}
                       </span>
                     </button>
                   );

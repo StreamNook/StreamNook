@@ -13,6 +13,7 @@ import { SevenTvAvatar } from './SevenTvAvatar';
 import { Tooltip } from './ui/Tooltip';
 import { useTitleBarAutoHide } from '../hooks/useTitleBarAutoHide';
 import { useT } from '../i18n';
+import { useFormat } from '../i18n/format';
 import { Rich } from '../i18n/Rich';
 
 /** Until a room answers (or for a channel with no room, like a Kick tile):
@@ -127,6 +128,7 @@ export function OfflineCard({
   part = 'all',
 }: OfflineCardProps) {
   const t = useT();
+  const fmt = useFormat();
   const name = room?.display_name || fallbackName;
   const avatar = room?.avatar_url || fallbackAvatar;
   const vod = onPlayVod ? (room?.latest_vod ?? null) : null;
@@ -135,7 +137,7 @@ export function OfflineCard({
   const state: 'offline' | 'live' | 'joining' = joining ? 'joining' : live ? 'live' : 'offline';
   const facts =
     state === 'offline'
-      ? [lastLiveLabel(room?.last_live_at), room?.last_category].filter(Boolean).join(' · ')
+      ? [lastLiveLabel(room?.last_live_at, t), room?.last_category].filter(Boolean).join(' · ')
       : [live?.game_name, live?.title].filter(Boolean).join(' · ');
   const face = compact ? 'h-9 w-9' : 'h-11 w-11';
   // The bounce box takes the emote's own shape (7TV's is square, FFZ's
@@ -227,13 +229,13 @@ export function OfflineCard({
                   : vod.category
                     ? 'offline-card-watch-category'
                     : 'offline-card-watch',
-                { category: vod.category ?? '', when: agoLabel(vod.created_at) ?? t('offline-card-last-time') },
+                { category: vod.category ?? '', when: agoLabel(vod.created_at, t) ?? t('offline-card-last-time') },
               )}
             </span>
             <span className="shrink-0 tabular-nums text-textSecondary">
               {vod.resume_secs != null
                 ? t('offline-card-resume-at', { time: formatVodTime(vod.resume_secs) })
-                : durationLabel(vod.length_seconds)}
+                : durationLabel(vod.length_seconds, t)}
             </span>
             {/* How far in, the same bar a VOD card carries. Rust picked the
                 position; the room starts the VOD there. */}
@@ -271,7 +273,7 @@ export function OfflineCard({
                 <span className="truncate">
                   <Rich
                     id="offline-card-next-stream"
-                    args={{ when: nextStreamLabel(next.start_at) ?? '' }}
+                    args={{ when: nextStreamLabel(next.start_at, t, fmt) ?? '' }}
                     tags={{ when: (c) => <span className="text-textPrimary">{c}</span> }}
                   />
                   {next.category ? ` · ${next.category}` : ''}

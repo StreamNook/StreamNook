@@ -3,6 +3,7 @@
 // emit a Tauri event instead. Main-window listeners live in `utils/multichatTrayBridge.ts`.
 
 import { useAppStore } from '../stores/AppStore';
+import { t as translate } from '../i18n';
 import { Logger } from './logger';
 
 export const POPOUT_HASH_PREFIXES = [
@@ -59,7 +60,7 @@ export function showTwitchProfile(target: TwitchProfileTarget): void {
     user_id: target.id,
     user_name: target.displayName,
     user_login: target.login,
-    title: `${target.displayName}'s Profile`,
+    title: translate('open-badges-in-main-profile-title', { name: target.displayName }),
     viewer_count: 0,
     game_name: '',
     thumbnail_url: target.avatarUrl ?? '',

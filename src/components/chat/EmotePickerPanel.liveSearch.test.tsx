@@ -40,6 +40,7 @@ vi.mock('framer-motion', () => ({
 
 vi.mock('../../utils/platform', () => ({
   IS_MOBILE: false,
+  IS_MAC: false,
   IMG_DECODING: 'async',
 }));
 

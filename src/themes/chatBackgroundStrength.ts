@@ -301,8 +301,8 @@ export function chatBackgroundLimit(
   return { token: tightest.token, ground: tightest.ground, text: tightest.text, ratio: tightest.ratio };
 }
 
-/** The tag on the chat background setting for a style held faint by contrast; the phones show the same words. */
-export const CHAT_BACKGROUND_FAINT_TAG = 'Faint on this theme';
+/** The catalog key for the tag on the chat background setting for a style held faint by contrast; the phones show the same words. */
+export const CHAT_BACKGROUND_FAINT_TAG_KEY = 'chat-background-strength-faint';
 
 /** Faint only when text contrast holds the style back, so the note's reason is always true. */
 export function chatBackgroundFaint(

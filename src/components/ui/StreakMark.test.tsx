@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { StreakMark } from './StreakMark';
 import { streakWording } from '../../utils/streakWording';
+import { t } from '../../i18n';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -32,7 +33,7 @@ describe('StreakMark', () => {
     expect(mark.firstElementChild?.tagName.toLowerCase()).toBe('svg');
     expect(mark.textContent).toBe('12');
     expect(mark.getAttribute('aria-label')).toBe('12-stream watch streak');
-    expect(streakWording(1)).toBe('1-stream watch streak');
+    expect(streakWording(1, t)).toBe('1-stream watch streak');
     expect(mark.className).toContain('tabular-nums');
   });
 
@@ -63,7 +64,7 @@ describe('StreakMark', () => {
     const home = source('Home.tsx');
     const nameLine = home.indexOf('<h4 className="min-w-0 text-sm font-semibold text-textPrimary truncate');
     const streak = home.indexOf('<StreakMark count={offlineStreak}');
-    const lastLive = home.indexOf('{lastLiveLabel(lastOnline)}');
+    const lastLive = home.indexOf('{lastLiveLabel(lastOnline, t)}');
     expect(nameLine).toBeGreaterThan(0);
     expect(streak).toBeGreaterThan(nameLine);
     expect(streak).toBeLessThan(lastLive);

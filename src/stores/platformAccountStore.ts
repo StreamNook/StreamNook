@@ -5,6 +5,7 @@ import { useAppStore } from './AppStore';
 import { useFollowsStore } from './followsStore';
 import { Logger } from '../utils/logger';
 import { useAccountRosterStore, type AccountRoster, type RosterAccount } from './accountRosterStore';
+import { t as translate } from '../i18n';
 
 /**
  * Connection state for the platforms that have an account you can connect.
@@ -71,10 +72,6 @@ const IDLE: PlatformAccountState = {
 };
 
 const STEP_CLEAR_MS = 6000;
-/** Progress messages, as opposed to outcome messages. Only these get cleared when
- *  the flow finishes — an outcome ("Sign-in was not completed") owns its own
- *  lifetime and must not be wiped the instant it appears. */
-const PROGRESS_STEPS = ['Waiting for you to sign in…', 'Getting your channels…'];
 
 /**
  * What to tell the user when a connect did not finish.
@@ -85,8 +82,8 @@ const PROGRESS_STEPS = ['Waiting for you to sign in…', 'Getting your channels�
  */
 const signInReason = (e: unknown): string => {
   const raw = String((e as { message?: string } | null)?.message ?? e).trim();
-  if (!raw || raw === 'undefined' || raw.length > 160) return 'Sign-in was not completed';
-  if (/cancel/i.test(raw)) return 'Sign-in was cancelled';
+  if (!raw || raw === 'undefined' || raw.length > 160) return translate('platform-account-store-signin-incomplete');
+  if (/cancel/i.test(raw)) return translate('platform-account-store-signin-cancelled');
   return raw.charAt(0).toUpperCase() + raw.slice(1);
 };
 
@@ -163,8 +160,9 @@ export const usePlatformAccountStore = create<PlatformAccountStore>((set, get) =
 
     connect: async (provider) => {
       if (get()[provider].busy || !get()[provider].canSignIn) return;
-      patch(provider, { busy: true, step: 'Waiting for you to sign in…' });
+      patch(provider, { busy: true, step: translate('platform-account-store-waiting-sign-in') });
       let reported = false;
+      let hasOutcomeStep = false;
       try {
         if (provider === 'kick') {
           // ONE window takes consent and then promotes the login into a kick.com
@@ -179,20 +177,20 @@ export const usePlatformAccountStore = create<PlatformAccountStore>((set, get) =
           // so without the second the Following tab stays empty and connecting
           // looks like it did nothing.
           await platformAccounts.beginYoutubeSession();
-          patch(provider, { step: 'Getting your channels…' });
+          patch(provider, { step: translate('platform-account-store-getting-channels') });
           try {
             await useFollowsStore.getState().syncYouTube();
           } catch (e) {
             // Reading the channels failing does not un-sign-you-in, so it is
             // reported on its own rather than failing the whole connection.
             Logger.warn('[platform] youtube channels could not be read:', e);
-            transientStep(provider, 'Signed in, but no channels came back');
+            hasOutcomeStep = true;
+            transientStep(provider, translate('platform-account-store-no-channels'));
           }
         }
         // Clear only if we're still showing progress; an outcome message set by
         // the inner catch above must survive to be read.
-        const step = get()[provider].step;
-        if (step && PROGRESS_STEPS.includes(step)) patch(provider, { step: null });
+        if (!hasOutcomeStep) patch(provider, { step: null });
       } catch (e) {
         Logger.warn(`[platform] ${provider} sign-in failed:`, e);
         const reason = signInReason(e);
@@ -209,7 +207,7 @@ export const usePlatformAccountStore = create<PlatformAccountStore>((set, get) =
       // returns without error, yet holds no token, so the row would fall back
       // to "Not signed in" with nothing said about why.
       if (provider === 'kick' && !reported && !get().kick.connected) {
-        const reason = 'Sign-in was not completed';
+        const reason = translate('platform-account-store-signin-incomplete');
         transientStep(provider, reason);
         useAppStore.getState().addToast(reason, 'error');
       }
@@ -237,13 +235,13 @@ export const usePlatformAccountStore = create<PlatformAccountStore>((set, get) =
 
     resyncYoutube: async () => {
       if (get().youtube.busy) return;
-      patch('youtube', { busy: true, step: 'Checking your channels…' });
+      patch('youtube', { busy: true, step: translate('platform-account-store-checking-channels') });
       try {
         const { imported } = await useFollowsStore.getState().syncYouTube();
-        transientStep('youtube', `${imported} channel${imported === 1 ? '' : 's'}`);
+        transientStep('youtube', translate('platform-account-store-channels-imported', { count: imported }));
       } catch (e) {
         Logger.warn('[platform] youtube resync failed:', e);
-        transientStep('youtube', 'Could not read your channels');
+        transientStep('youtube', translate('platform-account-store-channels-failed'));
       }
       patch('youtube', { busy: false });
     },

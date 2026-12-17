@@ -33,6 +33,7 @@ import type { PlaybackAdapt } from '../utils/linkAdapt';
 import { WATCHABLE_PROVIDERS, type ProviderId, type ProviderCategory } from '../types/providers';
 import { takePreloadedSettings } from '../bootPreload';
 import { settleFirstSettings } from '../utils/settingsOnceLoaded';
+import { t as translate } from '../i18n';
 import { exitPlayerFullscreen, setWindowFullscreen } from '../utils/windowFullscreen';
 import { useAccountRosterStore } from './accountRosterStore';
 import { twitchSignInReason } from '../utils/twitchSignIn';
@@ -1017,7 +1018,7 @@ function ensureWatchSessionListeners(set: StoreSet, get: StoreGet): void {
     // notice (or during it) stays closed; the raid must not reopen the layer.
     if (IS_MOBILE && !raidFollowAllowed(get())) return;
     Logger.debug(`[WatchSession] Raid detected, joining ${target.user_login}`);
-    get().addToast(`Raid starting! Joining ${target.user_login}...`, 'info');
+    get().addToast(translate('app-store-raid-starting', { channel: target.user_login }), 'info');
     await new Promise((resolve) => setTimeout(resolve, 1500));
     if (IS_MOBILE && !raidFollowAllowed(get())) {
       Logger.debug('[WatchSession] Stream closed during the raid notice; not following');
@@ -1144,7 +1145,12 @@ function ensureWatchSessionListeners(set: StoreSet, get: StoreGet): void {
     const { type, status, error } = event.payload;
     Logger.error(`[EventSub] Subscription failed: ${type} (HTTP ${status}): ${error}`);
     if (type === 'channel.moderate') {
-      get().addToast(`Couldn't start mod logs: ${error || 'subscription failed'} (HTTP ${status})`, 'warning');
+      get().addToast(
+        error
+          ? translate('app-store-mod-logs-failed-detail', { error, status })
+          : translate('app-store-mod-logs-failed', { status }),
+        'warning',
+      );
     }
   });
 }
@@ -1224,7 +1230,7 @@ async function applyOfflineDecision(
         Logger.debug(`[AutoSwitch] Switched to ${decision.stream.user_name}`);
       } catch (e) {
         Logger.error('[AutoSwitch] Error during auto-switch:', e);
-        get().addToast('Auto-switch failed. Please select a new stream manually.', 'error');
+        get().addToast(translate('app-store-auto-switch-failed'), 'error');
       } finally {
         set({ isAutoSwitching: false });
       }
@@ -1728,17 +1734,17 @@ async function startProviderStream(
     const offline = seed?.is_live === false;
     if (!offline && !signInOffered) {
       get().addToast(
-        specificReason ?? "Couldn't play this stream, showing chat only",
+        specificReason ?? translate('app-store-stream-chat-only'),
         specificReason ? 'warning' : 'error',
       );
     }
     await keepProviderChat(
       shown,
       offline
-        ? `${name} is offline. Chat keeps running.`
+        ? translate('app-store-offline-chat-running', { name })
         : specificReason
-          ? `${specificReason} Chat keeps running.`
-          : "Couldn't play this stream. Chat keeps running.",
+          ? translate('app-store-reason-chat-running', { reason: specificReason })
+          : translate('app-store-failed-chat-running'),
       set,
     );
     if (superseded()) return true;
@@ -1815,7 +1821,7 @@ async function startProviderStream(
       const canSignIn = usePlatformAccountStore.getState()[signIn.provider].canSignIn;
       const action = canSignIn
         ? {
-            label: 'Sign in',
+            label: translate('common-sign-in'),
             onClick: () => {
               void (async () => {
                 await usePlatformAccountStore.getState().connect(signIn.provider);
@@ -1840,7 +1846,7 @@ async function startProviderStream(
       ? message
       : undefined;
     if (await keepChatOnFailure(false, gatedReason)) return;
-    get().addToast(gatedReason ?? `Failed to start stream: ${message}`, gatedReason ? 'warning' : 'error');
+    get().addToast(gatedReason ?? translate('app-store-start-stream-failed', { error: message }), gatedReason ? 'warning' : 'error');
   } finally {
     // Only the winning start owns the spinner. A superseded call clearing it
     // here would blank the loading state while the real start is still running.
@@ -2441,7 +2447,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       return null;
     });
     if (!decision) {
-      state.addToast('Auto-switch failed. Please select a new stream manually.', 'error');
+      state.addToast(translate('app-store-auto-switch-failed'), 'error');
       return;
     }
     await applyOfflineDecision(decision, currentStream, set, get);
@@ -2643,7 +2649,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         Logger.warn('Could not refresh followed streams:', e);
         const state = get();
         if (!state.isAuthenticated && state.showLiveStreamsOverlay) {
-          state.addToast('Please log in to Twitch to view your followed streams', 'warning');
+          state.addToast(translate('app-store-login-for-followed'), 'warning');
         }
       }
     })().finally(() => {
@@ -2866,7 +2872,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     } catch (e: unknown) {
       Logger.error(`Failed to start ${type}:`, e);
-      get().addToast(`Failed to load ${type}: ${String(e)}`, 'error');
+      get().addToast(
+        type === 'clip'
+          ? translate('app-store-load-clip-failed', { error: String(e) })
+          : translate('app-store-load-video-failed', { error: String(e) }),
+        'error',
+      );
       set({ isHomeActive: true, currentMediaType: null, currentStream: null, streamUrl: null, activeQuality: null, vodPlayback: null, liveRewind: null, liveRewindAvailable: null, liveRewindAnchor: null, liveLeftOffSecs: null, liveRewindReason: null, offlineRoom: null, offlineRoomLive: null, offlineRoomJoining: false });
     } finally {
       set({ isLoading: false });
@@ -2879,7 +2890,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const channel = currentStream.user_login;
     if (!channel) return;
     if (get().liveRewindAvailable === false) {
-      get().addToast(`${currentStream.user_name || channel} has VODs turned off, so this broadcast can't be rewound`, 'info');
+      get().addToast(translate('app-store-rewind-vods-off', { name: currentStream.user_name || channel }), 'info');
       return;
     }
     // A relay swap is a playback start: it takes a turn in the same sequence
@@ -2926,7 +2937,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch (e) {
       set({ isRestartingStream: false });
       Logger.warn('[Rewind] failed:', e);
-      get().addToast(`Could not rewind: ${String(e)}`, 'error');
+      get().addToast(translate('app-store-rewind-failed', { error: String(e) }), 'error');
     }
   },
   returnToLive: async () => {
@@ -2973,7 +2984,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       // the broadcast ended while we were in the recording. Run the normal
       // offline flow (auto-switch / offline chat) instead of leaving a
       // finished recording labelled live with no way back.
-      get().addToast('The broadcast has ended', 'info');
+      get().addToast(translate('app-store-broadcast-ended'), 'info');
       void get().handleStreamOffline();
     }
   },
@@ -3136,7 +3147,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           currentStream: streamInfo,
           isRestartingStream: false,
         });
-        if (!quiet) get().addToast('Stream restarted with new settings', 'success', undefined, { notice: 'stream_restarted' });
+        if (!quiet) get().addToast(translate('app-store-stream-restarted'), 'success', undefined, { notice: 'stream_restarted' });
       } catch (e) {
         Logger.error(`[${provider}] Failed to restart:`, e);
         set({ isRestartingStream: false });
@@ -3205,7 +3216,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
       set({ streamUrl: result.url, activeQuality: result.quality, adSource: adSourceFrom(result), availableQualities: result.available ?? [], sourceQuality: result.source_quality ?? null, playbackKind: 'hls', currentStream: streamInfo, vodPlayback: null, liveRewind: null, isRestartingStream: false });
 
-      if (!quiet) get().addToast('Stream restarted with new settings', 'success', undefined, { notice: 'stream_restarted' });
+      if (!quiet) get().addToast(translate('app-store-stream-restarted'), 'success', undefined, { notice: 'stream_restarted' });
     } catch (e) {
       Logger.error('[Stream] Failed to restart:', e);
 
@@ -3227,7 +3238,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         Logger.warn('[Stream] Liveness check after failed restart errored:', checkError);
       }
 
-      if (!quiet) get().addToast('Failed to restart stream', 'error');
+      if (!quiet) get().addToast(translate('app-store-restart-stream-failed'), 'error');
 
       try {
         await get().startStream(channel, streamInfo);
@@ -3487,17 +3498,17 @@ export const useAppStore = create<AppState>((set, get) => ({
         isRestartingStream: false,
       });
       if (qualitiesEquivalent(quality, result.quality)) {
-        const display = qualityLabel(result.quality, null, IS_MOBILE, result.source_quality);
-        get().addToast(`Quality changed to ${display}`, 'success', undefined, { notice: 'quality_changed' });
+        const display = qualityLabel(result.quality, translate, null, IS_MOBILE, result.source_quality);
+        get().addToast(translate('app-store-quality-changed', { quality: display }), 'success', undefined, { notice: 'quality_changed' });
       } else {
         Logger.info(`[Stream] Quality fallback: ${quality} -> ${result.quality}`);
-        get().addToast(`Switched to "${result.quality}": this stream has no "${quality}"`, 'info');
+        get().addToast(translate('app-store-quality-fallback', { actual: result.quality, requested: quality }), 'info');
       }
       Logger.debug('[Quality] Stream URL updated:', result.url);
       Logger.debug('[Quality] Settings updated with new quality preference:', quality);
     } catch (e) {
       Logger.error('Failed to change quality:', e);
-      get().addToast(`Failed to change quality: ${e}`, 'error');
+      get().addToast(translate('app-store-quality-failed', { error: String(e) }), 'error');
       set({ isLoading: false, isRestartingStream: false });
     }
   },
@@ -3555,7 +3566,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         } catch (e) {
           set({ streamViewPick: before, isRestartingStream: false });
           Logger.error('[Vertical] change_stream_view failed:', e);
-          get().addToast("Couldn't switch the view", 'error');
+          get().addToast(translate('app-store-switch-view-failed'), 'error');
         }
       });
     } finally {
@@ -3731,7 +3742,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (isSubOnly) {
         get().addToast(errorMessage, 'warning');
       } else if (live) {
-        get().addToast("Couldn't play this stream, showing chat only", 'error');
+        get().addToast(translate('app-store-stream-chat-only'), 'error');
       }
       try {
         await keepAutomatic(automatic, () =>
@@ -3836,7 +3847,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     } catch (e) {
       Logger.error('[Offline room] Failed to open:', e);
-      get().addToast(`Could not open ${login}'s chat`, 'error');
+      get().addToast(translate('app-store-open-chat-failed', { channel: login }), 'error');
     } finally {
       set({ isLoading: false });
     }
@@ -3888,7 +3899,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         .catch((e) => Logger.warn('[Offline room] could not start VOD replay:', e));
     } catch (e) {
       Logger.warn('[Offline room] Could not play the latest broadcast:', e);
-      get().addToast('Could not play the latest broadcast', 'error');
+      get().addToast(translate('app-store-latest-broadcast-failed'), 'error');
     } finally {
       set({ isLoading: false });
     }
@@ -4160,7 +4171,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
       set({ twitchLoginCode: { userCode, verificationUri } });
 
-      get().addToast(`Enter code ${userCode} at twitch.tv/activate`, 'info');
+      get().addToast(translate('app-store-activate-code', { code: userCode }), 'info');
 
       const isMobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
       if (isMobile) {
@@ -4185,7 +4196,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           Logger.debug('In-app login window opened successfully');
         } catch (e) {
           Logger.error('Failed to open login window:', e);
-          get().addToast(`Please visit ${verificationUri} and enter code: ${userCode}`, 'warning');
+          get().addToast(translate('app-store-visit-and-enter-code', { url: verificationUri, code: userCode }), 'warning');
         }
       }
 
@@ -4240,7 +4251,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           .then(({ useSendAccountStore }) => useSendAccountStore.getState().loadAccounts())
           .catch(() => {});
 
-        get().addToast('Login successful! You are now authenticated with Twitch.', 'success');
+        get().addToast(translate('app-store-login-success'), 'success');
         await get().loadFollowedStreams();
 
         set({ isLoading: false, deviceCodeInfo: null, twitchLoginCode: null });
@@ -4258,7 +4269,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const unlistenError = await listen('twitch-login-error', async (event) => {
         Logger.error('Login error event received:', event.payload);
         const errorMessage = String(event.payload);
-        get().addToast(`Login failed: ${errorMessage}`, 'error');
+        get().addToast(translate('app-store-login-failed', { error: errorMessage }), 'error');
         set({ isLoading: false, deviceCodeInfo: null, twitchLoginCode: null });
 
         try {
@@ -4298,7 +4309,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch (e) {
       Logger.error('Login failed:', e);
       const errorMessage = e instanceof Error ? e.message : String(e);
-      get().addToast(`Login failed: ${errorMessage}. Please try again.`, 'error');
+      get().addToast(translate('app-store-login-failed-retry', { error: errorMessage }), 'error');
       set({ isLoading: false });
     }
   },
@@ -4318,10 +4329,10 @@ export const useAppStore = create<AppState>((set, get) => ({
         .then(({ rebuildTwitchChat }) => rebuildTwitchChat('signed out', true))
         .catch(() => {});
 
-      get().addToast('Successfully logged out from Twitch', 'success');
+      get().addToast(translate('app-store-logout-success'), 'success');
     } catch (e) {
       Logger.error('Logout failed:', e);
-      get().addToast('Failed to logout. Please try again.', 'error');
+      get().addToast(translate('app-store-logout-failed'), 'error');
     }
   },
 
@@ -4348,10 +4359,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       const { setActiveAccount } = await import('../services/accountService');
       const account = await setActiveAccount(userId);
       await get().reestablishIdentityAfterSwitch();
-      get().addToast(`Now watching as @${account.login}`, 'success');
+      get().addToast(translate('app-store-watching-as', { login: account.login }), 'success');
     } catch (e) {
       Logger.error('Switch main account failed:', e);
-      get().addToast(typeof e === 'string' ? e : 'Could not switch main account', 'error');
+      get().addToast(typeof e === 'string' ? e : translate('app-store-switch-account-failed'), 'error');
       throw e;
     }
   },
@@ -4363,17 +4374,17 @@ export const useAppStore = create<AppState>((set, get) => ({
       const promoted = await signOutActiveAccount();
       if (promoted) {
         await get().reestablishIdentityAfterSwitch();
-        get().addToast(`Signed out. Now watching as @${promoted.login}`, 'success');
+        get().addToast(translate('app-store-signed-out-watching-as', { login: promoted.login }), 'success');
       } else {
         set({ isAuthenticated: false, currentUser: null, followedStreams: [] });
         void import('./chatConnectionStore')
           .then(({ rebuildTwitchChat }) => rebuildTwitchChat('signed out', true))
           .catch(() => {});
-        get().addToast('Successfully signed out from Twitch', 'success');
+        get().addToast(translate('app-store-sign-out-success'), 'success');
       }
     } catch (e) {
       Logger.error('Sign out of main failed:', e);
-      get().addToast('Failed to sign out. Please try again.', 'error');
+      get().addToast(translate('app-store-sign-out-failed'), 'error');
     }
   },
 
@@ -4456,7 +4467,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (!IS_MOBILE && hasCredentials && !wasAuthenticated && !hasShownWelcomeBackToast) {
         hasShownWelcomeBackToast = true;
         whenBootSettled(() =>
-          get().addToast(`Welcome back, ${userInfo.display_name}!`, 'success', undefined, {
+          get().addToast(translate('app-store-welcome-back', { name: userInfo.display_name }), 'success', undefined, {
             avatarUrl: userInfo.profile_image_url,
             avatarSevenTvId: userInfo.id,
             notice: 'welcome_back',
@@ -4503,19 +4514,19 @@ export const useAppStore = create<AppState>((set, get) => ({
         Logger.warn('[Auth] Network error during auth check, failing gracefully:', authErrorMsg);
       } else if (wasAuthenticated && previousUser) {
         get().addToast(
-          'Your session has expired. Please log in again to continue.',
+          translate('app-store-session-expired'),
           'warning',
           {
-            label: 'Log In',
+            label: translate('app-store-log-in'),
             onClick: () => get().loginToTwitch()
           }
         );
       } else if (hasCredentials && authErrorMsg !== 'No stored credentials') {
         get().addToast(
-          'Your login session expired while away. Please log in again.',
+          translate('app-store-session-expired-away'),
           'warning',
           {
-            label: 'Log In',
+            label: translate('app-store-log-in'),
             onClick: () => get().loginToTwitch()
           }
         );
@@ -4894,7 +4905,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       showDropsOverlay: false,
     });
 
-    get().addToast(`Loading ${categoryName} streams...`, 'info');
+    get().addToast(translate('app-store-loading-category-streams', { category: categoryName }), 'info');
   },
 
   openDropsWithSearch: (searchTerm: string) => {

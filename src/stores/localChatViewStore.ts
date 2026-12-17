@@ -14,12 +14,12 @@ export const LOCAL_VIEW_FILTER_ID: Record<RustLocalView, string> = {
   nocmds: '!local:cmd',
 };
 
-export const LOCAL_VIEW_LABEL: Record<RustLocalView, string> = {
-  mod: 'Mods only',
-  sub: 'Subs only',
-  nobots: 'Hide bots',
-  nocmds: 'Hide commands',
-  ascii: 'ASCII only',
+export const LOCAL_VIEW_LABEL_KEY: Record<RustLocalView, string> = {
+  mod: 'local-chat-view-store-mods-only',
+  sub: 'local-chat-view-store-subs-only',
+  nobots: 'local-chat-view-store-hide-bots',
+  nocmds: 'local-chat-view-store-hide-commands',
+  ascii: 'local-chat-view-store-ascii-only',
 };
 
 export function paneScopeKey(channel: string, surfaceId?: string | null): string {

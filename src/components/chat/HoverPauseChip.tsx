@@ -59,10 +59,10 @@ export function HoverPauseChip({ controller }: { controller: HoverPauseControlle
       {/* Both labels share one cell, so the chip keeps its width between them. */}
       <span className="grid">
         <span className={`sn-hover-chip-label col-start-1 row-start-1${reason === 'hover' ? '' : ' invisible'}`}>
-          {hoverPauseText('hover')}
+          {hoverPauseText('hover', t)}
         </span>
         <span className={`sn-hover-chip-label col-start-1 row-start-1${reason === 'action' ? '' : ' invisible'}`}>
-          {hoverPauseText('action')}
+          {hoverPauseText('action', t)}
         </span>
       </span>
       {countdown && (

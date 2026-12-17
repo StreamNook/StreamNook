@@ -3,7 +3,7 @@
 // The phone story (B3) reuses the paging, swipe and copy rules.
 import type { CSSProperties } from 'react';
 import type { RecapAnswerState, RecapCard, RecapCardKind, RecapEmote, RecapPage, RecapStory, ShareResult } from '../../types/recap';
-import { t as translate, type TranslateFn } from '../../i18n';
+import type { TranslateFn } from '../../i18n';
 
 export const TWITCH_PURPLE = '#9146FF';
 
@@ -169,13 +169,13 @@ const SHARE_RESULT_KEYS: Record<ShareResult, string> = {
 };
 
 /** What a share button says for 1.5 s after it worked. */
-export function shareResultText(result: ShareResult, t: TranslateFn = translate): string {
+export function shareResultText(result: ShareResult, t: TranslateFn): string {
   return t(SHARE_RESULT_KEYS[result]);
 }
 
 /** A command's `Err` is already a short sentence from Rust; anything else
  *  (a JS fault, an empty answer) gets a plain one. */
-export function sentenceFrom(err: unknown, t: TranslateFn = translate): string {
+export function sentenceFrom(err: unknown, t: TranslateFn): string {
   return typeof err === 'string' && err.trim() !== '' ? err : t('recap-story-logic-failed');
 }
 
@@ -187,7 +187,7 @@ export interface RecapStateCopy {
   action: RecapStateAction;
 }
 
-export function recapStateCopy(state: Exclude<RecapAnswerState, 'ready'>, year: number, t: TranslateFn = translate): RecapStateCopy {
+export function recapStateCopy(state: Exclude<RecapAnswerState, 'ready'>, year: number, t: TranslateFn): RecapStateCopy {
   switch (state) {
     case 'not_ready':
       return {
@@ -216,6 +216,6 @@ export function recapStateCopy(state: Exclude<RecapAnswerState, 'ready'>, year: 
   }
 }
 
-export function recapStateButton(action: Exclude<RecapStateAction, null>, t: TranslateFn = translate): string {
+export function recapStateButton(action: Exclude<RecapStateAction, null>, t: TranslateFn): string {
   return action === 'retry' ? t('common-try-again') : t('recap-state-sign-in-again');
 }

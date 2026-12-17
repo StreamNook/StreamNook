@@ -19,6 +19,8 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+use crate::services::i18n::t;
+
 /// The stored shape's version.
 pub const AUTOMATIONS_VERSION: u32 = 1;
 /// Rules one install keeps.
@@ -1337,22 +1339,9 @@ pub fn action_fits(platform: Platform, kind: &str) -> bool {
     }
 }
 
-const POST_ONE_PLATFORM: &str = "A rule that posts runs on one platform";
-const NOTIFY_ONLY_WORDS: &str = "YouTube and TikTok rules can notify you, log or speak, not post";
-const TWITCH_ONLY_ACTION: &str = "This action works on Twitch only";
-const TWITCH_ONLY_TRIGGER: &str = "This trigger works on Twitch only";
-const NO_TIMERS_WORDS: &str = "Timers need a Twitch stream, so they can't be used with other platforms";
-const NO_LIVE_WORDS: &str = "Only Twitch tells StreamNook when a stream is live, so this can't be used with other platforms";
-const NO_CHANNEL_WORDS: &str = "{title}, {game} and {uptime} come from Twitch, so they can't be used with other platforms";
-const WATCHING_WORDS: &str = "The stream you're watching is a Twitch stream";
-const OWNER_WORDS: &str = "Sign in with Twitch to use automations";
-const WRONG_EVENT_WORDS: &str = "That event doesn't happen on the platforms you picked";
-const WRONG_CHAT_WORDS: &str = "That channel is on a platform this rule doesn't use";
-const WRONG_SENDER_WORDS: &str = "Send as the account on this platform";
-
 fn platform_text(path: &str, text: &str, errors: &mut Errors) {
     if placeholders(text).iter().any(|n| is_channel_state(n) || n.eq_ignore_ascii_case("uptime")) {
-        errors.push(path, NO_CHANNEL_WORDS);
+        errors.push(path, t("rs-automations-channel-vars-twitch-only"));
     }
 }
 
@@ -1363,37 +1352,41 @@ fn check_platforms(rule: &Rule, errors: &mut Errors) {
     let other = platforms.iter().any(|p| *p != Platform::Twitch);
     let posts = rule.actions.iter().any(Action::is_outward);
     if !rule.owner.provider.trim().eq_ignore_ascii_case("twitch") {
-        errors.push("owner", OWNER_WORDS);
+        errors.push("owner", t("rs-automations-sign-in-twitch"));
     }
     if posts && platforms.len() > 1 {
-        errors.push("only_if.platforms", POST_ONE_PLATFORM);
+        errors.push("only_if.platforms", t("rs-automations-post-one-platform"));
     }
     if let (true, [platform]) = (posts, platforms.as_slice()) {
         if !rule.send_as.provider.trim().eq_ignore_ascii_case(platform.as_str()) {
-            errors.push("send_as", WRONG_SENDER_WORDS);
+            errors.push("send_as", t("rs-automations-wrong-sender-platform"));
         }
     }
     for (i, action) in rule.actions.iter().enumerate() {
         let kind = action_kind(action);
         if let Some(bad) = platforms.iter().find(|p| !action_fits(**p, &kind)) {
-            let words = if matches!(bad, Platform::Youtube | Platform::Tiktok) { NOTIFY_ONLY_WORDS } else { TWITCH_ONLY_ACTION };
+            let words = if matches!(bad, Platform::Youtube | Platform::Tiktok) {
+                t("rs-automations-notify-only-platforms")
+            } else {
+                t("rs-automations-twitch-only-action")
+            };
             errors.push(format!("actions[{i}]"), words);
         }
         if let Action::Send { to: Some(chat), .. } = action {
             if !chat.key.trim().is_empty() && !platforms.iter().any(|p| p.as_str() == provider_of_key(&chat.key)) {
-                errors.push(format!("actions[{i}].to"), WRONG_CHAT_WORDS);
+                errors.push(format!("actions[{i}].to"), t("rs-automations-wrong-chat-platform"));
             }
         }
     }
     if let Trigger::ChannelEvent { events, .. } = &rule.when {
         if events.iter().any(|kind| !platforms.iter().any(|p| kind.allowed_on(*p))) {
-            errors.push("when.events", WRONG_EVENT_WORDS);
+            errors.push("when.events", t("rs-automations-wrong-event-platform"));
         }
     }
     if let ChannelScope::These { list } = &rule.only_if.channels {
         for (i, chat) in list.iter().enumerate() {
             if !chat.key.trim().is_empty() && !platforms.iter().any(|p| p.as_str() == provider_of_key(&chat.key)) {
-                errors.push(format!("only_if.channels.list[{i}]"), WRONG_CHAT_WORDS);
+                errors.push(format!("only_if.channels.list[{i}]"), t("rs-automations-wrong-chat-platform"));
             }
         }
     }
@@ -1402,15 +1395,15 @@ fn check_platforms(rule: &Rule, errors: &mut Errors) {
     }
     let when = trigger_kind(&rule.when);
     if timer_family(&when) {
-        errors.push("when", NO_TIMERS_WORDS);
+        errors.push("when", t("rs-automations-timers-twitch-only"));
     } else if !matches!(when.as_str(), "message" | "mention" | "first_message" | "channel_event") {
-        errors.push("when", TWITCH_ONLY_TRIGGER);
+        errors.push("when", t("rs-automations-twitch-only-trigger"));
     }
     if rule.only_if.only_live {
-        errors.push("only_if.only_live", NO_LIVE_WORDS);
+        errors.push("only_if.only_live", t("rs-automations-live-twitch-only"));
     }
     if matches!(rule.only_if.channels, ChannelScope::Watching {}) && !platforms.contains(&Platform::Twitch) {
-        errors.push("only_if.channels", WATCHING_WORDS);
+        errors.push("only_if.channels", t("rs-automations-watching-twitch-only"));
     }
     for (i, action) in rule.actions.iter().enumerate() {
         match action {
@@ -1560,8 +1553,8 @@ fn normalize(rule: &mut Rule) {
 struct Errors(Vec<FieldError>);
 
 impl Errors {
-    fn push(&mut self, path: impl Into<String>, message: &str) {
-        let error = FieldError { path: path.into(), message: message.to_string() };
+    fn push(&mut self, path: impl Into<String>, message: impl Into<String>) {
+        let error = FieldError { path: path.into(), message: message.into() };
         if !self.0.contains(&error) {
             self.0.push(error);
         }
@@ -1575,39 +1568,34 @@ struct TextScope {
     badge_rule: bool,
 }
 
-const CHATTER_WORDS: &str =
-    "The chatter's words ({message}, {1}, {*}) can be posted only in your own channel, by a rule that answers only you and your moderators";
-const CHANNEL_WORDS: &str = "{title} and {game} can be posted only in your own channel";
-const BADGE_WORDS: &str = "Badge details work only in badge rules";
-
 fn check_outward_text(path: &str, text: &str, scope: &TextScope, errors: &mut Errors) {
     for name in placeholders(text) {
         if is_chatter_text(&name) && !scope.chatter_ok {
-            errors.push(path, CHATTER_WORDS);
+            errors.push(path, t("rs-automations-chatter-words-own-mods"));
         }
         if is_channel_state(&name) && !scope.own {
-            errors.push(path, CHANNEL_WORDS);
+            errors.push(path, t("rs-automations-channel-vars-own-only"));
         }
         if is_badge_variable(&name) && !scope.badge_rule {
-            errors.push(path, BADGE_WORDS);
+            errors.push(path, t("rs-automations-badge-vars-only"));
         }
     }
 }
 
 fn check_local_text(path: &str, text: &str, scope: &TextScope, errors: &mut Errors) {
     if placeholders(text).iter().any(|n| is_badge_variable(n)) && !scope.badge_rule {
-        errors.push(path, BADGE_WORDS);
+        errors.push(path, t("rs-automations-badge-vars-only"));
     }
 }
 
 fn check_pattern(text: &TextMatch, errors: &mut Errors) {
     let path = "when.text.pattern";
     if text.pattern.trim().is_empty() {
-        errors.push(path, "Enter the words to watch for");
+        errors.push(path, t("rs-automations-pattern-empty"));
         return;
     }
     if text.pattern.chars().count() > MAX_PATTERN_CHARS {
-        errors.push(path, "Keep the pattern to 200 characters");
+        errors.push(path, t("rs-automations-pattern-too-long"));
         return;
     }
     if text.mode == MatchMode::Regex {
@@ -1617,18 +1605,13 @@ fn check_pattern(text: &TextMatch, errors: &mut Errors) {
             .build();
         if let Err(e) = built {
             let message = match e {
-                regex::Error::CompiledTooBig(_) => "This pattern is too large to run",
-                _ => "This isn't a valid regular expression",
+                regex::Error::CompiledTooBig(_) => t("rs-automations-regex-too-large"),
+                _ => t("rs-automations-regex-invalid"),
             };
             errors.push(path, message);
         }
     }
 }
-
-const TIMER_WORDS: &str = "A timed rule needs a chat: pick your channel, these channels or the stream you're watching";
-const NO_USER_WORDS: &str = "A timed rule has no {user}: nobody started it";
-const WHISPER_RULE_WORDS: &str = "A whisper rule can reply, whisper, post to a chat you pick, notify you, log or wait";
-const CHAT_ONLY_WORDS: &str = "This works only on a chat message";
 
 /// P2 trigger checks (called from `validate` after the Message check).
 fn check_p2_trigger(rule: &Rule, errors: &mut Errors) {
@@ -1641,17 +1624,17 @@ fn check_p2_trigger(rule: &Rule, errors: &mut Errors) {
                     let mut inner = Errors(Vec::new());
                     check_pattern(&probe, &mut inner);
                     for e in inner.0 {
-                        errors.push("when.text.pattern", &e.message);
+                        errors.push("when.text.pattern", e.message);
                     }
                 }
             }
         }
         Trigger::Timer { every_seconds, min_messages } => {
             if !(TIMER_MIN_SECONDS..=TIMER_MAX_SECONDS).contains(every_seconds) {
-                errors.push("when.every_seconds", "Pick 5 minutes to 12 hours");
+                errors.push("when.every_seconds", t("rs-automations-timer-range"));
             }
             if *min_messages > 1000 {
-                errors.push("when.min_messages", "Keep it to 1000 messages or fewer");
+                errors.push("when.min_messages", t("rs-automations-min-messages-max"));
             }
             // Chats x rate is not a save error: `validate` has no `sends_per_minute` (S7.1's
             // `ValidateCtx` carries none) and the preference is per device. The pace rail
@@ -1660,12 +1643,12 @@ fn check_p2_trigger(rule: &Rule, errors: &mut Errors) {
         }
         Trigger::Clock { at, .. } => {
             if parse_hhmm(at).is_none() {
-                errors.push("when.at", "Use a time like 19:30");
+                errors.push("when.at", t("rs-automations-clock-time-format"));
             }
         }
         Trigger::Uptime { seconds, .. } | Trigger::Delay { seconds } => {
             if !(1..=TIMED_MAX_SECONDS).contains(seconds) {
-                errors.push("when.seconds", "Pick 1 second to 48 hours");
+                errors.push("when.seconds", t("rs-automations-timed-seconds-range"));
             }
         }
         _ => {}
@@ -1673,7 +1656,7 @@ fn check_p2_trigger(rule: &Rule, errors: &mut Errors) {
     if rule.is_timed() {
         match rule.only_if.channels {
             ChannelScope::Own {} | ChannelScope::These { .. } | ChannelScope::Watching {} => {}
-            ChannelScope::AnyOpen {} => errors.push("only_if.channels", TIMER_WORDS),
+            ChannelScope::AnyOpen {} => errors.push("only_if.channels", t("rs-automations-timer-needs-chat")),
         }
         if !matches!(rule.when, Trigger::Delay { .. }) && !rule.only_if.only_live && rule.origin.as_deref().map_or(true, |o| !o.starts_with("reminder:")) {
             // Timer-family rules are only-live by default; a converted reminder may turn it off.
@@ -1681,11 +1664,11 @@ fn check_p2_trigger(rule: &Rule, errors: &mut Errors) {
     }
     if let Some(expression) = &rule.only_if.expression {
         if !rule.is_chat_rule() {
-            errors.push("only_if.expression", CHAT_ONLY_WORDS);
+            errors.push("only_if.expression", t("rs-automations-chat-message-only"));
         } else if expression.chars().count() > 500 {
-            errors.push("only_if.expression", "Keep the expression to 500 characters");
+            errors.push("only_if.expression", t("rs-automations-expression-too-long"));
         } else if let Err(e) = crate::services::chat_rules::ChatRules::compile_expression(expression) {
-            errors.push("only_if.expression", &e);
+            errors.push("only_if.expression", e);
         }
     }
 }
@@ -1698,17 +1681,17 @@ fn check_p2_action(rule: &Rule, action: &Action, at: &str, scope: &TextScope, er
     let whisper_rule = rule.is_whisper_rule();
     let send_as = rule.send_as.id.trim();
     let own_is_actor = !send_as.is_empty() && rule.owner.id.trim() == send_as;
-    let staff_only = |errors: &mut Errors, name: &str| {
+    let staff_only = |errors: &mut Errors, chat_only_msg: fn() -> String| {
         if whisper_rule {
-            errors.push(at, WHISPER_RULE_WORDS);
+            errors.push(at, t("rs-automations-whisper-rule-actions"));
         } else if !chat_msg {
-            errors.push(at, &format!("{name} works on a chat message"));
+            errors.push(at, chat_only_msg());
         }
     };
     match action {
         Action::Command { line, .. } => {
             if whisper_rule {
-                errors.push(at, WHISPER_RULE_WORDS);
+                errors.push(at, t("rs-automations-whisper-rule-actions"));
             }
             let timed_own = matches!(rule.when, Trigger::Timer { .. } | Trigger::Clock { .. })
                 && matches!(rule.only_if.channels, ChannelScope::Own {});
@@ -1718,87 +1701,87 @@ fn check_p2_action(rule: &Rule, action: &Action, at: &str, scope: &TextScope, er
                 chatter_text_ok: scope.chatter_ok,
             }) {
                 Ok(()) => {}
-                Err(words) => errors.push(format!("{at}.line"), &words),
+                Err(words) => errors.push(format!("{at}.line"), words),
             }
         }
         Action::Whisper { to, texts, .. } => {
             if texts.is_empty() {
-                errors.push(format!("{at}.texts"), "Add at least one line");
+                errors.push(format!("{at}.texts"), t("rs-automations-lines-empty"));
             }
             if texts.len() > MAX_LINES {
-                errors.push(format!("{at}.texts"), "Pick from up to 20 lines");
+                errors.push(format!("{at}.texts"), t("rs-automations-lines-max"));
             }
             for (j, line) in texts.iter().enumerate() {
                 let path = format!("{at}.texts[{j}].text");
                 let text = line.text.trim();
                 if text.is_empty() {
-                    errors.push(path.clone(), "Write the message");
+                    errors.push(path.clone(), t("rs-automations-line-empty"));
                 } else if line.text.chars().count() > MAX_LINE_CHARS {
-                    errors.push(path.clone(), "Keep each line to 500 characters");
+                    errors.push(path.clone(), t("rs-automations-line-too-long"));
                 }
                 check_outward_text(&path, &line.text, scope, errors);
             }
             if !whisper_rule && to.as_ref().map_or(true, |t| t.user_id.trim().is_empty()) {
-                errors.push(format!("{at}.to"), "Pick a person you have whispered with");
+                errors.push(format!("{at}.to"), t("rs-automations-whisper-pick-person"));
             }
             if rule.is_timed() {
-                if let Some(t) = to {
-                    if t.user_id.trim().is_empty() {
-                        errors.push(format!("{at}.to"), "Pick a person you have whispered with");
+                if let Some(target) = to {
+                    if target.user_id.trim().is_empty() {
+                        errors.push(format!("{at}.to"), t("rs-automations-whisper-pick-person"));
                     }
                 }
             }
         }
         Action::Timeout { seconds, reason, .. } => {
-            staff_only(errors, "Timeout");
+            staff_only(errors, || t("rs-automations-timeout-chat-only"));
             if !(1..=TIMEOUT_MAX_SECONDS).contains(seconds) {
-                errors.push(format!("{at}.seconds"), "Pick 1 second to 14 days");
+                errors.push(format!("{at}.seconds"), t("rs-automations-timeout-range"));
             }
             if is_kick_sender(rule) && *seconds > 604_800 {
-                errors.push(format!("{at}.seconds"), "Kick timeouts last up to 7 days");
+                errors.push(format!("{at}.seconds"), t("rs-automations-kick-timeout-max"));
             }
             if reason.chars().count() > MAX_REASON_CHARS {
-                errors.push(format!("{at}.reason"), "Keep the reason to 500 characters");
+                errors.push(format!("{at}.reason"), t("rs-automations-reason-too-long"));
             }
             check_outward_text(&format!("{at}.reason"), reason, scope, errors);
         }
-        Action::Delete { .. } => staff_only(errors, "Delete"),
+        Action::Delete { .. } => staff_only(errors, || t("rs-automations-delete-chat-only")),
         Action::Pin { seconds, .. } => {
-            staff_only(errors, "Pin");
+            staff_only(errors, || t("rs-automations-pin-chat-only"));
             if let Some(s) = seconds {
                 if !(PIN_MIN_SECONDS..=PIN_MAX_SECONDS).contains(s) {
-                    errors.push(format!("{at}.seconds"), "A pin lasts 30 seconds to 30 minutes");
+                    errors.push(format!("{at}.seconds"), t("rs-automations-pin-range"));
                 }
             }
         }
         Action::Announce { text, color, .. } => {
-            staff_only(errors, "Announce");
-            let t = text.trim();
-            if t.is_empty() {
-                errors.push(format!("{at}.text"), "Write the announcement");
+            staff_only(errors, || t("rs-automations-announce-chat-only"));
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                errors.push(format!("{at}.text"), t("rs-automations-announce-empty"));
             } else if text.chars().count() > MAX_ANNOUNCE_CHARS {
-                errors.push(format!("{at}.text"), "Keep it to 500 characters");
+                errors.push(format!("{at}.text"), t("rs-automations-announce-too-long"));
             }
             if !matches!(color.as_str(), "primary" | "blue" | "green" | "orange" | "purple") {
-                errors.push(format!("{at}.color"), "Pick one of the announcement colors");
+                errors.push(format!("{at}.color"), t("rs-automations-announce-color-invalid"));
             }
             check_outward_text(&format!("{at}.text"), text, scope, errors);
         }
         Action::Shoutout { .. } => {
             if whisper_rule {
-                errors.push(at, WHISPER_RULE_WORDS);
+                errors.push(at, t("rs-automations-whisper-rule-actions"));
             } else if !(chat_msg || raid) {
-                errors.push(at, "Shoutout works on a chat message or a raid");
+                errors.push(at, t("rs-automations-shoutout-trigger"));
             }
         }
         Action::JoinChat { channel, .. } | Action::LeaveChat { channel, .. } => {
             if login_of(&channel.key).is_empty() {
-                errors.push(format!("{at}.channel"), "Pick a channel");
+                errors.push(format!("{at}.channel"), t("rs-automations-pick-channel"));
             }
         }
         Action::Wait { seconds, .. } => {
             if !(1..=WAIT_MAX_SECONDS).contains(seconds) {
-                errors.push(format!("{at}.seconds"), "Wait 1 to 300 seconds");
+                errors.push(format!("{at}.seconds"), t("rs-automations-wait-range"));
             }
         }
         // Speak and Highlight are checked by the P3 rules below.
@@ -1824,14 +1807,14 @@ fn check_p2_tail(rule: &Rule, action: &Action, at: &str, errors: &mut Errors) {
             Action::Command { line, .. } => texts.push(line),
             _ => {}
         }
-        if texts.iter().any(|t| placeholders(t).iter().any(|n| matches!(n.to_ascii_lowercase().as_str(), "user" | "user.name" | "user.login"))) {
-            errors.push(at, NO_USER_WORDS);
+        if texts.iter().any(|txt| placeholders(txt).iter().any(|n| matches!(n.to_ascii_lowercase().as_str(), "user" | "user.name" | "user.login"))) {
+            errors.push(at, t("rs-automations-timer-no-user"));
         }
     }
     // A Whisper rule's Send needs an explicit chat.
     if whisper_rule {
         if let Action::Send { to: None, .. } = action {
-            errors.push(format!("{at}.to"), "Pick the chat to post in");
+            errors.push(format!("{at}.to"), t("rs-automations-whisper-send-chat"));
         }
     }
 }
@@ -1844,16 +1827,16 @@ pub fn validate(rule: &mut Rule, ctx: &ValidateCtx) -> Vec<FieldError> {
     normalize(rule);
     let mut errors = Errors(Vec::new());
     if ctx.other_rules >= MAX_RULES {
-        errors.push("rules", "You can keep up to 100 rules");
+        errors.push("rules", t("rs-automations-rules-max"));
     }
     let name_chars = rule.name.chars().count();
     if name_chars == 0 {
-        errors.push("name", "Give the rule a name");
+        errors.push("name", t("rs-automations-name-empty"));
     } else if name_chars > MAX_NAME_CHARS {
-        errors.push("name", "Keep the name to 60 characters");
+        errors.push("name", t("rs-automations-name-too-long"));
     }
     if rule.owner.id.trim().is_empty() {
-        errors.push("owner", "Pick whose rules these are");
+        errors.push("owner", t("rs-automations-owner-empty"));
     }
 
     let own = matches!(rule.only_if.channels, ChannelScope::Own {});
@@ -1868,26 +1851,26 @@ pub fn validate(rule: &mut Rule, ctx: &ValidateCtx) -> Vec<FieldError> {
     match &rule.when {
         Trigger::Message { text } => check_pattern(text, &mut errors),
         Trigger::ChannelEvent { events, .. } if events.is_empty() => {
-            errors.push("when.events", "Pick at least one event");
+            errors.push("when.events", t("rs-automations-events-empty"));
         }
         Trigger::BadgeDrop { link, batch_text, .. } => {
             if link.preset == LinkPreset::Custom {
                 let custom = link.custom.trim();
                 if custom.is_empty() {
-                    errors.push("when.link.custom", "Enter the link to post");
+                    errors.push("when.link.custom", t("rs-automations-link-empty"));
                 } else if !custom.starts_with("https://") {
-                    errors.push("when.link.custom", "Links must start with https://");
+                    errors.push("when.link.custom", t("rs-automations-link-https"));
                 }
             }
             if batch_text.chars().count() > MAX_LINE_CHARS {
-                errors.push("when.batch_text", "Keep the message to 500 characters");
+                errors.push("when.batch_text", t("rs-automations-batch-text-too-long"));
             }
             check_outward_text("when.batch_text", batch_text, &scope, &mut errors);
         }
         Trigger::RewardRedeemed { reward_id: Some(id) }
             if id.trim().is_empty() || id.chars().count() > 64 || id.chars().any(char::is_control) =>
         {
-            errors.push("when.reward_id", "Pick a reward");
+            errors.push("when.reward_id", t("rs-automations-reward-invalid"));
         }
         _ => {}
     }
@@ -1897,63 +1880,63 @@ pub fn validate(rule: &mut Rule, ctx: &ValidateCtx) -> Vec<FieldError> {
         let unfinished_template =
             !rule.enabled && rule.origin.as_deref() == Some("template:friend-live") && rule.is_live_rule();
         if list.is_empty() && !unfinished_template {
-            errors.push("only_if.channels", "Pick at least one channel");
+            errors.push("only_if.channels", t("rs-automations-channels-empty"));
         }
         if list.len() > MAX_RULE_CHANNELS {
-            errors.push("only_if.channels", "A rule can watch up to 25 channels");
+            errors.push("only_if.channels", t("rs-automations-channels-max"));
         }
         for (i, chat) in list.iter().enumerate() {
             if login_of(&chat.key).is_empty() {
-                errors.push(format!("only_if.channels.list[{i}]"), "Pick a channel");
+                errors.push(format!("only_if.channels.list[{i}]"), t("rs-automations-pick-channel"));
             }
         }
     }
     let mut chats = ctx.other_chats.clone();
     chats.extend(listened_chats(rule));
     if chats.len() > MAX_ENGINE_CHATS {
-        errors.push("only_if.channels", "Your rules can watch up to 50 chats in all");
+        errors.push("only_if.channels", t("rs-automations-engine-chats-max"));
     }
     if let Some(hours) = &rule.only_if.hours {
         if parse_hhmm(&hours.from).is_none() {
-            errors.push("only_if.hours.from", "Use a time like 09:30");
+            errors.push("only_if.hours.from", t("rs-automations-hours-time-format"));
         }
         if parse_hhmm(&hours.to).is_none() {
-            errors.push("only_if.hours.to", "Use a time like 09:30");
+            errors.push("only_if.hours.to", t("rs-automations-hours-time-format"));
         }
     }
 
     check_platforms(rule, &mut errors);
     if rule.actions.is_empty() {
-        errors.push("actions", "Add at least one action");
+        errors.push("actions", t("rs-automations-actions-empty"));
     }
     if rule.actions.len() > MAX_ACTIONS {
-        errors.push("actions", "A rule can do up to 5 things");
+        errors.push("actions", t("rs-automations-actions-max"));
     }
     for (i, action) in rule.actions.iter().enumerate() {
         let at = format!("actions[{i}]");
         if scope.badge_rule && matches!(action, Action::Reply { .. }) {
-            errors.push(at.clone(), "Badge rules can post a message or notify you, not reply");
+            errors.push(at.clone(), t("rs-automations-badge-no-reply"));
         }
         if rule.is_edge_rule() && matches!(action, Action::Reply { .. }) {
-            errors.push(at.clone(), "There is no message to reply to here; post a message instead");
+            errors.push(at.clone(), t("rs-automations-edge-no-reply"));
         }
         match action {
             Action::Reply { texts, .. } | Action::Send { texts, .. } => {
                 if texts.is_empty() {
-                    errors.push(format!("{at}.texts"), "Add at least one line");
+                    errors.push(format!("{at}.texts"), t("rs-automations-lines-empty"));
                 }
                 if texts.len() > MAX_LINES {
-                    errors.push(format!("{at}.texts"), "Pick from up to 20 lines");
+                    errors.push(format!("{at}.texts"), t("rs-automations-lines-max"));
                 }
                 for (j, line) in texts.iter().enumerate() {
                     let path = format!("{at}.texts[{j}].text");
                     let text = line.text.trim();
                     if text.is_empty() {
-                        errors.push(path.clone(), "Write the message");
+                        errors.push(path.clone(), t("rs-automations-line-empty"));
                     } else if line.text.chars().count() > MAX_LINE_CHARS {
-                        errors.push(path.clone(), "Keep each line to 500 characters");
+                        errors.push(path.clone(), t("rs-automations-line-too-long"));
                     } else if text.starts_with('/') || text.starts_with('.') {
-                        errors.push(path.clone(), "A line can't start with / or .");
+                        errors.push(path.clone(), t("rs-automations-line-slash-prefix"));
                     }
                     check_outward_text(&path, &line.text, &scope, &mut errors);
                 }
@@ -1966,32 +1949,32 @@ pub fn validate(rule: &mut Rule, ctx: &ValidateCtx) -> Vec<FieldError> {
             Action::Speak { text, .. } => {
                 let path = format!("{at}.text");
                 if text.trim().is_empty() {
-                    errors.push(path.clone(), "Write what to say");
+                    errors.push(path.clone(), t("rs-automations-speak-empty"));
                 } else if text.chars().count() > MAX_SPEAK_CHARS {
-                    errors.push(path.clone(), "Keep it to 300 characters");
+                    errors.push(path.clone(), t("rs-automations-speak-too-long"));
                 }
                 // The chatter-text rule applies to what is read aloud (PLAN § 11.2).
                 check_outward_text(&path, text, &scope, &mut errors);
             }
             Action::Highlight { color, .. } => {
                 if !is_hex_color(color) {
-                    errors.push(format!("{at}.color"), "Pick a color");
+                    errors.push(format!("{at}.color"), t("rs-automations-highlight-color-invalid"));
                 }
                 if !matches!(rule.when, Trigger::Message { .. }) {
-                    errors.push(at.clone(), "A highlight works only when someone says certain words");
+                    errors.push(at.clone(), t("rs-automations-highlight-message-only"));
                 } else {
                     // Only what the read loop can judge for one message.
                     if matches!(rule.only_if.channels, ChannelScope::Watching {}) {
-                        errors.push("only_if.channels", "A highlight can't follow the stream you're watching");
+                        errors.push("only_if.channels", t("rs-automations-highlight-no-watching"));
                     }
                     if rule.only_if.only_live {
-                        errors.push("only_if.only_live", "A highlight can't wait for the stream to be live");
+                        errors.push("only_if.only_live", t("rs-automations-highlight-no-live"));
                     }
                     if rule.only_if.only_away {
-                        errors.push("only_if.only_away", "A highlight can't wait for you to be away");
+                        errors.push("only_if.only_away", t("rs-automations-highlight-no-away"));
                     }
                     if rule.only_if.hours.is_some() {
-                        errors.push("only_if.hours", "A highlight can't use hours");
+                        errors.push("only_if.hours", t("rs-automations-highlight-no-hours"));
                     }
                 }
             }
@@ -2001,21 +1984,21 @@ pub fn validate(rule: &mut Rule, ctx: &ValidateCtx) -> Vec<FieldError> {
     if rule.actions.iter().any(|a| matches!(a, Action::Command { .. } | Action::Whisper { .. } | Action::Timeout { .. } | Action::Delete { .. } | Action::Pin { .. } | Action::Announce { .. } | Action::Shoutout { .. }))
         && rule.send_as.id.trim().is_empty()
     {
-        errors.push("send_as", "Pick who acts");
+        errors.push("send_as", t("rs-automations-send-as-empty"));
     }
 
     let limits = rule.limits;
     if !(MIN_PER_HOUR..=MAX_PER_HOUR).contains(&limits.max_per_hour) {
-        errors.push("limits.max_per_hour", "Pick 1 to 120 times an hour");
+        errors.push("limits.max_per_hour", t("rs-automations-max-per-hour-range"));
     }
     if limits.max_wait_seconds > MAX_WAIT_SECONDS {
-        errors.push("limits.max_wait_seconds", "Wait at most 130 seconds");
+        errors.push("limits.max_wait_seconds", t("rs-automations-max-wait-seconds"));
     }
     if limits.rule_cooldown_seconds > MAX_COOLDOWN_SECONDS {
-        errors.push("limits.rule_cooldown_seconds", "Keep cooldowns to 30 days or less");
+        errors.push("limits.rule_cooldown_seconds", t("rs-automations-cooldown-max"));
     }
     if limits.user_cooldown_seconds > MAX_COOLDOWN_SECONDS {
-        errors.push("limits.user_cooldown_seconds", "Keep cooldowns to 30 days or less");
+        errors.push("limits.user_cooldown_seconds", t("rs-automations-cooldown-max"));
     }
     errors.0
 }

@@ -8,6 +8,7 @@
 //! errors. Pure: no slash dispatcher, no `stream_manager`, no network.
 
 use crate::models::automations::{is_chatter_text, placeholders};
+use crate::services::i18n::t;
 use crate::services::slash_dispatch::{
     followers_setting, marker_description, resolve_alias, slow_seconds, title_or_query,
 };
@@ -155,7 +156,6 @@ pub fn form_of(word: &str) -> Option<&'static Form> {
 pub const NOT_ALLOWED: &str = "Automations can run only the commands in the list";
 pub const NO_CHANNEL: &str = "A command can't name another channel";
 pub const NEEDS_SLASH: &str = "Start the command with /";
-const NEEDS_TEXT: &str = "Write the text after the command";
 
 /// What `check_line` needs from the rule.
 pub struct SaveCtx {
@@ -172,7 +172,7 @@ fn split(line: &str) -> Result<(String, String), String> {
     let line = line.trim();
     let body = line
         .strip_prefix('/')
-        .ok_or_else(|| NEEDS_SLASH.to_string())?;
+        .ok_or_else(|| t("rs-command-needs-slash"))?;
     let (word, rest) = body.split_once(char::is_whitespace).unwrap_or((body, ""));
     Ok((resolve_alias(word.trim()), rest.trim().to_string()))
 }
@@ -191,9 +191,9 @@ pub fn word_of(line: &str) -> String {
 /// field error. Arguments are kept as typed (they may hold a variable).
 pub fn canonical_line(line: &str) -> Result<String, String> {
     let (word, rest) = split(line)?;
-    form_of(&word).ok_or_else(|| NOT_ALLOWED.to_string())?;
+    form_of(&word).ok_or_else(|| t("rs-command-not-allowed"))?;
     if names_channel(&rest) {
-        return Err(NO_CHANNEL.into());
+        return Err(t("rs-command-no-channel"));
     }
     Ok(if rest.is_empty() {
         format!("/{word}")
@@ -206,24 +206,24 @@ pub fn canonical_line(line: &str) -> Result<String, String> {
 /// function runs at save (for a line with no variable) and at fire.
 pub fn parse_command(line: &str) -> Result<CommandAction, String> {
     let (word, rest) = split(line)?;
-    let form = form_of(&word).ok_or_else(|| NOT_ALLOWED.to_string())?;
+    let form = form_of(&word).ok_or_else(|| t("rs-command-not-allowed"))?;
     if names_channel(&rest) {
-        return Err(NO_CHANNEL.into());
+        return Err(t("rs-command-no-channel"));
     }
     let first = rest.split_whitespace().next().unwrap_or("");
     Ok(match word.as_str() {
         "slow" => {
             let secs = slow_seconds(if first.is_empty() { None } else { Some(first) });
             if !SLOW_RANGE.contains(&secs) {
-                return Err("Slow mode takes 3 to 120 seconds".into());
+                return Err(t("rs-command-slow-range"));
             }
             CommandAction::Slow(secs)
         }
         "slowoff" => CommandAction::SlowOff,
         "followers" => match followers_setting(first) {
             Some(m) if (0..=FOLLOWERS_MAX_MINUTES).contains(&m) => CommandAction::Followers(m),
-            Some(_) => return Err("Followers-only takes up to 3 months".into()),
-            None => return Err("Use a duration like 10m, 2h or 1d".into()),
+            Some(_) => return Err(t("rs-command-followers-max")),
+            None => return Err(t("rs-command-followers-duration")),
         },
         "followersoff" => CommandAction::FollowersOff,
         "subscribers" => CommandAction::Subscribers,
@@ -238,18 +238,18 @@ pub fn parse_command(line: &str) -> Result<CommandAction, String> {
                 .as_ref()
                 .is_some_and(|t| t.chars().count() > MARKER_MAX)
             {
-                return Err("Keep a marker to 140 characters".into());
+                return Err(t("rs-command-marker-max"));
             }
             CommandAction::Marker(text)
         }
         "settitle" | "setgame" => {
             let text = title_or_query(&rest);
             if text.is_empty() {
-                return Err(NEEDS_TEXT.into());
+                return Err(t("rs-command-needs-text"));
             }
             if word == "settitle" {
                 if text.chars().count() > TITLE_MAX {
-                    return Err("Titles can be at most 140 characters".into());
+                    return Err(t("rs-command-title-max"));
                 }
                 CommandAction::SetTitle(text)
             } else {
@@ -258,7 +258,7 @@ pub fn parse_command(line: &str) -> Result<CommandAction, String> {
         }
         _ => {
             let _ = form;
-            return Err(NOT_ALLOWED.into());
+            return Err(t("rs-command-not-allowed"));
         }
     })
 }
@@ -267,26 +267,23 @@ pub fn parse_command(line: &str) -> Result<CommandAction, String> {
 /// `/setgame`, and the chatter-text rule for any variable.
 pub fn check_line(line: &str, ctx: &SaveCtx) -> Result<(), String> {
     let (word, rest) = split(line)?;
-    let form = form_of(&word).ok_or_else(|| NOT_ALLOWED.to_string())?;
+    let form = form_of(&word).ok_or_else(|| t("rs-command-not-allowed"))?;
     if names_channel(&rest) {
-        return Err(NO_CHANNEL.into());
+        return Err(t("rs-command-no-channel"));
     }
     if form.own_timed_only && !(ctx.timed_own && ctx.owner_is_send_as) {
-        return Err(
-            "This works on a Timer or Clock rule in your own channel, set to act as the owner"
-                .into(),
-        );
+        return Err(t("rs-command-own-timed-only"));
     }
     let names = placeholders(line);
     if names.iter().any(|n| is_chatter_text(n)) && !ctx.chatter_text_ok {
-        return Err("The chatter's words can't steer a command".into());
+        return Err(t("rs-command-no-chatter-text"));
     }
     if names.is_empty() {
         parse_command(line).map(|_| ())
     } else {
         // Variables fill at fire; the word and the shape are checked now.
         match form.arg {
-            ArgKind::RequiredText if rest.is_empty() => Err(NEEDS_TEXT.into()),
+            ArgKind::RequiredText if rest.is_empty() => Err(t("rs-command-needs-text")),
             _ => Ok(()),
         }
     }

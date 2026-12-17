@@ -26,8 +26,10 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use crate::services::app_paths;
+use crate::services::i18n::{t, t_args};
 use crate::services::live_poll::poll::{notif_flag, read_settings};
 use crate::services::twitch_service::TwitchService;
+use sn_i18n::FluentValue;
 
 // The live check itself, its `notify_state.json` record and the lock around
 // it are shared with the iPhone in `services::live_poll`; this file keeps what
@@ -147,7 +149,7 @@ async fn collect_badges() -> Vec<OutItem> {
             out.push(OutItem {
                 channel_id: format!("badge:{feed_id}"),
                 login: String::new(),
-                title: format!("New badge: {}", badge.badge_name),
+                title: t_args("rs-android-notify-new-badge", &[("name", FluentValue::from(badge.badge_name.as_str()))]),
                 body: badge.badge_description.clone().unwrap_or_default(),
                 avatar: Some(badge.badge_image_url.clone()),
                 channel: NOTIFY_CHANNEL_BADGES.to_string(),
@@ -446,6 +448,7 @@ async fn fetch_avatars(ids: &[String]) -> HashMap<String, String> {
 /// categories get added later.
 async fn collect_all() -> Vec<OutItem> {
     let settings = read_settings();
+    crate::services::i18n::refresh_language(settings["app_language"].as_str().map(str::to_string));
     // The single master switch. This worker is the only delivery lane whether
     // the app is open or not, so there is deliberately no "app is awake, stand
     // down" check anymore: the started_at dedupe below is what prevents a
@@ -739,8 +742,10 @@ fn reply_whisper(
     if let Some(base) = resolve_base(candidate) {
         app_paths::set_base(base);
     }
+    let settings = read_settings();
+    crate::services::i18n::refresh_language(settings["app_language"].as_str().map(str::to_string));
     let Some(runtime) = worker_runtime() else {
-        return "Failed to send message. Please try again.".into();
+        return t("rs-android-notify-reply-failed");
     };
     runtime
         .block_on(crate::services::whisper_send::cold_reply(owner_id, owner_name, user_id, login, name, text))

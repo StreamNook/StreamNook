@@ -31,7 +31,9 @@
 //! The rules here are plain functions over the record, tested on desktop; the
 //! file, the lock, the Twitch calls and the commands are phones only.
 
+use crate::services::i18n::t_args;
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 
 /// Announced broadcasts are remembered this long after they were last seen
@@ -154,7 +156,7 @@ pub fn alert_for(stream: &LiveStream) -> LiveAlert {
     let body = if !stream.title.is_empty() {
         stream.title.clone()
     } else if !stream.game.is_empty() {
-        format!("Playing {}", stream.game)
+        t_args("rs-live-poll-playing", &[("game", FluentValue::from(stream.game.as_str()))])
     } else {
         String::new()
     };
@@ -162,7 +164,7 @@ pub fn alert_for(stream: &LiveStream) -> LiveAlert {
         channel_id: stream.channel_id.clone(),
         login: stream.login.clone(),
         started_at: stream.started_at.clone(),
-        title: format!("{} is live", stream.name),
+        title: t_args("rs-live-poll-is-live", &[("name", FluentValue::from(stream.name.as_str()))]),
         body,
     }
 }

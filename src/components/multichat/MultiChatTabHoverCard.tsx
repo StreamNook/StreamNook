@@ -146,7 +146,7 @@ export function TabHoverBody({
       channelState?.started_at?.trim() ||
       details?.startedAt ||
       undefined;
-    const uptime = formatStreamUptime(startedAt);
+    const uptime = formatStreamUptime(startedAt, t);
     const viewerText =
       viewers !== null && viewers !== undefined
         ? formatShortCount(viewers)
@@ -255,7 +255,7 @@ export function TabHoverBody({
   if (isKnown) {
     const vod = details?.recentVod;
     const showVodThumb = Boolean(vod?.thumbnailUrl) && failedVodThumbUrl !== vod?.thumbnailUrl;
-    const vodAgo = vod ? agoLabel(vod.createdAt) : null;
+    const vodAgo = vod ? agoLabel(vod.createdAt, t) : null;
     const vodMatchesTitle = Boolean(
       vod?.title &&
         details?.title &&

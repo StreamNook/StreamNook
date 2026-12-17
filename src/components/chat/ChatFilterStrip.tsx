@@ -3,7 +3,7 @@ import { X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import { switchActiveChatProfile } from '../../stores/chatProfileStore';
 import {
-  LOCAL_VIEW_LABEL,
+  LOCAL_VIEW_LABEL_KEY,
   useActiveLocalViews,
   useLocalChatViewStore,
   type RustLocalView,
@@ -96,10 +96,10 @@ export default function ChatFilterStrip({
           key={view}
           type="button"
           onClick={() => channelKey && toggleView(channelKey, view, surfaceId)}
-          aria-label={t('chat-filter-strip-remove-filter', { name: LOCAL_VIEW_LABEL[view] })}
+          aria-label={t('chat-filter-strip-remove-filter', { name: t(LOCAL_VIEW_LABEL_KEY[view]) })}
           className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/20"
         >
-          <span>{LOCAL_VIEW_LABEL[view]}</span>
+          <span>{t(LOCAL_VIEW_LABEL_KEY[view])}</span>
           <X size={10} weight="bold" aria-hidden />
         </button>
       ))}

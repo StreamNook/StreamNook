@@ -23,11 +23,13 @@ use crate::rt::AppHandle;
 use crate::services::drop_words;
 use crate::services::drops_auth_service::DropsAuthService;
 use crate::services::drops_service::{DropsService, UngrantedHandle};
+use crate::services::i18n::{t, t_args};
 use crate::services::watch_drop::WatchDrop;
 use crate::services::watch_heartbeat_service::Earning;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use serde::Serialize;
+use sn_i18n::FluentValue;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -64,16 +66,21 @@ const VERDICT_WAIT: Duration = Duration::from_secs(5);
 const GAMES_CAP: usize = 8;
 /// A reward whose minutes are in that Twitch grants only once the game
 /// account is linked.
-pub(crate) const WATCHED_LINK_TO_CLAIM: &str = "Watched · link to claim";
+pub(crate) fn watched_link_to_claim() -> String {
+    t("rs-watch-drops-watched-link-to-claim")
+}
 
 /// The line every surface shows beside Connect on a campaign whose rewards
 /// need a linked game account.
 pub(crate) fn link_prompt(game: &str) -> String {
     let game = game.trim();
     if game.is_empty() {
-        "Link your account to get these rewards".to_string()
+        t("rs-watch-drops-link-prompt")
     } else {
-        format!("Link your {game} account to get these rewards")
+        t_args(
+            "rs-watch-drops-link-prompt-game",
+            &[("game", FluentValue::from(game))],
+        )
     }
 }
 
@@ -776,23 +783,23 @@ fn here_drop(r: &Row, i: &Inputs, started: bool, lead: bool) -> HereDrop {
         .or(d.next_reward.as_ref())
         .or(d.benefit_edges.first());
     let status = if r.owned {
-        "Claimed".to_string()
+        t("rs-watch-drops-status-claimed")
     } else if r.pending {
-        "Claiming".to_string()
+        t("rs-watch-drops-status-claiming")
     } else if r.connect && r.link_first {
-        WATCHED_LINK_TO_CLAIM.to_string()
+        watched_link_to_claim()
     } else if r.connect {
-        "Connect".to_string()
+        t("common-connect")
     } else if r.watched {
-        "Watched".to_string()
+        t("rs-watch-drops-status-watched")
     } else if r.ready {
-        "Ready".to_string()
+        t("rs-watch-drops-status-ready")
     } else if r.locked.is_some() {
         // Out of reach reads like any reward that can't be had: no label,
         // only its `detail` saying what it needs first.
         String::new()
     } else if !started {
-        "Starts when you watch".to_string()
+        t("rs-watch-drops-status-starts-when-you-watch")
     } else {
         drop_words::watch_status(d, r.need - r.shown)
     };
@@ -804,7 +811,7 @@ fn here_drop(r: &Row, i: &Inputs, started: bool, lead: bool) -> HereDrop {
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| {
                 if d.name.is_empty() {
-                    "Drop".to_string()
+                    t("rs-watch-drops-fallback-name")
                 } else {
                     d.name.clone()
                 }
@@ -843,7 +850,14 @@ fn lead_drop(c: &DropCampaign, rows: &[Row], at: usize, i: &Inputs) -> WatchDrop
     let r = &rows[at];
     let d = r.d;
     let line = if rows.len() > 1 {
-        format!("{} · {} of {}", c.name, at + 1, rows.len())
+        t_args(
+            "rs-watch-drops-campaign-step",
+            &[
+                ("name", FluentValue::from(c.name.as_str())),
+                ("index", FluentValue::from((at + 1) as i64)),
+                ("total", FluentValue::from(rows.len() as i64)),
+            ],
+        )
     } else {
         c.name.clone()
     };
@@ -852,18 +866,18 @@ fn lead_drop(c: &DropCampaign, rows: &[Row], at: usize, i: &Inputs) -> WatchDrop
         .map(|b| b.name.clone())
         .filter(|n| !n.is_empty())
         .or_else(|| Some(d.name.clone()).filter(|n| !n.is_empty()))
-        .unwrap_or_else(|| "Drop".to_string());
+        .unwrap_or_else(|| t("rs-watch-drops-fallback-name"));
     let left = r.need - r.shown;
     let status = if r.pending {
-        "Claiming".to_string()
+        t("rs-watch-drops-status-claiming")
     } else if r.connect && r.link_first {
-        WATCHED_LINK_TO_CLAIM.to_string()
+        watched_link_to_claim()
     } else if r.connect {
-        "Connect".to_string()
+        t("common-connect")
     } else if r.watched {
-        "Watched".to_string()
+        t("rs-watch-drops-status-watched")
     } else if r.ready {
-        "Ready".to_string()
+        t("rs-watch-drops-status-ready")
     } else {
         drop_words::watch_status(d, left)
     };
@@ -874,17 +888,32 @@ fn lead_drop(c: &DropCampaign, rows: &[Row], at: usize, i: &Inputs) -> WatchDrop
         // A finished drop is said once, by its Claim button.
         trailing: if r.ready { String::new() } else { status.clone() },
         spoken: if r.pending {
-            format!("{name}, claiming")
+            t_args(
+                "rs-watch-drops-spoken-claiming",
+                &[("name", FluentValue::from(name.as_str()))],
+            )
         } else if r.connect {
-            format!("{name}, link your game account to claim")
+            t_args(
+                "rs-watch-drops-spoken-connect",
+                &[("name", FluentValue::from(name.as_str()))],
+            )
         } else if r.watched {
-            format!("{name}, watched, not granted yet")
+            t_args(
+                "rs-watch-drops-spoken-watched",
+                &[("name", FluentValue::from(name.as_str()))],
+            )
         } else if r.ready {
-            format!("{name}, ready to claim")
+            t_args(
+                "rs-watch-drops-spoken-ready",
+                &[("name", FluentValue::from(name.as_str()))],
+            )
         } else {
-            format!(
-                "{name}, {left} minute{} left",
-                if left == 1 { "" } else { "s" }
+            t_args(
+                "rs-watch-drops-spoken-minutes-left",
+                &[
+                    ("name", FluentValue::from(name.as_str())),
+                    ("count", FluentValue::from(left as i64)),
+                ],
             )
         },
         status,
@@ -1080,7 +1109,13 @@ pub fn build(i: &Inputs) -> WatchDrops {
                 )
                 .unwrap_or_default(),
                 claimed_label: if b.started {
-                    format!("{owned_count} of {} claimed", b.rows.len())
+                    t_args(
+                        "rs-watch-drops-claimed-of",
+                        &[
+                            ("claimed", FluentValue::from(owned_count as i64)),
+                            ("total", FluentValue::from(b.rows.len() as i64)),
+                        ],
+                    )
                 } else {
                     String::new()
                 },
@@ -2081,6 +2116,10 @@ pub fn start(app: AppHandle) {
     if APP.set(app.clone()).is_err() {
         return;
     }
+    crate::services::i18n::on_locale_changed(|_| {
+        send(with_state(rebuild));
+        poke();
+    });
     tauri::async_runtime::spawn(async move {
         let handles = {
             let state = app.state::<AppState>();

@@ -255,7 +255,8 @@ function ChannelFace({ src, name, px }: { src?: string | null; name: string; px:
 
 /** "VOD" or "Clip" beside a channel heard on one. */
 function MediaChip({ source }: { source: SongSource }) {
-  const mark = mediaMark(source);
+  const t = useT();
+  const mark = mediaMark(source, t);
   if (!mark) return null;
   return (
     <span className="shrink-0 rounded-[5px] bg-glass-hover px-1.5 py-px text-[11px] font-semibold leading-[15px] text-textSecondary">
@@ -364,6 +365,7 @@ function HeardLine({ heard, mixed, className }: { heard: SongSource; mixed: bool
 /** The newest song, on its own cover-colored card above the groups. */
 function LatestCard({ row, data }: { row: SongRow; data: RowData }) {
   const t = useT();
+  const fmt = useFormat();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const box = useBox(host);
   const fit = useCoverFit(row.tint, data.kind, box.w, box.h, CARD_LAYERS, true);
@@ -394,7 +396,7 @@ function LatestCard({ row, data }: { row: SongRow; data: RowData }) {
       </span>
       <span className="relative flex min-w-0 flex-1 flex-col">
         <span className="text-[11px] font-semibold uppercase leading-[15px] tracking-[0.06em]" style={{ color: ink }}>
-          {t('songs-panel-latest', { ago: heardAgo(row.last_ms) })}
+          {t('songs-panel-latest', { ago: heardAgo(row.last_ms, t, fmt) })}
         </span>
         <span className="mt-1 truncate text-[16px] font-bold leading-[21px] tracking-tight text-textPrimary">{row.title}</span>
         <span className="truncate text-[13px] font-medium leading-[18px] text-textSecondary">{row.artist}</span>
@@ -465,7 +467,7 @@ function SongListRow({ style, row, index, data }: { style: CSSProperties; row: S
             <span className={`min-w-0 flex-1 truncate font-semibold leading-[19px] text-textPrimary ${size.title}`}>
               {row.title}
             </span>
-            <span className="shrink-0 text-[11.5px] tabular-nums text-textMuted">{heardAgo(row.last_ms)}</span>
+            <span className="shrink-0 text-[11.5px] tabular-nums text-textMuted">{heardAgo(row.last_ms, t, fmt)}</span>
           </span>
           <span className={`truncate leading-[17px] text-textSecondary ${size.artist}`}>{row.artist}</span>
           {row.heard && (
@@ -661,8 +663,10 @@ function Fact({ icon: Icon, label, value, ink }: { icon: LucideIcon; label: stri
 
 /** One time the song was heard: the channel, the stream it was on, and when. */
 function Place({ at, source, mixed }: { at: number; source: SongSource; mixed: boolean }) {
+  const t = useT();
+  const fmt = useFormat();
   const name = channelOf(source);
-  const into = heardInto(source);
+  const into = heardInto(source, t);
   const meta = [source.category, into].filter(Boolean).join(' · ');
   return (
     <div className="flex items-center gap-3 px-3.5 py-3">
@@ -681,8 +685,8 @@ function Place({ at, source, mixed }: { at: number; source: SongSource; mixed: b
         {meta && <span className="truncate text-[12px] leading-[16px] text-textMuted">{meta}</span>}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-0.5 self-start pt-px">
-        <span className="text-[12.5px] font-medium leading-[18px] tabular-nums text-textSecondary">{heardDay(at)}</span>
-        <span className="text-[11.5px] leading-[16px] tabular-nums text-textMuted">{heardClock(at)}</span>
+        <span className="text-[12.5px] font-medium leading-[18px] tabular-nums text-textSecondary">{heardDay(at, t, fmt)}</span>
+        <span className="text-[11.5px] leading-[16px] tabular-nums text-textMuted">{heardClock(at, fmt)}</span>
       </div>
     </div>
   );
@@ -877,8 +881,8 @@ function SongDetail({
 
             <div className="glass-tile mt-6 grid grid-cols-3 divide-x divide-borderSubtle">
               <Fact icon={Repeat} label={t('songs-panel-times-heard')} value={fmt.number(song.count)} ink={ink} />
-              <Fact icon={CalendarClock} label={t('songs-panel-first-heard')} value={heardDay(song.first_ms, undefined, true)} ink={ink} />
-              <Fact icon={History} label={t('songs-panel-last-heard')} value={heardAgo(song.last_ms, undefined, true)} ink={ink} />
+              <Fact icon={CalendarClock} label={t('songs-panel-first-heard')} value={heardDay(song.first_ms, t, fmt, undefined, true)} ink={ink} />
+              <Fact icon={History} label={t('songs-panel-last-heard')} value={heardAgo(song.last_ms, t, fmt, undefined, true)} ink={ink} />
             </div>
 
             {(links.listen.length > 0 || links.search.length > 0 || links.allServices) && (
