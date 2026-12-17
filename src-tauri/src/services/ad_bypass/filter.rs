@@ -38,9 +38,19 @@ impl FilterOutcome {
     }
 }
 
-/// True for an `#EXT-X-DATERANGE` line that marks a Twitch ad pod.
+/// True when an `#EXTINF` title names a stitched ad segment rather than live
+/// content (`Amazon|...`, `DCM|...`, or bare `Amazon`).
+fn is_ad_title(title: &str) -> bool {
+    let t = title.trim();
+    t.contains("Amazon") || t.contains('|')
+}
+
+/// True for an `#EXT-X-DATERANGE` line that marks a Twitch ad pod or ad
+/// quartile beacon.
 fn is_ad_daterange(line: &str) -> bool {
-    line.contains("twitch-stitched-ad") || line.contains("stitched-ad-")
+    line.contains("twitch-stitched-ad")
+        || line.contains("stitched-ad-")
+        || line.contains("twitch-ad-quartile")
 }
 
 /// True when a match at `pos` starts a whole attribute rather than the tail of a
@@ -149,7 +159,7 @@ pub fn filter_ad_segments_through(playlist: &str, through_end: bool) -> (String,
                 cur_title = t.split_once(',').map(|(_, title)| title.to_string());
             } else if !t.is_empty() && !t.starts_with('#') {
                 is_ad.push(
-                    cur_title.as_deref().is_some_and(|title| title.contains("Amazon"))
+                    cur_title.as_deref().is_some_and(is_ad_title)
                         || cur_pdt.as_ref().is_some_and(in_ad_window),
                 );
                 cur_pdt = None;

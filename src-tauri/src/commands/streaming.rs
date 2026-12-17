@@ -56,9 +56,10 @@ pub(crate) fn playback_ended_args(stream_id: &str, sid: Option<&str>) -> serde_j
 }
 
 /// Tells a playback plugin a stream stopped. Never blocks the stop: the call
-/// runs on its own task and only when some plugin handles the action.
+/// runs on its own task and only when some plugin handles the action. Clears
+/// the hand-back note for `stream_id` so stale notes never linger after stop.
 pub(crate) fn tell_playback_ended(host: std::sync::Arc<crate::plugin_host::PluginHost>, stream_id: &str) {
-    let (stream_id, sid) = host.hand_back().plugin_side(stream_id);
+    let (stream_id, sid) = host.hand_back().take_plugin_side(stream_id);
     tell_session_ended(host, stream_id, sid);
 }
 
@@ -1004,6 +1005,7 @@ async fn start_stream_inner(
     // keeps this the single playback entry point, so quality changes, restarts
     // and session resume all keep working with no new command surface.
     if let WatchTarget::Provider { provider, channel } = watch_urls::classify(&url) {
+        tell_playback_ended(state.plugin_host.clone(), crate::services::stream_server::SOLO_STREAM_ID);
         crate::services::live_bookmark::starting(None);
         #[cfg(target_os = "android")]
         if crate::services::cast_session::takes_stream(provider) {
@@ -1023,6 +1025,7 @@ async fn start_stream_inner(
 
     // Clip → signed MP4, loaded directly by the player (no HLS proxy).
     if let Some(slug) = tr::clip_slug_from_url(&url) {
+        tell_playback_ended(state.plugin_host.clone(), crate::services::stream_server::SOLO_STREAM_ID);
         crate::services::live_bookmark::starting(None);
         let r = tr::resolve_clip(&slug, oauth.as_deref(), &quality)
             .await
@@ -1050,6 +1053,7 @@ async fn start_stream_inner(
 
     // VOD → HLS media playlist, relayed through the local stream server.
     if let Some(vod_id) = tr::vod_id_from_url(&url) {
+        tell_playback_ended(state.plugin_host.clone(), crate::services::stream_server::SOLO_STREAM_ID);
         crate::services::live_bookmark::starting(None);
         let (mut result, late) = start_vod(&vod_id, oauth.as_deref(), &quality, &state, None, want)
             .await
@@ -1104,6 +1108,7 @@ async fn start_stream_inner(
         // The portrait picture plays straight from Twitch: the plugin seam
         // and the in-core relay are never asked (a relay serves v1 only), and
         // the relay session the previous landscape start armed stands down.
+        tell_playback_ended(state.plugin_host.clone(), crate::services::stream_server::SOLO_STREAM_ID);
         #[cfg(mobile)]
         crate::services::ad_bypass::decline_for_vertical();
         None

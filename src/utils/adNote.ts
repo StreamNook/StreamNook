@@ -50,7 +50,7 @@ function core(adSource: AdSource, live: PlaybackStreamStatus | null, t: Translat
     return {
       tone: 'good',
       title: t('ad-note-ad-free'),
-      body: live.via === 'own' ? t('ad-note-own-proxy-body') : t('ad-note-blocked-body'),
+      body: live.via === 'own' || live.via === 'own-server' ? t('ad-note-own-proxy-body') : t('ad-note-blocked-body'),
     };
   }
   if (!live && adSource.reason === 'no-source') {

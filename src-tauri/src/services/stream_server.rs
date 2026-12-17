@@ -852,6 +852,7 @@ pub async fn swap_upstream(playlist_url: String) -> Result<()> {
 pub struct SwapMeta {
     pub mode: String,
     pub entitled: bool,
+    pub region: Option<String>,
 }
 
 /// `swap_upstream` for a swap that names its source (a hand-back to the core
@@ -889,6 +890,9 @@ pub fn pivot_payload(url: &str, channel: &str, meta: Option<&SwapMeta>) -> serde
     if let (Some(meta), Some(map)) = (meta, payload.as_object_mut()) {
         map.insert("mode".into(), serde_json::json!(meta.mode));
         map.insert("entitled".into(), serde_json::json!(meta.entitled));
+        if let Some(region) = &meta.region {
+            map.insert("region".into(), serde_json::json!(region));
+        }
     }
     payload
 }
@@ -1123,6 +1127,15 @@ pub async fn adapt_upstream(playlist_url: &str, same_decoder: bool) -> Result<Op
     Ok(Some(crate::commands::streaming::local_player_url(port)))
 }
 
+/// Whether `ll_origin::start` should probe `upstream`. Loopback plugin
+/// upstreams (e.g. Ad-Free Playback's filtering relay) own the playlist so
+/// LL-HLS stands down cleanly for them.
+pub(crate) fn should_probe_ll_origin(probe_ll: bool, profile: UpstreamProfile, upstream: &str) -> bool {
+    probe_ll
+        && profile == UpstreamProfile::Twitch
+        && !crate::plugin_host::hand_back::is_loopback_url(upstream)
+}
+
 impl StreamServer {
     /// Serve `stream_url` through the relay, probing the low-latency origin
     /// (the live default).
@@ -1166,13 +1179,21 @@ impl StreamServer {
                 as futures::future::BoxFuture<'static, Option<String>>
         })));
 
+        // Whether the parts-based LL-HLS origin should probe this upstream.
+        // Loopback plugin upstreams (e.g. Ad-Free Playback's localhost filtering
+        // relay) own the playlist: LL-HLS would pre-fetch past ad boundaries,
+        // stall when PREFETCH tags are stripped during breaks, and trip offline
+        // deactivation on empty coasting polls. Standing down on loopback keeps
+        // the stable whole-segment path (which preserves #EXT-X-MAP for CMAF
+        // and retargets TARGETDURATION to 2s) cleanly in charge.
+        let run_ll = should_probe_ll_origin(probe_ll, upstream_profile(), &upstream);
+
         // A player can poll while the origin starts on either path: the reused
         // listener is up, and after a stop the previous player's keep-alive
         // connections outlive the aborted listener and read the same
         // `PROXY_URL`. Held from before the url swap so no playlist of the new
         // upstream is served until the origin has decided which kind it will be.
-        let _starting = (probe_ll && upstream_profile() == UpstreamProfile::Twitch)
-            .then(|| OriginStarting::begin(&SOLO_ORIGIN_STARTING));
+        let _starting = run_ll.then(|| OriginStarting::begin(&SOLO_ORIGIN_STARTING));
 
         // Check if server is already running
         let server_exists = SERVER_HANDLE.lock().await.is_some();
@@ -1184,11 +1205,8 @@ impl StreamServer {
             reset_ad_state();
             // Bring up the parts-based LL-HLS origin for the new stream (a no-op unless
             // the experimental setting enabled it and the channel is low-latency).
-            // Skipped outright for non-Twitch upstreams: the origin keys on
-            // `#EXT-X-TWITCH-PREFETCH`, which they never emit (Kick ships plain
-            // `#EXT-X-PREFETCH`), so probing only costs a multi-second backfill
-            // fetch to reach the same "inactive" answer.
-            if probe_ll && upstream_profile() == UpstreamProfile::Twitch {
+            // Skipped outright for non-Twitch upstreams and loopback plugin relays.
+            if run_ll {
                 let outcome = crate::services::ll_origin::start(upstream).await;
                 log::debug!(
                     "[StreamServer] LL origin start (reuse): active={}",
@@ -1206,7 +1224,7 @@ impl StreamServer {
 
         *PROXY_URL.lock().await = Some(stream_url);
         reset_ad_state();
-        if probe_ll && upstream_profile() == UpstreamProfile::Twitch {
+        if run_ll {
             let outcome = crate::services::ll_origin::start(upstream).await;
             log::debug!("[StreamServer] LL origin start: active={}", outcome.active);
         }
@@ -2308,7 +2326,7 @@ mod relay_rewrite_tests {
         let _state = solo_state();
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let url = "https://example.test/direct.m3u8".to_string();
-        let meta = SwapMeta { mode: "turbo".to_string(), entitled: true };
+        let meta = SwapMeta { mode: "turbo".to_string(), entitled: true, region: None };
 
         set_solo_session(Some("somechannel".to_string()));
         rt.block_on(swap_upstream_at_with(url.clone(), true, Some(meta.clone()))).unwrap();
@@ -2316,7 +2334,7 @@ mod relay_rewrite_tests {
         note_solo_plain_request_at(crate::services::ll_origin::mono_ms());
         assert_eq!(take_pending_solo_swap(), Some((url.clone(), Some(meta))));
 
-        rt.block_on(swap_upstream_at_with(url.clone(), true, Some(SwapMeta { mode: "plugin".into(), entitled: false })))
+        rt.block_on(swap_upstream_at_with(url.clone(), true, Some(SwapMeta { mode: "plugin".into(), entitled: false, region: Some("EU".into()) })))
             .unwrap();
         rt.block_on(swap_upstream_at(url, true)).unwrap();
         note_solo_plain_request_at(crate::services::ll_origin::mono_ms());
@@ -2333,11 +2351,21 @@ mod relay_rewrite_tests {
         let named = pivot_payload(
             "http://localhost:1/s.m3u8",
             "somechannel",
-            Some(&SwapMeta { mode: "auth-only".into(), entitled: false }),
+            Some(&SwapMeta { mode: "auth-only".into(), entitled: false, region: Some("EU".into()) }),
         );
         assert_eq!(named["mode"], "auth-only");
         assert_eq!(named["entitled"], false);
+        assert_eq!(named["region"], "EU");
         assert_eq!(named["channel"], "somechannel");
+    }
+
+    #[test]
+    fn ll_origin_stands_down_on_loopback_plugin_upstreams() {
+        assert!(!should_probe_ll_origin(true, UpstreamProfile::Twitch, "http://127.0.0.1:54321/s/1/0"));
+        assert!(!should_probe_ll_origin(true, UpstreamProfile::Twitch, "http://localhost:54321/s/1/0"));
+        assert!(should_probe_ll_origin(true, UpstreamProfile::Twitch, "https://video-weaver.jfk04.hls.ttvnw.net/v1/playlist/abc.m3u8"));
+        assert!(!should_probe_ll_origin(false, UpstreamProfile::Twitch, "https://video-weaver.jfk04.hls.ttvnw.net/v1/playlist/abc.m3u8"));
+        assert!(!should_probe_ll_origin(true, UpstreamProfile::GenericHls, "https://video-weaver.jfk04.hls.ttvnw.net/v1/playlist/abc.m3u8"));
     }
 
     #[test]

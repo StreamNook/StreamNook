@@ -231,7 +231,7 @@ async fn run(generation: u64) {
         core.as_ref(),
         &preferred,
         &avoid,
-        user_supplied,
+        !user_supplied,
     )
     .await
     else {

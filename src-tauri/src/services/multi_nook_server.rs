@@ -489,10 +489,13 @@ impl MultiNookServer {
         // Twitch only: the LL-HLS origin speaks Twitch's low-latency playlist
         // shape. Probing a Kick playlist with it wastes a fetch at best and
         // mis-serves the tile at worst.
-        if profile == TileProfile::Twitch {
+        // Twitch only, and never on a loopback plugin relay (e.g. Ad-Free
+        // Playback's filtering relay): the plugin owns the playlist and
+        // activating LL-HLS over it causes ad-prefetch leaks and break stalls.
+        if profile == TileProfile::Twitch && !crate::plugin_host::hand_back::is_loopback_url(&stream_url) {
             origin.start(stream_url).await;
         } else {
-            // A tile moved off Twitch must not keep (or wake) its old origin.
+            // A tile moved off Twitch or onto a plugin relay must not keep (or wake) its old origin.
             origin.stop();
         }
 

@@ -254,10 +254,11 @@ fn configured_bases(settings: &VideoPlayerSettings) -> (Vec<String>, bool) {
     }
 }
 
-/// Race `preferred` (falling back to the rest of the bundled pool), graft the
-/// viewer's above-1080p tiers onto the winner, and select the requested
-/// quality. Returns the resolution and the winning base. Shared by the initial
-/// resolve and the pivot's re-resolve.
+/// Race `preferred` (falling back to the rest of the bundled pool), verify the
+/// chosen rendition opens clean (retrying another relay or direct `embed`/`popout`
+/// backup if a preroll is active), graft clean above-1080p tiers onto the winner,
+/// and select the requested quality. Returns the resolution and the winning base.
+/// Shared by the initial resolve and the pivot's re-resolve.
 pub(crate) async fn resolve_through_relay(
     channel: &str,
     quality: &str,
@@ -266,19 +267,47 @@ pub(crate) async fn resolve_through_relay(
     avoid: &[String],
     allow_bundled_fallback: bool,
 ) -> Option<(ResolvedLive, String)> {
-    let (base, relay_master) =
-        match master::fetch_with_fallback(channel, preferred, avoid, allow_bundled_fallback).await {
-            Ok(win) => win,
-            Err(e) => {
-                debug!("[AdBypass] {} no relay answered ({})", channel, e);
-                return None;
-            }
-        };
+    let mut skip: Vec<String> = avoid.to_vec();
+    let mut picked: Option<(String, String)> = None;
+    let mut fallback_leaky: Option<(String, String)> = None;
 
-    // The core result already holds the viewer's authenticated master, so the
-    // splice costs nothing extra. Logged out (or a failed core resolve) simply
-    // means there are no tiers to graft.
-    //
+    for _attempt in 0..2 {
+        let pref: Vec<String> = preferred
+            .iter()
+            .filter(|b| !skip.contains(b))
+            .cloned()
+            .collect();
+        let next = master::fetch_with_fallback(channel, &pref, &skip, allow_bundled_fallback).await;
+        let Ok((base, relay_master)) = next else {
+            break;
+        };
+        let variants = tr::parse_master(&relay_master);
+        let open_clean = match tr::select_variant(&variants, quality) {
+            Some((idx, _)) => {
+                master::peek_clean_url(&variants[idx].url, Duration::from_secs(2)).await
+            }
+            None => None,
+        };
+        if open_clean == Some(false) {
+            info!("[AdBypass] {} relay {} opened on a preroll ad; trying another source", channel, base);
+            skip.push(base.clone());
+            if fallback_leaky.is_none() {
+                fallback_leaky = Some((base, relay_master));
+            }
+            continue;
+        }
+        picked = Some((base, relay_master));
+        break;
+    }
+
+    if picked.is_none() && allow_bundled_fallback {
+        picked = master::fetch_clean_direct_backup(channel, quality).await;
+    }
+    let Some((base, relay_master)) = picked.or(fallback_leaky) else {
+        debug!("[AdBypass] {} no relay or backup answered", channel);
+        return None;
+    };
+
     // The relay's own ladder, to sit beside the viewer ladder logged at resolve
     // time. Together they say whether a missing tier was never in the viewer's
     // master or was there and did not survive the splice.
@@ -289,7 +318,31 @@ pub(crate) async fn resolve_through_relay(
         base
     );
     let full_master = match core {
-        Some(c) => master::splice(&relay_master, &c.master),
+        Some(c) => {
+            let spliced = master::splice(&relay_master, &c.master);
+            // If splicing causes the requested quality to pick a signed-in tier
+            // that currently opens on a preroll ad, keep the clean relay master
+            // so the viewer does not immediately get blasted by preroll ads.
+            let relay_urls: std::collections::HashSet<String> =
+                tr::parse_master(&relay_master).into_iter().map(|v| v.url).collect();
+            let spliced_variants = tr::parse_master(&spliced);
+            let picked_auth = tr::select_variant(&spliced_variants, quality)
+                .map(|(i, _)| spliced_variants[i].url.clone())
+                .filter(|u| !relay_urls.contains(u));
+            if let Some(auth_url) = picked_auth {
+                if master::peek_clean_url(&auth_url, Duration::from_millis(1500)).await == Some(false) {
+                    info!(
+                        "[AdBypass] {} spliced high tier opens on a preroll ad; serving clean relay tiers instead",
+                        channel
+                    );
+                    relay_master
+                } else {
+                    spliced
+                }
+            } else {
+                spliced
+            }
+        }
         None => relay_master,
     };
     let region = proxies::region_for_base(&base);
@@ -297,7 +350,7 @@ pub(crate) async fn resolve_through_relay(
     match tr::resolve_from_master(channel, full_master, quality, Some(base.clone()), region) {
         Ok(mut resolved) => {
             // `resolve_from_master` stamps the plugin provenance; this is the
-            // in-core Android path, so say so for the UI's playback badge.
+            // in-core mobile path, so say so for the UI's playback badge.
             resolved.status.mode = "proxy".to_string();
             Some((resolved, base))
         }

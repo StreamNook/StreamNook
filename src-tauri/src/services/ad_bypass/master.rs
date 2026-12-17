@@ -167,6 +167,126 @@ pub async fn fetch_with_fallback(
     fetch_racing(channel, &rest).await
 }
 
+/// Peek whether a media-playlist URL opens clean (at least one real segment
+/// and the live edge is not an ad). Returns `Some(true)` for clean,
+/// `Some(false)` for confirmed ads, and `None` when unreachable/timed out.
+pub async fn peek_clean_url(url: &str, timeout: Duration) -> Option<bool> {
+    let client = crate::services::http::client();
+    let resp = client
+        .get(url)
+        .timeout(timeout)
+        .header("User-Agent", USER_AGENT)
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let body = resp.text().await.ok()?;
+    let (_, outcome) = super::filter::filter_ad_segments(&body);
+    Some(outcome.real > 0 && !outcome.newest_is_ad)
+}
+
+/// Fetch an anonymous master directly from Twitch across full-ladder backup
+/// player types (`embed`/`web`, `popout`/`web`, `frontpage`/`web`,
+/// `site`/`android`) raced in parallel, verified to open clean for `quality`.
+/// Used on mobile when relays fail or serve preroll/midroll ads.
+pub async fn fetch_clean_direct_backup(channel: &str, quality: &str) -> Option<(String, String)> {
+    let client = crate::services::http::client();
+    let q = "query PlaybackAccessToken($login: String!, $playerType: String!, $platform: String!) { \
+        streamPlaybackAccessToken(channelName: $login, params: { platform: $platform, playerBackend: \"mediaplayer\", playerType: $playerType }) { \
+            value signature \
+        } \
+    }";
+    let mut set: tokio::task::JoinSet<Option<(String, String)>> = tokio::task::JoinSet::new();
+    for &(player_type, platform) in &[
+        ("embed", "web"),
+        ("popout", "web"),
+        ("frontpage", "web"),
+        ("site", "android"),
+    ] {
+        let client = client.clone();
+        let channel = channel.to_string();
+        let quality = quality.to_string();
+        set.spawn(async move {
+            let body = serde_json::json!({
+                "query": q,
+                "variables": { "login": channel, "playerType": player_type, "platform": platform }
+            });
+            let resp = client
+                .post("https://gql.twitch.tv/gql")
+                .header("Client-ID", crate::services::auth_proxy::TWITCH_WEB_CLIENT_ID)
+                .header("User-Agent", USER_AGENT)
+                .timeout(Duration::from_secs(3))
+                .json(&body)
+                .send()
+                .await
+                .ok()?;
+            if !resp.status().is_success() {
+                return None;
+            }
+            let json: serde_json::Value = resp.json().await.ok()?;
+            let tok = json.pointer("/data/streamPlaybackAccessToken")?;
+            let (sig, val) = (
+                tok.get("signature").and_then(|v| v.as_str())?,
+                tok.get("value").and_then(|v| v.as_str())?,
+            );
+            // Respect subscriber-only playback gates.
+            if let Some(auth) = serde_json::from_str::<serde_json::Value>(val)
+                .ok()
+                .and_then(|v| v.get("authorization").cloned())
+            {
+                if auth.get("isForbidden").and_then(|v| v.as_bool()).unwrap_or(false) {
+                    return None;
+                }
+            }
+            let url = reqwest::Url::parse_with_params(
+                &format!("https://usher.ttvnw.net/api/channel/hls/{channel}.m3u8"),
+                &[
+                    ("allow_source", "true"),
+                    ("allow_audio_only", "true"),
+                    ("fast_bread", "true"),
+                    ("player_type", player_type),
+                    ("platform", platform),
+                    ("sig", sig),
+                    ("token", val),
+                ],
+            )
+            .ok()?;
+            let master_resp = client
+                .get(url)
+                .header("User-Agent", USER_AGENT)
+                .header("Referer", "https://player.twitch.tv")
+                .header("Origin", "https://player.twitch.tv")
+                .timeout(Duration::from_secs(3))
+                .send()
+                .await
+                .ok()?;
+            if !master_resp.status().is_success() {
+                return None;
+            }
+            let master = master_resp.text().await.ok()?;
+            if !looks_like_master(&master) {
+                return None;
+            }
+            let variants = crate::services::twitch_resolver::parse_master(&master);
+            let (idx, _) = crate::services::twitch_resolver::select_variant(&variants, &quality)?;
+            if peek_clean_url(&variants[idx].url, Duration::from_secs(2)).await == Some(true) {
+                info!("[AdBypass] {} resolved clean via direct {} backup", channel, player_type);
+                return Some((format!("backup:{player_type}"), master));
+            }
+            None
+        });
+    }
+    while let Some(joined) = set.join_next().await {
+        if let Ok(Some(hit)) = joined {
+            set.abort_all();
+            return Some(hit);
+        }
+    }
+    None
+}
+
 /// Parse the height (e.g. `1440`) from a `NAME="1440p60"` attribute.
 fn parse_name_height(line: &str) -> Option<u32> {
     let pos = line.find("NAME=\"")? + 6;

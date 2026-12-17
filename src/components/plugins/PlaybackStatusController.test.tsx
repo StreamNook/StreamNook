@@ -36,7 +36,11 @@ const streams = (channel: string) => ({
 beforeEach(async () => {
   handlers.clear();
   vi.mocked(invoke).mockReset();
-  vi.mocked(invoke).mockResolvedValue('ad-bypass');
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+    if (cmd === 'plugins_provides') return 'ad-bypass';
+    if (cmd === 'plugins_get_status_slot') return null;
+    return null;
+  });
   usePlaybackStatus.getState().clear();
   (useAppStore as unknown as { setState: (s: object) => void }).setState({ adSource: { mode: 'plugin', entitled: false } });
   host = document.createElement('div');
@@ -51,8 +55,42 @@ afterEach(() => {
 });
 
 describe('PlaybackStatusController', () => {
-  it('asks who provides playback.resolve', () => {
+  it('asks who provides playback.resolve and hydrates cached status', () => {
     expect(invoke).toHaveBeenCalledWith('plugins_provides', { feature: 'playback.resolve' });
+    expect(invoke).toHaveBeenCalledWith('plugins_get_status_slot', {
+      pluginId: 'ad-bypass',
+      slot: 'playback.status',
+    });
+  });
+
+  it('hydrates cached playback status immediately on mount without waiting for a new event', async () => {
+    act(() => root.unmount());
+    usePlaybackStatus.getState().clear();
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === 'plugins_provides') return 'ad-bypass';
+      if (cmd === 'plugins_get_status_slot') return streams('hydrated');
+      return null;
+    });
+    root = createRoot(host);
+    await act(async () => root.render(<PlaybackStatusController />));
+    const map = usePlaybackStatus.getState().byStream;
+    expect(liveStatusFor(map, 'solo', 'hydrated')?.state).toBe('exposed');
+  });
+
+  it('re-hydrates cached status when adSource returns after clearing', async () => {
+    await act(async () => {
+      (useAppStore as unknown as { setState: (s: object) => void }).setState({ adSource: null });
+    });
+    expect(usePlaybackStatus.getState().byStream).toEqual({});
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === 'plugins_provides') return 'ad-bypass';
+      if (cmd === 'plugins_get_status_slot') return streams('resumed');
+      return null;
+    });
+    await act(async () => {
+      (useAppStore as unknown as { setState: (s: object) => void }).setState({ adSource: { mode: 'plugin', entitled: false } });
+    });
+    expect(liveStatusFor(usePlaybackStatus.getState().byStream, 'solo', 'resumed')?.state).toBe('exposed');
   });
 
   it('stores the provider status, and the note ignores another channel', async () => {

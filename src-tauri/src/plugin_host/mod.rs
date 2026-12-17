@@ -341,7 +341,7 @@ impl HostInner {
     /// Writes a plugin's on or off state and its reason in one registry save,
     /// then tells every window. The only path that changes `enabled`.
     pub async fn write_power(self: &Arc<Self>, plugin_id: &str, power: Power) -> Result<()> {
-        let enabled = {
+        let (enabled, is_ui) = {
             let mut reg = self.registry.lock().await;
             let plugin = reg
                 .plugins
@@ -358,12 +358,18 @@ impl HostInner {
                 })?;
             plugin.set_power(power);
             let enabled = plugin.is_enabled();
+            let is_ui = plugin.kind == "ui";
             registry::save(&reg)?;
-            enabled
+            (enabled, is_ui)
         };
+        // A process plugin is not running until its supervisor completes the
+        // handshake (`process.rs` emits `running: true` then). Emitting
+        // `running: true` here before the exe has spawned raced hybrid UI panels
+        // into invoking sidecar actions before any handler existed.
+        let running = enabled && (is_ui || self.running.read().await.contains_key(plugin_id));
         let _ = self.app.emit(
             "plugin://state-changed",
-            json!({ "plugin_id": plugin_id, "running": enabled, "enabled": enabled }),
+            json!({ "plugin_id": plugin_id, "running": running, "enabled": enabled }),
         );
         catalog::recompute_soon(self);
         Ok(())
@@ -1008,6 +1014,10 @@ impl PluginHost {
             self.inner.supervisors.request_stop(plugin_id);
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         }
+        // Never leave `stopping` stranded if the stop timed out while the
+        // existing process is still alive: otherwise every future resolve and
+        // `set_upstream` from that plugin would be permanently refused.
+        self.inner.hand_back.clear_stopping(plugin_id);
         bail!(
             "{}",
             t_args(
@@ -1019,9 +1029,11 @@ impl PluginHost {
 
     fn announce_ui_state(&self, plugin: &registry::InstalledPlugin) {
         if plugin.kind == "ui" || plugin.ui_entry.is_some() {
+            let enabled = plugin.is_enabled();
+            let running = plugin.kind == "ui" && enabled;
             let _ = self.inner.app.emit(
                 "plugin://state-changed",
-                json!({ "plugin_id": plugin.id, "running": plugin.is_enabled() }),
+                json!({ "plugin_id": plugin.id, "running": running, "enabled": enabled }),
             );
         }
     }
@@ -1565,6 +1577,19 @@ impl PluginHost {
         }
     }
 
+    /// The last value `plugin_id` published into `slot`, if any. Used by
+    /// frontend controllers to hydrate live status on mount or remount without
+    /// waiting for the plugin's next periodic resend.
+    pub fn get_status_slot(&self, plugin_id: &str, slot: &str) -> Option<Value> {
+        self.inner
+            .slot_values
+            .lock()
+            .ok()?
+            .get(plugin_id)?
+            .get(slot)
+            .cloned()
+    }
+
     /// The id of a running plugin that provides a feature, if any. Lets a core
     /// UI light up (or gray out) controls based on whether something backs them.
     pub async fn provides(&self, feature: &str) -> Option<String> {
@@ -1801,5 +1826,14 @@ mod power_flow_tests {
         let src = source();
         let switch = &src[src.find("pub async fn switch_power").unwrap()..src.find("async fn is_enabled_now").unwrap()];
         assert!(switch.find("is_enabled_now").unwrap() < switch.find("SupCmd::Shutdown").unwrap());
+    }
+
+    #[test]
+    fn process_plugins_never_claim_running_before_the_supervisor_registers_them() {
+        let src = source();
+        let write = &src[src.find("pub async fn write_power").unwrap()..src.find("pub async fn switch_power").unwrap()];
+        assert!(write.contains("self.running.read().await.contains_key(plugin_id)"));
+        let announce = &src[src.find("fn announce_ui_state").unwrap()..src.find("pub async fn commit_install").unwrap()];
+        assert!(announce.contains("plugin.kind == \"ui\" && enabled"));
     }
 }
