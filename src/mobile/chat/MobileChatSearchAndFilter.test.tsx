@@ -20,6 +20,7 @@ import type { BackendChatMessage } from '../../services/twitchChat';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const invokeMock = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => null as unknown));
+const lastSearchChatArgs = () => invokeMock.mock.calls.filter(([command]) => command === 'search_chat').at(-1)?.[1];
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
@@ -173,7 +174,7 @@ describe('MobileChatFilterSheet & MobileChatSearchSheet', () => {
       await Promise.resolve();
     });
 
-    expect(invokeMock).toHaveBeenLastCalledWith('search_chat', {
+    expect(lastSearchChatArgs()).toEqual({
       channel: 'kick:slug',
       query: 'hello',
       limit: 100,
@@ -191,7 +192,7 @@ describe('MobileChatFilterSheet & MobileChatSearchSheet', () => {
       await Promise.resolve();
     });
 
-    expect(invokeMock).toHaveBeenLastCalledWith('search_chat', {
+    expect(lastSearchChatArgs()).toEqual({
       channel: null,
       query: 'hello',
       limit: 100,

@@ -171,10 +171,10 @@ export const MobileEmoteCarousel: React.FC<Props> = ({ candidates, onSelect }) =
             </span>
           )}
           {current.chatter && (
-            <User size={10} weight="fill" className="shrink-0 text-textMuted" aria-label={t('m-mobile-emote-carousel-chatter')} />
+            <User size={10} weight="fill" className="shrink-0 text-textMuted" aria-label={t('emote-menu-strip-chatter')} />
           )}
         </span>
-        <span className="text-[10px] text-textMuted shrink-0">{t('m-mobile-emote-carousel-hint')}</span>
+        <span className="text-[10px] text-textMuted shrink-0">{t('emote-menu-strip-hint')}</span>
       </div>
     </motion.div>
   );

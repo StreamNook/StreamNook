@@ -388,11 +388,12 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
 
   // The Audio Boost button in this tile's control bar, right after volume, the
   // same control the solo player has. It opens the tile's own boost panel, and
-  // is shown but inert on macOS (paintAudioBoostButton says why). One effect
+  // is left out on macOS, where the audio graph cannot run. One effect
   // both inserts (idempotent, keyed by the attribute) and paints, so a button
   // the retry inserts late still gets the current state.
   const audioBoostOn = resolvedBoost.enabled;
   useEffect(() => {
+    if (!AUDIO_GRAPH_SUPPORTED) return;
     const container = (playerRef.current as unknown as { elements?: { container?: HTMLElement } } | null)?.elements
       ?.container;
     if (!container) return;
@@ -401,9 +402,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
       attr: 'data-streamnook-audioboost',
       className: '',
       html: AUDIO_BOOST_BUTTON_HTML,
-      onClick: () => {
-        if (AUDIO_GRAPH_SUPPORTED) setBoostPanelOpen((o) => !o);
-      },
+      onClick: () => setBoostPanelOpen((o) => !o),
       place: (controls) => {
         const volume = controls.querySelector(':scope > .plyr__volume');
         if (volume) return { after: volume };

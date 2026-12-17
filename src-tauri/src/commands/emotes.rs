@@ -625,6 +625,11 @@ pub async fn emote_picker(
     let (provider, channel, channel_id) = whisper_room(provider, channel, channel_id);
     let room = Room::parse(provider.as_deref());
     let channel_id = channel_id.filter(|id| !id.is_empty());
+    if room == Room::Twitch {
+        if let Some(id) = channel_id.as_deref() {
+            crate::services::legendary_season::note_picker_opened(id);
+        }
+    }
     let tab = tab.as_deref().and_then(Tab::parse);
     let query = query.unwrap_or_default();
     let tier = render_tier(tier.as_deref());

@@ -531,20 +531,6 @@ export const AUDIO_BOOST_BUTTON_HTML = `
 export function paintAudioBoostButton(btn: Element | null, on: boolean): void {
   if (!btn) return;
   const tip = btn.querySelector('.plyr__tooltip');
-
-  // Shown but inert where the audio graph cannot run, the same way the overlay
-  // buttons refuse a platform they cannot serve. A control that simply vanishes
-  // reads as a missing feature; a dimmed one with the reason reads as a limit.
-  if (!AUDIO_GRAPH_SUPPORTED) {
-    btn.classList.remove('is-active');
-    btn.setAttribute('aria-pressed', 'false');
-    btn.setAttribute('aria-disabled', 'true');
-    (btn as HTMLElement).style.opacity = '0.4';
-    (btn as HTMLElement).style.cursor = 'var(--sn-cursor-default, default)';
-    if (tip) tip.textContent = 'Audio Boost: unavailable on macOS';
-    return;
-  }
-
   btn.classList.toggle('is-active', on);
   btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   if (tip) tip.textContent = on ? 'Audio Boost: On' : 'Audio Boost: Off';

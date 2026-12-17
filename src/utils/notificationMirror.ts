@@ -19,7 +19,8 @@ export type MirroredNoticeKind =
   | 'gift_sub'
   | 'twitch_reward'
   | 'membership_gift'
-  | 'mention';
+  | 'mention'
+  | 'legendary_chests';
 
 /** To the main window: a notification's action is waiting in `take_notice_action`. */
 export const NOTICE_ACTION_PENDING_EVENT = 'notice-action-pending';
@@ -39,7 +40,9 @@ export type NoticeAction =
   /** Open Settings on this tab. */
   | { type: 'settings'; tab: string }
   /** Open this mention: `channel` is its room key (a `startStream` key). */
-  | { type: 'mention'; id: string; channel: string };
+  | { type: 'mention'; id: string; channel: string }
+  /** Open the Emote Collection in the focused Twitch chat, else open `channel`'s chat (a Twitch login). */
+  | { type: 'legendary'; channel: string | null };
 
 /** Where a reply typed into a Windows notification goes (`NoticeReply`). */
 export type NoticeReply =

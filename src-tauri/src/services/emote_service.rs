@@ -1594,15 +1594,21 @@ impl EmoteService {
         cache.peek(channel_id).map(|c| f(&c.set))
     }
 
-    /// Puts the Twitch smilies of every cached set in the signed-in account's
-    /// own style.
+    /// Puts the Twitch smilies of every cached set (the whisper set `global`
+    /// too) in the signed-in account's own style and adds the Legendary Emotes
+    /// it pulled this run.
     pub async fn normalize_cached_smilies(&self) {
         let mut cache = self.cache.write().await;
-        let Some(swap) = crate::services::twitch_smilies::own_swap() else {
+        let swap = crate::services::twitch_smilies::own_swap();
+        let legendary = crate::services::legendary_chests::owned_rows();
+        if swap.is_none() && legendary.is_empty() {
             return;
-        };
+        }
         for (_, entry) in cache.iter_mut() {
-            crate::services::twitch_smilies::apply_swap(&mut entry.set.twitch, &swap);
+            if let Some(swap) = &swap {
+                crate::services::twitch_smilies::apply_swap(&mut entry.set.twitch, swap);
+            }
+            crate::services::twitch_smilies::wear_legendary(&mut entry.set.twitch, &legendary);
         }
     }
 
@@ -1880,6 +1886,7 @@ impl EmoteService {
         // began is not undone by its older answer.
         crate::services::twitch_smilies::wear_own(&mut all_emotes);
         crate::services::legendary_emotes::confirm_after_fetch(&all_emotes);
+        crate::services::legendary_season::note_twitch_list(&user_id, &all_emotes, complete);
         Ok(all_emotes)
     }
 

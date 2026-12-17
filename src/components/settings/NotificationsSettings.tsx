@@ -66,6 +66,7 @@ const TYPE_HELP_KEYS: Record<string, string> = {
     ? 'notifications-settings-help-channel-points-windows'
     : 'notifications-settings-help-channel-points',
   predictions: 'notifications-settings-help-predictions',
+  legendary_chests: 'notifications-settings-help-legendary-chests',
   updates: 'notifications-settings-help-updates',
 };
 

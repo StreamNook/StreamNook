@@ -414,10 +414,7 @@ fn is_smiley(e: &Emote) -> bool {
 /// Applying the same swap twice changes nothing more. True when the list
 /// changed.
 pub fn apply_swap(list: &mut Vec<Emote>, swap: &SmileySwap) -> bool {
-    let holds_smilies = list.iter().any(|e| {
-        is_smiley(e) || (e.provider == EmoteProvider::Twitch && catalog_key_of(&e.id).is_some())
-    });
-    if !holds_smilies {
+    if !holds_own_rows(list) {
         return false;
     }
     let keep: HashSet<&str> = swap.rows.iter().map(|e| e.id.as_str()).collect();
@@ -446,12 +443,42 @@ pub fn apply_swap(list: &mut Vec<Emote>, swap: &SmileySwap) -> bool {
     changed
 }
 
+/// A list of the signed-in account's own Twitch emotes: it holds Twitch
+/// smilies, which only the account's own Helix list has (a Kick or YouTube
+/// table, or the fallback list of a signed-out viewer, has none).
+fn holds_own_rows(list: &[Emote]) -> bool {
+    list.iter().any(|e| {
+        is_smiley(e) || (e.provider == EmoteProvider::Twitch && catalog_key_of(&e.id).is_some())
+    })
+}
+
+/// Adds the Legendary Emotes in `rows` that a list of the account's own
+/// Twitch emotes is missing. Any other list is left alone. True when the
+/// list changed.
+pub fn wear_legendary(list: &mut Vec<Emote>, rows: &[Emote]) -> bool {
+    if rows.is_empty() || !holds_own_rows(list) {
+        return false;
+    }
+    let missing: Vec<Emote> = {
+        let have: HashSet<&str> = list
+            .iter()
+            .filter(|e| e.provider == EmoteProvider::Twitch)
+            .map(|e| e.id.as_str())
+            .collect();
+        rows.iter().filter(|r| !have.contains(r.id.as_str())).cloned().collect()
+    };
+    let changed = !missing.is_empty();
+    list.extend(missing);
+    changed
+}
+
 /// Dresses a list in the signed-in account's own smiley style, where a
-/// style is known.
+/// style is known, and adds the Legendary Emotes it pulled this run.
 pub fn wear_own(list: &mut Vec<Emote>) {
     if let Some(swap) = own_swap() {
         apply_swap(list, &swap);
     }
+    wear_legendary(list, &crate::services::legendary_chests::owned_rows());
 }
 
 /// The id of the smiley in `rows` that shows the same face as the catalog id
@@ -700,6 +727,39 @@ mod tests {
         let mut kappa = smiley("25", ":)");
         kappa.emote_type = Some("globals".into());
         assert!(smiley_for(":)", &[kappa]).is_none());
+    }
+
+    fn pulled_legendary() -> Emote {
+        let mut e = smiley("emotesv2_7d9b976f733e41fab643a746f48b5b90", "WhoaFaceRare");
+        e.emote_type = Some("none".into());
+        e
+    }
+
+    #[test]
+    fn a_pulled_legendary_emote_joins_only_the_accounts_own_list() {
+        let rows = [pulled_legendary()];
+        let mut own = vec![smiley("1", r"\:-?\)"), smiley("25", "Kappa")];
+        assert!(wear_legendary(&mut own, &rows));
+        assert!(!wear_legendary(&mut own, &rows), "added once");
+        assert_eq!(own.len(), 3);
+
+        let mut kick = vec![Emote { provider: EmoteProvider::Kick, ..smiley("1", "KickFace") }];
+        assert!(!wear_legendary(&mut kick, &rows));
+        assert_eq!(kick.len(), 1);
+
+        let mut kappa = smiley("25", "Kappa");
+        kappa.emote_type = Some("globals".into());
+        let mut signed_out = vec![kappa];
+        assert!(!wear_legendary(&mut signed_out, &rows), "a signed-out list has no smilies");
+        assert_eq!(signed_out.len(), 1);
+    }
+
+    #[test]
+    fn wear_own_adds_the_pulled_legendary_emotes() {
+        let _rows = crate::services::legendary_chests::test_rows(vec![pulled_legendary()]);
+        let mut own = vec![smiley("1", r"\:-?\)")];
+        wear_own(&mut own);
+        assert!(own.iter().any(|e| e.name == "WhoaFaceRare"));
     }
 }
 

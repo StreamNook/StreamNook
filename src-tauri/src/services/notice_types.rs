@@ -92,6 +92,7 @@ mod tests {
             serde_json::from_value(serde_json::json!({ "enabled": true, "play_sound": true })).unwrap();
         assert!(old.notice_welcome_back && old.notice_drop_claimed && old.notice_copied);
         assert!(old.notice_quality_changed && old.notice_stream_restarted && old.notice_vod_resumed);
+        assert!(old.notice_legendary_chests);
     }
 
     #[test]
@@ -102,8 +103,9 @@ mod tests {
         );
         // The phone greets nobody on launch and its player raises none of the
         // quality, restart or resume notices.
-        assert_eq!(ids_on("android"), ["drop_claimed", "copied"]);
-        assert_eq!(ids_on("ios"), ["drop_claimed", "copied"]);
+        assert_eq!(ids_on("android"), ["drop_claimed", "copied", "legendary_chests"]);
+        assert_eq!(ids_on("ios"), ["drop_claimed", "copied", "legendary_chests"]);
+        assert!(!shows_on("legendary_chests", "desktop"), "desktop has the Emote Chests alert type instead");
         assert!(shows_on("drop_claimed", "ios") && shows_on("copied", "ios") && !shows_on("welcome_back", "ios"));
         assert!(shows_on("copied", "android") && !shows_on("welcome_back", "android"));
     }

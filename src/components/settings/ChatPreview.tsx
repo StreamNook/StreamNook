@@ -121,11 +121,11 @@ export const SettingPreview = ({
         <span className="text-xs font-medium text-textSecondary uppercase tracking-wider">{t('common-preview')}</span>
         {caption && <span className="min-w-0 text-[11px] text-textMuted">{caption}</span>}
         {onReplay && (
-          <Tooltip content={t('chat-preview-play-again')}>
+          <Tooltip content={t('settings-preview-replay')}>
             <button
               type="button"
               onClick={onReplay}
-              aria-label={t('chat-preview-play-again-label')}
+              aria-label={t('settings-preview-replay-label')}
               className="ml-auto inline-flex self-center text-textMuted transition-colors hover:text-textPrimary"
             >
               <RotateCcw size={12} />
@@ -601,10 +601,11 @@ export const ModHoverPreview = ({ stored }: { stored: ChatDesignSettings | undef
               <button type="button" aria-label={t('chat-dock-pin')} onClick={() => setClicked({ kind: 'pin' })} className={dockButton}>
                 <PushPin size={14} weight="bold" />
               </button>
-              <button type="button" aria-label={t('chat-preview-copy-message')} onClick={() => setClicked({ kind: 'copy' })} className={dockButton}>
+              <button type="button" aria-label={t('chat-dock-copy')} onClick={() => setClicked({ kind: 'copy' })} className={dockButton}>
                 <Copy size={14} weight="bold" />
               </button>
               <button type="button" aria-label={t('chat-dock-reply')} onClick={() => setClicked({ kind: 'reply' })} className={dockButton}>
+
                 <ArrowBendUpLeft size={14} weight="bold" />
               </button>
             </div>

@@ -51,6 +51,7 @@ pub mod i18n;
 pub mod identity;
 pub mod justlog;
 pub mod layout;
+pub mod legendary;
 pub mod link_preview;
 pub mod live_alerts;
 pub mod fonts;

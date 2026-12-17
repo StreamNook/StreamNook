@@ -1089,14 +1089,21 @@ pub(crate) async fn held_channel_emotes(key: &str) -> Option<EmoteSet> {
 }
 
 /// Puts the Twitch smilies of every held channel table in the signed-in
-/// account's own style, and rebuilds the parse table of each one that changed.
+/// account's own style, adds the Legendary Emotes it pulled this run, and
+/// rebuilds the parse table of each one that changed.
 pub(crate) async fn replace_own_smilies() {
     let mut map = get_channel_emotes().lock().await;
-    let Some(swap) = crate::services::twitch_smilies::own_swap() else {
+    let swap = crate::services::twitch_smilies::own_swap();
+    let legendary = crate::services::legendary_chests::owned_rows();
+    if swap.is_none() && legendary.is_empty() {
         return;
-    };
+    }
     for (key, set) in map.iter_mut() {
-        if crate::services::twitch_smilies::apply_swap(&mut set.twitch, &swap) {
+        let swapped = swap
+            .as_ref()
+            .is_some_and(|swap| crate::services::twitch_smilies::apply_swap(&mut set.twitch, swap));
+        let added = crate::services::twitch_smilies::wear_legendary(&mut set.twitch, &legendary);
+        if swapped || added {
             rebuild_parse_lookup(key, set);
         }
     }
@@ -1743,6 +1750,16 @@ fn held_by(claims: &ChannelClaims, window: &str) -> bool {
 /// How many labels other than the engine hold `channel`.
 fn non_engine_holders(claims: &ChannelClaims, channel: &str) -> usize {
     claims.get(channel).map_or(0, |h| h.iter().filter(|w| *w != ENGINE_LABEL).count())
+}
+
+/// How many Twitch chats some window holds (the engine's rooms are read by nobody).
+fn window_rooms(claims: &ChannelClaims) -> usize {
+    claims.keys().filter(|channel| non_engine_holders(claims, channel) > 0).count()
+}
+
+/// Tells the Legendary Emotes push feed how many Twitch chats are open.
+fn publish_window_rooms(claims: &ChannelClaims) {
+    crate::services::hermes_user::note_twitch_chats(window_rooms(claims));
 }
 
 /// Whether a label other than `label` holds `channel`.
@@ -2432,6 +2449,7 @@ impl IrcService {
                     .insert(window.to_string());
                 crate::services::chat_recovery::note(channel, window, true);
             }
+            publish_window_rooms(&consumers);
         }
         // The fresh path joins through `run_irc_connection`, not `ensure_joined`,
         // so the warm-up's flag is set here; a real claim by a window is what
@@ -3393,6 +3411,13 @@ impl IrcService {
             }
         } else if command == "USERNOTICE" {
             // Subscription, resub, gift sub, etc.
+            if let Some((room_id, sender)) = crate::services::legendary_season::sub_sender(trimmed) {
+                let mine = crate::services::account_store::AccountStore::primary()
+                    .is_some_and(|me| me.login.eq_ignore_ascii_case(&sender));
+                if mine {
+                    crate::services::legendary_season::note_own_sub_sent(&room_id);
+                }
+            }
             // The viewer's own sub, or a gift to them, shows in every chat menu at once.
             if let Some((room, subscriber)) = crate::services::channel_relationship::sub_notice(trimmed) {
                 let mine = crate::services::account_store::AccountStore::primary()
@@ -3513,6 +3538,10 @@ impl IrcService {
             // round-trip (it warms the partner rooms' names) and ROOMSTATE
             // fires on every setting change, so it must never sit on the read loop.
             if let Some(room_id) = Self::extract_tag_value(trimmed, "room-id") {
+                if let Some(login) = channel_name.as_deref() {
+                    crate::services::legendary_season::note_channel_login(&room_id, login);
+                }
+                crate::services::legendary_season::note_room_joined(&room_id);
                 // IRC names the room's id: the source a failed or slow Helix
                 // lookup waits for, and the check on an id saved for the login.
                 if let Some(login) = channel_name.clone() {
@@ -4253,7 +4282,12 @@ impl IrcService {
         // (a webview reload re-acquiring, a reconnect re-attach) is a no-op,
         // which is what keeps claims from inflating: the set can never hold a
         // window twice, so releases always balance.
-        let newly_claimed = claim_channel(&mut *get_channel_consumers().lock().await, &key, window);
+        let newly_claimed = {
+            let mut claims = get_channel_consumers().lock().await;
+            let newly = claim_channel(&mut claims, &key, window);
+            publish_window_rooms(&claims);
+            newly
+        };
         if window != ENGINE_LABEL {
             crate::services::account_automations::note_window_claim(&key);
         }
@@ -4279,7 +4313,11 @@ impl IrcService {
         // got there first). On failure, give back the claim so a later retry
         // can JOIN cleanly instead of seeing an existing consumer.
         if let Err(e) = Self::ensure_joined(&key).await {
-            release_channel_claim(&mut *get_channel_consumers().lock().await, &key, window);
+            {
+                let mut claims = get_channel_consumers().lock().await;
+                release_channel_claim(&mut claims, &key, window);
+                publish_window_rooms(&claims);
+            }
             return Err(e);
         }
         replay_channel_state(&key).await;
@@ -4412,7 +4450,12 @@ impl IrcService {
         // usually lose to — the popout's start_chat, leaving the popout
         // subscribed to a channel nobody is JOINed to. Only the last
         // consumer's leave actually PARTs.
-        let remaining = release_channel_claim(&mut *get_channel_consumers().lock().await, &key, window);
+        let remaining = {
+            let mut claims = get_channel_consumers().lock().await;
+            let left = release_channel_claim(&mut claims, &key, window);
+            publish_window_rooms(&claims);
+            left
+        };
         crate::services::chat_recovery::note(&key, window, false);
 
         // The last non-engine holder let go: today's room is gone, even when
@@ -4457,6 +4500,7 @@ impl IrcService {
                 .map(|(c, _)| c.clone())
                 .collect();
             let emptied = release_window_holds(&mut claims, window, keep);
+            publish_window_rooms(&claims);
             // Rooms the engine still holds lose "ensured" when this was the
             // last non-engine holder.
             if window != ENGINE_LABEL {
@@ -6652,6 +6696,7 @@ impl IrcService {
         get_channel_consumers().lock().await.clear();
         ensured_clear_all();
         crate::services::account_automations::on_claims_reset();
+        crate::services::hermes_user::note_twitch_chats(0);
 
         // Drop all 7TV EventAPI subscriptions so the idle socket stops
         // receiving updates for channels nobody is viewing anymore.
@@ -6713,6 +6758,7 @@ impl IrcService {
         get_channel_consumers().lock().await.clear();
         ensured_clear_all();
         crate::services::account_automations::on_claims_reset();
+        crate::services::hermes_user::note_twitch_chats(0);
         crate::services::seventv_eventapi::clear_all().await;
         crate::services::eventsub_moderation::clear_all().await;
         crate::services::seventv_cosmetics_resolver::chat_closed();

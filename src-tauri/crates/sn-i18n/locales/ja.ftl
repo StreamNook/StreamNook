@@ -2083,6 +2083,26 @@ chat-mod-timeout-user = { $name } を { $length } タイムアウト
 chat-mod-timeout-tip = { $name } を { $length } タイムアウト。Shift + クリックで理由を追加。
 chat-mod-close-lengths = 時間の選択を閉じる
 chat-mod-other-lengths = ほかのタイムアウト時間
+mod-step-delete = 削除
+mod-step-ban = BAN
+mod-length-invalid = 45m、2h、3d のように 14 日以内の時間を入力してください。
+mod-confirm-ban = { $seconds } 秒以内にもう一度押すと { $name } を BAN します
+mod-confirm-hide = { $seconds } 秒以内にもう一度押すと { $name } をチャットから非表示にします
+mod-someone = そのユーザー
+mod-done-timeout = { $name } を { $length } タイムアウトしました
+mod-done-ban = { $name } を BAN しました
+mod-done-hide = { $name } をチャットから非表示にしました
+mod-done-untimeout = { $name } のタイムアウトを解除しました
+mod-done-unhide = { $name } は再びチャットできます
+mod-done-unban = { $name } の BAN を解除しました
+mod-done-delete = メッセージを削除しました
+mod-done-delete-from = { $name } のメッセージを削除しました
+mod-done-warn = { $name } に警告しました
+mod-warn-needs-reason = 警告には相手に表示される理由が必要です
+mod-warn-twitch-only = 警告は Twitch の機能です
+mod-undo = 元に戻す
+settings-preview-replay = もう一度再生
+settings-preview-replay-label = プレビューをもう一度再生
 chat-not-sent = 送信されませんでした: { $why }
 chat-why-profile-loading = Twitch のプロフィールを読み込み中です
 chat-why-signin-send = メッセージを送るには Twitch にサインインしてください
@@ -2139,6 +2159,86 @@ emote-search-placeholder-gifs = GIFを検索…
 emote-list-hint-move = 移動
 emote-list-hint-insert = 挿入
 emote-list-hint-close = 閉じる
+emote-menu-emotes = エモート
+emote-menu-images = 画像
+emote-menu-commands = コマンド
+emote-menu-switch-label = 挿入
+emote-menu-gifs-tier-hint = GIF（ティア2またはティア3のサブスクライバー）
+emote-menu-unlisted = 非公開
+emote-menu-zero-width = 幅ゼロ
+emote-menu-modifier-next = 修飾エモート：次のエモートに適用
+emote-menu-modifier-previous = 修飾エモート：前のエモートに適用
+emote-menu-ffz-effect = FFZサブスクライバー効果
+emote-menu-ffz-effect-locked = FFZサブスクライバー効果：ロック中
+emote-menu-replaced-by = 代わりにあなたの個人用 { $name } が表示されます
+emote-menu-favorite-add = お気に入りに追加
+emote-menu-favorite-remove = お気に入りから削除
+emote-menu-toast-favorite-added = { $name } をお気に入りに追加しました
+emote-menu-toast-favorite-removed = { $name } をお気に入りから削除しました
+emote-menu-toast-favorite-failed = お気に入りを更新できませんでした
+emote-menu-group-channel-emoji = チャンネルの絵文字
+emote-menu-group-youtube-emoji = YouTubeの絵文字
+emote-menu-searching = 検索中…
+emote-menu-no-emoji-for = 「{ $query }」に一致する絵文字はありません
+emote-menu-no-emotes-for = 「{ $query }」に一致するエモートはありません
+emote-menu-show-from-every-tab = すべてのタブから{ $count }件を表示
+emote-menu-showing-best = { $total }件中、上位{ $shown }件を表示しています。入力を続けると絞り込めます。
+emote-menu-emoji = 絵文字
+emote-menu-show-all-emoji = 絵文字{ $count }件をすべて表示
+emote-menu-stop-filtering = チャットからの絞り込みを解除
+emote-menu-pop-out = ポップアウト
+emote-menu-pop-out-label = エモートメニューをポップアウト
+emote-menu-manage-7tv = 7TVエモートを管理
+emote-menu-tab-all = すべて
+emote-menu-tab-all-tip = すべて（{ $count }）
+emote-menu-tab-recent = 最近
+emote-menu-tab-recent-tip = 最近（{ $count }）
+emote-menu-tab-favorites-tip = お気に入り（{ $count }）
+emote-menu-tab-youtube-signin = YouTube（サインインするとこのチャンネルの絵文字を読み込めます）
+emote-menu-gifs-locked = ティア2とティア3のサブスクライバーは、このチャンネルでGIFを投稿できます。
+emote-menu-gifs-others-show = 他の人が投稿したGIFは、あなたのチャットにも表示されます。
+emote-menu-gifs-failed = GIFを読み込めませんでした。
+emote-menu-gifs-retry = 再試行
+emote-menu-gifs-loading = GIFを読み込み中…
+emote-menu-gifs-empty = GIFが見つかりません
+emote-menu-gifs-sending = 送信中…
+emote-menu-gifs-send-failed = そのGIFを送信できませんでした。
+emote-menu-gifs-powered-by = Powered by GIPHY。GIFを選ぶと、そのままチャットに投稿されます。
+emote-menu-emoji-loading = 絵文字を読み込み中…
+emote-menu-emoji-empty = 絵文字が見つかりません
+emote-menu-emotes-loading = エモートを読み込み中…
+emote-menu-emotes-empty = エモートが見つかりません
+emote-menu-recent-empty-title = 最近使ったエモートはまだありません
+emote-menu-recent-empty-body = チャットで送ったエモートがここに表示されます。
+emote-menu-favorites-empty-title = お気に入りはまだありません
+emote-menu-favorites-empty-body-phone = お気に入りのエモートがここに表示されます。
+emote-menu-favorites-empty-body-desktop = エモートにカーソルを合わせて星をクリックすると、ここに保存されます。
+emote-menu-youtube-connect = YouTubeアカウントを連携すると、このチャンネルの絵文字が表示されます。それまでは、チャットに投稿された絵文字のみ表示されます。
+emote-menu-list-carousel = カルーセル
+emote-menu-list-carousel-tip = Tabキーでカルーセルを開くようにする
+emote-menu-list-loading = エモートを読み込み中です
+emote-menu-list-no-match = 「{ $query }」に一致するエモートはありません
+emote-menu-list-none-yet = ここにはまだエモートがありません
+emote-menu-list-count = { $total }件中{ $shown }件
+emote-menu-list-narrow = 入力を続けるとリストを絞り込めます
+emote-menu-ac-user = ユーザー
+emote-menu-ac-cycle = 切り替え
+emote-menu-ac-list = リスト
+emote-menu-ac-list-tip = Tabキーでエモートリストを開くようにする
+emote-menu-gifs-send-unavailable = GIFを送信できませんでした。少し待ってからもう一度お試しください。
+emote-menu-gifs-send-integrity = Twitchのセキュリティチェックに通らなかったため、GIFは送信されませんでした。少し待ってからもう一度お試しください。
+emote-menu-gifs-send-cooldown = 少し待ってください。あと{ $seconds }秒で次のGIFを送信できます。
+emote-menu-emoji-smileys = スマイリー
+emote-menu-emoji-people = 人
+emote-menu-emoji-animals = 動物
+emote-menu-emoji-food = 食べ物
+emote-menu-emoji-travel = 旅行
+emote-menu-emoji-activities = アクティビティ
+emote-menu-emoji-objects = オブジェクト
+emote-menu-emoji-symbols = 記号
+emote-menu-emoji-flags = 旗
+emote-menu-strip-hint = スワイプして、タップで使用
+emote-menu-strip-chatter = チャット参加者
 emote-kind-sub = サブスクエモート
 emote-kind-follower = フォロワーエモート
 emote-kind-bits = ビッツエモート
@@ -3711,6 +3811,7 @@ notifications-settings-help-twitch-rewards = 獲得したバッジや受け取�
 notifications-settings-help-channel-points-windows = チャンネルのアイコンと、そのチャンネル独自のポイント名で表示します。StreamNook がバックグラウンドのときは、視聴で得たポイントは表示されません。各チャンネルはこのセッションで獲得した内容を 1 件だけアクションセンターに残し、同じチャンネルの新しい通知が古い通知を置き換えます。「報酬ボタン」はチャンネルの報酬を開くボタンを追加し、「次の報酬」はまだ手が届かない最も安い報酬までの進捗バーを追加します。どちらもシステム通知が必要です。
 notifications-settings-help-channel-points = チャンネルのアイコンと、そのチャンネル独自のポイント名で表示します。StreamNook がバックグラウンドのときは、視聴で得たポイントは表示されません。
 notifications-settings-help-predictions = StreamNook がバックグラウンドのときに、選択肢と予想の受付が続く時間をお知らせします。クリックすると配信が開きます。
+notifications-settings-help-legendary-chests = 手に入れてから数分以内に、どのデバイスでもお知らせします。クリックするとエモートコレクションが開きます。
 notifications-settings-help-updates = 更新内容の変更履歴を開きます。オフにしても、タイトルバーの更新ボタンと変更履歴の「更新を確認」は残ります。
 notifications-settings-save-failed = 変更を保存できませんでした。
 notifications-settings-gift-preview-failed = ギフトサブのプレビューに失敗しました。ログを確認してください
@@ -10320,3 +10421,92 @@ ios-two-chats-typing-in-named = { $name }、ここに入力中
 ios-two-chats-type-in = { $name } に入力
 ios-two-chats-typing-here = ここに入力中
 ios-two-chats-live-watching = ライブ · 視聴者 { $shown } 人
+
+# Legendary Emotes: the Emote Collection, Emote Chests and their notices.
+legendary-collection-title = エモートコレクション
+legendary-earlier-title = 以前のコレクションから
+legendary-how-to-earn-title = エモートチェストの入手方法
+legendary-open = 開ける
+legendary-done = 完了
+legendary-back = 戻る
+legendary-new = 新規
+legendary-duplicate = 重複
+legendary-not-collected = 未獲得
+legendary-share = シェア
+legendary-strip-dismiss = 閉じる
+legendary-intro-chest = ウェルカムエモートチェスト
+legendary-entry-owned = エモートコレクション、{ $total }個中{ $owned }個
+legendary-entry-chests =
+    { $count ->
+       *[other] エモートチェスト{ $count }個
+    }
+legendary-entry-results = 開けたエモートチェストが待っています
+legendary-chests-line =
+    { $count ->
+       *[other] エモートチェスト{ $count }個を開けられます
+    }
+legendary-bonus-line = ボーナスエモートチェストまで重複 { $count }/{ $goal }
+legendary-ends-days =
+    { $count ->
+       *[other] 残り{ $count }日で終了
+    }
+legendary-ends-hours =
+    { $count ->
+       *[other] 残り{ $count }時間で終了
+    }
+legendary-earn-subs = チャンネルをサブスクライブ: Tier 1 または Prime で1個、Tier 2 で2個、Tier 3 で5個のエモートチェスト。
+legendary-earn-gifts = ギフトサブ: ギフトしたサブ1件ごとにエモートチェスト1個。
+legendary-earn-streak = 5日間の視聴ストリークで無料のエモートチェスト1個、30日に1回。
+legendary-earn-open = レジェンダリーエモートがあるチャンネルでエモートチェストを開けましょう。
+legendary-empty-signed-out = エモートコレクションを見るには Twitch にサインインしてください。
+legendary-empty-loading = エモートコレクションを集めています
+legendary-empty-none = まだレジェンダリーエモートを持っていません。
+legendary-wrong-account = Twitch のウェブサインインが別のアカウントのものです。エモートチェストを開けるには、もう一度サインインしてください。
+legendary-notice-title = エモートチェスト
+legendary-notice-chests =
+    { $count ->
+       *[other] エモートチェストを{ $count }個獲得しました
+    }
+legendary-notice-premium =
+    { $count ->
+       *[other] プレミアムエモートチェストを{ $count }個獲得しました
+    }
+alert-type-legendary_chests-title = エモートチェスト
+alert-type-legendary_chests-detail = 開けられるエモートチェストを獲得したとき
+settings-row-emote-chests = エモートチェスト
+settings-desc-the-strip-above-the-chat-7350 = エモートチェストが待っているときにチャット欄の上に出る帯
+settings-desc-within-a-few-minutes-of-0949 = 獲得から数分以内に、どの端末でも。クリックするとエモートコレクションが開きます。
+legendary-open-error-signed-out = エモートチェストを開けるには、Twitchにもう一度サインインしてください。
+legendary-open-error-no-channel = エモートチェストを開けるには、Twitchのチャットを開いてください。
+legendary-open-error-already-opening = エモートチェストはすでに開封中です。
+legendary-open-error-results-waiting = まず、開けたばかりのエモートチェストを確認してください。
+legendary-open-error-none = 開けられるエモートチェストはありません
+legendary-open-error-unavailable = ここではエモートチェストを利用できません。
+legendary-open-error-other = エモートチェストを開けられませんでした。もう一度お試しください。
+legendary-open-error-offline = オフラインです。何も開封されていません。
+legendary-open-error-integrity = Twitchのセキュリティチェックで止められました。少し待ってからもう一度お試しください。
+legendary-open-error-busy = Twitchが混み合っています。少し待ってからもう一度お試しください。
+legendary-open-error-cannot-open-now = これらのエモートチェストは今は開けられません。
+legendary-open-error-nothing-opened = 何も開封されませんでした。もう一度お試しください。
+legendary-result-summary =
+    { $count ->
+       *[other] エモートチェストを{ $count }個開けました
+    }
+legendary-result-summary-with-duplicates =
+    { $count ->
+       *[other] { $summary }（重複は少なくとも{ $count }個）
+    }
+legendary-result-bonus-opened =
+    { $count ->
+       *[other] ボーナスエモートチェストを{ $count }個開けました
+    }
+legendary-result-bonus-progress =
+    { $goal ->
+       *[other] ボーナスエモートチェストまで重複 { $count }/{ $goal }
+    }
+legendary-result-late = エモートは準備中です。まもなくコレクションに表示されます。
+legendary-share-in-channel = { $channel } のチャットでシェア
+legendary-share-in-chat = チャットでシェア
+legendary-share-error-gone = これらのエモートはもうシェアできません。
+legendary-share-error-retry = チャットにシェアできませんでした。もう一度お試しください。
+legendary-share-error-signed-out = チャットにシェアするには、Twitchにもう一度サインインしてください。

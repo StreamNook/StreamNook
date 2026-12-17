@@ -1188,6 +1188,8 @@ impl TwitchService {
         }
         // The old account's smiley style is forgotten at once, on every door.
         crate::services::twitch_smiley_style::on_account_moved();
+        crate::services::hermes_user::on_account_moved();
+        crate::services::legendary_chests::on_account_changed();
     }
 
     fn get_token_file_path() -> Result<PathBuf> {

@@ -25,6 +25,26 @@
     { "id": "emotesv2_4168886a1cf64c2a841c7616d500747f", "token": "WhoaFaceEpic", "tier": "epic" },
     { "id": "emotesv2_51289163f1d1484b92c0ea2dd68a8d3b", "token": "PogChampEpic", "tier": "epic" }
   ],
+  "results": {
+    "pulls": [
+      {
+        "id": "emotesv2_7d9b976f733e41fab643a746f48b5b90",
+        "token": "WhoaFaceRare",
+        "tier": "rare",
+        "family": "WhoaFace",
+        "count": 1,
+        "new": true
+      }
+    ],
+    "duplicates": [],
+    "summary": "You opened 1 Emote Chest",
+    "bonus_line": "6 of 10 duplicates toward a bonus Emote Chest",
+    "provisional": false,
+    "late_line": null,
+    "share_label": null,
+    "introductory": false
+  },
+  "openChanged": { "opening": false, "results_waiting": true, "error": null },
   "matchRow": {
     "id": "emotesv2_95f5135618d04406a6314adf79735c64",
     "name": "PogChampUncommon",
@@ -37,5 +57,77 @@
     "emote_type": "none",
     "animated": false,
     "legendary": { "tier": "uncommon", "family": "PogChamp" }
+  },
+  "legendaryStatus": {
+    "eligible": true,
+    "owns": true,
+    "chests": { "free": 0, "paid": 2, "ftue": 0 },
+    "unacked": true,
+    "results_waiting": false,
+    "opening": false,
+    "can_show_entry": true,
+    "entry_label": "Emote Collection, 1 of 2 · 2 Emote Chests"
+  },
+  "legendaryCollection": {
+    "status": {
+      "eligible": true,
+      "owns": true,
+      "chests": { "free": 0, "paid": 2, "ftue": 0 },
+      "unacked": true,
+      "results_waiting": false,
+      "opening": false,
+      "can_show_entry": true,
+      "entry_label": "Emote Collection, 1 of 2 · 2 Emote Chests"
+    },
+    "season": {
+      "name": "Legendary Emotes",
+      "owned": 1,
+      "total": 2,
+      "families": [
+        {
+          "family": "PogChamp",
+          "emotes": [
+            {
+              "id": "emotesv2_95f5135618d04406a6314adf79735c64",
+              "token": "PogChampUncommon",
+              "tier": "uncommon",
+              "family": "PogChamp",
+              "owned": true,
+              "animated": false,
+              "silhouette_url": null
+            }
+          ]
+        },
+        {
+          "family": "Kappa",
+          "emotes": [
+            {
+              "id": "emotesv2_b4a08d6c12a74388a213d454eacd3626",
+              "token": "KappaDivine",
+              "tier": "divine",
+              "family": "Kappa",
+              "owned": false,
+              "animated": true,
+              "silhouette_url": "http://127.0.0.1:4321/cache/abc/emotes/legendary-shape_emotesv2_b4a08d6c12a74388a213d454eacd3626-0123abcd.png"
+            }
+          ]
+        }
+      ],
+      "chests_line": "2 Emote Chests ready",
+      "can_open": true,
+      "bonus_line": "6 of 10 duplicates toward a bonus Emote Chest",
+      "bonus": { "duplicates": 6, "duplicates_per_bonus": 10 },
+      "ends_line": "Ends in 9 days",
+      "ends_at": "2099-01-10T00:00:00Z",
+      "how_to_earn": [
+        "Subscribe to a channel: 1 Emote Chest for Tier 1 or Prime, 2 for Tier 2, 5 for Tier 3.",
+        "Gift subs: 1 Emote Chest for each sub you gift.",
+        "Keep a 5-day watch streak for a free Emote Chest, once every 30 days.",
+        "Open your Emote Chests in a channel that has Legendary Emotes."
+      ]
+    },
+    "earlier": [],
+    "results": null,
+    "empty_line": null
   }
 }

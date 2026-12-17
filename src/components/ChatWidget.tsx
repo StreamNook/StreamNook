@@ -59,6 +59,7 @@ import { warmSpellcheck } from '../utils/spellcheck';
 import SpellcheckUnderlay from './chat/SpellcheckUnderlay';
 import { makeKey, parseKey } from '../utils/providerKey';
 import { onWalletRequest, takeWalletRequest } from '../utils/walletRequest';
+import { useLegendaryCollectionAsk } from '../stores/legendaryStore';
 import { onMentionJump, requestMentionJump, takeMentionJump, type MentionJump } from '../stores/mentionJumpStore';
 import {
   onSearchJump,
@@ -3307,6 +3308,16 @@ const ChatWidgetInner = ({
     take();
     return onWalletRequest(take);
   }, [walletChannel]);
+
+  const legendaryLogin = isTwitch && isMainSurface ? (channelOverride?.user_login ?? currentStream?.user_login ?? null) : null;
+  const [collectionAsk, setCollectionAsk] = useState(0);
+  useLegendaryCollectionAsk(
+    legendaryLogin ? { channelId: channelOverride?.user_id ?? currentStream?.user_id ?? null, login: legendaryLogin } : null,
+    () => {
+      setShowEmotePicker(true);
+      setCollectionAsk((n) => n + 1);
+    },
+  );
 
   // A click on the chest button (auto-claim off). Rust claims it and reports
   // the claim; the `watched-chest-claimed` listener below shows the "+N".
@@ -7528,6 +7539,7 @@ const ChatWidgetInner = ({
                 // The menu's Commands section: every command, with the ones
                 // this channel does not allow you dimmed and locked.
                 commands={pickerCommands}
+                collectionRequest={collectionAsk}
               />
 
               {/* While the message cheers: what Send will spend, live, and a

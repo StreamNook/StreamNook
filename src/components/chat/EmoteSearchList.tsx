@@ -39,6 +39,8 @@ const GROUP_PROVIDER: Record<string, EmoteProviderId> = {
   Emoji: 'emoji',
 };
 
+const KEY_CAP = { enter: 'Enter', escape: 'Esc', arrows: '↑↓' } as const;
+
 const Kbd: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <kbd className="px-1 py-px rounded border border-white/10 bg-white/[0.06] font-sans text-[9px] leading-none text-white/60">
     {children}
@@ -116,14 +118,14 @@ const EmoteSearchList: React.FC<EmoteSearchListProps> = ({
       onMouseDown={(e) => e.preventDefault()}
     >
       <div className="flex items-center gap-2 px-3 pt-2.5 pb-2 border-b border-white/[0.06]">
-        <span className="text-[13px] font-semibold text-textPrimary">Emotes</span>
+        <span className="text-[13px] font-semibold text-textPrimary">{t('emote-menu-emotes')}</span>
         {ready && rows.length > 0 && (
           <span className="px-1.5 py-0.5 rounded-full bg-white/[0.08] text-[10px] font-medium tabular-nums leading-none text-white/65">
-            {capped ? `${rows.length} of ${total.toLocaleString()}` : total.toLocaleString()}
+            {capped ? t('emote-menu-list-count', { shown: rows.length, total: total.toLocaleString() }) : total.toLocaleString()}
           </span>
         )}
         {onSwitchToCarousel && (
-          <Tooltip content="Make Tab open the carousel instead" describe>
+          <Tooltip content={t('emote-menu-list-carousel-tip')} describe>
             <button
               type="button"
               className={`${GLAZE_PILL} ml-auto shrink-0 inline-flex h-6 items-center gap-1 px-2.5 text-[11px] leading-none`}
@@ -134,23 +136,23 @@ const EmoteSearchList: React.FC<EmoteSearchListProps> = ({
               }}
             >
               <GalleryHorizontal className="w-3.5 h-3.5" />
-              Carousel
+              {t('emote-menu-list-carousel')}
             </button>
           </Tooltip>
         )}
       </div>
 
       {!ready && rows.length === 0 ? (
-        <div className="px-3 py-3 text-xs text-textSecondary">Emotes are still loading</div>
+        <div className="px-3 py-3 text-xs text-textSecondary">{t('emote-menu-list-loading')}</div>
       ) : rows.length === 0 ? (
         <div className="px-3 py-3 text-xs text-textSecondary">
-          {trimmed ? <>No emotes match &ldquo;{trimmed}&rdquo;</> : 'No emotes here yet'}
+          {trimmed ? t('emote-menu-list-no-match', { query: trimmed }) : t('emote-menu-list-none-yet')}
         </div>
       ) : (
         <div
           id={id}
           role="listbox"
-          aria-label="Emotes"
+          aria-label={t('emote-menu-emotes')}
           className="overflow-y-auto custom-scrollbar max-h-[min(400px,50vh)] p-1"
         >
           {rows.map((row, index) => {
@@ -185,7 +187,7 @@ const EmoteSearchList: React.FC<EmoteSearchListProps> = ({
                   <span className="w-8 h-8 shrink-0 rounded-md bg-white/[0.04] flex items-center justify-center">
                     <EmoteThumb emote={row} size={26} />
                   </span>
-                  <span className="min-w-0 truncate text-[13px] text-textPrimary/80">
+                  <span className="shrink-0 max-w-[calc(100%-76px)] truncate text-[13px] text-textPrimary/80">
                     <RowName row={row} />
                   </span>
                   <span className="ml-auto min-w-[24px] shrink-[100] overflow-hidden inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-textPrimary/[0.06] text-[10px] leading-none text-textMuted">
@@ -201,18 +203,18 @@ const EmoteSearchList: React.FC<EmoteSearchListProps> = ({
             );
           })}
           {capped && (
-            <div className="px-2 pt-2 pb-1 text-[10px] text-white/35">Keep typing to narrow the list</div>
+            <div className="px-2 pt-2 pb-1 text-[10px] text-white/35">{t('emote-menu-list-narrow')}</div>
           )}
         </div>
       )}
 
       {rows.length > 0 && (
         <div className="flex items-center gap-1 px-3 py-1.5 border-t border-white/[0.06] whitespace-nowrap overflow-hidden text-[10px] text-white/40">
-          <Kbd>↑↓</Kbd>
+          <Kbd>{KEY_CAP.arrows}</Kbd>
           <span className="mr-1.5">{t('emote-list-hint-move')}</span>
-          <Kbd>Enter</Kbd>
+          <Kbd>{KEY_CAP.enter}</Kbd>
           <span className="mr-1.5">{t('emote-list-hint-insert')}</span>
-          <Kbd>Esc</Kbd>
+          <Kbd>{KEY_CAP.escape}</Kbd>
           <span>{t('emote-list-hint-close')}</span>
         </div>
       )}

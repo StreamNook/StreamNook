@@ -98,6 +98,9 @@ pub enum NoticeAction {
     /// `channel` is the entry's `open_key` (a `startStream` key) for when the
     /// entry is gone by the time the notification is clicked.
     Mention { id: String, channel: String },
+    /// Open the Emote Collection in the focused Twitch chat; with no Twitch
+    /// chat open, open `channel`'s chat (a Twitch login) first.
+    Legendary { channel: Option<String> },
 }
 
 /// Who a reply typed into the notification goes to.
@@ -759,6 +762,22 @@ mod tests {
         let old: NoticeReply =
             serde_json::from_str(r#"{"type":"whisper","userId":"9","login":"a","name":"A","avatar":null}"#).unwrap();
         assert!(matches!(old, NoticeReply::Whisper { owner_id: None, .. }));
+    }
+
+    #[test]
+    fn a_legendary_click_round_trips_with_the_page() {
+        for raw in [r#"{"type":"legendary","channel":"somechannel"}"#, r#"{"type":"legendary","channel":null}"#] {
+            let from_page: NoticeAction = serde_json::from_str(raw).unwrap();
+            assert_eq!(serde_json::to_string(&from_page).unwrap(), raw);
+        }
+        let args = ToastArgs {
+            id: "legendary-chests-1-42".into(),
+            action: Some(NoticeAction::Legendary { channel: Some("somechannel".into()) }),
+            reply: None,
+            send: false,
+        };
+        let url = url::Url::parse(&args.to_url()).unwrap();
+        assert_eq!(ToastArgs::from_url(&url).unwrap().action, args.action);
     }
 
     #[test]

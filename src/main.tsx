@@ -109,6 +109,10 @@ void import('./utils/pinPresence').then((m) =>
   m.startPinPresence({ surfaces: !isEmotePalette && !isNookPopout }),
 );
 
+if (!isProfileCard && !isChatOverlay && !isPluginWindow && !isNookPopout) {
+  void import('./stores/legendaryStore').then((m) => m.startLegendaryStatus());
+}
+
 void import('./utils/externalLinkNet').then((m) => m.installExternalLinkNet());
 
 if (!IS_MOBILE && !isProfileCard && !isMultiChat && !isChatOverlay && !isPluginWindow && !isEmotePalette && !isNookPopout) {

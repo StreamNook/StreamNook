@@ -202,6 +202,10 @@ pub async fn get_resub_notification(
                 "[Resub] offer: channel={} months={} streak_months={}",
                 channel_login, r.cumulative_tenure_months, r.streak_tenure_months
             );
+            if let Some(room_id) = crate::services::channel_ids::known(&channel_login) {
+                crate::services::legendary_season::note_channel_login(&room_id, &channel_login);
+                crate::services::legendary_season::note_offer_answered(&room_id, &r.id);
+            }
             Ok(Some(ResubNotification {
                 id: r.id,
                 token: r.token,

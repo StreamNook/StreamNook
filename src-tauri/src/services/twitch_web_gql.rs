@@ -81,18 +81,7 @@ pub async fn post_status_dated(
     tag: &str,
     integrity: Option<&crate::services::twitch_integrity::Integrity>,
 ) -> Result<(serde_json::Value, Option<i64>), (Option<u16>, String)> {
-    let mut req = crate::services::http::client().post(GQL_URL).header("Client-ID", TWITCH_WEB_CLIENT_ID);
-    req = match integrity {
-        Some(i) => req
-            .header("X-Device-ID", &i.device_id)
-            .header("Client-Integrity", &i.token)
-            .header("User-Agent", &i.user_agent),
-        None => req.header("X-Device-ID", gql_device_id()),
-    };
-    if let Some(token) = token {
-        req = req.header("Authorization", format!("OAuth {}", token));
-    }
-    let resp = req
+    let resp = request(token, integrity)
         .json(&body)
         .send()
         .await
@@ -115,11 +104,99 @@ pub async fn post_status_dated(
     Ok((json, date))
 }
 
+/// A POST to gql.twitch.tv under the web client id, as the device and browser
+/// an integrity token was minted for when one is carried.
+fn request(
+    token: Option<&str>,
+    integrity: Option<&crate::services::twitch_integrity::Integrity>,
+) -> reqwest::RequestBuilder {
+    let mut req = crate::services::http::client().post(GQL_URL).header("Client-ID", TWITCH_WEB_CLIENT_ID);
+    req = match integrity {
+        Some(i) => req
+            .header("X-Device-ID", &i.device_id)
+            .header("Client-Integrity", &i.token)
+            .header("User-Agent", &i.user_agent),
+        None => req.header("X-Device-ID", gql_device_id()),
+    };
+    if let Some(token) = token {
+        req = req.header("Authorization", format!("OAuth {}", token));
+    }
+    req
+}
+
+/// What became of one request, for a caller that must tell "nothing left
+/// this machine" from "sent, and no answer came back" (an Emote Chest open
+/// that may have happened).
+#[derive(Clone, Debug, PartialEq)]
+pub enum SendOutcome {
+    /// No connection was made (offline, DNS, refused): Twitch saw nothing.
+    NotSent,
+    /// The request may have reached Twitch; no readable answer came back.
+    NoAnswer,
+    /// Twitch answered with this status and body.
+    Http(u16, String),
+    /// Twitch answered 200 with this JSON (GraphQL `errors` included).
+    Json(serde_json::Value),
+}
+
+/// Twitch's persisted form of an operation: its name, its variables and the
+/// hash of the document Twitch's own client sends, no document.
+pub fn persisted(operation: &str, sha256: &str, variables: serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "operationName": operation,
+        "variables": variables,
+        "extensions": { "persistedQuery": { "version": 1, "sha256Hash": sha256 } },
+    })
+}
+
+/// POST one operation (inline, or `persisted`) as the viewer and say what
+/// became of it. GraphQL `errors` are logged under `tag` and left in the JSON.
+pub async fn send(
+    token: &str,
+    body: serde_json::Value,
+    tag: &str,
+    integrity: Option<&crate::services::twitch_integrity::Integrity>,
+) -> SendOutcome {
+    let resp = match request(Some(token), integrity).json(&body).send().await {
+        Ok(resp) => resp,
+        Err(e) => {
+            log::warn!("[{tag}] GQL request failed: {e}");
+            return if e.is_connect() || e.is_builder() { SendOutcome::NotSent } else { SendOutcome::NoAnswer };
+        }
+    };
+    let status = resp.status();
+    if !status.is_success() {
+        log::warn!("[{tag}] GQL answered {status}");
+        return SendOutcome::Http(status.as_u16(), resp.text().await.unwrap_or_default());
+    }
+    match resp.json::<serde_json::Value>().await {
+        Ok(json) => {
+            if let Some(errors) = json.get("errors") {
+                log::warn!("[{tag}] GQL errors: {errors}");
+            }
+            SendOutcome::Json(json)
+        }
+        Err(e) => {
+            log::warn!("[{tag}] GQL response was not JSON: {e}");
+            SendOutcome::NoAnswer
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
     fn reads_an_http_date() {
         assert_eq!(super::http_date_ms("Tue, 10 Nov 2026 12:00:00 GMT"), Some(1_794_312_000_000));
         assert_eq!(super::http_date_ms("not a date"), None);
+    }
+
+    #[test]
+    fn a_persisted_operation_carries_its_hash_and_no_document() {
+        let body = super::persisted("Op", "abc", serde_json::json!({ "input": { "a": 1 } }));
+        assert_eq!(body["operationName"], "Op");
+        assert_eq!(body["variables"]["input"]["a"], 1);
+        assert_eq!(body["extensions"]["persistedQuery"], serde_json::json!({ "version": 1, "sha256Hash": "abc" }));
+        assert!(body.get("query").is_none());
     }
 }

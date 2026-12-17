@@ -27,6 +27,7 @@ const LITERALS = [
   'song-identify-result',
   'song-identify-cancel',
   'streamnook-user-alert',
+  'legendary-chests-waiting',
 ];
 
 const GLOBAL_LISTEN = [

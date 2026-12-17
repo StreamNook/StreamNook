@@ -490,7 +490,7 @@ const VideoPlayer = () => {
   // added to the DOM directly. The control bar can appear after this fires, so
   // it retries until the DOM exists and guards against double-insertion.
   useEffect(() => {
-    if (!playerReady) return;
+    if (!playerReady || !AUDIO_GRAPH_SUPPORTED) return;
     const container = containerRef.current;
     if (!container) return;
     let attempts = 0;
@@ -509,11 +509,7 @@ const VideoPlayer = () => {
       btn.type = 'button';
       btn.setAttribute('data-streamnook-audioboost', '');
       btn.innerHTML = AUDIO_BOOST_BUTTON_HTML;
-      btn.addEventListener('click', () => {
-        // The popover only holds controls for a graph this shell cannot build.
-        if (!AUDIO_GRAPH_SUPPORTED) return;
-        setAudioPanelOpen((o) => !o);
-      });
+      btn.addEventListener('click', () => setAudioPanelOpen((o) => !o));
 
       const volume = controls.querySelector('.plyr__volume');
       if (volume && volume.parentElement === controls) {
@@ -4801,7 +4797,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
             </Tooltip>
           )}
 
-          {overlayButtonOn('song') && (
+          {overlayButtonOn('song') && AUDIO_GRAPH_SUPPORTED && (
             <SongsSplitButton
               onIdentify={() => void handleIdentifySong()}
               supported={AUDIO_GRAPH_SUPPORTED}

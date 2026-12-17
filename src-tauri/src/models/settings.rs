@@ -1102,6 +1102,10 @@ pub struct LiveNotificationSettings {
     /// while StreamNook is not the window in use.
     #[serde(default)]
     pub show_prediction_notifications: bool,
+    /// A notification when Emote Chests arrive (Twitch Legendary Emotes;
+    /// services/legendary_season.rs). Desktop.
+    #[serde(default = "default_true")]
+    pub show_legendary_chest_notifications: bool,
     // Notification method toggles (Dynamic Island vs Toast)
     #[serde(default = "default_true")]
     pub use_dynamic_island: bool,
@@ -1155,6 +1159,8 @@ pub struct LiveNotificationSettings {
     pub notice_stream_restarted: bool,
     #[serde(default = "default_true")]
     pub notice_vod_resumed: bool,
+    #[serde(default = "default_true")]
+    pub notice_legendary_chests: bool,
 }
 
 fn default_true() -> bool {
@@ -1197,6 +1203,7 @@ impl Default for LiveNotificationSettings {
             points_rewards_button: false,
             points_next_reward: false,
             show_prediction_notifications: false,
+            show_legendary_chest_notifications: true,
             use_dynamic_island: true,
             use_toast: true,
             use_native_notifications: false,
@@ -1214,6 +1221,7 @@ impl Default for LiveNotificationSettings {
             notice_quality_changed: true,
             notice_stream_restarted: true,
             notice_vod_resumed: true,
+            notice_legendary_chests: true,
         }
     }
 }

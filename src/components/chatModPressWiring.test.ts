@@ -100,7 +100,7 @@ describe('mod buttons act only on still rows', () => {
     expect(row.slice(reply, reply + 400)).toContain('onUsernameRightClick?.(messageId, parsed.username)');
     expect(row).toContain("const canReply = !!onUsernameRightClick && !!parsed.tags.get('id');");
     const preview = read('components/settings/ChatPreview.tsx');
-    expect(preview.indexOf("aria-label={t('chat-dock-reply')}")).toBeGreaterThan(preview.indexOf("aria-label={t('chat-preview-copy-message')}"));
+    expect(preview.indexOf("aria-label={t('chat-dock-reply')}")).toBeGreaterThan(preview.indexOf("aria-label={t('chat-dock-copy')}"));
   });
 
   it('the dock stays opaque: its buttons dim, and its box shows at once on a moving row', () => {

@@ -2029,6 +2029,26 @@ chat-mod-timeout-user = { $name } für { $length } in den Timeout schicken
 chat-mod-timeout-tip = { $name } für { $length } in den Timeout schicken. Umschalt-Klick, um einen Grund anzugeben.
 chat-mod-close-lengths = Dauern schließen
 chat-mod-other-lengths = Andere Timeout-Dauern
+mod-step-delete = Löschen
+mod-step-ban = Bannen
+mod-length-invalid = Gib eine Dauer wie 45m, 2h oder 3d ein, höchstens 14 Tage.
+mod-confirm-ban = Innerhalb von { $seconds } Sekunden nochmal drücken, um { $name } zu bannen
+mod-confirm-hide = Innerhalb von { $seconds } Sekunden nochmal drücken, um { $name } im Chat auszublenden
+mod-someone = diese Person
+mod-done-timeout = { $name } für { $length } in den Timeout geschickt
+mod-done-ban = { $name } gebannt
+mod-done-hide = { $name } im Chat ausgeblendet
+mod-done-untimeout = Timeout von { $name } aufgehoben
+mod-done-unhide = { $name } kann wieder chatten
+mod-done-unban = Bann von { $name } aufgehoben
+mod-done-delete = Nachricht gelöscht
+mod-done-delete-from = Nachricht von { $name } gelöscht
+mod-done-warn = { $name } verwarnt
+mod-warn-needs-reason = Eine Verwarnung braucht einen Grund, den die Person sieht
+mod-warn-twitch-only = Verwarnungen gibt es nur auf Twitch
+mod-undo = Rückgängig
+settings-preview-replay = Nochmal abspielen
+settings-preview-replay-label = Vorschau nochmal abspielen
 chat-not-sent = Nicht gesendet: { $why }
 chat-why-profile-loading = dein Twitch-Profil wird noch geladen
 chat-why-signin-send = melde dich bei Twitch an, um Nachrichten zu senden
@@ -2101,6 +2121,86 @@ emote-search-placeholder-gifs = GIFs suchen…
 emote-list-hint-move = wechseln
 emote-list-hint-insert = einfügen
 emote-list-hint-close = schließen
+emote-menu-emotes = Emotes
+emote-menu-images = Bilder
+emote-menu-commands = Befehle
+emote-menu-switch-label = Einfügen
+emote-menu-gifs-tier-hint = GIFs (Abonnenten der Stufe 2 oder 3)
+emote-menu-unlisted = Nicht gelistet
+emote-menu-zero-width = Nullbreite
+emote-menu-modifier-next = Modifikator: wirkt auf das nächste Emote
+emote-menu-modifier-previous = Modifikator: wirkt auf das vorherige Emote
+emote-menu-ffz-effect = FFZ-Abo-Effekt
+emote-menu-ffz-effect-locked = FFZ-Abo-Effekt: gesperrt
+emote-menu-replaced-by = Stattdessen wird dein persönliches { $name } angezeigt
+emote-menu-favorite-add = Zu Favoriten hinzufügen
+emote-menu-favorite-remove = Aus Favoriten entfernen
+emote-menu-toast-favorite-added = { $name } zu Favoriten hinzugefügt
+emote-menu-toast-favorite-removed = { $name } aus Favoriten entfernt
+emote-menu-toast-favorite-failed = Favoriten konnten nicht aktualisiert werden
+emote-menu-group-channel-emoji = Kanal-Emojis
+emote-menu-group-youtube-emoji = YouTube-Emojis
+emote-menu-searching = Suche läuft…
+emote-menu-no-emoji-for = Keine Emojis für „{ $query }“ gefunden
+emote-menu-no-emotes-for = Keine Emotes für „{ $query }“ gefunden
+emote-menu-show-from-every-tab = { $count } aus allen Tabs anzeigen
+emote-menu-showing-best = Die besten { $shown } von { $total } werden angezeigt. Tippe weiter, um die Auswahl einzugrenzen.
+emote-menu-emoji = Emojis
+emote-menu-show-all-emoji = Alle { $count } Emojis anzeigen
+emote-menu-stop-filtering = Filtern aus dem Chat beenden
+emote-menu-pop-out = Auskoppeln
+emote-menu-pop-out-label = Emote-Menü auskoppeln
+emote-menu-manage-7tv = 7TV-Emotes verwalten
+emote-menu-tab-all = Alle
+emote-menu-tab-all-tip = Alles ({ $count })
+emote-menu-tab-recent = Zuletzt
+emote-menu-tab-recent-tip = Zuletzt ({ $count })
+emote-menu-tab-favorites-tip = Favoriten ({ $count })
+emote-menu-tab-youtube-signin = YouTube (melde dich an, um die Emojis dieses Kanals zu laden)
+emote-menu-gifs-locked = Abonnenten der Stufe 2 und 3 können in diesem Kanal GIFs posten.
+emote-menu-gifs-others-show = GIFs, die andere posten, siehst du trotzdem in deinem Chat.
+emote-menu-gifs-failed = GIFs konnten nicht geladen werden.
+emote-menu-gifs-retry = Erneut versuchen
+emote-menu-gifs-loading = GIFs werden geladen…
+emote-menu-gifs-empty = Keine GIFs gefunden
+emote-menu-gifs-sending = Wird gesendet…
+emote-menu-gifs-send-failed = Dieses GIF konnte nicht gesendet werden.
+emote-menu-gifs-powered-by = Powered by GIPHY. Ein GIF auszuwählen postet es direkt im Chat.
+emote-menu-emoji-loading = Emojis werden geladen…
+emote-menu-emoji-empty = Keine Emojis gefunden
+emote-menu-emotes-loading = Emotes werden geladen…
+emote-menu-emotes-empty = Keine Emotes gefunden
+emote-menu-recent-empty-title = Noch keine zuletzt verwendeten Emotes
+emote-menu-recent-empty-body = Emotes, die du im Chat sendest, erscheinen hier.
+emote-menu-favorites-empty-title = Noch keine Favoriten
+emote-menu-favorites-empty-body-phone = Deine Lieblings-Emotes erscheinen hier.
+emote-menu-favorites-empty-body-desktop = Fahre über ein Emote und klicke auf den Stern, um es hier zu speichern.
+emote-menu-youtube-connect = Verbinde dein YouTube-Konto, um die Emojis dieses Kanals zu sehen. Bis dahin erscheinen hier nur Emojis, die im Chat gepostet wurden.
+emote-menu-list-carousel = Karussell
+emote-menu-list-carousel-tip = Tab stattdessen das Karussell öffnen lassen
+emote-menu-list-loading = Emotes werden noch geladen
+emote-menu-list-no-match = Keine Emotes passen zu „{ $query }“
+emote-menu-list-none-yet = Noch keine Emotes hier
+emote-menu-list-count = { $shown } von { $total }
+emote-menu-list-narrow = Tippe weiter, um die Liste einzugrenzen
+emote-menu-ac-user = Nutzer
+emote-menu-ac-cycle = wechseln
+emote-menu-ac-list = Liste
+emote-menu-ac-list-tip = Tab stattdessen die Emote-Liste öffnen lassen
+emote-menu-gifs-send-unavailable = Die GIFs sind nicht angekommen. Versuch es gleich noch einmal.
+emote-menu-gifs-send-integrity = Die Sicherheitsprüfung von Twitch ist fehlgeschlagen, deshalb wurde das GIF nicht gesendet. Versuch es gleich noch einmal.
+emote-menu-gifs-send-cooldown = Kurz langsamer, in { $seconds } s kannst du das nächste GIF senden.
+emote-menu-emoji-smileys = Smileys
+emote-menu-emoji-people = Personen
+emote-menu-emoji-animals = Tiere
+emote-menu-emoji-food = Essen
+emote-menu-emoji-travel = Reisen
+emote-menu-emoji-activities = Aktivitäten
+emote-menu-emoji-objects = Objekte
+emote-menu-emoji-symbols = Symbole
+emote-menu-emoji-flags = Flaggen
+emote-menu-strip-hint = Wischen, zum Einfügen tippen
+emote-menu-strip-chatter = Chatter
 emote-kind-sub = Sub-Emote
 emote-kind-follower = Follower-Emote
 emote-kind-bits = Bits-Emote
@@ -3709,6 +3809,7 @@ notifications-settings-help-twitch-rewards = Welches Abzeichen du bekommen hast 
 notifications-settings-help-channel-points-windows = Mit dem Gesicht des Kanals und seinem eigenen Namen für die Punkte. Solange StreamNook im Hintergrund läuft, erscheinen Punkte fürs Zuschauen nicht. Jeder Kanal behält einen Eintrag im Info-Center mit dem, was er dir in dieser Sitzung gegeben hat, und eine neuere Benachrichtigung eines Kanals ersetzt die ältere. Der Button „Belohnungen“ fügt einen Button hinzu, der die Belohnungen des Kanals öffnet, und „Nächste Belohnung“ fügt einen Balken zur günstigsten Belohnung hinzu, die du dir noch nicht leisten kannst. Beides braucht Systembenachrichtigungen.
 notifications-settings-help-channel-points = Mit dem Gesicht des Kanals und seinem eigenen Namen für die Punkte. Solange StreamNook im Hintergrund läuft, erscheinen Punkte fürs Zuschauen nicht.
 notifications-settings-help-predictions = Solange StreamNook im Hintergrund läuft, mit den Optionen und der Zeit, die das Wetten noch offen ist. Ein Klick darauf öffnet den Stream.
+notifications-settings-help-legendary-chests = Wenige Minuten nachdem du eine bekommst, auf jedem Gerät. Ein Klick darauf öffnet deine Emote-Sammlung.
 notifications-settings-help-updates = Öffnet das Änderungsprotokoll bei den Neuerungen. Wenn du das ausschaltest, bleiben der Update-Button in der Titelleiste und „Nach Updates suchen“ im Änderungsprotokoll erhalten.
 notifications-settings-save-failed = Diese Änderung konnte nicht gespeichert werden.
 notifications-settings-gift-preview-failed = Vorschau für Geschenk-Abo fehlgeschlagen, siehe Protokoll
@@ -10603,3 +10704,102 @@ ios-two-chats-typing-in-named = { $name }, hier wird getippt
 ios-two-chats-type-in = In { $name } schreiben
 ios-two-chats-typing-here = Hier wird getippt
 ios-two-chats-live-watching = Live · { $shown } Zuschauer
+
+# Legendary Emotes: the Emote Collection, Emote Chests and their notices.
+legendary-collection-title = Emote-Sammlung
+legendary-earlier-title = Aus früheren Sammlungen
+legendary-how-to-earn-title = So bekommst du Emote-Truhen
+legendary-open = Öffnen
+legendary-done = Fertig
+legendary-back = Zurück
+legendary-new = Neu
+legendary-duplicate = Duplikat
+legendary-not-collected = Noch nicht gesammelt
+legendary-share = Teilen
+legendary-strip-dismiss = Schließen
+legendary-intro-chest = Einstiegs-Emote-Truhe
+legendary-entry-owned = Emote-Sammlung, { $owned } von { $total }
+legendary-entry-chests =
+    { $count ->
+        [one] { $count } Emote-Truhe
+       *[other] { $count } Emote-Truhen
+    }
+legendary-entry-results = Deine geöffneten Emote-Truhen warten
+legendary-chests-line =
+    { $count ->
+        [one] { $count } Emote-Truhe bereit
+       *[other] { $count } Emote-Truhen bereit
+    }
+legendary-bonus-line = { $count } von { $goal } Duplikaten für eine Bonus-Emote-Truhe
+legendary-ends-days =
+    { $count ->
+        [one] Endet in { $count } Tag
+       *[other] Endet in { $count } Tagen
+    }
+legendary-ends-hours =
+    { $count ->
+        [one] Endet in { $count } Stunde
+       *[other] Endet in { $count } Stunden
+    }
+legendary-earn-subs = Abonniere einen Kanal: 1 Emote-Truhe für Stufe 1 oder Prime, 2 für Stufe 2, 5 für Stufe 3.
+legendary-earn-gifts = Verschenkte Abos: 1 Emote-Truhe für jedes Abo, das du verschenkst.
+legendary-earn-streak = Halte eine Zuschauer-Serie von 5 Tagen für eine kostenlose Emote-Truhe, einmal alle 30 Tage.
+legendary-earn-open = Öffne deine Emote-Truhen in einem Kanal mit Legendären Emotes.
+legendary-empty-signed-out = Melde dich bei Twitch an, um deine Emote-Sammlung zu sehen.
+legendary-empty-loading = Deine Emote-Sammlung wird zusammengesucht
+legendary-empty-none = Du hast noch keine Legendären Emotes.
+legendary-wrong-account = Deine Twitch-Webanmeldung gehört zu einem anderen Konto. Melde dich erneut an, um Emote-Truhen zu öffnen.
+legendary-notice-title = Emote-Truhen
+legendary-notice-chests =
+    { $count ->
+        [one] Du hast eine Emote-Truhe bekommen
+       *[other] Du hast { $count } Emote-Truhen bekommen
+    }
+legendary-notice-premium =
+    { $count ->
+        [one] Du hast eine Premium-Emote-Truhe bekommen
+       *[other] Du hast { $count } Premium-Emote-Truhen bekommen
+    }
+alert-type-legendary_chests-title = Emote-Truhen
+alert-type-legendary_chests-detail = Wenn du eine Emote-Truhe zum Öffnen bekommst
+settings-row-emote-chests = Emote-Truhen
+settings-desc-the-strip-above-the-chat-7350 = Der Streifen über dem Chatfeld, wenn eine Emote-Truhe wartet
+settings-desc-within-a-few-minutes-of-0949 = Wenige Minuten, nachdem du eine bekommst, auf jedem Gerät. Ein Klick öffnet deine Emote-Sammlung.
+legendary-open-error-signed-out = Melde dich erneut bei Twitch an, um Emote-Truhen zu öffnen.
+legendary-open-error-no-channel = Öffne einen Twitch-Chat, um deine Emote-Truhen zu öffnen.
+legendary-open-error-already-opening = Deine Emote-Truhen werden bereits geöffnet.
+legendary-open-error-results-waiting = Sieh dir zuerst die Emote-Truhen an, die du gerade geöffnet hast.
+legendary-open-error-none = Keine Emote-Truhen zum Öffnen
+legendary-open-error-unavailable = Emote-Truhen sind hier nicht verfügbar.
+legendary-open-error-other = Deine Emote-Truhen konnten nicht geöffnet werden. Versuch es noch einmal.
+legendary-open-error-offline = Du bist offline. Es wurde nichts geöffnet.
+legendary-open-error-integrity = Die Sicherheitsprüfung von Twitch hat es gestoppt. Versuch es gleich noch einmal.
+legendary-open-error-busy = Twitch ist gerade ausgelastet. Versuch es gleich noch einmal.
+legendary-open-error-cannot-open-now = Diese Emote-Truhen können gerade nicht geöffnet werden.
+legendary-open-error-nothing-opened = Es wurde nichts geöffnet. Versuch es noch einmal.
+legendary-result-summary =
+    { $count ->
+        [one] Du hast { $count } Emote-Truhe geöffnet
+       *[other] Du hast { $count } Emote-Truhen geöffnet
+    }
+legendary-result-summary-with-duplicates =
+    { $count ->
+        [one] { $summary }, mindestens { $count } Duplikat
+       *[other] { $summary }, mindestens { $count } Duplikate
+    }
+legendary-result-bonus-opened =
+    { $count ->
+        [one] { $count } Bonus-Emote-Truhe geöffnet
+       *[other] { $count } Bonus-Emote-Truhen geöffnet
+    }
+legendary-result-bonus-progress =
+    { $goal ->
+        [one] { $count } von { $goal } Duplikat für eine Bonus-Emote-Truhe
+       *[other] { $count } von { $goal } Duplikaten für eine Bonus-Emote-Truhe
+    }
+legendary-result-late = Deine Emotes sind unterwegs. Sie erscheinen gleich in deiner Sammlung.
+legendary-share-in-channel = Im Chat von { $channel } teilen
+legendary-share-in-chat = Im Chat teilen
+legendary-share-error-gone = Diese Emotes können nicht mehr geteilt werden.
+legendary-share-error-retry = Teilen im Chat fehlgeschlagen. Versuch es noch einmal.
+legendary-share-error-signed-out = Melde dich erneut bei Twitch an, um im Chat zu teilen.

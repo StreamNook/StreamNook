@@ -3271,6 +3271,24 @@ pub async fn download_file_to_disk(
     Ok(entry)
 }
 
+/// Cache bytes the app made itself (not downloaded) as `id`, typed by
+/// `extension`, and return the file's path. `source_url` names what they were
+/// made from, so the same id made from other art gets another file name.
+pub async fn cache_made_file(
+    cache_type: CacheType,
+    id: String,
+    source_url: String,
+    extension: &str,
+    bytes: Vec<u8>,
+    expiry_days: u32,
+) -> Result<String> {
+    let file_name = content_addressed_file_name(&id, &source_url, extension);
+    let (path_str, entry) =
+        write_file_entry(cache_type, id, source_url, file_name, bytes, expiry_days).await?;
+    save_cached_item(entry).await?;
+    Ok(path_str)
+}
+
 /// Get cached file path if exists and valid. Waits for the start-up migrations,
 /// so call it from the blocking pool.
 pub async fn get_cached_file_path(cache_type: CacheType, id: &str) -> Result<Option<String>> {

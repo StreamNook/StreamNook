@@ -18,7 +18,7 @@ export const BRAND_WORDS = ['StreamNook', 'Twitch', '7TV', 'BTTV', 'BetterTTV', 
 
 export const RUST_KEY_PREFIXES = [
   'rs-', 'tray-', 'emote-picker-', 'emote-credit-', 'emote-hover-', 'emote-card-', 'emote-kind-',
-  'chat-event-category-', 'common-', 'settings-', 'chat-commands-', 'alert-type-', 'notice-type-',
+  'chat-event-category-', 'common-', 'settings-', 'chat-commands-', 'alert-type-', 'notice-type-', 'legendary-',
 ];
 
 export const ERR_SERVICE_FILES = [

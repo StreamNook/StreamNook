@@ -1615,6 +1615,7 @@ pub fn run() {
             // re-read here rather than reusing the pre-setup load because
             // mobile only resolves app-data paths inside setup.
             services::onsite_notifications::init(app_handle.clone());
+            services::legendary_season::init();
             // StreamNook memberships somebody gave you, off streamnook.app.
             services::membership_gifts::init(app_handle.clone());
             // Paid or gifted, for the profile; fetched on demand.
@@ -1975,6 +1976,7 @@ pub fn run() {
             // before reconcile starts, and the feed's first network call is
             // two seconds away, so nothing it reports is missed.
             services::account_automations::init(&app_handle);
+            services::hermes_user::start(&app_handle);
 
             // Badge-drop detection now lives server-side on the Penrose bot and
             // is delivered to the app over the badge WebSocket feed
@@ -3322,6 +3324,11 @@ pub fn run() {
             get_watch_streak,
             get_watch_streaks_batch,
             share_watch_streak,
+            commands::legendary::legendary_status,
+            commands::legendary::legendary_collection,
+            commands::legendary::open_legendary_chests,
+            commands::legendary::share_legendary_pulls,
+            commands::legendary::legendary_ack,
             // Chat slash commands
             commands::slash_commands::slash_followage,
             commands::slash_commands::slash_follower_count,
