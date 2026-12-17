@@ -910,7 +910,7 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                     <button
                         onClick={() => setCurrentStep(Math.max(0, prevStep(currentStep)))}
                         aria-label={t('setup-cta-back')}
-                        className="absolute left-3 z-20 flex items-center gap-1 rounded-lg bg-background/70 px-3 py-2 text-sm text-textSecondary backdrop-blur-sm"
+                        className="absolute left-3 z-20 flex items-center gap-1 rounded-lg bg-glass-base/70 px-3 py-2 text-sm text-textSecondary backdrop-blur-sm"
                         style={{ top: 'calc(0.5rem + var(--sn-safe-top))' }}
                     >
                         <ChevronLeft size={18} />

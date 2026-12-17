@@ -3625,7 +3625,7 @@ const Home = () => {
                 {isProviderView && activeTab === 'browse' && providerCategory && (
                     <div
                         data-provider-category-sticky=""
-                        className="sticky top-0 z-30 -mx-2 mb-3 flex items-center gap-2 rounded-xl bg-background/90 px-2 py-2 shadow-lg backdrop-blur-md border border-white/10"
+                        className="sticky top-0 z-30 -mx-2 mb-3 flex items-center gap-2 rounded-xl bg-glass-base/90 px-2 py-2 shadow-lg backdrop-blur-md border border-white/10"
                     >
                         <button
                             type="button"
