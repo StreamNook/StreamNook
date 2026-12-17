@@ -74,16 +74,34 @@ pub async fn handle_host_method(
                 // unknown.
                 #[cfg(desktop)]
                 {
-                    if crate::services::multi_nook_server::MultiNookServer::get_port(stream_id)
-                        .await
-                        .is_some()
-                    {
-                        crate::services::multi_nook_server::MultiNookServer::swap_upstream(
-                            stream_id,
-                            playlist_url.to_string(),
-                        )
-                        .await
-                        .map_err(|e| RpcErr::internal(&e.to_string()))?;
+                    use crate::services::multi_nook_server::MultiNookServer;
+                    if MultiNookServer::get_port(stream_id).await.is_some() {
+                        let next_codecs = params
+                            .get("codecs")
+                            .and_then(|v| v.as_str())
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(String::from);
+                        let was_ll = MultiNookServer::is_low_latency(stream_id).await;
+                        let prev_target = MultiNookServer::promotion_target(stream_id).await;
+                        let prev_codecs = prev_target
+                            .as_ref()
+                            .and_then(|t| t.promotion.codecs.clone());
+                        MultiNookServer::swap_upstream(stream_id, playlist_url.to_string())
+                            .await
+                            .map_err(|e| RpcErr::internal(&e.to_string()))?;
+                        let now_ll = MultiNookServer::is_low_latency(stream_id).await;
+                        let codec_changed = tile_upstream_codec_changed(
+                            prev_codecs.as_deref(),
+                            next_codecs.as_deref(),
+                        );
+                        if let (Some(mut target), Some(codecs)) = (prev_target, next_codecs) {
+                            target.promotion.codecs = Some(codecs);
+                            MultiNookServer::set_promotion(stream_id, target.promotion).await;
+                        }
+                        if now_ll != was_ll || codec_changed {
+                            super::hand_back::ask_tile_restart(host, stream_id);
+                        }
                     } else {
                         return Err(RpcErr::unknown_stream(stream_id));
                     }
@@ -443,6 +461,24 @@ const DROPS_STATUS_SLOT: &str = "drops.status";
 
 const PLAYBACK_STATUS_SLOT: &str = "playback.status";
 
+/// True when a playback provider's status transitions from paused to active.
+pub(crate) fn playback_unpaused(prev: Option<&Value>, next: &Value) -> bool {
+    prev.and_then(|v| v.get("paused")).and_then(Value::as_bool) == Some(true)
+        && next.get("paused").and_then(Value::as_bool) == Some(false)
+}
+
+/// True when a MultiNook tile's `set_upstream` pivot crosses codec families
+/// (e.g. a 1440p HEVC/AV1 track dropping back to 1080p H.264).
+#[cfg(desktop)]
+pub(crate) fn tile_upstream_codec_changed(prev: Option<&str>, next: Option<&str>) -> bool {
+    match (prev, next) {
+        (Some(p), Some(n)) => !crate::commands::multi_nook::same_codec_family(Some(p), Some(n)),
+        (Some(p), None) => !crate::commands::multi_nook::same_codec_family(Some(p), Some("avc1.64002A")),
+        (None, Some(n)) => !crate::commands::multi_nook::same_codec_family(Some("avc1.64002A"), Some(n)),
+        (None, None) => false,
+    }
+}
+
 /// Sends the plugin's last playback status again, after one of its streams
 /// changed place in the app and before it has anything new to say.
 pub fn resend_playback_status(host: &Arc<HostInner>, plugin_id: &str) {
@@ -477,14 +513,16 @@ pub fn handle_set_status(host: &Arc<HostInner>, record: &InstalledPlugin, params
     if slot == PLAYBACK_STATUS_SLOT {
         value = host.hand_back.status_for_app(&record.id, value);
     }
-    let shown_changed = {
+    let (shown_changed, unpaused) = {
         let Ok(mut all) = host.slot_values.lock() else {
             return;
         };
         let slots = all.entry(record.id.clone()).or_default();
+        let unpaused = slot == PLAYBACK_STATUS_SLOT
+            && playback_unpaused(slots.get(PLAYBACK_STATUS_SLOT), &value);
         let before = super::status::summary_and_prompt(record, Some(&*slots));
         slots.insert(slot.to_string(), value.clone());
-        before != super::status::summary_and_prompt(record, Some(&*slots))
+        (before != super::status::summary_and_prompt(record, Some(&*slots)), unpaused)
     };
     let _ = host.app.emit(
         "plugin://status",
@@ -495,6 +533,25 @@ pub fn handle_set_status(host: &Arc<HostInner>, record: &InstalledPlugin, params
             "plugin://summary-changed",
             json!({ "plugin_id": record.id }),
         );
+    }
+    // When a playback provider transitions from paused -> active ("Block ads again"),
+    // adopt every live Twitch stream on screen through the normal host resolve path
+    // so quality, auth_master, SwapMeta, hand_back.note_served, and tile restarts stay intact.
+    if unpaused {
+        let host = host.clone();
+        let plugin_id = record.id.clone();
+        tauri::async_runtime::spawn(async move {
+            let generation = {
+                let running = host.running.read().await;
+                running
+                    .get(&plugin_id)
+                    .filter(|h| h.provides.contains(crate::commands::streaming::PLAYBACK_RESOLVE_HOOK))
+                    .map(|h| h.generation)
+            };
+            if let Some(generation) = generation {
+                super::hand_back::re_adopt_streams(&host, &plugin_id, generation).await;
+            }
+        });
     }
     // The tray and the keep-alive rule read the provider's drops status.
     #[cfg(desktop)]
@@ -690,5 +747,26 @@ mod plugin_log_tests {
         assert_eq!(plugin_log_level("info"), log::Level::Info);
         assert_eq!(plugin_log_level("debug"), log::Level::Debug);
         assert_eq!(plugin_log_level("something"), log::Level::Info);
+    }
+
+    #[test]
+    fn playback_unpaused_detects_only_paused_to_active_transition() {
+        let paused = json!({ "paused": true });
+        let active = json!({ "paused": false });
+        assert!(playback_unpaused(Some(&paused), &active));
+        assert!(!playback_unpaused(Some(&active), &active));
+        assert!(!playback_unpaused(None, &active));
+        assert!(!playback_unpaused(Some(&paused), &paused));
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn tile_upstream_codec_changed_flags_hevc_or_av1_to_h264_pivots() {
+        assert!(tile_upstream_codec_changed(Some("hvc1.1.6.L120.90,mp4a.40.2"), Some("avc1.64002A,mp4a.40.2")));
+        assert!(tile_upstream_codec_changed(Some("av01.0.08M.08,mp4a.40.2"), None));
+        assert!(tile_upstream_codec_changed(None, Some("hvc1.1.6.L120.90,mp4a.40.2")));
+        assert!(!tile_upstream_codec_changed(None, Some("avc1.64002A,mp4a.40.2")));
+        assert!(!tile_upstream_codec_changed(Some("avc1.64002A,mp4a.40.2"), Some("avc1.4D401F,mp4a.40.2")));
+        assert!(!tile_upstream_codec_changed(Some("avc1.64002A,mp4a.40.2"), None));
     }
 }

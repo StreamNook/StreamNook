@@ -24,9 +24,11 @@ describe('adNote rows', () => {
     });
   });
 
-  it('protected through your own proxy', () => {
+  it('protected through your own proxy or own server', () => {
     const n = adNote(plugin, live({ via: 'own' }), null, null, t);
     expect([n.title, n.body]).toEqual(['Ad-free', 'Ads are blocked through your own proxy.']);
+    const server = adNote(plugin, live({ via: 'own-server' }), null, null, t);
+    expect([server.title, server.body]).toEqual(['Ad-free', 'Ads are blocked through your own proxy.']);
   });
 
   it('protected on a backup', () => {

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 export type PlaybackState = 'checking' | 'protected' | 'exposed' | 'off' | 'not-needed' | 'paused';
-export type PlaybackVia = 'shared' | 'own' | 'backup';
+export type PlaybackVia = 'shared' | 'own' | 'own-server' | 'backup';
 
 export interface PlaybackStreamStatus {
   stream_id: string;
@@ -23,7 +23,7 @@ interface PlaybackStatusState {
 }
 
 const STATES: readonly PlaybackState[] = ['checking', 'protected', 'exposed', 'off', 'not-needed', 'paused'];
-const VIAS: readonly PlaybackVia[] = ['shared', 'own', 'backup'];
+const VIAS: readonly PlaybackVia[] = ['shared', 'own', 'own-server', 'backup'];
 
 function word(v: unknown): string {
   return typeof v === 'string' ? v.trim().toLowerCase().replace(/_/g, '-') : '';

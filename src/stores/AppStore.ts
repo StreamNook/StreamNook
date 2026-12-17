@@ -3330,7 +3330,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       adSource: source?.mode
         ? { mode: source.mode, entitled: !!source.entitled, region }
         : cur
-          ? { ...cur, region }
+          ? { ...cur, region: region ?? cur.region }
           : null,
     });
   },

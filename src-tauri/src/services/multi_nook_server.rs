@@ -489,10 +489,13 @@ impl MultiNookServer {
         // Twitch only: the LL-HLS origin speaks Twitch's low-latency playlist
         // shape. Probing a Kick playlist with it wastes a fetch at best and
         // mis-serves the tile at worst.
-        if profile == TileProfile::Twitch {
+        // Twitch only, and never on a loopback plugin relay (e.g. Ad-Free
+        // Playback's filtering relay): the plugin owns the playlist and
+        // activating LL-HLS over it causes ad-prefetch leaks and break stalls.
+        if profile == TileProfile::Twitch && !crate::plugin_host::hand_back::is_loopback_url(&stream_url) {
             origin.start(stream_url).await;
         } else {
-            // A tile moved off Twitch must not keep (or wake) its old origin.
+            // A tile moved off Twitch or onto a plugin relay must not keep (or wake) its old origin.
             origin.stop();
         }
 
@@ -755,7 +758,7 @@ impl MultiNookServer {
         if origin.parked_or_idle() {
             return Err(anyhow::Error::new(crate::services::link_adapt::RelayParked));
         }
-        let splice = same_decoder && ll_origin::engine_disabled() && !origin.is_active();
+        let splice = same_decoder && !origin.is_active();
         if splice {
             crate::services::hls_projection::begin_switch(stream_id);
             *proxy_url.lock().await = Some(playlist_url.to_string());
@@ -1115,7 +1118,7 @@ impl MultiNookServer {
             // survive Twitch's ad-stitched sequence rewrites).
             let stabilize_ok = profile == TileProfile::Twitch
                 && is_live
-                && crate::services::ll_origin::engine_disabled();
+                && (crate::services::ll_origin::engine_disabled() || !origin.is_active());
             let work: String =
                 ad_detect::retarget_playlist(text).unwrap_or_else(|| text.to_string());
             bytes = if stabilize_ok {

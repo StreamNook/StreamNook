@@ -263,7 +263,7 @@ pub async fn plugins_provides(
 }
 
 /// Returns the last published value for a plugin's status slot (e.g.
-/// `drops.status`), or null if none has been pushed yet.
+/// `drops.status` or `playback.status`), or null if none has been pushed yet.
 #[tauri::command]
 pub async fn plugins_get_slot_value(
     plugin_id: String,

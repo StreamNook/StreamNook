@@ -1136,6 +1136,8 @@ fn after_settings_change(saved: &Settings, favorites_changed: bool) {
     // The phone's go-live push registration follows the switches and the mute list.
     #[cfg(mobile)]
     crate::services::push_alerts::server::refresh(settings);
+    #[cfg(mobile)]
+    crate::services::ad_bypass::refresh_settings(&settings.video_player);
     crate::services::hidden_channels::refresh(settings);
     // Discord presence follows the switch and the style (it re-reads the
     // settings Rust holds, so two saves never apply out of order).

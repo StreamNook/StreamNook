@@ -126,6 +126,21 @@ impl HandBackBook {
         self.book().notes.get(stream_id).map(|n| n.plugin_id.clone())
     }
 
+    /// Drops any tracked note for `stream_id` (stream stopped or switched off
+    /// the plugin-served Twitch path).
+    pub fn remove_note(&self, stream_id: &str) {
+        self.book().notes.remove(stream_id);
+    }
+
+    /// Removes and returns the plugin side of `stream_id` when a note existed,
+    /// or `(stream_id, None)` otherwise.
+    pub fn take_plugin_side(&self, stream_id: &str) -> (String, Option<String>) {
+        match self.book().notes.remove(stream_id) {
+            Some(n) => (n.plugin_stream_id, n.sid),
+            None => (stream_id.to_string(), None),
+        }
+    }
+
     /// The stream id and session id the plugin knows `stream_id` by.
     pub fn plugin_side(&self, stream_id: &str) -> (String, Option<String>) {
         match self.book().notes.get(stream_id) {
@@ -226,6 +241,12 @@ pub fn authority_of(url: &str) -> Option<String> {
 
 pub fn is_loopback(authority: &str) -> bool {
     authority.starts_with("127.0.0.1:") || authority.starts_with("[::1]:")
+}
+
+/// True when `url` points at a local loopback server (e.g. a playback plugin's
+/// own localhost relay).
+pub fn is_loopback_url(url: &str) -> bool {
+    authority_of(url).is_some_and(|a| is_loopback(&a))
 }
 
 /// The relays (stream id, live upstream) a plugin serves: upstream on one of
@@ -371,7 +392,11 @@ async fn core_resolve(host: &Arc<HostInner>, session: &Session) -> Option<tr::Re
 }
 
 fn swap_meta(resolved: &tr::ResolvedLive) -> SwapMeta {
-    SwapMeta { mode: resolved.status.mode.clone(), entitled: resolved.status.entitled }
+    SwapMeta {
+        mode: resolved.status.mode.clone(),
+        entitled: resolved.status.entitled,
+        region: resolved.status.proxy_region.clone(),
+    }
 }
 
 /// The URL a hand-back or re-adoption serves: the link adapter's rung when it
@@ -386,6 +411,7 @@ pub fn serve_url_for(resolved_url: &str, rung: Option<String>, from_core: bool) 
 
 fn begin_adapting(
     stream_id: &str,
+    requested_quality: &str,
     resolved: &tr::ResolvedLive,
     route: Arc<dyn link_adapt::Route>,
 ) -> Option<String> {
@@ -393,7 +419,7 @@ fn begin_adapting(
         stream_id,
         &tr::playable_variants(&resolved.master, &resolved.status.channel),
         &resolved.url,
-        crate::commands::streaming::is_auto_quality(&resolved.quality),
+        crate::commands::streaming::is_auto_quality(requested_quality),
         route,
     )
     .map(|rung| rung.url)
@@ -403,7 +429,12 @@ async fn apply_solo(session: &Session, resolved: &tr::ResolvedLive, from_core: b
     if !still_wanted_now(session).await {
         return false;
     }
-    let rung = begin_adapting(link_adapt::SOLO, resolved, stream_server::solo_twitch_route());
+    let rung = begin_adapting(
+        link_adapt::SOLO,
+        &session.quality,
+        resolved,
+        stream_server::solo_twitch_route(),
+    );
     let Some(serve) = serve_url_for(&resolved.url, rung, from_core) else {
         link_adapt::end(link_adapt::SOLO);
         return false;
@@ -438,7 +469,7 @@ pub fn tile_swap_for(previous_codecs: Option<&str>, next_codecs: Option<&str>) -
 const TILE_RESTART_EVENT: &str = "multi-nook://tile-restart";
 
 #[cfg(desktop)]
-fn ask_tile_restart(host: &Arc<HostInner>, stream_id: &str) {
+pub(crate) fn ask_tile_restart(host: &Arc<HostInner>, stream_id: &str) {
     use tauri::Emitter;
     let _ = host.app.emit(TILE_RESTART_EVENT, serde_json::json!({ "slotId": stream_id }));
 }
@@ -463,8 +494,10 @@ async fn apply_tile(host: &Arc<HostInner>, session: &Session, resolved: &tr::Res
         ask_tile_restart(host, &session.stream_id);
         return true;
     }
+    let was_ll = MultiNookServer::is_low_latency(&session.stream_id).await;
     let rung = begin_adapting(
         &session.stream_id,
+        &session.quality,
         resolved,
         crate::services::multi_nook_server::twitch_tile_route(&session.stream_id),
     );
@@ -487,6 +520,9 @@ async fn apply_tile(host: &Arc<HostInner>, session: &Session, resolved: &tr::Res
         },
     )
     .await;
+    if MultiNookServer::is_low_latency(&session.stream_id).await != was_ll {
+        ask_tile_restart(host, &session.stream_id);
+    }
     true
 }
 
@@ -534,30 +570,138 @@ pub async fn hand_back_streams(host: &Arc<HostInner>, plugin_id: &str, keep_on: 
     host.hand_back.forget_bases(plugin_id);
 }
 
-/// After a stop that kept the plugin on, resolves the streams handed back that
-/// the viewer still has through the plugin again.
+/// Live core-served Twitch sessions (solo or MultiNook tiles) that are not yet
+/// served by a loopback plugin relay and not entitled, so installing or turning
+/// a playback plugin ON mid-stream protects what is already playing.
+async fn live_core_adopt_candidates(host: &Arc<HostInner>) -> Vec<Session> {
+    let mut out = Vec::new();
+    let default_quality = host
+        .app
+        .try_state::<AppState>()
+        .and_then(|s| s.settings.lock().ok().map(|cfg| cfg.quality.clone()))
+        .filter(|q| !q.trim().is_empty())
+        .unwrap_or_else(|| "best".to_string());
+    if stream_server::solo_session_active()
+        && stream_server::upstream_profile() == stream_server::UpstreamProfile::Twitch
+    {
+        let on_loopback = stream_server::solo_upstream()
+            .await
+            .is_some_and(|u| is_loopback_url(&u));
+        if !on_loopback {
+            if let Some(channel) = stream_server::solo_channel() {
+                let status = auth_proxy::get_status(&channel);
+                let entitled = status.as_ref().is_some_and(|s| s.entitled);
+                let vertical = status
+                    .as_ref()
+                    .and_then(|s| s.reason.as_deref())
+                    .is_some_and(|r| r == "vertical");
+                if !entitled && !vertical {
+                    let quality = if crate::commands::streaming::is_auto_quality(&default_quality) {
+                        default_quality.clone()
+                    } else {
+                        link_adapt::current_quality(link_adapt::SOLO)
+                            .unwrap_or_else(|| default_quality.clone())
+                    };
+                    out.push(Session {
+                        stream_id: SOLO_STREAM_ID.to_string(),
+                        channel,
+                        quality,
+                        ticket: twitch_view::current_start_ticket(),
+                    });
+                }
+            }
+        }
+    }
+    #[cfg(desktop)]
+    {
+        use crate::services::multi_nook_server::MultiNookServer;
+        for (stream_id, url) in MultiNookServer::tile_upstreams().await {
+            if is_loopback_url(&url) {
+                continue;
+            }
+            let Some(target) = MultiNookServer::promotion_target(&stream_id).await else {
+                continue;
+            };
+            let Some(status) = target.promotion.status else {
+                continue;
+            };
+            if status.entitled {
+                continue;
+            }
+            let quality = if target.promotion.quality.is_empty() {
+                default_quality.clone()
+            } else {
+                target.promotion.quality
+            };
+            out.push(Session {
+                stream_id,
+                channel: status.channel,
+                quality,
+                ticket: 0,
+            });
+        }
+    }
+    out
+}
+
+/// Merge parked sessions (from crash/update hand-back) with live core-served
+/// sessions, keeping parked metadata first and avoiding duplicates by stream id.
+pub fn merge_adopt_sessions(parked: Vec<Session>, live_core: Vec<Session>) -> Vec<Session> {
+    let mut seen: HashSet<String> = parked.iter().map(|s| s.stream_id.clone()).collect();
+    let mut out = parked;
+    for session in live_core {
+        if seen.insert(session.stream_id.clone()) {
+            out.push(session);
+        }
+    }
+    out
+}
+
+/// After a plugin starts (fresh install, turned back on, update, or crash
+/// restart), resolves any handed-back sessions and any live core-served Twitch
+/// streams the viewer already has on screen through the plugin.
 pub async fn re_adopt_streams(host: &Arc<HostInner>, plugin_id: &str, generation: u64) {
     let parked = host.hand_back.take_parked(plugin_id);
-    if parked.is_empty() {
+    let (current, provides_resolve) = {
+        let running = host.running.read().await;
+        match running.get(plugin_id) {
+            Some(h) => (
+                Some(h.generation),
+                h.provides.contains(crate::commands::streaming::PLAYBACK_RESOLVE_HOOK),
+            ),
+            None => (None, false),
+        }
+    };
+    if current != Some(generation) {
         return;
     }
-    let current = host.running.read().await.get(plugin_id).map(|h| h.generation);
-    if current != Some(generation) {
+    let live_core = if provides_resolve {
+        live_core_adopt_candidates(host).await
+    } else {
+        Vec::new()
+    };
+    let candidates = merge_adopt_sessions(parked, live_core);
+    if candidates.is_empty() {
         return;
     }
     let state = host.app.state::<AppState>();
     let mut here = HashSet::new();
-    for session in &parked {
+    for session in &candidates {
         if still_wanted_now(session).await {
             here.insert(session.stream_id.clone());
         }
     }
-    let wanted = adoptable(parked, |s| here.contains(&s.stream_id));
+    let wanted = adoptable(candidates, |s| here.contains(&s.stream_id));
     join_all(wanted.iter().map(|session| async {
         let core = core_resolve(host, session)
             .await
             .ok_or_else(|| anyhow::anyhow!("no core resolution within the deadline"));
-        let Some(resolved) = crate::commands::streaming::resolve_via_plugin(
+        // Re-check before invoking the plugin: the viewer may have switched
+        // channels or stopped playback while `core_resolve` was in flight.
+        if !still_wanted_now(session).await {
+            return;
+        }
+        let Some(answered) = crate::commands::streaming::resolve_via_plugin_for_adopt(
             &state,
             &session.stream_id,
             &session.channel,
@@ -568,7 +712,31 @@ pub async fn re_adopt_streams(host: &Arc<HostInner>, plugin_id: &str, generation
         else {
             return;
         };
-        apply(host, session, &resolved, false).await;
+        if !still_wanted_now(session).await {
+            crate::commands::streaming::tell_session_ended(
+                state.plugin_host.clone(),
+                session.stream_id.clone(),
+                answered.sid,
+            );
+            return;
+        }
+        if apply(host, session, &answered.resolved, false).await {
+            host.hand_back.note_served(
+                &answered.plugin_id,
+                answered.generation,
+                &session.stream_id,
+                &session.channel,
+                &session.quality,
+                &answered.resolved.url,
+                answered.sid.as_deref(),
+            );
+        } else {
+            crate::commands::streaming::tell_session_ended(
+                state.plugin_host.clone(),
+                session.stream_id.clone(),
+                answered.sid,
+            );
+        }
     }))
     .await;
 }
@@ -820,5 +988,47 @@ mod tests {
         let src = include_str!("broker.rs").replace("\r\n", "\n");
         let arm = &src[src.find("\"set_upstream\" =>").unwrap()..src.find("\"get_credential\" =>").unwrap()];
         assert!(arm.contains("hand_back.is_stopping(&record.id)"));
+    }
+
+    #[test]
+    fn loopback_url_detection_distinguishes_plugin_relays_from_direct_twitch() {
+        assert!(is_loopback_url("http://127.0.0.1:4100/s/1/0"));
+        assert!(is_loopback_url("http://localhost:4100/s/1/0"));
+        assert!(is_loopback_url("http://[::1]:4100/s/1/0"));
+        assert!(!is_loopback_url("https://video-weaver.jfk04.hls.ttvnw.net/v1/playlist/abc.m3u8"));
+        assert!(!is_loopback_url("not a url"));
+    }
+
+    #[test]
+    fn take_plugin_side_clears_stale_note_on_playback_end() {
+        let book = promoted_book();
+        assert_eq!(book.take_plugin_side("solo"), ("tile-a".to_string(), Some("sid-9".to_string())));
+        assert!(!book.notes().contains_key("solo"));
+        assert_eq!(book.take_plugin_side("solo"), ("solo".to_string(), None));
+    }
+
+    #[test]
+    fn merge_adopt_sessions_combines_parked_and_live_without_duplicates() {
+        let parked = vec![session("solo", "alpha", 7)];
+        let live = vec![session("solo", "alpha", 8), session("tile-b", "beta", 0)];
+        let merged = merge_adopt_sessions(parked, live);
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].stream_id, "solo");
+        assert_eq!(merged[0].ticket, 7, "parked entry wins on duplicate stream_id");
+        assert_eq!(merged[1].stream_id, "tile-b");
+        assert_eq!(merged[1].channel, "beta");
+    }
+
+    #[test]
+    fn re_adopt_rechecks_still_wanted_and_cleans_up_orphaned_sid() {
+        let src = include_str!("hand_back.rs").replace("\r\n", "\n");
+        let fn_body = &src[src.find("pub async fn re_adopt_streams").unwrap()..src.find("#[cfg(test)]").unwrap()];
+        let resolve_at = fn_body.find("resolve_via_plugin_for_adopt").unwrap();
+        let apply_at = fn_body.find("if apply(host, session").unwrap();
+        let note_at = fn_body.find("host.hand_back.note_served(").unwrap();
+        assert!(fn_body[..resolve_at].contains("still_wanted_now(session).await"));
+        assert!(fn_body[resolve_at..apply_at].contains("still_wanted_now(session).await"));
+        assert!(apply_at < note_at, "note_served runs only after apply succeeds");
+        assert!(fn_body.contains("tell_session_ended("));
     }
 }

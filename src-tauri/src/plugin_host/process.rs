@@ -280,17 +280,16 @@ pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String, guard: Supe
             if let Ok(mut slots) = host.slot_values.lock() {
                 slots.remove(&plugin_id);
             }
-            // Emit running: false AFTER removing the plugin from `host.running`
-            // and `slot_values`, and ONLY when this generation still owned the
-            // running entry, so a stale exiting generation can never wipe a
-            // newly started generation's live status or emit a false stop.
-            let _ = host.app.emit(
-                "plugin://state-changed",
-                json!({ "plugin_id": record.id, "running": false }),
-            );
             // Whatever status this provider last sent no longer holds.
             #[cfg(desktop)]
             crate::services::background_mode::note_provider_stopped(&plugin_id);
+            // Emit only after removing `running` and `slot_values`, and only
+            // when this generation owned the slot, so frontend listeners never
+            // hydrate stale cached status or clobber a newer generation.
+            let _ = host.app.emit(
+                "plugin://state-changed",
+                json!({ "plugin_id": plugin_id, "running": false }),
+            );
         }
 
         match outcome {
@@ -345,8 +344,15 @@ pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String, guard: Supe
         retrying.remove(&plugin_id);
     }
     if remove_if_owned(&mut *host.running.write().await, &plugin_id, generation) {
+        if let Ok(mut slots) = host.slot_values.lock() {
+            slots.remove(&plugin_id);
+        }
         #[cfg(desktop)]
         crate::services::background_mode::note_provider_stopped(&plugin_id);
+        let _ = host.app.emit(
+            "plugin://state-changed",
+            json!({ "plugin_id": plugin_id, "running": false }),
+        );
     }
     debug!("[PluginHost] supervisor for {} ended", plugin_id);
 }
@@ -889,5 +895,17 @@ mod supervision_tests {
         assert!(after.contains("note_provider_stopped(&plugin_id)"));
         let post_loop = &src[src.find("if remove_if_owned(&mut *host.running.write().await, &plugin_id, generation)").unwrap()..src.find("/// One full process lifetime").unwrap()];
         assert!(post_loop.contains("note_provider_stopped(&plugin_id)"));
+    }
+
+    #[test]
+    fn running_false_emits_only_after_owned_handle_and_slot_values_are_cleared() {
+        let src = include_str!("process.rs").replace("\r\n", "\n");
+        let after_run = &src[src.find("let outcome = run_once").unwrap()..src.find("match outcome").unwrap()];
+        let remove_at = after_run.find("remove_if_owned").unwrap();
+        let slots_at = after_run.find("slots.remove(&plugin_id)").unwrap();
+        let emit_at = after_run.find("\"running\": false").unwrap();
+        assert!(remove_at < slots_at && slots_at < emit_at);
+        let run_once_tail = &src[src.find("async fn run_once").unwrap()..src.find("async fn request(").unwrap()];
+        assert!(!run_once_tail.contains("\"running\": false"), "run_once must not emit running:false before supervisor clears maps");
     }
 }
