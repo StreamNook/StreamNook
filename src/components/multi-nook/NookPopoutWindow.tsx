@@ -664,7 +664,7 @@ const NookPopoutWindow: React.FC = () => {
       </div>
 
       {(isLoading || isBuffering) && !error && !seed?.loadError && !seed?.raid && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/50 backdrop-blur-sm z-10 pointer-events-none">
+        <div className="absolute inset-0 flex items-center justify-center bg-black/50 z-10 pointer-events-none">
           <Loader2 className="h-8 w-8 animate-spin text-white/80" strokeWidth={2.25} />
         </div>
       )}

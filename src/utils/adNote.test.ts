@@ -129,4 +129,8 @@ describe('LoadingWidget', () => {
     expect(loadingWidgetSource).not.toContain('showProxyNote');
     expect(loadingWidgetSource).not.toContain('TTV LOL');
   });
+
+  it('does not blur the video behind the loading screen (SN-711)', () => {
+    expect(loadingWidgetSource).not.toContain('backdrop-blur');
+  });
 });
