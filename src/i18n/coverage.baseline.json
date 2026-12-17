@@ -320,7 +320,6 @@
   "src/mobile/chat/MobileChatProfileSheet.tsx": 5,
   "src/mobile/chat/MobileChatSearchSheet.tsx": 10,
   "src/mobile/chat/MobileCommandSheet.tsx": 3,
-  "src/mobile/chat/MobileEmoteCarousel.tsx": 2,
   "src/mobile/chat/ModerationSheet.tsx": 21,
   "src/mobile/chat/StreakBanners.tsx": 10,
   "src/mobile/mentions/InboxArrival.tsx": 2,

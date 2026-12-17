@@ -2316,6 +2316,8 @@ emote-menu-emoji-activities = Activities
 emote-menu-emoji-objects = Objects
 emote-menu-emoji-symbols = Symbols
 emote-menu-emoji-flags = Flags
+emote-menu-strip-hint = Swipe, tap to use
+emote-menu-strip-chatter = Chatter
 # Emote hover and click cards: what kind of emote it is.
 emote-kind-sub = Sub emote
 emote-kind-follower = Follower emote

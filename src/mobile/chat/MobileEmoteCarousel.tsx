@@ -20,6 +20,7 @@ import EmoteThumb from '../../components/chat/EmoteThumb';
 import { LegendaryName, LegendaryTierWord } from '../../components/chat/LegendaryName';
 import { inlineEmoteTier, sevenTvTierUrl } from '../../services/emoteService';
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
 import type { EmoteTabCandidate } from '../../utils/chatInputWord';
 
 // Tile plus its gap. The snap index is derived from this, so it has to match
@@ -77,6 +78,7 @@ interface Props {
 }
 
 export const MobileEmoteCarousel: React.FC<Props> = ({ candidates, onSelect }) => {
+  const t = useT();
   const scroller = useRef<HTMLDivElement>(null);
   // Stamped with the list it belongs to and compared during render, rather than
   // reset from an effect when the list changes. Writing state from an effect is
@@ -169,10 +171,10 @@ export const MobileEmoteCarousel: React.FC<Props> = ({ candidates, onSelect }) =
             </span>
           )}
           {current.chatter && (
-            <User size={10} weight="fill" className="shrink-0 text-textMuted" aria-label="Chatter" />
+            <User size={10} weight="fill" className="shrink-0 text-textMuted" aria-label={t('emote-menu-strip-chatter')} />
           )}
         </span>
-        <span className="text-[10px] text-textMuted shrink-0">Swipe, tap to use</span>
+        <span className="text-[10px] text-textMuted shrink-0">{t('emote-menu-strip-hint')}</span>
       </div>
     </motion.div>
   );
