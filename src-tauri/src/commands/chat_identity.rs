@@ -1357,7 +1357,7 @@ pub async fn fetch_chat_identity_badges(
     let _webview = WebviewWindowBuilder::new(
         &app,
         &window_label,
-        WebviewUrl::External(url.parse().map_err(|e| {
+        WebviewUrl::External(url.parse::<tauri::Url>().map_err(|e| {
             t_args(
                 "rs-chat-identity-invalid-url",
                 &[("error", FluentValue::from(e.to_string()))],
@@ -1483,7 +1483,7 @@ pub async fn update_chat_identity(
     let _webview = WebviewWindowBuilder::new(
         &app,
         &window_label,
-        WebviewUrl::External(url.parse().map_err(|e| {
+        WebviewUrl::External(url.parse::<tauri::Url>().map_err(|e| {
             t_args(
                 "rs-chat-identity-invalid-url",
                 &[("error", FluentValue::from(e.to_string()))],

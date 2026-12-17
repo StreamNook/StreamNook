@@ -2083,7 +2083,7 @@ mod tests {
         kit.prefs(|p| p.sends_per_minute = 1).await;
         kit.settings(RunState::Test, vec![mention_rule("r1", false)]).await;
         kit.trip_breaker_with_rows(|i| chat_row(&format!("t{i}"), &format!("v{i}"), "hey @me")).await;
-        assert!(kit.activity_texts().iter().any(|t| t == guards::BREAKER_WOULD));
+        assert!(kit.activity_texts().iter().any(|t| t == &guards::breaker_would()));
         assert_eq!(kit.engine.run_state(), RunState::Test);
     }
 
@@ -2094,7 +2094,7 @@ mod tests {
         kit.settings(RunState::On, vec![mention_rule("r1", true)]).await;
         kit.trip_breaker_with_rows(|i| chat_row(&format!("t{i}"), &format!("v{i}"), "hey @me")).await;
         assert_eq!(kit.engine.run_state(), RunState::Off);
-        assert!(kit.activity_texts().iter().any(|t| t == guards::BREAKER_OFF));
+        assert!(kit.activity_texts().iter().any(|t| t == &guards::breaker_off()));
         kit.wait_until(|| kit.local.turned_off()).await;
     }
 

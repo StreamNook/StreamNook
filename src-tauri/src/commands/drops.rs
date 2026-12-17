@@ -2188,10 +2188,10 @@ pub async fn send_sub_mode_message(
     use crate::services::channel_rewards as rewards;
     use crate::services::drops_auth_service::DropsAuthService;
 
-    let refuse = |code: &str, text: impl Into<String>| crate::models::drops::RedemptionResult {
+    let refuse = |code: &str, text: String| crate::models::drops::RedemptionResult {
         success: false,
         error_code: Some(code.to_string()),
-        error_message: Some(text.into()),
+        error_message: Some(text),
         new_balance: None,
         unlocked_emote: None,
     };

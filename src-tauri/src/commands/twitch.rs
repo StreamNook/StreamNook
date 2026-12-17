@@ -1553,7 +1553,7 @@ pub async fn mount_twitch_overlay(
         Some("tiktok-account") => crate::services::tiktok_auth_service::tiktok_profile_dir(),
         _ => active_twitch_web_profile_dir()?,
     };
-    let parsed = url.parse().map_err(|e| {
+    let parsed = url.parse::<tauri::Url>().map_err(|e| {
         i18n::t_args(
             "rs-twitch-invalid-url",
             &[("error", FluentValue::from(e.to_string()))],

@@ -149,7 +149,7 @@ pub async fn open_seventv_login_window(app: AppHandle) -> Result<bool, String> {
         &app,
         &window_label,
         WebviewUrl::External(
-            login_url.parse().map_err(|e| {
+            login_url.parse::<tauri::Url>().map_err(|e| {
                 t_args(
                     "rs-seventv-cosmetics-invalid-url",
                     &[("error", FluentValue::from(e.to_string()))],
@@ -702,7 +702,7 @@ pub async fn open_seventv_login_window_for_account(
         &app,
         &window_label,
         WebviewUrl::External(
-            login_url.parse().map_err(|e| {
+            login_url.parse::<tauri::Url>().map_err(|e| {
                 t_args(
                     "rs-seventv-cosmetics-invalid-url",
                     &[("error", FluentValue::from(e.to_string()))],
