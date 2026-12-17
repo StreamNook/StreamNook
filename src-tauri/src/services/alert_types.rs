@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct AlertType {
-    /// `live`, `favorite_live`, `mentions`, `whispers`, `drops`, `badges`,
+    /// `live`, `favorite_live`, `mentions`, `whispers`, `drops`, `emote_drops`, `badges`,
     /// `gift_subs`, `twitch_rewards`, `channel_points`, `predictions`,
     /// `legendary_chests`, `updates`.
     pub id: String,
@@ -107,13 +107,13 @@ mod tests {
     fn each_phone_lists_only_what_it_sends() {
         // Android polls for go-lives and posts drops, badges, mentions and
         // whispers (whispers from Rust, android_notify.rs, with a reply box).
-        assert_eq!(ids_on("android"), ["live", "mentions", "whispers", "drops", "badges"]);
+        assert_eq!(ids_on("android"), ["live", "mentions", "whispers", "drops", "emote_drops", "badges"]);
         // The iPhone posts mentions and whispers while it runs; go-lives arrive by push
         // (services/push_alerts.rs).
         assert_eq!(ids_on("ios"), ["live", "mentions", "whispers"]);
         assert!(works_on("mentions", "ios") && works_on("live", "ios") && works_on("whispers", "ios"));
         assert!(works_on("whispers", "android"));
-        assert!(!works_on("drops", "ios") && !works_on("badges", "ios"));
+        assert!(!works_on("drops", "ios") && !works_on("badges", "ios") && !works_on("emote_drops", "ios"));
         assert!(works_on("favorite_live", "desktop") && !works_on("favorite_live", "android"));
     }
 
@@ -131,6 +131,7 @@ mod tests {
                 "mentions",
                 "whispers",
                 "drops",
+                "emote_drops",
                 "badges",
                 "gift_subs",
                 "twitch_rewards",

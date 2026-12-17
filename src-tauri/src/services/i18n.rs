@@ -422,6 +422,15 @@ pub fn current_payload() -> LocaleBundlePayload {
     guard.payload()
 }
 
+/// The same as `refresh`, from the stored language alone, for a process that
+/// reads settings as raw JSON (the Android background worker).
+pub fn refresh_language(app_language: Option<String>) {
+    let _serial = REFRESH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let device_locales = effective_device_locales();
+    let mut guard = state_lock().write().unwrap_or_else(|e| e.into_inner());
+    let _ = guard.apply_settings(app_language, &device_locales);
+}
+
 /// Re-evaluate active locale from canonical settings and OS locales.
 /// Emits `app-locale-changed` and refreshes the desktop tray only on actual changes.
 pub fn refresh(settings: &Settings) {
@@ -437,6 +446,7 @@ pub fn refresh(settings: &Settings) {
     if let Some(app) = APP.get() {
         let _ = app.emit(APP_LOCALE_CHANGED_EVENT, payload);
         crate::services::legendary_season::emit_status();
+        crate::services::emote_standing::changed();
         #[cfg(desktop)]
         if resolved_changed {
             crate::services::background_mode::refresh_tray(app);

@@ -18,7 +18,7 @@
   "src/components/overlay/overlayConfig.ts": 101,
   "src/components/overlay/sampleMessages.ts": 63,
   "src/components/profile/watch/WatchSection.tsx": 147,
-  "src/components/settings/searchIndex.ts": 578,
+  "src/components/settings/searchIndex.ts": 579,
   "src/components/settings/settingsTree.ts": 35,
   "src/constants/compactViewPresets.ts": 6,
   "src/hooks/useChannelSocial.ts": 6,

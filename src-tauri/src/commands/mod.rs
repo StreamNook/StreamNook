@@ -38,6 +38,7 @@ pub mod emoji;
 pub mod spellcheck;
 pub mod watch_session;
 pub mod emote_prefetch;
+pub mod emote_standing;
 pub mod emotes;
 pub mod eventsub;
 pub mod ffz;

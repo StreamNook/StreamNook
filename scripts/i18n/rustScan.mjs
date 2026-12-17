@@ -17,7 +17,7 @@ export const SINKS = ['TITLE', 'TRAY', 'OSNOTIF', 'CHAT', 'ERR', 'RETURN', 'DISC
 export const BRAND_WORDS = ['StreamNook', 'Twitch', '7TV', 'BTTV', 'BetterTTV', 'FFZ', 'FrankerFaceZ', 'YouTube', 'Kick', 'TikTok', 'Discord'];
 
 export const RUST_KEY_PREFIXES = [
-  'rs-', 'tray-', 'emote-picker-', 'emote-credit-', 'emote-hover-', 'emote-card-', 'emote-kind-',
+  'rs-', 'tray-', 'emote-picker-', 'emote-credit-', 'emote-hover-', 'emote-card-', 'emote-kind-', 'emote-catalog-',
   'chat-event-category-', 'common-', 'settings-', 'chat-commands-', 'alert-type-', 'notice-type-', 'legendary-',
 ];
 

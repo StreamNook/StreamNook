@@ -185,6 +185,19 @@ impl Cached {
 
 static COLLECTION: Lazy<RwLock<Option<Cached>>> = Lazy::new(|| RwLock::new(None));
 static REFRESHING: AtomicBool = AtomicBool::new(false);
+/// `(user id, badges missing now)` from the last standing built, for the
+/// Rewards menu's count.
+static MISSING_NOW_COUNT: std::sync::Mutex<Option<(String, u32)>> = std::sync::Mutex::new(None);
+
+/// How many badges the last standing for `user_id` listed as earnable now.
+pub fn cached_missing_count(user_id: &str) -> Option<u32> {
+    MISSING_NOW_COUNT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .filter(|(owner, _)| owner == user_id)
+        .map(|(_, n)| *n)
+}
 /// `fetched_at_ms` of the last collection the id-drift check logged for, so it
 /// logs once per read rather than once per request.
 static DRIFT_CHECKED_AT: AtomicI64 = AtomicI64::new(0);
@@ -1180,6 +1193,7 @@ pub async fn get_standing(app: &crate::rt::AppHandle, force: bool) -> BadgeStand
     }
     let now = now_ms();
     let primary = AccountStore::primary();
+    let owner_id = primary.as_ref().map(|a| a.user_id.clone()).filter(|u| !u.is_empty());
     let cached = cached_for(primary.as_ref().map(|a| a.user_id.as_str())).await;
 
     let due = force || cached.as_ref().map(|c| c.is_due(now)).unwrap_or(true);
@@ -1241,6 +1255,9 @@ pub async fn get_standing(app: &crate::rt::AppHandle, force: bool) -> BadgeStand
 
     match standing {
         Ok(mut s) => {
+            if let Some(owner) = owner_id {
+                *MISSING_NOW_COUNT.lock().unwrap_or_else(|e| e.into_inner()) = Some((owner, s.missing_now.len() as u32));
+            }
             s.hidden = hidden;
             debug!(
                 "[BadgeStanding] {} windows, {} badges ordered, {} with sharp art, {} missing now, built in {} ms",

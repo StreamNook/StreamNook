@@ -55,6 +55,15 @@
    "platforms": ["desktop", "android"]
   },
   {
+   "id": "emote_drops",
+   "title": "Emote drops",
+   "detail": "When a new emote you can earn appears, and before one you started closes",
+   "setting": "live_notifications.show_emote_drop_notifications",
+   "channel": "drops",
+   "setup": false,
+   "platforms": ["desktop", "android"]
+  },
+  {
    "id": "badges",
    "title": "New badges",
    "detail": "When a new global badge becomes available",

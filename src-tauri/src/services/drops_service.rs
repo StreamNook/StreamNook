@@ -112,6 +112,45 @@ fn store_inventory_cache(
     }
 }
 
+/// The Drops campaign cache every writer stores through `store_campaigns`.
+pub(crate) type CampaignCache = Arc<RwLock<Option<(Vec<DropCampaign>, DateTime<Utc>)>>>;
+
+static DROPS_USER: std::sync::Mutex<Option<(u64, String)>> = std::sync::Mutex::new(None);
+
+/// The Twitch user id the Drops sign-in belongs to, as the last campaign read
+/// for this sign-in reported it.
+pub fn drops_user_id() -> Option<String> {
+    let epoch = DropsAuthService::token_epoch();
+    DROPS_USER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .filter(|(at, _)| *at == epoch)
+        .map(|(_, id)| id.clone())
+}
+
+fn note_drops_user(epoch: u64, user_id: &str) {
+    if user_id.is_empty() || DropsAuthService::token_epoch() != epoch {
+        return;
+    }
+    *DROPS_USER.lock().unwrap_or_else(|e| e.into_inner()) = Some((epoch, user_id.to_string()));
+}
+
+/// The one place the campaign cache is written. Returns whether a campaign
+/// opened since the last list (the drops lip wakes for it).
+pub(crate) async fn store_campaigns(cache: &CampaignCache, campaigns: &[DropCampaign]) -> bool {
+    let opened = {
+        let mut slot = cache.write().await;
+        let opened = slot
+            .as_ref()
+            .is_some_and(|(old, _)| campaigns.iter().any(|c| !old.iter().any(|o| o.id == c.id)));
+        *slot = Some((campaigns.to_vec(), Utc::now()));
+        opened
+    };
+    crate::services::emote_standing::campaigns_changed(campaigns, true);
+    opened
+}
+
 pub fn cached_inventory_snapshot_for(
     epoch: u64,
     account_key: &str,
@@ -1398,8 +1437,7 @@ impl DropsService {
     /// connection-status refresh, which must not disturb in-flight automation progress the way a
     /// full `update_campaigns_and_progress` would.
     pub async fn prime_campaign_cache(&self, campaigns: &[DropCampaign]) {
-        let mut cache = self.cached_campaigns.write().await;
-        *cache = Some((campaigns.to_vec(), Utc::now()));
+        store_campaigns(&self.cached_campaigns, campaigns).await;
     }
 
     /// What `services::watch_drops` reads with, captured once: the shared
@@ -1427,6 +1465,7 @@ impl DropsService {
     ) -> Result<Vec<DropCampaign>> {
         debug!("[fetch_all_active_campaigns_from_api] Starting (no filters)...");
 
+        let epoch = DropsAuthService::token_epoch();
         let token = match DropsAuthService::get_token().await {
             Ok(t) => {
                 t
@@ -1558,6 +1597,10 @@ impl DropsService {
             return Err(anyhow::anyhow!(
                 "Authentication mismatch: Token was issued for app client ID but drops API requires web client ID"
             ));
+        }
+
+        if let Some(user_id) = response_json["data"]["currentUser"]["id"].as_str() {
+            note_drops_user(epoch, user_id);
         }
 
         let mut result = Vec::new();
@@ -1958,8 +2001,7 @@ impl DropsService {
         *cached_count = campaigns.len() as i32;
 
         // Update campaigns cache when automation fetches them
-        let mut cache = self.cached_campaigns.write().await;
-        *cache = Some((campaigns.to_vec(), Utc::now()));
+        store_campaigns(&self.cached_campaigns, campaigns).await;
     }
 
     /// Get active campaigns with settings filters applied (for automation)
@@ -2538,14 +2580,7 @@ impl DropsService {
                                     // for the drops lip too, and wake it when a campaign
                                     // opened since, so a new badge for this channel shows
                                     // within this read instead of the lip's own 15 minutes.
-                                    let opened = {
-                                        let mut cache = cached_campaigns.write().await;
-                                        let opened = cache.as_ref().is_some_and(|(old, _)| {
-                                            campaigns.iter().any(|c| !old.iter().any(|o| o.id == c.id))
-                                        });
-                                        *cache = Some((campaigns.clone(), Utc::now()));
-                                        opened
-                                    };
+                                    let opened = store_campaigns(&cached_campaigns, &campaigns).await;
                                     if opened {
                                         crate::services::watch_drops::poke();
                                     }
@@ -2634,6 +2669,7 @@ impl DropsService {
                             // A claimed reward can be a badge; the
                             // missing-badges list should drop it now.
                             crate::services::badge_standing::collection_may_have_changed(&app_handle);
+                            crate::services::emote_standing::rewards_may_have_changed();
                             // Twitch has granted it: the drops count the accolades read has moved.
                             crate::services::own_accolades::poke(crate::services::own_accolades::Poke::DropClaim);
                             if current_settings.notify_on_drop_claimed {

@@ -118,6 +118,25 @@ pub struct MissingNow {
     pub closes: String,
     pub catch_up: Option<CatchUpView>,
     pub rows: Vec<MissingRow>,
+    /// "Last checked earlier": the list is from an older read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stale_note: Option<String>,
+}
+
+/// How far along a row is ("57 of 120 min", "9 of 20 collected").
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct RowProgress {
+    pub done: u32,
+    pub total: u32,
+    pub line: String,
+}
+
+/// Where a row's link goes: `campaign:<id>`, `legendary`, `connect_drops` or
+/// `category:<name>`.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct MissingRowAction {
+    pub label: String,
+    pub target: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -156,6 +175,28 @@ pub struct MissingRow {
     /// out when there is none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub art: Option<BadgeArt>,
+    /// The card's tooltip: how it is earned, in a sentence.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+    /// The random-draw note's tooltip.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub random_hint: Option<String>,
+    /// Every channel it counts on, when the note names only how many.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channels_hint: Option<String>,
+    /// The campaign's category, as a link.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<MissingRowAction>,
+    /// The reward needs a linked game account first.
+    #[serde(default)]
+    pub needs_link: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link_prompt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<RowProgress>,
+    /// What tapping the card opens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<MissingRowAction>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -180,7 +221,7 @@ fn minutes_text(minutes: u32) -> String {
     }
 }
 
-fn step_kind(step: &EarnStep) -> &'static str {
+pub fn step_kind(step: &EarnStep) -> &'static str {
     match step {
         EarnStep::Watch { .. } => "watch",
         EarnStep::Subscribe { .. } => "subscribe",
@@ -351,29 +392,69 @@ fn channels_note(channels: &[String]) -> Option<String> {
     }
 }
 
+/// What a strip row is made from.
+pub struct RowSpec<'a> {
+    pub key: &'a str,
+    pub title: &'a str,
+    pub image: &'a str,
+    pub chips: Vec<EarnChip>,
+    pub random_of: Option<u32>,
+    pub channels: Option<&'a [String]>,
+    pub ends_ms: Option<i64>,
+}
+
+/// A strip row with its time and notes worded, and every optional extra empty.
+pub fn missing_row_for(spec: RowSpec<'_>, now: i64) -> MissingRow {
+    let RowSpec { key, title, image, chips, random_of, channels, ends_ms } = spec;
+    MissingRow {
+        key: key.to_string(),
+        title: title.to_string(),
+        image: image.to_string(),
+        icons_only: chips.len() >= 3,
+        chips,
+        random_note: random_of.filter(|n| *n > 1).map(|n| format!("1 of {n} at random")),
+        channels_note: channels.and_then(channels_note),
+        time_left: time_left(ends_ms, now),
+        urgent: ends_ms.is_some_and(|end| end - now < 24 * 3_600_000),
+        art: None,
+        hint: None,
+        random_hint: None,
+        channels_hint: channels.filter(|c| c.len() > 3).map(|c| c.join(", ")),
+        category: None,
+        needs_link: false,
+        link_prompt: None,
+        progress: None,
+        action: None,
+    }
+}
+
 fn missing_row(badge: &MissingBadge, icons: &HashMap<String, String>, art: Option<&BadgeArt>, now: i64) -> MissingRow {
     let EarnPath { steps, random_of, channels, .. } = &badge.earn;
-    MissingRow {
-        key: badge.key.clone(),
-        title: badge.title.clone(),
-        image: badge.image_url.clone(),
-        chips: steps
-            .iter()
-            .map(|s| EarnChip {
-                kind: step_kind(s).into(),
-                ticket: matches!(s, EarnStep::Purchase { ticket: true }),
-                text: chip_text(s),
-                hint: chip_hint(s),
-                icon_url: icons.get(step_kind(s)).cloned(),
-            })
-            .collect(),
-        icons_only: steps.len() >= 3,
-        random_note: random_of.filter(|n| *n > 1).map(|n| format!("1 of {n} at random")),
-        channels_note: channels.as_deref().and_then(channels_note),
-        time_left: time_left(badge.ends_ms, now),
-        urgent: badge.ends_ms.is_some_and(|end| end - now < 24 * 3_600_000),
-        art: art.cloned(),
-    }
+    let chips = steps
+        .iter()
+        .map(|s| EarnChip {
+            kind: step_kind(s).into(),
+            ticket: matches!(s, EarnStep::Purchase { ticket: true }),
+            text: chip_text(s),
+            hint: chip_hint(s),
+            icon_url: icons.get(step_kind(s)).cloned(),
+        })
+        .collect();
+    let mut row = missing_row_for(
+        RowSpec {
+            key: &badge.key,
+            title: &badge.title,
+            image: &badge.image_url,
+            chips,
+            random_of: *random_of,
+            channels: channels.as_deref(),
+            ends_ms: badge.ends_ms,
+        },
+        now,
+    );
+    row.art = art.cloned();
+    row.channels_hint = None;
+    row
 }
 
 /// The strip above the wall, from the standing.
@@ -407,6 +488,7 @@ pub fn missing_now(standing: &BadgeStanding, now: i64) -> MissingNow {
         } else {
             Vec::new()
         },
+        stale_note: None,
     }
 }
 

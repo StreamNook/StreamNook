@@ -175,6 +175,18 @@ struct Source {
 
 static LAST: Mutex<Option<Source>> = Mutex::new(None);
 
+/// Running campaigns in the last read for the current Drops sign-in, ignoring
+/// any search; None before the first read.
+pub fn cached_campaign_count() -> Option<u32> {
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
+    let now = chrono::Utc::now();
+    LAST.lock()
+        .ok()?
+        .as_ref()
+        .filter(|s| s.token_epoch == epoch)
+        .map(|s| s.campaigns.iter().filter(|c| c.start_at <= now && c.end_at > now).count() as u32)
+}
+
 pub(crate) fn clear_cache() {
     if let Ok(mut last) = LAST.lock() {
         *last = None;

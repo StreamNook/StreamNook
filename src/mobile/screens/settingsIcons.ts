@@ -410,6 +410,7 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'Mentions and replies': AtSign,
   Whispers: MessageCircle,
   Drops: Package,
+  'Emote drops': Smile,
   'New badges': Medal,
   'Which channels': ListFilter,
   'Instant alerts': Zap,

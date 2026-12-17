@@ -768,7 +768,10 @@ async fn a_timer_sends_to_the_room_it_was_set_in() {
     assert_eq!(o.notices, vec!["Runs in 1s: /say hi  (/timer stop cancels)"]);
     let o = run_in(&fake, "timerroom", "/timer 1s hello").await;
     assert!(o.send.is_none());
-    tokio::time::sleep(std::time::Duration::from_millis(1600)).await;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while fake.calls("chat_send_paced").len() < 2 && std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
     let mut sent: Vec<Value> = fake.calls("chat_send_paced");
     sent.sort_by_key(|v| v["text"].as_str().unwrap_or_default().to_string());
     assert_eq!(

@@ -515,9 +515,11 @@ fn load_settings_from_file() -> Result<Settings, Box<dyn std::error::Error>> {
     // SN-284: a file with Pin mentions on and no stamp (written before the
     // stamp existed) is stamped with now, once, and saved. A file that holds a
     // stamp is left alone, so a launch never changes which pins may show.
-    if settings.fill_pin_mentions_stamp(chrono::Utc::now().timestamp_millis()) {
+    let pins_filled = settings.fill_pin_mentions_stamp(chrono::Utc::now().timestamp_millis());
+    let emote_drops_filled = settings.fill_emote_drops_stamp(chrono::Utc::now().timestamp_millis());
+    if pins_filled || emote_drops_filled {
         if let Err(e) = commands::settings::write_settings_to_disk_sync(&settings) {
-            log::warn!("[Settings] could not save the Pin mentions stamp: {e}");
+            log::warn!("[Settings] could not save the alert stamps: {e}");
         }
     }
     Ok(settings)
@@ -1616,6 +1618,7 @@ pub fn run() {
             // mobile only resolves app-data paths inside setup.
             services::onsite_notifications::init(app_handle.clone());
             services::legendary_season::init();
+            services::emote_standing::init(&app_handle);
             // StreamNook memberships somebody gave you, off streamnook.app.
             services::membership_gifts::init(app_handle.clone());
             // Paid or gifted, for the profile; fetched on demand.
@@ -1627,6 +1630,7 @@ pub fn run() {
             services::update_watch::start(app_handle.clone());
             if let Ok(startup_settings) = load_settings_from_file() {
                 services::onsite_notifications::refresh(&startup_settings);
+                services::emote_alerts::settings_changed(&startup_settings);
                 services::membership_gifts::refresh(&startup_settings);
                 // When reminders fire (timed triggers and chat keywords).
                 services::reminder_service::init(app_handle.clone(), &startup_settings);
@@ -2835,6 +2839,9 @@ pub fn run() {
             get_discovered_bttv_pro_badges,
             ingest_badge_drops,
             get_badge_standing,
+            commands::emote_standing::get_emote_standing,
+            commands::emote_standing::take_emote_alerts,
+            commands::emote_standing::get_rewards_counts,
             get_badge_wall,
             get_badge_window,
             get_evolution_board,

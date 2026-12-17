@@ -1896,7 +1896,7 @@ async fn campaigns(h: &Handles, place: &Place, second: &[DropCampaign]) -> Vec<D
     }
     match DropsService::fetch_active_campaigns(&h.client, &h.device_id, &h.session_id).await {
         Ok(list) => {
-            *h.cached_campaigns.write().await = Some((list.clone(), Utc::now()));
+            crate::services::drops_service::store_campaigns(&h.cached_campaigns, &list).await;
             list
         }
         Err(e) => {

@@ -173,6 +173,7 @@ pub(crate) fn commit_settings_patch(
         let mut next = apply_settings_patch(&state_settings, patch)?;
         // SN-284: Pin mentions turned on by this save is stamped in this write.
         next.stamp_pin_mentions(state_settings.chat_design.pin_mentions, chrono::Utc::now().timestamp_millis());
+        next.stamp_emote_drops(state_settings.emote_drops_on(), chrono::Utc::now().timestamp_millis());
         // Custom themes come back with their muted text lifted to the contrast
         // floor; when that changed what the window sent, it has to re-read too.
         let source = match sent_themes {
@@ -378,6 +379,7 @@ pub(crate) fn commit_settings(
         }
         // SN-284: the same stamp as every other writer.
         copy.stamp_pin_mentions(state_settings.chat_design.pin_mentions, chrono::Utc::now().timestamp_millis());
+        copy.stamp_emote_drops(state_settings.emote_drops_on(), chrono::Utc::now().timestamp_millis());
         let written = copy.clone();
         *state_settings = copy;
         written
@@ -1098,6 +1100,7 @@ fn after_settings_change(saved: &Settings, favorites_changed: bool) {
     // Spawns or aborts the gift-sub poll, so the toggle takes effect without a
     // restart and "off" costs no task at all.
     crate::services::onsite_notifications::refresh(settings);
+    crate::services::emote_alerts::settings_changed(settings);
     // Spawns or aborts the gifted-membership poll with the master switch.
     crate::services::membership_gifts::refresh(settings);
     crate::services::reminder_service::refresh(settings);
@@ -1138,6 +1141,7 @@ pub(crate) const NON_PORTABLE_KEYS: &[&str] = &[
     "last_seen_version",
     // SN-284: when Pin mentions was last turned on, on this install.
     "pin_mentions_enabled_at_ms",
+    "emote_drops_enabled_at_ms",
 ];
 
 /// Absolute path of the folder that holds settings.json (alongside caches/logs).
@@ -1308,6 +1312,7 @@ pub(crate) fn apply_imported_settings(
         // SN-284: a backup that brings Pin mentions on is stamped now, against
         // the settings live in this lock (never against the earlier copy).
         imported.stamp_pin_mentions(state_settings.chat_design.pin_mentions, chrono::Utc::now().timestamp_millis());
+        imported.stamp_emote_drops(state_settings.emote_drops_on(), chrono::Utc::now().timestamp_millis());
         // SN-296: a backup that brings another badge order bumps the revision
         // here, against the settings live in this lock (never the earlier copy,
         // which a write between the two locks would leave stale).
@@ -1874,6 +1879,29 @@ mod patch_tests {
         let boot = &lib[lib.find("fn apply_loaded_settings(").unwrap()..];
         assert!(!boot[..boot.find("\n}\n").unwrap()].contains("stamp"));
         assert!(NON_PORTABLE_KEYS.contains(&"pin_mentions_enabled_at_ms"));
+    }
+
+    #[test]
+    fn every_settings_writer_stamps_emote_drops_where_it_stamps_pin_mentions() {
+        let src = this_file();
+        for (writer, var) in [
+            ("pub(crate) fn commit_settings_patch(", "next"),
+            ("pub(crate) fn commit_settings(", "copy"),
+            ("pub(crate) fn apply_imported_settings(", "imported"),
+        ] {
+            let from = &src[src.find(writer).unwrap_or_else(|| panic!("{writer} exists"))..];
+            let body = &from[..from.find("\n}\n").unwrap()];
+            let pin = body.find(&format!("{var}.stamp_pin_mentions(")).unwrap_or_else(|| panic!("{writer} stamps pins"));
+            let emote = body.find(&format!("{var}.stamp_emote_drops(state_settings.emote_drops_on(),")).unwrap_or_else(|| panic!("{writer} stamps emote drops"));
+            assert!(pin < emote && emote - pin < 200, "{writer}: right after the pin stamp, inside the same lock");
+        }
+        let recover = include_str!("../services/settings_backups.rs").replace("\r\n", "\n");
+        let recover = &recover[recover.find("pub fn recover(").unwrap()..];
+        assert!(recover[..recover.find("\n}\n").unwrap()].contains("settings.stamp_emote_drops(false,"));
+        let lib = include_str!("../lib.rs").replace("\r\n", "\n");
+        let load = &lib[lib.find("fn load_settings_from_file(").unwrap()..];
+        assert!(load[..load.find("\n}\n").unwrap()].contains("settings.fill_emote_drops_stamp("));
+        assert!(NON_PORTABLE_KEYS.contains(&"emote_drops_enabled_at_ms"));
     }
 
     #[test]
