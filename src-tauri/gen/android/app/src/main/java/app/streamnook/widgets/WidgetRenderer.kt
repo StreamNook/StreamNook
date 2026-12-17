@@ -77,7 +77,7 @@ object WidgetRenderer {
       WidgetKind.SCHEDULE -> renderSchedule(context, lctx, appWidgetId, snapshot, cfg, minH, nowMs)
       WidgetKind.RADAR -> renderRadar(context, lctx, appWidgetId, snapshot, cfg, nowMs)
       WidgetKind.PROGRESS -> renderProgress(context, lctx, appWidgetId, snapshot, cfg, minW, nowMs)
-      WidgetKind.SHOWCASE -> renderShowcase(context, lctx, appWidgetId, snapshot, cfg, minW, minH, nowMs)
+      WidgetKind.SHOWCASE -> renderShowcase(context, lctx, appWidgetId, snapshot, cfg, minW, minH)
     }
     mgr.updateAppWidget(appWidgetId, views)
   }
@@ -523,9 +523,7 @@ object WidgetRenderer {
     cfg: WidgetConfig,
     minWidthDp: Int,
     minHeightDp: Int,
-    nowMs: Long,
   ): RemoteViews {
-    val _now = nowMs
     val layoutRes = when {
       minHeightDp >= 240 -> R.layout.sn_widget_showcase_large
       minWidthDp >= 230 -> R.layout.sn_widget_showcase_medium
