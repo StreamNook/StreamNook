@@ -145,6 +145,23 @@ describe('ChestReveal', () => {
     expect(q('[data-legendary-pull="kr"]')?.classList.contains('sn-legendary-foil')).toBe(false);
   });
 
+  it('offers Use in chat when onInsert is provided, inserting the emote and finishing', async () => {
+    const onInsert = vi.fn();
+    await render({ onInsert });
+    const useBtn = q('[data-legendary-use-in-chat]') as HTMLButtonElement;
+    expect(useBtn).not.toBeNull();
+    act(() => useBtn.click());
+    expect(onInsert).toHaveBeenCalledWith('PogChampDivine');
+    expect(onDone).toHaveBeenCalledTimes(1);
+
+    onInsert.mockClear();
+    onDone.mockClear();
+    const rareCard = q('[data-legendary-pull="kr"]') as HTMLButtonElement;
+    act(() => rareCard.click());
+    expect(onInsert).toHaveBeenCalledWith('KappaRare');
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
   it('mayTakeFocus: inside or nothing focused yes, typing or elsewhere no', () => {
     const panel = document.createElement('div');
     const inside = document.createElement('button');
