@@ -216,7 +216,7 @@
   "src/components/settings/CacheSettings.tsx": 22,
   "src/components/settings/ChannelPicker.tsx": 2,
   "src/components/settings/ChatBurstSettings.tsx": 10,
-  "src/components/settings/ChatPreview.tsx": 14,
+  "src/components/settings/ChatPreview.tsx": 10,
   "src/components/settings/ChatProfilesSettings.tsx": 37,
   "src/components/settings/ChatSettings.tsx": 494,
   "src/components/settings/ChatTranslationSettings.tsx": 25,

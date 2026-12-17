@@ -24,6 +24,7 @@ import { withEmoteWord, type EmoteWordsLook } from '../chat/emoteWords';
 import type { ChatBackgroundStyle, ChatEventSettings } from '../../types';
 import { chatBackgroundAttr, normalizeChatBackground } from '../../utils/chatBackground';
 import { Tooltip } from '../ui/Tooltip';
+import { t } from '../../i18n';
 import { calculateChatRowPadding, normalizePaddingStyle, paddingStyleReservePx, type ChatPaddingStyle } from '../../utils/chatLayoutUtils';
 import { chatBodyWeight } from '../../utils/chatBodyWeight';
 import { mentionBoxClass, mentionBoxStyle, mentionTextStyle, type MentionLook } from '../chat/mentionStyle';
@@ -117,11 +118,11 @@ export const SettingPreview = ({
       <span className="text-xs font-medium text-textSecondary uppercase tracking-wider">Preview</span>
       {caption && <span className="min-w-0 text-[11px] text-textMuted">{caption}</span>}
       {onReplay && (
-        <Tooltip content="Play again">
+        <Tooltip content={t('settings-preview-replay')}>
           <button
             type="button"
             onClick={onReplay}
-            aria-label="Play the preview again"
+            aria-label={t('settings-preview-replay-label')}
             className="ml-auto inline-flex self-center text-textMuted transition-colors hover:text-textPrimary"
           >
             <RotateCcw size={12} />
@@ -555,13 +556,13 @@ export const ModHoverPreview = ({ stored }: { stored: ChatDesignSettings | undef
                 onDelete={() => setClicked(`delete ${target}'s message`)}
               />
               <div className="mx-0.5 h-4 w-px bg-textPrimary/15" />
-              <button type="button" aria-label="Pin message" onClick={() => setClicked('pin the message')} className={dockButton}>
+              <button type="button" aria-label={t('chat-dock-pin')} onClick={() => setClicked('pin the message')} className={dockButton}>
                 <PushPin size={14} weight="bold" />
               </button>
-              <button type="button" aria-label="Copy message" onClick={() => setClicked('copy the message')} className={dockButton}>
+              <button type="button" aria-label={t('chat-dock-copy')} onClick={() => setClicked('copy the message')} className={dockButton}>
                 <Copy size={14} weight="bold" />
               </button>
-              <button type="button" aria-label="Reply" onClick={() => setClicked(`reply to ${target}`)} className={dockButton}>
+              <button type="button" aria-label={t('chat-dock-reply')} onClick={() => setClicked(`reply to ${target}`)} className={dockButton}>
                 <ArrowBendUpLeft size={14} weight="bold" />
               </button>
             </div>
