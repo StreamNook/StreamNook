@@ -16,8 +16,9 @@ export const ALLOWLIST_PATH = join(ROOT, 'src/i18n/coverage.allowlist.json');
 
 const JSX_ATTRIBUTES = new Set([
   'title', 'aria-label', 'placeholder', 'alt', 'label', 'description', 'help',
-  'tooltip', 'hint', 'subtitle', 'heading', 'emptyText', 'caption',
+  'tooltip', 'hint', 'subtitle', 'heading', 'emptyText', 'caption', 'content',
 ]);
+const PROSE_VARIABLE = /(label|title|text|message|hint|caption|tooltip|heading|description|placeholder|prompt|words|copy|line|reason|status|detail)$/i;
 const PROSE_PROPERTIES = new Set([
   'label', 'title', 'description', 'hint', 'placeholder', 'tooltip', 'subtitle', 'heading', 'body',
   'message', 'emptyText', 'caption', 'detail', 'blurb', 'summary', 'shortLabel', 'cta', 'ariaLabel',
@@ -61,6 +62,8 @@ export function needsTranslation(text) {
   if (/^(https?:\/\/|www\.|mailto:)\S+$/.test(trimmed)) return false;
   if (/^[/@#][\w.-]+$/.test(trimmed)) return false;
   if (/^#[0-9a-f]{3,8}$/i.test(trimmed)) return false;
+  const tokens = trimmed.split(' ');
+  if (tokens.every((token) => /^[a-z0-9:[\]/.#%!_-]+$/.test(token)) && tokens.filter((token) => /[-[:]/.test(token)).length * 2 >= tokens.length) return false;
   const leftover = trimmed
     .split(/[\s+·•/|,:()\-–—]+/u)
     .filter((word) => word && !untranslatedWordSet.has(word) && !/^[\d.%×x]+$/u.test(word));
@@ -253,6 +256,15 @@ export function scanSource(path, text, keys) {
           if (inSettingsOptions && node.name.text === 'label' && resolver.option(raw)) continue;
         }
         record(literal, raw, `prop:${node.name.text}`);
+      }
+    } else if (
+      (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && PROSE_VARIABLE.test(node.name.text)) ||
+      (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left) && PROSE_VARIABLE.test(node.left.text))
+    ) {
+      const assigned = ts.isVariableDeclaration(node) ? node.initializer : node.right;
+      for (const literal of valueLiterals(assigned)) {
+        const raw = staticText(literal);
+        if (looksLikeProse(raw)) record(literal, raw, 'variable');
       }
     } else if ((ts.isReturnStatement(node) && node.expression) || (ts.isArrowFunction(node) && !ts.isBlock(node.body))) {
       const returned = ts.isReturnStatement(node) ? node.expression : node.body;
