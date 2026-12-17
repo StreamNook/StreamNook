@@ -90,7 +90,7 @@ import { Rich } from '../i18n/Rich';
 import { useOutsidePress } from '../hooks/useOutsidePress';
 import { chatConnectionStatus } from '../stores/chatConnectionStore';
 import { TUCK_CONCEAL_MS, TUCK_REVEAL_MS, useTuckReveal } from './multi-nook/tuckReveal';
-import { ArrowSquareOut, CaretDown, ChatCircle, Chats, Lightning, MagnifyingGlass, PaperPlaneTilt, PencilSimple, PushPin, SidebarSimple, Timer, Translate, WarningCircle, X } from 'phosphor-react';
+import { ArrowSquareOut, CaretDown, ChatCircle, Chats, Lightning, MagnifyingGlass, PencilSimple, PushPin, SidebarSimple, Timer, Translate, WarningCircle, X } from 'phosphor-react';
 import {
   extractComposerEmotes,
   isRealMessageId,
@@ -216,15 +216,17 @@ import { registerChatModController, getChatModController, type ChatModController
 import { Tooltip } from './ui/Tooltip';
 import { AutomationDot } from './chat/AutomationDot';
 import { useAutomationDot } from '../hooks/useAutomationStatus';
-import { RoomModeIndicator } from './chat/RoomModeIndicator';
+import { RoomModeDetails, RoomModeIndicator } from './chat/RoomModeIndicator';
+import { summarizeRoomModes } from './chat/roomModeSummary';
 import {
   composerInputLook,
   composerLook,
   composerPaddingLeft as composerPaddingLeftFor,
   composerShellLook,
-  sendButtonClass,
+  composerVerticalPadding,
 } from './chat/composerParts';
 import { ComposerDeck } from './chat/ComposerDeck';
+import { ComposerSendButton } from './chat/ComposerSendButton';
 import type { MomentEmote } from '../hooks/useEmoteMoment';
 import { desktopHints, nextHintEngaged, useGifsOffered } from './chat/composerHints';
 import { useLowPower } from '../utils/lowPower';
@@ -289,7 +291,7 @@ function firstToHearUnconfirmed(channel: string, text: string): boolean {
 }
 import { useVisibleInterval } from '../utils/useVisibleInterval';
 import { formatUptimeClock, pickLiveStartedAt } from '../utils/streamStats';
-import { fitCount, fitSeconds } from '../utils/fitNumber';
+import { fitCount } from '../utils/fitNumber';
 import { lastLiveLabel } from '../utils/lastLive';
 import { moderateWithToast, type ModAction, type ModRequest } from '../services/moderation';
 import { openBadgeInfo } from '../stores/badgeSpotlightStore';
@@ -2535,9 +2537,13 @@ const ChatWidgetInner = ({
       (provider === 'kick' && kickConnected) ||
       (provider === 'youtube' && youtubeConnected) ||
       (provider === 'tiktok' && tiktokConnected));
+  const modeSummary = summarizeRoomModes(roomState?.modes ?? null);
+  const hardModeBlocked = isTwitch
+    ? modeSummary.hardBlocked ?? (isSubOnly && !canBypassSubOnly ? 'subs_only' : null)
+    : null;
   const momentSecondaryRestriction = useChatRestriction(secondarySender ? twitchRoom : null, secondarySender?.user_id);
   const momentRestriction = secondarySender ? momentSecondaryRestriction : primaryRestriction;
-  const momentSubOnlyBlocked = isTwitch && isSubOnly && !canBypassSubOnly;
+  const momentHardBlocked = !!hardModeBlocked;
   const momentSenderReady = isTwitch ? !!currentUser : canSendHere;
   const twitchProfileLoading = isTwitch && !currentUser && isAuthenticated;
   const canMomentSend =
@@ -2545,16 +2551,35 @@ const ChatWidgetInner = ({
     isConnected &&
     !twitchSignInOwed &&
     !momentRestriction &&
-    !momentSubOnlyBlocked &&
+    !momentHardBlocked &&
     (momentSenderReady || twitchProfileLoading);
-  // Sub-only gating is Twitch-only. On a provider we know the room mode but not
-  // reliably whether YOU are exempt (the subscription list is an imported
-  // snapshot that goes stale), and locking out a real subscriber is worse than
-  // letting the platform refuse the message, which is now surfaced with its
-  // reason. The mode still shows in the message box.
-  const composerRestriction = chatRestriction?.message ?? (isTwitch && isSubOnly && !canBypassSubOnly
-    ? roomState?.modes?.reason ?? t('chat-widget-subs-only')
-    : null);
+  const composerRestriction =
+    chatRestriction?.message ??
+    (hardModeBlocked === 'subs_only'
+      ? roomState?.modes?.reason ?? t('chat-widget-subs-only')
+      : hardModeBlocked === 'followers_only'
+        ? roomState?.modes?.reason ?? t('chat-widget-followers-only')
+        : null);
+  const [barrierFollowing, setBarrierFollowing] = useState(false);
+  const canFollowToUnlock =
+    !chatRestriction &&
+    hardModeBlocked === 'followers_only' &&
+    canSendHere &&
+    isTwitch &&
+    !!currentStream?.user_id &&
+    roomState?.modes?.reason === t('rs-room-modes-follow-to-chat');
+  const handleBarrierFollow = useCallback(async () => {
+    const targetUserId = currentStream?.user_id;
+    if (!targetUserId || barrierFollowing) return;
+    setBarrierFollowing(true);
+    try {
+      await invoke('follow_channel', { targetUserId });
+    } catch (err) {
+      Logger.warn('[ChatWidget] barrier follow_channel failed:', err);
+    } finally {
+      setBarrierFollowing(false);
+    }
+  }, [currentStream?.user_id, barrierFollowing]);
   const isInputDisabled = !!composerRestriction || !canSendHere || !isConnected || twitchSignInOwed;
   // A reconnect blip disables the box and the browser drops its focus. When it
   // comes back, typing carries on there, unless the viewer has since put focus
@@ -2880,6 +2905,10 @@ const ChatWidgetInner = ({
   const slowAccount = replySource || actionLine ? currentUser?.user_id : secondarySender?.user_id ?? currentUser?.user_id;
   const twitchWait = useTwitchSlowMode(slowRoom, slowAccount);
   const slowRemaining = pacedLine ? (slowRoom ? twitchWait : Math.min(providerWait, slowSeconds)) : 0;
+  const [slowPeak, setSlowPeak] = useState(0);
+  const [sendLaunchTick, setSendLaunchTick] = useState(0);
+  if (slowRemaining <= 0 && slowPeak !== 0) setSlowPeak(0);
+  else if (slowRemaining > slowPeak) setSlowPeak(slowRemaining);
   // When the empty box teaches what the emote menu holds (chat/ComposerDeck).
   const hintGate = desktopHints({
     teaches: look.teaches,
@@ -4820,14 +4849,16 @@ const ChatWidgetInner = ({
         return boxHoldsIt;
       };
       if (!keepInput && !pendingKey) {
+        setSendLaunchTick((n) => n + 1);
         setMessageInput('');
         setComposerCaret(0);
         setShowEmotePicker(false);
         setReplyingTo(null);
         if (inputRef.current) {
-          inputRef.current.style.height = '36px';
+          inputRef.current.style.height = '34px';
         }
       } else if (!keepInput) {
+        setSendLaunchTick((n) => n + 1);
         setShowEmotePicker(false);
       }
       inputRef.current?.focus({ preventScroll: true });
@@ -4992,7 +5023,7 @@ const ChatWidgetInner = ({
   const handleShiftClickMoment = async (moment: MomentEmote) => {
     const rawName = moment.name.trim();
     if (!rawName || provider === 'tiktok') return;
-    if (twitchSignInOwed || momentRestriction || momentSubOnlyBlocked || !isConnected) return;
+    if (twitchSignInOwed || momentRestriction || momentHardBlocked || !isConnected) return;
     if (isTwitch && !currentUser && useAppStore.getState().isAuthenticated) {
       useAppStore.getState().addToast(t('chat-toast-profile-loading'), 'warning');
       return;
@@ -5375,7 +5406,7 @@ const ChatWidgetInner = ({
   const composerEmotes = showComposerEmotePreview ? settledComposerEmotes : [];
 
   const showLengthCounter = composerLengthCounterShows(composerLength);
-  const composerPaddingBottom = showLengthCounter ? '4px' : '8px';
+  const composerVertical = composerVerticalPadding(composerFontSizePx ?? 14, true, showLengthCounter);
 
   useEffect(() => {
     const textarea = inputRef.current;
@@ -7681,10 +7712,34 @@ const ChatWidgetInner = ({
               {/* In a narrow chat column the tools compress in place so the
                   field keeps a usable width (utils/composerNarrow.ts). */}
               {!composerHidden && composerRestriction && (
-                <p id={restrictionNoticeId} className="mb-1.5 text-xs tabular-nums text-warning">
-                  {composerRestriction}
-                  {chatRestriction && <TimeoutDetails notice={chatRestriction} />}
-                </p>
+                <div className="sn-barrier-bar mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums" data-composer-barrier="">
+                  <p id={restrictionNoticeId} className="min-w-0 flex-1 leading-snug text-warning">
+                    {composerRestriction}
+                    {chatRestriction && <TimeoutDetails notice={chatRestriction} />}
+                  </p>
+                  {modeSummary.secondaryModes.length > 0 && roomState?.modes && (
+                    <Tooltip content={<RoomModeDetails view={roomState.modes} />} side="top">
+                      <span className="inline-flex flex-wrap items-center gap-1" data-barrier-secondary-modes="">
+                        {modeSummary.secondaryModes.map((mode) => (
+                          <span key={mode.kind} className="sn-barrier-mode-pill">
+                            {mode.short}
+                          </span>
+                        ))}
+                      </span>
+                    </Tooltip>
+                  )}
+                  {canFollowToUnlock && (
+                    <button
+                      type="button"
+                      onClick={() => void handleBarrierFollow()}
+                      disabled={barrierFollowing}
+                      data-barrier-follow=""
+                      className="sn-barrier-follow-btn"
+                    >
+                      {barrierFollowing ? t('room-mode-following-cta') : t('room-mode-follow-cta')}
+                    </button>
+                  )}
+                </div>
               )}
               {!composerHidden && (
               <div
@@ -7822,9 +7877,10 @@ const ChatWidgetInner = ({
                         gifs={gifsOffered && !emoteOnlyRoom}
                         text={messageInput}
                         gate={hintGate}
-                        layerClassName="text-sm leading-[1.4] text-textSecondary"
+                        layerClassName="text-sm leading-[1.4] sn-composer-hint"
                         layerStyle={{
-                          paddingTop: '8px',
+                          paddingTop: composerVertical.paddingTop,
+                          paddingBottom: composerVertical.paddingBottom,
                           paddingLeft: composerPaddingLeft,
                           paddingRight: 'var(--sn-room-pad, 12px)',
                           ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
@@ -7860,8 +7916,8 @@ const ChatWidgetInner = ({
                           aria-hidden="true"
                           className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-sm leading-[1.4]"
                           style={{
-                            paddingTop: '8px',
-                            paddingBottom: composerPaddingBottom,
+                            paddingTop: composerVertical.paddingTop,
+                            paddingBottom: composerVertical.paddingBottom,
                             paddingLeft: composerPaddingLeft,
                             paddingRight: 'var(--sn-room-pad, 12px)',
                             color: 'var(--color-text-primary)',
@@ -7924,12 +7980,13 @@ const ChatWidgetInner = ({
                             isCommand: commandState.isCommand,
                             paddingLeft: composerPaddingLeft,
                             inShell: true,
+                            fontSizePx: composerFontSizePx ?? 14,
+                            compactBottom: showLengthCounter,
                           });
                           return {
                             ...inputLook,
                             style: {
                               ...inputLook.style,
-                              paddingBottom: composerPaddingBottom,
                               ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
                             },
                           };
@@ -7956,8 +8013,8 @@ const ChatWidgetInner = ({
                           className="text-sm leading-[1.4]"
                           style={{
                             border: 0,
-                            paddingTop: '8px',
-                            paddingBottom: composerPaddingBottom,
+                            paddingTop: composerVertical.paddingTop,
+                            paddingBottom: composerVertical.paddingBottom,
                             paddingLeft: composerPaddingLeft,
                             paddingRight: 'var(--sn-room-pad, 12px)',
                             ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
@@ -7983,38 +8040,36 @@ const ChatWidgetInner = ({
                 </div>
                 <Tooltip
                   content={
-                    isWatchStreakMode
-                      ? t('chat-widget-share-streak')
-                      : slowRemaining > 0
-                        ? t('chat-widget-slow-mode-tip', { seconds: slowRemaining })
-                        : composerCheer
-                          ? t('chat-widget-cheer', { count: composerCheer.total, shown: fmt.number(composerCheer.total) })
-                          : t('chat-widget-send-message')
+                    !chatRestriction && hardModeBlocked && composerRestriction
+                      ? composerRestriction
+                      : isWatchStreakMode
+                        ? t('chat-widget-share-streak')
+                        : slowRemaining > 0
+                          ? t('chat-widget-slow-mode-tip', { seconds: slowRemaining })
+                          : composerCheer
+                            ? t('chat-widget-cheer', { count: composerCheer.total, shown: fmt.number(composerCheer.total) })
+                            : t('chat-widget-send-message')
                   }
                   side="top"
                 >
-                <button
+                <ComposerSendButton
                   onClick={() => handleSendMessage()}
-                  data-chat-restricted={chatRestriction ? '' : undefined}
-                  aria-describedby={chatRestriction ? restrictionNoticeId : undefined}
+                  restricted={!!chatRestriction}
+                  locked={!chatRestriction && !!hardModeBlocked}
+                  aria-describedby={composerRestriction ? restrictionNoticeId : undefined}
                   aria-label={composerCheer ? t('chat-widget-cheer', { count: composerCheer.total, shown: fmt.number(composerCheer.total) }) : undefined}
                   disabled={(!messageInput.trim() && !isWatchStreakMode && !isResubMode) || isInputDisabled || (pacedLine && twitchWait > 0) || (!!composerCheer && composerCheer.problems.length > 0)}
-                  className={sendButtonClass(isWatchStreakMode)}
-                >
-                  {/* While a slow-mode wait runs, the seconds left stand in for
-                      the arrow, in the same 36px button. fitSeconds keeps it to
-                      three characters, which the button always fits. */}
-                  {!chatRestriction && slowRemaining > 0 && !isWatchStreakMode ? (
-                    <span className="sn-send-count text-[13px] font-semibold tabular-nums leading-none text-textPrimary" aria-label={t('chat-widget-send-again-in', { count: slowRemaining })}>
-                      {fitSeconds(slowRemaining)}
-                    </span>
-                  ) : !chatRestriction && composerCheer?.icon_url && !isWatchStreakMode ? (
-                    // The message cheers: Send spends, so it wears the gem.
-                    <img src={composerCheer.icon_url} alt="" className="h-5 w-5 object-contain" />
-                  ) : (
-                    <PaperPlaneTilt size={20} weight="bold" aria-hidden />
-                  )}
-                </button>
+                  ready={!!messageInput.trim() || isWatchStreakMode || isResubMode}
+                  watchStreak={isWatchStreakMode}
+                  resub={isResubMode}
+                  commandValid={commandState.isValid}
+                  replyTint={replyingTo && !isResubMode ? replyTint(replyingTo.row?.color || replyingTo.row?.tags?.color) : undefined}
+                  cheerIconUrl={!chatRestriction && !isWatchStreakMode ? composerCheer?.icon_url : null}
+                  slowRemaining={slowRemaining}
+                  slowTotal={Math.max(slowSeconds, slowPeak)}
+                  slowCountLabel={t('chat-widget-send-again-in', { count: slowRemaining })}
+                  launchTick={sendLaunchTick}
+                />
                 </Tooltip>
               </div>
               )}

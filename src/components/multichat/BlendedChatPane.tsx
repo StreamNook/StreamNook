@@ -74,7 +74,8 @@ import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { CheerBar } from '../chat/CheerBar';
 import { TimeoutDetails } from '../chat/TimeoutDetails';
 import { ReplyContextCard } from '../chat/ReplyContextCard';
-import { CaretDown, MagnifyingGlass, PaperPlaneTilt, WarningCircle } from 'phosphor-react';
+import { CaretDown, MagnifyingGlass, WarningCircle } from 'phosphor-react';
+import { ComposerSendButton } from '../chat/ComposerSendButton';
 import { useCheerPromptStore } from '../../stores/cheerPromptStore';
 import { openBadgeInfo } from '../../stores/badgeSpotlightStore';
 import { twitchRowBadgeRef, type TwitchRowBadgeInfo } from '../../utils/badgeSpotlight';
@@ -1481,19 +1482,18 @@ function BlendedChatPaneInner({
                 ? t('blended-chat-pane-send-selected')
                 : t('blended-chat-pane-send-message')
             }
-            className="glass-input min-w-0 flex-1 rounded-md px-3 py-2 text-sm text-textPrimary placeholder-textSecondary focus:outline-none"
+            className="glass-input sn-composer-input min-w-0 flex-1 rounded-md px-3 pb-[7px] pt-[9px] text-sm leading-[1.4] text-textPrimary focus:outline-none"
           />
           <Tooltip content={t('blended-chat-pane-send')}>
-            <button
-              type="button"
+            <ComposerSendButton
               onClick={handleSend}
-              data-chat-restricted={inputRestricted ? '' : undefined}
+              restricted={inputRestricted}
               aria-describedby={describedBy(inputRestricted)}
               disabled={!body || slowWait > 0 || targets.length === 0 || waitingForSend}
-              className="glass-button flex h-9 w-9 shrink-0 items-center justify-center self-center rounded text-white transition-all disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <PaperPlaneTilt size={20} weight="bold" aria-hidden />
-            </button>
+              ready={!!body && targets.length > 0 && !waitingForSend}
+              slowRemaining={slowWait}
+              slowTotal={slowWait}
+            />
           </Tooltip>
         </div>
       </div>

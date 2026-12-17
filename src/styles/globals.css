@@ -2620,12 +2620,20 @@ html[data-motion="off"] .sn-bulb-rainbow stop {
 .sn-composer-row[data-narrow] .sn-composer-points-count {
   display: none;
 }
-/* Tint the Send glyph while a moderator's restriction is active. */
-button[data-chat-restricted]:disabled > svg {
-  color: var(--color-error, #b34b52);
+/* The placeholder stays on one line, cut with an ellipsis, at any width,
+   and sits a calm notch dimmer than secondary UI labels so typed text owns the box. */
+:root {
+  --sn-composer-placeholder: color-mix(in srgb, var(--color-text-secondary) 70%, transparent);
 }
-/* The placeholder stays on one line, cut with an ellipsis, at any width. */
+.sn-composer-hint {
+  color: var(--sn-composer-placeholder);
+}
+html[data-theme-tone='light'] .sn-composer-hint,
+html[data-theme-tone='light'] .sn-composer-input::placeholder {
+  color: color-mix(in srgb, var(--color-text-secondary) 76%, transparent);
+}
 .sn-composer-input::placeholder {
+  color: var(--sn-composer-placeholder);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2634,6 +2642,198 @@ button[data-chat-restricted]:disabled > svg {
    the words; the field keeps its own placeholder for screen readers, unseen. */
 textarea[data-hint-layer]::placeholder {
   color: transparent;
+}
+/* Dynamic Send button (chat/ComposerSendButton): recessed and quiet while idle,
+   wakes cleanly with contextual glaze when ready, replying, running a command,
+   cheering, sharing a streak, or draining a slow-mode ring. */
+.sn-send-btn {
+  border-radius: 10px;
+  transition:
+    background-color 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 180ms ease,
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sn-send-btn:active:not(:disabled) {
+  transform: scale(0.93);
+}
+.sn-send-btn > .sn-send-plane {
+  transform: translate(-0.5px, 0.5px);
+  transition:
+    transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 180ms ease,
+    opacity 180ms ease;
+}
+.sn-send-btn[data-send-state='idle'] {
+  color: var(--color-text-muted);
+}
+.sn-send-btn[data-send-state='idle'] > .sn-send-plane {
+  opacity: 0.62;
+}
+.sn-send-btn[data-send-state='idle']:hover:not(:disabled) {
+  color: var(--color-text-secondary);
+}
+.sn-send-btn[data-send-state='locked'] {
+  color: var(--color-text-muted);
+  border-color: color-mix(in srgb, var(--color-warning) 36%, var(--color-border-subtle));
+}
+.sn-send-btn[data-send-state='locked'] > .sn-send-lock {
+  opacity: 0.85;
+}
+.sn-send-btn[data-send-state='ready'] {
+  background-color: color-mix(in srgb, var(--color-accent) 26%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-accent) 52%, transparent);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
+    0 2px 10px color-mix(in srgb, var(--color-accent) 24%, transparent);
+}
+.sn-send-btn[data-send-state='ready']:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--color-accent) 36%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-accent) 68%, transparent);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.3),
+    0 3px 14px color-mix(in srgb, var(--color-accent) 32%, transparent);
+}
+.sn-send-btn[data-send-state='reply'] {
+  background-color: color-mix(in srgb, var(--sn-send-tint, var(--color-accent)) 28%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--sn-send-tint, var(--color-accent)) 58%, transparent);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
+    0 2px 12px color-mix(in srgb, var(--sn-send-tint, var(--color-accent)) 28%, transparent);
+}
+.sn-send-btn[data-send-state='reply']:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--sn-send-tint, var(--color-accent)) 38%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--sn-send-tint, var(--color-accent)) 74%, transparent);
+}
+.sn-send-btn[data-send-state='command'] {
+  background-color: color-mix(in srgb, var(--color-accent) 34%, var(--color-surface));
+  border-color: var(--color-accent);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.32),
+    0 0 14px color-mix(in srgb, var(--color-accent-neon, var(--color-accent)) 32%, transparent);
+}
+.sn-send-btn[data-send-state='command']:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--color-accent) 44%, var(--color-surface));
+}
+.sn-send-btn[data-send-state='cheer'] {
+  background-color: color-mix(in srgb, #a855f7 24%, var(--color-surface));
+  border-color: color-mix(in srgb, #c084fc 56%, transparent);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
+    0 2px 12px color-mix(in srgb, #a855f7 30%, transparent);
+}
+.sn-send-btn[data-send-state='cheer']:hover:not(:disabled) {
+  background-color: color-mix(in srgb, #a855f7 34%, var(--color-surface));
+  border-color: color-mix(in srgb, #c084fc 72%, transparent);
+}
+.sn-send-btn[data-send-state='streak'] {
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+  border: 1px solid color-mix(in srgb, #fde68a 42%, transparent);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
+    0 2px 12px color-mix(in srgb, var(--color-warning) 34%, transparent);
+}
+.sn-send-btn[data-send-state='streak']:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fbbf24 0%, #e18207 100%);
+}
+.sn-send-btn[data-send-state='slow'] {
+  color: var(--color-text-primary);
+}
+.sn-send-btn:not([data-send-state='idle']):not([data-send-state='slow']):hover:not(:disabled) > .sn-send-plane {
+  transform: translate(1px, -1px) scale(1.05);
+}
+html[data-theme-tone='light'] .sn-send-btn[data-send-state='ready'] {
+  background-color: color-mix(in srgb, var(--color-accent) 88%, black);
+  border-color: color-mix(in srgb, var(--color-accent) 95%, black);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+    0 2px 8px color-mix(in srgb, var(--color-accent) 26%, transparent);
+}
+html[data-theme-tone='light'] .sn-send-btn[data-send-state='reply'] {
+  background-color: color-mix(in srgb, var(--sn-send-tint, var(--color-accent)) 84%, black);
+  border-color: color-mix(in srgb, var(--sn-send-tint, var(--color-accent)) 92%, black);
+  color: #ffffff;
+}
+html[data-theme-tone='light'] .sn-send-btn[data-send-state='command'] {
+  background-color: color-mix(in srgb, var(--color-accent) 92%, black);
+  border-color: var(--color-accent);
+  color: #ffffff;
+}
+html[data-theme-tone='light'] .sn-send-btn[data-send-state='cheer'] {
+  background-color: color-mix(in srgb, #9333ea 11%, #ffffff);
+  border-color: color-mix(in srgb, #9333ea 52%, transparent);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+    0 2px 10px color-mix(in srgb, #9333ea 18%, transparent);
+}
+.sn-send-ring {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  pointer-events: none;
+  overflow: visible;
+}
+.sn-send-ring-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--color-text-muted) 22%, transparent);
+  stroke-width: 1.5;
+}
+.sn-send-ring-arc {
+  fill: none;
+  stroke: color-mix(in srgb, var(--color-accent) 85%, white);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  transition: stroke-dasharray 950ms linear;
+}
+html[data-theme-tone='light'] .sn-send-ring-arc {
+  stroke: var(--color-accent);
+}
+html[data-motion='off'] .sn-send-ring-arc,
+html[data-sn-perf] .sn-send-ring-arc {
+  transition: none;
+}
+@keyframes sn-send-launch {
+  0% {
+    transform: translate(-0.5px, 0.5px) scale(1);
+    opacity: 1;
+  }
+  42% {
+    transform: translate(5px, -5px) scale(0.84);
+    opacity: 0;
+  }
+  43% {
+    transform: translate(-4px, 4px) scale(0.82);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-0.5px, 0.5px) scale(1);
+    opacity: 1;
+  }
+}
+.sn-send-btn[data-send-launch='true'] > .sn-send-plane {
+  animation: sn-send-launch 260ms cubic-bezier(0.2, 0.8, 0.2, 1) 1;
+}
+html[data-motion='off'] .sn-send-btn[data-send-launch='true'] > .sn-send-plane,
+html[data-motion='reduced'] .sn-send-btn[data-send-launch='true'] > .sn-send-plane,
+html[data-sn-perf] .sn-send-btn[data-send-launch='true'] > .sn-send-plane {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sn-send-btn[data-send-launch='true'] > .sn-send-plane {
+    animation: none;
+  }
+}
+/* Tint the Send glyph while a moderator's restriction is active. */
+button[data-chat-restricted]:disabled > svg {
+  color: var(--color-error, #b34b52);
+  opacity: 0.92;
 }
 .sn-hint-narrow,
 .sn-composer-row[data-narrow] .sn-hint-wide {
@@ -2765,6 +2965,53 @@ html[data-sn-perf] .sn-deck--pulse {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   cursor: var(--sn-cursor-default, default);
+}
+.sn-room-chip[data-barrier='blocked'] {
+  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-warning) 34%, transparent);
+}
+.sn-barrier-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+  color: var(--color-text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.sn-barrier-follow-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-accent) 22%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-accent) 52%, transparent);
+  color: var(--color-text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.sn-barrier-follow-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-accent) 34%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-accent) 70%, transparent);
+}
+.sn-barrier-follow-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+html[data-theme-tone='light'] .sn-barrier-follow-btn {
+  background: color-mix(in srgb, var(--color-accent) 88%, black);
+  border-color: var(--color-accent);
+  color: #ffffff;
 }
 .sn-room-chip-more {
   opacity: 0.7;
