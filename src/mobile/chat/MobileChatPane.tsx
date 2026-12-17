@@ -56,7 +56,7 @@ import { parseMessage } from '../../services/twitchChat';
 import type { BackendChatMessage } from '../../services/twitchChat';
 import { Logger } from '../../utils/logger';
 import { moderateWithToast } from '../../services/moderation';
-import { MobileChatInput, composerRoomKey, type ChatGating, type ComposerFold } from './MobileChatInput';
+import { MobileChatInput, type ChatGating, type ComposerFold } from './MobileChatInput';
 import { MobileDropsLip } from './MobileDropsLip';
 import { UserProfileSheet, type SheetUser } from '../profile/UserProfileSheet';
 import { EmoteSheet } from './EmoteSheet';
@@ -72,7 +72,6 @@ import { isModeratorFrom, pinMessage } from './modActions';
 import { ChatFanOut, type FanAction, type FanTarget, type FanThreadContext } from './ChatFanOut';
 import { ReplyThreadSheet, type OpenMobileReplyThread } from './ReplyThreadSheet';
 import {
-  isRealMessageId,
   readReplyThread,
   repliedThreadRootOf,
   type ReplyClickContext,
@@ -267,7 +266,6 @@ const MobileChatPaneInner: React.FC<{
     !!chatError && /sign[- ]in|session|expired|not authenticated|log in/i.test(chatError);
 
   const activeProvider = activeTab?.provider ?? 'twitch';
-  const activeRoomKey = composerRoomKey(activeProvider, activeTab?.login);
   const isTwitchRoom = activeProvider === 'twitch';
   const emotes = useChannelEmotes(activeTab?.login ?? null, activeTab?.channelId ?? null, activeProvider);
   const chatTranslationSettings = useAppStore((s) => s.settings.chat_translation);
@@ -415,64 +413,33 @@ const MobileChatPaneInner: React.FC<{
   const [replyDraft, setReplyDraft] = useState<{
     messageId: string;
     username: string;
+    shownName?: string;
+    color?: string;
     channel: string;
   } | null>(null);
   const replyTo = replyDraft && replyDraft.channel === activeChannel ? replyDraft : null;
   const draftStateRef = useRef<((roomKey: string) => { isEmpty: boolean; edits: number }) | null>(null);
   const [openThread, setOpenThread] = useState<OpenMobileReplyThread | null>(null);
-  const autoReplyRef = useRef<{
-    messageId: string;
-    channel: string;
-    roomKey: string;
-    edits: number;
-  } | null>(null);
-
-  const clearAutoReply = useCallback(() => {
-    const mine = autoReplyRef.current;
-    autoReplyRef.current = null;
-    if (!mine) return;
-    const draft = draftStateRef.current?.(mine.roomKey) ?? null;
-    if (!draft || (draft.isEmpty && draft.edits === mine.edits)) {
-      setReplyDraft((prev) =>
-        prev && prev.channel === mine.channel && prev.messageId === mine.messageId ? null : prev,
-      );
-    }
-  }, []);
-
-  const closeThreadSheet = useCallback(() => {
-    setOpenThread(null);
-    clearAutoReply();
-  }, [clearAutoReply]);
+  const closeThreadSheet = useCallback(() => setOpenThread(null), []);
 
   const prevThreadEnvRef = useRef({ activeChannel, replayOn });
   useEffect(() => {
     const prev = prevThreadEnvRef.current;
     const envChanged = prev.activeChannel !== activeChannel || prev.replayOn !== replayOn;
     prevThreadEnvRef.current = { activeChannel, replayOn };
-    if (envChanged || paused || hidden) {
-      setOpenThread(null);
-      clearAutoReply();
-    }
-  }, [activeChannel, replayOn, paused, hidden, clearAutoReply]);
+    if (envChanged || paused || hidden) setOpenThread(null);
+  }, [activeChannel, replayOn, paused, hidden]);
 
   // Held still so the memoized children below actually stay memoized. This pane
   // re-renders on every arriving message, and an inline arrow prop is a new
   // reference each time, which defeats React.memo entirely. onCloseChat is the
   // easy one to miss: it is conditional, so it silently churns whenever the
   // active tab is a room you added by hand.
-  const handleCancelReply = useCallback(() => {
-    autoReplyRef.current = null;
-    setReplyDraft(null);
-  }, []);
+  const handleCancelReply = useCallback(() => setReplyDraft(null), []);
   // A finished send clears the reply only if it is still the one it went out with: a reply started
   // while it was on its way stays.
   const handleReplySent = useCallback(
-    (sentWith: string | null) => {
-      if (sentWith && autoReplyRef.current?.messageId === sentWith) {
-        autoReplyRef.current = null;
-      }
-      setReplyDraft((d) => (replyAfterSend(d?.messageId ?? null, sentWith) ? null : d));
-    },
+    (sentWith: string | null) => setReplyDraft((d) => (replyAfterSend(d?.messageId ?? null, sentWith) ? null : d)),
     [],
   );
   const handleAddChat = useCallback(() => setAddChatOpen(true), []);
@@ -921,47 +888,27 @@ const MobileChatPaneInner: React.FC<{
   }, [shownMessages, messages, isRowHidden, savedFilterId, localFilterIds, activeProfile, effectiveChat]);
 
   const openThreadSheet = useCallback(
-    (rootId: string, parentMsgId: string, context?: ReplyClickContext, resolvedRoot?: ReplyThreadEntry) => {
+    (rootId: string, parentMsgId: string, context?: ReplyClickContext) => {
       if (!activeChannel) return;
-      const root =
-        resolvedRoot ??
-        readReplyThread(filteredMessages, parentMsgId, context, (id) => !isHeldRowId(id)).view.root;
       setOpenThread({ channelKey: activeChannel, rootId, parentMsgId, context });
-      const canReplyToRoot = !noSend && replyEnabled && isRealMessageId(root.id);
-      const draft = draftStateRef.current?.(activeRoomKey) ?? { isEmpty: true, edits: 0 };
-      if (
-        canReplyToRoot &&
-        draft.isEmpty &&
-        (replyTo == null ||
-          (autoReplyRef.current?.channel === activeChannel &&
-            autoReplyRef.current?.messageId === replyTo.messageId))
-      ) {
-        setReplyDraft({ messageId: root.id, username: root.username, channel: activeChannel });
-        autoReplyRef.current = {
-          messageId: root.id,
-          channel: activeChannel,
-          roomKey: activeRoomKey,
-          edits: draft.edits,
-        };
-      }
     },
-    [activeChannel, filteredMessages, noSend, replyEnabled, activeRoomKey, replyTo],
+    [activeChannel],
   );
 
   useEffect(() => {
     replyClickRef.current = (parentMsgId: string, context?: ReplyClickContext) => {
       const { view } = readReplyThread(filteredMessages, parentMsgId, context, (id) => !isHeldRowId(id));
       if (view.shouldOpenDrawer) {
-        openThreadSheet(view.rootId, parentMsgId, context, view.root);
+        openThreadSheet(view.rootId, parentMsgId, context);
         return;
       }
       const present = !!paneRef.current?.querySelector(`[data-message-id="${CSS.escape(parentMsgId)}"]`);
       if (present) {
         pause(true, { force: true });
         const ok = scrollChatToMessage(parentMsgId, { align: 'center', flash: true, root: paneRef.current });
-        if (!ok) openThreadSheet(view.rootId, parentMsgId, context, view.root);
+        if (!ok) openThreadSheet(view.rootId, parentMsgId, context);
       } else {
-        openThreadSheet(view.rootId, parentMsgId, context, view.root);
+        openThreadSheet(view.rootId, parentMsgId, context);
       }
     };
   });
@@ -987,6 +934,8 @@ const MobileChatPaneInner: React.FC<{
               parentMsgId: parsed.replyInfo.parentMsgId,
               context: {
                 threadParentMsgId,
+                threadParentUserLogin: parsed.tags.get('reply-thread-parent-user-login') || undefined,
+                threadParentDisplayName: parsed.tags.get('reply-thread-parent-display-name') || undefined,
                 parentDisplayName: parsed.replyInfo.parentShownName || parsed.replyInfo.parentDisplayName,
                 parentUserLogin: parsed.replyInfo.parentUserLogin || undefined,
                 parentMsgBody: parsed.replyInfo.parentMsgBody,
@@ -1198,7 +1147,6 @@ const MobileChatPaneInner: React.FC<{
   const composerFocusRef = useRef<(() => void) | null>(null);
   const startReply = useCallback(
     (t: ReplyTarget, via: 'swipe' | 'menu') => {
-      autoReplyRef.current = null;
       setReplyDraft({ messageId: t.messageId, username: t.username, channel: activeChannel ?? '' });
       const focus = composerFocusRef.current;
       focus?.();
@@ -1215,8 +1163,7 @@ const MobileChatPaneInner: React.FC<{
   );
   const handleThreadReply = useCallback(
     (root: ReplyThreadEntry) => {
-      autoReplyRef.current = null;
-      setReplyDraft({ messageId: root.id, username: root.username, channel: activeChannel ?? '' });
+      setReplyDraft({ messageId: root.id, username: root.username, shownName: root.displayName || undefined, color: root.color || undefined, channel: activeChannel ?? '' });
       setOpenThread(null);
       composerFocusRef.current?.();
     },

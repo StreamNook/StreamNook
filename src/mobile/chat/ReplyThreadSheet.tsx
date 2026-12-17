@@ -13,6 +13,7 @@ import {
 } from '../../utils/chatTriageHelpers';
 import { EmoteText, emoteWordMap, useTextEmotes, type TextEmotesTarget } from '../../utils/emoteText';
 import { useNameColorAdjust } from '../../hooks/useNameColor';
+import { useT } from '../../i18n';
 import { isHeldRowId } from './heldRows';
 
 export interface OpenMobileReplyThread {
@@ -105,6 +106,7 @@ const ReplyThreadSheetBody: React.FC<BodyProps> = ({
   onClose,
   onJump,
 }) => {
+  const t = useT();
   const live = useChannelChat(override ? null : channelKey);
   const src = override ?? live;
   const inScope = useCallback((id: string) => !isHeldRowId(id) && !hiddenIds?.has(id), [hiddenIds]);
@@ -141,7 +143,7 @@ const ReplyThreadSheetBody: React.FC<BodyProps> = ({
           </span>
           {!entry.inHistory && (
             <span className="shrink-0 rounded-full bg-surface-hover/70 px-1.5 py-0.5 text-[10px] font-medium text-textMuted">
-              Scrolled out
+              {t('chat-thread-left-chat-tag')}
             </span>
           )}
         </div>
@@ -157,7 +159,7 @@ const ReplyThreadSheetBody: React.FC<BodyProps> = ({
           key={entry.id}
           type="button"
           onClick={() => onJump(entry.id)}
-          aria-label={`${entry.displayName}: ${entry.content}. Scrolls to this message in chat`}
+          aria-label={t('chat-thread-jump', { name: entry.displayName, text: entry.content })}
           className={
             isRoot
               ? 'w-full text-left rounded-xl border border-borderSubtle/60 bg-surface-hover/35 px-3.5 py-2.5 transition-colors active:bg-surface-hover/65'
@@ -187,10 +189,8 @@ const ReplyThreadSheetBody: React.FC<BodyProps> = ({
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
       <div className="flex items-center justify-between gap-3 border-b border-borderSubtle/60 px-4 py-3 shrink-0">
         <div className="min-w-0">
-          <h2 className="text-[16px] font-semibold leading-tight text-textPrimary">Reply thread</h2>
-          <p className="mt-0.5 text-xs text-textSecondary">
-            {total} {total === 1 ? 'message' : 'messages'}
-          </p>
+          <h2 className="text-[16px] font-semibold leading-tight text-textPrimary">{t('chat-thread-heading')}</h2>
+          <p className="mt-0.5 text-xs text-textSecondary">{t('chat-thread-count', { count: total })}</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {!noSend && (
@@ -200,13 +200,13 @@ const ReplyThreadSheetBody: React.FC<BodyProps> = ({
               onClick={() => onReply(view.root)}
               className="rounded-full bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent transition-colors active:bg-accent/25 disabled:opacity-45 disabled:cursor-default"
             >
-              Reply
+              {t('chat-thread-reply')}
             </button>
           )}
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close reply thread"
+            aria-label={t('chat-thread-close')}
             className="flex h-8 w-8 items-center justify-center rounded-full text-textSecondary transition-colors active:bg-surface-hover"
           >
             <X size={16} weight="bold" />

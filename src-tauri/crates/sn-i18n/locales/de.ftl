@@ -1983,6 +1983,52 @@ chat-reply-you = Du
 chat-reply-removed = Nachricht entfernt
 chat-reply-open = Nachricht von { $name } zeigen
 chat-reply-view-conversation = Unterhaltung ansehen
+chat-thread-heading = Unterhaltung
+chat-thread-count = { $count ->
+        [one] { $count } Nachricht
+       *[other] { $count } Nachrichten
+    }
+chat-thread-title = Unterhaltung · { $count ->
+        [one] { $count } Nachricht
+       *[other] { $count } Nachrichten
+    }
+chat-thread-reply = Antworten
+chat-thread-close = Unterhaltung schließen
+chat-thread-jump = { $name }: { $text }. Zeigt diese Nachricht im Chat
+chat-thread-left-chat-tag = nicht mehr im Chat
+chat-thread-left-chat = Diese Nachricht ist nicht mehr im Chat
+chat-thread-earlier-message = Frühere Nachricht
+chat-hint-message-short = Nachricht
+chat-hint-slash = / für Befehle eingeben
+chat-hint-slash-short = / eingeben
+chat-hint-gif = GIF suchen
+chat-hint-gif-short = GIF finden
+chat-dock-pin = Nachricht anheften
+chat-dock-unpin = Nachricht lösen
+chat-dock-pinned = Nachricht angeheftet
+chat-dock-unpinned = Nachricht gelöst
+chat-dock-pin-failed = Die Nachricht ließ sich nicht anheften
+chat-dock-unpin-failed = Die Nachricht ließ sich nicht lösen
+chat-dock-translate = Nachricht übersetzen
+chat-dock-show-original = Original zeigen
+chat-dock-show-translation = Übersetzung zeigen
+chat-dock-copy-to-box = In das Nachrichtenfeld kopieren
+chat-dock-copy-to-box-tip = In das Nachrichtenfeld kopieren (Zwischenablage bleibt)
+chat-dock-copy = In die Zwischenablage kopieren
+chat-dock-copied = Nachricht in die Zwischenablage kopiert
+chat-dock-copy-failed = Kein Zugriff auf die Zwischenablage
+chat-dock-reply = Antworten
+chat-dock-reply-hint = oder Rechtsklick auf die Nachricht
+chat-mod-ban = { $name } bannen
+chat-mod-ban-tip = { $name } bannen. Umschalt-Klick, um einen Grund anzugeben.
+chat-mod-ban-confirm = Nochmal drücken, um { $name } zu bannen
+chat-mod-alt-reason = Alt-Klick, um einen Grund zu wählen.
+chat-mod-delete = Diese Nachricht löschen
+chat-mod-timeout-for = Timeout für { $length }
+chat-mod-timeout-user = { $name } für { $length } in den Timeout schicken
+chat-mod-timeout-tip = { $name } für { $length } in den Timeout schicken. Umschalt-Klick, um einen Grund anzugeben.
+chat-mod-close-lengths = Dauern schließen
+chat-mod-other-lengths = Andere Timeout-Dauern
 chat-not-sent = Nicht gesendet: { $why }
 chat-why-profile-loading = dein Twitch-Profil wird noch geladen
 chat-why-signin-send = melde dich bei Twitch an, um Nachrichten zu senden

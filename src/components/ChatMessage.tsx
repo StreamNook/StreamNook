@@ -245,11 +245,14 @@ const SubGiftIcon = () => {
 };
 
 /** The hover bar's Reply tooltip, which also teaches the right click. */
-const REPLY_TIP = (
-  <span>
-    Reply<span className="text-textSecondary"> · or right-click the message</span>
-  </span>
-);
+function ReplyTip() {
+  return (
+    <span>
+      {translate('chat-dock-reply')}
+      <span className="text-textSecondary"> · {translate('chat-dock-reply-hint')}</span>
+    </span>
+  );
+}
 
 /** A YouTube channel owner's name: dark text in YouTube's gold pill (the values
  *  the overlay reads off YouTube's own chat, `OverlayChat.tsx`). */
@@ -1445,6 +1448,8 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     if (!replyInfo) return;
     onReplyClick?.(replyInfo.parentMsgId, {
       threadParentMsgId: parsed.tags.get('reply-thread-parent-msg-id') || undefined,
+      threadParentUserLogin: parsed.tags.get('reply-thread-parent-user-login') || undefined,
+      threadParentDisplayName: parsed.tags.get('reply-thread-parent-display-name') || undefined,
       parentDisplayName: replyInfo.parentShownName || replyInfo.parentDisplayName,
       parentUserLogin: replyInfo.parentUserLogin || undefined,
       parentMsgBody: replyInfo.parentMsgBody,
@@ -4023,9 +4028,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     translation.requestedTarget === translationTargetLang;
   const translateActionLabel = isTranslatedForTarget
     ? translation.showOriginal
-      ? 'Show translation'
-      : 'Show original'
-    : 'Translate message';
+      ? translate('chat-dock-show-translation')
+      : translate('chat-dock-show-original')
+    : translate('chat-dock-translate');
   const askForTranslation = () => {
     if (!translationKey) return;
     const line = {
@@ -4906,7 +4911,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           )}
           {dockOffered && hasVisibleNonModDockButtons && <div className="mx-0.5 h-4 w-px bg-textPrimary/15" />}
           {showNonModDockButtons && showInlinePin && broadcasterId && thisMessageId && parsed.provider === 'twitch' && (
-            <Tooltip content={isThisPinned ? 'Unpin message' : 'Pin message'} side="top" requirePointerMove>
+            <Tooltip content={translate(isThisPinned ? 'chat-dock-unpin' : 'chat-dock-pin')} side="top" requirePointerMove>
               <button
                 onClick={async (e) => {
                   e.preventDefault();
@@ -4915,15 +4920,15 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                     const invoke = await loadInvoke();
                     if (isThisPinned) {
                       await invoke('unpin_chat_message', { broadcasterId, messageId: thisMessageId });
-                      useAppStore.getState().addToast('Unpinned message', 'success');
+                      useAppStore.getState().addToast(translate('chat-dock-unpinned'), 'success');
                     } else {
                       await invoke('pin_chat_message', { broadcasterId, messageId: thisMessageId, durationSeconds: null });
-                      useAppStore.getState().addToast('Pinned message', 'success');
+                      useAppStore.getState().addToast(translate('chat-dock-pinned'), 'success');
                     }
                     usePinStore.getState().requestRefresh();
                   }, (err) => {
                     Logger.error('[ChatMessage] Pin/unpin failed:', err);
-                    useAppStore.getState().addToast(isThisPinned ? "Couldn't unpin that message" : "Couldn't pin that message", 'error');
+                    useAppStore.getState().addToast(translate(isThisPinned ? 'chat-dock-unpin-failed' : 'chat-dock-pin-failed'), 'error');
                   });
                 }}
                 className={`p-1 rounded-md transition-colors ${isThisPinned ? 'text-accent hover:text-error hover:bg-error/15' : 'text-textSecondary hover:text-accent hover:bg-accent/15'}`}
@@ -4956,9 +4961,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
             </Tooltip>
           )}
           {showNonModDockButtons && onMessageCopy && (
-            <Tooltip content="Copy to chatbox (keeps clipboard)" side="top" requirePointerMove>
+            <Tooltip content={translate('chat-dock-copy-to-box-tip')} side="top" requirePointerMove>
               <button
-                aria-label="Copy to chatbox"
+                aria-label={translate('chat-dock-copy-to-box')}
                 onClick={(e) => { e.preventDefault(); onMessageCopy(parsed.content); }}
                 className="p-1 rounded-md text-textSecondary hover:text-textPrimary hover:bg-surface-hover transition-colors"
               >
@@ -4967,14 +4972,14 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
             </Tooltip>
           )}
           {showNonModDockButtons && onMessageCopy && (
-            <Tooltip content="Copy to clipboard" side="top" requirePointerMove>
+            <Tooltip content={translate('chat-dock-copy')} side="top" requirePointerMove>
               <button
-                aria-label="Copy to clipboard"
+                aria-label={translate('chat-dock-copy')}
                 onClick={(e) => {
                   e.preventDefault();
                   void navigator.clipboard?.writeText(parsed.content).then(
-                    () => useAppStore.getState().addToast('Copied message to clipboard', 'info'),
-                    () => useAppStore.getState().addToast('Could not access clipboard', 'error'),
+                    () => useAppStore.getState().addToast(translate('chat-dock-copied'), 'info'),
+                    () => useAppStore.getState().addToast(translate('chat-dock-copy-failed'), 'error'),
                   );
                 }}
                 className="p-1 rounded-md text-textSecondary hover:text-textPrimary hover:bg-surface-hover transition-colors"
@@ -5002,9 +5007,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
             </Tooltip>
           )}
           {showNonModDockButtons && canReply && (
-            <Tooltip content={REPLY_TIP} side="top" requirePointerMove>
+            <Tooltip content={<ReplyTip />} side="top" requirePointerMove>
               <button
-                aria-label="Reply"
+                aria-label={translate('chat-dock-reply')}
                 onClick={(e) => {
                   e.preventDefault();
                   const messageId = parsed.tags.get('id');

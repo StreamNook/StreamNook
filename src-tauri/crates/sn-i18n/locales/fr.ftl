@@ -2051,6 +2051,52 @@ chat-reply-you = Vous
 chat-reply-removed = Message supprimé
 chat-reply-open = Voir le message de { $name }
 chat-reply-view-conversation = Voir la conversation
+chat-thread-heading = Conversation
+chat-thread-count = { $count ->
+        [one] { $count } message
+       *[other] { $count } messages
+    }
+chat-thread-title = Conversation · { $count ->
+        [one] { $count } message
+       *[other] { $count } messages
+    }
+chat-thread-reply = Répondre
+chat-thread-close = Fermer la conversation
+chat-thread-jump = { $name } : { $text }. Affiche ce message dans le chat
+chat-thread-left-chat-tag = plus dans le chat
+chat-thread-left-chat = Ce message n'est plus dans le chat
+chat-thread-earlier-message = Message précédent
+chat-hint-message-short = Message
+chat-hint-slash = Tapez / pour les commandes
+chat-hint-slash-short = Tapez /
+chat-hint-gif = Chercher un GIF
+chat-hint-gif-short = Trouver un GIF
+chat-dock-pin = Épingler le message
+chat-dock-unpin = Désépingler le message
+chat-dock-pinned = Message épinglé
+chat-dock-unpinned = Message désépinglé
+chat-dock-pin-failed = Impossible d'épingler ce message
+chat-dock-unpin-failed = Impossible de désépingler ce message
+chat-dock-translate = Traduire le message
+chat-dock-show-original = Voir l'original
+chat-dock-show-translation = Voir la traduction
+chat-dock-copy-to-box = Copier dans la zone de message
+chat-dock-copy-to-box-tip = Copier dans la zone de message (garde le presse-papiers)
+chat-dock-copy = Copier dans le presse-papiers
+chat-dock-copied = Message copié dans le presse-papiers
+chat-dock-copy-failed = Impossible d'accéder au presse-papiers
+chat-dock-reply = Répondre
+chat-dock-reply-hint = ou clic droit sur le message
+chat-mod-ban = Bannir { $name }
+chat-mod-ban-tip = Bannir { $name }. Maj + clic pour ajouter un motif.
+chat-mod-ban-confirm = Appuyez encore pour bannir { $name }
+chat-mod-alt-reason = Alt + clic pour choisir un motif.
+chat-mod-delete = Supprimer ce message
+chat-mod-timeout-for = Exclure pour { $length }
+chat-mod-timeout-user = Exclure { $name } pour { $length }
+chat-mod-timeout-tip = Exclure { $name } pour { $length }. Maj + clic pour ajouter un motif.
+chat-mod-close-lengths = Fermer les durées
+chat-mod-other-lengths = Autres durées d'exclusion
 chat-not-sent = Non envoyé : { $why }
 chat-why-profile-loading = votre profil Twitch est encore en cours de chargement
 chat-why-signin-send = connectez-vous à Twitch pour envoyer des messages

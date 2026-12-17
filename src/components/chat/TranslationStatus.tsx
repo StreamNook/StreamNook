@@ -12,6 +12,7 @@ import {
 import { languageName } from '../../utils/chatTranslation';
 import { languageForRooms, languageProblem, translationProblem } from '../../utils/translationCopy';
 import { Tooltip } from '../ui/Tooltip';
+import { t as translate } from '../../i18n';
 
 /** How long a note that needs nothing from the reader stays. */
 const NOTE_MS = 5_000;
@@ -46,7 +47,7 @@ export function TranslationMark({
 
   if (entry.status === 'translated') {
     if (unmarked && !entry.showOriginal) return null;
-    const label = entry.showOriginal ? 'Show translation' : 'Show original';
+    const label = translate(entry.showOriginal ? 'chat-dock-show-translation' : 'chat-dock-show-original');
     return (
       <Tooltip 
         side="top"

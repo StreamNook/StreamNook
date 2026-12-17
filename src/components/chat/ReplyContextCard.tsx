@@ -25,6 +25,8 @@ export interface ReplyContextProps {
   row: BackendChatMessage | null;
   /** The answered words when there is no row to draw them from (Mod Room). */
   quote?: string;
+  /** The answered author's chat color when there is no row to draw them from. */
+  color?: string;
   /** Set when the reply goes to another platform's room or another channel. */
   source?: { provider: ProviderId; channelName: string };
   onCancel: () => void;
@@ -81,7 +83,7 @@ function Quote({ segments, content }: { segments?: MessageSegment[]; content: st
   );
 }
 
-export function ReplyContextCard({ username, row, quote: quoteText, source, onCancel, phone = false }: ReplyContextProps) {
+export function ReplyContextCard({ username, row, quote: quoteText, color, source, onCancel, phone = false }: ReplyContextProps) {
   const t = useT();
   const motionOff = useAppStore((s) => s.settings.motion_mode) === 'off';
   const performanceQuiet = usePerformanceQuiet();
@@ -109,7 +111,8 @@ export function ReplyContextCard({ username, row, quote: quoteText, source, onCa
     glideIntoReplyBar(rowId, rowContent, quoteRef.current);
   }, [enter, rowId, rowContent]);
 
-  const nameInk = quoteInk(adjustNameColor(row?.color || row?.tags?.color), themeBackground()) ?? 'var(--color-accent)';
+  const nameColor = adjustNameColor(row?.color || row?.tags?.color || color);
+  const nameInk = (nameColor && quoteInk(nameColor, themeBackground())) ?? 'var(--color-text-primary)';
   return (
     <div
       data-reply-card=""

@@ -84,6 +84,7 @@ import { combinedViewerNote, displayedViewerCount } from '../utils/sharedViewers
 import { asAtMention, stripAt } from '../utils/mentionMatch';
 import type { ProviderId } from '../types/providers';
 import { useT } from '../i18n';
+import { useOutsidePress } from '../hooks/useOutsidePress';
 import { chatConnectionStatus } from '../stores/chatConnectionStore';
 import { TUCK_CONCEAL_MS, TUCK_REVEAL_MS, useTuckReveal } from './multi-nook/tuckReveal';
 import { ArrowSquareOut, CaretDown, ChatCircle, Chats, Lightning, MagnifyingGlass, PaperPlaneTilt, PencilSimple, PushPin, SidebarSimple, Timer, Translate, WarningCircle, X } from 'phosphor-react';
@@ -510,6 +511,9 @@ export function ReplyThreadDrawer({
   onJump,
 }: ReplyThreadDrawerProps) {
   const adjustNameColor = useNameColorAdjust();
+  const t = useT();
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const markInside = useOutsidePress(true, [drawerRef, '.sn-reply-quote', '.sn-reply-chip'], onClose);
   const live = useChannelChat(override ? null : channelKey);
   const src = override ?? live;
   const [view, setView] = useState(
@@ -537,10 +541,15 @@ export function ReplyThreadDrawer({
   const canReply = isRealMessageId(view.root.id);
 
   return (
-    <div className="mb-2 rounded-lg border border-borderSubtle bg-glass-raised/95 backdrop-blur-md shadow-sm overflow-hidden">
+    <div
+      ref={drawerRef}
+      onPointerDownCapture={markInside}
+      data-reply-thread=""
+      className="mb-2 rounded-lg border border-borderSubtle bg-glass-raised/95 backdrop-blur-md shadow-sm overflow-hidden"
+    >
       <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-borderSubtle/70 bg-surface-hover/40">
         <span className="text-[11px] font-semibold text-textSecondary">
-          Reply thread · {1 + view.replies.length} {view.replies.length === 0 ? 'message' : 'messages'}
+          {t('chat-thread-title', { count: 1 + view.replies.length })}
         </span>
         <div className="flex items-center gap-1.5">
           <button
@@ -549,12 +558,12 @@ export function ReplyThreadDrawer({
             onClick={() => onReply(view.root)}
             className="px-1.5 py-0.5 text-[11px] font-medium rounded bg-accent/15 text-accent hover:bg-accent/25 transition-colors disabled:opacity-50 disabled:cursor-default"
           >
-            Reply
+            {t('chat-thread-reply')}
           </button>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close reply thread"
+            aria-label={t('chat-thread-close')}
             className="p-0.5 rounded text-textSecondary hover:text-textPrimary hover:bg-surface-hover transition-colors"
           >
             <X size={13} weight="bold" />
@@ -573,7 +582,7 @@ export function ReplyThreadDrawer({
               {view.root.displayName}
             </span>
             {!view.root.inHistory && (
-              <span className="text-[10px] text-textMuted">(scrolled out)</span>
+              <span className="text-[10px] text-textMuted">{t('chat-thread-left-chat-tag')}</span>
             )}
           </div>
           <p className="text-textPrimary/90 break-words leading-snug mt-0.5">
@@ -2142,6 +2151,9 @@ const ChatWidgetInner = ({
     {
       messageId: string;
       username: string;
+      /** How the answered author is shown when chat no longer holds their row. */
+      shownName?: string;
+      color?: string;
       source?: BlendCompanion;
       row: BackendChatMessage | null;
       origin?: 'thread';
@@ -2251,12 +2263,6 @@ const ChatWidgetInner = ({
   }
   const [emoteList, setEmoteList] = useState<EmoteListState | null>(null);
   const [openThread, setOpenThread] = useState<OpenReplyThread | null>(null);
-  // The reply the drawer set, with the box's edit count and text at that moment.
-  const threadReplyRef = useRef<{
-    reply: NonNullable<typeof replyingTo>;
-    edits: number;
-    input: string;
-  } | null>(null);
   const [emoteListSeq] = useState(createRequestSeq);
   const emoteListId = useId();
 
@@ -2583,7 +2589,7 @@ const ChatWidgetInner = ({
   const composerCheer = useCheerDraft(isTwitch ? (channelOverride?.user_login ?? currentStream?.user_login) : null, messageInput);
   const replyPrompt =
     replyingTo && !isResubMode && !isWatchStreakMode
-      ? t('chat-reply-to', { name: replyingTo.username.replace(/^@+/, '') })
+      ? t('chat-reply-to', { name: (replyingTo.row?.display_name || replyingTo.shownName || replyingTo.username).replace(/^@+/, '') })
       : null;
   const visiblePlaceholder = composerRestriction ? '' : replyPrompt ?? look.placeholder;
   const visiblePlaceholderNarrow = composerRestriction ? '' : replyPrompt ?? look.placeholderNarrow;
@@ -2830,7 +2836,6 @@ const ChatWidgetInner = ({
     if (prev !== null) {
       setReplyingTo(null);
       setOpenThread(null);
-      threadReplyRef.current = null;
       setIsResubMode(false);
       setIsWatchStreakMode(false);
       setHistoryIndex(-1);
@@ -4192,18 +4197,22 @@ const ChatWidgetInner = ({
   }, [pausedCountKeys, isVodReplay, chatMode, chatContainerEl]);
 
   // The reply target for a buffered row.
-  const replyTargetFor = useStableHandler((messageId: string, username: string) => {
-    // Which source this row came from. A raw Twitch IRC line carries no slug of
-    // its own, so the merge's id -> source map is the only way to know.
-    const from = blendSourceRef.current.get(messageId);
-    const row = messagesRef.current.find((m) => typeof m !== 'string' && m.id === messageId);
-    return {
-      messageId,
-      username,
-      source: from && from.provider !== provider ? from : undefined,
-      row: row && typeof row !== 'string' ? row : null,
-    };
-  });
+  const replyTargetFor = useStableHandler(
+    (messageId: string, username: string, look?: { shownName?: string; color?: string }) => {
+      // Which source this row came from. A raw Twitch IRC line carries no slug of
+      // its own, so the merge's id -> source map is the only way to know.
+      const from = blendSourceRef.current.get(messageId);
+      const row = messagesRef.current.find((m) => typeof m !== 'string' && m.id === messageId);
+      return {
+        messageId,
+        username,
+        shownName: look?.shownName || undefined,
+        color: look?.color || undefined,
+        source: from && from.provider !== provider ? from : undefined,
+        row: row && typeof row !== 'string' ? row : null,
+      };
+    },
+  );
 
   // The one chat a buffered row belongs to, and that chat's channel for its
   // emotes. In a merged feed a thread and its reply stay inside one source.
@@ -4223,52 +4232,10 @@ const ChatWidgetInner = ({
   }, []);
   const threadScopeOf = useCallback((id: string) => threadHomeOf(id).channelKey, [threadHomeOf]);
 
-  // Open a thread. With `setReply`, the composer replies to its root unless
-  // the user is already replying to something else (a reply the drawer set
-  // and nothing was typed for is the drawer's to replace).
-  const showThread = useCallback(
-    (thread: OpenReplyThread, root: ReplyThreadEntry, setReply: boolean) => {
-      setOpenThread(thread);
-      if (!setReply) return;
-      if (hideComposerRef.current && onExternalReplyRef.current) {
-        if (isRealMessageId(root.id)) {
-          onExternalReplyRef.current(replyTargetFor(root.id, root.username));
-        }
-        return;
-      }
-      const current = replyingToRef.current;
-      const mine = threadReplyRef.current;
-      const drawerOwned =
-        !!current &&
-        current === mine?.reply &&
-        draftEdits.current === mine.edits &&
-        messageInputRef.current === mine.input;
-      if ((current || messageInputRef.current.trim()) && !drawerOwned) return;
-      if (!isRealMessageId(root.id)) {
-        if (drawerOwned) {
-          threadReplyRef.current = null;
-          setReplyingTo(null);
-        }
-        return;
-      }
-      const reply = { ...replyTargetFor(root.id, root.username), origin: 'thread' as const };
-      threadReplyRef.current = { reply, edits: draftEdits.current, input: messageInputRef.current };
-      replyingToRef.current = reply;
-      setReplyingTo(reply);
-    },
-    [replyTargetFor],
-  );
-
-  // Closing the drawer takes back its reply only while nothing was typed for
-  // it; a reply the user started stays.
-  const closeThread = useCallback(() => {
-    setOpenThread(null);
-    const mine = threadReplyRef.current;
-    threadReplyRef.current = null;
-    if (!mine) return;
-    if (draftEdits.current !== mine.edits || messageInputRef.current !== mine.input) return;
-    setReplyingTo((current) => (current === mine.reply ? null : current));
-  }, []);
+  // Showing a conversation never touches the message box: a reply starts only
+  // from the conversation's own Reply button, or the row's.
+  const showThread = useCallback((thread: OpenReplyThread) => setOpenThread(thread), []);
+  const closeThread = useCallback(() => setOpenThread(null), []);
 
   const handleReplyClick = useCallback((parentMsgId: string, context?: ReplyClickContext) => {
     Logger.debug('[ChatWidget] handleReplyClick called for parentMsgId:', parentMsgId);
@@ -4284,7 +4251,7 @@ const ChatWidgetInner = ({
     if (thread.shouldOpenDrawer) {
       // Opening the thread drawer already shows the parent and every reply;
       // keep live chat moving instead of jumping back to the root message (SN-814).
-      showThread(open, thread.root, true);
+      showThread(open);
       return;
     }
 
@@ -4292,22 +4259,23 @@ const ChatWidgetInner = ({
 
     if (!success) {
       // Fallback: open the thread viewer with the reconstructed parent instead of a dead toast.
-      showThread(open, thread.root, true);
+      showThread(open);
     }
   }, [scrollToMessage, threadHomeOf, threadScopeOf, showThread]);
 
+  // The conversation's Reply: the box answers its first message and takes
+  // the keyboard, and the conversation closes now that its job is done.
   const replyToThreadRoot = useCallback((root: ReplyThreadEntry) => {
-    if (isRealMessageId(root.id)) {
-      const reply = replyTargetFor(root.id, root.username);
-      if (hideComposerRef.current && onExternalReplyRef.current) {
-        onExternalReplyRef.current(reply);
-      } else {
-        replyingToRef.current = reply;
-        setReplyingTo(reply);
-        inputRef.current?.focus({ preventScroll: true });
-      }
+    if (!isRealMessageId(root.id)) return;
+    const reply = replyTargetFor(root.id, root.username, { shownName: root.displayName, color: root.color });
+    setOpenThread(null);
+    if (hideComposerRef.current && onExternalReplyRef.current) {
+      onExternalReplyRef.current(reply);
+      return;
     }
-    threadReplyRef.current = null;
+    replyingToRef.current = reply;
+    setReplyingTo(reply);
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
   }, [replyTargetFor]);
 
   const jumpToThreadEntry = useCallback(
@@ -6117,7 +6085,7 @@ const ChatWidgetInner = ({
     if (rootId) {
       const context: ReplyClickContext = { threadParentMsgId: rootId, parentDisplayName: '', parentMsgBody: '' };
       const { view } = readReplyThread(messagesRef.current, messageId, context, inScope);
-      showThread({ rootId: view.rootId, parentId: messageId, context, ...home }, view.root, false);
+      showThread({ rootId: view.rootId, parentId: messageId, context, ...home });
     }
   }, [replyTargetFor, threadHomeOf, threadScopeOf, showThread]);
 
@@ -7594,7 +7562,8 @@ const ChatWidgetInner = ({
               {threadDrawer}
               {replyingTo && !isResubMode && !isWatchStreakMode && (
                 <ReplyContextCard
-                  username={replyingTo.username}
+                  username={replyingTo.shownName ?? replyingTo.username}
+                  color={replyingTo.color}
                   row={replyingTo.row}
                   source={replyingTo.source}
                   onCancel={cancelReply}

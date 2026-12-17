@@ -255,6 +255,31 @@ describe('synthetic root login preference', () => {
     expect(view.root.username).toBe('taro');
     expect(view.root.displayName).toBe('太郎 (taro)');
   });
+
+  it("names the thread's own first author, never the clicked reply's parent, and lists that parent once", () => {
+    const parent = makeMsg({
+      id: 'p1',
+      username: 'rasmirx',
+      display_name: 'RasmirX',
+      content: 'because i hit enter',
+      tags: { 'reply-parent-msg-id': 'gone-root', 'reply-thread-parent-msg-id': 'gone-root' },
+    });
+    const child = makeMsg({
+      id: 'c1',
+      tags: { 'reply-parent-msg-id': 'p1', 'reply-thread-parent-msg-id': 'gone-root' },
+    });
+    const view = collectReplyThread([parent, child], 'p1', {
+      threadParentMsgId: 'gone-root',
+      threadParentUserLogin: 'tp_rush',
+      threadParentDisplayName: 'tP_Rush',
+      parentDisplayName: 'RasmirX',
+      parentUserLogin: 'rasmirx',
+      parentMsgBody: '@tP_Rush because i hit enter',
+    });
+    expect(view.root).toMatchObject({ id: 'gone-root', username: 'tp_rush', displayName: 'tP_Rush', inHistory: false });
+    expect(view.root.content).not.toContain('because i hit enter');
+    expect(view.replies.filter((r) => r.displayName === 'RasmirX')).toHaveLength(1);
+  });
 });
 
 interface FixtureDesc {

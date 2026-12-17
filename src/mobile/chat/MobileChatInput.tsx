@@ -129,7 +129,7 @@ interface Props {
    *  back names itself in place of "Send a message". */
   roomModes?: RoomModeView | null;
   emotes: EmoteSet | null;
-  replyTo?: { messageId: string; username: string } | null;
+  replyTo?: { messageId: string; username: string; shownName?: string; color?: string } | null;
   /** The answered message, when chat still holds it, for the reply bar's quote. */
   replyRow?: BackendChatMessage | null;
   onCancelReply?: () => void;
@@ -759,7 +759,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
       : hidePlaceholder
         ? []
         : replyTo
-          ? [t('chat-reply-to', { name: replyTo.username.replace(/^@+/, '') }), t('chat-send-placeholder')]
+          ? [t('chat-reply-to', { name: (replyRow?.display_name || replyTo.shownName || replyTo.username).replace(/^@+/, '') }), t('chat-send-placeholder')]
           : roomModes?.prompt
             ? [roomModes.prompt, roomModes.prompt_short ?? roomModes.prompt]
             : [t('chat-send-placeholder')];
@@ -965,7 +965,8 @@ const MobileChatInputImpl: React.FC<Props> = ({
       {replyTo && (
         <ReplyContextCard
           key={replyTo.messageId}
-          username={replyTo.username}
+          username={replyTo.shownName ?? replyTo.username}
+          color={replyTo.color}
           row={replyRow && replyRow.id === replyTo.messageId ? replyRow : null}
           onCancel={() => onCancelReply?.()}
           phone

@@ -2092,6 +2092,52 @@ chat-reply-you = You
 chat-reply-removed = Message removed
 chat-reply-open = Show the message from { $name }
 chat-reply-view-conversation = View conversation
+chat-thread-heading = Conversation
+chat-thread-count = { $count ->
+        [one] { $count } message
+       *[other] { $count } messages
+    }
+chat-thread-title = Conversation · { $count ->
+        [one] { $count } message
+       *[other] { $count } messages
+    }
+chat-thread-reply = Reply
+chat-thread-close = Close conversation
+chat-thread-jump = { $name }: { $text }. Shows this message in chat
+chat-thread-left-chat-tag = no longer in chat
+chat-thread-left-chat = This message is no longer in chat
+chat-thread-earlier-message = Earlier message
+chat-hint-message-short = Message
+chat-hint-slash = Type / for commands
+chat-hint-slash-short = Type /
+chat-hint-gif = Search a GIF
+chat-hint-gif-short = Find a GIF
+chat-dock-pin = Pin message
+chat-dock-unpin = Unpin message
+chat-dock-pinned = Pinned message
+chat-dock-unpinned = Unpinned message
+chat-dock-pin-failed = Couldn't pin that message
+chat-dock-unpin-failed = Couldn't unpin that message
+chat-dock-translate = Translate message
+chat-dock-show-original = Show original
+chat-dock-show-translation = Show translation
+chat-dock-copy-to-box = Copy to chatbox
+chat-dock-copy-to-box-tip = Copy to chatbox (keeps clipboard)
+chat-dock-copy = Copy to clipboard
+chat-dock-copied = Copied message to clipboard
+chat-dock-copy-failed = Could not access clipboard
+chat-dock-reply = Reply
+chat-dock-reply-hint = or right-click the message
+chat-mod-ban = Ban { $name }
+chat-mod-ban-tip = Ban { $name }. Shift-click to add a reason.
+chat-mod-ban-confirm = Press again to ban { $name }
+chat-mod-alt-reason = Alt-click to pick a reason.
+chat-mod-delete = Delete this message
+chat-mod-timeout-for = Time out for { $length }
+chat-mod-timeout-user = Time out { $name } for { $length }
+chat-mod-timeout-tip = Time out { $name } for { $length }. Shift-click to add a reason.
+chat-mod-close-lengths = Close lengths
+chat-mod-other-lengths = Other timeout lengths
 chat-not-sent = Not sent: { $why }
 chat-why-profile-loading = your Twitch profile is still loading
 chat-why-signin-send = sign in to Twitch to send messages

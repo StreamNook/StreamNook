@@ -1991,6 +1991,52 @@ chat-reply-you = Tú
 chat-reply-removed = Mensaje eliminado
 chat-reply-open = Ver el mensaje de { $name }
 chat-reply-view-conversation = Ver conversación
+chat-thread-heading = Conversación
+chat-thread-count = { $count ->
+        [one] { $count } mensaje
+       *[other] { $count } mensajes
+    }
+chat-thread-title = Conversación · { $count ->
+        [one] { $count } mensaje
+       *[other] { $count } mensajes
+    }
+chat-thread-reply = Responder
+chat-thread-close = Cerrar conversación
+chat-thread-jump = { $name }: { $text }. Muestra este mensaje en el chat
+chat-thread-left-chat-tag = ya no está en el chat
+chat-thread-left-chat = Este mensaje ya no está en el chat
+chat-thread-earlier-message = Mensaje anterior
+chat-hint-message-short = Mensaje
+chat-hint-slash = Escribe / para ver comandos
+chat-hint-slash-short = Escribe /
+chat-hint-gif = Buscar un GIF
+chat-hint-gif-short = Busca un GIF
+chat-dock-pin = Fijar mensaje
+chat-dock-unpin = Desfijar mensaje
+chat-dock-pinned = Mensaje fijado
+chat-dock-unpinned = Mensaje desfijado
+chat-dock-pin-failed = No se pudo fijar ese mensaje
+chat-dock-unpin-failed = No se pudo desfijar ese mensaje
+chat-dock-translate = Traducir mensaje
+chat-dock-show-original = Ver original
+chat-dock-show-translation = Ver traducción
+chat-dock-copy-to-box = Copiar al cuadro de mensaje
+chat-dock-copy-to-box-tip = Copiar al cuadro de mensaje (conserva el portapapeles)
+chat-dock-copy = Copiar al portapapeles
+chat-dock-copied = Mensaje copiado al portapapeles
+chat-dock-copy-failed = No se pudo acceder al portapapeles
+chat-dock-reply = Responder
+chat-dock-reply-hint = o haz clic derecho en el mensaje
+chat-mod-ban = Banear a { $name }
+chat-mod-ban-tip = Banear a { $name }. Mayús + clic para añadir un motivo.
+chat-mod-ban-confirm = Pulsa de nuevo para banear a { $name }
+chat-mod-alt-reason = Alt + clic para elegir un motivo.
+chat-mod-delete = Eliminar este mensaje
+chat-mod-timeout-for = Expulsión temporal de { $length }
+chat-mod-timeout-user = Expulsar a { $name } durante { $length }
+chat-mod-timeout-tip = Expulsar a { $name } durante { $length }. Mayús + clic para añadir un motivo.
+chat-mod-close-lengths = Cerrar duraciones
+chat-mod-other-lengths = Otras duraciones de expulsión
 chat-not-sent = No enviado: { $why }
 chat-why-profile-loading = tu perfil de Twitch todavía se está cargando
 chat-why-signin-send = inicia sesión en Twitch para enviar mensajes

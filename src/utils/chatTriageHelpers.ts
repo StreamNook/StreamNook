@@ -1,6 +1,7 @@
 import type { Emote, EmoteSet } from '../services/emoteService';
 import type { BackendChatMessage, MessageSegment } from '../services/twitchChat';
 import { listsByPrecedence } from './emotePrecedence';
+import { t } from '../i18n';
 
 export const CHAT_WIDTH_STORAGE_KEY = 'streamnook_chat_width';
 export const CHAT_HEIGHT_STORAGE_KEY = 'streamnook_chat_height';
@@ -92,6 +93,10 @@ export function extractComposerEmotes(
 
 export interface ReplyClickContext {
   threadParentMsgId?: string;
+  /** Who wrote the thread's first message (Twitch's `reply-thread-parent-*`
+   *  tags), for a stand-in when that message left chat. */
+  threadParentUserLogin?: string;
+  threadParentDisplayName?: string;
   parentDisplayName: string;
   parentUserLogin?: string;
   parentMsgBody: string;
@@ -179,6 +184,26 @@ function toThreadEntry(msg: BackendChatMessage | string): ReplyThreadEntry | nul
   };
 }
 
+/**
+ * The thread's first message after it left chat. The click's context names
+ * the clicked reply's parent; that is the first message only when the parent
+ * started the thread. Otherwise the parent is a reply listed below, and the
+ * first message's author comes from the thread tags, its words unknown.
+ */
+function standInRoot(rootId: string, parentMsgId: string, context?: ReplyClickContext): ReplyThreadEntry {
+  const parentIsRoot = !context?.threadParentMsgId || context.threadParentMsgId === parentMsgId;
+  const login = parentIsRoot ? context?.parentUserLogin : context?.threadParentUserLogin;
+  const shown = parentIsRoot ? context?.parentDisplayName : context?.threadParentDisplayName;
+  return {
+    id: rootId,
+    username: login || shown?.toLowerCase() || '',
+    displayName: shown || login || t('chat-thread-earlier-message'),
+    color: '',
+    content: (parentIsRoot && context?.parentMsgBody) || t('chat-thread-left-chat'),
+    inHistory: false,
+  };
+}
+
 export function collectReplyThread(
   messages: Array<BackendChatMessage | string>,
   parentMsgId: string,
@@ -188,14 +213,7 @@ export function collectReplyThread(
   if (!rootId) {
     return {
       rootId: '',
-      root: {
-        id: '',
-        username: context?.parentUserLogin || (context?.parentDisplayName || 'Unknown').toLowerCase(),
-        displayName: context?.parentDisplayName || 'Original message',
-        color: '#9147FF',
-        content: context?.parentMsgBody || '(Message scrolled out of chat history)',
-        inHistory: false,
-      },
+      root: standInRoot('', parentMsgId, context),
       replies: [],
       shouldOpenDrawer: true,
     };
@@ -231,14 +249,7 @@ export function collectReplyThread(
     }
   }
 
-  const root: ReplyThreadEntry = rootEntry ?? {
-    id: rootId,
-    username: context?.parentUserLogin || (context?.parentDisplayName || 'Unknown').toLowerCase(),
-    displayName: context?.parentDisplayName || 'Original message',
-    color: '#9147FF',
-    content: context?.parentMsgBody || '(Message scrolled out of chat history)',
-    inHistory: false,
-  };
+  const root: ReplyThreadEntry = rootEntry ?? standInRoot(rootId, parentMsgId, context);
 
   return {
     rootId,

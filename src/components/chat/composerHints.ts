@@ -21,11 +21,11 @@ export type HintKind = 'message' | 'slash' | 'gif';
  *  slash card and the GIF chip. The one in front is the button's face. */
 export type DeckCard = 'moment' | 'slash' | 'gif';
 
-/** Each hint's words, full and for a narrow composer row. */
+/** Each hint's words (sn-i18n ids), full and for a narrow composer row. */
 export const HINT_WORDS: Record<HintKind, { wide: string; narrow: string }> = {
-  message: { wide: 'Send a message', narrow: 'Message' },
-  slash: { wide: 'Type / for commands', narrow: 'Type /' },
-  gif: { wide: 'Search a GIF', narrow: 'Find a GIF' },
+  message: { wide: 'chat-send-placeholder', narrow: 'chat-hint-message-short' },
+  slash: { wide: 'chat-hint-slash', narrow: 'chat-hint-slash-short' },
+  gif: { wide: 'chat-hint-gif', narrow: 'chat-hint-gif-short' },
 };
 
 /** The hints a box may show: the prompt, then what its menu holds. */

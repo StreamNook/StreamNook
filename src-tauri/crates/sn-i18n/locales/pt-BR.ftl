@@ -2051,6 +2051,52 @@ chat-reply-you = Você
 chat-reply-removed = Mensagem removida
 chat-reply-open = Ver a mensagem de { $name }
 chat-reply-view-conversation = Ver conversa
+chat-thread-heading = Conversa
+chat-thread-count = { $count ->
+        [one] { $count } mensagem
+       *[other] { $count } mensagens
+    }
+chat-thread-title = Conversa · { $count ->
+        [one] { $count } mensagem
+       *[other] { $count } mensagens
+    }
+chat-thread-reply = Responder
+chat-thread-close = Fechar conversa
+chat-thread-jump = { $name }: { $text }. Mostra esta mensagem no chat
+chat-thread-left-chat-tag = não está mais no chat
+chat-thread-left-chat = Esta mensagem não está mais no chat
+chat-thread-earlier-message = Mensagem anterior
+chat-hint-message-short = Mensagem
+chat-hint-slash = Digite / para comandos
+chat-hint-slash-short = Digite /
+chat-hint-gif = Buscar um GIF
+chat-hint-gif-short = Achar um GIF
+chat-dock-pin = Fixar mensagem
+chat-dock-unpin = Desafixar mensagem
+chat-dock-pinned = Mensagem fixada
+chat-dock-unpinned = Mensagem desafixada
+chat-dock-pin-failed = Não foi possível fixar essa mensagem
+chat-dock-unpin-failed = Não foi possível desafixar essa mensagem
+chat-dock-translate = Traduzir mensagem
+chat-dock-show-original = Ver original
+chat-dock-show-translation = Ver tradução
+chat-dock-copy-to-box = Copiar para a caixa de mensagem
+chat-dock-copy-to-box-tip = Copiar para a caixa de mensagem (mantém a área de transferência)
+chat-dock-copy = Copiar para a área de transferência
+chat-dock-copied = Mensagem copiada para a área de transferência
+chat-dock-copy-failed = Não foi possível acessar a área de transferência
+chat-dock-reply = Responder
+chat-dock-reply-hint = ou clique com o botão direito na mensagem
+chat-mod-ban = Banir { $name }
+chat-mod-ban-tip = Banir { $name }. Shift + clique para adicionar um motivo.
+chat-mod-ban-confirm = Pressione de novo para banir { $name }
+chat-mod-alt-reason = Alt + clique para escolher um motivo.
+chat-mod-delete = Apagar esta mensagem
+chat-mod-timeout-for = Suspender por { $length }
+chat-mod-timeout-user = Suspender { $name } por { $length }
+chat-mod-timeout-tip = Suspender { $name } por { $length }. Shift + clique para adicionar um motivo.
+chat-mod-close-lengths = Fechar durações
+chat-mod-other-lengths = Outras durações de suspensão
 chat-not-sent = Não enviada: { $why }
 chat-why-profile-loading = seu perfil da Twitch ainda está carregando
 chat-why-signin-send = entre na Twitch para enviar mensagens
