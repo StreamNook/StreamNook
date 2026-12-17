@@ -360,7 +360,8 @@ fn registry_save_writes_a_temp_file_and_renames() {
 
 #[test]
 fn the_host_side_tells_background_mode() {
-    let process = norm(PROCESS);
+    let full = norm(PROCESS);
+    let process = &full[..full.find("#[cfg(test)]").unwrap_or(full.len())];
     let removal = "remove_if_owned(&mut *host.running.write().await, &plugin_id, generation)";
     assert_eq!(process.matches(removal).count(), 2);
     assert_eq!(

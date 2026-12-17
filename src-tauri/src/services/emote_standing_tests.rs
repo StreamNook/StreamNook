@@ -306,8 +306,8 @@ fn german_build_translates_strip_chips_time_and_catch_up() {
     let c = campaign("sot", "Sea of Thieves", NOW - HOUR, NOW + 13 * 24 * HOUR, serde_json::json!([drop("d1", 120, "b1", "SoTSkull", "EMOTE")]));
     let inv = inventory(&[("sot", "d1", 57, 120)], &[]);
     let s = build(&inputs(vec![c], Some(inv), owned(&[])), &de);
-    assert_eq!(s.strip.closes, "in 13 T");
-    assert_eq!(s.strip.rows[0].time_left, "noch 13 T");
+    assert_eq!(s.strip.closes, "in 13 T.");
+    assert_eq!(s.strip.rows[0].time_left, "noch 13 T.");
     assert_eq!(s.strip.rows[0].chips[0].text, "2 Std.");
     assert_eq!(s.strip.rows[0].chips[0].hint, "2 Std. schauen");
     assert_eq!(s.strip.catch_up.as_ref().unwrap().stats[0].value, "1 Std. 3 Min.");

@@ -1293,8 +1293,8 @@ mod tests {
     #[test]
     fn words_translate_to_other_locales() {
         let de = Translator::new(sn_i18n::LocaleId::De);
-        assert_eq!(time_left_with(Some(13 * 86_400_000), 0, &de), "noch 13 T");
-        assert_eq!(closes_in_with(Some(13 * 86_400_000), 0, &de), "in 13 T");
+        assert_eq!(time_left_with(Some(13 * 86_400_000), 0, &de), "noch 13 T.");
+        assert_eq!(closes_in_with(Some(13 * 86_400_000), 0, &de), "in 13 T.");
         assert_eq!(watch_time_with(63, &de), "1 Std. 3 Min.");
         assert_eq!(chip_text_with(&EarnStep::Watch { minutes: Some(120), days: None }, &de), "2 Std.");
         assert_eq!(chip_hint_with(&EarnStep::Watch { minutes: Some(120), days: None }, &de), "2 Std. schauen");
