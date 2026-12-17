@@ -1571,20 +1571,40 @@ const Home = () => {
                     : ['twitch'];
                 const found = new Map<ProviderId, SearchBatch>();
                 setCategorySearchResults([]);
-                await searchPlatforms(q, platforms, (batch) => {
-                    if (seq !== searchSeqRef.current) return;
-                    if (batch.error) Logger.warn(`${batch.provider} search failed:`, batch.error);
-                    found.set(batch.provider, batch);
-                    // Rust drops the rows that do not name the query and ranks
-                    // the rest on one scale, so the channel itself leads
-                    // whichever platform answers first.
-                    const merged = mergeSearchBatches(platforms, found);
-                    setSearchResults(merged);
-                    // Clear the primary loading spinner as soon as the first
-                    // non-empty batch lands (usually Twitch), while slower
-                    // platforms continue merging in the background (SN-181).
-                    if (merged.length > 0) setIsSearching(false);
-                });
+                // Search matching Twitch categories alongside channels when the user
+                // didn't explicitly narrow to the Channels pill, so typing a game or
+                // category like "just chatting" from Following/Discover surfaces the
+                // category instead of only matching usernames (SN-850).
+                const includeCategories = platforms.includes('twitch') && searchPick !== 'streamers';
+                const categoryPromise = includeCategories
+                    ? (invoke('search_categories', { query: q, limit: 12 }) as Promise<TwitchCategory[]>)
+                          .then((cats) => {
+                              if (seq !== searchSeqRef.current) return;
+                              const list = Array.isArray(cats) ? cats : [];
+                              setCategorySearchResults(list);
+                              if (list.length > 0) setIsSearching(false);
+                          })
+                          .catch((catErr) => {
+                              Logger.warn('Category search alongside channels failed:', catErr);
+                          })
+                    : Promise.resolve();
+                await Promise.all([
+                    searchPlatforms(q, platforms, (batch) => {
+                        if (seq !== searchSeqRef.current) return;
+                        if (batch.error) Logger.warn(`${batch.provider} search failed:`, batch.error);
+                        found.set(batch.provider, batch);
+                        // Rust drops the rows that do not name the query and ranks
+                        // the rest on one scale, so the channel itself leads
+                        // whichever platform answers first.
+                        const merged = mergeSearchBatches(platforms, found);
+                        setSearchResults(merged);
+                        // Clear the primary loading spinner as soon as the first
+                        // non-empty batch lands (usually Twitch), while slower
+                        // platforms continue merging in the background (SN-181).
+                        if (merged.length > 0) setIsSearching(false);
+                    }),
+                    categoryPromise,
+                ]);
             }
             setRecentSearches(addRecentSearch(searchScope, q, usedMode));
         } catch (e) {
@@ -3038,15 +3058,16 @@ const Home = () => {
                                     )}
                                     <span className={`relative z-10 flex items-center transition-all duration-300 ${activeTab !== 'search' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>
                                         {navIcons ? <List size={16} className="my-0.5" /> : t('home-tab-results')}
-                                        <span className="ml-1 text-xs opacity-80">{searchMode === 'categories' ? categorySearchResults.length : searchResults.length}</span>
+                                        <span className="ml-1 text-xs opacity-80">{searchMode === 'categories' ? categorySearchResults.length : searchResults.length + categorySearchResults.length}</span>
                                     </span>
                                 </button>
                                 </Tooltip>
                             )}
                             <div className="border-l border-borderSubtle h-6 ml-1" />
-                            <Tooltip content={t('home-search-channels')} side="top">
+                            <Tooltip content={t('home-search-placeholder')} side="top">
                             <button
                                 onClick={() => setIsSearchExpanded(true)}
+                                aria-label={t('home-search-placeholder')}
                                 className="p-1.5 text-textSecondary hover:text-textPrimary rounded-lg transition-all ml-0.5"
                             >
                                 <Search size={16} />
@@ -4310,6 +4331,39 @@ const Home = () => {
                                 {activeTab === 'search' && searchMode === 'categories' && categorySearchResults.length > 0 && (
                                     <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3">
                                         {categorySearchResults.map(game => renderCategoryCard(game))}
+                                    </div>
+                                )}
+                                {activeTab === 'search' && searchMode === 'streamers' && categorySearchResults.length > 0 && (
+                                    <div
+                                        data-search-categories-shelf=""
+                                        className={displayStreams.length > 0 || offlineSearchResults.length > 0 ? 'mb-6' : ''}
+                                    >
+                                        <div className="pb-3 px-2 flex items-center gap-2">
+                                            <LayoutGrid size={14} className="text-textSecondary/70" />
+                                            <h3 className="text-sm font-semibold text-textSecondary uppercase tracking-wide">
+                                                {t('home-tab-categories')}
+                                            </h3>
+                                            <span className="text-xs font-semibold text-textSecondary/70 tabular-nums">
+                                                {categorySearchResults.length}
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3">
+                                            {categorySearchResults.map(game => renderCategoryCard(game))}
+                                        </div>
+                                        {(displayStreams.length > 0 || offlineSearchResults.length > 0) && (
+                                            <div className="mt-6 h-px bg-borderSubtle/40" />
+                                        )}
+                                    </div>
+                                )}
+                                {activeTab === 'search' && searchMode === 'streamers' && categorySearchResults.length > 0 && displayStreams.length > 0 && (
+                                    <div className="pb-3 px-2 flex items-center gap-2">
+                                        <User size={14} className="text-textSecondary/70" />
+                                        <h3 className="text-sm font-semibold text-textSecondary uppercase tracking-wide">
+                                            {t('home-tab-channels')}
+                                        </h3>
+                                        <span className="text-xs font-semibold text-textSecondary/70 tabular-nums">
+                                            {displayStreams.length}
+                                        </span>
                                     </div>
                                 )}
                                 {/* Not a filter over your follows: a favourite may be a
