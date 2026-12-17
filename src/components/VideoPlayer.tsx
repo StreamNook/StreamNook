@@ -4143,6 +4143,12 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
   }, [overlayVisible]);
 
   useEffect(() => {
+    if (!alwaysShowStreamInfo) {
+      startOverlayHideTimer();
+    }
+  }, [alwaysShowStreamInfo, startOverlayHideTimer]);
+
+  useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 

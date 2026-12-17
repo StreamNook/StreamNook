@@ -7560,22 +7560,22 @@ html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fal
 }
 
 /* When Plyr hides controls on idle in fullscreen, also hide hover-driven tile
-   title overlays (e.g. MultiNookCell group-hover) so the bar does not stick. */
-.video-player-container:has(.plyr--fullscreen-fallback.plyr--hide-controls) .stream-title-overlay {
+   title overlays (e.g. MultiNookCell group-hover) so the bar does not stick.
+   Skipped when the user enabled Always show stream info (SN-901). */
+.video-player-container:not([data-always-show-overlay="true"]):has(.plyr--fullscreen-fallback.plyr--hide-controls) .stream-title-overlay {
   opacity: 0;
   pointer-events: none;
 }
 
-/* Opt-in setting (SN-901): keep stream info and bottom player controls visible
-   without hovering, both windowed and in fullscreen. */
+/* Opt-in setting (SN-901): keep bottom player controls visible and captions
+   lifted clear of them when Plyr enters its idle hide-controls state. */
 .video-player-container[data-always-show-overlay="true"] .plyr--hide-controls .plyr__controls {
   opacity: 1 !important;
   pointer-events: auto !important;
   transform: none !important;
 }
-.video-player-container[data-always-show-overlay="true"]:has(.plyr--fullscreen-fallback.plyr--hide-controls) .stream-title-overlay {
-  opacity: 1;
-  pointer-events: auto;
+.video-player-container[data-always-show-overlay="true"] .plyr--hide-controls .plyr__controls:not(:empty) ~ .plyr__captions {
+  transform: translateY(calc(var(--plyr-control-spacing, 10px) * -4));
 }
 
 .video-player-container:fullscreen .stream-title-overlay,

@@ -40,12 +40,22 @@ describe('showMultiNookCategory (SN-944)', () => {
     }
   });
 
-  it('shows only on the main tile in PiP overlay layout (and when maximized)', () => {
+  it('shows on the main tile and 1-stream grid fallback in PiP layout (and when maximized), hiding floating PiP overlays', () => {
     expect(
       showMultiNookCategory({
         layoutMode: 'pip',
         visibleCount: 3,
         isMain: true,
+        isMaximized: false,
+        isPipOverlay: false,
+        gameName: 'Elden Ring',
+      }),
+    ).toBe(true);
+    expect(
+      showMultiNookCategory({
+        layoutMode: 'pip',
+        visibleCount: 1,
+        isMain: false,
         isMaximized: false,
         isPipOverlay: false,
         gameName: 'Elden Ring',

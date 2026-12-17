@@ -63,7 +63,8 @@ export const CODEC_UNPLAYABLE = "Can't play this quality here";
 const mirrorTileControls = (player: Plyr) => {
   const mirror = (shown: boolean) => {
     if (player.fullscreen.active && useAppStore.getState().isPlayerFullscreen) {
-      useAppStore.setState({ playerOverlayVisible: shown });
+      const alwaysShow = useAppStore.getState().settings.video_player?.always_show_stream_info === true;
+      useAppStore.setState({ playerOverlayVisible: shown || alwaysShow });
     }
   };
   player.on('controlsshown', () => mirror(true));

@@ -14,14 +14,13 @@ export interface MultiNookCategoryVisibility {
 export function showMultiNookCategory({
   layoutMode,
   visibleCount,
-  isMain,
   isMaximized,
   isPipOverlay,
   gameName,
 }: MultiNookCategoryVisibility): boolean {
   if (!gameName?.trim()) return false;
   if (isMaximized) return true;
-  if (layoutMode === 'pip') return isMain && !isPipOverlay;
+  if (layoutMode === 'pip') return !isPipOverlay;
   if (layoutMode === 'sliced') return visibleCount <= SLICED_CATEGORY_MAX_SLOTS;
   return true;
 }

@@ -66,7 +66,7 @@ export const QualitySheet: React.FC<{ open: boolean; onClose: () => void }> = ({
       ...cur,
       video_player: {
         ...cur.video_player,
-        flip_video_horizontal: !flipVideoHorizontal,
+        flip_video_horizontal: !cur.video_player?.flip_video_horizontal,
       },
     });
   };

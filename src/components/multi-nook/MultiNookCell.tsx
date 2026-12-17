@@ -1226,6 +1226,7 @@ export const MultiNookCell = React.memo(MultiNookCellInner, (prev, next) => {
   if (prev.isMaximized !== next.isMaximized) return false;
   if (prev.sizeTier !== next.sizeTier || prev.canMakeMain !== next.canMakeMain) return false;
   if (prev.hideUptime !== next.hideUptime) return false;
+  if (prev.showCategory !== next.showCategory) return false;
   if (prev.tuckOverlap !== next.tuckOverlap) return false;
   if (prev.snapLayout !== next.snapLayout) return false;
   if (prev.isPipOverlay !== next.isPipOverlay) return false;
