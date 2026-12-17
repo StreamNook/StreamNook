@@ -7,6 +7,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { asAtMention } from './mentionMatch';
 import { sendChannelMessage, injectSystemMessage, systemSourceFor, throwIfLineRefused, type SendAsAccount } from '../stores/chatConnectionStore';
 import { useAppStore } from '../stores/AppStore';
+import { t as translate } from '../i18n';
 import { throwIfSlowModeRefused } from '../stores/chatSlowModeStore';
 import { twitchRoomLogin } from './providerKey';
 import type { ProviderId } from '../types/providers';
@@ -37,7 +38,7 @@ export async function sendToSource(
     // The shared store path sends via Helix with the real broadcaster and
     // sender ids and adds the optimistic copy to the slice.
     const cu = useAppStore.getState().currentUser;
-    if (!cu?.user_id) throw new Error('Sign in to Twitch to send a message.');
+    if (!cu?.user_id) throw new Error(translate('send-to-source-sign-in-twitch'));
     const outcome = await sendChannelMessage(
       twitchRoomLogin(c.channel),
       text,
@@ -50,7 +51,7 @@ export async function sendToSource(
       senderAccount,
     );
     throwIfSlowModeRefused(outcome);
-    if (!outcome) throw new Error('Chat is not connected.');
+    if (!outcome) throw new Error(translate('send-to-source-not-connected'));
     throwIfLineRefused(outcome);
   } else {
     // YouTube and TikTok live chat have no reply threads, so a reply becomes an
@@ -67,10 +68,10 @@ export async function sendToSource(
       });
     } catch (err) {
       const words = typeof err === 'string' ? err : err instanceof Error ? err.message : '';
-      throw new SourceSendRefused(key, words.trim() || 'Message not sent');
+      throw new SourceSendRefused(key, words.trim() || translate('send-to-source-not-sent'));
     }
     if (outcome && outcome.is_sent === false) {
-      throw new SourceSendRefused(key, outcome.drop_reason || 'Message not sent');
+      throw new SourceSendRefused(key, outcome.drop_reason || translate('send-to-source-not-sent'));
     }
   }
 }
@@ -86,6 +87,9 @@ export class SourceSendRefused extends Error {
 }
 
 export function sourceRefusedNote(err: SourceSendRefused, typed?: string): void {
-  const words = typed ? ` It said: ${typed}` : '';
-  injectSystemMessage(err.key, `Your message was not sent: ${err.reason.replace(/\.$/, '')}.${words}`, undefined, systemSourceFor(err.key));
+  const reason = err.reason.replace(/\.$/, '');
+  const text = typed
+    ? translate('send-to-source-refused-with-text', { reason, text: typed })
+    : translate('send-to-source-refused', { reason });
+  injectSystemMessage(err.key, text, undefined, systemSourceFor(err.key));
 }

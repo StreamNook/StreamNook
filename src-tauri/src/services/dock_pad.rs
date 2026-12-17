@@ -11,6 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::services::command_catalog::{lock_for, Builtin, UserCommand, BUILTINS};
+use crate::services::i18n::t;
 use crate::services::slash_dispatch::{custom_command_wins, expand_with, find_user_command, resolve_alias, script_steps};
 // `script_steps` answers `ScriptRefusal` on a refused script: the pad treats it as running nothing.
 
@@ -79,7 +80,7 @@ fn lock(b: &Builtin, role: Option<&str>) -> Option<String> {
     let is_mod = matches!(role, "broadcaster" | "moderator" | "moderator_editor");
     let is_broadcaster = role == "broadcaster";
     if b.category == "Channel" && role == "viewer" {
-        return Some("Needs a moderator or editor in this channel".to_string());
+        return Some(t("rs-dock-pad-lock-mod-or-editor"));
     }
     lock_for(b.category, is_mod, is_broadcaster).map(str::to_string)
 }

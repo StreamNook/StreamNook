@@ -13,7 +13,7 @@ import type {
 import { deliveryOf } from '../../utils/whisperDelivery';
 import { formatShortCount } from '../../utils/streamStats';
 import { formatWhen } from '../../utils/formatWhen';
-import { t as translate, type TranslateFn } from '../../i18n';
+import type { TranslateFn } from '../../i18n';
 
 export type SortOption = 'recent' | 'name' | 'unread';
 
@@ -43,7 +43,7 @@ const DELIVERY_WORD_KEYS: Record<WhisperDelivery, string> = {
 
 /** Where one of your sends stands, or nothing (theirs, or one sent before
  *  StreamNook tracked sends). */
-export function deliveryLabel(m: StoredWhisperMessage, t: TranslateFn = translate): string {
+export function deliveryLabel(m: StoredWhisperMessage, t: TranslateFn): string {
   if (!m.is_sent || m.delivery === null || m.delivery === undefined) return '';
   const state = deliveryOf(m);
   return state ? t(DELIVERY_WORD_KEYS[state]) : '';
@@ -54,7 +54,7 @@ export const canRetry = (m: StoredWhisperMessage): boolean =>
   m.is_sent && m.delivery !== null && m.delivery !== undefined && deliveryOf(m) === 'not_delivered';
 
 /** The line under a whisper Twitch cut short, or nothing. */
-export const cutWords = (m: StoredWhisperMessage, t: TranslateFn = translate): string | null =>
+export const cutWords = (m: StoredWhisperMessage, t: TranslateFn): string | null =>
   typeof m.cut_to === 'number' ? t('whisper-view-cut', { count: m.cut_to }) : null;
 
 /** Oldest first, by time then id, the order Rust keeps. */
@@ -153,7 +153,7 @@ export const archiveSyncing = (payload: unknown): boolean =>
   !!payload && typeof payload === 'object' && (payload as { syncing?: unknown }).syncing === true;
 
 /** What the refresh button's answer says, or nothing worth saying. */
-export function syncStatusWords(outcome: WhisperSyncOutcome, t: TranslateFn = translate): string | null {
+export function syncStatusWords(outcome: WhisperSyncOutcome, t: TranslateFn): string | null {
   switch (outcome.outcome) {
     case 'done':
       return outcome.added > 0 ? t('whisper-view-sync-added', { count: outcome.added }) : t('whisper-view-sync-up-to-date');
@@ -198,7 +198,7 @@ const startOfDay = (ms: number): number => {
 /** The line above a day's first message: "Today · 9:41 PM", "Yesterday",
  *  a weekday within the week, else the date (with the year when it is not
  *  this one). */
-export function dayLabel(atMs: number, nowMs: number, t: TranslateFn = translate): string {
+export function dayLabel(atMs: number, nowMs: number, t: TranslateFn): string {
   const days = Math.round((startOfDay(nowMs) - startOfDay(atMs)) / 86_400_000);
   if (days <= 0) return t('whisper-view-today', { time: clock(atMs) });
   if (days === 1) return t('whisper-view-yesterday');
@@ -225,7 +225,7 @@ export type ThreadItem =
 
 /** The thread as drawn: day lines (and a time line after a long pause), and
  *  each message knowing its place in its run. Oldest first. */
-export function threadLayout(messages: StoredWhisperMessage[], nowMs: number, t: TranslateFn = translate): ThreadItem[] {
+export function threadLayout(messages: StoredWhisperMessage[], nowMs: number, t: TranslateFn): ThreadItem[] {
   const out: ThreadItem[] = [];
   let prev: StoredWhisperMessage | null = null;
   messages.forEach((m, i) => {
@@ -247,7 +247,7 @@ export function threadLayout(messages: StoredWhisperMessage[], nowMs: number, t:
 }
 
 /** "Live · Just Chatting · 1.2K watching", or nothing while offline. */
-export function liveLine(live: WhisperLiveNow | null | undefined, t: TranslateFn = translate): string | null {
+export function liveLine(live: WhisperLiveNow | null | undefined, t: TranslateFn): string | null {
   if (!live) return null;
   const parts = [t('whisper-view-live')];
   if (live.category.trim()) parts.push(live.category.trim());
@@ -257,7 +257,7 @@ export function liveLine(live: WhisperLiveNow | null | undefined, t: TranslateFn
 
 /** The header's quiet line about the sync: running, or when it last ended
  *  while this window watched (just "Synced with Twitch" before that). */
-export function syncLine(syncing: boolean, syncedAtMs: number | null, nowMs: number, t: TranslateFn = translate): string {
+export function syncLine(syncing: boolean, syncedAtMs: number | null, nowMs: number, t: TranslateFn): string {
   if (syncing) return t('whisper-view-syncing');
   if (syncedAtMs === null) return t('whisper-view-synced');
   const minutes = Math.floor((nowMs - syncedAtMs) / 60_000);

@@ -334,7 +334,7 @@ const StreamContextMenuOpen: React.FC = () => {
     const isFavorite = isFavoriteNow(favoriteRef);
     const hasRoomForMultiNook = slots.length < 25;
     const gridProvider = streamProvider(stream);
-    const providerRefusal = gridRefusal(gridProvider);
+    const providerRefusal = gridRefusal(gridProvider, t);
     const canAddToGrid = hasRoomForMultiNook && !providerRefusal;
     const canQueue = isPlayableQueueProvider(gridProvider);
     const inQueue = canQueue && isChannelQueued(queueItems, stream);

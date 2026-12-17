@@ -50,9 +50,11 @@ use cosmic_text::{
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 use log::debug;
+use sn_i18n::{FluentValue, LocaleId};
 
+use crate::services::i18n::{self, t, t_args};
 use crate::services::member_profile::tile_number;
-use crate::services::twitch_recap_story::{CachedStory, RecapCard, SingleFlight};
+use crate::services::twitch_recap_story::{CachedStory, RecapCard, RecapStat, SingleFlight};
 
 static INTER_TTF: &[u8] = include_bytes!("../../assets/fonts/InterVariable.ttf");
 
@@ -124,8 +126,8 @@ pub(crate) struct ShareStreamNook {
     pub hours_text: String,
     pub hours_label: String,
     pub member_text: Option<String>,
-    /// (value, label), zeros already left out.
-    pub stats: Vec<(String, String)>,
+    /// Keyed stats (`streams`, `messages`, `points`, `accolades`), zeros already left out.
+    pub stats: Vec<RecapStat>,
     pub favorite: Option<ShareFavorite>,
     pub emotes: Vec<ShareEmote>,
 }
@@ -136,11 +138,7 @@ impl ShareStreamNook {
             hours_text: sn.hours_text.clone(),
             hours_label: sn.hours_label.clone(),
             member_text: sn.member_text.clone(),
-            stats: sn
-                .stats
-                .iter()
-                .map(|s| (s.value_text.clone(), s.label.clone()))
-                .collect(),
+            stats: sn.stats.clone(),
             favorite: sn.favorite.as_ref().map(|f| ShareFavorite {
                 name: f.name.clone(),
                 login: f.login.clone(),
@@ -649,7 +647,7 @@ impl Canvas {
     fn new(db: fontdb::Database) -> Canvas {
         Canvas {
             img: RgbaImage::new(WIDTH, HEIGHT),
-            fs: FontSystem::new_with_locale_and_db("en-US".into(), db),
+            fs: FontSystem::new_with_locale_and_db(i18n::locale().code().into(), db),
             cache: SwashCache::new(),
         }
     }
@@ -844,10 +842,6 @@ const SPARKLES: [(f32, f32, f32, f32); 6] = [
     (1036.0, 1480.0, 10.0, 0.8),
     (38.0, 1700.0, 16.0, 0.6),
 ];
-
-fn words(n: i64, one: &str, many: &str) -> String {
-    (if n == 1 { one } else { many }).to_string()
-}
 
 /// The story's dark stage: near black, lit by the picture's two colors from
 /// opposite corners, a few sparkles in the margins.
@@ -1287,7 +1281,17 @@ impl Panel {
             Panel::Haul => {
                 let Some(haul) = &m.haul else { return };
                 glass(&mut c.img, LEFT, y, INNER_W as u32, h, COL_A);
-                kicker(c, &format!("YOUR {} HAUL", m.year), LEFT + 32, y + 28, COL_A);
+                let year_text = m.year.to_string();
+                kicker(
+                    c,
+                    &t_args(
+                        "rs-recap-share-image-haul-kicker",
+                        &[("year", FluentValue::from(year_text.as_str()))],
+                    ),
+                    LEFT + 32,
+                    y + 28,
+                    COL_A,
+                );
                 let left = c.pill_left_of(&haul.rank.to_uppercase(), PILL_SMALL, RIGHT - 28, y + 20, COL_A);
                 if let Some(place) = &haul.place_text {
                     c.pill_left_of(place, PILL_SMALL, left - 12, y + 20, COL_B);
@@ -1309,7 +1313,7 @@ impl Panel {
             Panel::Memes => {
                 let Some(memes) = &m.memes else { return };
                 glass(&mut c.img, LEFT, y, INNER_W as u32, h, MEME_A);
-                kicker(c, "MEME FLUENCY", LEFT + 32, y + 28, MEME_A);
+                kicker(c, &t("rs-recap-share-image-meme-fluency-kicker"), LEFT + 32, y + 28, MEME_A);
                 c.pill_left_of(&memes.verdict.to_uppercase(), PILL_SMALL, RIGHT - 28, y + 20, MEME_A);
                 let x = big_number(c, &memes.known_text, y + 66, MEME_A, MEME_B);
                 // One line, centered on the number's capitals.
@@ -1344,7 +1348,7 @@ impl Panel {
                 });
                 ringed(&mut c.img, pic, LEFT + 28 + 53, y + 70, 84, 5.0, SN_A, SN_B);
                 let tx = LEFT + 158;
-                kicker(c, "MOST WATCHED ON STREAMNOOK", tx, y + 28, SN_A);
+                kicker(c, &t("rs-recap-share-image-most-watched-kicker"), tx, y + 28, SN_A);
                 let hours_w = c.measure(&fav.hours_text, HOURS_SIDE).width.ceil() as i32;
                 c.text_right(&fav.hours_text, HOURS_SIDE, RIGHT - 32, y + 72);
                 let shown = c.shown_name(&fav.name, &fav.login, LINE_BIG);
@@ -1354,7 +1358,7 @@ impl Panel {
             Panel::Emotes => {
                 let Some(sn) = &m.sn else { return };
                 glass(&mut c.img, LEFT, y, INNER_W as u32, h, SN_A);
-                kicker(c, "YOUR TOP EMOTES ON STREAMNOOK", LEFT + 32, y + 28, SN_A);
+                kicker(c, &t("rs-recap-share-image-top-emotes-kicker"), LEFT + 32, y + 28, SN_A);
                 let n = sn.emotes.len().min(6) as i32;
                 let gap = if n > 1 { ((INNER_W as i32 - 64 - n * EMOTE as i32) / (n - 1)).min(48) } else { 0 };
                 for i in 0..n {
@@ -1438,32 +1442,41 @@ fn draw_twitch(c: &mut Canvas, m: &ShareCardModel, im: &Images) {
     let (a, b) = (TW_A, TW_B);
     stage(&mut c.img, a, b);
     twitch_glyph(&mut c.img, LEFT, 87, 50, WHITE);
-    c.text("Twitch Recap", TITLE, LEFT + 68, 84);
+    c.text(&t("rs-recap-share-image-twitch-title"), TITLE, LEFT + 68, 84);
     c.pill_left_of(&m.year.to_string(), PILL, RIGHT, 84, b);
 
     let sub = c.login_line(m);
     let y = who(c, im.avatar.as_ref(), m, sub.as_deref(), 176, 220, a, b);
     let hours = tile_number(m.hours.max(0) as u64);
-    let label = format!("{} watched", words(m.hours, "hour", "hours"));
+    let label = t_args(
+        "rs-recap-share-image-hours-watched",
+        &[("count", FluentValue::from(m.hours.max(0)))],
+    );
     let y = hero(c, &hours, &label, y + 14, &[220.0, 190.0, 160.0, 130.0], a, b);
 
     let mut stats = Vec::new();
     if m.days > 0 {
         stats.push((
             tile_number(m.days as u64),
-            format!("{} watched", words(m.days, "day", "days")),
+            t_args(
+                "rs-recap-share-image-days-watched",
+                &[("count", FluentValue::from(m.days))],
+            ),
         ));
     }
     if m.messages > 0 {
         stats.push((
             tile_number(m.messages as u64),
-            format!("{} sent", words(m.messages, "message", "messages")),
+            t_args(
+                "rs-recap-share-image-messages-sent",
+                &[("count", FluentValue::from(m.messages))],
+            ),
         ));
     }
     let mut y = stat_tiles(c, &stats, y + 52, a, 2, 140) + 68;
 
     if let Some((first, rest)) = m.channels.split_first() {
-        kicker(c, "TOP CHANNELS", LEFT, y, b);
+        kicker(c, &t("rs-recap-share-image-top-channels-kicker"), LEFT, y, b);
         y = first_channel(c, first, im.channels.first().and_then(Option::as_ref), y + 40, a, b) + 34;
         if !rest.is_empty() {
             let pics = im.channels.get(1..).unwrap_or(&[]);
@@ -1484,7 +1497,7 @@ fn draw_twitch(c: &mut Canvas, m: &ShareCardModel, im: &Images) {
             }
             let tx = x + 20 + ART_W as i32 + 24;
             let room = (x + w - 24 - tx) as f32;
-            kicker(c, "TOP CATEGORY", tx, y + 44, b);
+            kicker(c, &t("rs-recap-share-image-top-category-kicker"), tx, y + 44, b);
             let big = c.fit_size(&category.name, &[40.0, 34.0, 28.0], 800, INK, room);
             let name = c.fit(&category.name, big, room);
             c.text(&name, big, tx, y + 84);
@@ -1498,7 +1511,7 @@ fn draw_twitch(c: &mut Canvas, m: &ShareCardModel, im: &Images) {
             }
             let tx = x + 20 + EMOTE as i32 + 24;
             let room = (x + w - 24 - tx) as f32;
-            kicker(c, "TOP EMOTE", tx, y + 44, b);
+            kicker(c, &t("rs-recap-share-image-top-emote-kicker"), tx, y + 44, b);
             let big = c.fit_size(&emote.code, &[40.0, 34.0, 28.0], 800, INK, room);
             let code = c.fit(&emote.code, big, room);
             c.text(&code, big, tx, y + 84);
@@ -1522,13 +1535,17 @@ fn draw_streamnook(c: &mut Canvas, m: &ShareCardModel, im: &Images) {
     sn_mark(&mut c.img, LEFT, 85, 52);
     c.text("StreamNook", TITLE, LEFT + 68, 84);
     // StreamNook's counters are all-time, never scoped to one Recap year.
-    c.pill_left_of("ALL TIME", PILL, RIGHT, 84, a);
+    c.pill_left_of(&t("rs-recap-share-image-all-time-pill"), PILL, RIGHT, 84, a);
 
     let sub = sn.member_text.clone().or_else(|| c.login_line(m));
     let y = who(c, im.avatar.as_ref(), m, sub.as_deref(), 160, 180, a, b);
     let y = hero(c, &sn.hours_text, &sn.hours_label, y + 4, &[190.0, 160.0, 130.0, 110.0], a, b);
 
-    let mut stats = sn.stats.clone();
+    let mut stats: Vec<(String, String)> = sn
+        .stats
+        .iter()
+        .map(|s| (s.value_text.clone(), s.label.clone()))
+        .collect();
     if let Some(supporter) = m.haul.as_ref().and_then(|h| h.supporter.clone()) {
         stats.push(supporter);
     }
@@ -1540,14 +1557,24 @@ fn draw_streamnook(c: &mut Canvas, m: &ShareCardModel, im: &Images) {
 }
 
 /// Clarifies a StreamNook all-time stat label when it sits beside Twitch's
-/// annual stats on the `Both` card.
-fn both_streamnook_stat_label(label: &str) -> String {
-    match label {
-        "streams watched" => "StreamNook streams".to_string(),
-        "stream watched" => "StreamNook stream".to_string(),
-        "messages sent" => "StreamNook messages".to_string(),
-        "message sent" => "StreamNook message".to_string(),
-        other => other.to_string(),
+/// annual stats on the `Both` card, keyed on `RecapStat.key` so it works in
+/// every locale.
+fn both_streamnook_stat_label(stat: &RecapStat) -> String {
+    let count = stat
+        .value_text
+        .replace(',', "")
+        .parse::<i64>()
+        .unwrap_or(2);
+    match stat.key.as_str() {
+        "streams" => t_args(
+            "rs-recap-share-image-both-streams",
+            &[("count", FluentValue::from(count))],
+        ),
+        "messages" => t_args(
+            "rs-recap-share-image-both-messages",
+            &[("count", FluentValue::from(count))],
+        ),
+        _ => stat.label.clone(),
     }
 }
 
@@ -1560,8 +1587,9 @@ fn draw_both(c: &mut Canvas, m: &ShareCardModel, im: &Images) {
     stage(&mut c.img, TW_A, SN_A);
     twitch_glyph(&mut c.img, LEFT, 87, 50, WHITE);
     sn_mark(&mut c.img, LEFT + 66, 85, 52);
-    c.text("Recap", TITLE, LEFT + 136, 84);
-    c.pill_left_of(&m.year.to_string(), PILL, RIGHT, 84, TW_B);
+    c.text(&t("rs-recap-share-image-both-title"), TITLE, LEFT + 136, 84);
+    let year_text = m.year.to_string();
+    c.pill_left_of(&year_text, PILL, RIGHT, 84, TW_B);
 
     let sub = c.login_line(m);
     let y = who(c, im.avatar.as_ref(), m, sub.as_deref(), 170, 170, TW_A, SN_A);
@@ -1569,30 +1597,80 @@ fn draw_both(c: &mut Canvas, m: &ShareCardModel, im: &Images) {
     let top = y + 28;
     let w = (INNER_W as i32 - PANEL_GAP) / 2;
     let twitch_hours = tile_number(m.hours.max(0) as u64);
-    let twitch_label = format!("{} in {}", words(m.hours, "hour", "hours"), m.year);
-    hero_tile(c, LEFT, top, w, "ON TWITCH", &twitch_hours, &twitch_label, TW_A, TW_B);
-    hero_tile(c, LEFT + w + PANEL_GAP, top, w, "ON STREAMNOOK", &sn.hours_text, "hours, all time", SN_A, SN_B);
+    let twitch_label = t_args(
+        "rs-recap-share-image-hours-in-year",
+        &[
+            ("count", FluentValue::from(m.hours.max(0))),
+            ("year", FluentValue::from(year_text.as_str())),
+        ],
+    );
+    let sn_hours_count = sn
+        .hours_text
+        .replace(',', "")
+        .parse::<i64>()
+        .unwrap_or(2);
+    let sn_hours_label = t_args(
+        "rs-recap-share-image-hours-all-time",
+        &[("count", FluentValue::from(sn_hours_count))],
+    );
+    hero_tile(
+        c,
+        LEFT,
+        top,
+        w,
+        &t("rs-recap-share-image-on-twitch-kicker"),
+        &twitch_hours,
+        &twitch_label,
+        TW_A,
+        TW_B,
+    );
+    hero_tile(
+        c,
+        LEFT + w + PANEL_GAP,
+        top,
+        w,
+        &t("rs-recap-share-image-on-streamnook-kicker"),
+        &sn.hours_text,
+        &sn_hours_label,
+        SN_A,
+        SN_B,
+    );
 
     let mut stats = Vec::new();
     if m.days > 0 {
         stats.push((
             tile_number(m.days as u64),
-            format!("{} watched", words(m.days, "day", "days")),
+            t_args(
+                "rs-recap-share-image-days-watched",
+                &[("count", FluentValue::from(m.days))],
+            ),
         ));
     }
     if m.messages > 0 {
         stats.push((
             tile_number(m.messages as u64),
-            format!("{} sent", words(m.messages, "message", "messages")),
+            t_args(
+                "rs-recap-share-image-messages-sent",
+                &[("count", FluentValue::from(m.messages))],
+            ),
         ));
     }
-    if let Some((val, label)) = sn.stats.first() {
-        stats.push((val.clone(), both_streamnook_stat_label(label)));
+    if let Some(first) = sn.stats.first() {
+        stats.push((first.value_text.clone(), both_streamnook_stat_label(first)));
     }
     let mut y = stat_tiles(c, &stats, top + HERO_TILE + 28, TW_B, 3, 130) + 40;
 
     if !m.channels.is_empty() {
-        kicker(c, &format!("TOP ON TWITCH IN {}", m.year), LEFT, y, TW_B);
+        kicker(
+            c,
+            &t_args(
+                "rs-recap-share-image-top-on-twitch-kicker",
+                &[("year", FluentValue::from(year_text.as_str()))],
+            ),
+            LEFT,
+            y,
+            TW_B,
+        );
         y = channel_row(c, &m.channels, &im.channels, 1, y + 40, 5, 88, TW_A, SN_A);
     }
 
@@ -1694,9 +1772,9 @@ pub(crate) type DrawKey = (String, i32, PictureKind);
 
 /// The latest picture per (account, year, kind), for the app's run.
 pub(crate) struct Kept {
-    drawn: Arc<Mutex<HashMap<DrawKey, Arc<Drawn>>>>,
-    /// One drawing at a time per key; a second ask joins it.
-    flights: SingleFlight<DrawKey, Result<Arc<Drawn>, String>>,
+    drawn: Arc<Mutex<HashMap<DrawKey, (LocaleId, Arc<Drawn>)>>>,
+    /// One drawing at a time per (key, locale); a second ask joins it.
+    flights: SingleFlight<(DrawKey, LocaleId), Result<Arc<Drawn>, String>>,
 }
 
 impl Kept {
@@ -1707,10 +1785,19 @@ impl Kept {
         }
     }
 
-    fn reusable(&self, key: &DrawKey, model: &ShareCardModel, purpose: Purpose) -> Option<Arc<Drawn>> {
+    fn reusable(
+        &self,
+        key: &DrawKey,
+        locale: LocaleId,
+        model: &ShareCardModel,
+        purpose: Purpose,
+    ) -> Option<Arc<Drawn>> {
         let drawn = self.drawn.lock().unwrap_or_else(|e| e.into_inner());
-        let kept = drawn.get(key)?;
-        (kept.model == *model && (kept.whole || purpose == Purpose::Share)).then(|| kept.clone())
+        let (kept_locale, kept) = drawn.get(key)?;
+        (*kept_locale == locale
+            && kept.model == *model
+            && (kept.whole || purpose == Purpose::Share))
+            .then(|| kept.clone())
     }
 
     /// The picture of `model` for `key`: the kept one when it still fits,
@@ -1727,14 +1814,15 @@ impl Kept {
         F: FnOnce(ShareCardModel) -> Fut,
         Fut: Future<Output = Result<Drawn, String>> + Send + 'static,
     {
-        if let Some(kept) = self.reusable(&key, &model, purpose) {
+        let locale = i18n::locale();
+        if let Some(kept) = self.reusable(&key, locale, &model, purpose) {
             return Ok(kept);
         }
         let drawn = self.drawn.clone();
         let at = key.clone();
         self.flights
             .run(
-                key,
+                (key, locale),
                 move || {
                     let fut = draw(model);
                     async move {
@@ -1742,7 +1830,7 @@ impl Kept {
                         drawn
                             .lock()
                             .unwrap_or_else(|e| e.into_inner())
-                            .insert(at, made.clone());
+                            .insert(at, (locale, made.clone()));
                         Ok(made)
                     }
                 },
@@ -1982,9 +2070,21 @@ mod tests {
                 hours_label: "hours watched on StreamNook".into(),
                 member_text: Some("Member #1,234".into()),
                 stats: vec![
-                    ("312".into(), "streams watched".into()),
-                    ("4,210".into(), "messages sent".into()),
-                    ("88,000".into(), "channel points collected".into()),
+                    RecapStat {
+                        key: "streams".into(),
+                        value_text: "312".into(),
+                        label: "streams watched".into(),
+                    },
+                    RecapStat {
+                        key: "messages".into(),
+                        value_text: "4,210".into(),
+                        label: "messages sent".into(),
+                    },
+                    RecapStat {
+                        key: "points".into(),
+                        value_text: "88,000".into(),
+                        label: "channel points collected".into(),
+                    },
                 ],
                 favorite: Some(ShareFavorite {
                     name: "Fav".into(),
@@ -2078,7 +2178,38 @@ mod tests {
         let room = 232.0;
         let fitted_style = c.fit_size("451,280", &[TILE_VALUE.size, 56.0, 48.0, 40.0], TILE_VALUE.weight, TILE_VALUE.color, room);
         assert_eq!(c.fit("451,280", fitted_style, room), "451,280");
-        assert_eq!(both_streamnook_stat_label("streams watched"), "StreamNook streams");
+        assert_eq!(
+            both_streamnook_stat_label(&RecapStat {
+                key: "streams".into(),
+                value_text: "312".into(),
+                label: "streams watched".into(),
+            }),
+            "StreamNook streams"
+        );
+        assert_eq!(
+            both_streamnook_stat_label(&RecapStat {
+                key: "streams".into(),
+                value_text: "1".into(),
+                label: "stream watched".into(),
+            }),
+            "StreamNook stream"
+        );
+        assert_eq!(
+            both_streamnook_stat_label(&RecapStat {
+                key: "messages".into(),
+                value_text: "4,210".into(),
+                label: "messages sent".into(),
+            }),
+            "StreamNook messages"
+        );
+        assert_eq!(
+            both_streamnook_stat_label(&RecapStat {
+                key: "points".into(),
+                value_text: "88,000".into(),
+                label: "channel points collected for you".into(),
+            }),
+            "channel points collected for you"
+        );
     }
 
     #[test]
@@ -2136,6 +2267,7 @@ mod tests {
             hours: 10,
             days: 2,
             messages: 3,
+            locale: None,
             story: RecapStory {
                 year: 2025,
                 years: vec![],

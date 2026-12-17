@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ARM_MS, isArmed, newArmingBook, noteShown } from './arming';
 import { heldSettledLine, keepAndQueue, keepInPlace, liftState, requestSettledLine, supersededLine, type LogRow } from './moderationList';
+import { t } from '../../i18n';
 
 const id = (r: { id: string }) => r.id;
 const row = (x: string) => ({ id: x, v: 1 });
@@ -34,19 +35,19 @@ describe('keepAndQueue', () => {
 
 describe('settled words', () => {
   it('match the card for held messages', () => {
-    expect(heldSettledLine({ status: 'approved', moderator: 'kay' })).toBe('Allowed by kay');
-    expect(heldSettledLine({ status: 'denied', moderator: 'kay' })).toBe('Denied by kay');
-    expect(heldSettledLine({ status: 'denied', moderator: '' })).toBe('Denied');
-    expect(heldSettledLine({ status: 'expired' })).toBe('Expired');
-    expect(heldSettledLine(undefined)).toBe('Expired');
+    expect(heldSettledLine({ status: 'approved', moderator: 'kay' }, t)).toBe('Allowed by kay');
+    expect(heldSettledLine({ status: 'denied', moderator: 'kay' }, t)).toBe('Denied by kay');
+    expect(heldSettledLine({ status: 'denied', moderator: '' }, t)).toBe('Denied');
+    expect(heldSettledLine({ status: 'expired' }, t)).toBe('Expired');
+    expect(heldSettledLine(undefined, t)).toBe('Expired');
   });
 
   it('name who answered an unban request', () => {
     const s = (action: string, by_name: string | null) => ({ request_id: 'r', user_id: 'u', by_id: null, by_name, action });
-    expect(requestSettledLine(s('approved', 'kay'))).toBe('Approved by kay');
-    expect(requestSettledLine(s('denied', 'kay'))).toBe('Denied by kay');
-    expect(requestSettledLine(s('unbanned', null))).toBe('Unbanned');
-    expect(requestSettledLine(undefined)).toBe('Answered');
+    expect(requestSettledLine(s('approved', 'kay'), t)).toBe('Approved by kay');
+    expect(requestSettledLine(s('denied', 'kay'), t)).toBe('Denied by kay');
+    expect(requestSettledLine(s('unbanned', null), t)).toBe('Unbanned');
+    expect(requestSettledLine(undefined, t)).toBe('Answered');
   });
 });
 
@@ -66,31 +67,31 @@ describe('recent actions', () => {
   it('a newer ban makes an older timeout stale', () => {
     const old = entry({});
     const ban = entry({ id: 'e2', action: 'ban', moderator: 'mod_b', at_ms: 2000 });
-    expect(supersededLine(old, [ban, old])).toBe('Now banned by mod_b');
-    expect(liftState(old, [ban, old], false)).toEqual({ kind: 'settled', line: 'Now banned by mod_b' });
-    expect(liftState(ban, [ban, old], false)).toEqual({ kind: 'live' });
+    expect(supersededLine(old, [ban, old], t)).toBe('Now banned by mod_b');
+    expect(liftState(old, [ban, old], false, t)).toEqual({ kind: 'settled', line: 'Now banned by mod_b' });
+    expect(liftState(ban, [ban, old], false, t)).toEqual({ kind: 'live' });
   });
 
   it('a newer timeout makes an older ban stale', () => {
     const ban = entry({ action: 'ban' });
     const timeout = entry({ id: 'e2', moderator: 'mod_b', at_ms: 2000 });
-    expect(supersededLine(ban, [timeout, ban])).toBe('Now timed out by mod_b');
+    expect(supersededLine(ban, [timeout, ban], t)).toBe('Now timed out by mod_b');
   });
 
   it('a lifted timeout says so, not unbanned', () => {
     const old = entry({});
     const lifted = entry({ id: 'e2', action: 'untimeout', moderator: 'mod_b', at_ms: 2000, liftable: false });
-    expect(supersededLine(old, [lifted, old])).toBe('Timeout lifted by mod_b');
+    expect(supersededLine(old, [lifted, old], t)).toBe('Timeout lifted by mod_b');
   });
 
   it('another chatter or an older action never settles a row', () => {
     const e = entry({ at_ms: 2000 });
-    expect(supersededLine(e, [entry({ id: 'x', target_id: '7', at_ms: 3000 }), entry({ id: 'y', at_ms: 500 })])).toBeNull();
+    expect(supersededLine(e, [entry({ id: 'x', target_id: '7', at_ms: 3000 }), entry({ id: 'y', at_ms: 500 })], t)).toBeNull();
   });
 
   it('a timeout that ran out has nothing to lift', () => {
-    expect(liftState(entry({}), [], true)).toEqual({ kind: 'settled', line: 'Timeout ended' });
-    expect(liftState(entry({ liftable: false }), [], false)).toEqual({ kind: 'none' });
+    expect(liftState(entry({}), [], true, t)).toEqual({ kind: 'settled', line: 'Timeout ended' });
+    expect(liftState(entry({ liftable: false }), [], false, t)).toEqual({ kind: 'none' });
   });
 });
 

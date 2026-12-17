@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { t } from '../i18n';
+import { formatNow } from '../i18n/format';
 import { missingCodecsWords, missingTwitchCodecs } from './codecPreference';
 
 describe('missingTwitchCodecs', () => {
@@ -22,6 +24,6 @@ describe('missingTwitchCodecs', () => {
   });
 
   it('says what is missing in plain words', () => {
-    expect(missingCodecsWords(['H.264', 'AAC'])).toContain("can't decode H.264 and AAC");
+    expect(missingCodecsWords(['H.264', 'AAC'], t, formatNow())).toContain("can't decode H.264 and AAC");
   });
 });

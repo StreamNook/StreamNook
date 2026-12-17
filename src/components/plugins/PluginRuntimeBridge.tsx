@@ -18,7 +18,7 @@ export const LOGIN_PROMPT_BUTTONS: { labelKey: string; decision: ConsentDecision
   { labelKey: 'plugin-login-prompt-always-allow', decision: 'always', accent: false },
 ];
 
-export function stoppedAfterCrashingMessage(name: string, t: TranslateFn = translate): string {
+export function stoppedAfterCrashingMessage(name: string, t: TranslateFn): string {
   return t('plugin-stopped-after-crashing', { name });
 }
 
@@ -63,7 +63,7 @@ const PluginRuntimeBridge = () => {
         'plugin://disabled-after-failures',
         (event) => {
           const { plugin_id, name } = event.payload;
-          addToast(stoppedAfterCrashingMessage(name), 'error', {
+          addToast(stoppedAfterCrashingMessage(name, translate), 'error', {
             label: translate('common-turn-on'),
             onClick: () => {
               void (async () => {

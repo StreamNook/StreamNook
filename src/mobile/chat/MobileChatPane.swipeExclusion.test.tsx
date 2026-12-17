@@ -57,6 +57,7 @@ vi.mock('../../stores/chatConnectionStore', () => ({
   useChannelChat: () => ({
     messages: [],
     isConnected: true,
+    isStale: false,
     error: null,
     roomState: {},
     userBadges: metaState.userBadges as string | null,
@@ -70,12 +71,12 @@ vi.mock('../../stores/chatConnectionStore', () => ({
   useChannelEmotes: () => null,
 }));
 vi.mock('../../stores/localChatViewStore', () => ({
-  LOCAL_VIEW_LABEL: {
-    mod: 'Mods only',
-    sub: 'Subs only',
-    nobots: 'Hide bots',
-    nocmds: 'Hide commands',
-    ascii: 'ASCII only',
+  LOCAL_VIEW_LABEL_KEY: {
+    mod: 'local-chat-view-store-mods-only',
+    sub: 'local-chat-view-store-subs-only',
+    nobots: 'local-chat-view-store-hide-bots',
+    nocmds: 'local-chat-view-store-hide-commands',
+    ascii: 'local-chat-view-store-ascii-only',
   },
   passesLocalViews: () => true,
   useActiveLocalViews: () => [],

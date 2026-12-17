@@ -9,6 +9,7 @@
 // overlay only floats over borderless-windowed games.
 
 import { invoke } from '@tauri-apps/api/core';
+import { t as translate } from '../i18n';
 
 export interface OpenChatOverlayOptions {
   channel: string;
@@ -26,7 +27,7 @@ export async function openChatOverlayWindow(options: OpenChatOverlayOptions): Pr
   });
   if (outcome === 'limit_reached') {
     const { useAppStore } = await import('../stores/AppStore');
-    useAppStore.getState().addToast('Four chat overlays are open. Close one to float another.', 'info');
+    useAppStore.getState().addToast(translate('chat-overlay-window-limit-reached'), 'info');
   }
   return outcome;
 }

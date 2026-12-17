@@ -33,6 +33,7 @@ vi.mock('../utils/platform', () => ({ IS_MAC: false, IS_MOBILE: false }));
 const { registerPlayerControls } = await import('./playerControls');
 const { getBindableCommand } = await import('./commands');
 const { attachPauseRoutes, CLICK_TOGGLE_DELAY_MS, releaseTypingFocus } = await import('../utils/pauseRoutes');
+const { t } = await import('../i18n');
 const { getStaticItems } = await import('../utils/commandPaletteSources');
 
 describe('pause routes', () => {
@@ -120,7 +121,7 @@ describe('pause routes', () => {
       speedDown: vi.fn(),
       goLive: vi.fn(),
     });
-    const row = getStaticItems().find((item) => item.id === 'player.playPause');
+    const row = getStaticItems(t).find((item) => item.id === 'player.playPause');
     expect(row).toBeDefined();
     void row?.run();
     expect(togglePlay).toHaveBeenCalledTimes(1);

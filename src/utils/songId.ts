@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import {
   captureStreamSamples,
   AUDIO_GRAPH_SUPPORTED,
-  AUDIO_GRAPH_REFUSAL,
+  AUDIO_GRAPH_REFUSAL_KEY,
 } from './audioBoost';
 import { getActiveVideo, sourceOfVideo, type PlayerSource } from './activeVideo';
 import { Logger } from './logger';
@@ -10,6 +10,7 @@ import { beginListening, isListening } from './songListening';
 import { publishSongResult } from './songResult';
 import { mainChatRoom, useAppStore } from '../stores/AppStore';
 import { injectSystemMessage, systemSourceFor, useChatConnectionStore } from '../stores/chatConnectionStore';
+import { t as translate } from '../i18n';
 import { DEFAULT_SONG_ID } from '../types';
 
 export interface SongProvider {
@@ -114,18 +115,18 @@ export async function recognizeNowPlaying(
   if (isListening()) return { status: 'busy' };
   const target = video ?? getActiveVideo();
   if (!target) {
-    return { status: 'error', message: 'No stream is playing.' };
+    return { status: 'error', message: translate('song-id-no-stream') };
   }
   // Recognition listens through the same Web Audio tap Audio Boost uses, so it
   // is closed wherever that tap is. Answering with the real reason beats
   // "could not capture the stream audio", which reads like a transient failure
   // worth retrying.
   if (!AUDIO_GRAPH_SUPPORTED) {
-    return { status: 'error', message: AUDIO_GRAPH_REFUSAL };
+    return { status: 'error', message: translate(AUDIO_GRAPH_REFUSAL_KEY) };
   }
   if (target.paused || target.muted || target.readyState < 2) {
     // Muted captures silence; paused has nothing to capture.
-    return { status: 'error', message: 'Play the stream (unmuted) first.' };
+    return { status: 'error', message: translate('song-id-play-unmuted') };
   }
 
   const cfg = {
@@ -169,12 +170,12 @@ export async function recognizeNowPlaying(
       } catch (e) {
         if (signal.aborted) return { status: 'canceled' };
         Logger.warn('[SongId] capture failed:', e);
-        lastError = 'Could not capture the stream audio.';
+        lastError = translate('song-id-capture-failed');
         continue;
       }
       if (signal.aborted) return { status: 'canceled' };
       if (!pcm || pcm.length < 16000) {
-        lastError = 'Could not capture enough audio.';
+        lastError = translate('song-id-not-enough-audio');
         continue;
       }
 
@@ -233,10 +234,10 @@ export function announceSong(result: RecognizeResult, room: string | null = null
   if (isQuietResult(result)) return false;
   const posted =
     result.status === 'match'
-      ? emitSongMessage(room, `♪ ${result.song.title} by ${result.song.artist}`, result.song)
+      ? emitSongMessage(room, translate('song-id-match', { title: result.song.title, artist: result.song.artist }), result.song)
       : result.status === 'no-match'
-        ? emitSongMessage(room, "Couldn't identify the song. Try again when the music is clearer.")
-        : emitSongMessage(room, `Song ID: ${result.message}`);
+        ? emitSongMessage(room, translate('song-id-no-match'))
+        : emitSongMessage(room, translate('song-id-error', { message: result.message }));
   // The answer also shows for a moment over that chat's composer, where the
   // listening strip was: only where it was posted, never over a chat that is
   // gone.

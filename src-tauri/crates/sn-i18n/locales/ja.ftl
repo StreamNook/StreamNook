@@ -10592,3 +10592,5183 @@ alert-type-emote_drops-title = エモートのDrops
 alert-type-emote_drops-detail = 新しくもらえるエモートが出たとき、始めたものが終わる前
 settings-row-emote-drops = エモートのDrops
 settings-desc-when-a-new-emote-you-b8fe = 新しくもらえるエモートが出たとき、始めたものが終わる前
+
+# MultiNook（タイル、レイアウト選択、プリセット、分割ハンドル、タイルメニュー、ツールバー、チュートリアル）
+
+multi-nook-channel-result-row-live = ライブ
+
+multi-nook-cell-pick-another-quality = 歯車から別の画質を選んでください
+multi-nook-cell-raided = { $name } がレイドしました
+multi-nook-cell-in-multinook = MultiNook に表示中
+multi-nook-cell-add-to-multinook = MultiNook に追加
+multi-nook-cell-show-stream-again = このタイルの配信を再表示
+multi-nook-cell-drag-reposition = ドラッグして配信を移動
+multi-nook-cell-pip-move-tip = ドラッグで移動 · ダブルクリックでリセット
+multi-nook-cell-pip-move-aria = ドラッグしてオーバーレイを移動
+multi-nook-cell-focused-stream = フォーカス中の配信
+multi-nook-cell-follow-checking = フォロー状況を確認中...
+multi-nook-cell-follow-processing = 処理中...
+multi-nook-cell-unfollow-armed = もう一度押すと { $name } のフォローを解除します
+multi-nook-cell-unfollow = { $name } のフォローを解除
+multi-nook-cell-follow = { $name } をフォロー
+multi-nook-cell-gift-sub = { $name } のコミュニティにサブスクをギフト
+multi-nook-cell-resub =
+    { $name } のサブスクを再開（{ $months ->
+       *[other] { $months }か月
+    }）
+multi-nook-cell-sub = { $name } をサブスク
+multi-nook-cell-sub-badge = サブスクバッジ
+multi-nook-cell-make-main = メインにする
+multi-nook-cell-pop-out = 別ウィンドウにポップアウト
+multi-nook-cell-back-to-grid-tip = グリッドに戻る · ダブルクリックまたは Esc
+multi-nook-cell-spotlight-tip = スポットライト · ダブルクリック
+multi-nook-cell-dock-tip = タブとしてドッキング（上部で再生継続）
+multi-nook-cell-close-stream = 配信を閉じる
+multi-nook-cell-boost-own = この配信のみに設定されています。
+multi-nook-cell-boost-matching = メインプレーヤーと同じ設定です。ここでの変更はこの配信のみに適用されます。
+multi-nook-cell-boost-match-main = メインプレーヤーに合わせる
+multi-nook-cell-pip-resize-tip = ドラッグでサイズ変更 · ダブルクリックでリセット
+multi-nook-cell-pip-resize-aria = オーバーレイのサイズを変更
+
+multi-nook-layout-picker-mode-grid = グリッド
+multi-nook-layout-picker-mode-grid-detail = すべての配信を同じサイズで表示
+multi-nook-layout-picker-mode-main-row = メイン＋下段
+multi-nook-layout-picker-mode-main-row-detail = 大きな配信を1つ、残りを下に配置
+multi-nook-layout-picker-mode-main-column = メイン＋横列
+multi-nook-layout-picker-mode-main-column-detail = 大きな配信を1つ、残りを横に配置
+multi-nook-layout-picker-mode-sliced = 分割
+multi-nook-layout-picker-mode-sliced-detail = 横並びで、各配信に専用のチャットを表示
+multi-nook-layout-picker-mode-pip = PiP オーバーレイ
+multi-nook-layout-picker-mode-pip-detail = メイン配信1つ、残りを上に重ねて表示
+multi-nook-layout-picker-cap-same = そのまま
+multi-nook-layout-picker-layout = レイアウト
+multi-nook-layout-picker-reset-sizes = サイズをリセット
+multi-nook-layout-picker-stream-count =
+    { $count ->
+       *[other] { $count } 件の配信
+    }
+multi-nook-layout-picker-mode-aria = { $label }：{ $detail }
+multi-nook-layout-picker-small-streams = サブ配信
+multi-nook-layout-picker-space-percent = スペースの { $percent }%
+multi-nook-layout-picker-smaller = 小さく
+multi-nook-layout-picker-larger = 大きく
+multi-nook-layout-picker-small-play-at = サブ配信の再生画質
+multi-nook-layout-picker-cap-hint-on = 帯域幅と CPU の消費を抑えます。サブ配信をメインにすると元の画質に戻ります。
+multi-nook-layout-picker-cap-hint-off = 各配信がそれぞれの画質を保ちます。
+
+multi-nook-presets-title = プリセット
+multi-nook-presets-active-tip = プリセット: { $name }
+multi-nook-presets-header-count = プリセット · { $count }
+multi-nook-presets-new-preset = 新しいプリセット
+multi-nook-presets-edit-preset = プリセットを編集
+multi-nook-presets-now-playing = 再生中
+multi-nook-presets-stop-tip = プリセットを停止（配信をすべて閉じ、プリセットは保存したままにします）
+multi-nook-presets-empty-title = プリセットはまだありません
+multi-nook-presets-empty-desc = よく一緒に見る配信者をまとめて保存し、ワンクリックで開けます。
+multi-nook-presets-save-current-tip = 現在のグリッドをプリセットとして保存
+multi-nook-presets-add-streams-first = 先に配信を追加してください
+multi-nook-presets-save-current = 現在のグリッドを保存
+multi-nook-presets-playing-now = 再生中
+multi-nook-presets-stream-count =
+    { $count ->
+       *[other] { $count } 件の配信
+    }
+multi-nook-presets-delete-confirm-prompt = 削除？
+multi-nook-presets-confirm-delete = 削除を確定
+multi-nook-presets-load-replace = 読み込む（グリッドを置き換え）
+multi-nook-presets-load-append = 現在のグリッドに追加
+multi-nook-presets-duplicate = 複製
+multi-nook-presets-set-icon = プリセットアイコンを設定
+multi-nook-presets-name-placeholder = プリセット名（例: FNCS、ALGS）
+multi-nook-presets-add-streamers-placeholder = 配信者を追加...
+multi-nook-presets-following-live = フォロー中 · ライブ
+multi-nook-presets-live-now = 配信中
+multi-nook-presets-all-channels = すべてのチャンネル
+multi-nook-presets-direct-add = <name>{ $channel }</name> を追加
+multi-nook-presets-direct-add-provider = <name>{ $channel }</name>（{ $provider }）を追加
+multi-nook-presets-searching-twitch = Twitch を検索中...
+multi-nook-presets-no-channels-found = 「{ $query }」に一致するチャンネルはありません
+multi-nook-presets-no-followed-live = フォロー中の配信者はオフラインです。入力して検索できます。
+multi-nook-presets-type-to-search = 入力して任意のチャンネルを検索
+multi-nook-presets-in-preset = このプリセット内
+multi-nook-presets-in-preset-count = このプリセット内 · { $count }
+multi-nook-presets-search-above-hint = 上から検索して配信者を追加してください。
+multi-nook-presets-create = 作成
+multi-nook-presets-choose-icon = アイコンを選択
+multi-nook-presets-use-default = デフォルトを使う
+multi-nook-presets-tab-game = ゲーム
+multi-nook-presets-tab-channel = チャンネル
+multi-nook-presets-search-categories-placeholder = ゲームカテゴリーを検索...
+multi-nook-presets-searching = 検索中...
+multi-nook-presets-no-categories = 「{ $query }」のカテゴリーはありません
+multi-nook-presets-search-game-hint = ゲームを検索してカバー画像をアイコンに使えます。
+multi-nook-presets-add-channels-first = 先にプリセットへチャンネルを追加してから、アイコンを選んでください。
+
+multi-nook-split-gutters-resize-main-strip = メイン配信とサブ列のサイズを変更
+multi-nook-split-gutters-resize-columns = { $first } 列目と { $second } 列目のサイズを変更
+multi-nook-split-gutters-resize-rows = { $first } 行目と { $second } 行目のサイズを変更
+multi-nook-split-gutters-resize-video-chat = 映像とチャットの高さを変更
+multi-nook-split-gutters-resize-tip = ドラッグでサイズ変更 · ダブルクリックでリセット
+
+multi-nook-tile-menu-pip-failed = この配信のピクチャーインピクチャーを切り替えられませんでした
+multi-nook-tile-menu-view-profile = プロフィールを見る
+multi-nook-tile-menu-watch-only-this = この配信だけを見る
+multi-nook-tile-menu-leave-grid-keep-watching = グリッドを閉じて視聴を続ける
+multi-nook-tile-menu-closes-others = 他の配信を閉じ、このまま再生を続けます
+multi-nook-tile-menu-keeps-playing = 再読み込みなしで再生を続けます
+multi-nook-tile-menu-make-main = メインにする
+multi-nook-tile-menu-back-to-grid = グリッドに戻る
+multi-nook-tile-menu-spotlight = スポットライト
+multi-nook-tile-menu-exit-pip = ピクチャーインピクチャーを終了
+multi-nook-tile-menu-pip = ピクチャーインピクチャー
+multi-nook-tile-menu-focus-audio-chat = 音声とチャットをフォーカス
+multi-nook-tile-menu-dock-as-tab = タブとしてドッキング
+multi-nook-tile-menu-put-back = グリッドに戻す
+multi-nook-tile-menu-pop-out-stream = 配信をポップアウト
+multi-nook-tile-menu-pop-out-chat = チャットをポップアウト
+multi-nook-tile-menu-link-copied = リンクをコピーしました
+multi-nook-tile-menu-checking = 確認中...
+multi-nook-tile-menu-unfollow = フォロー解除
+multi-nook-tile-menu-follow = フォロー
+multi-nook-tile-menu-close-stream = 配信を閉じる
+
+multi-nook-toolbar-not-a-channel = 「{ $input }」はチャンネル名ではありません
+multi-nook-toolbar-browse-tip = 配信を止めずに探す
+multi-nook-toolbar-browse = 探す
+multi-nook-toolbar-exit-stop-tip = MultiNook を終了してすべての配信を停止
+multi-nook-toolbar-leave-tip = MultiNook を終了
+multi-nook-toolbar-exit = 終了
+multi-nook-toolbar-search-placeholder = ライブ配信を検索または選択...
+multi-nook-toolbar-grid-full = グリッドがいっぱいです（最大 25 件）
+multi-nook-toolbar-add-stream = 配信を追加
+multi-nook-toolbar-following-live = フォロー中 · ライブ
+multi-nook-toolbar-live-now = 配信中
+multi-nook-toolbar-offline = オフライン
+multi-nook-toolbar-all-channels = すべてのチャンネル
+multi-nook-toolbar-direct-restore = <name>{ $channel }</name> を復元
+multi-nook-toolbar-direct-restore-provider = <name>{ $channel }</name>（{ $provider }）を復元
+multi-nook-toolbar-direct-focus-popout = <name>{ $channel }</name> のポップアウトにフォーカス
+multi-nook-toolbar-direct-focus-popout-provider = <name>{ $channel }</name>（{ $provider }）のポップアウトにフォーカス
+multi-nook-toolbar-direct-add = <name>{ $channel }</name> を追加
+multi-nook-toolbar-direct-add-provider = <name>{ $channel }</name>（{ $provider }）を追加
+multi-nook-toolbar-searching = 検索中...
+multi-nook-toolbar-already-in-grid = { $channel } はすでにグリッドにあります
+multi-nook-toolbar-no-channels-found = 「{ $query }」に一致するチャンネルはありません
+multi-nook-toolbar-no-followed-live = フォロー中の配信者はオフラインです。入力して検索できます。
+multi-nook-toolbar-type-to-search = 入力して任意のチャンネルを検索
+multi-nook-toolbar-show-floating = フロート配信を表示
+multi-nook-toolbar-hide-floating = フロート配信を隠す
+multi-nook-toolbar-resync-tip = すべての配信を同期
+multi-nook-toolbar-unmute-all = すべての配信のミュートを解除
+multi-nook-toolbar-mute-all = すべての配信をミュート
+multi-nook-toolbar-hide-mod-logs = モデレーションログを非表示
+multi-nook-toolbar-show-mod-logs = モデレーションログを表示
+multi-nook-toolbar-chat-sliced-tip = 分割レイアウトでは各配信に専用のチャットが表示されます
+multi-nook-toolbar-show-chat = チャットを表示
+multi-nook-toolbar-hide-chat = チャットを非表示
+multi-nook-toolbar-release-to-dock = 放すとドッキング
+multi-nook-toolbar-drop-to-dock = ここにドロップしてタブとしてドッキング
+multi-nook-toolbar-tutorial-drag-restore = グリッドにドラッグして戻す
+multi-nook-toolbar-tutorial-pill-label = ドッキング体験
+multi-nook-toolbar-tutorial-restore = グリッドに戻す
+
+multi-nook-tutorial-add-title = 配信を追加
+multi-nook-tutorial-add-desc = 右上の <b>+</b> ボタンを使うか、配信を右クリック、または配信カード右上の<b>矢印</b>をクリックしてグリッドに追加できます。
+multi-nook-tutorial-focus-title = スマート音声フォーカス
+multi-nook-tutorial-focus-desc = 配信をクリックして<b>フォーカス</b>すると、その配信だけの音声が聞こえ、枠が淡く光ります。もう一度クリックすると、すべての配信の音声を同時に聴けます。
+multi-nook-tutorial-drag-title = ドラッグで並び替え
+multi-nook-tutorial-drag-desc = 配信の上部にあるハンドルをつかんで別の位置にドラッグします。他の配信は自動で場所を譲ります。
+multi-nook-tutorial-dock-title = ドッキング
+multi-nook-tutorial-dock-desc = ここで試してみましょう。このカードを上のツールバーへドラッグします。ドッキングした配信はタブとして再生され続けます。タブをクリックして戻すか、グリッドへドラッグして復元できます。
+multi-nook-tutorial-chat-title = チャット操作
+multi-nook-tutorial-chat-desc = チャットはフォーカス中の配信に連動します。チャット上部で別の配信を選んだり、ピン留めして固定したり、チャットを隠してグリッドを広くしたりできます。
+multi-nook-tutorial-layout-title = レイアウト
+multi-nook-tutorial-layout-desc = ツールバーのレイアウトボタンから、均等なグリッドや、メイン配信1つと残りを横・縦に並べる配置に切り替えられます。
+multi-nook-tutorial-spotlight-title = スポットライト
+multi-nook-tutorial-spotlight-desc = 配信をダブルクリックすると、グリッドいっぱいに拡大表示します。もう一度ダブルクリックするか Esc を押すと元に戻ります。
+multi-nook-tutorial-presets-title = プリセット
+multi-nook-tutorial-presets-desc = よく一緒に見る配信をブックマークボタンからプリセットとして保存しておけば、ワンクリックでまとめて開けます。
+multi-nook-tutorial-sync-title = 配信の再同期
+multi-nook-tutorial-sync-desc = ツールバーの円形矢印をクリックすると、すべての配信をライブからの同じ遅延にそろえます。MultiNook を閉じるまで同期した状態を保ちます。
+multi-nook-tutorial-release-restore = 放すと復元
+multi-nook-tutorial-drop-restore = ここにドロップしてグリッドに戻す
+multi-nook-tutorial-drag-rearrange = ドラッグで並び替え
+multi-nook-tutorial-welcome = MultiNook へようこそ
+multi-nook-tutorial-intro-open = 複数の配信を並べて視聴できます。右上の + ボタンから追加するか、上の<icon>アイコン</icon>をクリックして使い方を試してみてください。
+multi-nook-tutorial-intro-close = 複数の配信を並べて視聴できます。右上の + ボタンから追加するか、点灯中の<icon>アイコン</icon>をクリックしてサンドボックスを閉じられます。
+multi-nook-tutorial-sandbox = チュートリアル用サンドボックス
+
+# キーバインド、型、エントリーポイント、プラグインUI、フック、テーマ
+
+commands-no-live-followed = 現在ライブ中のフォローチャンネルはありません
+commands-open-command-palette = コマンドパレットを開く
+commands-open-command-palette-desc = 配信者、設定、スニペット、アクションを検索します。
+commands-open-settings = 設定を開く
+commands-show-shortcuts = キーボードショートカットを表示
+commands-show-shortcuts-desc = このショートカット設定ページを開きます。
+commands-theater-mode = シアターモード
+commands-theater-mode-desc-mac = アプリを画面いっぱいに表示します。視聴中は配信とドッキングされたチャットのみが表示されます。
+commands-theater-mode-desc = アプリをタスクバーの上まで画面いっぱいに表示します。視聴中は配信とドッキングされたチャットのみが表示されます。
+commands-keep-compact-on-top = コンパクトプレーヤーを最前面に表示
+commands-keep-compact-on-top-desc = コンパクト表示中、小さなプレーヤーを他のアプリの手前に固定し、ブラウザーをクリックしても隠れないようにします。
+commands-go-home = ホームへ移動
+commands-open-drops = Drops センターを開く
+commands-open-badges = バッジとペイントを開く
+commands-open-whispers = ウィスパーを開く
+commands-open-stream-queue = 配信キューを開く
+commands-play-next-in-queue = キューの次の配信を再生
+commands-stream-queue-empty = 配信キューは空です
+commands-clear-stream-queue = 配信キューをクリア
+commands-stream-queue-already-empty = 配信キューはすでに空です
+commands-stream-queue-cleared = 配信キューをクリアしました
+commands-refresh-followed = フォロー中の配信を更新
+commands-next-followed-stream = 次のフォロー配信
+commands-next-followed-stream-desc = フォロー中の次のライブチャンネルに切り替えます。
+commands-prev-followed-stream = 前のフォロー配信
+commands-prev-followed-stream-desc = フォロー中の前のライブチャンネルに切り替えます。
+commands-next-platform = 次のプラットフォーム
+commands-next-platform-desc = すべてのプラットフォーム表示と各プラットフォーム単独表示を順に切り替えます。
+commands-play-pause = 再生 / 一時停止
+commands-mute-unmute = ミュート / 解除
+commands-full-screen = フルスクリーン
+commands-full-screen-desc = 映像を画面いっぱいに表示します。チャットボタンまたは C キーでチャットを重ねて表示できます。
+commands-full-screen-chat = フルスクリーンチャット
+commands-full-screen-chat-desc = フルスクリーンを終了せずに、プレーヤー上へのチャット表示を切り替えます。
+commands-exit-full-screen = フルスクリーンを終了
+commands-exit-full-screen-desc = プレーヤーのフルスクリーンを終了します。メニュー・ダイアログ・入力欄が開いているときは Esc はそちらが優先されます。
+commands-compact-view = コンパクト表示
+commands-compact-view-desc = チャットなしで、コンパクト表示サイズの小さなプレーヤーにウィンドウを縮小します。
+commands-create-clip = クリップを作成
+commands-create-clip-desc = 視聴中の映像から約30秒のクリップを作成します（ライブ配信または VOD の現在位置）。
+commands-volume-up = 音量を上げる
+commands-volume-down = 音量を下げる
+commands-seek-forward = 10秒早送り
+commands-seek-backward = 10秒巻き戻し
+commands-pip = ピクチャーインピクチャー
+commands-speed-up = 再生速度を上げる
+commands-speed-down = 再生速度を下げる
+commands-restart-stream = 現在の配信を再起動
+commands-jump-to-live = ライブ最新位置へ移動
+commands-stop-stream = 現在の配信を停止 / 閉じる
+commands-mod-focus-newer = 新しいメッセージにフォーカス
+commands-mod-focus-newer-desc = モデレーションを開始（最新にフォーカス）するか、より新しいメッセージへ移動します。
+commands-mod-focus-older = 古いメッセージにフォーカス
+commands-mod-focus-older-desc = モデレーションのフォーカスをより古いメッセージへ移動します。
+commands-mod-clear-focus = メッセージのフォーカスを解除
+commands-mod-user-card = フォーカス中のユーザーカードを開く
+commands-mod-delete = フォーカス中のメッセージを削除
+commands-mod-timeout-1s = フォーカス中のユーザーをタイムアウト（1秒・発言削除）
+commands-mod-timeout-10m = フォーカス中のユーザーをタイムアウト（10分）
+commands-mod-timeout-1h = フォーカス中のユーザーをタイムアウト（1時間）
+commands-mod-ban = フォーカス中のユーザーを BAN
+commands-mod-unban = フォーカス中のユーザーの BAN を解除
+commands-chat-search = チャットを検索
+commands-chat-search-desc = このチャットのメッセージを検索します。from:、is:、badge:、has:link、regex:、否定の ! に対応しています。
+commands-chat-search-all = 開いている全チャットを検索
+commands-chat-search-all-desc = このウィンドウで現在開いているすべてのチャットからメッセージを検索します。
+commands-focus-next-pane = 次のペインにフォーカス
+commands-focus-next-pane-desc = MultiChat ウィンドウの次の分割ペインへキーボードフォーカスを移動します。
+commands-focus-prev-pane = 前のペインにフォーカス
+commands-focus-prev-pane-desc = MultiChat ウィンドウの前の分割ペインへキーボードフォーカスを移動します。
+commands-overlay-click-through = チャットオーバーレイ：クリックスルー切り替え
+commands-overlay-click-through-desc = フローティングチャットオーバーレイ越しのクリックを背後のアプリに通すかどうかを切り替えます。
+commands-chat-toggle-dock-list = チャット一覧を開く
+commands-chat-toggle-dock-list-desc = 視聴中の配信の横にドッキングしたチャット一覧の表示を切り替えます。
+commands-chat-next-docked = 次のドッキングチャット
+commands-chat-next-docked-desc = チャット一覧の次のチャットを表示します。
+commands-chat-prev-docked = 前のドッキングチャット
+commands-chat-prev-docked-desc = チャット一覧の前のチャットを表示します。
+commands-chat-send = メッセージを送信
+commands-chat-send-keep = 送信して入力を残す（クイック送信）
+commands-chat-newline = 改行を挿入
+commands-chat-autocomplete = エモート / ユーザー名の補完
+commands-mc-new-tab = 新しいチャットタブ
+commands-mc-close-tab = チャットタブを閉じる
+commands-mc-next-tab = 次のチャットタブ
+commands-mc-prev-tab = 前のチャットタブ
+commands-mc-jump-tab = チャットタブ 1〜9 へ移動
+
+# プラグインの同意と権限の説明
+plugins-home-drops = { $place } に設定タブを追加します
+plugins-home-integrations = 設定 > 連携 にカードを追加します
+plugins-consent-install = インストールして有効化
+plugins-consent-enable = 有効化
+plugins-consent-update = 更新
+plugins-cap-watching = 視聴中のチャンネルを把握します
+plugins-cap-followed-live = フォロー中のどのチャンネルがライブ中かを確認します
+plugins-cap-chat-messages = 開いているチャンネルのチャットメッセージを読み取ります
+plugins-cap-settings-change = 一部のアプリ設定が変更されたときに通知を受け取ります
+plugins-cap-ask-followed-live = ライブ中のフォローチャンネル一覧を取得できます
+plugins-cap-video-source = プレーヤーが使用する映像ソースを提供できます
+plugins-cap-notify = 通知を表示できます
+plugins-cap-settings-panel = StreamNook 内に設定パネルを追加します
+plugins-cap-twitch-login = Twitch のログイン情報を使い、アカウント操作（視聴や報酬の受け取りなど）を行えます
+plugins-cap-network-external = 独自のネットワーク接続を行います。StreamNook はこの通信を経由しません
+plugins-cap-network-none = 独自のネットワーク接続は行いません
+plugins-cap-built-in-controls = アプリの一部内蔵機能を動かします
+plugins-tier-standard = 標準
+plugins-tier-extended = 拡張
+plugins-tier-advanced = 高度
+
+providers-grid-refusal = { $provider } の配信はまだグリッドに追加できません。
+
+main-load-failed-title = StreamNook の読み込みを完了できませんでした
+main-load-failed-chunk = 再読み込みして最新のファイルを反映してください。
+main-load-failed-generic = 読み込み中にエラーが発生しました。再読み込みしてもう一度お試しください。
+main-reload = 再読み込み
+
+app-reserved-stream-offline = 予約していた配信がオフラインになりました。トークンをローテーションに戻しました
+app-relogin-new-features = 新機能（ウィスパー取り込み、フォロー/解除）を使うには再ログインしてください
+app-relogin-continue = StreamNook を引き続き利用するには再ログインしてください
+app-title-bar-error = タイトルバーのエラー
+app-reload-bar = バーを再読み込み
+app-error-boundary-body = メイン画面で予期しないエラーが発生しました。セッションを失わずに復帰できます。
+app-reload-app = アプリを再読み込み
+app-return-to-streams = 配信一覧に戻る
+app-nookmas-peek-hint = スクロールまたはクリックで配信一覧へ戻る
+app-drag-resize-fs-chat = ドラッグしてフルスクリーンチャットの幅を変更
+app-drag-resize-chat-width = ドラッグしてチャットの幅を変更
+app-drag-resize-chat-height = ドラッグしてチャットの高さを変更
+app-drag-resize-mod-logs-height = ドラッグしてモデレーションログの高さを変更
+app-drag-resize-mod-logs-width = ドラッグしてモデレーションログの幅を変更
+app-loading-streamnook = StreamNook を読み込み中
+
+plugin-window-host-default-title = プラグイン
+plugin-window-host-no-surface = このプラグインにはウィンドウ表示がありません。
+plugin-window-host-load-failed = プラグインの読み込みに失敗しました。
+plugin-window-host-unpin = 最前面の固定を解除
+plugin-window-host-keep-on-top = 最前面に表示
+plugin-window-host-minimize = 最小化
+
+loader-plugin-load-failed = プラグイン「{ $name }」の読み込みに失敗しました
+
+use-channel-social-follow-error = { $name } をフォローできませんでした。もう一度お試しください。
+use-channel-social-unfollow-error = { $name } のフォローを解除できませんでした。もう一度お試しください。
+use-channel-social-sub-gift-success = サブスク完了！ギフトを贈りました！
+use-channel-social-sub-success = サブスク完了！ご登録ありがとうございます！
+use-channel-social-subscribe-window-title = { $name } にサブスクライブ
+use-channel-social-donate-error = Twitch の寄付ページを開けませんでした。もう一度お試しください。
+
+use-chat-dock-stream-chat = 配信チャット
+
+use-chat-restriction-timed-out = このチャットでタイムアウト中です
+use-chat-restriction-banned = このチャットでは BAN されています
+use-chat-restriction-countdown = タイムアウト · { $time }後にチャットできます
+
+use-platform-account-sync-reconnect = 再接続
+use-platform-account-sync-session-expired = { $provider } のセッションが期限切れです。
+
+use-reward-granted-toast-nookmas = NookMas 2026 を獲得しました：テーマ「ASCII Eve」（設定 > テーマ）と雰囲気「Snowfall」（設定 > プロフィール）。
+use-reward-granted-toast-achievement = 実績を解除しました：{ $title }。プロフィールのカスタマイズから適用できます。
+use-reward-granted-toast-achievement-default = 実績を解除しました：イベント報酬。プロフィールのカスタマイズから適用できます。
+
+use-sound-options-with-default = { $name }（デフォルト）
+use-sound-options-custom-sound = カスタムサウンド
+
+chat-background-strength-faint = このテーマでは薄め
+
+themes-oled-accent-purple = パープル
+themes-oled-accent-orange = オレンジ
+themes-oled-accent-blue = ブルー
+themes-oled-accent-cyan = シアン
+themes-oled-accent-green = グリーン
+themes-oled-accent-pink = ピンク
+themes-oled-accent-red = レッド
+themes-oled-accent-gold = ゴールド
+themes-custom-theme-created = カスタムテーマ（作成日：{ $date }）
+themes-font-satoshi-desc = StreamNook の標準フォント。すっきりしたジオメトリック・サンセリフです。
+themes-font-twitch-desc = Twitch のチャットで使われている書体 Inter です。
+themes-font-geist-desc = クリーンでモダンなジオメトリック・サンセリフ。どのサイズでも軽快です。
+themes-font-manrope-desc = やや細身のモダンなジオメトリック・サンセリフ。情報量の多い画面でもすっきり見えます。
+themes-font-outfit-desc = 均一でミニマルなジオメトリック・サンセリフ。最もシンプルな書体です。
+themes-font-space-grotesk-desc = 少し個性を加えた、軽快なジオメトリック・サンセリフです。
+themes-font-serif = セリフ
+themes-font-serif-desc = Fraunces — やわらかく表情豊かな、エディトリアル風のセリフ体です。
+themes-font-system = システム
+themes-font-system-desc = お使いのデバイスの標準フォント。軽快で見慣れた表示です。
+
+theme-unlocks-nookmas-applied = ハッピー NookMas！期間限定テーマ「ASCII Eve」に切り替えました（永久に利用可能。プロフィール > カスタマイズに Snowfall も追加）。
+theme-unlocks-switch-back = 元に戻す
+
+# Core stores (AppStore, chat, cosmetics closet, MultiNook, platform accounts, plugins, queue, replay, drops)
+
+# AppStore
+app-store-raid-starting = レイド開始！{ $channel } へ移動します...
+app-store-mod-logs-failed-detail = モデレーションログを開始できませんでした: { $error } (HTTP { $status })
+app-store-mod-logs-failed = モデレーションログを開始できませんでした (HTTP { $status })
+app-store-auto-switch-failed = 自動切り替えに失敗しました。別の配信を手動で選択してください。
+app-store-stream-chat-only = この配信を再生できないため、チャットのみ表示しています
+app-store-offline-chat-running = { $name } はオフラインです。チャットは継続中です。
+app-store-reason-chat-running = { $reason } チャットは継続中です。
+app-store-failed-chat-running = この配信を再生できませんでした。チャットは継続中です。
+app-store-start-stream-failed = 配信を開始できませんでした: { $error }
+app-store-login-for-followed = フォロー中の配信を表示するには Twitch にログインしてください
+app-store-load-clip-failed = クリップを読み込めませんでした: { $error }
+app-store-load-video-failed = 動画を読み込めませんでした: { $error }
+app-store-rewind-vods-off = { $name } はアーカイブをオフにしているため、この配信は巻き戻せません
+app-store-rewind-failed = 巻き戻せませんでした: { $error }
+app-store-broadcast-ended = 配信が終了しました
+app-store-stream-restarted = 新しい設定で配信を再起動しました
+app-store-restart-stream-failed = 配信を再起動できませんでした
+app-store-quality-changed = 画質を { $quality } に変更しました
+app-store-quality-fallback = 「{ $actual }」に切り替えました: この配信には「{ $requested }」がありません
+app-store-quality-failed = 画質を変更できませんでした: { $error }
+app-store-switch-view-failed = 表示を切り替えられませんでした
+app-store-open-chat-failed = { $channel } のチャットを開けませんでした
+app-store-latest-broadcast-failed = 最新の配信を再生できませんでした
+app-store-activate-code = twitch.tv/activate でコード { $code } を入力してください
+app-store-visit-and-enter-code = { $url } を開き、次のコードを入力してください: { $code }
+app-store-login-success = ログインしました！Twitch との認証が完了しました。
+app-store-login-failed = ログインに失敗しました: { $error }
+app-store-login-failed-retry = ログインに失敗しました: { $error }。もう一度お試しください。
+app-store-logout-success = Twitch からログアウトしました
+app-store-logout-failed = ログアウトできませんでした。もう一度お試しください。
+app-store-watching-as = @{ $login } として視聴中です
+app-store-switch-account-failed = メインアカウントを切り替えられませんでした
+app-store-signed-out-watching-as = サインアウトしました。@{ $login } として視聴中です
+app-store-sign-out-success = Twitch からサインアウトしました
+app-store-sign-out-failed = サインアウトできませんでした。もう一度お試しください。
+app-store-welcome-back = おかえりなさい、{ $name } さん！
+app-store-session-expired = セッションの有効期限が切れました。続けるには再ログインしてください。
+app-store-session-expired-away = 離席中にログインセッションの有効期限が切れました。再ログインしてください。
+app-store-log-in = ログイン
+app-store-loading-category-streams = { $category } の配信を読み込んでいます...
+
+# AutoMod store
+automod-store-request-failed = AutoMod のリクエストに失敗しました
+
+# Chat connection store
+chat-connection-store-stale-warning = 接続が途切れている可能性があります（{ $seconds }秒間データなし）
+chat-connection-store-reconnect-failed = 再接続に失敗しました
+chat-connection-store-session-expired = Twitch のセッション期限が切れました。チャットを再接続するには再サインインしてください。
+chat-connection-store-reconnect-reload = Twitch チャットに再接続できませんでした。「再読み込み」をタップしてもう一度お試しください。
+chat-connection-store-connection-error = 接続エラー
+chat-connection-store-reconnecting-in = 接続が切れました — { $seconds }秒後に再接続します
+chat-connection-store-reconnecting-attempt = チャットに再接続中…（{ $attempt }回目）
+chat-connection-store-lost-reconnecting = チャット接続が切れました。再接続しています...
+chat-connection-store-reconnecting = チャットに再接続しています...
+chat-connection-store-unable-reconnect = チャットに再接続できません。更新してください。
+chat-connection-store-connection-stopped = 接続を停止しました
+chat-connection-store-warning = 警告: { $warning }
+chat-connection-store-a-user = ユーザー
+chat-connection-store-timed-out-days = { $user } は { $count } 日間タイムアウトされました。
+chat-connection-store-timed-out-hours = { $user } は { $count } 時間タイムアウトされました。
+chat-connection-store-timed-out-minutes = { $user } は { $count } 分間タイムアウトされました。
+chat-connection-store-timed-out-seconds = { $user } は { $count } 秒間タイムアウトされました。
+chat-connection-store-banned = { $user } は BAN されました。
+chat-connection-store-cleared = モデレーターによってチャットが消去されました。
+chat-connection-store-not-connected = チャットに接続されていません
+chat-connection-store-could-not-send = 送信できませんでした
+chat-connection-store-not-sent-with-text = メッセージを送信できませんでした: { $reason }。内容: { $text }
+chat-connection-store-twitch-did-not-post = Twitch に投稿されませんでした
+chat-connection-store-slow-mode-active = スローモードが有効です。
+chat-connection-store-not-sent-waiting = メッセージを送信できませんでした: { $reason }。入力欄に残してあります。
+chat-connection-store-not-sent = メッセージを送信できませんでした: { $reason }
+
+# Chat slow mode store
+chat-slow-mode-store-active = スローモードが有効です。
+
+# Cheer prompt store
+cheer-prompt-store-send-failed = チアーを送信できませんでした。ビッツは消費されていません。
+
+# Clip session store
+clip-session-store-make-failed = Twitch でクリップを作成できませんでした。もう一度お試しください。
+
+# Context menu store
+context-menu-store-follow-failed = { $name } をフォローできませんでした。もう一度お試しください。
+context-menu-store-unfollow-failed = { $name } のフォローを解除できませんでした。もう一度お試しください。
+
+# Cosmetics closet store
+cosmetics-closet-store-color-blue = ブルー
+cosmetics-closet-store-color-blue-violet = ブルーバイオレット
+cosmetics-closet-store-color-cadet-blue = カデットブルー
+cosmetics-closet-store-color-chocolate = チョコレート
+cosmetics-closet-store-color-coral = コーラル
+cosmetics-closet-store-color-dodger-blue = ドジャーブルー
+cosmetics-closet-store-color-firebrick = ファイアーブリック
+cosmetics-closet-store-color-golden-rod = ゴールデンロッド
+cosmetics-closet-store-color-green = グリーン
+cosmetics-closet-store-color-hot-pink = ホットピンク
+cosmetics-closet-store-color-orange-red = オレンジレッド
+cosmetics-closet-store-color-red = レッド
+cosmetics-closet-store-color-sea-green = シーグリーン
+cosmetics-closet-store-color-spring-green = スプリンググリーン
+cosmetics-closet-store-color-yellow-green = イエローグリーン
+cosmetics-closet-store-issue-connect-seventv = 7TV に連携
+cosmetics-closet-store-issue-no-longer-owned = 所有していません
+cosmetics-closet-store-issue-seventv-sub-required = 7TV サブスクが必要
+cosmetics-closet-store-issue-drops-sign-in = Drops へのサインインが必要
+cosmetics-closet-store-issue-membership-required = メンバーシップが必要
+# Default name suggested when saving a cosmetic look without typing a name
+cosmetics-closet-store-default-look-name = マイルック
+cosmetics-closet-store-apply-nothing = 「{ $name }」には変更する項目がありませんでした。
+cosmetics-closet-store-apply-success = 「{ $name }」を適用しました。
+cosmetics-closet-store-apply-partial = 「{ $name }」を一部適用しました。{ $reasons }
+cosmetics-closet-store-apply-failed = 「{ $name }」を適用できませんでした。{ $reasons }
+
+# Local chat view store
+local-chat-view-store-mods-only = モデレーター限定
+local-chat-view-store-subs-only = サブスク限定
+local-chat-view-store-hide-bots = ボットを非表示
+local-chat-view-store-hide-commands = コマンドを非表示
+local-chat-view-store-ascii-only = ASCII のみ
+
+# MultiNook presets store
+multi-nook-presets-store-new-preset = 新しいプリセット
+multi-nook-presets-store-copy-name = { $name } (コピー)
+
+# MultiNook store
+multi-nook-store-preset-channels-skipped =
+    { $count ->
+       *[other] このプリセットの { $count } チャンネルはグリッドで再生できないためスキップしました
+    }
+multi-nook-store-preset-capped = プリセットに { $total } チャンネルありますが、最初の { $max } 件を読み込みました
+multi-nook-store-already-in-view = { $channel } はすでに表示されています
+multi-nook-store-max-streams = 最大 25 配信に達しました
+multi-nook-store-max-popouts = 同時にポップアウトできる配信は最大 8 件です
+multi-nook-store-popout-failed = 配信ウィンドウを開けませんでした
+multi-nook-store-grid-full = MultiNook グリッドがいっぱいです
+
+# Platform account store
+platform-account-store-signin-incomplete = サインインが完了しませんでした
+platform-account-store-signin-cancelled = サインインがキャンセルされました
+platform-account-store-waiting-sign-in = サインインを待っています…
+platform-account-store-getting-channels = チャンネルを取得しています…
+platform-account-store-no-channels = サインインしましたが、チャンネルが見つかりませんでした
+platform-account-store-checking-channels = チャンネルを確認しています…
+platform-account-store-channels-imported =
+    { $count ->
+       *[other] { $count } チャンネル
+    }
+platform-account-store-channels-failed = チャンネルを読み込めませんでした
+
+# Plugin updates store
+plugin-updates-store-waiting = 操作待ち
+plugin-updates-store-downloading = ダウンロード中
+plugin-updates-store-downloading-percent = ダウンロード中 { $percent }%
+plugin-updates-store-checking = 確認中
+plugin-updates-store-installing = インストール中
+plugin-updates-store-updated-revived = { $name } を { $version } に更新して再び有効にしました。
+plugin-updates-store-updated = { $name } を { $version } に更新しました
+plugin-updates-store-whats-new = 新機能
+plugin-updates-store-plugin-on = { $name } が有効になりました
+plugin-updates-store-open-in = { $place } で開く
+plugin-updates-store-open-settings = 設定を開く
+plugin-updates-store-marketplace = マーケットプレイス
+plugin-updates-store-updates-ready =
+    { $count ->
+       *[other] { $items } の準備ができました
+    }
+
+# Snippet store
+snippet-store-untitled = 無題
+
+# Stream queue store
+stream-queue-store-add-failed = チャンネルをキューに追加できませんでした
+stream-queue-store-not-in-queue = この配信はキューにありません
+stream-queue-store-start-failed = キューの配信を開始できませんでした
+stream-queue-store-no-live-streams = キューにライブ中の配信がありません
+stream-queue-store-advance-failed = 配信キューを次に進められませんでした
+
+# VOD replay store
+vod-replay-store-load-failed = チャットリプレイを読み込めませんでした
+
+# Watch drops store
+watch-drops-store-watched-link-to-claim = 視聴済み · 連携して受け取る
+
+# Core utilities (activity, ad note, audio boost, automations, badges, chat profiles/translation, accolades, slash commands, snippets)
+
+activity-categories-money = ビッツ・スーパーチャット・Rant
+activity-categories-sub = サブスク・メンバー
+activity-categories-gift = ギフト・いいね
+activity-categories-raid = レイド・ホスト
+activity-categories-community = フォロー・参加・シェア
+activity-categories-channel = チャンネルポイント・ハイプ
+activity-categories-stream = 配信ステータス
+activity-categories-other = その他
+activity-categories-kind-follow = フォローしました
+activity-categories-kind-sub = サブスクライブしました
+activity-categories-kind-resub = サブスクを継続しました
+activity-categories-kind-subgift = サブスクギフトを贈りました
+activity-categories-kind-giftbomb = サブスクギフトをまとめて贈りました
+activity-categories-kind-raid = レイドしました
+activity-categories-kind-bits = チアーしました
+activity-categories-kind-superchat = スーパーチャット
+activity-categories-kind-supersticker = スーパーステッカー
+activity-categories-kind-membership = メンバーになりました
+activity-categories-kind-member-milestone = メンバー継続マイルストーン
+activity-categories-kind-gift = ギフトを贈りました
+activity-categories-kind-like = いいねを送りました
+activity-categories-kind-share = 配信をシェアしました
+activity-categories-kind-join = 参加しました
+activity-categories-kind-host = ホストしました
+activity-categories-kind-rant = Rant
+activity-categories-kind-channelpoints = 引き換えました
+activity-categories-kind-hypetrain = ハイプトレイン
+activity-categories-kind-stream-online = 配信を開始しました
+activity-categories-kind-stream-offline = 配信を終了しました
+activity-categories-kind-other = イベント
+
+ad-note-no-source = 広告ブロックはこの配信のクリーンなソースに接続できませんでした。
+ad-note-quality-fallback = { $active } で再生中です。この配信では { $preferred } が提供されていません。
+ad-note-turbo-title = Twitch Turbo で広告なし
+ad-note-sub-title = サブスク特典で広告なし
+ad-note-direct-twitch-body = Twitch から直接再生しています。
+ad-note-direct-title = 直接再生
+ad-note-direct-off-body = 広告ブロックがオフのため、広告が表示されることがあります。
+ad-note-direct-ads-body = この配信では広告が表示されることがあります。
+ad-note-ads-may-show = 広告が表示される可能性あり
+ad-note-ad-got-through = この広告枠で広告が通過しました。
+ad-note-ad-free = 広告ブロック
+ad-note-break-skipped = 広告枠をスキップしました。
+ad-note-own-proxy-body = 自分のプロキシ経由で広告をブロックしています。
+ad-note-blocked-body = この配信の広告をブロックしています。
+ad-note-stats-turbo = Turbo（直接）
+ad-note-stats-sub = サブスク（直接）
+ad-note-stats-direct-ads = 直接（広告あり）
+ad-note-stats-ad-free-backup = 広告ブロック（予備）
+
+audio-boost-macos-refusal = macOS では利用できません。システムの動画エンジンが配信音声をアプリに渡さない仕様です。
+audio-boost-capture-failed = 配信音声を取得できませんでした。
+audio-boost-gain-label = ブースト
+audio-boost-gain-hint = コンプレッサー適用後に配信音量をどれだけ上げるかを指定します。100% で追加ブーストなし、数値が高いほど大きくなります。
+audio-boost-threshold-label = スレッショルド
+audio-boost-threshold-hint = 圧縮がかかり始める音量レベルです。低いほど多くの音にかかります。
+audio-boost-ratio-label = レシオ
+audio-boost-ratio-hint = スレッショルドを超えた音をどれだけ強く圧縮するかです。高いほど音量を強く整えます。
+audio-boost-knee-label = ニー
+audio-boost-knee-hint = スレッショルド付近でどれだけ滑らかに圧縮をかけるかです。高いほど自然につながります。
+audio-boost-attack-label = アタック
+audio-boost-attack-hint = 急な大きな音にどれだけ素早く反応して抑えるかです。
+audio-boost-release-label = リリース
+audio-boost-release-hint = 音が静かになった後、どれだけ素早く圧縮を戻すかです。
+audio-boost-title = オーディオ・ブースト
+audio-boost-tooltip-on = オーディオ・ブースト：オン
+audio-boost-tooltip-off = オーディオ・ブースト：オフ
+
+automations-untitled-reward = 無題の報酬
+automations-reward-label = { $title }（{ $count ->
+       *[other] { $points } ポイント
+    }）
+automations-reward-label-off = { $title }（{ $count ->
+       *[other] { $points } ポイント
+    }・オフ）
+automations-link-ready = リンクの準備ができています。
+automations-link-not-ready = リンクはまだ準備できていません。
+automations-error-generic = 処理できませんでした。もう一度お試しください。
+automations-cmd-slow = スローモードをオン
+automations-cmd-slowoff = スローモードをオフ
+automations-cmd-followers = フォロワー限定をオン
+automations-cmd-followersoff = フォロワー限定をオフ
+automations-cmd-subscribers = サブスク限定をオン
+automations-cmd-subscribersoff = サブスク限定をオフ
+automations-cmd-uniquechat = ユニークチャットをオン
+automations-cmd-uniquechatoff = ユニークチャットをオフ
+automations-cmd-emoteonly = エモート限定をオン
+automations-cmd-emoteonlyoff = エモート限定をオフ
+automations-cmd-marker = 配信マーカーを追加
+automations-cmd-settitle = 配信タイトルを設定
+automations-cmd-setgame = カテゴリーを設定
+automations-no-category-named = 「{ $name }」というカテゴリーは見つかりません
+automations-category-lookup-failed = カテゴリーを検索できませんでした：{ $error }
+automations-rule-copy-name = { $name } のコピー
+automations-preview-hello = こんにちは
+automations-preview-mention = @{ $user } いまいますか？
+automations-preview-first-message = みなさんこんにちは！
+automations-preview-whisper = こんにちは
+automations-amount-months = か月
+automations-amount-gifts = ギフト数
+automations-amount-viewers = 視聴者数
+automations-amount-bits = ビッツ
+automations-duration-seconds = { $count } 秒
+automations-duration-minutes = { $count } 分
+automations-timeout-days = { $count ->
+       *[other] { $count } 日
+    }
+automations-timeout-hours = { $count ->
+       *[other] { $count } 時間
+    }
+
+badge-link-open-not-found = このバッジはまだ見つかりません
+badge-link-open-load-failed = このバッジを読み込めませんでした
+
+badge-spotlight-seventv-badge = 7TV バッジ
+
+batch-duration-label-instant = 即時（毎フレーム）
+batch-duration-label-seconds = { $count } 秒
+
+channel-badges-cache-connect-drops = チャンネルバッジを変更するには Twitch Drops を連携してください。
+channel-badges-cache-error-detail = { $prefix }：{ $error }
+
+chat-background-soft-glow = ソフトグロー
+chat-background-dot-grid = ドットグリッド
+chat-background-fine-grid = ファイングリッド
+chat-background-aurora-mesh = オーロラメッシュ
+chat-background-vignette = ビネット
+
+chat-overlay-window-limit-reached = チャットオーバーレイはすでに 4 つ開いています。新しく開くには 1 つ閉じてください。
+
+chat-profiles-builtin-watching = 視聴中
+chat-profiles-builtin-streaming = 配信中
+chat-profiles-builtin-modding = モデレーション
+chat-profiles-builtin-fast = 高速チャット
+chat-profiles-summary-font-size = 文字 { $size }px
+chat-profiles-summary-spacing = 行間 { $size }px
+chat-profiles-summary-timestamps = タイムスタンプ
+chat-profiles-summary-no-timestamps = タイムスタンプなし
+chat-profiles-summary-hide-badges = バッジ非表示
+chat-profiles-summary-show-badges = バッジ表示
+chat-profiles-summary-hide-bots = Bot を非表示
+chat-profiles-summary-hide-commands = コマンド非表示
+chat-profiles-summary-collapse-repeats = 重複をまとめる
+chat-profiles-summary-label-repeats = 重複にラベル表示
+chat-profiles-summary-no-repeat-collapse = 重複をまとめない
+chat-profiles-summary-hide-deleted = 削除済みを非表示
+chat-profiles-summary-strikethrough-deleted = 削除済みに取り消し線
+chat-profiles-summary-deleted-dimmed = 削除済み：薄く表示
+chat-profiles-summary-deleted-italic = 削除済み：斜体
+chat-profiles-summary-deleted-keep = 削除済み：そのまま表示
+chat-profiles-summary-deleted-style = 削除済み：{ $style }
+chat-profiles-summary-still-emotes = 静止エモート
+chat-profiles-summary-hover-emotes = ホバーで動くエモート
+chat-profiles-summary-no-hype-train = ハイプトレイン非表示
+chat-profiles-summary-mod-notices = モデレーション通知
+chat-profiles-summary-hide-mod-notices = モデレーション通知を非表示
+chat-profiles-summary-mod-buttons = モデレーションボタン
+chat-profiles-summary-mute-pings = 通知音をミュート
+chat-profiles-summary-hide-shared-chat = 共有チャット非表示
+chat-profiles-summary-highlights-standard = ハイライト：標準
+chat-profiles-summary-highlights-solid = ハイライト：ベタ塗り
+chat-profiles-summary-highlights-minimal = ハイライト：ミニマル
+chat-profiles-summary-highlights-none = ハイライト：なし
+chat-profiles-summary-highlights = ハイライト：{ $style }
+chat-profiles-summary-filter-mod = フィルター：モデレーター
+chat-profiles-summary-filter-sub = フィルター：サブスク
+chat-profiles-summary-filter-ascii = フィルター：ASCII
+chat-profiles-summary-filter = フィルター：{ $filter }
+chat-profiles-summary-default = 通常設定と同じ
+
+chat-translation-lang-en = 英語
+chat-translation-lang-auto = このデバイスと同じ
+chat-translation-lang-es = スペイン語
+chat-translation-lang-fr = フランス語
+chat-translation-lang-de = ドイツ語
+chat-translation-lang-pt = ポルトガル語
+chat-translation-lang-it = イタリア語
+chat-translation-lang-ja = 日本語
+chat-translation-lang-ko = 韓国語
+chat-translation-lang-zh-cn = 中国語（簡体字）
+chat-translation-lang-zh-tw = 中国語（繁体字）
+chat-translation-lang-ru = ロシア語
+chat-translation-lang-ar = アラビア語
+chat-translation-lang-hi = ヒンディー語
+chat-translation-lang-tr = トルコ語
+chat-translation-lang-pl = ポーランド語
+chat-translation-lang-nl = オランダ語
+chat-translation-lang-sv = スウェーデン語
+chat-translation-lang-th = タイ語
+chat-translation-lang-vi = ベトナム語
+chat-translation-lang-id = インドネシア語
+chat-translation-lang-uk = ウクライナ語
+chat-translation-another-language = 別の言語
+
+client-accolades-unlocked-restless = 実績解除：眠らぬ者。ミッドナイトのアトモスフィアを獲得しました。
+client-accolades-unlocked-perfect-corner = 実績解除：完璧な角ヒット。
+client-accolades-unlocked-shiny = 実績解除：色違い。
+client-accolades-unlocked-worth-the-wait = 実績解除：待った甲斐あり。
+
+closet-actions-deleted = 「{ $name }」を削除しました
+
+codec-preference-missing-codecs = このビルドの動画エンジンは Twitch 動画に必要な { $codecs } をデコードできないため、配信画面が真っ黒のままになります。ソースからビルドする場合は、プロプライエタリ・コーデック対応の CEF が必要です（README をご覧ください）。
+
+command-handler-pin-sign-in = /pin：メッセージを送信するにはサインインしてください
+command-handler-reply-sign-in = 返信するには Twitch にサインインしてください
+command-handler-pin-not-connected = /pin：チャットに接続されていません
+command-handler-not-connected = チャットに接続されていません
+command-handler-pin-unconfirmed = Twitch がまだメッセージを確認していないため、固定できませんでした
+command-handler-pin-automod-held = AutoMod が審査のためメッセージを保留しているため、固定できませんでした
+command-handler-not-sent = 送信できませんでした：{ $reason }
+command-handler-pin-not-sent = メッセージが送信されなかったため、固定できませんでした
+command-handler-pin-sent = 送信して固定しました
+command-handler-pin-failed = /pin に失敗しました
+command-handler-reply-failed = 返信を送信できませんでした
+command-handler-command-failed = コマンドに失敗しました：{ $error }
+
+command-palette-copypastas-doritos-pope = ドリトス＆マウンテンデュー
+command-palette-copypastas-guy-fieri = フレーバータウンへようこそ
+command-palette-copypastas-low-tier-god = このチャットの元凶コピペ
+command-palette-copypastas-ok-boomer = OK Boomer（了解おじさん）
+command-palette-copypastas-thanks-doc = ありがとう Doc
+command-palette-copypastas-doctor-says = 医者から重度のヤバいと診断された
+command-palette-copypastas-salt-supreme = 塩ニュースレター登録
+command-palette-copypastas-i-have-questions = 質問がありすぎる
+command-palette-copypastas-lets-go = いけえええええ
+command-palette-copypastas-pog-spam = POGGERS 連打
+command-palette-copypastas-w-stream = 神配信（W stream）
+command-palette-copypastas-l-stream = 負け配信（L stream）
+command-palette-copypastas-absolute-cinema = 圧倒的シネマ
+command-palette-copypastas-tuned-in = 視聴準備完了・全集中
+command-palette-copypastas-clip-it = クリップ撮って
+command-palette-copypastas-goated = 最強すぎる（GOATED）
+command-palette-copypastas-cooking = 神プレイ量産中（COOKING）
+command-palette-copypastas-every-time = 毎回これ
+command-palette-copypastas-oh-my-god = うそだろ本当にやってる
+command-palette-copypastas-standing-ovation = スタンディングオベーション
+command-palette-copypastas-chefs-kiss = 絶品（Chef's kiss）
+command-palette-copypastas-lock-the-thread = スレ閉鎖レベル
+command-palette-copypastas-down-bad = 沼落ち（Down bad）
+command-palette-copypastas-no-way = マジかよ
+command-palette-copypastas-plot-twist = まさかの展開
+command-palette-copypastas-my-honest-reaction = 素直な反応
+command-palette-copypastas-skill-issue = スキル不足（Skill issue）
+command-palette-copypastas-cope-seethe = 効いてる効いてる（Cope seethe mald）
+command-palette-copypastas-ratio = 論破（Ratio）
+command-palette-copypastas-real-this-time = 今度こそマジかよ
+command-palette-copypastas-i-am-here = 火曜の夜にこのチャットにいる私
+command-palette-copypastas-press-f = F を押して敬意を表す
+command-palette-copypastas-rip-chat = チャット安らかに（RIP）
+command-palette-copypastas-rip-bozo = ざまぁ（RIP bozo）
+command-palette-copypastas-gn-king = おやすみ、愛しき王子
+command-palette-copypastas-we-lost-him = 彼を失った
+command-palette-copypastas-bald-spot = ハゲ疑惑
+command-palette-copypastas-last-name-eee = 名字 eee、名前 V
+command-palette-copypastas-forsen-cake = その瞬間、彼は悟った
+command-palette-copypastas-forsen-aware = すべてを悟った（aware）
+command-palette-copypastas-tea-baggers = ティーバッガー
+command-palette-copypastas-doritos-detective = ドリトス探偵
+command-palette-copypastas-navy-seal = ネイビーシールズ・コピペ（マイルド版）
+command-palette-copypastas-andy-bernard = 良き日々は過ぎ去ってから気づく
+command-palette-copypastas-be-water = 水になれ、友よ
+command-palette-copypastas-totinos-line = Totinos の列で配信を見る私
+command-palette-copypastas-comrade-pasta = 同志、反革命分子を発見した
+command-palette-copypastas-fast-food-worker = ファストフード店員コピペ
+command-palette-copypastas-i-am-12 = 12歳だけどこれ何
+command-palette-copypastas-gamer-girl-water = ゲーマーガール水コピペ
+command-palette-copypastas-chilis-greeter = Chili's へようこそ
+command-palette-copypastas-aware-aware-aware = AWARE 構文コピペ
+command-palette-copypastas-mom-said-its-my-turn = ママが次は私の Twitch の番だって
+command-palette-copypastas-water-bottle-orange-juice = 机の上のぬるいオレンジジュース
+command-palette-copypastas-who-up-watching = この時間に配信見てる人
+command-palette-copypastas-mom-gets-home = 5分でママが帰ってくる
+command-palette-copypastas-dad-card-pasta = パパのカードでビッツ買った
+command-palette-copypastas-shrug = 肩をすくめる
+command-palette-copypastas-flip-table = ちゃぶ台返し
+command-palette-copypastas-put-table-back = ちゃぶ台を戻す
+command-palette-copypastas-lenny = レニー顔
+command-palette-copypastas-this-is-fine = 大丈夫だ問題ない（This is fine）
+command-palette-copypastas-why-no-talk = なんで黙ってるの
+command-palette-copypastas-first = 1コメ（First）
+command-palette-copypastas-subbed = サブスクしました！
+command-palette-copypastas-no-thoughts = 頭からっぽ
+command-palette-copypastas-rent-free = 頭から離れない（Rent free）
+command-palette-copypastas-touch-grass = 外に出なよ（Touch grass）
+command-palette-copypastas-ratio-fell-off = オワコン（You fell off）
+command-palette-copypastas-cinemax = 映画館クオリティ
+command-palette-copypastas-tax-fraud = 脱税ネタ
+command-palette-copypastas-i-fear-no-man = 何者も恐れぬが…
+command-palette-copypastas-ad-block = ブロック推奨
+command-palette-copypastas-reading-comprehension = 読解力ゼロ
+command-palette-copypastas-modern-problems = 現代の問題には現代の解決策
+command-palette-copypastas-thanks-i-hate-it = ありがとう、最悪だ
+
+# チャットコマンド
+chat-commands-category-everyone = 全員
+chat-commands-category-moderator = モデレーター
+chat-commands-category-chat-flow = チャットフロー
+chat-commands-category-engagement = エンゲージメント
+chat-commands-category-broadcaster = 配信者
+chat-commands-category-channel = チャンネル
+chat-commands-category-7tv-editor = 7TV エディター
+chat-commands-category-custom = カスタム
+
+# 配信時間の短縮表示（分のみ、例：「12分」）
+chat-commands-uptime-minutes = { $minutes }分
+# 配信時間の短縮表示（時間と分、例：「2時間15分」）
+chat-commands-uptime-hours-minutes = { $hours }時間{ $minutes }分
+
+chat-commands-mods-desc = チャットのモデレーター一覧を表示
+chat-commands-vips-desc = このチャンネルの VIP 一覧を表示
+chat-commands-color-desc = ユーザー名の色を変更
+chat-commands-color-details = Twitch の既定カラー名を使えます。Turbo または Prime 会員は任意の 16 進カラーコードも指定できます。
+chat-commands-block-desc = 指定ユーザーのメッセージをすべてブロック
+chat-commands-block-details = Twitch のブロックとして登録されるため twitch.tv にも反映されます。StreamNook 内だけで非表示にするには /ignore を使ってください。
+chat-commands-unblock-desc = ブロックリストからユーザーを解除
+chat-commands-disconnect-desc = チャットサーバーから切断
+chat-commands-w-desc = プライベートウィスパーを送信
+chat-commands-w-details = ウィスパーは Twitch 経由で相手のウィスパー受信箱に届きます。相手が見知らぬ人からのウィスパーを許可している必要があります。
+chat-commands-gift-desc = このコミュニティにサブスクをギフト
+chat-commands-gift-details = このチャンネルのサブスクページを開きます。そこで「サブスクをギフト」を選べます。支払いは Twitch 上で行われ、StreamNook では課金されません。
+chat-commands-vote-desc = 実施中の投票に参加
+chat-commands-vote-details = 番号または選択肢名で選べます。チャットの上に投票が表示されると使えます。
+chat-commands-ban-desc = ユーザーを永久 BAN
+chat-commands-ban-details = モデレーターが /unban で解除するまで有効です。理由はモデレーターチームにのみ表示されます。このチャットではなく、他の担当チャットで BAN するには --channel を付けます（--channel a,b または --channel a --channel b、最大 10 件）。
+chat-commands-timeout-desc = ユーザーを一時的に発言禁止（タイムアウト）
+chat-commands-timeout-details = 秒数の既定値は 600 秒（10 分）です。Twitch で指定できる最長時間は 2 週間（1209600 秒）です。他の担当チャットでタイムアウトするには --channel を付けます。
+chat-commands-unban-desc = 永久 BAN またはタイムアウトを解除
+chat-commands-unban-details = 永久 BAN と実行中のタイムアウトの両方を解除します。他の担当チャットで解除するには --channel を付けます。
+chat-commands-monitor-desc = ユーザーのメッセージ監視を開始
+chat-commands-monitor-details = 監視は Twitch のモデレーション機能です。ユーザーは通常通りチャットできますが、発言がモデレーターチーム向けにフラグ付けされます。
+chat-commands-unmonitor-desc = ユーザーのメッセージ監視を終了
+chat-commands-restrict-desc = ユーザーのメッセージ制限を開始
+chat-commands-restrict-details = 制限されたユーザーにはチャットが通常通り見えますが、発言は誰かが承認するまでモデレーターにしか届きません。
+chat-commands-unrestrict-desc = ユーザーのメッセージ制限を終了
+chat-commands-clear-desc = チャット履歴をすべて消去
+chat-commands-slow-desc = 発言の間隔を制限
+chat-commands-slow-details = モデレーターと VIP 以外の全員は、次のメッセージまで指定秒数待つ必要があります。解除するには /slowoff を使います。
+chat-commands-slowoff-desc = スローモードをオフにする
+chat-commands-followers-desc = チャットをフォロワー限定にする
+chat-commands-followers-details = 期間を指定しない場合、フォローしていれば誰でも発言できます。期間を指定すると、その期間以上フォローしている必要があります。解除は /followersoff です。
+chat-commands-followersoff-desc = フォロワー限定モードをオフにする
+chat-commands-subscribers-desc = チャットをサブスクライバー限定にする
+chat-commands-subscribersoff-desc = サブスクライバー限定モードをオフにする
+chat-commands-uniquechat-desc = 重複メッセージを禁止（r9k）
+chat-commands-uniquechatoff-desc = ユニークチャットモードをオフにする
+chat-commands-emoteonly-desc = チャットをエモート限定にする
+chat-commands-emoteonlyoff-desc = エモート限定モードをオフにする
+chat-commands-announce-desc = チャットの注目を引くお知らせメッセージを強調表示
+chat-commands-announce-details = Twitch の /announce と同じく、すべての視聴者のチャットにカラー帯付きで表示されます。
+chat-commands-shoutout-desc = 別の配信者のチャンネルを紹介（シャウトアウト）
+chat-commands-shoutout-details = チャンネルカード付きの公式 Twitch シャウトアウトを投稿します。2 分に 1 回、同じ相手には 1 時間に 1 回まで使えます。
+chat-commands-poll-desc = 投票作成画面を開く（配信者・エディター・モデレーター）
+chat-commands-commercial-desc = 全視聴者向けに広告を再生（30〜180 秒）
+chat-commands-commercial-details = 広告非表示の対象外の視聴者に広告を流します。長さは 30、60、90、120、150、180 秒のいずれかです。
+chat-commands-goal-desc = サブスクまたはフォロワーの目標を作成・編集
+chat-commands-goal-details = Twitch のクリエイターゴールページを開きます。目標の作成や変更はそこでのみ行えます。
+chat-commands-prediction-desc = 予想作成画面を開く（配信者・エディター・モデレーター）
+chat-commands-raid-desc = 視聴者を別のライブ配信チャンネルへレイド
+chat-commands-raid-details = レイドのカウントダウンを開始します。発動すると視聴者全員が対象チャンネルへ移動します。中止するには /unraid を使います。
+chat-commands-unraid-desc = 進行中のレイドをキャンセル
+chat-commands-marker-desc = ストリームマーカーを追加
+chat-commands-marker-details = VOD の現在位置にマーカーを付け、後でハイライターからその瞬間を見つけやすくします。
+chat-commands-clearmessages-desc = このチャットに表示中のメッセージを非表示にする（見た目のみ、モデレーターの /clear とは別）
+chat-commands-clearmessages-details = このペインの表示だけをクリアします。他の人のチャットからは何も削除されません。
+chat-commands-openurl-desc = 既定のブラウザーでリンクを開く
+chat-commands-popout-desc = このチャンネル（または別チャンネル）のポップアウトチャットをブラウザーで開く
+chat-commands-popup-desc = このチャンネル（または別チャンネル）を新しい StreamNook MultiChat ウィンドウで開く
+chat-commands-popup-details = ブラウザーを使わずに、そのチャンネルの MultiChat ウィンドウを開きます。
+chat-commands-r-desc = 最後に届いたウィスパーに返信
+chat-commands-r-details = 一番最近ウィスパーを送ってきた相手にそのまま返信できるので、名前を入力せずに済みます。
+chat-commands-clip-desc = 視聴中の配信または動画からクリップを作成
+chat-commands-clip-details = クリップエディターを開き、範囲（5〜60 秒）を切り取ってタイトルを付けられます。別チャンネルのチャットではそのチャンネルのライブ配信をクリップします。
+chat-commands-chatters-desc = 現在接続中のチャット参加者数を表示
+chat-commands-ignore-desc = ユーザーを自分のすべてのチャットから非表示にする（ローカルのみ）
+chat-commands-ignore-details = StreamNook 内のすべてのチャットでその相手を非表示にします。Twitch には伝わりません。解除するには /unignore を使います。
+chat-commands-settitle-desc = 配信タイトルを設定（配信者・エディター）
+chat-commands-setgame-desc = 名前で配信カテゴリーを設定（配信者・エディター）
+chat-commands-setgame-details = 大文字・小文字を問わず Twitch のカテゴリー名と一致する必要があります。近い名前がある場合は候補が表示されます。
+chat-commands-overlay-desc = このチャンネル（または別チャンネル）を半透明・最前面のチャットウィンドウで表示
+chat-commands-overlay-details = ゲームの上に重ねて置ける半透明・最前面チャットです。Ctrl+Alt+N ですべてのオーバーレイのクリック透過を切り替えられます。
+chat-commands-uptime-desc = このチャンネルの現在の配信時間を表示
+chat-commands-song-desc = 配信で現在流れている曲を識別
+chat-commands-song-details = 配信の音声を数秒間聴き取って曲名を検索します。結果を自分で貼り付けない限りチャットには投稿されません。
+chat-commands-songs-desc = 「識別した曲」を開く（これまでに識別したすべての曲）
+chat-commands-songs-details = /song やプレーヤーの音符ボタンで見つけた曲を新しい順に表示し、各リンクや聴いた配信も確認できます。
+chat-commands-remind-desc = チャットにリマインダーを自動投稿（N 分ごと、遅延後、時刻指定、配信時間指定、キーワード反応）。/remind list, remove, enable, disable, clear で管理。x3 で繰り返し指定。
+chat-commands-remind-details = アプリが開いている間、StreamNook がリマインダーを投稿します。/remind list, remove, enable, disable, clear で管理できます。
+chat-commands-usercard-desc = ユーザーの StreamNook プロフィールカードを開く
+chat-commands-user-desc = ユーザーの StreamNook プロフィールカードを開く
+chat-commands-banid-desc = Twitch ユーザー ID で BAN（/ban が届かない凍結アカウントにも有効）
+chat-commands-nuke-desc = フレーズや /regex/ で一括対処。action = delete | ban | duration。例: /nuke spam ban 5m:1m。実行中の監視は /nuke stop で途中終了。
+chat-commands-nuke-details = 過去ウィンドウをさかのぼって一致するすべてのメッセージに実行します。未来ウィンドウを指定すると、その時間だけ新しい一致も捕捉し続けます。入力欄の上のプレビューで、Enter を押す前に対象メッセージ数と人数を確認できます。
+chat-commands-undo-desc = このチャンネルで直前の /nuke を取り消す（BAN とタイムアウトのみ。削除は元に戻せません）
+chat-commands-undo-details = 直前の /nuke で対象になった全員の BAN やタイムアウトを解除します。削除されたメッセージは復元できません。
+chat-commands-endpoll-desc = 実施中の投票を終了して結果を画面に残す（配信者・エディター・モデレーター）
+chat-commands-cancelpoll-desc = 実施中の投票をキャンセルして完全に非表示にする（配信者・エディター・モデレーター）
+chat-commands-lockprediction-desc = 実施中の予想のベット受付を締め切る（配信者・エディター・モデレーター）
+chat-commands-cancelprediction-desc = 実施中の予想をキャンセルして全員に払い戻す（配信者・エディター・モデレーター）
+chat-commands-completeprediction-desc = 番号または名前で勝者を選び、実施中の予想の配当を確定する（配信者・エディター・モデレーター）
+chat-commands-pin-desc = ID でメッセージをピン留め、相手の最新メッセージをピン留め、または送信してピン留め。ID・ユーザー指定は 30s〜30m（省略すると配信終了までピン留め）
+chat-commands-pin-details = ピン留めされたメッセージは、タイマー終了かモデレーターの /unpin まで全員のチャット上部に表示されます。/pin で送信したメッセージは配信終了まで固定されます。
+chat-commands-unpin-desc = 現在ピン留めされているメッセージを外す
+chat-commands-blockterm-desc = チャンネルの AutoMod ブロック用語にフレーズを追加
+chat-commands-blockterm-details = そのフレーズを含むメッセージは AutoMod が保留し、モデレーターの確認待ちになります。
+chat-commands-unblockterm-desc = チャンネルの AutoMod ブロック用語からフレーズを削除
+chat-commands-refresh-desc = このチャンネルのエモートを強制再取得（ローカルキャッシュを破棄）
+chat-commands-refresh-details = このチャンネルの Twitch、7TV、BTTV、FFZ エモートを再取得します。新しいエモートが表示されないときに使ってください。
+chat-commands-reload-desc = ハードリフレッシュ：配信を再起動し、チャットを再接続・再読み込み（エモート以外も含む）
+chat-commands-spam-desc = メッセージを連続送信（最大 1000 回）。/spam stop で途中停止。
+chat-commands-spam-details = 1 秒間隔、または「設定 > チャット > スパムとピラミッド」の速度で送信します。1 回だけ変えるには末尾に --delay <ms> を付けます。あなたの権限で Twitch が許可する速度を超えると送信が弾かれたり 1 時間発言できなくなったりするほか、モデレーターにスパムでタイムアウトされる場合があります。チャンネルごとに同時実行は 1 件です。
+chat-commands-pyramid-desc = 単語やエモートを 1, 2, 3… と指定の高さまで積んで戻す（高さ最大 100）。/pyramid stop で途中停止。
+chat-commands-pyramid-details = 高さ N で 2N-1 行送信します（/pyramid 5 Kappa は 5 段まで上がって戻る 9 行）。送信間隔は /spam と同じで、「設定 > チャット > スパムとピラミッド」の設定または末尾の --delay <ms> に従います。一番長い行は 1 メッセージ 500 文字以内に収める必要があります。権限の上限速度を超えると送信が弾かれたり 1 時間発言できなくなったりし、モデレーターにタイムアウトされる場合があります。
+chat-commands-me-desc = ユーザー名の色でアクションメッセージとして送信
+chat-commands-help-desc = コマンドの使い方を表示、または一覧表示
+chat-commands-untimeout-desc = タイムアウトを途中で解除
+chat-commands-untimeout-details = 他の担当チャットで解除するには --channel を付けます。
+chat-commands-warn-desc = 再びチャットする前に確認が必要な警告を送信
+chat-commands-warn-details = 相手はあなたの理由を見て同意するまで入力できなくなります。それ以外の処分は行われません。
+chat-commands-shield-desc = シールドモードをオンにする
+chat-commands-shield-details = レイドや荒らし対策として設定しておいた厳格なチャット設定を一括で適用します。
+chat-commands-shieldoff-desc = シールドモードをオフにする
+chat-commands-announceblue-desc = 青い帯付きのお知らせを送信
+chat-commands-announcegreen-desc = 緑の帯付きのお知らせを送信
+chat-commands-announceorange-desc = オレンジの帯付きのお知らせを送信
+chat-commands-announcepurple-desc = 紫の帯付きのお知らせを送信
+chat-commands-mod-desc = ユーザーをモデレーターに任命
+chat-commands-unmod-desc = モデレーターを解除
+chat-commands-vip-desc = ユーザーを VIP に任命
+chat-commands-unvip-desc = VIP を解除
+chat-commands-rules-desc = チャンネルのチャットルールを表示
+chat-commands-followage-desc = 自分（または指定ユーザー）がこのチャンネルをフォローしている期間を表示
+chat-commands-follows-desc = チャンネルのフォロワー数を表示
+chat-commands-accountage-desc = 自分（または指定ユーザー）の Twitch アカウント作成からの経過期間を表示
+chat-commands-viewers-desc = 現在の視聴者数を表示
+chat-commands-founders-desc = チャンネルのファウンダー一覧を表示
+chat-commands-founders-details = ファウンダーは、パートナーまたはアフィリエイトになったチャンネルの初期サブスクライバーです。
+chat-commands-namehistory-desc = ユーザーが以前使っていた名前を表示
+chat-commands-namehistory-details = 過去の名前は公開の履歴サービスから取得するため、ごく最近の改名は反映されていない場合があります。
+chat-commands-logs-desc = このチャットでのユーザーの最新メッセージを表示
+chat-commands-sharedchat-desc = このチャットが誰と共有されているか確認
+chat-commands-sharedchat-details = 配信者の場合は、共有チャットを開始できる配信マネージャーも開きます。
+chat-commands-reply-desc = ユーザーの最新メッセージに返信
+chat-commands-say-desc = カスタムコマンドをスキップして入力した文字をそのまま送信
+chat-commands-shrug-desc = メッセージの末尾に ¯\_(ツ)_/¯ を付けて送信
+chat-commands-lurk-desc = 毎回ランダムな一言でチャットにロム専（lurk）を伝える
+chat-commands-squishy-desc = notsquishY コピペを投稿
+chat-commands-redeem-desc = このチャンネルの報酬を開く
+chat-commands-reconnect-desc = 配信を再起動せずにこのチャットだけ再接続
+chat-commands-unignore-desc = /ignore で非表示にしたユーザーを再び表示
+chat-commands-setcolor-desc = 指定ユーザーの名前を好きな色で表示（自分だけに表示）
+chat-commands-setname-desc = 自分だけに表示されるニックネームを相手に付ける
+chat-commands-localmod-desc = このチャットでモデレーターと配信者のみ表示（自分だけ）
+chat-commands-localmod-details = /localmodoff で解除できます。StreamNook を閉じるまで有効です。
+chat-commands-localmodoff-desc = モデレーター限定表示をオフにする
+chat-commands-localsub-desc = このチャットでサブスクライバーとスタッフのみ表示（自分だけ）
+chat-commands-localsub-details = /localsuboff で解除できます。StreamNook を閉じるまで有効です。
+chat-commands-localsuboff-desc = サブスクライバー限定表示をオフにする
+chat-commands-localascii-desc = 通常の ASCII テキストのメッセージのみ表示（自分だけ）
+chat-commands-localascii-details = 絵文字や非ラテン文字を含むメッセージを隠します。/localasciioff で解除できます。
+chat-commands-localasciioff-desc = ASCII 限定表示をオフにする
+chat-commands-localr9k-desc = このチャットで同じ内容の連続メッセージを折りたたむ（自分だけ）
+chat-commands-localr9k-details = /localr9koff で解除できます。すでに表示中のメッセージにもすぐ反映され、StreamNook を閉じるまで有効です。
+chat-commands-localr9koff-desc = このチャットのローカル重複折りたたみをオフにする
+chat-commands-search-desc = このチャットを検索（Ctrl+F と同じ）
+chat-commands-favorite-desc = このチャンネル（または別チャンネル）をお気に入りに追加
+chat-commands-unfavorite-desc = お気に入りからチャンネルを削除
+chat-commands-join-desc = チャンネルのチャットをチャットドックに追加
+chat-commands-part-desc = チャットドックからチャットを削除
+chat-commands-echo-desc = 自分だけに見える行をこのチャットに表示
+chat-commands-copy-desc = テキストをクリップボードにコピー
+chat-commands-copy-details = よく使うリンクをコピーするなど、自分のカスタムコマンド内で便利です。
+chat-commands-tts-desc = このデバイスでテキストを読み上げ
+chat-commands-screenshot-desc = 現在の配信画面を Pictures\StreamNook に保存
+chat-commands-addstreamhighlight-desc = 配信のこの瞬間をハイライトファイルに記録
+chat-commands-addstreamhighlight-details = 時刻、配信時間、タイトル、メモを保存します。/openstreamhighlights で一覧を開けます。
+chat-commands-openstreamhighlights-desc = 配信ハイライトファイルを開く
+chat-commands-emoteinfo-desc = このチャンネルで読み込み済みのエモート数をプロバイダー別に集計
+chat-commands-emoteinfo-details = /ffz、/bttv、/seventv はそれぞれのプロバイダーだけを表示します。
+chat-commands-7tv-desc = 7TV エモートを検索、または 7TV エディターならこのチャンネルのセットを編集
+chat-commands-7tv-details = 追加・削除・名前変更には、このチャンネルを編集できる 7TV アカウントが必要です。
+chat-commands-add-desc = このチャンネルのセットに 7TV エモートを追加
+chat-commands-add-details = /7tv add の短縮コマンドです。このチャンネルのエモートを編集できる 7TV アカウントで利用できます。
+chat-commands-remove-desc = このチャンネルのセットから 7TV エモートを削除
+chat-commands-remove-details = /7tv remove の短縮コマンドです。このチャンネルのエモートを編集できる 7TV アカウントで利用できます。
+chat-commands-alias-desc = このチャンネルのセット内の 7TV エモート名を変更
+chat-commands-alias-details = /7tv alias の短縮コマンドです。このチャンネルのエモートを編集できる 7TV アカウントで利用できます。
+chat-commands-streamlink-desc = この配信を Streamlink で開く
+chat-commands-streamlink-details = Streamlink がインストールされ、PATH に通っている必要があります。
+chat-commands-exporttext-desc = StreamNook のエクスポートフォルダー内のファイルに 1 行追記
+chat-commands-exporttext-details = テキストファイルのみ対応します（拡張子は .txt、.csv、.log、.md、.json。省略時は .txt）。
+chat-commands-openfile-desc = エクスポートフォルダー内のファイルを表示、またはフォルダーを開く
+chat-commands-openfile-details = ファイルはフォルダー内で選択表示されるだけで、実行はされません。
+chat-commands-proc-desc = 確認後にこのコンピューター上のプログラムを実行
+chat-commands-proc-details = 最初にシステムダイアログで実行対象のプログラムが表示されます。自分で入力したものだけを実行してください。
+chat-commands-setting-desc = 設定名を指定して値を参照または変更
+chat-commands-timer-desc = 指定時間後にコマンドを実行またはメッセージを送信
+chat-commands-timer-details = 遅延時間は 30s、5m、1h30m のように指定します。/timer stop でここにある待機中タイマーをすべてキャンセルします。
+chat-commands-runin-desc = 開いている別のチャットでコマンドを実行またはメッセージを送信
+chat-commands-foreach-desc = リストの各項目に対して 1 つのコマンドを実行
+chat-commands-foreach-details = 最大 20 件です。メッセージは Twitch の制限内に収まるよう間隔を空けて送信されます。
+chat-commands-chain-desc = 複数のコマンドを順番に実行
+chat-commands-barrelroll-desc = バレルロールする
+chat-commands-party-desc = アプリ全体を数秒間パーティーカラーで点滅させる
+chat-commands-raw-desc = チャット接続に生の IRC 行を送信
+chat-commands-raw-details = Twitch IRC に詳しい方向けです。2023 年以降、Twitch はほとんどの生コマンドを無視します。JOIN と PART は拒否されるため /join と /part を使ってください。
+chat-commands-fakemsg-desc = 自分だけに見える仮想のチャットメッセージを表示（開発ビルド用）
+chat-commands-debug-env-desc = アプリのバージョン、システム情報、データフォルダーを表示
+chat-commands-debug-chat-desc = 最近のチャット接続イベントを表示
+chat-commands-debug-eventsub-desc = EventSub の接続状態を表示
+chat-commands-debug-logs-desc = ログフォルダーを開く
+chat-commands-debug-logging-desc = 詳細ログのオン／オフを切り替え
+chat-commands-debug-limits-desc = このチャットでのメッセージ送信上限を表示
+chat-commands-automations-desc = オートメーションルールをオフ・オン・テストに切り替え、または現在の状態を表示
+chat-commands-automations-details = Off はすべてのルールを停止、Test は送信せずに各ルールの動作を確認、On は返信・通知・モデレーションを実行します。引数なしでは現在の状態を表示します。
+chat-commands-afk-desc = このデバイスで自分を離席中に設定
+chat-commands-afk-details = 離席中は、離席ルールがメンションに対してあなたのメッセージで応答します。離席設定はこのデバイスのみ有効です。/back で解除できます。
+chat-commands-back-desc = このデバイスの離席状態を解除
+chat-commands-purge-desc = 1 秒間のタイムアウトで相手のメッセージを消去
+chat-commands-delete-desc = 1 件のメッセージ、または相手の最新メッセージを削除
+chat-commands-automod-desc = AutoMod が保留した最新のメッセージを許可または拒否
+chat-commands-lowtrust-desc = このチャンネルの監視中・制限中ユーザーと発言を一覧表示
+chat-commands-modlogs-desc = モデレーションログを表示または非表示
+chat-commands-requests-desc = 報酬リクエストのキューを開く
+chat-commands-requests-details = このチャンネルの Twitch 報酬キューをブラウザーで開きます。
+chat-commands-raidbrowser-desc = レイド先としてフォロー中のライブ配信チャンネルを一覧表示
+chat-commands-raidsend-desc = カウントダウンを待たずに今すぐレイドを実行
+chat-commands-massunban-desc = チャンネル内の全員の BAN を解除
+chat-commands-massunban-details = 秒間約 3 件ペースで永久 BAN をすべて解除します（開始前に確認があります）。/massunban stop で中断できます。タイムアウトは時間経過で自動解除されます。
+chat-commands-leadmod-desc = モデレーターをリードモデレーターに昇格
+chat-commands-unleadmod-desc = リードモデレーターを解除
+chat-commands-editor-desc = チャンネルのエディターに任命
+chat-commands-editor-details = エディターはタイトル、カテゴリー、広告などを変更できるため、実行前に確認が求められます。
+chat-commands-uneditor-desc = エディターを解除
+
+# Command Palette sources (quick actions, settings catalog, dynamic providers)
+
+command-palette-sources-chat-profile-default-title = チャットプロファイルを切替: デフォルト
+command-palette-sources-chat-profile-default-subtitle = 通常のチャット設定をそのまま使います
+command-palette-sources-chat-profile-title = チャットプロファイルを切替: { $name }
+command-palette-sources-wear-look-title = ルックを適用: { $name }
+command-palette-sources-wear-look-subtitle = クローゼットのバッジ、ペイント、名前の色
+
+command-palette-sources-copied-clipboard = クリップボードにコピーしました
+command-palette-sources-copy-failed = コピーに失敗しました
+command-palette-sources-open-browser-failed = ブラウザーでリンクを開けませんでした
+
+command-palette-sources-sleep-fired = スリープタイマーが終了し、配信を停止しました
+command-palette-sources-sleep-set = スリープタイマーを{ $count }分に設定しました
+command-palette-sources-sleep-none-active = 作動中のスリープタイマーはありません
+command-palette-sources-sleep-cancelled = スリープタイマーを解除しました
+command-palette-sources-sleep-subtitle-idle = { $count }分後に配信を自動停止
+command-palette-sources-sleep-subtitle-active = 残り{ $remaining }分 · クリックで{ $minutes }分に再設定
+
+command-palette-sources-no-active-stream = 再生中の配信はありません
+
+command-palette-sources-all-platforms = すべてのプラットフォーム
+command-palette-sources-switch-platform-title = { $platform }に切替
+# Count of followed channels currently live on the selected platform
+command-palette-sources-switch-platform-subtitle = フォロー中の配信 { $count }件がライブ中
+
+command-palette-sources-open-your-songs-title = 識別した曲を開く
+command-palette-sources-open-your-songs-subtitle = 識別した曲と各サービスのリンク一覧
+
+command-palette-sources-search-all-chats-title = 開いている全チャットを検索
+command-palette-sources-search-all-chats-subtitle = このウィンドウ内の開いているチャットからメッセージを検索
+command-palette-sources-open-multichat-title = MultiChat を開く
+command-palette-sources-open-multichat-subtitle = チャット専用のポップアウトウィンドウを新規作成
+command-palette-sources-open-stream-queue-title = 配信キューを開く
+command-palette-sources-open-stream-queue-subtitle = 次に再生するチャンネルの確認と並べ替え
+command-palette-sources-play-next-queue-title = 配信キューの次を再生
+command-palette-sources-play-next-queue-subtitle = キュー内の次のライブ配信チャンネルへすぐ切替
+command-palette-sources-clear-stream-queue-title = 配信キューをクリア
+command-palette-sources-clear-stream-queue-subtitle = キュー内のチャンネルをすべて削除
+command-palette-sources-stream-queue-cleared = 配信キューをクリアしました
+command-palette-sources-open-drops-title = Drops を開く
+command-palette-sources-open-drops-subtitle = 実施中のキャンペーン、獲得済みの報酬、自動化の状態
+command-palette-sources-open-badges-title = バッジとペイントを開く
+command-palette-sources-open-badges-subtitle = Twitch と 7TV のコスメティック一覧を見る
+command-palette-sources-open-7tv-emotes-title = 7TV エモートを開く
+command-palette-sources-open-7tv-emotes-subtitle = 編集権限があるチャンネルの 7TV エモート、セット、編集者を管理
+command-palette-sources-open-streamnook-badge-title = StreamNook バッジタブを開く
+command-palette-sources-open-streamnook-badge-subtitle = ランク、ティア、アイデンティティを確認
+command-palette-sources-open-whispers-title = ウィスパーを開く
+command-palette-sources-open-whispers-subtitle = Twitch から取り込んだダイレクトメッセージ
+command-palette-sources-open-profile-title = プロフィールを開く
+command-palette-sources-open-profile-subtitle = アカウント、バッジ、StreamNook アイデンティティ
+command-palette-sources-clear-search-history-title = 検索履歴を消去
+command-palette-sources-clear-search-history-subtitle = すべての画面で保存された検索履歴を削除
+command-palette-sources-search-history-cleared = 検索履歴を消去しました
+command-palette-sources-theater-mode-subtitle = タスクバーを含め画面いっぱいに配信とチャットを表示
+command-palette-sources-keep-compact-on-top-title = コンパクトプレーヤーを最前面に表示
+command-palette-sources-keep-compact-on-top-subtitle = コンパクト表示のプレーヤーを他のアプリより前面に固定
+command-palette-sources-enter-compact-first = 先にコンパクト表示へ切り替えてください
+command-palette-sources-go-home-title = ホームへ移動
+command-palette-sources-go-home-subtitle = フォロー中、おすすめ、探す、検索
+command-palette-sources-open-settings-title = 設定を開く
+command-palette-sources-open-settings-subtitle = すべての設定
+command-palette-sources-changelog-title = 更新履歴
+command-palette-sources-changelog-subtitle = 各バージョンのリリースノートとアップデート
+command-palette-sources-palette-wiki-title = コマンドパレット · ガイドと定型文の管理
+command-palette-sources-palette-wiki-subtitle = 機能一覧や、お気に入り・カスタム定型文・エイリアスの管理
+command-palette-sources-refresh-follows-title = フォロー中の配信を更新
+command-palette-sources-refresh-follows-subtitle = Twitch からライブ中のフォロー一覧を再取得
+command-palette-sources-surprise-me-title = フォロー中からランダムに再生
+command-palette-sources-surprise-me-subtitle = フォロー中のライブチャンネルからランダムに移動
+command-palette-sources-no-live-channels = 選択できるライブチャンネルがありません
+command-palette-sources-top-follow-title = 視聴者最多のフォロー配信を見る
+command-palette-sources-top-follow-subtitle = フォロー中で現在もっとも視聴者数が多いチャンネル
+command-palette-sources-no-live-follows = 現在ライブ中のフォローチャンネルはありません
+
+command-palette-sources-popout-chat-title = 現在のチャットを MultiChat にポップアウト
+command-palette-sources-popout-chat-subtitle = この配信のチャットを別ウィンドウに移動
+command-palette-sources-compact-view-subtitle = チャットを隠し、小型プレーヤーサイズに縮小
+command-palette-sources-restart-stream-title = 現在の配信を再読み込み
+command-palette-sources-restart-stream-subtitle = 再生中の配信を停止して再接続
+command-palette-sources-stop-stream-title = 現在の配信を停止
+command-palette-sources-stop-stream-subtitle = 配信を終了してホームへ戻る
+command-palette-sources-toggle-favorite-title = お気に入り配信者を切替
+command-palette-sources-toggle-favorite-subtitle = フォローの有無にかかわらずお気に入りに登録
+command-palette-sources-follow-current-title = 現在のチャンネルをフォロー
+command-palette-sources-follow-current-subtitle = このチャンネルを Twitch のフォローに追加
+command-palette-sources-following-toast = { $name } をフォローしました
+command-palette-sources-follow-failed = { $name } をフォローできませんでした。もう一度お試しください。
+command-palette-sources-unfollow-current-title = 現在のチャンネルのフォロー解除
+command-palette-sources-unfollow-current-subtitle = このチャンネルを Twitch のフォローから削除
+command-palette-sources-unfollowed-toast = { $name } のフォローを解除しました
+command-palette-sources-unfollow-failed = { $name } のフォローを解除できませんでした。もう一度お試しください。
+command-palette-sources-drops-current-game-title = 現在のゲームの Drops を見る
+command-palette-sources-drops-current-game-subtitle = この配信のゲームで絞り込んで Drops を開く
+command-palette-sources-no-game-category = 現在の配信にはゲームカテゴリーがありません
+command-palette-sources-browse-current-game-title = このゲームの他の配信を探す
+command-palette-sources-browse-current-game-subtitle = ホームでこの配信のゲームカテゴリーページを開く
+command-palette-sources-open-streamer-profile-title = この配信者のプロフィールを開く
+command-palette-sources-open-streamer-profile-subtitle = アプリ内モーダル: 自己紹介、パネル、SNS、フォロワー数
+command-palette-sources-create-clip-title = クリップを作成
+command-palette-sources-create-clip-subtitle = 視聴中の約30秒をクリップ（ライブ配信または VOD の現在位置）
+command-palette-sources-watch-latest-vod-title = この配信者の最新 VOD を見る
+command-palette-sources-watch-latest-vod-subtitle = 最新のアーカイブを取得してアプリ内で再生
+command-palette-sources-no-archived-vods = { $name } にはアーカイブ済みの VOD がありません
+command-palette-sources-load-vods-failed = VOD を読み込めませんでした
+command-palette-sources-watch-top-clip-title = この配信者の人気クリップを見る
+command-palette-sources-watch-top-clip-subtitle = 最も再生されたクリップを取得してアプリ内で再生
+command-palette-sources-no-clips-yet = { $name } にはまだクリップがありません
+command-palette-sources-load-clips-failed = クリップを読み込めませんでした
+
+command-palette-sources-copy-url-title = 配信 URL をコピー
+command-palette-sources-copied-url = twitch.tv/{ $channel } をコピーしました
+command-palette-sources-copy-markdown-title = Markdown リンクとしてコピー
+command-palette-sources-copied-markdown = Markdown リンクをコピーしました
+command-palette-sources-copy-share-text-title = 共有テキストをコピー
+command-palette-sources-copy-share-text-subtitle = 「twitch.tv/X で X の Y 配信を視聴中」
+command-palette-sources-share-text-with-game = Twitch で { $name } の { $game } 配信を視聴中: { $url }
+command-palette-sources-share-text = Twitch で { $name } の配信を視聴中: { $url }
+command-palette-sources-copied-share-text = 共有テキストをコピーしました
+command-palette-sources-copy-embed-title = 埋め込み iframe HTML をコピー
+command-palette-sources-copy-embed-subtitle = Web サイトやフォーラムへの貼り付け用
+command-palette-sources-copied-embed = iframe HTML をコピーしました（parent= を変更してください）
+command-palette-sources-open-twitch-title = 現在の配信を twitch.tv で開く
+command-palette-sources-open-twitch-subtitle = 既定のブラウザーで開きます（外部リンク）
+command-palette-sources-open-schedule-title = この配信者のスケジュールを twitch.tv で開く
+command-palette-sources-open-schedule-subtitle = ブラウザーでスケジュールを開く
+
+command-palette-sources-sleep-minutes-title = スリープタイマー · { $count }分
+command-palette-sources-sleep-hours-title = スリープタイマー · { $count }時間
+command-palette-sources-sleep-cancel-title = スリープタイマーを解除
+command-palette-sources-sleep-cancel-subtitle = 予定された自動停止をすべて解除
+
+command-palette-sources-automations-pause-title = オートメーションを一時停止
+command-palette-sources-automations-pause-subtitle = 再開するまでルールを停止します
+command-palette-sources-automations-paused = オートメーションを一時停止しました
+command-palette-sources-automations-resume-title = オートメーションを再開
+command-palette-sources-automations-resume-subtitle = ルールを元のテストまたはオン状態に戻します
+command-palette-sources-automations-resumed = オートメーションを再開しました
+command-palette-sources-automations-away-title = 離席中に設定
+command-palette-sources-automations-away-subtitle = 前回の離席メッセージでこの端末を離席中に設定
+command-palette-sources-automations-away-set = この端末を離席中に設定しました
+command-palette-sources-automations-back-title = 戻りました
+command-palette-sources-automations-back-subtitle = この端末の離席状態を解除
+command-palette-sources-automations-away-cleared = 離席状態を解除しました
+
+command-palette-sources-github-issue-title = GitHub で問題を報告
+command-palette-sources-github-issue-subtitle = ブラウザーで StreamNook の Issue ページを開く
+command-palette-sources-github-repo-title = GitHub で StreamNook を開く
+command-palette-sources-github-repo-subtitle = ソースコード、リリース、ディスカッション
+
+command-palette-sources-settings-chat-layout = チャット · 外観とレイアウト
+command-palette-sources-settings-chat-events = チャット · イベントとカード
+command-palette-sources-settings-chat-highlights = チャット · ハイライトとフィルター
+command-palette-sources-settings-chat-input = チャット · 入力欄とツール
+command-palette-sources-settings-youtube-chat-feed = YouTube チャットフィード
+command-palette-sources-settings-poll-prediction-order = 投票と予想の表示順
+command-palette-sources-settings-channel-point-redemptions = チャンネルポイント交換
+command-palette-sources-settings-spellcheck-dictionary = スペルチェック辞書
+command-palette-sources-settings-points-balance = ポイント残高
+command-palette-sources-settings-start-poll-prediction = 投票または予想を開始
+command-palette-sources-settings-repeat-counter-options = 連投カウンターの色としきい値
+command-palette-sources-settings-user-card-details = ユーザーカードの詳細
+command-palette-sources-settings-7tv-paint-shadows = 7TV ペイントの影
+command-palette-sources-settings-ban-nuke-reasons = BAN・一括削除の理由
+command-palette-sources-settings-text-style = テキストスタイル
+command-palette-sources-settings-giant-emote-placement = 巨大エモートの配置
+command-palette-sources-settings-7tv-personal-emotes = 7TV パーソナルエモート
+command-palette-sources-settings-event-wording = イベントの文言
+command-palette-sources-settings-first-time-fill = 初見チャットの塗りつぶし
+command-palette-sources-settings-first-time-highlight-animation = 初見ハイライトのアニメーション
+command-palette-sources-settings-outline-fill = 枠線の塗りつぶし
+command-palette-sources-settings-first-time-color = 初見チャットの色
+# Stream Overlay setting: how long messages stay visible before disappearing
+command-palette-sources-settings-message-lifetime = 表示時間
+command-palette-sources-settings-hidden-phrases = 非表示フレーズ
+command-palette-sources-settings-event-outline-animation = イベント枠線のアニメーション
+command-palette-sources-settings-personalized-recommendations = パーソナライズされたおすすめ
+command-palette-sources-settings-platform-accounts = プラットフォームアカウント
+command-palette-sources-settings-discord-rich-presence = Discord Rich Presence
+command-palette-sources-settings-discord-status = Discord ステータス
+command-palette-sources-settings-command-palette = コマンドパレット
+command-palette-sources-settings-snippet-manager = 定型文の管理
+command-palette-sources-settings-keybindings = キー割り当て
+command-palette-sources-settings-keybindings-application = アプリ全体
+command-palette-sources-settings-keybindings-navigation = 移動
+command-palette-sources-settings-keybindings-multi-view = マルチビュー
+command-palette-sources-settings-community-discord = コミュニティ Discord
+command-palette-sources-settings-analytics = アナリティクス
+
+command-palette-sources-snippet-category-classic = 定番
+command-palette-sources-snippet-category-hype = ハイプ
+command-palette-sources-snippet-category-reaction = リアクション
+command-palette-sources-snippet-category-f-rip = F / RIP
+command-palette-sources-snippet-category-forsen-lore = Forsen 語録
+command-palette-sources-snippet-category-long-classic = 長文の定番
+command-palette-sources-snippet-category-meme = ミーム
+command-palette-sources-snippet-category-chat-commands = チャットコマンド
+command-palette-sources-copied-snippet = 「{ $title }」をコピーしました
+
+command-palette-sources-play-pause = 再生 / 一時停止
+command-palette-sources-mute-unmute = ミュート / ミュート解除
+command-palette-sources-full-screen = フルスクリーン
+command-palette-sources-volume-up = 音量を上げる
+command-palette-sources-volume-down = 音量を下げる
+command-palette-sources-next-followed-title = 次のフォロー中の配信
+command-palette-sources-next-followed-subtitle = フォロー中の次のライブチャンネルへ切替
+command-palette-sources-prev-followed-title = 前のフォロー中の配信
+command-palette-sources-prev-followed-subtitle = フォロー中の前のライブチャンネルへ切替
+
+command-palette-sources-your-channel-title = あなたのチャンネル
+command-palette-sources-your-channel-subtitle = ライブ中・オフライン問わず自分のチャットを開く
+
+command-palette-sources-open-marketplace-title = マーケットプレイスを開く
+command-palette-sources-open-marketplace-subtitle = プラグインの検索、インストール、更新
+command-palette-sources-plugin-updates-title = プラグインの更新（{ $count }）
+command-palette-sources-plugin-updates-subtitle = インストール済みプラグインを更新
+
+# Channel status subtitle when no game or viewer count is shown
+command-palette-sources-live = ライブ
+# Channel status badge in search results
+command-palette-sources-live-badge = ライブ
+# Channel status when not streaming
+command-palette-sources-offline = オフライン
+command-palette-sources-viewers-live = 視聴者{ $count }人 · ライブ
+command-palette-sources-open-social = { $platform } で { $name } を開く
+command-palette-sources-open-direct = { $platform } で { $channel } を開く
+
+command-palette-sources-browse-category-title = { $category } を探す
+command-palette-sources-browse-category-subtitle = ホームのカテゴリーページを開く
+command-palette-sources-view-drops-title = { $category } の Drops を見る
+command-palette-sources-view-drops-subtitle = このゲームで絞り込んで Drops を開く
+command-palette-sources-streams-tagged-title = タグ「{ $tag }」の配信
+command-palette-sources-streams-tagged-subtitle = タグページを開く
+
+# Core utility helpers (R38)
+
+day-label-today = 今日
+day-label-yesterday = 昨日
+
+discovery-languages-any = すべての言語
+discovery-languages-other = その他
+discovery-languages-device = デバイスの言語
+
+# Button label to claim an earned Twitch drop
+drop-requirement-claim = 受け取る
+drop-requirement-subs =
+    { $count ->
+       *[other] { $count }件のサブスクまたはサブスクギフト
+    }
+drop-requirement-hours-per-day =
+    { $days ->
+       *[other] 1日 { $hours }時間 · { $days }日間
+    }
+drop-requirement-minutes-per-day =
+    { $days ->
+       *[other] 1日 { $minutes }分 · { $days }日間
+    }
+drop-requirement-soon = まもなく
+drop-requirement-in-hours = { $count }時間後
+drop-requirement-in-minutes = { $count }分後
+drop-requirement-you-got = { $name } を獲得しました
+drop-requirement-claimed = 受け取り済み
+drop-requirement-ready-open = 開封可能
+drop-requirement-named-ready-claim = { $name } を受け取り可能
+drop-requirement-ready-claim = 受け取り可能
+drop-requirement-subs-progress =
+    { $count ->
+       *[other] サブスク { $done }/{ $count }件
+    }
+drop-requirement-day-of = { $day }/{ $total }日目
+drop-requirement-done-today = 本日分完了
+drop-requirement-next-day-soon = まもなく次の日
+drop-requirement-next-day-hours = 次の日まであと { $count }時間
+drop-requirement-next-day-minutes = 次の日まであと { $count }分
+drop-requirement-min-today = 本日 { $done }/{ $total }分
+drop-requirement-resets-soon = まもなくリセット
+drop-requirement-resets-hours = あと { $count }時間でリセット
+drop-requirement-resets-minutes = あと { $count }分でリセット
+
+drops-stop-autopilot-paused = Autopilot を一時停止しました。続けるには「現在進行中」カードの「再開」を押してください。
+drops-stop-autopilot-stopped = Autopilot を停止しました。
+drops-stop-stopped-collecting = { $game } の Drops 収集を停止しました。
+
+emote-text-unlisted-tooltip = { $name } · 非公開の 7TV エモート · クリックで表示
+emote-text-reveal-one = 非公開の 7TV エモート { $name } を表示
+emote-text-reveal-many = 非公開の 7TV エモートを表示
+
+favorite-door-unnamed = どのチャンネルか特定できませんでした
+
+fullscreen-chat-button-hide = チャットを隠す
+fullscreen-chat-button-show = チャット
+fullscreen-chat-button-hide-shortcut = チャットを隠す ({ $key })
+fullscreen-chat-button-show-shortcut = チャット ({ $key })
+
+gpu-recovery-toast-body = グラフィックドライバーのリセットにより GPU が使えなくなりました。再起動すると元に戻り、配信も自動で開き直されます。
+gpu-recovery-restart = 再起動
+gpu-recovery-toast-title = 映像とチャットがカクついています
+
+# Hours-watched profile roast lines (shown on member profile stats)
+hours-watched-roasts-low-0 = 視聴時間はまだほとんどありません。始めたばかりか、妙に健康的な生活を送っていますか？
+hours-watched-roasts-low-1 = 視聴記録がほぼゼロです。もう外で日光浴中ですか？見事です。
+hours-watched-roasts-low-2 = まだイジるほど時間が足りません。もう少し怪しい選択を重ねてから戻ってきてください。
+hours-watched-roasts-pool-0 = 丸々およそ { $count }日分です。ちなみに外にはまだ草が生えていますよ。
+hours-watched-roasts-pool-1 = その椅子に丸々 { $count }日座りっぱなし。腰がしっかり領収書をため込んでいます。
+hours-watched-roasts-pool-2 = { $count }日連続で外に出られたはずなのに、配信を選びましたね。
+hours-watched-roasts-pool-3 = 週40時間労働の無給 { $count }週分です。配信者たちも感謝しています。
+hours-watched-roasts-pool-4 = 「あと1枠だけ」を { $count }日分。お互いそれが嘘だと知っています。
+hours-watched-roasts-pool-5 = どこかであなたのビタミンDが捜索願を出しています。
+hours-watched-roasts-pool-6 = 太陽がもうあなたを待つのを諦めるほどの長さです。
+hours-watched-roasts-pool-7 = Twitch に { $count }日捧げて見返りはゼロ。もはや伝説です。
+hours-watched-roasts-pool-8 = 「これを見たら寝る」という宣言がとっくに賞味期限切れです。
+hours-watched-roasts-pool-9 = { $count }日分。それより短い時間で国を丸ごと踏破した人もいます。
+hours-watched-roasts-pool-10 = 誰かが何かするのを見続けた { $count }労働週。ある意味すごいです。
+hours-watched-roasts-pool-11 = 椅子があなたの体型を完全に記憶しました。おめでとうございます？
+hours-watched-roasts-pool-12 = 室内で { $count }日。コウモリのほうがまだ健康的な生活リズムです。
+hours-watched-roasts-pool-13 = 自分の名前より「これで最後」と言った回数のほうが多いはずです。
+hours-watched-roasts-pool-14 = 映画 { $count }本分の時間があったのに、1本も観ていません。
+hours-watched-roasts-pool-15 = { $count }日分。立派な懲役期間を、自ら進んで全うしています。
+hours-watched-roasts-pool-16 = 水分補給という概念は、一応聞いたことがあるそうです。
+hours-watched-roasts-pool-17 = ドラマ丸ごと { $count }シーズン分をチャット欄のスクロールに交換。大胆です。
+hours-watched-roasts-pool-18 = 外の空気？草の色すらもう覚えていないのでは。
+hours-watched-roasts-pool-19 = { $count }日経過。あなたの歩数はもはや誤差の範囲です。
+hours-watched-roasts-pool-20 = 「まだ視聴していますか？」の確認画面のほうがあなたを恐れています。
+hours-watched-roasts-pool-21 = 映画 { $count }本分の可能性を、ロード画面とチャット欄に注ぎ込みました。
+hours-watched-roasts-pool-22 = 労働 { $count }週分。これで自分を雇えていたレベルです。
+hours-watched-roasts-pool-23 = トイレ休憩なしで映画 { $count }本ぶっ通しと同じ長さです。
+hours-watched-roasts-pool-24 = 他の何かを観ていれば、およそ { $count }シーズン完走できていました。
+hours-watched-roasts-pool-25 = 大陸横断フライト { $count }回分の時間。なのに一歩も動いていません。
+hours-watched-roasts-pool-26 = { $count }日分。車で国内を2往復できる長さです。
+hours-watched-roasts-pool-27 = およそ { $count }日。天然酵母の一生のかなりの割合に匹敵します。
+hours-watched-roasts-pool-28 = 労働 { $count }週分。どこかの人事部が静かに困惑しています。
+hours-watched-roasts-pool-29 = 長編映画 { $count }本分の再生時間。ポップコーン代が大変なことになりそうです。
+hours-watched-roasts-pool-30 = { $count }日あれば立派なトマトが育つくらいです。ただの豆知識ですが。
+hours-watched-roasts-pool-31 = ぐっすり眠れたはずのフライト { $count }回分。代わりにチャット欄でした。
+hours-watched-roasts-pool-32 = { $count }シーズン分。動画配信サービスならヘビーユーザー認定されます。
+hours-watched-roasts-pool-33 = { $count }日分。あなたがじっとしている間に宇宙ステーションが地球を何百周もしました。
+hours-watched-roasts-pool-34 = 率直に言って常軌を逸した時間ですが、その情熱には敬意を表します。
+hours-watched-roasts-pool-35 = 居心地のいい配信がたっぷり { $count }日分。文句なしです。
+hours-watched-roasts-pool-36 = とことん一途ですね。正直ほほえましいです。
+hours-watched-roasts-pool-37 = 推したちに会い続けた { $count }日間。なんだか素敵ですね。
+hours-watched-roasts-pool-38 = 毎日の暮らしに寄り添う BGM。とてもいいと思います。
+hours-watched-roasts-pool-39 = 楽しい空気と少しの寝不足が { $count }日分。きっとその価値はありました。
+hours-watched-roasts-pool-40 = お気に入りのネットの居場所で過ごした { $count }週間。
+hours-watched-roasts-pool-41 = 落ち着く配信って特別ですよね。あなたも間違いなく賛成のはず。
+hours-watched-roasts-pool-42 = 居場所を見つけて、ずっとそばに居続けました。なんだか温かいです。
+
+hover-pause-taking-action = 操作中
+hover-pause-paused = ホバーで一時停止中
+
+ivr-format-date-with-relative = { $date } ({ $relative })
+ivr-format-months =
+    { $count ->
+       *[other] { $count }か月
+    }
+ivr-format-months-cumulative =
+    { $count ->
+       *[other] { $count }か月 (累計 { $cumulative }か月)
+    }
+
+last-live-now = 今すぐ
+last-live-today-at = 今日 { $time }
+last-live-tomorrow-at = 明日 { $time }
+last-live-weekday-at = { $weekday } { $time }
+last-live-duration-hm = { $hours }時間{ $minutes }分
+last-live-duration-h = { $hours }時間
+last-live-duration-m = { $minutes }分
+last-live-under-minute = 1分未満
+
+# Streamer activity line in live notifications
+live-activity-just-chatting = 雑談中
+live-activity-irl = IRL 配信中
+live-activity-travel = お出かけ配信中
+live-activity-music = 音楽配信中
+live-activity-asmr = ASMR 配信中
+live-activity-art = お絵描き・制作中
+live-activity-makers = ものづくり配信中
+live-activity-food = 料理・食事配信中
+live-activity-beauty = ビューティー配信中
+live-activity-fitness = フィットネス配信中
+live-activity-talk = トーク配信中
+live-activity-special-events = スペシャルイベント配信中
+live-activity-watch-party = ウォッチパーティ開催中
+live-activity-sports = スポーツ観戦中
+live-activity-tech = テック系トーク中
+live-activity-coding = コーディング中
+live-activity-coworking = 作業配信中
+live-activity-politics = 政治トーク中
+live-activity-animals = 動物と配信中
+live-activity-playing = { $game } をプレイ中
+
+live-alerts-everything = フォロー中のすべて
+live-alerts-everything-except = フォロー中のすべて ({ $count }件を除く)
+live-alerts-channels-muted =
+    { $count ->
+       *[other] { $shown }チャンネルをミュート中
+    }
+live-alerts-intro-all = フォロー中のすべてのチャンネルの配信開始を通知します。通知が不要なチャンネルはオフにしてください。
+live-alerts-intro-except = フォロー中のすべてのチャンネルの配信開始を通知します ({ $count }件を除く)。
+live-alerts-intro-muted =
+    { $count ->
+       *[other] { $shown }チャンネルがミュートされています。
+    }
+live-alerts-copy-muted =
+    { $count ->
+       *[other] Twitch のベルがオフの { $shown }チャンネルをミュートしました。
+    }
+live-alerts-copy-muted-truncated =
+    { $count ->
+       *[other] Twitch のベルがオフの { $shown }チャンネルをミュートしました。確認したのはフォロー先の最初の 2,000 件のみです。
+    }
+live-alerts-copy-nothing = コピーする新しい項目はありません。Twitch のベルがオフのチャンネルはすべてミュート済みです。
+live-alerts-copy-nothing-truncated = コピーする新しい項目はありません。Twitch のベルがオフのチャンネルはすべてミュート済みです。確認したのはフォロー先の最初の 2,000 件のみです。
+live-alerts-error-signed-out = ベルの設定をコピーするには Twitch にサインインしてください。
+live-alerts-error-wrong-account = ここでは Twitch が別のアカウントでサインインされています。ベルの設定をコピーするには元のアカウントに切り替えてください。
+live-alerts-error-twitch = Twitch から応答がありませんでした。しばらくしてからもう一度お試しください。
+live-alerts-error-busy = ベルの設定をすでにコピー中です。
+live-alerts-error-stale = このコピーはもう元に戻せません。
+live-alerts-error-save-failed = 保存できませんでした。もう一度お試しください。
+live-alerts-undo-back-on =
+    { $count ->
+       *[other] { $shown }チャンネルの通知をオンに戻しました。
+    }
+live-alerts-undo-nothing = 元に戻すものはありません。
+
+live-button-live = ライブ視聴中
+live-button-behind = ライブから遅延中 · クリックで追いつく
+live-button-catching-up = 追いつき中…
+
+settings-row-log-highlights-bans = BAN
+settings-row-log-highlights-timeouts = タイムアウト
+settings-row-log-highlights-message-deletions = メッセージ削除
+settings-row-log-highlights-warnings = 警告
+settings-row-log-highlights-unbans-reversals = BAN解除・取り消し
+settings-row-log-highlights-roles-mod-vip = ロール (モデレーター / VIP)
+settings-row-log-highlights-chat-modes-clear = チャットモード・クリア
+settings-row-log-highlights-everything-else = その他すべて
+# Highlight style options for mod log entries
+mod-log-categories-style-box = ボックス
+mod-log-categories-style-bar = バー
+mod-log-categories-style-dot = ドット
+
+multichat-window-title-count =
+    { $count ->
+       *[other] StreamNook MultiChat — { $count }チャンネル
+    }
+
+open-badges-in-main-profile-title = { $name }のプロフィール
+open-profile-popup-title = { $name }のプロフィール
+
+own-sub-watch-success = サブスク登録が完了しました！ありがとうございます！
+
+# Platform-specific relationship vocabulary (Twitch/Kick vs YouTube)
+platform-terms-twitch-follow = フォロー
+platform-terms-twitch-following = フォロー中
+platform-terms-twitch-unfollow = フォロー解除
+platform-terms-twitch-paid = サブスクライブ
+platform-terms-twitch-paid-again = 再サブスクライブ
+platform-terms-twitch-paid-gift = サブスクギフト
+platform-terms-twitch-paid-holder = サブスクライバー
+platform-terms-youtube-follow = チャンネル登録
+platform-terms-youtube-following = 登録済み
+platform-terms-youtube-unfollow = 登録解除
+platform-terms-youtube-paid = メンバーになる
+platform-terms-youtube-paid-again = 再登録
+platform-terms-youtube-paid-gift = メンバーシップギフト
+platform-terms-youtube-paid-holder = メンバー
+
+plugin-search-open-in = { $place }で開く
+plugin-search-open-marketplace = マーケットプレイスで開く
+plugin-search-subtitle-off = プラグイン · オフ · { $action }
+plugin-search-subtitle-on = プラグイン · { $action }
+plugin-search-not-installed = プラグイン · 未インストール · マーケットプレイスで表示
+plugin-search-view-marketplace = マーケットプレイスで表示
+plugin-search-automation-desc = ポイントと Drops の自動化は { $name } プラグインです。{ $action }
+plugin-search-automation-title = ポイントと Drops の自動化
+
+# Sample chat lines for the profile cosmetics preview
+preview-chat-msg-0 = うわーすごい神プレイ、こんなの正直今まで見たことないよ
+preview-chat-msg-1 = はいはいそうだね、間違いなく今年のベストプレイだったよ
+preview-chat-msg-2 = ヤバすぎる、言葉が出ないから誰かこれで本を書いてくれ
+preview-chat-msg-3 = ひどいプレイだなあ、沼ってるのにチャット欄で一番しゃべってるの草
+preview-chat-msg-4 = 今世紀最大のトロールだろこれ、マジで研究対象レベル
+preview-chat-msg-5 = 試合中ずっとキャリーされてたのに一番声がデカいの面白すぎ
+preview-chat-msg-6 = 7TV がこのチャット欄を支えてる、エモート最高すぎて戻れない
+preview-chat-msg-7 = 7TV エモートなしのチャットとか無理、これぞネット文化の頂点
+preview-chat-msg-8 = マジで Twitch で一番面白い配信、チャット欄が最高だからここが好き
+preview-chat-msg-9 = 相変わらずカオスな Twitch チャットだけど、結局それが配信の一番の魅力なんだよな
+
+provider-slash-command-no-mod = このチャンネルのモデレーター権限がありません。
+provider-slash-command-not-found = 最近のチャットで「{ $name }」が見つかりませんでした。代わりにそのメッセージからモデレートしてください。
+provider-slash-command-twitch-only = /{ $cmd } は Twitch のチャットでのみ使えます。
+
+quality-auto = 自動
+quality-auto-playing = 自動 ({ $quality })
+quality-source = ソース
+quality-resolution-source = { $quality } (ソース)
+quality-audio-only = 音声のみ
+
+# /remind slash-command autocomplete hints and badges
+reminder-engine-trigger-every = { $duration }ごと
+reminder-engine-trigger-in = { $duration }後
+reminder-engine-trigger-at = { $time }に
+reminder-engine-trigger-uptime = 配信時間 { $duration }で
+reminder-engine-trigger-keyword = 「{ $keyword }」で
+reminder-engine-badge-step = ステップ
+reminder-engine-badge-create = 作成
+reminder-engine-badge-manage = 管理
+reminder-engine-badge-when = タイミング
+reminder-engine-duration-every = { $duration }ごとに繰り返す
+reminder-engine-duration-in = 1回のみ、{ $duration }後
+reminder-engine-duration-uptime = 1回のみ、配信時間 { $duration }
+reminder-engine-repeat-preset = 連続で { $count }回送信
+reminder-engine-repeat-max = 最大 { $max }回まで送信 (例: x4)
+reminder-engine-verb-every = タイマーで繰り返す
+reminder-engine-verb-in = 遅延後に1回だけ実行
+reminder-engine-verb-at = 毎日指定時刻に1回実行
+reminder-engine-verb-uptime = 配信経過時間で1回実行
+reminder-engine-verb-on = キーワード出現時に実行
+reminder-engine-verb-now = 今すぐ投稿
+reminder-engine-verb-list = リマインダー一覧を表示
+reminder-engine-verb-remove = 1件削除
+reminder-engine-verb-enable = 1件オンにする
+reminder-engine-verb-disable = 1件オフにする
+reminder-engine-verb-clear = すべて削除
+reminder-engine-verb-help = コマンドリファレンス
+reminder-engine-hint-duration = 任意の長さを入力 (30s、90s、20m、1h30m など) してからメッセージを入力
+reminder-engine-at-preset = 毎日この時刻に1回実行されます
+reminder-engine-hint-clock = 21:00 のような24時間表記の時刻を入力してからメッセージを入力
+reminder-engine-hint-keyword = 監視する単語やフレーズを入力してからメッセージを入力
+reminder-engine-hint-empty = リマインダーがまだありません — まず作成してください
+reminder-engine-hint-message = 投稿するメッセージを入力
+reminder-engine-hint-message-or-repeat = メッセージを入力 — または送信回数を選択
+
+reminder-rules-own-switches = リマインダーは上のステータスではなく、それぞれのスイッチに従います。
+
+send-to-source-sign-in-twitch = メッセージを送信するには Twitch にサインインしてください。
+send-to-source-not-connected = チャットに接続されていません。
+send-to-source-not-sent = メッセージを送信できませんでした
+send-to-source-refused = メッセージは送信されませんでした: { $reason }。
+send-to-source-refused-with-text = メッセージは送信されませんでした: { $reason }。内容: { $text }
+
+slash-ui-clip-failed = Twitch でクリップを作成できませんでした。もう一度お試しください。
+slash-ui-reload-no-stream = /reload: 再生中のライブ配信がありません
+slash-ui-reloading = 配信とチャットを再読み込みしています...
+slash-ui-overlay-failed = チャットオーバーレイを開けませんでした
+slash-ui-multichat-failed = MultiChat ウィンドウを開けませんでした
+slash-ui-search-unavailable = ここではチャット検索を利用できません
+slash-ui-not-in-dock = { $channel } はチャットドックに入っていません
+slash-ui-chat-not-in-dock = そのチャットはチャットドックに入っていません
+slash-ui-left-chat = { $channel } のチャットから退出しました
+slash-ui-tts-unavailable = このシステムでは音声読み上げを利用できません
+slash-ui-reduced-motion = スキップしました: 視差効果を減らす設定がオンです
+slash-ui-no-stream-screenshot = スクリーンショットを撮る配信が再生されていません
+slash-ui-screenshot-saved = スクリーンショットを保存しました: { $path }
+
+song-id-no-stream = 配信が再生されていません。
+song-id-play-unmuted = 先に配信を再生 (ミュート解除) してください。
+song-id-capture-failed = 配信の音声をキャプチャできませんでした。
+song-id-not-enough-audio = 十分な音声をキャプチャできませんでした。
+song-id-match = ♪ { $title } / { $artist }
+song-id-no-match = 曲を特定できませんでした。音楽がはっきり聞こえるときにもう一度お試しください。
+song-id-error = 曲認識: { $message }
+
+song-links-open-failed = リンクを開けませんでした
+song-links-opens-in = { $app } で開く
+
+song-listening-no-stream = 配信が再生されていません。
+
+song-words-vod = VOD
+song-words-clip = クリップ
+song-words-at-time = { $time } の時点
+song-words-at-start = 冒頭
+song-words-minutes-in = 開始から { $minutes }分
+song-words-hours-minutes-in = 開始から { $hours }時間{ $minutes }分
+song-words-hours-in = 開始から { $hours }時間
+song-words-just-now = たった今
+song-words-minutes-ago = { $count }分前
+song-words-hours-ago = { $count }時間前
+song-words-days-ago = { $count }日前
+song-words-today = 今日
+song-words-yesterday = 昨日
+
+streak-wording-watch-streak =
+    { $count ->
+       *[other] { $count }配信連続視聴
+    }
+
+stream-bar-latency-paused = 一時停止中
+# Short label inside the player control bar pill while buffering with unknown latency
+stream-bar-latency-buf = 読込
+stream-bar-latency-seconds = { $seconds }秒
+stream-bar-latency-min-sec = { $minutes }分{ $seconds }秒
+stream-bar-latency-buffering = バッファリング中
+stream-bar-latency-buffering-behind = バッファリング中 · { $time }遅れ
+stream-bar-latency-behind-live = ライブから { $time }遅れ
+stream-bar-latency-loaded-ahead = 先読み { $seconds }秒
+stream-bar-latency-aiming-for = 目標 { $seconds }秒
+stream-bar-latency-click-resume = クリックで再開
+stream-bar-latency-click-live = クリックでライブに追いつく
+stream-bar-latency-right-click-hide-stats = 右クリックで統計を非表示
+stream-bar-latency-right-click-stats = 右クリックで統計を表示
+stream-bar-latency-aria = ライブ遅延 { $status }。{ $hint }
+
+stream-category-no-clips-anon = このカテゴリーのクリップはまだ作成されていません。
+stream-category-no-videos-anon = このカテゴリーの動画はありません。
+stream-category-no-live-anon = 現在このカテゴリーで配信中のチャンネルはありません。
+stream-category-no-clips = { $name } のクリップはまだ作成されていません。
+stream-category-no-videos = { $name } の動画はありません。
+stream-category-no-tags =
+    { $count ->
+       *[other] { $name } で選択中のタグに一致するライブ配信はありません。
+    }
+stream-category-no-live = 現在 { $name } を配信しているチャンネルはありません。
+
+stream-provider-open-on = { $provider } で開く
+
+stream-tags-page-title = タグ付き配信
+stream-tags-screen-title = タグ
+stream-tags-add-tag = タグを追加
+stream-tags-search-tags = タグを検索
+stream-tags-on-screen = 表示中の配信のタグ
+stream-tags-too-many = タグは最大5個まで
+stream-tags-fail-title = 配信を読み込めませんでした
+stream-tags-fail-body = Twitch から応答がありませんでした。しばらくしてからもう一度お試しください。
+stream-tags-fail-more = 追加の読み込みに失敗しました
+stream-tags-empty-one = このタグで配信中のチャンネルは現在ありません。
+stream-tags-empty-many = これらのタグをすべて含む配信は現在ありません。タグを1つ外してみてください。
+stream-tags-end = これらのタグの配信は以上です
+stream-tags-suggest-failed = タグ候補を取得するため Twitch に接続できませんでした
+stream-tags-hint-invalid = タグは25文字以内の英数字で入力してください
+stream-tags-show-tagged = 「{ $tag }」タグの配信を表示
+stream-tags-show-tagged-quoted = 「{ $tag }」タグの配信を表示
+
+translate-whole-chat-change-failed = このチャットの翻訳設定を変更できませんでした
+translate-whole-chat-turn-off-failed = 翻訳をオフにできませんでした
+translate-whole-chat-every-language = すべての言語
+translate-whole-chat-language-count =
+    { $count ->
+       *[other] { $count }言語
+    }
+translate-whole-chat-all-except = { $languages }を除くすべて
+translate-whole-chat-offer-toast = このチャットをすべて翻訳しますか？
+translate-whole-chat-offer-action = チャットを翻訳
+
+translation-copy-this-language = この言語
+translation-copy-unknown-short = 言語を判定できません
+translation-copy-unknown-full = このメッセージは短すぎて言語を判定できません。
+translation-copy-unsupported-short = { $language }は未対応
+translation-copy-unsupported-full = StreamNook はまだ { $language } の翻訳に対応していません。
+translation-copy-offline-short = { $language }を取得できませんでした
+translation-copy-offline-full = { $language } をダウンロードできませんでした。接続を確認してからもう一度お試しください。
+translation-copy-disk-full-short = 空き容量不足
+translation-copy-disk-full-full = このデバイスに { $language } 用の空き容量が足りません。容量を空けてからもう一度お試しください。
+translation-copy-disk-refused-short = { $language }を保存できませんでした
+translation-copy-disk-refused-full = { $language } をこのデバイスに保存できませんでした。もう一度お試しください。
+translation-copy-bad-file-short = { $language }を取得できませんでした
+translation-copy-bad-file-full = { $language } が正しくダウンロードされませんでした。もう一度お試しください。
+translation-copy-failed-short = 翻訳できませんでした
+translation-copy-failed-full = このメッセージを翻訳できませんでした。もう一度お試しください。
+translation-copy-size-mb = { $size } MB
+
+twitch-sign-in-new-permissions-sentence = 新機能を使うため、Twitch への再サインインが必要です。
+twitch-sign-in-new-permissions-short = 新機能のため再サインイン
+twitch-sign-in-session-expired-sentence = Twitch のセッションが期限切れです。チャットに再接続するにはもう一度サインインしてください。
+twitch-sign-in-session-expired-short = セッション期限切れ、再サインイン
+
+ulid-unknown = 不明
+
+vod-progress-watched = 視聴済み
+vod-progress-resume-at = { $time } から再開
+vod-progress-under-minute-left = 残り1分未満
+vod-progress-hm-left = 残り { $hours }時間{ $minutes }分
+vod-progress-h-left = 残り { $hours }時間
+vod-progress-m-left = 残り { $minutes }分
+vod-progress-s-ago = { $seconds }秒前
+vod-progress-hm-ago = { $hours }時間{ $minutes }分前
+vod-progress-m-ago = { $minutes }分前
+
+whisper-delivery-sending = 送信中...
+whisper-delivery-sent = 送信済み
+whisper-delivery-checking = 確認中...
+whisper-delivery-delivered = 配信済み
+whisper-delivery-not-delivered = 未配信
+whisper-delivery-cut =
+    { $count ->
+       *[other] Twitch によりこのウィスパーは { $count } 文字に短縮されました。
+    }
+whisper-delivery-reply-refused = このウィスパーは { $name } 宛てに届きました。返信するにはそのアカウントに切り替えてください。
+whisper-delivery-session-problem = ウィスパーを読み込むには twitch.tv にもう一度サインインしてください
+
+window-fullscreen-enter = フルスクリーン
+window-fullscreen-exit = フルスクリーンを終了
+
+# iPhone Chat: cards over chat, inbox, mentions, whispers, drops lip, search
+
+ios-mention-models-kind-word = ハイライト
+ios-mention-models-whisper-lead = ウィスパー
+ios-mention-models-channel-on-platform = { $platform } の { $channel }
+ios-mention-models-subtitle-reply = { $channel } であなたに返信しました
+ios-mention-models-subtitle-mention = { $channel } であなたをメンションしました
+ios-mention-models-subtitle-word = { $channel } 内
+ios-mention-models-subtitle-gift = { $channel } でサブスクをギフトしました
+ios-mention-models-empty-whispers-hint = あなた宛てのウィスパーがここに表示されます。
+ios-mention-models-empty-all-hint = メンション、返信、ハイライト語句に一致したメッセージがここに表示されます。
+
+ios-whisper-models-empty-hint = Twitch でウィスパーが届くと、会話がここに表示されます。
+ios-whisper-models-failed = ウィスパーを読み込めませんでした。
+ios-whisper-models-failed-hint = 下に引っ張って再試行してください。
+ios-whisper-models-older-on-twitch = これより前のメッセージは Twitch にあります。
+ios-whisper-models-load-older = 古いメッセージを読み込む
+ios-whisper-models-syncing = ウィスパーを同期中...
+ios-whisper-models-live-watch = ライブ · 視聴
+ios-whisper-models-live-watch-spoken = ライブ配信中。{ $name } を視聴
+ios-whisper-models-live-watch-spoken-category = { $category } をライブ配信中。{ $name } を視聴
+ios-whisper-models-reply-failed-title = { $name } への返信を送信できませんでした
+ios-whisper-models-reply-refused = このウィスパーは { $name } 宛てです。返信するにはそのアカウントに切り替えてください。
+
+ios-chat-filter-sheet-selected = 選択中
+ios-chat-filter-sheet-not-selected = 未選択
+ios-chat-filter-sheet-saved-filter = 保存済みフィルター
+ios-chat-filter-sheet-clear-all = すべてのフィルターを解除
+ios-chat-filter-sheet-profile-picker-hint = チャットプロフィール選択を開きます
+ios-chat-filter-sheet-switch-default = デフォルトプロフィールに切り替え
+ios-chat-filter-sheet-removed-download = この端末から { $name } を削除したため、このチャットは翻訳されません。もう一度ダウンロード
+
+ios-chat-search-sheet-placeholder-this = メッセージを検索 (from:、is:sub、has:link)
+ios-chat-search-sheet-insert-filter = フィルター { $token } を挿入
+ios-chat-search-sheet-hint = 単語、ユーザー名、または from:ユーザー や is:sub などの検索条件を入力してください。
+ios-chat-search-sheet-deleted = 削除されたメッセージ
+
+ios-drops-lip-hint = ここで獲得できる報酬をすべて表示します
+ios-drops-lip-tuck-away = しまう
+ios-drops-lip-hairline-label = { $spoken }。Dropsバーを表示
+ios-drops-lip-tuck-label = Dropsバーをしまう
+
+ios-drops-sheet-connect-hint = アカウントをリンクするためのゲームページを開きます
+
+ios-hype-train-bar-level-announcement = ハイプトレイン レベル { $level }！
+ios-hype-train-bar-spoken-ath = 過去最高記録
+ios-hype-train-bar-spoken-percent = { $percent } パーセント
+ios-hype-train-bar-level-short = Lv.<n></n>
+
+ios-inbox-hint-mention = このメッセージのチャットを開きます
+ios-inbox-hint-whisper = 会話を開きます
+ios-inbox-spoken-mention = { $name } が { $channel } であなたをメンションしました: { $text }
+ios-inbox-spoken-reply = { $name } が { $channel } であなたに返信しました: { $text }
+ios-inbox-spoken-word = { $name } が { $channel } でハイライトに一致しました: { $text }
+ios-inbox-spoken-gift = { $name } が { $channel } でサブスクをギフトしました: { $text }
+ios-inbox-spoken-unread = 未読。{ $summary }
+ios-inbox-whisper-spoken-unread-live = 未読。ライブ中。{ $name } からのウィスパー: { $preview }
+ios-inbox-whisper-spoken-unread = 未読。{ $name } からのウィスパー: { $preview }
+ios-inbox-whisper-spoken-live = ライブ中。{ $name } からのウィスパー: { $preview }
+ios-inbox-whisper-arrival-spoken = { $name } からウィスパー: { $text }
+ios-inbox-arrival-in = { $channel } で
+ios-inbox-arrival-gift-in = { $channel } でサブスクをギフトしました
+
+ios-live-vote-cards-folds = { $label } を折りたたみます
+ios-live-vote-cards-opens = { $label } を開きます
+
+ios-pin-stack-view-hint-chat = チャット内の該当メッセージへスクロールします
+ios-pin-stack-view-hint-mentions = メンション一覧で表示します
+ios-pin-stack-view-clear-all-label =
+    { $count ->
+       *[other] ピン留めされた { $count } 件のメンションをすべて消去
+    }
+ios-pin-stack-view-spoken-mention = { $name } があなたをメンションしました: { $text }
+ios-pin-stack-view-spoken-reply = { $name } があなたに返信しました: { $text }
+ios-pin-stack-view-spoken-word = { $name } がハイライトに一致しました: { $text }
+ios-pin-stack-view-spoken-gift = { $name } がサブスクをギフトしました: { $text }
+ios-pin-stack-view-count = ピン留め { $count } 件
+ios-pin-stack-view-count-more =
+    { $more ->
+       *[other] ピン留め { $count } 件 · 他 { $more } 件のカード
+    }
+
+ios-poll-card-choice-label = { $title }、{ $percent } パーセント、{ $votes } 票
+
+ios-prediction-card-outcome-label = { $title }、{ $percent } パーセント、倍率 { $ratio }、{ $people } 人
+ios-prediction-card-your-points = 所持ポイント
+
+# iPhone Watch stats (Cosmetics > Watch section, AccoladeWall, RelicShowcase, MemberSections)
+ios-accolade-wall-progress =
+    { $total ->
+       *[other] { $total } 件中 { $earned } 件のアコレードを解除済み
+    }
+ios-accolade-wall-unlocked-state = 解除済み
+ios-accolade-wall-locked-state = ロック中
+ios-member-sections-emote-used =
+    { $count ->
+       *[other] { $name }、使用回数 { $shown } 回
+    }
+ios-watch-section-view-aria-peak-at = ピークは { $time }
+ios-watch-section-view-aria-hour-active = { $from }から{ $to }、{ $part }、ピークの { $pct } パーセント
+ios-watch-section-view-aria-hour-quiet = { $from }から{ $to }、{ $part }、静か
+ios-watch-section-view-aria-dial-hour = { $time }、ピークの { $pct } パーセント
+ios-watch-section-view-aria-day-pct = { $day }、{ $pct } パーセント
+ios-watch-section-view-aria-day-top = { $day }、{ $pct } パーセント、最多の日
+ios-watch-section-view-aria-streak-day-active = { $day }、{ $level }、現在の連続記録中
+ios-watch-section-view-aria-streak-day = { $day }、{ $level }
+ios-watch-section-view-aria-streak-summary =
+    最長の連続記録 { $longest ->
+       *[other] { $longest } 日
+    }、現在の連続記録 { $current ->
+       *[other] { $current } 日
+    }
+
+# iPhone You tab, cosmetics, and profile (i13)
+
+ios-cosmetic-closet-color-blue-violet = ブルーバイオレット
+ios-cosmetic-closet-color-cadet-blue = カデットブルー
+ios-cosmetic-closet-color-chocolate = チョコレート
+ios-cosmetic-closet-color-coral = コーラル
+ios-cosmetic-closet-color-dodger-blue = ドジャーブルー
+ios-cosmetic-closet-color-firebrick = レンガ色
+ios-cosmetic-closet-color-golden-rod = ゴールデンロッド
+ios-cosmetic-closet-color-hot-pink = ホットピンク
+ios-cosmetic-closet-color-orange-red = オレンジレッド
+ios-cosmetic-closet-color-sea-green = シーグリーン
+ios-cosmetic-closet-color-spring-green = スプリンググリーン
+ios-cosmetic-closet-color-yellow-green = 黄緑
+ios-cosmetic-closet-default-look-name = マイルック
+ios-cosmetic-closet-seventv-sub-required = 7TV のサブスクが必要
+ios-cosmetic-closet-no-longer-owned = 未所持
+ios-cosmetic-closet-membership-required = メンバーシップが必要
+ios-cosmetic-closet-apply-nothing = 「{ $name }」には変更する項目がありませんでした。
+ios-cosmetic-closet-apply-success = 「{ $name }」を適用しました。
+ios-cosmetic-closet-apply-partial = 「{ $name }」を一部適用しました。{ $reasons }
+ios-cosmetic-closet-apply-failed = 「{ $name }」を適用できませんでした。{ $reasons }
+
+ios-chatter-tools-ban-confirm-title = { $name } をBANしますか？
+ios-chatter-tools-ban-confirm-message = モデレーターがBANを解除するまで、このチャットに投稿できません。
+ios-chatter-tools-warn-title = { $name } に警告
+ios-chatter-tools-warn-message = 入力した理由が相手に届き、確認するまでこのチャットに再投稿できなくなります。
+ios-chatter-tools-more-colors = その他の色
+
+ios-cosmetics-screen-model-save-look-failed = そのルックを保存できませんでした。
+ios-cosmetics-screen-model-deleted-look = 「{ $name }」を削除しました
+ios-cosmetics-screen-model-delete-look-failed = そのルックを削除できませんでした。
+ios-cosmetics-screen-model-reorder-looks-failed = ルックの並び替えができませんでした。
+ios-cosmetics-screen-model-apply-look-failed = そのルックを適用できませんでした。
+ios-cosmetics-screen-model-paint-sub-required = このペイントを使うには 7TV のサブスクが必要です
+ios-cosmetics-screen-model-badge-sub-required = このバッジを使うには 7TV のサブスクが必要です
+ios-cosmetics-screen-model-seventv-expired = 7TV のサインインの有効期限が切れました。もう一度タップしてサインインし直してください。
+ios-cosmetics-screen-model-drops-auth = Twitch バッジを変更するには Drops にサインインしてください。
+
+ios-cosmetics-screen-close-save-look = ルック保存フォームを閉じる
+ios-cosmetics-screen-wear-look-warnings = { $name } を着用、{ $warnings }
+ios-cosmetics-screen-wear-look-hint = 保存したクローゼットのルックを適用します。長押しでその他の操作を表示します。
+ios-cosmetics-screen-new-look-name = 新しいクローゼットのルック名
+ios-cosmetics-screen-progress-value = { $percent } パーセント、{ $label }、{ $detail }
+ios-cosmetics-screen-needs-seventv-sub = 着用するには 7TV のサブスクが必要です
+ios-cosmetics-screen-drops-choose-badge = 着用するバッジを選ぶには Drops にサインインしてください。
+
+ios-identity-views-picture-hint = どの画像がどこに表示されるかを説明
+ios-identity-views-member-number-caption = StreamNookメンバー番号{ $number }、{ $label }、{ $caption }
+
+ios-mentions-screen-unread =
+    { $count ->
+       *[other] 未読 { $count } 件
+    }
+
+ios-own-identity-header-edit-hint = アトモスフィア、バッジ、ペイント、色
+ios-twitch-profile-section-seventv-expired = 7TV のサインインの有効期限が切れました。サインインし直してから、画像を選び直してください。
+ios-you-screen-sign-in-kick = Kickでサインイン
+
+# iPhone Watch widget dock (i14)
+
+ios-split-handle-label = 分割
+ios-split-handle-percent-chat = チャット { $percent } パーセント
+
+ios-layout-picker-intro = 映像とチャットをこの画面でどう並べるか選びます。「設定」の「プレーヤー」からも変更できます。
+ios-layout-picker-half-folded = 半開き（90° テーブルトップ）
+ios-layout-picker-half-folded-desc = iPhone Duo をノート PC のように半開きにすると、上の画面いっぱいに映像が映り、下の画面にコントロールが表示されます。
+settings-section-large-screens = 大画面
+settings-desc-how-the-picture-chat-and-a748 = 開いた iPhone Duo や iPad のような大きな画面で、映像・チャット・ウィジェットをどう配置するか設定します。
+settings-row-divider = 仕切りハンドル
+settings-desc-a-small-handle-on-the-ec1e = 映像とチャットの境目にある小さなハンドルです。ドラッグでどちらかを広げられ、タップすると元に戻ります。
+settings-row-live-cards = ライブカード
+settings-opt-in-the-dock = ドック内
+settings-opt-over-chat = チャットの上
+settings-desc-where-a-prediction-or-poll-df66 = 進行中の予想や投票を表示する場所です。ウィジェット内に大きく出すか、チャットの上部に出すか選べます。
+
+ios-dock-rule-drops-line = このチャンネルでの Drops 進捗を報酬ごとに確認できます。
+ios-dock-rule-points-line = ここでの所持ポイントと、受け取れるボーナスを表示します。
+ios-dock-rule-hype-train-line = 現在のレベル、次のレベルまでの進捗、残り時間を表示します。
+ios-dock-rule-streamer-line = 配信中のチャンネル、視聴者数、あなたの視聴履歴、コラボ相手を表示します。
+ios-dock-rule-emote-board-name = エモートボード
+ios-dock-rule-emote-board-line = 今チャットで最も使われているエモートと、チャットの勢いを表示します。
+ios-dock-rule-second-chat-name = セカンドチャット
+ios-dock-rule-second-chat-line = 今のチャットの隣に、もうひとつのチャットをドック内で開きます。
+ios-dock-rule-mentions-name = あなたへのメンション
+ios-dock-rule-mentions-line = 最近あなたの名前が呼ばれたメッセージを表示します。
+ios-dock-rule-clips-name = この配信のクリップ
+ios-dock-rule-clips-line = この配信で作られた最新クリップを表示します。
+ios-dock-rule-sound-name = サウンドとスリープ
+ios-dock-rule-sound-line = 音量調整・ミュート・スリープタイマーを配信のすぐ横で使えます。
+ios-dock-rule-channel-line = タイトルやカテゴリー、広告、投票、予想、レイドをまとめて操作できます。
+ios-dock-rule-channel-empty = 今ここで管理できる項目はありません。
+ios-dock-rule-moderation-line = チャットモード、AutoMod の保留メッセージ、最新のモデレーター操作を表示します。
+ios-dock-rule-moderation-empty = チャットは落ち着いています。保留中のメッセージはありません。
+ios-dock-rule-commands-line = よく使うチャットコマンドをワンタップで実行できます。
+ios-dock-rule-commands-empty = よく使うコマンドをピン留めしましょう。
+
+ios-dock-cards-nuke-running = Nuke 実行中
+
+ios-dock-view-remove-widget = { $name } を削除
+ios-dock-view-edit-widgets = ウィジェットを編集
+ios-dock-view-move-earlier = 前へ移動
+ios-dock-view-move-later = 後ろへ移動
+ios-dock-view-change-size = サイズを変更
+ios-dock-view-hide-until-result = 結果が出るまで隠す
+ios-dock-view-poll-waiting = 投票 · 結果を待っています
+ios-dock-view-prediction-waiting = 予想 · 結果を待っています
+ios-dock-view-more-widgets =
+    { $count ->
+       *[other] 他に { $count } 件のウィジェット
+    }
+ios-dock-view-add-widget = ウィジェットを追加
+ios-dock-view-widgets = ウィジェット
+ios-dock-view-gallery-empty = すべてのウィジェットがドックに追加済みです。
+ios-dock-view-gallery-hint = タップしてドックに追加します。
+
+ios-dock-widgets-no-drops = このチャンネルに Drops はありません
+ios-dock-widgets-redeem = 引き換え
+ios-dock-widgets-claim-bonus = ボーナス受取
+ios-dock-widgets-no-hype-train = まだハイプトレインは始まっていません
+ios-dock-widgets-drops-percent = Drops { $percent }%
+ios-dock-widgets-hype-pill = Lv.{ $level } · { $percent }%
+
+ios-dock-widgets-more-opens-profile = プロフィールを開きます
+ios-dock-widgets-more-taking-pulse = 配信の勢いを計測中
+ios-dock-widgets-more-sign-in-time = ログインするとここでの視聴履歴が見られます
+ios-dock-widgets-more-shows-together = 一緒に配信している相手を表示します
+ios-dock-widgets-more-live-uptime = ライブ { $uptime }
+ios-dock-widgets-more-no-emotes = チャットにはまだエモートが投稿されていません
+ios-dock-widgets-more-adds-to-message = メッセージに入力します
+ios-dock-widgets-more-no-mentions = まだ誰にもメンションされていません
+ios-dock-widgets-more-no-clips = この配信のクリップはまだありません
+# Short label for the sleep timer row in the compact Sound and sleep widget
+ios-dock-widgets-more-sleep = スリープ
+# Verb button to pick a sleep timer duration from a menu
+ios-dock-widgets-more-sleep-set = 設定
+ios-dock-widgets-more-set-sleep-timer = スリープタイマーを設定
+# Sleep timer phase while volume is fading out
+ios-dock-widgets-more-fading = フェード中
+ios-dock-widgets-more-turn-off-sleep = スリープタイマーをオフにする
+ios-dock-widgets-more-second-chat-none = 別のチャットを開くとここに並べられます
+ios-dock-widgets-more-second-chat-empty = 2つ目のチャットをここに表示
+ios-dock-widgets-more-choose-chat = チャットを選ぶ
+ios-dock-widgets-more-top-emote = 人気エモート
+# Unread mentions count badge on the Mentions dock pill
+ios-dock-widgets-more-mentions-new =
+    { $count ->
+       *[other] 新着 { $count } 件
+    }
+
+# VoiceOver hint for hold-to-run destructive controls that show a confirmation dialog
+ios-dock-widgets-work-asks-first = 実行前に確認します
+ios-dock-widgets-work-no-category = カテゴリーなし
+ios-dock-widgets-work-edit-title-category = タイトルとカテゴリーを編集
+ios-dock-widgets-work-raiding-countdown = { $name } をレイド中 · { $time }
+ios-dock-widgets-work-more-in-manage = 「チャンネルを管理」に他 { $count } 件
+ios-dock-widgets-work-one-min = 1分
+# Button to snooze the next scheduled ad break
+ios-dock-widgets-work-snooze = 延期
+ios-dock-widgets-work-run-ad = { $length } 広告を流す
+ios-dock-widgets-work-hold-run-ad = 長押しで広告を流す
+ios-dock-widgets-work-confirm-run-ad = { $channel } で { $length } の広告を流しますか？
+ios-dock-widgets-work-hold-raid-now = 長押しで今すぐレイド
+ios-dock-widgets-work-confirm-raid-now = 今すぐレイドしますか？
+ios-dock-widgets-work-ads = 広告
+ios-dock-widgets-work-redemptions = 引き換え: { $count }
+ios-dock-widgets-work-failed-detail = 実行できませんでした: { $error }
+ios-dock-widgets-work-moderation-in = { $channel } のモデレーション
+# Additional AutoMod held messages waiting in the queue
+ios-dock-widgets-work-held-more = 他 { $count } 件
+ios-dock-widgets-work-hold-shield-mode = 長押しでシールドモードをオン
+ios-dock-widgets-work-confirm-shield-mode = { $channel } でシールドモードをオンにしますか？
+# Accessibility label for choosing the duration of a chat mode (e.g. Slow mode length)
+ios-dock-widgets-work-mode-length = { $mode } の時間
+ios-dock-widgets-work-no-recent-actions = 最近の BAN やタイムアウトはありません
+ios-dock-widgets-work-commands-in = { $channel } のコマンド
+ios-dock-widgets-work-more-pinned = 他に { $count } 件ピン留め中
+ios-dock-widgets-work-choose-commands = コマンドを選ぶ
+ios-dock-widgets-work-pin-more-commands = さらにコマンドをピン留め
+ios-dock-widgets-work-hold-run-command = 長押しで { $command } を実行
+ios-dock-widgets-work-confirm-run-command = { $channel } で { $command } を実行しますか？
+ios-dock-widgets-work-open-chat-run = コマンドを実行するにはチャットを開いてください
+ios-dock-widgets-work-open-chat-type = コマンドを入力するにはチャットを開いてください
+ios-dock-widgets-work-slow-mode-wait =
+    { $count ->
+       *[other] スローモード、残り { $count } 秒
+    }
+ios-dock-widgets-work-arrange-pinned = ピン留め中の { $count } 件を並べ替え
+ios-dock-widgets-work-no-commands-match = 「{ $query }」に一致するコマンドはありません
+ios-dock-widgets-work-runs-instead = 代わりにあなたの { $command } が実行されます
+ios-dock-widgets-work-arrange = 並べ替え
+
+# iPhone Watch and player chrome (lane i15)
+ios-clip-trim-selection = { $start }〜{ $end } · { $seconds }秒
+ios-playback-recovery-reloading-stream = ストリームを再読み込み中
+ios-playback-recovery-reload-stream = ストリームを再読み込み
+ios-stream-pulse-chat-quiet = チャットは静かです
+ios-watch-frames-layout-side-by-side = 左右に並べる
+ios-watch-frames-layout-cinema = シネマ
+ios-watch-frames-layout-chat-over-video = 映像の上にチャット
+ios-watch-frames-layout-stacked = 上下に並べる
+ios-watch-frames-layout-auto-desc = ウィンドウが横長のときは左右に、縦長のときは上下に並べます。
+ios-watch-frames-layout-side-by-side-desc = 映像の下にウィジェットを置き、その横にチャットを表示します。
+ios-watch-frames-layout-cinema-desc = 映像を単独で表示し、下のバーにウィジェット、横にチャットを配置します。
+ios-watch-frames-layout-chat-over-video-desc = 映像を最大サイズで表示し、端にチャットを重ねます。
+ios-watch-frames-layout-stacked-desc = 横向きでも、上に映像、間にウィジェット、下にチャットを配置します。
+ios-watch-frames-tabletop-chat = 操作 + チャット
+ios-watch-frames-tabletop-widgets = 操作 + ウィジェット
+ios-watch-frames-tabletop-chat-desc = 上半分に映像、平らな下半分にプレーヤー操作とチャットを表示します。
+ios-watch-frames-tabletop-widgets-desc = 上半分に映像、下半分にプレーヤー操作とウィジェットドックを表示します。
+ios-watch-frames-tabletop-off-desc = 画面を半分折り曲げたときも通常のフラットレイアウトを維持します。
+ios-landscape-chrome-width-points = { $points }ポイント
+ios-player-chrome-viewers =
+    { $count ->
+       *[other] { $shown }人が視聴中
+    }
+ios-player-chrome-share-broadcast = { $name }の配信
+ios-player-chrome-share-video = ビデオを共有
+ios-player-chrome-live-behind = ライブ、{ $behind }
+ios-player-chrome-matches-screen = 画面に合わせます
+ios-player-chrome-queue-empty-aria = 配信キュー、空
+ios-player-chrome-close-video-hint = 配信を停止して、チャットタブでこのチャットを開きます
+ios-setup-wizard-drops-title = Dropsとインベントリ
+ios-setup-wizard-kick-subtitle = Kick にサインインすると、フォロー中のチャンネルを読み込んで Kick のチャットに参加できます。
+ios-setup-wizard-drops-connected = Drops連携済み
+ios-setup-wizard-sign-in-drops = Drops用にサインイン
+ios-setup-wizard-signed-in-as = { $name } としてサインイン済み
+ios-setup-wizard-kick-connected = Kick連携済み
+ios-setup-wizard-sign-in-kick = Kick でサインイン
+ios-setup-wizard-notif-iphone-refused = iPhone の設定で StreamNook の通知がオフになっています。許可するまで通知は届きません。
+ios-stream-queue-sheet-play-now = 今すぐ再生
+ios-stream-queue-sheet-up-next = 次に再生 ({ $count })
+ios-stream-queue-sheet-options = オプション
+ios-stream-queue-sheet-clear-aria = 配信キューをクリア
+ios-stream-queue-sheet-provider-desktop-only = { $provider } · デスクトップのみ
+ios-stream-queue-sheet-provider-desktop-only-aria = { $provider }、デスクトップのみ
+ios-channel-sheet-pull-to-retry = 下に引いて再読み込みしてください。
+ios-create-clip-sheet-making-note = 閉じても大丈夫です。Twitch が作成できれば、自分のクリップに表示されます。
+ios-create-clip-sheet-selection = クリップの選択範囲
+ios-offline-room-view-latest-broadcast = 最新の配信
+ios-together-sheet-watching-aria = { $name }、視聴中
+ios-watch-vertical-view = 縦画面表示
+ios-watch-landscape-view = 横画面表示
+ios-watch-could-not-play-video = このビデオを再生できませんでした
+ios-watch-could-not-play-latest-broadcast = 最新の配信を再生できませんでした
+ios-watch-went-offline-chat-running = { $name } がオフラインになりました。チャットは続きます。
+ios-watch-is-offline-chat-running = { $name } はオフラインです。チャットは続きます。
+ios-watch-couldnt-play-chat-running = この配信を再生できませんでした。チャットは続きます。
+ios-watch-couldnt-play-chat-only = この配信を再生できないため、チャットのみ表示しています
+
+# iPhone Rewards, wallet, badges
+# The Homies custom badge tier in Badge order, separate from Homies role badges
+ios-badge-order-homies-custom = Homies カスタム
+ios-badge-sheet-loading = バッジを読み込み中...
+ios-badge-sheet-not-found = バッジが見つかりません
+ios-badge-sheet-link-missing = このバッジのリンクは古いか、Twitch で公開終了している可能性があります。
+ios-badge-sheet-load-failed = このバッジを読み込めませんでした
+ios-badges-segment-hide-failed = 非表示にできませんでした。しばらくしてからもう一度お試しください。
+ios-campaign-sheet-shows-how-to-earn = 獲得方法を表示します
+# Accessibility value for an expanded collapsible section (game campaigns or channel list)
+ios-drops-segment-expanded = 展開済み
+# Accessibility value for a collapsed collapsible section (game campaigns or channel list)
+ios-drops-segment-collapsed = 折りたたみ済み
+ios-drops-segment-stale-progress = 保存済みの進行状況を表示中（Twitch の同期が遅延しています）
+ios-drops-segment-collapse-game = ゲームを折りたたみます
+ios-drops-segment-show-campaigns = ゲームのキャンペーンを表示します
+ios-drops-segment-connect-desc = Drops を連携してキャンペーンの進行状況を追跡し、視聴しながら報酬を獲得できます。
+ios-drops-segment-approve-twitch = Twitch で承認…
+ios-drops-segment-connect-drops = Drops を連携
+ios-rewards-screen-signed-out-title = Drops とバッジ
+ios-rewards-screen-signed-out-desc = Twitch でサインインすると、Drops キャンペーンの進行状況を追跡し、まだ獲得できるバッジを確認できます。
+ios-rewards-store-signin-closed = Twitch が Drops を承認する前にサインイン画面が閉じられました。
+ios-rewards-store-drops-connected = Drops を連携しました！
+ios-bits-pane-unavailable = ここでは現在ビッツを利用できません。
+ios-wallet-button-hint-chest = ボーナスチェストを受け取ってウォレットを開きます
+ios-wallet-button-hint = ウォレットを開きます
+# $count is the raw point cost for plural selection, $amount is the formatted number
+ios-wallet-sheet-cost-points =
+    { $count ->
+       *[other] { $amount } ポイント
+    }
+# Accessibility hint on the unlocked-emote celebration overlay (tapping closes it)
+ios-wallet-sheet-dismisses = 閉じます
+ios-badge-order-row-preview-aria = プレビュー。{ $caption }
+ios-badge-order-row-handle-hint = 2つのハンドルをタップすると入れ替わります。アクションで上下に移動できます。
+ios-badge-order-row-move-top = 一番上へ移動
+ios-badge-order-row-move-bottom = 一番下へ移動
+settings-row-my-badge = 自分のバッジ
+settings-desc-badge-order-below-turns-single-1728 = 下の「バッジの並び順」でサービスごとにオン・オフを切り替えられます。
+settings-desc-takes-your-streamnook-badge-off-ac9a = きれいなスクリーンショット用に、自分の画面でだけ自分の名前から StreamNook バッジを外せます。
+
+# iPhone Browse, Recap, app shell, sign-in, and shared design
+
+ios-core-bridge-start-failed = コアを起動できませんでした: { $error }
+ios-integrity-mint-replaced = 新しいセキュリティ確認に置き換わりました
+ios-integrity-mint-not-active = Twitchのセキュリティ確認はアプリが開かれるのを待っています
+ios-integrity-mint-timed-out = Twitchのセキュリティ確認が{ $seconds }秒以内に応答しませんでした
+ios-kick-models-waiting = サインインを待っています…
+ios-kick-models-sign-in-incomplete = サインインが完了しませんでした
+ios-kick-models-sign-in-cancelled = サインインがキャンセルされました
+# Short uppercase Hype Train level badge shown over a stream preview thumbnail.
+ios-shell-hype-level-chip = LV { $level }
+ios-stream-tags-too-many = タグは最大5個まで
+ios-stream-tags-fail-title = これらの配信を読み込めませんでした
+ios-stream-tags-fail-more = これ以上読み込めませんでした
+ios-stream-tags-empty-one = 現在このタグでライブ配信中のチャンネルはありません。
+ios-stream-tags-empty-many = これらのタグをすべて含むライブ配信は現在ありません。1つ外すとさらに表示されます。
+ios-stream-tags-suggest-failed = タグ候補を取得するためTwitchに接続できませんでした
+ios-stream-tags-enter-invalid = タグは25文字以内の英数字で入力してください
+ios-stream-tags-chip-label = 「{ $tag }」タグの配信を表示
+ios-stream-tags-typed-row = 「{ $tag }」タグの配信を表示
+ios-stream-tags-count =
+    { $count ->
+       *[other] タグ { $count }件
+    }
+ios-app-model-quality-changed = 画質を{ $quality }に変更しました
+ios-app-model-quality-fallback = 「{ $actual }」に切り替えました: この配信には「{ $requested }」がありません
+ios-app-model-quality-failed = 画質を変更できませんでした: { $error }
+ios-app-model-vertical-failed = 縦向きに切り替えられませんでした。しばらくしてからもう一度お試しください。
+ios-app-model-landscape-failed = 横向きに切り替えられませんでした。しばらくしてからもう一度お試しください。
+ios-app-model-stream-restarted = 新しい設定で配信を再起動しました
+ios-app-model-restart-failed = 配信を再起動できませんでした
+ios-app-model-clip-editor-closed = このクリップエディターは閉じました。もう一度開いてください。
+ios-app-model-sign-out-failed = サインアウトに失敗しました。もう一度お試しください。
+# Fallback reward name when a reward-granted event omits a title.
+ios-app-model-event-reward = イベント報酬
+ios-app-model-achievement-unlocked = 実績を解除しました: { $title }
+# Accolade name earned when waiting in an offline room until the streamer goes live.
+ios-app-model-accolade-worth-the-wait = 待った甲斐あり
+ios-app-model-raid-joining = レイド開始！{ $channel }に移動中…
+ios-app-model-auto-switch-failed = 自動切り替えに失敗しました。別の配信を手動で選んでください。
+ios-app-model-queue-added = { $name }を配信キューに追加しました
+ios-app-model-queue-add-failed = 配信キューにチャンネルを追加できませんでした
+ios-app-model-queue-missing = この配信はキューにもうありません
+ios-app-model-queue-start-failed = キューの配信を開始できませんでした
+ios-kick-account-session-expired = Kickのセッションが期限切れです。
+ios-category-screen-name-failed = カテゴリー名を読み込めませんでした
+ios-category-screen-missing = このカテゴリーはTwitchにもうありません。
+ios-category-tags-none = タグなし
+ios-category-tags-list = タグ: { $tags }
+ios-category-tags-filter-by = { $tag }で絞り込む
+ios-category-tags-filter-by-quoted = タグ「{ $tag }」で絞り込む
+ios-stream-card-opens-stream = 配信を開く
+ios-stream-card-open-category = { $category }を開く
+ios-stream-card-share-channel = チャンネルを共有
+ios-stream-card-copy-channel-link = チャンネルリンクをコピー
+ios-favorite-door-unknown-channel = どのチャンネルか判別できませんでした
+# VoiceOver label for a Following tab shelf header (e.g. "Favorites, 3 live").
+ios-following-screen-shelf-live = { $title }、{ $count }件ライブ中
+ios-recap-story-rewinding = Twitchでの1年を振り返っています
+ios-recap-story-card-of = カード { $current } / { $total }
+ios-recap-story-picture-aria = { $year }年のRecap画像
+ios-sign-in-invalid-url = Twitchのサインインページが有効なリンクではありません
+ios-platform-chooser-platform-aria = プラットフォーム: { $platform }
+ios-platform-chooser-hint = 表示するプラットフォームを選択
+
+# 配信オーバーレイビルダー、レンダラー、ライブプレビュー
+
+## Settings primitives (descriptions & option labels)
+settings-desc-blur-7tv-emotes-not-approved-dfee = 7tv.app で公開承認されていない 7TV エモートを配信オーバーレイ上でぼかします。
+settings-opt-event-card = イベントカード
+settings-opt-accent = アクセント
+settings-opt-body-text = 本文
+settings-opt-drift = ドリフト
+settings-opt-pop = ポップ
+settings-opt-stamp = スタンプ
+settings-opt-semibold = セミボールド
+settings-opt-inline = インライン
+settings-opt-rounded = 角丸
+settings-opt-speech = 吹き出し
+settings-opt-subscriber = サブスクライバー
+settings-opt-gifted-subs = サブスクギフト
+settings-opt-blossom = ブロッサム
+settings-opt-bloom = ブルーム
+settings-opt-authority-roles = 権限ロール
+settings-opt-everything-else = その他
+settings-opt-homies-custom = Homies カスタム
+
+## LiveOverlayFeed
+live-overlay-feed-add-source = ライブチャットを表示するにはソースを追加してください。
+live-overlay-feed-waiting = 接続済み — メッセージを待っています…
+live-overlay-feed-connecting = { $channels } に接続中…
+
+## OverlayChat
+overlay-chat-seventv-added-label = エモート追加
+overlay-chat-seventv-removed-label = エモート削除
+overlay-chat-seventv-renamed-label = エモート名変更
+overlay-chat-seventv-header = <actor>{ $actor }</actor><by>が</by><action>{ $action }</action>
+overlay-chat-seventv-renamed = <b>{ $old }</b> が <b>{ $name }</b> に変更されました
+overlay-chat-seventv-removed = <b>{ $name }</b> がセットから削除されました
+overlay-chat-seventv-added = <b>{ $name }</b> がセットに追加されました
+overlay-chat-seventv-badge-alt = 7TV バッジ
+overlay-chat-badge-alt = バッジ
+overlay-chat-event-sub = { $name } がサブスクライブしました！
+overlay-chat-event-gift = { $name } がサブスクを贈りました！
+overlay-chat-event-raid = { $name } がレイドしています！
+overlay-chat-event-cheer = { $name } がチアーしました！
+overlay-chat-event-milestone = { $name } がマイルストーンを達成しました！
+overlay-chat-event-redemption = { $name } が報酬を引き換えました
+overlay-chat-event-follow = { $name } がフォローしました！
+overlay-chat-event-generic = { $name } — イベント
+overlay-chat-event-cheered-bits = { $count ->
+   *[other] { $shown } ビッツをチアーしました
+}
+overlay-chat-event-redeemed-plain = { $reward } を引き換えました
+overlay-chat-event-redeemed = <b>{ $reward }</b> を引き換えました
+overlay-chat-sub-prime = Prime でサブスクライブしました
+overlay-chat-sub-prime-months = Prime で { $months } か月間サブスクライブしました
+overlay-chat-sub-tier = ティア { $tier } でサブスクライブしました
+overlay-chat-sub-tier-months = ティア { $tier } で { $months } か月間サブスクライブしました
+overlay-chat-event-watch-streak = { $count } 回連続で視聴し、連続視聴記録を達成しました！
+overlay-chat-event-opened-chest = エモートチェストを開けました
+overlay-chat-first-time-twitch = 初回チャット
+overlay-chat-replying-to = <name>{ $name }</name> への返信:
+
+## profileSync
+profile-sync-overlay-numbered = オーバーレイ { $count }
+profile-sync-default-import-name = インポートしたオーバーレイ
+profile-sync-file-too-large = ファイルが大きすぎるためオーバーレイファイルとして読み込めません。
+profile-sync-file-not-overlay = このファイルは StreamNook のオーバーレイファイルではありません。
+profile-sync-file-no-version = このオーバーレイファイルにはバージョン情報がありません。
+profile-sync-file-newer-version = このオーバーレイファイルは新しいバージョンの StreamNook で作成されています。開くには StreamNook を更新してください。
+profile-sync-file-no-settings = このオーバーレイファイルに設定が含まれていません。
+
+## OverlayBuilder
+overlay-builder-only-affects = { $platforms } にのみ適用
+overlay-builder-preset-standard = 標準
+overlay-builder-preset-tall = 縦長
+overlay-builder-preset-wide = 横長
+overlay-builder-preset-full-column = フル縦列
+overlay-builder-preset-banner = バナー
+overlay-builder-placeholder-twitch = Twitch ログイン名（例: sodapoppin）
+overlay-builder-placeholder-kick = Kick チャンネル（例: trainwreckstv）
+overlay-builder-placeholder-youtube = YouTube チャンネルまたはリンク（例: mrbeast）
+overlay-builder-placeholder-tiktok = TikTok @ハンドルまたは LIVE リンク
+overlay-builder-placeholder-rumble = Rumble チャンネル
+overlay-builder-placeholder-x = X ハンドル
+overlay-builder-slider-value-aria = 値
+overlay-builder-tokens-hide = トークン一覧と変換例を隠す
+overlay-builder-tokens-show = トークン一覧と変換例を表示
+overlay-builder-token-becomes = <code>{ $token }</code> <muted>→</muted> <example>{ $example }</example>
+overlay-builder-tokens-fallback-note = すべてのイベントにすべての値が含まれるわけではありません。指定した値が欠けているイベントでは、不自然な空白が出ないようプラットフォーム標準のメッセージがそのまま表示されます。
+overlay-builder-unknown-token = 存在しないトークン: { $tokens }
+overlay-builder-foreign-token = { $count ->
+   *[other] { $tokens } はこのイベントに含まれないため、常に標準メッセージが使われます
+}
+overlay-builder-shows-as = <muted>表示例:</muted> <value>{ $text }</value>
+overlay-builder-token-tooltip = { $label }（例: 「{ $example }」）
+overlay-builder-hide-user-label = 非表示にするユーザー名または表示名
+overlay-builder-hide-user-placeholder = 名前を入力
+overlay-builder-command-prefix-label = 接頭辞の文字
+overlay-builder-command-exact-label = 非表示にするコマンド
+overlay-builder-command-prefix-placeholder = ! または #
+overlay-builder-command-all-tag = 全コマンド
+overlay-builder-command-exact-tag = 完全一致
+overlay-builder-command-help = <b>プレフィックス</b>はその文字で始まるコマンドをすべて非表示にします。<b>完全一致コマンド</b>はそのコマンドだけを非表示にします。
+overlay-builder-phrase-placeholder = 非表示にする単語やフレーズ
+overlay-builder-error-youtube = YouTube の @ハンドル、チャンネルリンク、またはライブ配信リンクを入力してください。
+overlay-builder-error-tiktok = TikTok の @ハンドルまたは LIVE リンクを入力してください。
+overlay-builder-error-kick = Kick のチャンネル名またはリンクを入力してください。
+overlay-builder-error-twitch = Twitch のチャンネル名またはリンクを入力してください。
+overlay-builder-too-large-to-save = オーバーレイのデータが大きすぎて保存できません。非表示フレーズやコマンドフィルターを減らしてください。
+overlay-builder-err-unauthenticated = オーバーレイを公開するには Twitch でサインインしてください。
+overlay-builder-err-no-channels = 先にソースを1つ以上追加してください。
+overlay-builder-err-limit = オーバーレイの上限（1アカウント10件）に達しました。不要なものを削除してからお試しください。
+overlay-builder-err-publish-detail = 公開に失敗しました（{ $detail }）。
+overlay-builder-err-bad-reply = 公開に失敗しました（不正な応答）。
+overlay-builder-err-publish-generic = 公開に失敗しました。
+overlay-builder-notice-conflict = このオーバーレイは別のデバイスで変更されたため、その最新バージョンを表示しています。
+overlay-builder-notice-deleted-elsewhere = 「{ $name }」は別のデバイスで削除されました。
+overlay-builder-notice-autosave-failed = 最新の変更を OBS リンクへ反映できませんでした。{ $message }
+overlay-builder-profile-copy = { $name } のコピー
+overlay-builder-overlay-label = オーバーレイ
+overlay-builder-notice-saved = 「{ $name }」を { $path } に保存しました。インポートから誰でも開けます。
+overlay-builder-notice-imported = 「{ $name }」を新しいオーバーレイとしてインポートしました。
+overlay-builder-notice-imported-skipped = ファイル内の { $count } 件の設定は使用できませんでした。
+overlay-builder-notice-imported-too-large = このままでは大きすぎて公開できません。先に非表示フレーズやコマンドフィルターを減らしてください。
+overlay-builder-notice-dropped-one = 「{ $name }」はアカウントから削除されたため、この一覧から外しました。
+overlay-builder-notice-dropped-many = { $count } 件のオーバーレイはアカウントから削除されたため、この一覧から外しました。
+overlay-builder-font-custom = カスタム…
+overlay-builder-currency-as-sent = 送信時の通貨のまま
+overlay-builder-save-name = 名前を保存
+overlay-builder-rename = 名前を変更
+overlay-builder-new-overlay = 新規オーバーレイ
+overlay-builder-duplicate = 複製
+overlay-builder-export-tip = 共有できるファイルとしてエクスポート
+overlay-builder-import-tip = 共有ファイルを新しいオーバーレイとしてインポート
+overlay-builder-delete-confirm-tip = もう一度クリックして削除し、リンクを無効化
+overlay-builder-undo-tip = 元に戻す（{ $mod }+Z）
+overlay-builder-redo-tip = やり直す（{ $mod }+Shift+Z）
+overlay-builder-reset-confirm-tip = このオーバーレイの設定をすべて初期化します
+overlay-builder-reset-tip = このオーバーレイを初期設定に戻す
+overlay-builder-reset-confirm = すべてリセット？
+overlay-builder-publish-signin-tip = OBS ブラウザソース用リンクを発行するには Twitch でサインインしてください。作成中のオーバーレイはそのまま残ります。
+overlay-builder-publish-add-source-tip = 先にソースを追加してください
+overlay-builder-publish-copy-tip = OBS リンクを再コピーします。調整内容は自動同期されるため、貼り直す必要はありません。
+overlay-builder-publish-multi-tip = 一度公開すると、このオーバーレイ専用の OBS ブラウザソース用リンクが発行されます。
+overlay-builder-publish-single-tip = 一度公開すると、固定の OBS ブラウザソース用リンクが発行されます。
+overlay-builder-sign-in-to-publish = サインインして公開
+overlay-builder-publishing = 公開中…
+overlay-builder-copy-url = オーバーレイ URL をコピー
+overlay-builder-publish-url = オーバーレイ URL を公開
+overlay-builder-obs-size-tip = OBS はブラウザソースのサイズで切り抜き、自動拡張しません。レイアウトのサイズと完全に一致させてください。
+overlay-builder-obs-size = OBS ブラウザソースのサイズ: <size>{ $width } × { $height }</size>
+overlay-builder-add-channel = チャンネルを追加
+overlay-builder-no-sources = まだソースがありません。チャンネルを追加してライブチャットをプレビューしましょう。
+overlay-builder-paste-link-hint = どのプラットフォームのチャンネルリンクでも貼り付けるだけで自動的に追加されます。
+overlay-builder-custom-font-placeholder = 例: Poppins
+overlay-builder-custom-font-hint = fonts.google.com の無料フォントは正確な名前を入力するだけで使えます。配信 PC にインストール済みのフォントも利用できます。
+overlay-builder-paints = ペイント
+overlay-builder-atmospheres = アトモスフィア
+overlay-builder-no-limit = 無制限
+overlay-builder-never = しない
+overlay-builder-hidden-accounts-empty = 先にソースを追加してから、非表示にするアカウントを設定してください。
+overlay-builder-emote-changes = エモート変更
+overlay-builder-flow-pause-tip = デモチャットを一時停止
+overlay-builder-flow-play-tip = リアルなデモチャットを再生
+overlay-builder-flowing = 再生中
+overlay-builder-flow = 再生
+overlay-builder-backdrop-tip = プレビュー専用です。さまざまな配信画面での見え方を確認するための背景で、公開オーバーレイのレイアウト背景は変わりません。
+overlay-builder-backdrop = 背景
+overlay-builder-preview-caption-sample = 実際のオーバーレイレンダラーでサンプルチャットを表示しています。背景はこのプレビューのみに反映されます。
+overlay-builder-preview-caption-live = 実際のオーバーレイレンダラーでライブチャットを表示しています。背景はこのプレビューのみに反映されます。
+
+## overlayConfig event template tokens & examples
+overlay-config-group-who = ユーザー
+overlay-config-group-subscription = サブスク
+overlay-config-group-gifts = ギフト
+overlay-config-group-money = 金額
+overlay-config-group-raid = レイド
+overlay-config-group-milestones = マイルストーン
+overlay-config-group-channel-points = チャンネルポイント
+overlay-config-group-emote-chests = エモートチェスト
+overlay-config-group-context = コンテキスト
+overlay-config-token-username = イベントを起こしたユーザー
+overlay-config-token-user-login = 同じ名前（すべて小文字）
+overlay-config-token-tier = プラットフォーム表記のサブスクティア
+overlay-config-token-tier-number = ティアの数字のみ（Prime はなし）
+overlay-config-token-plan-name = チャンネル独自のサブスクプラン名
+overlay-config-token-months = 累計サブスク月数
+overlay-config-token-years = 満サブスク年数（12か月未満は非表示）
+overlay-config-token-streak = 連続サブスク月数、または連続視聴日数
+overlay-config-token-gift-months = ギフトに含まれる月数
+overlay-config-token-multimonth = まとめて購入した月数
+overlay-config-token-prior-gifter = 継続元サブスクを贈ったユーザー
+overlay-config-token-recipient = ギフトを受け取ったユーザー
+overlay-config-token-recipient-login = 同じ名前（すべて小文字）
+overlay-config-token-count = 一度に贈られたサブスク数
+overlay-config-token-gifter-total = このチャンネルでの累計ギフト数
+overlay-config-token-bits = チアーしたビッツ数、またはスーパーチャット額
+overlay-config-token-charity = 寄付先のチャリティー団体名
+overlay-config-token-amount = 通貨記号付きの寄付金額
+overlay-config-token-viewers = レイドで参加した視聴者数
+overlay-config-token-points = 連続視聴で獲得したチャンネルポイント
+overlay-config-token-reward = ポイントで引き換えた報酬名
+overlay-config-token-cost = 報酬の消費ポイント数
+overlay-config-token-emotes = エモートチェストから出たエモート
+overlay-config-token-channel = 発生したチャンネル名
+overlay-config-token-platform = 元のプラットフォーム名
+overlay-config-token-time = 発生時刻
+overlay-config-token-default = プラットフォーム標準のメッセージ本文
+overlay-config-default-example-subscription = ティア 1 で 94 か月間サブスクライブしました
+overlay-config-default-example-gift = コミュニティに 50 件のサブスクを贈っています
+overlay-config-default-example-raid = 237 人の視聴者とレイドしています
+overlay-config-default-example-cheer = 1000 ビッツをチアーしました
+overlay-config-default-example-milestone = 12 回連続で配信を視聴しました
+overlay-config-default-example-redemption = 水分補給を引き換えました
+overlay-config-default-example-follow = フォローしました
+overlay-config-default-example-announcement = 明日は1時間早く配信を始めます
+overlay-config-default-example-legendary = チェストを開けてエモートを2個手に入れました！
+overlay-config-template-example-subscription = { "{" }username{ "}" } が { "{" }months{ "}" } か月目のサブスクを更新しました！
+overlay-config-template-example-gift = { "{" }username{ "}" } がチャンネルに { "{" }count{ "}" } 件のサブスクを贈りました！
+overlay-config-template-example-raid = { "{" }username{ "}" } が { "{" }viewers{ "}" } 人でレイドしてくれました！
+overlay-config-template-example-cheer = { "{" }username{ "}" } が { "{" }bits{ "}" } ビッツをチアーしました！
+overlay-config-template-example-milestone = { "{" }username{ "}" } が { "{" }streak{ "}" } 回連続視聴中！
+overlay-config-template-example-redemption = { "{" }username{ "}" } が { "{" }cost{ "}" } ポイントで { "{" }reward{ "}" } を引き換えました
+overlay-config-template-example-follow = ようこそ、{ "{" }username{ "}" } さん！
+overlay-config-template-example-announcement = { "{" }username{ "}" } のお知らせ: { "{" }default{ "}" }
+overlay-config-template-example-legendary = { "{" }username{ "}" } がエモートチェストを開封: { "{" }emotes{ "}" }
+
+## sampleMessages preview chat
+sample-messages-badge-no-audio = ミュートで視聴中
+sample-messages-badge-ffz-supporter = FFZ サポーター
+sample-messages-badge-chatterino-supporter = Chatterino サポーター
+sample-messages-badge-7tv-1m = 7TV サブスクライバー（1か月）
+sample-messages-badge-7tv-6m = 7TV サブスクライバー（6か月）
+sample-messages-badge-7tv-1y = 7TV サブスクライバー（1年）
+sample-messages-badge-7tv-contributor = 7TV コントリビューター
+sample-messages-gift-rose = バラ
+sample-messages-gift-finger-heart = 指ハート
+sample-messages-gift-galaxy = ギャラクシー
+sample-messages-gift-unicorn-fantasy = ユニコーンファンタジー
+sample-messages-gift-rocket = ロケット
+sample-messages-gift-lion = ライオン
+sample-messages-reward-hydrate = 水分補給
+sample-messages-reward-next-map = 次のマップを選ぶ
+sample-messages-reward-posture = 姿勢チェック
+sample-messages-event-followed = { $name } がフォローしました！
+sample-messages-event-became-member = { $name } がメンバーになりました！
+sample-messages-event-member-months = { $name } が { $months } か月間メンバーです！
+sample-messages-event-sub-months = { $name } が { $months } か月間サブスクライブしました！
+sample-messages-event-gifted-subs = { $name } が { $count } 件のサブスクを贈りました！
+sample-messages-event-gifted-memberships = { $name } が { $count } 件のメンバーシップを贈りました！
+sample-messages-event-gifting-community = { $name } がコミュニティに { $tier } サブスクを { $count } 件贈っています！
+sample-messages-event-raiders-joined = { $name } から { $count } 人のレイダーが参加しました！
+sample-messages-event-super-sticker = { $name } が { $amount } のスーパーステッカーを送りました！
+sample-messages-event-super-chat = { $name } が { $amount } のスーパーチャットを送りました: { $message }
+sample-messages-event-tiktok-gift = { $name } が { $gift } を贈りました
+sample-messages-event-tiktok-gift-combo = { $name } が { $gift } x{ $count } を贈りました
+sample-messages-static-yt-hello = YouTube 側からこんちゃ 👋
+sample-messages-static-final-boss = みんなこれラスボス？
+sample-messages-static-this-is-the-one = よし今回いける気がする
+sample-messages-static-locked-in = ガチ集中モード入ってる
+sample-messages-static-heart-cant-take = 心臓もたないって
+sample-messages-static-tt-hello = TikTok からも見に来たよー 💗
+sample-messages-static-here-every-night = 毎晩来てるわｗ
+sample-messages-static-earned-this = これは文句なし
+sample-messages-static-so-clean = 今のきれいすぎ
+sample-messages-static-kettle-crew = ケトル勢おじゃまします
+sample-messages-static-what-did-i-miss = 待って何か見逃した？
+sample-messages-static-first-try = 初見一発クリアすご
+sample-messages-static-first-stream = こんにちは！ライブで見るの初めてです
+sample-messages-static-skips-chest = 相変わらず宝箱スルーするなｗ
+sample-messages-static-finally = ついに来た！！
+sample-messages-static-pink-believers = ピンク信者大勝利
+sample-messages-line-true = それな
+sample-messages-line-clean = うますぎ
+sample-messages-line-no-shot = うそでしょ
+sample-messages-line-real = ガチ
+sample-messages-line-no-way-caps = マジかよ
+sample-messages-line-wait-what = えっ待って
+sample-messages-line-whos-winning = いまどっち勝ってる？
+sample-messages-line-chat-is-this-real = これマジ？
+sample-messages-line-actually-insane = やばすぎ
+sample-messages-line-so-locked-in = 完全に仕上がってる
+sample-messages-line-mods-where = モデレーターどこ
+sample-messages-line-clip-it = クリップ撮って
+sample-messages-line-unlucky = 惜しい
+sample-messages-line-so-back = 完全に流れ来た
+sample-messages-line-so-over = 終わったわ
+sample-messages-line-run-it-back = もう1回いこう
+sample-messages-line-one-more = あと1戦
+sample-messages-line-music-slaps = BGM 最高すぎ何の曲？
+sample-messages-line-hi-work = 仕事中だけど見に来た
+sample-messages-line-hi-class = 授業中だけどこんちゃ
+sample-messages-line-how-so-good = なんでそんなうまいの
+sample-messages-line-that-timing = タイミング神すぎ
+sample-messages-line-he-cooked = 神プレイ出た
+sample-messages-line-let-him-cook = そのまま行け
+sample-messages-line-did-bro-really = マジでやったのか
+sample-messages-line-this-the-one = これが本番回
+sample-messages-line-bg-noise = 作業用BGMにしてる
+sample-messages-line-chat-be-nice = みんな仲良くね
+sample-messages-line-context = 何があった？
+sample-messages-line-brb-cat = 猫にご飯あげてくる
+sample-messages-line-i-was-here = 歴史に立ち会った
+sample-messages-line-how-long-live = 配信始まってどのくらい？
+sample-messages-line-song-name = 曲名なに？
+sample-messages-line-so-close = あとちょっとだった
+sample-messages-line-gn-chat = おやすみみんな
+sample-messages-line-hydrate = 水飲んでね
+sample-messages-answer-called-it = 予言的中じゃん
+sample-messages-answer-lol-same = わかるｗ
+sample-messages-answer-hi = こんちゃ！
+sample-messages-answer-first-try = 1回目だったよ
+sample-messages-answer-in-panels = 概要欄にあるよ
+sample-messages-first-time-here = 初見です！
+sample-messages-first-just-found = さっきこの配信見つけました
+sample-messages-first-front-page = トップページから来ました
+sample-messages-first-caught-live = 生配信で見るの初めて
+sample-messages-cheer-clutch-tax = クラッチお祝い
+sample-messages-cheer-for-the-play = ナイスプレイ代
+sample-messages-link-clip = クリップ
+sample-messages-link-this-one = これ
+sample-messages-gif-this-stream = 今の配信これ
+sample-messages-gif-chat-rn = 今のチャット欄
+sample-messages-gif-me-watching = それ見てる俺
+sample-messages-giant-he-did-it = やったぞ！！
+sample-messages-giant-lets-go = よっしゃー！
+sample-messages-giant-no-way = うそだろ
+
+# Wave 2: settings search index, settings tree, and chat hover moderation
+hover-mod-buttons-10m = 10分
+settings-tree-palette-subtitle-page = 設定 · { $page }
+settings-tree-palette-subtitle-chat = 設定 · チャット › { $subpage }
+settings-page-appearance-layout = 外観とレイアウト
+settings-page-events-cards = イベントとカード
+settings-page-highlights-filters = ハイライトとフィルター
+settings-page-input-tools = 入力欄とツール
+settings-page-stream-overlay = 配信オーバーレイ
+settings-page-storage-backup = ストレージとバックアップ
+settings-row-starting-a-poll-or-prediction = 投票や予想を開始する
+settings-row-auto-message-timer = 自動メッセージタイマー
+settings-row-custom-highlight-sounds = カスタムハイライト音
+settings-row-automod-held-messages = AutoMod で保留中のメッセージ
+settings-row-stream-overlay = 配信オーバーレイ
+settings-row-overlay-profiles = オーバーレイプロファイル
+settings-row-undo-and-redo = 元に戻す・やり直す
+settings-row-paints = ペイント
+settings-row-emote-changes = エモートの変更
+settings-row-platform-accounts = プラットフォームアカウント
+settings-row-discord-rich-presence = Discord Rich Presence
+settings-row-live-channels = ライブ中のチャンネル
+settings-row-favorite-channels-live = お気に入りの配信開始
+settings-row-favorite-category-changes = お気に入り配信者のカテゴリー変更
+settings-row-mentions-and-replies = メンションと返信
+settings-row-whispers = ウィスパー
+settings-row-new-badges = 新しいバッジ
+settings-row-gift-subs = サブスクギフト
+settings-row-earned-rewards = 獲得した報酬
+settings-row-app-updates = アプリの更新
+settings-row-update-straight-from-the-toast = 通知から直接アップデート
+settings-row-streamers = 配信者
+settings-row-snippet-manager = 定型文の管理
+settings-row-application = アプリ全体
+settings-row-navigation = 移動
+settings-row-player-shortcuts = プレーヤーのショートカット
+settings-row-moderation-shortcuts = モデレーションのショートカット
+settings-row-chat-shortcuts = チャットのショートカット
+settings-row-multi-view-shortcuts = マルチビューのショートカット
+settings-row-community-discord = コミュニティ Discord
+settings-row-join-the-discord = Discord に参加
+settings-desc-choose-which-action-buttons-follow-7ac1 = ビデオプレーヤーの右上に表示するアクションボタン（フォロー、サブスク、クリップ作成、曲、共有、クリップとVOD、MultiNookに追加、更新、閉じる）を選びます。「曲」は再生中の曲を認識して曲一覧を開きます。旧名称「プレーヤーオーバーレイボタン」。
+settings-desc-scroll-the-mouse-wheel-over-1dd4 = 動画の上でマウスホイールを回して音量を上げ下げできます。片手のマウス操作だけで調整できます。旧名称「スクロールで音量変更」。
+settings-desc-scroll-down-over-the-player-fbe9 = プレーヤー上で下にスクロール（ホイールが音量設定のときは Shift を押しながら）すると、チャンネルの概要パネルが配信上にスライド表示されます。旧名称「スクロールでチャンネル概要を開く」。
+settings-desc-click-the-video-to-pause-f233 = 動画をクリックして配信を一時停止・再生します。オフにするとクリックでチャット入力欄からフォーカスを外すだけになり、Space や M などのプレーヤーキーが一時停止せずに使えます。
+settings-desc-click-the-scroll-wheel-or-9819 = プレーヤー上でマウスホイール（中ボタン）をクリックして、キーボードを使わずに配信をミュート・解除します。旧名称「中クリックでミュート」。
+settings-desc-click-the-scroll-wheel-or-36c9 = ホームの配信カードやサイドバーのチャンネルをマウスホイール（中ボタン）でクリックすると、視聴中の配信と並べて MultiNook（マルチビュー）で開きます。
+settings-desc-how-much-one-mouse-wheel-f67c = マウスホイール1目盛りで変わる音量幅（1〜25%）を設定します。音量アップ・ダウンのショートカットキーにも適用されます。旧名称「音量ステップ」。
+settings-desc-where-a-paused-live-stream-e6e8 = 一時停止したライブ配信の再開位置を選びます。止めた位置から続けるか、最新のライブ位置へジャンプします。
+settings-desc-reopening-a-past-broadcast-picks-054e = 過去の配信を開き直すと前回の続きから再生され、ホームに「視聴を続ける」行が表示されます。旧名称「VODを前回の続きから再生」。
+settings-desc-keep-continue-watching-and-your-be01 = サインインしているすべての StreamNook と Twitch アプリ間で、「視聴を続ける」と各 VOD の再生位置を同期します。
+settings-desc-continue-watching-also-shows-live-2bb3 = 「視聴を続ける」に途中で離れたライブ配信も表示し、それぞれのアーカイブを離れた位置から開きます。
+settings-desc-when-a-stream-goes-offline-d2e8 = 配信がオフラインになったとき、自動で別の配信へ切り替えます。
+settings-desc-when-the-channel-you-are-b342 = 視聴中のチャンネルがオフラインになると、StreamNook が別のライブ配信を選んで自動で再生します。旧名称「配信終了時に別の配信へ移動」。
+settings-desc-the-most-watched-live-stream-b2df = 同じカテゴリーで最も視聴者の多いライブ配信、または現在ライブ中のフォロー中チャンネルを選びます。旧名称「次の移動先」。
+settings-desc-a-toast-names-the-new-a75c = StreamNook が自動で切り替えるたびに、新しいチャンネル名をトースト通知でお知らせします。旧名称「切り替え時に通知する」。
+settings-desc-when-the-streamer-raids-another-ab9c = 配信者が別のチャンネルへレイドしたとき、StreamNook も一緒に移動します（サインインが必要です）。旧名称「レイドに自動で参加」。
+settings-desc-automatically-load-the-next-channel-caf5 = 現在の配信がオフラインになったら、配信キューの次のチャンネルを自動で読み込みます。
+settings-desc-automatically-advance-to-the-next-2925 = 配信者が別のゲームやカテゴリーに切り替えた場合、配信キューの次のチャンネルへ自動で進みます。Drops 収集に便利です。
+settings-desc-pass-over-offline-channels-in-594e = 配信キュー内のオフラインチャンネルをスキップしてライブ中の配信を探します。オフラインの項目はキューに残ります。
+settings-desc-a-channels-chat-while-it-7572 = 配信していないチャンネルのチャット設定です。オフライン画面、最新アーカイブ、配信開始時の動作を設定します。
+settings-desc-when-the-stream-you-are-796f = 視聴中の配信が終了しても別の配信へ移動せず、そのチャンネルのチャットにとどまります。旧名称「配信終了後もチャットに残る」。
+settings-desc-codec-preferences-and-stream-resolve-5c47 = コーデック設定と配信解決タイミング（接続タイムアウトと自動リトライ間隔）。旧名称「ストリーミング」。
+settings-desc-asks-twitch-for-av1-and-0e69 = h264 に加えて AV1 および h265（HEVC）形式の配信を Twitch に要求します。対応チャンネルでは同じ帯域幅でより高画質になります。旧名称「AV1 & h265」「AV1 と h265 配信を許可」。
+settings-desc-how-long-streamnook-keeps-trying-8b24 = StreamNook が配信を開き続ける最大試行時間です。チャンネルがライブ開始直後のときに役立ちます。旧名称「指定時間リトライし続ける」。
+settings-desc-how-long-to-wait-between-fb58 = 配信がまだ始まっていないときの再試行間隔です（0 は1回のみ試行）。旧名称「試行間の待機時間」。
+settings-desc-playback-behavior-autoplay-live-edge-56b5 = 再生動作の設定：自動再生、ライブ遅延、低遅延、バッファ、画質、音量、アスペクト比、ミュート。旧名称「ビデオプレーヤー」。
+settings-desc-the-stream-starts-playing-the-5522 = 配信が読み込まれた瞬間に再生ボタンを押さず自動再生します。旧名称「配信を開いたらすぐ再生」。
+settings-desc-the-keyboard-play-pause-key-fb80 = キーボードの再生／一時停止キーで配信を操作します。オフにするとメディアキーが音楽プレーヤーに送られます（再起動後に適用）。
+settings-desc-how-far-behind-the-live-ad5f = プレーヤーがライブ先端からどれだけ遅れて再生するかを設定します。小さいほどライブに近づきます（配信を開き直すと反映）。旧名称「ライブにどれだけ近づけるか」。
+settings-desc-uses-the-low-latency-engine-5734 = 低遅延エンジンを使い、対応チャンネルでライブとの遅延を少なく滑らかに維持します。旧名称「低遅延」。
+settings-desc-shows-live-latency-beside-the-9149 = プレーヤーバーの LIVE ボタンの横に、状態つきでライブの遅延を表示し、クリックでライブに戻れます。ライブ遅延、遅延の表示、配信バーの統計。
+settings-desc-how-much-video-the-player-c967 = プレーヤーが先読みして保持する動画の量です。多いほど不安定な回線で安定しますが、遅延が増えます。旧名称「指定秒数までバッファ」。
+settings-desc-every-stream-opens-at-this-27e9 = すべての配信がこの画質で開かれ、プレーヤー操作からいつでも変更できます。「自動」は回線が不安定なときに画質を下げて再生を維持し、回復すると戻します。旧名称「開始画質」「自動（ソース）」。
+settings-desc-resizing-the-window-snaps-to-2e5e = ウィンドウサイズ変更時に動画のアスペクト比に自動で合わせ、周囲に黒帯が出ないようにします。旧名称「ウィンドウを16:9に保つ」。
+settings-desc-letterbox-bar-color-cinema-mode-50b4 = レターボックス帯の色を設定します。シアターモードは定番の黒帯、オフにするとテーマ背景色になじんで動画が浮き上がります。旧名称「シアターモード」。
+settings-desc-the-title-bar-slides-away-dd4f = 配信の再生中はタイトルバーが隠れて映像がウィンドウいっぱいに広がります。上端にマウスを動かすと再表示されます。
+settings-desc-every-stream-opens-silent-until-5fd2 = ミュートを解除するまで、すべての配信が消音で開きます。旧名称「配信をミュートで開始」。
+settings-desc-the-volume-every-stream-opens-c43b = 調整前に各配信が開くときの初期音量です。旧名称「開始音量」。
+settings-desc-compressor-and-makeup-gain-to-dd65 = コンプレッサーとメイクアップゲインで音量の大小をならし、音割れせずに配信を聞きやすく大きくします。
+settings-desc-evens-out-the-streams-loudness-96be = 配信の音量を均一化し、通常の音量スライダー以上に引き上げます。旧名称「レベリング」「オーディオ強化をオン」。
+settings-desc-how-much-louder-to-make-ac4b = コンプレッサー処理後に配信の音量をどれだけ上げるか（音量ブースト／ゲイン）。
+settings-desc-threshold-ratio-knee-attack-and-78f8 = オーディオコンプレッサーのスレッショルド、レシオ、ニー、アタック、リリースの詳細設定。旧名称「高度なコンプレッサー設定」。
+settings-desc-identify-the-music-playing-in-22f0 = 配信で流れている曲を認識します。/song コマンドやプレーヤーの曲ボタンで動作し、曲名と Spotify・Apple Music・YouTube Music・Deezer・Tidal などのリンクを表示します。
+settings-desc-every-song-you-identified-newest-5d22 = 認識したすべての曲を新しい順に表示し、各リンクと聴いたチャンネルを確認できます。
+settings-desc-how-many-seconds-of-audio-96e9 = 音声フィンガープリントを取得する秒数です。長くすると話し声やノイズの中でも正確に一致しやすくなりますが、結果の表示まで少し時間がかかります。
+settings-desc-if-the-first-listen-finds-6f53 = 最初の認識で一致しなかった場合、StreamNook がこの回数だけ再試行します。旧名称「一致しない場合の再試行回数」。
+settings-desc-the-player-glows-with-the-ca52 = プレーヤーが画面の色に合わせてほのかに発光し、ネオン調のゲームや雑談配信それぞれの雰囲気を引き立てます。
+settings-desc-how-close-to-live-the-abf6 = ライブへの近さ、低遅延モード、先読みする動画バッファ量をまとめて設定します。
+settings-desc-the-window-shape-and-what-91b5 = ウィンドウの比率と動画の周囲の見た目（16:9 ウィンドウ、シアターモードの帯、アンビエントグロー）。
+settings-desc-pick-a-color-theme-or-1749 = カラーテーマを選ぶか、自分で作成します。テーマは配色のみを決め、フォントとガラス質感は別々に組み合わせられます。代表テーマ：Frosted Glass、Standard Issue、OLED、Prism。
+settings-desc-how-see-through-and-frosted-b6a2 = すべてのテーマに共通するガラスの透け感とすりガラス具合を調整します。100% で標準のガラス表示、0% で透過とぼかしをなくした完全不透明になります。
+settings-desc-interface-font-independent-of-the-604e = テーマとは独立して設定できる UI フォントです。Satoshi、Twitch（Inter）、Geist、Manrope、Outfit、Space Grotesk、Serif、システム、または任意のフォントを選べます。
+settings-desc-use-any-font-you-want-0bf1 = アプリで好きなフォントを使えます。Poppins、Bebas Neue、Rubik などの名前を入力すると自動で読み込まれます。
+settings-desc-use-any-font-you-want-7dd1 = アプリで好きなフォントを使えます。Poppins、Bebas Neue、Rubik などを入力して自動読み込みするか、この PC にインストール済みのフォント名を入力してください。
+settings-desc-saved-ways-for-chat-to-0c4f = 視聴用、配信用、モデレーター用、高速チャット用など、チャットの見た目とフィルターをプリセットとして保存・切り替えできます。
+settings-desc-automatically-switch-to-a-chat-2b7a = ストリーマーモードがオフでも、OBS、Streamlabs、Prism Live Studio の起動中は自動で指定のチャットプロファイルに切り替えます。
+settings-desc-show-or-hide-the-bar-dbdf = チャット上部のヘッダーバーの表示・非表示や項目の並び順をドラッグで調整します（連携チャット、見た目とフィルター、プロファイル、クローゼット、視聴者、ピン留め、翻訳、検索、ポップアウト）。
+settings-desc-show-a-translate-action-on-4541 = チャットメッセージに「翻訳」アクションを表示し、エモート・メンション・リンクを保ったまま必要な行だけ翻訳できるようにします。
+settings-desc-choose-the-language-chat-messages-d445 = チャットメッセージの翻訳先言語を選びます。アプリや端末の言語に自動で合わせることもできます。
+settings-desc-automatically-translate-auto-translate-new-a09c = 開いているすべてのチャットで新着メッセージを自動翻訳し、個別にオンにしたチャット一覧も確認できます。
+settings-desc-translate-every-language-only-the-d8ea = すべての言語を翻訳するか、指定した言語のみ、または自分が読める言語以外を翻訳するかを選びます。
+settings-desc-the-languages-downloaded-for-translating-51e1 = チャット翻訳用にダウンロード済みの言語と容量を管理し、追加ダウンロードや削除ができます。翻訳は端末内でプライベートにオフライン動作します。
+settings-desc-merge-the-twitch-youtube-kick-d811 = 同じ配信者の Twitch・YouTube・Kick・TikTok のチャットを1つのタイムラインに統合します。旧名称「プラットフォーム横断チャット統合」。
+settings-desc-look-for-a-kick-or-382b = 配信を開いたとき同名の Kick や YouTube チャンネルを探し、見つかればチャットヘッダーの「+」に候補を表示します。旧名称「リンク候補を提案」。
+settings-desc-show-a-small-platform-logo-34b2 = 他プラットフォームから届いたメッセージに小さなプラットフォームアイコンを表示します。旧名称「メッセージの送信元を表示」。
+settings-desc-choose-which-platforms-may-join-06b6 = 統合チャットに含めるプラットフォーム（Twitch、YouTube、Kick、TikTok）を選びます。旧名称「含めるプラットフォーム」。
+settings-desc-choose-where-to-display-the-8b4f = チャットウィンドウの表示位置（右・下）を選ぶか、完全に非表示にします。
+settings-desc-dock-chat-to-the-left-085a = チャットをプレーヤーの左・右・下にドッキングするか、非表示にして動画にウィンドウ全体を使わせます。旧名称「チャットの配置場所」。
+settings-desc-auto-claim-the-bonus-chest-a84a = 視聴中の配信でチャンネルポイントのボーナスチェストを自動回収します。
+settings-desc-collects-the-bonus-chest-on-7bf4 = 視聴中の配信にボーナスチェストが出現した瞬間に自動で受け取ります。旧名称「ボーナスチェストを自動取得」。
+settings-desc-your-progress-toward-drops-on-c435 = 視聴中チャンネルの Drops の進捗をチャット内に表示します。
+settings-desc-live-chat-shows-everything-while-e6db = ライブチャットはすべてを表示し、上位チャットは流れの速いチャットを読みやすくする YouTube のフィルター表示です。旧名称「表示するチャット」。
+settings-desc-what-live-channel-activity-shows-4b7d = 視聴中に表示するチャンネルのライブ活動（投票、予想、チャンネルポイント引き換え）を選びます。不要なものをオフにしてチャットをすっきり保てます。
+settings-desc-show-a-live-poll-card-c7ea = 配信者が投票を開始したとき、現在の票数付きのライブ投票カードをチャット上部に表示します。
+settings-desc-show-a-live-prediction-card-c26b = チャット上部にライブ予想カードを表示し、選択肢とポイントの集まり具合を確認できます。
+settings-desc-on-your-own-channel-the-7af6 = 自分のチャンネルでは、入力欄横のツールボタンから「投票を開始」「予想を開始」を開き、選択肢・時間・チャンネルポイント投票・ライブプレビュー付きで作成できます。/poll と /prediction でも開けます（旧グラフボタン）。
+settings-desc-pick-which-card-sits-on-0955 = 投票と予想が同時に開催されているとき、どちらのカードを上に表示するか選びます。旧名称「両方実行中のとき」。
+settings-desc-show-the-hype-train-progress-e20d = ハイプトレイン開催中、チャット上部に進行バーを表示します。
+settings-desc-throws-confetti-down-chat-whenever-243d = ハイプトレインがレベルアップするたびにチャットへ紙吹雪を降らせます。オフにすると紙吹雪を完全に無効化します。
+settings-desc-hype-train-confetti-that-lands-2a0a = メッセージ入力欄に積もったハイプトレインの紙吹雪を数秒後に自動で消します。オフにすると手で払うまで残ります。
+settings-desc-how-many-seconds-landed-confetti-fdd3 = 積もった紙吹雪が消え始めるまでの秒数（0〜15秒。0秒にすると入力欄に積もりません）。
+settings-desc-a-card-at-the-top-95ab = チャンネルが Twitch でチャリティー募金を行っている間、団体名・募金額・寄付ボタン付きのカードをチャット上部に表示します。
+settings-desc-shows-a-chat-row-when-3cc1 = テキスト入力なしの報酬など、独自のメッセージが投稿されないチャンネルポイント引き換えでもチャットに行を表示します。旧名称「チャンネルポイント引き換え」。
+settings-desc-how-channel-points-messages-like-6048 = 「メッセージを強調表示」などのチャンネルポイントメッセージの目立たせ方（グラデーション、単色背景、左端バー）を選びます。
+settings-desc-the-tint-behind-channel-points-4422 = 「メッセージを強調表示」などのチャンネルポイントメッセージの背景色を設定します。
+settings-desc-shows-one-gifting-n-subs-025f = サブスクギフトが一括で贈られたとき、1件ずつ並べずに受取人付きの「N件のサブスクをギフト」の1行にまとめます。旧名称「ギフトサブの連投を折りたたむ」。
+settings-desc-lists-every-gifted-viewer-in-138e = まとめられたギフトサブの受取人を「+N人」で隠さず最初から全員表示します。自分の名前は常に強調表示されます。
+settings-desc-shows-the-chat-that-was-4e39 = クリップ録画時のライブチャットをクリップの横に表示します。旧名称「クリップのチャット再生」。
+settings-desc-save-chat-to-plain-text-78b0 = 視聴中のチャットをプレーンテキストに保存します（チャンネルごとにフォルダ、日ごとにファイル）。保存先、チャンネル絞り込み、タイムスタンプ、イベント・モデレーションを含められます。
+settings-desc-writes-chat-to-plain-text-9465 = 視聴中のチャットをプレーンテキストファイルに書き出します（チャンネルごとにフォルダ、日ごとにファイル）。旧名称「チャットログを保存」。
+settings-desc-where-the-files-are-written-1c72 = ログファイルの保存先です。「参照」で任意のフォルダを選び、「リセット」で既定に戻せます。旧名称「ログフォルダ」。
+settings-desc-restrict-logging-to-specific-channels-4bbe = ログを記録するチャンネルを限定します。空欄にすると開いたすべてのチャンネルを記録します。旧名称「これらのチャンネルのみ記録」。
+settings-desc-also-log-subscriptions-raids-announcements-3c51 = サブスク、レイド、アナウンス、タイムアウト、削除済みメッセージもログに記録します。旧名称「イベントとモデレーション」。
+settings-desc-how-chat-messages-are-laid-87f8 = チャットメッセージのレイアウト設定：区切り線、交互の背景色、余白、文字サイズと太さ、タイムスタンプ、アニメーション、履歴の不透明度。
+settings-desc-how-a-pinned-message-shows-6cb4 = チャット上部のピン留めメッセージの表示方法（入室時に展開するか折りたたむか、折りたたみ時に細いバーにするか非表示にするか）を設定します。
+settings-desc-how-chatter-names-look-name-4fed = チャットユーザー名の表示設定：接頭辞とスタイル、見やすい色補正、バッジ・追加バッジ、プロフィール画像、名前の前の @、7TV ペイントと装飾。
+settings-desc-hold-the-mention-or-reply-5ace = メンションや返信の背景色を一瞬の点滅にとどめず、画面上に表示されている間ずっとメッセージ全体に残します。
+settings-desc-choose-whether-a-tinted-mention-535f = 色付きのメンション・返信をフェードするグラデーションにするか、行全体の落ち着いた単色背景にするかを選びます。
+settings-desc-how-a-message-that-mentions-46d3 = 自分へのメンションや返信の強調方法、色、通知音、@メンションの見た目（太さ・斜体・ピル・色）、インラインペイント、返信元の表示方法を設定します。
+settings-desc-a-mention-a-reply-to-2049 = メンション、自分への返信、ハイライト語句、ギフトサブをチャット上部にピン留めして見逃しを防ぎます。クリックで該当メッセージへ移動、X で個別解除、すべて消去で一括解除でき、タイマーは StreamNook 使用中のみ進みます。
+settings-desc-how-long-a-pin-counts-a044 = StreamNook の使用中にピン留めを保持する時間（1・2・5・10・15・30・60分、または手動で閉じるまで）を設定します。
+settings-desc-the-most-pins-at-the-4f9e = チャット上部に残すピン留めの最大数（1〜25）。上限を超えると最も古いものから外れます。
+settings-desc-a-sound-when-someone-s-3ff6 = 開いているチャットで @メンションや返信が届いたときに、専用音量で通知音を鳴らします。
+settings-desc-how-mentions-look-in-chat-c9c2 = チャット内の @メンションの見た目（太さ：標準・中・太字、斜体、通常またはピル表示、各ユーザー色または単一色）を設定します。
+settings-desc-draws-a-thin-line-between-b949 = メッセージ間に細い区切り線を引き、流れの速いチャットを読みやすくします。旧名称「メッセージ間の線」。
+settings-desc-chat-animation-for-how-a-b02b = 新着メッセージが表示されるときのアニメーション（即時、フェード、スライド、ライズ）を選びます。
+settings-desc-gives-every-other-message-a-5397 = 1行おきにテーマ色に合わせたわずかな背景差を付け、行を追いやすくします。旧名称「メッセージ行を縞模様にする」。
+settings-desc-adds-a-subtle-theme-matched-84ff = チャット背景にテーマになじむ控えめな模様や光（ソフトグロー、ドットグリッド、細グリッド、オーロラメッシュ、ビネット）を加えます。
+settings-desc-blank-space-between-one-message-e8d2 = メッセージ同士の余白を調整します。広げるほど画面に収まるメッセージ数は少なくなります。旧名称「メッセージ間隔」。
+settings-desc-how-much-room-each-message-998a = 各メッセージの余白密度（ゆったり、コンパクト、Twitch 標準）を選びます。
+settings-desc-a-me-message-is-written-1401 = /me メッセージを Twitch と同様にユーザー名の色で斜体表示にします。オフにすると通常の立体になります。
+settings-desc-a-me-messages-text-wears-517f = /me メッセージの本文にもユーザーの 7TV ペイントを適用します。オフにすると本文は Twitch の名前色になり、名前だけペイントが残ります。
+settings-desc-briefly-flashes-any-message-that-9474 = 自分へのメンションや返信が一瞬点滅し、流れの速いチャットでも見逃しにくくします。旧名称「メンション時に点滅」。
+settings-desc-shows-the-time-each-message-8648 = 各メッセージが送信された時刻を名前の横に表示します。旧名称「タイムスタンプを表示」。
+settings-desc-beside-the-name-or-on-e00a = 名前の横に表示するか、メッセージの上の専用行に表示します。
+settings-desc-shows-seconds-too-so-7-1a51 = 秒まで表示します（例：7:42 PM → 7:42:30 PM）。旧名称「秒を含める」。
+settings-desc-shows-the-pinned-message-as-0931 = チャンネルを開いたとき、ピン留めメッセージを1行のコンパクトなバーとして表示します。旧名称「ピン留めを折りたたみ状態で開始」。
+settings-desc-shrinks-a-collapsed-pin-to-16c7 = 折りたたんだピン留めをクリックで展開できる細い1行バーにするか、完全に非表示にします。旧名称「折りたたみピンのスタイル」。
+settings-desc-the-mark-between-a-name-599d = ユーザー名とメッセージの間に入れる記号（コロンや矢印など）を選びます。旧名称「名前の区切り記号」。
+settings-desc-colors-the-separator-bar-dot-f401 = 区切り記号、バー、ドット、括弧、またはチップをユーザーの色かテーマのアクセントカラーで着色します。
+settings-desc-the-highlight-color-on-messages-129f = 自分をメンションするメッセージに付けるハイライト色を設定します。旧名称「メンション色」。
+settings-desc-the-color-that-marks-replies-2ffb = スレッド内の返信を示す色を設定します。旧名称「返信スレッドの色」。
+settings-desc-show-rich-preview-cards-when-1617 = チャットに貼られたリンクのリッチプレビューカードを表示します（信頼サイト設定・リンク短縮対応）。旧名称「リンクプレビュー」。
+settings-desc-off-keeps-links-as-plain-4ff2 = 「オフ」は通常テキストのまま、「カード + リンク」はリンク下にプレビューを追加、「クリーン」はカードのみ表示します。旧名称「スタイル」「リンクの表示方法」。
+settings-desc-shows-each-link-as-a-c3c0 = 長い URL 全体ではなく、サイト名と短いパスのコンパクトなラベルで表示します。旧名称「リンクを短縮」。
+settings-desc-links-from-trusted-sites-expand-c8b4 = 信頼済みサイトのリンクは自動でプレビューを展開し、それ以外のリンクは「プレビューを読み込む」ボタンを表示します。
+settings-desc-customize-emote-display-inline-size-8a47 = エモートの表示をカスタマイズします（チャット内サイズ、ホバー時の拡大サイズ、間隔）。
+settings-desc-scales-emotes-in-chat-relative-66b1 = チャット内のエモートを文字サイズに合わせて拡大・縮小します（標準は 1.00x）。旧名称「エモートサイズ」。
+settings-desc-how-large-an-emote-grows-25d5 = チャットやエモートメニューでカーソルを合わせたときのエモートの拡大サイズを設定します。旧名称「エモートのホバーサイズ」。
+settings-desc-space-on-each-side-of-062d = エモートの左右の余白を調整します。負の値にすると隣り合うエモートが重なります。旧名称「エモート間隔」。
+settings-desc-quality-of-life-behavior-for-dd7d = メッセージ入力欄の便利機能（重複メッセージ回避、クイック送信）。
+settings-desc-adds-an-invisible-character-when-7b23 = 同じメッセージを再送信するときに不可視文字を付与し、Twitch に拒否されないようにします。旧名称「同じメッセージを連続送信」。
+settings-desc-sends-the-message-and-leaves-1897 = メッセージを送信した後も入力欄にテキストを残し、続けてすぐ再送信できるようにします。旧名称「Ctrl+Enter でテキストを残して送信」。
+settings-desc-underline-misspelled-words-in-the-4ed2 = 入力欄で誤字に下線を引き、右クリックで修正候補を表示します。エモート・ユーザー名・コマンド・リンクは対象外です。旧名称「入力中にスペルチェック」。
+settings-desc-words-you-have-taught-the-e585 = スペルチェックに記憶させた単語の一覧です。ここで単語を追加・削除できます。旧名称「スペルチェック辞書」。
+settings-desc-tells-you-when-a-channel-8786 = エモート限定・フォロワー限定・サブスク限定・スローモード・ユニークチャットなどで発言が制限されているとき、入力欄の案内または常時チップで知らせます（スローモード中は送信ボタンにカウントダウン表示）。
+settings-desc-when-it-limits-you-names-0595 = 「制限時のみ」は発言できない間だけ入力欄の案内をモード名に置き換え、「常時」はモード有効中に入力欄の端へ小さなチップを表示し続けます。旧名称「チップ」「プレースホルダー」。
+settings-desc-leave-the-message-box-empty-f95f = 入力欄の案内文を隠して空白にします。読み取り専用やサブスク限定など対処が必要な通知は引き続き表示されます。旧名称「プレースホルダーを非表示」。
+settings-desc-scales-the-message-box-text-7a86 = 入力欄の文字サイズを 14px 固定にせず、チャットの文字サイズに合わせて拡大・縮小します。
+settings-desc-shows-recognized-emotes-in-a-31d3 = 入力中に認識されたエモートを入力欄上のコンパクトな帯に表示し、送信前に一致を確認できます。
+settings-desc-remove-the-emote-button-the-ca76 = 入力欄内のエモートボタン（エモート・GIF・コマンドのメニュー）を非表示にします。Tab 補完、: 検索、/ 入力は引き続き使えます。旧名称「エモートボタンを隠す」。
+settings-desc-which-tab-the-emote-picker-800e = エモートピッカーを開いたときに最初に表示するタブを選びます。利用できない場合はチャンネルの既定タブになります。
+settings-desc-show-your-channel-points-and-dd11 = 入力欄横のウォレットボタンにチャンネルポイントとビッツ残高を常時・ホバー時表示するか非表示にします。非表示でもボーナスチェストがあるときは表示されます。旧名称「ポイント残高」「チャンネルポイント残高」。
+settings-desc-a-n-rises-off-the-2009 = 視聴・ボーナスチェスト・予想でのポイント獲得やビッツ購入のたびにウォレットボタンから「+N」を浮かび上がらせます（ボーナスチェストのみも可）。ホバーで獲得理由を確認できます。
+settings-desc-hides-your-bits-balance-on-61c8 = チャンネルポイントは表示したまま、ウォレットボタンとホバーカードのビッツ残高だけを隠します。
+settings-desc-tab-cycles-forward-through-matching-ebda = チャット入力欄で Tab キーを押すと一致するエモートを順に切り替え、Shift+Tab で逆順に戻ります。旧名称「Tab 補完」「エモートの Tab 補完」。
+settings-desc-press-tab-to-complete-the-8210 = 入力中のエモートを Tab キーでカルーセルまたはリストから補完します。旧名称「Tab でエモート名を補完」。
+settings-desc-carousel-completes-in-place-and-f7e5 = カルーセルはその場で補完して順に切り替え、リストは使える全エモートを表示して入力に応じて絞り込みます。旧名称「Tab で開く表示」。
+settings-desc-type-and-a-letter-to-1d62 = : と文字を入力するとエモート一覧が開き、各エモートの提供元も確認できます。旧名称「コロンリスト」「: 入力時にエモート一覧を表示」。
+settings-desc-shows-matching-emotes-as-soon-16ca = 先に : を打たなくても、エモート名を3文字以上入力すると即座に候補を表示します。Tab で補完できます。
+settings-desc-filters-the-open-emote-picker-e357 = 入力欄で文字を打つと開いているエモートピッカーを絞り込みます。選ぶと入力中の単語がエモートに置き換わります。
+settings-desc-starts-with-needs-the-emote-f4fc = 「前方一致」は入力した文字で始まるエモートのみ、「部分一致」はコロン入力やインライン検索で名前のどこに含まれていても一致します。
+settings-desc-starts-with-needs-the-emote-3c1a = 「前方一致」は入力文字で始まるエモートのみ、「部分一致」は名前のどこにあっても一致します。旧名称「名前の一致方法」。
+settings-desc-also-cycles-through-the-names-2df0 = 現在チャットにいるユーザーの名前も補完対象に含めます。旧名称「チャットユーザー名も補完」。
+settings-desc-deleted-messages-shared-chat-messages-0b9f = 削除メッセージ、共有チャット、ホバー時の一時停止、再開時の滑らかなスクロール、チャットに保持するメッセージ数の設定。
+settings-desc-chats-you-keep-open-beside-0b07 = 配信の横に並べて開いておくチャットと、切り替え方法を設定します。
+settings-desc-switch-docked-chats-from-a-fe84 = ドッキングしたチャットをリストまたはチャットヘッダー下のタブ行からワンクリックで切り替えます。
+settings-desc-how-a-message-looks-once-39ec = モデレーターがメッセージを削除、または送信者をタイムアウト・BAN した後の表示（取り消し線、薄表示、斜体＋理由タグ、そのまま、完全非表示）を選びます。
+settings-desc-hides-messages-that-came-from-c67d = Twitch 共有チャットで相手チャンネルから届くメッセージを隠し、このチャンネルの参加者だけを表示します。旧名称「共有チャットのメッセージを非表示」。
+settings-desc-chat-also-pauses-while-your-d9bc = チャット上にカーソルを置いている間も自動で一時停止し、カーソルを外すか止めると再開します（上へスクロールしたときは常に一時停止）。
+settings-desc-keep-chat-paused-for-as-ad18 = カーソルがチャット上にある間ずっと一時停止を維持し、外に出てから再開カウントダウンを始めます。
+settings-desc-how-long-chat-waits-after-d540 = カーソルが止まるか外れてから、チャットが再びスクロールし始めるまでの待機時間です。
+settings-desc-draws-a-mentioned-name-in-9653 = メンションされた名前を単色ではなくその人の 7TV ペイントで描画します。旧名称「@メンションにもペイントを適用」。
+settings-desc-show-just-the-emote-name-da6e = ホバー時に詳細な説明ではなくエモート名だけを表示します。旧名称「コンパクトなエモートツールチップ」。
+settings-desc-applies-frankerfacez-modifiers-wide-flips-1c0f = FrankerFaceZ の修飾子（ワイド、反転、レインボー、揺れ）を直前のエモートに FFZ と同様に適用します。旧名称「FFZ エモートエフェクト」。
+settings-desc-applies-betterttv-modifiers-w-wide-ae2a = BetterTTV の修飾子（w! ワイド、h!/v! 反転、c! カースド、p! パーティー、s! 揺れ）を次のエモートに BetterTTV と同様に適用します。旧名称「BetterTTV エモート修飾子」。
+settings-desc-hide-chat-messages-from-streamelements-1b5a = StreamElements、Nightbot、Moobot などの有名ボットのメッセージを全チャンネルで非表示にします。ローカルのみでプラットフォームには送信されません。旧名称「既知のボットを非表示」。
+settings-desc-users-whose-messages-never-appear-6933 = どのプラットフォームのチャットでもメッセージを一切表示しないユーザー一覧です。ここかチャットのユーザーカードから追加できます。旧名称「すべてのチャンネル」。
+settings-desc-users-hidden-only-in-a-8a70 = 視聴中にユーザーカードから追加した、特定チャンネルでのみ非表示のユーザー一覧です。削除すると再び表示されます。旧名称「チャンネル別」「1つのチャンネルで非表示」。
+settings-desc-hide-any-message-containing-a-66b7 = 指定した単語・フレーズ・正規表現を含むメッセージを全チャンネルでチャット表示前に非表示にします。
+settings-desc-saved-message-filters-mods-only-0012 = 保存済みメッセージフィルター（モデレーターのみ、サブスクのみ、メンション、引き換え、リンク、カスタム式）。チャットヘッダーから適用できます。旧名称「保存済みフィルター」。
+settings-desc-how-many-recent-messages-per-2c8a = Ctrl+F で検索できるチャンネルごとの最新メッセージ件数です。チャット画面ではなく Rust バックエンドに保持されます。旧名称「検索の遡及件数」。
+settings-desc-collapse-or-fold-a-run-8eab = 同じメッセージの連続を x12 のような回数付きで1行にまとめるか、その場で番号付けするか、そのまま表示します。コピペや単一エモート連投時に便利です。旧名称「モード」「メッセージが繰り返されたとき」。
+settings-desc-whether-nearly-identical-messages-count-7dfe = 大文字小文字・余分な空白・末尾の記号を無視してほぼ同じメッセージを重複とみなすか、完全一致のみにするかを選びます。旧名称「一致の厳密さ」。
+settings-desc-how-many-copies-before-the-6034 = カウンター表示までの最小件数、同じ連投とみなす時間枠、カウンターの色を設定します。旧名称「重複カウンターのしきい値・時間枠・色」。
+settings-desc-keep-messages-from-the-broadcaster-60ea = 配信者・モデレーター・VIP のメッセージをまとめず個別の行に残し、必要に応じてモデレート中のチャンネルではすべて表示します。旧名称「モデレーター・VIP・配信者を折りたたまない」。
+settings-desc-whether-clicking-someone-in-chat-5c0e = チャットでユーザーをクリックしたとき、最近のメッセージとプロフィールのどちらを先に開くか選びます（カード内でいつでも切り替え可能）。旧名称「メッセージタブを先に開く」。
+settings-desc-pick-the-rows-the-user-e524 = ユーザーカードに表示する項目（Twitch 登録日、フォロー開始日、フォロー中チャンネル、チャット参加者、過去のサブスク、最終配信、経過時間、7TV プロフィールリンク）を選びます。旧名称「カードに表示する詳細」。
+settings-desc-shows-a-chat-notice-when-e87c = モデレーターがチャンネルの 7TV エモートを追加・削除・名前変更したときにチャットへ通知を表示します。旧名称「7TV エモート更新通知」。
+settings-desc-animates-the-scroll-back-to-a63c = 「再開」クリック時やホバー一時停止の解除時に最下部へ滑らかにスクロールします。新着メッセージの自動スクロールは即時のままです。旧名称「再開時に滑らかにスクロール」。
+settings-desc-how-many-messages-each-chat-fed4 = 各チャットで遡って読めるように画面上に保持するメッセージ件数です。増やすとメモリ使用量が増えます。旧名称「スクロールバック」「メッセージバッファ」。
+settings-desc-groups-incoming-messages-over-a-43e6 = 非常に速いチャットを読みやすくするため受信メッセージを短い間隔でまとめて描画します。モデレーションと自分の発言は即時表示されます。
+settings-desc-some-paints-stack-several-drop-f98b = 読みやすさのために複数のドロップシャドウを重ねる 7TV ペイントがあります。すべて残すか、1つだけにするか、すべて無効にできます。旧名称「ペイントのドロップシャドウ」。
+settings-desc-a-streamnook-members-atmosphere-behind-e3ee = StreamNook メンバーのメッセージ背後に表示するアトモスフィア演出です。オフにするとメッセージは通常表示になります（プロフィールでは表示されます）。
+settings-desc-choose-whose-picture-shows-across-6bfd = アプリ全体で表示するプロフィール画像を選びます。7TV（7TV の設定画像、未設定時はプラットフォーム画像）または Twitch（常にプラットフォーム画像、7TV 参照なし）。旧名称「7TV プロフィール画像」。
+settings-desc-animate-profile-pictures-always-moves-29a1 = プロフィール画像のアニメーション設定：常時はすべての 7TV 画像を再生、ホバー時はカードや一覧で指したときに再生、オフは静止表示にします（モーション設定とは独立）。
+settings-desc-how-highlights-look-across-every-6619 = フレーズ・ユーザー名・バッジ・標準イベントすべてに共通するハイライトの見た目（スタイル、不透明度、ウィンドウ点滅、スクロールバー目盛り）を設定します。
+settings-desc-how-a-highlighted-message-is-8e59 = ハイライトされたメッセージの強調方法（標準の背景色や他のスタイル）を選びます。旧名称「表示スタイル」。
+settings-desc-strength-of-the-highlight-tint-e3c7 = 一致したメッセージの背後に付けるハイライト色の濃さを調整します。旧名称「色合いの不透明度」。
+settings-desc-flash-the-window-title-bar-d6ba = アプリがバックグラウンドにあるときにハイライトが発動するとウィンドウのタイトルバーを点滅させます。旧名称「非アクティブ時にウィンドウタイトルを点滅」。
+settings-desc-colored-ticks-on-the-chat-fded = メンション・ピン・サブスク・アナウンス・ピン留め・ハイライトの位置をチャットのスクロールバーに色付き目盛りで表示し、上へ戻っている間の見逃しを防ぎます。
+settings-desc-which-messages-get-a-scrollbar-1f94 = スクロールバーに目盛りを付ける対象（メンション・返信、ハイライト、ピン留め、アナウンス、サブスク、引き換え、レイド、初コメント）を選びます。
+settings-desc-streamnook-native-chat-highlights-for-ff69 = Ethereal・Mythic ティア保持者向けの StreamNook 独自チャットハイライトと、他の StreamNook メンバーが発言した際のチャンネル横断通知を設定します。
+settings-desc-highlight-chat-messages-that-match-4e53 = 指定した単語・名前・パターンに一致するメッセージを点滅または常時着色でハイライトします（自分へのメンションと返信とは別に追加）。フレーズごとの音・音量・クールダウンに対応します。
+settings-desc-auto-highlight-messages-from-certain-7b98 = 初コメント、復帰視聴者、自分のメッセージ、レイドアナウンスなどの発言を自動でハイライトします。旧名称「イベントハイライト」「組み込みイベントハイライト」。
+settings-desc-highlight-a-chatters-very-first-cecf = チャンネルで初めてコメントする人の最初のメッセージをハイライトします。
+settings-desc-highlight-the-first-message-from-e73f = 戻ってきた視聴者の最初のメッセージをハイライトします。
+settings-desc-highlight-messages-you-send-148a = 自分が送信したメッセージをハイライトします。
+settings-desc-highlight-raid-announcement-messages-2716 = レイドアナウンスのメッセージをハイライトします。
+settings-desc-always-highlight-messages-from-specific-f465 = 指定したログイン名のユーザーのメッセージを大文字・小文字を区別せず常にハイライトします。ユーザーごとの音・音量・クールダウンに対応します。
+settings-desc-highlight-every-message-from-users-b75f = 特定の Twitch バッジを持つユーザーの全メッセージをハイライトします。name/version（例：moderator/1）または name/*（全バージョン）を指定でき、バッジごとの音・音量・クールダウンに対応します。
+settings-desc-define-your-own-chat-commands-649d = 展開テキストや自動補完付きのカスタムチャットコマンドを定義します。
+settings-desc-auto-post-a-message-into-a899 = 配信者へのリマインダーをチャットに自動投稿します（N分ごと、遅延後、指定時刻、配信経過時間、キーワード検知）。複数回の繰り返しも可能で、チャットから /remind でも設定できます。
+settings-desc-schedule-a-recurring-or-one-5e4e = /remind コマンドで1回限りまたは定期的なチャットメッセージを予約します。
+settings-desc-nicknames-youve-set-for-individual-881e = 個別のユーザーに設定したニックネームです（自分だけに見えます）。チャットのプロフィールカードから設定・解除できます。旧名称「ユーザー上書き」。
+settings-desc-12-hour-or-24-hour-8c52 = チャットメッセージのタイムスタンプを12時間表記または24時間表記にします。
+settings-desc-play-animated-emotes-always-only-ca90 = アニメーションエモートを常時再生、ホバー時のみ再生、または静止（最初のフレーム）にします。静止は GPU 負荷が最も低くなります。旧名称「エモートをアニメーション」。
+settings-desc-dim-the-older-messages-scrollback-5929 = チャット参加時に読み込まれる過去の履歴メッセージを少し薄くし、ライブ中の新着メッセージを見分けやすくします。旧名称「履歴の不透明度」。
+settings-desc-show-pronouns-from-pronouns-alejo-1900 = pronouns.alejo.io の代名詞をユーザーカードに表示します。既定ではオフで、ユーザーごとに1回外部へ照会します。
+settings-desc-a-private-note-on-each-e010 = ユーザーごとに残せるプライベートメモです。名前変更後も引き継がれ、ユーザーカードに表示されます。
+settings-desc-use-your-own-audio-files-32af = 手持ちの音声ファイルをハイライト音として登録でき、すべてのハイライト音ピッカーに表示されます。
+settings-desc-upload-a-picture-from-the-96ed = エモートメニューから画像をアップロードし、そのリンクをメッセージに挿入します。
+settings-desc-paste-a-screenshot-into-the-1f33 = チャット入力欄にスクリーンショットを貼り付けると、選んだ画像ホストへアップロードしてリンクを自動挿入します。旧名称「貼り付けで画像をアップロード」。
+settings-desc-choose-where-your-pictures-are-ef1a = 画像のアップロード先を選びます（i.nuuls.com、kappa.lol、imgdrip.com、catbox.moe、Litterbox（72時間）、uguu.se（3時間）、または独自アップローダー）。旧名称「画像ホスト」。
+settings-desc-keep-chat-tucked-against-its-a069 = ウィンドウ表示・シアターモードの両方でチャットを左右の端に隠し、その端へカーソルを近づけたときだけスライド表示します。
+settings-desc-when-the-window-is-taller-8e32 = ウィンドウが縦長のとき、映像とチャットだけを表示します。映像が横幅いっぱいに広がり、下の領域をチャットが埋めます。
+settings-desc-in-the-vertical-layout-tuck-9ca9 = 縦長レイアウトでは、上端にカーソルを動かすまでタイトルバーを隠します。
+settings-desc-in-the-vertical-layout-tuck-dc42 = 縦長レイアウトでは、左端にカーソルを動かすまでサイドバーを隠します。
+settings-desc-bring-chat-up-over-the-7900 = フルスクリーンを解除せず、プレーヤーのチャットボタンまたは C キーで映像の上に半透明のチャット列を重ねて表示します。旧名称「フルスクリーンチャット」「オーバーレイ」。
+settings-desc-how-solid-the-full-screen-9eae = フルスクリーンチャット列の背景の不透明度を調整します。下げるほど背後の映像が透けて見えます。旧名称「不透明度」。
+settings-desc-full-screen-chat-column-width-6076 = フルスクリーンチャット列の幅（240〜640ピクセル）を設定します。
+settings-desc-which-edge-the-full-screen-fcd7 = フルスクリーンチャット列を表示する左右の端を選びます。「自動」はチャット配置設定に従います。
+settings-desc-shifts-the-video-aside-so-9c3a = 映像を横にずらし、フルスクリーンチャットが配信に重ならず並んで表示されるようにします。内側の端をドラッグして幅を調整できます。
+settings-desc-the-full-screen-chat-column-1f69 = フルスクリーンチャット列をプレーヤー操作と一緒にフェードアウトし、マウスを動かすと再表示します。オフにすると閉じるまで表示され続けます。
+settings-desc-show-super-chat-amounts-converted-8707 = スーパーチャットの金額を指定通貨に換算して表示するか、送信された通貨のまま表示します。
+settings-desc-the-live-poll-and-prediction-fa63 = チャット上部のライブ投票・予想カードの設定（個別表示、投票の折りたたみ開始、優先表示）。
+settings-desc-the-hype-train-bar-at-8614 = チャット上部のハイプトレインバーとレベルアップ紙吹雪の設定（積もった紙吹雪の自動消去と時間）。
+settings-desc-the-fundraiser-card-at-the-ac87 = Twitch のチャリティー募金中にチャット上部へ表示する寄付ボタン付き募金カードの設定です。
+settings-desc-opens-live-polls-as-their-12e3 = ライブ投票を展開せずヘッダーバーのみで開き、チャット上部を広く占有しないようにします。
+settings-desc-opens-live-predictions-as-their-4d01 = ライブ予想を展開せずヘッダーバーのみで開きます。締切済みで結果待ちの予想は常に折りたたんで開きます。
+settings-desc-how-subs-resubs-gifts-bits-9ccd = サブスク、再サブスク、ギフト、ビッツ、連続視聴の表示スタイル（色付きカード、枠線付きの通常行、強調なしの通常行）を選びます。旧名称「スタイル」。
+settings-desc-the-ring-color-for-outlined-a1b6 = 枠線付きイベント行の枠色を設定します。既定のままにするとテーマのアクセントカラーに従います。
+settings-desc-a-short-highlight-when-an-8474 = イベント行が届いたときの短い強調演出（光沢、パルス、枠を走るスパーク）を選びます。旧名称「グリント」。
+settings-desc-keep-the-event-arrival-effect-9b8d = イベント到着エフェクトを1回で止めず、繰り返し再生し続けます。
+settings-desc-bits-cheers-as-their-own-d8f5 = ビッツのチアーをジェム付きの専用カードで表示するか、チアーモート入りの通常メッセージとして表示するか選びます。
+settings-desc-your-own-sentence-for-each-fab5 = {"{"}username{"}"} や {"{"}months{"}"} などのトークンを使ってイベントごとの表示文を自由にカスタマイズします。旧名称「文言」。
+settings-desc-choose-which-events-show-in-305e = プラットフォーム別（Twitch、YouTube、Kick、TikTok）にチャットへ表示するイベント（サブスク、再サブスク、ギフト、ビッツ、チアー、レイド、連続視聴）を選びます。旧名称「プラットフォーム」。
+settings-desc-start-each-chat-log-line-0bc5 = チャットログの各行の先頭に送信時刻を記録します。
+settings-desc-how-loud-the-mention-sound-fb5f = メンション通知音の再生音量を調整します。
+settings-desc-plays-when-someone-replies-to-4a4f = 自分のメッセージに返信が届いたときの音（メンション音と同じ、無音、または専用の音）を選びます。
+settings-desc-how-loud-a-reply-sound-a5ea = 専用の返信通知音の再生音量を調整します。
+settings-desc-how-heavy-an-name-reads-5095 = メッセージ内の @ユーザー名 の文字の太さ（標準・中・太字）を選びます。
+settings-desc-whether-an-name-slants-like-8c25 = @ユーザー名 を斜体にするかどうか（メッセージと同じ、しない、常にする）を選びます。
+settings-desc-plain-colored-text-or-a-8e96 = 色付きテキストのみにするか、名前の背後にやわらかいピル背景を付けるかを選びます。
+settings-desc-each-persons-own-name-color-cef6 = それぞれのユーザー名の色を使うか、すべての @ユーザー名 を単一の色にするかを選びます。
+settings-desc-how-a-reply-shows-the-df70 = 返信で元のメッセージをどう示すか（上にコンテキスト行、先頭に @ユーザー名、または表示なし）を選びます。旧名称「コンテキスト」。
+settings-desc-the-color-of-links-in-9d81 = チャット内のリンク色を設定します。既定のままにするとテーマに従います。
+settings-desc-underline-links-in-chat-or-0fe7 = チャット内のリンクに下線を引くか、色のみで下線なしにするか選びます。
+settings-desc-which-set-draws-the-emoji-e22c = メッセージ内の絵文字スタイル（Apple、Google、Twitter、Facebook、またはシステムの絵文字）を選びます。
+settings-desc-which-art-your-text-faces-aa15 = :) ;) <3 などのテキスト顔文字のデザイン（ロボット、パープル、モンキー。パープルとモンキーは Twitch Prime／Turbo 限定）を選びます。Twitch アカウント設定に反映されます。
+settings-desc-emotes-from-a-chatters-own-9d7f = ユーザー個人の 7TV パーソナルエモートを表示します。オフにすると入力された文字列のまま表示されます。
+settings-desc-blur-7tv-emotes-not-approved-803c = 7tv.app で公開承認されていない 7TV エモートにぼかしを掛けます。ぼかされたエモートを選ぶと表示できます。
+settings-desc-show-the-word-typed-with-1762 = 各エモートの入力語を下・横・チップで併記し、エモートだらけのチャットも文章として読みやすくします。
+settings-desc-how-big-the-word-beside-d802 = 各エモートに添えるラベル文字の大きさを標準より小さくまたは大きく調整します。
+settings-desc-word-only-the-emotes-of-85a8 = 通常の文章も含まれるメッセージのエモートだけ文字を併記し、エモートのみのメッセージはそのままにします。
+settings-desc-show-twitch-gifs-posted-by-e4be = ティア2・ティア3サブスクライバーが投稿した Twitch GIF を表示するか、クリックして開くチップに置き換えます。
+settings-desc-how-big-gifs-draw-in-2e27 = チャット内で表示する GIF の大きさを通常の半分から2倍まで調整します。
+settings-desc-emote-modifiers-from-ffz-and-3737 = FFZ・BetterTTV のエモート修飾子と、Twitch の巨大化パワーアップエモートの設定。
+settings-desc-where-a-giant-emote-sits-405d = 巨大化エモートの表示位置（メッセージの下の左・中央・右、または本文内）を選びます。
+settings-desc-hide-messages-that-are-bot-0ddd = !drops や !uptime などのボットコマンド発言を隠し、通常の会話が読みやすくなるようにします。
+settings-desc-which-commands-get-hidden-a-16dc = 非表示にするコマンドを指定します。接頭辞はそれで始まる全コマンド、完全一致はその単語だけを隠します。
+settings-desc-how-long-copies-keep-joining-c5f9 = 同じ連投グループとして合算し続ける秒数です。これを超えると新しいカウントになります。
+settings-desc-the-color-of-the-little-90d4 = まとめられたメッセージ横に表示される小さな x12 カウンターの色を設定します。
+settings-desc-turns-folding-off-wherever-youre-ae8d = モデレーター権限を持つチャンネルでは折りたたみを無効にし、対処が必要なメッセージを見落とさないようにします。
+settings-desc-show-when-they-followed-this-3494 = ユーザーカードにこのチャンネルのフォロー開始日を表示します。
+settings-desc-show-how-many-channels-this-bfc2 = ユーザーカードにこのユーザーがフォローしているチャンネル数を表示します。
+settings-desc-show-how-many-people-are-a607 = このユーザー自身のチャンネルチャットに今何人いるかを表示します。旧名称「チャット参加者」。
+settings-desc-show-total-months-subscribed-for-36da = 現在はサブスクしていないユーザーについても累計サブスク月数を表示します。
+settings-desc-show-when-they-last-streamed-c612 = ユーザーカードに最後の配信日時を表示します。
+settings-desc-adds-a-plain-english-age-80df = 日付の横に「(6年前)」のような分かりやすい経過時間を併記します。
+settings-desc-a-7tv-chip-next-to-24d8 = 名前の横に 7TV プロフィールを開く 7TV チップを表示します。
+settings-desc-nudges-a-chatters-color-lighter-34ae = 暗いテーマではユーザー名を少し明るく、明るいテーマでは少し暗く補正して読みやすくします。
+settings-desc-the-platforms-own-badges-next-edd4 = プラットフォーム公式のバッジ（モデレーター、サブスクライバー、VIP など）を名前の横に表示します。
+settings-desc-how-big-badges-draw-relative-201b = 文字サイズに対するバッジの表示倍率を調整します。
+settings-desc-collapse-add-on-badges-past-6da3 = 上限を超えた追加バッジを「+N」ピルにまとめ、ホバー（モバイルではタップ）で確認できるようにします。Twitch 公式バッジは常に表示されます。旧名称「+N でまとめるまでのバッジ数」。
+settings-desc-badges-from-7tv-ffz-chatterino-778c = 7TV、FFZ、Chatterino、Homies、Limerino、JilChat、BadgeHQ、Chatlee などの外部サービスバッジと StreamNook メンバーバッジを表示します。
+settings-desc-the-order-badges-sit-in-a003 = 名前の横に並ぶバッジの左からの順番と、表示するバッジサービスを設定します。
+settings-desc-your-streamnook-badge-beside-your-1dd5 = 自分の画面のチャットやプロフィールで自分の名前の横に StreamNook バッジを表示します。すっきりしたスクリーンショットを撮りたいときはオフにできます。
+settings-desc-a-channels-own-moderator-and-d180 = 標準バッジの代わりに、FrankerFaceZ（FFZ）で設定されたチャンネル独自のモデレーター・VIP バッジを表示します。
+settings-desc-on-youtube-and-tiktok-the-d6af = YouTube と TikTok のチャットでメッセージの先頭にプロフィール画像を表示します。旧名称「プロフィール画像」。
+settings-desc-writes-every-name-as-name-912d = すべてのユーザー名を @name の形式で表示します。
+settings-desc-a-tinted-wash-with-a-6a3a = 初コメントのメッセージを左端バー付きの背景色にするか、枠線で囲んで表示します。
+settings-desc-a-faint-color-matched-fill-8378 = 初コメント枠線の内側に同系色の淡い塗りつぶしを加えます。
+settings-desc-a-short-highlight-as-a-fb2c = 初コメントが届いたときの短い強調演出（光沢、パルス、枠を走るスパーク）を選びます。旧名称「グリント」。
+settings-desc-keep-the-first-time-glint-6bce = 初コメントのグリント演出を1回で止めず、繰り返し再生し続けます。
+settings-desc-upload-address-file-field-name-7293 = 独自画像ホスト用のアップロード先 URL、ファイルフィールド名、追加フォーム項目、応答内のリンク位置を設定します。
+settings-desc-sends-a-1-pixel-test-71f1 = 選んだホストへ 1 ピクセルのテスト画像を送信し、返されたリンクを表示します。
+settings-desc-the-lengths-the-arrow-beside-5298 = メッセージホバー時のクイック10分タイムアウト横の矢印から開く時間一覧（短い順）です。候補から選ぶか独自に入力（45m、1h30m、2d）できます。旧名称「タイムアウトプリセット」。
+settings-desc-hide-viewer-counts-link-previews-70b7 = 配信中に視聴者数、リンクプレビュー、制限ユーザー、ハイライト音を自動で隠します。OBS・Streamlabs・XSplit・Twitch Studio・vMix を自動検出します。旧名称「ストリーマーモード」。
+settings-desc-messages-automod-is-holding-show-d1c0 = AutoMod が保留したメッセージをモデレーター向けに入力欄上のバーへ表示し、許可・拒否できます。制限・監視対象のユーザーもチャット内でラベル表示されます。
+settings-desc-the-reason-written-against-every-30b8 = /nuke で実行されたすべての BAN・タイムアウトに記録され、モデレータービューに表示される理由です（既定は「/nuke」）。旧名称「/nuke の理由」。
+settings-desc-your-list-of-ban-and-8831 = ユーザーカードやメッセージからモデレートするときに選べる BAN・タイムアウト理由の一覧です。先頭の項目が初期入力されます。
+settings-desc-how-you-ban-time-out-dae8 = メッセージから直接 BAN・タイムアウト・削除する操作方法（左端のスライダー／行ボタンと、角のホバーボタン）を設定します。
+settings-desc-ban-delete-and-a-quick-f06c = カーソルを合わせたメッセージの角に BAN・削除・クイック10分タイムアウト（他の時間もワンクリック）を表示します。コピーとピン留めは常に表示されます。旧名称「方式：ボタン」。
+settings-desc-ban-waits-for-a-second-3ade = 誤操作による BAN を防ぐため、ユーザーカード・ホバーボタン・行ボタン・B キーでの BAN に2回目の確認押下を求めます（スライダーでは確認なし）。
+settings-desc-what-sits-at-the-left-62fd = 操作可能なメッセージ左端のUIを選びます。スライダー（右にドラッグして削除→タイムアウト→BAN）、行ボタン（各行にワンクリックボタン）、オフ。自分・配信者・他モデレーターのメッセージには出ません。旧名称「メッセージ端」「スライダー」「タイル」「方式：ドラッグ」。
+settings-desc-when-the-line-buttons-show-c34c = 行ボタンの表示タイミングを選びます。「ホバー時」は指している行のみ、「常時」は全行に表示します。タイムアウトボタン上でホイールを回すと時間を切り替えられます。
+settings-desc-which-line-buttons-each-message-bf9e = 各メッセージに並べる行ボタン（削除・BAN の有無、タイムアウト時間の一覧や独自入力：45m、1h30m、2d）を設定します。左から軽い順に並びます。
+settings-desc-how-the-slider-looks-while-fc9c = ドラッグ中のスライダーの見た目を選びます。プレビュー（元の位置で取り消し線＋チップ）、レール（全段階をバー表示）、カプセル（メッセージがスライドして段階名カプセルを表示）。
+settings-desc-how-far-you-drag-for-e363 = 各段階へ切り替えるためのドラッグ距離です（短いほど素早く、長いほど狙いやすい）。狭いチャットでは自動で収まるように調整されます。
+settings-desc-which-steps-the-slider-offers-c1cb = スライダーに含める段階（削除・BAN の有無、タイムアウト時間の一覧や独自入力：45m、1h30m、2d）を選びます。常に軽い順に並びます。
+settings-desc-the-moderator-buttons-on-a-e067 = ユーザーカードのモデレーター用ボタン設定（4つのタイムアウト時間、BAN／BAN解除、許可時の警告、カスタムボタン）。
+settings-desc-the-four-timeout-lengths-on-2d85 = ユーザーカードに表示される4つのタイムアウト時間（ホバーボタンの最初の4つと共通）です。項目を選んで変更できます。
+settings-desc-up-to-six-of-your-d630 = ユーザーカードに最大6つまで独自ボタン（タイムアウト・BAN・BAN解除・警告、任意で理由付き）を追加できます。理由未設定の警告は実行時に毎回入力を求めます。
+settings-desc-private-encrypted-chat-rooms-for-db5d = モデレートしているチャンネルのモデレーターチーム向け暗号化プライベートチャットです。Twitch の初回同意と接続アカウントの管理・解除を行います。
+settings-desc-which-account-mod-rooms-are-928c = モデレーターチャットに接続しているアカウントです。初回同意を接続するか、切断してアカウント変更・アクセス取り消しができます。
+settings-desc-control-moderation-action-visibility-4992 = モデレーション操作の表示方法を管理します。
+settings-desc-adds-a-panel-inside-chat-2bcb = タイムアウト・BAN・削除メッセージをリアルタイム表示するパネルをチャット内に追加します。旧名称「チャットの横にモデレーションログを表示」。
+settings-desc-control-how-removed-messages-are-953b = 削除されたメッセージをチャット上でどう表示するか制御します。旧名称「メッセージの表示設定」。
+settings-desc-add-an-extra-system-row-400c = モデレーターがタイムアウト・BAN・削除を行ったとき、通常の取り消し線に加えてチャットへシステム行を追加します。旧名称「モデレーション操作をチャット内に表示」。
+settings-desc-banned-timed-out-and-deleted-e169 = BAN・タイムアウト・削除されたメッセージに取り消し線を引かず元の見た目のまま残します。旧名称「削除メッセージの取り消し線を非表示」。
+settings-desc-color-code-mod-log-entries-e7d0 = モデレーションログの項目を重要度ごとに色分けします。強調スタイルを選び、カテゴリーごとの色を調整できます。
+settings-desc-how-each-mod-log-entry-8864 = モデレーションログ各項目の重要度に応じた強調方法を選びます。旧名称「ハイライトスタイル」。
+settings-desc-mods-can-sweep-a-phrase-d64a = モデレーターはチャット入力欄でこれらのコマンドを使い、現在のチャンネルから特定の語句やパターンを一括対処できます。
+settings-desc-bans-times-out-or-deletes-eb88 = /nuke <パターン> <操作> <過去[:未来]> と入力して、語句または /正規表現/フラグ に一致する直近メッセージを一括で BAN・タイムアウト・削除します。
+settings-desc-reverses-the-most-recent-nuke-e972 = このチャンネルで直前に実行した /nuke を取り消します。BAN とタイムアウトは解除されますが、削除済みメッセージは Twitch の仕様上復元できません。
+settings-desc-design-a-chat-overlay-for-f24b = OBS・StreamElements・Streamlabs のブラウザソース用チャットオーバーレイを作成します。マルチプラットフォームチャットをエモート・7TV ペイント・バッジ・装飾付きで配信画面に表示できます。
+settings-desc-run-multiple-overlays-in-different-bb23 = 異なるデザインのオーバーレイを複数運用し、それぞれ専用の OBS リンクを発行できます。プロファイルの作成・複製・名前変更・削除ができます。
+settings-desc-step-back-through-your-overlay-b3a2 = オーバーレイの編集履歴を元に戻す・やり直すことができます（Ctrl+Z、Ctrl+Shift+Z、Ctrl+Y）。
+settings-desc-choose-which-platforms-feed-the-0d1a = オーバーレイに流すプラットフォーム（Twitch、Kick、YouTube、TikTok）と送信元アイコン表示を選びます。任意のチャンネル追加やリンク貼り付けに対応します。
+settings-desc-hide-a-platforms-messages-without-df08 = ソースを削除せずに特定プラットフォーム（Twitch、Kick、YouTube、TikTok）のメッセージを一時的に非表示にします。旧名称「プラットフォームフィルター」。
+settings-desc-shows-which-platform-each-message-ed17 = メッセージの送信元プラットフォームをドット、アイコン、またはプラットフォーム名で表示します。
+settings-desc-common-sizes-to-start-from-cd58 = 1080p や縦型など定番の OBS ブラウザソースサイズから始め、下で細かく調整できます。
+settings-desc-taller-fits-more-chat-on-2c0c = 高さを大きくすると画面に一度に表示できるメッセージ数が増えます。
+settings-desc-transparent-lets-your-scene-show-df1d = 「透過」は背後の配信シーンをそのまま通し、「単色」はチャットの背後にパネルを描画します。
+settings-desc-the-solid-background-color-behind-01b8 = オーバーレイチャットの単色背景カラーを設定します。旧名称「背景色」。
+settings-desc-how-see-through-the-solid-8229 = オーバーレイの単色背景の透過具合を調整します。旧名称「背景の不透明度」。
+settings-desc-overlay-font-family-font-size-7507 = オーバーレイのフォント、文字サイズ、行間、メッセージ間隔と、太字・細字・斜体・取り消し線を設定します。
+settings-desc-overlay-font-family-from-the-ad17 = オーバーレイのフォントを一覧または任意のフォント（Google Fonts など）から選びます。
+settings-desc-any-free-font-from-fonts-2449 = fonts.google.com の無料フォントを正確な名前で指定するか、配信用 PC にインストール済みのフォント名（Poppins、Bebas Neue など）を入力します。
+settings-desc-overlay-font-size-previously-font-3dd7 = オーバーレイの文字サイズを設定します。旧名称「フォントサイズ」。
+settings-desc-spacing-within-a-wrapped-overlay-45ee = オーバーレイで折り返されたメッセージ内の行間を調整します。
+settings-desc-gap-between-overlay-messages-previously-ccef = オーバーレイのメッセージ同士の間隔を設定します。旧名称「メッセージ間隔」。
+settings-desc-left-center-or-right-event-fa65 = 左揃え・中央揃え・右揃えを選びます。イベントカードも同じ揃えになります。旧名称「テキスト配置」。
+settings-desc-how-heavy-the-overlay-text-9405 = オーバーレイ本文の文字の太さ（細字・標準・太字）を選びます。ユーザー名は常に太字になります。旧名称「文字の太さ」。
+settings-desc-slant-overlay-message-text-actions-8608 = オーバーレイのメッセージ本文を斜体にします（/me アクションは常に斜体です）。
+settings-desc-draw-a-line-through-overlay-a9dd = オーバーレイのメッセージ本文に取り消し線を引きます。
+settings-desc-the-overlay-message-text-color-5987 = オーバーレイのメッセージ本文の色を設定します。旧名称「テキスト色」。
+settings-desc-shadow-behind-overlay-text-for-9097 = どんな配信画面の上でも読みやすくするオーバーレイ文字の影（色・サイズ・ぼかし・広がり・強さ）を設定します。旧名称「文字の影」。
+settings-desc-the-overlay-text-shadow-color-3d8f = オーバーレイ文字の影の色を設定します。旧名称「影の色」。
+settings-desc-how-far-the-overlay-text-b488 = オーバーレイ文字の影の広がりを設定します（0 でオフ）。旧名称「影のサイズ」。
+settings-desc-how-solid-the-overlay-text-7a37 = オーバーレイ文字の影の濃さを調整します。旧名称「影の強さ」。
+settings-desc-the-overlay-shadow-behind-message-adb2 = オーバーレイのメッセージ本文とイベントテキストの背後に付ける影です。
+settings-desc-the-overlay-shadow-behind-usernames-6394 = オーバーレイのユーザー名（7TV ペイント含む）の背後に付ける影です。
+settings-desc-the-overlay-shadow-behind-badges-7397 = オーバーレイのバッジ背後にそれぞれの形に合わせて付ける影です。
+settings-desc-a-heavier-darker-overlay-shadow-f4d7 = オーバーレイのメッセージ本文により濃くはっきりした影を付けます。
+settings-desc-a-heavier-darker-overlay-shadow-4532 = オーバーレイのユーザー名により濃くはっきりした影を付けます。
+settings-desc-a-heavier-darker-overlay-shadow-df19 = オーバーレイのバッジにより濃くはっきりした影を付けます。
+settings-desc-one-consistent-emoji-set-across-38eb = オーバーレイ上の全プラットフォームで統一された絵文字スタイルを使うか、システム絵文字を使います。
+settings-desc-emote-size-on-the-overlay-72f7 = オーバーレイのエモートサイズとバッジ表示（公式バッジ、7TV・FFZ・Chatterino などの外部バッジ、StreamNook バッジ、7TV ペイント、アトモスフィア）を設定します。
+settings-desc-how-big-emotes-draw-on-1b9e = オーバーレイ上でのエモートの表示サイズを調整します。
+settings-desc-render-the-last-emote-of-1f14 = 巨大化パワーアップメッセージの最後のエモートをオーバーレイ上でメッセージの下に4倍サイズで表示します。
+settings-desc-where-a-gigantify-power-up-79dc = 巨大化パワーアップエモートのオーバーレイ上の配置（メッセージ下の左・中央・右、またはユーザー名横）を選びます。旧名称「巨大エモートの配置」。
+settings-desc-gifs-that-tier-2-and-988d = ティア2・ティア3サブスクライバーが投稿した GIF を、巨大化エモートのようにオーバーレイへ大きく表示します。旧名称「チャット GIF」。
+settings-desc-how-big-gifs-draw-on-864c = オーバーレイ上での GIF の大きさをエモートサイズに加えて通常の半分〜2倍まで調整します。
+settings-desc-pictures-chatters-send-with-streamnook-734b = StreamNook から送信された画像をリンクではなくメッセージ内に直接表示します。
+settings-desc-whose-pictures-draw-on-your-ce85 = オーバーレイに画像表示を許可する対象（信頼ユーザー：配信者・モデレーター・VIP・サブスクライバー、または全員）を選びます。
+settings-desc-how-tall-uploaded-pictures-draw-f814 = アップロード画像をオーバーレイに表示する高さを通常の半分〜3倍まで調整します。
+settings-desc-show-or-hide-7tv-personal-3adc = オーバーレイで 7TV パーソナルエモートを表示するか隠します。チャンネルに追加していないエモートもサブスクライバー個人のセットとして表示されます。旧名称「7TV パーソナルエモート」。
+settings-desc-blur-7tv-emotes-not-approved-228a = 7tv.app で公開承認されていない 7TV エモートを配信オーバーレイ上でぼかします。
+settings-desc-badges-the-platform-sends-on-dbdf = オーバーレイに表示するプラットフォーム公式バッジ（サブスクライバー、モデレーター、VIP など）。旧名称「バッジを表示」。
+settings-desc-hide-kinds-of-twitch-badges-6ab8 = オーバーレイで種類別に Twitch バッジを非表示にします（サブスク・ファウンダー、予想、ギフトサブ、ビッツ・チアー、Blossom、Bloom、モデレーター・VIP など）。
+settings-desc-show-your-channels-own-frankerfacez-ee78 = オーバーレイにチャンネル独自の FrankerFaceZ モデレーター・VIP バッジを表示します。オフにすると Twitch 標準バッジになります。
+settings-desc-how-big-badges-draw-on-2aa2 = オーバーレイ上でのバッジの表示サイズを調整します。
+settings-desc-collapse-add-on-badges-past-8132 = オーバーレイ上で上限を超えた追加バッジを「+N」ピルにまとめます。Twitch 公式バッジは常に表示されます。旧名称「+N でまとめるまでのバッジ数」。
+settings-desc-third-party-badges-on-the-028e = オーバーレイに表示する外部サービスバッジ（7TV、FFZ、Chatterino など）と StreamNook メンバーバッジ。旧名称「サードパーティバッジ」。
+settings-desc-pick-which-badge-services-show-b1df = オーバーレイに表示するバッジ提供元（StreamNook、7TV、FFZ、Chatterino など）を選びます。旧名称「バッジプロバイダー」。
+settings-desc-show-or-hide-chatter-avatars-5c96 = オーバーレイでチャット参加者のアバター（プロフィール画像）を表示・非表示にします（YouTube・TikTok が送信）。
+settings-desc-show-or-strip-the-leading-8e79 = オーバーレイでユーザー名先頭の @ を表示するか取り除きます。YouTube の @name から @ を消すにはオフにします。旧名称「ユーザー名の前に @」。
+settings-desc-brighten-chatter-name-colors-that-93de = オーバーレイ上で暗すぎて読みにくいユーザー名の色を明るく補正します。旧名称「読みやすい名前の色」。
+settings-desc-7tv-paints-colored-and-animated-4d20 = オーバーレイで 7TV ペイント（色付き・アニメーション付きの名前グラデーション）を表示します。
+settings-desc-a-streamnook-members-animated-wash-c613 = オーバーレイ上で StreamNook メンバーのメッセージ背後にアニメーション背景を表示します。
+settings-desc-mark-the-first-message-someone-80b5 = チャンネルでの初コメントをオーバーレイ上で強調表示します（Twitch 風のピンク枠線、またはアプリと同じ StreamNook 風の紫ハイライト）。
+settings-desc-custom-accent-color-for-the-d725 = オーバーレイの初コメント強調（枠線・塗りつぶし・バー・ラベル）に使うカスタム色です。既定は Twitch ピンクまたは StreamNook パープルです。旧名称「ハイライト色」。
+settings-desc-nearly-transparent-color-matched-tint-a05b = オーバーレイの初コメント枠線の内側に同系色のほぼ透明な背景色を入れます。旧名称「ハイライトを塗りつぶす」。
+settings-desc-border-accent-when-a-first-8544 = オーバーレイに初コメントが届いたときの枠演出（光沢スウィープ、パルス、枠を周回するチェイス）を選びます。1回再生、または繰り返し有効時は5秒ごとに再生します。
+settings-desc-keep-the-first-time-animation-793b = メッセージが表示されている間、初コメントのアニメーションを繰り返し続けます。旧名称「アニメーションを繰り返す」。
+settings-desc-how-a-reply-renders-on-4422 = オーバーレイ上での返信表示（返信先のコンテキスト行、昔の Twitch 風に先頭へ @ユーザー名、または非表示）を選びます。
+settings-desc-give-links-on-the-overlay-eec3 = オーバーレイ内のリンクに専用の色を付けるか本文と同じ色にするか、および下線の有無を設定します。
+settings-desc-the-accent-color-for-links-092a = オーバーレイ内のリンクに使うアクセントカラーを設定します。旧名称「リンク色」。
+settings-desc-underline-links-on-the-overlay-3607 = オーバーレイ内のリンクに下線を引くか、下線なしにします。旧名称「リンクに下線」。
+settings-desc-show-the-time-beside-each-7b80 = オーバーレイの各メッセージ横に送信時刻を表示します。旧名称「タイムスタンプを表示」。
+settings-desc-each-overlay-chat-message-sits-b9b4 = オーバーレイの各メッセージを吹き出し（角丸・ピル・吹き出し形）で囲み、角の丸み・色・不透明度を調整します。旧名称「メッセージバブル」。
+settings-desc-rounded-pill-or-speech-bubble-bfec = オーバーレイメッセージのバブル形状（角丸、ピル、吹き出し）を選びます。旧名称「バブルの形状」。
+settings-desc-how-round-the-overlay-message-b36e = オーバーレイのメッセージバブルの角の丸みを調整します。
+settings-desc-the-overlay-message-bubble-color-2ca3 = オーバーレイのメッセージバブルの色を設定します。旧名称「バブル色」。
+settings-desc-how-see-through-the-overlay-b5e2 = オーバーレイのメッセージバブルの透過具合を調整します。旧名称「バブルの不透明度」。
+settings-desc-clamp-long-overlay-messages-to-44d2 = 長いメッセージを指定行数で省略記号（…）付きに切り詰め、長文やコピペでオーバーレイ画面が埋まるのを防ぎます。旧名称「1メッセージあたりの最大行数」。
+settings-desc-whether-new-messages-appear-at-02f2 = 新着メッセージの表示位置（下または上）、登場アニメーション（フェード、スライド、ドリフト、ライズ、ポップ、スタンプ）、画面上の最大表示件数を設定します。
+settings-desc-takes-a-message-off-the-b8f1 = 一定時間経過したメッセージをオーバーレイから自動で消し、静かな配信で古いチャットが残らないようにします。旧名称「表示時間」「指定時間後にメッセージを削除」。
+settings-desc-bring-back-the-last-on-0022 = OBS のブラウザソースを再読み込みしたとき、クリアせず直前の表示メッセージを復元します（既定はオフ。配信中の2分以内の再読み込みやシーン切替では自動で保持されます）。旧名称「再読み込み時にチャットを復元」。
+settings-desc-fill-the-overlay-with-the-e994 = オーバーレイ開始時に空の状態にせず、Twitch チャンネルの直近メッセージを読み込んで表示します。旧名称「開始時に最近のチャットを表示」。
+settings-desc-let-the-broadcaster-and-moderators-a44b = 配信者とモデレーターがチャットで !refreshoverlay や !clearoverlay を打つだけで、OBS を開かずにオーバーレイを再読み込み・消去できるようにします。
+settings-desc-whether-new-overlay-messages-appear-102d = オーバーレイの新着メッセージを下と上のどちらに表示するか選びます。旧名称「新しいメッセージ」。
+settings-desc-how-each-new-overlay-message-1781 = オーバーレイに新着メッセージが入るときのアニメーション（フェード、スライド、ドリフト、ライズ、ポップ、スタンプ）を選びます。
+settings-desc-keep-nightbot-streamelements-other-known-a7ce = Nightbot、StreamElements などの既知ボットおよびボットバッジ付きアカウントをオーバーレイに表示しません。旧名称「ボットのメッセージを非表示」。
+settings-desc-keeps-chat-commands-like-title-69d3 = !title のようなチャットコマンドをオーバーレイから除外します。対象は下で選べます。旧名称「コマンドメッセージを非表示」。
+settings-desc-which-chat-commands-stay-off-20b6 = オーバーレイに表示しないチャットコマンドを指定します。旧名称「非表示にするコマンド」。
+settings-desc-hide-overlay-messages-containing-chosen-8613 = 指定した単語やフレーズを含むメッセージを大文字・小文字を区別せずオーバーレイから非表示にします。旧名称「次を含むメッセージを非表示」。
+settings-desc-hides-an-overlay-message-that-7872 = リンクだけのメッセージをオーバーレイから隠します。他の言葉と一緒のリンクは表示されます。
+settings-desc-hide-specific-people-on-each-6636 = オーバーレイソースごとに特定のユーザーをユーザー名または表示名で非表示にします。
+settings-desc-show-a-twitch-cheer-on-049e = オーバーレイで Twitch チアーを通常メッセージとして表示するか、サブスクやレイドのようなイベントカードとして目立たせるか選びます。旧名称「ビッツメッセージ」。
+settings-desc-show-a-row-on-the-0bba = 7TV エモートセットでエモートが追加・削除・改名されたとき、変更した人と一緒にオーバーレイへ行を表示します。
+settings-desc-how-subs-gifts-raids-and-e46b = オーバーレイのサブスク・ギフト・レイド等の見た目（プラットフォーム色のシンプル背景、細い枠線、StreamNook 独自のグラデーション）を選びます。旧名称「スタイル」。
+settings-desc-one-fixed-ring-color-for-ba03 = オーバーレイの枠線スタイルイベントに固定の枠色を使うか、既定のプラットフォーム色を使うか選びます。
+settings-desc-nearly-transparent-color-matched-tint-97d4 = オーバーレイのイベント枠線の内側に同系色のほぼ透明な背景色を入れます。旧名称「枠内を塗りつぶす」。
+settings-desc-border-accent-when-an-outline-75ac = オーバーレイに枠線イベントが届いたときの枠演出（光沢スウィープ、パルス、枠を周回するチェイス）を選びます。1回再生、または繰り返し有効時は5秒ごとに再生します。
+settings-desc-keep-the-event-outline-animation-a0b6 = イベントが画面に表示されている間、枠線アニメーションを繰り返し続けます。旧名称「アニメーションを繰り返す」。
+settings-desc-write-your-own-wording-for-b31a = {"{"}username{"}"}、{"{"}months{"}"}、{"{"}streak{"}"}、{"{"}tier{"}"}、{"{"}recipient{"}"}、{"{"}count{"}"}、{"{"}bits{"}"}、{"{"}viewers{"}"} を使って、オーバーレイのサブスク・ギフト・レイド・ビッツ・マイルストーン・フォロー・アナウンスの文言を自由に設定します。旧名称「文言」「カスタムイベントテキスト」。
+settings-desc-per-source-event-filter-choose-8901 = ソースごとのイベントフィルター：Twitch・YouTube・TikTok・Kick ごとにオーバーレイへ表示するイベント（サブスク、ギフト、レイド、ビッツ、フォロー、連続視聴、マイルストーン、アナウンス）を選べます。旧名称「プラットフォーム」「イベントを表示」。
+settings-desc-convert-every-youtube-super-chat-04bb = オーバーレイの YouTube スーパーチャットをすべて指定通貨に換算するか、送信時の通貨のまま表示します。
+settings-desc-choose-the-language-used-across-70c5 = StreamNook のインターフェースやメニューで使用する言語を選びます。
+settings-desc-control-the-appearance-of-the-c7a9 = 配信リストのサイドバー表示（表示モード、ホバー展開、おすすめ配信）を設定します。
+settings-desc-choose-expanded-compact-profile-pictures-7f5f = 「展開」「コンパクト（アイコンのみ、ホバーで詳細）」「非表示（左端からスライド）」「無効」から選びます。旧名称「サイドバーの表示方法」。
+settings-desc-move-your-cursor-over-the-3ccf = コンパクトなサイドバーにカーソルを合わせると全幅に開き、離れると自動で折りたたみます。旧名称「ホバーで展開」。
+settings-desc-show-the-recommended-section-in-9a83 = サイドバーに「おすすめ」セクションを表示します。オフにするとフォロー中チャンネルとお気に入りのみ表示します。旧名称「おすすめ配信を表示」。
+settings-desc-opt-in-to-account-personalized-92d4 = アカウントに合わせた「見つける」のおすすめを有効にするか、匿名のままにします。旧名称「パーソナライズされたおすすめ」。
+settings-desc-which-languages-discover-the-sidebar-a03e = 「見つける」・サイドバーのおすすめ・Kick 探索で表示する配信言語（既定は端末言語、任意の言語、またはすべての言語）を選びます。旧名称「空欄ですべての言語」。
+settings-desc-where-a-channel-you-hide-01db = 非表示にしたチャンネルを「見つける」やカテゴリー以外でも隠す範囲（チャットメッセージ、検索結果、フォロー・お気に入り・ライブ通知）を選びます。
+settings-desc-every-channel-you-hid-with-fc9e = 非表示にしたチャンネル一覧と適用範囲を確認できます。再表示したり、Twitch 上でもブロックしたりできます。
+settings-desc-a-lighter-look-for-when-cd45 = StreamNook の横でゲームを遊ぶときの軽量表示です。すりガラスぼかし・プレーヤー発光・ループ演出を止め、メニューを即座に開きます（オフ、バックグラウンド時10秒後、常時）。旧名称「モード」。
+settings-desc-while-performance-mode-is-on-385c = パフォーマンスモード中は、アニメーションエモート・7TV ペイント・動くバッジ・プロフィール画像を最初のフレームで静止させ、チャット GIF をクリック再生ボタンにします。
+settings-desc-full-plays-every-animation-reduced-ab1a = 「フル」はすべてのアニメーションを再生、「軽減」は短いフェードのみ、「オフ」はすべて即時表示にします。旧名称「モーション」「強さ」「UI アニメーション量」。
+settings-desc-closing-the-window-quits-streamnook-079a = ウィンドウを閉じると StreamNook を終了します。MultiChat ポップアウトが開いている場合は動作を維持するためタスクトレイに最小化します。旧名称「閉じるボタンの動作」。
+settings-desc-theater-mode-f11-fills-the-1e96 = シアターモード（F11）でアプリを画面いっぱいに表示します。オンにすると視聴中はタイトルバーとサイドバーを隠し、配信とドッキングチャットだけを残します（上端・左端にカーソルを当てると再表示）。旧名称「フルスクリーン」「配信とチャットだけ表示」。
+settings-desc-while-compact-view-is-active-5af7 = コンパクト表示の間、小さなプレーヤーを常に他のアプリの前面に保ち、ブラウザをクリックしても隠れないようにします。旧名称「コンパクト表示で常に最前面」。
+settings-desc-compact-view-keeps-chat-where-06d6 = コンパクト表示でもチャットを隠さずドッキング位置に残します。ウィンドウサイズは維持され、映像側がスペースを譲ります。
+settings-desc-settings-open-in-a-centered-0592 = 設定を中央のウィンドウで開きます。オフにするとアプリ全体を使うフルページ表示になります。旧名称「設定を中央ウィンドウに保つ」。
+settings-desc-choose-the-window-size-when-face = コンパクト表示に切り替えたときのウィンドウサイズを選びます。サブモニターに置くのに最適です。
+settings-desc-what-the-close-button-does-600a = 閉じるボタンの動作（トレイ最小化／終了）、設定の中央ウィンドウ表示、フルスクリーン時に隠す要素を設定します。
+settings-desc-connect-or-disconnect-kick-and-f0cd = Kick と YouTube アカウントを接続・解除し、フォロー中チャンネルや登録チャンネルをまとめて利用します。
+settings-desc-show-what-youre-watching-on-1dc5 = 視聴中の配信を Discord プロフィールのアクティビティに表示します。
+settings-desc-discord-status-looks-classic-spotlight-7a4a = Discord ステータスの見た目（クラシック、スポットライト、控えめ）を選んで Discord Rich Presence をカスタマイズします。
+settings-desc-the-large-image-on-your-8b1e = Discord ステータスに表示する大きい画像（カテゴリー画像、配信者のプロフィール画像、または StreamNook）を選びます。
+settings-desc-the-small-circle-on-your-26f9 = Discord ステータス画像の小さな丸アイコン（プラットフォームロゴ、配信者画像、カテゴリー、なし）を選びます。
+settings-desc-your-discord-status-text-first-7dc1 = Discord ステータスの1行目のテキストです。{"{"}streamer{"}"}、{"{"}title{"}"}、{"{"}category{"}"} などのトークンが使えます。
+settings-desc-your-discord-status-text-second-4be7 = Discord ステータスの2行目のテキストです。
+settings-desc-your-discord-status-while-browsing-dc4f = 配信を探している間の Discord ステータス（ユニークなフレーズ、カスタムテキスト、または非表示）を選びます。
+settings-desc-your-own-discord-status-text-2a03 = 配信を探している間に表示する独自の Discord ステータステキストです。
+settings-desc-watching-playing-or-listening-on-c786 = Discord ステータスの種別（視聴中、プレイ中、再生中）を選びます。
+settings-desc-what-a-servers-member-list-7c19 = Discord サーバーのメンバー一覧で自分の名前の下に表示される内容を選びます。
+settings-desc-your-discord-status-timer-time-9d3d = Discord ステータスのタイマー（視聴経過時間、配信経過時間、またはオフ）を選びます。
+settings-desc-keep-or-hide-your-discord-eb35 = すべてのウィンドウを閉じてトレイ常駐のみ（バックグラウンドのオートパイロットなど）のときに Discord ステータスを維持するか隠します。
+settings-desc-a-button-friends-click-to-4a0d = フレンドがクリックして配信・VOD・クリップを開けるボタンを Discord ステータスに表示します。
+settings-desc-the-watch-button-text-94be = 視聴ボタンに表示するラベルテキストです。
+settings-desc-the-streamnook-app-button-on-f88a = Discord ステータスに表示する streamnook.app ボタンです。サブスクライバーはオフにできます。
+settings-desc-watching-twitch-instead-of-watching-a912 = Discord ステータスにプラットフォームアイコン付きで「StreamNook を視聴中」ではなく「Twitch を視聴中」と表示します（サブスクライバー限定）。
+settings-desc-your-discord-status-text-links-724b = Discord ステータスのテキストをクリックするとチャンネルへ飛べるリンクにします。
+settings-desc-block-ads-on-streams-you-e7bb = 広告なし特典のない配信で広告をブロックします。インストールしたプラグインのパネルがここに表示されます。
+settings-desc-turn-every-notification-on-or-3f3d = すべての通知を一括でオン・オフします。個別の設定は保持されるため、再オン時にそのまま戻ります。旧名称「すべての通知」。
+settings-desc-choose-how-to-display-notifications-8cc1 = 通知の表示方法（Dynamic Island、トースト、表示位置、端からの余白、システム通知）を設定します。旧名称「通知方法」。
+settings-desc-notifications-appear-in-the-notification-747e = ウィンドウ上部の通知センターに通知を表示します。旧名称「Dynamic Island に表示」。
+settings-desc-each-notification-also-pops-up-def4 = 各通知を下で選んだウィンドウ端にも小さなカードとしてポップアップ表示します。旧名称「トーストポップアップを表示」。
+settings-desc-click-a-spot-on-the-1fb0 = ミニ画面上の位置をクリックして、トーストを表示する角や端を選びます。旧名称「トーストの表示位置」。
+settings-desc-how-far-toasts-sit-from-93d8 = ウィンドウ上下端からトーストまでの余白距離です。増やすとより内側に表示されます。旧名称「端からの距離」。
+settings-desc-windows-macos-or-desktop-notifications-7e9e = 他のアプリを使っている間や StreamNook が最小化・トレイ常駐中に、Windows・macOS・デスクトップのシステム通知を送ります。
+settings-desc-sends-a-sample-system-notification-1d9a = 見た目を確認するためのサンプルシステム通知を送信します。
+settings-desc-pick-which-events-are-worth-0c2d = 通知するイベント（ライブ配信、お気に入り、メンション、ウィスパー、Drops、バッジ、ギフトサブ、報酬、チャンネルポイント、予想、アプリアップデート）を選びます。旧名称「通知タイプ」。
+settings-desc-when-a-channel-you-follow-d6ba = フォロー中のチャンネルがライブ配信を開始した瞬間に通知し、クリックで配信を開きます。旧名称「フォロー中のチャンネル」。
+settings-desc-turn-live-alerts-off-for-6f06 = フォロー中やお気に入りチャンネルごとにライブ通知をオフにするか、Twitch で通知ベルをオフにしているチャンネルを一括コピーします。
+settings-desc-a-twitch-go-live-alert-8d32 = 配信者がフォロワー向けにカスタム開始メッセージを設定している場合、配信タイトルの代わりにその文言を Twitch ライブ開始通知へ表示します。
+settings-desc-when-a-channel-you-favorited-7e8b = Twitch でフォローしていなくても、お気に入り登録したチャンネルがライブを開始したときに通知します。旧名称「お気に入りチャンネル」。
+settings-desc-when-a-live-favorite-switches-7a49 = ライブ中のお気に入りチャンネルが別カテゴリーへ切り替えたとき、変更前と変更後を通知します（既定はオフ）。
+settings-desc-when-someone-mentions-or-replies-0107 = 表示していないチャットでメンションや返信が届いたときに通知し、クリックで該当メッセージを開きます。旧名称「メンションと返信」内の「通知する」。
+settings-desc-when-someone-whispers-you-and-6a5d = 誰かからウィスパーが届いたときに通知し、クリックで会話を開きます。旧名称「ウィスパー受信時」。
+settings-desc-campaign-progress-and-claimable-rewards-5439 = キャンペーンの進捗と受け取り可能な報酬、および StreamNook が自動で受け取った Drops の確認を通知します。旧名称「受け取った Drops」。
+settings-desc-at-startup-streamnook-checks-your-ab26 = 起動時にお気に入りカテゴリーを確認し、新しく獲得できる Drops があるとお知らせします。旧名称「お気に入りカテゴリーの新しい Drops」。
+settings-desc-when-a-new-emote-you-d068 = 獲得可能な新しいエモートが登場したときや、進行中のエモートの締切前に通知します。クリックでエモートタブを開きます。
+settings-desc-when-a-new-global-badge-5659 = 新しいグローバルバッジが獲得可能になったときに通知します。旧名称「新しいバッジ登場時」。
+settings-desc-when-someone-gifts-you-a-9175 = 視聴していないチャンネルも含め、誰かからサブスクギフトを受け取ったときに通知します。
+settings-desc-when-twitch-names-a-badge-38f8 = 獲得したバッジや Drop 報酬の名前を Twitch が通知したとき、どの報酬が待機中かを名前付きで知らせます。
+settings-desc-bonus-chests-raids-watch-streaks-9160 = ボーナスチェスト、レイド、連続視聴、予想結果の獲得をチャンネルアイコンと独自のポイント名付きで通知します（視聴ポイントはアクションセンターで静かに更新）。旧名称「チャンネルポイント獲得時」。
+settings-desc-a-rewards-button-on-the-86f5 = Windows のチャンネルポイント通知にチャンネル報酬を開く「報酬」ボタンと、この設定を開く右クリック項目を追加します。
+settings-desc-a-progress-bar-on-the-0300 = Windows のチャンネルポイント通知に、まだポイントが足りない中で一番安い報酬までの進捗バーを表示します。
+settings-desc-shows-a-sample-channel-points-5160 = 有効にした追加要素付きのサンプルチャンネルポイント通知を表示します。ポイントは消費されません。
+settings-desc-when-a-prediction-opens-on-00d1 = StreamNook がバックグラウンドのときに視聴中チャンネルで予想が始まると、選択肢と受付残り時間付きで通知します。
+settings-desc-shows-a-sample-prediction-notification-187c = サンプルの予想通知を表示します。ポイントは賭けられません。
+settings-desc-when-you-get-an-emote-cd35 = 開けられるエモートチェストを獲得したとき、数分以内にどの端末にも通知します。クリックでエモートコレクションを開きます。
+settings-desc-when-a-new-streamnook-version-eec8 = StreamNook の新バージョンが出たときに通知し、クリックで更新内容を開きます。旧名称「アプリアップデートの準備完了時」。
+settings-desc-clicking-the-update-toast-starts-885d = アップデート通知をクリックしたとき、更新ページを開かずにすぐインストールを開始します。
+settings-desc-switch-off-single-confirmations-you-8d5f = 不要な確認通知（おかえりなさい、Drop 受け取り、コピー完了、画質変更、配信再起動、再生再開）を個別にオフにできます。エラーは常に表示されます。
+settings-desc-the-welcome-back-greeting-toast-0c52 = サインイン状態で StreamNook を起動したときの「おかえりなさい」挨拶トーストです。
+settings-desc-the-drop-claimed-notice-toast-47c8 = Drop 報酬が手動または自動で受け取られたときのトースト・Dynamic Island・システム通知です。
+settings-desc-the-copied-toast-when-a-6a94 = リンク・エモート・名前をクリップボードにコピーしたときの「コピーしました」トーストです。
+settings-desc-the-quality-changed-to-toast-be87 = 配信の画質が切り替わったときの「画質を変更しました」トーストです。
+settings-desc-the-stream-restarted-with-new-4e5d = プレーヤー設定の変更で配信が再読み込みされたときの「新しい設定で配信を再起動しました」トーストです。
+settings-desc-the-resumed-from-toast-when-9e81 = VOD を前回の続きから再生したときの「続きから再生」トーストです。
+settings-desc-configure-notification-sounds-137c = 通知音を設定します。
+settings-desc-a-soft-sound-plays-with-c776 = 通知ごとに下で選んだスタイルの控えめな音を鳴らします。旧名称「音を鳴らす」。
+settings-desc-every-option-is-soft-and-f9f2 = どれも優しく短い音なので驚かせません。旧名称「再生する音」。
+settings-desc-how-loud-the-notification-sound-4cb2 = 通知音の再生音量を調整します。
+settings-desc-fires-a-sample-notification-so-b764 = 選択した表示位置・音・スタイルを確認するためのテスト通知を送ります。旧名称「テストを送信」。
+settings-desc-everything-that-mentions-or-replies-c4ec = 自分へのメンションや返信をすべて Dynamic Island の通知履歴に保存します。旧名称「メンションと返信」。
+settings-desc-your-name-always-counts-as-cfb1 = @ユーザー名 は常にメンション扱いになります。通知や Dynamic Island の履歴に含める追加条件を選びます。
+settings-desc-your-login-written-as-a-0b79 = 先頭に @ を付けずにログイン名を書かれた場合もメンションとして扱います。
+settings-desc-your-display-name-counts-as-dfe2 = 表示名がログイン名と異なるとき、表示名もメンションとして扱います。
+settings-desc-messages-that-match-one-of-888f = ハイライトフレーズに一致したメッセージもメンション扱いにし、通知や通知履歴への保存対象にします。
+settings-desc-chats-whose-mentions-never-notify-2cc0 = メンション通知や Dynamic Island 履歴への保存をミュートしているチャット一覧です。ここから解除できます。
+settings-desc-streamnooks-server-watches-chat-in-30b5 = StreamNook サーバーがフォロー中チャンネルのチャットから自分へのメンションや返信を監視し、すべての端末で7日間同期します。
+settings-desc-about-notifications-and-how-to-55f9 = 通知機能の概要と使い方について確認します。
+settings-desc-automations-on-off-or-in-091f = オートメーションのオン・オフ・テストモードを切り替えます。自分のアカウントで自動返信・通知・モデレーション（離席返信、初見歓迎、レイド／サブスクお礼、バッジ告知）を実行し、テストモードでは送信せず履歴に記録します。
+settings-desc-set-or-clear-away-on-7113 = この端末の離席状態を設定・解除します（/afk・/back と同じ）。離席中のみ反応するルールで使われます。
+settings-desc-the-most-messages-your-rules-aa6e = すべての端末を通じてルールが1分間に送信できる最大メッセージ数です。
+settings-desc-rules-may-post-in-chats-c029 = 自分のチャンネル以外のチャットにもルールから投稿できるようにします（各間隔ごとにチャットあたり最大1回）。
+settings-desc-how-long-rules-wait-between-09c8 = 自分のチャンネル以外のチャットでルールが連続送信する間の待機時間です。
+settings-desc-a-line-only-you-see-9076 = ルールが動作したとき（またはテストモードで動作対象になったとき）に、自分だけに表示されるチャット行です。
+settings-desc-the-most-new-people-your-de5b = 全デバイス合計で、ルールが1日に初めてウィスパーを送れる相手の上限人数です。
+settings-desc-the-name-your-other-devices-b10e = この端末が先に応答したときに他の端末へ表示されるデバイス名です。
+settings-desc-your-rules-when-something-happens-e3f8 = チャットでの出来事に応じて条件を確認し、返信・投稿・通知するルールを管理します。新規作成やテンプレート（離席返信、初見歓迎、レイド／サブスクお礼、バッジ告知）から始められます。
+settings-desc-your-reminders-in-one-list-2f24 = すべてのリマインダーを個別のスイッチ付きで一覧管理します。ルールへ変換すると条件指定・テストモード・履歴が使えます。
+settings-desc-what-your-rules-did-would-37c9 = ルールが実行・テスト実行・スキップした履歴を確認します。サンプルのメッセージや送信者・イベントで動作を事前テストできます。
+settings-desc-manage-cached-emotes-and-badges-c162 = キャッシュ済みのエモートとバッジを管理します。
+settings-desc-stores-a-copy-on-this-1600 = 初回ダウンロード後に端末へコピーを保存し、次回からチャンネルをほぼ瞬時に読み込みます。オフにすると毎回再取得します。旧名称「ディスクからエモートとバッジを読み込む」。
+settings-desc-anything-older-than-this-is-a6e3 = この日数を超えたデータは次回使用時に再取得され、新しいエモートやバッジが自動で反映されます。旧名称「指定日数後に保存データを更新」。
+settings-desc-view-cache-info-shows-a-2844 = 「キャッシュ情報」で保存件数を確認し、「フォルダを開く」で実ファイルを表示、「キャッシュを消去」で保存済みエモートとバッジをすべて削除して再取得します。旧名称「保存内容を確認または消去」。
+settings-desc-download-every-emote-from-all-da0e = フォロー中の全チャンネルのエモートを事前にダウンロードし、エモートメニューを瞬時に開けるようにします（重複除外・キャッシュ済みはスキップ）。旧名称「エモート先読み」。
+settings-desc-scan-your-follows-to-see-bed2 = フォロー中チャンネルをスキャンして未取得のエモート数と必要容量を確認し、他の作業中にバックグラウンドでダウンロードします。旧名称「フォロー中の全チャンネルのエモートをダウンロード」。
+settings-desc-keyboard-controls-for-the-command-d341 = コマンドパレットのキーボード操作（Ctrl+K、矢印キー、Enter、Esc、Home、End）を確認します。
+settings-desc-overview-of-palette-sections-and-f848 = コマンドパレットの各セクションとアクション（クイック操作、視聴中配信、共有、設定、カテゴリー、スニペット）の概要です。旧名称「パレットに含まれる項目」。
+settings-desc-every-settings-tab-and-section-4967 = すべての設定タブとセクションを検索できます。「広告ブロック」と入力すると、連携の広告ブロック設定へ直接移動します。
+settings-desc-live-and-offline-twitch-channels-63eb = 入力した内容に一致する Twitch のライブ中とオフラインのチャンネルです。2 文字以上入力すると結果が表示されます。
+settings-desc-star-the-snippets-you-use-2ecd = よく使うスニペットにスターを付け、素早く呼び出せるエイリアス設定や独自コピペの追加ができます。
+settings-desc-app-wide-keyboard-shortcuts-available-2808 = アプリ全体でいつでも使えるキーボードショートカットを確認・カスタマイズします。
+settings-desc-keyboard-shortcuts-to-jump-between-5e40 = StreamNook の主要画面間を素早く移動するキーボードショートカットです。
+settings-desc-keyboard-shortcuts-active-while-a-adab = 配信や VOD の再生中に使えるキーボードショートカット（再生・一時停止・ミュート・フルスクリーン・音量）です。
+settings-desc-keyboard-shortcuts-for-channels-you-2d3f = モデレート中のチャンネル用キーボードショートカットです。J／K でメッセージを選んで操作できます。
+settings-desc-keyboard-shortcuts-for-the-chat-33df = チャット入力欄で使うキーボードショートカットです。
+settings-desc-keyboard-shortcuts-for-multichat-windows-9ae0 = MultiChat ウィンドウ用のキーボードショートカットです。
+settings-desc-join-the-streamnook-community-for-ec2f = ヘルプ、機能リクエスト、最新情報、他ユーザーとの交流のために StreamNook コミュニティへ参加しましょう。
+settings-desc-open-the-streamnook-community-discord-a26b = StreamNook コミュニティの Discord 招待リンクを開きます。
+settings-desc-records-connection-playback-and-chat-d014 = 接続・再生・チャットの動作をこの端末の streamnook.log に記録し、後から不具合原因を追跡できるようにします。旧名称「バグ報告用の詳細ログを保存」。
+settings-desc-opens-the-folder-that-holds-5928 = バグ報告に添付できるよう streamnook.log があるフォルダを開きます。旧名称「ログファイルを探す」。
+settings-desc-counts-how-long-you-watch-e86c = プロフィール統計や実績解放のために各チャンネルの視聴時間と使用エモートを集計します（累計とイベント報酬用の1日分ログのみ保存。サインアウト中は計測しません）。
+settings-desc-counts-the-messages-you-send-ba0d = プロフィール統計のために送信メッセージ数・視聴配信数・獲得チャンネルポイント数を集計します（数値のみ。プロフィール統計は公開されます）。
+settings-desc-records-which-build-you-are-098a = 使用中のビルド番号、OS、最終起動日時、アップデーターの動作状況を記録し、更新が止まったクライアントを把握できるようにします。
+settings-desc-records-which-other-platforms-you-37bb = 再インストール後も引き継げるように、連携済みの他プラットフォームを記録します。
+settings-desc-with-device-sync-on-keeps-86fb = デバイス同期がオンのとき、開いた VOD の再生位置を90日間保存し、他の端末の「視聴を続ける」に引き継ぎます（自分で開いた VOD のみ対象）。
+settings-desc-with-mentions-while-youre-away-16d5 = 「離席中のメンション」がオンのとき、StreamNook サーバーがフォロー中チャンネルからメンションと返信を7日間保持し、各端末の既読・消去状態も共有して同じ受信箱を表示します。
+settings-desc-chat-is-translated-on-this-af19 = チャット翻訳はこの端末内で完結するため、チャット内容が外部へ送信されることはありません。StreamNook サーバーから言語ファイルのみをダウンロードします。
+settings-desc-opens-streamnook-app-privacy-everything-2789 = streamnook.app/privacy を開き、StreamNook が保存するデータ、閲覧範囲、削除手順を確認できます。
+settings-desc-export-your-settings-to-a-7602 = 設定をファイルに書き出すか、リセット・再インストール・PC 乗り換え後に保存済みバックアップから復元します。旧名称「バックアップと復元」。
+settings-desc-writes-a-copy-of-your-2dca = 設定ファイルのコピーを USB ドライブやクラウド同期フォルダなど好きな場所へ書き出します。旧名称「バックアップを保存」。
+settings-desc-pick-a-backup-file-and-1c88 = バックアップファイルを選ぶと StreamNook が設定を読み込んで再読み込みし、すべて反映します。旧名称「バックアップから復元」。
+settings-desc-the-folder-on-this-device-3c76 = 設定ファイルが保存されているこの端末上のフォルダです。旧名称「設定ファイルの保存場所」。
+settings-desc-time-between-lines-for-spam-1612 = /spam と /pyramid の送信間隔（10ms〜5秒、既定1秒）です。自分の権限で Twitch が許可する速度を超えると発言が弾かれます。
+settings-desc-adds-invisible-characters-to-a-7cae = 繰り返す /spam の行に不可視文字を混ぜ、Twitch の重複フィルターで弾かれないようにします。
+
+# Rust lane S01: chat commands, slash commands, AutoMod queue, charity, chat burst, outage, preview
+
+# commands/chat.rs
+rs-chat-settings-unavailable = 設定を読み込めません
+rs-chat-provider-not-available = プロバイダー「{ $provider }」はまだ利用できません
+rs-chat-provider-unavailable = プロバイダーを利用できません
+rs-chat-slow-mode-wait = スローモード：あと{ $seconds }秒後に送信できます。
+rs-chat-pin-unknown-channel = 送信しましたが固定できませんでした：チャンネルが不明です
+rs-chat-pin-missing-message-id = 送信しましたが固定できませんでした：Twitch からメッセージ ID が返されませんでした
+rs-chat-pin-failed = 送信しましたが固定できませんでした：{ $error }
+rs-chat-no-channels = チャンネルが指定されていません
+
+# commands/chat_burst.rs
+rs-chat-burst-settings-unavailable = 設定を読み込めません
+rs-chat-burst-unknown-command = 不明なコマンドです
+rs-chat-burst-open-channel-first = 先に Twitch チャンネルのチャットを開いてください
+rs-chat-burst-nothing-running = ここでは何も実行されていません
+rs-chat-burst-sign-in-first = 先に Twitch にサインインしてください（{ $error }）
+
+# commands/chat_identity.rs
+rs-chat-identity-graphql-error = GraphQL エラー
+rs-chat-identity-unexpected-response = GQL 応答の形式が予期しないものでした
+rs-chat-identity-request-failed = リクエストに失敗しました：{ $error }
+rs-chat-identity-read-failed = 応答の読み取りに失敗しました：{ $error }
+rs-chat-identity-parse-failed = 応答の解析に失敗しました：{ $error }
+rs-chat-identity-not-authenticated = Twitch アカウントを読み込めませんでした。サインインしていない可能性があります
+rs-chat-identity-channel-not-found = チャンネル「{ $channel }」が見つかりません
+rs-chat-identity-channel-required = チャンネル名が必要です
+rs-chat-identity-channel-id-required = チャンネル ID が必要です
+rs-chat-identity-authority-badge-required = ロールバッジセット ID が必要です
+rs-chat-identity-http-error = Twitch が HTTP { $code } を返しました
+rs-chat-identity-network-error = ネットワークエラー：{ $error }
+rs-chat-identity-invalid-url = 無効な URL です：{ $error }
+rs-chat-identity-invalid-profile = 無効な Web プロファイルです：{ $error }
+rs-chat-identity-window-failed = ウィンドウの作成に失敗しました：{ $error }
+
+# commands/slash_backend.rs
+rs-slash-backend-sign-in-to-send = メッセージを送るには Twitch にサインインしてください
+rs-slash-backend-no-channel = { $channel } という Twitch チャンネルは存在しません
+rs-slash-backend-emotes-not-ready = エモートの準備ができていません
+rs-slash-backend-commercial-length = CM の長さは 30〜180 秒にしてください
+rs-slash-backend-settings-unavailable = 設定を読み込めません
+rs-slash-backend-unknown-command = 不明なコマンドです：{ $command }
+
+# commands/slash_commands.rs
+rs-slash-commands-invalid-channel-name = 「{ $name }」は有効な Twitch チャンネル名ではありません
+rs-slash-commands-invalid-user-name = 「{ $name }」は有効な Twitch ユーザー名ではありません
+rs-slash-commands-invalid-role-list = 「{ $role }」はロール一覧ではありません
+rs-slash-commands-no-channel-open = チャンネルが開かれていません
+rs-slash-commands-followed-load-failed = フォロー中のチャンネルを読み込めませんでした：{ $error }
+rs-slash-commands-no-user = { $user } という Twitch ユーザーは存在しません
+rs-slash-commands-lead-mod-added = { $name } をリードモデレーターにしました。
+rs-slash-commands-lead-mod-removed = { $name } のリードモデレーターを解除しました。
+rs-slash-commands-editor-added = { $user } をチャンネルのエディターに追加しました。
+rs-slash-commands-editor-removed = { $user } をチャンネルのエディターから外しました。
+rs-slash-commands-no-poll = このチャンネルでは投票が行われていません
+rs-slash-commands-poll-already-voted = この投票ではすでに「{ $choice }」に投票済みです。
+rs-slash-commands-poll-already-voted-any = この投票にはすでに投票済みです。
+rs-slash-commands-poll-voted = 「{ $choice }」に投票しました。
+rs-slash-commands-delete-usage = 使い方：/delete <メッセージ ID または @ユーザー>
+rs-slash-commands-no-recent-message = このチャットに { $user } の最近のメッセージがありません
+rs-slash-commands-deleted-user-message = { $user } の最新メッセージを削除しました。
+rs-slash-commands-message-deleted = メッセージを削除しました。
+rs-slash-commands-no-messages-yet = このチャットには { $user } のメッセージがまだありません。
+rs-slash-commands-recent-header = { $count ->
+   *[other] ここでの { $user } の直近 { $count } 件のメッセージ：
+}
+rs-slash-commands-automod-not-waiting = そのメッセージはここで審査待ちではありません
+rs-slash-commands-automod-none-waiting = ここで審査待ちのメッセージはありません
+rs-slash-commands-automod-allowed = { $user } のメッセージを許可しました：「{ $message }」
+rs-slash-commands-automod-denied = { $user } のメッセージを拒否しました：「{ $message }」
+rs-slash-commands-open-files-ios = ファイルを開く機能は iPhone では利用できません
+rs-slash-commands-open-failed = { $path } を開けませんでした：{ $error }
+rs-slash-commands-no-highlights = ハイライトがまだありません。/addstreamhighlight で追加してください
+rs-slash-commands-exporttext-usage = 使い方：/exporttext <ファイル名> <テキスト>
+rs-slash-commands-export-not-found = エクスポートフォルダーに { $file } が見つかりません
+rs-slash-commands-show-export-failed = { $path } を表示できませんでした：{ $error }
+rs-slash-commands-streamlink-desktop-only = Streamlink はデスクトップ専用プログラムです
+rs-slash-commands-streamlink-bad-quality = 画質は best、720p60、audio_only のように指定してください
+rs-slash-commands-streamlink-missing = Streamlink がインストールされていないか、PATH に通っていません。streamlink.github.io から入手できます
+rs-slash-commands-streamlink-start-failed = Streamlink を起動できませんでした：{ $error }
+rs-slash-commands-streamlink-opening = { $channel }（{ $quality }）を Streamlink で開いています。
+rs-slash-commands-fakemsg-dev-only = /fakemsg は開発ビルドでのみ使用できます
+rs-slash-commands-fakemsg-usage = 使い方：/fakemsg <IRC PRIVMSG 1行>
+rs-slash-commands-fakemsg-invalid = その行は Twitch のチャットメッセージ形式（タグ付き PRIVMSG）ではありません
+rs-slash-commands-proc-desktop-only = /proc はデスクトップアプリでのみ実行できます
+rs-slash-commands-proc-usage = 使い方：/proc <プログラム> [引数]
+rs-slash-commands-proc-confirm = チャットコマンドがこのコンピューターで次のプログラムを実行しようとしています：{"\u000A\u000A"}{ $command }{"\u000A\u000A"}自分で入力し、信頼できる場合のみ実行してください。
+rs-slash-commands-proc-title = プログラムを実行しますか？
+rs-slash-commands-proc-run = 実行
+rs-slash-commands-proc-canceled = キャンセルしました
+rs-slash-commands-proc-start-failed = { $program } を起動できませんでした：{ $error }
+rs-slash-commands-proc-started = { $program } を起動しました（プロセス { $pid }）。
+
+# services/automod_queue.rs
+rs-automod-queue-cat-swearing = 暴言・汚い言葉
+rs-automod-queue-cat-sex-terms = 性的な表現
+rs-automod-queue-cat-aggression = 攻撃的表現
+rs-automod-queue-cat-disability = 障がいに関する表現
+rs-automod-queue-cat-race-religion = 人種・宗教・民族
+rs-automod-queue-cat-misogyny = 女性蔑視
+rs-automod-queue-cat-sexuality-gender = 性的指向・性別・ジェンダー
+rs-automod-queue-cat-bullying = いじめ
+rs-automod-queue-held-blocked-terms = { $count ->
+   *[other] 保留：ブロック用語 { $terms }
+}
+rs-automod-queue-held-blocked-term = 保留：ブロック用語
+rs-automod-queue-held-blocked-link = 保留：ブロックリンク
+rs-automod-queue-held-category-level = AutoMod が保留中 · { $category }（レベル { $level }）
+rs-automod-queue-held-category = AutoMod が保留中 · { $category }
+rs-automod-queue-held = AutoMod が保留中
+rs-automod-queue-allowed = { $user } の保留メッセージを許可しました
+rs-automod-queue-denied = { $user } の保留メッセージを拒否しました
+rs-automod-queue-expired = { $user } の保留メッセージは期限切れになりました
+
+# services/charity.rs
+rs-charity-raised-of-goal = { $raised } / 目標 { $goal }
+rs-charity-raised = { $raised } 募金済み
+
+# services/chat_burst.rs
+rs-chat-burst-spam-usage = 使い方：/spam <回数> <メッセージ> [--delay <ms>]、または /spam stop
+rs-chat-burst-pyramid-usage = 使い方：/pyramid <高さ> <単語> [--delay <ms>]、または /pyramid stop
+rs-chat-burst-not-a-number = 「{ $value }」は数値ではありません。{ $usage }
+rs-chat-burst-delay-invalid = --delay にはミリ秒を指定します（例：--delay 250、指定値：「{ $value }」）
+rs-chat-burst-delay-range = --delay は { $min }〜{ $max } ms の範囲で指定してください
+rs-chat-burst-no-command-prefix = メッセージの先頭に / や . は使えません（チャットコマンドとして実行されます）
+rs-chat-burst-no-line-breaks = メッセージに改行は含められません
+rs-chat-burst-spam-count-range = /spam で送れるのは 1〜{ $max } 件です
+rs-chat-burst-message-too-long = このメッセージは { $length } 文字です。Twitch の上限は { $max } 文字です
+rs-chat-burst-message-too-long-vary = このメッセージは { $length } 文字です。Twitch の上限は { $max } 文字で、「繰り返しメッセージに変化を付ける」に { $reserve } 文字使うため、ここでは最大 { $room } 文字です
+rs-chat-burst-pyramid-height-range = /pyramid の高さは 2〜{ $max } です
+rs-chat-burst-pyramid-one-word = /pyramid には単語またはエモートを 1 つ指定します（例：/pyramid 5 Kappa）
+rs-chat-burst-pyramid-too-wide = 高さ { $height } では最も長い行が { $widest } 文字になり、Twitch の上限 { $room } 文字を超えます。収まる最大は高さ { $tallest } です
+rs-chat-burst-pyramid-word-too-long = 「{ $word }」は長すぎて積めません：2 つ並べると { $room } 文字を超えます
+rs-chat-burst-dropped-by-twitch = Twitch により破棄
+rs-chat-burst-rate-limited = レート制限
+rs-chat-burst-spam-running = スパム { $count }
+rs-chat-burst-pyramid-running = ピラミッド { $count }
+rs-chat-burst-spam-done = スパム完了、{ $count }
+rs-chat-burst-pyramid-done = ピラミッド完了、{ $count }
+rs-chat-burst-spam-stopped = スパムを { $count } で停止
+rs-chat-burst-pyramid-stopped = ピラミッドを { $count } で停止
+rs-chat-burst-stopped-cannot-post = 停止しました：Twitch によりここでは発言できません（{ $reason }）
+rs-chat-burst-stopped-dropping = 停止しました：Twitch がメッセージを破棄しています（スローモードやレート制限の可能性があります）。直前の理由：{ $reason }
+rs-chat-burst-already-running-spam = ここではすでにスパムが実行中です（{ $sent }/{ $total }）。/spam stop で停止できます
+rs-chat-burst-already-running-pyramid = ここではすでにピラミッドが実行中です（{ $sent }/{ $total }）。/pyramid stop で停止できます
+rs-chat-burst-stopped-account-changed = 停止しました：送信元の Twitch アカウントが切り替えられたか、サインアウトされました
+rs-chat-burst-started-spam = { $total ->
+   *[other] スパムを開始しました：{ $total } 件を { $delay } ms 間隔で送信します。/spam stop で停止できます
+}
+rs-chat-burst-started-pyramid = { $total ->
+   *[other] ピラミッドを開始しました：{ $total } 件を { $delay } ms 間隔で送信します。/pyramid stop で停止できます
+}
+rs-chat-burst-stopping-spam = スパムを { $sent }/{ $total } で停止しています
+rs-chat-burst-stopping-pyramid = ピラミッドを { $sent }/{ $total } で停止しています
+
+# services/chat_outage.rs
+rs-chat-outage-lost = チャット接続が切れました。再接続しています...
+
+# services/chat_preview.rs
+rs-chat-preview-mention = @{ $user } 設定どうしてるの ICANT
+rs-chat-preview-streamer-hello = @{ $channel } 水分補給してね
+rs-chat-preview-reply = @{ $user } めっちゃ見やすい、好き
+rs-chat-preview-you-look = チャットではこんな感じに見えるよ
+rs-chat-preview-first-msg = こんにちは！初めてライブで見れた HeyGuys
+rs-chat-preview-resub-msg = また宝箱全部スルーしてる NotLikeThis
+rs-chat-preview-sub-plan-name = チャンネルサブスク
+rs-chat-preview-resub-system = { $user } がティア1でサブスクしました。通算{ $months }か月目のサブスクです！
+rs-chat-preview-cheer-msg = Cheer100 クラッチ税
+rs-chat-preview-raid-system = { $user } から { $count } 人のレイドが到着しました！
+rs-chat-preview-mystery-gift-system = { $user } がコミュニティにティア1のサブスクを { $count } 件ギフトしています！
+rs-chat-preview-sub-gift-system = { $giver } が { $recipient } にティア1のサブスクをギフトしました！
+rs-chat-preview-highlighted-msg = 今度こそ気づいてほしい
+rs-chat-preview-announcement-msg = フォロワー500人記念プレゼント企画やるよ、お楽しみに
+rs-chat-preview-streak-msg = 毎晩来てるわｗ
+rs-chat-preview-streak-system = { $user } が今月 { $count } 配信連続で視聴し、連続視聴ストリークを達成しました！
+rs-chat-preview-streamer-msg = よし今回いける気がする
+rs-chat-preview-mod-msg = 仲良くしようね CoolCat
+rs-chat-preview-final-boss = みんなこれラスボス？
+rs-chat-preview-earned-this = これは文句なし SeemsGood
+rs-chat-preview-action-popcorn = ポップコーンをおかわりした
+rs-chat-preview-locked-in = 完全にゾーン入ってる
+rs-chat-preview-link-app = アプリはここ streamnook.app
+rs-chat-preview-link-video = この編集 https://www.youtube.com/watch?v=dQw4w9WgXcQ
+rs-chat-preview-emote-kappa = うそでしょ Kappa
+rs-chat-preview-emote-lul = あのオチ LUL マジで今までで一番おもしろいランだった
+rs-chat-preview-emote-sadge = 心臓もたない Sadge
+rs-chat-preview-emoji-msg = 向こう側からおはよう 👋🔥
+rs-chat-preview-giant-emote = やったあああ CoolCat
+rs-chat-preview-bot-drops = Drops 開催中です。確認するには !drops と入力してください
+rs-chat-preview-shared-msg = 別のチャンネルから来たよ HeyGuys
+rs-chat-preview-deleted-first = 1コメ
+rs-chat-preview-timeout-spam = スパム スパム スパム
+rs-chat-preview-phrase-match = あれ今 { $phrase } って言った？
+rs-chat-preview-highlight-user = また来たよ HeyGuys
+rs-chat-preview-highlight-badge = おつかれさま gg
+rs-chat-preview-pinned-msg = フォロワー500人記念プレゼント企画！ルールと時間： streamnook.app
+rs-chat-preview-poll-title = 次のボスはどれ？
+rs-chat-preview-poll-choice-1 = マレニア
+rs-chat-preview-poll-choice-2 = ラダーン
+rs-chat-preview-poll-choice-3 = モーグ
+
+# Rust services S02 (chat, rules, warnings, chatter card, clips, emotes, hype trains, mentions)
+
+rs-chat-restriction-banned = このチャットから BAN されています
+rs-chat-restriction-timed-out = このチャットでタイムアウト中です
+
+rs-chat-row-view-badge-vip = VIP
+rs-chat-row-view-badge-moderator = モデレーター
+rs-chat-row-view-badge-og = OG
+rs-chat-row-view-badge-sub-gifter = サブスクギフター
+
+rs-chat-rules-stamp-raid = レイド
+rs-chat-rules-stamp-returning = 久しぶりの視聴者
+rs-chat-rules-stamp-first-time = チャット初メッセージ
+rs-chat-rules-stamp-self = あなた
+rs-chat-rules-unsupported-vars = StreamNook で確認できない項目: { $vars }
+rs-chat-rules-filter-unterminated-string = 文字列リテラルが閉じられていません
+rs-chat-rules-filter-unexpected-char = 予期しない文字「{ $char }」
+rs-chat-rules-filter-bad-regex = 無効な正規表現: { $error }
+rs-chat-rules-filter-match-needs-regex = match には文字列リテラルの正規表現が必要です
+rs-chat-rules-filter-needs-lhs = 「{ $op }」の左側に値が必要です
+rs-chat-rules-filter-unknown-var = 不明な変数「{ $name }」
+rs-chat-rules-filter-expected-rparen = ')' が必要です
+rs-chat-rules-filter-expected-list-sep = リスト内に ',' または '{"}"}' が必要です
+rs-chat-rules-filter-unexpected-token = 予期しないトークン { $token }
+rs-chat-rules-filter-unexpected-eof = 式が途中で終わっています
+rs-chat-rules-filter-empty = フィルターが空です
+rs-chat-rules-filter-unexpected-trailing = 末尾に予期しないトークン { $token } があります
+
+rs-chat-send-limiter-subs-only = サブスクライバー限定モードのため、このメッセージは送信できません
+rs-chat-send-limiter-emote-only = エモート限定モードのため、テキストメッセージは送信できません
+rs-chat-send-limiter-duplicate = Twitch では同じメッセージを連続送信できません。少し変えてお試しください
+rs-chat-send-limiter-too-long = { $seconds ->
+   *[other] Twitch の送信制限により、あと { $seconds } 秒間送信できません。少し待ってからお試しください
+}
+rs-chat-send-limiter-empty-channel = 送信先のチャンネルがありません
+rs-chat-send-limiter-share-full = { $seconds ->
+   *[other] オートメーションの送信枠が { $seconds } 秒間いっぱいです
+}
+rs-chat-send-limiter-nothing-to-send = 送信する内容がありません
+rs-chat-send-limiter-no-channel = { $login } という Twitch チャンネルは見つかりません
+
+rs-chat-service-unauthorized-401 = Twitch にサインインを拒否されました (401)
+rs-chat-service-linked-failed = このアカウントから送信できませんでした: { $error }
+rs-chat-service-not-accepted = Twitch にメッセージが拒否されました
+rs-chat-service-sign-in-to-send = メッセージを送るには Twitch にサインインしてください
+rs-chat-service-unreachable = Twitch に接続できませんでした ({ $error })
+rs-chat-service-slash-main-only = スラッシュコマンドはメインアカウントからのみ送信できます。
+
+rs-chat-translate-lang-ka = ジョージア語
+rs-chat-translate-lang-hy = アルメニア語
+rs-chat-translate-lang-am = アムハラ語
+rs-chat-translate-lang-km = クメール語
+rs-chat-translate-lang-lo = ラオ語
+rs-chat-translate-lang-my = ビルマ語
+rs-chat-translate-lang-si = シンハラ語
+rs-chat-translate-lang-pa = パンジャブ語
+rs-chat-translate-no-folder = 言語データを保存するフォルダーがありません。
+
+rs-chat-warning-detail-reason-rules = 「{ $reason }」ルール: { $rules }。確認すると再びチャットできます。
+rs-chat-warning-detail-reason = 「{ $reason }」確認すると再びチャットできます。
+rs-chat-warning-detail-rules = ルール: { $rules }。確認すると再びチャットできます。
+rs-chat-warning-detail-plain = 確認すると再びチャットできます。
+rs-chat-warning-title = モデレーターから警告を受けました
+rs-chat-warning-action = 確認
+rs-chat-warning-prompt = 警告を確認するとチャットできます
+rs-chat-warning-short = 警告
+rs-chat-warning-sign-in = 警告を確認するには Twitch にサインインしてください
+rs-chat-warning-ack-changed = Twitch の警告確認方法が変更されました。当面は twitch.tv で確認してください
+rs-chat-warning-ack-rejected-msg = Twitch に確認が受け付けられませんでした: { $message }
+rs-chat-warning-ack-rejected-code = Twitch に確認が受け付けられませんでした ({ $code })
+
+rs-chatter-card-purge = メッセージを削除
+rs-chatter-card-timeout-for = { $length } のタイムアウト
+rs-chatter-card-ban = BAN
+rs-chatter-card-warn-spoken = 警告: 確認するまでチャットできなくなります
+rs-chatter-card-unban = BAN 解除
+rs-chatter-card-lift-timeout = タイムアウト解除
+rs-chatter-card-warn = 警告
+rs-chatter-card-length-invalid = その長さはすでに4つの中に含まれているか、範囲外です（1秒〜14日）。
+
+rs-clip-session-reauth = クリップを作るには Twitch に再サインインしてください。
+rs-clip-session-offline = クリップはライブ配信中のみ作成できます。
+rs-clip-session-throttled = 現在 Twitch でクリップの作成が制限されています。1分ほど待って再試行してください。
+rs-clip-session-network = StreamNook が Twitch に接続できませんでした。通信環境を確認して再試行してください。
+rs-clip-session-unknown-timeout = Twitch からの応答がタイムアウトしました。クリップがすでに Twitch のクリップページに作成されている可能性があるため、やり直す前に確認してください。
+rs-clip-session-unknown-dropped = クリップの作成中に接続が切れました。すでに Twitch のクリップページに作成されている可能性があるため、やり直す前に確認してください。
+rs-clip-session-early-live = この配信は始まったばかりです。30秒待ってからクリップしてください。
+rs-clip-session-early-vod = まず動画を30秒以上再生してください。
+rs-clip-session-no-start = Twitch から配信開始時刻を取得できませんでした。少し待って再試行してください。
+rs-clip-session-short = クリップに十分な映像が Twitch から届きませんでした。少し待って再試行してください。
+rs-clip-session-raw-media-gone = このクリップの録画データの期限が切れました。最初から作り直してください。
+rs-clip-session-not-twitch = クリップは Twitch チャンネルでのみ利用できます。
+rs-clip-session-no-stream = クリップするにはライブ配信か動画を再生してください。
+rs-clip-session-loading = 動画をまだ読み込んでいます。少し待って再試行してください。
+rs-clip-session-other-account = アカウントが切り替わりました。クリップエディターを開き直してください。
+rs-clip-session-other = Twitch でクリップを作成できませんでした。再試行してください。
+rs-clip-session-stale = このクリップエディターは閉じられました。もう一度開いてください。
+rs-clip-session-no-title = クリップを作成するにはタイトルを入力してください。
+
+rs-collaboration-watching-together = { $viewers ->
+   *[other] { $others } と一緒に { $count } 人が視聴中
+}
+rs-collaboration-streaming-together = 一緒に配信中
+rs-collaboration-viewers = { $viewers ->
+   *[other] { $count } 人が視聴中
+}
+rs-collaboration-list-and = { $first }、{ $last }
+
+rs-count-text-no-live-streams = ライブ配信はありません
+rs-count-text-viewers = { $count ->
+   *[other] 視聴者 { $shown } 人
+}
+
+rs-dock-pad-lock-mod-or-editor = このチャンネルのモデレーターまたはエディター権限が必要です
+
+rs-emote-match-chatter = チャット参加者
+rs-emote-match-7tv-personal-replaces = 7TV パーソナル（チャンネルを上書き）
+rs-emote-match-personal-replaces = パーソナル（チャンネルを上書き）
+rs-emote-match-channel-sub = チャンネルサブスク
+rs-emote-match-sub = サブスク
+rs-emote-match-follower = フォロワー
+rs-emote-match-bits = ビッツ
+rs-emote-match-channel-points = チャンネルポイント
+rs-emote-match-hype-train = ハイプトレイン
+rs-emote-match-prime = プライム
+rs-emote-match-turbo = Turbo
+rs-emote-match-reward = 報酬
+rs-emote-match-channel = チャンネル
+rs-emote-match-provider-global = { $provider } グローバル
+rs-emote-match-7tv-personal = 7TV パーソナル
+rs-emote-match-kick-emoji = Kick 絵文字
+rs-emote-match-emoji = 絵文字
+rs-emote-match-global = グローバル
+rs-emote-match-personal = パーソナル
+rs-emote-match-group-favorites = お気に入り
+rs-emote-match-group-this-channel = このチャンネル
+
+rs-emote-prefetch-7tv-unavailable = 現在 7TV API に接続できないため、7TV エモートをスキャンできません。集計は不完全になります。7TV が復旧したら再スキャンしてください。
+rs-emote-prefetch-7tv-errored = スキャン中に 7TV API でエラーが発生したため、一部の 7TV エモートが抜けている可能性があります。7TV が安定したら再スキャンしてください。
+rs-emote-prefetch-storage-error = エモートを端末に保存できませんでした。空き容量とストレージ権限を確認してください。
+rs-emote-prefetch-network-error = エモートサーバーに接続できませんでした。通信環境を確認して再試行してください。
+
+rs-hype-train-name-regular = ハイプトレイン
+rs-hype-train-name-heist = ハイストトレイン
+rs-hype-train-name-golden-kappa = ゴールデンカッパトレイン
+rs-hype-train-name-treasure = トレジャートレイン
+rs-hype-train-name-mythic = ミシックトレイン
+rs-hype-train-name-community = コミュニティトレイン
+rs-hype-train-name-pinata = ピニャータトレイン
+rs-hype-train-name-shared-regular = シェアハイプトレイン
+rs-hype-train-name-shared-heist = シェアハイストトレイン
+rs-hype-train-name-shared-golden-kappa = シェアゴールデンカッパトレイン
+rs-hype-train-name-shared-treasure = シェアトレジャートレイン
+rs-hype-train-name-shared-mythic = シェアミシックトレイン
+rs-hype-train-name-shared-community = シェアコミュニティトレイン
+rs-hype-train-name-shared-pinata = シェアピニャータトレイン
+rs-hype-train-short-heist = ハイスト
+rs-hype-train-short-golden = ゴールデン
+rs-hype-train-short-treasure = トレジャー
+rs-hype-train-short-mythic = ミシック
+rs-hype-train-short-community = コミュニティ
+rs-hype-train-short-pinata = ピニャータ
+rs-hype-train-bar-golden-kappa = ゴールデンカッパ
+rs-hype-train-bar-shared-golden-kappa = シェアゴールデンカッパ
+rs-hype-train-bar-short-shared-regular = シェア
+rs-hype-train-bar-short-shared-heist = シェア・ハイスト
+rs-hype-train-bar-short-shared-treasure = シェア・トレジャー
+rs-hype-train-bar-short-shared-mythic = シェア・ミシック
+rs-hype-train-bar-short-shared-community = シェア・コミュニティ
+rs-hype-train-bar-short-shared-pinata = シェア・ピニャータ
+rs-hype-train-treasure-words = L{ $level } からギフト -{ $percent }%
+rs-hype-train-treasure-short = L{ $level } で -{ $percent }%
+rs-hype-train-heist-kickoff = ハイスト開始！
+
+rs-irc-service-sign-in-to-send = チャットに送信するには Twitch にサインインしてください。
+rs-irc-service-no-active-connection = 有効なチャット接続がありません
+rs-irc-service-not-established = IRC 接続が確立されていません
+rs-irc-service-not-connected = チャットに接続されていません
+
+rs-live-poll-playing = { $game } をプレイ中
+rs-live-poll-is-live = { $name } がライブ配信中
+
+rs-membership-gifts-month-1 = 1月
+rs-membership-gifts-month-2 = 2月
+rs-membership-gifts-month-3 = 3月
+rs-membership-gifts-month-4 = 4月
+rs-membership-gifts-month-5 = 5月
+rs-membership-gifts-month-6 = 6月
+rs-membership-gifts-month-7 = 7月
+rs-membership-gifts-month-8 = 8月
+rs-membership-gifts-month-9 = 9月
+rs-membership-gifts-month-10 = 10月
+rs-membership-gifts-month-11 = 11月
+rs-membership-gifts-month-12 = 12月
+rs-membership-gifts-date = { $year }年{ $month }{ $day }日
+rs-membership-gifts-permanent = StreamNook メンバーシップが贈られました。有効期限はありません。
+rs-membership-gifts-months-billing-paused = { $months ->
+   *[other] StreamNook メンバーシップ（{ $months }か月分）が贈られました。請求は { $date } まで一時停止され、その後自動で再開します。
+}
+rs-membership-gifts-months-until = { $months ->
+   *[other] StreamNook メンバーシップ（{ $months }か月分）が贈られました。メンバーシップは { $date } まで有効です。
+}
+rs-membership-gifts-months = { $months ->
+   *[other] StreamNook メンバーシップ（{ $months }か月分）が贈られました。
+}
+
+rs-mention-inbox-anonymous-gifter = 匿名のギフター
+rs-mention-inbox-gift-tier-1 = ティア1サブスクです。
+rs-mention-inbox-gift-tier-2 = ティア2サブスクです。
+rs-mention-inbox-gift-tier-3 = ティア3サブスクです。
+rs-mention-inbox-gift-generic = サブスクギフトです。
+rs-mention-inbox-gift-tier-1-more = ティア1サブスクです。{ $rest }
+rs-mention-inbox-gift-tier-2-more = ティア2サブスクです。{ $rest }
+rs-mention-inbox-gift-tier-3-more = ティア3サブスクです。{ $rest }
+rs-mention-inbox-gift-generic-more = サブスクギフトです。{ $rest }
+rs-mention-inbox-channel-on = { $platform } の { $channel }
+rs-mention-inbox-subtitle-reply = { $chat } で返信がありました
+rs-mention-inbox-subtitle-mention = { $chat } でメンションがありました
+rs-mention-inbox-subtitle-word = { $chat } で
+rs-mention-inbox-subtitle-gift = { $chat } でサブスクを贈られました
+rs-mention-inbox-headline-reply = { $chat } で { $name } があなたに返信しました
+rs-mention-inbox-headline-mention = { $chat } で { $name } があなたをメンションしました
+rs-mention-inbox-headline-word = { $chat } の { $name }
+rs-mention-inbox-headline-gift = { $chat } で { $name } がサブスクを贈ってくれました
+
+# Rust モデレーション・投票・予想・チャットモード (S03)
+
+# Chatter moderation history
+rs-mod-history-no-access = このチャンネルのモデレーターのみが履歴を閲覧できます。
+rs-mod-history-signed-out = モデレーション履歴を見るには Twitch にサインインしてください。
+rs-mod-history-failed = Twitch から応答がありませんでした。しばらくしてからもう一度お試しください。
+rs-mod-history-just-now = たった今
+rs-mod-history-minutes-ago = { $count ->
+   *[other] { $count }分前
+}
+rs-mod-history-hours-ago = { $count ->
+   *[other] { $count }時間前
+}
+rs-mod-history-days-ago = { $count ->
+   *[other] { $count }日前
+}
+rs-mod-history-weeks-ago = { $count ->
+   *[other] { $count }週間前
+}
+rs-mod-history-last-month = 先月
+rs-mod-history-months-ago = { $count ->
+   *[other] { $count }か月前
+}
+rs-mod-history-years-ago = { $count ->
+   *[other] { $count }年前
+}
+rs-mod-history-length-weeks = { $count ->
+   *[other] { $count }週間
+}
+rs-mod-history-length-days = { $count ->
+   *[other] { $count }日
+}
+rs-mod-history-length-hours = { $count ->
+   *[other] { $count }時間
+}
+rs-mod-history-length-minutes = { $count ->
+   *[other] { $count }分
+}
+rs-mod-history-length-seconds = { $count ->
+   *[other] { $count }秒
+}
+rs-mod-history-purged = パージ
+rs-mod-history-timed-out-duration = { $duration }タイムアウト
+rs-mod-history-timed-out = タイムアウト
+rs-mod-history-banned = BAN
+rs-mod-history-unbanned = BAN 解除
+rs-mod-history-timeout-lifted = タイムアウト解除
+rs-mod-history-warned = 警告
+rs-mod-history-acknowledged-warning = 警告を確認
+rs-mod-history-timed-out-left = タイムアウト中（残り{ $duration }）
+rs-mod-history-deleted-message = 削除されたメッセージ
+rs-mod-history-sent-when = 送信：{ $when }
+rs-mod-history-mod-comment = モデレーターコメント
+
+# Moderation card snapshot
+rs-mod-snapshot-allowed-by = { $name } が許可
+rs-mod-snapshot-allowed = 許可済み
+rs-mod-snapshot-denied-by = { $name } が拒否
+rs-mod-snapshot-denied = 拒否済み
+rs-mod-snapshot-expired = 期限切れ
+rs-mod-snapshot-them = この人
+rs-mod-snapshot-now-banned-by = { $name } により BAN 済み
+rs-mod-snapshot-now-timed-out-by = { $name } によりタイムアウト中
+rs-mod-snapshot-approved-unban-request = { $name } が { $target } さんの BAN 解除リクエストを承認
+rs-mod-snapshot-timeout-lifted-by = { $name } がタイムアウトを解除
+rs-mod-snapshot-unbanned-by = { $name } が BAN を解除
+rs-mod-snapshot-timeout-ended = タイムアウト終了
+rs-mod-snapshot-nuke-running = Nuke 実行中
+
+# Moderation validation errors
+rs-moderation-missing-channel = このモデレーション操作にはチャンネルが必要です
+rs-moderation-missing-chatter = このモデレーション操作には対象ユーザーが必要です
+rs-moderation-kick-channel-not-number = Kick チャンネル ID が数値ではありません
+rs-moderation-kick-chatter-not-number = Kick ユーザー ID が数値ではありません
+rs-moderation-automation-step-unavailable = このモデレーション操作はオートメーションでは使用できません
+
+# Own chat line refusal reasons
+rs-own-line-slot-followers-only = フォロワー限定チャットです
+rs-own-line-slot-subs-only = サブスク限定チャットです
+rs-own-line-slot-emote-only = エモート限定チャットです
+rs-own-line-slot-slow-mode = スローモードが有効です
+rs-own-line-slot-unique-chat = ユニークチャットが有効で、同じ内容がすでに送信されています
+rs-own-line-slot-verified-email = 認証済みメールアドレスが必要です
+rs-own-line-slot-verified-phone = 認証済み電話番号が必要です
+rs-own-line-slot-rate-limit = メッセージの送信が速すぎます
+rs-own-line-slot-duplicate = 直前に送ったメッセージと同じ内容です
+rs-own-line-slot-banned = このチャットから BAN されています
+rs-own-line-slot-timed-out = このチャットでタイムアウト中です
+rs-own-line-slot-warned = このチャットで未確認の警告があります
+rs-own-line-slot-held = モデレーターの確認待ちです
+rs-own-line-slot-blocked-words = このチャットで禁止されている言葉が含まれています
+
+# Poll card view
+rs-poll-view-you-voted = 「{ $choice }」に投票しました
+rs-poll-view-tap-free-only = 選択肢をタップして投票（無料投票のみ）
+rs-poll-view-tap-to-vote = 選択肢をタップして投票
+rs-poll-view-voting-closed = 投票は締め切られました
+rs-poll-view-your-pick-won = 選んだ「{ $choice }」が勝利 · { $percent }%
+rs-poll-view-choice-won = 「{ $choice }」が勝利 · { $percent }%
+rs-poll-view-no-votes = 投票なし
+rs-poll-view-final = 確定
+rs-poll-view-closed = 締切
+rs-poll-view-voters = { $count ->
+   *[other] { $shown }人が投票
+}
+
+# Prediction card view
+rs-predictions-points = ポイント
+rs-predictions-sample-title = 初見一発でクリアできる？
+rs-predictions-sample-yes = できる
+rs-predictions-sample-no = 無理
+rs-predictions-your-pick = 選択した側
+rs-predictions-stake-on = { $side } に { $amount }
+rs-predictions-stake-waiting = { $stake } · 結果待ち
+rs-predictions-waiting-result = 結果待ち
+rs-predictions-working-result = 結果を集計中
+rs-predictions-ended = 終了
+rs-predictions-closed = 締切
+rs-predictions-totals = { $count ->
+   *[other] { $people }人 · { $pool } { $points }
+}
+rs-predictions-canceled-returned = キャンセル · { $amount } { $points }が返還されました
+rs-predictions-canceled-refunded = キャンセル · ポイント返還済み
+rs-predictions-result-won-amount = { $winner } が勝利 · { $amount } { $points }を獲得しました
+rs-predictions-result-called-it = { $winner } が勝利 · 的中しました
+rs-predictions-result-lost = { $winner } が勝利 · { $amount } 失いました
+rs-predictions-result-refunded = { $winner } が勝利 · { $amount } { $points }が返還されました
+rs-predictions-result-winner = { $winner } が勝利
+rs-predictions-this-side = この選択肢
+rs-predictions-closed-problem = 予想の受付は終了しました
+rs-predictions-side-gone = その選択肢は見つかりません
+rs-predictions-other-side = 別の選択肢
+rs-predictions-already-picked = すでに { $side } を選んでいます
+rs-predictions-no-points = { $points }がまだありません
+rs-predictions-max = 最大
+rs-predictions-add-button = { $side } に { $amount } 追加
+rs-predictions-predict-button = { $side } に { $amount } 予想
+rs-predictions-win-up-to = 最大 { $amount } 獲得
+rs-predictions-confirm-add = { $side } に { $amount } { $points }を追加しますか？
+rs-predictions-confirm-predict = { $side } に { $amount } { $points }で予想しますか？
+rs-predictions-confirm-win = { $side } が勝つと最大 { $amount } 獲得できます。
+rs-predictions-confirm-note = あとから追加はできますが、選択肢の変更はできません。
+rs-predictions-over = この予想は終了しました
+rs-predictions-added = { $side } に { $amount } 追加しました
+rs-predictions-predicted = { $side } に { $amount } で予想しました
+rs-predictions-err-not-enough = ポイントが足りません
+rs-predictions-err-too-many = 1回の予想の上限を超えています
+rs-predictions-err-duplicate = 送信済みです
+rs-predictions-err-sign-in = 予想に参加するには Twitch Drops にサインインしてください
+rs-predictions-err-failed = 予想を送信できませんでした。もう一度お試しください
+
+# Room moderation log
+rs-room-mod-log-a-moderator = モデレーター
+rs-room-mod-log-someone = ユーザー
+rs-room-mod-log-banned = { $moderator } が { $target } を BAN しました
+rs-room-mod-log-timed-out-duration = { $moderator } が { $target } を { $duration } タイムアウトしました
+rs-room-mod-log-timed-out = { $moderator } が { $target } をタイムアウトしました
+rs-room-mod-log-unbanned = { $moderator } が { $target } の BAN を解除しました
+rs-room-mod-log-untimeout = { $moderator } が { $target } のタイムアウトを解除しました
+rs-room-mod-log-deleted = { $moderator } が { $target } のメッセージを削除しました
+rs-room-mod-log-warned = { $moderator } が { $target } に警告しました
+rs-room-mod-log-cleared = { $moderator } がチャットを消去しました
+rs-room-mod-log-slow-on-secs = { $moderator } がスローモードをオンにしました（{ $seconds }秒）
+rs-room-mod-log-slow-on = { $moderator } がスローモードをオンにしました
+rs-room-mod-log-slow-off = { $moderator } がスローモードをオフにしました
+rs-room-mod-log-followers-on = { $moderator } がフォロワー限定チャットをオンにしました
+rs-room-mod-log-followers-off = { $moderator } がフォロワー限定チャットをオフにしました
+rs-room-mod-log-subscribers-on = { $moderator } がサブスク限定チャットをオンにしました
+rs-room-mod-log-subscribers-off = { $moderator } がサブスク限定チャットをオフにしました
+rs-room-mod-log-emoteonly-on = { $moderator } がエモート限定チャットをオンにしました
+rs-room-mod-log-emoteonly-off = { $moderator } がエモート限定チャットをオフにしました
+rs-room-mod-log-unique-on = { $moderator } がユニークチャットをオンにしました
+rs-room-mod-log-unique-off = { $moderator } がユニークチャットをオフにしました
+rs-room-mod-log-mod = { $moderator } が { $target } をモデレーターにしました
+rs-room-mod-log-unmod = { $moderator } が { $target } のモデレーター権限を解除しました
+rs-room-mod-log-vip = { $moderator } が { $target } を VIP にしました
+rs-room-mod-log-unvip = { $moderator } が { $target } の VIP を解除しました
+rs-room-mod-log-raid = { $moderator } がレイドを開始しました
+rs-room-mod-log-unraid = { $moderator } がレイドをキャンセルしました
+rs-room-mod-log-term-blocked = { $moderator } が語句をブロックしました
+rs-room-mod-log-term-unblocked = { $moderator } が語句のブロックを解除しました
+rs-room-mod-log-term-permitted = { $moderator } が語句を許可しました
+rs-room-mod-log-term-unpermitted = { $moderator } が語句の許可を取り消しました
+rs-room-mod-log-approve-unban = { $moderator } が { $target } の BAN 解除リクエストを承認しました
+rs-room-mod-log-deny-unban = { $moderator } が { $target } の BAN 解除リクエストを拒否しました
+rs-room-mod-log-other = { $moderator }：{ $action }
+rs-room-mod-log-in-shared-chat = { $line }（{ $source } のチャット）
+
+# Chat room modes
+rs-room-modes-months = { $count ->
+   *[other] { $count }か月
+}
+rs-room-modes-short-mo = { $count }か月
+rs-room-modes-weeks = { $count ->
+   *[other] { $count }週間
+}
+rs-room-modes-short-w = { $count }週間
+rs-room-modes-days = { $count ->
+   *[other] { $count }日
+}
+rs-room-modes-short-d = { $count }日
+rs-room-modes-hours = { $count ->
+   *[other] { $count }時間
+}
+rs-room-modes-short-h = { $count }時間
+rs-room-modes-minutes = { $count ->
+   *[other] { $count }分
+}
+rs-room-modes-short-m = { $count }分
+rs-room-modes-seconds = { $count ->
+   *[other] { $count }秒
+}
+rs-room-modes-short-s = { $count }秒
+rs-room-modes-subs-label = サブスク限定チャット
+rs-room-modes-subs-compact = サブスク限定
+rs-room-modes-subs-short = サブスク限定
+rs-room-modes-subs-detail = サブスクライバーのみ発言できます。
+rs-room-modes-emote-label = エモート限定チャット
+rs-room-modes-emote-compact = エモート限定
+rs-room-modes-emote-detail = エモートのみ送信できます。
+rs-room-modes-followers-label = フォロワー限定チャット
+rs-room-modes-followers-compact = フォロワー限定
+rs-room-modes-followers-detail = フォロワーのみ発言できます。
+rs-room-modes-followers-age-label = フォロワー限定チャット（{ $age }）
+rs-room-modes-followers-age-compact = フォロワー限定（{ $age }）
+rs-room-modes-followers-age-short = フォロワー { $age }
+rs-room-modes-followers-age-detail = { $age }以上フォローしているアカウントのみ発言できます。
+rs-room-modes-slow-label = スローモード（{ $wait }）
+rs-room-modes-slow-short = スロー { $wait }
+rs-room-modes-slow-detail = メッセージの間隔を{ $wait }空ける必要があります。
+rs-room-modes-unique-label = ユニークチャット
+rs-room-modes-unique-short = ユニーク
+rs-room-modes-unique-detail = 以前と同じメッセージの繰り返しは送信できません。
+rs-room-modes-follow-to-chat = フォローしてチャットに参加
+rs-room-modes-chat-in = あと{ $age }で発言できます
+rs-room-modes-chat-in-short = あと{ $age }
+rs-room-modes-can-chat-broadcaster = 配信者として発言できます
+rs-room-modes-can-chat-moderator = モデレーターとして発言できます
+rs-room-modes-can-chat-vip = VIP として発言できます
+rs-room-modes-can-chat-subscriber = サブスクライバーとして発言できます
+rs-room-modes-can-chat-follower = フォロワーとして発言できます
+rs-room-modes-reason-subs-only = サブスク限定
+rs-room-modes-reason-emote-only = エモート限定：エモートを選んでください
+
+# Rust lane S04: shared chat, slash commands, stream pulse, sub standing, suspicious users, touch mod slider, twitch smiley style
+
+# shared_chat.rs
+rs-shared-chat-sharing-with = { $names } とチャットを共有中
+rs-shared-chat-short = チャットを共有中
+
+# slash_commands.rs
+rs-slash-commands-less-than-minute = 1分未満
+rs-slash-commands-unit-year = { $count ->
+   *[other] { $count }年
+}
+rs-slash-commands-unit-month = { $count ->
+   *[other] { $count }か月
+}
+rs-slash-commands-unit-day = { $count ->
+   *[other] { $count }日
+}
+rs-slash-commands-unit-hour = { $count ->
+   *[other] { $count }時間
+}
+rs-slash-commands-unit-minute = { $count ->
+   *[other] { $count }分
+}
+rs-slash-commands-span-two = { $a }{ $b }
+rs-slash-commands-span-three = { $a }{ $b }{ $c }
+rs-slash-commands-twitch-http-error = Twitch から HTTP { $status } が返されました
+rs-slash-commands-sign-in-required = このコマンドを使うには Twitch にサインインしてください
+rs-slash-commands-could-not-reach-twitch = Twitch に接続できませんでした: { $error }
+rs-slash-commands-twitch-answer-unreadable = Twitch からの応答を読み取れませんでした
+rs-slash-commands-twitch-unreadable = Twitch からの応答が読み取れません
+rs-slash-commands-no-twitch-user = { $login } という Twitch ユーザーは見つかりませんでした
+rs-slash-commands-no-twitch-channel = { $login } という Twitch チャンネルは見つかりませんでした
+rs-slash-commands-only-broadcaster-raid = レイドを実行できるのは配信者のみです
+rs-slash-commands-only-broadcaster-lead-mods = リードモデレーターを変更できるのは配信者のみです
+rs-slash-commands-only-broadcaster-editors = エディターを変更できるのは配信者のみです
+rs-slash-commands-only-broadcaster-unban-all = 全員の BAN を解除できるのは配信者のみです
+rs-slash-commands-followage-self = { $channel } を { $duration } フォローしています（{ $date } から）。
+rs-slash-commands-followage-user = { $user } は { $channel } を { $duration } フォローしています（{ $date } から）。
+rs-slash-commands-followage-self-not = { $channel } をフォローしていません。
+rs-slash-commands-followage-user-not = { $user } は { $channel } をフォローしていません。
+rs-slash-commands-followage-own-channel = 自分のチャンネルはフォローできません。
+rs-slash-commands-followage-unknown = { $user } が { $channel } をフォローしているか StreamNook では確認できません。Twitch はチャンネルのフォロワー情報をモデレーターにのみ公開しています。自分のフォロー状況を確認するにはユーザー名なしで /followage を実行してください。
+rs-slash-commands-follower-count = { $count ->
+   *[other] { $channel } のフォロワーは { $shown } 人です。
+}
+rs-slash-commands-follower-count-missing = Twitch から { $channel } のフォロワー数を取得できませんでした。
+rs-slash-commands-account-age = { $user } のアカウント作成から { $duration } 経過しています（作成日: { $date }）。
+rs-slash-commands-account-age-missing = Twitch から { $user } のアカウント作成日を取得できませんでした。
+rs-slash-commands-viewer-count-live = { $count ->
+   *[other] { $channel } はライブ配信中です（視聴者 { $shown } 人）。
+}
+rs-slash-commands-viewer-count-offline = { $channel } はオフラインです。
+rs-slash-commands-founders-none = { $channel } にはファウンダーがいません。
+rs-slash-commands-founder-unsubscribed = { $name }（サブスク終了）
+rs-slash-commands-founders-list = { $channel } のファウンダー（{ $count }人）: { $names }
+rs-slash-commands-founders-unreachable = ファウンダー照会に接続できませんでした: { $error }
+rs-slash-commands-founders-http-error = ファウンダー照会から HTTP { $status } が返されました
+rs-slash-commands-founders-unreadable = ファウンダー照会の応答を読み取れませんでした
+rs-slash-commands-name-history-entry = { $name }（{ $from }〜{ $to }）
+rs-slash-commands-name-history-none = { $user } の過去のユーザー名は見つかりませんでした。
+rs-slash-commands-name-history-list = { $user } の過去のユーザー名: { $names }
+rs-slash-commands-name-history-unreachable = ユーザー名履歴の照会に接続できませんでした: { $error }
+rs-slash-commands-name-history-http-error = ユーザー名履歴の照会から HTTP { $status } が返されました
+rs-slash-commands-name-history-unreadable = ユーザー名履歴の照会の応答を読み取れませんでした
+rs-slash-commands-rules-refused = Twitch がチャットルールの取得を拒否しました（{ $error }）
+rs-slash-commands-rules-none = { $channel } はチャットルールを設定していません。
+rs-slash-commands-rules-header = { $channel } のチャットルール:
+rs-slash-commands-mods-none = このチャンネルにはモデレーターがいません。
+rs-slash-commands-vips-none = このチャンネルには VIP がいません。
+rs-slash-commands-mods-list = このチャンネルのモデレーター: { $names }
+rs-slash-commands-vips-list = このチャンネルの VIP: { $names }
+rs-slash-commands-mods-unavailable = Twitch がこのチャンネルのモデレーター一覧を返しませんでした。
+rs-slash-commands-vips-unavailable = Twitch がこのチャンネルの VIP 一覧を返しませんでした。
+rs-slash-commands-mods-unavailable-in-chat = Twitch がこのチャンネルのモデレーター一覧を返しませんでした。現在チャットにいる人: { $names }
+rs-slash-commands-vips-unavailable-in-chat = Twitch がこのチャンネルの VIP 一覧を返しませんでした。現在チャットにいる人: { $names }
+rs-slash-commands-mods-sign-in = このチャンネルのモデレーター一覧を見るにはサインインしてください。
+rs-slash-commands-vips-sign-in = このチャンネルの VIP 一覧を見るにはサインインしてください。
+rs-slash-commands-mods-sign-in-in-chat = このチャンネルのモデレーター一覧を見るにはサインインしてください。現在チャットにいる人: { $names }
+rs-slash-commands-vips-sign-in-in-chat = このチャンネルの VIP 一覧を見るにはサインインしてください。現在チャットにいる人: { $names }
+rs-slash-commands-shared-chat-none = { $channel } は共有チャットに参加していません。
+rs-slash-commands-shared-chat-host = { $name }（ホスト）
+rs-slash-commands-shared-chat-list = { $channel } の共有チャット参加チャンネル: { $names }
+rs-slash-commands-shared-chat-error = 共有チャットセッションを読み取れませんでした: { $error }
+rs-slash-commands-raid-none-live = フォロー中のチャンネルで現在ライブ配信中のものはありません。
+rs-slash-commands-raid-live-header = { $count ->
+   *[other] フォロー中の { $count } チャンネルが配信中です。/raid <チャンネル> でレイドできます:
+}
+rs-slash-commands-raid-candidate = { $count ->
+   *[other] { $channel }（視聴者 { $shown } 人）
+}
+rs-slash-commands-raid-candidate-game = { $count ->
+   *[other] { $channel }（視聴者 { $shown } 人、{ $game }）
+}
+rs-slash-commands-raid-more = …ほか { $count } 件（視聴者数の少ない順）。
+rs-slash-commands-rewards-sign-in-required = Twitch 報酬アカウントでのサインインが必要です（設定、アカウント）
+rs-slash-commands-session-check-failed = Twitch セッションを確認できませんでした
+rs-slash-commands-rewards-sign-in-expired = Twitch 報酬アカウントのセッション期限が切れました。設定、アカウントからサインインし直してください
+rs-slash-commands-gql-needs-update = { $action }: Twitch の仕様が変更されたため StreamNook のアップデートが必要です
+rs-slash-commands-gql-twitch-problem = { $action }: Twitch 側で問題が発生しました。もう一度お試しください
+rs-slash-commands-gql-error-detail = { $action }（{ $detail }）
+rs-slash-commands-gql-refused = { $action }: Twitch に拒否されました
+rs-slash-commands-gql-reason = { $action }: { $reason }
+rs-slash-commands-role-err-permission = このチャンネルでの権限がありません
+rs-slash-commands-role-err-user-not-found = そのユーザーは存在しません
+rs-slash-commands-role-err-already-editor = すでにエディターです
+rs-slash-commands-role-err-not-editor = エディターではありません
+rs-slash-commands-role-err-not-mod = 先にモデレーターである必要があります
+rs-slash-commands-role-err-already-role = すでにそのロールを持っています
+rs-slash-commands-role-err-not-role = そのロールを持っていません
+rs-slash-commands-role-err-banned = このチャンネルで BAN されています
+rs-slash-commands-raid-send-failed = レイドを開始できませんでした
+rs-slash-commands-raid-err-none = カウントダウン中のレイドがありません。/raid <チャンネル> で開始してください
+rs-slash-commands-raid-err-already-gone = レイドはすでに実行されました
+rs-slash-commands-rewards-wrong-account = Twitch 報酬アカウントがこのチャンネルとは別のアカウントになっています
+rs-slash-commands-lead-mod-add-failed = リードモデレーターを追加できませんでした
+rs-slash-commands-lead-mod-remove-failed = リードモデレーターを解除できませんでした
+rs-slash-commands-editor-add-failed = エディターを追加できませんでした
+rs-slash-commands-editor-remove-failed = エディターを解除できませんでした
+rs-slash-commands-poll-refused = Twitch が投票の取得を拒否しました（{ $error }）
+rs-slash-commands-poll-pick-option = 選択肢を指定してください: { $options }
+rs-slash-commands-poll-option-count = { $count ->
+   *[other] この投票の選択肢は { $count } 件です
+}
+rs-slash-commands-poll-no-match = 「{ $query }」に一致する選択肢はありません
+rs-slash-commands-poll-ambiguous = 「{ $query }」に複数の選択肢が一致します。番号で指定してください
+rs-slash-commands-delete-refused-404 = Twitch はこのメッセージを削除できません。アナウンス、6時間以上前のメッセージ、配信者や他のモデレーターのメッセージは削除不可です。消す必要がある場合は /clear でチャット全体を削除してください。
+rs-slash-commands-delete-refused-403 = メッセージを削除するにはこのチャンネルのモデレーターである必要があります。
+rs-slash-commands-delete-refused-401 = モデレーション権限の再認証が必要です。Twitch からサインアウトしてサインインし直してください。
+rs-slash-commands-delete-failed = メッセージを削除できませんでした: { $error }
+rs-slash-commands-mass-unban-already-running = このチャンネルではすでに一括 BAN 解除が実行中です。/massunban stop で停止できます
+rs-slash-commands-mass-unban-progress = 現在 { $unbanned } 人の BAN を解除しました…
+rs-slash-commands-mass-unban-stopped = { $unbanned } 人解除したところで一括 BAN 解除を停止しました。
+rs-slash-commands-mass-unban-stopped-with-failed = { $unbanned } 人解除したところで一括 BAN 解除を停止しました（{ $failed } 人は解除失敗）。
+rs-slash-commands-mass-unban-done = 一括 BAN 解除が完了しました: { $unbanned } 人を解除しました。
+rs-slash-commands-mass-unban-done-with-failed = 一括 BAN 解除が完了しました: { $unbanned } 人を解除しました（{ $failed } 人は解除失敗）。
+rs-slash-commands-mass-unban-error = { $unbanned } 人解除したところで一括 BAN 解除が停止しました: { $error }
+rs-slash-commands-low-trust-empty = このチャンネルでは監視対象・制限対象のユーザーはまだ検出されていません。Twitch から報告されるとここに表示されます。
+rs-slash-commands-low-trust-header = { $count ->
+   *[other] このチャンネルの要注意ユーザー（{ $count }人）:
+}
+rs-slash-commands-low-trust-status-restricted = 制限中
+rs-slash-commands-low-trust-status-monitored = 監視中
+rs-slash-commands-low-trust-no-messages = { $name }（{ $status }）: 最近のメッセージなし
+rs-slash-commands-low-trust-messages = { $name }（{ $status }）: { $messages }
+rs-slash-commands-highlight-uptime = 配信時間 { $uptime }
+rs-slash-commands-highlights-open-failed = ハイライトファイルを開けませんでした: { $error }
+rs-slash-commands-highlights-write-failed = ハイライトを書き込めませんでした: { $error }
+rs-slash-commands-highlight-saved = 配信 { $uptime } 時点のハイライトを保存しました。/openstreamhighlights で一覧を表示できます。
+rs-slash-commands-highlight-saved-offline = ハイライトを保存しました（配信はオフラインのようです）。/openstreamhighlights で一覧を表示できます。
+rs-slash-commands-export-name-rule = 英数字・スペース・-・_ のシンプルなファイル名に .txt、.csv、.log、.md、.json の拡張子を付けてください（省略時は .txt）
+rs-slash-commands-export-open-failed = { $path } を開けませんでした: { $error }
+rs-slash-commands-raw-usage = 使い方: /raw <IRC行>
+rs-slash-commands-raw-single-line = raw 行は1行で入力してください
+rs-slash-commands-raw-too-long = IRC 行は 510 バイト以内にする必要があります
+rs-slash-commands-raw-blocked-verb = { $verb } はチャット接続を壊すため /raw では送信できません
+rs-slash-commands-raw-part = 生の PART を送ると StreamNook が把握しないままチャットから抜けてしまいます。チャットを閉じるには /part を使ってください
+rs-slash-commands-raw-join = 生の JOIN を送ると StreamNook に表示されないチャットが開きます。チャットを開くには /join を使ってください
+
+# stream_pulse.rs
+rs-stream-pulse-span-waiting-viewers = 視聴者が入るとグラフを開始します
+rs-stream-pulse-span-starts-soon = まもなくグラフを開始します
+rs-stream-pulse-span-min = 直近 { $minutes } 分
+rs-stream-pulse-span-hr = 直近 { $hours } 時間
+rs-stream-pulse-span-hr-min = 直近 { $hours } 時間 { $minutes } 分
+rs-stream-pulse-chat-quiet = チャットは静かです
+rs-stream-pulse-chat-rate = チャット { $rate } 件/分
+rs-stream-pulse-watching = { $count } 人が視聴中
+rs-stream-pulse-peak = 最大 { $count }
+rs-stream-pulse-spoken-with-peak = { $trend ->
+    [up] { $viewers }、増加中、{ $peak }。{ $chat }。
+    [down] { $viewers }、減少中、{ $peak }。{ $chat }。
+   *[flat] { $viewers }、{ $peak }。{ $chat }。
+}
+rs-stream-pulse-spoken-no-peak = { $trend ->
+    [up] { $viewers }、増加中。{ $chat }。
+    [down] { $viewers }、減少中。{ $chat }。
+   *[flat] { $viewers }。{ $chat }。
+}
+rs-stream-pulse-spoken-chat-only = { $chat }。
+rs-stream-pulse-board-quiet = チャットはひと息ついています
+rs-stream-pulse-board-empty = エモートはまだありません
+rs-stream-pulse-board-emote-item = { $count ->
+   *[other] { $name }、{ $shown }人
+}
+rs-stream-pulse-board-spoken = この1分の人気エモート: { $items }
+
+# sub_standing.rs
+rs-sub-standing-next-badge-months = { $left ->
+   *[other] { $target }か月バッジまであと{ $left }か月
+}
+rs-sub-standing-next-badge-years = { $left ->
+   *[other] { $target }年バッジまであと{ $left }か月
+}
+rs-sub-standing-months = { $count ->
+   *[other] { $count }か月
+}
+rs-sub-standing-tier = ティア { $tier }
+rs-sub-standing-streak = { $count }か月連続
+rs-sub-standing-gifted-by = { $name } からのギフト
+rs-sub-standing-gifted = ギフト
+rs-sub-standing-founder = ファウンダー
+rs-sub-standing-prime = Prime
+rs-sub-standing-subscribed-to = { $channel } にサブスク中
+rs-sub-standing-past-subscriber = 元サブスクライバー
+rs-sub-standing-months-total = { $count ->
+   *[other] 累計{ $count }か月
+}
+rs-sub-standing-not-subscribed-to = { $channel } 未サブスク
+rs-sub-standing-gift-a-sub = サブスクをギフト
+rs-sub-standing-gift-user-to-channel = { $recipient } に { $channel } のサブスクをギフト
+rs-sub-standing-gift-user = { $recipient } にサブスクをギフト
+rs-sub-standing-months-unit = { $count ->
+   *[other] か月
+}
+
+# suspicious_users.rs
+rs-suspicious-users-monitor = 監視
+rs-suspicious-users-monitor-spoken = 監視: モデレーター向けに要注意マークを表示
+rs-suspicious-users-monitor-done = 監視中に設定しました
+rs-suspicious-users-restrict = 制限
+rs-suspicious-users-restrict-spoken = 制限: モデレーターだけにメッセージを表示
+rs-suspicious-users-restrict-done = 制限中に設定しました
+rs-suspicious-users-clear = 解除
+rs-suspicious-users-clear-spoken = 解除: 通常の視聴者として扱う
+rs-suspicious-users-clear-done = 監視・制限を解除しました
+rs-suspicious-users-likely-ban-evader = BAN 回避の可能性（高）
+rs-suspicious-users-possible-ban-evader = BAN 回避の可能性あり
+rs-suspicious-users-flagged-ban-evader = BAN 回避として検出
+rs-suspicious-users-banned-other-channels = { $count ->
+   *[other] 他の { $count } チャンネルで BAN 済み
+}
+rs-suspicious-users-banned-shared-channel = BAN リスト共有チャンネルで BAN 済み
+rs-suspicious-users-flagged-suspicious = Twitch により不審なユーザーとして検出
+rs-suspicious-users-manually-added = モデレーターが追加
+rs-suspicious-users-status-restricted = 制限中
+rs-suspicious-users-status-monitored = 監視中
+
+# touch_mod_slider.rs
+rs-touch-mod-slider-delete = メッセージを削除
+rs-touch-mod-slider-delete-user = { $name } のメッセージを削除
+rs-touch-mod-slider-ban = BAN
+rs-touch-mod-slider-ban-user = { $name } を BAN
+rs-touch-mod-slider-timeout = { $duration } タイムアウト
+rs-touch-mod-slider-timeout-user = { $name } を { $duration } タイムアウト
+rs-touch-mod-slider-cancel = 離してキャンセル
+rs-touch-mod-slider-start-further-right = モデレートするにはもっと右から開始
+rs-touch-mod-slider-start-further-left = モデレートするにはもっと左から開始
+rs-touch-mod-slider-hold-ban = 長押しで BAN、離してキャンセル
+rs-touch-mod-slider-nudge-left = メッセージを左にスワイプしてモデレート
+rs-touch-mod-slider-nudge-right = メッセージを右にスワイプしてモデレート
+rs-touch-mod-slider-keep-one-timeout = タイムアウト時間は少なくとも1つ残してください。
+rs-touch-mod-slider-timeout-limits = 最大8件まで設定できます（各1秒〜14日）。
+
+# twitch_smiley_style.rs
+rs-twitch-smiley-style-failed = Twitch で顔文字スタイルを変更できませんでした。しばらくしてからもう一度お試しください。
+rs-twitch-smiley-style-unconfirmed = Twitch 側で変更がまだ反映されていません。確認でき次第ここに表示されます。
+rs-twitch-smiley-style-needs-prime = この顔文字スタイルは Twitch Prime または Turbo で利用できます。
+
+# Slash command dispatch (Rust)
+
+rs-slash-dispatch-help-header-phone = コマンド（詳細は /help <command>、またはエモートピッカー左のコマンドボタンから確認できます）:
+rs-slash-dispatch-help-header-desktop = コマンド（詳細は /help <command>、またはメッセージ入力欄の笑顔アイコンにあるエモートメニュー内の「コマンド」から確認できます）:
+rs-slash-dispatch-help-unknown = /{ $name } というコマンドはありません。/help ですべて一覧表示できます。
+rs-slash-dispatch-help-desktop-only = /{ $name } はデスクトップアプリで使えます。
+rs-slash-dispatch-help-aliases = 別名: { $aliases }
+rs-slash-dispatch-help-examples = 例: { $examples }
+
+rs-slash-dispatch-chain-max-steps = /chain は最大 { $count } ステップまでです
+rs-slash-dispatch-foreach-missing-placeholder = 各項目を入れる位置に $ を置いてください（例: /foreach a,b /shoutout $）
+rs-slash-dispatch-foreach-max-items = /foreach は最大 { $count } 件までです
+
+# JSON value type names for /setting set type mismatch messages
+rs-slash-dispatch-type-empty = 空
+rs-slash-dispatch-type-list = リスト
+rs-slash-dispatch-type-number = 数値
+rs-slash-dispatch-type-string = 文字列
+rs-slash-dispatch-type-boolean = 真偽値
+rs-slash-dispatch-type-object = オブジェクト
+
+rs-slash-dispatch-pin-usage = /pin にはメッセージ ID、ユーザー名、または送信するメッセージが必要です
+rs-slash-dispatch-no-recent-message = このチャットに { $user } の最近のメッセージはありません
+
+rs-slash-dispatch-lookup-failed = { $user } を検索できませんでした: { $error }
+
+rs-slash-dispatch-confirm-no-script-generic = このコマンドは確認が必要なため、/chain・/foreach・/timer・/runin からは実行できません。チャット入力欄に直接入力してください。
+rs-slash-dispatch-confirm-no-script = /{ $name } は確認が必要なため、/chain・/foreach・/timer・/runin からは実行できません。チャット入力欄に直接入力してください。
+rs-slash-dispatch-confirm-prompt = { $prompt } 確認するには 20 秒以内に同じコマンドをもう一度実行してください。
+
+rs-slash-dispatch-sign-in-to-send = メッセージを送るには Twitch にサインインしてください
+rs-slash-dispatch-twitch-dropped = Twitch に破棄されました
+rs-slash-dispatch-not-sent = { $channel } に送信されませんでした: { $reason }
+rs-slash-dispatch-not-sent-chat = チャットに送信されませんでした: { $reason }
+rs-slash-dispatch-unavailable-on-platform = /{ $cmd } は { $platform } では利用できません。
+
+rs-slash-dispatch-custom-missing-args =
+    { $count ->
+       *[other] /{ $cmd } には引数 { $args } が必要です
+    }
+rs-slash-dispatch-custom-empty = /{ $cmd } の展開結果が空のメッセージになりました
+rs-slash-dispatch-desktop-only = /{ $cmd } はデスクトップアプリで使えます
+rs-slash-dispatch-usage = 使い方: { $usage }
+rs-slash-dispatch-command-failed-bare = /{ $cmd } に失敗しました
+rs-slash-dispatch-command-failed = コマンドに失敗しました: { $error }
+rs-slash-dispatch-trigger-missing-args =
+    { $count ->
+       *[other] トリガー「{ $trigger }」には引数 { $args } が必要です
+    }
+rs-slash-dispatch-trigger-empty = トリガー「{ $trigger }」の展開結果が空のメッセージになりました
+
+rs-slash-dispatch-user-not-found = ユーザー { $user } が見つかりません
+rs-slash-dispatch-channel-flag-max = --channel で指定できるチャットは一度に最大 { $count } 件です
+rs-slash-dispatch-channel-not-found = チャンネル { $channel } が見つかりません
+rs-slash-dispatch-mod-in-rooms = { $rooms } で { $done }
+
+rs-slash-dispatch-song-listening = 曲を聴き取って判定しています...
+rs-slash-dispatch-chat-cleared = チャットを消去しました
+rs-slash-dispatch-slow-enabled = スローモードをオンにしました（{ $seconds }秒）
+rs-slash-dispatch-slow-disabled = スローモードをオフにしました
+rs-slash-dispatch-followers-enabled = フォロワー限定モードをオンにしました
+rs-slash-dispatch-followers-disabled = フォロワー限定モードをオフにしました
+rs-slash-dispatch-subscribers-enabled = サブスクライバー限定モードをオンにしました
+rs-slash-dispatch-subscribers-disabled = サブスクライバー限定モードをオフにしました
+rs-slash-dispatch-uniquechat-enabled = ユニークチャットモードをオンにしました
+rs-slash-dispatch-uniquechat-disabled = ユニークチャットモードをオフにしました
+rs-slash-dispatch-emoteonly-enabled = エモート限定モードをオンにしました
+rs-slash-dispatch-emoteonly-disabled = エモート限定モードをオフにしました
+
+rs-slash-dispatch-shoutout-done = { $user } にシャウトアウトを送りました
+rs-slash-dispatch-mod-added = { $user } をモデレーターにしました
+rs-slash-dispatch-mod-removed = { $user } のモデレーターを解除しました
+rs-slash-dispatch-vip-added = { $user } を VIP にしました
+rs-slash-dispatch-vip-removed = { $user } の VIP を解除しました
+rs-slash-dispatch-blocked-user = { $user } をブロックしました
+rs-slash-dispatch-unblocked-user = { $user } のブロックを解除しました
+
+rs-slash-dispatch-commercial-started = { $seconds } 秒の広告を開始しました
+rs-slash-dispatch-marker-created = 配信マーカーを作成しました
+rs-slash-dispatch-color-login-required = 色を変更するにはログインが必要です
+rs-slash-dispatch-color-changed = チャットの色を { $color } に変更しました
+rs-slash-dispatch-color-failed = 色を変更できませんでした: { $error }
+rs-slash-dispatch-whisper-sent = { $user } にウィスパーを送信しました
+
+rs-slash-dispatch-disconnected = チャットから切断しました
+rs-slash-dispatch-disconnected-kept =
+    { $count ->
+       *[other] チャットから切断しました。オートメーションが { $count } 件のチャットを開いたままにしています
+    }
+rs-slash-dispatch-stayed-connected = 別のチャットウィンドウが使用中のため、チャット接続を維持しました
+rs-slash-dispatch-stayed-connected-kept =
+    { $count ->
+       *[other] 別のチャットウィンドウが使用中のため、チャット接続を維持しました。オートメーションが { $count } 件のチャットを開いたままにしています
+    }
+rs-slash-dispatch-disconnect-failed = チャットから切断できませんでした: { $error }
+
+rs-slash-dispatch-open-channel-for-cmd = /{ $cmd }: 先にチャンネルを開いてください
+rs-slash-dispatch-monitor-on = { $user } の監視を開始しました
+rs-slash-dispatch-monitor-off = { $user } の監視を停止しました
+rs-slash-dispatch-restrict-on = { $user } を制限しました
+rs-slash-dispatch-restrict-off = { $user } の制限を解除しました
+rs-slash-dispatch-warn-sent = { $user } に警告を送信しました
+rs-slash-dispatch-shield-on = シールドモードを有効にしました
+rs-slash-dispatch-shield-off = シールドモードを無効にしました
+rs-slash-dispatch-cleared-local = このチャットのメッセージを消去しました（自分の表示のみ）。
+
+rs-slash-dispatch-openurl-refused-scheme = { $scheme }: URL を開くのを拒否しました
+rs-slash-dispatch-openurl-failed = { $target } を開けませんでした: { $error }
+rs-slash-dispatch-openurl-invalid = 有効な URL ではありません: { $target }
+
+rs-slash-dispatch-reply-no-whisper = まだ返信できるウィスパーがありません
+rs-slash-dispatch-usage-reply = 使い方: /r <message>（{ $name } への返信）
+rs-slash-dispatch-user-could-not-find = { $name } が見つかりませんでした
+
+rs-slash-dispatch-no-channel-open = 開いているチャンネルがありません。
+rs-slash-dispatch-chatters-unavailable = このチャンネルではチャット参加者数を取得できません。
+rs-slash-dispatch-chatters-count =
+    { $count ->
+       *[other] { $shown } 人がチャットに接続しています。
+    }
+rs-slash-dispatch-chatters-failed = チャット参加者数を取得できませんでした: { $error }
+
+rs-slash-dispatch-ignore-added = すべての場所で { $user } を非表示にします。解除は 設定 > チャット > 非表示メッセージ から行えます。
+rs-slash-dispatch-uptime-failed = チャンネルが配信中か確認できませんでした: { $error }
+rs-slash-dispatch-uptime-offline = このチャンネルはオフラインです。
+rs-slash-dispatch-uptime-live = { $name } は { $uptime } 配信中です。
+rs-slash-dispatch-uptime-live-this-channel = このチャンネルは { $uptime } 配信中です。
+
+rs-slash-dispatch-no-active-channel = /{ $cmd }: アクティブなチャンネルがありません
+rs-slash-dispatch-emotes-refreshed = エモートを再読み込みしました（{ $count } 件読み込み済み）。
+rs-slash-dispatch-refresh-failed = /refresh に失敗しました: { $error }
+rs-slash-dispatch-mod-only = /{ $cmd } はモデレーター専用コマンドです
+rs-slash-dispatch-undo-none = /undo: このチャンネルに取り消せる nuke がありません。
+rs-slash-dispatch-undo-cannot-restore = /undo: 削除された { $count } 件のメッセージは復元できません。Twitch ではメッセージ削除の取り消しができません。
+rs-slash-dispatch-undo-reversed = /undo で「{ $pattern }」の nuke を取り消しました: { $unbanned }/{ $total } 人の BAN を解除しました。
+
+rs-slash-dispatch-banid-numeric = ユーザー ID は数字で入力してください。/ban を使いますか？
+rs-slash-dispatch-banid-done = ユーザー ID { $id } を BAN しました
+rs-slash-dispatch-ban-failed = BAN に失敗しました: { $error }
+
+rs-slash-dispatch-term-needs-phrase = /{ $cmd } には語句が必要です
+rs-slash-dispatch-term-blocked = 「{ $phrase }」をブロックしました
+rs-slash-dispatch-term-unblocked = 「{ $phrase }」のブロックを解除しました
+
+rs-slash-dispatch-pin-sign-in = /pin: メッセージを送るにはサインインしてください
+rs-slash-dispatch-pinned-for = { $seconds } 秒間ピン留めしました
+rs-slash-dispatch-pinned = メッセージをピン留めしました
+rs-slash-dispatch-unpinned = ピン留めを解除しました
+
+rs-slash-dispatch-remind-none-to-clear = 削除するリマインダーがありません。
+rs-slash-dispatch-remind-cleared =
+    { $count ->
+       *[other] リマインダーを { $count } 件削除しました。
+    }
+rs-slash-dispatch-remind-not-found = リマインダー #{ $index } はありません。/remind list で一覧を確認してください。
+rs-slash-dispatch-remind-removed = リマインダー #{ $index } を削除しました。
+rs-slash-dispatch-remind-enabled = リマインダー #{ $index } を有効にしました。
+rs-slash-dispatch-remind-disabled = リマインダー #{ $index } を無効にしました。
+rs-slash-dispatch-remind-now-no-channel = /remind now: 投稿先のアクティブなチャンネルがありません
+rs-slash-dispatch-remind-set-fallback = リマインダーを設定しました
+rs-slash-dispatch-remind-created = { $summary }（#{ $index }）。管理は /remind list から行えます。
+
+rs-slash-dispatch-nuke-stopped = /nuke: 実行中の監視ウィンドウ { $count } 件を停止しました
+rs-slash-dispatch-nuke-nothing-running = /nuke: このチャンネルで実行中のものはありません
+rs-slash-dispatch-nuke-no-chat = /nuke: このチャンネルのチャットが接続されていません。
+rs-slash-dispatch-nuke-summary = /nuke: { $messages } 件のメッセージ、{ $users } 人のユーザー
+rs-slash-dispatch-nuke-failed = /nuke: { $users } 人中 { $failed } 人に失敗しました: { $error }
+
+rs-slash-dispatch-automations-on = オートメーションはオンです
+rs-slash-dispatch-automations-test = オートメーションはテストモードです（ルールは実行内容のプレビューのみ表示します）
+rs-slash-dispatch-automations-off = オートメーションはオフです
+rs-slash-dispatch-automations-kept =
+    { $count ->
+       *[other] { $count } 件のチャットを開いたままにしています
+    }
+rs-slash-dispatch-status-pair = { $a }。{ $b }
+rs-slash-dispatch-status-triple = { $a }。{ $b }。{ $c }
+
+rs-slash-dispatch-category-not-found = 「{ $name }」というカテゴリーが見つかりません
+rs-slash-dispatch-category-not-found-suggest = 「{ $name }」というカテゴリーが見つかりません。候補: { $suggestions }
+rs-slash-dispatch-staff-only = /{ $cmd } はモデレーターと配信者専用です
+rs-slash-dispatch-broadcaster-only = /{ $cmd } はこのチャンネルの配信者専用です
+
+rs-slash-dispatch-gift-own-channel = 自分のチャンネルではサブスクをギフトできません
+rs-slash-dispatch-gift-title = { $channel } にサブスクをギフト
+rs-slash-dispatch-gift-opened-qty = { $channel } のサブスクページを開きました。「サブスクをギフト」を選び、{ $count } 件を指定してください。支払いは Twitch 上で行われます。
+rs-slash-dispatch-gift-opened = { $channel } のサブスクページを開きました。そこで「サブスクをギフト」を選んでください。支払いは Twitch 上で行われます。
+
+rs-slash-dispatch-reply-no-recent = このチャットに返信できる { $user } の最近のメッセージはありません
+rs-slash-dispatch-sign-in-to-reply = 返信するには Twitch にサインインしてください
+rs-slash-dispatch-unignore-done = { $user } の非表示を解除しました。
+rs-slash-dispatch-no-twitch-channel = { $channel } という Twitch チャンネルはありません
+rs-slash-dispatch-joined-dock = ドックで { $channel } のチャットに参加しました
+rs-slash-dispatch-reconnecting = チャットに再接続しています...
+rs-slash-dispatch-reconnected = チャットに再接続しました。
+rs-slash-dispatch-no-twitch-user = { $user } という Twitch ユーザーはいません
+rs-slash-dispatch-invalid-color = 「{ $value }」は有効な色ではありません。orange などの色名か、#ff8800 のような 16 進カラーコードを指定してください
+rs-slash-dispatch-setcolor-reset = { $user } のユーザー名カラーを元に戻しました。
+rs-slash-dispatch-setcolor-set = 自分の画面で { $user } の名前を { $color } で表示します。
+rs-slash-dispatch-setname-reset = { $user } を元の名前で表示するように戻しました。
+rs-slash-dispatch-setname-set = 自分の画面で { $user } を「{ $nickname }」として表示します。
+
+rs-slash-dispatch-open-channel-first = 先にチャンネルを開いてください
+rs-slash-dispatch-emoteinfo-failed = このチャンネルのエモートを読み取れませんでした: { $error }
+rs-slash-dispatch-emoteinfo-not-loaded = このチャンネルのエモートはまだ読み込まれていません。
+rs-slash-dispatch-emoteinfo-loaded = { $channel } の読み込み済みエモート: { $counts }。/refresh で再取得できます。
+rs-slash-dispatch-raw-sent = 送信しました: { $line }
+
+rs-slash-dispatch-debug-env-dev = StreamNook { $version }（開発ビルド） / { $system }
+rs-slash-dispatch-debug-env-release = StreamNook { $version }（リリースビルド） / { $system }
+rs-slash-dispatch-debug-env-settings = 設定フォルダ: { $path }
+rs-slash-dispatch-debug-env-chat-logs = チャットログ: { $path }
+rs-slash-dispatch-debug-chat-empty = チャット接続イベントはまだありません。
+rs-slash-dispatch-debug-chat-header = 最近のチャット接続イベント:
+rs-slash-dispatch-debug-eventsub-connected = EventSub に接続中です（セッション { $session }）。
+rs-slash-dispatch-debug-eventsub-connected-unknown = EventSub に接続中です（セッション不明）。
+rs-slash-dispatch-debug-eventsub-disconnected = EventSub は未接続です。
+rs-slash-dispatch-debug-logging-on = 詳細ログ記録はオンです。
+rs-slash-dispatch-debug-logging-off = 詳細ログ記録はオフです。
+
+rs-slash-dispatch-role-broadcaster = 配信者
+rs-slash-dispatch-role-moderator = モデレーター
+rs-slash-dispatch-role-vip = VIP
+rs-slash-dispatch-role-viewer = 視聴者
+rs-slash-dispatch-debug-limits = ここでの権限は「{ $role }」です: { $window_seconds } 秒あたり { $per_window } 件（使用済み { $used } 件、オートメーション送信は 35 秒間カウント）、最小間隔 { $spacing_ms } ms。
+rs-slash-dispatch-debug-limits-slow = ここでの権限は「{ $role }」です: { $window_seconds } 秒あたり { $per_window } 件（使用済み { $used } 件、オートメーション送信は 35 秒間カウント）、最小間隔 { $spacing_ms } ms、スローモード { $slow_seconds } 秒。
+
+rs-slash-dispatch-exporttext-added = { $path } に追記しました
+rs-slash-dispatch-away-with-message = 離席中: { $message }
+rs-slash-dispatch-away = 離席中です
+rs-slash-dispatch-back = 戻りました
+rs-slash-dispatch-script-max-depth = コマンドの入れ子は 3 段階までです
+
+rs-slash-dispatch-local-mod-on = モデレーターと配信者のメッセージのみ表示しています。この表示は自分にだけ見えます。
+rs-slash-dispatch-local-mod-off = モデレーター限定表示をオフにしました。この表示は自分にだけ見えます。
+rs-slash-dispatch-local-sub-on = サブスクライバー・モデレーター・配信者のメッセージのみ表示しています。この表示は自分にだけ見えます。
+rs-slash-dispatch-local-sub-off = サブスクライバー限定表示をオフにしました。この表示は自分にだけ見えます。
+rs-slash-dispatch-local-ascii-on = 半角 ASCII のメッセージのみ表示しています。この表示は自分にだけ見えます。
+rs-slash-dispatch-local-ascii-off = ASCII 限定表示をオフにしました。この表示は自分にだけ見えます。
+rs-slash-dispatch-local-r9k-on = このチャットで重複メッセージを折りたたんでいます。この表示は自分にだけ見えます。
+rs-slash-dispatch-local-r9k-off = ローカル重複折りたたみをオフにしました。この表示は自分にだけ見えます。
+
+rs-slash-dispatch-purged = { $user } のメッセージをパージしました
+rs-slash-dispatch-modlogs-shown = モデレーションログを表示しました
+rs-slash-dispatch-modlogs-hidden = モデレーションログを非表示にしました
+rs-slash-dispatch-goal-opened = クリエイターゴールページを開きました。目標の作成と編集は Twitch 上でのみ行えます。
+rs-slash-dispatch-sharedchat-opened = 配信マネージャーを開きました。共有チャットはそちらの Stream Together から開始できます。
+rs-slash-dispatch-massunban-stopping = 一括 BAN 解除を停止しています...
+rs-slash-dispatch-massunban-not-running = 実行中の一括 BAN 解除はありません。
+rs-slash-dispatch-massunban-confirm = このチャンネルのすべての永久 BAN を解除します。この操作は取り消せません。
+rs-slash-dispatch-massunban-started = 一括 BAN 解除を開始しました（毎秒約 3 件）。/massunban stop で停止します。
+rs-slash-dispatch-editor-confirm = エディターは配信タイトル・カテゴリー・広告などを変更できます。{ $user } をエディターにしますか？
+
+rs-slash-dispatch-timer-canceled =
+    { $count ->
+       *[other] タイマーを { $count } 件キャンセルしました。
+    }
+rs-slash-dispatch-timer-none = ここで待機中のタイマーはありません。
+rs-slash-dispatch-timer-max-delay = タイマーの待機時間は最大 24 時間までです
+rs-slash-dispatch-timer-max-depth = タイマーの入れ子は 3 段階までです
+rs-slash-dispatch-timer-max-count = 同時に待機できるタイマーは最大 { $count } 件までです
+rs-slash-dispatch-timer-scheduled = { $delay } 後に実行: { $line }（/timer stop でキャンセル）
+
+rs-slash-dispatch-setting-use-favorite = お気に入りの変更には /favorite と /unfavorite を使ってください
+rs-slash-dispatch-setting-not-found = { $name } という設定はありません
+rs-slash-dispatch-setting-badge-list = バッジの並び順やサービスの変更は 設定 > チャット > バッジの並び順 から行ってください。
+rs-slash-dispatch-setting-reset-default = { $name } を既定値に戻しました
+rs-slash-dispatch-setting-no-default = { $name } には戻せる既定値がありません
+rs-slash-dispatch-setting-wrong-type = { $name } には { $got } ではなく { $want } を指定してください
+
+rs-slash-dispatch-favorite-unknown-channel = どのチャンネルか特定できませんでした
+rs-slash-dispatch-favorite-need-channel = /{ $cmd }: チャンネルを指定するか開いてください
+rs-slash-dispatch-favorite-already = { $name } はすでにお気に入りに登録されています
+rs-slash-dispatch-favorite-not = { $name } はお気に入りに登録されていません
+rs-slash-dispatch-favorite-failed = { $name } のお気に入りを変更できませんでした
+rs-slash-dispatch-favorite-added = { $name } をお気に入りに追加しました
+rs-slash-dispatch-favorite-removed = { $name } をお気に入りから削除しました
+
+rs-slash-dispatch-seventv-expired = 7TV セッションの有効期限が切れました。7TV アカウントを再接続してください。
+rs-slash-dispatch-seventv-request-failed = 7TV のリクエストに失敗しました。
+rs-slash-dispatch-seventv-tag-animated = [アニメーション]
+rs-slash-dispatch-seventv-tag-zero-width = [ゼロ幅]
+rs-slash-dispatch-seventv-sign-in-desktop = エモートを管理するには、設定・プロフィールで 7TV にサインインしてください。
+rs-slash-dispatch-seventv-sign-in-phone = エモートを管理するには、マイページ・コスメで 7TV にサインインしてください。
+rs-slash-dispatch-seventv-search-empty = 「{ $query }」に一致する 7TV エモートはありません。
+rs-slash-dispatch-seventv-search-results = 「{ $query }」の 7TV エモート: { $results }。/7tv add <id> で追加できます。
+rs-slash-dispatch-seventv-cant-edit-desktop = { $login } の 7TV エモートを編集できません。設定・プロフィールからエディター権限のある 7TV アカウントでサインインしてください。
+rs-slash-dispatch-seventv-cant-edit-phone = { $login } の 7TV エモートを編集できません。マイページ・コスメからエディター権限のある 7TV アカウントでサインインしてください。
+rs-slash-dispatch-seventv-no-active-set = { $login } には有効な 7TV エモートセットがありません
+rs-slash-dispatch-seventv-not-found = 「{ $name }」という 7TV エモートが見つかりません。/7tv search { $name } を試してください
+rs-slash-dispatch-seventv-added = { $channel } の 7TV エモートに { $emote } を追加しました。
+rs-slash-dispatch-seventv-not-in-set = { $name } は { $channel } の 7TV エモートにありません
+rs-slash-dispatch-seventv-removed = { $channel } の 7TV エモートから { $emote } を削除しました。
+rs-slash-dispatch-seventv-renamed = { $old } を { $new } に名前変更しました。
+
+# Unban requests and whispers (Rust)
+rs-unban-requests-not-receiving = このチャンネルはBAN解除リクエストを受け付けていません
+rs-unban-requests-already-handled = このリクエストはすでに別の人が対応済みです
+rs-unban-requests-not-allowed = BAN解除リクエストに回答できるのはこのチャンネルのモデレーターだけです
+rs-unban-requests-other = Twitch で受け付けられませんでした。もう一度お試しください
+rs-unban-requests-sign-in-first = 先に Twitch にサインインしてください
+rs-whisper-gql-rate-limited = Twitch からリクエストのペースを落とすよう求められました。
+rs-whisper-gql-integrity = Twitch のセキュリティチェックによりリクエストが拒否されました。
+rs-whisper-gql-unauthorized = twitch.tv のセッションが拒否されました。
+rs-whisper-gql-network = Twitch に接続できませんでした: { $error }
+rs-whisper-gql-shape = Twitch から予期しない形式の応答が返されました: { $error }
+rs-whisper-gql-other = Twitch がリクエストを拒否しました: { $error }
+rs-whisper-inbox-privacy-prevent = 送信できません: 相手のプライバシー設定により、あなたからのウィスパーを受信できないようになっています。
+rs-whisper-inbox-verified-phone = 送信できません: ウィスパーを送るには、Twitch アカウントに認証済みの電話番号が必要です。
+rs-whisper-inbox-could-not-reach = Twitch に接続できませんでした。接続を確認してもう一度お試しください。
+rs-whisper-inbox-session-expired = 送信できません: セッションの有効期限が切れました。もう一度サインインしてください。
+rs-whisper-inbox-sending-too-fast = 送信ペースが速すぎます。少し待ってからもう一度お試しください。
+rs-whisper-inbox-user-not-found = 送信できません: ユーザーが見つかりません。
+rs-whisper-inbox-cannot-send-reason = 送信できません: { $reason }
+rs-whisper-inbox-send-failed = メッセージを送信できませんでした。もう一度お試しください。
+rs-whisper-recipients-daily-limit = Twitch では1日に新しくウィスパーを送れる相手は { $count } 人までです
+rs-whisper-send-not-delivered = Twitch はこのウィスパーを配信しませんでした。
+rs-whisper-send-switched = 送信される前にアカウントを切り替えました。
+rs-whisper-send-signed-out-before = 送信される前にサインアウトしました。
+rs-whisper-send-not-signed-in = Twitch にサインインしていません。
+rs-whisper-send-only-not-delivered = 配信されなかったウィスパーのみ再送信できます。
+rs-whisper-send-too-long = ウィスパーは最大 { $max } 文字までです（現在 { $len } 文字）。
+rs-whisper-send-other-account-named = このウィスパーは { $name } 宛てに届きました。返信するにはそのアカウントに切り替えてください。
+rs-whisper-send-other-account = このウィスパーは別のアカウント宛てに届きました。返信するにはそのアカウントに切り替えてください。
+rs-whisper-send-discarded = このウィスパーは破棄されました。
+rs-whisper-send-empty = 送信するメッセージを入力してください。
+rs-whisper-send-user-not-found = 送信できません: Twitch でユーザーが見つかりませんでした。
+rs-whisper-send-only-discard-not-delivered = 配信されなかったウィスパーのみ破棄できます。
+rs-whisper-store-message-deleted = メッセージは削除されました
+rs-whisper-sync-session-problem = ウィスパーを読み込むには twitch.tv にもう一度サインインしてください
+rs-whisper-sync-not-signed-in = Twitch にサインインしていません。
+rs-whisper-sync-timed-out = Twitch からの応答に時間がかかりすぎました。しばらくしてからもう一度お試しください。
+rs-whisper-sync-security-check-failed = Twitch のセキュリティチェックから応答がありませんでした。しばらくしてからもう一度お試しください。
+
+# Rust S07: accounts, bits, identity, recap, 7TV cosmetics, SN cosmetics, watch streak, plugin host, badge earn
+
+rs-accounts-open-browser-failed = ブラウザーを開けませんでした: { $error }
+rs-accounts-signin-failed = サインインがキャンセルされたか失敗しました: { $error }
+rs-accounts-state-mismatch = サインインを確認できませんでした（状態が一致しません）。もう一度お試しください。
+rs-accounts-no-auth-code = Twitch から認証コードが返されませんでした。
+
+rs-bits-cheermotes-not-loaded = このチャンネルのチアーモートがまだ読み込まれていません。少し待ってからもう一度お試しください。
+rs-bits-no-cheer = このメッセージにチアーが含まれていません。
+rs-bits-disabled = このチャンネルではビッツが無効になっています。
+rs-bits-get-bits = ビッツを入手
+
+rs-identity-no-account-token = アカウント { $id } のトークンがありません: { $error }
+rs-identity-no-twitch-token = Twitch トークンがありません: { $error }
+rs-identity-request-failed = リクエストに失敗しました: { $error }
+rs-identity-write-failed = アイデンティティの保存に失敗しました（{ $status }）: { $body }
+rs-identity-bad-response = 応答の形式が不正です: { $error }
+
+rs-recap-not-signed-in = Recap を共有するには Twitch にサインインしてください。
+rs-recap-not-ready = Recap はまだ共有できる状態ではありません。
+rs-recap-copy-desktop-only = 「画像をコピー」はデスクトップ専用です。ここでは「共有」を使ってください。
+rs-recap-share-phone-only = 「共有」はモバイル専用です。ここでは「画像をコピー」または「画像を保存」を使ってください。
+rs-recap-draw-failed = Recap 画像を生成できませんでした。もう一度お試しください。
+rs-recap-copy-failed = 画像をコピーできませんでした。
+rs-recap-save-failed = 画像を保存できませんでした。
+rs-recap-link-failed = リンクをコピーできませんでした。
+rs-recap-download-failed = Twitch の Recap 画像を取得できませんでした。もう一度お試しください。
+rs-recap-no-streamnook = StreamNook の統計は最新の Recap に表示されます。
+rs-recap-sign-in-first = 先に Twitch にサインインしてください。
+
+rs-seventv-cosmetics-connected = 7TV に接続しました！
+rs-seventv-cosmetics-window-closing = このウィンドウは自動的に閉じます...
+rs-seventv-cosmetics-connect-title = 7TV アカウントを接続
+rs-seventv-cosmetics-connect-account-title = このアカウントに 7TV を接続
+rs-seventv-cosmetics-invalid-url = 無効な URL です: { $error }
+rs-seventv-cosmetics-create-window-failed = ウィンドウを作成できませんでした: { $error }
+rs-seventv-cosmetics-image-unreadable = その画像を読み込めませんでした。
+rs-seventv-cosmetics-image-too-large = 画像のサイズが 7 MB を超えています。
+rs-seventv-cosmetics-image-format = PNG、JPG、GIF、WebP、または AVIF 形式の画像を使ってください。
+
+rs-sn-cosmetics-equip-badge-failed = そのバッジを装備できませんでした。
+
+rs-watch-streak-auth-token-failed = 認証トークンを取得できませんでした: { $error }
+rs-watch-streak-gql-request-failed = GQL リクエストに失敗しました: { $error }
+rs-watch-streak-gql-http-status = GQL が HTTP { $status } を返しました
+rs-watch-streak-read-response-failed = 応答を読み込めませんでした: { $error }
+rs-watch-streak-parse-response-failed = 応答を解析できませんでした: { $error }
+rs-watch-streak-share-refused = Twitch によって共有が拒否されました: { $reason }
+rs-watch-streak-share-no-result = Twitch から共有の結果が返されませんでした
+
+rs-plugin-install-fetch-failed = { $url } の取得に失敗しました: { $error }
+rs-plugin-install-fetch-http = { $url } の取得に失敗しました: HTTP { $status }
+rs-plugin-install-read-failed = { $url } の読み込みに失敗しました: { $error }
+rs-plugin-install-size-limit = { $url } は上限の { $cap } バイトを超えています
+rs-plugin-install-invalid-utf8 = { $url } は有効な UTF-8 ではありません
+rs-plugin-install-readme-https = readme_url は https URL である必要があります
+rs-plugin-install-changelog-https = changelog_url は https URL である必要があります
+rs-plugin-install-index-parse = インデックスの解析エラー: { $error }
+rs-plugin-install-index-format = 未対応のインデックス形式です: { $format }
+rs-plugin-install-source-key-changed = ソースの署名鍵がローテーション証明なしで変更されました。新しい鍵を信頼する場合のみ、ソースを削除して再追加してください（フィンガープリント { $fingerprint }）
+rs-plugin-install-source-key-no-prev-sig = ソースは署名鍵をローテーションしましたが、古い鍵による2つ目の署名がありません
+rs-plugin-install-not-listed = プラグイン「{ $pluginId }」はこのソースに掲載されていません
+rs-plugin-install-no-platform-build = 「{ $pluginId }」にはこのプラットフォーム向けのビルドがありません
+rs-plugin-install-author-key-changed = 作者の署名鍵がローテーション証明なしで変更されました（新しいフィンガープリント { $fingerprint }）。インストールをブロックしました
+rs-plugin-install-author-key-no-prev-sig = 作者は署名鍵をローテーションしましたが、古い鍵による2つ目の署名がありません
+rs-plugin-install-invalid-zip = アーティファクトが有効な ZIP ではありません: { $error }
+rs-plugin-install-unpack-failed = アーティファクトの展開に失敗しました: { $error }
+rs-plugin-install-no-manifest = アーティファクトのルートに plugin.toml がありません
+rs-plugin-install-manifest-mismatch = アーティファクトのマニフェストがインデックス項目（ID、バージョン、またはティア）と一致しません
+rs-plugin-install-missing-entry = アーティファクトに指定されたエントリー「{ $entry }」が含まれていません
+rs-plugin-install-make-executable-failed = プラグインのエントリーを実行可能にできませんでした: { $error }
+rs-plugin-install-missing-ui-entry = アーティファクトに指定された ui_entry「{ $uiEntry }」が含まれていません
+rs-plugin-install-folder-not-found = フォルダーが見つかりません: { $error }
+rs-plugin-install-folder-no-manifest = { $dir } に plugin.toml がありません
+rs-plugin-install-folder-missing-entry = フォルダーに指定されたエントリー「{ $entry }」が含まれていません
+rs-plugin-install-folder-missing-ui-entry = フォルダーに指定された ui_entry「{ $uiEntry }」が含まれていません
+rs-plugin-install-clear-leftovers-failed = 前回の更新の残存ファイルを削除できませんでした: { $error }
+rs-plugin-install-move-installed-failed = インストール済みバージョンを退避できませんでした: { $error }
+rs-plugin-install-move-artifact-failed = 検証済みアーティファクトを配置できませんでした: { $error }
+
+rs-plugin-manifest-unknown-tier = 不明なティア「{ $tier }」です（A、B、C のいずれかを指定してください）
+rs-plugin-manifest-parse-error = マニフェストの解析エラー: { $error }
+rs-plugin-manifest-id-too-long = プラグイン ID は 64 文字以内にする必要があります
+rs-plugin-manifest-id-invalid = プラグイン ID「{ $id }」は有効なリバース DNS 識別子ではありません
+rs-plugin-manifest-name-length = プラグイン名は 1〜40 文字にする必要があります
+rs-plugin-manifest-version-invalid = プラグインのバージョンが有効な semver ではありません: { $error }
+rs-plugin-manifest-description-too-long = 説明は 200 文字以内にする必要があります
+rs-plugin-manifest-homepage-https = ホームページは https URL である必要があります
+rs-plugin-manifest-host-min-invalid = host_min が有効な semver ではありません: { $error }
+rs-plugin-manifest-ui-caps-not-empty = UI プラグインの [capabilities] リストは空である必要があります（UI_PLUGINS.md を参照）
+rs-plugin-manifest-ui-entry-process-only = UI プラグインのモジュールは `entry` です。`ui_entry` はプロセスプラグイン専用です
+rs-plugin-manifest-wasm-reserved = runtime.kind 'wasm' は予約されており、このホストでは未対応です
+rs-plugin-manifest-unknown-runtime-kind = 不明な runtime.kind「{ $kind }」です
+rs-plugin-manifest-socket-reserved = runtime.transport 'socket' は予約されており、このホストでは未対応です
+rs-plugin-manifest-unknown-transport = 不明な runtime.transport「{ $transport }」です
+rs-plugin-manifest-entry-relative = runtime.entry はプラグインフォルダー内の相対パスである必要があります
+rs-plugin-manifest-ui-entry-relative = runtime.ui_entry はプラグインフォルダー内の相対パスである必要があります
+rs-plugin-manifest-unknown-event = 不明なイベント権限「{ $cap }」です（新しい StreamNook が必要ですか？）
+rs-plugin-manifest-unknown-host-method = 不明なホストメソッド権限「{ $cap }」です（新しい StreamNook が必要ですか？）
+rs-plugin-manifest-unknown-credential = 不明な認証情報の種類「{ $cap }」です（新しい StreamNook が必要ですか？）
+rs-plugin-manifest-invalid-network = capabilities.network は 'none' または 'external' である必要があります（指定値: 「{ $value }」）
+rs-plugin-manifest-unknown-ui-cap = 不明な UI 権限「{ $cap }」です（新しい StreamNook が必要ですか？）
+rs-plugin-manifest-invalid-contribution = コントリビューション「{ $hook }」は 'feature.name' のような名前空間付き ID である必要があります
+rs-plugin-manifest-invalid-home = contributes.home「{ $home }」は 'drops.settings' のような名前空間付き ID である必要があります
+rs-plugin-manifest-host-version-invalid = ホストバージョン「{ $version }」が有効な semver ではありません: { $error }
+rs-plugin-manifest-requires-newer-app = このプラグインには StreamNook { $required } 以降が必要です（現在: { $current }）
+
+rs-plugin-host-not-installed = プラグイン「{ $pluginId }」はインストールされていません
+rs-plugin-host-needs-newer-app = { $name } には StreamNook { $version } 以降が必要です
+rs-plugin-host-source-https = ソースは https URL である必要があります
+rs-plugin-host-source-exists = このソースはすでに追加されています
+rs-plugin-host-builtin-source-locked = 組み込みの StreamNook ソースは削除できません
+rs-plugin-host-source-not-found = ソースが見つかりません
+rs-plugin-host-source-not-added = ソースが見つかりません。先に追加してください
+rs-plugin-host-stop-timeout = 「{ $pluginId }」が更新までに停止しませんでした
+rs-plugin-host-install-session-missing = インストールセッションが見つかりません（キャンセルされた可能性があります）
+rs-plugin-host-disable-first = 先にこのプラグインの既存バージョンを無効にしてください
+rs-plugin-host-not-enabled = プラグイン「{ $pluginId }」は有効になっていません
+rs-plugin-host-no-ui-module = プラグイン「{ $pluginId }」には UI モジュールがありません
+rs-plugin-host-read-module-failed = プラグインモジュール { $path } を読み込めませんでした: { $error }
+rs-plugin-host-panel-values-object = パネルの値はオブジェクトである必要があります
+rs-plugin-host-unknown-consent = 不明な同意の選択「{ $decision }」です
+rs-plugin-host-consent-not-found = 同意リクエストが見つかりません（タイムアウトした可能性があります）
+rs-plugin-host-channel-id-required = channel_id が必要です
+rs-plugin-host-unknown-stream-event = 不明な配信イベント「{ $event }」です
+rs-plugin-host-no-action-handler = アクション「{ $action }」を処理するプラグインがありません
+rs-plugin-host-action-handler-stopped = 「{ $action }」を処理するプラグインが実行されていません
+rs-plugin-host-action-failed = プラグインが「{ $action }」の処理に失敗しました: { $error }
+rs-plugin-host-action-no-response = プラグインから「{ $action }」への応答がありませんでした
+
+rs-plugin-registry-app-data-unavailable = アプリのデータフォルダーを利用できません: { $error }
+
+rs-plugin-signing-invalid-pubkey = 無効な minisign 公開鍵です: { $error }
+rs-plugin-signing-invalid-signature = 無効な minisign 署名です: { $error }
+rs-plugin-signing-verify-failed = 署名の検証に失敗しました: { $error }
+rs-plugin-signing-hash-mismatch = アーティファクトのハッシュが一致しません（期待値: { $expected }、実際: { $actual }）
+
+rs-badge-earn-hours = { $count ->
+   *[other] { $count }時間
+}
+rs-badge-earn-minutes = { $count ->
+   *[other] { $count }分間
+}
+rs-badge-earn-or-list = { $rest }または{ $last }
+
+rs-badge-earn-watch-cat = { $days ->
+    [0] Drops が有効な { $category } の配信を{ $duration }視聴します。
+   *[other] Drops が有効な { $category } の配信を、別々の{ $days }日間でそれぞれ{ $duration }視聴します。
+}
+rs-badge-earn-watch-participating = { $days ->
+    [0] 対象の配信を{ $duration }視聴します。
+   *[other] 対象の配信を、別々の{ $days }日間でそれぞれ{ $duration }視聴します。
+}
+rs-badge-earn-watch-one-channel = { $days ->
+    [0] { $channel } のチャンネルを{ $duration }視聴します。
+   *[other] { $channel } のチャンネルを、別々の{ $days }日間でそれぞれ{ $duration }視聴します。
+}
+rs-badge-earn-watch-one-channel-cat = { $days ->
+    [0] { $category } を配信中の { $channel } のチャンネルを{ $duration }視聴します。
+   *[other] { $category } を配信中の { $channel } のチャンネルを、別々の{ $days }日間でそれぞれ{ $duration }視聴します。
+}
+rs-badge-earn-watch-channels = { $days ->
+    [0] { $channels } を{ $duration }視聴します。
+   *[other] { $channels } を、別々の{ $days }日間でそれぞれ{ $duration }視聴します。
+}
+rs-badge-earn-watch-channels-cat = { $days ->
+    [0] { $category } を配信中の { $channels } を{ $duration }視聴します。
+   *[other] { $category } を配信中の { $channels } を、別々の{ $days }日間でそれぞれ{ $duration }視聴します。
+}
+rs-badge-earn-watch-many-channels = { $days ->
+    [0] { $channelCount }個の対象チャンネルのいずれかを{ $duration }視聴します。
+   *[other] { $channelCount }個の対象チャンネルのいずれかを、別々の{ $days }日間でそれぞれ{ $duration }視聴します。
+}
+rs-badge-earn-watch-many-channels-cat = { $days ->
+    [0] { $category } を配信中の { $channelCount }個の対象チャンネルのいずれかを{ $duration }視聴します。
+   *[other] { $category } を配信中の { $channelCount }個の対象チャンネルのいずれかを、別々の{ $days }日間でそれぞれ{ $duration }視聴します。
+}
+
+rs-badge-earn-sub-cat = { $subs ->
+    [1] { $category } で配信中の配信者にサブスク登録するか、サブスクを1件贈ります。Prime サブスクは対象外です。
+   *[other] { $category } で配信中の配信者にサブスク登録するか、サブスクを{ $subs }件贈ります。Prime サブスクは対象外です。
+}
+rs-badge-earn-sub-participating = { $subs ->
+    [1] 対象の配信者にサブスク登録するか、サブスクを1件贈ります。Prime サブスクは対象外です。
+   *[other] 対象の配信者にサブスク登録するか、サブスクを{ $subs }件贈ります。Prime サブスクは対象外です。
+}
+rs-badge-earn-sub-one-channel = { $subs ->
+    [1] { $channel } のチャンネルでサブスク登録するか、サブスクを1件贈ります。Prime サブスクは対象外です。
+   *[other] { $channel } のチャンネルでサブスク登録するか、サブスクを{ $subs }件贈ります。Prime サブスクは対象外です。
+}
+rs-badge-earn-sub-one-channel-cat = { $subs ->
+    [1] { $category } を配信中の { $channel } のチャンネルでサブスク登録するか、サブスクを1件贈ります。Prime サブスクは対象外です。
+   *[other] { $category } を配信中の { $channel } のチャンネルでサブスク登録するか、サブスクを{ $subs }件贈ります。Prime サブスクは対象外です。
+}
+rs-badge-earn-sub-channels = { $subs ->
+    [1] { $channels } でサブスク登録するか、サブスクを1件贈ります。Prime サブスクは対象外です。
+   *[other] { $channels } でサブスク登録するか、サブスクを{ $subs }件贈ります。Prime サブスクは対象外です。
+}
+rs-badge-earn-sub-channels-cat = { $subs ->
+    [1] { $category } を配信中の { $channels } でサブスク登録するか、サブスクを1件贈ります。Prime サブスクは対象外です。
+   *[other] { $category } を配信中の { $channels } でサブスク登録するか、サブスクを{ $subs }件贈ります。Prime サブスクは対象外です。
+}
+rs-badge-earn-sub-many-channels = { $subs ->
+    [1] { $channelCount }個の対象チャンネルのいずれかでサブスク登録するか、サブスクを1件贈ります。Prime サブスクは対象外です。
+   *[other] { $channelCount }個の対象チャンネルのいずれかでサブスク登録するか、サブスクを{ $subs }件贈ります。Prime サブスクは対象外です。
+}
+rs-badge-earn-sub-many-channels-cat = { $subs ->
+    [1] { $category } を配信中の { $channelCount }個の対象チャンネルのいずれかでサブスク登録するか、サブスクを1件贈ります。Prime サブスクは対象外です。
+   *[other] { $category } を配信中の { $channelCount }個の対象チャンネルのいずれかでサブスク登録するか、サブスクを{ $subs }件贈ります。Prime サブスクは対象外です。
+}
+
+rs-badge-earn-sub-watch-cat = { $days ->
+    [0] { $subs ->
+        [1] { $category } で配信中の配信者にサブスク登録するかサブスクを1件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] { $category } で配信中の配信者にサブスク登録するかサブスクを{ $subs }件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+   *[other] { $subs ->
+        [1] { $category } で配信中の配信者にサブスク登録するかサブスクを1件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] { $category } で配信中の配信者にサブスク登録するかサブスクを{ $subs }件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+}
+rs-badge-earn-sub-watch-participating = { $days ->
+    [0] { $subs ->
+        [1] 対象の配信者にサブスク登録するかサブスクを1件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] 対象の配信者にサブスク登録するかサブスクを{ $subs }件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+   *[other] { $subs ->
+        [1] 対象の配信者にサブスク登録するかサブスクを1件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] 対象の配信者にサブスク登録するかサブスクを{ $subs }件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+}
+rs-badge-earn-sub-watch-one-channel = { $days ->
+    [0] { $subs ->
+        [1] { $channel } のチャンネルでサブスク登録するかサブスクを1件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] { $channel } のチャンネルでサブスク登録するかサブスクを{ $subs }件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+   *[other] { $subs ->
+        [1] { $channel } のチャンネルでサブスク登録するかサブスクを1件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] { $channel } のチャンネルでサブスク登録するかサブスクを{ $subs }件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+}
+rs-badge-earn-sub-watch-one-channel-cat = { $days ->
+    [0] { $subs ->
+        [1] { $category } を配信中の { $channel } のチャンネルでサブスク登録するかサブスクを1件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] { $category } を配信中の { $channel } のチャンネルでサブスク登録するかサブスクを{ $subs }件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+   *[other] { $subs ->
+        [1] { $category } を配信中の { $channel } のチャンネルでサブスク登録するかサブスクを1件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] { $category } を配信中の { $channel } のチャンネルでサブスク登録するかサブスクを{ $subs }件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+}
+rs-badge-earn-sub-watch-channels = { $days ->
+    [0] { $subs ->
+        [1] { $channels } でサブスク登録するかサブスクを1件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] { $channels } でサブスク登録するかサブスクを{ $subs }件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+   *[other] { $subs ->
+        [1] { $channels } でサブスク登録するかサブスクを1件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] { $channels } でサブスク登録するかサブスクを{ $subs }件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+}
+rs-badge-earn-sub-watch-channels-cat = { $days ->
+    [0] { $subs ->
+        [1] { $category } を配信中の { $channels } でサブスク登録するかサブスクを1件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] { $category } を配信中の { $channels } でサブスク登録するかサブスクを{ $subs }件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+   *[other] { $subs ->
+        [1] { $category } を配信中の { $channels } でサブスク登録するかサブスクを1件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] { $category } を配信中の { $channels } でサブスク登録するかサブスクを{ $subs }件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+}
+rs-badge-earn-sub-watch-many-channels = { $days ->
+    [0] { $subs ->
+        [1] { $channelCount }個の対象チャンネルのいずれかでサブスク登録するかサブスクを1件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] { $channelCount }個の対象チャンネルのいずれかでサブスク登録するかサブスクを{ $subs }件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+   *[other] { $subs ->
+        [1] { $channelCount }個の対象チャンネルのいずれかでサブスク登録するかサブスクを1件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] { $channelCount }個の対象チャンネルのいずれかでサブスク登録するかサブスクを{ $subs }件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+}
+rs-badge-earn-sub-watch-many-channels-cat = { $days ->
+    [0] { $subs ->
+        [1] { $category } を配信中の { $channelCount }個の対象チャンネルのいずれかでサブスク登録するかサブスクを1件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] { $category } を配信中の { $channelCount }個の対象チャンネルのいずれかでサブスク登録するかサブスクを{ $subs }件贈り、その後{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+   *[other] { $subs ->
+        [1] { $category } を配信中の { $channelCount }個の対象チャンネルのいずれかでサブスク登録するかサブスクを1件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+       *[other] { $category } を配信中の { $channelCount }個の対象チャンネルのいずれかでサブスク登録するかサブスクを{ $subs }件贈り、その後別々の{ $days }日間でそれぞれ{ $duration }視聴します。Prime サブスクは対象外です。
+    }
+}
+
+# Rust services (S08): badges, channel media/relationship/state, closet, member profile, profile view, recap
+
+# badge_index.rs
+rs-badge-index-month-january = 1月
+rs-badge-index-month-february = 2月
+rs-badge-index-month-march = 3月
+rs-badge-index-month-april = 4月
+rs-badge-index-month-may = 5月
+rs-badge-index-month-june = 6月
+rs-badge-index-month-july = 7月
+rs-badge-index-month-august = 8月
+rs-badge-index-month-september = 9月
+rs-badge-index-month-october = 10月
+rs-badge-index-month-november = 11月
+rs-badge-index-month-december = 12月
+rs-badge-index-date-month-year = { $year }年{ $month }
+rs-badge-index-date-day-month-year = { $year }年{ $month }{ $day }日
+
+# badge_order.rs
+rs-badge-order-not-in-order = そのバッジサービスは並び順に含まれていません。
+
+# badge_progress.rs
+rs-badge-progress-duration-minutes = { $minutes }分
+rs-badge-progress-duration-hours = { $hours }時間
+rs-badge-progress-duration-hours-minutes = { $hours }時間{ $minutes }分
+rs-badge-progress-days-left = 残り{ $count }日
+rs-badge-progress-hours-left = 残り{ $count }時間
+rs-badge-progress-ends-within-hour = 1時間以内に終了
+rs-badge-progress-unlock-ready = 獲得可能
+rs-badge-progress-more-months = 獲得まであと{ $count }か月
+rs-badge-progress-of = { $have } / { $goal }
+rs-badge-progress-not-enough-time = { $goal }に到達するための残り時間が足りません
+rs-badge-progress-months-of = { $months } / { $goal }か月
+
+# badge_service.rs
+rs-badge-service-homies-badge = Homies バッジ
+rs-badge-service-homies-custom-badge = Homies カスタムバッジ
+rs-badge-service-animated-title = { $title }（アニメーション）
+rs-badge-service-ffz-badge-id = FFZ バッジ { $id }
+
+# channel_media.rs
+rs-channel-media-clipped-by = クリップ作成者: { $name }
+rs-channel-media-length-minutes = { $minutes }分
+rs-channel-media-length-hours-minutes = { $hours }時間{ $minutes }分
+rs-channel-media-views =
+    { $count ->
+       *[other] { $shown }回視聴
+    }
+rs-channel-media-just-now = たった今
+rs-channel-media-minutes-ago = { $count }分前
+rs-channel-media-hours-ago = { $count }時間前
+rs-channel-media-yesterday = 昨日
+rs-channel-media-days-ago = { $count }日前
+rs-channel-media-weeks-ago = { $count }週間前
+rs-channel-media-months-ago = { $count }か月前
+rs-channel-media-years-ago = { $count }年前
+
+# channel_relationship.rs
+rs-channel-relationship-following-today = 今日からフォロー中
+rs-channel-relationship-following-days = { $count }日間フォロー中
+rs-channel-relationship-following-months = { $count }か月間フォロー中
+rs-channel-relationship-following-years = { $count }年間フォロー中
+rs-channel-relationship-subscribed-this-month = 今月からサブスク中
+rs-channel-relationship-subscribed-months = { $count }か月間サブスク中
+rs-channel-relationship-subscribed-before = 過去に{ $count }か月間サブスク
+
+# channel_state.rs
+rs-channel-state-gain-watch = 視聴ボーナス
+rs-channel-state-gain-claim = ボーナスチェストから獲得
+rs-channel-state-gain-watch-streak = 連続視聴ボーナス
+rs-channel-state-gain-raid = レイド参加ボーナス
+rs-channel-state-gain-prediction = 予想の結果から獲得
+
+# cosmetic_closet.rs
+rs-cosmetic-closet-name-required = ルック名を入力してください。
+rs-cosmetic-closet-max-looks = クローゼットに保存できるルックは最大{ $count }件です。
+rs-cosmetic-closet-not-found = ルックが見つかりません。
+rs-cosmetic-closet-drops-signin-required = Twitch バッジを切り替えるには Twitch Drops へのサインインが必要です。
+rs-cosmetic-closet-twitch-http = Twitch から HTTP { $status } が返されました
+rs-cosmetic-closet-network-error = ネットワークエラー: { $error }
+rs-cosmetic-closet-connect-seventv-badge = 7TV バッジを変更するには 7TV を連携してください。
+rs-cosmetic-closet-seventv-sub-badge = このバッジを装着するには 7TV サブスクリプションが必要です。
+rs-cosmetic-closet-connect-seventv-paint = 7TV ペイントを変更するには 7TV を連携してください。
+rs-cosmetic-closet-seventv-sub-paint = このペイントを装着するには 7TV サブスクリプションが必要です。
+rs-cosmetic-closet-membership-required = StreamNook メンバーシップが必要です
+
+# cosmetics_registry.rs
+rs-cosmetics-registry-unequip-failed = バッジを外せませんでした。
+
+# member_profile.rs
+rs-member-profile-age-years = { $count }年
+rs-member-profile-age-months = { $count }か月
+rs-member-profile-age-years-months = { $years }{ $months }
+rs-member-profile-cake-today = 今日はケーキの日です。願いごとをどうぞ。
+rs-member-profile-cake-tomorrow = ケーキの日は明日
+rs-member-profile-cake-in-days = ケーキの日まであと{ $days }日
+rs-member-profile-account-staff = Twitch スタッフ
+rs-member-profile-account-partner = パートナー
+rs-member-profile-account-affiliate = アフィリエイト
+rs-member-profile-account-viewer = 視聴者
+rs-member-profile-date-full = { $year }年{ $month }{ $day }日
+rs-member-profile-joined = 登録日: { $date }
+rs-member-profile-cosmetics-paints = ペイント{ $count }個
+rs-member-profile-cosmetics-badges = バッジ{ $count }個
+rs-member-profile-cosmetics-caption = { $paints }、{ $badges }、StreamNook { $streamnook }個
+rs-member-profile-hours-watched = { $hours }時間視聴
+rs-member-profile-emote-totals =
+    { $count ->
+       *[other] エモート{ $unique }種 · { $used }回使用
+    }
+
+# profile_cache_service.rs
+rs-profile-cache-service-ffz-badge = FFZ バッジ
+rs-profile-cache-service-chatterino-badge = Chatterino バッジ
+rs-profile-cache-service-homies-badge = Homies バッジ
+
+# profile_view.rs
+rs-profile-view-badge-fallback = バッジ
+rs-profile-view-rank-ethereal = エーテル
+rs-profile-view-rank-mythic = ミシック
+rs-profile-view-rank-ascendant = アセンダント
+rs-profile-view-rank-founder = 創設メンバー
+rs-profile-view-rank-member = メンバー
+rs-profile-view-famous-42 = 究極の答え
+rs-profile-view-famous-67 = シックスセブン
+rs-profile-view-famous-69 = ナイス
+rs-profile-view-famous-141 = 暗闇へ
+rs-profile-view-famous-404 = 見つかりません
+rs-profile-view-famous-420 = ブレイズイット
+rs-profile-view-famous-1337 = リート
+rs-profile-view-famous-9000 = 戦闘力9000超え
+rs-profile-view-group-other = その他
+rs-profile-view-color-blue = ブルー
+rs-profile-view-color-blue-violet = ブルーバイオレット
+rs-profile-view-color-cadet-blue = カデットブルー
+rs-profile-view-color-chocolate = チョコレート
+rs-profile-view-color-coral = コーラル
+rs-profile-view-color-dodger-blue = ドジャーブルー
+rs-profile-view-color-firebrick = ファイアブリック
+rs-profile-view-color-golden-rod = ゴールデンロッド
+rs-profile-view-color-green = グリーン
+rs-profile-view-color-hot-pink = ホットピンク
+rs-profile-view-color-orange-red = オレンジレッド
+rs-profile-view-color-red = レッド
+rs-profile-view-color-sea-green = シーグリーン
+rs-profile-view-color-spring-green = スプリンググリーン
+rs-profile-view-color-yellow-green = イエローグリーン
+
+# recap_collection.rs
+rs-recap-collection-standing-note = { $year }年のリキャップを開いた StreamNook メンバー内
+rs-recap-collection-standing-first = StreamNook で一番多く集めました
+rs-recap-collection-standing-podium = StreamNook コレクター表彰台入り
+rs-recap-collection-standing-top-ten = StreamNook トップ10コレクター
+rs-recap-collection-standing-top-hundred = StreamNook トップ100コレクター
+rs-recap-collection-standing-top-pct = 上位{ $pct }%
+rs-recap-collection-standing-elite = StreamNook のエリートコレクター
+rs-recap-collection-standing-most = ほとんどの StreamNook メンバーより多く収集
+rs-recap-collection-supporter-months =
+    { $count ->
+       *[other] か月 StreamNook をサポート
+    }
+rs-recap-collection-rarest-one = 所持しているのはたった1人
+rs-recap-collection-rarest-many =
+    { $count ->
+       *[other] 所持しているのはわずか{ $shown }人
+    }
+rs-recap-collection-new-twitch =
+    { $count ->
+       *[other] 個の新しい Twitch バッジ
+    }
+rs-recap-collection-collected = { $total }個中{ $owned }個収集済み
+rs-recap-collection-paints =
+    { $count ->
+       *[other] ペイント{ $shown }個
+    }
+rs-recap-collection-badges =
+    { $count ->
+       *[other] バッジ{ $shown }個
+    }
+rs-recap-collection-new-seventv = 7TV で新規獲得
+rs-recap-collection-seventv-split = { $paints }、{ $badges }
+rs-recap-collection-seventv-total = 合計 { $paints } と { $badges }
+rs-recap-collection-rank-minimalist-name = ミニマリスト
+rs-recap-collection-rank-minimalist-line = 棚に新しいものはなし。実に禅の境地です。
+rs-recap-collection-rank-monk-name = 修行僧
+rs-recap-collection-rank-monk-line = キラキラした誘惑をすべて耐え抜きました。
+rs-recap-collection-rank-clean-slate-name = 白紙の棚
+rs-recap-collection-rank-clean-slate-line = 新しいバッジはゼロ。見事な自制心です。
+rs-recap-collection-rank-window-shopper-name = ウィンドウショッパー
+rs-recap-collection-rank-window-shopper-line = 棚にちょこんと飾れる一品です。
+rs-recap-collection-rank-casual-browser-name = 気まぐれウォッチャー
+rs-recap-collection-rank-casual-browser-line = だいたい眺めているだけです。
+rs-recap-collection-rank-dabbler-name = ちょいコレクター
+rs-recap-collection-rank-dabbler-line = あっちで1つ、こっちで1つ。
+rs-recap-collection-rank-collector-name = コレクター
+rs-recap-collection-rank-collector-line = 棚がいい感じに埋まってきました。
+rs-recap-collection-rank-curator-name = キュレーター
+rs-recap-collection-rank-curator-line = センスのいい小さなコレクションです。
+rs-recap-collection-rank-badge-hunter-name = バッジハンター
+rs-recap-collection-rank-badge-hunter-line = いいドロップを見逃しませんね。
+rs-recap-collection-rank-hoarder-name = 収集魔
+rs-recap-collection-rank-hoarder-line = もっと大きな棚が必要になりそうです。
+rs-recap-collection-rank-magpie-name = カササギ
+rs-recap-collection-rank-magpie-line = 光るものは全部あなたのものです。
+rs-recap-collection-rank-stockpiler-name = 備蓄マスター
+rs-recap-collection-rank-stockpiler-line = どのイベントも、どのドロップも網羅。
+rs-recap-collection-rank-completionist-name = コンプ勢
+rs-recap-collection-rank-completionist-line = もはやバッジの方から集まってきています。
+rs-recap-collection-rank-archivist-name = アーキビスト
+rs-recap-collection-rank-archivist-line = すべてのドロップを分類・保管済みです。
+rs-recap-collection-rank-trophy-case-name = トロフィーケース
+rs-recap-collection-rank-trophy-case-line = 棚が限界を迎えたのでケースを作りました。
+rs-recap-collection-rank-vault-keeper-name = 宝物庫の番人
+rs-recap-collection-rank-vault-keeper-line = とっくの昔に棚では収まらなくなりました。
+rs-recap-collection-rank-museum-curator-name = 博物館長
+rs-recap-collection-rank-museum-curator-line = 入場料は入口で5ドルです。
+rs-recap-collection-rank-dragon-name = ドラゴン
+rs-recap-collection-rank-dragon-line = バッジの山の上で眠っています。
+rs-recap-collection-rank-living-legend-name = 生ける伝説
+rs-recap-collection-rank-living-legend-line = Twitch があなたの名前を冠したバッジを作るべきです。
+rs-recap-collection-rank-final-boss-name = ラスボス
+rs-recap-collection-rank-final-boss-line = もう集めるものは残っていません。たぶん。
+rs-recap-collection-rank-hall-of-famer-name = 殿堂入り
+rs-recap-collection-rank-hall-of-famer-line = コレクションがさらにコレクションを持っています。
+rs-recap-collection-haul-label =
+    { $count ->
+       *[other] コレクションに新しく追加
+    }
+rs-recap-collection-accolades-earned =
+    { $count ->
+       *[other] { $year }年に獲得した StreamNook 称号
+    }
+
+# recap_hours_math.rs
+rs-recap-hours-math-days = 日間ぶっ通し
+rs-recap-hours-math-movies = 本の映画を連続鑑賞
+rs-recap-hours-math-seasons = シーズン分のドラマ
+rs-recap-hours-math-flights = 回の長距離フライト
+rs-recap-hours-math-weeks = 週分の週40時間労働
+rs-recap-hours-math-lead =
+    { $count ->
+       *[other] { $shown }時間は
+    }
+
+# recap_memes.rs
+rs-recap-memes-verdict-zero-title = ミームゼロ地帯
+rs-recap-memes-verdict-zero-line = チャットの人気エモートが1つもありません。本当にオンラインでしたか？
+rs-recap-memes-verdict-tourist-title = 観光客
+rs-recap-memes-verdict-tourist-line = ミームを1つか2つ見かけた程度。安全な距離から。
+rs-recap-memes-verdict-casual-title = ライト層チャッター
+rs-recap-memes-verdict-casual-line = チャットについていけるくらいは把握しています。
+rs-recap-memes-verdict-fluent-title = チャット上級者
+rs-recap-memes-verdict-fluent-line = チャット語が話せます。だいたい。
+rs-recap-memes-verdict-online-title = 常時オンライン勢
+rs-recap-memes-verdict-online-line = たまには外の空気を吸いましょう。リスペクトを込めて。
+rs-recap-memes-verdict-royalty-title = ミーム界の王族
+rs-recap-memes-verdict-royalty-line = 文化の一部ではありません。あなた自身が文化です。
+rs-recap-memes-uses =
+    { $count ->
+       *[other] { $shown }回使用
+    }
+rs-recap-memes-known-label = チャットの人気エモート上位{ $count }個のうちあなたの語彙にある数
+
+# Rust Recap, 7TV auth/events, and Twitch profile edit (S09)
+
+# Share image kicker for the year's badge and paint collection panel
+rs-recap-share-image-haul-kicker = { $year }年の収穫
+rs-recap-share-image-meme-fluency-kicker = ミーム力
+rs-recap-share-image-most-watched-kicker = StreamNookで最も視聴
+rs-recap-share-image-top-emotes-kicker = StreamNookでよく使ったエモート
+rs-recap-share-image-twitch-title = Twitch Recap
+# Unit label under the big total hours number on the Twitch Recap share card
+rs-recap-share-image-hours-watched =
+    { $count ->
+       *[other] 時間視聴
+    }
+# Unit label under the total days number on the Twitch Recap share card
+rs-recap-share-image-days-watched =
+    { $count ->
+       *[other] 日間視聴
+    }
+# Unit label under the total messages number on the Twitch Recap share card
+rs-recap-share-image-messages-sent =
+    { $count ->
+       *[other] 件のメッセージ送信
+    }
+rs-recap-share-image-top-channels-kicker = トップチャンネル
+rs-recap-share-image-top-category-kicker = トップカテゴリー
+rs-recap-share-image-top-emote-kicker = トップエモート
+# Capsule pill indicating StreamNook all-time counters on the share card
+rs-recap-share-image-all-time-pill = 全期間
+# Clarified StreamNook stat label when shown beside Twitch annual stats
+rs-recap-share-image-both-streams =
+    { $count ->
+       *[other] 件のStreamNook配信
+    }
+# Clarified StreamNook stat label when shown beside Twitch annual stats
+rs-recap-share-image-both-messages =
+    { $count ->
+       *[other] 件のStreamNookメッセージ
+    }
+rs-recap-share-image-both-title = Recap
+# Unit label under the Twitch hours number on the side-by-side share card
+rs-recap-share-image-hours-in-year =
+    { $count ->
+       *[other] 時間（{ $year }年）
+    }
+rs-recap-share-image-on-twitch-kicker = TWITCHで
+rs-recap-share-image-on-streamnook-kicker = STREAMNOOKで
+# Unit label under the StreamNook hours number on the side-by-side share card
+rs-recap-share-image-hours-all-time =
+    { $count ->
+       *[other] 時間（全期間）
+    }
+rs-recap-share-image-top-on-twitch-kicker = { $year }年のTWITCHトップ
+
+# Unit label under the streams watched stat tile in the StreamNook recap
+rs-recap-streamnook-stat-streams =
+    { $count ->
+       *[other] 件の配信を視聴
+    }
+# Unit label under the messages sent stat tile in the StreamNook recap
+rs-recap-streamnook-stat-messages =
+    { $count ->
+       *[other] 件のメッセージ送信
+    }
+rs-recap-streamnook-stat-points = 代わりに回収したチャンネルポイント
+# Unit label under the accolades earned stat tile in the StreamNook recap
+rs-recap-streamnook-stat-accolades =
+    { $count ->
+       *[other] 件のアコレードを獲得
+    }
+rs-recap-streamnook-hours =
+    { $count ->
+       *[other] { $shown } 時間
+    }
+rs-recap-streamnook-uses =
+    { $count ->
+       *[other] { $shown } 回使用
+    }
+rs-recap-streamnook-emotes-summary =
+    { $uses_count ->
+       *[other] { $unique } 種類のエモート、計 { $uses } 回使用
+    }
+# Unit label under the hero hours number on the StreamNook recap card
+rs-recap-streamnook-hours-watched =
+    { $count ->
+       *[other] 時間 StreamNook で視聴
+    }
+rs-recap-streamnook-member-number = メンバー #{ $number }
+
+rs-seventv-auth-service-no-token-for-account = アカウント { $account } の 7TV トークンがありません
+rs-seventv-auth-service-picture-unreadable = 7TV はその画像を読み込めませんでした。
+rs-seventv-auth-service-picture-sub-required = カスタム 7TV プロフィール画像には 7TV サブスクリプションが必要です。
+rs-seventv-auth-service-picture-processing = 前回の 7TV 画像はまだ処理中です。表示されてからもう一度お試しください。
+rs-seventv-auth-service-picture-too-large = 画像サイズが 7 MB を超えています。
+rs-seventv-auth-service-picture-rate-limit = アップロード回数が多すぎます。しばらくしてからもう一度お試しください。
+rs-seventv-auth-service-picture-refused = 7TV がその画像を受け付けませんでした。少ししてからもう一度お試しください。
+
+# Fallback actor name when a 7TV emote set update does not name who made the edit
+rs-seventv-eventapi-someone = 誰か
+
+rs-twitch-profile-edit-bio-too-long = 自己紹介は最大 { $max } 文字までです。
+rs-twitch-profile-edit-name-only-cap = 変更できるのは名前の大文字・小文字のみです。
+rs-twitch-profile-edit-name-cooldown = 名前の変更はしばらく経ってから再度行えます。
+rs-twitch-profile-edit-name-length = その名前の長さが正しくありません。
+rs-twitch-profile-edit-name-unavailable = その名前は使用できません。
+rs-twitch-profile-edit-name-invalid-chars = その名前には Twitch で使用できない文字が含まれています。
+rs-twitch-profile-edit-bio-too-long-twitch = その自己紹介は Twitch の文字数上限を超えています。
+rs-twitch-profile-edit-bio-rejected = Twitch がその自己紹介を受け付けませんでした。
+rs-twitch-profile-edit-reauth-needed = この変更を行う前に、twitch.tv でパスワードを確認してください。
+rs-twitch-profile-edit-too-many-changes = 短時間に多くの変更が行われました。少ししてからもう一度お試しください。
+rs-twitch-profile-edit-save-failed = Twitch に変更を保存できませんでした。少ししてからもう一度お試しください。
+rs-twitch-profile-edit-image-unreadable = その画像を読み込めませんでした。
+rs-twitch-profile-edit-image-too-large = 画像サイズが 10 MB を超えています。
+rs-twitch-profile-edit-image-format = PNG、JPG、または GIF 画像を使用してください。
+rs-twitch-profile-edit-image-upload-failed = 画像をアップロードできませんでした。少ししてからもう一度お試しください。
+
+rs-twitch-recap-hours =
+    { $count ->
+       *[other] { $shown } 時間
+    }
+rs-twitch-recap-hours-watched =
+    { $count ->
+       *[other] { $shown } 時間視聴
+    }
+rs-twitch-recap-save-failed = 保存できませんでした。もう一度お試しください。
+
+rs-twitch-recap-story-intro-title = Twitch で過ごした { $year } 年
+rs-twitch-recap-story-across-days =
+    { $count ->
+       *[other] { $shown } 日間にわたって
+    }
+rs-twitch-recap-story-top-channels = よく見たチャンネル
+rs-twitch-recap-story-top-10-percent = 上位 10%
+rs-twitch-recap-story-top-category-one = あなたの1位カテゴリー
+rs-twitch-recap-story-top-categories = よく見たカテゴリー
+rs-twitch-recap-story-emote-used =
+    { $count ->
+       *[other] { $shown } 回使用
+    }
+rs-twitch-recap-story-chat-title = あなたのチャット
+rs-twitch-recap-story-messages =
+    { $count ->
+       *[other] { $shown } 件のメッセージ
+    }
+# Unit label under the hype trains stat tile in the Twitch Recap community card
+rs-twitch-recap-story-stat-hype-trains =
+    { $count ->
+       *[other] 回のハイプトレインに参加
+    }
+# Unit label under the gifted subs stat tile in the Twitch Recap community card
+rs-twitch-recap-story-stat-subs-gifted =
+    { $count ->
+       *[other] 件のサブスクをギフト
+    }
+# Unit label under the clips made stat tile in the Twitch Recap community card
+rs-twitch-recap-story-stat-clips-made =
+    { $count ->
+       *[other] 件のクリップを作成
+    }
+rs-twitch-recap-story-community-title = あなたのコミュニティ
+rs-twitch-recap-story-top-clip = あなたのトップクリップ
+rs-twitch-recap-story-views =
+    { $count ->
+       *[other] { $shown } 回視聴
+    }
+rs-twitch-recap-story-superfan = スーパーファン到達
+rs-twitch-recap-story-years-title = あなたの Twitch での年別記録

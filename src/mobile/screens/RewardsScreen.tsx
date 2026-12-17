@@ -40,7 +40,7 @@ import { useLocale } from '../../i18n';
 import { ProviderMark } from '../../components/ProviderLogo';
 import { SharpBadgeImg } from '../../components/badge/SharpBadgeImg';
 import { badgeLinkOutcome } from '../rewards/badgeLinkTile';
-import { BADGE_LINK_LIMIT_MS, BADGE_LOAD_FAILED_TEXT, BADGE_NOT_FOUND_TEXT, applyBadgeAnswer } from '../../utils/badgeLinkOpen';
+import { BADGE_LINK_LIMIT_MS, BADGE_LOAD_FAILED_KEY, BADGE_NOT_FOUND_KEY, applyBadgeAnswer } from '../../utils/badgeLinkOpen';
 import type { SelectedBadge } from '../../components/BadgeDetailSlot';
 import {
   blurbText,
@@ -214,12 +214,12 @@ const LinkedBadgeBody: React.FC<{ sheet: LinkedBadgeSheet; onRetry: () => void }
         </>
       ) : sheet.state === 'missing' ? (
         <div data-testid="badge-title-slot" className="text-[16px] font-semibold text-textPrimary">
-          {BADGE_NOT_FOUND_TEXT}
+          {t(BADGE_NOT_FOUND_KEY)}
         </div>
       ) : (
         <>
           <div data-testid="badge-title-slot" className="text-[16px] font-semibold text-textPrimary">
-            {BADGE_LOAD_FAILED_TEXT}
+            {t(BADGE_LOAD_FAILED_KEY)}
           </div>
           <button
             type="button"

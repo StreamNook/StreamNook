@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { CaretDown } from 'phosphor-react';
 import { usePausedNewCount } from '../../hooks/usePausedNewCount';
 import { RESUME_COUNT_STEP_MS, resumeCountText, resumeLabel } from './resumeLabel';
+import { useT } from '../../i18n';
 
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 const POP = { duration: 0.18, ease: EASE };
@@ -35,6 +36,7 @@ function useSteppedCount(count: number): number {
 }
 
 const ResumeButton: React.FC<{ sliceKey: string; onResume: () => void }> = ({ sliceKey, onResume }) => {
+  const t = useT();
   // Its own leaf: the count re-renders on every flush while paused, and only
   // this button should.
   const count = usePausedNewCount(sliceKey, true);
@@ -48,7 +50,7 @@ const ResumeButton: React.FC<{ sliceKey: string; onResume: () => void }> = ({ sl
     <motion.button
       type="button"
       onClick={onResume}
-      aria-label={resumeLabel(count)}
+      aria-label={resumeLabel(count, t)}
       initial={{ opacity: 0, scale: 0.8, width: CIRCLE_W }}
       animate={{ opacity: 1, scale: 1, width }}
       exit={{ opacity: 0, scale: 0.8 }}

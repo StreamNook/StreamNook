@@ -2620,7 +2620,7 @@ const UserProfileCard = ({
                             <span className="font-semibold">{t('user-profile-card-moderator')}</span>
                             {ivrData.mod_since && (
                               <span className="text-success/70">
-                                {t('user-profile-card-since', { date: formatIVRDate(ivrData.mod_since) })}
+                                {t('user-profile-card-since', { date: formatIVRDate(ivrData.mod_since, t, fmt) })}
                                 {showRelative && ` (${formatRelative(ivrData.mod_since, fmt)})`}
                               </span>
                             )}
@@ -2631,7 +2631,7 @@ const UserProfileCard = ({
                             <span className="font-semibold">{t('user-profile-card-vip')}</span>
                             {ivrData.vip_since && (
                               <span className="text-pink-300/70">
-                                {t('user-profile-card-since', { date: formatIVRDate(ivrData.vip_since) })}
+                                {t('user-profile-card-since', { date: formatIVRDate(ivrData.vip_since, t, fmt) })}
                                 {showRelative && ` (${formatRelative(ivrData.vip_since, fmt)})`}
                               </span>
                             )}

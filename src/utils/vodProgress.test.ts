@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { t } from '../i18n';
 import {
   VOD_FALLBACK_THUMB,
   formatAgo,
@@ -50,32 +51,32 @@ describe('formatVodTime', () => {
 
 describe('vodProgressLabel', () => {
   it('mirrors the Rust resume floor', () => {
-    expect(vodProgressLabel({ position_secs: 12, duration_secs: 3600, completed: false })).toBeNull();
-    expect(vodProgressLabel({ position_secs: 5025, duration_secs: 3600, completed: false })).toBe('Resume at 1:23:45');
-    expect(vodProgressLabel({ position_secs: 3590, duration_secs: 3600, completed: true })).toBe('Watched');
-    expect(vodProgressLabel(undefined)).toBeNull();
+    expect(vodProgressLabel({ position_secs: 12, duration_secs: 3600, completed: false }, t)).toBeNull();
+    expect(vodProgressLabel({ position_secs: 5025, duration_secs: 3600, completed: false }, t)).toBe('Resume at 1:23:45');
+    expect(vodProgressLabel({ position_secs: 3590, duration_secs: 3600, completed: true }, t)).toBe('Watched');
+    expect(vodProgressLabel(undefined, t)).toBeNull();
   });
 });
 
 describe('formatAgo', () => {
   it('rounds to minutes and hours', () => {
-    expect(formatAgo(20)).toBe('20s ago');
-    expect(formatAgo(42 * 60 + 10)).toBe('42m ago');
-    expect(formatAgo(3600 + 5 * 60)).toBe('1h 05m ago');
+    expect(formatAgo(20, t)).toBe('20s ago');
+    expect(formatAgo(42 * 60 + 10, t)).toBe('42m ago');
+    expect(formatAgo(3600 + 5 * 60, t)).toBe('1h 05m ago');
   });
 });
 
 describe('formatRemaining', () => {
   it('reads as hours and minutes left', () => {
-    expect(formatRemaining(3 * 3600 + 47 * 60 + 39, 5 * 3600 + 41 * 60 + 27)).toBe('1h 53m left');
-    expect(formatRemaining(0, 2 * 3600)).toBe('2h left');
-    expect(formatRemaining(600, 1500)).toBe('15m left');
-    expect(formatRemaining(3570, 3600)).toBe('Under a minute left');
+    expect(formatRemaining(3 * 3600 + 47 * 60 + 39, 5 * 3600 + 41 * 60 + 27, t)).toBe('1h 53m left');
+    expect(formatRemaining(0, 2 * 3600, t)).toBe('2h left');
+    expect(formatRemaining(600, 1500, t)).toBe('15m left');
+    expect(formatRemaining(3570, 3600, t)).toBe('Under a minute left');
   });
 
   it('is null without a duration', () => {
-    expect(formatRemaining(100, 0)).toBeNull();
-    expect(formatRemaining(100, Number.NaN)).toBeNull();
+    expect(formatRemaining(100, 0, t)).toBeNull();
+    expect(formatRemaining(100, Number.NaN, t)).toBeNull();
   });
 });
 

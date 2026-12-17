@@ -67,8 +67,8 @@ const SettingsSearchResults = ({
     // to run it again.
     void needsVersion;
     if (provided) return provided;
-    return [...pluginSearchRows(query, installedPlugins, catalog), ...searchSettings(query)];
-  }, [provided, query, needsVersion, installedPlugins, catalog]);
+    return [...pluginSearchRows(query, t, installedPlugins, catalog), ...searchSettings(query)];
+  }, [provided, query, needsVersion, installedPlugins, catalog, t]);
 
   // Relevance order is preserved: the best-matching destination rises to the top.
   const grouped = useMemo(() => {

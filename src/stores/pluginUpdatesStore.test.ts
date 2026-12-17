@@ -7,6 +7,8 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('./AppStore', () => ({ useAppStore: { getState: () => ({ addToast }) } }));
 
 import { invoke } from '@tauri-apps/api/core';
+import { t } from '../i18n';
+import { formatNow } from '../i18n/format';
 import { advanceConsent, describePluginUpdatesReady, queueConsent, usePluginUpdates } from './pluginUpdatesStore';
 import { usePluginChanges } from './pluginChangesStore';
 import type { GrantedCaps, IndexEntry, InstallPreview, PluginInfo, SourceInfo } from '../types/plugins';
@@ -149,16 +151,21 @@ describe('plugin update install', () => {
 
 describe('title bar tooltip', () => {
   it('names what is ready, with no dash', () => {
-    expect(describePluginUpdatesReady([{ id: 'a', name: 'Autopilot', version: '0.5.10' }])).toBe(
+    const fmt = formatNow();
+    expect(describePluginUpdatesReady([{ id: 'a', name: 'Autopilot', version: '0.5.10' }], t, fmt)).toBe(
       'Autopilot 0.5.10 is ready',
     );
     expect(
-      describePluginUpdatesReady([
-        { id: 'a', name: 'Autopilot', version: '0.5.10' },
-        { id: 'b', name: 'Ad-Free', version: '1.2.0' },
-      ]),
+      describePluginUpdatesReady(
+        [
+          { id: 'a', name: 'Autopilot', version: '0.5.10' },
+          { id: 'b', name: 'Ad-Free', version: '1.2.0' },
+        ],
+        t,
+        fmt,
+      ),
     ).toBe('Autopilot 0.5.10 and Ad-Free 1.2.0 are ready');
-    expect(describePluginUpdatesReady([])).toBe('Marketplace');
+    expect(describePluginUpdatesReady([], t, fmt)).toBe('Marketplace');
   });
 });
 

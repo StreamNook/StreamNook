@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notification channels -->
+    <string name="sn_channel_live_name">Chaînes en direct</string>
+    <string name="sn_channel_live_desc">Une chaîne que vous suivez a lancé un stream</string>
+    <string name="sn_channel_drops_name">Drops</string>
+    <string name="sn_channel_drops_desc">Récompenses à récupérer et récompenses récupérées pour vous</string>
+    <string name="sn_channel_badges_name">Nouveaux badges</string>
+    <string name="sn_channel_badges_desc">Un nouveau badge global est disponible</string>
+    <string name="sn_channel_points_name">Points de chaîne</string>
+    <string name="sn_channel_points_desc">Coffres bonus récupérés en arrière-plan</string>
+    <string name="sn_channel_mentions_name">Mentions et réponses</string>
+    <string name="sn_channel_mentions_desc">Quelqu\'un vous a mentionné ou vous a répondu dans un chat</string>
+    <string name="sn_channel_whispers_name">Chuchotements</string>
+    <string name="sn_channel_whispers_desc">Quelqu\'un vous a chuchoté sur Twitch</string>
+    <string name="sn_channel_playback_name">Lecture</string>
+    <string name="sn_channel_playback_desc">Commandes multimédias pour le stream que vous écoutez</string>
+
+    <!-- Picture-in-picture & media playback controls -->
+    <string name="sn_pip_mute">Couper le son</string>
+    <string name="sn_pip_unmute">Réactiver le son</string>
+    <string name="sn_media_play">Lire</string>
+    <string name="sn_media_pause">Pause</string>
+    <string name="sn_media_stop">Arrêter</string>
+
+    <!-- Mentions, whispers & live notifications -->
+    <string name="sn_notify_you">Vous</string>
+    <string name="sn_whisper_reply_action">Répondre</string>
+    <string name="sn_whisper_reply_failed_title">Votre réponse à %1$s n\'a pas été envoyée</string>
+    <string name="sn_whisper_reply_empty">Saisissez un message à envoyer.</string>
+    <string name="sn_whisper_reply_send_failed">Impossible d\'envoyer le message. Veuillez réessayer.</string>
+    <string name="sn_mention_subtext">Mentions</string>
+    <string name="sn_mention_summary_chats">De %1$d chats</string>
+    <string name="sn_streamnook_alert_title">%1$s (StreamNook) dans #%2$s</string>
+    <string name="sn_notify_live_fallback_title">%1$s est en direct</string>
+
+    <!-- Cast & TV screen mode -->
+    <string name="sn_cast_card_title_tv">Diffusion sur la TV</string>
+    <string name="sn_cast_card_title_device">Diffusion sur %1$s</string>
+    <string name="sn_cast_card_subtitle_tv">%1$s, sur la TV</string>
+    <string name="sn_cast_card_subtitle_device">%1$s, sur %2$s</string>
+    <string name="sn_tv_fallback_name">TV</string>
+    <string name="sn_tv_error_refused">La TV n\'accepte plus l\'image.</string>
+    <string name="sn_tv_error_playback">La TV n\'a pas pu lire ce stream.</string>
+
+    <!-- In-app sign-in & security check -->
+    <string name="sn_login_default_title">Se connecter à Twitch</string>
+    <string name="sn_login_close">Fermer</string>
+    <string name="sn_login_checking_twitch">Vérification auprès de Twitch…</string>
+</resources>

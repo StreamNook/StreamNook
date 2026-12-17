@@ -3,12 +3,12 @@
 // renders the same OverlayChat the hosted overlay uses. Everything that differs
 // between the app and the site comes from the OverlayHost (./overlayHost); this file must never import Tauri.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { RotateCcw, RefreshCw, Link2, Plus, X, AlertTriangle, Play, Pause, Copy, Trash2, Pencil, Check, ChevronRight, LogIn, Download, Upload, Undo2, Redo2, Info } from 'lucide-react';
 import { Tooltip } from '../../ui/Tooltip';
 import { Dropdown } from '../../ui/Dropdown';
-import { SettingsSection, SettingsRow, SettingsSubGroup, SegmentedSelect, SwitchList, sectionIdFromLabel, SETTINGS_REVEAL_EVENT } from '../../settings/_primitives';
+import { SettingsSection, SettingsRow, SettingsSubGroup, SegmentedSelect, SwitchList, sectionIdFromLabel, SETTINGS_REVEAL_EVENT, getPrimitiveTranslate, usePrimitiveLocale, usePrimitiveT, type PrimitiveTranslateFn } from '../../settings/_primitives';
 import SectionNav from '../../settings/SectionNav';
 import { SevenTVLogo } from '../../emotesets/SevenTVLogo';
 import streamNookLogo from '../../../assets/streamnook-logo.png';
@@ -23,6 +23,7 @@ import {
   EMOJI_STYLES,
   EVENT_CATEGORIES,
   EVENT_TEMPLATE_EXAMPLES,
+  EVENT_TEMPLATE_EXAMPLE_KEYS,
   EVENT_TEMPLATE_TOKENS,
   sampleContextFor,
   renderEventTemplate,
@@ -95,10 +96,53 @@ const OVERLAY_ID_KEY = 'sn_overlay_id_v1';
 // makes the calls: on desktop Rust holds the token, on the site the session
 // cookie proves the account.
 const PUBLISH_PATH = '/api/overlays';
-// The server refuses a style over OVERLAY_STYLE_MAX_CHARS; the long lists are
-// what get a style there.
-const TOO_LARGE_TO_SAVE = 'This overlay is too large to save. Remove some hidden phrases or command filters.';
 const SOURCE_PROVIDERS: ProviderId[] = ['twitch', 'kick', 'youtube', 'tiktok'];
+
+const listFormatters = new Map<string, Intl.ListFormat>();
+const formatPlatformList = (items: string[], locale: string): string => {
+  if (items.length <= 1) return items[0] ?? '';
+  if (typeof Intl === 'undefined' || !('ListFormat' in Intl)) return items.join(', ');
+  let fmt = listFormatters.get(locale);
+  if (!fmt) {
+    fmt = new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' });
+    listFormatters.set(locale, fmt);
+  }
+  return fmt.format(items);
+};
+
+const RICH_TOKEN = /<([a-zA-Z][\w-]*)>([\s\S]*?)<\/\1>/g;
+const RICH_SLOT = /\uE000(\d+)\uE001/g;
+
+function slotRichArgs<K extends string>(args: Record<K, string>): { slotted: Record<K, string>; values: string[] } {
+  const values: string[] = [];
+  const slotted = {} as Record<K, string>;
+  for (const [k, v] of Object.entries(args) as [K, string][]) {
+    slotted[k] = `\uE000${values.length}\uE001`;
+    values.push(v);
+  }
+  return { slotted, values };
+}
+
+function renderRichNodes(
+  message: string,
+  tags: Record<string, (content: ReactNode) => ReactNode>,
+  values: string[] = [],
+): ReactNode[] {
+  const put = (s: string) => (s.includes('\uE000') ? s.replace(RICH_SLOT, (_, i: string) => values[Number(i)] ?? '') : s);
+  const nodes: ReactNode[] = [];
+  let last = 0;
+  let index = 0;
+  for (const match of message.matchAll(RICH_TOKEN)) {
+    const start = match.index ?? 0;
+    if (start > last) nodes.push(put(message.slice(last, start)));
+    const render = tags[match[1]];
+    const inner = put(match[2]);
+    nodes.push(<Fragment key={`${match[1]}-${index++}`}>{render ? render(inner) : inner}</Fragment>);
+    last = start + match[0].length;
+  }
+  if (last < message.length) nodes.push(put(message.slice(last)));
+  return nodes;
+}
 
 function loadOverlayId(): string | null {
   try { return localStorage.getItem(OVERLAY_ID_KEY); } catch { return null; }
@@ -110,21 +154,39 @@ const PROVIDER_LABEL: Partial<Record<ProviderId, string>> = {
 };
 const providerLabel = (p: ProviderId): string => PROVIDER_LABEL[p] ?? p;
 
-const SourceScope = ({ sources }: { sources: ProviderId[] }) => (
-  <Tooltip content={`Only affects ${sources.map(providerLabel).join(' & ')}`}>
-    <span className="inline-flex items-center gap-1 opacity-60" aria-label={`Only affects ${sources.map(providerLabel).join(' and ')}`}>
-      {sources.map((p) => <ProviderIcon key={p} provider={p} size="0.95em" />)}
-    </span>
-  </Tooltip>
-);
+const SourceScope = ({ sources }: { sources: ProviderId[] }) => {
+  const pt = usePrimitiveT();
+  const locale = usePrimitiveLocale();
+  const platforms = formatPlatformList(sources.map(providerLabel), locale);
+  const text = pt('overlay-builder-only-affects', `Only affects ${platforms}`, { platforms });
+  return (
+    <Tooltip content={text}>
+      <span className="inline-flex items-center gap-1 opacity-60" aria-label={text}>
+        {sources.map((p) => <ProviderIcon key={p} provider={p} size="0.95em" />)}
+      </span>
+    </Tooltip>
+  );
+};
 
-const SIZE_PRESETS: { label: string; width: number; height: number }[] = [
-  { label: 'Standard', width: 400, height: 640 },
-  { label: 'Tall', width: 380, height: 1000 },
-  { label: 'Wide', width: 620, height: 520 },
-  { label: 'Full column', width: 380, height: 1440 },
-  { label: 'Banner', width: 620, height: 160 },
+type SizePresetId = 'standard' | 'tall' | 'wide' | 'full-column' | 'banner';
+
+const SIZE_PRESETS: { id: SizePresetId; width: number; height: number }[] = [
+  { id: 'standard', width: 400, height: 640 },
+  { id: 'tall', width: 380, height: 1000 },
+  { id: 'wide', width: 620, height: 520 },
+  { id: 'full-column', width: 380, height: 1440 },
+  { id: 'banner', width: 620, height: 160 },
 ];
+
+const sizePresetLabel = (id: SizePresetId, pt: PrimitiveTranslateFn): string => {
+  switch (id) {
+    case 'standard': return pt('overlay-builder-preset-standard', 'Standard');
+    case 'tall': return pt('overlay-builder-preset-tall', 'Tall');
+    case 'wide': return pt('overlay-builder-preset-wide', 'Wide');
+    case 'full-column': return pt('overlay-builder-preset-full-column', 'Full column');
+    case 'banner': return pt('overlay-builder-preset-banner', 'Banner');
+  }
+};
 
 const sameAsDefault = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
@@ -141,13 +203,15 @@ const sameAsDefault = (a: unknown, b: unknown): boolean => {
   return false;
 };
 
-const SOURCE_PLACEHOLDER: Record<ProviderId, string> = {
-  twitch: 'Twitch login (e.g. sodapoppin)',
-  kick: 'Kick channel (e.g. trainwreckstv)',
-  youtube: 'YouTube channel or link (e.g. mrbeast)',
-  tiktok: 'TikTok @handle or LIVE link',
-  rumble: 'Rumble channel',
-  x: 'X handle',
+const sourcePlaceholder = (provider: ProviderId, pt: PrimitiveTranslateFn): string => {
+  switch (provider) {
+    case 'twitch': return pt('overlay-builder-placeholder-twitch', 'Twitch login (e.g. sodapoppin)');
+    case 'kick': return pt('overlay-builder-placeholder-kick', 'Kick channel (e.g. trainwreckstv)');
+    case 'youtube': return pt('overlay-builder-placeholder-youtube', 'YouTube channel or link (e.g. mrbeast)');
+    case 'tiktok': return pt('overlay-builder-placeholder-tiktok', 'TikTok @handle or LIVE link');
+    case 'rumble': return pt('overlay-builder-placeholder-rumble', 'Rumble channel');
+    case 'x': return pt('overlay-builder-placeholder-x', 'X handle');
+  }
 };
 
 const loadStyle = (): OverlayStyle => {
@@ -178,6 +242,7 @@ const PROFILES_KEY = 'sn_overlay_profiles_v1';
 const ACTIVE_PROFILE_KEY = 'sn_overlay_active_v1';
 
 function loadProfiles(): { profiles: OverlayProfile[]; active: number } {
+  const pt = getPrimitiveTranslate();
   try {
     const raw = localStorage.getItem(PROFILES_KEY);
     if (raw) {
@@ -187,9 +252,10 @@ function loadProfiles(): { profiles: OverlayProfile[]; active: number } {
         const profiles = parsed.map((p, i) => {
           const uid = typeof p?.uid === 'string' && p.uid && !usedUids.has(p.uid) ? p.uid : newProfileUid();
           usedUids.add(uid);
+          const count = i + 1;
           return {
             uid,
-            name: typeof p?.name === 'string' && p.name.trim() ? p.name : `Overlay ${i + 1}`,
+            name: typeof p?.name === 'string' && p.name.trim() ? p.name : pt('profile-sync-overlay-numbered', `Overlay ${count}`, { count }),
             id: typeof p?.id === 'string' && p.id ? p.id : null,
             version: typeof p?.version === 'string' && p.version ? p.version : null,
             style: clampOverlayStyle({ ...DEFAULT_OVERLAY_STYLE, ...(p?.style ?? {}) } as OverlayStyle),
@@ -213,7 +279,7 @@ function loadProfiles(): { profiles: OverlayProfile[]; active: number } {
     }
   } catch { /* fall through to migration */ }
   return {
-    profiles: [{ uid: newProfileUid(), name: 'Default', id: loadOverlayId(), version: null, style: loadStyle(), sources: loadSources() }],
+    profiles: [{ uid: newProfileUid(), name: pt('common-default', 'Default'), id: loadOverlayId(), version: null, style: loadStyle(), sources: loadSources() }],
     active: 0,
   };
 }
@@ -235,6 +301,7 @@ const SliderValue = ({
   value: number; min: number; max: number; step: number; scale?: number;
   onChange: (v: number) => void; format?: (v: number) => string;
 }) => {
+  const pt = usePrimitiveT();
   const [draft, setDraft] = useState<string | null>(null);
   const skipCommit = useRef(false);
   const label = format ? format(value) : String(value);
@@ -253,7 +320,7 @@ const SliderValue = ({
         type="text"
         inputMode="decimal"
         spellCheck={false}
-        aria-label="Value"
+        aria-label={pt('overlay-builder-slider-value-aria', 'Value')}
         value={draft ?? number ?? label}
         onFocus={(e) => {
           const el = e.currentTarget;
@@ -319,16 +386,17 @@ const SCENE_STYLES: Record<SceneBg, CSSProperties> = {
 };
 
 const SampleFlowFeed = ({ style }: { style: OverlayStyle }) => {
-  const [msgs, setMsgs] = useState<OverlayMessage[]>(() => seedFlowMessages(16));
+  const pt = usePrimitiveT();
+  const [msgs, setMsgs] = useState<OverlayMessage[]>(() => seedFlowMessages(16, pt));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
-      setMsgs((prev) => [...prev, randomSampleMessage()].slice(-60));
+      setMsgs((prev) => [...prev, randomSampleMessage(pt)].slice(-60));
       timer = setTimeout(tick, 850 + Math.random() * 1700);
     };
     timer = setTimeout(tick, 600);
     return () => clearTimeout(timer);
-  }, []);
+  }, [pt]);
   return <OverlayChat messages={msgs} style={style} superSample={2} />;
 };
 
@@ -366,6 +434,7 @@ const SourceRow = ({ source, onRemove }: { source: OverlaySource; onRemove: () =
 };
 
 const TokenLegend = () => {
+  const pt = usePrimitiveT();
   const [open, setOpen] = useState(false);
   const groups = EVENT_TEMPLATE_TOKENS.reduce<Record<string, typeof EVENT_TEMPLATE_TOKENS>>((acc, t) => {
     (acc[t.group] ??= []).push(t);
@@ -379,33 +448,42 @@ const TokenLegend = () => {
         className="inline-flex items-center gap-1 text-[12px] text-textSecondary hover:text-textPrimary transition-colors"
       >
         <ChevronRight size={12} className={`transition-transform ${open ? 'rotate-90' : ''}`} />
-        {open ? 'Hide' : 'Show'} every token and what it becomes
+        {open
+          ? pt('overlay-builder-tokens-hide', 'Hide every token and what it becomes')
+          : pt('overlay-builder-tokens-show', 'Show every token and what it becomes')}
       </button>
       {open && (
         <div className="mt-2.5 space-y-3">
           {Object.entries(groups).map(([group, items]) => (
             <div key={group}>
               <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-textMuted mb-1">
-                {group}
+                {pt(items[0].groupKey, group)}
               </div>
               <div className="space-y-1">
-                {items.map((t) => (
-                  <div key={t.token} className="text-[12px] leading-snug">
-                    <div className="flex items-baseline gap-1.5 flex-wrap">
-                      <code className="font-mono text-[11.5px] text-textPrimary">{`{${t.token}}`}</code>
-                      <span className="text-textMuted">becomes</span>
-                      <span className="text-textPrimary font-medium">{t.example}</span>
+                {items.map((item) => {
+                  const s = slotRichArgs({ token: `{${item.token}}`, example: item.example });
+                  return (
+                    <div key={item.token} className="text-[12px] leading-snug">
+                      <div className="flex items-baseline gap-1.5 flex-wrap">
+                        {renderRichNodes(
+                          pt('overlay-builder-token-becomes', `<code>${s.slotted.token}</code> <muted>becomes</muted> <example>${s.slotted.example}</example>`, s.slotted),
+                          {
+                            code: (c) => <code className="font-mono text-[11.5px] text-textPrimary">{c}</code>,
+                            muted: (c) => <span className="text-textMuted">{c}</span>,
+                            example: (c) => <span className="text-textPrimary font-medium">{c}</span>,
+                          },
+                          s.values,
+                        )}
+                      </div>
+                      <div className="text-textSecondary text-[11.5px]">{pt(item.labelKey, item.label)}</div>
                     </div>
-                    <div className="text-textSecondary text-[11.5px]">{t.label}</div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ))}
           <p className="text-[11.5px] leading-relaxed text-textMuted">
-            Not every event carries every value. If an event is missing something your
-            text asks for, that one event keeps the platform's own message instead, so
-            nothing ever goes out with a gap where a number should be.
+            {pt('overlay-builder-tokens-fallback-note', "Not every event carries every value. If an event is missing something your text asks for, that one event keeps the platform's own message instead, so nothing ever goes out with a gap where a number should be.")}
           </p>
         </div>
       )}
@@ -422,6 +500,7 @@ const EventTemplateEditor = ({
   value: string;
   onChange: (next: string) => void;
 }) => {
+  const pt = usePrimitiveT();
   const inputRef = useRef<HTMLInputElement>(null);
   const tokens = CATEGORY_TEMPLATE_TOKENS[category];
 
@@ -448,18 +527,27 @@ const EventTemplateEditor = ({
       .map((m) => m[1])
       .filter((name) => !EVENT_TEMPLATE_TOKENS.some((t) => t.token === name));
     if (unknown.length) {
-      return { error: `No such token: ${[...new Set(unknown)].map((u) => `{${u}}`).join(', ')}` };
+      const list = [...new Set(unknown)].map((u) => `{${u}}`).join(', ');
+      return { error: pt('overlay-builder-unknown-token', `No such token: ${list}`, { tokens: list }) };
     }
     const offered = new Set<string>(tokens);
     const foreign = [...text.matchAll(/\{([a-zA-Z]+)\}/g)]
       .map((m) => m[1])
       .filter((name) => !offered.has(name));
+    const uniqueForeign = [...new Set(foreign)];
+    const foreignList = uniqueForeign.map((f) => `{${f}}`).join(', ');
     return {
-      text: renderEventTemplate(text, sampleContextFor(category)) ?? text,
+      text: renderEventTemplate(text, sampleContextFor(category, pt)) ?? text,
       // A real token that this event type never carries: valid syntax, but it
       // would make every one of these events fall back to the platform message.
-      warn: foreign.length
-        ? `${[...new Set(foreign)].map((f) => `{${f}}`).join(', ')} isn't part of this event, so it would always fall back`
+      warn: uniqueForeign.length
+        ? pt(
+            'overlay-builder-foreign-token',
+            uniqueForeign.length === 1
+              ? `${foreignList} isn't part of this event, so it would always fall back`
+              : `${foreignList} aren't part of this event, so they would always fall back`,
+            { tokens: foreignList, count: uniqueForeign.length },
+          )
         : null,
     };
   })();
@@ -471,27 +559,40 @@ const EventTemplateEditor = ({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         maxLength={200}
-        placeholder={EVENT_TEMPLATE_EXAMPLES[category]}
+        placeholder={pt(EVENT_TEMPLATE_EXAMPLE_KEYS[category], EVENT_TEMPLATE_EXAMPLES[category])}
         className="w-full glass-input rounded-md px-2.5 py-1.5 text-[13px] text-textPrimary placeholder:text-textMuted"
       />
       {preview && (
         <div className="text-[12px] leading-snug">
           {preview.error ? (
             <span className="text-red-400">{preview.error}</span>
-          ) : (
-            <>
-              <span className="text-textMuted">Shows as </span>
-              <span className="text-textPrimary">{preview.text}</span>
-              {preview.warn && <div className="text-amber-400 mt-0.5">{preview.warn}</div>}
-            </>
-          )}
+          ) : (() => {
+            const s = slotRichArgs({ text: preview.text ?? '' });
+            return (
+              <>
+                {renderRichNodes(
+                  pt('overlay-builder-shows-as', `<muted>Shows as</muted> <value>${s.slotted.text}</value>`, s.slotted),
+                  {
+                    muted: (c) => <span className="text-textMuted">{c}</span>,
+                    value: (c) => <span className="text-textPrimary">{c}</span>,
+                  },
+                  s.values,
+                )}
+                {preview.warn && <div className="text-amber-400 mt-0.5">{preview.warn}</div>}
+              </>
+            );
+          })()}
         </div>
       )}
       <div className="flex flex-wrap gap-1.5">
         {tokens.map((t) => {
           const meta = EVENT_TEMPLATE_TOKENS.find((x) => x.token === t);
+          const metaLabel = meta ? pt(meta.labelKey, meta.label) : '';
           return (
-            <Tooltip key={t} content={meta ? `${meta.label}, becomes "${meta.example}"` : String(t)}>
+            <Tooltip
+              key={t}
+              content={meta ? pt('overlay-builder-token-tooltip', `${metaLabel}, becomes "${meta.example}"`, { label: metaLabel, example: meta.example }) : String(t)}
+            >
               <button
                 type="button"
                 onClick={() => insert(t)}
@@ -514,6 +615,7 @@ const BlockRow = ({ source, blocked, onAddBlocked, onRemoveBlocked }: {
   onAddBlocked: (name: string) => void;
   onRemoveBlocked: (name: string) => void;
 }) => {
+  const pt = usePrimitiveT();
   const [val, setVal] = useState('');
   const add = () => { const n = val.trim(); if (n) { onAddBlocked(n); setVal(''); } };
   return (
@@ -525,17 +627,17 @@ const BlockRow = ({ source, blocked, onAddBlocked, onRemoveBlocked }: {
       ) as unknown as string}
     >
       <div className="space-y-2">
-        <label className="block text-[11px] text-textSecondary">Username or display name to hide</label>
+        <label className="block text-[11px] text-textSecondary">{pt('overlay-builder-hide-user-label', 'Username or display name to hide')}</label>
         <div className="flex items-center gap-2">
           <input
             value={val}
             onChange={(e) => setVal(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
-            placeholder="Type a name"
+            placeholder={pt('overlay-builder-hide-user-placeholder', 'Type a name')}
             className="flex-1 min-w-0 rounded-lg bg-glass border border-borderLight px-3 py-1.5 text-sm text-textPrimary placeholder:text-textMuted focus:outline-none focus:border-accent/60"
           />
           <button onClick={add} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium glass-input text-textPrimary flex-shrink-0">
-            <Plus size={14} /> Hide
+            <Plus size={14} /> {pt('common-hide', 'Hide')}
           </button>
         </div>
         {blocked.length > 0 && (
@@ -561,6 +663,7 @@ const CommandFilterEditor = ({ filters, onAdd, onRemove }: {
   onAdd: (value: string, mode: CommandMode) => void;
   onRemove: (value: string, mode: CommandMode) => void;
 }) => {
+  const pt = usePrimitiveT();
   const [val, setVal] = useState('');
   const [mode, setMode] = useState<CommandMode>('prefix');
   const add = () => { const t = val.trim(); if (t) { onAdd(t, mode); setVal(''); } };
@@ -571,18 +674,22 @@ const CommandFilterEditor = ({ filters, onAdd, onRemove }: {
         onChange={setMode}
         options={[{ value: 'prefix', label: 'Prefix' }, { value: 'exact', label: 'Exact command' }]}
       />
-      <label className="block text-[11px] text-textSecondary">{mode === 'prefix' ? 'Prefix character' : 'Command to hide'}</label>
+      <label className="block text-[11px] text-textSecondary">
+        {mode === 'prefix'
+          ? pt('overlay-builder-command-prefix-label', 'Prefix character')
+          : pt('overlay-builder-command-exact-label', 'Command to hide')}
+      </label>
       <div className="flex items-center gap-2">
         <input
           value={val}
           onChange={(e) => setVal(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
           maxLength={OVERLAY_TEXT_ENTRY_MAX}
-          placeholder={mode === 'prefix' ? '! or #' : '!title'}
+          placeholder={mode === 'prefix' ? pt('overlay-builder-command-prefix-placeholder', '! or #') : '!title'}
           className="flex-1 min-w-0 rounded-lg bg-glass border border-borderLight px-3 py-1.5 text-sm text-textPrimary placeholder:text-textMuted focus:outline-none focus:border-accent/60"
         />
         <button onClick={add} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium glass-input text-textPrimary flex-shrink-0">
-          <Plus size={14} /> Add
+          <Plus size={14} /> {pt('common-add', 'Add')}
         </button>
       </div>
       {filters.length > 0 && (
@@ -590,14 +697,21 @@ const CommandFilterEditor = ({ filters, onAdd, onRemove }: {
           {filters.filter((f) => f?.value).map((f, i) => (
             <span key={`${f.mode}:${f.value}:${i}`} className="inline-flex items-center gap-1.5 rounded-lg bg-glass px-3 py-1 text-[13px]">
               <span className="font-medium text-textPrimary">{f.value}</span>
-              <span className="text-textMuted">{f.mode === 'prefix' ? 'all commands' : 'exact'}</span>
+              <span className="text-textMuted">
+                {f.mode === 'prefix'
+                  ? pt('overlay-builder-command-all-tag', 'all commands')
+                  : pt('overlay-builder-command-exact-tag', 'exact')}
+              </span>
               <button onClick={() => onRemove(f.value, f.mode)} className="text-textSecondary hover:text-textPrimary"><X size={14} /></button>
             </span>
           ))}
         </div>
       )}
       <p className="text-[12px] leading-relaxed text-textMuted">
-        <span className="text-textSecondary">Prefix</span> hides every command starting with that character. <span className="text-textSecondary">Exact command</span> hides only that one.
+        {renderRichNodes(
+          pt('overlay-builder-command-help', '<b>Prefix</b> hides every command starting with that character. <b>Exact command</b> hides only that one.'),
+          { b: (c) => <span className="text-textSecondary">{c}</span> },
+        )}
       </p>
     </div>
   );
@@ -608,6 +722,7 @@ const PhraseEditor = ({ phrases, onAdd, onRemove }: {
   onAdd: (value: string) => void;
   onRemove: (value: string) => void;
 }) => {
+  const pt = usePrimitiveT();
   const [val, setVal] = useState('');
   const add = () => { const t = val.trim(); if (t) { onAdd(t); setVal(''); } };
   return (
@@ -618,11 +733,11 @@ const PhraseEditor = ({ phrases, onAdd, onRemove }: {
           onChange={(e) => setVal(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
           maxLength={OVERLAY_TEXT_ENTRY_MAX}
-          placeholder="Word or phrase to hide"
+          placeholder={pt('overlay-builder-phrase-placeholder', 'Word or phrase to hide')}
           className="flex-1 min-w-0 rounded-lg bg-glass border border-borderLight px-3 py-1.5 text-sm text-textPrimary placeholder:text-textMuted focus:outline-none focus:border-accent/60"
         />
         <button onClick={add} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium glass-input text-textPrimary flex-shrink-0">
-          <Plus size={14} /> Add
+          <Plus size={14} /> {pt('common-add', 'Add')}
         </button>
       </div>
       {phrases.length > 0 && (
@@ -687,7 +802,8 @@ const pickOverlayFileInBrowser = (): Promise<ImportedOverlayFile | null> =>
       const file = input.files?.[0];
       if (!file) return finish(() => resolve(null));
       if (file.size > MAX_OVERLAY_FILE_BYTES) {
-        return finish(() => reject(new Error('That file is too large to be an overlay file.')));
+        const pt = getPrimitiveTranslate();
+        return finish(() => reject(new Error(pt('profile-sync-file-too-large', 'That file is too large to be an overlay file.'))));
       }
       const read = file.text().then(parseOverlayFile);
       finish(() => read.then(resolve, reject));
@@ -722,6 +838,7 @@ const SECTION_TAB_KEY = 'sn_overlay_builder_section';
 const TABS_MIN_W = 712 + 24 + 340;
 
 const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
+  const pt = usePrimitiveT();
   const host = useOverlayHost();
   const apiRequest = host.request;
   // Width is measured on the builder, not the window: in the app it sits beside
@@ -785,7 +902,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
   }, [resetArmed]);
   const [flow, setFlow] = useState(false);
   const [sampleFocus, setSampleFocus] = useState<string | null>(null);
-  const sampleFeed = useMemo(() => samplesFocusing(sampleFocus), [sampleFocus]);
+  const sampleFeed = useMemo(() => samplesFocusing(sampleFocus, pt), [sampleFocus, pt]);
   const [sources, setSources] = useState<OverlaySource[]>(initial.profiles[initial.active].sources);
   const [sceneBg, setSceneBg] = useState<SceneBg>('scene');
   const [previewMode, setPreviewMode] = useState<'sample' | 'live'>('sample');
@@ -966,7 +1083,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
     let channel: string | null;
     if (provider === 'youtube') {
       channel = parseYouTubeIdentifier(raw);
-      if (!channel) { setAddError('Enter a YouTube @handle, channel link, or live video link.'); return; }
+      if (!channel) { setAddError(pt('overlay-builder-error-youtube', 'Enter a YouTube @handle, channel link, or live video link.')); return; }
       if (isYouTubeLegacyPath(channel)) {
         // A /c/ or /user/ link names no channel until YouTube says which.
         setAddBusy(true);
@@ -981,10 +1098,10 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
       }
     } else if (provider === 'tiktok') {
       channel = parseTikTokIdentifier(raw);
-      if (!channel) { setAddError('Enter a TikTok @handle or LIVE link.'); return; }
+      if (!channel) { setAddError(pt('overlay-builder-error-tiktok', 'Enter a TikTok @handle or LIVE link.')); return; }
     } else if (provider === 'kick') {
       channel = kickSlugFromInput(raw);
-      if (!channel) { setAddError('Enter a Kick channel name or link.'); return; }
+      if (!channel) { setAddError(pt('overlay-builder-error-kick', 'Enter a Kick channel name or link.')); return; }
       if (kickSlugHasTwoSpellings(channel)) {
         setAddBusy(true);
         try {
@@ -998,7 +1115,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
       }
     } else {
       channel = parseTwitchLink(raw) ?? raw.replace(/^#/, '').toLowerCase();
-      if (!isTwitchLogin(channel)) { setAddError('Enter a Twitch channel name or link.'); return; }
+      if (!isTwitchLogin(channel)) { setAddError(pt('overlay-builder-error-twitch', 'Enter a Twitch channel name or link.')); return; }
     }
     setAddError(null);
     const chan = channel;
@@ -1095,17 +1212,21 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
   const [notice, setNotice] = useState<string | null>(null);
   const saveFailNoticeRef = useRef<string | null>(null);
 
+  // The server refuses a style over OVERLAY_STYLE_MAX_CHARS; the long lists are
+  // what get a style there.
+  const tooLargeToSave = pt('overlay-builder-too-large-to-save', 'This overlay is too large to save. Remove some hidden phrases or command filters.');
+
   const saveError = (err?: string, status?: number): string =>
-    err === 'unauthenticated' ? 'Sign in to Twitch to publish an overlay.'
-      : err === 'no_channels' ? 'Add at least one source first.'
-        : err === 'overlay_limit' ? 'Overlay limit reached (10 per account). Delete one you no longer use first.'
-          : err === 'style_too_large' ? TOO_LARGE_TO_SAVE
-            : `Publish failed (${err || status}).`;
+    err === 'unauthenticated' ? pt('overlay-builder-err-unauthenticated', 'Sign in to Twitch to publish an overlay.')
+      : err === 'no_channels' ? pt('overlay-builder-err-no-channels', 'Add at least one source first.')
+        : err === 'overlay_limit' ? pt('overlay-builder-err-limit', 'Overlay limit reached (10 per account). Delete one you no longer use first.')
+          : err === 'style_too_large' ? tooLargeToSave
+            : pt('overlay-builder-err-publish-detail', `Publish failed (${err || status}).`, { detail: String(err || status) });
 
   const pushProfile = async (forProfile: OverlayProfile, copy: boolean) => {
     const forUid = forProfile.uid;
     if (forProfile.sources.length === 0) {
-      if (copy) { setPublishError('Add at least one source first.'); setPublishState('error'); }
+      if (copy) { setPublishError(pt('overlay-builder-err-no-channels', 'Add at least one source first.')); setPublishState('error'); }
       return;
     }
     if (inFlightRef.current.has(forUid)) {
@@ -1118,7 +1239,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
       // The name rides inside the style so the other surfaces show it. A style
       // the server would refuse is not sent at all.
       const sentStyle = { ...forProfile.style, profileName: forProfile.name };
-      if (overlayStyleTooLarge(sentStyle)) throw new Error(TOO_LARGE_TO_SAVE);
+      if (overlayStyleTooLarge(sentStyle)) throw new Error(tooLargeToSave);
       // Always `create`: an unusable id mints a fresh overlay rather than folding
       // this one into another overlay on the account.
       const res = await apiRequest('POST', PUBLISH_PATH, undefined, {
@@ -1140,7 +1261,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
             setProfiles((list) => list.map((p) => (p.uid === forUid ? theirs : p)));
             if (activeUidRef.current === forUid) {
               applyProfile(theirs);
-              setNotice('This overlay was changed on another device, so it now shows that version.');
+              setNotice(pt('overlay-builder-notice-conflict', 'This overlay was changed on another device, so it now shows that version.'));
             }
             return;
           }
@@ -1149,12 +1270,12 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
       }
       if (res.status === 410) {
         againRef.current.delete(forUid);
-        dropProfile(forUid, `"${forProfile.name}" was deleted on another device.`);
+        dropProfile(forUid, pt('overlay-builder-notice-deleted-elsewhere', `"${forProfile.name}" was deleted on another device.`, { name: forProfile.name }));
         return;
       }
       if (!res.ok) throw new Error(saveError(res.json<{ error?: string }>()?.error, res.status));
       const data = res.json<{ id: string; url: string; updated_at?: string }>();
-      if (!data?.id || !data?.url) throw new Error('Publish failed (bad reply).');
+      if (!data?.id || !data?.url) throw new Error(pt('overlay-builder-err-bad-reply', 'Publish failed (bad reply).'));
       versionsRef.current.set(forUid, data.updated_at ?? null);
       idsRef.current.set(forUid, data.id);
       savedSnapshotsRef.current.set(forUid, profileSaveSnapshot(forProfile));
@@ -1182,12 +1303,14 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
         setPublishState('idle');
       }
     } catch (e) {
-      const message = e instanceof Error ? e.message : 'Publish failed.';
+      const message = e instanceof Error ? e.message : pt('overlay-builder-err-publish-generic', 'Publish failed.');
       if (copy && activeUidRef.current === forUid) {
         setPublishError(message);
         setPublishState('error');
       } else if (!copy && activeUidRef.current === forUid) {
-        const line = message === TOO_LARGE_TO_SAVE ? message : `Your latest change did not reach the OBS link. ${message}`;
+        const line = message === tooLargeToSave
+          ? message
+          : pt('overlay-builder-notice-autosave-failed', `Your latest change did not reach the OBS link. ${message}`, { message });
         saveFailNoticeRef.current = line;
         setNotice(line);
       }
@@ -1348,7 +1471,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
     if (idx < 0) return;
     let next = list.filter((p) => p.uid !== uid);
     if (next.length === 0) {
-      next = [{ uid: newProfileUid(), name: 'Default', id: null, version: null, style: { ...DEFAULT_OVERLAY_STYLE }, sources: [] }];
+      next = [{ uid: newProfileUid(), name: pt('common-default', 'Default'), id: null, version: null, style: { ...DEFAULT_OVERLAY_STYLE }, sources: [] }];
     }
     const wasActive = activeUidRef.current === uid;
     const keepUid = wasActive ? next[Math.max(0, Math.min(idx, next.length) - 1)].uid : activeUidRef.current;
@@ -1383,9 +1506,14 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
     if (fileBusy) return;
     flushPendingSave();
     setNotice(null);
+    const nextNum = profiles.length + 1;
     const p: OverlayProfile = {
       uid: newProfileUid(),
-      name: uniqueProfileName(duplicate ? `${profiles[activeIdx].name} copy` : `Overlay ${profiles.length + 1}`),
+      name: uniqueProfileName(
+        duplicate
+          ? pt('overlay-builder-profile-copy', `${profiles[activeIdx].name} copy`, { name: profiles[activeIdx].name })
+          : pt('profile-sync-overlay-numbered', `Overlay ${nextNum}`, { count: nextNum }),
+      ),
       id: null,
       version: null,
       style: duplicate ? { ...style } : { ...DEFAULT_OVERLAY_STYLE },
@@ -1398,11 +1526,11 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
   };
 
   const exportOverlay = async () => {
-    const name = profiles[activeIdx]?.name ?? 'Overlay';
+    const name = profiles[activeIdx]?.name ?? pt('overlay-builder-overlay-label', 'Overlay');
     setFileBusy(true);
     try {
       const saved = host.exportOverlayFile ? await host.exportOverlayFile(name, style) : downloadOverlayFile(name, style);
-      if (saved) setNotice(`Saved "${name}" to ${saved}. Anyone can open it with Import.`);
+      if (saved) setNotice(pt('overlay-builder-notice-saved', `Saved "${name}" to ${saved}. Anyone can open it with Import.`, { name, path: saved }));
     } catch (e) {
       setNotice(e instanceof Error ? e.message : String(e));
     } finally {
@@ -1433,11 +1561,20 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
     applyProfile(p);
     const skipped = file.dropped.length;
     const tooLarge = overlayStyleTooLarge({ ...p.style, profileName: p.name });
-    setNotice(
-      `Imported "${p.name}" as a new overlay.`
-        + (skipped ? ` ${skipped} setting${skipped === 1 ? '' : 's'} in the file could not be used.` : '')
-        + (tooLarge ? ' It is too large to publish as it is: remove some hidden phrases or command filters first.' : ''),
-    );
+    const parts = [pt('overlay-builder-notice-imported', `Imported "${p.name}" as a new overlay.`, { name: p.name })];
+    if (skipped) {
+      parts.push(
+        pt(
+          'overlay-builder-notice-imported-skipped',
+          skipped === 1 ? '1 setting in the file could not be used.' : `${skipped} settings in the file could not be used.`,
+          { count: skipped },
+        ),
+      );
+    }
+    if (tooLarge) {
+      parts.push(pt('overlay-builder-notice-imported-too-large', 'It is too large to publish as it is: remove some hidden phrases or command filters first.'));
+    }
+    setNotice(parts.join(' '));
   };
 
   const commitRename = () => {
@@ -1501,8 +1638,8 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
     if (dropped.length) {
       setNotice(
         dropped.length === 1
-          ? `"${dropped[0]}" is no longer on your account, so it left this list.`
-          : `${dropped.length} overlays are no longer on your account, so they left this list.`,
+          ? pt('overlay-builder-notice-dropped-one', `"${dropped[0]}" is no longer on your account, so it left this list.`, { name: dropped[0] })
+          : pt('overlay-builder-notice-dropped-many', `${dropped.length} overlays are no longer on your account, so they left this list.`, { count: dropped.length }),
       );
     }
   };
@@ -1521,12 +1658,12 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
     () => [
       ...FONT_OPTIONS.map((f) => ({
         value: f.value,
-        label: f.label,
+        label: f.value === 'system-ui, sans-serif' ? pt('settings-opt-system', f.label) : f.label,
         icon: <span style={{ fontFamily: f.value, fontSize: 15, lineHeight: 1, width: 24, display: 'inline-block', textAlign: 'center' }}>Ag</span>,
       })),
-      { value: CUSTOM_FONT, label: 'Custom…' },
+      { value: CUSTOM_FONT, label: pt('overlay-builder-font-custom', 'Custom…') },
     ],
-    [],
+    [pt],
   );
   const isCustomFont = !FONT_OPTIONS.some((f) => f.value === style.fontFamily);
   const sourceProviders = useMemo(
@@ -1545,13 +1682,13 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
       ?? EVENT_CATEGORIES.find((c) => c.id === id)?.label
       ?? id;
   const currencyOptions = useMemo(
-    () => [{ value: '', label: 'As sent' }, ...CURRENCY_OPTIONS.map((c) => ({ value: c, label: c }))],
-    [],
+    () => [{ value: '', label: pt('overlay-builder-currency-as-sent', 'As sent') }, ...CURRENCY_OPTIONS.map((c) => ({ value: c, label: c }))],
+    [pt],
   );
   const emojiStyleOptions = useMemo(
     () => EMOJI_STYLES.map((e) => ({
       value: e.value,
-      label: e.label,
+      label: e.value === 'system' ? pt('settings-opt-system', e.label) : e.label,
       icon: (
         <span className="inline-flex items-center gap-0.5">
           {EMOJI_SAMPLES.map((s) => (e.value === 'system'
@@ -1571,7 +1708,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
         </span>
       ),
     })),
-    [],
+    [pt],
   );
 
   return (
@@ -1607,7 +1744,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
         {/* flex-wrap: in a narrow column the Reset/Publish cluster drops to
             its own line instead of running out of the column into the preview. */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[12px] text-textMuted mr-0.5">Overlay</span>
+          <span className="text-[12px] text-textMuted mr-0.5">{pt('overlay-builder-overlay-label', 'Overlay')}</span>
           {renaming ? (
             <input
               autoFocus
@@ -1630,13 +1767,13 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
             />
           )}
           {renaming ? (
-            <Tooltip content="Save name">
+            <Tooltip content={pt('overlay-builder-save-name', 'Save name')}>
               <button onClick={commitRename} className="glass-button rounded-md p-1.5 text-textSecondary hover:text-textPrimary transition-colors">
                 <Check size={13} />
               </button>
             </Tooltip>
           ) : (
-            <Tooltip content="Rename">
+            <Tooltip content={pt('overlay-builder-rename', 'Rename')}>
               <button
                 onClick={() => { setRenameValue(profiles[activeIdx]?.name ?? ''); setRenaming(true); }}
                 disabled={fileBusy}
@@ -1646,28 +1783,28 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
               </button>
             </Tooltip>
           )}
-          <Tooltip content="New overlay">
+          <Tooltip content={pt('overlay-builder-new-overlay', 'New overlay')}>
             <button onClick={() => addProfile(false)} disabled={fileBusy} className="glass-button rounded-md p-1.5 text-textSecondary hover:text-textPrimary transition-colors disabled:opacity-50">
               <Plus size={13} />
             </button>
           </Tooltip>
-          <Tooltip content="Duplicate">
+          <Tooltip content={pt('overlay-builder-duplicate', 'Duplicate')}>
             <button onClick={() => addProfile(true)} disabled={fileBusy} className="glass-button rounded-md p-1.5 text-textSecondary hover:text-textPrimary transition-colors disabled:opacity-50">
               <Copy size={13} />
             </button>
           </Tooltip>
-          <Tooltip content="Export to a file you can share">
+          <Tooltip content={pt('overlay-builder-export-tip', 'Export to a file you can share')}>
             <button onClick={() => void exportOverlay()} disabled={fileBusy} className="glass-button rounded-md p-1.5 text-textSecondary hover:text-textPrimary transition-colors disabled:opacity-50">
               <Download size={13} />
             </button>
           </Tooltip>
-          <Tooltip content="Import a shared file as a new overlay">
+          <Tooltip content={pt('overlay-builder-import-tip', 'Import a shared file as a new overlay')}>
             <button onClick={() => void importOverlay()} disabled={fileBusy} className="glass-button rounded-md p-1.5 text-textSecondary hover:text-textPrimary transition-colors disabled:opacity-50">
               <Upload size={13} />
             </button>
           </Tooltip>
           {profiles.length > 1 && (
-            <Tooltip content={confirmDelete ? 'Click again to delete and retire its link' : 'Delete'}>
+            <Tooltip content={confirmDelete ? pt('overlay-builder-delete-confirm-tip', 'Click again to delete and retire its link') : pt('common-delete', 'Delete')}>
               <button
                 onClick={() => {
                   if (!confirmDelete) { setConfirmDelete(true); return; }
@@ -1683,7 +1820,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
             </Tooltip>
           )}
           <div className="ml-auto flex items-center gap-1.5">
-            <Tooltip content={`Undo (${MOD_KEY}+Z)`}>
+            <Tooltip content={pt('overlay-builder-undo-tip', `Undo (${MOD_KEY}+Z)`, { mod: MOD_KEY })}>
               <button
                 onClick={undo}
                 disabled={fileBusy || !canUndo}
@@ -1692,7 +1829,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
                 <Undo2 size={13} />
               </button>
             </Tooltip>
-            <Tooltip content={`Redo (${MOD_KEY}+Shift+Z)`}>
+            <Tooltip content={pt('overlay-builder-redo-tip', `Redo (${MOD_KEY}+Shift+Z)`, { mod: MOD_KEY })}>
               <button
                 onClick={redo}
                 disabled={fileBusy || !canRedo}
@@ -1701,7 +1838,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
                 <Redo2 size={13} />
               </button>
             </Tooltip>
-            <Tooltip content={resetArmed ? 'This clears every setting on this overlay' : 'Reset this overlay to defaults'}>
+            <Tooltip content={resetArmed ? pt('overlay-builder-reset-confirm-tip', 'This clears every setting on this overlay') : pt('overlay-builder-reset-tip', 'Reset this overlay to defaults')}>
               <button
                 onClick={() => {
                   if (!resetArmed) { setResetArmed(true); return; }
@@ -1713,18 +1850,20 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
                   resetArmed ? 'text-error' : 'text-textMuted hover:text-textPrimary'
                 }`}
               >
-                <RotateCcw size={13} /> {resetArmed ? 'Reset everything?' : 'Reset'}
+                <RotateCcw size={13} /> {resetArmed ? pt('overlay-builder-reset-confirm', 'Reset everything?') : pt('common-reset', 'Reset')}
               </button>
             </Tooltip>
             <Tooltip
               content={
                 !host.accountId
-                  ? 'Sign in with Twitch to get an OBS Browser Source link. This overlay stays as you built it.'
+                  ? pt('overlay-builder-publish-signin-tip', 'Sign in with Twitch to get an OBS Browser Source link. This overlay stays as you built it.')
                   : sources.length === 0
-                  ? 'Add a source first'
+                  ? pt('overlay-builder-publish-add-source-tip', 'Add a source first')
                   : publishedUrl
-                    ? 'Copy the OBS link again. It stays in sync as you tweak, so you never need to re-copy.'
-                    : `Publish once to get ${profiles.length > 1 ? 'this overlay its own' : 'a permanent'} OBS Browser Source link.`
+                    ? pt('overlay-builder-publish-copy-tip', 'Copy the OBS link again. It stays in sync as you tweak, so you never need to re-copy.')
+                    : profiles.length > 1
+                      ? pt('overlay-builder-publish-multi-tip', 'Publish once to get this overlay its own OBS Browser Source link.')
+                      : pt('overlay-builder-publish-single-tip', 'Publish once to get a permanent OBS Browser Source link.')
               }
             >
               <button
@@ -1736,14 +1875,14 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
               >
                 {host.accountId ? <Link2 size={13} /> : <LogIn size={13} />}{' '}
                 {!host.accountId
-                  ? 'Sign in to publish'
+                  ? pt('overlay-builder-sign-in-to-publish', 'Sign in to publish')
                   : publishState === 'publishing'
-                  ? 'Publishing…'
+                  ? pt('overlay-builder-publishing', 'Publishing…')
                   : publishState === 'done'
-                    ? 'Copied'
+                    ? pt('common-copied', 'Copied')
                     : publishedUrl
-                      ? 'Copy overlay URL'
-                      : 'Publish overlay URL'}
+                      ? pt('overlay-builder-copy-url', 'Copy overlay URL')
+                      : pt('overlay-builder-publish-url', 'Publish overlay URL')}
               </button>
             </Tooltip>
           </div>
@@ -1758,17 +1897,19 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
           <p className="flex items-center gap-1.5 text-[12px] leading-snug text-textSecondary">
             <RefreshCw size={13} className="flex-shrink-0 text-accent" />
             <span className="min-w-0 flex-1">{notice}</span>
-            <button onClick={() => setNotice(null)} aria-label="Dismiss" className="flex-shrink-0 text-textMuted hover:text-textPrimary transition-colors">
+            <button onClick={() => setNotice(null)} aria-label={pt('common-dismiss', 'Dismiss')} className="flex-shrink-0 text-textMuted hover:text-textPrimary transition-colors">
               <X size={13} />
             </button>
           </p>
         ) : publishedUrl ? (
-          <Tooltip content="OBS crops to the Browser Source size and never grows to fit, so it has to match your Layout size exactly.">
+          <Tooltip content={pt('overlay-builder-obs-size-tip', 'OBS crops to the Browser Source size and never grows to fit, so it has to match your Layout size exactly.')}>
             <p className="inline-flex cursor-help items-center gap-1.5 text-[12px] leading-snug text-textMuted">
               <Info size={13} className="flex-shrink-0 text-textMuted" />
               <span>
-                OBS Browser Source size:{' '}
-                <span className="font-semibold tabular-nums text-textSecondary">{style.width} × {style.height}</span>
+                {renderRichNodes(
+                  pt('overlay-builder-obs-size', `OBS Browser Source size: <size>${style.width} × ${style.height}</size>`, { width: style.width, height: style.height }),
+                  { size: (c) => <span className="font-semibold tabular-nums text-textSecondary">{c}</span> },
+                )}
               </span>
             </p>
           </Tooltip>
@@ -1779,7 +1920,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
 
         <SettingsSection className={tabPane('Sources')} label="Sources" description="The channels this overlay reads chat from, on any mix of platforms.">
           <div className="settings-row -mx-4 px-4 py-3 space-y-2.5">
-            <label className="block text-[11px] text-textSecondary">Add a channel</label>
+            <label className="block text-[11px] text-textSecondary">{pt('overlay-builder-add-channel', 'Add a channel')}</label>
             <div className="flex items-center gap-2">
               <Dropdown
                 value={addProvider}
@@ -1791,16 +1932,16 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
                 value={addChannel}
                 onChange={(e) => { setAddChannel(e.target.value); if (addError) setAddError(null); }}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addSource(); } }}
-                placeholder={SOURCE_PLACEHOLDER[addProvider]}
+                placeholder={sourcePlaceholder(addProvider, pt)}
                 className="flex-1 min-w-0 rounded-lg bg-glass border border-borderLight px-3 py-1.5 text-sm text-textPrimary placeholder:text-textMuted focus:outline-none focus:border-accent/60"
               />
               <button onClick={() => void addSource()} disabled={addBusy} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-medium glass-input text-textPrimary flex-shrink-0 disabled:opacity-50">
-                <Plus size={14} /> Add
+                <Plus size={14} /> {pt('common-add', 'Add')}
               </button>
             </div>
             {addError && <p className="text-[12px] text-error">{addError}</p>}
             {sources.length === 0 ? (
-              <p className="text-[12px] text-textMuted">No sources yet. Add a channel to preview its live chat.</p>
+              <p className="text-[12px] text-textMuted">{pt('overlay-builder-no-sources', 'No sources yet. Add a channel to preview its live chat.')}</p>
             ) : (
               <div className="flex flex-col gap-1.5">
                 {sources.map((s) => (
@@ -1809,7 +1950,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
               </div>
             )}
             <p className="text-[12px] leading-relaxed text-textMuted">
-              Paste a channel link from any platform and it is added to that platform.
+              {pt('overlay-builder-paste-link-hint', 'Paste a channel link from any platform and it is added to that platform.')}
             </p>
           </div>
           <SettingsRow onReset={resetFor('sources')} title="Platforms" description="Hide a platform's messages without removing its source.">
@@ -1847,12 +1988,12 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
                 const active = style.width === p.width && style.height === p.height;
                 return (
                   <button
-                    key={p.label}
+                    key={p.id}
                     onClick={() => setStyle((s) => ({ ...s, width: p.width, height: p.height }))}
                     style={{ borderRadius: 8 }}
                     className={`px-2.5 py-1.5 text-[13px] font-medium transition-all ${active ? 'glass-input text-textPrimary' : 'glass-button text-textSecondary hover:text-textPrimary'}`}
                   >
-                    {p.label}
+                    {sizePresetLabel(p.id, pt)}
                   </button>
                 );
               })}
@@ -1899,12 +2040,12 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
                 <input
                   value={primaryFamilyName(style.fontFamily)}
                   onChange={(e) => set('fontFamily', `'${e.target.value.replace(/['"]/g, '')}', sans-serif`)}
-                  placeholder="e.g. Poppins"
+                  placeholder={pt('overlay-builder-custom-font-placeholder', 'e.g. Poppins')}
                   style={{ fontFamily: overlayFontStack(style.fontFamily) }}
                   className="w-full min-w-0 rounded-lg bg-glass border border-borderLight px-3 py-1.5 text-sm text-textPrimary placeholder:text-textMuted focus:outline-none focus:border-accent/60"
                 />
                 <p className="text-[12px] leading-relaxed text-textMuted">
-                  Any free font from fonts.google.com works, just type its exact name. Fonts installed on your streaming PC work too.
+                  {pt('overlay-builder-custom-font-hint', 'Any free font from fonts.google.com works, just type its exact name. Fonts installed on your streaming PC work too.')}
                 </p>
               </div>
             </SettingsRow>
@@ -2044,12 +2185,12 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
           <SettingsRow onReset={resetFor('showAtSign')} title="@ prefix" titleBadge={<SourceScope sources={['youtube']} />} description="Keep the @ before YouTube usernames." help="YouTube names arrive as @handles. Off drops the leading @ from every name." control={<Toggle enabled={style.showAtSign} onChange={() => set('showAtSign', !style.showAtSign)} />} />
           <SettingsRow onReset={resetFor('readableNameColors')} title="Readable colors" description="Brighten name colors too dark to read." help="Walks a chatter's own color lighter until it stands out against your bubbles, your background, or the stream. The hue stays the same, and 7TV paints are never changed." control={<Toggle enabled={style.readableNameColors} onChange={() => set('readableNameColors', !style.readableNameColors)} />} />
           <SettingsRow onReset={resetFor('showPaints')}
-            title={<span className="inline-flex items-center gap-1.5"><SevenTVLogo className="h-[11px] w-auto text-[#29b6f6]" /> Paints</span>}
+            title={<span className="inline-flex items-center gap-1.5"><SevenTVLogo className="h-[11px] w-auto text-[#29b6f6]" /> {pt('overlay-builder-paints', 'Paints')}</span>}
             description="Colored and animated username gradients."
             control={<Toggle enabled={style.showPaints} onChange={() => set('showPaints', !style.showPaints)} />}
           />
           <SettingsRow onReset={resetFor('showAtmospheres')}
-            title={<span className="inline-flex items-center gap-1.5"><img src={streamNookLogo} alt="" className="w-4 h-4 object-contain" draggable={false} /> Atmospheres</span>}
+            title={<span className="inline-flex items-center gap-1.5"><img src={streamNookLogo} alt="" className="w-4 h-4 object-contain" draggable={false} /> {pt('overlay-builder-atmospheres', 'Atmospheres')}</span>}
             description="A member's animated wash behind their own messages." help="Separate from event styles and your overlay's background."
             control={<Toggle enabled={style.showAtmospheres} onChange={() => set('showAtmospheres', !style.showAtmospheres)} />}
           />
@@ -2069,7 +2210,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
               <div className="flex items-center gap-2">
                 {!!style.firstTimeColor && (
                   <button onClick={() => set('firstTimeColor', '')} className="text-[12px] text-textSecondary hover:text-textPrimary">
-                    Default
+                    {pt('common-default', 'Default')}
                   </button>
                 )}
                 <input
@@ -2130,13 +2271,13 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
             </SettingsSubGroup>
           )}
           <SettingsRow onReset={resetFor('maxMessageLines')} title="Max lines" description="Lines per message; long ones are cut off so one wall of text can't eat the canvas.">
-            <Slider value={style.maxMessageLines} min={OVERLAY_LIMITS.maxMessageLines.min} max={OVERLAY_LIMITS.maxMessageLines.max} step={1} onChange={(v) => set('maxMessageLines', Math.round(v))} format={(v) => (v === 0 ? 'No limit' : `${v}`)} />
+            <Slider value={style.maxMessageLines} min={OVERLAY_LIMITS.maxMessageLines.min} max={OVERLAY_LIMITS.maxMessageLines.max} step={1} onChange={(v) => set('maxMessageLines', Math.round(v))} format={(v) => (v === 0 ? pt('overlay-builder-no-limit', 'No limit') : `${v}`)} />
           </SettingsRow>
         </SettingsSection>
 
         <SettingsSection className={tabPane('Behavior')} label="Behavior" description="How chat flows: where new messages land, how long they stay, and what happens on reload.">
           <SettingsRow onReset={resetFor('maxMessageAgeSec')} title="Auto-clear" description="Removes a message from the overlay once it has been up this long, so a quiet stream never shows stale chat.">
-            <Slider value={style.maxMessageAgeSec} min={OVERLAY_LIMITS.maxMessageAgeSec.min} max={OVERLAY_LIMITS.maxMessageAgeSec.max} step={5} onChange={(v) => set('maxMessageAgeSec', Math.round(v))} format={(v) => (v === 0 ? 'Never' : `${v}s`)} />
+            <Slider value={style.maxMessageAgeSec} min={OVERLAY_LIMITS.maxMessageAgeSec.min} max={OVERLAY_LIMITS.maxMessageAgeSec.max} step={5} onChange={(v) => set('maxMessageAgeSec', Math.round(v))} format={(v) => (v === 0 ? pt('overlay-builder-never', 'Never') : `${v}s`)} />
           </SettingsRow>
           <SettingsRow onReset={resetFor('restoreOnReload')} title="Restore on reload" description="Bring back the last chat messages when the OBS source reloads." help="Off clears the overlay when you reopen OBS or start a stream. A reload in the middle of a stream (a refresh or scene switch within 2 minutes) still keeps the last messages." control={<Toggle enabled={style.restoreOnReload} onChange={() => set('restoreOnReload', !style.restoreOnReload)} />} />
           <SettingsRow onReset={resetFor('loadRecentChat')} title="Recent chat" titleBadge={<SourceScope sources={['twitch']} />} description="Open with the channel's last messages when the overlay starts." help="When the overlay starts, it fills with up to 40 recent Twitch messages instead of waiting for new ones. Deleted messages stay gone." control={<Toggle enabled={style.loadRecentChat} onChange={() => set('loadRecentChat', !style.loadRecentChat)} />} />
@@ -2175,7 +2316,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
         </SettingsSection>
         <SettingsSection className={tabPane('Hidden Accounts')} label="Hidden Accounts" description="Hide specific people on each source, by username or display name.">
           {sources.length === 0 ? (
-            <p className="py-3 text-[13px] text-textMuted">Add a source first, then hide accounts on it.</p>
+            <p className="py-3 text-[13px] text-textMuted">{pt('overlay-builder-hidden-accounts-empty', 'Add a source first, then hide accounts on it.')}</p>
           ) : (
             sources.map((s) => (
               <BlockRow
@@ -2194,7 +2335,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
           <SettingsRow onReset={resetFor('cheerDisplay')} title="Cheers" titleBadge={<SourceScope sources={['twitch']} />} description="Show a bits cheer inline like a normal message, or as an event card like subs and raids.">
             <SegmentedSelect value={style.cheerDisplay ?? 'message'} onChange={(v) => set('cheerDisplay', v)} options={CHEER_DISPLAYS} />
           </SettingsRow>
-          <SettingsRow onReset={resetFor('seventvEmoteChanges')} title={<span className="inline-flex items-center gap-1.5"><SevenTVLogo className="h-[11px] w-auto text-[#29b6f6]" /> Emote changes</span>} description="Show when an emote is added to, removed from or renamed in your 7TV set." help="Each change shows who made it and the emote, styled like your other events." control={<Toggle enabled={style.seventvEmoteChanges !== false} onChange={() => set('seventvEmoteChanges', style.seventvEmoteChanges === false)} />} />
+          <SettingsRow onReset={resetFor('seventvEmoteChanges')} title={<span className="inline-flex items-center gap-1.5"><SevenTVLogo className="h-[11px] w-auto text-[#29b6f6]" /> {pt('overlay-builder-emote-changes', 'Emote changes')}</span>} description="Show when an emote is added to, removed from or renamed in your 7TV set." help="Each change shows who made it and the emote, styled like your other events." control={<Toggle enabled={style.seventvEmoteChanges !== false} onChange={() => set('seventvEmoteChanges', style.seventvEmoteChanges === false)} />} />
           <SettingsRow onReset={resetFor('eventStyle')} title="Event style" description="A subtle tint, a thin platform-colored ring, or the StreamNook gradient wash." help="Every style shows the sender's badges and paint name.">
             <SegmentedSelect
               value={style.eventStyle}
@@ -2211,7 +2352,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
               <div className="flex items-center gap-2">
                 {!!style.eventOutlineColor && (
                   <button onClick={() => set('eventOutlineColor', '')} className="text-[12px] text-textSecondary hover:text-textPrimary">
-                    Default
+                    {pt('common-default', 'Default')}
                   </button>
                 )}
                 <input
@@ -2243,7 +2384,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
           </SettingsRow>
           <SettingsSubGroup>
             {EVENT_CATEGORIES.map((c) => (
-              <SettingsRow key={`tpl-${c.id}`} title={c.label}>
+              <SettingsRow key={`tpl-${c.id}`} title={c.label} shownTitle={pt(c.labelKey, c.label)}>
                 <EventTemplateEditor
                   category={c.id}
                   value={style.eventTemplates?.[c.id] ?? ''}
@@ -2306,19 +2447,19 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
               options={[{ value: 'sample', label: 'Sample' }, { value: 'live', label: 'Live chat' }]}
             />
             {previewMode === 'sample' && (
-              <Tooltip content={flow ? 'Pause the demo chat' : 'Play a live-feeling demo chat'}>
+              <Tooltip content={flow ? pt('overlay-builder-flow-pause-tip', 'Pause the demo chat') : pt('overlay-builder-flow-play-tip', 'Play a live-feeling demo chat')}>
                 <button
                   onClick={() => setFlow((f) => !f)}
                   className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-textSecondary hover:text-textPrimary transition-colors"
                 >
-                  {flow ? <Pause size={13} /> : <Play size={13} />} {flow ? 'Flowing' : 'Flow'}
+                  {flow ? <Pause size={13} /> : <Play size={13} />} {flow ? pt('overlay-builder-flowing', 'Flowing') : pt('overlay-builder-flow', 'Flow')}
                 </button>
               </Tooltip>
             )}
           </div>
           <div className="flex items-center gap-2">
-            <Tooltip content="Preview only. These backdrops just let you check your overlay against different scenes. They don't change your published overlay, that's the Layout background.">
-              <span className="text-[11px] text-textMuted cursor-help">Backdrop</span>
+            <Tooltip content={pt('overlay-builder-backdrop-tip', "Preview only. These backdrops just let you check your overlay against different scenes. They don't change your published overlay, that's the Layout background.")}>
+              <span className="text-[11px] text-textMuted cursor-help">{pt('overlay-builder-backdrop', 'Backdrop')}</span>
             </Tooltip>
             <SegmentedSelect
               value={sceneBg}
@@ -2391,7 +2532,9 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
         </div>
 
         <p className="px-1 text-[12px] leading-relaxed text-textMuted text-pretty">
-          {previewMode === 'sample' ? 'Sample chat' : 'Live chat'} through the real overlay renderer. Backdrops change only this preview.
+          {previewMode === 'sample'
+            ? pt('overlay-builder-preview-caption-sample', 'Sample chat through the real overlay renderer. Backdrops change only this preview.')
+            : pt('overlay-builder-preview-caption-live', 'Live chat through the real overlay renderer. Backdrops change only this preview.')}
         </p>
       </div>
     </div>

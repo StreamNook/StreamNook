@@ -95,7 +95,8 @@ object TvScreen {
     if (shownOn != null && shownOn != d?.displayId) hide()
     val json = JSONObject().put("kind", "display").put("present", d != null)
     if (d != null) {
-      json.put("name", d.name ?: "TV").put("width", d.mode.physicalWidth).put("height", d.mode.physicalHeight)
+      val fallbackName = activity?.let { AppLocale.getString(it, R.string.sn_tv_fallback_name) } ?: "TV"
+      json.put("name", d.name ?: fallbackName).put("width", d.mode.physicalWidth).put("height", d.mode.physicalHeight)
     }
     // onDisplayChanged fires for every state flicker; Rust only needs changes.
     val text = json.toString()
@@ -116,7 +117,7 @@ object TvScreen {
         p.show()
       } catch (e: WindowManager.InvalidDisplayException) {
         Log.w(TAG, "presentation refused: $e")
-        reportPlayer("idle", "The TV stopped accepting the picture.")
+        reportPlayer("idle", AppLocale.getString(act, R.string.sn_tv_error_refused))
         return false
       }
       presentation = p
@@ -158,9 +159,10 @@ object TvScreen {
 
   private fun buildPlayer(ctx: Context): ExoPlayer {
     // A live stream needs little buffer, and every second of it is memory.
+    val appCtx = ctx.applicationContext
     val load = DefaultLoadControl.Builder().setBufferDurationsMs(8_000, 24_000, 1_500, 2_500).build()
     val audio = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
-    return ExoPlayer.Builder(ctx.applicationContext).setLoadControl(load).build().apply {
+    return ExoPlayer.Builder(appCtx).setLoadControl(load).build().apply {
       // The page's own player is gone while the TV plays, so this one can hold
       // audio focus without stealing it from the WebView.
       setAudioAttributes(audio, true)
@@ -175,7 +177,7 @@ object TvScreen {
             return
           }
           Log.w(TAG, "player error: ${error.errorCodeName}")
-          reportPlayer("idle", "The TV couldn't play this stream.")
+          reportPlayer("idle", AppLocale.getString(appCtx, R.string.sn_tv_error_playback))
         }
       })
     }

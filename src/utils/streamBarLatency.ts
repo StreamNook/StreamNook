@@ -1,3 +1,4 @@
+import type { TranslateFn } from '../i18n';
 import { behindLiveFromEdge } from './latency';
 
 export type LatencyHealth = 'healthy' | 'drifting' | 'buffering' | 'paused';
@@ -99,21 +100,22 @@ export function classifyLatencyHealth(
 
 export function formatLatencyPill(
   latency: number | null,
+  t: TranslateFn,
   buffering: boolean = false,
   paused: boolean = false,
 ): string {
-  if (paused) return 'Paused';
+  if (paused) return t('stream-bar-latency-paused');
   if (latency == null || !Number.isFinite(latency)) {
-    return buffering ? 'BUF' : '';
+    return buffering ? t('stream-bar-latency-buf') : '';
   }
   const clamped = Math.max(0, latency);
   if (clamped < 59.95) {
-    return `${clamped.toFixed(1)}s`;
+    return t('stream-bar-latency-seconds', { seconds: clamped.toFixed(1) });
   }
   const totalSecs = Math.round(clamped);
   const mins = Math.floor(totalSecs / 60);
   const secs = totalSecs % 60;
-  return `${mins}m ${secs}s`;
+  return t('stream-bar-latency-min-sec', { minutes: mins, seconds: secs });
 }
 
 export function buildLatencySnapshot(opts: {
@@ -121,13 +123,15 @@ export function buildLatencySnapshot(opts: {
   video: Pick<HTMLVideoElement, 'buffered' | 'currentTime'> | null;
   buffering: boolean;
   statsOpen: boolean;
+  t: TranslateFn;
   paused?: boolean;
   nowMs?: number;
 }): StreamBarLatencySnapshot | null {
+  const { t } = opts;
   const paused = Boolean(opts.paused);
   const effectiveBuffering = !paused && opts.buffering;
   const latency = computeLiveLatencySeconds(opts.hls, opts.video, opts.nowMs);
-  const label = formatLatencyPill(latency, effectiveBuffering, paused);
+  const label = formatLatencyPill(latency, t, effectiveBuffering, paused);
   if (label.length === 0) return null;
 
   const buffer = computeBufferSeconds(opts.video);
@@ -137,23 +141,30 @@ export function buildLatencySnapshot(opts: {
 
   const statusParts: string[] = [];
   if (paused) {
-    statusParts.push('Paused');
+    statusParts.push(t('stream-bar-latency-paused'));
   } else if (effectiveBuffering) {
-    statusParts.push(latency != null ? `Buffering · ${label} behind` : 'Buffering');
+    statusParts.push(
+      latency != null
+        ? t('stream-bar-latency-buffering-behind', { time: label })
+        : t('stream-bar-latency-buffering'),
+    );
   } else {
-    statusParts.push(`${label} behind live`);
+    statusParts.push(t('stream-bar-latency-behind-live', { time: label }));
   }
   if (buffer != null) {
-    statusParts.push(`${buffer.toFixed(1)}s loaded ahead`);
+    statusParts.push(t('stream-bar-latency-loaded-ahead', { seconds: buffer.toFixed(1) }));
   }
   if (syncTarget != null) {
-    statusParts.push(`aiming for ${syncTarget.toFixed(1)}s`);
+    statusParts.push(t('stream-bar-latency-aiming-for', { seconds: syncTarget.toFixed(1) }));
   }
   const tooltipStatus = statusParts.join(' · ');
-  const clickHint = paused ? 'Click to resume' : 'Click to jump to live';
-  const tooltipHint = `${clickHint} · ${opts.statsOpen ? 'Right-click to hide stats' : 'Right-click for stats'}`;
+  const clickHint = paused ? t('stream-bar-latency-click-resume') : t('stream-bar-latency-click-live');
+  const statsHint = opts.statsOpen
+    ? t('stream-bar-latency-right-click-hide-stats')
+    : t('stream-bar-latency-right-click-stats');
+  const tooltipHint = `${clickHint} · ${statsHint}`;
   const tooltip = `${tooltipStatus}\n${tooltipHint}`;
-  const ariaLabel = `Live latency ${statusParts.join(', ')}. ${tooltipHint}`;
+  const ariaLabel = t('stream-bar-latency-aria', { status: statusParts.join(', '), hint: tooltipHint });
 
   return {
     latency,

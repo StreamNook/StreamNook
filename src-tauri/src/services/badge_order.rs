@@ -250,7 +250,7 @@ pub fn apply_order_op(stored: &[String], op: &OrderOp) -> Result<(OrderOutcome, 
                 return Ok((OrderOutcome::Stale, stored.to_vec()));
             }
             let Some(at) = current.iter().position(|t| t == id) else {
-                return Err(NOT_IN_ORDER.to_string());
+                return Err(crate::services::i18n::t("rs-badge-order-not-in-order"));
             };
             let to = (*to).min(current.len() - 1);
             if at == to {
@@ -269,7 +269,7 @@ pub fn apply_order_op(stored: &[String], op: &OrderOp) -> Result<(OrderOutcome, 
                 return Ok((OrderOutcome::Unchanged, stored.to_vec()));
             }
             let (Some(i), Some(j)) = (current.iter().position(|t| t == a), current.iter().position(|t| t == b)) else {
-                return Err(NOT_IN_ORDER.to_string());
+                return Err(crate::services::i18n::t("rs-badge-order-not-in-order"));
             };
             let mut next = current;
             next.swap(i, j);

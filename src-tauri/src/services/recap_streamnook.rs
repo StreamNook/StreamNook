@@ -21,8 +21,10 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::services::i18n::{self, t, t_args};
 use crate::services::member_profile::{self, MemberFacts, MemberRead};
 use crate::services::twitch_recap_story::{RecapEmote, RecapStat};
+use sn_i18n::{FluentValue, LocaleId};
 
 /// How long one read of the facts is reused.
 const KEEP: Duration = Duration::from_secs(10 * 60);
@@ -80,10 +82,6 @@ fn text(row: &Value, key: &str) -> Option<String> {
         .map(String::from)
 }
 
-fn counted(n: u64, one: &str, many: &str) -> String {
-    format!("{} {}", member_profile::grouped(n), if n == 1 { one } else { many })
-}
-
 /// The part from a member's facts. None when nothing StreamNook counted
 /// answered, or every count is zero.
 pub(crate) fn build(f: &MemberFacts, rand: &mut dyn FnMut() -> f64) -> Option<StreamNookRecap> {
@@ -92,29 +90,46 @@ pub(crate) fn build(f: &MemberFacts, rand: &mut dyn FnMut() -> f64) -> Option<St
     let hours = hours_f.floor() as u64;
     let stat = |key: &str| num(row, key).max(0.0) as u64;
     let mut stats = Vec::new();
-    let mut push = |key: &str, n: u64, label: &str| {
+    let mut push = |key: &str, n: u64, label: String| {
         if n > 0 {
             stats.push(RecapStat {
                 key: key.into(),
                 value_text: member_profile::tile_number(n),
-                label: label.into(),
+                label,
             });
         }
     };
     let streams = stat("streams_watched");
-    push("streams", streams, if streams == 1 { "stream watched" } else { "streams watched" });
+    push(
+        "streams",
+        streams,
+        t_args(
+            "rs-recap-streamnook-stat-streams",
+            &[("count", FluentValue::from(streams as i64))],
+        ),
+    );
     let messages = stat("messages_sent");
-    push("messages", messages, if messages == 1 { "message sent" } else { "messages sent" });
+    push(
+        "messages",
+        messages,
+        t_args(
+            "rs-recap-streamnook-stat-messages",
+            &[("count", FluentValue::from(messages as i64))],
+        ),
+    );
     push(
         "points",
         stat("channel_points_collected"),
-        "channel points collected for you",
+        t("rs-recap-streamnook-stat-points"),
     );
     let accolades = f.saved.as_answer().map_or(0, |s| s.len() as u64);
     push(
         "accolades",
         accolades,
-        if accolades == 1 { "accolade earned" } else { "accolades earned" },
+        t_args(
+            "rs-recap-streamnook-stat-accolades",
+            &[("count", FluentValue::from(accolades as i64))],
+        ),
     );
 
     let favorite = f
@@ -124,11 +139,21 @@ pub(crate) fn build(f: &MemberFacts, rand: &mut dyn FnMut() -> f64) -> Option<St
         .and_then(|r| {
             let login = text(r, "channel_login")?;
             let minutes = num(Some(r), "minutes").max(0.0) as u64;
-            (minutes >= 60).then(|| StreamNookFavorite {
-                name: text(r, "channel_name").unwrap_or_else(|| login.clone()),
-                login,
-                hours_text: counted(minutes / 60, "hour", "hours"),
-                avatar_url: None,
+            (minutes >= 60).then(|| {
+                let fav_hours = minutes / 60;
+                let shown = member_profile::grouped(fav_hours);
+                StreamNookFavorite {
+                    name: text(r, "channel_name").unwrap_or_else(|| login.clone()),
+                    login,
+                    hours_text: t_args(
+                        "rs-recap-streamnook-hours",
+                        &[
+                            ("count", FluentValue::from(fav_hours as i64)),
+                            ("shown", FluentValue::from(shown.as_str())),
+                        ],
+                    ),
+                    avatar_url: None,
+                }
             })
         });
 
@@ -141,11 +166,20 @@ pub(crate) fn build(f: &MemberFacts, rand: &mut dyn FnMut() -> f64) -> Option<St
                     let id = text(r, "emote_id")?;
                     let image_url = text(r, "image_url").filter(|u| u.starts_with("https://"))?;
                     let count = num(Some(r), "count").max(0.0) as u64;
-                    (count > 0).then(|| RecapEmote {
-                        id,
-                        text: text(r, "emote_name").unwrap_or_default(),
-                        image_url,
-                        count_text: counted(count, "use", "uses"),
+                    (count > 0).then(|| {
+                        let shown = member_profile::grouped(count);
+                        RecapEmote {
+                            id,
+                            text: text(r, "emote_name").unwrap_or_default(),
+                            image_url,
+                            count_text: t_args(
+                                "rs-recap-streamnook-uses",
+                                &[
+                                    ("count", FluentValue::from(count as i64)),
+                                    ("shown", FluentValue::from(shown.as_str())),
+                                ],
+                            ),
+                        }
                     })
                 })
                 .take(EMOTES)
@@ -157,10 +191,15 @@ pub(crate) fn build(f: &MemberFacts, rand: &mut dyn FnMut() -> f64) -> Option<St
         .as_answer()
         .filter(|(unique, uses)| *unique > 1 && *uses > 0)
         .map(|(unique, uses)| {
-            format!(
-                "{} different emotes, {}",
-                member_profile::grouped(*unique),
-                counted(*uses, "use", "uses")
+            let unique_shown = member_profile::grouped(*unique);
+            let uses_shown = member_profile::grouped(*uses);
+            t_args(
+                "rs-recap-streamnook-emotes-summary",
+                &[
+                    ("unique", FluentValue::from(unique_shown.as_str())),
+                    ("uses", FluentValue::from(uses_shown.as_str())),
+                    ("uses_count", FluentValue::from(*uses as i64)),
+                ],
             )
         });
 
@@ -169,12 +208,18 @@ pub(crate) fn build(f: &MemberFacts, rand: &mut dyn FnMut() -> f64) -> Option<St
     }
     Some(StreamNookRecap {
         hours_text: member_profile::grouped(hours),
-        hours_label: format!(
-            "{} watched on StreamNook",
-            if hours == 1 { "hour" } else { "hours" }
+        hours_label: t_args(
+            "rs-recap-streamnook-hours-watched",
+            &[("count", FluentValue::from(hours as i64))],
         ),
         roast: (hours > 0).then(|| member_profile::ROASTS.pick(hours_f, rand, None).text),
-        member_text: f.number.map(|n| format!("Member #{}", member_profile::grouped(n.into()))),
+        member_text: f.number.map(|n| {
+            let num = member_profile::grouped(n.into());
+            t_args(
+                "rs-recap-streamnook-member-number",
+                &[("number", FluentValue::from(num.as_str()))],
+            )
+        }),
         stats,
         favorite,
         emotes,
@@ -189,6 +234,7 @@ pub(crate) fn rides_on(year: i32, years: &[i32]) -> bool {
 
 struct Kept {
     at: Instant,
+    locale: LocaleId,
     recap: Option<StreamNookRecap>,
 }
 
@@ -197,10 +243,11 @@ static KEPT: Mutex<Option<HashMap<String, Kept>>> = Mutex::new(None);
 /// The part for a member, read at most every ten minutes. A read that does not
 /// answer in time (or a viewer who is not a member) is None, not kept.
 pub(crate) async fn for_member(member_id: &str, login: &str) -> Option<StreamNookRecap> {
+    let locale = i18n::locale();
     {
         let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(k) = kept.as_ref().and_then(|m| m.get(member_id)) {
-            if k.at.elapsed() < KEEP {
+            if k.at.elapsed() < KEEP && k.locale == locale {
                 return k.recap.clone();
             }
         }
@@ -209,16 +256,17 @@ pub(crate) async fn for_member(member_id: &str, login: &str) -> Option<StreamNoo
     let facts = match read {
         Ok(MemberRead::Read(facts)) => facts,
         Ok(MemberRead::NotMember) => {
-            remember(member_id, None);
+            remember(member_id, locale, None);
             return None;
         }
         _ => return None,
     };
+    let built_locale = i18n::locale();
     let mut recap = build(&facts, &mut || rand::random::<f64>());
     if let Some(fav) = recap.as_mut().and_then(|r| r.favorite.as_mut()) {
         fav.avatar_url = favorite_avatar(&fav.login).await;
     }
-    remember(member_id, recap.clone());
+    remember(member_id, built_locale, recap.clone());
     recap
 }
 
@@ -253,11 +301,11 @@ async fn favorite_avatar(login: &str) -> Option<String> {
     .flatten()
 }
 
-fn remember(member_id: &str, recap: Option<StreamNookRecap>) {
+fn remember(member_id: &str, locale: LocaleId, recap: Option<StreamNookRecap>) {
     KEPT.lock()
         .unwrap_or_else(|e| e.into_inner())
         .get_or_insert_with(HashMap::new)
-        .insert(member_id.to_string(), Kept { at: Instant::now(), recap });
+        .insert(member_id.to_string(), Kept { at: Instant::now(), locale, recap });
 }
 
 #[cfg(test)]

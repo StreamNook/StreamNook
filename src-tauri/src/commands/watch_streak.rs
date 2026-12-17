@@ -4,9 +4,11 @@
 //! their watch streak milestone in chat when they've watched 3+ consecutive streams.
 
 use crate::services::drops_auth_service::DropsAuthService;
+use crate::services::i18n::{t, t_args};
 use log::{debug, info, warn};
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION};
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -202,9 +204,12 @@ pub async fn get_watch_streak(channel_id: String) -> Result<Option<WatchStreakMi
     );
 
     // Get auth token
-    let token = DropsAuthService::get_token()
-        .await
-        .map_err(|e| format!("Failed to get auth token: {}", e))?;
+    let token = DropsAuthService::get_token().await.map_err(|e| {
+        t_args(
+            "rs-watch-streak-auth-token-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     let client = crate::services::http::client().clone();
 
@@ -229,20 +234,34 @@ pub async fn get_watch_streak(channel_id: String) -> Result<Option<WatchStreakMi
         .json(&request_body)
         .send()
         .await
-        .map_err(|e| format!("GQL request failed: {}", e))?;
+        .map_err(|e| {
+            t_args(
+                "rs-watch-streak-gql-request-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
 
     if !response.status().is_success() {
-        return Err(format!("GQL returned HTTP {}", response.status()));
+        return Err(t_args(
+            "rs-watch-streak-gql-http-status",
+            &[("status", FluentValue::from(response.status().to_string()))],
+        ));
     }
 
-    let response_text = response
-        .text()
-        .await
-        .map_err(|e| format!("Failed to read response: {}", e))?;
+    let response_text = response.text().await.map_err(|e| {
+        t_args(
+            "rs-watch-streak-read-response-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     // Parse response
-    let parsed: WatchStreakResponse = serde_json::from_str(&response_text)
-        .map_err(|e| format!("Failed to parse response: {}", e))?;
+    let parsed: WatchStreakResponse = serde_json::from_str(&response_text).map_err(|e| {
+        t_args(
+            "rs-watch-streak-parse-response-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     // Extract watch streak milestone if present
     let milestone = parsed
@@ -303,14 +322,21 @@ pub async fn get_watch_streak(channel_id: String) -> Result<Option<WatchStreakMi
 /// with no error of any kind; `Ok(false)` when Twitch refused it with a code; `Err` with Twitch's
 /// words when GraphQL failed it outright. Anything less than a clean payload is not a share.
 fn share_outcome(response_text: &str) -> Result<bool, String> {
-    let parsed: ShareMilestoneResponse =
-        serde_json::from_str(response_text).map_err(|e| format!("Failed to parse response: {}", e))?;
+    let parsed: ShareMilestoneResponse = serde_json::from_str(response_text).map_err(|e| {
+        t_args(
+            "rs-watch-streak-parse-response-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     if !parsed.errors.is_empty() {
         let words: Vec<&str> = parsed.errors.iter().map(|e| e.message.as_str()).collect();
-        return Err(format!("Twitch refused the share: {}", words.join("; ")));
+        return Err(t_args(
+            "rs-watch-streak-share-refused",
+            &[("reason", FluentValue::from(words.join("; ")))],
+        ));
     }
     let Some(payload) = parsed.data.and_then(|d| d.share_viewer_milestone) else {
-        return Err("Twitch answered the share with no result".to_string());
+        return Err(t("rs-watch-streak-share-no-result"));
     };
     Ok(payload.error.and_then(|e| e.code).is_none())
 }
@@ -357,18 +383,26 @@ async fn post_share_milestone(
         .await
         .map_err(|e| {
             warn!("[WatchStreak] share failed: channel={} request error: {}", channel_id, e);
-            format!("GQL request failed: {}", e)
+            t_args(
+                "rs-watch-streak-gql-request-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
         })?;
 
     if !response.status().is_success() {
         warn!("[WatchStreak] share failed: channel={} HTTP {}", channel_id, response.status());
-        return Err(format!("GQL returned HTTP {}", response.status()));
+        return Err(t_args(
+            "rs-watch-streak-gql-http-status",
+            &[("status", FluentValue::from(response.status().to_string()))],
+        ));
     }
 
-    let response_text = response
-        .text()
-        .await
-        .map_err(|e| format!("Failed to read response: {}", e))?;
+    let response_text = response.text().await.map_err(|e| {
+        t_args(
+            "rs-watch-streak-read-response-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     match share_outcome(&response_text) {
         Ok(true) => {
@@ -408,9 +442,12 @@ pub async fn share_watch_streak(
         message.as_deref().is_some_and(|m| !m.is_empty())
     );
 
-    let token = DropsAuthService::get_token()
-        .await
-        .map_err(|e| format!("Failed to get auth token: {}", e))?;
+    let token = DropsAuthService::get_token().await.map_err(|e| {
+        t_args(
+            "rs-watch-streak-auth-token-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     let client = crate::services::http::client().clone();
     let first = post_share_milestone(&client, &token, &channel_id, &milestone_id, message.as_deref()).await;
@@ -487,7 +524,10 @@ impl ChunkFailure {
 
     fn from_status(status: reqwest::StatusCode) -> Self {
         Self {
-            why: format!("GQL returned HTTP {}", status),
+            why: t_args(
+                "rs-watch-streak-gql-http-status",
+                &[("status", FluentValue::from(status.to_string()))],
+            ),
             token_refused: matches!(status.as_u16(), 401 | 403),
         }
     }
@@ -559,21 +599,32 @@ async fn fetch_streak_chunk(
         .json(&request_body)
         .send()
         .await
-        .map_err(|e| ChunkFailure::other(format!("GQL request failed: {}", e)))?;
+        .map_err(|e| {
+            ChunkFailure::other(t_args(
+                "rs-watch-streak-gql-request-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            ))
+        })?;
 
     if !response.status().is_success() {
         return Err(ChunkFailure::from_status(response.status()));
     }
 
-    let response_text = response
-        .text()
-        .await
-        .map_err(|e| ChunkFailure::other(format!("Failed to read response: {}", e)))?;
+    let response_text = response.text().await.map_err(|e| {
+        ChunkFailure::other(t_args(
+            "rs-watch-streak-read-response-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        ))
+    })?;
 
     debug!("[WatchStreak] Raw batch response: {}", response_text);
 
-    let parsed: Vec<WatchStreakResponse> = serde_json::from_str(&response_text)
-        .map_err(|e| ChunkFailure::other(format!("Failed to parse response: {}", e)))?;
+    let parsed: Vec<WatchStreakResponse> = serde_json::from_str(&response_text).map_err(|e| {
+        ChunkFailure::other(t_args(
+            "rs-watch-streak-parse-response-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        ))
+    })?;
 
     Ok(streaks_from_answers(chunk, parsed))
 }
@@ -594,9 +645,12 @@ pub(crate) async fn fetch_watch_streaks_batch(
         channel_ids.len()
     );
 
-    let token = DropsAuthService::get_token()
-        .await
-        .map_err(|e| format!("Failed to get auth token: {}", e))?;
+    let token = DropsAuthService::get_token().await.map_err(|e| {
+        t_args(
+            "rs-watch-streak-auth-token-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     let client = crate::services::http::client().clone();
 

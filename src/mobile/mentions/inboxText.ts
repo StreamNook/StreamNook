@@ -1,6 +1,6 @@
 // The inbox's words, shared by the sheet, the arrival card and their tests.
 // The same words as the iPhone's (SNKit MentionText, InboxText).
-import { t as translate, type TranslateFn } from '../../i18n';
+import type { TranslateFn } from '../../i18n';
 import { formatNow, type AppFormatter } from '../../i18n/format';
 import type { InboxFilterId, MentionEntry } from '../../types';
 
@@ -15,8 +15,8 @@ const DAY = 24 * HOUR;
  *  year when it is not this year's). */
 export function inboxTime(
   atMs: number,
-  nowMs: number = Date.now(),
-  t: TranslateFn = translate,
+  nowMs: number,
+  t: TranslateFn,
   fmt: AppFormatter = formatNow(),
 ): string {
   const diff = Math.max(0, nowMs - atMs);
@@ -47,8 +47,8 @@ export const CHIP_LABEL: Record<InboxFilterId, string> = {
  *  whisper history in from Twitch. */
 export function emptyWords(
   filter: InboxFilterId,
-  syncing = false,
-  t: TranslateFn = translate,
+  syncing: boolean,
+  t: TranslateFn,
 ): { text: string; hint: string } {
   switch (filter) {
     case 'highlights':
@@ -65,14 +65,14 @@ export function emptyWords(
 }
 
 /** "N identical mentions", the fold's line under its row. */
-export function foldedWords(entry: MentionEntry, count: number, t: TranslateFn = translate): string {
+export function foldedWords(entry: MentionEntry, count: number, t: TranslateFn): string {
   if (entry.kind === 'reply') return t('m-inbox-text-folded-replies', { count });
   if (entry.kind === 'word') return t('m-inbox-text-folded-messages', { count });
   if (entry.kind === 'gift') return t('m-inbox-text-folded-gifts', { count });
   return t('m-inbox-text-folded-mentions', { count });
 }
 
-export function whereWords(entry: MentionEntry, t: TranslateFn = translate): { lead: string; place: string | null } {
+export function whereWords(entry: MentionEntry, t: TranslateFn): { lead: string; place: string | null } {
   if ((entry.kind as string) === 'whisper') return { lead: t('m-inbox-text-whispered'), place: null };
   const i = entry.room.indexOf(':');
   const place = entry.channel_login || (i > 0 ? entry.room.slice(i + 1) : entry.room);

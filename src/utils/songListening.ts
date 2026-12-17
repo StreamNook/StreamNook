@@ -13,6 +13,7 @@
 import { emitTo } from '@tauri-apps/api/event';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { getActiveVideo } from './activeVideo';
+import { t as translate } from '../i18n';
 import { Logger } from './logger';
 import { IS_MOBILE } from './platform';
 import type { RecognizeResult } from './songId';
@@ -333,7 +334,7 @@ export async function requestRemoteIdentify(room: string | null): Promise<void> 
     setTimeout(() => {
       if (!live() || heard) return;
       send(MAIN, CANCEL, { id });
-      finishRequest(req, { status: 'error', message: 'No stream is playing.' }, room);
+      finishRequest(req, { status: 'error', message: translate('song-listening-no-stream') }, room);
     }, FIRST_STATE_MS),
   );
   send(MAIN, REQUEST, { id, room, window: windowLabel() } satisfies IdentifyRequest);

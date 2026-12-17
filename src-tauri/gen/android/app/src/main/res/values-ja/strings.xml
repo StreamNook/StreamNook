@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notification channels -->
+    <string name="sn_channel_live_name">配信開始</string>
+    <string name="sn_channel_live_desc">フォロー中のチャンネルが配信を開始しました</string>
+    <string name="sn_channel_drops_name">Drops</string>
+    <string name="sn_channel_drops_desc">受け取れる報酬と、自動で受け取った報酬</string>
+    <string name="sn_channel_badges_name">新しいバッジ</string>
+    <string name="sn_channel_badges_desc">新しいグローバルバッジが利用可能になりました</string>
+    <string name="sn_channel_points_name">チャンネルポイント</string>
+    <string name="sn_channel_points_desc">バックグラウンドで回収したボーナスチェスト</string>
+    <string name="sn_channel_mentions_name">メンションと返信</string>
+    <string name="sn_channel_mentions_desc">チャットで誰かがあなたにメンションまたは返信しました</string>
+    <string name="sn_channel_whispers_name">ウィスパー</string>
+    <string name="sn_channel_whispers_desc">Twitchで誰かからウィスパーが届きました</string>
+    <string name="sn_channel_playback_name">再生</string>
+    <string name="sn_channel_playback_desc">再生中の配信のメディアコントロール</string>
+
+    <!-- Picture-in-picture & media playback controls -->
+    <string name="sn_pip_mute">ミュート</string>
+    <string name="sn_pip_unmute">ミュート解除</string>
+    <string name="sn_media_play">再生</string>
+    <string name="sn_media_pause">一時停止</string>
+    <string name="sn_media_stop">停止</string>
+
+    <!-- Mentions, whispers & live notifications -->
+    <string name="sn_notify_you">あなた</string>
+    <string name="sn_whisper_reply_action">返信</string>
+    <string name="sn_whisper_reply_failed_title">%1$sへの返信を送信できませんでした</string>
+    <string name="sn_whisper_reply_empty">送信するメッセージを入力してください。</string>
+    <string name="sn_whisper_reply_send_failed">メッセージを送信できませんでした。もう一度お試しください。</string>
+    <string name="sn_mention_subtext">メンション</string>
+    <string name="sn_mention_summary_chats">%1$d件のチャットから</string>
+    <string name="sn_streamnook_alert_title">#%2$s の %1$s (StreamNook)</string>
+    <string name="sn_notify_live_fallback_title">%1$s さんがライブ配信中</string>
+
+    <!-- Cast & TV screen mode -->
+    <string name="sn_cast_card_title_tv">テレビにキャスト中</string>
+    <string name="sn_cast_card_title_device">%1$sにキャスト中</string>
+    <string name="sn_cast_card_subtitle_tv">%1$s（テレビ）</string>
+    <string name="sn_cast_card_subtitle_device">%1$s（%2$s）</string>
+    <string name="sn_tv_fallback_name">テレビ</string>
+    <string name="sn_tv_error_refused">テレビが映像の受信を停止しました。</string>
+    <string name="sn_tv_error_playback">テレビでこの配信を再生できませんでした。</string>
+
+    <!-- In-app sign-in & security check -->
+    <string name="sn_login_default_title">Twitch にサインイン</string>
+    <string name="sn_login_close">閉じる</string>
+    <string name="sn_login_checking_twitch">Twitch に確認中…</string>
+</resources>

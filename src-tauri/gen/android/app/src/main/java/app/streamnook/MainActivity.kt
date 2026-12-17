@@ -192,7 +192,7 @@ class MainActivity : TauriActivity() {
     // Web content cannot draw usable controls inside a PiP window: taps there go
     // to the OS chrome. Close and expand are OS-provided; mute has to be ours.
     val iconRes = if (pipMuted) R.drawable.ic_pip_unmute else R.drawable.ic_pip_mute
-    val label = if (pipMuted) "Unmute" else "Mute"
+    val label = AppLocale.getString(this, if (pipMuted) R.string.sn_pip_unmute else R.string.sn_pip_mute)
     val pending = PendingIntent.getBroadcast(
       this,
       0,
@@ -1323,6 +1323,7 @@ class MainActivity : TauriActivity() {
   override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
     super.onConfigurationChanged(newConfig)
     applyBarAppearance()
+    if (pipEligible) refreshPipParams()
   }
 
   /**

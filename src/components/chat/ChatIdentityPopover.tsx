@@ -270,8 +270,15 @@ export default function ChatIdentityPopover({
   );
 
   const namedColors = useMemo<readonly NamedChatColor[]>(
-    () => (ext?.named_colors && ext.named_colors.length > 0 ? ext.named_colors : NAMED_TWITCH_CHAT_COLORS),
-    [ext],
+    () =>
+      ext?.named_colors && ext.named_colors.length > 0
+        ? ext.named_colors
+        : NAMED_TWITCH_CHAT_COLORS.map(({ labelKey, value, hex }) => ({
+            label: t(labelKey),
+            value,
+            hex,
+          })),
+    [ext, t],
   );
   const activeIsCustomHex = useMemo(() => {
     const raw = ext?.chat_color?.toLowerCase();
@@ -470,7 +477,7 @@ export default function ChatIdentityPopover({
       if (!isApprovalClosedError(err)) {
         useAppStore
           .getState()
-          .addToast(formatChannelBadgeError(err, translate('chat-identity-popover-channel-badge-failed')), 'error');
+          .addToast(formatChannelBadgeError(err, translate('chat-identity-popover-channel-badge-failed'), translate), 'error');
       }
     } finally {
       setBusyKey((cur) => (cur === myBusyKey ? null : cur));
@@ -513,7 +520,7 @@ export default function ChatIdentityPopover({
       if (!isApprovalClosedError(err)) {
         useAppStore
           .getState()
-          .addToast(formatChannelBadgeError(err, translate('chat-identity-popover-role-badge-failed')), 'error');
+          .addToast(formatChannelBadgeError(err, translate('chat-identity-popover-role-badge-failed'), translate), 'error');
       }
     } finally {
       setBusyKey((cur) => (cur === myBusyKey ? null : cur));

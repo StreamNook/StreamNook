@@ -3,7 +3,8 @@
  * hold a 48-bit millisecond timestamp, so the creation date needs no API call.
  */
 
-import { formatWhen } from './formatWhen';
+import type { TranslateFn } from '../i18n';
+import type { AppFormatter } from '../i18n/format';
 
 const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
@@ -40,40 +41,30 @@ export function decodeUlidTimestamp(ulid: string): Date | null {
   }
 }
 
-function getOrdinalSuffix(day: number): string {
-  if (day >= 11 && day <= 13) {
-    return 'th';
-  }
-  
-  switch (day % 10) {
-    case 1: return 'st';
-    case 2: return 'nd';
-    case 3: return 'rd';
-    default: return 'th';
-  }
-}
-
-/** "November 16th, 2025", in the user's local timezone. */
-export function formatDateAdded(date: Date | null): string {
+/** Formatted creation date in the user's local timezone and app language. */
+export function formatDateAdded(
+  date: Date | null,
+  t: TranslateFn,
+  fmt: Pick<AppFormatter, 'date'>,
+): string {
   if (!date) {
-    return 'Unknown';
+    return t('ulid-unknown');
   }
 
   try {
-    const month = formatWhen(date, 'en-US', { month: 'long' });
-    const day = date.getDate();
-    const year = date.getFullYear();
-    const ordinal = getOrdinalSuffix(day);
-
-    return `${month} ${day}${ordinal}, ${year}`;
+    return fmt.date(date, { year: 'numeric', month: 'long', day: 'numeric' });
   } catch {
-    return 'Unknown';
+    return t('ulid-unknown');
   }
 }
 
-export function getFormattedCreationDate(id: string): string {
+export function getFormattedCreationDate(
+  id: string,
+  t: TranslateFn,
+  fmt: Pick<AppFormatter, 'date'>,
+): string {
   const date = decodeUlidTimestamp(id);
-  return formatDateAdded(date);
+  return formatDateAdded(date, t, fmt);
 }
 
 /** Milliseconds since the epoch, for sorting; 0 when the ULID is invalid. */

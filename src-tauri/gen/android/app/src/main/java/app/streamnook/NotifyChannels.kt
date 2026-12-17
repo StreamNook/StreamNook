@@ -2,6 +2,7 @@ package app.streamnook
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
 
 /**
  * Android notification categories.
@@ -24,24 +25,55 @@ object NotifyChannels {
   const val MENTIONS = "mentions"
   const val WHISPERS = "whispers"
 
-  /** Idempotent: creating a channel that already exists is a no-op. */
-  fun ensure(nm: NotificationManager) {
-    create(nm, LIVE, "Channels going live", NotificationManager.IMPORTANCE_HIGH)
-    create(nm, DROPS, "Drops", NotificationManager.IMPORTANCE_DEFAULT)
-    create(nm, BADGES, "New badges", NotificationManager.IMPORTANCE_DEFAULT)
+  /** Idempotent: creates missing channels and refreshes localized names/descriptions. */
+  fun ensure(context: Context, nm: NotificationManager) {
+    val lctx = AppLocale.context(context)
+    create(
+      nm,
+      LIVE,
+      lctx.getString(R.string.sn_channel_live_name),
+      NotificationManager.IMPORTANCE_HIGH,
+      lctx.getString(R.string.sn_channel_live_desc),
+    )
+    create(
+      nm,
+      DROPS,
+      lctx.getString(R.string.sn_channel_drops_name),
+      NotificationManager.IMPORTANCE_DEFAULT,
+      lctx.getString(R.string.sn_channel_drops_desc),
+    )
+    create(
+      nm,
+      BADGES,
+      lctx.getString(R.string.sn_channel_badges_name),
+      NotificationManager.IMPORTANCE_DEFAULT,
+      lctx.getString(R.string.sn_channel_badges_desc),
+    )
     // Quiet on purpose: this can fire every quarter hour while watching, so it
     // belongs in the shade rather than on top of whatever you are doing.
-    create(nm, POINTS, "Channel points", NotificationManager.IMPORTANCE_LOW)
+    create(
+      nm,
+      POINTS,
+      lctx.getString(R.string.sn_channel_points_name),
+      NotificationManager.IMPORTANCE_LOW,
+      lctx.getString(R.string.sn_channel_points_desc),
+    )
     // Someone talking to you: heads-up, like a message would be.
     create(
       nm,
       MENTIONS,
-      "Mentions and replies",
+      lctx.getString(R.string.sn_channel_mentions_name),
       NotificationManager.IMPORTANCE_HIGH,
-      "Someone mentioned or replied to you in a chat",
+      lctx.getString(R.string.sn_channel_mentions_desc),
     )
     // A private message: heads-up, like any messaging app's.
-    create(nm, WHISPERS, "Whispers", NotificationManager.IMPORTANCE_HIGH, "Someone whispered you on Twitch")
+    create(
+      nm,
+      WHISPERS,
+      lctx.getString(R.string.sn_channel_whispers_name),
+      NotificationManager.IMPORTANCE_HIGH,
+      lctx.getString(R.string.sn_channel_whispers_desc),
+    )
   }
 
   private fun create(
@@ -51,7 +83,10 @@ object NotifyChannels {
     importance: Int,
     description: String? = null,
   ) {
-    if (nm.getNotificationChannel(id) == null) {
+    val existing = nm.getNotificationChannel(id)
+    if (existing == null || existing.name?.toString() != name || existing.description != description) {
+      // Android preserves user-modified importance/sound/vibration on an existing
+      // channel and applies only the updated localized name and description.
       val channel = NotificationChannel(id, name, importance)
       description?.let { channel.description = it }
       nm.createNotificationChannel(channel)

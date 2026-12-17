@@ -4,6 +4,7 @@
 // take (slashUi.ts), the lines printed in the room, and the text to send.
 
 import { invoke } from '@tauri-apps/api/core';
+import { t as translate } from '../i18n';
 import { useAppStore } from '../stores/AppStore';
 import { usePinStore } from '../stores/pinStore';
 import { useSendAccountStore } from '../stores/sendAccountStore';
@@ -53,7 +54,10 @@ async function sendSpecial(channel: string, text: string, replyTo: string | unde
   const addToast = useAppStore.getState().addToast;
   const user = useAppStore.getState().currentUser;
   if (!user) {
-    addToast(pin ? '/pin: sign in to send a message' : 'Sign in to Twitch to reply', 'error');
+    addToast(
+      pin ? translate('command-handler-pin-sign-in') : translate('command-handler-reply-sign-in'),
+      'error',
+    );
     return;
   }
   const { sendChannelMessage } = await import('../stores/chatConnectionStore');
@@ -67,23 +71,29 @@ async function sendSpecial(channel: string, text: string, replyTo: string | unde
   try {
     const outcome = await sendChannelMessage(channel, text, info, replyTo, null, pin ? { pinAfterSend: true } : undefined);
     if (!outcome) {
-      addToast(pin ? '/pin: chat is not connected' : 'Chat is not connected', 'error');
+      addToast(
+        pin ? translate('command-handler-pin-not-connected') : translate('command-handler-not-connected'),
+        'error',
+      );
       return;
     }
     // A dropped message is not pinned. Desktop prints Twitch's reason in the
     // room; the phone prints no row for it, so it is said here.
     if (!outcome.is_sent && outcome.unconfirmed) {
-      if (pin) addToast('Twitch has not confirmed the message yet, so nothing was pinned', 'warning');
+      if (pin) addToast(translate('command-handler-pin-unconfirmed'), 'warning');
       return;
     }
     if (outcome.held) {
-      if (pin) addToast('AutoMod is holding the message for review, so nothing was pinned', 'warning');
+      if (pin) addToast(translate('command-handler-pin-automod-held'), 'warning');
       return;
     }
     if (!outcome.is_sent) {
       throwIfSlowModeRefused(outcome);
-      if (IS_MOBILE && outcome.drop_reason) addToast(`Not sent: ${outcome.drop_reason}`, 'error');
-      else if (pin && !outcome.drop_reason) addToast('Message not sent, so nothing was pinned', 'error');
+      if (IS_MOBILE && outcome.drop_reason) {
+        addToast(translate('command-handler-not-sent', { reason: outcome.drop_reason }), 'error');
+      } else if (pin && !outcome.drop_reason) {
+        addToast(translate('command-handler-pin-not-sent'), 'error');
+      }
       return;
     }
     if (!pin) return;
@@ -92,10 +102,17 @@ async function sendSpecial(channel: string, text: string, replyTo: string | unde
       return;
     }
     usePinStore.getState().requestRefresh();
-    addToast('Sent and pinned', 'success');
+    addToast(translate('command-handler-pin-sent'), 'success');
   } catch (err: unknown) {
     if (err instanceof TwitchSlowModeError) throw err;
-    addToast(typeof err === 'string' ? err : pin ? '/pin failed' : 'Could not send the reply', 'error');
+    addToast(
+      typeof err === 'string'
+        ? err
+        : pin
+          ? translate('command-handler-pin-failed')
+          : translate('command-handler-reply-failed'),
+      'error',
+    );
   }
 }
 
@@ -149,7 +166,7 @@ export const handleSlashCommand = async (
   } catch (err: unknown) {
     const errMsg = err instanceof Error ? err.message : String(err);
     Logger.error('[Command Handler] run_slash_command failed:', err);
-    useAppStore.getState().addToast(`Command failed: ${errMsg}`, 'error');
+    useAppStore.getState().addToast(translate('command-handler-command-failed', { error: errMsg }), 'error');
     onRunFailed?.();
     return true;
   }

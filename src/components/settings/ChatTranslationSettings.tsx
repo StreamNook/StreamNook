@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { ArrowClockwise, Trash, X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
@@ -8,6 +8,7 @@ import { BLENDED_AUTO_TRANSLATE_KEY, TARGET_LANGUAGE_OPTIONS, languageName } fro
 import { fieldsIn, setSettingsFields } from '../../utils/settingsFields';
 import { languageProblem, languageSize } from '../../utils/translationCopy';
 import { useT, t as translate, type TranslateFn } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import { Dropdown } from '../ui/Dropdown';
 import { Toggle } from '../ui/Toggle';
 import { Tooltip } from '../ui/Tooltip';
@@ -24,11 +25,6 @@ const DEFAULT_CHAT_TRANSLATION: Required<ChatTranslationSettingsShape> = {
   auto_translate_languages: [],
   show_translate_button: true,
 };
-
-const LANGUAGE_DROPDOWN_OPTIONS = TARGET_LANGUAGE_OPTIONS.map((opt) => ({
-  value: opt.code,
-  label: opt.label,
-}));
 
 function channelDisplayName(key: string, t: TranslateFn): string {
   if (key === BLENDED_AUTO_TRANSLATE_KEY) return t('chat-translation-settings-blended-chat');
@@ -55,6 +51,7 @@ const ICON_BUTTON =
 
 function LanguageRow({ language }: { language: TranslationLanguage }) {
   const t = useT();
+  const fmt = useFormat();
   const [removing, setRemoving] = useState(false);
   const failed = language.state === 'failed';
   const coming = language.state === 'downloading';
@@ -62,8 +59,8 @@ function LanguageRow({ language }: { language: TranslationLanguage }) {
     coming
       ? t('chat-translation-settings-downloading', { percent: language.percent })
       : failed
-        ? languageProblem(language)
-        : languageSize(language.bytes);
+        ? languageProblem(language, t)
+        : languageSize(language.bytes, t, fmt);
 
   const remove = async () => {
     setRemoving(true);
@@ -118,6 +115,8 @@ function LanguageRow({ language }: { language: TranslationLanguage }) {
 }
 
 function DeviceLanguages() {
+  const t = useT();
+  const fmt = useFormat();
   const languages = useChatTranslationStore((s) => s.languages);
   const offered = useChatTranslationStore((s) => s.offered);
   const here = languages.filter((l) => l.state !== 'removed').sort((a, b) => a.name.localeCompare(b.name));
@@ -130,7 +129,7 @@ function DeviceLanguages() {
           ))}
         </ul>
       )}
-      <LanguagePicker languages={offered} added={here.map((l) => l.code)} onPick={getLanguage} detail={(l) => languageSize(l.bytes)} />
+      <LanguagePicker languages={offered} added={here.map((l) => l.code)} onPick={getLanguage} detail={(l) => languageSize(l.bytes, t, fmt)} />
     </div>
   );
 }
@@ -138,7 +137,7 @@ function DeviceLanguages() {
 function PickedLanguages({ picked, onChange }: { picked: string[]; onChange: (next: string[]) => void }) {
   const t = useT();
   const offered = useChatTranslationStore((s) => s.offered);
-  const nameOf = (code: string) => offered.find((l) => l.code === code)?.name ?? languageName(code);
+  const nameOf = (code: string) => offered.find((l) => l.code === code)?.name ?? languageName(code, t);
   return (
     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
       {picked.map((code) => (
@@ -165,6 +164,10 @@ function PickedLanguages({ picked, onChange }: { picked: string[]; onChange: (ne
 
 export default function ChatTranslationSettings() {
   const t = useT();
+  const languageDropdownOptions = useMemo(
+    () => TARGET_LANGUAGE_OPTIONS.map((opt) => ({ value: opt.code, label: t(opt.labelKey) })),
+    [t],
+  );
   const settings = useAppStore((s) => s.settings);
   const resetFor = useSettingReset();
   const cfg: Required<ChatTranslationSettingsShape> = {
@@ -203,14 +206,14 @@ export default function ChatTranslationSettings() {
         onReset={resetFor(['chat_translation.target_language', 'en'])}
         description={
           cfg.target_language === 'auto' && resolvedTarget
-            ? t('chat-translation-settings-target-device', { name: languageName(resolvedTarget) })
+            ? t('chat-translation-settings-target-device', { name: languageName(resolvedTarget, t) })
             : 'The language you read chat in.'
         }
         control={
           <div className="flex w-56 justify-end">
             <Dropdown
               value={cfg.target_language}
-              options={LANGUAGE_DROPDOWN_OPTIONS}
+              options={languageDropdownOptions}
               onChange={(value) => updateFields({ target_language: value })}
             />
           </div>

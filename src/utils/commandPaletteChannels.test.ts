@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { t } from '../i18n';
 
 const storageBacking = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -135,7 +136,7 @@ beforeEach(() => {
 describe('channel rows', () => {
   it('a followed channel carries its live facts', () => {
     mocks.followed = [stream({})];
-    const [row] = getFollowedItems();
+    const [row] = getFollowedItems(t);
     expect(row.channel).toEqual({
       login: 'summit1g',
       provider: 'twitch',
@@ -155,7 +156,7 @@ describe('channel rows', () => {
         ? [stream({ viewer_count: 0, is_live: false, started_at: '', broadcaster_type: 'affiliate', title: 'Last time' })]
         : undefined,
     );
-    const [row] = await searchTwitchChannels('summit');
+    const [row] = await searchTwitchChannels('summit', t);
     expect(row.section).toBe('Streamers');
     expect(row.channel).toEqual({
       login: 'summit1g',
@@ -174,8 +175,8 @@ describe('channel rows', () => {
     mocks.invoke.mockImplementation(async (cmd: string) =>
       cmd === 'search_channels' ? [stream({}), stream({ user_id: '9', user_login: 'summit2g', user_name: 'summit2g' })] : undefined,
     );
-    const searched = await searchTwitchChannels('summit');
-    const rows = dedupePaletteItems([...getFollowedItems(), ...searched]);
+    const searched = await searchTwitchChannels('summit', t);
+    const rows = dedupePaletteItems([...getFollowedItems(t), ...searched]);
     expect(rows.map((r) => [r.section, r.title])).toEqual([
       ['Followed Channels', 'summit1g'],
       ['Streamers', 'summit2g'],
@@ -185,7 +186,7 @@ describe('channel rows', () => {
   it("keeps a chatter row beside the same person's channel row (it whispers)", () => {
     mocks.followed = [stream({})];
     const chatter = { id: 'chatter.26490481', section: 'Recent Chatters' as const, title: 'summit1g', twitchUserId: '26490481', run: () => {} };
-    expect(dedupePaletteItems([...getFollowedItems(), chatter])).toHaveLength(2);
+    expect(dedupePaletteItems([...getFollowedItems(t), chatter])).toHaveLength(2);
   });
 
   it('merges liveByKey from followsStore while filtering out offline rows', () => {
@@ -208,7 +209,7 @@ describe('channel rows', () => {
         viewer_count: 0,
       }),
     };
-    const items = getFollowedItems();
+    const items = getFollowedItems(t);
     expect(items.map((r) => [r.id, r.channel?.provider])).toEqual([
       ['stream.26490481', 'twitch'],
       ['stream.kick:xqc', 'kick'],
@@ -238,7 +239,7 @@ describe('channel rows', () => {
         is_live: true,
       }),
     };
-    const items = getFollowedItems();
+    const items = getFollowedItems(t);
     expect(dedupePaletteItems(items)).toHaveLength(4);
     expect(items[2].channel?.channelId).toBe('UC1234567890123456789012');
     expect(items[1].channel?.channelId).toBeUndefined();
@@ -256,7 +257,7 @@ describe('channel rows', () => {
           ]
         : undefined,
     );
-    const [row] = await searchTwitchChannels('summit');
+    const [row] = await searchTwitchChannels('summit', t);
     expect(row.avatarUrl).toBeUndefined();
   });
 
@@ -275,20 +276,23 @@ describe('channel rows', () => {
           ]
         : undefined,
     );
-    const [kickOffline] = await searchTwitchChannels('xqc');
+    const [kickOffline] = await searchTwitchChannels('xqc', t);
     await kickOffline.run();
     expect(mocks.startOfflineChat).not.toHaveBeenCalled();
     expect(mocks.startStream).toHaveBeenCalledWith('xqc', expect.objectContaining({ provider: 'kick' }));
 
     mocks.startStream.mockReset();
-    const ytRecent = recentChannelToItem({
-      id: 'streamer.youtube:AbCdEf12345',
-      title: 'Creator A',
-      provider: 'youtube',
-      login: 'AbCdEf12345',
-      channelId: 'UC1234567890123456789012',
-      verified: false,
-    });
+    const ytRecent = recentChannelToItem(
+      {
+        id: 'streamer.youtube:AbCdEf12345',
+        title: 'Creator A',
+        provider: 'youtube',
+        login: 'AbCdEf12345',
+        channelId: 'UC1234567890123456789012',
+        verified: false,
+      },
+      t,
+    );
     await ytRecent.run();
     expect(mocks.startOfflineChat).not.toHaveBeenCalled();
     expect(mocks.startStream).toHaveBeenCalledWith(
@@ -297,14 +301,17 @@ describe('channel rows', () => {
     );
 
     mocks.startStream.mockReset();
-    const malformedKickRecent = recentChannelToItem({
-      id: 'streamer.kick:xqc',
-      title: 'xQc',
-      provider: 'kick',
-      login: 'xqc',
-      channelId: 'UCmalformedNonYouTubeId',
-      verified: false,
-    });
+    const malformedKickRecent = recentChannelToItem(
+      {
+        id: 'streamer.kick:xqc',
+        title: 'xQc',
+        provider: 'kick',
+        login: 'xqc',
+        channelId: 'UCmalformedNonYouTubeId',
+        verified: false,
+      },
+      t,
+    );
     expect(malformedKickRecent.channel?.channelId).toBeUndefined();
     await malformedKickRecent.run();
     expect(mocks.startStream).toHaveBeenCalledWith(
@@ -317,15 +324,15 @@ describe('channel rows', () => {
     mocks.invoke.mockImplementation(async (cmd: string) =>
       cmd === 'search_channels' ? [stream({ is_live: false, viewer_count: 0 })] : undefined,
     );
-    const [searched] = await searchTwitchChannels('summit');
+    const [searched] = await searchTwitchChannels('summit', t);
     pushRecentChannel(searched);
     const stored = loadRecentChannels();
     expect(stored).toHaveLength(1);
     expect(stored[0].id).toBe('streamer.26490481');
 
-    const hydrated = recentChannelToItem(stored[0]);
+    const hydrated = recentChannelToItem(stored[0], t);
     mocks.followed = [stream({})];
-    const [liveFollowed] = getFollowedItems();
+    const [liveFollowed] = getFollowedItems(t);
     expect(channelDedupeKey(hydrated)).toBe(channelDedupeKey(liveFollowed));
 
     pushRecentChannel(liveFollowed);
@@ -376,7 +383,7 @@ describe('channel rows', () => {
       return undefined;
     });
 
-    const finalRows = await searchAllChannels('xqc', (items) => {
+    const finalRows = await searchAllChannels('xqc', t, (items) => {
       progressSnapshots.push(items.map((item) => item.id));
     });
 
@@ -395,32 +402,32 @@ describe('channel rows', () => {
   });
 
   it('builds direct URL jump rows and excludes reserved platform path segments', () => {
-    const twitch = directChannelUrlItem('https://twitch.tv/shroud');
+    const twitch = directChannelUrlItem('https://twitch.tv/shroud', t);
     expect(twitch?.title).toBe('Open shroud on Twitch');
     expect(twitch?.exactNames).toEqual(['https://twitch.tv/shroud']);
     expect(twitch?.icon).toEqual({ kind: 'provider', provider: 'twitch' });
 
-    const kick = directChannelUrlItem('https://kick.com/xqc');
+    const kick = directChannelUrlItem('https://kick.com/xqc', t);
     expect(kick?.title).toBe('Open xqc on Kick');
 
-    const yt = directChannelUrlItem('https://youtube.com/@MrBeast');
+    const yt = directChannelUrlItem('https://youtube.com/@MrBeast', t);
     expect(yt?.title).toBe('Open @MrBeast on YouTube');
 
-    const tt = directChannelUrlItem('https://www.tiktok.com/@some.creator/live');
+    const tt = directChannelUrlItem('https://www.tiktok.com/@some.creator/live', t);
     expect(tt?.title).toBe('Open some.creator on TikTok');
 
-    expect(directChannelUrlItem('https://twitch.tv/directory')).toBeNull();
-    expect(directChannelUrlItem('https://twitch.tv/videos')).toBeNull();
-    expect(directChannelUrlItem('https://kick.com/categories')).toBeNull();
+    expect(directChannelUrlItem('https://twitch.tv/directory', t)).toBeNull();
+    expect(directChannelUrlItem('https://twitch.tv/videos', t)).toBeNull();
+    expect(directChannelUrlItem('https://kick.com/categories', t)).toBeNull();
   });
 
   it('gates onAddToMultiNook on live && isMainWindow()', () => {
     mocks.followed = [stream({})];
     mocks.isMainWindow = false;
-    expect(getFollowedItems()[0].channel?.onAddToMultiNook).toBeUndefined();
+    expect(getFollowedItems(t)[0].channel?.onAddToMultiNook).toBeUndefined();
 
     mocks.isMainWindow = true;
-    const item = getFollowedItems()[0];
+    const item = getFollowedItems(t)[0];
     expect(typeof item.channel?.onAddToMultiNook).toBe('function');
     item.channel?.onAddToMultiNook?.();
     expect(mocks.openStreamInMultiNook).toHaveBeenCalledTimes(1);

@@ -12,6 +12,7 @@ use crate::services::link_detect;
 use crate::services::emote_service::{Emote, EmoteService, EmoteSet};
 use crate::services::twitch_service::{TokenError, TwitchService};
 use crate::services::user_message_history_service::UserMessageHistoryService;
+use crate::services::i18n::t;
 use crate::services::irc_transport::{self, IrcTransport, IrcWriter};
 use crate::services::own_line_slot;
 use anyhow::Result;
@@ -4141,9 +4142,7 @@ impl IrcService {
         local_id: Option<&str>,
     ) -> Result<()> {
         if IRC_ANONYMOUS.load(std::sync::atomic::Ordering::Relaxed) {
-            return Err(anyhow::anyhow!(
-                "Sign in to Twitch to send messages in chat."
-            ));
+            return Err(anyhow::anyhow!(t("rs-irc-service-sign-in-to-send")));
         }
 
         // Resolve the target channel without locking the channel set across the
@@ -4158,7 +4157,7 @@ impl IrcService {
                     .iter()
                     .next()
                     .cloned()
-                    .ok_or_else(|| anyhow::anyhow!("No active chat connection"))?
+                    .ok_or_else(|| anyhow::anyhow!(t("rs-irc-service-no-active-connection")))?
             }
         };
 
@@ -4405,7 +4404,7 @@ impl IrcService {
                 if newly_desired {
                     get_current_channels().lock().await.remove(key);
                 }
-                return Err(anyhow::anyhow!("IRC connection not established"));
+                return Err(anyhow::anyhow!(t("rs-irc-service-not-established")));
             }
         }
 
@@ -6941,7 +6940,7 @@ impl IrcService {
             .lock()
             .await
             .clone()
-            .ok_or_else(|| anyhow::anyhow!("Chat is not connected"))?;
+            .ok_or_else(|| anyhow::anyhow!(t("rs-irc-service-not-connected")))?;
         let mut w = writer.lock().await;
         w.send_line(&format!("{}\r\n", line)).await?;
         record_lifecycle(&format!("raw line sent: {}", line.split_whitespace().next().unwrap_or("")));

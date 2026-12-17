@@ -10,6 +10,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { LegendaryTierWord } from './LegendaryName';
 import { splitLegendaryName } from '../../utils/legendaryName';
 import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 interface EmoteSearchListProps {
   /** Listbox id; the textarea points at it with aria-controls. */
@@ -97,6 +98,7 @@ const EmoteSearchList: React.FC<EmoteSearchListProps> = ({
   onSwitchToCarousel,
 }) => {
   const t = useT();
+  const fmt = useFormat();
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   useEffect(() => {
@@ -121,7 +123,7 @@ const EmoteSearchList: React.FC<EmoteSearchListProps> = ({
         <span className="text-[13px] font-semibold text-textPrimary">{t('emote-menu-emotes')}</span>
         {ready && rows.length > 0 && (
           <span className="px-1.5 py-0.5 rounded-full bg-white/[0.08] text-[10px] font-medium tabular-nums leading-none text-white/65">
-            {capped ? t('emote-menu-list-count', { shown: rows.length, total: total.toLocaleString() }) : total.toLocaleString()}
+            {capped ? t('emote-menu-list-count', { shown: fmt.number(rows.length), total: fmt.number(total) }) : fmt.number(total)}
           </span>
         )}
         {onSwitchToCarousel && (

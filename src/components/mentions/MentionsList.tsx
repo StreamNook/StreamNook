@@ -18,7 +18,7 @@ import { isProviderId } from '../../types/providers';
 import type { InboxItem, MentionEntry, MentionKind, WhisperRowMeta } from '../../types';
 import { agoLabel } from '../../utils/lastLive';
 import { Logger } from '../../utils/logger';
-import { useT } from '../../i18n';
+import { useT, type TranslateFn } from '../../i18n';
 
 type MentionRowView = Extract<InboxItem, { kind: 'mention' }>;
 type WhisperRowView = Extract<InboxItem, { kind: 'whisper' }>;
@@ -30,8 +30,8 @@ const KIND_WORD_KEYS: Record<MentionKind, string> = {
   gift: 'mentions-list-kind-gift',
 };
 
-const timeLabel = (atMs: number, now: number): string =>
-  (agoLabel(new Date(atMs).toISOString(), now) ?? '').replace(/ ago$/, '');
+const timeLabel = (atMs: number, now: number, t: TranslateFn): string =>
+  (agoLabel(new Date(atMs).toISOString(), t, now) ?? '').replace(/ ago$/, '');
 
 const ROW_CLASS =
   'group relative flex cursor-pointer gap-2.5 px-4 py-3 transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none';
@@ -100,7 +100,7 @@ function MentionRow({ row, now, showLogo, muted, onOpen, onRemove, onToggleMute,
               the line never reflows between the two. */}
           <span className="relative ml-auto flex h-[18px] w-[52px] shrink-0 items-center justify-end pl-1">
             <span className="text-[11px] tabular-nums text-textMuted transition-opacity group-hover:opacity-0 group-focus-within:opacity-0">
-              {timeLabel(entry.at_ms, now)}
+              {timeLabel(entry.at_ms, now, t)}
             </span>
             <span className="absolute inset-y-0 -right-2 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
               <Tooltip content={muted ? t('mentions-list-unmute') : t('mentions-list-mute')} side="top">
@@ -185,7 +185,7 @@ function WhisperRow({ row, now, onOpen, onRead, onArchive }: WhisperRowProps) {
           )}
           <span className="relative ml-auto flex h-[18px] w-[52px] shrink-0 items-center justify-end pl-1">
             <span className="text-[11px] tabular-nums text-textMuted transition-opacity group-hover:opacity-0 group-focus-within:opacity-0">
-              {timeLabel(whisper.last_message_timestamp, now)}
+              {timeLabel(whisper.last_message_timestamp, now, t)}
             </span>
             <span className="absolute inset-y-0 -right-2 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
               {!read && (

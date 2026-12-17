@@ -21,7 +21,9 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use sn_i18n::FluentValue;
 
+use crate::services::i18n::t_args;
 use crate::services::twitch_web_gql::post;
 
 /// Fresh enough for a button and a progress line; donations land in chat as
@@ -57,7 +59,14 @@ pub struct CharityCampaign {
 fn cache() -> &'static Mutex<HashMap<String, (Instant, Option<CharityCampaign>)>> {
     static CACHE: std::sync::OnceLock<Mutex<HashMap<String, (Instant, Option<CharityCampaign>)>>> =
         std::sync::OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+    CACHE.get_or_init(|| {
+        crate::services::i18n::on_locale_changed(|_| {
+            if let Ok(mut map) = cache().lock() {
+                map.clear();
+            }
+        });
+        Mutex::new(HashMap::new())
+    })
 }
 
 fn key_of(login: &str) -> String {
@@ -133,8 +142,17 @@ pub fn read_campaign(json: &serde_json::Value) -> Result<Option<CharityCampaign>
     let goal_text = goal.map(|g| money(g, exponent, &currency));
     let percent = goal.map(|g| if raised >= g { 100 } else { ((raised as f64 / g as f64) * 100.0).floor() as u8 });
     let progress_text = match &goal_text {
-        Some(g) => format!("{raised_text} raised of {g}"),
-        None => format!("{raised_text} raised"),
+        Some(g) => t_args(
+            "rs-charity-raised-of-goal",
+            &[
+                ("raised", FluentValue::from(raised_text.as_str())),
+                ("goal", FluentValue::from(g.as_str())),
+            ],
+        ),
+        None => t_args(
+            "rs-charity-raised",
+            &[("raised", FluentValue::from(raised_text.as_str()))],
+        ),
     };
     Ok(Some(CharityCampaign {
         id: str_at(c, "/id").unwrap_or_default(),

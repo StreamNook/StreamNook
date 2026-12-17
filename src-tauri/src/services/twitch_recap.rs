@@ -76,6 +76,7 @@ use once_cell::sync::Lazy;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 use tauri::Manager;
 use tokio::sync::Notify;
 
@@ -83,6 +84,7 @@ use crate::models::settings::AppState;
 use crate::rt::AppHandle;
 use crate::services::account_store::AccountStore;
 use crate::services::auth_proxy;
+use crate::services::i18n::{self, t, t_args};
 
 /// The first year Twitch publishes a recap for.
 const FIRST_YEAR: i32 = 2023;
@@ -214,6 +216,7 @@ struct ProbePlan {
 
 /// Start the daily loop. Call once, from setup.
 pub fn start(app: AppHandle) {
+    i18n::on_locale_changed(|_| crate::services::home_snapshot::note_recap());
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(FIRST_DELAY).await;
         loop {
@@ -565,10 +568,26 @@ fn years_of(entry: Option<&AccountRecap>) -> Vec<i32> {
 /// "812 hours", "12,345 hours". The Recap story words its hours with this too.
 pub(crate) fn hours_words(hours: i64) -> String {
     let n = hours.max(0);
-    format!(
-        "{} {}",
-        crate::services::member_profile::tile_number(n as u64),
-        if n == 1 { "hour" } else { "hours" }
+    let shown = crate::services::member_profile::tile_number(n as u64);
+    t_args(
+        "rs-twitch-recap-hours",
+        &[
+            ("count", FluentValue::from(n)),
+            ("shown", FluentValue::from(shown.as_str())),
+        ],
+    )
+}
+
+/// "1 hour watched", "812 hours watched".
+pub(crate) fn hours_watched_words(hours: i64) -> String {
+    let n = hours.max(0);
+    let shown = crate::services::member_profile::tile_number(n as u64);
+    t_args(
+        "rs-twitch-recap-hours-watched",
+        &[
+            ("count", FluentValue::from(n)),
+            ("shown", FluentValue::from(shown.as_str())),
+        ],
     )
 }
 
@@ -586,7 +605,7 @@ fn card_for(entry: &AccountRecap, today: NaiveDate) -> Option<RecapHomeCard> {
     }
     Some(RecapHomeCard {
         year,
-        hours_text: format!("{} watched", hours_words(recap.hours)),
+        hours_text: hours_watched_words(recap.hours),
     })
 }
 
@@ -622,7 +641,7 @@ fn shelf_of(entry: Option<&AccountRecap>, today: NaiveDate) -> Vec<RecapShelfYea
                 .enumerate()
                 .map(|(i, (y, r))| RecapShelfYear {
                     year: *y,
-                    hours_text: format!("{} watched", hours_words(r.hours)),
+                    hours_text: hours_watched_words(r.hours),
                     fresh: i == 0 && in_season(*y, today),
                 })
                 .collect()
@@ -705,7 +724,7 @@ pub(crate) fn set_dismissed(account_id: &str, year: i32, dismissed: bool) -> Res
     crate::services::home_snapshot::note_recap();
     saved.map_err(|e| {
         warn!("[TwitchRecap] could not save the Recap card choice: {e}");
-        "Could not save that. Try again.".to_string()
+        t("rs-twitch-recap-save-failed")
     })
 }
 

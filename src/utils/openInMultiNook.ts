@@ -1,4 +1,5 @@
 import type React from 'react';
+import { t as translate } from '../i18n';
 import type { TwitchStream } from '../types';
 import { canGridProvider, gridRefusal } from '../types/providers';
 import { useAppStore } from '../stores/AppStore';
@@ -22,7 +23,7 @@ import { streamProvider } from './streamProvider';
  */
 export async function openStreamInMultiNook(stream: TwitchStream): Promise<void> {
   const provider = streamProvider(stream);
-  const refusal = gridRefusal(provider);
+  const refusal = gridRefusal(provider, translate);
   if (refusal) {
     useAppStore.getState().addToast(refusal, 'info');
     return;

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { t } from '../i18n';
 
 const invoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
@@ -27,7 +28,9 @@ const owner = { provider: 'twitch', id: '1', login: 'me', name: 'me' };
 describe('P2 editor helpers', () => {
   it('the command forms equal the Rust fixture', () => {
     const fixture = JSON.parse(readFileSync('src-tauri/tests/fixtures/automation_command_forms.json', 'utf8'));
-    expect(COMMAND_FORMS.map(({ word, label, arg, own_timed_only }) => ({ word, label, arg, own_timed_only }))).toEqual(fixture);
+    expect(
+      COMMAND_FORMS.map(({ word, labelKey, arg, own_timed_only }) => ({ word, label: t(labelKey), arg, own_timed_only })),
+    ).toEqual(fixture);
   });
 
   it('splits and joins a command line', () => {
@@ -149,7 +152,7 @@ describe('P2 editor helpers', () => {
     expect(nextTimeout(600, 1)).toBe(1800);
     expect(nextTimeout(1_209_600, 1)).toBe(1_209_600);
     expect(nextTimeout(1, -1)).toBe(1);
-    expect(timeoutWords(86400)).toBe('1 day');
-    expect(timeoutWords(600)).toBe('10 min');
+    expect(timeoutWords(86400, t)).toBe('1 day');
+    expect(timeoutWords(600, t)).toBe('10 min');
   });
 });

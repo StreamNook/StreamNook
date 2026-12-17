@@ -15,7 +15,7 @@ import {
 } from '../../stores/chatConnectionStore';
 import { useAppStore } from '../../stores/AppStore';
 import {
-  LOCAL_VIEW_LABEL,
+  LOCAL_VIEW_LABEL_KEY,
   passesLocalViews,
   useActiveLocalViews,
   useLocalChatViewStore,
@@ -47,7 +47,7 @@ import {
   resolveTranslationId,
 } from '../../utils/chatTranslation';
 import { stopTranslatingEveryChat, translateWholeChat, useTargetName } from '../../utils/translateWholeChat';
-import { passesProfileFilters } from '../../utils/chatProfiles';
+import { chatProfileDisplayName, passesProfileFilters } from '../../utils/chatProfiles';
 import { sectionIdFromLabel } from '../../components/settings/sectionId';
 import { MobileChatProfileSheet } from './MobileChatProfileSheet';
 import { ChatSettingsSheet } from './ChatSettingsSheet';
@@ -1653,7 +1653,7 @@ const MobileChatPaneInner: React.FC<{
               <button
                 type="button"
                 onClick={handleOpenProfiles}
-                aria-label={t('m-mobile-chat-pane-profile-label', { name: activeProfile.name })}
+                aria-label={t('m-mobile-chat-pane-profile-label', { name: chatProfileDisplayName(activeProfile, t) })}
                 className="inline-flex items-center gap-1 py-1 pl-2.5 pr-1 active:opacity-75"
               >
                 <ChatProfileIconGlyph
@@ -1662,12 +1662,12 @@ const MobileChatPaneInner: React.FC<{
                   weight="fill"
                   style={activeProfile.color ? { color: activeProfile.color } : undefined}
                 />
-                <span className="max-w-[120px] truncate">{activeProfile.name}</span>
+                <span className="max-w-[120px] truncate">{chatProfileDisplayName(activeProfile, t)}</span>
               </button>
               <button
                 type="button"
                 onClick={() => void switchActiveChatProfile(null)}
-                aria-label={t('m-mobile-chat-pane-profile-reset', { name: activeProfile.name })}
+                aria-label={t('m-mobile-chat-pane-profile-reset', { name: chatProfileDisplayName(activeProfile, t) })}
                 className="inline-flex items-center py-1 pl-0.5 pr-2 active:opacity-75"
               >
                 <X size={10} weight="bold" aria-hidden />
@@ -1679,10 +1679,10 @@ const MobileChatPaneInner: React.FC<{
               key={view}
               type="button"
               onClick={() => useLocalChatViewStore.getState().toggleView(activeChannel, view)}
-              aria-label={t('m-mobile-chat-pane-remove-filter', { name: LOCAL_VIEW_LABEL[view] })}
+              aria-label={t('m-mobile-chat-pane-remove-filter', { name: t(LOCAL_VIEW_LABEL_KEY[view]) })}
               className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
             >
-              <span>{LOCAL_VIEW_LABEL[view]}</span>
+              <span>{t(LOCAL_VIEW_LABEL_KEY[view])}</span>
               <X size={10} weight="bold" aria-hidden />
             </button>
           ))}

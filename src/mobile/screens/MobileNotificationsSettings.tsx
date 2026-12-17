@@ -393,7 +393,7 @@ const MobileNotificationsSettings: React.FC = () => {
                         strokeWidth: GROUP_ICON_STROKE,
                         className: 'text-textSecondary',
                       })}
-                      detail={whichChannelsDetail(mutedCount, mutedList?.length ?? 0)}
+                      detail={whichChannelsDetail(mutedCount, mutedList?.length ?? 0, t)}
                       trailing={
                         <span className="flex h-6 shrink-0 items-center self-start">
                           <ChevronRight size={16} className="text-textMuted" />

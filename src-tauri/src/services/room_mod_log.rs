@@ -13,10 +13,12 @@
 
 use serde::Serialize;
 use serde_json::Value;
+use sn_i18n::FluentValue;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+use crate::services::i18n::{t, t_args};
 use crate::utils::capped::{capped_at, Capped};
 
 /// How many actions a channel keeps.
@@ -100,7 +102,7 @@ pub fn detail_key(action: &str) -> &str {
 pub fn entry_from(event: &Value, at_ms: i64) -> Option<LogEntry> {
     let action = s(event, "action")?.to_string();
     let channel = s(event, "broadcaster_user_login")?.to_lowercase();
-    let moderator = name(event, "moderator_user").unwrap_or_else(|| "A moderator".to_string());
+    let moderator = name(event, "moderator_user").unwrap_or_else(|| t("rs-room-mod-log-a-moderator"));
     // The action's own object carries the chatter and the details.
     let detail = event.get(detail_key(&action)).filter(|d| d.is_object());
     // A shared chat action carries the same object as its plain twin and
@@ -116,9 +118,15 @@ pub fn entry_from(event: &Value, at_ms: i64) -> Option<LogEntry> {
     } else {
         None
     };
-    let who = target.clone().unwrap_or_else(|| "someone".to_string());
+    let who = target.clone().unwrap_or_else(|| t("rs-room-mod-log-someone"));
+    let m = moderator.as_str();
+    let w = who.as_str();
     let (line, quote, liftable) = match kind {
-        "ban" => (format!("{moderator} banned {who}"), reason, true),
+        "ban" => (
+            t_args("rs-room-mod-log-banned", &[("moderator", FluentValue::from(m)), ("target", FluentValue::from(w))]),
+            reason,
+            true,
+        ),
         "timeout" => {
             let length = detail
                 .and_then(|d| s(d, "expires_at"))
@@ -134,73 +142,128 @@ pub fn entry_from(event: &Value, at_ms: i64) -> Option<LogEntry> {
                     crate::services::moderation::duration_label(picked)
                 });
             let line = match length {
-                Some(l) => format!("{moderator} timed out {who} for {l}"),
-                None => format!("{moderator} timed out {who}"),
+                Some(l) => t_args(
+                    "rs-room-mod-log-timed-out-duration",
+                    &[
+                        ("moderator", FluentValue::from(m)),
+                        ("target", FluentValue::from(w)),
+                        ("duration", FluentValue::from(l.as_str())),
+                    ],
+                ),
+                None => t_args(
+                    "rs-room-mod-log-timed-out",
+                    &[("moderator", FluentValue::from(m)), ("target", FluentValue::from(w))],
+                ),
             };
             (line, reason, true)
         }
-        "unban" => (format!("{moderator} unbanned {who}"), None, false),
-        "untimeout" => (format!("{moderator} lifted {who}\u{2019}s timeout"), None, false),
+        "unban" => (
+            t_args("rs-room-mod-log-unbanned", &[("moderator", FluentValue::from(m)), ("target", FluentValue::from(w))]),
+            None,
+            false,
+        ),
+        "untimeout" => (
+            t_args("rs-room-mod-log-untimeout", &[("moderator", FluentValue::from(m)), ("target", FluentValue::from(w))]),
+            None,
+            false,
+        ),
         "delete" => (
-            format!("{moderator} deleted a message from {who}"),
+            t_args("rs-room-mod-log-deleted", &[("moderator", FluentValue::from(m)), ("target", FluentValue::from(w))]),
             detail.and_then(|d| s(d, "message_body")).map(str::to_string),
             false,
         ),
-        "warn" => (format!("{moderator} warned {who}"), reason, false),
-        "clear" => (format!("{moderator} cleared chat"), None, false),
+        "warn" => (
+            t_args("rs-room-mod-log-warned", &[("moderator", FluentValue::from(m)), ("target", FluentValue::from(w))]),
+            reason,
+            false,
+        ),
+        "clear" => (t_args("rs-room-mod-log-cleared", &[("moderator", FluentValue::from(m))]), None, false),
         "slow" => {
             let secs = detail.and_then(|d| d.get("wait_time_seconds")).and_then(Value::as_u64);
-            (match secs {
-                Some(s) => format!("{moderator} turned on slow mode ({s}s)"),
-                None => format!("{moderator} turned on slow mode"),
-            }, None, false)
+            (
+                match secs {
+                    Some(s) => t_args(
+                        "rs-room-mod-log-slow-on-secs",
+                        &[("moderator", FluentValue::from(m)), ("seconds", FluentValue::from(s as i64))],
+                    ),
+                    None => t_args("rs-room-mod-log-slow-on", &[("moderator", FluentValue::from(m))]),
+                },
+                None,
+                false,
+            )
         }
-        "slowoff" => (format!("{moderator} turned off slow mode"), None, false),
-        "followers" => (format!("{moderator} turned on followers-only chat"), None, false),
-        "followersoff" => (format!("{moderator} turned off followers-only chat"), None, false),
-        "subscribers" => (format!("{moderator} turned on subscriber-only chat"), None, false),
-        "subscribersoff" => (format!("{moderator} turned off subscriber-only chat"), None, false),
-        "emoteonly" => (format!("{moderator} turned on emote-only chat"), None, false),
-        "emoteonlyoff" => (format!("{moderator} turned off emote-only chat"), None, false),
-        "uniquechat" => (format!("{moderator} turned on unique chat"), None, false),
-        "uniquechatoff" => (format!("{moderator} turned off unique chat"), None, false),
-        "mod" => (format!("{moderator} made {who} a moderator"), None, false),
-        "unmod" => (format!("{moderator} removed {who} as a moderator"), None, false),
-        "vip" => (format!("{moderator} made {who} a VIP"), None, false),
-        "unvip" => (format!("{moderator} removed {who} as a VIP"), None, false),
-        "raid" => (format!("{moderator} started a raid"), None, false),
-        "unraid" => (format!("{moderator} canceled the raid"), None, false),
+        "slowoff" => (t_args("rs-room-mod-log-slow-off", &[("moderator", FluentValue::from(m))]), None, false),
+        "followers" => (t_args("rs-room-mod-log-followers-on", &[("moderator", FluentValue::from(m))]), None, false),
+        "followersoff" => (t_args("rs-room-mod-log-followers-off", &[("moderator", FluentValue::from(m))]), None, false),
+        "subscribers" => (t_args("rs-room-mod-log-subscribers-on", &[("moderator", FluentValue::from(m))]), None, false),
+        "subscribersoff" => (t_args("rs-room-mod-log-subscribers-off", &[("moderator", FluentValue::from(m))]), None, false),
+        "emoteonly" => (t_args("rs-room-mod-log-emoteonly-on", &[("moderator", FluentValue::from(m))]), None, false),
+        "emoteonlyoff" => (t_args("rs-room-mod-log-emoteonly-off", &[("moderator", FluentValue::from(m))]), None, false),
+        "uniquechat" => (t_args("rs-room-mod-log-unique-on", &[("moderator", FluentValue::from(m))]), None, false),
+        "uniquechatoff" => (t_args("rs-room-mod-log-unique-off", &[("moderator", FluentValue::from(m))]), None, false),
+        "mod" => (
+            t_args("rs-room-mod-log-mod", &[("moderator", FluentValue::from(m)), ("target", FluentValue::from(w))]),
+            None,
+            false,
+        ),
+        "unmod" => (
+            t_args("rs-room-mod-log-unmod", &[("moderator", FluentValue::from(m)), ("target", FluentValue::from(w))]),
+            None,
+            false,
+        ),
+        "vip" => (
+            t_args("rs-room-mod-log-vip", &[("moderator", FluentValue::from(m)), ("target", FluentValue::from(w))]),
+            None,
+            false,
+        ),
+        "unvip" => (
+            t_args("rs-room-mod-log-unvip", &[("moderator", FluentValue::from(m)), ("target", FluentValue::from(w))]),
+            None,
+            false,
+        ),
+        "raid" => (t_args("rs-room-mod-log-raid", &[("moderator", FluentValue::from(m))]), None, false),
+        "unraid" => (t_args("rs-room-mod-log-unraid", &[("moderator", FluentValue::from(m))]), None, false),
         "add_blocked_term" | "add_permitted_term" | "remove_blocked_term" | "remove_permitted_term" => {
             let terms = detail
                 .and_then(|d| d.get("terms"))
                 .and_then(Value::as_array)
                 .map(|t| t.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
                 .filter(|t| !t.is_empty());
-            let verb = match action.as_str() {
-                "add_blocked_term" => "blocked",
-                "remove_blocked_term" => "unblocked",
-                "add_permitted_term" => "permitted",
-                _ => "unpermitted",
+            let line = match action.as_str() {
+                "add_blocked_term" => t_args("rs-room-mod-log-term-blocked", &[("moderator", FluentValue::from(m))]),
+                "remove_blocked_term" => t_args("rs-room-mod-log-term-unblocked", &[("moderator", FluentValue::from(m))]),
+                "add_permitted_term" => t_args("rs-room-mod-log-term-permitted", &[("moderator", FluentValue::from(m))]),
+                _ => t_args("rs-room-mod-log-term-unpermitted", &[("moderator", FluentValue::from(m))]),
             };
-            (format!("{moderator} {verb} a phrase"), terms, false)
+            (line, terms, false)
         }
         "approve_unban_request" => (
-            format!("{moderator} approved {who}\u{2019}s unban request"),
+            t_args("rs-room-mod-log-approve-unban", &[("moderator", FluentValue::from(m)), ("target", FluentValue::from(w))]),
             detail.and_then(|d| s(d, "moderator_message")).map(str::to_string),
             false,
         ),
         "deny_unban_request" => (
-            format!("{moderator} denied {who}\u{2019}s unban request"),
+            t_args("rs-room-mod-log-deny-unban", &[("moderator", FluentValue::from(m)), ("target", FluentValue::from(w))]),
             detail.and_then(|d| s(d, "moderator_message")).map(str::to_string),
             false,
         ),
-        other => (format!("{moderator}: {}", other.replace('_', " ")), None, false),
+        other => (
+            t_args(
+                "rs-room-mod-log-other",
+                &[("moderator", FluentValue::from(m)), ("action", FluentValue::from(other.replace('_', " ")))],
+            ),
+            None,
+            false,
+        ),
     };
     let is_shared = shared.is_some();
     // Unban here would not lift a ban made in another channel.
     let liftable = liftable && !is_shared;
     let line = match (is_shared, name(event, "source_broadcaster_user")) {
-        (true, Some(source)) => format!("{line} in {source}\u{2019}s chat"),
+        (true, Some(source)) => t_args(
+            "rs-room-mod-log-in-shared-chat",
+            &[("line", FluentValue::from(line.as_str())), ("source", FluentValue::from(source.as_str()))],
+        ),
         _ => line,
     };
     let expires_at_ms = if kind == "timeout" {

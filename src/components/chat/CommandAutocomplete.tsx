@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 
-import { CommandDefinition } from '../../utils/chatCommands';
+import { commandBadgeLabel, commandDescription, type CommandDefinition } from '../../utils/chatCommands';
 
 import { motion } from 'framer-motion';
 
@@ -52,6 +52,7 @@ const CommandItem: React.FC<{
   onHover: () => void;
   itemRef: (el: HTMLButtonElement | null) => void;
 }> = ({ command, isSelected, onSelect, onHover, itemRef }) => {
+  const t = useT();
   return (
     <button
       ref={itemRef}
@@ -71,7 +72,7 @@ const CommandItem: React.FC<{
       
       <div className="w-full flex items-center justify-between mt-1 pt-0.5 max-w-full">
         <span className="text-textSecondary text-[11px] truncate pr-2">
-          {command.description}
+          {commandDescription(command, t)}
         </span>
         <span className={`flex-shrink-0 text-[9px] font-semibold tracking-wider px-1.5 py-0.5 rounded-md uppercase ${
           command.hint
@@ -88,7 +89,7 @@ const CommandItem: React.FC<{
                       ? 'bg-textPrimary/10 text-textSecondary'
                       : 'bg-textPrimary/[0.12] text-textPrimary'
         }`}>
-          {command.badgeLabel ?? command.category}
+          {commandBadgeLabel(command, t)}
         </span>
       </div>
     </button>

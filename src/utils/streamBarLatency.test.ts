@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { describe, expect, it } from 'vitest';
+import { t } from '../i18n';
 import {
   buildLatencySnapshot,
   classifyLatencyHealth,
@@ -68,13 +69,13 @@ describe('streamBarLatency', () => {
   });
 
   it('formats sub-minute, boundary 59.95s, paused, and multi-minute latencies cleanly', () => {
-    expect(formatLatencyPill(1.84, false)).toBe('1.8s');
-    expect(formatLatencyPill(59.94, false)).toBe('59.9s');
-    expect(formatLatencyPill(59.96, false)).toBe('1m 0s');
-    expect(formatLatencyPill(74.4, false)).toBe('1m 14s');
-    expect(formatLatencyPill(null, false)).toBe('');
-    expect(formatLatencyPill(null, true)).toBe('BUF');
-    expect(formatLatencyPill(1.8, true, true)).toBe('Paused');
+    expect(formatLatencyPill(1.84, t, false)).toBe('1.8s');
+    expect(formatLatencyPill(59.94, t, false)).toBe('59.9s');
+    expect(formatLatencyPill(59.96, t, false)).toBe('1m 0s');
+    expect(formatLatencyPill(74.4, t, false)).toBe('1m 14s');
+    expect(formatLatencyPill(null, t, false)).toBe('');
+    expect(formatLatencyPill(null, t, true)).toBe('BUF');
+    expect(formatLatencyPill(1.8, t, true, true)).toBe('Paused');
   });
 
   it('builds structured two-row tooltip with buffer, target, right-click/Shift+click, and paused state', () => {
@@ -83,6 +84,7 @@ describe('streamBarLatency', () => {
       video: fakeVideo(10, 13.4),
       buffering: false,
       statsOpen: false,
+      t,
     });
     expect(snap).not.toBeNull();
     expect(snap!.label).toBe('1.8s');
@@ -95,6 +97,7 @@ describe('streamBarLatency', () => {
       video: fakeVideo(10, 10.2),
       buffering: true,
       statsOpen: true,
+      t,
     });
     expect(openSnap!.health).toBe('buffering');
     expect(openSnap!.tooltipStatus).toContain('Buffering');
@@ -106,6 +109,7 @@ describe('streamBarLatency', () => {
       buffering: true,
       paused: true,
       statsOpen: false,
+      t,
     });
     expect(pausedSnap!.health).toBe('paused');
     expect(pausedSnap!.label).toBe('Paused');
@@ -132,6 +136,7 @@ describe('streamBarLatency', () => {
       video: fakeVideo(10, 12.0),
       buffering: false,
       statsOpen: false,
+      t,
     });
     paintLatencyPill(btn, snap);
     expect(btn.hidden).toBe(false);

@@ -8,6 +8,7 @@ import { ChannelPicker } from '../ChannelPicker';
 import { automationsApi, errorAt, errorText, rewardLabel, type OwnReward } from '../../../utils/automations';
 import { Disclosure, Field, HINT, NamesInput, QUIET_BUTTON, SELECT, SwitchLine } from './parts';
 import { useT } from '../../../i18n';
+import { useFormat } from '../../../i18n/format';
 
 const MAX_CHATS = 25;
 
@@ -37,6 +38,7 @@ function RewardPicker({
   onChange: (next: AutomationTrigger) => void;
 }) {
   const t = useT();
+  const fmt = useFormat();
   const [state, setState] = useState<RewardState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -85,7 +87,7 @@ function RewardPicker({
           )}
           {rewards.map((r) => (
             <option key={r.id} value={r.id}>
-              {rewardLabel(r)}
+              {rewardLabel(r, t, fmt)}
             </option>
           ))}
         </select>

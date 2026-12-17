@@ -5,7 +5,7 @@ import { BookmarkSimple, CoatHanger, Funnel, SlidersHorizontal } from 'phosphor-
 import ChatHeaderMenu, { type ChatHeaderMenuItem } from './ChatHeaderMenu';
 import { useChatProfileControl } from './chatProfileContextStore';
 import { useAppStore } from '../../stores/AppStore';
-import { LOCAL_VIEW_LABEL, useActiveLocalViews } from '../../stores/localChatViewStore';
+import { LOCAL_VIEW_LABEL_KEY, useActiveLocalViews } from '../../stores/localChatViewStore';
 import type { PopoverControl } from './usePopoverTrigger';
 import { useT } from '../../i18n';
 
@@ -36,7 +36,7 @@ export default function ChatViewButton({
   const { profile } = useChatProfileControl();
   const views = useActiveLocalViews(channelKey, surfaceId);
   const saved = useAppStore((s) => s.settings.chat_query?.filters?.find((f) => f.id === filterId && f.enabled));
-  const filters = views.flatMap((v) => (v === 'r9k' ? [] : [LOCAL_VIEW_LABEL[v]])).concat(saved ? [saved.name || saved.expr] : []);
+  const filters = views.flatMap((v) => (v === 'r9k' ? [] : [t(LOCAL_VIEW_LABEL_KEY[v])])).concat(saved ? [saved.name || saved.expr] : []);
   const filtering = filters.length > 1 ? t('chat-view-button-filters-count', { count: filters.length }) : (filters[0] ?? null);
   const items = panels.map((id): ChatHeaderMenuItem => {
     const on = id === 'filter' ? filtering : id === 'profiles' ? (profile?.name ?? null) : null;

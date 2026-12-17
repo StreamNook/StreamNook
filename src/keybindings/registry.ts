@@ -5,7 +5,8 @@
 
 import { useAppStore } from '../stores/AppStore';
 import type { KeybindingOverrides } from '../types';
-import { getBindableCommands, getBindableCommand } from './commands';
+import { getBindableCommands, getBindableCommand, commandLabel } from './commands';
+import { t as translate } from '../i18n';
 import { canonicalToDisplay } from './chord';
 import type { BindableCommand, KeybindContext } from './types';
 
@@ -66,7 +67,7 @@ export function findConflicts(
     if (cmd.id === exceptId || cmd.reserved) continue;
     if (cmd.context !== context) continue;
     if (getEffectiveBindings(cmd, overrides).includes(canonical)) {
-      out.push({ id: cmd.id, label: cmd.label });
+      out.push({ id: cmd.id, label: commandLabel(cmd, translate) });
     }
   }
   return out;

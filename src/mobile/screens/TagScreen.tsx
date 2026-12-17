@@ -23,10 +23,10 @@ import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { useStreamTagSearch } from '../../hooks/useStreamTagSearch';
 import { useTagStreams } from '../../hooks/useTagStreams';
 import {
-  ENTER_HINT,
+  ENTER_HINT_KEYS,
   MAX_PAGE_TAGS,
   normalizePageTags,
-  TAG_COPY,
+  TAG_COPY_KEYS,
   TAG_HINT_MS,
   tagLineKey,
   togglePageTag,
@@ -88,11 +88,11 @@ const TagScreenBody: React.FC<{ tags: string[] }> = ({ tags }) => {
   }, []);
 
   const refuse = useCallback(() => {
-    showHint(TAG_COPY.tooMany);
+    showHint(t(TAG_COPY_KEYS.tooMany));
     clearTimeout(shakeTimer.current);
     setShaking(true);
     shakeTimer.current = setTimeout(() => setShaking(false), SHAKE_MS);
-  }, [showHint]);
+  }, [showHint, t]);
 
   // Every change of picks goes through the store; [] closes the screen.
   const apply = useCallback(
@@ -131,7 +131,7 @@ const TagScreenBody: React.FC<{ tags: string[] }> = ({ tags }) => {
   );
 
   const view = useStreamTagSearch({ query, limit: 8, enabled: boxOpen, debounceMs: 350 });
-  const sayWhy = useCallback((why: 'invalid' | 'failed') => showHint(ENTER_HINT[why]), [showHint]);
+  const sayWhy = useCallback((why: 'invalid' | 'failed') => showHint(t(ENTER_HINT_KEYS[why])), [showHint, t]);
   const { enter, tapTyped } = usePendingTagPick(view, query, add, sayWhy);
   const close = useCallback(() => setBoxOpen(false), []);
   // The picked chips count as inside: removing one while typing acts at once.
@@ -153,7 +153,7 @@ const TagScreenBody: React.FC<{ tags: string[] }> = ({ tags }) => {
           >
             <CaretLeft size={22} />
           </button>
-          <h1 className="min-w-0 flex-1 truncate text-lg font-bold text-textPrimary">{TAG_COPY.screenTitle}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-lg font-bold text-textPrimary">{t(TAG_COPY_KEYS.screenTitle)}</h1>
           <span
             aria-live="polite"
             className={`mr-2 w-44 shrink-0 line-clamp-2 text-right text-[12px] leading-4 text-textSecondary transition-opacity duration-200 ${
@@ -200,8 +200,8 @@ const TagScreenBody: React.FC<{ tags: string[] }> = ({ tags }) => {
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) enter();
             }}
-            placeholder={TAG_COPY.addTag}
-            aria-label={TAG_COPY.addTag}
+            placeholder={t(TAG_COPY_KEYS.addTag)}
+            aria-label={t(TAG_COPY_KEYS.addTag)}
           />
           {dropdown && view && (
             <div ref={listRef} data-tag-suggestions="" className="absolute top-full left-0 right-0 z-10">
@@ -226,10 +226,10 @@ const TagScreenBody: React.FC<{ tags: string[] }> = ({ tags }) => {
                     className="flex h-11 w-full items-center gap-2.5 px-3.5 text-left text-[15px] text-textPrimary active:bg-surface-hover"
                   >
                     <Tag size={16} className="shrink-0 text-textSecondary" />
-                    <span className="min-w-0 truncate">{typedRowLabel(view.typed)}</span>
+                    <span className="min-w-0 truncate">{typedRowLabel(view.typed, t)}</span>
                   </button>
                 )}
-                {view.failed && <p className="px-3.5 py-2 text-[13px] text-textMuted">{TAG_COPY.suggestFailed}</p>}
+                {view.failed && <p className="px-3.5 py-2 text-[13px] text-textMuted">{t(TAG_COPY_KEYS.suggestFailed)}</p>}
               </div>
             </div>
           )}
@@ -272,15 +272,15 @@ const TagScreenList: React.FC<{ tags: string[]; onToggle: (tag: string) => void 
       ) : list.failed ? (
         <div className="flex justify-center px-6 py-20 text-center">
           <div className="flex max-w-[300px] flex-col items-center gap-1.5">
-            <p className="text-[15px] font-medium leading-5 text-textSecondary">{TAG_COPY.failTitle}</p>
-            <p className="text-[13px] leading-[18px] text-textMuted">{TAG_COPY.failBody}</p>
+            <p className="text-[15px] font-medium leading-5 text-textSecondary">{t(TAG_COPY_KEYS.failTitle)}</p>
+            <p className="text-[13px] leading-[18px] text-textMuted">{t(TAG_COPY_KEYS.failBody)}</p>
             <button type="button" onClick={retry} className="sn-touch mt-2 px-3 text-sm font-semibold text-accent">
-              {TAG_COPY.tryAgain}
+              {t(TAG_COPY_KEYS.tryAgain)}
             </button>
           </div>
         </div>
       ) : !hasRows ? (
-        <EmptyNote text={tags.length === 1 ? TAG_COPY.emptyOne : TAG_COPY.emptyMany} hint={null} />
+        <EmptyNote text={tags.length === 1 ? t(TAG_COPY_KEYS.emptyOne) : t(TAG_COPY_KEYS.emptyMany)} hint={null} />
       ) : (
         <>
           <AdaptiveGrid variant="card" gap={12} className="px-4 pt-1">
@@ -300,13 +300,13 @@ const TagScreenList: React.FC<{ tags: string[]; onToggle: (tag: string) => void 
               <div className="py-4 text-center text-[12px] text-textMuted">{t('tag-screen-loading-more')}</div>
             ) : moreFailed ? (
               <div className="flex items-center justify-center gap-3 py-4 text-[13px] text-textSecondary">
-                <span>{TAG_COPY.failMore}</span>
+                <span>{t(TAG_COPY_KEYS.failMore)}</span>
                 <button type="button" onClick={retry} className="sn-touch px-2 font-semibold text-accent">
-                  {TAG_COPY.tryAgain}
+                  {t(TAG_COPY_KEYS.tryAgain)}
                 </button>
               </div>
             ) : !list.hasMore ? (
-              <div className="py-4 text-center text-[12px] text-textMuted">{TAG_COPY.end}</div>
+              <div className="py-4 text-center text-[12px] text-textMuted">{t(TAG_COPY_KEYS.end)}</div>
             ) : null}
           </div>
         </>

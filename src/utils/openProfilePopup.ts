@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { t as translate } from '../i18n';
 import { Logger } from './logger';
 import { IS_LINUX } from './platform';
 import { historyKey } from './chatterIdentity';
@@ -215,7 +216,7 @@ export async function openProfilePopup(opts: {
 
     const profileWindow = new WebviewWindow(windowLabel, {
       url: `${window.location.origin}/#/profile?${params.toString()}`,
-      title: `${displayName}'s Profile`,
+      title: translate('open-profile-popup-title', { name: displayName }),
       width: cardWidth,
       height: cardHeight,
       resizable: false,

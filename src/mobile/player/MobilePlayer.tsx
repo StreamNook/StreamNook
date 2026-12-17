@@ -265,7 +265,7 @@ export const MobilePlayer: React.FC<{
     userName: currentStream?.user_name ?? null,
     enabled: canSubscribe,
   });
-  const subTerms = platformTerms(streamProv);
+  const subTerms = platformTerms(streamProv, t);
 
   // Live viewer count from the Rust channel_state service (one Helix batch
   // for every watched channel, emitted only on change), the same source the

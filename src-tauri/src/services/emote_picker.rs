@@ -361,10 +361,10 @@ fn legendary_order(a: &PickerEmote, b: &PickerEmote) -> std::cmp::Ordering {
 /// Third-party emotes grouped by width, zero-width first, then narrower, then
 /// by name. Empty groups are left out.
 fn width_sections(emotes: Vec<PickerEmote>, tr: &Translator) -> Vec<PickerSection> {
-    let mut groups: [(&str, &str, u8, Vec<PickerEmote>); 3] = [
-        ("standard", "emote-picker-section-standard", 7, Vec::new()),
-        ("wide", "emote-picker-section-wide", 4, Vec::new()),
-        ("ultrawide", "emote-picker-section-ultra-wide", 3, Vec::new()),
+    let mut groups: [(&str, u8, Vec<PickerEmote>); 3] = [
+        ("standard", 7, Vec::new()),
+        ("wide", 4, Vec::new()),
+        ("ultrawide", 3, Vec::new()),
     ];
     for pe in emotes {
         let w = pe.emote.width.filter(|w| *w > 0).unwrap_or(DEFAULT_WIDTH);
@@ -375,12 +375,12 @@ fn width_sections(emotes: Vec<PickerEmote>, tr: &Translator) -> Vec<PickerSectio
         } else {
             2
         };
-        groups[slot].3.push(pe);
+        groups[slot].2.push(pe);
     }
     groups
         .into_iter()
-        .filter(|g| !g.3.is_empty())
-        .map(|(key, title_key, columns, mut emotes)| {
+        .filter(|g| !g.2.is_empty())
+        .map(|(key, columns, mut emotes)| {
             emotes.sort_by(|a, b| {
                 let za = a.emote.is_zero_width.unwrap_or(false);
                 let zb = b.emote.is_zero_width.unwrap_or(false);
@@ -391,17 +391,27 @@ fn width_sections(emotes: Vec<PickerEmote>, tr: &Translator) -> Vec<PickerSectio
                     .then_with(|| a.emote.name.to_lowercase().cmp(&b.emote.name.to_lowercase()))
                     .then_with(|| a.emote.name.cmp(&b.emote.name))
             });
-            PickerSection { key: key.to_string(), title: tr.t(title_key), columns, emotes }
+            let title = tr.t(match key {
+                "standard" => "emote-picker-section-standard",
+                "wide" => "emote-picker-section-wide",
+                _ => "emote-picker-section-ultra-wide",
+            });
+            PickerSection { key: key.to_string(), title, columns, emotes }
         })
         .collect()
 }
 
 /// Kick emotes by set label, in arrival order.
-fn kick_sections(emotes: Vec<PickerEmote>) -> Vec<PickerSection> {
+fn kick_sections(emotes: Vec<PickerEmote>, tr: &Translator) -> Vec<PickerSection> {
     let mut order: Vec<String> = Vec::new();
     let mut groups: HashMap<String, Vec<PickerEmote>> = HashMap::new();
     for pe in emotes {
-        let label = pe.emote.emote_type.clone().filter(|l| !l.is_empty()).unwrap_or_else(|| "Emotes".into());
+        let label = pe
+            .emote
+            .emote_type
+            .clone()
+            .filter(|l| !l.is_empty())
+            .unwrap_or_else(|| tr.t("settings-section-emotes"));
         if !groups.contains_key(&label) {
             order.push(label.clone());
         }
@@ -488,7 +498,7 @@ pub fn build_in(
 
     let sections = match tab {
         Tab::Twitch => twitch_sections(picked, ctx, tr),
-        Tab::Kick => kick_sections(picked),
+        Tab::Kick => kick_sections(picked, tr),
         Tab::SevenTv if ctx.room == Room::Twitch => {
             let (mine, rest): (Vec<_>, Vec<_>) =
                 picked.into_iter().partition(|pe| personal_ids.contains(pe.emote.id.as_str()));

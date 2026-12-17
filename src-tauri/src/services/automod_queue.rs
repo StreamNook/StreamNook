@@ -7,8 +7,10 @@
 //! Resolution goes through Helix `POST moderation/automod/message`
 //! (scope `moderator:manage:automod`).
 
+use crate::services::i18n::{t, t_args};
 use serde::Serialize;
 use serde_json::Value;
+use sn_i18n::FluentValue;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, OnceLock};
 
@@ -45,18 +47,17 @@ pub struct HeldMessage {
 /// An AutoMod category as a person reads it. Twitch's ids vary between
 /// versions, so an unknown one is shown with its underscores as spaces.
 fn category_words(category: &str) -> String {
-    let words = match category.to_ascii_lowercase().as_str() {
-        "swearing" | "profanity" => "Swearing",
-        "sexwords" | "sex_based_terms" | "sexuality" | "sexual" => "Sex-based terms",
-        "aggressive" | "aggression" => "Aggression",
-        "disability" | "ableism" => "Disability",
-        "racism" | "race_ethnicity_or_religion" | "race" => "Race, religion or ethnicity",
-        "misogyny" => "Misogyny",
-        "homophobia" | "sexuality_sex_or_gender" => "Sexuality, sex or gender",
-        "bullying" | "hostility" => "Bullying",
-        other => return other.replace('_', " "),
-    };
-    words.to_string()
+    match category.to_ascii_lowercase().as_str() {
+        "swearing" | "profanity" => t("rs-automod-queue-cat-swearing"),
+        "sexwords" | "sex_based_terms" | "sexuality" | "sexual" => t("rs-automod-queue-cat-sex-terms"),
+        "aggressive" | "aggression" => t("rs-automod-queue-cat-aggression"),
+        "disability" | "ableism" => t("rs-automod-queue-cat-disability"),
+        "racism" | "race_ethnicity_or_religion" | "race" => t("rs-automod-queue-cat-race-religion"),
+        "misogyny" => t("rs-automod-queue-cat-misogyny"),
+        "homophobia" | "sexuality_sex_or_gender" => t("rs-automod-queue-cat-sexuality-gender"),
+        "bullying" | "hostility" => t("rs-automod-queue-cat-bullying"),
+        other => other.replace('_', " "),
+    }
 }
 
 /// "Held by AutoMod · Swearing, level 2", or "Held: blocked term “bad”".
@@ -64,26 +65,44 @@ pub fn held_label(reason: &str, category: Option<&str>, level: Option<u64>, term
     match reason {
         "blocked_term" if !terms.is_empty() => {
             let quoted: Vec<String> = terms.iter().map(|t| format!("\u{201C}{t}\u{201D}")).collect();
-            let noun = if terms.len() == 1 { "blocked term" } else { "blocked terms" };
-            format!("Held: {noun} {}", quoted.join(", "))
+            t_args(
+                "rs-automod-queue-held-blocked-terms",
+                &[
+                    ("count", FluentValue::from(terms.len() as i64)),
+                    ("terms", FluentValue::from(quoted.join(", "))),
+                ],
+            )
         }
-        "blocked_term" => "Held: blocked term".to_string(),
-        "blocked_link" => "Held: blocked link".to_string(),
+        "blocked_term" => t("rs-automod-queue-held-blocked-term"),
+        "blocked_link" => t("rs-automod-queue-held-blocked-link"),
         _ => match (category.filter(|c| !c.is_empty()), level) {
-            (Some(c), Some(l)) => format!("Held by AutoMod \u{00B7} {}, level {l}", category_words(c)),
-            (Some(c), None) => format!("Held by AutoMod \u{00B7} {}", category_words(c)),
-            _ => "Held by AutoMod".to_string(),
+            (Some(c), Some(l)) => t_args(
+                "rs-automod-queue-held-category-level",
+                &[
+                    ("category", FluentValue::from(category_words(c))),
+                    ("level", FluentValue::from(l as i64)),
+                ],
+            ),
+            (Some(c), None) => t_args(
+                "rs-automod-queue-held-category",
+                &[("category", FluentValue::from(category_words(c)))],
+            ),
+            _ => t("rs-automod-queue-held"),
         },
     }
 }
 
 /// The quiet line a resolved held row folds into.
 pub fn resolved_line(row: &HeldMessage) -> String {
-    let who = if row.user_name.is_empty() { &row.user_login } else { &row.user_name };
+    let who = if row.user_name.is_empty() {
+        row.user_login.as_str()
+    } else {
+        row.user_name.as_str()
+    };
     match row.status.as_str() {
-        "approved" => format!("Allowed {who}\u{2019}s held message"),
-        "denied" => format!("Denied {who}\u{2019}s held message"),
-        "expired" => format!("{who}\u{2019}s held message expired"),
+        "approved" => t_args("rs-automod-queue-allowed", &[("user", FluentValue::from(who))]),
+        "denied" => t_args("rs-automod-queue-denied", &[("user", FluentValue::from(who))]),
+        "expired" => t_args("rs-automod-queue-expired", &[("user", FluentValue::from(who))]),
         _ => row.label.clone(),
     }
 }

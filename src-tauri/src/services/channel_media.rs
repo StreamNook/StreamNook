@@ -143,7 +143,12 @@ fn clip_row(c: &TwitchClip, now_ms: i64) -> MediaRow {
         length_label: clip_length(f64::from(c.duration)),
         age_label: age(&c.created_at, now_ms),
         views_label: views(u64::from(c.view_count)),
-        byline: Some(c.creator_name.clone()).filter(|n| !n.is_empty()).map(|n| format!("Clipped by {n}")),
+        byline: Some(c.creator_name.clone()).filter(|n| !n.is_empty()).map(|n| {
+            crate::services::i18n::t_args(
+                "rs-channel-media-clipped-by",
+                &[("name", sn_i18n::FluentValue::from(n.as_str()))],
+            )
+        }),
         progress: None,
         watched: false,
         recording: false,
@@ -157,8 +162,20 @@ pub fn video_length(seconds: f64) -> String {
     let s = seconds.max(0.0).round() as u64;
     match (s / 3600, (s % 3600) / 60) {
         (0, 0) => format!("0:{:02}", s),
-        (0, m) => format!("{m}m"),
-        (h, m) => format!("{h}h {m:02}m"),
+        (0, m) => crate::services::i18n::t_args(
+            "rs-channel-media-length-minutes",
+            &[("minutes", sn_i18n::FluentValue::from(m as i64))],
+        ),
+        (h, m) => {
+            let mins = format!("{m:02}");
+            crate::services::i18n::t_args(
+                "rs-channel-media-length-hours-minutes",
+                &[
+                    ("hours", sn_i18n::FluentValue::from(h as i64)),
+                    ("minutes", sn_i18n::FluentValue::from(mins.as_str())),
+                ],
+            )
+        }
     }
 }
 
@@ -175,7 +192,14 @@ pub fn views(n: u64) -> String {
         1_000..=999_999 => compact(n as f64 / 1_000.0, "K"),
         _ => compact(n as f64 / 1_000_000.0, "M"),
     };
-    format!("{number} {}", if n == 1 { "view" } else { "views" })
+    let count = i64::try_from(n).unwrap_or(i64::MAX);
+    crate::services::i18n::t_args(
+        "rs-channel-media-views",
+        &[
+            ("count", sn_i18n::FluentValue::from(count)),
+            ("shown", sn_i18n::FluentValue::from(number.as_str())),
+        ],
+    )
 }
 
 /// One decimal under ten ("1.1M"), whole numbers above ("812K").
@@ -201,17 +225,34 @@ pub fn age(rfc3339: &str, now_ms: i64) -> String {
 /// `age` from Unix milliseconds.
 pub fn age_ms(at_ms: i64, now_ms: i64) -> String {
     let secs = ((now_ms - at_ms) / 1000).max(0);
-    let (n, unit) = match secs {
-        0..=59 => return "just now".to_string(),
-        60..=3_599 => (secs / 60, "minute"),
-        3_600..=86_399 => (secs / 3_600, "hour"),
-        86_400..=172_799 => return "yesterday".to_string(),
-        172_800..=604_799 => (secs / 86_400, "day"),
-        604_800..=2_591_999 => (secs / 604_800, "week"),
-        2_592_000..=31_535_999 => (secs / 2_592_000, "month"),
-        _ => (secs / 31_536_000, "year"),
-    };
-    format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
+    match secs {
+        0..=59 => crate::services::i18n::t("rs-channel-media-just-now"),
+        60..=3_599 => crate::services::i18n::t_args(
+            "rs-channel-media-minutes-ago",
+            &[("count", sn_i18n::FluentValue::from(secs / 60))],
+        ),
+        3_600..=86_399 => crate::services::i18n::t_args(
+            "rs-channel-media-hours-ago",
+            &[("count", sn_i18n::FluentValue::from(secs / 3_600))],
+        ),
+        86_400..=172_799 => crate::services::i18n::t("rs-channel-media-yesterday"),
+        172_800..=604_799 => crate::services::i18n::t_args(
+            "rs-channel-media-days-ago",
+            &[("count", sn_i18n::FluentValue::from(secs / 86_400))],
+        ),
+        604_800..=2_591_999 => crate::services::i18n::t_args(
+            "rs-channel-media-weeks-ago",
+            &[("count", sn_i18n::FluentValue::from(secs / 604_800))],
+        ),
+        2_592_000..=31_535_999 => crate::services::i18n::t_args(
+            "rs-channel-media-months-ago",
+            &[("count", sn_i18n::FluentValue::from(secs / 2_592_000))],
+        ),
+        _ => crate::services::i18n::t_args(
+            "rs-channel-media-years-ago",
+            &[("count", sn_i18n::FluentValue::from(secs / 31_536_000))],
+        ),
+    }
 }
 
 #[cfg(test)]

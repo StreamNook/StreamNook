@@ -18,7 +18,7 @@ import { PullToRefresh } from '../ui/PullToRefresh';
 import { ProviderMark } from '../../components/ProviderLogo';
 import { PinnedChatter } from '../../components/chat/PinnedChatter';
 import { Logger } from '../../utils/logger';
-import { SESSION_PROBLEM_TEXT } from '../../utils/whisperDelivery';
+import { SESSION_PROBLEM_KEY } from '../../utils/whisperDelivery';
 import type { InboxMentionItem, InboxWhisperItem, WhisperRowMeta } from '../../types';
 import {
   PAGE_SIZE,
@@ -453,7 +453,7 @@ export const InboxPanel: React.FC<{
           the top rather than coming and going. */}
       {sessionProblem && (
         <div className="mx-3 mb-2 px-3 py-2.5 glass-panel flex items-center gap-3" role="status">
-          <span className="flex-1 min-w-0 text-[13px] leading-[18px] text-textSecondary">{SESSION_PROBLEM_TEXT}</span>
+          <span className="flex-1 min-w-0 text-[13px] leading-[18px] text-textSecondary">{t(SESSION_PROBLEM_KEY)}</span>
           <button
             type="button"
             onClick={() => void useAppStore.getState().loginToTwitch()}

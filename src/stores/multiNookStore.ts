@@ -15,6 +15,7 @@ import { isMainWindow } from '../utils/platform';
 import { noteBootAction } from '../utils/noticeReport';
 import type { PlaybackAdapt } from '../utils/linkAdapt';
 import { learnedTierCap, noteTierChosen } from '../utils/tierRefusal';
+import { t as translate } from '../i18n';
 
 /** Slot ids whose proxy start is currently in flight. The loader effect re-fires
  *  on every slots change, so this guards against re-invoking start_multi_nook for
@@ -702,9 +703,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     const dropped = unique.length - eligible.length;
     if (dropped > 0) {
       useAppStore.getState().addToast(
-        dropped === 1
-          ? 'One channel in this preset cannot run in the grid and was skipped'
-          : `${dropped} channels in this preset cannot run in the grid and were skipped`,
+        translate('multi-nook-store-preset-channels-skipped', { count: dropped }),
         'info',
       );
     }
@@ -737,7 +736,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     const capped = eligible.slice(0, MAX_SLOTS);
     if (eligible.length > MAX_SLOTS) {
       useAppStore.getState().addToast(
-        `Preset has ${eligible.length} channels; loaded the first ${MAX_SLOTS}`,
+        translate('multi-nook-store-preset-capped', { total: eligible.length, max: MAX_SLOTS }),
         'info',
       );
     }
@@ -1094,7 +1093,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     // overlay, presets). See the interface comment: an ungated non-Twitch add
     // resolves to a different person's Twitch stream, wearing this channel's
     // name and avatar.
-    const refusal = gridRefusal(provider);
+    const refusal = gridRefusal(provider, translate);
     if (refusal) {
       useAppStore.getState().addToast(refusal, 'info');
       return;
@@ -1111,12 +1110,12 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
         await get().focusPopoutSlot(existing.id);
         return;
       }
-      useAppStore.getState().addToast(`${channelLogin} is already in the view`, 'info');
+      useAppStore.getState().addToast(translate('multi-nook-store-already-in-view', { channel: channelLogin }), 'info');
       return;
     }
 
     if (get().slots.length >= 25) {
-      useAppStore.getState().addToast('Maximum of 25 streams reached', 'warning');
+      useAppStore.getState().addToast(translate('multi-nook-store-max-streams'), 'warning');
       return;
     }
 
@@ -1641,7 +1640,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     const slot = get().slots.find((s) => s.id === id);
     if (!slot || slot.poppedOut || inFlightPopouts.has(id)) return;
     if (get().slots.filter((s) => s.poppedOut).length >= 8) {
-      useAppStore.getState().addToast('Up to 8 streams can be popped out at once', 'info');
+      useAppStore.getState().addToast(translate('multi-nook-store-max-popouts'), 'info');
       return;
     }
     inFlightPopouts.add(id);
@@ -1672,12 +1671,12 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       const outcome = await invoke<'opened' | 'focused' | 'limit_reached'>('open_nook_popout_window', { seed });
       if (outcome === 'limit_reached') {
         get().markSlotPoppedIn(id);
-        useAppStore.getState().addToast('Up to 8 streams can be popped out at once', 'info');
+        useAppStore.getState().addToast(translate('multi-nook-store-max-popouts'), 'info');
       }
     } catch (err) {
       Logger.error(`[MultiNook] Failed to pop out slot ${id}:`, err);
       get().markSlotPoppedIn(id);
-      useAppStore.getState().addToast('Could not open stream window', 'error');
+      useAppStore.getState().addToast(translate('multi-nook-store-popout-failed'), 'error');
     } finally {
       inFlightPopouts.delete(id);
     }
@@ -1941,7 +1940,7 @@ registerMultiNookPlayNowHook(async (item, forceKey) => {
       }
       return true;
     }
-    useAppStore.getState().addToast('MultiNook grid is full', 'warning');
+    useAppStore.getState().addToast(translate('multi-nook-store-grid-full'), 'warning');
     return true;
   }
 

@@ -11,6 +11,7 @@ import {
   whisperName,
   whisperPreview,
 } from './inboxModel';
+import { t } from '../../i18n';
 
 const entry = (id: string): MentionEntry => ({
   id,
@@ -115,12 +116,12 @@ describe('the counts revision', () => {
 
 describe('whisper row words', () => {
   it('names the person and marks your own last line', () => {
-    expect(whisperName(meta())).toBe('SomeFriend');
-    expect(whisperName(meta({ user_name: '' }))).toBe('somefriend');
-    expect(whisperName(meta({ user_name: '', user_login: '' }))).toBe('Someone');
-    expect(whisperPreview(meta())).toBe('see you later');
-    expect(whisperPreview(meta({ last_is_sent: true }))).toBe('You: see you later');
-    expect(whisperPreview(meta({ last_text: '' }))).toBe('');
-    expect(faceOfWhisper(meta())).toEqual({ name: 'SomeFriend', color: '#8A2BE2', kind: 'whisper' });
+    expect(whisperName(meta(), t)).toBe('SomeFriend');
+    expect(whisperName(meta({ user_name: '' }), t)).toBe('somefriend');
+    expect(whisperName(meta({ user_name: '', user_login: '' }), t)).toBe('Someone');
+    expect(whisperPreview(meta(), t)).toBe('see you later');
+    expect(whisperPreview(meta({ last_is_sent: true }), t)).toBe('You: see you later');
+    expect(whisperPreview(meta({ last_text: '' }), t)).toBe('');
+    expect(faceOfWhisper(meta(), t)).toEqual({ name: 'SomeFriend', color: '#8A2BE2', kind: 'whisper' });
   });
 });

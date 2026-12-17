@@ -129,7 +129,7 @@ export function ProfileChatPreview({
   const lockTier: 'supporter' | 'subscriber' = atm ? 'subscriber' : 'supporter';
   // A fresh sample line each time the previewed look changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const line = useMemo(() => rollPreviewChat(emotes), [activeId, emotes]);
+  const line = useMemo(() => rollPreviewChat(emotes, t), [activeId, emotes, t]);
   const [customText, setCustomText] = useState<string>(loadCustomPreviewText);
   const [editing, setEditing] = useState(false);
   const customTrimmed = customText.trim();

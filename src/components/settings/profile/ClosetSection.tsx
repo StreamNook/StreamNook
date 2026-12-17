@@ -74,7 +74,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
   );
 
   const wornId = wornLookId(looks, ext, sn);
-  const suggestedName = suggestLookName(looks, ext);
+  const suggestedName = suggestLookName(looks, ext, t);
 
   const handleSaveCurrent = async () => {
     if (savingNew) return;
@@ -96,7 +96,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
     try {
       const res = await useCosmeticsClosetStore.getState().applyLook(look.id, userId, login);
       onApplied?.(res);
-      const summary = formatClosetApplySummary(res);
+      const summary = formatClosetApplySummary(res, t);
       useAppStore
         .getState()
         .addToast(summary.message, summary.kind === 'error' ? 'error' : summary.kind === 'warning' ? 'warning' : 'success');
@@ -214,7 +214,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
       ) : (
         <div className="space-y-2">
           {looks.map((look, index) => {
-            const issues = diagnoseLookIssues(look, ext, sn, { isMember });
+            const issues = diagnoseLookIssues(look, ext, sn, t, { isMember });
             const uniqueWarnings = [...new Set(issues.map((i) => i.label))];
             const isEditing = editing?.id === look.id;
             const busy = applyingLookId === look.id;
@@ -285,7 +285,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
                       {look.chatColor.mode === 'set' && (
                         <>
                           <span>·</span>
-                          <span>{t('closet-section-slot-color', { value: twitchChatColorLabel(look.chatColor.value) ?? '' })}</span>
+                          <span>{t('closet-section-slot-color', { value: twitchChatColorLabel(look.chatColor.value, t) ?? '' })}</span>
                         </>
                       )}
                     </div>
@@ -576,7 +576,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
                             )}
                           {NAMED_TWITCH_CHAT_COLORS.map((c) => (
                             <option key={c.value} value={`set:${c.value}`}>
-                              {c.label}
+                              {t(c.labelKey)}
                             </option>
                           ))}
                         </select>

@@ -26,7 +26,7 @@ export const MobileOnboarding: React.FC = () => {
       <div className="text-2xl font-bold text-textPrimary mb-2">StreamNook</div>
       <div className="text-sm text-textMuted text-center mb-10 max-w-[280px]">
         {signInReason
-          ? signInReasonText(signInReason)
+          ? signInReasonText(signInReason, t)
           : t('m-mobile-onboarding-tagline')}
       </div>
       <TwitchSignInButton

@@ -172,7 +172,7 @@ export default function AccountStack() {
   const needsAttention = main.some((a) => a.status === 'expired');
 
   const tooltip = signInReason
-    ? signInReasonText(signInReason)
+    ? signInReasonText(signInReason, t)
     : connectedMain.length
       ? t('account-stack-signed-in-to', { platforms: fmt.list(connectedMain.map((a) => providerLabel(a.id))) })
       : t('common-sign-in');
@@ -314,7 +314,7 @@ export default function AccountStack() {
                             <span className="mt-[4px] flex flex-shrink-0">
                               <StatusDot tone="warn" />
                             </span>
-                            {signInReasonText(owed, 'short')}
+                            {signInReasonText(owed, t, 'short')}
                           </span>
                         )}
                       </span>

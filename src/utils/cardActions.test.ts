@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { t } from '../i18n';
 
 const invoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
@@ -55,8 +56,8 @@ describe('cardActions', () => {
   });
 
   it('undo lifts a timeout or a ban', () => {
-    expect(undoFor(button({})).action).toEqual({ kind: 'unban', timeout: true });
-    expect(undoFor(button({ kind: 'ban', action: { kind: 'ban' } })).action).toEqual({ kind: 'unban', timeout: false });
+    expect(undoFor(button({}), t).action).toEqual({ kind: 'unban', timeout: true });
+    expect(undoFor(button({ kind: 'ban', action: { kind: 'ban' } }), t).action).toEqual({ kind: 'unban', timeout: false });
   });
 
   it('prefills the matching chat command', () => {

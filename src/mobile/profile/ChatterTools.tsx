@@ -93,7 +93,7 @@ export function ChatterTools({
         return;
       }
       setArmedBan(null);
-      setResult({ text: outcome.message, undo: outcome.undoable ? undoFor(button) : null });
+      setResult({ text: outcome.message, undo: outcome.undoable ? undoFor(button, t) : null });
       // The history and Ban or Unban follow what is now in force.
       await load();
     } catch (err) {

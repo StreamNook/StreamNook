@@ -11,7 +11,7 @@ import Plyr from 'plyr';
 import { usemultiNookStore } from '../../stores/multiNookStore';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
-import { claimPlayerFullscreen, handOffPlayerFullscreen, PLYR_FULLSCREEN_I18N, syncTauriWindowFullscreen } from '../../utils/windowFullscreen';
+import { claimPlayerFullscreen, handOffPlayerFullscreen, plyrFullscreenI18n, syncTauriWindowFullscreen } from '../../utils/windowFullscreen';
 import { startLatencyGovernor } from '../../utils/liveLatencyGovernor';
 import { createLiveEdgeTracker } from '../../utils/liveEdge';
 import { injectPlyrControl } from '../../utils/plyrControls';
@@ -42,7 +42,7 @@ import { isViewerPlay, shouldKeepHeldPause } from './keepHeldPause';
 import { isMediaHeld, syncTileVolume } from '../../utils/mediaHold';
 import { formatUptimeClock } from '../../utils/streamStats';
 import { isAbove1080, noteTierPlayed, noteTierStepDown } from '../../utils/tierRefusal';
-import { t as translate } from '../../i18n';
+import { t as translate, useT } from '../../i18n';
 
 /** Whether the tile `streamId` plays the signed-in account's own Twitch
  *  channel, compared by login the way the Own channel shortcut finds it. */
@@ -105,6 +105,7 @@ export const useMultiNookPlayer = ({
   effectiveQuality,
   onStepDownQuality,
 }: UseMultiNookPlayerProps) => {
+  const t = useT();
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const playerRef = useRef<Plyr | null>(null);
@@ -195,8 +196,8 @@ export const useMultiNookPlayer = ({
     let state: LiveButtonState = atEdge ? 'live' : 'behind';
     if (atEdge) catchingUpUntilRef.current = 0;
     else if (catchingUpUntilRef.current > performance.now()) state = 'catching-up';
-    paintLiveButton(btn, state);
-  }, [paintUptime]);
+    paintLiveButton(btn, state, t);
+  }, [paintUptime, t]);
   useEffect(() => onTileTick(paintLive), [paintLive]);
 
   useEffect(() => {
@@ -218,7 +219,7 @@ export const useMultiNookPlayer = ({
         else align();
         catchingUpUntilRef.current = performance.now() + 6000;
         const btn = liveBtnRef.current;
-        if (btn && btn.isConnected) paintLiveButton(btn, 'catching-up');
+        if (btn && btn.isConnected) paintLiveButton(btn, 'catching-up', t);
         return;
       }
       const b = video.buffered;
@@ -230,9 +231,9 @@ export const useMultiNookPlayer = ({
       if (video.paused) video.play().catch(() => { /* autoplay policy / teardown */ });
       catchingUpUntilRef.current = performance.now() + 6000;
       const btn = liveBtnRef.current;
-      if (btn && btn.isConnected) paintLiveButton(btn, 'catching-up');
+      if (btn && btn.isConnected) paintLiveButton(btn, 'catching-up', t);
     };
-  }, [streamId]);
+  }, [streamId, t]);
 
   // Put the LIVE control in the bar once Plyr has built it, right after play.
   const attachLiveButton = useCallback(() => {
@@ -250,7 +251,7 @@ export const useMultiNookPlayer = ({
       },
       onInserted: (btn) => {
         liveBtnRef.current = btn;
-        paintLiveButton(btn, 'behind');
+        paintLiveButton(btn, 'behind', t);
         btn.parentElement?.querySelector('[data-streamnook-uptime]')?.remove();
         const span = document.createElement('span');
         span.className = 'plyr__controls__item plyr__time sn-live-uptime';
@@ -262,7 +263,7 @@ export const useMultiNookPlayer = ({
         paintUptime();
       },
     });
-  }, [paintUptime]);
+  }, [paintUptime, t]);
 
   useEffect(() => {
     mutedRef.current = muted;
@@ -639,7 +640,7 @@ export const useMultiNookPlayer = ({
             // tile's fullscreen only fills the borderless window up to the taskbar.
             fullscreen: { enabled: true, fallback: 'force', iosNative: false },
             ...(disableKeyboardRef.current ? { keyboard: { focused: false, global: false } } : {}),
-            i18n: PLYR_FULLSCREEN_I18N,
+            i18n: plyrFullscreenI18n(translate),
             storage: { enabled: false }
           });
           plyrRecordedModeRef.current = isRecorded;
@@ -1082,7 +1083,7 @@ export const useMultiNookPlayer = ({
             // tile's fullscreen only fills the borderless window up to the taskbar.
             fullscreen: { enabled: true, fallback: 'force', iosNative: false },
             ...(disableKeyboardRef.current ? { keyboard: { focused: false, global: false } } : {}),
-            i18n: PLYR_FULLSCREEN_I18N,
+            i18n: plyrFullscreenI18n(translate),
             storage: { enabled: false }
           });
           plyrRecordedModeRef.current = isRecorded;

@@ -9,7 +9,7 @@ import { useAppStore } from '../../stores/AppStore';
 import type { PluginInfo, PluginOffReason } from '../../types/plugins';
 import { turnOffPlugin, turnOnPlugin } from './turnOnPlugin';
 import { Logger } from '../../utils/logger';
-import { t as translate, useT, type TranslateFn } from '../../i18n';
+import { useT, type TranslateFn } from '../../i18n';
 import { formatNow, useFormat, type AppFormatter } from '../../i18n/format';
 
 function sameDay(a: Date, b: Date): boolean {
@@ -20,7 +20,7 @@ function sameDay(a: Date, b: Date): boolean {
 export function whenText(
   atMs: number,
   nowMs: number,
-  t: TranslateFn = translate,
+  t: TranslateFn,
   fmt: AppFormatter = formatNow(),
 ): string {
   const at = new Date(atMs);
@@ -62,8 +62,8 @@ function offDetail(
 /** The one status line every surface shows (plan section 4). Pure. */
 export function statusLine(
   plugin: PluginInfo,
-  now: number = Date.now(),
-  t: TranslateFn = translate,
+  now: number,
+  t: TranslateFn,
   fmt: AppFormatter = formatNow(),
 ): string {
   const { status } = plugin;
@@ -118,7 +118,7 @@ function useNow(active: boolean): number {
 }
 
 /** The inline uninstall question, from what Rust says is on disk. */
-export function uninstallCopy(plugin: PluginInfo, t: TranslateFn = translate): string {
+export function uninstallCopy(plugin: PluginInfo, t: TranslateFn): string {
   if (!plugin.data_has_content) {
     return t('plugin-uninstall-keeps-settings', { name: plugin.name });
   }
@@ -141,7 +141,7 @@ export const PluginStatusLine = ({ plugin }: { plugin: PluginInfo }) => {
 };
 
 /** The Turn on button's words for a plugin's reason. */
-export function turnOnLabel(plugin: PluginInfo, t: TranslateFn = translate): string {
+export function turnOnLabel(plugin: PluginInfo, t: TranslateFn): string {
   return plugin.status.reason?.kind === 'permission' ? t('plugin-allow-login-turn-on') : t('common-turn-on');
 }
 

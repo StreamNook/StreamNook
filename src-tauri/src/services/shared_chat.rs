@@ -16,9 +16,11 @@ use std::time::{Duration, Instant};
 use futures::stream::{self, StreamExt};
 use log::debug;
 use serde::Serialize;
+use sn_i18n::{FluentValue, LocaleId};
 use tokio::sync::Mutex;
 
 use crate::services::collaboration::{others_phrase, Collaborator};
+use crate::services::i18n::{locale, t, t_args};
 use crate::services::twitch_service::TwitchService;
 
 /// Helix requests in flight at once.
@@ -47,15 +49,15 @@ pub struct SharedChat {
     pub short_words: String,
 }
 
-type Cache = HashMap<String, (Instant, Option<SharedChat>)>;
+type Cache = HashMap<String, (Instant, LocaleId, Option<SharedChat>)>;
 
 fn cache() -> &'static Mutex<Cache> {
     static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn fresh(at: Instant, answer: &Option<SharedChat>) -> bool {
-    at.elapsed() < if answer.is_some() { FRESH_IN } else { FRESH_OUT }
+fn fresh(at: Instant, loc: LocaleId, answer: &Option<SharedChat>) -> bool {
+    loc == locale() && at.elapsed() < if answer.is_some() { FRESH_IN } else { FRESH_OUT }
 }
 
 /// The Shared Chat session of each Twitch channel id in `ids` (`None`: not in
@@ -66,10 +68,10 @@ pub async fn fetch(ids: &[String]) -> HashMap<String, Option<SharedChat>> {
     let mut due = Vec::new();
     {
         let mut cache = cache().lock().await;
-        cache.retain(|_, (at, _)| at.elapsed() < KEEP);
+        cache.retain(|_, (at, _, _)| at.elapsed() < KEEP);
         for id in ids {
             match cache.get(id) {
-                Some((at, answer)) if fresh(*at, answer) => {
+                Some((at, loc, answer)) if fresh(*at, *loc, answer) => {
                     out.insert(id.clone(), answer.clone());
                 }
                 _ if !due.contains(id) => due.push(id.clone()),
@@ -136,6 +138,7 @@ pub async fn fetch(ids: &[String]) -> HashMap<String, Option<SharedChat>> {
     drop(answers);
 
     let now = Instant::now();
+    let loc = locale();
     let mut cache = cache().lock().await;
     for (id, session) in sessions {
         let answer = match session {
@@ -144,7 +147,7 @@ pub async fn fetch(ids: &[String]) -> HashMap<String, Option<SharedChat>> {
             Some((_, ref participants)) if participants.iter().any(|p| faces_failed.contains(p)) => continue,
             Some((host, participants)) => build(&id, &host, &participants, &faces),
         };
-        cache.insert(id.clone(), (now, answer.clone()));
+        cache.insert(id.clone(), (now, loc, answer.clone()));
         out.insert(id, answer);
     }
     out
@@ -185,8 +188,9 @@ fn build(
         return None;
     }
     members.sort_by(|a, b| b.is_self.cmp(&a.is_self).then(b.viewer_count.cmp(&a.viewer_count)));
-    let label = format!("Sharing chat with {}", others_phrase(&members));
-    Some(SharedChat { members, label, short_words: "Sharing chat".to_string() })
+    let names = others_phrase(&members);
+    let label = t_args("rs-shared-chat-sharing-with", &[("names", FluentValue::from(names.as_str()))]);
+    Some(SharedChat { members, label, short_words: t("rs-shared-chat-short") })
 }
 
 #[cfg(test)]

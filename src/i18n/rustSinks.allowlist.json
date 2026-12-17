@@ -1,5 +1,173 @@
 [
   {
+    "file": "src-tauri/src/commands/announcements.rs",
+    "text": "Failed to fetch announcements: {}",
+    "reason": "dev-only",
+    "note": "fetch_announcements is not in Part E section 4; AnnouncementsBanner.tsx:115 catches and logs with Logger.warn"
+  },
+  {
+    "file": "src-tauri/src/commands/announcements.rs",
+    "text": "Failed to parse announcements: {}",
+    "reason": "dev-only",
+    "note": "fetch_announcements is not in Part E section 4; AnnouncementsBanner.tsx:115 catches and logs with Logger.warn"
+  },
+  {
+    "file": "src-tauri/src/commands/badge_metadata.rs",
+    "text": "Badge metadata source returned status: {}",
+    "reason": "dev-only",
+    "note": "scrape_badgebase is called by fetch_badge_metadata and learn_evolves_from; BadgesOverlay.tsx:1045 and BadgeDetailOverlay.tsx:504 log or swallow errors"
+  },
+  {
+    "file": "src-tauri/src/commands/badge_metadata.rs",
+    "text": "Failed to fetch badge metadata page: {}",
+    "reason": "dev-only",
+    "note": "scrape_badgebase is called by fetch_badge_metadata and learn_evolves_from; BadgesOverlay.tsx:1045 and BadgeDetailOverlay.tsx:504 log or swallow errors"
+  },
+  {
+    "file": "src-tauri/src/commands/badge_metadata.rs",
+    "text": "Failed to read response body: {}",
+    "reason": "dev-only",
+    "note": "scrape_badgebase is called by fetch_badge_metadata and learn_evolves_from; BadgesOverlay.tsx:1045 and BadgeDetailOverlay.tsx:504 log or swallow errors"
+  },
+  {
+    "file": "src-tauri/src/commands/badge_service.rs",
+    "text": "Badge service failed to initialize",
+    "reason": "dev-only",
+    "note": "background badge lookup commands (get_user_badges_unified, get_badge_detail, etc.) in src/services/badgeService.ts catch and log errors without showing Rust text"
+  },
+  {
+    "file": "src-tauri/src/commands/badge_service.rs",
+    "text": "Badge service not initialized",
+    "reason": "dev-only",
+    "note": "background badge prefetch/cache/parse commands in src/services/badgeService.ts and twitchBadges.ts log or swallow errors"
+  },
+  {
+    "file": "src-tauri/src/commands/badge_service.rs",
+    "text": "Failed to get token: {}",
+    "reason": "dev-only",
+    "note": "background badge fetch/prefetch commands in src/services/badgeService.ts and twitchBadges.ts log or swallow errors"
+  },
+  {
+    "file": "src-tauri/src/commands/badges.rs",
+    "text": "Cache error: {}",
+    "reason": "dev-only",
+    "note": "get_cached_global_badges is a cache-read helper whose error is caught and logged in BadgesOverlay.tsx"
+  },
+  {
+    "file": "src-tauri/src/commands/badges.rs",
+    "text": "Failed to fetch channel badges: HTTP {} - {}",
+    "reason": "dev-only",
+    "note": "twitchBadges.ts:78,159 catches and logs fetch_channel_badges errors"
+  },
+  {
+    "file": "src-tauri/src/commands/badges.rs",
+    "text": "Failed to fetch global badges: HTTP {} - {}",
+    "reason": "dev-only",
+    "note": "BadgesOverlay.tsx:1022 maps fetch_global_badges errors to badges-overlay-load-failed"
+  },
+  {
+    "file": "src-tauri/src/commands/badges.rs",
+    "text": "Failed to fetch user info: HTTP {} - {}",
+    "reason": "dev-only",
+    "note": "get_user_badges is a background badge helper never surfaced verbatim to users"
+  },
+  {
+    "file": "src-tauri/src/commands/badges.rs",
+    "text": "Failed to get token: {}",
+    "reason": "dev-only",
+    "note": "BadgesOverlay.tsx:1022 maps fetch_global_badges errors; prefetch/channel/debug badge commands log or are dev-only"
+  },
+  {
+    "file": "src-tauri/src/commands/badges.rs",
+    "text": "Failed to parse cached badges",
+    "reason": "dev-only",
+    "note": "debug_compare_badge_sources is a developer-only diagnostic command"
+  },
+  {
+    "file": "src-tauri/src/commands/badges.rs",
+    "text": "Failed to parse channel badges: {}",
+    "reason": "dev-only",
+    "note": "twitchBadges.ts:78,159 catches and logs fetch_channel_badges errors"
+  },
+  {
+    "file": "src-tauri/src/commands/badges.rs",
+    "text": "Failed to parse global badges: {}",
+    "reason": "dev-only",
+    "note": "BadgesOverlay.tsx:1022 maps fetch_global_badges errors to badges-overlay-load-failed"
+  },
+  {
+    "file": "src-tauri/src/commands/badges.rs",
+    "text": "Failed to parse user info: {}",
+    "reason": "dev-only",
+    "note": "get_user_badges is a background badge helper never surfaced verbatim to users"
+  },
+  {
+    "file": "src-tauri/src/commands/badges.rs",
+    "text": "Failed to read manifest: {}",
+    "reason": "dev-only",
+    "note": "get_badge_cache_age, get_badges_missing_metadata (BadgesOverlay.tsx:1031), and debug_compare_badge_sources log or are dev-only"
+  },
+  {
+    "file": "src-tauri/src/commands/badges.rs",
+    "text": "Failed to send request: {}",
+    "reason": "dev-only",
+    "note": "BadgesOverlay.tsx:1022 maps fetch_global_badges errors to badges-overlay-load-failed; twitchBadges.ts logs fetch_channel_badges errors"
+  },
+  {
+    "file": "src-tauri/src/commands/badges.rs",
+    "text": "No cached badges found",
+    "reason": "dev-only",
+    "note": "debug_compare_badge_sources is a developer-only diagnostic command"
+  },
+  {
+    "file": "src-tauri/src/commands/badges.rs",
+    "text": "parse cached badges: {e}",
+    "reason": "dev-only",
+    "note": "prune_invalid_global_badges is called internally by badge_service.rs:798 with `let _ = ...`"
+  },
+  {
+    "file": "src-tauri/src/commands/chat.rs",
+    "text": "debug builds only",
+    "reason": "dev-only",
+    "note": "debug_break_chat_socket and debug_unjoin_channel are dev-only debug harness commands"
+  },
+  {
+    "file": "src-tauri/src/commands/chat_dock.rs",
+    "text": "a docked chat needs a channel",
+    "reason": "dev-only",
+    "note": "dock_chat is not in Part E section 4; chatDockStore.ts:57 only logs Logger.warn"
+  },
+  {
+    "file": "src-tauri/src/commands/chat_dock.rs",
+    "text": "no app data dir",
+    "reason": "dev-only",
+    "note": "chat_dock::save error is logged via log::warn! and never shown to users"
+  },
+  {
+    "file": "src-tauri/src/commands/chat_dock.rs",
+    "text": "unknown platform: {}",
+    "reason": "dev-only",
+    "note": "dock_chat is not in Part E section 4; chatDockStore.ts:57 only logs Logger.warn"
+  },
+  {
+    "file": "src-tauri/src/commands/chat_identity.rs",
+    "text": "Badge fetching started (browser fallback)...",
+    "reason": "dev-only",
+    "note": "BadgeScrapeResult.message is never read or rendered by UI (ProfileSettings.tsx ignores .message)"
+  },
+  {
+    "file": "src-tauri/src/commands/chat_identity.rs",
+    "text": "Badge updated via GQL (instant)",
+    "reason": "dev-only",
+    "note": "BadgeUpdateResult.message is never read or rendered by UI"
+  },
+  {
+    "file": "src-tauri/src/commands/chat_identity.rs",
+    "text": "Found {} badges via GQL",
+    "reason": "dev-only",
+    "note": "BadgeScrapeResult.message is never read or rendered by UI"
+  },
+  {
     "file": "src-tauri/src/commands/chat_identity.rs",
     "text": "StreamNook - Fetching Badges",
     "reason": "hidden-window"
@@ -8,6 +176,381 @@
     "file": "src-tauri/src/commands/chat_identity.rs",
     "text": "StreamNook - Updating Badge",
     "reason": "hidden-window"
+  },
+  {
+    "file": "src-tauri/src/commands/chat_identity.rs",
+    "text": "Update started (browser)",
+    "reason": "dev-only",
+    "note": "BadgeUpdateResult.message is never read or rendered by UI"
+  },
+  {
+    "file": "src-tauri/src/commands/chat_profiles.rs",
+    "text": "Unknown built-in chat profile",
+    "reason": "dev-only",
+    "note": "reset_builtin_chat_profile is not in Part E section 4; chatProfileStore.ts:147 catches and returns null"
+  },
+  {
+    "file": "src-tauri/src/commands/chat_profiles.rs",
+    "text": "Unknown chat profile",
+    "reason": "ui-code"
+  },
+  {
+    "file": "src-tauri/src/commands/chat_translate.rs",
+    "text": "Channel key is required.",
+    "reason": "dev-only",
+    "note": "toggle_channel_auto_translate is not in Part E section 4; callers ignore errors"
+  },
+  {
+    "file": "src-tauri/src/commands/identity.rs",
+    "text": "identity answer did not parse: {e}",
+    "reason": "dev-only",
+    "note": "parse_identity_answer is a read-helper diagnostic; identityService.ts catches read errors and falls back silently"
+  },
+  {
+    "file": "src-tauri/src/commands/identity.rs",
+    "text": "identity read answered {}",
+    "reason": "dev-only",
+    "note": "read_identity is a read-helper diagnostic; identityService.ts catches read errors and falls back silently"
+  },
+  {
+    "file": "src-tauri/src/commands/identity.rs",
+    "text": "identity read failed: {e}",
+    "reason": "dev-only",
+    "note": "read_identity is a read-helper diagnostic; identityService.ts catches read errors and falls back silently"
+  },
+  {
+    "file": "src-tauri/src/commands/identity.rs",
+    "text": "identity server could not read the loadout",
+    "reason": "dev-only",
+    "note": "parse_identity_answer is a read-helper diagnostic; identityService.ts catches read errors and falls back silently"
+  },
+  {
+    "file": "src-tauri/src/commands/modroom.rs",
+    "text": "Consent could not be verified (state mismatch). Please try again.",
+    "reason": "dev-only",
+    "note": "modroom_connect is not in Part E section 4; ModRoomPane.tsx:698 and ModerationSettings.tsx:78 swallow errors"
+  },
+  {
+    "file": "src-tauri/src/commands/modroom.rs",
+    "text": "Consent was cancelled or failed: {}",
+    "reason": "dev-only",
+    "note": "modroom_connect is not in Part E section 4; ModRoomPane.tsx:698 and ModerationSettings.tsx:78 swallow errors"
+  },
+  {
+    "file": "src-tauri/src/commands/modroom.rs",
+    "text": "Failed to open browser: {}",
+    "reason": "dev-only",
+    "note": "modroom_connect is not in Part E section 4; ModRoomPane.tsx:698 and ModerationSettings.tsx:78 swallow errors"
+  },
+  {
+    "file": "src-tauri/src/commands/modroom.rs",
+    "text": "Twitch did not return an authorization code.",
+    "reason": "dev-only",
+    "note": "modroom_connect is not in Part E section 4; ModRoomPane.tsx:698 and ModerationSettings.tsx:78 swallow errors"
+  },
+  {
+    "file": "src-tauri/src/commands/resub.rs",
+    "text": "Failed to get auth token: {}",
+    "reason": "dev-only",
+    "note": "get_resub_notification and use_resub_token are not in Part E section 4; UI logs Logger.warn and shows localized failed state"
+  },
+  {
+    "file": "src-tauri/src/commands/resub.rs",
+    "text": "Failed to parse response: {}",
+    "reason": "dev-only",
+    "note": "get_resub_notification and use_resub_token are not in Part E section 4; UI logs Logger.warn and shows localized failed state"
+  },
+  {
+    "file": "src-tauri/src/commands/resub.rs",
+    "text": "Failed to read response: {}",
+    "reason": "dev-only",
+    "note": "get_resub_notification and use_resub_token are not in Part E section 4; UI logs Logger.warn and shows localized failed state"
+  },
+  {
+    "file": "src-tauri/src/commands/resub.rs",
+    "text": "GQL request failed: {}",
+    "reason": "dev-only",
+    "note": "get_resub_notification and use_resub_token are not in Part E section 4; UI logs Logger.warn and shows localized failed state"
+  },
+  {
+    "file": "src-tauri/src/commands/resub.rs",
+    "text": "GQL returned HTTP {}",
+    "reason": "dev-only",
+    "note": "get_resub_notification and use_resub_token are not in Part E section 4; UI logs Logger.warn and shows localized failed state"
+  },
+  {
+    "file": "src-tauri/src/commands/seventv.rs",
+    "text": "7TV API returned status: {}",
+    "reason": "dev-only",
+    "note": "unauthenticated seventv_graphql is only called internally by services/seventv_cosmetics_resolver.rs:464"
+  },
+  {
+    "file": "src-tauri/src/commands/seventv.rs",
+    "text": "Failed to parse 7TV response: {}",
+    "reason": "dev-only",
+    "note": "unauthenticated seventv_graphql is only called internally by services/seventv_cosmetics_resolver.rs:464"
+  },
+  {
+    "file": "src-tauri/src/commands/seventv.rs",
+    "text": "Failed to send request to 7TV: {}",
+    "reason": "dev-only",
+    "note": "unauthenticated seventv_graphql is only called internally by services/seventv_cosmetics_resolver.rs:464"
+  },
+  {
+    "file": "src-tauri/src/commands/seventv_cosmetics.rs",
+    "text": "Refreshing 7TV",
+    "reason": "hidden-window"
+  },
+  {
+    "file": "src-tauri/src/commands/seventv_cosmetics.rs",
+    "text": "token captured but carried no user id",
+    "reason": "dev-only",
+    "note": "store_seventv_token developer diagnostic; sevenTvConnect.ts:98,140 validates userId before calling and picksStore.ts catches errors"
+  },
+  {
+    "file": "src-tauri/src/commands/seventv_cosmetics_fetch.rs",
+    "text": "7TV API error: {}",
+    "reason": "dev-only",
+    "note": "BadgesOverlay.tsx:562,587 maps get_all_seventv_badges/paints errors to badges-overlay-7tv-badges-failed and badges-overlay-7tv-paints-failed"
+  },
+  {
+    "file": "src-tauri/src/commands/seventv_cosmetics_fetch.rs",
+    "text": "7TV API request failed: {}",
+    "reason": "dev-only",
+    "note": "BadgesOverlay.tsx:562,587 maps get_all_seventv_badges/paints errors to badges-overlay-7tv-badges-failed and badges-overlay-7tv-paints-failed"
+  },
+  {
+    "file": "src-tauri/src/commands/seventv_cosmetics_fetch.rs",
+    "text": "7TV GraphQL error: {:?}",
+    "reason": "dev-only",
+    "note": "BadgesOverlay.tsx:562,587 maps get_all_seventv_badges/paints errors to badges-overlay-7tv-badges-failed and badges-overlay-7tv-paints-failed"
+  },
+  {
+    "file": "src-tauri/src/commands/seventv_cosmetics_fetch.rs",
+    "text": "Failed to parse 7TV response: {}",
+    "reason": "dev-only",
+    "note": "BadgesOverlay.tsx:562,587 maps get_all_seventv_badges/paints errors to badges-overlay-7tv-badges-failed and badges-overlay-7tv-paints-failed"
+  },
+  {
+    "file": "src-tauri/src/commands/seventv_cosmetics_fetch.rs",
+    "text": "Failed to parse paint usage response: {}",
+    "reason": "dev-only",
+    "note": "BadgesOverlay.tsx:597 swallows get_seventv_paint_usage errors as best-effort"
+  },
+  {
+    "file": "src-tauri/src/commands/seventv_cosmetics_fetch.rs",
+    "text": "Paint usage API error: {}",
+    "reason": "dev-only",
+    "note": "BadgesOverlay.tsx:597 swallows get_seventv_paint_usage errors as best-effort"
+  },
+  {
+    "file": "src-tauri/src/commands/seventv_cosmetics_fetch.rs",
+    "text": "Paint usage request failed: {}",
+    "reason": "dev-only",
+    "note": "BadgesOverlay.tsx:597 swallows get_seventv_paint_usage errors as best-effort"
+  },
+  {
+    "file": "src-tauri/src/commands/subscriptions.rs",
+    "text": "Failed to get auth token: {}",
+    "reason": "dev-only",
+    "note": "twitchService.ts:23,41 catches get_my_subscriptions and get_my_past_subscriptions errors, logs them, and returns []"
+  },
+  {
+    "file": "src-tauri/src/commands/subscriptions.rs",
+    "text": "Failed to parse response: {}",
+    "reason": "dev-only",
+    "note": "twitchService.ts:23,41 catches get_my_subscriptions and get_my_past_subscriptions errors, logs them, and returns []"
+  },
+  {
+    "file": "src-tauri/src/commands/subscriptions.rs",
+    "text": "Failed to read response: {}",
+    "reason": "dev-only",
+    "note": "twitchService.ts:23,41 catches get_my_subscriptions and get_my_past_subscriptions errors, logs them, and returns []"
+  },
+  {
+    "file": "src-tauri/src/commands/subscriptions.rs",
+    "text": "GQL request failed: {}",
+    "reason": "dev-only",
+    "note": "twitchService.ts:23,41 catches get_my_subscriptions and get_my_past_subscriptions errors, logs them, and returns []"
+  },
+  {
+    "file": "src-tauri/src/commands/subscriptions.rs",
+    "text": "GQL returned HTTP {}",
+    "reason": "dev-only",
+    "note": "twitchService.ts:23,41 catches get_my_subscriptions and get_my_past_subscriptions errors, logs them, and returns []"
+  },
+  {
+    "file": "src-tauri/src/commands/subscriptions.rs",
+    "text": "GraphQL errors: {}",
+    "reason": "dev-only",
+    "note": "twitchService.ts:23,41 catches get_my_subscriptions and get_my_past_subscriptions errors, logs them, and returns []"
+  },
+  {
+    "file": "src-tauri/src/commands/subscriptions.rs",
+    "text": "No expiredSubscriptions in response",
+    "reason": "dev-only",
+    "note": "twitchService.ts:41 catches get_my_past_subscriptions errors, logs them, and returns []"
+  },
+  {
+    "file": "src-tauri/src/commands/subscriptions.rs",
+    "text": "No subscriptionBenefits in response",
+    "reason": "dev-only",
+    "note": "twitchService.ts:23 catches get_my_subscriptions errors, logs them, and returns []"
+  },
+  {
+    "file": "src-tauri/src/commands/user_profile.rs",
+    "text": "7TV did not answer",
+    "reason": "dev-only",
+    "note": "private aggregation helper inside get_user_profile_complete; UserProfileCard.tsx:1161 logs errors and helper failures become None"
+  },
+  {
+    "file": "src-tauri/src/commands/user_profile.rs",
+    "text": "7TV user not found",
+    "reason": "dev-only",
+    "note": "private aggregation helper inside get_user_profile_complete; UserProfileCard.tsx:1161 logs errors and helper failures become None"
+  },
+  {
+    "file": "src-tauri/src/commands/user_profile.rs",
+    "text": "Badge service not initialized",
+    "reason": "dev-only",
+    "note": "private aggregation helper inside get_user_profile_complete; UserProfileCard.tsx:1161 logs errors and helper failures become None"
+  },
+  {
+    "file": "src-tauri/src/commands/user_profile.rs",
+    "text": "Banner GQL error: {}",
+    "reason": "dev-only",
+    "note": "private aggregation helper inside get_user_profile_complete; UserProfileCard.tsx:1161 logs errors and helper failures become None"
+  },
+  {
+    "file": "src-tauri/src/commands/user_profile.rs",
+    "text": "Banner GQL request failed: {}",
+    "reason": "dev-only",
+    "note": "private aggregation helper inside get_user_profile_complete; UserProfileCard.tsx:1161 logs errors and helper failures become None"
+  },
+  {
+    "file": "src-tauri/src/commands/user_profile.rs",
+    "text": "Failed to get badges: {}",
+    "reason": "dev-only",
+    "note": "private aggregation helper inside get_user_profile_complete; UserProfileCard.tsx:1161 logs errors and helper failures become None"
+  },
+  {
+    "file": "src-tauri/src/commands/user_profile.rs",
+    "text": "Failed to get token: {}",
+    "reason": "dev-only",
+    "note": "private aggregation helper inside get_user_profile_complete; UserProfileCard.tsx:1161 logs errors and helper failures become None"
+  },
+  {
+    "file": "src-tauri/src/commands/user_profile.rs",
+    "text": "Failed to parse Twitch response: {}",
+    "reason": "dev-only",
+    "note": "private aggregation helper inside get_user_profile_complete; UserProfileCard.tsx:1161 logs errors and helper failures become None"
+  },
+  {
+    "file": "src-tauri/src/commands/user_profile.rs",
+    "text": "Failed to parse banner GQL response: {}",
+    "reason": "dev-only",
+    "note": "private aggregation helper inside get_user_profile_complete; UserProfileCard.tsx:1161 logs errors and helper failures become None"
+  },
+  {
+    "file": "src-tauri/src/commands/user_profile.rs",
+    "text": "Twitch API error: {}",
+    "reason": "dev-only",
+    "note": "private aggregation helper inside get_user_profile_complete; UserProfileCard.tsx:1161 logs errors and helper failures become None"
+  },
+  {
+    "file": "src-tauri/src/commands/user_profile.rs",
+    "text": "Twitch API request failed: {}",
+    "reason": "dev-only",
+    "note": "private aggregation helper inside get_user_profile_complete; UserProfileCard.tsx:1161 logs errors and helper failures become None"
+  },
+  {
+    "file": "src-tauri/src/commands/user_profile.rs",
+    "text": "User not found",
+    "reason": "dev-only",
+    "note": "private aggregation helper inside get_user_profile_complete; UserProfileCard.tsx:1161 logs errors and helper failures become None"
+  },
+  {
+    "file": "src-tauri/src/plugin_host/process.rs",
+    "text": "capability denied: {detail}",
+    "reason": "dev-only",
+    "note": "JSON-RPC 2.0 RpcErr wire error returned to plugin sidecar processes over stdio (PROTOCOL.md section 5), never shown to users"
+  },
+  {
+    "file": "src-tauri/src/plugin_host/process.rs",
+    "text": "credential unavailable: {detail}",
+    "reason": "dev-only",
+    "note": "JSON-RPC 2.0 RpcErr wire error returned to plugin sidecar processes over stdio (PROTOCOL.md section 5), never shown to users"
+  },
+  {
+    "file": "src-tauri/src/plugin_host/process.rs",
+    "text": "internal error: {detail}",
+    "reason": "dev-only",
+    "note": "JSON-RPC 2.0 RpcErr wire error returned to plugin sidecar processes over stdio (PROTOCOL.md section 5), never shown to users"
+  },
+  {
+    "file": "src-tauri/src/plugin_host/process.rs",
+    "text": "invalid params: {detail}",
+    "reason": "dev-only",
+    "note": "JSON-RPC 2.0 RpcErr wire error returned to plugin sidecar processes over stdio (PROTOCOL.md section 5), never shown to users"
+  },
+  {
+    "file": "src-tauri/src/plugin_host/process.rs",
+    "text": "method not found: {method}",
+    "reason": "dev-only",
+    "note": "JSON-RPC 2.0 RpcErr wire error returned to plugin sidecar processes over stdio (PROTOCOL.md section 5), never shown to users"
+  },
+  {
+    "file": "src-tauri/src/plugin_host/process.rs",
+    "text": "no active relay session for stream '{id}'",
+    "reason": "dev-only",
+    "note": "JSON-RPC 2.0 RpcErr wire error returned to plugin sidecar processes over stdio (PROTOCOL.md section 5), never shown to users"
+  },
+  {
+    "file": "src-tauri/src/plugin_host/process.rs",
+    "text": "rate limited",
+    "reason": "dev-only",
+    "note": "JSON-RPC 2.0 RpcErr wire error returned to plugin sidecar processes over stdio (PROTOCOL.md section 5), never shown to users"
+  },
+  {
+    "file": "src-tauri/src/plugin_host/process.rs",
+    "text": "the user declined or revoked consent",
+    "reason": "dev-only",
+    "note": "JSON-RPC 2.0 RpcErr wire error returned to plugin sidecar processes over stdio (PROTOCOL.md section 5), never shown to users"
+  },
+  {
+    "file": "src-tauri/src/services/profile_view.rs",
+    "text": "BTTV Pro",
+    "reason": "brand"
+  },
+  {
+    "file": "src-tauri/src/services/recap_share_image.rs",
+    "text": "Inter Variable",
+    "reason": "dev-only",
+    "note": "fontdb internal family identifier passed to cosmic-text, never shown to users"
+  },
+  {
+    "file": "src-tauri/src/services/recap_share_image.rs",
+    "text": "not https",
+    "reason": "dev-only",
+    "note": "internal image fetch diagnostic logged only, never shown to users"
+  },
+  {
+    "file": "src-tauri/src/services/recap_share_image.rs",
+    "text": "the share picture stopped drawing",
+    "reason": "dev-only",
+    "note": "internal render error mapped to DRAW_FAILED in commands/recap.rs"
+  },
+  {
+    "file": "src-tauri/src/services/recap_share_image.rs",
+    "text": "the share picture stopped drawing: {e}",
+    "reason": "dev-only",
+    "note": "internal render error mapped to DRAW_FAILED in commands/recap.rs"
+  },
+  {
+    "file": "src-tauri/src/services/recap_share_image.rs",
+    "text": "too large",
+    "reason": "dev-only",
+    "note": "internal image fetch diagnostic logged only, never shown to users"
   },
   {
     "file": "src-tauri/src/services/youtube_potoken.rs",

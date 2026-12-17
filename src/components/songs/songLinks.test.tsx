@@ -13,6 +13,7 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 import { cardLinks, markedLinks, songLinks, toastLink } from './songLinks';
 import { SongCard } from '../chat/SongCard';
 import type { SongMatch } from '../../utils/songId';
+import { t } from '../../i18n';
 
 const direct = [
   { name: 'Apple Music', url: 'https://music.apple.com/us/song/1' },
@@ -78,20 +79,20 @@ describe('the answer card over the composer', () => {
 
 describe("the player's toast", () => {
   it('opens the first of the track’s own links', () => {
-    expect(toastLink(match({ providers: [...search, ...direct] }))).toEqual({
+    expect(toastLink(match({ providers: [...search, ...direct] }), t)).toEqual({
       label: 'Open in Apple Music',
       url: 'https://music.apple.com/us/song/1',
     });
   });
 
   it('else its song.link page, its Shazam page, then a search named as one', () => {
-    expect(toastLink(match({ providers: search, song_link: 'https://song.link/s/1' }))?.label).toBe('Open');
-    expect(toastLink(match({ providers: search, shazam_url: 'https://www.shazam.com/track/1' }))?.label).toBe('Open in Shazam');
-    expect(toastLink(match({ providers: search }))).toEqual({
+    expect(toastLink(match({ providers: search, song_link: 'https://song.link/s/1' }), t)?.label).toBe('Open');
+    expect(toastLink(match({ providers: search, shazam_url: 'https://www.shazam.com/track/1' }), t)?.label).toBe('Open in Shazam');
+    expect(toastLink(match({ providers: search }), t)).toEqual({
       label: 'Search on Spotify',
       url: 'https://open.spotify.com/search/sade',
     });
-    expect(toastLink(match({ providers: [] }))).toBeNull();
+    expect(toastLink(match({ providers: [] }), t)).toBeNull();
   });
 });
 

@@ -135,8 +135,8 @@ function ContinueWatchingCard({ item }: { item: ContinueWatchingItem }) {
     duration_secs: item.duration_secs,
     completed: false,
   };
-  const remaining = formatRemaining(item.position_secs, item.duration_secs);
-  const resumeLabel = vodProgressLabel(progress);
+  const remaining = formatRemaining(item.position_secs, item.duration_secs, t);
+  const resumeLabel = vodProgressLabel(progress, t);
   const title = item.title || t('continue-watching-row-past-broadcast');
 
   return (

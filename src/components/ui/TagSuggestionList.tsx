@@ -4,7 +4,8 @@
 // with preventDefault, so the field keeps focus and its blur never closes the
 // list before the press lands.
 import { CornerDownLeft, Tag as TagIcon } from 'lucide-react';
-import { TAG_COPY, typedRowLabel } from '../../utils/streamTags';
+import { TAG_COPY_KEYS, typedRowLabel } from '../../utils/streamTags';
+import { useT } from '../../i18n';
 
 export interface TagSuggestionListProps {
     heading: string;
@@ -16,6 +17,7 @@ export interface TagSuggestionListProps {
 }
 
 export function TagSuggestionList({ heading, labels, typed, failed, onPick }: TagSuggestionListProps) {
+    const t = useT();
     if (labels.length === 0 && !typed && !failed) return null;
     return (
         <div data-tag-suggestions className="py-1">
@@ -49,10 +51,10 @@ export function TagSuggestionList({ heading, labels, typed, failed, onPick }: Ta
                     className="w-full text-left px-3 py-1.5 text-sm flex items-center gap-2 border-t border-white/5 text-textSecondary hover:bg-white/10 hover:text-textPrimary transition-colors outline-none"
                 >
                     <CornerDownLeft size={13} className="shrink-0" />
-                    <span className="truncate">{typedRowLabel(typed)}</span>
+                    <span className="truncate">{typedRowLabel(typed, t)}</span>
                 </button>
             )}
-            {failed && <p className="px-3 py-1.5 text-xs text-textSecondary/70">{TAG_COPY.suggestFailed}</p>}
+            {failed && <p className="px-3 py-1.5 text-xs text-textSecondary/70">{t(TAG_COPY_KEYS.suggestFailed)}</p>}
         </div>
     );
 }

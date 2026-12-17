@@ -25,8 +25,8 @@ import { AUTO_GAP } from '../../utils/latency';
 import { TitleBarTuckPreview } from './TitleBarTuckPreview';
 import { GlassMultiSelect } from '../ui/GlassMultiSelect';
 import {
-  DEVICE_LANGUAGE_LABEL,
-  DISCOVERY_LANGUAGE_OPTIONS,
+  DEVICE_LANGUAGE_LABEL_KEY,
+  discoveryLanguageOptions,
   nextDiscoveryLanguages,
 } from '../../utils/discoveryLanguages';
 
@@ -180,7 +180,7 @@ const PlayerSettings = () => {
       video_player: { ...videoPlayer, audio_boost: { ...audioBoost, ...patch } },
     });
   };
-  const boostFaders = audioBoostFaderDefs(audioBoost);
+  const boostFaders = audioBoostFaderDefs(audioBoost, t);
 
   // Written back whole, like audio boost.
   const songId = { ...DEFAULT_SONG_ID, ...(videoPlayer?.song_id ?? {}) };
@@ -1322,8 +1322,8 @@ const PlayerSettings = () => {
                     useAppStore.getState().loadRecommendedStreams(),
                   );
                 }}
-                options={DISCOVERY_LANGUAGE_OPTIONS}
-                emptyLabel={DEVICE_LANGUAGE_LABEL}
+                options={discoveryLanguageOptions(t)}
+                emptyLabel={t(DEVICE_LANGUAGE_LABEL_KEY)}
               />
             }
           />

@@ -25,10 +25,10 @@ export interface BadgeVersion {
 }
 
 /** What the sheet says when Twitch's list was read and has no such badge. */
-export const BADGE_NOT_FOUND_TEXT = "Couldn't find this badge yet";
+export const BADGE_NOT_FOUND_KEY = 'badge-link-open-not-found';
 
 /** What the sheet says when the list could not be read at all (offline, a rejected read, too slow). */
-export const BADGE_LOAD_FAILED_TEXT = "Couldn't load this badge";
+export const BADGE_LOAD_FAILED_KEY = 'badge-link-open-load-failed';
 
 /** How long a badge link waits for the list before the sheet says it failed. */
 export const BADGE_LINK_LIMIT_MS = 6000;

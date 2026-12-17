@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { refreshChannelState } from '../stores/channelStateStore';
 import { useAppStore } from '../stores/AppStore';
+import { t as translate } from '../i18n';
 import { Logger } from './logger';
 import { IS_MOBILE } from './platform';
 
@@ -134,7 +135,7 @@ export function watchSubscribePage(channel: string, channelId: string, label: st
       ),
     () => {
       active.delete(login);
-      useAppStore.getState().addToast('Subscription successful! Thank you for subscribing!', 'success');
+      useAppStore.getState().addToast(translate('own-sub-watch-success'), 'success');
       settleOwnSub(login);
       // The phone has one login overlay rather than labelled panels.
       const close = IS_MOBILE ? invoke('close_mobile_login') : invoke('close_login_overlay', { label });

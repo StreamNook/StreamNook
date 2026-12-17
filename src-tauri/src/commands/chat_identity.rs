@@ -1,8 +1,10 @@
 use crate::services::drops_auth_service::DropsAuthService;
+use crate::services::i18n::{t, t_args};
 use log::debug;
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use crate::rt::{AppHandle, WebviewWindowBuilder};
 use tauri::{Emitter, Manager, WebviewUrl};
 use uuid::Uuid;
@@ -116,8 +118,8 @@ pub(crate) async fn gql_badge_update_checked(
                 .and_then(|arr| arr.first())
                 .and_then(|e| e.get("message"))
                 .and_then(|m| m.as_str())
-                .unwrap_or("GraphQL error")
-                .to_string();
+                .map(str::to_string)
+                .unwrap_or_else(|| t("rs-chat-identity-graphql-error"));
             debug!("[ChatIdentity] GQL returned errors: {}", msg);
             return GqlBadgeUpdateOutcome::GqlError(msg);
         }
@@ -129,7 +131,7 @@ pub(crate) async fn gql_badge_update_checked(
     }
 
     debug!("[ChatIdentity] Unexpected GQL response format");
-    GqlBadgeUpdateOutcome::GqlError("Unexpected GQL response format".to_string())
+    GqlBadgeUpdateOutcome::GqlError(t("rs-chat-identity-unexpected-response"))
 }
 
 /// Try to update badge via direct GQL mutation (fast path)
@@ -357,7 +359,12 @@ async fn fetch_badge_collection(
         .json(&vec![request])
         .send()
         .await
-        .map_err(|e| format!("Request failed: {}", e))?;
+        .map_err(|e| {
+            t_args(
+                "rs-chat-identity-request-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
 
     if !response.status().is_success() {
         return Err(format!("HTTP {}", response.status()));
@@ -366,10 +373,20 @@ async fn fetch_badge_collection(
     let response_text = response
         .text()
         .await
-        .map_err(|e| format!("Failed to read response: {}", e))?;
+        .map_err(|e| {
+            t_args(
+                "rs-chat-identity-read-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
 
-    let responses: Vec<BadgeCollectionResponse> =
-        serde_json::from_str(&response_text).map_err(|e| format!("Parse error: {}", e))?;
+    let responses: Vec<BadgeCollectionResponse> = serde_json::from_str(&response_text)
+        .map_err(|e| {
+            t_args(
+                "rs-chat-identity-parse-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
 
     let current_user = responses
         .into_iter()
@@ -382,7 +399,7 @@ async fn fetch_badge_collection(
             let selected = user.selected_badge.map(|b| (b.set_id, b.version));
             Ok((user.available_badges, selected))
         }
-        None => Err("No currentUser in response - user may not be authenticated".to_string()),
+        None => Err(t("rs-chat-identity-not-authenticated")),
     }
 }
 
@@ -468,30 +485,40 @@ fn parse_channel_badges_response(
     channel_login: &str,
     response_text: &str,
 ) -> Result<ChannelBadgesResult, String> {
-    let parsed: ChannelBadgesResponse =
-        serde_json::from_str(response_text).map_err(|e| format!("Parse error: {}", e))?;
+    let parsed: ChannelBadgesResponse = serde_json::from_str(response_text).map_err(|e| {
+        t_args(
+            "rs-chat-identity-parse-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     if let Some(errors) = parsed.errors {
         if let Some(first) = errors.first() {
             let msg = first
                 .message
                 .clone()
-                .unwrap_or_else(|| "GraphQL error".to_string());
+                .unwrap_or_else(|| t("rs-chat-identity-graphql-error"));
             return Err(msg);
         }
     }
 
-    let data = parsed
-        .data
-        .ok_or_else(|| format!("Channel '{}' not found", channel_login))?;
+    let data = parsed.data.ok_or_else(|| {
+        t_args(
+            "rs-chat-identity-channel-not-found",
+            &[("channel", FluentValue::from(channel_login))],
+        )
+    })?;
 
     let global_set_ids: Option<std::collections::HashSet<String>> = data
         .current_user
         .map(|cu| cu.available_badges.into_iter().map(|b| b.set_id).collect());
 
-    let user = data
-        .user
-        .ok_or_else(|| format!("Channel '{}' not found", channel_login))?;
+    let user = data.user.ok_or_else(|| {
+        t_args(
+            "rs-chat-identity-channel-not-found",
+            &[("channel", FluentValue::from(channel_login))],
+        )
+    })?;
 
     let Some(self_edge) = user.self_edge else {
         return Ok(ChannelBadgesResult {
@@ -575,7 +602,7 @@ fn parse_channel_badge_mutation_response(
     field_name: &str,
 ) -> GqlBadgeUpdateOutcome {
     let Ok(json) = serde_json::from_str::<serde_json::Value>(response_text) else {
-        return GqlBadgeUpdateOutcome::GqlError("Unexpected GQL response format".to_string());
+        return GqlBadgeUpdateOutcome::GqlError(t("rs-chat-identity-unexpected-response"));
     };
     if let Some(errors) = json.get("errors").and_then(|e| e.as_array()) {
         if !errors.is_empty() {
@@ -583,8 +610,8 @@ fn parse_channel_badge_mutation_response(
                 .first()
                 .and_then(|e| e.get("message"))
                 .and_then(|m| m.as_str())
-                .unwrap_or("GraphQL error")
-                .to_string();
+                .map(str::to_string)
+                .unwrap_or_else(|| t("rs-chat-identity-graphql-error"));
             return GqlBadgeUpdateOutcome::GqlError(msg);
         }
     }
@@ -598,7 +625,7 @@ fn parse_channel_badge_mutation_response(
     {
         return GqlBadgeUpdateOutcome::Ok;
     }
-    GqlBadgeUpdateOutcome::GqlError("Unexpected GQL response format".to_string())
+    GqlBadgeUpdateOutcome::GqlError(t("rs-chat-identity-unexpected-response"))
 }
 
 pub(crate) async fn fetch_channel_badges_gql(
@@ -606,7 +633,7 @@ pub(crate) async fn fetch_channel_badges_gql(
 ) -> Result<ChannelBadgesResult, String> {
     let normalized = channel_login.trim().trim_start_matches('#').to_lowercase();
     if normalized.is_empty() {
-        return Err("Channel login is required".to_string());
+        return Err(t("rs-chat-identity-channel-required"));
     }
 
     let token = match DropsAuthService::get_token().await {
@@ -639,7 +666,12 @@ pub(crate) async fn fetch_channel_badges_gql(
         .json(&request_body)
         .send()
         .await
-        .map_err(|e| format!("Request failed: {}", e))?;
+        .map_err(|e| {
+            t_args(
+                "rs-chat-identity-request-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
 
     if !response.status().is_success() {
         return Err(format!("HTTP {}", response.status()));
@@ -648,7 +680,12 @@ pub(crate) async fn fetch_channel_badges_gql(
     let response_text = response
         .text()
         .await
-        .map_err(|e| format!("Failed to read response: {}", e))?;
+        .map_err(|e| {
+            t_args(
+                "rs-chat-identity-read-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
 
     parse_channel_badges_response(&normalized, &response_text)
 }
@@ -661,7 +698,7 @@ pub(crate) async fn gql_channel_badge_update_checked(
 ) -> GqlBadgeUpdateOutcome {
     let channel_id = channel_id.trim();
     if channel_id.is_empty() {
-        return GqlBadgeUpdateOutcome::GqlError("Channel ID is required".to_string());
+        return GqlBadgeUpdateOutcome::GqlError(t("rs-chat-identity-channel-id-required"));
     }
 
     let token = match DropsAuthService::get_token().await {
@@ -677,9 +714,7 @@ pub(crate) async fn gql_channel_badge_update_checked(
     let badge_version_trimmed = badge_version.trim();
     let (request_body, payload_field) = if authority {
         if badge_id_trimmed.is_empty() {
-            return GqlBadgeUpdateOutcome::GqlError(
-                "Authority badge set ID is required".to_string(),
-            );
+            return GqlBadgeUpdateOutcome::GqlError(t("rs-chat-identity-authority-badge-required"));
         }
         let mut input = serde_json::Map::new();
         input.insert(
@@ -816,12 +851,20 @@ pub async fn update_channel_chat_identity(
                 }
             }
             GqlBadgeUpdateOutcome::Http(401) => Err(anyhow::anyhow!(NEEDS_DROPS_AUTH)),
-            GqlBadgeUpdateOutcome::Http(code) => {
-                Err(anyhow::anyhow!("Twitch returned HTTP {}", code))
-            }
-            GqlBadgeUpdateOutcome::Network(msg) => {
-                Err(anyhow::anyhow!("Network error: {}", msg))
-            }
+            GqlBadgeUpdateOutcome::Http(code) => Err(anyhow::anyhow!(
+                "{}",
+                t_args(
+                    "rs-chat-identity-http-error",
+                    &[("code", FluentValue::from(i64::from(code)))],
+                )
+            )),
+            GqlBadgeUpdateOutcome::Network(msg) => Err(anyhow::anyhow!(
+                "{}",
+                t_args(
+                    "rs-chat-identity-network-error",
+                    &[("error", FluentValue::from(msg))],
+                )
+            )),
         }
     })
     .await?;
@@ -1314,7 +1357,12 @@ pub async fn fetch_chat_identity_badges(
     let _webview = WebviewWindowBuilder::new(
         &app,
         &window_label,
-        WebviewUrl::External(url.parse().map_err(|e| format!("Invalid URL: {}", e))?),
+        WebviewUrl::External(url.parse().map_err(|e| {
+            t_args(
+                "rs-chat-identity-invalid-url",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?),
     )
     .title("StreamNook - Fetching Badges")
     .inner_size(500.0, 600.0)
@@ -1325,11 +1373,20 @@ pub async fn fetch_chat_identity_badges(
     .skip_taskbar(true)
     .initialization_script(&scraper_script)
     .data_directory(
-        crate::services::twitch_service::active_twitch_web_profile_dir()
-            .map_err(|e| format!("Invalid web profile: {}", e))?,
+        crate::services::twitch_service::active_twitch_web_profile_dir().map_err(|e| {
+            t_args(
+                "rs-chat-identity-invalid-profile",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?,
     )
     .build()
-    .map_err(|e| format!("Failed to create window: {}", e))?;
+    .map_err(|e| {
+        t_args(
+            "rs-chat-identity-window-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     debug!("[ChatIdentity] Window created, script will auto-run when page loads");
 
@@ -1426,7 +1483,12 @@ pub async fn update_chat_identity(
     let _webview = WebviewWindowBuilder::new(
         &app,
         &window_label,
-        WebviewUrl::External(url.parse().map_err(|e| format!("Invalid URL: {}", e))?),
+        WebviewUrl::External(url.parse().map_err(|e| {
+            t_args(
+                "rs-chat-identity-invalid-url",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?),
     )
     .title("StreamNook - Updating Badge")
     .inner_size(500.0, 600.0)
@@ -1437,11 +1499,20 @@ pub async fn update_chat_identity(
     .skip_taskbar(true)
     .initialization_script(&update_script)
     .data_directory(
-        crate::services::twitch_service::active_twitch_web_profile_dir()
-            .map_err(|e| format!("Invalid web profile: {}", e))?,
+        crate::services::twitch_service::active_twitch_web_profile_dir().map_err(|e| {
+            t_args(
+                "rs-chat-identity-invalid-profile",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?,
     )
     .build()
-    .map_err(|e| format!("Failed to create window: {}", e))?;
+    .map_err(|e| {
+        t_args(
+            "rs-chat-identity-window-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     debug!("[ChatIdentity] Window created, script will auto-run when page loads");
 

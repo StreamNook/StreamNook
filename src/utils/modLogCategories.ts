@@ -8,6 +8,7 @@ import type { CSSProperties } from 'react';
 export interface ModLogCategory {
   key: string;
   label: string;
+  labelKey: string;
   defaultColor: string;
   /** Lowercase action strings (and IRC/NOTICE aliases) that fall in this category. */
   actions: string[];
@@ -17,25 +18,28 @@ export interface ModLogCategory {
 // low-opacity fill. Severity reads as a warm gradient: red (ban) -> orange
 // (timeout) -> amber (delete) -> yellow (warn); restorative greens; etc.
 export const MOD_LOG_CATEGORIES: ModLogCategory[] = [
-  { key: 'ban', label: 'Bans', defaultColor: '#e5484d', actions: ['ban', 'removed'] },
-  { key: 'timeout', label: 'Timeouts', defaultColor: '#f76808', actions: ['timeout'] },
-  { key: 'delete', label: 'Message deletions', defaultColor: '#ffb224', actions: ['delete'] },
-  { key: 'warn', label: 'Warnings', defaultColor: '#f5d90a', actions: ['warn'] },
+  { key: 'ban', label: 'Bans', labelKey: 'settings-row-log-highlights-bans', defaultColor: '#e5484d', actions: ['ban', 'removed'] },
+  { key: 'timeout', label: 'Timeouts', labelKey: 'settings-row-log-highlights-timeouts', defaultColor: '#f76808', actions: ['timeout'] },
+  { key: 'delete', label: 'Message deletions', labelKey: 'settings-row-log-highlights-message-deletions', defaultColor: '#ffb224', actions: ['delete'] },
+  { key: 'warn', label: 'Warnings', labelKey: 'settings-row-log-highlights-warnings', defaultColor: '#f5d90a', actions: ['warn'] },
   {
     key: 'reversal',
     label: 'Unbans & reversals',
+    labelKey: 'settings-row-log-highlights-unbans-reversals',
     defaultColor: '#30a46c',
     actions: ['unban', 'untimeout', 'approve_unban_request'],
   },
   {
     key: 'roles',
     label: 'Roles (mod / VIP)',
+    labelKey: 'settings-row-log-highlights-roles-mod-vip',
     defaultColor: '#8e4ec6',
     actions: ['mod', 'unmod', 'vip', 'unvip'],
   },
   {
     key: 'mode',
     label: 'Chat modes & clear',
+    labelKey: 'settings-row-log-highlights-chat-modes-clear',
     defaultColor: '#0091ff',
     actions: [
       'clear', 'clear_chat',
@@ -46,7 +50,7 @@ export const MOD_LOG_CATEGORIES: ModLogCategory[] = [
       'uniquechat', 'uniquechatoff',
     ],
   },
-  { key: 'other', label: 'Everything else', defaultColor: '#7c8694', actions: [] },
+  { key: 'other', label: 'Everything else', labelKey: 'settings-row-log-highlights-everything-else', defaultColor: '#7c8694', actions: [] },
 ];
 
 const ACTION_TO_CATEGORY: Record<string, string> = (() => {
@@ -71,10 +75,10 @@ export function colorForAction(action: string, overrides?: Record<string, string
 
 export type HighlightStyleKey = 'box' | 'bar' | 'dot';
 
-export const MOD_LOG_STYLES: { key: HighlightStyleKey; label: string }[] = [
-  { key: 'box', label: 'Box' },
-  { key: 'bar', label: 'Bar' },
-  { key: 'dot', label: 'Dot' },
+export const MOD_LOG_STYLES: { key: HighlightStyleKey; labelKey: string }[] = [
+  { key: 'box', labelKey: 'mod-log-categories-style-box' },
+  { key: 'bar', labelKey: 'mod-log-categories-style-bar' },
+  { key: 'dot', labelKey: 'mod-log-categories-style-dot' },
 ];
 
 export function highlightContainerStyle(style: HighlightStyleKey, color: string): CSSProperties {

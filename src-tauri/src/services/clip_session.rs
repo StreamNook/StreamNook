@@ -19,6 +19,7 @@
 //! the spawner and `ClipSink`, so the tests run without a network or an app.
 
 use crate::services::clip_trim;
+use crate::services::i18n::t;
 use crate::services::my_clips::MyClip;
 use futures::future::BoxFuture;
 use serde::Serialize;
@@ -63,27 +64,31 @@ pub enum ClipFail {
 }
 
 impl ClipFail {
+    fn words_key(&self) -> &'static str {
+        match self {
+            ClipFail::Reauth => "rs-clip-session-reauth",
+            ClipFail::Offline => "rs-clip-session-offline",
+            ClipFail::Throttled => "rs-clip-session-throttled",
+            ClipFail::Network | ClipFail::Unsent => "rs-clip-session-network",
+            ClipFail::UnknownTimeout => "rs-clip-session-unknown-timeout",
+            ClipFail::UnknownDropped => "rs-clip-session-unknown-dropped",
+            ClipFail::EarlyLive => "rs-clip-session-early-live",
+            ClipFail::EarlyVod => "rs-clip-session-early-vod",
+            ClipFail::NoStart => "rs-clip-session-no-start",
+            ClipFail::Short => "rs-clip-session-short",
+            ClipFail::RawMediaGone => "rs-clip-session-raw-media-gone",
+            ClipFail::NotTwitch => "rs-clip-session-not-twitch",
+            ClipFail::NoStream => "rs-clip-session-no-stream",
+            ClipFail::Loading => "rs-clip-session-loading",
+            ClipFail::OtherAccount => "rs-clip-session-other-account",
+            ClipFail::Other | ClipFail::Words { .. } => "rs-clip-session-other",
+        }
+    }
+
     pub fn words(&self) -> String {
         match self {
             ClipFail::Words { text, .. } => text.clone(),
-            ClipFail::Reauth => "Sign in to Twitch again to make clips.".into(),
-            ClipFail::Offline => "You can only clip a live stream.".into(),
-            ClipFail::Throttled => "Twitch is limiting clips right now. Wait a minute and try again.".into(),
-            ClipFail::Network | ClipFail::Unsent => {
-                "StreamNook couldn't reach Twitch. Check your connection and try again.".into()
-            }
-            ClipFail::UnknownTimeout => "Twitch took too long to answer. Your clip may already be on your Twitch clips page, so check there before you start over.".into(),
-            ClipFail::UnknownDropped => "The connection dropped while Twitch was making your clip. It may already be on your Twitch clips page, so check there before you start over.".into(),
-            ClipFail::EarlyLive => "This stream just started. Give it 30 seconds before clipping.".into(),
-            ClipFail::EarlyVod => "Play at least 30 seconds of the video first.".into(),
-            ClipFail::NoStart => "Twitch didn't say when this stream started. Try again in a moment.".into(),
-            ClipFail::Short => "Twitch sent too little footage to clip. Try again in a moment.".into(),
-            ClipFail::RawMediaGone => "The recording for this clip expired. Start the clip again.".into(),
-            ClipFail::NotTwitch => "Clips work on Twitch channels.".into(),
-            ClipFail::NoStream => "Play a live stream or a video to clip it.".into(),
-            ClipFail::Loading => "The video is still loading. Try again in a moment.".into(),
-            ClipFail::OtherAccount => "You switched accounts. Open the clip editor again.".into(),
-            ClipFail::Other => "Twitch couldn't make the clip. Try again.".into(),
+            other => t(other.words_key()),
         }
     }
 
@@ -115,6 +120,16 @@ impl std::error::Error for ClipFail {}
 pub const STALE_WORDS: &str = "This clip editor closed. Open it again.";
 /// The sentence under the title box when Create is pressed with no title.
 pub const NO_TITLE_WORDS: &str = "Add a title to make your clip.";
+
+/// Localized [`STALE_WORDS`].
+pub fn stale_words() -> String {
+    t("rs-clip-session-stale")
+}
+
+/// Localized [`NO_TITLE_WORDS`].
+pub fn no_title_words() -> String {
+    t("rs-clip-session-no-title")
+}
 
 // --- Target ---------------------------------------------------------------------------------
 
@@ -544,7 +559,7 @@ pub fn apply(state: &mut State, ev: Ev) -> (Answer, Vec<Effect>, bool) {
             }
             let title = clip_trim::title(&title);
             if title.is_empty() {
-                s.error = Some(NO_TITLE_WORDS.into());
+                s.error = Some(no_title_words());
                 return (Answer::Done, vec![], true);
             }
             let Some(token) = fresh.or_else(|| s.token.clone()) else {
@@ -996,3 +1011,43 @@ impl ClipSink for AppSink {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod i18n_tests {
+    use super::*;
+    use sn_i18n::{LocaleId, Translator};
+
+    #[test]
+    fn every_clip_fail_key_resolves_in_all_locales() {
+        let variants = [
+            ClipFail::Reauth,
+            ClipFail::Offline,
+            ClipFail::Throttled,
+            ClipFail::Network,
+            ClipFail::Unsent,
+            ClipFail::UnknownTimeout,
+            ClipFail::UnknownDropped,
+            ClipFail::EarlyLive,
+            ClipFail::EarlyVod,
+            ClipFail::NoStart,
+            ClipFail::Short,
+            ClipFail::RawMediaGone,
+            ClipFail::NotTwitch,
+            ClipFail::NoStream,
+            ClipFail::Loading,
+            ClipFail::OtherAccount,
+            ClipFail::Other,
+        ];
+        for &locale in LocaleId::ALL {
+            let tr = Translator::new(locale);
+            for variant in &variants {
+                assert!(
+                    tr.try_t(variant.words_key()).is_some(),
+                    "{} missing in {}",
+                    variant.words_key(),
+                    locale.code()
+                );
+            }
+        }
+    }
+}

@@ -130,7 +130,7 @@ export const WatchTagLine: React.FC<WatchTagLineProps> = ({ tags, variant, categ
           key={`${i}:${tag}`}
           type="button"
           data-tag-chip=""
-          aria-label={tagChipLabel(tag)}
+          aria-label={tagChipLabel(tag, t)}
           onClick={(e) => {
             e.stopPropagation();
             onOpen(tag);

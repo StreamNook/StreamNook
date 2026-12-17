@@ -73,7 +73,8 @@ pub fn save_look(
         look.id = uuid::Uuid::new_v4().to_string();
     }
     let now = chrono::Utc::now().timestamp_millis().max(0) as u64;
-    let clean = sanitize_cosmetic_look(look).ok_or_else(|| "Look name is required.".to_string())?;
+    let clean = sanitize_cosmetic_look(look)
+        .ok_or_else(|| crate::services::i18n::t("rs-cosmetic-closet-name-required"))?;
 
     let mut updated = Vec::new();
     crate::commands::settings::commit_settings(app, state, &["cosmetics"], |settings| {
@@ -97,9 +98,9 @@ pub fn save_look(
             };
         } else {
             if settings.cosmetics.looks.len() >= MAX_CLOSET_LOOKS {
-                return Err(format!(
-                    "You can save up to {} looks in your Closet.",
-                    MAX_CLOSET_LOOKS
+                return Err(crate::services::i18n::t_args(
+                    "rs-cosmetic-closet-max-looks",
+                    &[("count", sn_i18n::FluentValue::from(MAX_CLOSET_LOOKS as i64))],
                 ));
             }
             let created_at_ms = if clean.created_at_ms > 0 {
@@ -261,7 +262,7 @@ pub async fn apply_look(
             .find(|l| l.id == id.trim())
             .cloned()
     }
-    .ok_or_else(|| "Look not found.".to_string())?;
+    .ok_or_else(|| crate::services::i18n::t("rs-cosmetic-closet-not-found"))?;
 
     let needs_seventv = !matches!(look.seventv_paint, ClosetChoice::Keep)
         || !matches!(look.seventv_badge, ClosetChoice::Keep);
@@ -306,11 +307,20 @@ pub async fn apply_look(
             ClosetChoice::Set(b) => match gql_badge_update_checked(&b.set_id, &b.version).await {
                 GqlBadgeUpdateOutcome::Ok => Ok(Some(b)),
                 GqlBadgeUpdateOutcome::NoDropsAuth => {
-                    Err("Twitch Drops sign-in is required to switch Twitch badges.".to_string())
+                    Err(crate::services::i18n::t("rs-cosmetic-closet-drops-signin-required"))
                 }
                 GqlBadgeUpdateOutcome::GqlError(msg) => Err(msg),
-                GqlBadgeUpdateOutcome::Http(code) => Err(format!("Twitch returned HTTP {}", code)),
-                GqlBadgeUpdateOutcome::Network(msg) => Err(format!("Network error: {}", msg)),
+                GqlBadgeUpdateOutcome::Http(code) => {
+                    let status = code.to_string();
+                    Err(crate::services::i18n::t_args(
+                        "rs-cosmetic-closet-twitch-http",
+                        &[("status", sn_i18n::FluentValue::from(status.as_str()))],
+                    ))
+                }
+                GqlBadgeUpdateOutcome::Network(msg) => Err(crate::services::i18n::t_args(
+                    "rs-cosmetic-closet-network-error",
+                    &[("error", sn_i18n::FluentValue::from(msg.as_str()))],
+                )),
             },
         }
     };
@@ -320,7 +330,7 @@ pub async fn apply_look(
             ClosetChoice::Keep => Ok(ClosetAppliedSlot::Unchanged),
             ClosetChoice::Clear => {
                 let Some(uid) = stv_uid_badge.filter(|_| seventv_signed_in) else {
-                    return Err("Connect 7TV to change your 7TV badge.".to_string());
+                    return Err(crate::services::i18n::t("rs-cosmetic-closet-connect-seventv-badge"));
                 };
                 SevenTVCosmeticsService::set_active_badge(&uid, None)
                     .await
@@ -329,11 +339,11 @@ pub async fn apply_look(
             }
             ClosetChoice::Set(c) => {
                 let Some(uid) = stv_uid_badge.filter(|_| seventv_signed_in) else {
-                    return Err("Connect 7TV to change your 7TV badge.".to_string());
+                    return Err(crate::services::i18n::t("rs-cosmetic-closet-connect-seventv-badge"));
                 };
                 let found_def = find_cosmetic_by_id(inv_badges, &c.id);
                 if found_def.as_ref().is_some_and(is_cannot_wear) {
-                    return Err("7TV subscription required to wear this badge.".to_string());
+                    return Err(crate::services::i18n::t("rs-cosmetic-closet-seventv-sub-badge"));
                 }
                 SevenTVCosmeticsService::set_active_badge(&uid, Some(&c.id))
                     .await
@@ -351,7 +361,7 @@ pub async fn apply_look(
             ClosetChoice::Keep => Ok(ClosetAppliedSlot::Unchanged),
             ClosetChoice::Clear => {
                 let Some(uid) = stv_uid_paint.filter(|_| seventv_signed_in) else {
-                    return Err("Connect 7TV to change your 7TV paint.".to_string());
+                    return Err(crate::services::i18n::t("rs-cosmetic-closet-connect-seventv-paint"));
                 };
                 SevenTVCosmeticsService::set_active_paint(&uid, None)
                     .await
@@ -360,11 +370,11 @@ pub async fn apply_look(
             }
             ClosetChoice::Set(c) => {
                 let Some(uid) = stv_uid_paint.filter(|_| seventv_signed_in) else {
-                    return Err("Connect 7TV to change your 7TV paint.".to_string());
+                    return Err(crate::services::i18n::t("rs-cosmetic-closet-connect-seventv-paint"));
                 };
                 let found_def = find_cosmetic_by_id(inv_paints, &c.id);
                 if found_def.as_ref().is_some_and(is_cannot_wear) {
-                    return Err("7TV subscription required to wear this paint.".to_string());
+                    return Err(crate::services::i18n::t("rs-cosmetic-closet-seventv-sub-paint"));
                 }
                 SevenTVCosmeticsService::set_active_paint(&uid, Some(&c.id))
                     .await
@@ -406,7 +416,7 @@ pub async fn apply_look(
             }
             ClosetChoice::Set(slug) => {
                 if !is_sn_member {
-                    return Err("StreamNook membership required".to_string());
+                    return Err(crate::services::i18n::t("rs-cosmetic-closet-membership-required"));
                 }
                 crate::commands::sn_cosmetics::equip_streamnook_badge(
                     uid_for_sn,

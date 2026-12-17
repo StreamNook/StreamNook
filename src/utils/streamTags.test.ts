@@ -4,10 +4,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { t } from '../i18n';
 import type { TwitchStream } from '../types';
 import { hasTag } from './tagFilter';
 import {
-  ENTER_HINT,
+  ENTER_HINT_KEYS,
   enterPick,
   firstPageFailed,
   liveStreamTags,
@@ -193,8 +194,8 @@ describe('Enter in a tag box', () => {
     expect(enterPick(view({ failed: true }), 'spee')).toEqual({ kind: 'none', why: 'failed' });
     expect(enterPick(null, 'x'.repeat(26))).toEqual({ kind: 'none', why: 'invalid' });
     expect(enterPick(null, '   ')).toEqual({ kind: 'none', why: 'invalid' });
-    expect(ENTER_HINT.invalid).toBe('Tags are letters and numbers, up to 25');
-    expect(ENTER_HINT.failed).toBe("Couldn't reach Twitch for tag suggestions");
+    expect(t(ENTER_HINT_KEYS.invalid)).toBe('Tags are letters and numbers, up to 25');
+    expect(t(ENTER_HINT_KEYS.failed)).toBe("Couldn't reach Twitch for tag suggestions");
   });
 });
 

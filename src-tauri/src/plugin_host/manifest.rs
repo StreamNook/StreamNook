@@ -3,6 +3,9 @@
 
 use anyhow::{anyhow, bail, Result};
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
+
+use crate::services::i18n::{t, t_args};
 
 /// Events a plugin may subscribe to (protocol v1).
 pub const KNOWN_EVENTS: &[&str] = &[
@@ -55,7 +58,10 @@ impl Tier {
             "A" => Ok(Tier::A),
             "B" => Ok(Tier::B),
             "C" => Ok(Tier::C),
-            other => bail!("unknown tier '{other}' (expected A, B, or C)"),
+            other => bail!(
+                "{}",
+                t_args("rs-plugin-manifest-unknown-tier", &[("tier", FluentValue::from(other))])
+            ),
         }
     }
 }
@@ -196,8 +202,15 @@ impl Default for Capabilities {
 
 impl PluginManifest {
     pub fn parse(toml_text: &str) -> Result<Self> {
-        let manifest: PluginManifest =
-            toml::from_str(toml_text).map_err(|e| anyhow!("manifest parse error: {e}"))?;
+        let manifest: PluginManifest = toml::from_str(toml_text).map_err(|e| {
+            anyhow!(
+                "{}",
+                t_args(
+                    "rs-plugin-manifest-parse-error",
+                    &[("error", FluentValue::from(e.to_string()))],
+                )
+            )
+        })?;
         manifest.validate()?;
         Ok(manifest)
     }
@@ -210,7 +223,7 @@ impl PluginManifest {
     pub fn validate(&self) -> Result<()> {
         // id: reverse-DNS, lowercase, max 64
         if self.id.len() > 64 {
-            bail!("plugin id exceeds 64 characters");
+            bail!("{}", t("rs-plugin-manifest-id-too-long"));
         }
         let id_ok = {
             let parts: Vec<&str> = self.id.split('.').collect();
@@ -223,24 +236,41 @@ impl PluginManifest {
                 })
         };
         if !id_ok {
-            bail!("plugin id '{}' is not a valid reverse-DNS identifier", self.id);
+            bail!(
+                "{}",
+                t_args("rs-plugin-manifest-id-invalid", &[("id", FluentValue::from(self.id.as_str()))])
+            );
         }
         if self.name.is_empty() || self.name.chars().count() > 40 {
-            bail!("plugin name must be 1 to 40 characters");
+            bail!("{}", t("rs-plugin-manifest-name-length"));
         }
-        semver::Version::parse(&self.version)
-            .map_err(|e| anyhow!("plugin version is not valid semver: {e}"))?;
+        semver::Version::parse(&self.version).map_err(|e| {
+            anyhow!(
+                "{}",
+                t_args(
+                    "rs-plugin-manifest-version-invalid",
+                    &[("error", FluentValue::from(e.to_string()))],
+                )
+            )
+        })?;
         Tier::parse(&self.tier)?;
         if self.description.chars().count() > 200 {
-            bail!("description exceeds 200 characters");
+            bail!("{}", t("rs-plugin-manifest-description-too-long"));
         }
         if let Some(h) = &self.homepage {
             if !h.starts_with("https://") {
-                bail!("homepage must be an https URL");
+                bail!("{}", t("rs-plugin-manifest-homepage-https"));
             }
         }
-        semver::Version::parse(&self.host_min)
-            .map_err(|e| anyhow!("host_min is not valid semver: {e}"))?;
+        semver::Version::parse(&self.host_min).map_err(|e| {
+            anyhow!(
+                "{}",
+                t_args(
+                    "rs-plugin-manifest-host-min-invalid",
+                    &[("error", FluentValue::from(e.to_string()))],
+                )
+            )
+        })?;
 
         // runtime
         match self.runtime.kind.as_str() {
@@ -254,57 +284,90 @@ impl PluginManifest {
                     || !self.capabilities.credentials.is_empty()
                     || !self.capabilities.ui.is_empty()
                 {
-                    bail!("a ui plugin's [capabilities] lists must be empty (see UI_PLUGINS.md)");
+                    bail!("{}", t("rs-plugin-manifest-ui-caps-not-empty"));
                 }
                 if self.runtime.ui_entry.is_some() {
-                    bail!("a ui plugin's module is `entry`; `ui_entry` is only for process plugins");
+                    bail!("{}", t("rs-plugin-manifest-ui-entry-process-only"));
                 }
             }
-            "wasm" => bail!("runtime.kind 'wasm' is reserved and not supported by this host"),
-            other => bail!("unknown runtime.kind '{other}'"),
+            "wasm" => bail!("{}", t("rs-plugin-manifest-wasm-reserved")),
+            other => bail!(
+                "{}",
+                t_args(
+                    "rs-plugin-manifest-unknown-runtime-kind",
+                    &[("kind", FluentValue::from(other))],
+                )
+            ),
         }
         if self.runtime.kind == "process" {
             match self.runtime.transport.as_str() {
                 "stdio" => {}
                 "socket" => {
-                    bail!("runtime.transport 'socket' is reserved and not supported by this host")
+                    bail!("{}", t("rs-plugin-manifest-socket-reserved"))
                 }
-                other => bail!("unknown runtime.transport '{other}'"),
+                other => bail!(
+                    "{}",
+                    t_args(
+                        "rs-plugin-manifest-unknown-transport",
+                        &[("transport", FluentValue::from(other))],
+                    )
+                ),
             }
         }
         if !is_safe_relative_path(&self.runtime.entry) {
-            bail!("runtime.entry must be a relative path inside the plugin directory");
+            bail!("{}", t("rs-plugin-manifest-entry-relative"));
         }
         // A process plugin may carry a ui_entry (hybrid: sidecar + native UI).
         if let Some(ui_entry) = &self.runtime.ui_entry {
             if !is_safe_relative_path(ui_entry) {
-                bail!("runtime.ui_entry must be a relative path inside the plugin directory");
+                bail!("{}", t("rs-plugin-manifest-ui-entry-relative"));
             }
         }
 
         // capabilities: unknown strings fail closed
         for e in &self.capabilities.events {
             if !KNOWN_EVENTS.contains(&e.as_str()) {
-                bail!("unknown event capability '{e}' (requires a newer StreamNook?)");
+                bail!(
+                    "{}",
+                    t_args("rs-plugin-manifest-unknown-event", &[("cap", FluentValue::from(e.as_str()))])
+                );
             }
         }
         for m in &self.capabilities.host_methods {
             if !KNOWN_HOST_METHODS.contains(&m.as_str()) {
-                bail!("unknown host method capability '{m}' (requires a newer StreamNook?)");
+                bail!(
+                    "{}",
+                    t_args(
+                        "rs-plugin-manifest-unknown-host-method",
+                        &[("cap", FluentValue::from(m.as_str()))],
+                    )
+                );
             }
         }
         for c in &self.capabilities.credentials {
             if !KNOWN_CREDENTIALS.contains(&c.as_str()) {
-                bail!("unknown credential kind '{c}' (requires a newer StreamNook?)");
+                bail!(
+                    "{}",
+                    t_args(
+                        "rs-plugin-manifest-unknown-credential",
+                        &[("cap", FluentValue::from(c.as_str()))],
+                    )
+                );
             }
         }
         match self.capabilities.network.as_str() {
             "none" | "external" => {}
-            other => bail!("capabilities.network must be 'none' or 'external', got '{other}'"),
+            other => bail!(
+                "{}",
+                t_args("rs-plugin-manifest-invalid-network", &[("value", FluentValue::from(other))])
+            ),
         }
         for u in &self.capabilities.ui {
             if !KNOWN_UI.contains(&u.as_str()) {
-                bail!("unknown ui capability '{u}' (requires a newer StreamNook?)");
+                bail!(
+                    "{}",
+                    t_args("rs-plugin-manifest-unknown-ui-cap", &[("cap", FluentValue::from(u.as_str()))])
+                );
             }
         }
         // Contributions are free-form, plugin-author-supplied ids, but must be
@@ -317,12 +380,24 @@ impl PluginManifest {
             .chain(&self.contributes.provides)
         {
             if !is_namespaced_id(hook) {
-                bail!("contribution '{hook}' must be a namespaced id like 'feature.name'");
+                bail!(
+                    "{}",
+                    t_args(
+                        "rs-plugin-manifest-invalid-contribution",
+                        &[("hook", FluentValue::from(hook.as_str()))],
+                    )
+                );
             }
         }
         if let Some(home) = &self.contributes.home {
             if !is_namespaced_id(home) {
-                bail!("contributes.home '{home}' must be a namespaced id like 'drops.settings'");
+                bail!(
+                    "{}",
+                    t_args(
+                        "rs-plugin-manifest-invalid-home",
+                        &[("home", FluentValue::from(home.as_str()))],
+                    )
+                );
             }
         }
         Ok(())
@@ -331,13 +406,28 @@ impl PluginManifest {
     /// Checks the running host version against the manifest's `host_min`.
     pub fn check_host_min(&self, host_version: &str) -> Result<()> {
         let min = semver::Version::parse(&self.host_min)?;
-        let host = semver::Version::parse(host_version)
-            .map_err(|e| anyhow!("host version '{host_version}' is not semver: {e}"))?;
+        let host = semver::Version::parse(host_version).map_err(|e| {
+            anyhow!(
+                "{}",
+                t_args(
+                    "rs-plugin-manifest-host-version-invalid",
+                    &[
+                        ("version", FluentValue::from(host_version)),
+                        ("error", FluentValue::from(e.to_string())),
+                    ],
+                )
+            )
+        })?;
         if host < min {
             bail!(
-                "plugin requires StreamNook {} or newer (this is {})",
-                self.host_min,
-                host_version
+                "{}",
+                t_args(
+                    "rs-plugin-manifest-requires-newer-app",
+                    &[
+                        ("required", FluentValue::from(self.host_min.as_str())),
+                        ("current", FluentValue::from(host_version)),
+                    ],
+                )
             );
         }
         Ok(())

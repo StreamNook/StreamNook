@@ -18,6 +18,7 @@ import {
   storyPages,
 } from './recapStoryLogic';
 import type { RecapCollection, RecapMemes, RecapStory, StreamNookRecap } from '../../types/recap';
+import { t } from '../../i18n';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -238,27 +239,27 @@ describe('focus on close', () => {
 
 describe("the shell's words", () => {
   it('names each share result', () => {
-    expect(shareResultText('copied')).toBe('Copied');
-    expect(shareResultText('saved')).toBe('Saved to Downloads');
-    expect(shareResultText('shared')).toBe('Shared');
-    expect(shareResultText('link_copied')).toBe('Link copied');
+    expect(shareResultText('copied', t)).toBe('Copied');
+    expect(shareResultText('saved', t)).toBe('Saved to Downloads');
+    expect(shareResultText('shared', t)).toBe('Shared');
+    expect(shareResultText('link_copied', t)).toBe('Link copied');
   });
 
   it("shows Rust's sentence, and a plain one for anything else", () => {
-    expect(sentenceFrom('Could not copy the image.')).toBe('Could not copy the image.');
-    expect(sentenceFrom(new Error('internal'))).toBe('That did not work. Try again.');
-    expect(sentenceFrom('  ')).toBe('That did not work. Try again.');
+    expect(sentenceFrom('Could not copy the image.', t)).toBe('Could not copy the image.');
+    expect(sentenceFrom(new Error('internal'), t)).toBe('That did not work. Try again.');
+    expect(sentenceFrom('  ', t)).toBe('That did not work. Try again.');
   });
 
   it('words every state card plainly, with no em dash', () => {
     for (const state of ['not_ready', 'signed_out', 'account_mismatch', 'failed'] as const) {
-      const copy = recapStateCopy(state, 2026);
+      const copy = recapStateCopy(state, 2026, t);
       expect(`${copy.title} ${copy.body}`).not.toContain(String.fromCharCode(0x2014));
     }
-    expect(recapStateCopy('not_ready', 2026).title).toContain('2026');
-    expect(recapStateCopy('account_mismatch', 2026).action).toBe('sign_in');
-    expect(recapStateCopy('signed_out', 2026).action).toBe('sign_in');
-    expect(recapStateCopy('failed', 2026).action).toBe('retry');
-    expect(recapStateCopy('not_ready', 2026).action).toBeNull();
+    expect(recapStateCopy('not_ready', 2026, t).title).toContain('2026');
+    expect(recapStateCopy('account_mismatch', 2026, t).action).toBe('sign_in');
+    expect(recapStateCopy('signed_out', 2026, t).action).toBe('sign_in');
+    expect(recapStateCopy('failed', 2026, t).action).toBe('retry');
+    expect(recapStateCopy('not_ready', 2026, t).action).toBeNull();
   });
 });

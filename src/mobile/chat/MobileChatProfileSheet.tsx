@@ -9,7 +9,7 @@ import {
   switchActiveChatProfile,
   useChatProfileStore,
 } from '../../stores/chatProfileStore';
-import { getProfilesList, summarizeChatProfile } from '../../utils/chatProfiles';
+import { chatProfileDisplayName, getProfilesList, summarizeChatProfile } from '../../utils/chatProfiles';
 import { ChatProfileIconGlyph } from '../../components/chat/ChatProfileIconGlyph';
 
 export interface MobileChatProfileSheetProps {
@@ -80,14 +80,14 @@ export const MobileChatProfileSheet: React.FC<MobileChatProfileSheetProps> = ({
                   style={profile.color ? { color: profile.color } : undefined}
                 />
               }
-              detail={summarizeChatProfile(profile, { hideDesktopOnly: true })}
+              detail={summarizeChatProfile(profile, t, { hideDesktopOnly: true })}
               trailing={
                 selected ? (
                   <Check size={18} weight="bold" className="text-accent" aria-hidden />
                 ) : undefined
               }
             >
-              {profile.name}
+              {chatProfileDisplayName(profile, t)}
             </GroupRow>
           );
         })}

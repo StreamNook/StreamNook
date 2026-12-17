@@ -11,6 +11,7 @@ import type { ProviderId } from '../types/providers';
 import { followIdentifier, streamKey, streamProvider } from '../utils/streamProvider';
 import { Logger } from '../utils/logger';
 import { useAppStore } from './AppStore';
+import { t as translate } from '../i18n';
 
 export const PLAYABLE_QUEUE_PROVIDERS = new Set<string>(['twitch', 'kick', 'youtube', 'tiktok']);
 export const MOBILE_PLAYABLE_QUEUE_PROVIDERS = new Set<string>(['twitch', 'kick']);
@@ -196,7 +197,7 @@ export const useStreamQueueStore = create<StreamQueueState>((set, get) => ({
       get().applySettings(updated);
       return true;
     } catch (err) {
-      const msg = typeof err === 'string' ? err : 'Could not add channel to queue';
+      const msg = typeof err === 'string' ? err : translate('stream-queue-store-add-failed');
       useAppStore.getState().addToast(msg, 'error');
       return false;
     }
@@ -296,14 +297,14 @@ export const useStreamQueueStore = create<StreamQueueState>((set, get) => ({
         forceKey,
       });
       if (!stream) {
-        useAppStore.getState().addToast('Stream is no longer in your queue', 'info');
+        useAppStore.getState().addToast(translate('stream-queue-store-not-in-queue'), 'info');
         return;
       }
       set({ isOpen: false });
       await useAppStore.getState().startStream(stream.user_login, stream);
     } catch (err) {
       Logger.warn('[StreamQueue] playNow failed:', err);
-      useAppStore.getState().addToast('Could not start queued stream', 'error');
+      useAppStore.getState().addToast(translate('stream-queue-store-start-failed'), 'error');
     }
   },
 
@@ -323,7 +324,7 @@ export const useStreamQueueStore = create<StreamQueueState>((set, get) => ({
         forceKey: null,
       });
       if (!stream) {
-        useAppStore.getState().addToast('No live streams available in your queue', 'info');
+        useAppStore.getState().addToast(translate('stream-queue-store-no-live-streams'), 'info');
         return false;
       }
       set({ isOpen: false });
@@ -331,7 +332,7 @@ export const useStreamQueueStore = create<StreamQueueState>((set, get) => ({
       return true;
     } catch (err) {
       Logger.warn('[StreamQueue] playNext failed:', err);
-      useAppStore.getState().addToast('Could not advance Stream Queue', 'error');
+      useAppStore.getState().addToast(translate('stream-queue-store-advance-failed'), 'error');
       return false;
     }
   },

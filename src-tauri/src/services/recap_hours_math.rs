@@ -57,28 +57,37 @@ pub(crate) fn build(hours: i64, rand: &mut dyn FnMut() -> f64) -> Option<HoursMa
     let h = hours as f64;
     let d = divisors();
     let lines: Vec<RecapStat> = [
-        ("days", d.days, "days, around the clock"),
-        ("movies", d.movies, "movies back to back"),
-        ("seasons", d.seasons, "seasons of a TV show"),
-        ("flights", d.flights, "cross-country flights"),
-        ("weeks", d.weeks, "40-hour work weeks"),
+        ("days", d.days),
+        ("movies", d.movies),
+        ("seasons", d.seasons),
+        ("flights", d.flights),
+        ("weeks", d.weeks),
     ]
     .into_iter()
-    .filter_map(|(key, per, label)| {
+    .filter_map(|(key, per)| {
         let n = (h / per).round();
         (n >= 2.0).then(|| RecapStat {
             key: key.into(),
             value_text: member_profile::tile_number(n as u64),
-            label: label.into(),
+            label: crate::services::i18n::t(match key {
+                "days" => "rs-recap-hours-math-days",
+                "movies" => "rs-recap-hours-math-movies",
+                "seasons" => "rs-recap-hours-math-seasons",
+                "flights" => "rs-recap-hours-math-flights",
+                _ => "rs-recap-hours-math-weeks",
+            }),
         })
     })
     .take(4)
     .collect();
+    let shown = member_profile::grouped(hours as u64);
     Some(HoursMath {
-        lead: format!(
-            "{} {} is",
-            member_profile::grouped(hours as u64),
-            if hours == 1 { "hour" } else { "hours" }
+        lead: crate::services::i18n::t_args(
+            "rs-recap-hours-math-lead",
+            &[
+                ("count", sn_i18n::FluentValue::from(hours)),
+                ("shown", sn_i18n::FluentValue::from(shown.as_str())),
+            ],
         ),
         roast: ROASTS.pick(h, rand, None).text,
         lines,

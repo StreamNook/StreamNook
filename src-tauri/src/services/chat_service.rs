@@ -4,9 +4,11 @@
 use crate::models::settings::AppState;
 use crate::services::account_store::AccountStore;
 use crate::services::chat_send_limiter::{self, Ticket, ENGINE_SEND_TIMEOUT};
+use crate::services::i18n::{t, t_args};
 use crate::services::irc_service::IrcService;
 use crate::services::twitch_service::{HelixSendRefused, TwitchService};
 use anyhow::Result;
+use sn_i18n::FluentValue;
 use std::future::Future;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
@@ -46,7 +48,7 @@ pub const UNAUTHORIZED: &str = "Twitch rejected the sign-in";
 
 /// Whether a `SendOutcome::Refused` reason is a Helix 401.
 pub fn is_unauthorized(reason: &str) -> bool {
-    reason.starts_with(UNAUTHORIZED)
+    reason.starts_with(UNAUTHORIZED) || reason == t("rs-chat-service-unauthorized-401")
 }
 
 /// A failed `send_message`. Its text is the cause's, as callers always saw
@@ -288,7 +290,10 @@ pub(crate) fn linked_outcome(result: anyhow::Result<SendResult>) -> std::result:
         }
         Err(e) => {
             log::warn!("[Chat] send from a linked account failed: {}", e);
-            Ok(SendResult::dropped(Some(format!("Could not send from this account: {}", e))))
+            Ok(SendResult::dropped(Some(t_args(
+                "rs-chat-service-linked-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            ))))
         }
     }
 }
@@ -440,7 +445,7 @@ async fn read_engine_answer(response: reqwest::Response, channel: &str, sender_i
         return (SendOutcome::Unknown, false);
     }
     if status.as_u16() == 401 {
-        return (SendOutcome::Refused(format!("{UNAUTHORIZED} (401)")), false);
+        return (SendOutcome::Refused(t("rs-chat-service-unauthorized-401")), false);
     }
     if !status.is_success() {
         let body = response.text().await.unwrap_or_default();
@@ -473,8 +478,8 @@ async fn read_engine_answer(response: reqwest::Response, channel: &str, sender_i
                 .or_else(|| json.pointer("/data/0/drop_reason/code"))
                 .and_then(|v| v.as_str())
                 .filter(|r| !r.trim().is_empty())
-                .unwrap_or("Twitch did not accept the message")
-                .to_string();
+                .map(str::to_string)
+                .unwrap_or_else(|| t("rs-chat-service-not-accepted"));
             (SendOutcome::Refused(reason), !held)
         }
         None => (SendOutcome::Unknown, false),
@@ -497,7 +502,7 @@ pub(crate) async fn send_helix_only_via(
 ) -> SendOutcome {
     if token.trim().is_empty() {
         chat_send_limiter::cancel_booking(ticket);
-        return SendOutcome::Refused("Sign in to Twitch to send messages".into());
+        return SendOutcome::Refused(t("rs-chat-service-sign-in-to-send"));
     }
     if let Some(reason) = crate::services::chat_restriction::refusal(login, send_as) {
         chat_send_limiter::cancel_booking(ticket);
@@ -514,7 +519,13 @@ pub(crate) async fn send_helix_only_via(
         .json(&body);
     chat_send_limiter::mark_sending(ticket);
     let (outcome, twitch_reason) = match request.send().await {
-        Err(e) if e.is_connect() || e.is_builder() => (SendOutcome::Refused(format!("Couldn't reach Twitch ({e})")), false),
+        Err(e) if e.is_connect() || e.is_builder() => (
+            SendOutcome::Refused(t_args(
+                "rs-chat-service-unreachable",
+                &[("error", FluentValue::from(e.to_string()))],
+            )),
+            false,
+        ),
         Err(_) => (SendOutcome::Unknown, false),
         Ok(response) => read_engine_answer(response, login, send_as).await,
     };
@@ -637,7 +648,7 @@ impl ChatService {
             // Slash-commands need the account's own IRC connection, which only the
             // primary has. Don't silently post them as literal text from an alt.
             if is_command {
-                return Ok(SendResult::dropped(Some("Slash commands can only be sent from your main account.".into())));
+                return Ok(SendResult::dropped(Some(t("rs-chat-service-slash-main-only"))));
             }
 
             let bid = broadcaster_id.ok_or_else(|| {

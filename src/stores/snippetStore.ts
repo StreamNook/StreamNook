@@ -13,6 +13,7 @@ import { patchSettings, SENDER_ID, SETTINGS_UPDATED_EVENT, type SettingsUpdatedP
 import { settingsOnceLoaded } from '../utils/settingsOnceLoaded';
 import { BUILTIN_SNIPPET_IDS, type Snippet } from '../utils/commandPaletteCopypastas';
 import type { Settings, SnippetSettings } from '../types';
+import { t as translate } from '../i18n';
 
 const LEGACY_CUSTOM = 'streamnook.snippets.custom.v1';
 const LEGACY_FAVORITES = 'streamnook.snippets.favorites.v1';
@@ -110,7 +111,7 @@ export const useSnippetStore = create<SnippetStoreState>((set, get) => ({
     const id = `custom.${slugify(input.title)}.${Math.random().toString(36).slice(2, 6)}`;
     const snippet: CustomSnippet = {
       id,
-      title: input.title.trim() || 'Untitled',
+      title: input.title.trim() || translate('snippet-store-untitled'),
       category: input.category,
       content: input.content,
       keywords: input.keywords?.trim() || undefined,

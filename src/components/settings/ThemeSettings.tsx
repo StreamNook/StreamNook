@@ -13,6 +13,7 @@ import ThemeCreator from './ThemeCreator';
 import ThemeColorPicker from '../ThemeColorPicker';
 import { LanguagePicker } from '../ui/LanguagePicker';
 import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import type { CustomTheme } from '../../types';
 
 const getCategoryIcon = (categoryId: string) => {
@@ -223,6 +224,7 @@ const DesktopThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: The
 
 const ThemeSettings = () => {
     const t = useT();
+    const fmt = useFormat();
     const settings = useAppStore((s) => s.settings);
     const { updateSettings } = useAppStore.getState();
     const resetFor = useSettingReset();
@@ -385,7 +387,7 @@ const ThemeSettings = () => {
             newCustomThemes = [...customThemes, theme];
         }
 
-        applyTheme(customThemeToTheme(theme));
+        applyTheme(customThemeToTheme(theme, t, fmt));
 
         updateSettings({
             ...settings,
@@ -462,7 +464,7 @@ const ThemeSettings = () => {
                 {FONT_OPTIONS.map((font) => {
                     const isSelected = currentFontId === font.id;
                     return (
-                        <Tooltip key={font.id} content={font.description} side="top">
+                        <Tooltip key={font.id} content={t(font.descriptionKey)} side="top">
                             <button
                                 onClick={() => handleFontChange(font.id)}
                                 // translateZ(0) lifts the tile onto its own compositor
@@ -570,7 +572,7 @@ const ThemeSettings = () => {
                 {OLED_ACCENT_PRESETS.map((preset) => {
                     const isSel = liveOledAccent.toLowerCase() === preset.value.toLowerCase();
                     return (
-                        <Tooltip key={preset.value} content={preset.name} side="top">
+                        <Tooltip key={preset.value} content={t(preset.nameKey)} side="top">
                             <button
                                 onClick={() => handleOledAccentChange(preset.value)}
                                 className={`w-7 h-7 rounded-full border transition-transform hover:scale-110 ${
@@ -592,7 +594,7 @@ const ThemeSettings = () => {
     );
 
     const customThemeCards = customThemes.map((customTheme) => {
-        const runtimeTheme = customThemeToTheme(customTheme);
+        const runtimeTheme = customThemeToTheme(customTheme, t, fmt);
         return (
             <ThemeCard
                 key={customTheme.id}

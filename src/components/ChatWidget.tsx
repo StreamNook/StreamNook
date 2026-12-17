@@ -3605,7 +3605,7 @@ const ChatWidgetInner = ({
         setIsDropProgressing(false);
         return {
           ok: true,
-          message: stopToast(useAppStore.getState().settings?.drops, stoppedCollectingToast(game)),
+          message: stopToast(useAppStore.getState().settings?.drops, stoppedCollectingToast(game, translate), translate),
         };
       } catch (err) {
         Logger.error('[ChatWidget] Failed to stop collecting:', err);
@@ -5582,7 +5582,7 @@ const ChatWidgetInner = ({
         // through each step (subcommand → when → message, or which reminder to
         // manage). Each accepted step stays in the input and the next appears.
         if (cmdName === 'remind') {
-          const flow = getRemindFlowSuggestions(value, settings.reminders?.reminders ?? []);
+          const flow = getRemindFlowSuggestions(value, settings.reminders?.reminders ?? [], t);
           if (flow && flow.suggestions.length > 0) {
             setMatchingCommands(flow.suggestions);
             flowReplaceFromRef.current = flow.replaceFrom;
@@ -5648,7 +5648,7 @@ const ChatWidgetInner = ({
     setShowMentionAutocomplete(false);
     setMentionQuery('');
     setMentionStartPosition(null);
-  }, [mentionRoom, commandAccess, livePickerActive, settings.reminders?.reminders, settings.chat_input?.emote_colon_search_enabled, settings.chat_input?.emote_suggest_on_type, emoteTabState, emoteList, openEmoteList, closeEmoteList]);
+  }, [mentionRoom, commandAccess, livePickerActive, settings.reminders?.reminders, settings.chat_input?.emote_colon_search_enabled, settings.chat_input?.emote_suggest_on_type, emoteTabState, emoteList, openEmoteList, closeEmoteList, t]);
 
   // The blur's delayed popup hides, cancelled when the box is focused again.
   const blurHideTimersRef = useRef<number[]>([]);
@@ -5703,7 +5703,7 @@ const ChatWidgetInner = ({
   // Roll the input into the /remind flow's next step (or close the popup when
   // there's nothing left to suggest). Shared by the two insert paths below.
   const advanceRemindFlow = useCallback((newValue: string) => {
-    const next = getRemindFlowSuggestions(newValue, useAppStore.getState().settings.reminders?.reminders ?? []);
+    const next = getRemindFlowSuggestions(newValue, useAppStore.getState().settings.reminders?.reminders ?? [], t);
     if (next && next.suggestions.length > 0) {
       setMatchingCommands(next.suggestions);
       flowReplaceFromRef.current = next.replaceFrom;
@@ -5713,7 +5713,7 @@ const ChatWidgetInner = ({
       setShowCommandAutocomplete(false);
       flowReplaceFromRef.current = null;
     }
-  }, []);
+  }, [t]);
 
   // Everything the command menu can show: every built-in plus the user's own
   // commands. Unlike the slash autocomplete it does not filter by role; the
@@ -6649,7 +6649,7 @@ const ChatWidgetInner = ({
           side="bottom"
         >
           <span className="chat-header-stat cursor-default pointer-events-auto text-textSecondary">
-            {lastLiveLabel(lastLiveAt)}
+            {lastLiveLabel(lastLiveAt, t)}
           </span>
         </Tooltip>
       ) : null),
@@ -8025,7 +8025,7 @@ const ChatWidgetInner = ({
             {isMainSurface && twitchSignInOwedFor && (
               <div className="mt-2 flex items-center justify-end gap-2.5">
                 <span className="min-w-0 text-right text-[11px] leading-[14px] text-textMuted">
-                  {signInReasonText(twitchSignInOwedFor)}
+                  {signInReasonText(twitchSignInOwedFor, t)}
                 </span>
                 <PlatformLoginButton
                   provider="twitch"

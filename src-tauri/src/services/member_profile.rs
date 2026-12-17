@@ -998,10 +998,6 @@ fn num(row: Option<&Value>, key: &str) -> f64 {
     row.and_then(|r| r.get(key)).and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(|s| s.parse().ok()))).unwrap_or(0.0)
 }
 
-fn plural(n: i64, one: &str) -> String {
-    format!("{n} {one}{}", if n == 1 { "" } else { "s" })
-}
-
 /// A Twitch account's age as the desktop card says it ("2 yrs, 4 mos"), its
 /// whole years (for the milestones) and the days until its next cake day.
 fn account_age(created: NaiveDate, today: NaiveDate) -> (String, i64, i64) {
@@ -1018,22 +1014,42 @@ fn account_age(created: NaiveDate, today: NaiveDate) -> (String, i64, i64) {
     let on = |y: i32| NaiveDate::from_ymd_opt(y, created.month(), created.day()).or_else(|| NaiveDate::from_ymd_opt(y, 3, 1));
     let next = on(today.year()).filter(|d| *d >= today).or_else(|| on(today.year() + 1)).unwrap_or(today);
     let label = if years > 0 {
-        let mut s = plural(years, "yr");
+        let ys = crate::services::i18n::t_args(
+            "rs-member-profile-age-years",
+            &[("count", sn_i18n::FluentValue::from(years))],
+        );
         if months > 0 {
-            s.push_str(&format!(", {}", plural(months, "mo")));
+            let ms = crate::services::i18n::t_args(
+                "rs-member-profile-age-months",
+                &[("count", sn_i18n::FluentValue::from(months))],
+            );
+            crate::services::i18n::t_args(
+                "rs-member-profile-age-years-months",
+                &[
+                    ("years", sn_i18n::FluentValue::from(ys.as_str())),
+                    ("months", sn_i18n::FluentValue::from(ms.as_str())),
+                ],
+            )
+        } else {
+            ys
         }
-        s
     } else {
-        plural(months, "mo")
+        crate::services::i18n::t_args(
+            "rs-member-profile-age-months",
+            &[("count", sn_i18n::FluentValue::from(months))],
+        )
     };
     (label, years, (next - today).num_days())
 }
 
 fn cake_caption(days: i64) -> String {
     match days {
-        0 => "Cake day is today. Make a wish.".into(),
-        1 => "Cake day tomorrow".into(),
-        n => format!("Cake day in {n} days"),
+        0 => crate::services::i18n::t("rs-member-profile-cake-today"),
+        1 => crate::services::i18n::t("rs-member-profile-cake-tomorrow"),
+        n => crate::services::i18n::t_args(
+            "rs-member-profile-cake-in-days",
+            &[("days", sn_i18n::FluentValue::from(n))],
+        ),
     }
 }
 
@@ -1050,17 +1066,17 @@ fn twitch_title(template: &str, name: &str) -> String {
 
 /// The account type the tile shows: Twitch's own roles first (IVR is reliable),
 /// then Helix's often-empty `broadcaster_type`.
-pub fn account_type(ivr: Option<&IvrUserSummary>, broadcaster_type: &str) -> &'static str {
+pub fn account_type(ivr: Option<&IvrUserSummary>, broadcaster_type: &str) -> String {
     let (staff, partner, affiliate) = ivr.map_or((false, false, false), |i| (i.is_staff, i.is_partner, i.is_affiliate));
-    if staff {
-        "Twitch Staff"
+    crate::services::i18n::t(if staff {
+        "rs-member-profile-account-staff"
     } else if partner || broadcaster_type == "partner" {
-        "Partner"
+        "rs-member-profile-account-partner"
     } else if affiliate || broadcaster_type == "affiliate" {
-        "Affiliate"
+        "rs-member-profile-account-affiliate"
     } else {
-        "Viewer"
-    }
+        "rs-member-profile-account-viewer"
+    })
 }
 
 const TOP_EMOTES: usize = 16;
@@ -1164,11 +1180,25 @@ pub fn shape(f: &MemberFacts, ctx: &ShapeCtx) -> Shaped {
     let mut twitch_tiles = Vec::new();
     if let (Some((label, _, days)), Some(c)) = (age.as_ref(), created) {
         if !hidden("twitch_age") {
+            let month = crate::services::badge_index::month_name(c.month0());
+            let day = c.day().to_string();
+            let year = c.year().to_string();
+            let date = crate::services::i18n::t_args(
+                "rs-member-profile-date-full",
+                &[
+                    ("month", sn_i18n::FluentValue::from(month.as_str())),
+                    ("day", sn_i18n::FluentValue::from(day.as_str())),
+                    ("year", sn_i18n::FluentValue::from(year.as_str())),
+                ],
+            );
             twitch_tiles.push(tile(
                 "twitch_age",
                 label.clone(),
                 Some(cake_caption(*days)),
-                Some(format!("Joined {}", c.format("%B %-d, %Y"))),
+                Some(crate::services::i18n::t_args(
+                    "rs-member-profile-joined",
+                    &[("date", sn_i18n::FluentValue::from(date.as_str()))],
+                )),
             ));
         }
     }
@@ -1179,7 +1209,7 @@ pub fn shape(f: &MemberFacts, ctx: &ShapeCtx) -> Shaped {
     }
     let bt = ctx.broadcaster_type;
     if (f.ivr.is_answered() || bt == "partner" || bt == "affiliate") && !hidden("account_type") {
-        twitch_tiles.push(tile("account_type", account_type(ivr, bt).to_string(), None, None));
+        twitch_tiles.push(tile("account_type", account_type(ivr, bt), None, None));
     }
     let name = if ctx.display_name.is_empty() { ctx.login } else { ctx.display_name };
     let twitch = (!twitch_tiles.is_empty()).then(|| StatSection {
@@ -1203,10 +1233,26 @@ pub fn shape(f: &MemberFacts, ctx: &ShapeCtx) -> Shaped {
     if let Some((paints, badges)) = f.seventv.as_answer() {
         if !hidden("cosmetics") {
             let sn = owned.len() as u64;
+            let paints_text = crate::services::i18n::t_args(
+                "rs-member-profile-cosmetics-paints",
+                &[("count", sn_i18n::FluentValue::from(*paints as i64))],
+            );
+            let badges_text = crate::services::i18n::t_args(
+                "rs-member-profile-cosmetics-badges",
+                &[("count", sn_i18n::FluentValue::from(*badges as i64))],
+            );
+            let sn_text = sn.to_string();
             lifetime_tiles.push(tile(
                 "cosmetics",
                 tile_number(paints + badges + sn),
-                Some(format!("{}, {}, {sn} StreamNook", plural(*paints as i64, "paint"), plural(*badges as i64, "badge"))),
+                Some(crate::services::i18n::t_args(
+                    "rs-member-profile-cosmetics-caption",
+                    &[
+                        ("paints", sn_i18n::FluentValue::from(paints_text.as_str())),
+                        ("badges", sn_i18n::FluentValue::from(badges_text.as_str())),
+                        ("streamnook", sn_i18n::FluentValue::from(sn_text.as_str())),
+                    ],
+                )),
                 None,
             ));
         }
@@ -1216,10 +1262,14 @@ pub fn shape(f: &MemberFacts, ctx: &ShapeCtx) -> Shaped {
         if let Some(channel) = text("channel_name").or_else(|| text("channel_login")) {
             if !hidden("favorite_channel") {
                 let watched = (num(Some(fav), "minutes") / 60.0).round().max(0.0) as u64;
+                let hours_text = grouped(watched);
                 lifetime_tiles.push(tile(
                     "favorite_channel",
                     channel.to_string(),
-                    Some(format!("{}h watched", grouped(watched))),
+                    Some(crate::services::i18n::t_args(
+                        "rs-member-profile-hours-watched",
+                        &[("hours", sn_i18n::FluentValue::from(hours_text.as_str()))],
+                    )),
                     None,
                 ));
             }
@@ -1256,7 +1306,19 @@ pub fn shape(f: &MemberFacts, ctx: &ShapeCtx) -> Shaped {
         .then(|| f.totals.as_answer().copied())
         .flatten()
         .filter(|(unique, _)| *unique > 0)
-        .map(|(unique, used)| format!("{} emotes · {} used", grouped(unique), grouped(used)));
+        .map(|(unique, used)| {
+            let unique_text = grouped(unique);
+            let used_text = grouped(used);
+            let unique_count = i64::try_from(unique).unwrap_or(i64::MAX);
+            crate::services::i18n::t_args(
+                "rs-member-profile-emote-totals",
+                &[
+                    ("unique", sn_i18n::FluentValue::from(unique_text.as_str())),
+                    ("used", sn_i18n::FluentValue::from(used_text.as_str())),
+                    ("count", sn_i18n::FluentValue::from(unique_count)),
+                ],
+            )
+        });
 
     let accolades = (!hidden("accolades") && stats_known && f.saved.is_answered()).then(|| {
         // An input that never answered (and has no cached copy) is not read as 0.

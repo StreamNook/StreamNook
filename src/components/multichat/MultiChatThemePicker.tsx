@@ -11,6 +11,7 @@ import {
 } from '../../themes';
 import { filterUnlockedThemes, useEarnedThemeAccolades } from '../../themes/themeUnlocks';
 import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 // A condensed theme picker for the MultiChat settings — a compact swatch grid of
 // the built-in themes (+ any custom ones), no accent/glass/font sub-controls. Theme
@@ -18,6 +19,7 @@ import { useT } from '../../i18n';
 // picker with all the extras stays in the main app's Theme tab).
 export default function MultiChatThemePicker() {
   const t = useT();
+  const fmt = useFormat();
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const currentThemeId = settings.theme || DEFAULT_THEME_ID;
@@ -34,7 +36,7 @@ export default function MultiChatThemePicker() {
   };
 
   const cards = [
-    ...customThemes.map((c) => ({ id: c.id, name: c.name, palette: customThemeToTheme(c).palette })),
+    ...customThemes.map((c) => ({ id: c.id, name: c.name, palette: customThemeToTheme(c, t, fmt).palette })),
     ...availableThemes.map((theme) => ({ id: theme.id, name: theme.name, palette: theme.palette })),
   ];
 

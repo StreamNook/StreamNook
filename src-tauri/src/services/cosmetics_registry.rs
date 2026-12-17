@@ -682,7 +682,7 @@ async fn write_active(member_id: &str, slug: Option<&str>, off: Option<bool>) ->
             // ignores `hidden`; its answer lacks `badge_hidden`, so say so
             // instead of showing an "off" the others never see.
             Ok(r) if r.ok && off == Some(true) && !answer_says_off(&r.body) => {
-                return Err(Some("Could not take the badge off.".to_string()));
+                return Err(Some(crate::services::i18n::t("rs-cosmetics-registry-unequip-failed")));
             }
             Ok(r) if r.ok => return Ok(()),
             Ok(r) => return Err(Some(r.body.chars().take(200).collect::<String>()).filter(|b| !b.trim().is_empty())),

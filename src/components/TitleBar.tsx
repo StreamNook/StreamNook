@@ -15,13 +15,14 @@ import { MultiNookToggle, MultiChatButton, StreamQueueButton } from './titlebar/
 import AccountStack from './titlebar/AccountStack';
 import TitleBarSearch from './titlebar/TitleBarSearch';
 import { t as translate, useT } from '../i18n';
+import { useFormat } from '../i18n/format';
 import AboutWidget from './AboutWidget';
 import UpdateOverlay, { type UpdatePhase } from './UpdateOverlay';
 import CompactStreamStats from './CompactStreamStats';
 import { captureResumeSnapshot } from '../services/sessionResume';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { getSelectedCompactViewPreset } from '../constants/compactViewPresets';
+import { compactViewPresetName, getSelectedCompactViewPreset } from '../constants/compactViewPresets';
 import type { DropProgressStatus, DropsSettings, DropProgress } from '../types';
 import { deriveDropProgressDisplay } from '../utils/dropProgressDisplay';
 
@@ -56,6 +57,7 @@ const getUpdateStageProgress = (stage: string | null): number => {
 
 const TitleBar = () => {
   const t = useT();
+  const fmt = useFormat();
   // Actions are stable for the store's lifetime, so take them without
   // subscribing; state goes through a shallow-compared selector.
   const { openSettings, setShowDropsOverlay, setShowBadgesOverlay, toggleTheaterMode, toggleWindowFullscreen, toggleKeepOnTop } = useAppStore.getState();
@@ -1022,7 +1024,7 @@ const TitleBar = () => {
           <Tooltip
             content={
               pluginUpdateCount > 0
-                ? describePluginUpdatesReady(pluginUpdates)
+                ? describePluginUpdatesReady(pluginUpdates, t, fmt)
                 : t('title-bar-marketplace')
             }
             delay={200}
@@ -1163,7 +1165,7 @@ const TitleBar = () => {
           </div>
 
           {streamUrl && (
-            <Tooltip content={isTheaterMode ? t('title-bar-compact-exit') : t('title-bar-compact-enter', { preset: getSelectedCompactViewPreset(settings?.compact_view?.selectedPresetId, settings?.compact_view?.customPresets).name })} delay={200}>
+            <Tooltip content={isTheaterMode ? t('title-bar-compact-exit') : t('title-bar-compact-enter', { preset: compactViewPresetName(getSelectedCompactViewPreset(settings?.compact_view?.selectedPresetId, settings?.compact_view?.customPresets), t) })} delay={200}>
               <button
                 onClick={toggleTheaterMode}
                 className={`titlebar-icon-btn ${isTheaterMode ? '!text-accent !bg-accent/15' : ''}`}

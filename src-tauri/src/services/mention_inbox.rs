@@ -31,6 +31,8 @@ use tauri::{Emitter, Manager};
 use crate::models::chat_layout::ChatMessage;
 use crate::models::settings::Settings;
 use crate::services::chat_rules::{channel_filter_key, ChatRules, Verdict};
+use crate::services::i18n::{t, t_args};
+use sn_i18n::FluentValue;
 
 const DIR: &str = "mentions";
 pub const MAX_ENTRIES: usize = 500;
@@ -1551,7 +1553,7 @@ pub fn entry_for(msg: &ChatMessage, kind: MentionKind, now_ms: i64) -> MentionEn
         sender_id: msg.user_id.clone(),
         sender_login: msg.username.to_lowercase(),
         sender_name: if kind == MentionKind::Gift && anonymous_gift(msg) {
-            ANONYMOUS_GIFTER.to_string()
+            t("rs-mention-inbox-anonymous-gifter")
         } else if msg.display_name.is_empty() {
             msg.username.clone()
         } else {
@@ -1579,9 +1581,6 @@ pub fn entry_for(msg: &ChatMessage, kind: MentionKind, now_ms: i64) -> MentionEn
     }
 }
 
-/// How a gift with no name to it is credited.
-const ANONYMOUS_GIFTER: &str = "An anonymous gifter";
-
 /// A gift Twitch sent without naming its gifter (`anonsubgift`, sent by
 /// the AnAnonymousGifter account).
 fn anonymous_gift(msg: &ChatMessage) -> bool {
@@ -1597,12 +1596,7 @@ fn gift_text(msg: &ChatMessage, kind: MentionKind) -> Option<String> {
     if kind != MentionKind::Gift {
         return None;
     }
-    let tier = match msg.tags.get("msg-param-sub-plan").map(String::as_str) {
-        Some("1000") => "A Tier 1 sub.",
-        Some("2000") => "A Tier 2 sub.",
-        Some("3000") => "A Tier 3 sub.",
-        _ => "A gifted sub.",
-    };
+    let plan = msg.tags.get("msg-param-sub-plan").map(String::as_str);
     let rest = msg
         .metadata
         .system_message
@@ -1611,8 +1605,21 @@ fn gift_text(msg: &ChatMessage, kind: MentionKind) -> Option<String> {
         .map(|(_, rest)| rest.trim())
         .filter(|r| !r.is_empty());
     Some(match rest {
-        Some(rest) => format!("{tier} {rest}"),
-        None => tier.to_string(),
+        Some(rest) => t_args(
+            match plan {
+                Some("1000") => "rs-mention-inbox-gift-tier-1-more",
+                Some("2000") => "rs-mention-inbox-gift-tier-2-more",
+                Some("3000") => "rs-mention-inbox-gift-tier-3-more",
+                _ => "rs-mention-inbox-gift-generic-more",
+            },
+            &[("rest", FluentValue::from(rest))],
+        ),
+        None => t(match plan {
+            Some("1000") => "rs-mention-inbox-gift-tier-1",
+            Some("2000") => "rs-mention-inbox-gift-tier-2",
+            Some("3000") => "rs-mention-inbox-gift-tier-3",
+            _ => "rs-mention-inbox-gift-generic",
+        }),
     })
 }
 
@@ -1674,18 +1681,39 @@ fn platform_label(platform: &str) -> Option<String> {
 pub fn notice_text(entry: &MentionEntry) -> NoticeText {
     let name = if entry.sender_name.trim().is_empty() { entry.sender_login.clone() } else { entry.sender_name.clone() };
     let chat_title = match platform_label(&entry.platform) {
-        Some(label) => format!("{} on {label}", entry.channel_login),
+        Some(label) => t_args(
+            "rs-mention-inbox-channel-on",
+            &[
+                ("channel", FluentValue::from(entry.channel_login.as_str())),
+                ("platform", FluentValue::from(label)),
+            ],
+        ),
         None => entry.channel_login.clone(),
     };
-    let (subtitle, what) = match entry.kind {
-        MentionKind::Reply => ("Replied to you in", "replied to you in"),
-        MentionKind::Mention => ("Mentioned you in", "mentioned you in"),
-        MentionKind::Word => ("In", "in"),
-        MentionKind::Gift => ("Gifted you a sub in", "gifted you a sub in"),
-    };
+    let subtitle = t_args(
+        match entry.kind {
+            MentionKind::Reply => "rs-mention-inbox-subtitle-reply",
+            MentionKind::Mention => "rs-mention-inbox-subtitle-mention",
+            MentionKind::Word => "rs-mention-inbox-subtitle-word",
+            MentionKind::Gift => "rs-mention-inbox-subtitle-gift",
+        },
+        &[("chat", FluentValue::from(chat_title.as_str()))],
+    );
+    let headline = t_args(
+        match entry.kind {
+            MentionKind::Reply => "rs-mention-inbox-headline-reply",
+            MentionKind::Mention => "rs-mention-inbox-headline-mention",
+            MentionKind::Word => "rs-mention-inbox-headline-word",
+            MentionKind::Gift => "rs-mention-inbox-headline-gift",
+        },
+        &[
+            ("name", FluentValue::from(name.as_str())),
+            ("chat", FluentValue::from(chat_title.as_str())),
+        ],
+    );
     NoticeText {
-        subtitle: format!("{subtitle} {chat_title}"),
-        headline: format!("{name} {what} {chat_title}"),
+        subtitle,
+        headline,
         quote: match entry.kind {
             MentionKind::Reply => entry.reply_parent_text.as_deref().and_then(quote_line),
             _ => None,

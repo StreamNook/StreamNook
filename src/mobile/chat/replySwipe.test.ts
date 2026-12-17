@@ -26,6 +26,7 @@ import {
   type ReplyDrag,
 } from './replySwipe';
 import { GRAB_ENGAGE, GRAB_RATIO, GRAB_ZONE } from './swipeSteps';
+import { t } from '../../i18n';
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 
@@ -103,16 +104,16 @@ describe('what can be replied to', () => {
 
 describe('the paused hint fits its column', () => {
   // A fake measurer: 6 px a character.
-  const measure = (t: string) => t.length * 6;
+  const measure = (s: string) => s.length * 6;
   it('says the long words when they fit, the short ones otherwise', () => {
-    expect(replyHintWords(REPLY_HINT.length * 6, measure)).toBe(REPLY_HINT);
-    expect(replyHintWords(REPLY_HINT.length * 6 - 1, measure)).toBe(REPLY_HINT_SHORT);
-    expect(replyHintWords(0, measure)).toBe(REPLY_HINT);
+    expect(replyHintWords(REPLY_HINT.length * 6, measure, false, t)).toBe(REPLY_HINT);
+    expect(replyHintWords(REPLY_HINT.length * 6 - 1, measure, false, t)).toBe(REPLY_HINT_SHORT);
+    expect(replyHintWords(0, measure, false, t)).toBe(REPLY_HINT);
   });
 
   it('says right with Left-handed swipes, from the shared table', () => {
-    expect(replyHintWords(999, measure, true)).toBe(cases.words.hintFlipped);
-    expect(replyHintWords(cases.words.hintFlipped.length * 6 - 1, measure, true)).toBe(cases.words.hintShortFlipped);
+    expect(replyHintWords(999, measure, true, t)).toBe(cases.words.hintFlipped);
+    expect(replyHintWords(cases.words.hintFlipped.length * 6 - 1, measure, true, t)).toBe(cases.words.hintShortFlipped);
   });
 });
 

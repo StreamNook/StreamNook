@@ -11,6 +11,9 @@
 //! buttons 0.6 s after it draws (their part, not this rule's).
 
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
+
+use crate::services::i18n::{t, t_args};
 
 /// How long your own outcome stays in the slot.
 pub const OUTCOME_MS: i64 = 1_500;
@@ -130,11 +133,11 @@ fn decided<'a>(input: &'a ModInput, id: &str) -> Option<&'a Decided> {
 fn held_settled_line(h: &Held) -> String {
     let by = h.moderator.as_deref().filter(|m| !m.is_empty());
     match (h.status.as_str(), by) {
-        ("approved", Some(m)) => format!("Allowed by {m}"),
-        ("approved", None) => "Allowed".to_string(),
-        ("denied", Some(m)) => format!("Denied by {m}"),
-        ("denied", None) => "Denied".to_string(),
-        _ => "Expired".to_string(),
+        ("approved", Some(m)) => t_args("rs-mod-snapshot-allowed-by", &[("name", FluentValue::from(m))]),
+        ("approved", None) => t("rs-mod-snapshot-allowed"),
+        ("denied", Some(m)) => t_args("rs-mod-snapshot-denied-by", &[("name", FluentValue::from(m))]),
+        ("denied", None) => t("rs-mod-snapshot-denied"),
+        _ => t("rs-mod-snapshot-expired"),
     }
 }
 
@@ -161,13 +164,16 @@ fn superseded(input: &ModInput, a: &Action) -> Option<String> {
         .filter(|b| b.id != a.id && b.target_id.as_deref() == Some(target) && b.at_ms > a.at_ms)
         .filter(|b| matches!(b.action.as_str(), "ban" | "timeout" | "unban" | "untimeout" | "approve_unban_request"))
         .max_by_key(|b| b.at_ms)?;
-    let who = a.target.clone().unwrap_or_else(|| "them".to_string());
+    let who = a.target.clone().unwrap_or_else(|| t("rs-mod-snapshot-them"));
     Some(match newer.action.as_str() {
-        "ban" => format!("Now banned by {}", newer.moderator),
-        "timeout" => format!("Now timed out by {}", newer.moderator),
-        "approve_unban_request" => format!("{} approved {who}\u{2019}s unban request", newer.moderator),
-        "untimeout" => format!("Timeout lifted by {}", newer.moderator),
-        _ => format!("Unbanned by {}", newer.moderator),
+        "ban" => t_args("rs-mod-snapshot-now-banned-by", &[("name", FluentValue::from(newer.moderator.as_str()))]),
+        "timeout" => t_args("rs-mod-snapshot-now-timed-out-by", &[("name", FluentValue::from(newer.moderator.as_str()))]),
+        "approve_unban_request" => t_args(
+            "rs-mod-snapshot-approved-unban-request",
+            &[("name", FluentValue::from(newer.moderator.as_str())), ("target", FluentValue::from(who.as_str()))],
+        ),
+        "untimeout" => t_args("rs-mod-snapshot-timeout-lifted-by", &[("name", FluentValue::from(newer.moderator.as_str()))]),
+        _ => t_args("rs-mod-snapshot-unbanned-by", &[("name", FluentValue::from(newer.moderator.as_str()))]),
     })
 }
 
@@ -225,9 +231,15 @@ fn held_slot(input: &ModInput, wake: &mut Vec<i64>) -> Slot {
         return Slot { phase: "live".into(), ..slot.clone() };
     }
     let line = match row {
-        Some(h) if mine => if h.status == "approved" { "Allowed".to_string() } else { "Denied".to_string() },
+        Some(h) if mine => {
+            if h.status == "approved" {
+                t("rs-mod-snapshot-allowed")
+            } else {
+                t("rs-mod-snapshot-denied")
+            }
+        }
         Some(h) => held_settled_line(h),
-        None => "Expired".to_string(),
+        None => t("rs-mod-snapshot-expired"),
     };
     let since = if slot.phase == "settled" || slot.phase == "outcome" { slot.since_ms } else { now };
     let phase = if mine { "outcome" } else { "settled" };
@@ -261,7 +273,7 @@ fn action_slot(input: &ModInput, wake: &mut Vec<i64>) -> Slot {
         return next_action(input, Some(&id)).map(|n| Slot::live(&n, now)).unwrap_or_else(|| Slot::empty(now));
     };
     let stale = superseded(input, a).or_else(|| {
-        a.expires_at_ms.filter(|e| *e <= now).map(|_| "Timeout ended".to_string())
+        a.expires_at_ms.filter(|e| *e <= now).map(|_| t("rs-mod-snapshot-timeout-ended"))
     });
     let Some(line) = stale else {
         if let Some(e) = a.expires_at_ms {
@@ -295,7 +307,7 @@ pub fn next(input: &ModInput) -> ModCard {
         held_slot,
         action_slot,
         held_more,
-        pill: input.nuke_active.then(|| "Nuke running".to_string()),
+        pill: input.nuke_active.then(|| t("rs-mod-snapshot-nuke-running")),
         wake_at_ms: wake.into_iter().filter(|w| *w > input.now_ms).min(),
     }
 }

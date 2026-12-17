@@ -49,7 +49,7 @@ interface StreamHoverCardProps {
 const StreamHoverCard = ({ stream, hasDrops, collab, rowSaysWho = false }: StreamHoverCardProps) => {
     const t = useT();
     const fmt = useFormat();
-    const uptime = formatStreamUptime(stream.started_at);
+    const uptime = formatStreamUptime(stream.started_at, t);
     const title = stream.title?.trim();
 
     return (

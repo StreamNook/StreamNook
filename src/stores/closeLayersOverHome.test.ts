@@ -220,7 +220,7 @@ describe('App overlay block', () => {
   /** The roots of the block after the boot overlay's LoadingWidget, found by text. */
   function roots(): string[] {
     const app = readFileSync(resolve(__dirname, '..', 'App.tsx'), 'utf8').replace(/\r\n/g, '\n');
-    const loading = app.indexOf('<LoadingWidget fullScreen={false} message="Loading StreamNook" />');
+    const loading = app.indexOf("<LoadingWidget fullScreen={false} message={t('app-loading-streamnook')} />");
     expect(loading).toBeGreaterThan(-1);
     const startAt = app.indexOf('</AnimatePresence>', loading) + '</AnimatePresence>'.length;
     const last = app.indexOf('<TwitchOverlay />', startAt);

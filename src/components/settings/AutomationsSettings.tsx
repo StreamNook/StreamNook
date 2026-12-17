@@ -16,7 +16,7 @@ import { setSettingsFields } from '../../utils/settingsFields';
 import { Logger } from '../../utils/logger';
 import { refreshAutomationStatus, useAutomationStatusStore, useNowMs } from '../../hooks/useAutomationStatus';
 import {
-  DEFAULT_AWAY_MESSAGE,
+  DEFAULT_AWAY_MESSAGE_KEY,
   accountRef,
   automationsApi,
   awayMessageOr,
@@ -307,7 +307,7 @@ const AutomationsSettings = () => {
               <div className="min-w-0 flex-1">
                 <div className={`${IS_MOBILE ? 'text-[15px]' : 'text-[14px]'} font-medium text-textPrimary`}>
                   {away
-                    ? t.or('automations-away-for', `Away for ${spanText(away.since_ms, now)}`, { span: spanText(away.since_ms, now) })
+                    ? t.or('automations-away-for', `Away for ${spanText(away.since_ms, now, t)}`, { span: spanText(away.since_ms, now, t) })
                     : t.or('automations-away', 'Away')}
                 </div>
                 <p className={`mt-0.5 ${HINT}`}>
@@ -331,7 +331,7 @@ const AutomationsSettings = () => {
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') setAway();
                       }}
-                      placeholder={lastAway || t.or('automations-away-default', DEFAULT_AWAY_MESSAGE)}
+                      placeholder={lastAway || t(DEFAULT_AWAY_MESSAGE_KEY)}
                       className={`${IS_MOBILE ? `${INPUT} min-w-0 flex-1` : `${FIELD} w-52`} ${ON_RAISED_FIELD}`}
                     />
                     <button type="button" onClick={setAway} className={QUIET_BUTTON}>
@@ -448,7 +448,7 @@ const AutomationsSettings = () => {
                       max={600}
                       step={10}
                       label={t('settings-sub-gap')}
-                      format={secondsText}
+                      format={(s) => secondsText(s, t)}
                       onChange={(v) => write('other_channel_gap_seconds', v)}
                     />
                   }

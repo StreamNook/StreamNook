@@ -15,6 +15,7 @@ use crate::models::chat_layout::{
 };
 use crate::models::settings::Settings;
 use crate::services::badge_order::{BadgeRank, PLATFORM_TIER};
+use crate::services::i18n::t;
 use lru::LruCache;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -477,7 +478,13 @@ pub fn twitch_badge_sizes(room_id: Option<&str>, set: &str, version: &str) -> Op
                 x1: art.x1,
                 x2,
                 x4: art.x4,
-                title: noted.map(|a| a.title.clone()).unwrap_or_else(|| if set == "vip" { "VIP" } else { "Moderator" }.to_string()),
+                title: noted.map(|a| a.title.clone()).unwrap_or_else(|| {
+                    if set == "vip" {
+                        t("rs-chat-row-view-badge-vip")
+                    } else {
+                        t("rs-chat-row-view-badge-moderator")
+                    }
+                }),
                 description: noted.map(|a| a.description.clone()).unwrap_or_default(),
                 click_url: noted.and_then(|a| a.click_url.clone()),
             }
@@ -525,7 +532,16 @@ pub(crate) fn room_badge_art(room_id: &str, set: &str, version: &str) -> Option<
         .flatten()
         .and_then(|art| [art.x2, art.x4, art.x1].into_iter().find(|u| !u.is_empty()));
     match (role, own) {
-        (Some(url), own) => Some((url, own.map(|(_, t)| t).unwrap_or_else(|| if set == "vip" { "VIP" } else { "Moderator" }.to_string()))),
+        (Some(url), own) => Some((
+            url,
+            own.map(|(_, t)| t).unwrap_or_else(|| {
+                if set == "vip" {
+                    t("rs-chat-row-view-badge-vip")
+                } else {
+                    t("rs-chat-row-view-badge-moderator")
+                }
+            }),
+        )),
         (None, own) => own,
     }
 }
@@ -1472,9 +1488,10 @@ pub(crate) fn youtube_badge_art(name: &str) -> Option<String> {
 /// A Kick role badge's name in words, when the row carries no title.
 fn kick_badge_title(name: &str) -> String {
     match name {
-        "vip" => "VIP".to_string(),
-        "og" => "OG".to_string(),
-        "sub_gifter" => "Sub Gifter".to_string(),
+        "vip" => t("rs-chat-row-view-badge-vip"),
+        "og" => t("rs-chat-row-view-badge-og"),
+        "sub_gifter" => t("rs-chat-row-view-badge-sub-gifter"),
+        "moderator" => t("rs-chat-row-view-badge-moderator"),
         other => {
             let mut chars = other.chars();
             chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()

@@ -87,7 +87,7 @@ function ReminderRow({ r, now, onProblem }: { r: ReminderSummary; now: number; o
           <p className={`mt-1 ${META}`}>
             {r.last_fired_ms === null
               ? t('automations-reminder-not-posted')
-              : t('automations-reminder-last-posted', { ago: agoText(r.last_fired_ms, now) })}
+              : t('automations-reminder-last-posted', { ago: agoText(r.last_fired_ms, now, t) })}
           </p>
         )}
       </div>

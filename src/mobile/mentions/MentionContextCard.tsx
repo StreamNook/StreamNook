@@ -34,7 +34,7 @@ export const MentionContextCard: React.FC<{
     if (!isOpen) toggle?.();
   }, [autoOpen, placed, isOpen, toggle, entry.id]);
   const color = entry.sender_color ?? undefined;
-  const when = agoLabel(new Date(entry.at_ms).toISOString()) ?? '';
+  const when = agoLabel(new Date(entry.at_ms).toISOString(), t) ?? '';
   const rootRef = React.useRef<HTMLDivElement>(null);
   const markInside = useOutsidePress(true, [rootRef], dismissContextCard);
   if (stack && (!stack.placed || stack.form === 'folded')) return null;

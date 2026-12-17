@@ -1,8 +1,10 @@
 use anyhow::Result;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use crate::services::i18n::{t, t_args};
 use crate::services::token_vault;
 use log::debug;
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -478,8 +480,15 @@ impl SevenTVAuthService {
     }
 
     fn load_token_for(twitch_id: &str) -> Result<StorableSevenTVToken> {
-        token_vault::load_json(&Self::account_token_file_path(twitch_id)?)?
-            .ok_or_else(|| anyhow::anyhow!("No 7TV token for account {}", twitch_id))
+        token_vault::load_json(&Self::account_token_file_path(twitch_id)?)?.ok_or_else(|| {
+            anyhow::anyhow!(
+                "{}",
+                t_args(
+                    "rs-seventv-auth-service-no-token-for-account",
+                    &[("account", FluentValue::from(twitch_id))],
+                )
+            )
+        })
     }
 
     /// Store a linked account's 7TV token (after the incognito login captures it).
@@ -831,15 +840,15 @@ impl SevenTVCosmeticsService {
 }
 
 /// The sentence a viewer reads when 7TV refuses a profile picture upload.
-pub fn profile_picture_refusal(status: u16) -> &'static str {
-    match status {
-        400 => "7TV could not read that image.",
-        403 => "Custom 7TV profile pictures come with a 7TV subscription.",
-        409 => "Your last 7TV picture is still being processed. Try again once it shows.",
-        413 => "That image is larger than 7 MB.",
-        429 => "Too many uploads. Try again later.",
-        _ => "7TV did not take that picture. Try again in a moment.",
-    }
+pub fn profile_picture_refusal(status: u16) -> String {
+    t(match status {
+        400 => "rs-seventv-auth-service-picture-unreadable",
+        403 => "rs-seventv-auth-service-picture-sub-required",
+        409 => "rs-seventv-auth-service-picture-processing",
+        413 => "rs-seventv-auth-service-picture-too-large",
+        429 => "rs-seventv-auth-service-picture-rate-limit",
+        _ => "rs-seventv-auth-service-picture-refused",
+    })
 }
 
 /// The MIME type 7TV gets for these bytes, read from the file itself.

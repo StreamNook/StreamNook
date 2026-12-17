@@ -40,7 +40,7 @@ import type { SizeTier } from './nookLayout';
 import { Heart, HeartBreak, Tabs, X as XIcon } from 'phosphor-react';
 import { Logger } from '../../utils/logger';
 import {
-  AUDIO_BOOST_BUTTON_HTML,
+  audioBoostButtonHtml,
   AUDIO_GRAPH_SUPPORTED,
   applyAudioBoost,
   paintAudioBoostButton,
@@ -59,6 +59,7 @@ import { CLICK_TOGGLE_DELAY_MS, releaseTypingFocus } from '../../utils/pauseRout
 import { setVideoSource } from '../../utils/activeVideo';
 import { useTuckHeldStore } from '../../stores/tuckHeldStore';
 import { TUCK_REVEAL_MS } from './tuckReveal';
+import { useT } from '../../i18n';
 
 interface MultiNookCellProps {
   slot: MultiNookSlot;
@@ -118,6 +119,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
   onPipResetSize,
   onPipBringToFront,
 }) => {
+  const t = useT();
   const showPipChrome = isPipOverlay && !isMaximized;
   const tuckFlip = useTuckHeldStore((s) => s.flip);
   const full = sizeTier === 'full';
@@ -367,15 +369,16 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
       currentQuality: effectiveQuality,
       autoQuality: usemultiNookStore.getState().tileAutoQuality[id],
       startedCap: slot.startedCap,
+      t,
       onSelectQuality: (selected) => changeSlotQuality(id, selected),
     });
-  }, [availableQualities, effectiveQuality, slot.startedCap, id, changeSlotQuality, playerRef]);
+  }, [availableQualities, effectiveQuality, slot.startedCap, id, changeSlotQuality, playerRef, t]);
 
   const tileAuto = usemultiNookStore((s) => s.tileAutoQuality[id]);
   useEffect(() => {
     const player = playerRef.current as unknown as { elements?: { container?: HTMLElement } } | null;
-    updatePlyrQualityLabel(player?.elements?.container, effectiveQuality, tileAuto, slot.startedCap);
-  }, [tileAuto, effectiveQuality, slot.startedCap, playerRef]);
+    updatePlyrQualityLabel(player?.elements?.container, t, effectiveQuality, tileAuto, slot.startedCap);
+  }, [tileAuto, effectiveQuality, slot.startedCap, playerRef, t]);
 
   // Add the quality submenu once this tile knows its qualities.
   useEffect(() => {
@@ -397,11 +400,11 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
     const container = (playerRef.current as unknown as { elements?: { container?: HTMLElement } } | null)?.elements
       ?.container;
     if (!container) return;
-    paintAudioBoostButton(container.querySelector('[data-streamnook-audioboost]'), audioBoostOn);
+    paintAudioBoostButton(container.querySelector('[data-streamnook-audioboost]'), audioBoostOn, t);
     return injectPlyrControl(container, {
       attr: 'data-streamnook-audioboost',
       className: '',
-      html: AUDIO_BOOST_BUTTON_HTML,
+      html: audioBoostButtonHtml(t),
       onClick: () => setBoostPanelOpen((o) => !o),
       place: (controls) => {
         const volume = controls.querySelector(':scope > .plyr__volume');
@@ -409,10 +412,10 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
         const menu = controls.querySelector(':scope > .plyr__menu');
         return menu ? { before: menu } : null;
       },
-      onInserted: (btn) => paintAudioBoostButton(btn, audioBoostOn),
+      onInserted: (btn) => paintAudioBoostButton(btn, audioBoostOn, t),
     });
     // isPlaying/streamUrl re-trigger after the player (re)initialises
-  }, [audioBoostOn, isPlaying, streamUrl, playerRef]);
+  }, [audioBoostOn, isPlaying, streamUrl, playerRef, t]);
 
   // The gear opens on its main list on the glaze every time, as in the solo
   // player (SN-277). Capture runs before Plyr's own click handler opens it.
@@ -722,7 +725,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
               <p>{error}</p>
             </div>
             {full && error === CODEC_UNPLAYABLE && (
-              <p className="mt-0.5 text-xs text-white/60">Pick another from the gear</p>
+              <p className="mt-0.5 text-xs text-white/60">{t('multi-nook-cell-pick-another-quality')}</p>
             )}
           </div>
         </div>
@@ -748,7 +751,9 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
             </div>
           )}
           <div className="min-w-0 max-w-[240px]">
-            <p className="text-xs text-textMuted truncate">{channelName || channelLogin} raided</p>
+            <p className="text-xs text-textMuted truncate">
+              {t('multi-nook-cell-raided', { name: channelName || channelLogin })}
+            </p>
             <p className="text-sm font-semibold text-white/95 truncate">{raid.target_name}</p>
             {raid.target_title && (
               <p className="text-xs text-textSecondary truncate mt-0.5">{raid.target_title}</p>
@@ -757,7 +762,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
           <div className="flex items-center gap-2">
             {raidTargetInGrid ? (
               <span className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-textMuted">
-                <Check className="w-3.5 h-3.5" /> In MultiNook
+                <Check className="w-3.5 h-3.5" /> {t('multi-nook-cell-in-multinook')}
               </span>
             ) : (
               <button
@@ -773,15 +778,15 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
                 className="flex items-center gap-1.5 px-3 py-1.5 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-accent hover:text-white text-xs font-semibold disabled:opacity-60"
               >
                 {addingRaidTarget ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                Add to MultiNook
+                {t('multi-nook-cell-add-to-multinook')}
               </button>
             )}
-            <Tooltip content="Show this tile's stream again" delay={300} side="bottom">
+            <Tooltip content={t('multi-nook-cell-show-stream-again')} delay={300} side="bottom">
               <button
                 onClick={() => dismissSlotRaid(id)}
                 className="flex items-center gap-1.5 px-3 py-1.5 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-textSecondary hover:text-white text-xs font-semibold"
               >
-                Dismiss
+                {t('common-dismiss')}
               </button>
             </Tooltip>
           </div>
@@ -804,7 +809,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
         <div className={`relative flex items-start justify-between ${full ? 'px-3 pt-2 pb-6' : 'px-2 pt-1.5 pb-4'}`}>
           {!isMaximized && !mini && !showPipChrome && (
             <div className="absolute left-1/2 -translate-x-1/2 top-1.5 z-20">
-              <Tooltip content="Drag to reposition stream" delay={500} side="top">
+              <Tooltip content={t('multi-nook-cell-drag-reposition')} delay={500} side="top">
                 <div
                   className={`cursor-grab active:cursor-grabbing flex items-center justify-center ${full ? 'px-3 py-1' : 'px-2 py-0.5'} chrome-glaze chrome-glaze--control chrome-glaze--frosted text-emerald-300 hover:text-emerald-200 active:scale-95 [&_*]:cursor-grab`}
                   style={{ backgroundImage: 'linear-gradient(rgb(16 185 129 / 0.2), rgb(16 185 129 / 0.2))' }}
@@ -819,11 +824,11 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
 
           {showPipChrome && !mini && (
             <div className="absolute left-1/2 -translate-x-1/2 top-1.5 z-20">
-              <Tooltip content="Drag to move · Double-click to reset" describe suppressPointerFocus delay={500} side="top">
+              <Tooltip content={t('multi-nook-cell-pip-move-tip')} describe suppressPointerFocus delay={500} side="top">
                 <button
                   type="button"
                   data-no-wheel-volume
-                  aria-label="Drag to move overlay"
+                  aria-label={t('multi-nook-cell-pip-move-aria')}
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     onPipMoveStart?.(id, e);
@@ -845,11 +850,11 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
           <div className={`flex-1 min-w-0 z-10 ${mini ? 'pr-2' : 'pr-12'}`}>
             <div className={`flex items-center min-w-0 ${full ? 'gap-2 mt-1' : 'gap-1.5 mt-0.5'}`}>
               {showPipChrome && mini && (
-                <Tooltip content="Drag to move · Double-click to reset" describe suppressPointerFocus delay={500} side="top">
+                <Tooltip content={t('multi-nook-cell-pip-move-tip')} describe suppressPointerFocus delay={500} side="top">
                   <button
                     type="button"
                     data-no-wheel-volume
-                    aria-label="Drag to move overlay"
+                    aria-label={t('multi-nook-cell-pip-move-aria')}
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       onPipMoveStart?.(id, e);
@@ -902,7 +907,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
                 <ProviderLogo provider={provider} size={13} className="shrink-0" />
               )}
               {isFocused && (
-                <Tooltip content="Focused Stream" delay={200} side="right">
+                <Tooltip content={t('multi-nook-cell-focused-stream')} delay={200} side="right">
                   <i className="ri-focus-3-line text-white/80 text-[13px] shrink-0" />
                 </Tooltip>
               )}
@@ -946,14 +951,14 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
                 <Tooltip
                   content={
                     checkingFollowStatus
-                      ? 'Checking follow status...'
+                      ? t('multi-nook-cell-follow-checking')
                       : followLoading
-                        ? 'Processing...'
+                        ? t('multi-nook-cell-follow-processing')
                         : unfollowArmed
-                          ? `Press again to unfollow ${channelName || channelLogin}`
+                          ? t('multi-nook-cell-unfollow-armed', { name: channelName || channelLogin })
                           : isFollowing
-                            ? `Unfollow ${channelName || channelLogin}`
-                            : `Follow ${channelName || channelLogin}`
+                            ? t('multi-nook-cell-unfollow', { name: channelName || channelLogin })
+                            : t('multi-nook-cell-follow', { name: channelName || channelLogin })
                   }
                   delay={200}
                   side="top"
@@ -981,10 +986,10 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
                 <Tooltip
                   content={
                     isSubscribed
-                      ? `Gift a sub to ${channelName || channelLogin}'s community`
+                      ? t('multi-nook-cell-gift-sub', { name: channelName || channelLogin })
                       : hasSubHistory
-                        ? `Resubscribe to ${channelName || channelLogin} (${cumulativeMonths + 1} months)`
-                        : `Subscribe to ${channelName || channelLogin}`
+                        ? t('multi-nook-cell-resub', { name: channelName || channelLogin, months: cumulativeMonths + 1 })
+                        : t('multi-nook-cell-sub', { name: channelName || channelLogin })
                   }
                   delay={200}
                   side="top"
@@ -996,7 +1001,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
                     {subscriberBadgeUrl ? (
                       <img
                         src={subscriberBadgeUrl}
-                        alt="Subscriber badge"
+                        alt={t('multi-nook-cell-sub-badge')}
                         className="w-4 h-4 object-contain"
                         referrerPolicy="no-referrer"
                       />
@@ -1024,11 +1029,11 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
 
             {/* Make main: swap places with the large tile; sound and chat follow. */}
             {canMakeMain && (
-              <Tooltip content="Make main" delay={200} side="top">
+              <Tooltip content={t('multi-nook-cell-make-main')} delay={200} side="top">
                 <button
                   onClick={() => makeMainSlot(id)}
                   className={glassButton}
-                  aria-label="Make main"
+                  aria-label={t('multi-nook-cell-make-main')}
                 >
                   <ArrowLeftRight className={`${full ? 'w-4 h-4' : 'w-3.5 h-3.5'} text-white`} />
                 </button>
@@ -1036,10 +1041,10 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
             )}
 
             {full && (
-              <Tooltip content="Pop out to window" delay={200} side="top">
+              <Tooltip content={t('multi-nook-cell-pop-out')} delay={200} side="top">
                 <button
                   type="button"
-                  aria-label="Pop out to window"
+                  aria-label={t('multi-nook-cell-pop-out')}
                   onClick={() => void popOutSlot(id)}
                   className={glassButton}
                 >
@@ -1050,7 +1055,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
 
             {/* Spotlight this stream (fills the space) / restore the grid */}
             {!mini && (
-            <Tooltip content={isMaximized ? 'Back to grid · double-click or Esc' : 'Spotlight · double-click'} delay={200} side="top">
+            <Tooltip content={isMaximized ? t('multi-nook-cell-back-to-grid-tip') : t('multi-nook-cell-spotlight-tip')} delay={200} side="top">
               <button
                 onClick={() => toggleMaximizeSlot(id)}
                 className={glassButton}
@@ -1066,7 +1071,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
 
             {/* Dock (becomes a tab in the toolbar): hidden while maximized */}
             {!isMaximized && !mini && (
-              <Tooltip content="Dock as a tab: keeps playing up top" delay={200} side="top">
+              <Tooltip content={t('multi-nook-cell-dock-tip')} delay={200} side="top">
                 <button
                   onClick={() => dockSlot(id)}
                   className={glassButton}
@@ -1077,7 +1082,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
             )}
 
             {/* Close (remove from grid) */}
-            <Tooltip content="Close stream" delay={200} side="top">
+            <Tooltip content={t('multi-nook-cell-close-stream')} delay={200} side="top">
               <button
                 onClick={() => removeSlot(id)}
                 className={glassButton}
@@ -1116,14 +1121,14 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
             <AudioBoostControls
               boost={resolvedBoost}
               onPatch={patchTileBoost}
-              note={ownBoost ? 'Set for this stream only.' : 'Matching the main player. Changes here apply to this stream only.'}
+              note={ownBoost ? t('multi-nook-cell-boost-own') : t('multi-nook-cell-boost-matching')}
               footer={
                 ownBoost ? (
                   <button
                     onClick={() => setSlotAudioBoost(id, undefined)}
                     className="text-xs text-textSecondary underline-offset-2 hover:text-textPrimary hover:underline"
                   >
-                    Match main player
+                    {t('multi-nook-cell-boost-match-main')}
                   </button>
                 ) : null
               }
@@ -1136,11 +1141,11 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
 
       {showPipChrome && (
         <>
-          <Tooltip content="Drag to resize · Double-click to reset" describe suppressPointerFocus side="top">
+          <Tooltip content={t('multi-nook-cell-pip-resize-tip')} describe suppressPointerFocus side="top">
             <button
               type="button"
               data-no-wheel-volume
-              aria-label="Resize overlay"
+              aria-label={t('multi-nook-cell-pip-resize-aria')}
               onPointerDown={(e) => {
                 e.stopPropagation();
                 onPipResizeStart?.(id, 'sw', e);
@@ -1155,11 +1160,11 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
               <span aria-hidden className="h-2 w-2 rounded-bl-[3px] border-b-2 border-l-2 border-white/80 drop-shadow" />
             </button>
           </Tooltip>
-          <Tooltip content="Drag to resize · Double-click to reset" describe suppressPointerFocus side="top">
+          <Tooltip content={t('multi-nook-cell-pip-resize-tip')} describe suppressPointerFocus side="top">
             <button
               type="button"
               data-no-wheel-volume
-              aria-label="Resize overlay"
+              aria-label={t('multi-nook-cell-pip-resize-aria')}
               onPointerDown={(e) => {
                 e.stopPropagation();
                 onPipResizeStart?.(id, 'se', e);

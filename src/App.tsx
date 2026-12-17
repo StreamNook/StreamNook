@@ -88,6 +88,7 @@ import { useTwitchSignInPrompt } from './hooks/useTwitchSignInPrompt';
 import { applyModerateEvent } from './utils/applyModerateEvent';
 import { handleSeventvEmoteSetUpdate, handleSeventvCosmeticUpdate, type EmoteSetUpdatePayload, type CosmeticUpdatePayload } from './services/seventvEventApi';
 import { invoke } from '@tauri-apps/api/core';
+import { t as translate, useT } from './i18n';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { useThemeBoot } from './boot/useThemeBoot';
 import { getLogicalInnerSize, clampToWorkArea } from './utils/windowSizing';
@@ -215,6 +216,7 @@ const measureAspectChrome = (
 };
 
 function App() {
+  const t = useT();
   useCommandPaletteHotkey();
   useKeybindings();
   // Viewer count is written once when playback starts and never updated after,
@@ -1336,7 +1338,7 @@ function App() {
 
       await addListener('reserved-stream-offline', () => {
         Logger.debug('[App] Reserved stream went offline, clearing reservation');
-        addToast('Reserved stream went offline - token returned to rotation', 'info');
+        addToast(translate('app-reserved-stream-offline'), 'info');
       });
 
       // streamnook:// links are owned by Rust: its deep-link handler stores each
@@ -1472,7 +1474,7 @@ function App() {
           await logoutFromTwitch();
 
           addToast(
-            'Please log in again to enable new features (whisper import, follow/unfollow)',
+            translate('app-relogin-new-features'),
             'info'
           );
 
@@ -1504,7 +1506,7 @@ function App() {
           }
 
           addToast(
-            'Please log in again to continue using StreamNook',
+            translate('app-relogin-continue'),
             'info'
           );
 
@@ -2253,13 +2255,13 @@ function App() {
         reportToLogService
         fallbackRender={({ reset }) => (
           <div className="h-[40px] bg-glass-raised/0 backdrop-blur-md border-b border-borderSubtle flex items-center justify-center gap-3">
-            <span className="text-textSecondary text-xs">Title bar error</span>
+            <span className="text-textSecondary text-xs">{t('app-title-bar-error')}</span>
             <button
               type="button"
               onClick={reset}
               className="px-2 py-0.5 text-xs rounded bg-white/10 hover:bg-white/20 text-textPrimary transition-colors"
             >
-              Reload bar
+              {t('app-reload-bar')}
             </button>
           </div>
         )}
@@ -2277,22 +2279,22 @@ function App() {
         fallbackRender={({ reset }) => (
           <div className="flex flex-1 items-center justify-center bg-background">
             <div className="glass-panel text-center px-6 py-5 rounded-xl max-w-sm">
-              <p className="text-textPrimary text-sm font-medium mb-1">Something went wrong</p>
+              <p className="text-textPrimary text-sm font-medium mb-1">{t('common-unknown-error')}</p>
               <p className="text-textSecondary text-xs mb-4">
-                The main view ran into an unexpected error. You can recover without losing your session.
+                {t('app-error-boundary-body')}
               </p>
               <div className="flex items-center justify-center gap-2">
                 <button
                   onClick={reset}
                   className="glass-button text-white text-xs font-medium px-3 py-1.5 rounded-lg border border-white/10 hover:bg-white/10 transition-colors"
                 >
-                  Try again
+                  {t('common-try-again')}
                 </button>
                 <button
                   onClick={() => window.location.reload()}
                   className="text-textSecondary hover:text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors"
                 >
-                  Reload app
+                  {t('app-reload-app')}
                 </button>
               </div>
             </div>
@@ -2346,14 +2348,14 @@ function App() {
                   <div
                     role="button"
                     tabIndex={-1}
-                    aria-label="Return to streams"
+                    aria-label={t('app-return-to-streams')}
                     onClick={exitNookPeek}
                     className="absolute inset-0 z-30 flex items-end justify-center pb-6 cursor-pointer"
                   >
                     {nookPeekMode === 'manual' && (
                       <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-[13px] font-medium text-textPrimary bg-[#16161e]/92 border border-white/25 shadow-[0_8px_28px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.16)] select-none pointer-events-none">
                         <span aria-hidden className="w-2 h-2 rounded-full bg-accent shadow-[0_0_8px_var(--color-accent)]" />
-                        Scroll or click anywhere for streams
+                        {t('app-nookmas-peek-hint')}
                       </span>
                     )}
                   </div>
@@ -2540,7 +2542,7 @@ function App() {
                             {fsOverlayActive && (
                               <div
                                 onMouseDown={handleFsChatResizeMouseDown}
-                                aria-label="Drag to resize full screen chat"
+                                aria-label={t('app-drag-resize-fs-chat')}
                                 className={`group absolute top-0 bottom-0 z-30 flex w-1.5 cursor-ew-resize items-center justify-center ${
                                   fsChatSide === 'left' ? 'right-0' : 'left-0'
                                 }`}
@@ -2575,7 +2577,7 @@ function App() {
                         height: chatPlacement === 'bottom' ? (nookChatHidden ? 0 : 'auto') : '100%',
                       }}
                     >
-                      <Tooltip content={isSideChat ? 'Drag to resize chat width' : 'Drag to resize chat height'} delay={100}>
+                      <Tooltip content={isSideChat ? t('app-drag-resize-chat-width') : t('app-drag-resize-chat-height')} delay={100}>
                         {/* 4px invisible grab area keeps dragging easy; the
                             visible separator is a single 1px hairline. */}
                         <div
@@ -2604,7 +2606,7 @@ function App() {
                         {fsOverlayActive && (
                           <div
                             onMouseDown={handleFsChatResizeMouseDown}
-                            aria-label="Drag to resize full screen chat"
+                            aria-label={t('app-drag-resize-fs-chat')}
                             className={`group absolute top-0 bottom-0 z-30 flex w-1.5 cursor-ew-resize items-center justify-center ${
                               fsChatSide === 'left' ? 'right-0' : 'left-0'
                             }`}
@@ -2638,7 +2640,7 @@ function App() {
                       transition={isResizingModLogs ? { duration: 0 } : { type: 'spring', stiffness: 350, damping: 30 }}
                       className={`flex ${isSideChat ? 'flex-col' : 'flex-row'} flex-shrink-0 relative overflow-hidden`}
                     >
-                      <Tooltip content={isSideChat ? 'Drag to resize mod logs height' : 'Drag to resize mod logs width'} delay={100}>
+                      <Tooltip content={isSideChat ? t('app-drag-resize-mod-logs-height') : t('app-drag-resize-mod-logs-width')} delay={100}>
                         {/* 4px invisible grab area keeps dragging easy; the
                             visible separator is a single 1px hairline. */}
                         <div
@@ -2696,7 +2698,7 @@ function App() {
             transition={{ duration: 0.45, ease: 'easeInOut' }}
             className="fixed inset-x-0 bottom-0 top-[40px] z-[55] flex items-center justify-center sn-glass-veil [--veil-clear:10%]"
           >
-            <LoadingWidget fullScreen={false} message="Loading StreamNook" />
+            <LoadingWidget fullScreen={false} message={t('app-loading-streamnook')} />
           </motion.div>
         )}
       </AnimatePresence>

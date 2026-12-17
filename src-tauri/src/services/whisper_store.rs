@@ -30,7 +30,10 @@ const FILE_VERSION: u32 = 1;
 const DIR: &str = "whispers";
 const LEGACY_GLOBAL: &str = "whispers.json";
 const FLUSH_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
-const DELETED_TEXT: &str = "Message deleted";
+
+pub fn deleted_text() -> String {
+    crate::services::i18n::t("rs-whisper-store-message-deleted")
+}
 
 // ---- Types ------------------------------------------------------------------
 
@@ -160,6 +163,8 @@ pub struct ConversationMeta {
     pub last_parts: Vec<MentionPart>,
     #[serde(default)]
     pub last_is_sent: bool,
+    #[serde(default)]
+    pub last_deleted: bool,
     pub unread_count: i32,
     #[serde(default)]
     pub read_through: Option<Marker>,
@@ -222,6 +227,7 @@ impl ConversationMeta {
             last_text: String::new(),
             last_parts: Vec::new(),
             last_is_sent: false,
+            last_deleted: false,
             unread_count: 0,
             read_through: None,
             migrated_read: false,
@@ -503,14 +509,17 @@ pub fn recount(meta: &mut ConversationMeta, messages: &[StoredWhisper]) {
             meta.last_message_timestamp = last.timestamp;
             meta.last_is_sent = last.is_sent;
             if last.deleted {
-                meta.last_text = DELETED_TEXT.to_string();
+                meta.last_deleted = true;
+                meta.last_text = deleted_text();
                 meta.last_parts = Vec::new();
             } else {
+                meta.last_deleted = false;
                 meta.last_text = last.message.clone();
                 meta.last_parts = last.parts.clone();
             }
         }
         None => {
+            meta.last_deleted = false;
             meta.last_text.clear();
             meta.last_parts.clear();
             meta.last_is_sent = false;
@@ -1863,7 +1872,8 @@ mod tests {
         newest_gone.deleted = true;
         let messages = vec![incoming("i1", 10), newest_gone];
         recount(&mut meta, &messages);
-        assert_eq!(meta.last_text, DELETED_TEXT);
+        assert_eq!(meta.last_text, deleted_text());
+        assert!(meta.last_deleted);
     }
 
     #[test]

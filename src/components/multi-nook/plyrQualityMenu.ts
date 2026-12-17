@@ -2,6 +2,7 @@
  * Injects and updates the Plyr Quality submenu shared by MultiNook grid tiles
  * and standalone popped-out MultiNook stream windows.
  */
+import type { TranslateFn } from '../../i18n';
 import { qualityLabel } from '../../utils/quality';
 
 export interface AttachPlyrQualityMenuOptions {
@@ -10,27 +11,30 @@ export interface AttachPlyrQualityMenuOptions {
   currentQuality?: string;
   autoQuality?: string;
   startedCap?: number | null;
+  t: TranslateFn;
   onSelectQuality: (quality: string) => void;
 }
 
 export function formatPlyrQualityValue(
+  t: TranslateFn,
   currentQuality?: string,
   autoQuality?: string,
   startedCap?: number | null,
 ): string {
   const capNote = startedCap ? ` · ${startedCap}p while small` : '';
-  return `${qualityLabel(currentQuality || 'best', autoQuality)}${capNote}`;
+  return `${qualityLabel(currentQuality || 'best', t, autoQuality)}${capNote}`;
 }
 
 export function updatePlyrQualityLabel(
   container: HTMLElement | null | undefined,
+  t: TranslateFn,
   currentQuality?: string,
   autoQuality?: string,
   startedCap?: number | null,
 ): void {
   const value = container?.querySelector('[data-plyr="quality"] .plyr__menu__value');
   if (!value) return;
-  value.textContent = formatPlyrQualityValue(currentQuality, autoQuality, startedCap);
+  value.textContent = formatPlyrQualityValue(t, currentQuality, autoQuality, startedCap);
 }
 
 export function attachPlyrQualityMenu({
@@ -39,6 +43,7 @@ export function attachPlyrQualityMenu({
   currentQuality,
   autoQuality,
   startedCap,
+  t,
   onSelectQuality,
 }: AttachPlyrQualityMenuOptions): void {
   if (availableQualities.length === 0) return;
@@ -59,7 +64,7 @@ export function attachPlyrQualityMenu({
   qualityMenuItem.setAttribute('data-plyr', 'quality');
   qualityMenuItem.setAttribute('type', 'button');
   qualityMenuItem.setAttribute('role', 'menuitem');
-  qualityMenuItem.innerHTML = `<span>Quality<span class="plyr__menu__value">${formatPlyrQualityValue(displayedQuality, autoQuality, startedCap)}</span></span>`;
+  qualityMenuItem.innerHTML = `<span>Quality<span class="plyr__menu__value">${formatPlyrQualityValue(t, displayedQuality, autoQuality, startedCap)}</span></span>`;
   qualityMenuItem.addEventListener('click', () => {
     const submenu = settingsMenu.querySelector('[data-quality-menu]');
     if (submenu) {
@@ -93,7 +98,7 @@ export function attachPlyrQualityMenu({
           role="menuitemradio"
           aria-checked="${quality.toLowerCase() === displayedQuality.toLowerCase() ? 'true' : 'false'}"
         >
-          <span>${qualityLabel(quality)}</span>
+          <span>${qualityLabel(quality, t)}</span>
         </button>`,
         )
         .join('')}
@@ -119,7 +124,7 @@ export function attachPlyrQualityMenu({
       btn.setAttribute('aria-checked', 'true');
 
       const valueSpan = settingsHome.querySelector('[data-plyr="quality"] .plyr__menu__value');
-      if (valueSpan) valueSpan.textContent = qualityLabel(selected);
+      if (valueSpan) valueSpan.textContent = qualityLabel(selected, t);
 
       qualitySubmenu.setAttribute('hidden', '');
       settingsHome.removeAttribute('hidden');
