@@ -375,8 +375,15 @@ pub(crate) fn stand_down() {
 
 static LAST_MOBILE_SETTING: Mutex<Option<(bool, String)>> = Mutex::new(None);
 static VERTICAL_DECLINED_TICKET: AtomicU64 = AtomicU64::new(0);
-#[cfg(mobile)]
 static REFRESH_GEN: AtomicU64 = AtomicU64::new(0);
+
+fn next_refresh_gen(changed: bool) -> u64 {
+    if changed {
+        REFRESH_GEN.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
+    } else {
+        0
+    }
+}
 
 fn is_vertical_declined(
     solo_active: bool,
@@ -452,8 +459,8 @@ pub(crate) fn seed_settings(video: &VideoPlayerSettings) {
 /// the viewer to restart playback.
 #[cfg(mobile)]
 pub(crate) fn refresh_settings(video: &VideoPlayerSettings) {
-    let gen = REFRESH_GEN.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
     let changed = record_mobile_setting(video, false);
+    let gen = next_refresh_gen(changed);
     let solo_active = crate::services::stream_server::solo_session_active();
     let is_twitch =
         crate::services::stream_server::upstream_profile() == crate::services::stream_server::UpstreamProfile::Twitch;
@@ -795,6 +802,17 @@ mod tests {
         // A new landscape start mints a new ticket, so vertical guard no longer applies.
         let next_ticket = crate::services::twitch_view::mint_start_ticket();
         assert!(!is_vertical_declined(true, true, next_ticket, None));
+    }
+
+    #[test]
+    fn refresh_gen_bumps_only_when_ad_bypass_settings_changed() {
+        let _guard = TEST_STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let before = REFRESH_GEN.load(Ordering::Relaxed);
+        assert_eq!(next_refresh_gen(false), 0);
+        assert_eq!(REFRESH_GEN.load(Ordering::Relaxed), before, "unrelated saves must not cancel in-flight swaps");
+        let bumped = next_refresh_gen(true);
+        assert_eq!(bumped, before.wrapping_add(1));
+        assert_eq!(REFRESH_GEN.load(Ordering::Relaxed), bumped);
     }
 }
 
