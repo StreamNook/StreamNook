@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useCallback, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { motion, AnimatePresence, type Transition } from 'framer-motion';
 import {
@@ -46,6 +46,7 @@ import { PROVIDERS, type ProviderId } from '../types/providers';
 import { usePlatformAccountStore } from '../stores/platformAccountStore';
 import type { AlertType } from '../mobile/alertTypes';
 import { setSettingsFields } from '../utils/settingsFields';
+import { claimBack } from '../utils/backClaim';
 import SetupNotificationsStep from './SetupNotificationsStep';
 
 const STEP_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -213,10 +214,15 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
         })),
     );
     const unlistenRefs = useRef<Array<() => void>>([]);
+    const loginAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [hasSwiped, setHasSwiped] = useState(false);
 
     useEffect(() => {
         return () => {
+            if (loginAdvanceTimerRef.current !== null) {
+                clearTimeout(loginAdvanceTimerRef.current);
+                loginAdvanceTimerRef.current = null;
+            }
             unlistenRefs.current.forEach(fn => fn());
             unlistenRefs.current = [];
         };
@@ -295,7 +301,13 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                     Logger.error('Failed to focus window:', focusError);
                 }
 
-                setTimeout(() => setCurrentStep(stepAfter(2)), 500);
+                if (loginAdvanceTimerRef.current !== null) {
+                    clearTimeout(loginAdvanceTimerRef.current);
+                }
+                loginAdvanceTimerRef.current = setTimeout(() => {
+                    loginAdvanceTimerRef.current = null;
+                    setCurrentStep((prev) => (prev === 2 ? stepAfter(2) : prev));
+                }, 500);
 
                 unlistenRefs.current.forEach(fn => fn());
                 unlistenRefs.current = [];
@@ -425,10 +437,19 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
         return () => { cancelled = true; };
     }, []);
     const anyAlertChosen = Object.values(alertChoices).some(Boolean);
-    // Steps this phone skips: the fixed ones, and Notifications when Rust offers no type.
-    const skippedSteps = IS_MOBILE && setupAlerts?.length === 0
-        ? new Set([...SKIPPED_STEPS, NOTIFICATION_STEP])
-        : SKIPPED_STEPS;
+    // Steps skipped on this platform/state: the fixed ones, step 1 once bundled
+    // components are already installed (so Back from step 2 returns cleanly to
+    // Welcome instead of bouncing off step 1 back to step 2), and Notifications
+    // on a phone when Rust offers no setup alert types.
+    const componentsDone = status.componentsInstalled === true;
+    const hideMobileNotifications = IS_MOBILE && setupAlerts?.length === 0;
+    const skippedSteps = useMemo(() => {
+        if (!componentsDone && !hideMobileNotifications) return SKIPPED_STEPS;
+        const next = new Set(SKIPPED_STEPS);
+        if (componentsDone) next.add(1);
+        if (hideMobileNotifications) next.add(NOTIFICATION_STEP);
+        return next;
+    }, [componentsDone, hideMobileNotifications]);
     const nextStep = (s: number) => stepAfter(s, skippedSteps);
     const prevStep = (s: number) => stepBefore(s, skippedSteps);
 
@@ -451,7 +472,7 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
     } | null = (() => {
         switch (currentStep) {
             case 0:
-                return { label: t('setup-cta-get-started'), onClick: () => setCurrentStep(1) };
+                return { label: t('setup-cta-get-started'), onClick: () => setCurrentStep(nextStep(0)) };
             case 1:
                 return null;
             case 2:
@@ -486,7 +507,16 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
         (i) => !skippedSteps.has(i),
     );
 
-    const canGoBack = currentStep > 1 && currentStep < 7;
+    const canGoBack = currentStep > 1;
+
+    useEffect(() => {
+        if (!IS_MOBILE || !isOpen) return;
+        return claimBack(() => {
+            if (!canGoBack) return false;
+            setCurrentStep((step) => Math.max(0, stepBefore(step, skippedSteps)));
+            return true;
+        });
+    }, [isOpen, canGoBack, skippedSteps]);
 
     // Forward swipe is allowed only where advancing is pure navigation. Step 1 runs
     // the component extraction and advances itself when that finishes, so swiping
