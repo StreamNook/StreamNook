@@ -228,7 +228,7 @@ fn localized_under(row: &CatalogRow) -> Option<String> {
 }
 
 fn localized_aliases(row: &CatalogRow) -> Vec<String> {
-    if row.aliases.is_empty() {
+    if row.aliases.is_empty() || crate::services::i18n::locale() == sn_i18n::LocaleId::EnUs {
         return Vec::new();
     }
     crate::services::i18n::try_t(&row.aliases_key())

@@ -1012,10 +1012,10 @@ mod tests {
             "a 2xx is still sent without reading the flag"
         );
         assert!(
-            send.contains("Kick send failed (HTTP {status})"),
+            send.contains("rs-kick-send-failed"),
             "any non-2xx is still not sent"
         );
-        assert!(send.contains("Connect your Kick account to send"));
+        assert!(send.contains("rs-kick-connect-to-send"));
         assert!(
             send.contains("provider_record_typed"),
             "a typed send is counted in Kick's pace, never refused by it"
