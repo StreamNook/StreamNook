@@ -8,10 +8,12 @@ import {
   getMembershipStatus,
   membershipStatusCopy,
   onMembershipStatusChanged,
+  shortDate,
   type MembershipStatus,
   type MembershipStatusCopy,
 } from '../../services/membershipStatus';
-import { useFormat, useT } from '../../i18n';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 // The member's own StreamNook membership: a status line as streamnook.app computes it
 // plus lifetime tenure. Renders nothing for members with neither.
@@ -81,7 +83,7 @@ const MembershipSection = ({ userId }: { userId: string }) => {
     };
   }, [userId]);
 
-  const copy = status ? membershipStatusCopy(status) : null;
+  const copy = status ? membershipStatusCopy(status, t, (iso) => shortDate(iso, new Date(), fmt.locale)) : null;
   if (!membership && !copy) return null;
   const m = membership;
   const queuedGiftMonths = status?.giftMonthsQueued ?? 0;

@@ -11,7 +11,10 @@ import { ArrowCircleUp, LockKey, Power, WarningCircle } from 'phosphor-react';
 import PluginMark from './PluginMark';
 import { Logger } from '../../utils/logger';
 import { ACCENT_BUTTON, ACCENT_FILL } from '../ui/glazeButtons';
+import { t as translate, useT, type TranslateFn } from '../../i18n';
+import { formatNow, useFormat, type AppFormatter } from '../../i18n/format';
 import {
+  permissionWhat,
   PluginStatusLine,
   PluginSwitch,
   statusTone,
@@ -28,26 +31,32 @@ export interface OffNoticeCopy {
 }
 
 /** The words of the off notice for one plugin (plan section 3 table). Pure. A header that already names the plugin passes `named: false`. */
-export function offNoticeCopy(plugin: PluginInfo, now: number = Date.now(), named = true): OffNoticeCopy {
-  const title = named ? `${plugin.name} is off` : "It's off";
+export function offNoticeCopy(
+  plugin: PluginInfo,
+  now: number = Date.now(),
+  named = true,
+  t: TranslateFn = translate,
+  fmt: AppFormatter = formatNow(),
+): OffNoticeCopy {
+  const title = named ? t('plugin-off-title', { name: plugin.name }) : t('plugin-off-title-unnamed');
   const reason = plugin.status.reason;
-  const button = turnOnLabel(plugin);
+  const button = turnOnLabel(plugin, t);
   switch (reason?.kind) {
     case 'you':
-      return { title, body: 'You turned it off.', button };
+      return { title, body: t('plugin-off-body-you'), button };
     case 'crashed': {
-      const when = whenText(reason.at, now);
+      const when = whenText(reason.at, now, t, fmt);
       const body = reason.retried
-        ? `It stopped after crashing again ${when}.`
-        : `It stopped after crashing ${reason.crashes} ${reason.crashes === 1 ? 'time' : 'times'} ${when}. StreamNook tries it once more when it starts.`;
+        ? t('plugin-off-body-crashed-again', { when })
+        : t('plugin-off-body-crashed', { count: reason.crashes, when });
       return { title, body, button };
     }
     case 'needs_app':
-      return { title, body: `It needs StreamNook ${reason.version} or newer.`, button: null };
+      return { title, body: t('plugin-off-body-needs-app', { version: reason.version }), button: null };
     case 'permission':
-      return { title, body: `It needs your OK to use your ${reason.what}.`, button };
+      return { title, body: t('plugin-off-body-permission', { what: permissionWhat(reason.what, t) }), button };
     default:
-      return { title, body: plugin.status.ui_error ? "It couldn't start." : '', button };
+      return { title, body: plugin.status.ui_error ? t('plugin-off-body-couldnt-start') : '', button };
   }
 }
 
@@ -85,26 +94,29 @@ const NoticeButton = ({
   phase: 'idle' | 'busy' | 'failed';
   onPress: () => void;
   primary?: boolean;
-}) => (
-  <span className="flex flex-shrink-0 items-center gap-2">
-    {phase === 'failed' && (
-      <span className="text-[12px] text-textSecondary">{`Couldn't turn on ${plugin.name}.`}</span>
-    )}
-    <button
-      type="button"
-      disabled={phase === 'busy'}
-      onClick={onPress}
-      style={primary ? ACCENT_FILL : undefined}
-      className={
-        primary
-          ? `${ACCENT_BUTTON} min-h-9 px-4 py-2 disabled:cursor-default`
-          : 'rounded-lg border border-accent/25 bg-accent/15 px-3 py-1.5 text-[12px] font-medium text-textPrimary transition-colors hover:bg-accent/25 disabled:cursor-default disabled:opacity-60'
-      }
-    >
-      {phase === 'busy' ? 'Turning on...' : label}
-    </button>
-  </span>
-);
+}) => {
+  const t = useT();
+  return (
+    <span className="flex flex-shrink-0 items-center gap-2">
+      {phase === 'failed' && (
+        <span className="text-[12px] text-textSecondary">{t('plugin-turn-on-failed', { name: plugin.name })}</span>
+      )}
+      <button
+        type="button"
+        disabled={phase === 'busy'}
+        onClick={onPress}
+        style={primary ? ACCENT_FILL : undefined}
+        className={
+          primary
+            ? `${ACCENT_BUTTON} min-h-9 px-4 py-2 disabled:cursor-default`
+            : 'rounded-lg border border-accent/25 bg-accent/15 px-3 py-1.5 text-[12px] font-medium text-textPrimary transition-colors hover:bg-accent/25 disabled:cursor-default disabled:opacity-60'
+        }
+      >
+        {phase === 'busy' ? t('plugin-turning-on') : label}
+      </button>
+    </span>
+  );
+};
 
 export type OffNoticePlacement = 'standalone' | 'under-header' | 'centered';
 
@@ -120,14 +132,15 @@ interface PluginOffNoticeProps {
 export const PluginOffNotice = ({
   pluginId,
   variant,
-  extra = 'Collect',
+  extra,
   placement = 'standalone',
 }: PluginOffNoticeProps) => {
+  const t = useT();
   const plugin = useInstalledPlugins((s) => s.plugins.find((p) => p.id === pluginId));
   if (!plugin || plugin.status.state !== 'off') return null;
   if (variant === 'strip' && !stripApplies(plugin)) return null;
   return variant === 'strip' ? (
-    <StripBody plugin={plugin} extra={extra} />
+    <StripBody plugin={plugin} extra={extra ?? t('drops-center-collect')} />
   ) : (
     <CardBody plugin={plugin} placement={placement} />
   );
@@ -144,8 +157,10 @@ const ReasonGlyph = ({ plugin, size }: { plugin: PluginInfo; size: number }) => 
 };
 
 const CardBody = ({ plugin, placement }: { plugin: PluginInfo; placement: OffNoticePlacement }) => {
+  const t = useT();
+  const fmt = useFormat();
   const { phase, run } = useTurnOn(plugin);
-  const copy = offNoticeCopy(plugin, Date.now(), placement === 'standalone');
+  const copy = offNoticeCopy(plugin, Date.now(), placement === 'standalone', t, fmt);
   if (placement === 'centered') {
     return (
       <div className="flex flex-col items-center py-10 text-center">
@@ -179,12 +194,13 @@ const CardBody = ({ plugin, placement }: { plugin: PluginInfo; placement: OffNot
 };
 
 const StripBody = ({ plugin, extra }: { plugin: PluginInfo; extra: string }) => {
+  const t = useT();
   const { phase, run } = useTurnOn(plugin);
   return (
     <div className="flex items-center gap-2 rounded-lg bg-white/[0.04] px-3 py-1.5 text-[12px] text-textSecondary">
       <ToneDot tone={statusTone(plugin)} />
-      <span className="min-w-0 flex-1 truncate">{`${plugin.name} is off, so ${extra} is hidden.`}</span>
-      <NoticeButton plugin={plugin} label={turnOnLabel(plugin)} phase={phase} onPress={run} />
+      <span className="min-w-0 flex-1 truncate">{t('plugin-off-strip', { name: plugin.name, extra })}</span>
+      <NoticeButton plugin={plugin} label={turnOnLabel(plugin, t)}phase={phase} onPress={run} />
     </div>
   );
 };
@@ -223,6 +239,7 @@ export function useSlotWithOffNotices(slotId: string): SlotView {
 }
 
 const PromptBlock = ({ plugin }: { plugin: PluginInfo }) => {
+  const t = useT();
   const prompt = plugin.status.prompt;
   const [busy, setBusy] = useState(false);
   if (!prompt) return null;
@@ -257,7 +274,7 @@ const PromptBlock = ({ plugin }: { plugin: PluginInfo }) => {
           onClick={() => void turnOffPlugin(plugin)}
           className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12px] font-medium text-textSecondary transition-colors hover:bg-white/10 hover:text-textPrimary"
         >
-          {`Turn ${plugin.name} off`}
+          {t('plugin-turn-off', { name: plugin.name })}
         </button>
       </div>
     </div>
@@ -285,6 +302,7 @@ export const PluginHomeSection = ({
   live: SlotContributionLike[];
   centeredOff?: boolean;
 }) => {
+  const t = useT();
   const mine = live.filter((c) => c.pluginId === plugin.id);
   const off = plugin.status.state === 'off';
   return (
@@ -300,7 +318,7 @@ export const PluginHomeSection = ({
           {plugin.status.state === 'on' ? (
             <span className="flex items-center gap-1.5 text-[12px] text-textSecondary">
               <ToneDot tone={plugin.status.ui_error ? 'bad' : 'wait'} />
-              {plugin.status.ui_error ? "Couldn't start its panel" : 'Starting'}
+              {plugin.status.ui_error ? t('plugin-panel-couldnt-start') : t('plugin-starting')}
             </span>
           ) : (
             <PluginStatusLine plugin={plugin} />

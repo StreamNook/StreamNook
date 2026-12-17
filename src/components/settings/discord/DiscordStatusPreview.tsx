@@ -11,6 +11,7 @@ import { IS_MAC } from '../../../utils/platform';
 import { elapsedText } from './discordPreviewFormat';
 import { animateCard, animateRow, pick, plateVideo, type LookPair } from './discordPreviewLook';
 import { Tooltip } from '../../ui/Tooltip';
+import { useT } from '../../../i18n';
 import twitchLogo from '../../../assets/provider-logos/twitch.svg?url';
 
 export type PreviewTab = 'live' | 'replay' | 'grid' | 'offline' | 'browsing';
@@ -205,13 +206,14 @@ function ServerTag({ tag }: { tag: PreviewServerTag }) {
 }
 
 export function DiscordStatusPreview({ model, now }: { model: PreviewModel | null; now: number }) {
+  const t = useT();
   const motion = useAppStore((s) => s.settings?.motion_mode);
   const [rowHovered, setRowHovered] = useState(false);
   const user = model?.user ?? null;
   const look = model?.look ?? null;
   const card = animateCard(motion);
   const row = animateRow(motion, rowHovered);
-  const name = user?.name ?? 'You';
+  const name = user?.name ?? t('discord-status-preview-you');
   const avatarPair: LookPair | null = user ? { animated: user.avatar_url, still: user.avatar_still } : null;
   const cardAvatar = pick(avatarPair, card) ?? FALLBACK_AVATAR;
   const rowAvatar = pick(avatarPair, row) ?? FALLBACK_AVATAR;
@@ -323,7 +325,7 @@ export function DiscordStatusPreview({ model, now }: { model: PreviewModel | nul
               </>
             ) : (
               <div className="py-3 text-center text-[13px]" style={{ color: MUTED }}>
-                No status while browsing
+                {t('discord-status-preview-no-status-browsing')}
               </div>
             )}
           </div>

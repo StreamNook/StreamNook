@@ -1,4 +1,5 @@
 import { MousePointer2 } from 'lucide-react';
+import { useT } from '../../i18n';
 import { SettingPreview } from './ChatPreview';
 
 /**
@@ -7,8 +8,10 @@ import { SettingPreview } from './ChatPreview';
  * again. Transform and opacity only, so it never repaints; with motion off or
  * reduced it holds still on the revealed frame (globals.css, `.sn-tbt-*`).
  */
-export const TitleBarTuckPreview = () => (
-  <SettingPreview caption="the bar comes back when the pointer reaches the top">
+export const TitleBarTuckPreview = () => {
+  const t = useT();
+  return (
+  <SettingPreview caption={t('title-bar-tuck-preview-caption')}>
     <div
       aria-hidden
       className="sn-tbt-window relative h-[96px] w-[170px] overflow-hidden rounded-md border border-borderSubtle bg-background"
@@ -43,4 +46,5 @@ export const TitleBarTuckPreview = () => (
       />
     </div>
   </SettingPreview>
-);
+  );
+};

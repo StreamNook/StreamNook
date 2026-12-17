@@ -83,24 +83,24 @@ describe('mod buttons act only on still rows', () => {
     expect(dock.match(/side="top" requirePointerMove>/g)?.length).toBe(3);
     const row = read('components/ChatMessage.tsx');
     expect(row).toContain("'chat-dock-pin')} side=\"top\" requirePointerMove>");
-    expect(row).toContain("<Tooltip content={translate('chat-dock-copy-to-box-tip')} side=\"top\" requirePointerMove>");
-    expect(row).toContain("<Tooltip content={translate('chat-dock-copy')} side=\"top\" requirePointerMove>");
+    expect(row).toContain("<Tooltip content={t('chat-dock-copy-to-box-tip')} side=\"top\" requirePointerMove>");
+    expect(row).toContain("<Tooltip content={t('chat-dock-copy')} side=\"top\" requirePointerMove>");
     expect(row).toContain('<Tooltip content={<ReplyTip />} side="top" requirePointerMove>');
-    expect(row).toContain("translate('chat-dock-reply-hint')");
+    expect(row).toContain("t('chat-dock-reply-hint')");
   });
 
   it("the dock's Reply sits right of both Copy buttons and starts the same reply a right click does", () => {
     const row = read('components/ChatMessage.tsx');
-    const toChatbox = row.indexOf("aria-label={translate('chat-dock-copy-to-box')}");
-    const toClipboard = row.indexOf("aria-label={translate('chat-dock-copy')}");
-    const reply = row.indexOf("aria-label={translate('chat-dock-reply')}");
+    const toChatbox = row.indexOf("aria-label={t('chat-dock-copy-to-box')}");
+    const toClipboard = row.indexOf("aria-label={t('chat-dock-copy')}");
+    const reply = row.indexOf("aria-label={t('chat-dock-reply')}");
     expect(toChatbox).toBeGreaterThan(0);
     expect(toClipboard).toBeGreaterThan(toChatbox);
     expect(reply).toBeGreaterThan(toClipboard);
     expect(row.slice(reply, reply + 400)).toContain('onUsernameRightClick?.(messageId, parsed.username)');
     expect(row).toContain("const canReply = !!onUsernameRightClick && !!parsed.tags.get('id');");
     const preview = read('components/settings/ChatPreview.tsx');
-    expect(preview.indexOf('aria-label="Reply"')).toBeGreaterThan(preview.indexOf('aria-label="Copy message"'));
+    expect(preview.indexOf("aria-label={t('chat-dock-reply')}")).toBeGreaterThan(preview.indexOf("aria-label={t('chat-preview-copy-message')}"));
   });
 
   it('the dock stays opaque: its buttons dim, and its box shows at once on a moving row', () => {

@@ -50,12 +50,12 @@ describe('StreamnookAlertToast', () => {
     expect(badge?.getAttribute('data-tier')).toBe('mythic');
     expect(badge?.querySelector('img')).not.toBeNull();
     const title = host.querySelector('.truncate')!;
-    const [name, channel] = [...title.children] as HTMLElement[];
+    const [name] = [...title.children] as HTMLElement[];
     expect(name.textContent).toBe('BobTheBuilder');
     expect(name.className).toContain('font-semibold');
     expect(name.className).toContain('text-textPrimary');
-    expect(channel.textContent).toBe(' in #symfuhny');
-    expect(channel.className).toContain('text-textSecondary');
+    expect(title.textContent).toBe('BobTheBuilder in #symfuhny');
+    expect(title.className).toContain('text-textSecondary');
     expect(title.nextElementSibling?.textContent).toBe('yo check this out');
     expect(host.textContent).not.toContain('(StreamNook)');
   });

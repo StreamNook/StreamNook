@@ -59,7 +59,7 @@ const OverlaySettings = () => {
       resolveYouTubeIdentifier,
       resolveKickSlug,
       youTubeChannelTitle,
-      lookupError,
+      lookupError: (err, platform) => lookupError(err, platform, t),
       // Rust shows the file dialogs and checks every field of an opened file.
       exportOverlayFile: (name, style) => invoke<string | null>('export_overlay_file', { name, style }),
       importOverlayFile: () => invoke<ImportedOverlayFile | null>('import_overlay_file'),

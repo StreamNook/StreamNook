@@ -6,6 +6,8 @@ import { useAppStore } from '../../stores/AppStore';
 import { RESERVED_TRIGGERS, customCommandWins } from '../../utils/chatCommands';
 import { Logger } from '../../utils/logger';
 import { SettingsSection } from './_primitives';
+import { useT } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 import { IS_MOBILE } from '../../utils/platform';
 import type { UserSlashCommand } from '../../types';
 
@@ -25,7 +27,14 @@ const Tag: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <code className="px-1 py-0.5 bg-background/40 rounded text-textPrimary font-mono text-[11px]">{children}</code>
 );
 
+const BOLD_TAG = { b: (c: React.ReactNode) => <span className="text-textPrimary">{c}</span> };
+const DOC_TAGS = { tag: (c: React.ReactNode) => <Tag>{c}</Tag>, ...BOLD_TAG };
+const INTRO_TAGS = {
+  code: (c: React.ReactNode) => <code className="px-1 py-0.5 bg-glass/40 rounded text-textPrimary">{c}</code>,
+};
+
 const UserCommandsSettings = () => {
+  const t = useT();
   const [showDocs, setShowDocs] = useState<boolean>(false);
   const stored = useAppStore((s) => s.settings.chat_commands?.user_commands);
   const commands = useMemo(() => stored ?? [], [stored]);
@@ -60,10 +69,10 @@ const UserCommandsSettings = () => {
     const seen = new Set<string>();
     const dups = new Set<string>();
     for (const c of commands) {
-      const t = c.trigger.toLowerCase();
-      if (!t) continue;
-      if (seen.has(t)) dups.add(t);
-      seen.add(t);
+      const lower = c.trigger.toLowerCase();
+      if (!lower) continue;
+      if (seen.has(lower)) dups.add(lower);
+      seen.add(lower);
     }
     return dups;
   }, [commands]);
@@ -76,7 +85,7 @@ const UserCommandsSettings = () => {
       }`}
     >
       <BookOpen size={12} />
-      <span>{showDocs ? 'Hide reference' : 'Show reference'}</span>
+      <span>{showDocs ? t('user-commands-settings-hide-reference') : t('user-commands-settings-show-reference')}</span>
     </button>
   );
 
@@ -87,11 +96,11 @@ const UserCommandsSettings = () => {
         {IS_MOBILE ? (
           // The iPhone page's words.
           <p className="text-xs text-textSecondary flex-1">
-            Define your own commands. A trigger of &quot;lurk&quot; with the text &quot;I&apos;m lurking, BRB&quot; means typing /lurk sends that text instead.
+            {t('user-commands-settings-intro-phone')}
           </p>
         ) : (
           <p className="text-xs text-textSecondary flex-1">
-            Define your own commands. A trigger of <code className="px-1 py-0.5 bg-glass/40 rounded text-textPrimary">lurk</code> with expansion <code className="px-1 py-0.5 bg-glass/40 rounded text-textPrimary">I&apos;m lurking, BRB</code> means typing <code className="px-1 py-0.5 bg-glass/40 rounded text-textPrimary">/lurk</code> sends that message instead.
+            <Rich id="user-commands-settings-intro" tags={INTRO_TAGS} />
           </p>
         )}
         {!IS_MOBILE && referenceToggle}
@@ -101,102 +110,122 @@ const UserCommandsSettings = () => {
         <div className="mb-4 bg-glass/30 rounded-lg p-5 text-xs leading-relaxed space-y-6">
 
           <section>
-            <h4 className="text-textPrimary font-medium mb-2">Words from what they typed</h4>
+            <h4 className="text-textPrimary font-medium mb-2">{t('user-commands-settings-words-title')}</h4>
             <p className="text-textSecondary">
-              Anything typed after your command gets numbered. If you make a command <Tag>so</Tag> and someone types <Tag>/so jane is great</Tag>, then <Tag>{'{1}'}</Tag> is <span className="text-textPrimary">jane</span>, <Tag>{'{2}'}</Tag> is <span className="text-textPrimary">is</span>, and <Tag>{'{3}'}</Tag> is <span className="text-textPrimary">great</span>.
+              <Rich
+                id="user-commands-settings-words-numbered"
+                args={{ one: '{1}', two: '{2}', three: '{3}' }}
+                tags={DOC_TAGS}
+              />
             </p>
             <p className="text-textSecondary mt-2">
-              For everything from a certain word onward, use <Tag>{'{2+}'}</Tag> (gives <span className="text-textPrimary">is great</span>) or <Tag>{'{*}'}</Tag> (gives <span className="text-textPrimary">jane is great</span>, same as <Tag>{'{1+}'}</Tag>).
+              <Rich
+                id="user-commands-settings-words-onward"
+                args={{ twoPlus: '{2+}', star: '{*}', onePlus: '{1+}' }}
+                tags={DOC_TAGS}
+              />
             </p>
           </section>
 
           <section className="pt-5 border-t border-borderSubtle/40">
-            <h4 className="text-textPrimary font-medium mb-2">Auto-filled info</h4>
+            <h4 className="text-textPrimary font-medium mb-2">{t('user-commands-settings-auto-title')}</h4>
             <p className="text-textSecondary mb-3">
-              These get replaced automatically. No typing needed.
+              {t('user-commands-settings-auto-note')}
             </p>
             <dl className="space-y-1.5">
               <div className="flex gap-3">
                 <dt className="min-w-[7.5rem]"><Tag>{'{user}'}</Tag></dt>
-                <dd className="text-textSecondary">your display name</dd>
+                <dd className="text-textSecondary">{t('user-commands-settings-token-user')}</dd>
               </div>
               <div className="flex gap-3">
                 <dt className="min-w-[7.5rem]"><Tag>{'{user.id}'}</Tag></dt>
-                <dd className="text-textSecondary">your numeric Twitch ID</dd>
+                <dd className="text-textSecondary">{t('user-commands-settings-token-user-id')}</dd>
               </div>
               <div className="flex gap-3">
                 <dt className="min-w-[7.5rem]"><Tag>{'{channel}'}</Tag></dt>
-                <dd className="text-textSecondary">the channel you&apos;re watching</dd>
+                <dd className="text-textSecondary">{t('user-commands-settings-token-channel')}</dd>
               </div>
               <div className="flex gap-3">
                 <dt className="min-w-[7.5rem]"><Tag>{'{channel.id}'}</Tag></dt>
-                <dd className="text-textSecondary">that channel&apos;s numeric Twitch ID</dd>
+                <dd className="text-textSecondary">{t('user-commands-settings-token-channel-id')}</dd>
               </div>
               <div className="flex gap-3">
                 <dt className="min-w-[7.5rem]"><Tag>{'{stream.title}'}</Tag></dt>
-                <dd className="text-textSecondary">the streamer&apos;s title</dd>
+                <dd className="text-textSecondary">{t('user-commands-settings-token-stream-title')}</dd>
               </div>
               <div className="flex gap-3">
                 <dt className="min-w-[7.5rem]"><Tag>{'{stream.game}'}</Tag></dt>
-                <dd className="text-textSecondary">the streamer&apos;s category</dd>
+                <dd className="text-textSecondary">{t('user-commands-settings-token-stream-game')}</dd>
               </div>
               <div className="flex gap-3">
                 <dt className="min-w-[7.5rem]"><Tag>{'{stream.uptime}'}</Tag></dt>
-                <dd className="text-textSecondary">how long they&apos;ve been live, like <span className="text-textPrimary">2h 14m</span></dd>
+                <dd className="text-textSecondary">
+                  <Rich id="user-commands-settings-token-stream-uptime" tags={BOLD_TAG} />
+                </dd>
               </div>
             </dl>
             <p className="text-textMuted mt-3">
-              The stream ones come back empty when the channel is offline.
+              {t('user-commands-settings-auto-offline')}
             </p>
           </section>
 
           <section className="pt-5 border-t border-borderSubtle/40">
-            <h4 className="text-textPrimary font-medium mb-2">Sending a literal {'{'} or {'}'}</h4>
+            <h4 className="text-textPrimary font-medium mb-2">
+              {t('user-commands-settings-literal-title', { open: '{', close: '}' })}
+            </h4>
             <p className="text-textSecondary">
-              Double them up. <Tag>{'{{'}</Tag> sends a single <Tag>{'{'}</Tag>, and <Tag>{'}}'}</Tag> sends a single <Tag>{'}'}</Tag>.
+              <Rich
+                id="user-commands-settings-literal-body"
+                args={{ openTwice: '{{', closeTwice: '}}', open: '{', close: '}' }}
+                tags={DOC_TAGS}
+              />
             </p>
           </section>
 
           <section className="pt-5 border-t border-borderSubtle/40">
-            <h4 className="text-textPrimary font-medium mb-3">Examples</h4>
+            <h4 className="text-textPrimary font-medium mb-3">{t('user-commands-settings-examples-title')}</h4>
 
             <div className="space-y-4">
               <div>
                 <p className="text-textSecondary">
-                  Trigger <Tag>so</Tag> with expansion <Tag>shoutout to @{'{1}'}, go follow them at twitch.tv/{'{1}'}</Tag>.
+                  <Rich id="user-commands-settings-example-shoutout" args={{ one: '{1}' }} tags={DOC_TAGS} />
                 </p>
                 <p className="text-textSecondary mt-1">
-                  Typing <Tag>/so jane</Tag> sends <span className="text-textPrimary">shoutout to @jane, go follow them at twitch.tv/jane</span>.
+                  <Rich id="user-commands-settings-example-shoutout-result" tags={DOC_TAGS} />
                 </p>
               </div>
 
               <div>
                 <p className="text-textSecondary">
-                  Trigger <Tag>title</Tag> with expansion <Tag>{'{stream.title}'} (playing {'{stream.game}'}, live for {'{stream.uptime}'})</Tag>.
+                  <Rich
+                    id="user-commands-settings-example-title"
+                    args={{ title: '{stream.title}', game: '{stream.game}', uptime: '{stream.uptime}' }}
+                    tags={DOC_TAGS}
+                  />
                 </p>
                 <p className="text-textSecondary mt-1">
-                  Typing <Tag>/title</Tag> sends the current title, game, and uptime. No words needed after the trigger.
+                  <Rich id="user-commands-settings-example-title-result" tags={DOC_TAGS} />
                 </p>
               </div>
 
               <div>
                 <p className="text-textSecondary">
-                  Trigger <Tag>day</Tag> with expansion <Tag>Have a {'{1+}'} day!</Tag>.
+                  <Rich id="user-commands-settings-example-day" args={{ onePlus: '{1+}' }} tags={DOC_TAGS} />
                 </p>
                 <p className="text-textSecondary mt-1">
-                  Typing <Tag>/day really really great</Tag> sends <span className="text-textPrimary">Have a really really great day!</span>
+                  <Rich id="user-commands-settings-example-day-result" tags={DOC_TAGS} />
                 </p>
               </div>
             </div>
           </section>
 
           <section className="pt-5 border-t border-borderSubtle/40">
-            <h4 className="text-textPrimary font-medium mb-2">The two checkboxes on each command</h4>
+            <h4 className="text-textPrimary font-medium mb-2">{t('user-commands-settings-checkboxes-title')}</h4>
             <p className="text-textSecondary">
-              <span className="text-textPrimary">Require leading /</span> is on by default. Turn it off to fire the trigger from plain messages with no slash. A trigger of <Tag>lurk</Tag> with this off means just typing <span className="text-textPrimary">lurk</span> sends your message.
+              <Rich id="user-commands-settings-checkbox-slash" tags={DOC_TAGS} />
             </p>
             <p className="text-textSecondary mt-2">
-              <span className="text-textPrimary">Also match at end of message</span> additionally fires when the trigger is the last word of a message. Handy for catchphrase shortcuts at the end of what you&apos;re saying.
+              <Rich id="user-commands-settings-checkbox-suffix" tags={DOC_TAGS} />
             </p>
           </section>
 
@@ -207,14 +236,14 @@ const UserCommandsSettings = () => {
         {commands.length === 0 && (
           <div className="bg-glass/30 rounded-lg px-4 py-6 text-center">
             <p className="text-sm text-textSecondary mb-3">
-              No custom commands yet.
+              {t('user-commands-settings-empty')}
             </p>
             <button
               onClick={addCommand}
               className="glass-button inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-textPrimary text-sm font-medium"
             >
               <Plus size={14} />
-              Add your first command
+              {t('user-commands-settings-add-first')}
             </button>
           </div>
         )}
@@ -225,10 +254,10 @@ const UserCommandsSettings = () => {
           const duplicateConflict = duplicateTriggers.has(triggerLower);
           const warning = reservedConflict
             ? customCommandWins(triggerLower)
-              ? `"/${triggerLower}" is also a built-in command. Yours runs instead of it.`
-              : `Trigger "/${triggerLower}" is a built-in command and won't fire.`
+              ? t('user-commands-settings-warn-overrides', { trigger: triggerLower })
+              : t('user-commands-settings-warn-built-in', { trigger: triggerLower })
             : duplicateConflict
-              ? `Another command already uses "/${triggerLower}". Only the first will fire.`
+              ? t('user-commands-settings-warn-duplicate', { trigger: triggerLower })
               : null;
 
           return (
@@ -239,7 +268,7 @@ const UserCommandsSettings = () => {
                   className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors flex-shrink-0 ${
                     command.enabled ? 'bg-accent' : 'bg-gray-600'
                   }`}
-                  aria-label={command.enabled ? 'Disable command' : 'Enable command'}
+                  aria-label={command.enabled ? t('user-commands-settings-disable') : t('user-commands-settings-enable')}
                 >
                   <span
                     className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
@@ -255,7 +284,7 @@ const UserCommandsSettings = () => {
                     value={command.trigger}
                     save={saveField(command.id, 'trigger')}
                     placeholder="lurk"
-                    aria-label="Trigger"
+                    aria-label={t('user-commands-settings-trigger')}
                     maxLength={32}
                     className="flex-1 bg-transparent text-textPrimary text-sm px-1.5 py-1.5 focus:outline-none"
                     spellCheck={false}
@@ -267,7 +296,7 @@ const UserCommandsSettings = () => {
                     onClick={() => moveCommand(command.id, -1)}
                     disabled={idx === 0}
                     className="p-1 text-textSecondary hover:text-textPrimary disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                    aria-label="Move up"
+                    aria-label={t('common-move-up')}
                   >
                     <ChevronUp size={14} />
                   </button>
@@ -275,14 +304,14 @@ const UserCommandsSettings = () => {
                     onClick={() => moveCommand(command.id, 1)}
                     disabled={idx === commands.length - 1}
                     className="p-1 text-textSecondary hover:text-textPrimary disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                    aria-label="Move down"
+                    aria-label={t('common-move-down')}
                   >
                     <ChevronDown size={14} />
                   </button>
                   <button
                     onClick={() => removeCommand(command.id)}
                     className="p-1 text-textSecondary hover:text-red-400 transition-colors"
-                    aria-label="Delete command"
+                    aria-label={t('user-commands-settings-delete')}
                   >
                     <Trash2 size={14} />
                   </button>
@@ -290,11 +319,11 @@ const UserCommandsSettings = () => {
               </div>
 
               <label className="block">
-                <span className="mb-1 block text-[11px] text-textMuted">Message it sends</span>
+                <span className="mb-1 block text-[11px] text-textMuted">{t('user-commands-settings-message-label')}</span>
                 <EntryTextarea
                   value={command.expansion}
                   save={saveField(command.id, 'expansion')}
-                  placeholder="What this command sends to chat. Supports {1}, {2}, {*}, {user}, {channel}."
+                  placeholder={t('user-commands-settings-message-placeholder', { tokens: '{1}, {2}, {*}, {user}, {channel}' })}
                   rows={2}
                   className="w-full glass-input text-textPrimary text-sm px-2.5 py-1.5 resize-y"
                   spellCheck={false}
@@ -302,12 +331,12 @@ const UserCommandsSettings = () => {
               </label>
 
               <label className="block">
-                <span className="mb-1 block text-[11px] text-textMuted">Description (optional)</span>
+                <span className="mb-1 block text-[11px] text-textMuted">{t('user-commands-settings-description-label')}</span>
                 <EntryInput
                   type="text"
                   value={command.description ?? ''}
                   save={saveField(command.id, 'description')}
-                  placeholder="Shown next to the command in the picker"
+                  placeholder={t('user-commands-settings-description-placeholder')}
                   maxLength={120}
                   className="w-full glass-input text-textPrimary text-xs px-2.5 py-1.5"
                   spellCheck={false}
@@ -322,7 +351,7 @@ const UserCommandsSettings = () => {
                     onChange={(e) => updateCommand(command.id, { require_slash: e.target.checked })}
                     className="accent-accent"
                   />
-                  Require leading <code className="px-1 py-0.5 bg-glass/40 rounded text-textPrimary">/</code>
+                  <Rich id="user-commands-settings-require-slash" tags={INTRO_TAGS} />
                 </label>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
@@ -331,7 +360,7 @@ const UserCommandsSettings = () => {
                     onChange={(e) => updateCommand(command.id, { also_match_suffix: e.target.checked })}
                     className="accent-accent"
                   />
-                  Also match at end of message
+                  {t('user-commands-settings-also-match-end')}
                 </label>
               </div>
 
@@ -351,7 +380,7 @@ const UserCommandsSettings = () => {
             className="inline-flex items-center gap-2 px-3 py-1.5 text-textSecondary hover:text-textPrimary text-sm transition-colors"
           >
             <Plus size={14} />
-            Add another command
+            {t('user-commands-settings-add-another')}
           </button>
         )}
       </div>

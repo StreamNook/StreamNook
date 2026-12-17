@@ -10,6 +10,7 @@ import type {
     TimeBasedDrop,
 } from '../../types';
 import { Logger } from '../../utils/logger';
+import { t as translate } from '../../i18n';
 import { setAutopilotResumes } from '../../utils/dropsStop';
 import { useWatchDrops } from '../../stores/watchDropsStore';
 import { EMPTY_DROP_STATUS, statusFromView, tierUpdates } from '../../utils/watchDropsStatus';
@@ -335,7 +336,7 @@ async function handleFarmedStreamStall(): Promise<void> {
         const live = await invoke<unknown | null>('check_stream_online', { userLogin });
         if (live === null) {
             store.addToast(
-                `${stream?.user_name || userLogin} went offline, so drop farming paused. Pick another stream to keep earning.`,
+                translate('drop-progress-controller-offline-paused', { name: stream?.user_name || userLogin }),
                 'info',
             );
         }

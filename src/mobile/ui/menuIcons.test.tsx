@@ -3,11 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import { GlassHeart, SubscribeBadge, favoriteLabel } from './menuIcons';
+import { t } from '../../i18n';
 
 describe('favorite glyph and words', () => {
   it('says what a press will do', () => {
-    expect(favoriteLabel(false)).toBe('Favorite');
-    expect(favoriteLabel(true)).toBe('Unfavorite');
+    expect(favoriteLabel(false, t)).toBe('Favorite');
+    expect(favoriteLabel(true, t)).toBe('Unfavorite');
   });
 
   it("is desktop's glass heart when favorited, a quiet outline when not, never a star", () => {

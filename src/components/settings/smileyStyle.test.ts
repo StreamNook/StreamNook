@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   INITIAL_RING,
-  SMILEY_OPEN_FAILED,
-  SMILEY_SWITCH_FAILED,
+  SMILEY_OPEN_FAILED_KEY,
+  SMILEY_SWITCH_FAILED_KEY,
   handleTile,
   orderedSets,
   ringReducer,
@@ -13,6 +13,7 @@ import {
   type SmileySetChoice,
   type SmileyStyle,
 } from './smileyStyle';
+import { t } from '../../i18n';
 
 const face = (id: string, text: string) => ({ id, text, url: `https://cdn/${id}.png` });
 
@@ -83,13 +84,13 @@ describe('tile order and names', () => {
   });
 
   it('names a tile, and says where a locked one leads', () => {
-    expect(tileLabel(choice('robots', 'Robots', true))).toBe('Robots');
-    expect(tileLabel(choice('purple', 'Purple', false))).toBe('Purple, opens Twitch Prime');
+    expect(tileLabel(choice('robots', 'Robots', true), t)).toBe('Robots');
+    expect(tileLabel(choice('purple', 'Purple', false), t)).toBe('Purple, opens Twitch Prime');
   });
 
   it('gives a set without a name a plain one', () => {
-    expect(tileLabel(choice('set:77', '', true))).toBe('Smiley set');
-    expect(tileLabel(choice('set:77', '', false))).toBe('Smiley set, opens Twitch Prime');
+    expect(tileLabel(choice('set:77', '', true), t)).toBe('Smiley set');
+    expect(tileLabel(choice('set:77', '', false), t)).toBe('Smiley set, opens Twitch Prime');
   });
 });
 
@@ -243,7 +244,7 @@ describe('handleTile', () => {
       }),
     });
     await handleTile(view(), 'monkeys', null, d);
-    expect(d.toast).toHaveBeenCalledWith(SMILEY_SWITCH_FAILED);
+    expect(d.toast).toHaveBeenCalledWith(t(SMILEY_SWITCH_FAILED_KEY));
   });
 
   it('opens the Prime page from a locked tile and changes nothing', async () => {
@@ -258,8 +259,8 @@ describe('handleTile', () => {
   it('says so when the browser did not open', async () => {
     const d = deps({ open: vi.fn(async () => false) });
     await handleTile(noPrime(), 'monkeys', null, d);
-    expect(d.toast).toHaveBeenCalledWith(SMILEY_OPEN_FAILED);
-    expect(SMILEY_OPEN_FAILED).toBe('Could not open your browser.');
+    expect(d.toast).toHaveBeenCalledWith(t(SMILEY_OPEN_FAILED_KEY));
+    expect(t(SMILEY_OPEN_FAILED_KEY)).toBe('Could not open your browser.');
   });
 
   it('does nothing on the current tile or while a change is going out', async () => {

@@ -7,6 +7,7 @@ import type { ChatTranslationSettings as ChatTranslationSettingsShape } from '..
 import { BLENDED_AUTO_TRANSLATE_KEY, TARGET_LANGUAGE_OPTIONS, languageName } from '../../utils/chatTranslation';
 import { fieldsIn, setSettingsFields } from '../../utils/settingsFields';
 import { languageProblem, languageSize } from '../../utils/translationCopy';
+import { useT, t as translate, type TranslateFn } from '../../i18n';
 import { Dropdown } from '../ui/Dropdown';
 import { Toggle } from '../ui/Toggle';
 import { Tooltip } from '../ui/Tooltip';
@@ -29,8 +30,8 @@ const LANGUAGE_DROPDOWN_OPTIONS = TARGET_LANGUAGE_OPTIONS.map((opt) => ({
   label: opt.label,
 }));
 
-function channelDisplayName(key: string): string {
-  if (key === BLENDED_AUTO_TRANSLATE_KEY) return 'Blended chat';
+function channelDisplayName(key: string, t: TranslateFn): string {
+  if (key === BLENDED_AUTO_TRANSLATE_KEY) return t('chat-translation-settings-blended-chat');
   return key;
 }
 
@@ -39,26 +40,27 @@ const CHIP =
 
 function getLanguage(language: { code: string; name: string }) {
   void invoke('get_translation_language', { code: language.code }).catch(() => {
-    useAppStore.getState().addToast(`Couldn't get ${language.name}`, 'error');
+    useAppStore.getState().addToast(translate('chat-translation-settings-get-failed', { name: language.name }), 'error');
   });
 }
 
 const FROM_OPTIONS = [
-  { value: 'every' as const, label: 'Every language' },
-  { value: 'only' as const, label: 'Only some' },
-  { value: 'except' as const, label: 'All except' },
+  { value: 'every' as const, labelKey: 'settings-opt-every-language' },
+  { value: 'only' as const, labelKey: 'settings-opt-only-some' },
+  { value: 'except' as const, labelKey: 'settings-opt-all-except' },
 ];
 
 const ICON_BUTTON =
   'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-textSecondary transition-colors disabled:opacity-45';
 
 function LanguageRow({ language }: { language: TranslationLanguage }) {
+  const t = useT();
   const [removing, setRemoving] = useState(false);
   const failed = language.state === 'failed';
   const coming = language.state === 'downloading';
   const detail =
     coming
-      ? `Downloading ${language.percent}%`
+      ? t('chat-translation-settings-downloading', { percent: language.percent })
       : failed
         ? languageProblem(language)
         : languageSize(language.bytes);
@@ -68,7 +70,14 @@ function LanguageRow({ language }: { language: TranslationLanguage }) {
     try {
       await invoke(coming ? 'stop_translation_language' : 'remove_translation_language', { code: language.code });
     } catch {
-      useAppStore.getState().addToast(`Couldn't ${coming ? 'stop' : 'remove'} ${language.name}`, 'error');
+      useAppStore
+        .getState()
+        .addToast(
+          translate(coming ? 'chat-translation-settings-stop-failed' : 'chat-translation-settings-remove-failed', {
+            name: language.name,
+          }),
+          'error',
+        );
     }
     setRemoving(false);
   };
@@ -83,18 +92,22 @@ function LanguageRow({ language }: { language: TranslationLanguage }) {
         </span>
       </div>
       {failed && (
-        <Tooltip content="Try again" side="top">
-          <button type="button" onClick={() => getLanguage(language)} aria-label={`Download ${language.name} again`} className={`${ICON_BUTTON} hover:bg-textPrimary/[0.06] hover:text-textPrimary`}>
+        <Tooltip content={t('common-try-again')} side="top">
+          <button type="button" onClick={() => getLanguage(language)} aria-label={t('chat-translation-settings-download-again', { name: language.name })} className={`${ICON_BUTTON} hover:bg-textPrimary/[0.06] hover:text-textPrimary`}>
             <ArrowClockwise size={13} weight="bold" aria-hidden />
           </button>
         </Tooltip>
       )}
-      <Tooltip content={coming ? 'Stop' : 'Remove from this device'} side="top">
+      <Tooltip content={coming ? t('common-stop') : t('chat-translation-settings-remove-from-device')} side="top">
         <button
           type="button"
           disabled={removing}
           onClick={() => void remove()}
-          aria-label={coming ? `Stop downloading ${language.name}` : `Remove ${language.name}`}
+          aria-label={
+            coming
+              ? t('chat-translation-settings-stop-downloading', { name: language.name })
+              : t('chat-translation-settings-remove-language', { name: language.name })
+          }
           className={`${ICON_BUTTON} hover:bg-error/15 hover:text-error`}
         >
           {coming ? <X size={13} weight="bold" aria-hidden /> : <Trash size={13} weight="bold" aria-hidden />}
@@ -123,6 +136,7 @@ function DeviceLanguages() {
 }
 
 function PickedLanguages({ picked, onChange }: { picked: string[]; onChange: (next: string[]) => void }) {
+  const t = useT();
   const offered = useChatTranslationStore((s) => s.offered);
   const nameOf = (code: string) => offered.find((l) => l.code === code)?.name ?? languageName(code);
   return (
@@ -133,7 +147,7 @@ function PickedLanguages({ picked, onChange }: { picked: string[]; onChange: (ne
           type="button"
           data-translation-picked={code}
           onClick={() => onChange(picked.filter((held) => held !== code))}
-          aria-label={`Take out ${nameOf(code)}`}
+          aria-label={t('chat-translation-settings-take-out', { name: nameOf(code) })}
           className={CHIP}
         >
           <span>{nameOf(code)}</span>
@@ -150,6 +164,7 @@ function PickedLanguages({ picked, onChange }: { picked: string[]; onChange: (ne
 }
 
 export default function ChatTranslationSettings() {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const resetFor = useSettingReset();
   const cfg: Required<ChatTranslationSettingsShape> = {
@@ -164,7 +179,7 @@ export default function ChatTranslationSettings() {
 
   const updateFields = (patch: Partial<ChatTranslationSettingsShape>) => {
     void setSettingsFields(fieldsIn('chat_translation', patch as Record<string, unknown>)).catch(() => {
-      useAppStore.getState().addToast('Could not save translation setting', 'error');
+      useAppStore.getState().addToast(translate('chat-translation-settings-save-failed'), 'error');
     });
   };
 
@@ -173,7 +188,7 @@ export default function ChatTranslationSettings() {
       channel: ch,
       enabled: false,
     }).catch(() => {
-      useAppStore.getState().addToast('Could not update auto-translate channels', 'error');
+      useAppStore.getState().addToast(translate('chat-translation-settings-channels-failed'), 'error');
     });
   };
 
@@ -188,7 +203,7 @@ export default function ChatTranslationSettings() {
         onReset={resetFor(['chat_translation.target_language', 'en'])}
         description={
           cfg.target_language === 'auto' && resolvedTarget
-            ? `The language you read chat in. On this device that is ${languageName(resolvedTarget)}.`
+            ? t('chat-translation-settings-target-device', { name: languageName(resolvedTarget) })
             : 'The language you read chat in.'
         }
         control={
@@ -218,16 +233,16 @@ export default function ChatTranslationSettings() {
       >
         {cfg.auto_translate_channels.length > 0 && (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11.5px] text-textSecondary">Chats you turned on:</span>
+            <span className="text-[11.5px] text-textSecondary">{t('chat-translation-settings-chats-on')}</span>
             {cfg.auto_translate_channels.map((ch) => (
               <button
                 key={ch}
                 type="button"
                 onClick={() => handleRemoveChannel(ch)}
-                aria-label={`Stop translating ${channelDisplayName(ch)}`}
+                aria-label={t('chat-translation-settings-stop-translating', { name: channelDisplayName(ch, t) })}
                 className={CHIP}
               >
-                <span>{channelDisplayName(ch)}</span>
+                <span>{channelDisplayName(ch, t)}</span>
                 <X size={10} weight="bold" aria-hidden />
               </button>
             ))}
@@ -251,7 +266,7 @@ export default function ChatTranslationSettings() {
         control={
           <SegmentedSelect
             value={cfg.auto_translate_from}
-            options={FROM_OPTIONS}
+            options={FROM_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
             onChange={(value) => updateFields({ auto_translate_from: value })}
           />
         }

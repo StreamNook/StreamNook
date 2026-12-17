@@ -302,7 +302,7 @@ export default function AccountIdentityEditor({
                       return wearable ? (
                         button
                       ) : (
-                        <Tooltip key={paint.id} content={wearLater(paint.name)}>
+                        <Tooltip key={paint.id} content={wearLater(paint.name, t)}>
                           <span>{button}</span>
                         </Tooltip>
                       );
@@ -321,7 +321,7 @@ export default function AccountIdentityEditor({
                       const active = badge.id === selectedBadgeId;
                       const wearable = canWear(badge);
                       return (
-                        <Tooltip key={badge.id} content={wearable ? badge.name : wearLater(badge.name)}>
+                        <Tooltip key={badge.id} content={wearable ? badge.name : wearLater(badge.name, t)}>
                         <button
                           onClick={() => pickBadge(badge.id)}
                           disabled={busy || !wearable}

@@ -3,6 +3,7 @@
 // state object, so a stray event changes nothing.
 import type { InertiaOptions } from 'framer-motion';
 import { moveTier, swapTiers } from '../../utils/badgeOrder';
+import type { TranslateFn } from '../../i18n';
 
 export type ReorderMode =
   | { readonly kind: 'idle' }
@@ -158,21 +159,31 @@ export function reorderReduce(state: ReorderState, action: ReorderAction): Reord
   }
 }
 
-export function announceText(a: ReorderAnnounce, labelOf: (id: string) => string, total: number): string {
+export function announceText(
+  a: ReorderAnnounce,
+  labelOf: (id: string) => string,
+  total: number,
+  t: TranslateFn,
+): string {
   switch (a.kind) {
     case 'picked':
-      return `${labelOf(a.id)} picked up, position ${a.position} of ${total}.`;
+      return t('reorder-state-picked', { name: labelOf(a.id), position: a.position, total });
     case 'moved':
-      return `${labelOf(a.id)} moved to position ${a.position} of ${total}.`;
+      return t('reorder-state-moved', { name: labelOf(a.id), position: a.position, total });
     case 'dropped':
-      return `${labelOf(a.id)} dropped at position ${a.position} of ${total}.`;
+      return t('reorder-state-dropped', { name: labelOf(a.id), position: a.position, total });
     case 'restored':
-      return `Move canceled. ${labelOf(a.id)} is back at position ${a.position} of ${total}.`;
+      return t('reorder-state-restored', { name: labelOf(a.id), position: a.position, total });
     case 'selected':
-      return `${labelOf(a.id)} selected. Choose another row to swap with.`;
+      return t('reorder-state-selected', { name: labelOf(a.id) });
     case 'swapped':
-      return `${labelOf(a.id)} and ${labelOf(a.other)} swapped. ${labelOf(a.id)} is at position ${a.position} of ${total}.`;
+      return t('reorder-state-swapped', {
+        name: labelOf(a.id),
+        other: labelOf(a.other),
+        position: a.position,
+        total,
+      });
     case 'swapCanceled':
-      return 'Swap canceled.';
+      return t('reorder-state-swap-canceled');
   }
 }

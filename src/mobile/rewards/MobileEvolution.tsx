@@ -12,9 +12,9 @@ import { Rich } from '../../i18n/Rich';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
 import {
-  AUTO_SWAP_DETAIL,
-  AUTO_SWAP_LABEL,
-  EVOLUTION_CLOSED_TOAST,
+  AUTO_SWAP_DETAIL_KEY,
+  AUTO_SWAP_LABEL_KEY,
+  EVOLUTION_CLOSED_TOAST_KEY,
   endsLabel,
   equipEvolutionLane,
   getEvolutionBoard,
@@ -103,13 +103,14 @@ const LaneRow = ({
   onEquip: () => void;
   onClaim: (groupId: string, instanceId: string) => void;
 }) => {
+  const t = useT();
   const target = laneTarget(lane);
   if (!target) return null;
   const done = lane.current === null;
   const blocked = !done && lane.blocked_by !== null;
   const pickable = lane.can_equip && !equipped && !busy;
   const ready = target.ready_to_claim && target.instance_id;
-  const detail = laneDetail(lane, equipped);
+  const detail = laneDetail(lane, equipped, t);
   const showDays = !done && !blocked && (equipped || target.days_done > 0);
 
   return (
@@ -164,19 +165,20 @@ const LaneRow = ({
 };
 
 const AutoSwapRow = () => {
+  const t = useT();
   const [on, flip] = useAutoSwap();
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
-      aria-label={AUTO_SWAP_LABEL}
+      aria-label={t(AUTO_SWAP_LABEL_KEY)}
       onClick={flip}
       className="mt-2.5 flex w-full items-center gap-3 px-3 py-1 text-left active:opacity-70 transition-opacity"
     >
       <span className="min-w-0 flex-1">
-        <span className="block text-[13px] font-medium text-textPrimary">{AUTO_SWAP_LABEL}</span>
-        <span className="mt-0.5 block text-[11.5px] leading-snug text-textMuted">{AUTO_SWAP_DETAIL}</span>
+        <span className="block text-[13px] font-medium text-textPrimary">{t(AUTO_SWAP_LABEL_KEY)}</span>
+        <span className="mt-0.5 block text-[11.5px] leading-snug text-textMuted">{t(AUTO_SWAP_DETAIL_KEY)}</span>
       </span>
       <span
         aria-hidden
@@ -258,7 +260,7 @@ export function MobileEvolution() {
     setBoard((b) => (b ? (lastBoard = { ...b, tracks: b.tracks.filter((t) => t.track_id !== track.track_id) }) : b));
     try {
       await setEvolutionClosed(track.campaign_id, true);
-      useAppStore.getState().addToast(EVOLUTION_CLOSED_TOAST, 'info', {
+      useAppStore.getState().addToast(translate(EVOLUTION_CLOSED_TOAST_KEY), 'info', {
         label: translate('common-undo'),
         onClick: () => void setEvolutionClosed(track.campaign_id, false),
       });

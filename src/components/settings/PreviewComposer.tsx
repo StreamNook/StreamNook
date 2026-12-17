@@ -10,7 +10,7 @@ import { EmoteDeckButton } from '../chat/EmoteDeckButton';
 import { fanCards } from '../chat/composerHints';
 import { RoomModeIndicator } from '../chat/RoomModeIndicator';
 import { WalletFace, type WalletPoints } from '../chat/ChannelWallet';
-import { DropsChatBarView, PREVIEW_LINE } from '../chat/DropsChatBar';
+import { DropsChatBarView, previewLine } from '../chat/DropsChatBar';
 import EmoteAutocomplete from '../chat/EmoteAutocomplete';
 import EmoteSearchList from '../chat/EmoteSearchList';
 import { SpellcheckUnderlay } from '../chat/SpellcheckUnderlay';
@@ -84,7 +84,7 @@ export function PreviewComposer({
     <>
       {section === 'drops' && dropsOn && (
         <div className="px-2">
-          <DropsChatBarView line={PREVIEW_LINE} open={false} />
+          <DropsChatBarView line={previewLine(t)} open={false} />
         </div>
       )}
       <div
@@ -115,7 +115,7 @@ export function PreviewComposer({
                     cards={fanCards('moment', { slash: true, gifs: true })}
                     moment={null}
                     smiley="😀"
-                    label="Emotes, GIFs and commands"
+                    label={t('preview-composer-emote-deck-label')}
                   />
                 )}
                 <AnimatePresence>

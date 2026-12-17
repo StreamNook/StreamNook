@@ -12,7 +12,8 @@ import {
   turnLabelKey,
   type PictureTurn,
 } from './turnPicture';
-import { useFormat, useT, type TranslateFn } from '../../i18n';
+import { useT, type TranslateFn } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import { SubscribeBadge } from '../ui/menuIcons';
 import { shareText } from '../nativeBridge';
 import { mutedIncludes, setLiveAlert } from '../notifyChannels';
@@ -50,7 +51,7 @@ import { recordedLine, seekTarget } from '../watch/channelMedia';
 import { useChannelSheet } from '../watch/MobileChannelSheet';
 import { createZoomSurface, fillScale, registerZoomSurface, type ZoomSurface } from './videoFill';
 import { useZoomToFill } from './zoomToFill';
-import { ADS_NOTE, pill } from '../watch/verticalView';
+import { ADS_NOTE_KEY, pill } from '../watch/verticalView';
 import { WatchTagArea } from '../watch/WatchTagArea';
 import { liveStreamTags, liveTagsApply } from '../../utils/streamTags';
 
@@ -686,7 +687,7 @@ export const MobilePlayer: React.FC<{
   const changingView = useAppStore((s) => s.changingStreamView);
   const adsNote = useAppStore((s) => s.verticalAdsNote);
   const changeStreamView = useAppStore((s) => s.changeStreamView);
-  const pillWords = viewPill && streamView && !compact ? pill(streamView) : null;
+  const pillWords = viewPill && streamView && !compact ? pill(streamView, t) : null;
   const pillRef = useRef<HTMLSpanElement>(null);
   const closeInHeader = !!onCloseVideo && !!currentStream;
   const uptimeText = formatUptime(liveStartedAt, nowMs);
@@ -1179,7 +1180,7 @@ export const MobilePlayer: React.FC<{
                         {vod.title || currentStream.title}
                       </div>
                     )}
-                    <div className="text-[12px] leading-4 text-white/70 truncate">{recordedLine(vod.recorded_at)}</div>
+                    <div className="text-[12px] leading-4 text-white/70 truncate">{recordedLine(vod.recorded_at, t, fmt)}</div>
                   </>
                 ) : (
                   <>
@@ -1523,7 +1524,7 @@ export const MobilePlayer: React.FC<{
           className="sn-popover pointer-events-none absolute right-3 z-20 max-w-[260px] rounded-2xl px-3 py-2 text-[12.5px] leading-snug text-textPrimary sn-chat-reveal"
           style={{ top: 60 }}
         >
-          {ADS_NOTE}
+          {t(ADS_NOTE_KEY)}
         </div>
       )}
 

@@ -21,6 +21,7 @@ import { features } from '../../../features';
 import type { SevenTVPaint } from '../../../types';
 import type { ChatIdentityBadge } from '../../../types/profileView';
 import { useHoveredTheme } from './profilePreview';
+import { useT } from '../../../i18n';
 
 interface Props {
   profileTheme: string;
@@ -69,6 +70,7 @@ export function ProfileChatPreview({
   chatColor,
   emotes,
 }: Props) {
+  const t = useT();
   const hovered = useHoveredTheme();
   // What you wear, one id per cosmetic, so the piece you just picked plays its
   // swap and the rest hold still. The ids match ChatBadgeIcons' slot ids, with
@@ -150,36 +152,36 @@ export function ProfileChatPreview({
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 max-w-[402px] px-1">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-textMuted">Chat preview</span>
+          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-textMuted">{t('profile-chat-preview-title')}</span>
           {locked && (
             <button
               type="button"
               onClick={() => onGetSupport(lockTier)}
               className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/15 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-200/90 transition-colors hover:bg-amber-400/25"
             >
-              Get {lockTier === 'supporter' ? 'Supporter' : 'Subscriber'}
+              {lockTier === 'supporter' ? t('profile-chat-preview-get-supporter') : t('profile-chat-preview-get-subscriber')}
               <ExternalLink size={9} className="opacity-70" />
             </button>
           )}
         </div>
         <div className="flex items-center gap-1">
           {customTrimmed && (
-            <Tooltip content="Reset to random sample messages" side="top">
+            <Tooltip content={t('profile-chat-preview-reset-tooltip')} side="top">
               <button
                 type="button"
                 onClick={() => {
                   updateCustomText('');
                   setEditing(false);
                 }}
-                aria-label="Reset chat preview text"
+                aria-label={t('profile-chat-preview-reset-aria')}
                 className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-textMuted hover:bg-glass hover:text-textPrimary transition-colors"
               >
                 <RotateCcw size={10} />
-                Reset
+                {t('common-reset')}
               </button>
             </Tooltip>
           )}
-          <Tooltip content={editing ? 'Hide custom text input' : 'Customize preview message'} side="top">
+          <Tooltip content={editing ? t('profile-chat-preview-hide-custom') : t('profile-chat-preview-customize')} side="top">
             <button
               type="button"
               onClick={() => setEditing((v) => !v)}
@@ -191,7 +193,7 @@ export function ProfileChatPreview({
               }`}
             >
               <Pencil size={10} />
-              Custom
+              {t('common-custom')}
             </button>
           </Tooltip>
         </div>
@@ -204,8 +206,8 @@ export function ProfileChatPreview({
             value={customText}
             onChange={(e) => updateCustomText(e.target.value)}
             maxLength={240}
-            placeholder="Type a custom preview message (7TV global emotes work too)..."
-            aria-label="Custom chat preview message"
+            placeholder={t('profile-chat-preview-input-placeholder')}
+            aria-label={t('profile-chat-preview-input-aria')}
             className="w-full rounded-lg border border-borderSubtle bg-glass/60 px-2.5 py-1.5 text-xs text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
           />
         </div>

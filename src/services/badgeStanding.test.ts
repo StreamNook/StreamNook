@@ -9,6 +9,10 @@ import {
   watchTimeLabel,
   windowStatusAt,
 } from './badgeStanding';
+import { t } from '../i18n';
+import { formatNow } from '../i18n/format';
+
+const fmt = formatNow();
 
 const HOUR = 3_600_000;
 
@@ -52,51 +56,51 @@ describe('refetchDelay', () => {
 
 describe('earnChipText', () => {
   it('reads each kind of step as a short chip', () => {
-    expect(earnChipText({ kind: 'watch', minutes: 30, days: null })).toBe('30 min');
-    expect(earnChipText({ kind: 'watch', minutes: 60, days: null })).toBe('1 hr');
-    expect(earnChipText({ kind: 'watch', minutes: 20, days: 3 })).toBe('20 min × 3d');
-    expect(earnChipText({ kind: 'watch', minutes: null, days: null })).toBe('Watch');
-    expect(earnChipText({ kind: 'subscribe', count: null })).toBe('Sub');
-    expect(earnChipText({ kind: 'subscribe', count: 2 })).toBe('2 subs');
-    expect(earnChipText({ kind: 'purchase', ticket: true })).toBe('Ticket');
-    expect(earnChipText({ kind: 'purchase', ticket: false })).toBe('Paid');
-    expect(earnChipText({ kind: 'other' })).toBe('Special');
+    expect(earnChipText({ kind: 'watch', minutes: 30, days: null }, t)).toBe('30 min');
+    expect(earnChipText({ kind: 'watch', minutes: 60, days: null }, t)).toBe('1 hr');
+    expect(earnChipText({ kind: 'watch', minutes: 20, days: 3 }, t)).toBe('20 min × 3d');
+    expect(earnChipText({ kind: 'watch', minutes: null, days: null }, t)).toBe('Watch');
+    expect(earnChipText({ kind: 'subscribe', count: null }, t)).toBe('Sub');
+    expect(earnChipText({ kind: 'subscribe', count: 2 }, t)).toBe('2 subs');
+    expect(earnChipText({ kind: 'purchase', ticket: true }, t)).toBe('Ticket');
+    expect(earnChipText({ kind: 'purchase', ticket: false }, t)).toBe('Paid');
+    expect(earnChipText({ kind: 'other' }, t)).toBe('Special');
   });
 
   it('spells the step out for the tooltip', () => {
-    expect(earnChipHint({ kind: 'watch', minutes: 20, days: 3 })).toBe('Watch 20 min on 3 different days');
-    expect(earnChipHint({ kind: 'purchase', ticket: true })).toBe('Granted with a ticket purchase');
+    expect(earnChipHint({ kind: 'watch', minutes: 20, days: 3 }, t)).toBe('Watch 20 min on 3 different days');
+    expect(earnChipHint({ kind: 'purchase', ticket: true }, t)).toBe('Granted with a ticket purchase');
   });
 });
 
 describe('timeLeftLabel', () => {
   it('counts down in days, then hours', () => {
-    expect(timeLeftLabel(3 * 24 * HOUR, 0)).toBe('3d left');
-    expect(timeLeftLabel(5 * HOUR, 0)).toBe('5h left');
-    expect(timeLeftLabel(HOUR / 2, 0)).toBe('ends soon');
-    expect(timeLeftLabel(null, 0)).toBe('');
+    expect(timeLeftLabel(3 * 24 * HOUR, t, 0)).toBe('3d left');
+    expect(timeLeftLabel(5 * HOUR, t, 0)).toBe('5h left');
+    expect(timeLeftLabel(HOUR / 2, t, 0)).toBe('ends soon');
+    expect(timeLeftLabel(null, t, 0)).toBe('');
   });
 });
 
 describe('closesInLabel', () => {
   it('finishes a sentence', () => {
-    expect(closesInLabel(3 * 24 * HOUR, 0)).toBe('in 3d');
-    expect(closesInLabel(5 * HOUR, 0)).toBe('in 5h');
-    expect(closesInLabel(HOUR / 2, 0)).toBe('soon');
-    expect(closesInLabel(null, 0)).toBe('');
+    expect(closesInLabel(3 * 24 * HOUR, t, 0)).toBe('in 3d');
+    expect(closesInLabel(5 * HOUR, t, 0)).toBe('in 5h');
+    expect(closesInLabel(HOUR / 2, t, 0)).toBe('soon');
+    expect(closesInLabel(null, t, 0)).toBe('');
   });
 });
 
 describe('catch-up labels', () => {
   it('prices subs in dollars', () => {
-    expect(usdLabel(3 * 599)).toBe('$17.97');
-    expect(usdLabel(0)).toBe('$0.00');
+    expect(usdLabel(3 * 599, fmt)).toBe('$17.97');
+    expect(usdLabel(0, fmt)).toBe('$0.00');
   });
   it('reads watch time at a glance', () => {
-    expect(watchTimeLabel(45)).toBe('45m');
-    expect(watchTimeLabel(120)).toBe('2h');
-    expect(watchTimeLabel(380)).toBe('6h 20m');
-    expect(watchTimeLabel(51 * 60)).toBe('2d 3h');
-    expect(watchTimeLabel(72 * 60)).toBe('3d');
+    expect(watchTimeLabel(45, t)).toBe('45m');
+    expect(watchTimeLabel(120, t)).toBe('2h');
+    expect(watchTimeLabel(380, t)).toBe('6h 20m');
+    expect(watchTimeLabel(51 * 60, t)).toBe('2d 3h');
+    expect(watchTimeLabel(72 * 60, t)).toBe('3d');
   });
 });

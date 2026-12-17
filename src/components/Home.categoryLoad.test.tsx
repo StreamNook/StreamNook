@@ -473,13 +473,13 @@ describe('Home when the selected category changes', () => {
     // B's header and B's loading state at once: nothing of A is left under it.
     expect(titleBar()!.textContent).toBe('Beta');
     expect(text()).not.toContain('alpha_streamer');
-    expect(text()).toContain('Loading streams...');
+    expect(text()).toContain('Loading streams…');
     expect(callsOf('get_streams_by_game').map((c) => c.args?.gameId)).toEqual(['1', '2']);
     expect(callsOf('get_category_info').map((c) => c.args?.gameName)).toEqual(['Alpha', 'Beta']);
 
     await answer(lastCall('get_streams_by_game', forId('2')), [[stream('b1', 'beta_streamer')], null]);
     expect(text()).toContain('beta_streamer');
-    expect(text()).not.toContain('Loading streams...');
+    expect(text()).not.toContain('Loading streams…');
   });
 
   it('drops a late answer for A once B is showing', async () => {
@@ -496,7 +496,7 @@ describe('Home when the selected category changes', () => {
     expect(text()).not.toContain('alpha_streamer');
     expect(text()).not.toContain('Alpha Late Header');
     expect(titleBar()!.textContent).toBe('Beta');
-    expect(text()).toContain('Loading streams...');
+    expect(text()).toContain('Loading streams…');
 
     await answer(lastCall('get_streams_by_game', forId('2')), [[stream('b1', 'beta_streamer')], null]);
     expect(text()).toContain('beta_streamer');
@@ -516,11 +516,11 @@ describe('Home when the selected category changes', () => {
     // Same key, older token: the key alone cannot tell these two loads apart.
     await answer(firstA, [[stream('old', 'first_try_streamer')], null]);
     expect(text()).not.toContain('first_try_streamer');
-    expect(text()).toContain('Loading streams...');
+    expect(text()).toContain('Loading streams…');
 
     await answer(secondA, [[stream('new', 'second_try_streamer')], null]);
     expect(text()).toContain('second_try_streamer');
-    expect(text()).not.toContain('Loading streams...');
+    expect(text()).not.toContain('Loading streams…');
   });
 
   it('a failed streams answer ends the spinner for the current category, and a stale failure does nothing', async () => {
@@ -531,22 +531,22 @@ describe('Home when the selected category changes', () => {
 
     // A's failure arrives after B is up: it must not clear B's spinner or empty B's list.
     await refuse(staleA, new Error('late failure'));
-    expect(text()).toContain('Loading streams...');
+    expect(text()).toContain('Loading streams…');
 
     await refuse(lastCall('get_streams_by_game', forId('2')), new Error('down'));
-    expect(text()).not.toContain('Loading streams...');
-    expect(text()).toContain('No Live Streams');
+    expect(text()).not.toContain('Loading streams…');
+    expect(text()).toContain('No live streams');
   });
 
   it('a fresh mount adopts the selection and its answer clears the spinner', async () => {
     await setStore({ homeSelectedCategory: ALPHA, homeActiveTab: 'category', isHomeActive: true });
     await mount();
-    expect(text()).toContain('Loading streams...');
+    expect(text()).toContain('Loading streams…');
     await answer(lastCall('get_streams_by_game'), [[stream('a1', 'alpha_streamer')], null]);
     // A loader that read the ref before the pass wrote it, or a ref written at
     // the end of the pass, drops this answer and the spinner stays.
     expect(text()).toContain('alpha_streamer');
-    expect(text()).not.toContain('Loading streams...');
+    expect(text()).not.toContain('Loading streams…');
     expect(callsOf('get_streams_by_game')).toHaveLength(1);
   });
 
@@ -568,11 +568,11 @@ describe('Home when the selected category changes', () => {
     expect(callsOf('get_category_info').map((c) => c.args?.gameName)).toEqual(['Alpha', 'Gamma']);
     await answer(lateA, [[stream('a1', 'alpha_streamer')], null]);
     expect(text()).not.toContain('alpha_streamer');
-    expect(text()).toContain('Loading streams...');
+    expect(text()).toContain('Loading streams…');
 
     await answer(lastCall('get_streams_by_game', forId('77')), [[stream('g1', 'gamma_streamer')], null]);
     expect(text()).toContain('gamma_streamer');
-    expect(text()).not.toContain('Loading streams...');
+    expect(text()).not.toContain('Loading streams…');
   });
 
   it('a name that arrives while the page was away is a return, so the streams load again', async () => {

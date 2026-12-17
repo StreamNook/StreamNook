@@ -77,51 +77,60 @@ export const ACTION_ICONS: Record<AutomationAction['kind'], LucideIcon> = {
   leave_chat: LogOut,
 };
 
-/** Where each step sits in the Add a step menu, and the line under its name. */
-export const ACTION_MENU: Record<AutomationAction['kind'], { section: string; help: string }> = {
-  reply: { section: 'In chat', help: 'Answer the message that set it off' },
-  send: { section: 'In chat', help: 'A line in this chat or another' },
-  whisper: { section: 'In chat', help: 'A private message' },
-  announce: { section: 'In chat', help: 'A colored announcement' },
-  command: { section: 'In chat', help: 'Title, category, marker and more' },
-  shoutout: { section: 'In chat', help: 'Shout out who set it off' },
-  pin: { section: 'Moderate', help: 'Pin the message' },
-  timeout: { section: 'Moderate', help: 'Time out who sent it' },
-  delete: { section: 'Moderate', help: 'Delete the message' },
-  notify: { section: 'Just for you', help: 'A card here, or a system notification' },
-  speak: { section: 'Just for you', help: 'Read out loud on this device' },
-  highlight: { section: 'Just for you', help: 'Tint the message in your chat' },
-  log: { section: 'Just for you', help: 'Write it to Activity, or a file' },
-  wait: { section: 'More', help: 'Pause before the next step' },
-  join_chat: { section: 'More', help: 'Keep a chat joined for rules' },
-  leave_chat: { section: 'More', help: 'Stop keeping a chat joined' },
+export type ActionMenuSection = 'chat' | 'moderate' | 'you' | 'more';
+
+/** Where each step sits in the Add a step menu, and the catalog key of the line under its name. */
+export const ACTION_MENU: Record<AutomationAction['kind'], { section: ActionMenuSection; helpKey: string }> = {
+  reply: { section: 'chat', helpKey: 'labels-help-reply' },
+  send: { section: 'chat', helpKey: 'labels-help-send' },
+  whisper: { section: 'chat', helpKey: 'labels-help-whisper' },
+  announce: { section: 'chat', helpKey: 'labels-help-announce' },
+  command: { section: 'chat', helpKey: 'labels-help-command' },
+  shoutout: { section: 'chat', helpKey: 'labels-help-shoutout' },
+  pin: { section: 'moderate', helpKey: 'labels-help-pin' },
+  timeout: { section: 'moderate', helpKey: 'labels-help-timeout' },
+  delete: { section: 'moderate', helpKey: 'labels-help-delete' },
+  notify: { section: 'you', helpKey: 'labels-help-notify' },
+  speak: { section: 'you', helpKey: 'labels-help-speak' },
+  highlight: { section: 'you', helpKey: 'labels-help-highlight' },
+  log: { section: 'you', helpKey: 'labels-help-log' },
+  wait: { section: 'more', helpKey: 'labels-help-wait' },
+  join_chat: { section: 'more', helpKey: 'labels-help-join-chat' },
+  leave_chat: { section: 'more', helpKey: 'labels-help-leave-chat' },
 };
 
-export const ACTION_MENU_SECTIONS = ['In chat', 'Moderate', 'Just for you', 'More'];
+export const ACTION_MENU_SECTIONS: ActionMenuSection[] = ['chat', 'moderate', 'you', 'more'];
 
-export const ROLE_ITEMS: { id: AutomationSenderRole; label: string }[] = [
-  { id: 'broadcaster', label: 'The streamer' },
-  { id: 'moderator', label: 'Moderators' },
-  { id: 'vip', label: 'VIPs' },
-  { id: 'subscriber', label: 'Subscribers' },
-  { id: 'viewer', label: 'Everyone else' },
+export const ACTION_SECTION_KEYS: Record<ActionMenuSection, string> = {
+  chat: 'labels-section-in-chat',
+  moderate: 'labels-section-moderate',
+  you: 'labels-section-just-for-you',
+  more: 'common-more',
+};
+
+export const ROLE_ITEMS: { id: AutomationSenderRole; labelKey: string }[] = [
+  { id: 'broadcaster', labelKey: 'labels-role-broadcaster' },
+  { id: 'moderator', labelKey: 'labels-role-moderator' },
+  { id: 'vip', labelKey: 'labels-role-vip' },
+  { id: 'subscriber', labelKey: 'labels-role-subscriber' },
+  { id: 'viewer', labelKey: 'labels-role-viewer' },
 ];
 
-export const EVENT_ITEMS: { id: AutomationEventKind; label: string }[] = [
-  { id: 'sub', label: 'New subs' },
-  { id: 'resub', label: 'Resubs' },
-  { id: 'gift', label: 'Gifted subs' },
-  { id: 'gift_bomb', label: 'Gift bombs' },
-  { id: 'raid', label: 'Raids' },
-  { id: 'cheer', label: 'Cheers' },
-  { id: 'announcement', label: 'Announcements' },
-  { id: 'super_chat', label: 'Super Chats' },
-  { id: 'super_sticker', label: 'Super Stickers' },
-  { id: 'membership', label: 'New members' },
-  { id: 'member_gift', label: 'Gifted memberships' },
-  { id: 'tiktok_gift', label: 'Gifts' },
-  { id: 'tiktok_follow', label: 'Follows' },
-  { id: 'tiktok_share', label: 'Shares' },
+export const EVENT_ITEMS: { id: AutomationEventKind; labelKey: string }[] = [
+  { id: 'sub', labelKey: 'labels-event-sub' },
+  { id: 'resub', labelKey: 'labels-event-resub' },
+  { id: 'gift', labelKey: 'labels-event-gift' },
+  { id: 'gift_bomb', labelKey: 'labels-event-gift-bomb' },
+  { id: 'raid', labelKey: 'labels-event-raid' },
+  { id: 'cheer', labelKey: 'labels-event-cheer' },
+  { id: 'announcement', labelKey: 'labels-event-announcement' },
+  { id: 'super_chat', labelKey: 'labels-event-super-chat' },
+  { id: 'super_sticker', labelKey: 'labels-event-super-sticker' },
+  { id: 'membership', labelKey: 'labels-event-membership' },
+  { id: 'member_gift', labelKey: 'labels-event-member-gift' },
+  { id: 'tiktok_gift', labelKey: 'labels-event-tiktok-gift' },
+  { id: 'tiktok_follow', labelKey: 'labels-event-tiktok-follow' },
+  { id: 'tiktok_share', labelKey: 'labels-event-tiktok-share' },
 ];
 
 /** The platforms, in the order the editor shows them (a plain switch beside the platform's own logo). */
@@ -132,57 +141,57 @@ export const PLATFORM_ITEMS: { id: AutomationPlatform; label: string }[] = [
   { id: 'tiktok', label: 'TikTok' },
 ];
 
-export const ACTION_NAMES: Record<AutomationAction['kind'], string> = {
-  reply: 'Reply',
-  send: 'Post a message',
-  notify: 'Notify me',
-  speak: 'Say it out loud',
-  highlight: 'Highlight the message',
-  command: 'Run a command',
-  whisper: 'Whisper',
-  timeout: 'Time them out',
-  delete: 'Delete the message',
-  pin: 'Pin the message',
-  announce: 'Announce',
-  shoutout: 'Shout them out',
-  join_chat: 'Keep a chat joined',
-  leave_chat: 'Stop keeping a chat joined',
-  wait: 'Wait',
-  log: 'Log it',
+export const ACTION_NAME_KEYS: Record<AutomationAction['kind'], string> = {
+  reply: 'labels-action-name-reply',
+  send: 'labels-action-name-send',
+  notify: 'labels-action-name-notify',
+  speak: 'labels-action-name-speak',
+  highlight: 'labels-action-name-highlight',
+  command: 'labels-action-name-command',
+  whisper: 'labels-action-name-whisper',
+  timeout: 'labels-action-name-timeout',
+  delete: 'labels-action-name-delete',
+  pin: 'labels-action-name-pin',
+  announce: 'labels-action-name-announce',
+  shoutout: 'labels-action-name-shoutout',
+  join_chat: 'labels-action-name-join-chat',
+  leave_chat: 'labels-action-name-leave-chat',
+  wait: 'labels-action-name-wait',
+  log: 'labels-action-name-log',
 };
 
-/** An action's word before its text in a preview or a Try it result. */
-export const ACTION_WORDS: Record<AutomationAction['kind'], string> = {
-  reply: 'Reply',
-  send: 'Post',
-  notify: 'Notify',
-  speak: 'Say',
-  highlight: 'Highlight',
-  command: 'Run',
-  whisper: 'Whisper',
-  timeout: 'Time out',
-  delete: 'Delete',
-  pin: 'Pin',
-  announce: 'Announce',
-  shoutout: 'Shout out',
-  join_chat: 'Join',
-  leave_chat: 'Leave',
-  wait: 'Wait',
-  log: 'Log',
+/** The catalog key of an action's word before its text in a preview or a Try it result. */
+export const ACTION_WORD_KEYS: Record<AutomationAction['kind'], string> = {
+  reply: 'labels-action-word-reply',
+  send: 'labels-action-word-send',
+  notify: 'labels-action-word-notify',
+  speak: 'labels-action-word-speak',
+  highlight: 'labels-action-word-highlight',
+  command: 'labels-action-word-command',
+  whisper: 'labels-action-word-whisper',
+  timeout: 'labels-action-word-timeout',
+  delete: 'labels-action-word-delete',
+  pin: 'labels-action-word-pin',
+  announce: 'labels-action-word-announce',
+  shoutout: 'labels-action-word-shoutout',
+  join_chat: 'labels-action-word-join',
+  leave_chat: 'labels-action-word-leave',
+  wait: 'labels-action-word-wait',
+  log: 'labels-action-word-log',
 };
 
-export const P2_TRIGGERS: { value: 'whisper' | 'timer' | 'clock' | 'uptime' | 'delay'; label: string }[] = [
-  { value: 'whisper', label: 'A whisper' },
-  { value: 'timer', label: 'Every so often' },
-  { value: 'clock', label: 'At a time' },
-  { value: 'uptime', label: 'When the stream reaches' },
-  { value: 'delay', label: 'After the chat opens' },
+export const P2_TRIGGERS: { value: 'whisper' | 'timer' | 'clock' | 'uptime' | 'delay'; labelKey: string }[] = [
+  { value: 'whisper', labelKey: 'labels-trigger-whisper' },
+  { value: 'timer', labelKey: 'labels-trigger-timer' },
+  { value: 'clock', labelKey: 'labels-trigger-clock' },
+  { value: 'uptime', labelKey: 'labels-trigger-uptime' },
+  { value: 'delay', labelKey: 'labels-trigger-delay' },
 ];
 
-export const ANNOUNCE_COLORS: { value: 'primary' | 'blue' | 'green' | 'orange' | 'purple'; label: string }[] = [
-  { value: 'primary', label: 'Default' },
-  { value: 'blue', label: 'Blue' },
-  { value: 'green', label: 'Green' },
-  { value: 'orange', label: 'Orange' },
-  { value: 'purple', label: 'Purple' },
+export const ANNOUNCE_COLORS: { value: 'primary' | 'blue' | 'green' | 'orange' | 'purple'; labelKey: string }[] = [
+  { value: 'primary', labelKey: 'common-default' },
+  { value: 'blue', labelKey: 'labels-color-blue' },
+  { value: 'green', labelKey: 'labels-color-green' },
+  { value: 'orange', labelKey: 'labels-color-orange' },
+  { value: 'purple', labelKey: 'labels-color-purple' },
 ];

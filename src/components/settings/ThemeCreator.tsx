@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Dropdown } from '../ui/Dropdown';
 import { ChevronDown, ChevronRight, Palette, Trash2, Save, X, Wand2 } from 'lucide-react';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import { useAppStore } from '../../stores/AppStore';
 import ThemeColorPicker from '../ThemeColorPicker';
 import { Tooltip } from '../ui/Tooltip';
@@ -25,10 +27,10 @@ interface ThemeCreatorProps {
 
 interface ColorSection {
   id: string;
-  name: string;
+  nameKey: string;
   colors: Array<{
     key: keyof CustomThemePalette | string;
-    label: string;
+    labelKey: string;
     path?: string[]; // For nested properties like highlight.pink
   }>;
 }
@@ -36,84 +38,86 @@ interface ColorSection {
 const COLOR_SECTIONS: ColorSection[] = [
   {
     id: 'core',
-    name: 'Core Colors',
+    nameKey: 'theme-creator-section-core',
     colors: [
-      { key: 'background', label: 'Background' },
-      { key: 'backgroundSecondary', label: 'Background Secondary' },
-      { key: 'backgroundTertiary', label: 'Background Tertiary' },
+      { key: 'background', labelKey: 'theme-creator-color-background' },
+      { key: 'backgroundSecondary', labelKey: 'theme-creator-color-background-secondary' },
+      { key: 'backgroundTertiary', labelKey: 'theme-creator-color-background-tertiary' },
     ],
   },
   {
     id: 'surface',
-    name: 'Surface Colors',
+    nameKey: 'theme-creator-section-surface',
     colors: [
-      { key: 'surface', label: 'Surface' },
-      { key: 'surfaceHover', label: 'Surface Hover' },
-      { key: 'surfaceActive', label: 'Surface Active' },
+      { key: 'surface', labelKey: 'theme-creator-color-surface' },
+      { key: 'surfaceHover', labelKey: 'theme-creator-color-surface-hover' },
+      { key: 'surfaceActive', labelKey: 'theme-creator-color-surface-active' },
     ],
   },
   {
     id: 'text',
-    name: 'Text Colors',
+    nameKey: 'theme-creator-section-text',
     colors: [
-      { key: 'textPrimary', label: 'Text Primary' },
-      { key: 'textSecondary', label: 'Text Secondary' },
-      { key: 'textMuted', label: 'Text Muted' },
+      { key: 'textPrimary', labelKey: 'theme-creator-color-text-primary' },
+      { key: 'textSecondary', labelKey: 'theme-creator-color-text-secondary' },
+      { key: 'textMuted', labelKey: 'theme-creator-color-text-muted' },
     ],
   },
   {
     id: 'accent',
-    name: 'Accent Colors',
+    nameKey: 'theme-creator-section-accent',
     colors: [
-      { key: 'accent', label: 'Accent' },
-      { key: 'accentHover', label: 'Accent Hover' },
-      { key: 'accentMuted', label: 'Accent Muted' },
+      { key: 'accent', labelKey: 'theme-creator-color-accent' },
+      { key: 'accentHover', labelKey: 'theme-creator-color-accent-hover' },
+      { key: 'accentMuted', labelKey: 'theme-creator-color-accent-muted' },
     ],
   },
   {
     id: 'border',
-    name: 'Border Colors',
+    nameKey: 'theme-creator-section-border',
     colors: [
-      { key: 'border', label: 'Border' },
-      { key: 'borderLight', label: 'Border Light' },
-      { key: 'borderSubtle', label: 'Border Subtle' },
+      { key: 'border', labelKey: 'theme-creator-color-border' },
+      { key: 'borderLight', labelKey: 'theme-creator-color-border-light' },
+      { key: 'borderSubtle', labelKey: 'theme-creator-color-border-subtle' },
     ],
   },
   {
     id: 'semantic',
-    name: 'Semantic Colors',
+    nameKey: 'theme-creator-section-semantic',
     colors: [
-      { key: 'success', label: 'Success' },
-      { key: 'warning', label: 'Warning' },
-      { key: 'error', label: 'Error' },
-      { key: 'info', label: 'Info' },
+      { key: 'success', labelKey: 'theme-creator-color-success' },
+      { key: 'warning', labelKey: 'theme-creator-color-warning' },
+      { key: 'error', labelKey: 'theme-creator-color-error' },
+      { key: 'info', labelKey: 'theme-creator-color-info' },
     ],
   },
   {
     id: 'scrollbar',
-    name: 'Scrollbar',
+    nameKey: 'theme-creator-section-scrollbar',
     colors: [
-      { key: 'scrollbarThumb', label: 'Scrollbar Thumb' },
-      { key: 'scrollbarTrack', label: 'Scrollbar Track' },
+      { key: 'scrollbarThumb', labelKey: 'theme-creator-color-scrollbar-thumb' },
+      { key: 'scrollbarTrack', labelKey: 'theme-creator-color-scrollbar-track' },
     ],
   },
   {
     id: 'highlight',
-    name: 'Highlight Colors',
+    nameKey: 'theme-creator-section-highlight',
     colors: [
-      { key: 'highlight.pink', label: 'Pink', path: ['highlight', 'pink'] },
-      { key: 'highlight.purple', label: 'Purple', path: ['highlight', 'purple'] },
-      { key: 'highlight.blue', label: 'Blue', path: ['highlight', 'blue'] },
-      { key: 'highlight.cyan', label: 'Cyan', path: ['highlight', 'cyan'] },
-      { key: 'highlight.green', label: 'Green', path: ['highlight', 'green'] },
-      { key: 'highlight.yellow', label: 'Yellow', path: ['highlight', 'yellow'] },
-      { key: 'highlight.orange', label: 'Orange', path: ['highlight', 'orange'] },
-      { key: 'highlight.red', label: 'Red', path: ['highlight', 'red'] },
+      { key: 'highlight.pink', labelKey: 'theme-creator-color-pink', path: ['highlight', 'pink'] },
+      { key: 'highlight.purple', labelKey: 'theme-creator-color-purple', path: ['highlight', 'purple'] },
+      { key: 'highlight.blue', labelKey: 'theme-creator-color-blue', path: ['highlight', 'blue'] },
+      { key: 'highlight.cyan', labelKey: 'theme-creator-color-cyan', path: ['highlight', 'cyan'] },
+      { key: 'highlight.green', labelKey: 'theme-creator-color-green', path: ['highlight', 'green'] },
+      { key: 'highlight.yellow', labelKey: 'theme-creator-color-yellow', path: ['highlight', 'yellow'] },
+      { key: 'highlight.orange', labelKey: 'theme-creator-color-orange', path: ['highlight', 'orange'] },
+      { key: 'highlight.red', labelKey: 'theme-creator-color-red', path: ['highlight', 'red'] },
     ],
   },
 ];
 
 const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorProps) => {
+  const t = useT();
+  const fmt = useFormat();
   const settings = useAppStore((s) => s.settings);
   
   const getInitialPalette = (): CustomThemePalette => {
@@ -150,7 +154,7 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
   const restoreOriginalTheme = () => {
     const originalId = settings.theme || 'winters-glass';
     const customThemes = settings.custom_themes || [];
-    const customTheme = customThemes.find((t) => t.id === originalId);
+    const customTheme = customThemes.find((custom) => custom.id === originalId);
     
     if (customTheme) {
       applyTheme(customThemeToTheme(customTheme));
@@ -252,10 +256,10 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
           </div>
           <div>
             <h3 className="text-lg font-semibold text-textPrimary">
-              {editingTheme ? 'Edit Theme' : 'Create Custom Theme'}
+              {editingTheme ? t('theme-creator-edit-title') : t('theme-creator-create-title')}
             </h3>
             <p className="text-xs text-textMuted">
-              Customize every color to create your perfect aesthetic
+              {t('theme-creator-subtitle')}
             </p>
           </div>
         </div>
@@ -269,13 +273,13 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
 
       <div>
         <label className="block text-sm font-medium text-textPrimary mb-2">
-          Theme Name
+          {t('theme-creator-name')}
         </label>
         <input
           type="text"
           value={themeName}
           onChange={(e) => setThemeName(e.target.value)}
-          placeholder="My Custom Theme"
+          placeholder={t('theme-creator-name-placeholder')}
           className="w-full px-4 py-2.5 glass-input text-textPrimary text-sm"
         />
       </div>
@@ -283,23 +287,23 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
       {!editingTheme && (
         <div>
           <label className="block text-sm font-medium text-textPrimary mb-2">
-            Start from Base Theme
+            {t('theme-creator-base')}
           </label>
           <div className="flex items-center gap-3">
             <Dropdown
               value={baseThemeId}
               onChange={handleBaseThemeChange}
               className="flex-1"
-              ariaLabel="Base theme"
+              ariaLabel={t('theme-creator-base-label')}
               options={baseThemes.map((theme) => ({ value: theme.id, label: theme.name }))}
             />
-            <Tooltip content="Reset to base theme" side="top">
+            <Tooltip content={t('theme-creator-reset-tooltip')} side="top">
             <button
               onClick={() => handleBaseThemeChange(baseThemeId)}
               className="px-4 py-2.5 glass-button text-textSecondary hover:text-textPrimary flex items-center gap-2"
             >
               <Wand2 size={16} />
-              Reset
+              {t('common-reset')}
             </button>
             </Tooltip>
           </div>
@@ -313,7 +317,7 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
               onClick={() => toggleSection(section.id)}
               className="w-full flex items-center justify-between p-3 hover:bg-glass-hover transition-colors"
             >
-              <span className="text-sm font-medium text-textPrimary">{section.name}</span>
+              <span className="text-sm font-medium text-textPrimary">{t(section.nameKey)}</span>
               {expandedSections.has(section.id) ? (
                 <ChevronDown size={16} className="text-textMuted" />
               ) : (
@@ -326,7 +330,7 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
                 {section.colors.map((colorDef) => (
                   <ThemeColorPicker
                     key={colorDef.key}
-                    label={colorDef.label}
+                    label={t(colorDef.labelKey)}
                     color={getColorValue(colorDef.key, colorDef.path)}
                     onChange={(value) => setColorValue(colorDef.key, value, colorDef.path)}
                     showOpacity={true}
@@ -342,7 +346,7 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
             onClick={() => toggleSection('glass')}
             className="w-full flex items-center justify-between p-3 hover:bg-glass-hover transition-colors"
           >
-            <span className="text-sm font-medium text-textPrimary">Glass Effect</span>
+            <span className="text-sm font-medium text-textPrimary">{t('theme-creator-glass-effect')}</span>
             {expandedSections.has('glass') ? (
               <ChevronDown size={16} className="text-textMuted" />
             ) : (
@@ -354,7 +358,7 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
             <div className="p-3 pt-0 space-y-4 border-t border-borderSubtle">
               <div>
                 <label className="text-sm text-textSecondary mb-2 block">
-                  Glass Opacity: {parseFloat(palette.glassOpacity) * 100}%
+                  {t('theme-creator-glass-opacity', { value: fmt.percent(parseFloat(palette.glassOpacity)) })}
                 </label>
                 <input
                   type="range"
@@ -368,7 +372,7 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
               </div>
               <div>
                 <label className="text-sm text-textSecondary mb-2 block">
-                  Glass Hover Opacity: {parseFloat(palette.glassHoverOpacity) * 100}%
+                  {t('theme-creator-glass-hover-opacity', { value: fmt.percent(parseFloat(palette.glassHoverOpacity)) })}
                 </label>
                 <input
                   type="range"
@@ -382,7 +386,7 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
               </div>
               <div>
                 <label className="text-sm text-textSecondary mb-2 block">
-                  Glass Active Opacity: {parseFloat(palette.glassActiveOpacity) * 100}%
+                  {t('theme-creator-glass-active-opacity', { value: fmt.percent(parseFloat(palette.glassActiveOpacity)) })}
                 </label>
                 <input
                   type="range"
@@ -406,7 +410,7 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
             className="px-4 py-2 text-sm text-error hover:bg-error/10 rounded-lg transition-colors flex items-center gap-2"
           >
             <Trash2 size={16} />
-            Delete Theme
+            {t('theme-creator-delete')}
           </button>
         ) : (
           <div />
@@ -417,7 +421,7 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
             onClick={handleCancel}
             className="px-4 py-2 text-sm text-textSecondary hover:text-textPrimary hover:bg-glass rounded-lg transition-colors"
           >
-            Cancel
+            {t('common-cancel')}
           </button>
           <button
             onClick={handleSave}
@@ -425,14 +429,14 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
             className="px-4 py-2 glass-button text-sm font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Save size={16} />
-            {editingTheme ? 'Update Theme' : 'Save Theme'}
+            {editingTheme ? t('theme-creator-update') : t('theme-creator-save')}
           </button>
         </div>
       </div>
 
       {hasChanges && (
         <p className="text-xs text-textMuted text-center">
-          ✨ Changes are previewed live. Save to keep your theme.
+          {t('theme-creator-preview-note')}
         </p>
       )}
     </div>

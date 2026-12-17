@@ -13,6 +13,8 @@ import {
   skipTarget,
   type MediaRow,
 } from './channelMedia';
+import { t } from '../../i18n';
+import { formatNow } from '../../i18n/format';
 
 const row = (over: Partial<MediaRow> = {}): MediaRow => ({
   kind: 'video',
@@ -59,8 +61,8 @@ describe('the Channel sheet, as the iPhone lists it', () => {
   });
 
   it('says what an empty shelf holds', () => {
-    expect(emptyLine({ tab: 'videos', kind: 'archive', sort: 'recent' })).toBe('No past broadcasts yet');
-    expect(emptyLine({ tab: 'clips', period: '30d' })).toBe('No clips in this period');
+    expect(emptyLine({ tab: 'videos', kind: 'archive', sort: 'recent' }, t)).toBe('No past broadcasts yet');
+    expect(emptyLine({ tab: 'clips', period: '30d' }, t)).toBe('No clips in this period');
   });
 
   it('adds a page without repeating a row', () => {
@@ -100,9 +102,10 @@ describe('the VOD controls', () => {
 
   it('says when the broadcast was recorded', () => {
     const now = new Date('2026-10-19T12:00:00Z');
-    expect(recordedLine('2026-09-28T18:00:00Z', now)).toBe('Recorded Sep 28');
-    expect(recordedLine('2025-09-28T18:00:00Z', now)).toBe('Recorded Sep 28, 2025');
-    expect(recordedLine(undefined, now)).toBe('Recorded');
+    const fmt = formatNow();
+    expect(recordedLine('2026-09-28T18:00:00Z', t, fmt, now)).toBe('Recorded Sep 28');
+    expect(recordedLine('2025-09-28T18:00:00Z', t, fmt, now)).toBe('Recorded Sep 28, 2025');
+    expect(recordedLine(undefined, t, fmt, now)).toBe('Recorded');
   });
 
   it('seeks to where the bar is pressed', () => {

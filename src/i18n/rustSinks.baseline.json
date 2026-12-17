@@ -88,7 +88,7 @@
   "src-tauri/src/services/providers/youtube_send.rs": 1,
   "src-tauri/src/services/recap_collection.rs": 3,
   "src-tauri/src/services/recap_share_image.rs": 27,
-  "src-tauri/src/services/settings_catalog.json": 305,
+  "src-tauri/src/services/settings_catalog.json": 241,
   "src-tauri/src/services/slash_dispatch.rs": 155,
   "src-tauri/src/services/stream_manager.rs": 10,
   "src-tauri/src/services/sub_standing.rs": 1,

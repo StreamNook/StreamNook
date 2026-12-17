@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { formatBits, sendCheer, type CheerCheck } from '../services/bitsService';
 import { Logger } from '../utils/logger';
+import { t as translate } from '../i18n';
+import { formatNow } from '../i18n/format';
 
 /**
  * A cheer on its way out, for the cheer bar above the message box.
@@ -75,7 +77,7 @@ export const useCheerPromptStore = create<CheerState>((set, get) => ({
         status: {
           kind: 'refused',
           check: outcome.balance !== null ? { ...check, balance: outcome.balance } : check,
-          problem: outcome.problem ?? `Your cheer of ${formatBits(check.total)} bits didn't go out.`,
+          problem: outcome.problem ?? translate('ios-cheer-not-sent', { amount: formatBits(check.total, formatNow()) }),
           canContinue: outcome.can_continue,
           needsBits: outcome.needs_bits,
         },

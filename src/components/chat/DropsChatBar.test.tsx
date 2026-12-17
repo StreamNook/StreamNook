@@ -15,10 +15,13 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) })
 
 vi.mock('../../utils/openExternal', () => ({ openExternal: vi.fn() }));
 
-import DropsChatBar, { barLine, drawerAfter, DropsChatBarView, DropsHairline, DropsPeekView, PREVIEW_LINE, showsHere } from './DropsChatBar';
+import DropsChatBar, { barLine, drawerAfter, DropsChatBarView, DropsHairline, DropsPeekView, previewLine, showsHere } from './DropsChatBar';
 import DropsDrawer, { rewardRows } from './DropsDrawer';
 import { splitStatus } from './dropsStatusText';
 import { type HereDrop, type WatchDrops } from '../../stores/watchDropsStore';
+import { t } from '../../i18n';
+
+const PREVIEW_LINE = previewLine(t);
 
 /** Rust's `watch_drops::link_prompt` for Rust, as it arrives on a campaign. */
 const PROMPT = 'Link your Rust account to get these rewards';

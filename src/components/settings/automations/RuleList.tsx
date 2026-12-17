@@ -97,7 +97,7 @@ function RuleRow({
         type="button"
         onClick={onOpen}
         disabled={!rule}
-        aria-label={rule ? `Edit ${r.name || 'this rule'}` : undefined}
+        aria-label={rule ? (r.name ? t('rule-list-edit', { name: displayName }) : t('rule-list-edit-unnamed')) : undefined}
         className="min-w-0 flex-1 text-left disabled:cursor-default"
       >
         <span className="flex min-w-0 items-center gap-2">
@@ -130,12 +130,15 @@ function RuleRow({
         </span>
       ) : (
         <span className="flex shrink-0 items-center gap-1.5">
-          <MenuButton label={`${r.name || 'Rule'} options`} items={menu} />
+          <MenuButton
+            label={r.name ? t('rule-list-options', { name: displayName }) : t('rule-list-options-unnamed')}
+            items={menu}
+          />
           <Toggle
             enabled={r.enabled}
             onChange={onFlip}
             disabled={!rule}
-            ariaLabel={r.enabled ? `Turn off ${r.name}` : `Turn on ${r.name}`}
+            ariaLabel={r.enabled ? t('rule-list-turn-off', { name: displayName }) : t('rule-list-turn-on', { name: displayName })}
           />
         </span>
       )}

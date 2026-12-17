@@ -8,7 +8,7 @@
 // answer is on its way), so the card never grows under the cursor.
 import { useEffect, useState } from 'react';
 
-import { useLocale } from '../../i18n';
+import { useLocale, useT } from '../../i18n';
 import { canCredit, creditLines, fetchEmoteCredit, type EmoteCredit } from '../../services/emoteCredit';
 import type { LegendaryMark } from '../../utils/legendaryName';
 import { LegendaryName } from './LegendaryName';
@@ -40,7 +40,8 @@ export function EmoteCreditLine({
   channelLogin,
   channelId,
 }: EmoteCreditLineProps) {
-  const lookup = canCredit(provider) && !!id;
+  const t = useT();
+  const lookup =canCredit(provider) && !!id;
   const hinted: EmoteCredit | null =
     ownerHint || originalHint
       ? { provider: provider as EmoteCredit['provider'], ownerName: ownerHint, originalName: originalHint }
@@ -64,7 +65,7 @@ export function EmoteCreditLine({
 
   const settled = answer && answer.key === key ? answer : null;
   const credit = settled ? (settled.credit ?? hinted) : hinted;
-  const [first, second] = creditLines(provider, credit);
+  const [first, second] = creditLines(provider, credit, t);
   const mark = legendary ?? credit?.legendary;
 
   return (

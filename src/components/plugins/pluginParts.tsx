@@ -9,62 +9,78 @@ import { useAppStore } from '../../stores/AppStore';
 import type { PluginInfo, PluginOffReason } from '../../types/plugins';
 import { turnOffPlugin, turnOnPlugin } from './turnOnPlugin';
 import { Logger } from '../../utils/logger';
-
-const pad = (n: number) => String(n).padStart(2, '0');
-
-function clock(at: Date): string {
-  return `${pad(at.getHours())}:${pad(at.getMinutes())}`;
-}
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+import { t as translate, useT, type TranslateFn } from '../../i18n';
+import { formatNow, useFormat, type AppFormatter } from '../../i18n/format';
 
 function sameDay(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
 
-/** "at 11:42", "yesterday at 11:42", or "on Dec 3 at 11:42". */
-export function whenText(atMs: number, nowMs: number): string {
+/** "at 11:42", "yesterday at 11:42", or "on Dec 3 at 11:42", in the app language. */
+export function whenText(
+  atMs: number,
+  nowMs: number,
+  t: TranslateFn = translate,
+  fmt: AppFormatter = formatNow(),
+): string {
   const at = new Date(atMs);
   const now = new Date(nowMs);
-  if (sameDay(at, now)) return `at ${clock(at)}`;
+  const time = fmt.time(at, { hour: 'numeric', minute: '2-digit' });
+  if (sameDay(at, now)) return t('plugin-when-today', { time });
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (sameDay(at, yesterday)) return `yesterday at ${clock(at)}`;
-  return `on ${MONTHS[at.getMonth()]} ${at.getDate()} at ${clock(at)}`;
+  if (sameDay(at, yesterday)) return t('plugin-when-yesterday', { time });
+  return t('plugin-when-date', { date: fmt.date(at, { month: 'short', day: 'numeric' }), time });
 }
 
-function offDetail(reason: PluginOffReason | null, uiError: string | null, now: number): string | null {
+/** What the plugin asks permission for; Rust names the Twitch login in English. */
+export function permissionWhat(what: string, t: TranslateFn): string {
+  return what === 'Twitch login' ? t('plugin-what-twitch-login') : what;
+}
+
+function offDetail(
+  reason: PluginOffReason | null,
+  uiError: string | null,
+  now: number,
+  t: TranslateFn,
+  fmt: AppFormatter,
+): string | null {
   switch (reason?.kind) {
     case 'you':
-      return 'You turned it off';
+      return t('plugin-detail-you-turned-off');
     case 'crashed':
-      return `Stopped after crashing ${reason.crashes} ${reason.crashes === 1 ? 'time' : 'times'} ${whenText(reason.at, now)}`;
+      return t('plugin-detail-crashed', { count: reason.crashes, when: whenText(reason.at, now, t, fmt) });
     case 'needs_app':
-      return `Needs StreamNook ${reason.version}`;
+      return t('plugin-needs-app', { version: reason.version });
     case 'permission':
-      return `Needs your OK to use your ${reason.what}`;
+      return t('plugin-detail-needs-ok', { what: permissionWhat(reason.what, t) });
     default:
-      return uiError ? "Couldn't start" : null;
+      return uiError ? t('plugin-couldnt-start') : null;
   }
 }
 
 /** The one status line every surface shows (plan section 4). Pure. */
-export function statusLine(plugin: PluginInfo, now: number = Date.now()): string {
+export function statusLine(
+  plugin: PluginInfo,
+  now: number = Date.now(),
+  t: TranslateFn = translate,
+  fmt: AppFormatter = formatNow(),
+): string {
   const { status } = plugin;
   if (status.state === 'off') {
-    const detail = offDetail(status.reason, status.ui_error, now);
-    return detail ? `Off · ${detail}` : 'Off';
+    const detail = offDetail(status.reason, status.ui_error, now, t, fmt);
+    return detail ? t('plugin-status-off-detail', { detail }) : t('common-off');
   }
   if (status.state === 'retrying') {
     const seconds =
       status.retry_at_ms != null
         ? Math.max(0, Math.ceil((status.retry_at_ms - now) / 1000))
         : (status.retry_in_secs ?? 0);
-    return `Restarting in ${seconds} s`;
+    return t('plugin-status-restarting', { seconds });
   }
-  if (status.state === 'starting') return 'Starting';
-  if (status.ui_error) return "Couldn't start its panel";
-  return status.summary ? `On · ${status.summary}` : 'On';
+  if (status.state === 'starting') return t('plugin-starting');
+  if (status.ui_error) return t('plugin-panel-couldnt-start');
+  return status.summary ? t('plugin-status-on-summary', { summary: status.summary }) : t('common-on');
 }
 
 export type StatusTone = 'good' | 'wait' | 'bad' | 'quiet';
@@ -102,27 +118,31 @@ function useNow(active: boolean): number {
 }
 
 /** The inline uninstall question, from what Rust says is on disk. */
-export function uninstallCopy(plugin: PluginInfo): string {
+export function uninstallCopy(plugin: PluginInfo, t: TranslateFn = translate): string {
   if (!plugin.data_has_content) {
-    return `Uninstall ${plugin.name}? Your settings are kept if you install it again.`;
+    return t('plugin-uninstall-keeps-settings', { name: plugin.name });
   }
-  const kept = plugin.home?.slot === 'drops.settings' ? ' Your drops settings stay.' : '';
-  return `Uninstall ${plugin.name}? Its own saved data is removed.${kept}`;
+  if (plugin.home?.slot === 'drops.settings') {
+    return t('plugin-uninstall-removes-data-keeps-drops', { name: plugin.name });
+  }
+  return t('plugin-uninstall-removes-data', { name: plugin.name });
 }
 
 export const PluginStatusLine = ({ plugin }: { plugin: PluginInfo }) => {
+  const t = useT();
+  const fmt = useFormat();
   const now = useNow(plugin.status.state === 'retrying');
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-textSecondary">
       <ToneDot tone={statusTone(plugin)} />
-      <span className="truncate">{statusLine(plugin, now)}</span>
+      <span className="truncate">{statusLine(plugin, now, t, fmt)}</span>
     </span>
   );
 };
 
 /** The Turn on button's words for a plugin's reason. */
-export function turnOnLabel(plugin: PluginInfo): string {
-  return plugin.status.reason?.kind === 'permission' ? 'Allow Twitch login and turn on' : 'Turn on';
+export function turnOnLabel(plugin: PluginInfo, t: TranslateFn = translate): string {
+  return plugin.status.reason?.kind === 'permission' ? t('plugin-allow-login-turn-on') : t('common-turn-on');
 }
 
 export function needsAppVersion(plugin: PluginInfo): string | null {
@@ -131,6 +151,7 @@ export function needsAppVersion(plugin: PluginInfo): string | null {
 }
 
 export const PluginSwitch = ({ plugin }: { plugin: PluginInfo }) => {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const needsApp = needsAppVersion(plugin);
   const checked = needsApp ? false : plugin.status.state !== 'off';
@@ -148,7 +169,7 @@ export const PluginSwitch = ({ plugin }: { plugin: PluginInfo }) => {
     }
   };
   return (
-    <Tooltip content={`Needs StreamNook ${needsApp}`} disabled={!needsApp}>
+    <Tooltip content={t('plugin-needs-app', { version: needsApp ?? '' })} disabled={!needsApp}>
       <span className="inline-flex">
         <Toggle enabled={checked} onChange={onChange} ariaLabel={plugin.name} disabled={busy || !!needsApp} />
       </span>
@@ -157,6 +178,7 @@ export const PluginSwitch = ({ plugin }: { plugin: PluginInfo }) => {
 };
 
 export const OpenHomeButton = ({ plugin }: { plugin: PluginInfo }) => {
+  const t = useT();
   if (!plugin.home) return null;
   return (
     <button
@@ -164,7 +186,7 @@ export const OpenHomeButton = ({ plugin }: { plugin: PluginInfo }) => {
       onClick={() => useAppStore.getState().openPluginHome(plugin.id)}
       className="flex flex-shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
     >
-      Open in {plugin.home.place}
+      {t('plugin-open-in', { place: plugin.home.place })}
       <ArrowRight size={14} />
     </button>
   );

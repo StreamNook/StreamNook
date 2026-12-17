@@ -23,7 +23,8 @@ import {
 } from '../../keybindings';
 import type { BindableCommand, KeybindCategory, BindingConflict } from '../../keybindings';
 import { SettingsSection } from './_primitives';
-import { useT, useFormat } from '../../i18n';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import { Rich } from '../../i18n/Rich';
 
 // Keys the WebView / OS may intercept before the app sees them, so binding

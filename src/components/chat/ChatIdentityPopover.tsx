@@ -1051,7 +1051,7 @@ export default function ChatIdentityPopover({
                           {filteredSeventvBadges.map((entry) => (
                             <Tooltip
                               key={entry.badge.id}
-                              content={entry.cannot_wear ? t('chat-identity-popover-seventv-sub-required', { title: entry.badge.title }) : entry.badge.title}
+                              content={entry.cannot_wear ? t('chat-identity-popover-seventv-sub-required', { title: entry.badge.title ?? '' }) : entry.badge.title}
                               side="top"
                             >
                               <button

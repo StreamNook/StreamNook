@@ -37,10 +37,12 @@ import PluginConsentModal from './PluginConsentModal';
 import PluginDetailOverlay from './PluginDetailOverlay';
 import PluginRuntimeBridge, {
   LOGIN_PROMPT_BUTTONS,
-  LOGIN_PROMPT_TAKE_BACK,
   stoppedAfterCrashingMessage,
 } from './PluginRuntimeBridge';
 import PluginUpdatesHost from './PluginUpdatesHost';
+import { t } from '../../i18n';
+
+const LOGIN_PROMPT_TAKE_BACK = 'You can take this back in Marketplace > Installed.';
 import {
   installProgressLabel,
   installToast,
@@ -280,7 +282,7 @@ describe('update badge', () => {
 
 describe('Twitch login prompt', () => {
   it('buttons are Deny, Allow once, Always allow with wire values deny, allow, always; the accent is on Allow once', () => {
-    expect(LOGIN_PROMPT_BUTTONS.map((b) => [b.label, b.decision, b.accent])).toEqual([
+    expect(LOGIN_PROMPT_BUTTONS.map((b) => [t(b.labelKey), b.decision, b.accent])).toEqual([
       ['Deny', 'deny', false],
       ['Allow once', 'allow', true],
       ['Always allow', 'always', false],
@@ -318,7 +320,7 @@ describe('copy', () => {
       installToast(plugin({ home: dropsHome }), undefined).action?.label ?? '',
       'Plugins add features to StreamNook. Each one can only do what its card lists.',
       'Nothing installed yet. Find plugins in Discover.',
-      ...LOGIN_PROMPT_BUTTONS.map((b) => b.label),
+      ...LOGIN_PROMPT_BUTTONS.map((b) => t(b.labelKey)),
     ];
     for (const text of strings) {
       expect(text.toLowerCase(), text).not.toMatch(/add-on|\bstore\b|overlay|center|process|—/);

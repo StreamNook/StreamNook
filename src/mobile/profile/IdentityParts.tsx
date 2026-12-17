@@ -19,7 +19,8 @@ import streamnookMark from '../../assets/streamnook-logo-128.webp';
 import { SEVENTV_BLUE, nameColorOr, type Brand } from './identity';
 import { openExternal } from '../../utils/openExternal';
 import type { Panel } from './profileSheetParts';
-import { useFormat, useT } from '../../i18n';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 /**
  * A brand's real mark at `size` px. 7TV's wordmark is wider than tall, so

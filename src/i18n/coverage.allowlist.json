@@ -40,66 +40,6 @@
     "reason": "CSS class names returned for styling, never shown as text"
   },
   {
-    "file": "src/components/ChannelPointsMenu.tsx",
-    "text": "error",
-    "reason": "Toast kind identifier passed to addToast, not shown to people"
-  },
-  {
-    "file": "src/components/ChannelPointsMenu.tsx",
-    "text": "error",
-    "reason": "Toast kind identifier passed to addToast, not shown to people"
-  },
-  {
-    "file": "src/components/ChannelPointsMenu.tsx",
-    "text": "error",
-    "reason": "Toast kind identifier passed to addToast, not shown to people"
-  },
-  {
-    "file": "src/components/ChannelPointsMenu.tsx",
-    "text": "error",
-    "reason": "Toast kind identifier passed to addToast, not shown to people"
-  },
-  {
-    "file": "src/components/ChannelPointsMenu.tsx",
-    "text": "error",
-    "reason": "Toast kind identifier passed to addToast, not shown to people"
-  },
-  {
-    "file": "src/components/ChannelPointsMenu.tsx",
-    "text": "error",
-    "reason": "Toast kind identifier passed to addToast, not shown to people"
-  },
-  {
-    "file": "src/components/ChannelPointsMenu.tsx",
-    "text": "error",
-    "reason": "Toast kind identifier passed to addToast, not shown to people"
-  },
-  {
-    "file": "src/components/ChannelPointsMenu.tsx",
-    "text": "error",
-    "reason": "Toast kind identifier passed to addToast, not shown to people"
-  },
-  {
-    "file": "src/components/ChannelPointsMenu.tsx",
-    "text": "error",
-    "reason": "Toast kind identifier passed to addToast, not shown to people"
-  },
-  {
-    "file": "src/components/ChannelPointsMenu.tsx",
-    "text": "error",
-    "reason": "Toast kind identifier passed to addToast, not shown to people"
-  },
-  {
-    "file": "src/components/ChannelPointsMenu.tsx",
-    "text": "success",
-    "reason": "Toast kind identifier passed to addToast, not shown to people"
-  },
-  {
-    "file": "src/components/ChannelPointsMenu.tsx",
-    "text": "success",
-    "reason": "Toast kind identifier passed to addToast, not shown to people"
-  },
-  {
     "file": "src/components/ChatClientsGallery.tsx",
     "text": "BadgeHQ",
     "reason": "Third-party badge service product name"
@@ -606,6 +546,156 @@
     "reason": "A sample username"
   },
   {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "7TV profile link",
+    "reason": "SettingsRow title; the row looks up settings-row-7tv-profile-link"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "A 7TV chip next to their name that opens their 7TV profile in your browser.",
+    "reason": "SettingsRow description; the row looks up its content key"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "A note only you can see, kept with the user across renames. Handy for moderators.",
+    "reason": "SettingsRow description; the row looks up its content key"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Activity feed size: px",
+    "reason": "SettingsRow title with a live value; the row translates its base name by key and the value is a number"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Adds a plain-English age next to dates, so \"Mar 3, 2019\" also reads \"(6y ago)\".",
+    "reason": "SettingsRow description; the row looks up its content key"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Facebook",
+    "reason": "Brand name of an emoji set, shown as its option label"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Follow count",
+    "reason": "SettingsRow title; the row looks up settings-row-follow-count"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Following since",
+    "reason": "SettingsRow title; the row looks up settings-row-following-since"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "How many channels this person follows.",
+    "reason": "SettingsRow description; the row looks up its content key"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "How many people are in this person's own chat right now.",
+    "reason": "SettingsRow description; the row looks up its content key"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Join date",
+    "reason": "SettingsRow title; the row looks up settings-row-join-date"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Last live",
+    "reason": "SettingsRow title; the row looks up settings-row-last-live"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Message batching:",
+    "reason": "SettingsRow title with a live value; the row translates its base name by key and the value is a number shown through shownTitle"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Message history: messages",
+    "reason": "SettingsRow title with a live value; the row translates its base name by key and the value is a number shown through shownTitle"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Older messages: %",
+    "reason": "SettingsRow title with a live value; the row translates its base name by key and the value is a number"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Past subscriber",
+    "reason": "SettingsRow title; the row looks up settings-row-past-subscriber"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Private notes",
+    "reason": "SettingsRow title; the row looks up settings-row-private-notes"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Pronouns",
+    "reason": "SettingsRow title; the row looks up settings-row-pronouns"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Relative dates",
+    "reason": "SettingsRow title; the row looks up settings-row-relative-dates"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Size: x",
+    "reason": "SettingsRow title with a live value; the row translates its base name by key and the value is a number"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Spacing: px",
+    "reason": "SettingsRow title with a live value; the row translates its base name by key and the value is a number"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Spacing: rem",
+    "reason": "SettingsRow title with a live value; the row translates its base name by key and the value is a number"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Text size: px",
+    "reason": "SettingsRow title with a live value; the row translates its base name by key and the value is a number"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Their pronouns from pronouns.alejo.io, where chatters set them once for every chat client. One small request per person, cached for six hours. Off by default because it is a third-party lookup.",
+    "reason": "SettingsRow description; the row looks up its content key"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Total months subscribed, for people who are not subscribed now.",
+    "reason": "SettingsRow description; the row looks up its content key"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Twitter",
+    "reason": "Brand name of an emoji set, shown as its option label"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "Viewer count",
+    "reason": "SettingsRow title; the row looks up settings-row-viewer-count"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "When their Twitch account was created.",
+    "reason": "SettingsRow description; the row looks up its content key"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "When they followed this channel. Twitch shares this with a channel's moderators, and for your own account.",
+    "reason": "SettingsRow description; the row looks up its content key"
+  },
+  {
+    "file": "src/components/settings/ChatSettings.tsx",
+    "text": "When they last streamed, if they ever have.",
+    "reason": "SettingsRow description; the row looks up its content key"
+  },
+  {
     "file": "src/components/settings/CommandPaletteSettings.tsx",
     "kind": "array",
     "reason": "Snippet category ids and key caps (Home, End); the category names shown come from the category key map"
@@ -722,16 +812,6 @@
   },
   {
     "file": "src/components/settings/PlayerSettings.tsx",
-    "text": "How long StreamNook keeps trying to open a stream before giving up, which helps when a channel has only just gone live.",
-    "reason": "SettingsRow translates this description through settings-row-start-timeout-desc"
-  },
-  {
-    "file": "src/components/settings/PlayerSettings.tsx",
-    "text": "How long to wait between attempts while a stream has not started yet (0 means a single attempt).",
-    "reason": "SettingsRow translates this description through settings-row-retry-delay-desc"
-  },
-  {
-    "file": "src/components/settings/PlayerSettings.tsx",
     "text": "How many seconds of audio to fingerprint; longer matches more reliably over talking or noise, but the result takes a little longer to appear.",
     "reason": "SettingsRow translates this description through settings-row-listen-time-desc"
   },
@@ -811,14 +891,204 @@
     "reason": "SettingsRow translates this description through its settings-desc content key"
   },
   {
-    "file": "src/components/settings/PlayerSettings.tsx",
-    "text": "The volume every stream opens at before you adjust it.",
-    "reason": "SettingsRow translates this description through settings-row-start-volume-desc"
-  },
-  {
     "file": "src/components/settings/PluginsSettings.tsx",
     "text": "C:\\path\\to\\my-plugin",
     "reason": "an example Windows folder path for the field, not a sentence"
+  },
+  {
+    "file": "src/components/settings/ProfileSettings.tsx",
+    "text": "CS2 Major Cologne 2026",
+    "reason": "the name of the event and its accolade, a proper name that also names the atmosphere"
+  },
+  {
+    "file": "src/components/settings/RemindersSettings.tsx",
+    "text": "Delay",
+    "reason": "option label for SegmentedSelect, which translates it through settings-opt-delay"
+  },
+  {
+    "file": "src/components/settings/RemindersSettings.tsx",
+    "text": "Interval",
+    "reason": "option label for SegmentedSelect, which translates it through settings-opt-interval"
+  },
+  {
+    "file": "src/components/settings/RemindersSettings.tsx",
+    "text": "Keyword",
+    "reason": "option label for SegmentedSelect, which translates it through settings-opt-keyword"
+  },
+  {
+    "file": "src/components/settings/RemindersSettings.tsx",
+    "text": "Time",
+    "reason": "option label for SegmentedSelect, which translates it through settings-opt-time"
+  },
+  {
+    "file": "src/components/settings/RemindersSettings.tsx",
+    "text": "Uptime",
+    "reason": "option label for SegmentedSelect, which translates it through settings-opt-uptime"
+  },
+  {
+    "file": "src/components/settings/RemindersSettings.tsx",
+    "text": "{channel}",
+    "reason": "a placeholder written in curly braces that the app fills in when it posts, shown as typed"
+  },
+  {
+    "file": "src/components/settings/RemindersSettings.tsx",
+    "text": "{stream.title}",
+    "reason": "a placeholder written in curly braces that the app fills in when it posts, shown as typed"
+  },
+  {
+    "file": "src/components/settings/RemindersSettings.tsx",
+    "text": "{stream.uptime}",
+    "reason": "a placeholder written in curly braces that the app fills in when it posts, shown as typed"
+  },
+  {
+    "file": "src/components/settings/SavedFiltersSettings.tsx",
+    "text": "author.badges contains \"moderator\"",
+    "reason": "an example of the filter expression syntax, typed as written"
+  },
+  {
+    "file": "src/components/settings/SoundControls.tsx",
+    "kind": "array",
+    "reason": "keyboard key names compared against event.key, never shown"
+  },
+  {
+    "file": "src/components/settings/StreamNookHighlightsSettings.tsx",
+    "text": "Banner",
+    "reason": "option label; SegmentedSelect translates it through settings-opt-banner"
+  },
+  {
+    "file": "src/components/settings/StreamNookHighlightsSettings.tsx",
+    "text": "Banner + Sound",
+    "reason": "option label; SegmentedSelect translates it through settings-opt-banner-sound"
+  },
+  {
+    "file": "src/components/settings/StreamNookHighlightsSettings.tsx",
+    "text": "Dynamic Island",
+    "reason": "option label; SegmentedSelect translates it through settings-opt-dynamic-island"
+  },
+  {
+    "file": "src/components/settings/StreamNookHighlightsSettings.tsx",
+    "text": "Off",
+    "reason": "option label; SegmentedSelect translates it through settings-opt-off"
+  },
+  {
+    "file": "src/components/settings/StreamNookHighlightsSettings.tsx",
+    "text": "Off",
+    "reason": "option label of the phone list; SegmentedSelect translates it through settings-opt-off"
+  },
+  {
+    "file": "src/components/settings/StreamNookHighlightsSettings.tsx",
+    "text": "Toast",
+    "reason": "option label; SegmentedSelect translates it through settings-opt-toast"
+  },
+  {
+    "file": "src/components/settings/StreamNookHighlightsSettings.tsx",
+    "text": "Toast + Sound",
+    "reason": "option label; SegmentedSelect translates it through settings-opt-toast-sound"
+  },
+  {
+    "file": "src/components/settings/ThemeCreator.tsx",
+    "text": "Preview",
+    "reason": "internal name of the temporary live-preview theme, never drawn"
+  },
+  {
+    "file": "src/components/settings/UserCommandsSettings.tsx",
+    "text": "lurk",
+    "reason": "an example command trigger, typed as written"
+  },
+  {
+    "file": "src/components/settings/UserCommandsSettings.tsx",
+    "text": "{channel.id}",
+    "reason": "a command placeholder token, typed as written"
+  },
+  {
+    "file": "src/components/settings/UserCommandsSettings.tsx",
+    "text": "{channel}",
+    "reason": "a command placeholder token, typed as written"
+  },
+  {
+    "file": "src/components/settings/UserCommandsSettings.tsx",
+    "text": "{stream.game}",
+    "reason": "a command placeholder token, typed as written"
+  },
+  {
+    "file": "src/components/settings/UserCommandsSettings.tsx",
+    "text": "{stream.title}",
+    "reason": "a command placeholder token, typed as written"
+  },
+  {
+    "file": "src/components/settings/UserCommandsSettings.tsx",
+    "text": "{stream.uptime}",
+    "reason": "a command placeholder token, typed as written"
+  },
+  {
+    "file": "src/components/settings/UserCommandsSettings.tsx",
+    "text": "{user.id}",
+    "reason": "a command placeholder token, typed as written"
+  },
+  {
+    "file": "src/components/settings/UserCommandsSettings.tsx",
+    "text": "{user}",
+    "reason": "a command placeholder token, typed as written"
+  },
+  {
+    "file": "src/components/settings/UserHighlightsSettings.tsx",
+    "text": "twitch_login",
+    "reason": "an example of the login format the field accepts"
+  },
+  {
+    "file": "src/components/settings/automations/ActionEditor.tsx",
+    "text": "{message}",
+    "reason": "Variable token the rule fills in, shown as sample text; not a word to translate"
+  },
+  {
+    "file": "src/components/settings/automations/OwnEventFields.tsx",
+    "text": "nightbot, streamelements",
+    "reason": "Example bot usernames, which are names and stay as they are"
+  },
+  {
+    "file": "src/components/settings/automations/RuleEditor.tsx",
+    "text": "^!discord\\b",
+    "reason": "Example regular expression shown in the pattern field's placeholder; regex syntax is not language text"
+  },
+  {
+    "file": "src/components/settings/automations/RuleEditor.tsx",
+    "text": "discord",
+    "reason": "Example word shown in the pattern field's placeholder; the rule matches this literal chat word"
+  },
+  {
+    "file": "src/components/settings/automations/RuleEditor.tsx",
+    "text": "nightbot, streamelements",
+    "reason": "Example bot usernames shown in the placeholder; usernames stay as they are"
+  },
+  {
+    "file": "src/components/settings/automations/parts.tsx",
+    "text": "text-[12px] leading-relaxed text-textSecondary",
+    "reason": "CSS class names in the HINT style constant, never shown to people"
+  },
+  {
+    "file": "src/components/settings/badgeProviders.ts",
+    "kind": "prop:label",
+    "reason": "badge service names (Chatterino, Homies, Moltorino, Limerino, JilChat, Chatsen, Chatty, DankChat, BadgeHQ, Chatlee), shown as the services call themselves"
+  },
+  {
+    "file": "src/components/settings/discord/DiscordStatusEditor.tsx",
+    "text": "Watch button",
+    "reason": "The settings row title the search jump looks up by its English data-setting-row value; never shown"
+  },
+  {
+    "file": "src/components/settings/discord/discordDraft.ts",
+    "text": "idle",
+    "reason": "A save state code the editor compares against, never shown"
+  },
+  {
+    "file": "src/components/settings/discord/discordDraft.ts",
+    "text": "retrying",
+    "reason": "A save state code the editor compares against, never shown"
+  },
+  {
+    "file": "src/components/settings/discord/discordDraft.ts",
+    "text": "saving",
+    "reason": "A save state code the editor compares against, never shown"
   },
   {
     "file": "src/components/songs/SongsPanel.tsx",

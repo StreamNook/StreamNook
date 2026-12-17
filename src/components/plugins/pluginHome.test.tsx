@@ -91,7 +91,7 @@ describe('the status line', () => {
     );
     expect(line(off({ kind: 'you' }))).toBe('Off · You turned it off');
     expect(line(off({ kind: 'crashed', at: at(11, 42), crashes: 4, detail: 'x' }))).toBe(
-      'Off · Stopped after crashing 4 times at 11:42',
+      'Off · Stopped after crashing 4 times at 11:42 AM',
     );
     expect(line(off({ kind: 'needs_app', version: '8.9.5' }))).toBe('Off · Needs StreamNook 8.9.5');
     expect(line(off({ kind: 'permission', what: 'Twitch login' }))).toBe(
@@ -109,8 +109,8 @@ describe('the status line', () => {
   });
 
   it('says yesterday and older days in words', () => {
-    expect(whenText(at(11, 42, -1), NOW)).toBe('yesterday at 11:42');
-    expect(whenText(at(11, 42, -9), NOW)).toBe('on Dec 2 at 11:42');
+    expect(whenText(at(11, 42, -1), NOW)).toBe('yesterday at 11:42 AM');
+    expect(whenText(at(11, 42, -9), NOW)).toBe('on Dec 2 at 11:42 AM');
   });
 });
 
@@ -122,11 +122,11 @@ describe('the off notice', () => {
       button: 'Turn on',
     });
     expect(offNoticeCopy(off({ kind: 'crashed', at: at(11, 42), crashes: 4, detail: '' }), NOW).body).toBe(
-      'It stopped after crashing 4 times at 11:42. StreamNook tries it once more when it starts.',
+      'It stopped after crashing 4 times at 11:42 AM. StreamNook tries it once more when it starts.',
     );
     expect(
       offNoticeCopy(off({ kind: 'crashed', at: at(11, 42), crashes: 4, detail: '', retried: true }), NOW).body,
-    ).toBe('It stopped after crashing again at 11:42.');
+    ).toBe('It stopped after crashing again at 11:42 AM.');
     expect(offNoticeCopy(off({ kind: 'permission', what: 'Twitch login' }), NOW)).toMatchObject({
       body: 'It needs your OK to use your Twitch login.',
       button: 'Allow Twitch login and turn on',

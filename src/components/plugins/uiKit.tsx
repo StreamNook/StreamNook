@@ -7,6 +7,7 @@
 import { useState, type ReactNode } from 'react';
 import { Plus, X } from 'lucide-react';
 import { Logger } from '../../utils/logger';
+import { useT } from '../../i18n';
 import PanelChannelList from './PanelChannelList';
 import { Toggle } from '../ui/Toggle';
 import { SettingsSection as PageSection, SettingsRow as PageRow, SegmentedSelect } from '../settings/_primitives';
@@ -37,6 +38,7 @@ export const ChipList = ({
   placeholder?: string;
   onChange: (next: string[]) => void;
 }) => {
+  const t = useT();
   const [input, setInput] = useState('');
   const add = () => {
     const v = input.trim();
@@ -67,7 +69,7 @@ export const ChipList = ({
           ))
         ) : (
           <div className="rounded-lg border border-dashed border-white/10 bg-white/[0.02] px-3 py-2.5 text-center text-[12px] italic text-textSecondary">
-            None added.
+            {t('ui-kit-none-added')}
           </div>
         )}
       </div>
@@ -75,7 +77,7 @@ export const ChipList = ({
         <input
           type="text"
           value={input}
-          placeholder={placeholder ?? 'Add...'}
+          placeholder={placeholder ?? t('ui-kit-add-placeholder')}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && add()}
           className="glass-input flex-1 rounded-md px-3 py-1.5 text-[13px] text-textPrimary"
@@ -87,7 +89,7 @@ export const ChipList = ({
           className="glass-button-secondary flex items-center gap-1 px-3 py-1.5 text-[13px] text-textSecondary hover:text-textPrimary disabled:opacity-50"
         >
           <Plus size={14} />
-          Add
+          {t('common-add')}
         </button>
       </div>
     </div>
@@ -105,6 +107,7 @@ export const FolderPicker = ({
   placeholder?: string;
   onChange: (next: string) => void;
 }) => {
+  const t = useT();
   const browse = async () => {
     try {
       const { open } = await import('../../utils/dialog');
@@ -120,7 +123,7 @@ export const FolderPicker = ({
         {value ? (
           <span className="text-textPrimary">{value}</span>
         ) : (
-          <span className="italic text-textSecondary">{placeholder ?? 'Default'}</span>
+          <span className="italic text-textSecondary">{placeholder ?? t('common-default')}</span>
         )}
       </div>
       <button
@@ -128,7 +131,7 @@ export const FolderPicker = ({
         onClick={browse}
         className="glass-button-secondary flex-shrink-0 px-3 py-1.5 text-[13px] text-textSecondary hover:text-textPrimary"
       >
-        Browse
+        {t('ui-kit-browse')}
       </button>
       {value && (
         <button
@@ -136,7 +139,7 @@ export const FolderPicker = ({
           onClick={() => onChange('')}
           className="flex-shrink-0 rounded-md px-2 py-1.5 text-[13px] text-textMuted transition-colors hover:bg-white/5 hover:text-textPrimary"
         >
-          Reset
+          {t('common-reset')}
         </button>
       )}
     </div>

@@ -70,7 +70,7 @@ function Card({ emote, onClose }: { emote: EmoteCardTarget; onClose: () => void 
 
   if (!settled) return null;
 
-  const provider = emoteProviderLabel(emote.provider);
+  const provider = emoteProviderLabel(emote.provider, t);
   const subtitle = credit?.subtitle ?? provider;
   const creators = credit?.creators ?? [];
   const pageUrl = credit?.pageUrl;

@@ -28,6 +28,7 @@ import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import SectionNav from '../settings/SectionNav';
 import { descKey, ResetArrow, SegmentedSelect, slugifyKey, usePrimitiveT, useRowName, useSectionName } from '../settings/_primitives';
 import { IS_MOBILE } from '../../utils/platform';
+import { useT } from '../../i18n';
 import { Tooltip } from '../ui/Tooltip';
 import { progressPercent, readDisclosureOpen, writeDisclosureOpen } from './settingsKitPure';
 
@@ -55,7 +56,7 @@ export function SettingsPage({ railKey, children }: { railKey: string; children:
 export function PillList({
   items,
   numbered = false,
-  placeholder = 'Add',
+  placeholder: placeholderProp,
   onChange,
 }: {
   items: string[];
@@ -64,6 +65,8 @@ export function PillList({
   placeholder?: string;
   onChange: (next: string[]) => void;
 }) {
+  const t = useT();
+  const placeholder = placeholderProp ?? t('common-add');
   const [input, setInput] = useState('');
   const add = () => {
     const name = input.trim();
@@ -82,7 +85,7 @@ export function PillList({
           <span className="min-w-0 truncate">{item}</span>
           <button
             type="button"
-            aria-label={`Remove ${item}`}
+            aria-label={t('plugin-remove-item', { name: item })}
             onClick={() => onChange(items.filter((_, j) => j !== i))}
             className="rounded-full p-0.5 text-textMuted transition-colors hover:bg-white/10 hover:text-textPrimary"
           >
@@ -110,7 +113,7 @@ export function PillList({
             onClick={add}
             className="ml-1 rounded-full bg-accent/15 px-2 py-0.5 text-[11.5px] font-medium text-accent transition-colors hover:bg-accent/25"
           >
-            Add
+            {t('common-add')}
           </button>
         )}
       </div>
@@ -553,6 +556,7 @@ export function StatusCard({
   };
   choices?: { key: string; icon?: ReactNode; title: string; text: string; onPick: () => void }[];
 }) {
+  const t = useT();
   // The card keeps one height in every state, so nothing below it ever moves:
   // a hidden sizer lays out the tallest shape (label row, one title line, two
   // subtitle lines, the bar row), and the real content sits centered over it,
@@ -706,7 +710,7 @@ export function StatusCard({
               </span>
               <span className="mt-px inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold text-accent-on-surface opacity-80 transition-opacity group-hover:opacity-100">
                 <Play size={11} className="fill-current" />
-                Start
+                {t('plugin-kit-start')}
               </span>
             </button>
           ))}
@@ -858,9 +862,10 @@ export function Disclosure({
 /** Autopilot 0.4.x drew the app's own Drops settings page through this name.
  *  The page ships with the plugin now, so an older Autopilot gets a pointer. */
 export function DropsSettingsTab(_props: Record<string, unknown>) {
+  const t = useT();
   return (
     <div className="flex h-full items-center justify-center px-6 text-center text-[13px] text-textSecondary">
-      Update Autopilot in the Marketplace to see its settings here.
+      {t('plugin-kit-update-autopilot')}
     </div>
   );
 }

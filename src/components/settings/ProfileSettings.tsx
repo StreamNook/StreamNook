@@ -110,6 +110,43 @@ import {
   type ProfileStatKey,
 } from '../../services/profileVisibility';
 import { SevenTvAvatar } from '../SevenTvAvatar';
+import { useT, t as translate } from '../../i18n';
+
+const VISIBILITY_ITEM_KEYS: Record<ProfileStatKey, string> = {
+  hours: 'profile-visibility-hours-watched',
+  roast_line: 'profile-visibility-roast-line',
+  twitch_age: 'profile-visibility-twitch-age',
+  followers: 'profile-visibility-followers',
+  account_type: 'profile-visibility-account-type',
+  messages: 'profile-visibility-messages-sent',
+  streams: 'profile-visibility-streams-watched',
+  favorite_channel: 'profile-visibility-top-channels',
+  subs_gifted: 'profile-visibility-subs-gifted',
+  cosmetics: 'profile-visibility-cosmetics-count',
+  member_rank: 'profile-visibility-member-rank',
+  emotes: 'profile-visibility-top-emotes',
+  accolades: 'profile-visibility-accolades',
+  views: 'profile-visibility-profile-views',
+  joined: 'profile-visibility-joined',
+  relics: 'profile-visibility-relics',
+  badge_collection: 'profile-visibility-badge-collection',
+  paints: 'profile-visibility-paints',
+  watch_platforms: 'profile-visibility-watch-platforms',
+  watch_rhythm: 'profile-visibility-watch-rhythm',
+  watch_week: 'profile-visibility-watch-week',
+  watch_streak: 'profile-visibility-watch-streak',
+};
+
+const VISIBILITY_GROUP_KEYS: Record<string, string> = {
+  'Hours watched': 'profile-visibility-hours-watched',
+  Twitch: 'profile-visibility-twitch',
+  Lifetime: 'profile-visibility-lifetime',
+  'Top emotes': 'profile-visibility-top-emotes',
+  Accolades: 'profile-visibility-accolades',
+  'Profile views': 'profile-visibility-profile-views',
+  Collection: 'profile-visibility-collection',
+  'How you watch': 'profile-visibility-how-you-watch',
+};
 
 export interface ChatIdentityCache {
   badges: ChatIdentityBadge[];
@@ -178,6 +215,7 @@ const LockChip = () => (
 );
 
 const ProfileSettings = () => {
+  const t = useT();
   const { loginToTwitch, addToast, openProfilePreview, updateProfilePreview } = useAppStore.getState();
   const { isAuthenticated, currentUser, currentStream } = useAppStore(
     useShallow((s) => ({
@@ -888,7 +926,7 @@ const ProfileSettings = () => {
     } catch (err) {
       setLocalChatColor(prev);
       usePicksStore.getState().patchExt((e) => ({ ...e, chat_color: prev ?? undefined }));
-      addToast(`Could not update chat color: ${String(err)}`, 'error');
+      addToast(translate('profile-settings-chat-color-failed', { error: String(err) }), 'error');
     } finally {
       if (mountedRef.current) setUpdatingChatColor(null);
     }
@@ -1091,30 +1129,35 @@ const ProfileSettings = () => {
 
     try {
       const result = await captureProfileCard(profileCardRef.current, { mode });
-      const label = result.mime === 'image/gif' ? 'GIF' : 'image';
+      const isGif = result.mime === 'image/gif';
       const statsSuffix = (() => {
         if (!captureStats || result.mime !== 'image/webp') return '';
         const { frame_count, capture_ms } = captureStats as CaptureStats;
         const fps =
           capture_ms > 0 ? Math.round((frame_count * 1000) / capture_ms) : 0;
-        return ` (${frame_count} frames, ${fps}fps)`;
+        return ` ${translate('profile-settings-capture-stats', { frames: frame_count, fps })}`;
       })();
       const copied = await copyImageToClipboard(result.blob, result.mime);
       if (copied) {
-        addToast(`Profile ${label} copied to clipboard${statsSuffix}`, 'success', undefined, { notice: 'copied' });
+        addToast(
+          translate(isGif ? 'profile-settings-copied-gif' : 'profile-settings-copied-image', { stats: statsSuffix }),
+          'success',
+          undefined,
+          { notice: 'copied' },
+        );
       } else {
         // Clipboard rejected the MIME (common for image/gif on some platforms).
         // Fall back to triggering a download so the user can drag the file
         // into Discord instead.
         downloadBlob(result.blob, result.filename);
         addToast(
-          `Profile ${label} saved to downloads${statsSuffix}`,
+          translate(isGif ? 'profile-settings-saved-gif' : 'profile-settings-saved-image', { stats: statsSuffix }),
           'success',
         );
       }
     } catch (e) {
       Logger.error('[ProfileSettings] Share profile failed:', e);
-      addToast('Failed to capture profile', 'error');
+      addToast(translate('profile-settings-capture-failed'), 'error');
     } finally {
       restoreAnimations?.();
       window.clearInterval(progressInterval);
@@ -1224,7 +1267,7 @@ const ProfileSettings = () => {
   }> = [
     {
       id: 'tier',
-      name: 'Tier aura',
+      name: t('profile-settings-tier-aura'),
       tier: 'free',
       swatch: tierAccent
         ? {
@@ -1237,7 +1280,7 @@ const ProfileSettings = () => {
       ? [
           {
             id: 'paint',
-            name: '7TV Paint',
+            name: t('profile-settings-7tv-paint'),
             tier: 'supporter' as const,
             swatch: ((): CSSProperties => {
               const p = computePaintStyle(seventvPaint as any, '#9146FF');
@@ -1282,9 +1325,9 @@ const ProfileSettings = () => {
         cs2_major_cologne_2026: 'CS2 Major Cologne 2026',
       };
       const name = accolades[a.unlock.accoladeId];
-      return name ? `Unlocked by the ${name} accolade` : 'Unlocked by an accolade';
+      return name ? t('profile-settings-unlocked-by-named', { name }) : t('profile-settings-unlocked-by-accolade');
     }
-    if (a.unlock?.kind === 'subscriber') return 'Subscriber atmosphere';
+    if (a.unlock?.kind === 'subscriber') return t('profile-settings-subscriber-atmosphere');
     return null;
   };
 
@@ -1294,7 +1337,7 @@ const ProfileSettings = () => {
     return (
       <div className="flex h-full min-h-[420px] items-center justify-center">
         <div className="glass-panel rounded-xl p-8 max-w-sm w-full text-center">
-          <p className="text-sm text-textSecondary leading-relaxed">Your profile shows once Twitch answers.</p>
+          <p className="text-sm text-textSecondary leading-relaxed">{t('profile-settings-waiting')}</p>
         </div>
       </div>
     );
@@ -1305,7 +1348,7 @@ const ProfileSettings = () => {
       <div className="flex h-full min-h-[420px] items-center justify-center">
         <div className="glass-panel rounded-xl p-8 max-w-sm w-full text-center">
           <p className="text-sm text-textSecondary mb-6 leading-relaxed">
-            Sign in to manage your Twitch badges, 7TV cosmetics, and StreamNook identity.
+            {t('profile-settings-sign-in-prompt')}
           </p>
           <button
             onClick={loginToTwitch}
@@ -1316,7 +1359,7 @@ const ProfileSettings = () => {
               <rect x="320" y="143" width="48" height="129" />
               <rect x="208" y="143" width="48" height="129" />
             </svg>
-            Sign in with Twitch
+            {t('profile-settings-sign-in-twitch')}
           </button>
         </div>
       </div>
@@ -1343,10 +1386,10 @@ const ProfileSettings = () => {
                 labels and other dialog accents — reads as a section tag
                 rather than body copy. */}
             <span className="mr-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-textMuted">
-              Share
+              {t('common-share')}
             </span>
             <Tooltip
-              content="Copy as still image"
+              content={t('profile-settings-copy-still')}
               side="bottom"
               disabled={isSharing}
             >
@@ -1354,7 +1397,7 @@ const ProfileSettings = () => {
                 type="button"
                 onClick={() => handleShareProfile('static')}
                 disabled={isSharing}
-                aria-label="Copy as still image"
+                aria-label={t('profile-settings-copy-still')}
                 className="p-1.5 text-textMuted hover:text-textPrimary hover:bg-white/[0.05] rounded-md transition-colors disabled:cursor-wait"
               >
                 <ImageIcon size={16} />
@@ -1363,8 +1406,8 @@ const ProfileSettings = () => {
             <Tooltip
               content={
                 hasAnimatedElements
-                  ? 'Copy as animated WebP'
-                  : 'Nothing animated on this card'
+                  ? t('profile-settings-copy-animated')
+                  : t('profile-settings-nothing-animated')
               }
               side="bottom"
               disabled={isSharing}
@@ -1373,7 +1416,7 @@ const ProfileSettings = () => {
                 type="button"
                 onClick={() => handleShareProfile('animated')}
                 disabled={isSharing || !hasAnimatedElements}
-                aria-label="Copy as animated WebP"
+                aria-label={t('profile-settings-copy-animated')}
                 className="p-1.5 text-textMuted hover:text-textPrimary hover:bg-white/[0.05] rounded-md transition-colors disabled:cursor-not-allowed disabled:text-textMuted/30 disabled:hover:bg-transparent disabled:hover:text-textMuted/30"
               >
                 <Film size={16} />
@@ -1389,24 +1432,24 @@ const ProfileSettings = () => {
           when you are live. */}
       <div className="flex items-center gap-2">
       <div className="flex w-fit items-center gap-1 rounded-lg border border-white/[0.06] bg-white/[0.03] p-1">
-        {(['overview', 'customize'] as const).map((t) => (
+        {(['overview', 'customize'] as const).map((tab) => (
           <button
-            key={t}
+            key={tab}
             type="button"
-            onClick={() => setProfileTab(t)}
+            onClick={() => setProfileTab(tab)}
             className={`rounded-md px-3 py-1.5 text-[13px] font-medium capitalize transition-colors ${
-              profileTab === t
+              profileTab === tab
                 ? 'bg-white/[0.08] text-textPrimary'
                 : 'text-textSecondary hover:text-textPrimary'
             }`}
           >
-            {t}
+            {t(tab === 'overview' ? 'profile-settings-tab-overview' : 'profile-settings-tab-customize')}
           </button>
         ))}
       </div>
         {/* A shortcut, so it reads as one: your own face says whose chat,
             the words say where, and the arrow says it takes you there. */}
-        <Tooltip content="Go to your channel" side="left">
+        <Tooltip content={t('profile-settings-go-to-channel')} side="left">
           <button
             type="button"
             onClick={() => {
@@ -1431,7 +1474,7 @@ const ProfileSettings = () => {
                 <User size={13} />
               </span>
             )}
-            Your chat
+            {t('profile-settings-your-chat')}
             <ArrowUpRight
               size={14}
               className="text-textMuted transition-transform duration-200 group-hover:-translate-y-px group-hover:translate-x-px group-hover:text-textPrimary"
@@ -1461,7 +1504,7 @@ const ProfileSettings = () => {
               px={128}
               motion="animate"
               src={currentUser.profile_image_url}
-              alt="Profile"
+              alt={t('profile-settings-avatar-alt')}
               className="w-full h-full object-cover"
             />
           ) : (
@@ -1534,7 +1577,7 @@ const ProfileSettings = () => {
               </svg>
             )}
             {seventvPaint && (
-              <Tooltip content={`Paint: ${seventvPaint.name}`} side="top">
+              <Tooltip content={t('profile-settings-paint-tooltip', { name: seventvPaint.name })} side="top">
                 <button
                   type="button"
                   onClick={() => openBadgesWithPaintInMain(seventvPaint.id)}
@@ -1573,10 +1616,10 @@ const ProfileSettings = () => {
               StreamNook
             </div>
             <div className="flex items-baseline justify-center gap-1.5 mb-3">
-              <span className="text-[11px] text-textMuted/70 font-light leading-none">Nº</span>
+              <span className="text-[11px] text-textMuted/70 font-light leading-none">{t('profile-settings-number-sign')}</span>
               <span className={tier.numberClassName}>{streamNookUserNumber}</span>
               <span className="text-[11px] font-light leading-none invisible" aria-hidden="true">
-                Nº
+                {t('profile-settings-number-sign')}
               </span>
             </div>
             <div className={`w-12 h-px ${tier.hairlineClassName} mb-2`} />
@@ -1591,14 +1634,14 @@ const ProfileSettings = () => {
       {profileTab === 'customize' && (
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-textSecondary">
-            Customize your identity. Choose what shows next to your name in chat.
+            {t('profile-settings-customize-intro')}
           </p>
           <button
             type="button"
             onClick={showLivePreview}
             className="flex-shrink-0 inline-flex items-center rounded-md bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 [html[data-theme-tone=light]_&]:bg-emerald-600/15 [html[data-theme-tone=light]_&]:text-emerald-800 [html[data-theme-tone=light]_&]:hover:bg-emerald-600/25"
           >
-            Show live preview
+            {t('profile-settings-show-live-preview')}
           </button>
         </div>
       )}
@@ -1635,8 +1678,8 @@ const ProfileSettings = () => {
                 <div className="flex items-baseline justify-between mb-1.5">
                   <span className="text-sm font-medium text-textPrimary">
                     {captureStage === 'recording'
-                      ? 'Recording your profile…'
-                      : 'Finalizing…'}
+                      ? t('profile-settings-recording')
+                      : t('profile-settings-finalizing')}
                   </span>
                   {captureStage === 'recording' && (
                     <span className="text-xs tabular-nums text-textMuted">
@@ -1657,8 +1700,7 @@ const ProfileSettings = () => {
                   />
                 </div>
                 <p className="text-[11px] text-textMuted leading-snug">
-                  Keep this window visible — switching apps or covering the card
-                  will appear in the capture.
+                  {t('profile-settings-keep-visible')}
                 </p>
               </div>
             </div>
@@ -1670,15 +1712,14 @@ const ProfileSettings = () => {
         <>
           <div className="flex items-center justify-between gap-3 px-1">
             <p className="text-[11px] leading-relaxed text-textSecondary">
-              This is your private view. Your hidden sections still show here. To
-              see exactly what other members see, open the live preview.
+              {t('profile-settings-private-view')}
             </p>
             <button
               type="button"
               onClick={showLivePreview}
               className="flex-shrink-0 inline-flex items-center rounded-md bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 [html[data-theme-tone=light]_&]:bg-emerald-600/15 [html[data-theme-tone=light]_&]:text-emerald-800 [html[data-theme-tone=light]_&]:hover:bg-emerald-600/25"
             >
-              Show live preview
+              {t('profile-settings-show-live-preview')}
             </button>
           </div>
           {/* Your newest Twitch Recap while it is news (1 December to 15
@@ -1744,13 +1785,13 @@ const ProfileSettings = () => {
         />
       )}
       <CustomizeGroup
-        title="Badges and paints"
-        note="Pick what shows beside your name in chat."
+        title={t('profile-settings-badges-and-paints')}
+        note={t('profile-settings-badges-and-paints-note')}
         action={<CosmeticSearch value={cosmeticQuery} onChange={setCosmeticQuery} />}
       />
       {noCosmeticHits && (
         <p className="px-1 py-6 text-center text-[13px] text-textSecondary">
-          Nothing matches “{cosmeticFilter}”.
+          {t('profile-settings-no-matches', { query: cosmeticFilter })}
         </p>
       )}
       {streamNookUserNumber !== null && currentUser?.user_id && snOwnedHits.length + snLockedHits.length > 0 && (
@@ -1758,11 +1799,11 @@ const ProfileSettings = () => {
           <CardTitle
             title="StreamNook"
             icon={
-              <Tooltip content="Open StreamNook badges" side="top">
+              <Tooltip content={t('profile-settings-open-sn-badges')} side="top">
                 <button
                   onClick={() => openBadgesOnStreamNookInMain()}
                   className="cursor-pointer hover:scale-110 transition-transform"
-                  aria-label="Open StreamNook badges"
+                  aria-label={t('profile-settings-open-sn-badges')}
                 >
                   <img
                     src={streamNookLogo}
@@ -1775,9 +1816,9 @@ const ProfileSettings = () => {
             }
           />
           <SubTitle
-            title="Badges"
+            title={t('profile-settings-badges')}
             count={snOwnedHits.length}
-            wearing={snBadgeOff ? 'None' : ownedBadges.find((c) => c.slug === wornSnSlug)?.name}
+            wearing={snBadgeOff ? t('common-none') : ownedBadges.find((c) => c.slug === wornSnSlug)?.name}
           />
           <div className={BADGE_GRID}>
             {/* None first, as 7TV's own picker lists it: no StreamNook badge at
@@ -1786,8 +1827,8 @@ const ProfileSettings = () => {
               <Tooltip
                 content={
                   <div className="text-center">
-                    <div className="font-semibold">None</div>
-                    <div className="text-[11px] text-textSecondary mt-0.5">Wear no StreamNook badge</div>
+                    <div className="font-semibold">{t('common-none')}</div>
+                    <div className="text-[11px] text-textSecondary mt-0.5">{t('profile-settings-wear-no-sn-badge')}</div>
                   </div>
                 }
                 side="top"
@@ -1802,7 +1843,7 @@ const ProfileSettings = () => {
                       void setActiveCosmetic(currentUser.user_id, null, { off: true });
                     }
                   }}
-                  aria-label="None"
+                  aria-label={t('common-none')}
                   aria-pressed={snBadgeOff}
                   className={`
                     relative p-2 rounded-lg transition-all
@@ -1864,10 +1905,10 @@ const ProfileSettings = () => {
               // reports ..."); the payment type covers a row without one.
               const how = cosmetic.description?.trim()
                 || (cosmetic.payment_type === 'Subscription'
-                  ? 'Comes with a StreamNook subscription.'
+                  ? t('profile-settings-how-subscription')
                   : cosmetic.payment_type === 'Donation'
-                    ? 'Comes with a donation to StreamNook.'
-                    : 'Not earned yet.');
+                    ? t('profile-settings-how-donation')
+                    : t('profile-settings-how-not-earned'));
               // A badge earned by watching shows how far along you are (SN-756).
               const progress = badgeProgress.get(cosmetic.slug);
               return (
@@ -1908,14 +1949,14 @@ const ProfileSettings = () => {
           </div>
           {cosmeticsCatalog.some((c) => c.is_active && !ownedCosmeticSlugs.has(c.slug)) && (
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[11px] text-textSecondary">
-              <span>Enjoy collecting badges or flexing status?</span>
+              <span>{t('profile-settings-fund-prompt')}</span>
               <button
                 type="button"
                 onClick={() => openBadgesOnStreamNookInMain()}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium text-textPrimary bg-white/[0.06] hover:bg-white/[0.10] transition-colors cursor-pointer"
               >
                 <Heart size={10} className="text-rose-400/80" aria-hidden />
-                Fund the chaos
+                {t('profile-settings-fund-button')}
               </button>
             </div>
           )}
@@ -1926,8 +1967,8 @@ const ProfileSettings = () => {
           can show at once, so each tile is a toggle. */}
       {thirdPartyHits.length > 0 && (
         <section id="customize-chat-clients" data-settings-section="Chat clients" className="settings-card scroll-mt-4 p-4">
-          <CardTitle title="Chat clients" />
-          <SubTitle title="Badges" count={thirdPartyHits.length} />
+          <CardTitle title={t('profile-settings-chat-clients')} />
+          <SubTitle title={t('profile-settings-badges')} count={thirdPartyHits.length} />
           <div className={BADGE_GRID}>
             {thirdPartyHits.map((badge: any, idx) => {
               const shown = isThirdPartyShown(badge);
@@ -1958,11 +1999,11 @@ const ProfileSettings = () => {
         <CardTitle
           title="Twitch"
           icon={
-            <Tooltip content="Open your Twitch profile" side="top">
+            <Tooltip content={t('profile-settings-open-twitch-profile')} side="top">
               <button
                 onClick={handleOpenTwitchProfile}
                 className="cursor-pointer hover:scale-110 transition-transform"
-                aria-label="Open your Twitch profile"
+                aria-label={t('profile-settings-open-twitch-profile')}
               >
                 <svg fill="currentColor" viewBox="0 0 512 512" className="w-4 h-4 text-[#9146FF]">
                   <path d="M80,32,48,112V416h96v64h64l64-64h80L464,304V32ZM416,288l-64,64H256l-64,64V352H112V80H416Z" />
@@ -1973,11 +2014,11 @@ const ProfileSettings = () => {
             </Tooltip>
           }
           action={
-            <Tooltip content="Refresh your Twitch badges" side="top">
+            <Tooltip content={t('profile-settings-refresh-twitch-badges')} side="top">
               <button
                 onClick={() => fetchChatIdentity(true)}
                 disabled={isFetchingIdentity}
-                aria-label="Refresh your Twitch badges"
+                aria-label={t('profile-settings-refresh-twitch-badges')}
                 className="p-1.5 text-textSecondary hover:text-accent hover:bg-glass rounded transition-all"
               >
                 <svg
@@ -1996,7 +2037,7 @@ const ProfileSettings = () => {
         />
         {chatIdentityBadges.length > 0 && (
           <SubTitle
-            title="Global badges"
+            title={t('profile-settings-global-badges')}
             count={twitchHits.length}
             wearing={chatIdentityBadges.find((b) => b.is_selected)?.title}
           />
@@ -2028,14 +2069,14 @@ const ProfileSettings = () => {
           </div>
         ) : (
           <p className="text-textSecondary text-sm italic">
-            {isFetchingIdentity ? 'Loading badges...' : 'No badges available'}
+            {isFetchingIdentity ? t('profile-settings-loading-badges') : t('profile-settings-no-badges')}
           </p>
         )}
 
         <div className="mt-4 border-t border-borderSubtle pt-3">
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-textMuted">
-              Chat color
+              {t('profile-settings-chat-color')}
             </span>
             {twitchChatColor &&
               !NAMED_TWITCH_CHAT_COLORS.some((c) => c.hex.toLowerCase() === twitchChatColor.toLowerCase()) && (
@@ -2044,7 +2085,7 @@ const ProfileSettings = () => {
                     className="inline-block h-3 w-3 rounded-full border border-borderSubtle"
                     style={{ backgroundColor: twitchChatColor }}
                   />
-                  Custom {twitchChatColor}
+                  {t('profile-settings-custom-color', { color: twitchChatColor })}
                 </span>
               )}
           </div>
@@ -2084,11 +2125,11 @@ const ProfileSettings = () => {
           <CardTitle
             title="7TV"
             icon={
-              <Tooltip content="Edit your 7TV cosmetics" side="top">
+              <Tooltip content={t('profile-settings-edit-7tv')} side="top">
                 <button
                   onClick={handleOpen7TVCosmetics}
                   className="cursor-pointer hover:scale-110 transition-transform"
-                  aria-label="Edit your 7TV cosmetics"
+                  aria-label={t('profile-settings-edit-7tv')}
                 >
                   <svg className="w-4 h-4 text-[#29b6f6]" viewBox="0 0 28 21" fill="currentColor">
                     <path d="M20.7465 5.48825L21.9799 3.33745L22.646 2.20024L21.4125 0.0494437V0H14.8259L17.2928 4.3016L17.9836 5.48825H20.7465Z" />
@@ -2101,7 +2142,7 @@ const ProfileSettings = () => {
             badge={
               seventvAuthConnected ? (
                 <span className="px-2 py-0.5 text-[10px] font-medium bg-green-500/20 text-green-400 rounded-full">
-                  Connected
+                  {t('profile-settings-connected')}
                 </span>
               ) : undefined
             }
@@ -2116,7 +2157,7 @@ const ProfileSettings = () => {
                     className="px-3 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/10 rounded-lg transition-all flex items-center gap-1.5"
                   >
                     <Unlink size={14} />
-                    Disconnect
+                    {t('common-disconnect')}
                   </button>
                 ) : (
                   <button
@@ -2128,7 +2169,7 @@ const ProfileSettings = () => {
                     className="px-3 py-1.5 text-xs font-medium text-[#29b6f6] hover:bg-[#29b6f6]/10 rounded-lg transition-all flex items-center gap-1.5"
                   >
                     <Link size={14} />
-                    {isConnecting7TV ? 'Connecting...' : 'Connect to Edit'}
+                    {isConnecting7TV ? t('profile-settings-connecting') : t('profile-settings-connect-to-edit')}
                   </button>
                 )
               ) : undefined
@@ -2137,7 +2178,7 @@ const ProfileSettings = () => {
 
           {paintHits.length > 0 && (
             <div className="mb-4">
-              <SubTitle title="Paints" count={paintHits.length} wearing={seventvPaint?.name} />
+              <SubTitle title={t('profile-settings-paints')} count={paintHits.length} wearing={seventvPaint?.name} />
               <div className={PAINT_GRID}>
                 {paintHits.map((paint) => {
                   const isSelected = seventvPaint?.id === paint.id;
@@ -2146,7 +2187,7 @@ const ProfileSettings = () => {
                   return (
                     <Tooltip
                       key={paint.id}
-                      content={!wearable ? wearLater(paint.name) : seventvAuthConnected ? paint.name : `${paint.name} - Connect to edit`}
+                      content={!wearable ? wearLater(paint.name, t) : seventvAuthConnected ? paint.name : t('profile-settings-paint-connect', { name: paint.name })}
                       side="top"
                     >
                       <div
@@ -2172,7 +2213,7 @@ const ProfileSettings = () => {
           {seventvBadgeHits.length > 0 && (
             <div>
               <SubTitle
-                title="Badges"
+                title={t('profile-settings-badges')}
                 count={seventvBadgeHits.length}
                 wearing={(() => {
                   const worn = seventvBadges.find((b) => (b as any).selected);
@@ -2188,7 +2229,7 @@ const ProfileSettings = () => {
                   return urls.url4x ? (
                     <Tooltip
                       key={`${badge.id}-${idx}`}
-                      content={wearable ? badge.tooltip || badge.name : wearLater(badge.tooltip || badge.name)}
+                      content={wearable ? badge.tooltip || badge.name : wearLater(badge.tooltip || badge.name, t)}
                       side="top"
                     >
                       <div
@@ -2218,15 +2259,14 @@ const ProfileSettings = () => {
         </section>
       )}
 
-      <CustomizeGroup title="Your look" note="The background behind your profile, and an Atmosphere that themes your profile and chat." />
+      <CustomizeGroup title={t('profile-settings-your-look')} note={t('profile-settings-your-look-note')} />
 
       {/* Profile background: the basic backdrop source (tier or your 7TV paint).
           A paint only changes the BACKGROUND, not chat. */}
       <section id="customize-background" data-settings-section="Profile background" className="settings-card scroll-mt-4 p-4">
-        <h4 className="text-sm font-semibold text-textPrimary">Profile background</h4>
+        <h4 className="text-sm font-semibold text-textPrimary">{t('profile-settings-background')}</h4>
         <p className="mt-0.5 text-[12px] leading-relaxed text-textSecondary">
-          Just your profile background. The tier aura is free; using your equipped 7TV paint is a
-          supporter perk. A paint only changes the background, not your chat.
+          {t('profile-settings-background-desc')}
         </p>
         <div className="mt-3 space-y-2">
           {baseThemeOptions.map((opt) => {
@@ -2252,7 +2292,7 @@ const ProfileSettings = () => {
                 <span className="flex-1 text-sm font-medium text-textPrimary">{opt.name}</span>
                 {locked && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-300/90">
-                    Get {opt.tier === 'subscriber' ? 'Subscriber' : 'Supporter'}
+                    {t(opt.tier === 'subscriber' ? 'profile-settings-get-subscriber' : 'profile-settings-get-supporter')}
                     <ExternalLink size={9} className="opacity-70" />
                   </span>
                 )}
@@ -2270,21 +2310,20 @@ const ProfileSettings = () => {
       <section id="customize-atmospheres" data-settings-section="Atmospheres" className="settings-card scroll-mt-4 p-4">
         <div className="mb-1.5 flex items-center gap-1.5">
           <img src={streamNookLogo} alt="" className="h-4 w-4 object-contain" draggable={false} />
-          <h4 className="text-sm font-semibold uppercase tracking-wide text-textPrimary">Atmospheres</h4>
+          <h4 className="text-sm font-semibold uppercase tracking-wide text-textPrimary">{t('profile-settings-atmospheres')}</h4>
           {!canAtmosphere && (
             <button
               type="button"
               onClick={() => openSupportFor('subscriber')}
               className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-300/90 transition-colors hover:bg-amber-400/20"
             >
-              Get Subscriber
+              {t('profile-settings-get-subscriber')}
               <ExternalLink size={9} className="opacity-70" />
             </button>
           )}
         </div>
         <p className="text-[12px] leading-relaxed text-textSecondary">
-          A subscriber perk, and the whole package: an Atmosphere themes your profile AND decorates
-          your chat messages with the same animated look. Tap the active one to remove it.
+          {t('profile-settings-atmospheres-desc')}
         </p>
         <div className="mt-3 space-y-2">
           {listAtmospheres()
@@ -2298,7 +2337,7 @@ const ProfileSettings = () => {
             // collection is visible. A secret challenge keeps its method to
             // itself ("Hidden challenge"); a public one names the accolade.
             // Neither is a purchase, so the row is inert rather than a link.
-            const unlock = getAtmosphereUnlock(a);
+            const unlock = getAtmosphereUnlock(a, t);
             const lockedAccolade = locked && unlock.kind === 'accolade';
             const tip = lockedAccolade ? unlock.label : (atmosphereUnlockNote(a) ?? a.name);
             return (
@@ -2333,10 +2372,10 @@ const ProfileSettings = () => {
                 {lockedAccolade && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/[0.06] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-300/90">
                     <Lock size={9} />
-                    {unlock.hidden ? 'Hidden challenge' : 'Accolade'}
+                    {unlock.hidden ? t('profile-settings-hidden-challenge') : t('profile-settings-accolade')}
                   </span>
                 )}
-                {selected && <span className="text-[10px] font-medium text-textMuted">Active</span>}
+                {selected && <span className="text-[10px] font-medium text-textMuted">{t('profile-settings-active')}</span>}
                 {selected && <Check size={16} className="text-accent" />}
               </button>
               </Tooltip>
@@ -2372,7 +2411,7 @@ const ProfileSettings = () => {
                     )}
                   </span>
                   <span className="flex-1 text-sm font-medium text-textPrimary">CS2 Major Cologne 2026</span>
-                  {active && <span className="text-[10px] font-medium text-textMuted">Active</span>}
+                  {active && <span className="text-[10px] font-medium text-textMuted">{t('profile-settings-active')}</span>}
                   {active && <Check size={16} className="text-accent" />}
                 </button>
                 {active && (
@@ -2380,8 +2419,8 @@ const ProfileSettings = () => {
                     {([
                       // tierMet('supporter') is true for subscribers too (they're
                       // the higher tier), so a subscriber always gets the coin.
-                      { label: 'Major Medallion', on: coinOn, can: tierMet('supporter'), tier: 'supporter' as const, next: { coin: !coinOn, frame: frameOn } },
-                      { label: 'Gilded Plaque', on: frameOn, can: tierMet('subscriber'), tier: 'subscriber' as const, next: { coin: coinOn, frame: !frameOn } },
+                      { label: t('profile-settings-major-medallion'), on: coinOn, can: tierMet('supporter'), tier: 'supporter' as const, next: { coin: !coinOn, frame: frameOn } },
+                      { label: t('profile-settings-gilded-plaque'), on: frameOn, can: tierMet('subscriber'), tier: 'subscriber' as const, next: { coin: coinOn, frame: !frameOn } },
                     ]).map((opt) => (
                       <div key={opt.label} className="flex items-center justify-between gap-3 py-1">
                         <span className="text-[13px] text-textPrimary">{opt.label}</span>
@@ -2390,7 +2429,7 @@ const ProfileSettings = () => {
                             type="button"
                             role="switch"
                             aria-checked={opt.on}
-                            aria-label={`${opt.on ? 'Disable' : 'Enable'} ${opt.label.toLowerCase()}`}
+                            aria-label={t(opt.on ? 'profile-settings-disable-option' : 'profile-settings-enable-option', { name: opt.label })}
                             onClick={() => selectProfileTheme(buildCologneTheme(opt.next), 'free', true)}
                             className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors ${
                               opt.on ? 'bg-accent' : 'bg-white/[0.12]'
@@ -2408,7 +2447,7 @@ const ProfileSettings = () => {
                             onClick={() => openSupportFor(opt.tier)}
                             className="inline-flex items-center gap-1 text-[11px] font-medium text-textSecondary transition-colors hover:text-accent"
                           >
-                            {opt.tier === 'subscriber' ? 'Subscriber' : 'Supporter'}
+                            {t(opt.tier === 'subscriber' ? 'profile-settings-tier-subscriber' : 'profile-settings-tier-supporter')}
                             <ExternalLink size={9} className="opacity-70" />
                           </button>
                         )}
@@ -2424,9 +2463,9 @@ const ProfileSettings = () => {
         {getAtmosphere(profileTheme) && (
           <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/[0.06] px-1 pt-3">
             <div className="min-w-0">
-              <div className="text-sm text-textPrimary">Show in my chat messages</div>
+              <div className="text-sm text-textPrimary">{t('profile-settings-show-in-chat')}</div>
               <div className="text-[12px] leading-relaxed text-textSecondary">
-                Turn this off to keep your atmosphere on your profile and hover card only.
+                {t('profile-settings-show-in-chat-desc')}
               </div>
             </div>
             <button
@@ -2437,7 +2476,7 @@ const ProfileSettings = () => {
               className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors ${
                 chatAtmosphere ? 'bg-accent' : 'bg-white/[0.12]'
               }`}
-              aria-label={`${chatAtmosphere ? 'Hide' : 'Show'} your atmosphere in chat`}
+              aria-label={t(chatAtmosphere ? 'profile-settings-hide-atmosphere' : 'profile-settings-show-atmosphere')}
             >
               <span
                 className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
@@ -2449,16 +2488,15 @@ const ProfileSettings = () => {
         )}
       </section>
 
-      <CustomizeGroup title="Privacy" />
+      <CustomizeGroup title={t('profile-settings-privacy')} />
 
       {/* Profile visibility: one switch per stat for the PUBLIC profile (what
           other StreamNook users see, in the app and on streamnook.app). Self
           view always shows all. */}
       <section id="customize-visibility" data-settings-section="Profile visibility" className="settings-card scroll-mt-4 p-4">
-        <h4 className="text-sm font-semibold text-textPrimary">Profile visibility</h4>
+        <h4 className="text-sm font-semibold text-textPrimary">{t('profile-settings-visibility')}</h4>
         <p className="mt-0.5 text-[12px] leading-relaxed text-textSecondary">
-          Choose what shows on your public profile, here and on streamnook.app. Your channel points,
-          drops, subscriptions and spend are always private.
+          {t('profile-settings-visibility-desc')}
         </p>
         <div className="mt-3 space-y-0.5">
           {PROFILE_VISIBILITY_GROUPS.flatMap((g) => [
@@ -2468,7 +2506,7 @@ const ProfileSettings = () => {
                     key={`${g.label}-head`}
                     className="px-1 pb-0.5 pt-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-textMuted first:pt-0"
                   >
-                    {g.label}
+                    {VISIBILITY_GROUP_KEYS[g.label] ? t(VISIBILITY_GROUP_KEYS[g.label]) : g.label}
                   </p>,
                 ]
               : []),
@@ -2476,7 +2514,7 @@ const ProfileSettings = () => {
             const visible = !isStatHidden(hiddenSecs, s.key);
             return (
               <div key={s.key} className="flex items-center justify-between gap-3 px-1 py-1.5">
-                <span className="text-sm text-textPrimary">{s.label}</span>
+                <span className="text-sm text-textPrimary">{t(VISIBILITY_ITEM_KEYS[s.key])}</span>
                 <button
                   type="button"
                   role="switch"
@@ -2485,7 +2523,7 @@ const ProfileSettings = () => {
                   className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors ${
                     visible ? 'bg-accent' : 'bg-white/[0.12]'
                   }`}
-                  aria-label={`${visible ? 'Hide' : 'Show'} ${s.label}`}
+                  aria-label={t(visible ? 'profile-settings-hide-stat' : 'profile-settings-show-stat', { name: t(VISIBILITY_ITEM_KEYS[s.key]) })}
                 >
                   <span
                     className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${

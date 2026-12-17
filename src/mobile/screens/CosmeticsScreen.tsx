@@ -781,7 +781,7 @@ export const CosmeticsScreen: React.FC = () => {
                   ).map((paint) => (
                     <button
                       key={paint.id}
-                      onClick={() => (paint.cannot_wear ? addToast(wearLater(paint.name), 'info') : void equipPaint(paint))}
+                      onClick={() => (paint.cannot_wear ? addToast(wearLater(paint.name, t), 'info') : void equipPaint(paint))}
                       aria-pressed={paint.worn}
                       className={`relative glass-panel h-[46px] px-3 flex items-center text-left active:scale-95 transition-transform${paint.cannot_wear ? ' opacity-40' : ''}`}
                     >
@@ -816,7 +816,7 @@ export const CosmeticsScreen: React.FC = () => {
                       dim={entry.cannot_wear}
                       onClick={() =>
                         entry.cannot_wear
-                          ? addToast(wearLater(entry.badge.name || entry.badge.title), 'info')
+                          ? addToast(wearLater(entry.badge.name || entry.badge.title, t), 'info')
                           : void equipSevenTvBadge(entry)
                       }
                     />

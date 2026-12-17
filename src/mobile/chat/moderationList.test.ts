@@ -136,8 +136,15 @@ describe('every decision on the phone sheet goes through DecideButton', () => {
   });
 
   it('wires each decision through the shared button', () => {
-    for (const label of ['"Allow"', '"Deny"', '"Approve"']) expect(source).toContain(`<DecideButton label=${label}`);
-    expect(source).toMatch(/<DecideButton\s+label=\{e\.action === 'timeout' \? 'Lift timeout' : 'Unban'\}/);
+    const catalog = readFileSync(join(__dirname, '..', '..', '..', 'src-tauri', 'crates', 'sn-i18n', 'locales', 'en-US.ftl'), 'utf8');
+    const words = { allow: 'Allow', deny: 'Deny', approve: 'Approve', unban: 'Unban', 'lift-timeout': 'Lift timeout' };
+    for (const [key, english] of Object.entries(words)) {
+      expect(catalog).toMatch(new RegExp(`^m-moderation-sheet-${key} = ${english}$`, 'm'));
+    }
+    for (const key of ['allow', 'deny', 'approve']) expect(source).toContain(`<DecideButton label={t('m-moderation-sheet-${key}')}`);
+    expect(source).toMatch(
+      /<DecideButton\s+label=\{e\.action === 'timeout' \? t\('m-moderation-sheet-lift-timeout'\) : t\('m-moderation-sheet-unban'\)\}/,
+    );
     // The core calls sit only inside their own handlers.
     expect(source.match(/resolveUnban\(/g)?.length).toBe(1);
     expect(source.match(/\.resolve\(id, allow\)/g)?.length).toBe(1);

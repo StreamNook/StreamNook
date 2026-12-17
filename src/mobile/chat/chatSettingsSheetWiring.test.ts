@@ -7,13 +7,17 @@ import { resolve } from 'node:path';
 
 const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8').replace(/\r\n/g, '\n');
 
+const catalog = read('../../../src-tauri/crates/sn-i18n/locales/en-US.ftl');
+
 describe('chat settings from the watch screen', () => {
   it('the chat menu has a Chat settings row that puts the menu away and opens the sheet', () => {
     const menu = read('ComposerMenuSheet.tsx');
-    const rowAt = menu.indexOf('Chat settings\n');
+    const rowAt = menu.indexOf("{t('m-chat-settings-sheet-title')}");
     expect(rowAt).toBeGreaterThan(0);
-    expect(rowAt).toBeGreaterThan(menu.indexOf('Chat commands\n'));
-    expect(rowAt).toBeLessThan(menu.indexOf('            Moderation\n'));
+    expect(rowAt).toBeGreaterThan(menu.indexOf("{t('m-composer-menu-sheet-commands')}"));
+    expect(rowAt).toBeLessThan(menu.indexOf("{t('m-composer-menu-sheet-moderation')}"));
+    expect(catalog).toMatch(/^m-chat-settings-sheet-title = Chat settings$/m);
+    expect(catalog).toMatch(/^m-composer-menu-sheet-commands = Chat commands$/m);
     const rowBody = menu.slice(menu.lastIndexOf('<GroupRow', rowAt), rowAt);
     expect(rowBody).toContain('onClose();');
     expect(rowBody).toContain('setSettingsOpen(true);');
@@ -23,7 +27,7 @@ describe('chat settings from the watch screen', () => {
   it('the sheet hosts the one Chat settings page in a MobileSheet', () => {
     const sheet = read('ChatSettingsSheet.tsx');
     expect(sheet).toContain("import('../../components/settings/ChatSettings')");
-    expect(sheet).toContain('<MobileSheet open={open} onClose={onClose} title="Chat settings"');
+    expect(sheet).toContain("<MobileSheet open={open} onClose={onClose} title={t('m-chat-settings-sheet-title')}");
     expect(sheet).toContain('<ChatSettings />');
     // The settings screen loads the same page, so the two cannot drift.
     expect(read('../screens/SettingsScreen.tsx')).toContain("import('../../components/settings/ChatSettings')");

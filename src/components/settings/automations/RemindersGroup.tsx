@@ -11,7 +11,7 @@ import { refreshAutomationStatus, useAutomationStatusStore } from '../../../hook
 import { agoText, automationsApi, errorText, type AutomationStatus, type ReminderSummary } from '../../../utils/automations';
 import { convertReminder, restoreReminder, ruleMadeFrom } from '../../../utils/reminderRules';
 import { CARD, ErrorLine, GHOST_BUTTON, HINT, META, MenuButton, QuietTag, type MenuItem } from './parts';
-import { useT } from '../../../i18n';
+import { useT, type TranslateFn } from '../../../i18n';
 
 const LEAD = IS_MOBILE ? 'w-6' : 'w-[18px]';
 
@@ -23,8 +23,8 @@ function markOf(schedule: string) {
 }
 
 /** "in #channel", or "in the current channel". */
-function whereText(chat: string): string {
-  return chat.startsWith('#') ? `in ${chat}` : `in the ${chat.charAt(0).toLowerCase()}${chat.slice(1)}`;
+function whereText(chat: string, t: TranslateFn): string {
+  return chat.startsWith('#') ? t('reminders-group-in-channel', { channel: chat }) : t('reminders-group-in-current-channel');
 }
 
 function ReminderRow({ r, now, onProblem }: { r: ReminderSummary; now: number; onProblem: (text: string | null) => void }) {
@@ -37,23 +37,23 @@ function ReminderRow({ r, now, onProblem }: { r: ReminderSummary; now: number; o
   };
   const edit: MenuItem = {
     id: 'edit',
-    label: t.or('automations-reminder-edit', 'Edit in Reminders'),
+    label: t('automations-reminder-edit'),
     icon: ExternalLink,
     onSelect: () => openSettings('Chat', 'reminders'),
   };
   const menu: MenuItem[] = r.converted
     ? [{
         id: 'back',
-        label: t.or('automations-reminder-turn-back-on', 'Turn back on'),
-        help: t.or('automations-reminder-turn-back-on-help', 'Posts as a reminder again'),
+        label: t('automations-reminder-turn-back-on'),
+        help: t('automations-reminder-turn-back-on-help'),
         icon: Undo2,
         onSelect: () => run(restoreReminder(r.id)),
       }, edit]
     : [
         {
           id: 'rule',
-          label: t.or('automations-reminder-make-rule', 'Make it a rule'),
-          help: t.or('automations-reminder-make-rule-help', 'A new rule in Test; this reminder turns off'),
+          label: t('automations-reminder-make-rule'),
+          help: t('automations-reminder-make-rule-help'),
           icon: Workflow,
           onSelect: () => {
             onProblem(null);
@@ -78,18 +78,16 @@ function ReminderRow({ r, now, onProblem }: { r: ReminderSummary; now: number; o
           >
             {r.name}
           </span>
-          {r.converted && <QuietTag>{t.or('automations-reminder-now-a-rule', 'Now a rule')}</QuietTag>}
+          {r.converted && <QuietTag>{t('automations-reminder-now-a-rule')}</QuietTag>}
         </div>
         <p className={`mt-0.5 ${HINT}`}>
-          {r.schedule} {whereText(r.chat)}
+          {r.schedule} {whereText(r.chat, t)}
         </p>
         {!r.converted && (
           <p className={`mt-1 ${META}`}>
             {r.last_fired_ms === null
-              ? t.or('automations-reminder-not-posted', 'Not posted yet')
-              : t.or('automations-reminder-last-posted', `Last posted ${agoText(r.last_fired_ms, now)}`, {
-                  ago: agoText(r.last_fired_ms, now),
-                })}
+              ? t('automations-reminder-not-posted')
+              : t('automations-reminder-last-posted', { ago: agoText(r.last_fired_ms, now) })}
           </p>
         )}
       </div>
@@ -100,17 +98,17 @@ function ReminderRow({ r, now, onProblem }: { r: ReminderSummary; now: number; o
             onClick={() => openSettings('Automations', undefined, `rule:${ruleId}`)}
             className={GHOST_BUTTON}
           >
-            {t.or('automations-reminder-open-rule', 'Open rule')}
+            {t('automations-reminder-open-rule')}
           </button>
         )}
-        <MenuButton label={`${r.name} options`} items={menu} />
+        <MenuButton label={t('reminders-group-options', { name: r.name })} items={menu} />
         {/* A converted reminder has no switch; the gap keeps its ⋯ in the column the others share. */}
         {r.converted && <span aria-hidden className="w-11 shrink-0" />}
         {!r.converted && (
           <Toggle
             enabled={r.enabled}
             onChange={() => run(automationsApi.setReminders({ op: 'set_enabled', id: r.id, enabled: !r.enabled }))}
-            ariaLabel={r.enabled ? `Turn off ${r.name}` : `Turn on ${r.name}`}
+            ariaLabel={r.enabled ? t('reminders-group-turn-off', { name: r.name }) : t('reminders-group-turn-on', { name: r.name })}
           />
         )}
       </span>
@@ -127,7 +125,7 @@ export function RemindersGroup({ status, now }: { status: AutomationStatus | nul
     return (
       <div className={`${CARD} px-4 py-6 text-center`}>
         <p className="text-[13px] text-textSecondary">
-          {t.or('automations-reminders-empty', 'No reminders yet. Add one with New reminder, or type /remind in chat.')}
+          {t('automations-reminders-empty')}
         </p>
       </div>
     );

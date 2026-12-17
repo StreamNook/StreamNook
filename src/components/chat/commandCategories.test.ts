@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COMMAND_DEFINITIONS } from '../../utils/chatCommands';
 import { CATEGORY_ORDER, RAIL, lockFor } from './CommandMenu';
+import { t } from '../../i18n';
 
 // Every category in the command table has a place in the command menu, so no
 // command is ever left out of the list or its rail.
@@ -23,6 +24,6 @@ describe('command categories', () => {
     const poll = COMMAND_DEFINITIONS.find((c) => c.name === 'poll')!;
     expect(lockFor(poll, false, false)).toBeNull();
     const raid = COMMAND_DEFINITIONS.find((c) => c.name === 'raid')!;
-    expect(lockFor(raid, true, false)?.line).toBe('Needs the broadcaster in this channel');
+    expect(t(lockFor(raid, true, false)!.lineKey)).toBe('Needs the broadcaster in this channel');
   });
 });

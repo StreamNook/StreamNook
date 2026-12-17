@@ -7,6 +7,8 @@ import { resolve } from 'node:path';
 
 const read = (p: string) => readFileSync(resolve(__dirname, p), 'utf8').replace(/\r\n/g, '\n');
 const home = read('Home.tsx');
+const catalog = read('../../src-tauri/crates/sn-i18n/locales/en-US.ftl');
+const english = (key: string) => catalog.match(new RegExp(`^${key} = (.*)$`, 'm'))?.[1];
 const squash = (s: string) => s.replace(/\s+/g, ' ');
 
 const between = (src: string, from: string, to: string) => {
@@ -200,9 +202,11 @@ describe('the Share button', () => {
   });
 
   it('uses the app Tooltip and an aria-label, with no title attribute', () => {
-    const at = home.indexOf('aria-label="Share category"');
+    const label = "aria-label={t('home-share-category')}";
+    const at = home.indexOf(label);
     expect(at).toBeGreaterThan(0);
-    expect(home.indexOf('aria-label="Share category"', at + 1)).toBe(-1);
+    expect(home.indexOf(label, at + 1)).toBe(-1);
+    expect(english('home-share-category')).toBe('Share category');
     const button = home.slice(home.lastIndexOf('<button', at), home.indexOf('</button>', at));
     expect(button).not.toContain('title=');
     expect(home.slice(home.lastIndexOf('<Tooltip', at), at)).toContain('Tooltip content=');
@@ -211,11 +215,18 @@ describe('the Share button', () => {
 
 describe('the other places that name a category back', () => {
   it('say "Back to category" for a copy with no name', () => {
-    expect(read('NavFlipper.tsx')).toContain("reenter.name ? `Back to ${reenter.name}` : 'Back to category'");
+    expect(read('NavFlipper.tsx')).toContain(
+      "reenter.name\n      ? t('nav-flipper-back-to-name', { name: reenter.name })\n      : t('nav-flipper-back-category')",
+    );
+    expect(english('nav-flipper-back-to-name')).toBe('Back to { $name }');
+    expect(english('nav-flipper-back-category')).toBe('Back to category');
     const player = read('VideoPlayer.tsx');
     expect(player).toContain(
-      "content={streamOriginCategory ? (streamOriginCategory.name ? `Back to ${streamOriginCategory.name}` : 'Back to category') : 'Back'}",
+      "content={streamOriginCategory ? (streamOriginCategory.name ? t('video-player-back-to-named', { name: streamOriginCategory.name }) : t('video-player-back-to-category')) : t('common-back')}",
     );
-    expect(player.match(/`Back to \$\{streamOriginCategory\.name\}`/g)).toHaveLength(1);
+    expect(player.match(/t\('video-player-back-to-named', \{ name: streamOriginCategory\.name \}\)/g)).toHaveLength(1);
+    expect(english('video-player-back-to-named')).toBe('Back to { $name }');
+    expect(english('video-player-back-to-category')).toBe('Back to category');
+    expect(english('common-back')).toBe('Back');
   });
 });

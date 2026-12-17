@@ -11,6 +11,7 @@ import {
   needsTranslation,
   readAllowlist,
   scanFiles,
+  scanSource,
   slugifyKey as scannerSlugifyKey,
   sourceFiles,
   type Finding,
@@ -180,6 +181,16 @@ describe('hardcoded English ratchet (desktop and Android React)', () => {
 
   it('gives every allowlisted string a reason, and allowlists only strings that are still in their file', () => {
     const problems: string[] = [];
+    const keys = catalogKeys();
+    const scannedTexts = new Map<string, Set<string>>();
+    const textsIn = (file: string, path: string): Set<string> => {
+      let texts = scannedTexts.get(file);
+      if (!texts) {
+        texts = new Set(scanSource(file, readFileSync(path, 'utf8'), keys).map((finding) => finding.text));
+        scannedTexts.set(file, texts);
+      }
+      return texts;
+    };
     for (const entry of readAllowlist()) {
       if (!entry.reason || entry.reason.trim().length < 8) problems.push(`${entry.file}: "${entry.text ?? entry.kind}" needs a real reason`);
       const path = resolve(ROOT, entry.file);
@@ -188,8 +199,7 @@ describe('hardcoded English ratchet (desktop and Android React)', () => {
         continue;
       }
       if (entry.text === undefined) continue;
-      const source = readFileSync(path, 'utf8').replace(/\s+/g, ' ');
-      if (!source.includes(entry.text)) problems.push(`${entry.file}: "${entry.text}" is no longer in the file; drop it from coverage.allowlist.json`);
+      if (!textsIn(entry.file, path).has(entry.text)) problems.push(`${entry.file}: "${entry.text}" is no longer flagged in the file; drop it from coverage.allowlist.json`);
     }
     expect(problems, problems.join('\n')).toEqual([]);
   });

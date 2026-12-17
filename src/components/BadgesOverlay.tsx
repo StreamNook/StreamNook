@@ -1930,7 +1930,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 ) : (
                   <div className="grid grid-cols-2 gap-4">
                     {atmosphereLibrary.map((a) => {
-                      const unlock = getAtmosphereUnlock(a);
+                      const unlock = getAtmosphereUnlock(a, t);
                       return (
                         <div key={a.id} className="overflow-hidden rounded-xl border border-white/[0.06] bg-white/[0.02]">
                           <div className="relative h-24 overflow-hidden">

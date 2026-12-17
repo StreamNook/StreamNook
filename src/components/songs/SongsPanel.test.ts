@@ -69,7 +69,9 @@ describe('the list', () => {
   });
 
   it('a song filed while scrolled waits behind the pill, which drops in', () => {
-    expect(src).toMatch(/held === 1 \? 'New song'/);
+    expect(src).toContain("t('songs-panel-new-songs', { count: held })");
+    const catalog = readFileSync(resolve(__dirname, '..', '..', '..', 'src-tauri', 'crates', 'sn-i18n', 'locales', 'en-US.ftl'), 'utf8');
+    expect(catalog).toMatch(/^songs-panel-new-songs =\s+\{ \$count ->\s+\[one\] New song\s+\*\[other\] \{ \$count \} new songs/m);
     expect(src).toMatch(/initial=\{\{ opacity: 0, y: -10 \}\}/);
   });
 

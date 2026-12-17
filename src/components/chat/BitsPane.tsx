@@ -16,6 +16,7 @@ import {
 } from '../../services/bitsService';
 import { Logger } from '../../utils/logger';
 import { useT } from '../../i18n';
+import { useFormat, type AppFormatter } from '../../i18n/format';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 
 interface Props {
@@ -28,7 +29,7 @@ interface Props {
 }
 
 /** 1000 -> "1K", 250 -> "250": short enough for a row of amount chips. */
-const shortBits = (n: number) => (n >= 1000 && n % 1000 === 0 ? `${n / 1000}K` : formatBits(n));
+const shortBits = (n: number, fmt: AppFormatter) => (n >= 1000 && n % 1000 === 0 ? fmt.compact(n) : formatBits(n, fmt));
 
 /** The phone's section titles. */
 const SHEET_LABEL = 'px-0.5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-textSecondary';
@@ -37,6 +38,7 @@ const SHEET_GRID_LABEL = 'px-0.5 text-[11px] font-semibold uppercase tracking-wi
 
 export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
   const t = useT();
+  const fmt = useFormat();
   const isSheet = variant === 'sheet';
   const { pick_min: min, pick_max: max } = state;
   const [text, setText] = useState(String(min));
@@ -56,9 +58,9 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
   const getBits = () => void openBitsWindow().catch((err) => Logger.warn('[Bits] Get Bits failed:', err));
   const hint =
     amount === null
-      ? t('bits-pane-pick-range', { min: formatBits(min), max: formatBits(max) })
+      ? t('bits-pane-pick-range', { min: formatBits(min, fmt), max: formatBits(max, fmt) })
       : min > 1
-        ? t('bits-pane-hint-min', { min: formatBits(min) })
+        ? t('bits-pane-hint-min', { min: formatBits(min, fmt) })
         : t('bits-pane-hint');
 
   const amountInput = (size: string) => (
@@ -129,7 +131,7 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
           <span className="min-w-0 truncate text-[13px] text-textSecondary">
             {state.balance !== null ? (
               <>
-                <span className="text-[17px] font-bold tabular-nums text-textPrimary">{formatBits(state.balance)}</span> {t('bits-pane-unit')}
+                <span className="text-[17px] font-bold tabular-nums text-textPrimary">{formatBits(state.balance, fmt)}</span> {t('bits-pane-unit')}
               </>
             ) : (
               t('bits-pane-sign-in')
@@ -164,7 +166,7 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
                   } h-10 min-w-0 whitespace-nowrap px-1 tabular-nums`}
                   style={a === amount ? ACCENT_FILL : undefined}
                 >
-                  {shortBits(a)}
+                  {shortBits(a, fmt)}
                 </button>
               ))}
             </div>
@@ -207,7 +209,7 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
         <span className="min-w-0 truncate text-[13px] text-textPrimary">
           {state.balance !== null ? (
             <>
-              <span className="font-semibold tabular-nums">{formatBits(state.balance)}</span> {t('bits-pane-unit')}
+              <span className="font-semibold tabular-nums">{formatBits(state.balance, fmt)}</span> {t('bits-pane-unit')}
             </>
           ) : (
             t('bits-pane-sign-in')
@@ -241,7 +243,7 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
                     } h-6 min-w-0 px-2 tabular-nums`}
                     style={a === amount ? ACCENT_FILL : undefined}
                   >
-                    {shortBits(a)}
+                    {shortBits(a, fmt)}
                   </button>
                 ))}
               </div>

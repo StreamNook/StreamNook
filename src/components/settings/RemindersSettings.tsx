@@ -13,6 +13,8 @@ import { IS_MOBILE } from '../../utils/platform';
 import { ChannelPicker } from './ChannelPicker';
 import { ConvertedNote, MakeRuleButton } from './automations/ReminderRuleActions';
 import { automationsApi, errorText, type ReminderOp } from '../../utils/automations';
+import { useT } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 import type {
   Reminder,
   ReminderTriggerType,
@@ -62,8 +64,8 @@ const MinutesField: React.FC<{
   label: string;
   value: number | undefined;
   onChange: (v: number) => void;
-  suffix?: string;
-}> = ({ label, value, onChange, suffix = 'minutes' }) => (
+  suffix: string;
+}> = ({ label, value, onChange, suffix }) => (
   <label className="flex items-center gap-2 text-[13px] text-textSecondary">
     <span>{label}</span>
     <input
@@ -85,6 +87,7 @@ const DurationField: React.FC<{
   onChange: (seconds: number) => void;
   suffix?: string;
 }> = ({ label, seconds, onChange, suffix }) => {
+  const t = useT();
   const [state, setState] = useState<{ amount: number; unit: 's' | 'm' | 'h' }>(() => {
     const s = Math.max(0, Math.round(seconds || 0));
     if (s && s % 3600 === 0) return { amount: s / 3600, unit: 'h' };
@@ -110,9 +113,9 @@ const DurationField: React.FC<{
         onChange={(e) => apply(state.amount, e.target.value as 's' | 'm' | 'h')}
         className="glass-input text-textPrimary text-sm px-2 py-1"
       >
-        <option value="s">seconds</option>
-        <option value="m">minutes</option>
-        <option value="h">hours</option>
+        <option value="s">{t('reminders-settings-unit-seconds')}</option>
+        <option value="m">{t('reminders-settings-unit-minutes')}</option>
+        <option value="h">{t('reminders-settings-unit-hours')}</option>
       </select>
       {suffix && <span>{suffix}</span>}
     </label>
@@ -120,6 +123,7 @@ const DurationField: React.FC<{
 };
 
 const RepeatStepper: React.FC<{ value: number; onChange: (v: number) => void }> = ({ value, onChange }) => {
+  const t = useT();
   const v = Math.min(MAX_REPEAT, Math.max(1, value || 1));
   return (
     <div className="flex items-center gap-1.5">
@@ -128,7 +132,7 @@ const RepeatStepper: React.FC<{ value: number; onChange: (v: number) => void }> 
         onClick={() => onChange(Math.max(1, v - 1))}
         disabled={v <= 1}
         className="p-1 rounded text-textSecondary hover:text-textPrimary hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-        aria-label="Fewer times"
+        aria-label={t('reminders-settings-fewer-times')}
       >
         <Minus size={13} />
       </button>
@@ -138,7 +142,7 @@ const RepeatStepper: React.FC<{ value: number; onChange: (v: number) => void }> 
         onClick={() => onChange(Math.min(MAX_REPEAT, v + 1))}
         disabled={v >= MAX_REPEAT}
         className="p-1 rounded text-textSecondary hover:text-textPrimary hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-        aria-label="More times"
+        aria-label={t('reminders-settings-more-times')}
       >
         <Plus size={13} />
       </button>
@@ -147,6 +151,7 @@ const RepeatStepper: React.FC<{ value: number; onChange: (v: number) => void }> 
 };
 
 const RemindersSettings = () => {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const { loadSettings, addToast } = useAppStore.getState();
   const currentStream = useAppStore((s) => s.currentStream);
@@ -235,7 +240,7 @@ const RemindersSettings = () => {
       }`}
     >
       <BookOpen size={12} />
-      <span>{showDocs ? 'Hide reference' : 'Show reference'}</span>
+      <span>{showDocs ? t('reminders-settings-hide-reference') : t('reminders-settings-show-reference')}</span>
     </button>
   );
 
@@ -245,9 +250,7 @@ const RemindersSettings = () => {
     <SettingsSection label="Reminders" id="reminders" bare accessory={IS_MOBILE ? referenceToggle : undefined}>
       <div className={`flex items-start justify-between gap-3 ${IS_MOBILE ? 'px-4' : ''}`}>
         <p className="text-xs text-textSecondary flex-1">
-          Post a message into a streamer&apos;s chat on your behalf to nudge them about something: on a
-          repeating timer, after a delay, at a set time, once the stream hits an uptime, or when a keyword shows up
-          in chat. You can also fire one off instantly with <Tag>/remind now &lt;message&gt;</Tag>.
+          <Rich id="reminders-settings-intro" tags={{ tag: (c) => <Tag>{c}</Tag> }} />
         </p>
         {!IS_MOBILE && referenceToggle}
       </div>
@@ -259,73 +262,77 @@ const RemindersSettings = () => {
             IS_MOBILE ? 'min-h-8' : 'py-1'
           }`}
         >
-          Open in Automations
+          {t('reminders-settings-open-automations')}
         </button>
       </div>
 
       {showDocs && (
         <div className="mb-4 bg-glass/30 rounded-lg p-5 text-xs leading-relaxed space-y-6">
           <section>
-            <h4 className="text-textPrimary font-medium mb-2">The five triggers</h4>
+            <h4 className="text-textPrimary font-medium mb-2">{t('reminders-settings-triggers-heading')}</h4>
             <dl className="space-y-1.5">
               <div className="flex gap-3">
-                <dt className="min-w-[5.5rem] text-textPrimary">Interval</dt>
-                <dd className="text-textSecondary">posts on a repeating timer (any amount, down to seconds) the whole time you&apos;re in that chat.</dd>
+                <dt className="min-w-[5.5rem] text-textPrimary">{t('settings-opt-interval')}</dt>
+                <dd className="text-textSecondary">{t('reminders-settings-trigger-interval-desc')}</dd>
               </div>
               <div className="flex gap-3">
-                <dt className="min-w-[5.5rem] text-textPrimary">Delay</dt>
-                <dd className="text-textSecondary">posts once, a set time (seconds, minutes, or hours) after you join the chat.</dd>
+                <dt className="min-w-[5.5rem] text-textPrimary">{t('settings-opt-delay')}</dt>
+                <dd className="text-textSecondary">{t('reminders-settings-trigger-delay-desc')}</dd>
               </div>
               <div className="flex gap-3">
-                <dt className="min-w-[5.5rem] text-textPrimary">Time</dt>
-                <dd className="text-textSecondary">posts once a day at a set clock time (24-hour, your local time).</dd>
+                <dt className="min-w-[5.5rem] text-textPrimary">{t('settings-opt-time')}</dt>
+                <dd className="text-textSecondary">{t('reminders-settings-trigger-time-desc')}</dd>
               </div>
               <div className="flex gap-3">
-                <dt className="min-w-[5.5rem] text-textPrimary">Uptime</dt>
-                <dd className="text-textSecondary">posts once when the stream you&apos;re watching has been live a set length.</dd>
+                <dt className="min-w-[5.5rem] text-textPrimary">{t('settings-opt-uptime')}</dt>
+                <dd className="text-textSecondary">{t('reminders-settings-trigger-uptime-desc')}</dd>
               </div>
               <div className="flex gap-3">
-                <dt className="min-w-[5.5rem] text-textPrimary">Keyword</dt>
-                <dd className="text-textSecondary">posts when a chat message matches a word or phrase you set.</dd>
+                <dt className="min-w-[5.5rem] text-textPrimary">{t('settings-opt-keyword')}</dt>
+                <dd className="text-textSecondary">{t('reminders-settings-trigger-keyword-desc')}</dd>
               </div>
             </dl>
           </section>
 
           <section className="pt-5 border-t border-borderSubtle/40">
-            <h4 className="text-textPrimary font-medium mb-2">Posting it more than once</h4>
+            <h4 className="text-textPrimary font-medium mb-2">{t('reminders-settings-repeat-heading')}</h4>
             <p className="text-textSecondary">
-              Bump <span className="text-textPrimary">Repeat</span> to post the same line several times in a row so the
-              streamer actually catches it. The copies carry an invisible character so Twitch doesn&apos;t reject them as
-              duplicates, and they look identical in chat.
+              <Rich
+                id="reminders-settings-repeat-body"
+                tags={{ b: (c) => <span className="text-textPrimary">{c}</span> }}
+              />
             </p>
           </section>
 
           <section className="pt-5 border-t border-borderSubtle/40">
-            <h4 className="text-textPrimary font-medium mb-2">Auto-filled bits in the message</h4>
-            <p className="text-textSecondary mb-2">Same placeholders as custom commands. Handy for @mentioning the streamer:</p>
+            <h4 className="text-textPrimary font-medium mb-2">{t('reminders-settings-placeholders-heading')}</h4>
+            <p className="text-textSecondary mb-2">{t('reminders-settings-placeholders-intro')}</p>
             <dl className="space-y-1.5">
               <div className="flex gap-3">
                 <dt className="min-w-[7.5rem]"><Tag>{'{channel}'}</Tag></dt>
-                <dd className="text-textSecondary">the streamer&apos;s name</dd>
+                <dd className="text-textSecondary">{t('reminders-settings-placeholder-channel')}</dd>
               </div>
               <div className="flex gap-3">
                 <dt className="min-w-[7.5rem]"><Tag>{'{stream.uptime}'}</Tag></dt>
-                <dd className="text-textSecondary">how long they&apos;ve been live, like <span className="text-textPrimary">2h 14m</span></dd>
+                <dd className="text-textSecondary">
+                  <Rich
+                    id="reminders-settings-placeholder-uptime"
+                    tags={{ b: (c) => <span className="text-textPrimary">{c}</span> }}
+                  />
+                </dd>
               </div>
               <div className="flex gap-3">
                 <dt className="min-w-[7.5rem]"><Tag>{'{stream.title}'}</Tag></dt>
-                <dd className="text-textSecondary">the current title</dd>
+                <dd className="text-textSecondary">{t('reminders-settings-placeholder-title')}</dd>
               </div>
             </dl>
-            <p className="text-textMuted mt-3">Stream placeholders come back empty for a pinned channel you aren&apos;t watching.</p>
+            <p className="text-textMuted mt-3">{t('reminders-settings-placeholders-note')}</p>
           </section>
 
           <section className="pt-5 border-t border-borderSubtle/40">
-            <h4 className="text-textPrimary font-medium mb-2">Setting one from chat</h4>
+            <h4 className="text-textPrimary font-medium mb-2">{t('reminders-settings-chat-heading')}</h4>
             <p className="text-textSecondary">
-              Type <Tag>/remind every 20m Plug the Discord</Tag> to make one without opening settings. Also works with
-              <Tag>in 30m</Tag>, <Tag>at 21:00</Tag>, <Tag>uptime 2h</Tag>, <Tag>on &lt;word&gt;</Tag>, and
-              <Tag>now</Tag>. Add <Tag>x3</Tag> anywhere to post it three times.
+              <Rich id="reminders-settings-chat-body" tags={{ tag: (c) => <Tag>{c}</Tag> }} />
             </p>
           </section>
         </div>
@@ -334,13 +341,13 @@ const RemindersSettings = () => {
       <div className="space-y-3">
         {reminders.length === 0 && (
           <div className="bg-glass/30 rounded-lg px-4 py-6 text-center">
-            <p className="text-sm text-textSecondary mb-3">No reminders yet.</p>
+            <p className="text-sm text-textSecondary mb-3">{t('reminders-settings-empty')}</p>
             <button
               onClick={addReminder}
               className="glass-button inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-textPrimary text-sm font-medium"
             >
               <Plus size={14} />
-              Add your first reminder
+              {t('reminders-settings-add-first')}
             </button>
           </div>
         )}
@@ -357,7 +364,7 @@ const RemindersSettings = () => {
                 className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors flex-shrink-0 ${
                   reminder.enabled ? 'bg-accent' : 'bg-gray-600'
                 }`}
-                aria-label={reminder.enabled ? 'Disable reminder' : 'Enable reminder'}
+                aria-label={reminder.enabled ? t('reminders-settings-disable') : t('reminders-settings-enable')}
               >
                 <span
                   className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
@@ -370,8 +377,8 @@ const RemindersSettings = () => {
                 type="text"
                 value={reminder.label ?? ''}
                 onChange={(e) => updateReminder(reminder.id, { label: e.target.value })}
-                placeholder="Reminder name (optional)"
-                aria-label="Reminder name"
+                placeholder={t('reminders-settings-name-placeholder')}
+                aria-label={t('reminders-settings-name-label')}
                 maxLength={60}
                 className="flex-1 bg-background/40 rounded border border-borderSubtle text-textPrimary text-sm px-2.5 py-1.5 focus:outline-none focus:border-white/[0.16]"
                 spellCheck={false}
@@ -382,7 +389,7 @@ const RemindersSettings = () => {
                   onClick={() => moveReminder(reminder.id, -1)}
                   disabled={idx === 0}
                   className="p-1 text-textSecondary hover:text-textPrimary disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                  aria-label="Move up"
+                  aria-label={t('common-move-up')}
                 >
                   <ChevronUp size={14} />
                 </button>
@@ -390,14 +397,14 @@ const RemindersSettings = () => {
                   onClick={() => moveReminder(reminder.id, 1)}
                   disabled={idx === reminders.length - 1}
                   className="p-1 text-textSecondary hover:text-textPrimary disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                  aria-label="Move down"
+                  aria-label={t('common-move-down')}
                 >
                   <ChevronDown size={14} />
                 </button>
                 <button
                   onClick={() => removeReminder(reminder.id)}
                   className="p-1 text-textSecondary hover:text-red-400 transition-colors"
-                  aria-label="Delete reminder"
+                  aria-label={t('reminders-settings-delete')}
                 >
                   <Trash2 size={14} />
                 </button>
@@ -405,11 +412,15 @@ const RemindersSettings = () => {
             </div>
 
             <label className="block">
-              <span className="mb-1 block text-[11px] text-textMuted">Message to post</span>
+              <span className="mb-1 block text-[11px] text-textMuted">{t('reminders-settings-message-label')}</span>
               <textarea
                 value={reminder.message}
                 onChange={(e) => updateReminder(reminder.id, { message: e.target.value })}
-                placeholder="What to post in chat. Supports {channel}, {stream.uptime}, {stream.title}."
+                placeholder={t('reminders-settings-message-placeholder', {
+                  channel: '{channel}',
+                  uptime: '{stream.uptime}',
+                  title: '{stream.title}',
+                })}
                 rows={2}
                 className="w-full glass-input text-textPrimary text-sm px-2.5 py-1.5 resize-y"
                 spellCheck={false}
@@ -426,22 +437,22 @@ const RemindersSettings = () => {
             <div className="px-0.5">
               {reminder.trigger === 'interval' && (
                 <DurationField
-                  label="Post every"
+                  label={t('reminders-settings-post-every')}
                   seconds={reminder.interval_seconds ?? (reminder.interval_minutes ?? 0) * 60}
                   onChange={(s) => updateReminder(reminder.id, { interval_seconds: s, interval_minutes: undefined })}
                 />
               )}
               {reminder.trigger === 'delay' && (
                 <DurationField
-                  label="Post once,"
-                  suffix="after I join"
+                  label={t('reminders-settings-post-once')}
+                  suffix={t('reminders-settings-after-join')}
                   seconds={reminder.delay_seconds ?? (reminder.delay_minutes ?? 0) * 60}
                   onChange={(s) => updateReminder(reminder.id, { delay_seconds: s, delay_minutes: undefined })}
                 />
               )}
               {reminder.trigger === 'clock' && (
                 <label className="flex items-center gap-2 text-[13px] text-textSecondary">
-                  <span>Post at</span>
+                  <span>{t('reminders-settings-post-at')}</span>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -451,12 +462,12 @@ const RemindersSettings = () => {
                     maxLength={5}
                     className="w-20 glass-input text-textPrimary text-sm px-2 py-1 text-center"
                   />
-                  <span>each day (24-hour, local time)</span>
+                  <span>{t('reminders-settings-each-day')}</span>
                 </label>
               )}
               {reminder.trigger === 'uptime' && (
                 <DurationField
-                  label="Post when live for"
+                  label={t('reminders-settings-post-when-live')}
                   seconds={reminder.uptime_seconds ?? (reminder.uptime_minutes ?? 0) * 60}
                   onChange={(s) => updateReminder(reminder.id, { uptime_seconds: s, uptime_minutes: undefined })}
                 />
@@ -464,41 +475,41 @@ const RemindersSettings = () => {
               {reminder.trigger === 'keyword' && (
                 <div className="space-y-2">
                   <label className="block">
-                    <span className="mb-1 block text-[11px] text-textMuted">Keyword</span>
+                    <span className="mb-1 block text-[11px] text-textMuted">{t('settings-opt-keyword')}</span>
                     <input
                       type="text"
                       value={reminder.keyword ?? ''}
                       onChange={(e) => updateReminder(reminder.id, { keyword: e.target.value })}
-                      placeholder="Word or phrase to watch for"
+                      placeholder={t('reminders-settings-keyword-placeholder')}
                       className="w-full glass-input text-textPrimary text-sm px-2.5 py-1.5"
                       spellCheck={false}
                     />
                   </label>
                   <div className="flex flex-wrap items-center gap-2 text-[13px] text-textSecondary">
-                    <span>Match</span>
+                    <span>{t('reminders-settings-match')}</span>
                     <select
                       value={reminder.keyword_match ?? 'contains'}
                       onChange={(e) => updateReminder(reminder.id, { keyword_match: e.target.value as ReminderKeywordMatch })}
                       className="glass-input text-textPrimary text-sm px-2 py-1"
                     >
-                      <option value="contains">contains it</option>
-                      <option value="word">as a whole word</option>
-                      <option value="exact">the exact message</option>
+                      <option value="contains">{t('reminders-settings-match-contains')}</option>
+                      <option value="word">{t('reminders-settings-match-word')}</option>
+                      <option value="exact">{t('reminders-settings-match-exact')}</option>
                     </select>
-                    <span>from</span>
+                    <span>{t('reminders-settings-from')}</span>
                     <select
                       value={reminder.keyword_from ?? 'anyone'}
                       onChange={(e) => updateReminder(reminder.id, { keyword_from: e.target.value as ReminderKeywordFrom })}
                       className="glass-input text-textPrimary text-sm px-2 py-1"
                     >
-                      <option value="anyone">anyone</option>
-                      <option value="broadcaster">the streamer</option>
-                      <option value="mods">mods or streamer</option>
+                      <option value="anyone">{t('reminders-settings-from-anyone')}</option>
+                      <option value="broadcaster">{t('reminders-settings-from-streamer')}</option>
+                      <option value="mods">{t('reminders-settings-from-mods')}</option>
                     </select>
                   </div>
                   <MinutesField
-                    label="At most once per"
-                    suffix="minutes"
+                    label={t('reminders-settings-at-most-once')}
+                    suffix={t('reminders-settings-unit-minutes')}
                     value={reminder.keyword_cooldown_minutes ?? 5}
                     onChange={(v) => updateReminder(reminder.id, { keyword_cooldown_minutes: v })}
                   />
@@ -508,12 +519,12 @@ const RemindersSettings = () => {
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-borderSubtle/40">
               <div className="flex items-center gap-2 text-[13px] text-textSecondary">
-                <span>Repeat</span>
+                <span>{t('reminders-settings-repeat')}</span>
                 <RepeatStepper
                   value={reminder.repeat_count ?? 1}
                   onChange={(v) => updateReminder(reminder.id, { repeat_count: v })}
                 />
-                <span>{(reminder.repeat_count ?? 1) > 1 ? 'times' : 'time'}</span>
+                <span>{t('reminders-settings-repeat-times', { count: reminder.repeat_count ?? 1 })}</span>
               </div>
               <div className="flex items-center gap-2">
                 <SegmentedSelect
@@ -550,7 +561,7 @@ const RemindersSettings = () => {
             className="inline-flex items-center gap-2 px-3 py-1.5 text-textSecondary hover:text-textPrimary text-sm transition-colors"
           >
             <Plus size={14} />
-            Add another reminder
+            {t('reminders-settings-add-another')}
           </button>
         )}
       </div>

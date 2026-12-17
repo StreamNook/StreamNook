@@ -27,18 +27,18 @@ import TryIt from './TryIt';
 import { CARD, DANGER_BUTTON, ErrorLine, GHOST_BUTTON, LIGHT_OK, LIGHT_WARN, META, QUIET_BUTTON } from './parts';
 import { useT } from '../../../i18n';
 
-const FILTERS: { value: AutomationActivityFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'acted', label: 'Acted' },
-  { value: 'test', label: 'Test' },
-  { value: 'skipped', label: 'Skipped' },
+const FILTERS: { value: AutomationActivityFilter; labelKey: string }[] = [
+  { value: 'all', labelKey: 'automations-activity-filter-all' },
+  { value: 'acted', labelKey: 'automations-activity-filter-acted' },
+  { value: 'test', labelKey: 'automations-activity-filter-test' },
+  { value: 'skipped', labelKey: 'automations-activity-filter-skipped' },
 ];
 
-const EMPTY: Record<AutomationActivityFilter, string> = {
-  all: 'Nothing yet. When a rule acts, or would act in Test, it shows here.',
-  acted: 'No rule has acted yet.',
-  test: 'No Test results yet.',
-  skipped: 'Nothing was skipped.',
+const EMPTY_KEYS: Record<AutomationActivityFilter, string> = {
+  all: 'automations-activity-empty-all',
+  acted: 'automations-activity-empty-acted',
+  test: 'automations-activity-empty-test',
+  skipped: 'automations-activity-empty-skipped',
 };
 
 /** The mark of each kind of entry: a check for done, a flask for Test, a slash for skipped, a device for another device's note. */
@@ -59,7 +59,7 @@ const MORE_LINK =
 
 function EntryRow({ entry, earlier }: { entry: AutomationActivityEntry; earlier: boolean }) {
   const t = useT();
-  const tag = entry.rule_id.startsWith('reminder:') ? t.or('automations-activity-reminder-tag', 'Reminder') : null;
+  const tag = entry.rule_id.startsWith('reminder:') ? t('automations-activity-reminder-tag') : null;
   const where = [tag, entry.rule_name, entry.channel ? chatLabel(entry.channel) : null].filter(Boolean).join(' · ');
   const mark = KIND_MARK[entry.kind];
   const Mark = mark.icon;
@@ -183,21 +183,21 @@ function ActivityTab({ now, filter }: { now: number; filter: AutomationActivityF
       {problem && <ErrorLine className="px-4 pt-3">{problem}</ErrorLine>}
       {loaded && entries.length === 0 && !problem && (
         <p className="px-4 py-6 text-center text-[13px] text-textSecondary">
-          {t.or(`automations-activity-empty-${filter}`, EMPTY[filter])}
+          {t(EMPTY_KEYS[filter])}
         </p>
       )}
-      {today.length > 0 && <Day title={t.or('automations-activity-today', 'Today')} entries={today} earlier={false} />}
-      {earlier.length > 0 && <Day title={t.or('automations-activity-earlier', 'Earlier')} entries={earlier} earlier />}
+      {today.length > 0 && <Day title={t('automations-activity-today')} entries={today} earlier={false} />}
+      {earlier.length > 0 && <Day title={t('automations-activity-earlier')} entries={earlier} earlier />}
       {entries.length > 0 && (
         <div className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--settings-hairline,color-mix(in_srgb,var(--color-border-subtle)_55%,transparent))] px-2.5 py-1.5">
           {hidden > 0 ? (
             <button type="button" onClick={() => setAll(true)} className={MORE_LINK}>
-              {t.or('automations-activity-show-all', 'Show all activity')}
+              {t('automations-activity-show-all')}
               <ChevronRight size={14} />
             </button>
           ) : more ? (
             <button type="button" onClick={loadMore} className={MORE_LINK}>
-              {t.or('automations-activity-show-older', 'Show older')}
+              {t('automations-activity-show-older')}
               <ChevronRight size={14} />
             </button>
           ) : (
@@ -206,16 +206,16 @@ function ActivityTab({ now, filter }: { now: number; filter: AutomationActivityF
           {confirmClear ? (
             <span className="flex items-center gap-1.5">
               <button type="button" onClick={clear} className={DANGER_BUTTON}>
-                {t.or('automations-activity-clear-all', 'Clear all activity')}
+                {t('automations-activity-clear-all')}
               </button>
               <button type="button" onClick={() => setConfirmClear(false)} className={QUIET_BUTTON}>
-                {t.or('automations-activity-keep-it', 'Keep it')}
+                {t('automations-activity-keep-it')}
               </button>
             </span>
           ) : (
             <button type="button" onClick={() => setConfirmClear(true)} className={GHOST_BUTTON}>
               <Trash2 size={13} />
-              {t.or('automations-activity-clear', 'Clear')}
+              {t('automations-activity-clear')}
             </button>
           )}
         </div>
@@ -226,19 +226,16 @@ function ActivityTab({ now, filter }: { now: number; filter: AutomationActivityF
 
 type Tab = 'activity' | 'try';
 
-const TABS: { value: Tab; label: string; icon: LucideIcon }[] = [
-  { value: 'activity', label: 'Activity', icon: History },
-  { value: 'try', label: 'Try a message', icon: FlaskConical },
+const TABS: { value: Tab; labelKey: string; icon: LucideIcon }[] = [
+  { value: 'activity', labelKey: 'automations-tab-activity', icon: History },
+  { value: 'try', labelKey: 'automations-tab-try', icon: FlaskConical },
 ];
 
 export default function ActivityCard({ now, status }: { now: number; status: AutomationStatus | null }) {
   const t = useT();
   const [tab, setTab] = useState<Tab>('activity');
   const [filter, setFilter] = useState<AutomationActivityFilter>('all');
-  const filterOptions = FILTERS.map((f) => ({
-    ...f,
-    label: t.or(`automations-activity-filter-${f.value}`, f.label),
-  }));
+  const filterOptions = FILTERS.map((f) => ({ value: f.value, label: t(f.labelKey) }));
   return (
     <div className={CARD}>
       <div
@@ -260,7 +257,7 @@ export default function ActivityCard({ now, status }: { now: number; status: Aut
               } ${on ? 'bg-textPrimary/[0.09] text-textPrimary' : 'text-textSecondary hover:text-textPrimary'}`}
             >
               <Icon size={14} aria-hidden />
-              {t.or(`automations-tab-${item.value}`, item.label)}
+              {t(item.labelKey)}
             </button>
           );
         })}
@@ -271,7 +268,7 @@ export default function ActivityCard({ now, status }: { now: number; status: Aut
               options={filterOptions}
               onChange={setFilter}
               align="right"
-              ariaLabel={t.or('automations-activity-show', 'Show')}
+              ariaLabel={t('automations-activity-show')}
               className="!py-1 text-[12.5px]"
             />
           </div>

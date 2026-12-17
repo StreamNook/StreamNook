@@ -182,6 +182,7 @@ describe('the surfaces read the date Rust resolved', () => {
 
   it('the phone sheet shows the tile label Rust worked out', () => {
     const rewards = read('../../mobile/screens/RewardsScreen.tsx');
-    expect(rewards).toContain('Added {badgeDetail.added_label}');
+    expect(rewards).toContain("t('rewards-screen-added', { date: badgeDetail.added_label })");
+    expect(read('../../../src-tauri/crates/sn-i18n/locales/en-US.ftl')).toMatch(/^rewards-screen-added = Added \{ \$date \}$/m);
   });
 });

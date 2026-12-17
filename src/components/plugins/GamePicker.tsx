@@ -22,6 +22,8 @@ import { CSS } from '@dnd-kit/utilities';
 import { ChevronLeft, ChevronRight, Gamepad2, GripVertical, Loader2, Plus, Search, Undo2, X } from 'lucide-react';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { Tooltip } from '../ui/Tooltip';
+import { useT, type TranslateFn } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 
 /** A game as `suggest_drop_games` and `describe_games` return it. */
 interface Game {
@@ -73,16 +75,16 @@ function BoxArt({ url, muted = false }: { url?: string; muted?: boolean }) {
   );
 }
 
-function statusLine(game: Game | undefined): { text: string; tone: string } {
+function statusLine(game: Game | undefined, t: TranslateFn): { text: string; tone: string } {
   if (!game) return { text: '', tone: '' };
-  if (!game.id) return { text: 'Not on Twitch', tone: 'text-warning' };
+  if (!game.id) return { text: t('game-picker-not-on-twitch'), tone: 'text-warning' };
   if (game.drop_campaigns > 0) {
     return {
-      text: game.drop_campaigns === 1 ? '1 drop now' : `${game.drop_campaigns} drops now`,
+      text: t('game-picker-drops-now', { count: game.drop_campaigns }),
       tone: 'text-accent-on-surface',
     };
   }
-  return { text: 'No drops now', tone: 'text-textMuted' };
+  return { text: t('game-picker-no-drops-now'), tone: 'text-textMuted' };
 }
 
 /** The tiles' grid: as many columns as fit, each at least a box art's width. */
@@ -115,7 +117,8 @@ function SortableGameTile({
     id: item,
     disabled: !numbered,
   });
-  const status = statusLine(game);
+  const t = useT();
+  const status = statusLine(game, t);
   const name = game?.name ?? item;
   const style: CSSProperties | undefined = numbered
     ? {
@@ -137,7 +140,7 @@ function SortableGameTile({
         <div
           {...(numbered ? attributes : {})}
           {...(numbered ? listeners : {})}
-          aria-label={numbered ? `Reorder ${name}` : undefined}
+          aria-label={numbered ? t('game-picker-reorder', { name }) : undefined}
           className={
             numbered
               ? 'relative cursor-grab active:cursor-grabbing rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-text-primary)]'
@@ -154,10 +157,10 @@ function SortableGameTile({
             </span>
           )}
         </div>
-        <Tooltip content={`Remove ${name}`} side="top">
+        <Tooltip content={t('game-picker-remove', { name })} side="top">
           <button
             type="button"
-            aria-label={`Remove ${name}`}
+            aria-label={t('game-picker-remove', { name })}
             onClick={() => onRemove(index)}
             className="absolute right-1 top-1 z-10 inline-flex h-6 w-6 items-center justify-center rounded-md bg-glass-ink/85 text-textSecondary opacity-0 transition-all duration-150 hover:bg-glass-ink hover:text-error focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
           >
@@ -191,7 +194,7 @@ function SortableGameTile({
           <span className="-mx-1 flex items-center justify-start gap-1 opacity-0 transition-opacity duration-150 [grid-area:1/1] group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
             <button
               type="button"
-              aria-label={`Move ${name} earlier`}
+              aria-label={t('game-picker-move-earlier', { name })}
               disabled={index === 0}
               onClick={() => onMove(index, index - 1)}
               className={TILE_ARROW}
@@ -200,7 +203,7 @@ function SortableGameTile({
             </button>
             <button
               type="button"
-              aria-label={`Move ${name} later`}
+              aria-label={t('game-picker-move-later', { name })}
               disabled={index === total - 1}
               onClick={() => onMove(index, index + 1)}
               className={TILE_ARROW}
@@ -229,8 +232,8 @@ export function GamePicker({
   items,
   numbered = false,
   muted = false,
-  placeholder = 'Search for a game',
-  addLabel = 'Add a game',
+  placeholder: placeholderProp,
+  addLabel: addLabelProp,
   onChange,
 }: {
   items: string[];
@@ -241,6 +244,9 @@ export function GamePicker({
   addLabel?: string;
   onChange: (next: string[]) => void;
 }) {
+  const t = useT();
+  const placeholder = placeholderProp ?? t('game-picker-search-placeholder');
+  const addLabel = addLabelProp ?? t('game-picker-add-label');
   // What each saved name is, resolved by the app (art, drops, whether Twitch
   // knows it). Picks seed it, so a new tile draws at once.
   const [known, setKnown] = useState<Map<string, Game>>(new Map());
@@ -430,7 +436,7 @@ export function GamePicker({
   };
   const step = (by: number) => setActive((a) => Math.max(0, Math.min(shown.length - 1, a + by)));
 
-  const heading = query.trim() ? (searching ? 'Searching' : 'Matches') : 'Running drops now';
+  const heading = query.trim() ? (searching ? t('game-picker-heading-searching') : t('game-picker-heading-matches')) : t('game-picker-heading-running');
 
   const tiles = items.map((item, i) => (
     <SortableGameTile
@@ -545,7 +551,7 @@ export function GamePicker({
                   className="grid min-h-0 flex-1 grid-cols-4 content-start gap-x-1 gap-y-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5 custom-scrollbar"
                 >
                   {shown.map((g, i) => {
-                    const status = statusLine(g);
+                    const status = statusLine(g, t);
                     return (
                       <button
                         key={g.id || g.name}
@@ -573,10 +579,10 @@ export function GamePicker({
             ) : (
               <div className="px-3 pb-5 pt-4 text-center text-[12.5px] text-textSecondary">
                 {searching
-                  ? 'Searching...'
+                  ? t('game-picker-searching')
                   : query.trim().length < 2
-                    ? 'Type a game name'
-                    : 'No game by that name on Twitch'}
+                    ? t('game-picker-type-a-name')
+                    : t('game-picker-no-match')}
               </div>
             )}
           </div>,
@@ -592,14 +598,18 @@ export function GamePicker({
         className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-borderSubtle bg-surface/60 px-3 py-1.5 text-[12px] text-textSecondary"
       >
         <span className="truncate">
-          Removed <span className="font-medium text-textPrimary">{removedUndo.name}</span>
+          <Rich
+            id="game-picker-removed"
+            args={{ name: removedUndo.name }}
+            tags={{ name: (c) => <span className="font-medium text-textPrimary">{c}</span> }}
+          />
         </span>
         <button
           type="button"
           onClick={restoreRemoved}
           className="inline-flex shrink-0 items-center gap-1 rounded px-2 py-0.5 text-[12px] font-semibold text-accent hover:bg-accent/15"
         >
-          <Undo2 size={12} /> Undo
+          <Undo2 size={12} /> {t('common-undo')}
         </button>
       </div>
     )}

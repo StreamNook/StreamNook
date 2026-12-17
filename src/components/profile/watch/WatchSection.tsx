@@ -6,9 +6,6 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode 
 import { CalendarDays, Clock, Flame, Lock, Moon, Sprout, TrendingUp, Tv } from 'lucide-react';
 import { ProviderIcon } from '../../overlay/ProviderIcon';
 import type { ProviderId } from '../../../types/providers';
-import { useT, type TranslateFn } from '../../../i18n';
-import { useFormat, type AppFormatter } from '../../../i18n/format';
-import { Rich } from '../../../i18n/Rich';
 import {
   isOwnerView,
   type PublicWatchView,
@@ -47,9 +44,13 @@ export interface WatchSectionProps {
   hero?: WatchHeroProps;
 }
 
-/** The week here starts on Monday (index 0); the formatter's weekday names start on Sunday. */
-const weekdayFull = (fmt: AppFormatter, monFirst: number) => fmt.weekdayName((monFirst + 1) % 7, 'long');
-const weekdayShort = (fmt: AppFormatter, monFirst: number) => fmt.weekdayName((monFirst + 1) % 7, 'short');
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+const MONTHS_FULL = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+] as const;
+const DAY_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
+const DAY_SHORT = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
 const PLATFORM_META: Record<WatchPlatform, { name: string; color: string }> = {
   twitch: { name: 'Twitch', color: '#9146FF' },
@@ -58,69 +59,69 @@ const PLATFORM_META: Record<WatchPlatform, { name: string; color: string }> = {
   tiktok: { name: 'TikTok', color: '#25F4EE' },
 };
 
-const PERSONA_COPY: Record<WatchPersona, { nameKey: string; ownerKey: string; pubKey: string; partIndex: 0 | 1 | 2 | 3 }> = {
+const PERSONA_COPY: Record<WatchPersona, { name: string; owner: string; pub: string; partIndex: 0 | 1 | 2 | 3; partLabel: string }> = {
   early_bird: {
-    nameKey: 'watch-section-persona-early-bird',
-    ownerKey: 'watch-section-persona-early-bird-owner',
-    pubKey: 'watch-section-persona-early-bird-pub',
+    name: 'Early bird',
+    owner: 'You are up before the rest of chat.',
+    pub: 'Up before the rest of chat.',
     partIndex: 0,
+    partLabel: 'Morning',
   },
   afternoon: {
-    nameKey: 'watch-section-persona-afternoon',
-    ownerKey: 'watch-section-persona-afternoon-owner',
-    pubKey: 'watch-section-persona-afternoon-pub',
+    name: 'Afternoon regular',
+    owner: 'Your streams keep pace with the afternoon.',
+    pub: 'Streams keep pace with the afternoon.',
     partIndex: 1,
+    partLabel: 'Afternoon',
   },
   prime_time: {
-    nameKey: 'watch-section-persona-prime-time',
-    ownerKey: 'watch-section-persona-prime-time-owner',
-    pubKey: 'watch-section-persona-prime-time-pub',
+    name: 'Prime-timer',
+    owner: 'You show up right when chat wakes up.',
+    pub: 'Shows up right when chat wakes up.',
     partIndex: 2,
+    partLabel: 'Evening',
   },
   night_owl: {
-    nameKey: 'watch-section-persona-night-owl',
-    ownerKey: 'watch-section-persona-night-owl-owner',
-    pubKey: 'watch-section-persona-night-owl-pub',
+    name: 'Night owl',
+    owner: 'Your bedtime is more of a suggestion.',
+    pub: 'Bedtime is more of a suggestion here.',
     partIndex: 3,
+    partLabel: 'Late night',
   },
 };
-
-const PART_KEYS = [
-  'watch-section-part-morning',
-  'watch-section-part-afternoon',
-  'watch-section-part-evening',
-  'watch-section-part-late-night',
-] as const;
 
 const tint = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
 const ink = (pct: number) => `color-mix(in srgb, var(--sn-watch-t1) ${pct}%, transparent)`;
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
-function formatCount(n: number, fmt: AppFormatter): string {
-  return n > 9_999_999 ? fmt.compact(n) : fmt.number(n);
+function formatCount(n: number): string {
+  if (n > 9_999_999) {
+    return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+  }
+  return n.toLocaleString('en-US');
 }
 
-function formatDay(iso: string, fmt: AppFormatter, refYear?: string): string {
+function formatDay(iso: string, refYear?: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return iso;
-  const at = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const withYear = Boolean(refYear) && m[1] !== refYear;
-  return fmt.date(at, withYear ? { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' } : { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const mon = MONTHS_SHORT[Number(m[2]) - 1] ?? m[2];
+  const day = Number(m[3]);
+  return refYear && m[1] !== refYear ? `${mon} ${day}, ${m[1]}` : `${mon} ${day}`;
 }
 
-function formatYearMonth(ym: string, fmt: AppFormatter): string {
+function formatYearMonth(ym: string): string {
   const m = /^(\d{4})-(\d{2})$/.exec(ym);
   if (!m) return ym;
-  return fmt.date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1), { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return `${MONTHS_SHORT[Number(m[2]) - 1] ?? m[2]} ${m[1]}`;
 }
 
-function monthNames(todayIso: string, t: TranslateFn, fmt: AppFormatter): { cur: string; prev: string } {
+function monthNames(todayIso: string): { cur: string; prev: string } {
   const m = /^(\d{4})-(\d{2})/.exec(todayIso);
-  if (!m) return { cur: t('watch-section-this-month'), prev: t('watch-section-last-month') };
+  if (!m) return { cur: 'This month', prev: 'Last month' };
   const idx = Number(m[2]) - 1;
   return {
-    cur: fmt.monthName(idx, 'long'),
-    prev: fmt.monthName((idx + 11) % 12, 'long'),
+    cur: MONTHS_FULL[idx] ?? 'This month',
+    prev: MONTHS_FULL[(idx + 11) % 12] ?? 'Last month',
   };
 }
 
@@ -135,6 +136,10 @@ function hueFor(login: string): number {
   let h = 217;
   for (let i = 0; i < login.length; i++) h = (h * 31 + login.charCodeAt(i)) % 360;
   return h;
+}
+
+function possessive(name: string): string {
+  return name.endsWith('s') || name.endsWith('S') ? `${name}'` : `${name}'s`;
 }
 
 
@@ -165,7 +170,6 @@ function Card({ skin, children, style }: { skin: WatchSkin; children: ReactNode;
 }
 
 function Head({ mark, title, fact, lock }: { mark: ReactNode; title: string; fact?: string; lock?: boolean }) {
-  const t = useT();
   return (
     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 14 }}>
       <span style={{ display: 'inline-flex', marginTop: 2 }}>{mark}</span>
@@ -182,7 +186,7 @@ function Head({ mark, title, fact, lock }: { mark: ReactNode; title: string; fac
           }}
         >
           {title}
-          {lock && <Lock size={12} strokeWidth={2.4} color="var(--sn-watch-t3)" aria-label={t('watch-section-only-you')} />}
+          {lock && <Lock size={12} strokeWidth={2.4} color="var(--sn-watch-t3)" aria-label="Only you see this" />}
         </span>
         {fact && <Mono>{fact}</Mono>}
       </div>
@@ -330,11 +334,11 @@ function spectrumColorAt(t: number): string {
   return '#e858c8';
 }
 
-function dayPartName(hour24: number, t: TranslateFn): string {
-  if (hour24 >= 6 && hour24 < 12) return t(PART_KEYS[0]);
-  if (hour24 >= 12 && hour24 < 18) return t(PART_KEYS[1]);
-  if (hour24 >= 18 && hour24 < 23) return t(PART_KEYS[2]);
-  return t(PART_KEYS[3]);
+function dayPartName(hour24: number): string {
+  if (hour24 >= 6 && hour24 < 12) return 'Morning';
+  if (hour24 >= 12 && hour24 < 18) return 'Afternoon';
+  if (hour24 >= 18 && hour24 < 23) return 'Evening';
+  return 'Late night';
 }
 
 function shiftIsoDay(iso: string, deltaDays: number): string {
@@ -359,7 +363,6 @@ function Veil({
   h: number;
   cheap: boolean;
 }) {
-  const t = useT();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [measuredW, setMeasuredW] = useState<number | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -650,10 +653,10 @@ function Veil({
             <span className="sn-watch-veil-tip-time">
               {pad2(activeHover.hour24)}:00 - {pad2(activeHover.nextHour24)}:00{utc ? ' UTC' : ''}
             </span>
-            {activeHover.isPeak && <span className="sn-watch-veil-tip-peak">{t('watch-section-peak-badge')}</span>}
+            {activeHover.isPeak && <span className="sn-watch-veil-tip-peak">PEAK</span>}
           </div>
           <span className="sn-watch-veil-tip-sub">
-            {dayPartName(activeHover.hour24, t)} · {activeHover.value > 0 ? t('watch-section-percent-of-peak', { pct: activeHover.value }) : t('watch-section-quiet')}
+            {dayPartName(activeHover.hour24)} · {activeHover.value > 0 ? `${activeHover.value}% of peak` : 'quiet'}
           </span>
         </div>
       )}
@@ -682,7 +685,6 @@ function ArtBand({ h, cheap, children }: { h: number; cheap: boolean; children: 
 }
 
 function RhythmDial({ rhythm, size }: { rhythm: WatchRhythm; size: number }) {
-  const t = useT();
   const [hoverHour, setHoverHour] = useState<number | null>(null);
   const c = size / 2;
   const dots: { x: number; y: number; r: number; on: boolean; hour: number; lit: boolean }[] = [];
@@ -724,7 +726,7 @@ function RhythmDial({ rhythm, size }: { rhythm: WatchRhythm; size: number }) {
       height={size}
       viewBox={`0 0 ${size} ${size}`}
       role="img"
-      aria-label={t('watch-section-aria-by-hour')}
+      aria-label="Watching by hour of the day"
       onPointerMove={onMove}
       onPointerLeave={() => setHoverHour(null)}
       style={{ flex: '0 0 auto', cursor: 'pointer' }}
@@ -796,8 +798,6 @@ function WeekDots({
   hoverDay: number | null;
   onHoverDay: (day: number | null) => void;
 }) {
-  const t = useT();
-  const fmt = useFormat();
   const rows = 9;
   const colW = w / 7;
   const max = Math.max(...week, 1);
@@ -809,7 +809,7 @@ function WeekDots({
       height={svgH}
       viewBox={`0 0 ${w} ${svgH}`}
       role="img"
-      aria-label={t('watch-section-aria-by-day')}
+      aria-label="Watching by day of the week"
       onPointerLeave={() => onHoverDay(null)}
       style={{ cursor: 'pointer' }}
     >
@@ -833,7 +833,7 @@ function WeekDots({
           </g>
         );
       })}
-      {[0, 1, 2, 3, 4, 5, 6].map((d) => (
+      {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((l, d) => (
         <text
           key={d}
           x={colW * d + colW / 2}
@@ -844,7 +844,7 @@ function WeekDots({
           fill={hoverDay === d || (hoverDay === null && d === topIdx) ? 'var(--sn-watch-orange)' : 'var(--sn-watch-t3)'}
           style={{ pointerEvents: 'none' }}
         >
-          {Array.from(weekdayFull(fmt, d))[0]}
+          {l}
         </text>
       ))}
     </svg>
@@ -864,7 +864,6 @@ function StreakDots({
   hoverIdx: number | null;
   onHoverIdx: (idx: number | null) => void;
 }) {
-  const t = useT();
   const cell = w / 16;
   const activeStart = Math.max(0, grid.length - currentDays);
   return (
@@ -873,7 +872,7 @@ function StreakDots({
       height={cell * 7}
       viewBox={`0 0 ${w} ${cell * 7}`}
       role="img"
-      aria-label={t('watch-section-aria-streak-grid')}
+      aria-label="Days with a stream, last sixteen weeks"
       onPointerLeave={() => onHoverIdx(null)}
       style={{ cursor: 'pointer' }}
     >
@@ -920,8 +919,6 @@ function HoursCard({
   cheap: boolean;
   hero?: WatchHeroProps;
 }) {
-  const t = useT();
-  const fmt = useFormat();
   const mobile = skin === 'mobile';
   const bandH = mobile ? 120 : 150;
   const bandW = mobile ? 334 : skin === 'site' ? 1016 : 676;
@@ -930,18 +927,13 @@ function HoursCard({
   const recapDelta = hero ? Math.max(0, hero.totalHours - tracked) : 0;
   const refYear = view.since.slice(0, 4);
   const utcTag = view.utc ? ' · UTC' : '';
-  const bandOwnerLabel =
-    mode === 'owner'
-      ? t('watch-section-your-day')
-      : name
-        ? t('watch-section-their-day-named', { name })
-        : t('watch-section-their-day');
+  const bandOwnerLabel = mode === 'owner' ? 'Your day, 06:00 to 06:00' : `${name ? `${possessive(name)} day` : 'Their day'}, 06:00 to 06:00`;
 
   const equivalents: Array<[string, string]> = [
-    [t('watch-section-eq-days'), formatCount(Math.floor(displayHours / 24), fmt)],
-    [t('watch-section-eq-movies'), formatCount(Math.floor(displayHours / 2), fmt)],
-    [t('watch-section-eq-work-weeks'), formatCount(Math.floor(displayHours / 40), fmt)],
-    [t('watch-section-eq-flights'), formatCount(Math.floor(displayHours / 14), fmt)],
+    ['Days nonstop', formatCount(Math.floor(displayHours / 24))],
+    ['Movies', formatCount(Math.floor(displayHours / 2))],
+    ['Work weeks', formatCount(Math.floor(displayHours / 40))],
+    ['Flights to Tokyo', formatCount(Math.floor(displayHours / 14))],
   ];
 
   const hasPlatforms = Boolean(view.platforms && view.platforms.length > 0);
@@ -955,7 +947,7 @@ function HoursCard({
             <div style={{ position: 'absolute', left: 14, top: 11, right: 14, display: 'flex', justifyContent: 'space-between', gap: 8, pointerEvents: 'none' }}>
               <Mono style={{ color: 'rgba(240,236,255,0.58)', fontSize: 9.5 }}>{bandOwnerLabel}</Mono>
               <Mono style={{ color: 'rgba(240,236,255,0.74)', fontSize: 9.5 }}>
-                {t('watch-section-peak-hour', { time: `${pad2(view.rhythm.peak)}:00` })}{utcTag}
+                peak {pad2(view.rhythm.peak)}:00{utcTag}
               </Mono>
             </div>
           </ArtBand>
@@ -966,7 +958,7 @@ function HoursCard({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Clock size={15} strokeWidth={2.3} color="var(--sn-watch-yellow)" />
             <span style={{ fontSize: 15, fontWeight: 650, color: 'var(--sn-watch-t1)' }}>
-              {hero ? t('watch-section-hours-watched') : t('watch-section-tracked-hours')}
+              {hero ? 'Hours watched' : 'Tracked hours'}
             </span>
           </div>
           {hero ? (
@@ -982,19 +974,13 @@ function HoursCard({
                     fontVariantNumeric: 'tabular-nums',
                   }}
                 >
-                  {fmt.number(displayHours)}
+                  {displayHours.toLocaleString('en-US')}
                 </span>
-                <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--sn-watch-t3)' }}>{t('watch-section-hours-unit')}</span>
+                <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--sn-watch-t3)' }}>hrs</span>
               </div>
               <Mono style={{ color: 'var(--sn-watch-t2)', marginTop: 2 }}>
-                {recapDelta > 0
-                  ? t('watch-section-tracked-since-recap', {
-                      hours: fmt.number(tracked),
-                      date: formatDay(view.since, fmt, refYear),
-                      recap: fmt.number(recapDelta),
-                    })
-                  : t('watch-section-tracked-since', { hours: fmt.number(tracked), date: formatDay(view.since, fmt, refYear) })}
-                {recapDelta > 0 ? '' : utcTag}
+                {tracked.toLocaleString('en-US')} tracked since {formatDay(view.since, refYear)}
+                {recapDelta > 0 ? ` · ${recapDelta.toLocaleString('en-US')} from Twitch Recap` : utcTag}
               </Mono>
               {hero.roast && (
                 hero.onRerollRoast ? (
@@ -1015,7 +1001,7 @@ function HoursCard({
                     }}
                   >
                     <span style={{ fontSize: 14, lineHeight: 1.45, color: 'var(--sn-watch-t2)' }}>{hero.roast}</span>
-                    <Mono style={{ color: 'var(--sn-watch-t3)', fontSize: 10 }}>{t('watch-section-tap-for-another')}</Mono>
+                    <Mono style={{ color: 'var(--sn-watch-t3)', fontSize: 10 }}>tap for another</Mono>
                   </button>
                 ) : (
                   <span style={{ marginTop: 8, fontSize: 14, lineHeight: 1.45, color: 'var(--sn-watch-t2)' }}>
@@ -1027,7 +1013,7 @@ function HoursCard({
           ) : (
             <>
               <Mono style={{ color: 'var(--sn-watch-t2)' }}>
-                {t('watch-section-tracked-since-h', { hours: fmt.number(tracked), date: formatDay(view.since, fmt, refYear) })}
+                {tracked.toLocaleString('en-US')} h tracked since {formatDay(view.since, refYear)}
                 {utcTag}
               </Mono>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 6 }}>
@@ -1049,7 +1035,7 @@ function HoursCard({
                     skin={skin}
                     lead={<ProviderIcon provider={p.key as ProviderId} size="16" />}
                     label={meta.name}
-                    value={`${fmt.number(p.hours)} h  ${String(p.share).padStart(2, ' ')}%`}
+                    value={`${p.hours.toLocaleString('en-US')} h  ${String(p.share).padStart(2, ' ')}%`}
                     frac={p.share / 100}
                     color={meta.color}
                   />
@@ -1070,39 +1056,37 @@ function HoursCard({
 }
 
 function RhythmCard({ view, mode, skin }: { view: PublicWatchView; mode: 'owner' | 'public'; skin: WatchSkin }) {
-  const t = useT();
-  const fmt = useFormat();
   const r = view.rhythm;
   if (!r) return null;
   const meta = PERSONA_COPY[r.persona] ?? PERSONA_COPY.night_owl;
   const utcTag = view.utc ? ' · utc' : '';
-  const partLabels = [t('watch-section-part-morning'), t('watch-section-part-afternoon'), t('watch-section-part-evening'), t('watch-section-part-late-night')] as const;
+  const partLabels = ['Morning', 'Afternoon', 'Evening', 'Late night'] as const;
   const maxPart = Math.max(...r.parts, 1);
 
   return (
     <Card skin={skin} style={{ display: 'flex', flexDirection: 'column' }}>
       <Head
         mark={<Moon size={16} strokeWidth={2.3} color="var(--sn-watch-blue)" />}
-        title={mode === 'owner' ? t('watch-section-your-rhythm') : t('watch-section-rhythm')}
-        fact={mode === 'owner' ? `${t('watch-section-every-hour-since', { date: formatDay(view.since, fmt) })}${utcTag}` : `${t('watch-section-parts-of-day')}${utcTag}`}
+        title={mode === 'owner' ? 'Your rhythm' : 'Rhythm'}
+        fact={mode === 'owner' ? `every hour since ${formatDay(view.since).toLowerCase()}${utcTag}` : `parts of the day${utcTag}`}
         lock={mode === 'owner'}
       />
       {mode === 'owner' ? (
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 16 }}>
           <RhythmDial rhythm={r} size={skin === 'mobile' ? 136 : 164} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-            <span className="sn-watch-persona">{t(meta.nameKey)}</span>
+            <span className="sn-watch-persona">{meta.name}</span>
             <Mono style={{ color: 'var(--sn-watch-t2)' }}>
-              {t('watch-section-part-share', { pct: r.parts[meta.partIndex], part: meta.partIndex })}
+              {r.parts[meta.partIndex]}% {meta.partLabel.toLowerCase()}
             </Mono>
-            <Mono>{t('watch-section-busiest-hour', { time: `${pad2(r.peak)}:00` })}{utcTag}</Mono>
-            <span style={{ fontSize: 13, color: 'var(--sn-watch-t2)', marginTop: 6, lineHeight: 1.4 }}>{t(meta.ownerKey)}</span>
+            <Mono>busiest hour {pad2(r.peak)}:00{utcTag}</Mono>
+            <span style={{ fontSize: 13, color: 'var(--sn-watch-t2)', marginTop: 6, lineHeight: 1.4 }}>{meta.owner}</span>
           </div>
         </div>
       ) : (
         <>
-          <span className="sn-watch-persona">{t(meta.nameKey)}</span>
-          <span style={{ fontSize: 13, color: 'var(--sn-watch-t2)', marginTop: 4 }}>{t(meta.pubKey)}</span>
+          <span className="sn-watch-persona">{meta.name}</span>
+          <span style={{ fontSize: 13, color: 'var(--sn-watch-t2)', marginTop: 4 }}>{meta.pub}</span>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 'auto', paddingTop: 14 }}>
             {partLabels.map((label, i) => (
               <FillRow key={label} skin={skin} label={label} value={`${r.parts[i]}%`} frac={r.parts[i] / maxPart} color="var(--sn-watch-blue)" height={32} />
@@ -1115,30 +1099,23 @@ function RhythmCard({ view, mode, skin }: { view: PublicWatchView; mode: 'owner'
 }
 
 function WeekCard({ view, mode, skin }: { view: PublicWatchView; mode: 'owner' | 'public'; skin: WatchSkin }) {
-  const t = useT();
-  const fmt = useFormat();
   const [hoverDay, setHoverDay] = useState<number | null>(null);
   const week = view.week;
   if (!week) return null;
   const order = week.map((v, i) => ({ v, i })).sort((a, b) => b.v - a.v || a.i - b.i);
   const top = order[0];
   const second = order[1];
-  const headline =
-    mode === 'owner'
-      ? t('watch-section-most-day-owner', { dow: top.i })
-      : t('watch-section-most-day-public', { day: weekdayFull(fmt, top.i) });
+  const headline = mode === 'owner' ? `You watch most on ${DAY_FULL[top.i]}s` : `${DAY_FULL[top.i]} is stream day`;
   const refYear = view.since.slice(0, 4);
 
   return (
     <Card skin={skin} style={{ display: 'flex', flexDirection: 'column' }}>
-      <Head mark={<CalendarDays size={16} strokeWidth={2.3} color="var(--sn-watch-orange)" />} title={mode === 'owner' ? t('watch-section-your-week') : t('watch-section-week')} fact={t('watch-section-share-by-day')} />
+      <Head mark={<CalendarDays size={16} strokeWidth={2.3} color="var(--sn-watch-orange)" />} title={mode === 'owner' ? 'Your week' : 'Week'} fact="share of watching by day" />
       <span style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--sn-watch-t1)', lineHeight: 1.1 }}>{headline}</span>
       <Mono style={{ marginTop: 4, color: hoverDay !== null ? 'var(--sn-watch-orange)' : 'var(--sn-watch-t2)' }}>
         {hoverDay !== null
-          ? hoverDay === top.i
-            ? t('watch-section-week-hover-top', { day: weekdayFull(fmt, hoverDay), pct: week[hoverDay] })
-            : t('watch-section-week-hover', { day: weekdayFull(fmt, hoverDay), pct: week[hoverDay] })
-          : `${weekdayShort(fmt, top.i)} ${top.v}% · ${weekdayShort(fmt, second.i)} ${second.v}%`}
+          ? `${DAY_FULL[hoverDay]} · ${week[hoverDay]}%${hoverDay === top.i ? ' · top day' : ' of watching'}`
+          : `${DAY_SHORT[top.i]} ${top.v}% · ${DAY_SHORT[second.i]} ${second.v}%`}
       </Mono>
       <div style={{ marginTop: 'auto', paddingTop: 12 }}>
         <WeekDots week={week} w={skin === 'mobile' ? 340 : 320} hoverDay={hoverDay} onHoverDay={setHoverDay} />
@@ -1147,9 +1124,9 @@ function WeekCard({ view, mode, skin }: { view: PublicWatchView; mode: 'owner' |
         <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
           <Flame size={14} strokeWidth={2.3} color="var(--sn-watch-orange)" />
           <div style={{ flex: 1 }}>
-            <Spec k={t('watch-section-longest-streak')} v={t('watch-section-days', { count: view.longest.days })} />
+            <Spec k="Longest streak" v={`${view.longest.days} days`} />
             <Mono style={{ display: 'block', marginTop: 2 }}>
-              {t('watch-section-date-range', { from: formatDay(view.longest.from, fmt, refYear), to: formatDay(view.longest.to, fmt, refYear) })}
+              {formatDay(view.longest.from, refYear)} to {formatDay(view.longest.to, refYear)}
             </Mono>
           </div>
         </div>
@@ -1159,28 +1136,24 @@ function WeekCard({ view, mode, skin }: { view: PublicWatchView; mode: 'owner' |
 }
 
 function LongestOnlyCard({ longest, since, skin }: { longest: WatchLongest; since: string; skin: WatchSkin }) {
-  const t = useT();
-  const fmt = useFormat();
   const refYear = since.slice(0, 4);
   return (
     <Card skin={skin} style={{ display: 'flex', flexDirection: 'column' }}>
-      <Head mark={<Flame size={16} strokeWidth={2.3} color="var(--sn-watch-orange)" />} title={t('watch-section-longest-streak')} fact={t('watch-section-days-in-a-row')} />
+      <Head mark={<Flame size={16} strokeWidth={2.3} color="var(--sn-watch-orange)" />} title="Longest streak" fact="days in a row with a stream" />
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
         <span style={{ fontSize: 40, fontWeight: 800, letterSpacing: '-0.03em', color: 'var(--sn-watch-t1)', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
           {longest.days}
         </span>
-        <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--sn-watch-t3)' }}>{t('watch-section-day-unit', { count: longest.days })}</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--sn-watch-t3)' }}>{longest.days === 1 ? 'day' : 'days'}</span>
       </div>
       <Mono style={{ marginTop: 6 }}>
-        {t('watch-section-date-range', { from: formatDay(longest.from, fmt, refYear), to: formatDay(longest.to, fmt, refYear) })}
+        {formatDay(longest.from, refYear)} to {formatDay(longest.to, refYear)}
       </Mono>
     </Card>
   );
 }
 
 function ChannelsCard({ view, mode, skin }: { view: PublicWatchView; mode: 'owner' | 'public'; skin: WatchSkin }) {
-  const t = useT();
-  const fmt = useFormat();
   const channels = view.channels;
   if (!channels?.length) return null;
   const [top, ...rest] = channels;
@@ -1188,14 +1161,14 @@ function ChannelsCard({ view, mode, skin }: { view: PublicWatchView; mode: 'owne
   const count = view.channelCount;
   const fact =
     mode === 'owner'
-      ? t('watch-section-channels-on-twitch', { count: count ?? channels.length, shown: fmt.number(count ?? channels.length) })
+      ? `${(count ?? channels.length).toLocaleString('en-US')} channels on Twitch`
       : count
-        ? t('watch-section-top-of-on-twitch', { shown: channels.length, total: fmt.number(count) })
-        : t('watch-section-top-on-twitch', { shown: channels.length });
+        ? `top ${channels.length} of ${count.toLocaleString('en-US')} on Twitch`
+        : `top ${channels.length} on Twitch`;
 
   return (
     <Card skin={skin}>
-      <Head mark={<Tv size={16} strokeWidth={2.3} color="var(--sn-watch-purple)" />} title={mode === 'owner' ? t('watch-section-your-channels') : t('watch-section-channels')} fact={fact} />
+      <Head mark={<Tv size={16} strokeWidth={2.3} color="var(--sn-watch-purple)" />} title={mode === 'owner' ? 'Your channels' : 'Channels'} fact={fact} />
       <div className="sn-watch-channels-body" data-public={mode === 'public' ? 'true' : undefined}>
         <div className="sn-watch-channel-top">
           <span
@@ -1214,14 +1187,12 @@ function ChannelsCard({ view, mode, skin }: { view: PublicWatchView; mode: 'owne
             </span>
           </span>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-            <Mono>{t('watch-section-top-by-hours')}</Mono>
+            <Mono>#1 by hours</Mono>
             <span className="sn-watch-ellipsis" style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--sn-watch-t1)', lineHeight: 1.05 }}>
               {top.name}
             </span>
             <Mono style={{ color: 'var(--sn-watch-t2)' }}>
-              {mode === 'owner'
-                ? t('watch-section-top-share-owner', { hours: fmt.number(top.hours), share: top.share })
-                : t('watch-section-top-share-public', { hours: fmt.number(top.hours), share: top.share })}
+              {top.hours.toLocaleString('en-US')} h · {top.share}% of {mode === 'owner' ? 'your' : 'their'} hours
             </Mono>
           </div>
         </div>
@@ -1233,7 +1204,7 @@ function ChannelsCard({ view, mode, skin }: { view: PublicWatchView; mode: 'owne
                 skin={skin}
                 lead={<Face channel={c} size={22} />}
                 label={`${i + 2}  ${c.name}`}
-                value={`${fmt.number(c.hours)} h`}
+                value={`${c.hours.toLocaleString('en-US')} h`}
                 frac={c.hours / maxHours}
                 color="var(--sn-watch-pink)"
               />
@@ -1246,42 +1217,33 @@ function ChannelsCard({ view, mode, skin }: { view: PublicWatchView; mode: 'owne
 }
 
 function StreakCard({ view, skin }: { view: WatchStatsView; skin: WatchSkin }) {
-  const t = useT();
-  const fmt = useFormat();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const longest = view.longest;
   const current = view.current;
   const refYear = view.today.slice(0, 4);
   const currentDays = current?.days ?? 0;
   const activeStart = Math.max(0, view.grid.length - currentDays);
-  const levelCopy = [
-    t('watch-section-level-quiet'),
-    t('watch-section-level-light'),
-    t('watch-section-level-solid'),
-    t('watch-section-level-heavy'),
-  ] as const;
+  const levelCopy = ['quiet day', 'light session', 'solid session', 'heavy session'] as const;
 
   let streakSub = longest
-    ? t('watch-section-longest-sub', { from: formatDay(longest.from, fmt, refYear), to: formatDay(longest.to, fmt, refYear) })
-    : t('watch-section-no-streak');
+    ? `longest · ${formatDay(longest.from, refYear).toLowerCase()} to ${formatDay(longest.to, refYear).toLowerCase()}`
+    : 'no streak yet';
   if (hoverIdx !== null && hoverIdx >= 0 && hoverIdx < view.grid.length) {
     const daysAgo = view.grid.length - 1 - hoverIdx;
-    const dayLabel = daysAgo === 0 ? t('watch-section-today') : formatDay(shiftIsoDay(view.today, -daysAgo), fmt, refYear);
+    const dayLabel = daysAgo === 0 ? 'today' : formatDay(shiftIsoDay(view.today, -daysAgo), refYear).toLowerCase();
     const level = Math.max(0, Math.min(3, view.grid[hoverIdx] ?? 0));
     const inStreak = currentDays > 0 && hoverIdx >= activeStart && level > 0;
-    streakSub = inStreak
-      ? t('watch-section-hover-day-streak', { day: dayLabel, level: levelCopy[level] })
-      : t('watch-section-hover-day', { day: dayLabel, level: levelCopy[level] });
+    streakSub = `${dayLabel} · ${levelCopy[level]}${inStreak ? ' · in streak' : ''}`;
   }
 
   return (
     <Card skin={skin} style={{ display: 'flex', flexDirection: 'column' }}>
-      <Head mark={<Flame size={16} strokeWidth={2.3} color="var(--sn-watch-orange)" />} title={t('watch-section-streaks')} fact={t('watch-section-days-in-a-row')} lock />
+      <Head mark={<Flame size={16} strokeWidth={2.3} color="var(--sn-watch-orange)" />} title="Streaks" fact="days in a row with a stream" lock />
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
         <span style={{ fontSize: 40, fontWeight: 800, letterSpacing: '-0.03em', color: 'var(--sn-watch-t1)', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
           {longest ? longest.days : 0}
         </span>
-        <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--sn-watch-t3)' }}>{t('watch-section-day-unit', { count: longest ? longest.days : 0 })}</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--sn-watch-t3)' }}>{longest?.days === 1 ? 'day' : 'days'}</span>
       </div>
       <Mono style={{ marginTop: 4, color: hoverIdx !== null ? 'var(--sn-watch-orange)' : undefined }}>
         {streakSub}
@@ -1290,16 +1252,14 @@ function StreakCard({ view, skin }: { view: WatchStatsView; skin: WatchSkin }) {
         <StreakDots grid={view.grid} currentDays={currentDays} w={232} hoverIdx={hoverIdx} onHoverIdx={setHoverIdx} />
       </div>
       <div style={{ display: 'flex', alignItems: 'center', marginTop: 10, gap: 6 }}>
-        <Lock size={12} strokeWidth={2.4} color="var(--sn-watch-t3)" aria-label={t('watch-section-only-you')} />
+        <Lock size={12} strokeWidth={2.4} color="var(--sn-watch-t3)" aria-label="Only you see this" />
         <span style={{ fontSize: 13, color: 'var(--sn-watch-t2)' }}>
           {current ? (
-            <Rich
-              id="watch-section-streak-counting"
-              args={{ count: current.days }}
-              tags={{ b: (c) => <b style={{ color: 'var(--sn-watch-t1)' }}>{c}</b> }}
-            />
+            <>
+              <b style={{ color: 'var(--sn-watch-t1)' }}>{current.days} {current.days === 1 ? 'day' : 'days'}</b> and counting.
+            </>
           ) : (
-            t('watch-section-start-streak')
+            'Start a streak today.'
           )}
         </span>
       </div>
@@ -1308,26 +1268,24 @@ function StreakCard({ view, skin }: { view: WatchStatsView; skin: WatchSkin }) {
 }
 
 function MonthCard({ view, skin }: { view: WatchStatsView; skin: WatchSkin }) {
-  const t = useT();
-  const fmt = useFormat();
-  const { cur, prev } = monthNames(view.today, t, fmt);
+  const { cur, prev } = monthNames(view.today);
   const { lastMinutes, soFarMinutes, paceMinutes, delta } = view.month;
   const maxM = Math.max(lastMinutes, paceMinutes, soFarMinutes, 1);
   const refYear = view.today.slice(0, 4);
 
   return (
     <Card skin={skin} style={{ display: 'flex', flexDirection: 'column' }}>
-      <Head mark={<TrendingUp size={16} strokeWidth={2.3} color="var(--sn-watch-green)" />} title={t('watch-section-this-month')} fact={t('watch-section-month-so-far', { month: cur })} lock />
+      <Head mark={<TrendingUp size={16} strokeWidth={2.3} color="var(--sn-watch-green)" />} title="This month" fact={`${cur.toLowerCase()} so far`} lock />
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
         {delta !== undefined ? (
           <>
             <span style={{ fontSize: 40, fontWeight: 800, letterSpacing: '-0.03em', color: 'var(--sn-watch-t1)', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
               {delta >= 0 ? `+${delta}%` : `${delta}%`}
             </span>
-            <Mono style={{ color: 'var(--sn-watch-t2)' }}>{t('watch-section-on-pace')}</Mono>
+            <Mono style={{ color: 'var(--sn-watch-t2)' }}>on pace</Mono>
           </>
         ) : (
-          <span style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--sn-watch-t1)', lineHeight: 1.1 }}>{t('watch-section-new-this-month')}</span>
+          <span style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--sn-watch-t1)', lineHeight: 1.1 }}>New this month</span>
         )}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 14 }}>
@@ -1342,22 +1300,20 @@ function MonthCard({ view, skin }: { view: WatchStatsView; skin: WatchSkin }) {
         />
       </div>
       <span style={{ fontSize: 13, color: 'var(--sn-watch-t2)', marginTop: 10 }}>
-        {t('watch-section-day-alone', { date: formatDay(view.today, fmt, refYear), time: formatMinutes(view.todayMinutes) })}
+        {formatDay(view.today, refYear)} alone: {formatMinutes(view.todayMinutes)}.
       </span>
     </Card>
   );
 }
 
 function NextCard({ view, skin }: { view: WatchStatsView; skin: WatchSkin }) {
-  const t = useT();
-  const fmt = useFormat();
   const next = view.next;
   if (next.kind === 'done') {
     return (
       <Card skin={skin} style={{ display: 'flex', flexDirection: 'column' }}>
-        <Head mark={<Sprout size={16} strokeWidth={2.3} color="var(--sn-watch-green)" />} title={t('watch-section-next-up')} fact={t('watch-section-hours-accolades')} lock />
+        <Head mark={<Sprout size={16} strokeWidth={2.3} color="var(--sn-watch-green)" />} title="Next up" fact="hours accolades" lock />
         <span style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--sn-watch-t1)', lineHeight: 1.15 }}>
-          {t('watch-section-all-accolades')}
+          Every hours accolade is yours
         </span>
       </Card>
     );
@@ -1366,12 +1322,12 @@ function NextCard({ view, skin }: { view: WatchStatsView; skin: WatchSkin }) {
   const remaining = Math.max(0, next.target - next.have);
   return (
     <Card skin={skin} style={{ display: 'flex', flexDirection: 'column' }}>
-      <Head mark={<Sprout size={16} strokeWidth={2.3} color="var(--sn-watch-green)" />} title={t('watch-section-next-up')} fact={t('watch-section-accolade-hours', { count: next.target, hours: fmt.number(next.target) })} lock />
+      <Head mark={<Sprout size={16} strokeWidth={2.3} color="var(--sn-watch-green)" />} title="Next up" fact={`accolade · ${next.target.toLocaleString('en-US')} hours`} lock />
       <span style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--sn-watch-t1)', lineHeight: 1 }}>{next.name}</span>
       <div style={{ marginTop: 14 }}>
         <FillRow
           skin={skin}
-          label={t('watch-section-of-hours', { have: fmt.number(next.have), target: fmt.number(next.target) })}
+          label={`${next.have.toLocaleString('en-US')} of ${next.target.toLocaleString('en-US')} h`}
           value={`${pct}%`}
           frac={next.have / Math.max(next.target, 1)}
           color="var(--sn-watch-green)"
@@ -1379,25 +1335,25 @@ function NextCard({ view, skin }: { view: WatchStatsView; skin: WatchSkin }) {
         />
       </div>
       <Mono style={{ marginTop: 10 }}>
-        {next.eta
-          ? t('watch-section-to-go-pace', { hours: fmt.number(remaining), month: formatYearMonth(next.eta, fmt) })
-          : t('watch-section-to-go-no-pace', { hours: fmt.number(remaining) })}
+        {remaining.toLocaleString('en-US')} h to go · {next.eta ? `${formatYearMonth(next.eta)} at your pace` : 'No pace yet'}
       </Mono>
     </Card>
   );
 }
 
 
-function publicSubLine(view: PublicWatchView, t: TranslateFn, fmt: AppFormatter): string {
+function publicSubLine(view: PublicWatchView): string {
   const parts: string[] = [];
   if (view.platforms?.length) {
-    parts.push(t('watch-section-platforms', { count: view.platforms.length }));
+    const n = view.platforms.length;
+    parts.push(`${n} ${n === 1 ? 'platform' : 'platforms'}`);
   }
   if (view.channelCount !== undefined) {
-    parts.push(t('watch-section-channel-count', { count: view.channelCount, shown: fmt.number(view.channelCount) }));
+    const n = view.channelCount;
+    parts.push(`${n.toLocaleString('en-US')} ${n === 1 ? 'channel' : 'channels'}`);
   }
   if (view.since) {
-    parts.push(t('watch-section-since', { date: formatDay(view.since, fmt) }));
+    parts.push(`since ${formatDay(view.since).toLowerCase()}`);
   }
   return parts.join(' · ');
 }
@@ -1412,13 +1368,11 @@ export function WatchSection({
   hoursPublic = true,
   hero,
 }: WatchSectionProps) {
-  const t = useT();
-  const fmt = useFormat();
   if (answer.state !== 'shown') return null;
   const view = answer.view;
   const showOwnerCards = mode === 'owner' && isOwnerView(view);
-  const lockCopy = hoursPublic ? t('watch-section-lock-public') : t('watch-section-lock-private');
-  const pubSub = publicSubLine(view, t, fmt);
+  const lockCopy = hoursPublic ? 'only you see these · the rest shows on your profile' : 'only you see these';
+  const pubSub = publicSubLine(view);
   const showLongestFallback = mode === 'public' && !view.week && !!view.longest;
 
   return (
@@ -1427,7 +1381,7 @@ export function WatchSection({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {head === 'full' && (
             <span style={{ fontSize: 20, fontWeight: 750, letterSpacing: '-0.015em', color: 'var(--sn-watch-t1)' }}>
-              {mode === 'owner' ? t('watch-section-how-you-watch') : name ? t('watch-section-how-name-watches', { name }) : t('watch-section-how-they-watch')}
+              {mode === 'owner' ? 'How you watch' : name ? `How ${name} watches` : 'How they watch'}
             </span>
           )}
           {mode === 'owner' ? (

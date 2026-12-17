@@ -338,7 +338,7 @@ const getPreviewText = (n: IslandItem, t: TranslateFn, fmt: AppFormatter): strin
         }
         case 'live': {
             const d = n.data as LiveNotificationData;
-            if (d.previous_game_name) return t('dynamic-island-switched-to', { streamer: d.streamer_name, game: d.game_name });
+            if (d.previous_game_name) return t('dynamic-island-switched-to', { streamer: d.streamer_name, game: d.game_name ?? '' });
             return d.game_name
                 ? t('dynamic-island-preview-live-game', { streamer: d.streamer_name, game: d.game_name })
                 : t('dynamic-island-is-live', { streamer: d.streamer_name });
@@ -1187,7 +1187,7 @@ const DynamicIsland = () => {
             }
             mirrorNotification({
                 kind: 'live',
-                title: translate('dynamic-island-switched-to', { streamer: data.streamer_name, game: data.game_name }),
+                title: translate('dynamic-island-switched-to', { streamer: data.streamer_name, game: data.game_name ?? '' }),
                 body: translate('dynamic-island-was', { game: data.previous_game_name }),
                 imageUrl: data.streamer_avatar,
                 roundImage: true,
@@ -2774,7 +2774,7 @@ const DynamicIsland = () => {
                                                                         narrow, and "from ..." would be cut mid-phrase.
                                                                         The toast and system notification name both. */}
                                                                     {(notification.data as LiveNotificationData).previous_game_name
-                                                                        ? t('dynamic-island-row-switched-to', { game: (notification.data as LiveNotificationData).game_name })
+                                                                        ? t('dynamic-island-row-switched-to', { game: (notification.data as LiveNotificationData).game_name ?? '' })
                                                                         : (notification.data as LiveNotificationData).is_live
                                                                         ? (notification.data as LiveNotificationData).game_name || t('dynamic-island-row-streaming')
                                                                         : t('dynamic-island-row-offline')

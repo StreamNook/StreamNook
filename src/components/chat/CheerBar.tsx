@@ -13,6 +13,7 @@ import { Logger } from '../../utils/logger';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import { Tooltip } from '../ui/Tooltip';
 import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 interface Props {
   /** Bare login of the channel this box sends to (Twitch only). */
@@ -27,6 +28,7 @@ interface Props {
 
 export function CheerBar({ channelLogin, channelId, text, onSetText }: Props) {
   const t = useT();
+  const fmt = useFormat();
   const channel = channelLogin ? channelLogin.toLowerCase().replace(/^#/, '') : '';
   const setDraft = useCheerPromptStore((s) => s.setDraft);
   const status = useCheerPromptStore((s) => (s.status && channel && s.status.check.channel === channel ? s.status : null));
@@ -106,7 +108,7 @@ export function CheerBar({ channelLogin, channelId, text, onSetText }: Props) {
       {shown.icon_url && <img src={shown.icon_url} alt="" className="h-[18px] w-[18px] flex-shrink-0 object-contain" />}
       <span className="min-w-0 flex-1 truncate">
         {status?.kind === 'sending' ? (
-          <span className="text-textSecondary">{t('cheer-bar-sending', { amount: formatBits(shown.total), count: shown.total })}</span>
+          <span className="text-textSecondary">{t('cheer-bar-sending', { amount: formatBits(shown.total, fmt), count: shown.total })}</span>
         ) : problem ? (
           <Tooltip content={problem}>
             <span className="text-warning">
@@ -115,8 +117,8 @@ export function CheerBar({ channelLogin, channelId, text, onSetText }: Props) {
           </Tooltip>
         ) : (
           <>
-            <span className="font-semibold text-textPrimary">{t('cheer-bar-cheering', { amount: formatBits(shown.total), count: shown.total })}</span>
-            {left !== null && left >= 0 && <span className="text-textSecondary"> · {t('cheer-bar-left', { amount: formatBits(left) })}</span>}
+            <span className="font-semibold text-textPrimary">{t('cheer-bar-cheering', { amount: formatBits(shown.total, fmt), count: shown.total })}</span>
+            {left !== null && left >= 0 && <span className="text-textSecondary"> · {t('cheer-bar-left', { amount: formatBits(left, fmt) })}</span>}
           </>
         )}
       </span>
@@ -149,7 +151,7 @@ export function CheerBar({ channelLogin, channelId, text, onSetText }: Props) {
           className={`${ACCENT_BUTTON} h-5 flex-shrink-0 px-2.5 !text-[12px]`}
           style={ACCENT_FILL}
         >
-          {t('cheer-bar-cheer-amount', { amount: formatBits(status.check.total) })}
+          {t('cheer-bar-cheer-amount', { amount: formatBits(status.check.total, fmt) })}
         </button>
       )}
       {status?.kind !== 'sending' && (

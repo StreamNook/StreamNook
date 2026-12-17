@@ -10,6 +10,7 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: () => Promise.resolve(() => {}
 import { canCredit, creditLines, emoteLargeUrl, emoteProviderLabel, fetchEmoteCredit, type EmoteCredit } from './emoteCredit';
 import { matchEmotes } from './emoteMatch';
 import wire from './emoteCardWire.json';
+import { t } from '../i18n';
 
 describe('creditLines', () => {
   it("prints Rust's hover lines as they come, in whatever language they are in", () => {
@@ -21,22 +22,22 @@ describe('creditLines', () => {
         kindLabel: 'Sub-Emote',
         hoverLine: 'Gezeichnet von Seabii',
         hoverDetail: 'pokimane · Sub-Emote',
-      }),
+      }, t),
     ).toEqual(['Gezeichnet von Seabii', 'pokimane · Sub-Emote']);
   });
 
   it('maps the wire answer to the same lines Rust worded', () => {
-    expect(creditLines('bttv', wire.bttv.mapped as EmoteCredit)).toEqual(['by NightDev', 'Channel emote · BetterTTV']);
+    expect(creditLines('bttv', wire.bttv.mapped as EmoteCredit, t)).toEqual(['by NightDev', 'Channel emote · BetterTTV']);
   });
 
   it('never adds English of its own around a translated kind', () => {
-    expect(creditLines('twitch', { provider: 'twitch', kindLabel: 'Emote global' })).toEqual(['Twitch', 'Emote global']);
+    expect(creditLines('twitch', { provider: 'twitch', kindLabel: 'Emote global' }, t)).toEqual(['Twitch', 'Emote global']);
   });
 
   it('falls back to the provider while nothing is known', () => {
-    expect(creditLines('bttv', null)).toEqual(['BetterTTV', '']);
-    expect(creditLines('kick', null)).toEqual(['Kick', '']);
-    expect(emoteProviderLabel('nope')).toBe('Emote');
+    expect(creditLines('bttv', null, t)).toEqual(['BetterTTV', '']);
+    expect(creditLines('kick', null, t)).toEqual(['Kick', '']);
+    expect(emoteProviderLabel('nope', t)).toBe('Emote');
   });
 });
 

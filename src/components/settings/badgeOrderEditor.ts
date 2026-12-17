@@ -1,6 +1,7 @@
 // The Badge order editor's view of this window's state (SN-296). The state itself is
 // badgeOrderSync.ts, one instance per window.
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { t as translate, type TranslateFn } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { BADGE_TIER_DEFAULT_ORDER, resolveBadgeOrder } from '../../utils/badgeOrder';
 import { BADGE_PROVIDERS } from './badgeProviders';
@@ -9,12 +10,12 @@ import { getBadgeOrderSync } from './badgeOrderSyncWindow';
 
 const EMPTY: readonly string[] = [];
 const DEFAULT_KEY = BADGE_TIER_DEFAULT_ORDER.join(',');
-const LABELS: ReadonlyMap<string, string> = new Map<string, string>([
-  ['platform', 'Platform badges'],
-  ...BADGE_PROVIDERS.map((p): [string, string] => [p.id, p.label]),
-]);
+const PROVIDER_LABELS: ReadonlyMap<string, string> = new Map<string, string>(
+  BADGE_PROVIDERS.map((p): [string, string] => [p.id, p.label]),
+);
 
-export const badgeTierLabel = (id: string): string => LABELS.get(id) ?? id;
+export const badgeTierLabel = (id: string, t: TranslateFn): string =>
+  id === 'platform' ? t('badge-order-editor-platform-badges') : (PROVIDER_LABELS.get(id) ?? id);
 
 export interface BadgeOrderEditor {
   snap: BadgeOrderSnapshot;
@@ -42,7 +43,7 @@ export function useBadgeOrderResetArrow(): (() => void) | undefined {
   if (order.join(',') === DEFAULT_KEY) return undefined;
   return () => {
     sync.push({ kind: 'reset' });
-    sync.say('Badge order reset.');
+    sync.say(translate('badge-order-editor-reset'));
   };
 }
 

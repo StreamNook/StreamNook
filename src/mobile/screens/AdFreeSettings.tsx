@@ -15,7 +15,7 @@ import { useSettingReset } from '../../components/settings/settingReset';
 import type { VideoPlayerSettings } from '../../types';
 import { Logger } from '../../utils/logger';
 import { fieldsIn, setSettingsFields } from '../../utils/settingsFields';
-import { AD_FREE_DETAIL } from '../watch/verticalView';
+import { AD_FREE_DETAIL_KEY } from '../watch/verticalView';
 
 // How long the relay box waits after the last keystroke before saving.
 const RELAY_SAVE_MS = 500;
@@ -45,7 +45,7 @@ function describeSource(
 ): { label: string; detail: string } {
   // A vertical session never takes the relay (SN-40): say that, not that no
   // relay answered.
-  if (reason === 'vertical' && !entitled) return { label: t('m-ad-free-settings-direct'), detail: AD_FREE_DETAIL };
+  if (reason === 'vertical' && !entitled) return { label: t('m-ad-free-settings-direct'), detail: t(AD_FREE_DETAIL_KEY) };
   switch (mode) {
     case 'turbo':
       return {

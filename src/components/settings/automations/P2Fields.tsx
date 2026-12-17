@@ -28,21 +28,12 @@ import {
 import { ChannelPicker } from '../ChannelPicker';
 import { ANNOUNCE_COLORS } from './labels';
 import { Field, HINT, INPUT, NumberField, QUIET_BUTTON, RowField, SELECT, SwitchLine } from './parts';
+import { useT } from '../../../i18n';
 
 /** A stepper end inside the joined timeout control. */
 const STEP_BUTTON = `inline-flex items-center justify-center text-textSecondary transition-colors hover:text-textPrimary ${
   IS_MOBILE ? 'p-2.5' : 'h-8 w-8 p-0'
 }`;
-
-const DAYS: { id: AutomationWeekday; label: string }[] = [
-  { id: 'mon', label: 'Monday' },
-  { id: 'tue', label: 'Tuesday' },
-  { id: 'wed', label: 'Wednesday' },
-  { id: 'thu', label: 'Thursday' },
-  { id: 'fri', label: 'Friday' },
-  { id: 'sat', label: 'Saturday' },
-  { id: 'sun', label: 'Sunday' },
-];
 
 type P2Trigger = Extract<AutomationTrigger, { kind: 'whisper' | 'timer' | 'clock' | 'uptime' | 'delay' }>;
 
@@ -59,15 +50,16 @@ export function P2TriggerFields({
   errors: readonly AutomationFieldError[];
   onChange: (next: AutomationTrigger) => void;
 }) {
+  const t = useT();
   switch (when.kind) {
     case 'whisper':
       return (
         <>
-          <Field label="Words" hint="Leave empty to answer any whisper from someone you have whispered with." error={errorAt(errors, 'when.text.pattern')}>
+          <Field label={t('p2-fields-words')} hint={t('p2-fields-words-hint')} error={errorAt(errors, 'when.text.pattern')}>
             <input
               value={when.text?.pattern ?? ''}
               maxLength={200}
-              aria-label="Words"
+              aria-label={t('p2-fields-words')}
               spellCheck={false}
               onChange={(e) =>
                 onChange({
@@ -78,29 +70,29 @@ export function P2TriggerFields({
               className={INPUT}
             />
           </Field>
-          <p className={HINT}>Only whispers from people you have whispered with before. It runs while your main account is the one signed in here.</p>
+          <p className={HINT}>{t('p2-fields-whisper-note')}</p>
         </>
       );
     case 'timer':
       return (
         <>
-          <RowField label="Every" error={errorAt(errors, 'when.every_seconds')}>
+          <RowField label={t('p2-fields-every')} error={errorAt(errors, 'when.every_seconds')}>
             <NumberField
               value={Math.round(when.every_seconds / 60)}
               min={5}
               max={720}
-              label="Minutes"
-              suffix="minutes"
+              label={t('p2-fields-minutes')}
+              suffix={t('p2-fields-minutes-unit')}
               onChange={(v) => onChange({ ...when, every_seconds: v * 60 })}
             />
           </RowField>
-          <RowField label="Only after" hint="Skipped until this many other people's messages came since it last ran." error={errorAt(errors, 'when.min_messages')}>
+          <RowField label={t('p2-fields-only-after')} hint={t('p2-fields-only-after-hint')} error={errorAt(errors, 'when.min_messages')}>
             <NumberField
               value={when.min_messages}
               min={0}
               max={1000}
-              label="Messages"
-              suffix="messages"
+              label={t('p2-fields-messages')}
+              suffix={t('p2-fields-messages-unit')}
               onChange={(v) => onChange({ ...when, min_messages: v })}
             />
           </RowField>
@@ -109,12 +101,20 @@ export function P2TriggerFields({
     case 'clock':
       return (
         <>
-          <RowField label="At" error={errorAt(errors, 'when.at')}>
-            <input type="time" value={when.at} aria-label="At" onChange={(e) => onChange({ ...when, at: e.target.value })} className={SELECT} />
+          <RowField label={t('p2-fields-at')} error={errorAt(errors, 'when.at')}>
+            <input type="time" value={when.at} aria-label={t('p2-fields-at')} onChange={(e) => onChange({ ...when, at: e.target.value })} className={SELECT} />
           </RowField>
-          <Field label="Days" hint="Leave them all off for every day.">
+          <Field label={t('p2-fields-days')} hint={t('p2-fields-days-hint')}>
             <SwitchList
-              items={DAYS}
+              items={[
+                { id: 'mon', label: 'Monday' },
+                { id: 'tue', label: 'Tuesday' },
+                { id: 'wed', label: 'Wednesday' },
+                { id: 'thu', label: 'Thursday' },
+                { id: 'fri', label: 'Friday' },
+                { id: 'sat', label: 'Saturday' },
+                { id: 'sun', label: 'Sunday' },
+              ]}
               isOn={(id) => when.days.includes(id as AutomationWeekday)}
               onToggle={(id) => {
                 const day = id as AutomationWeekday;
@@ -127,28 +127,28 @@ export function P2TriggerFields({
     case 'uptime':
       return (
         <>
-          <RowField label="Stream reaches" error={errorAt(errors, 'when.seconds')}>
+          <RowField label={t('p2-fields-stream-reaches')} error={errorAt(errors, 'when.seconds')}>
             <NumberField
               value={Math.round(when.seconds / 60)}
               min={1}
               max={2880}
-              label="Minutes"
-              suffix="minutes"
+              label={t('p2-fields-minutes')}
+              suffix={t('p2-fields-minutes-unit')}
               onChange={(v) => onChange({ ...when, seconds: v * 60 })}
             />
           </RowField>
-          <p className={HINT}>Runs once per broadcast, within 2 minutes of that moment.</p>
+          <p className={HINT}>{t('p2-fields-uptime-note')}</p>
         </>
       );
     case 'delay':
       return (
-        <RowField label="After the chat opens" error={errorAt(errors, 'when.seconds')}>
+        <RowField label={t('p2-fields-after-chat-opens')} error={errorAt(errors, 'when.seconds')}>
           <NumberField
             value={when.seconds}
             min={1}
             max={172800}
-            label="Seconds"
-            suffix="seconds"
+            label={t('p2-fields-seconds')}
+            suffix={t('p2-fields-seconds-unit')}
             onChange={(v) => onChange({ ...when, seconds: v })}
           />
         </RowField>
@@ -166,16 +166,17 @@ export function ExpressionField({
   errors: readonly AutomationFieldError[];
   onChange: (next: string | null) => void;
 }) {
+  const t = useT();
   return (
     <Field
-      label="Expression"
-      hint="The same language as your saved chat filters, for example author.subbed && message.length > 20."
+      label={t('p2-fields-expression')}
+      hint={t('p2-fields-expression-hint', { example: 'author.subbed && message.length > 20' })}
       error={errorAt(errors, 'only_if.expression')}
     >
       <input
         value={value ?? ''}
         maxLength={500}
-        aria-label="Expression"
+        aria-label={t('p2-fields-expression')}
         spellCheck={false}
         onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}
         className={INPUT}
@@ -218,6 +219,7 @@ function CommandFields({
   timedOwn: boolean;
   onChange: (next: AutomationAction) => void;
 }) {
+  const t = useT();
   const [word, arg] = splitCommand(action.line);
   const form = COMMAND_FORMS.find((f) => f.word === word) ?? COMMAND_FORMS[0];
   const forms = COMMAND_FORMS.filter((f) => timedOwn || !f.own_timed_only);
@@ -230,8 +232,8 @@ function CommandFields({
 
   return (
     <div className="space-y-3">
-      <Field label="Command" error={form.arg === 'none' ? errorAt(errors, `${at}.line`) : undefined}>
-        <select value={form.word} aria-label="Command" onChange={(e) => {
+      <Field label={t('p2-fields-command')} error={form.arg === 'none' ? errorAt(errors, `${at}.line`) : undefined}>
+        <select value={form.word} aria-label={t('p2-fields-command')} onChange={(e) => {
             setTyped(null);
             set(e.target.value, '');
           }}
@@ -246,13 +248,23 @@ function CommandFields({
       </Field>
       {form.arg !== 'none' && (
         <Field
-          label={form.arg === 'seconds' ? 'Seconds' : form.arg === 'duration' ? 'Duration' : form.word === 'setgame' ? 'Category' : form.word === 'settitle' ? 'Title' : 'Description'}
-          hint={form.arg === 'duration' ? 'Like 10m, 2h or 1d. Empty lets anyone who follows talk.' : form.arg === 'seconds' ? '3 to 120. Empty is 30.' : undefined}
+          label={
+            form.arg === 'seconds'
+              ? t('p2-fields-seconds')
+              : form.arg === 'duration'
+                ? t('p2-fields-duration')
+                : form.word === 'setgame'
+                  ? t('p2-fields-category')
+                  : form.word === 'settitle'
+                    ? t('p2-fields-title')
+                    : t('p2-fields-description')
+          }
+          hint={form.arg === 'duration' ? t('p2-fields-duration-hint') : form.arg === 'seconds' ? t('p2-fields-seconds-hint') : undefined}
           error={errorAt(errors, `${at}.line`)}
         >
           <input
             value={shownArgument(typed, form.word, arg)}
-            aria-label="Argument"
+            aria-label={t('p2-fields-argument')}
             maxLength={form.word === 'settitle' || form.word === 'marker' ? 140 : 100}
             onChange={(e) => {
               setTyped({ word: form.word, text: e.target.value });
@@ -262,7 +274,7 @@ function CommandFields({
           />
         </Field>
       )}
-      {form.own_timed_only && <p className={HINT}>Works on a timer or a clock in your own channel, acting as the channel's owner.</p>}
+      {form.own_timed_only && <p className={HINT}>{t('p2-fields-own-timed-note')}</p>}
     </div>
   );
 }
@@ -281,6 +293,7 @@ export function P2ActionFields({
   timedOwn: boolean;
   onChange: (next: AutomationAction) => void;
 }) {
+  const t = useT();
   const people = usePeople();
   switch (action.kind) {
     case 'command':
@@ -290,12 +303,12 @@ export function P2ActionFields({
       return (
         <div className="space-y-3">
           <Field
-            label="To"
-            hint={`People you have whispered with. Leave it on the sender to answer a whisper.${people !== null && people.length === 0 ? ' No one yet. Whisper someone once yourself and they show up here.' : ''}`}
+            label={t('p2-fields-to')}
+            hint={people !== null && people.length === 0 ? t('p2-fields-to-hint-empty') : t('p2-fields-to-hint')}
             error={errorAt(errors, `${at}.to`)}>
             <select
               value={to?.user_id ?? ''}
-              aria-label="To"
+              aria-label={t('p2-fields-to')}
               onChange={(e) => {
                 const p = people?.find((x) => x.user_id === e.target.value);
                 const target: AutomationWhisperTarget | null = p ? { user_id: p.user_id, login: p.login, name: p.name } : null;
@@ -303,7 +316,7 @@ export function P2ActionFields({
               }}
               className={SELECT}
             >
-              <option value="">The sender</option>
+              <option value="">{t('p2-fields-sender')}</option>
               {(people ?? []).map((p) => (
                 <option key={p.user_id} value={p.user_id}>
                   {p.name || p.login}
@@ -311,12 +324,12 @@ export function P2ActionFields({
               ))}
             </select>
           </Field>
-          <Field label="Message" error={errorAt(errors, `${at}.texts`) ?? errorAt(errors, `${at}.texts[0].text`)}>
+          <Field label={t('p2-fields-message')} error={errorAt(errors, `${at}.texts`) ?? errorAt(errors, `${at}.texts[0].text`)}>
             <textarea
               value={action.texts[0]?.text ?? ''}
               rows={2}
               maxLength={500}
-              aria-label="Message"
+              aria-label={t('p2-fields-message')}
               onChange={(e) =>
                 onChange({ ...action, texts: [{ id: action.texts[0]?.id ?? '', text: e.target.value }, ...action.texts.slice(1)] })
               }
@@ -329,11 +342,11 @@ export function P2ActionFields({
     case 'timeout':
       return (
         <div className="space-y-3">
-          <Field label="For" hint="1 second to 14 days. Never a permanent ban." error={errorAt(errors, `${at}.seconds`)}>
+          <Field label={t('p2-fields-for')} hint={t('p2-fields-timeout-hint')} error={errorAt(errors, `${at}.seconds`)}>
             <div className="glass-input inline-flex h-8 items-center">
               <button
                 type="button"
-                aria-label="Shorter"
+                aria-label={t('p2-fields-shorter')}
                 className={STEP_BUTTON}
                 onClick={() => onChange({ ...action, seconds: Math.max(1, nextTimeout(action.seconds, -1)) })}
               >
@@ -342,7 +355,7 @@ export function P2ActionFields({
               <span className="min-w-[8ch] text-center text-[13px] tabular-nums text-textPrimary">{timeoutWords(action.seconds)}</span>
               <button
                 type="button"
-                aria-label="Longer"
+                aria-label={t('p2-fields-longer')}
                 className={STEP_BUTTON}
                 onClick={() => onChange({ ...action, seconds: Math.min(1_209_600, nextTimeout(action.seconds, 1)) })}
               >
@@ -350,11 +363,11 @@ export function P2ActionFields({
               </button>
             </div>
           </Field>
-          <Field label="Reason" error={errorAt(errors, `${at}.reason`)}>
+          <Field label={t('p2-fields-reason')} error={errorAt(errors, `${at}.reason`)}>
             <input
               value={action.reason}
               maxLength={500}
-              aria-label="Reason"
+              aria-label={t('p2-fields-reason')}
               onChange={(e) => onChange({ ...action, reason: e.target.value })}
               className={INPUT}
             />
@@ -363,13 +376,13 @@ export function P2ActionFields({
       );
     case 'delete':
     case 'shoutout':
-      return <p className={HINT}>{action.kind === 'delete' ? "Deletes the message that started this rule." : 'Shouts out the person who started this rule (a raid: the raider).'}</p>;
+      return <p className={HINT}>{action.kind === 'delete' ? t('p2-fields-delete-note') : t('p2-fields-shoutout-note')}</p>;
     case 'pin':
       return (
-        <Field label="For" hint="Leave it off to keep it pinned until the stream ends." error={errorAt(errors, `${at}.seconds`)}>
+        <Field label={t('p2-fields-for')} hint={t('p2-fields-pin-hint')} error={errorAt(errors, `${at}.seconds`)}>
           <div className="space-y-2">
             <SwitchLine
-              label="Unpin after a while"
+              label={t('p2-fields-unpin-after')}
               on={action.seconds !== null}
               onChange={() => onChange({ ...action, seconds: action.seconds === null ? 300 : null })}
             />
@@ -378,8 +391,8 @@ export function P2ActionFields({
                 value={Math.round(action.seconds / 30) * 30}
                 min={30}
                 max={1800}
-                label="Seconds"
-                suffix="seconds"
+                label={t('p2-fields-seconds')}
+                suffix={t('p2-fields-seconds-unit')}
                 onChange={(v) => onChange({ ...action, seconds: v })}
               />
             )}
@@ -389,26 +402,26 @@ export function P2ActionFields({
     case 'announce':
       return (
         <div className="space-y-3">
-          <Field label="Announcement" error={errorAt(errors, `${at}.text`)}>
+          <Field label={t('p2-fields-announcement')} error={errorAt(errors, `${at}.text`)}>
             <textarea
               value={action.text}
               rows={2}
               maxLength={500}
-              aria-label="Announcement"
+              aria-label={t('p2-fields-announcement')}
               onChange={(e) => onChange({ ...action, text: e.target.value })}
               className={`${INPUT} resize-y`}
             />
           </Field>
-          <Field label="Color" error={errorAt(errors, `${at}.color`)}>
+          <Field label={t('p2-fields-color')} error={errorAt(errors, `${at}.color`)}>
             <select
               value={action.color}
-              aria-label="Color"
+              aria-label={t('p2-fields-color')}
               onChange={(e) => onChange({ ...action, color: e.target.value as typeof action.color })}
               className={SELECT}
             >
               {ANNOUNCE_COLORS.map((c) => (
                 <option key={c.value} value={c.value}>
-                  {c.label}
+                  {t(c.labelKey)}
                 </option>
               ))}
             </select>
@@ -418,26 +431,33 @@ export function P2ActionFields({
     case 'join_chat':
     case 'leave_chat':
       return (
-        <Field label="Chat" error={errorAt(errors, `${at}.channel`)}>
+        <Field label={t('p2-fields-chat')} error={errorAt(errors, `${at}.channel`)}>
           <ChannelPicker
             login={action.channel.name || undefined}
-            label="Choose the chat"
+            label={t('p2-fields-choose-chat')}
             onPick={(login, id) => onChange({ ...action, channel: { ...action.channel, key: '', room_id: id, name: login } })}
           />
         </Field>
       );
     case 'wait':
       return (
-        <Field label="Wait" error={errorAt(errors, `${at}.seconds`)}>
-          <NumberField value={action.seconds} min={1} max={300} label="Seconds" suffix="seconds" onChange={(v) => onChange({ ...action, seconds: v })} />
+        <Field label={t('p2-fields-wait')} error={errorAt(errors, `${at}.seconds`)}>
+          <NumberField
+            value={action.seconds}
+            min={1}
+            max={300}
+            label={t('p2-fields-seconds')}
+            suffix={t('p2-fields-seconds-unit')}
+            onChange={(v) => onChange({ ...action, seconds: v })}
+          />
         </Field>
       );
     case 'log':
       return (
         <div className="space-y-2">
           <SwitchLine
-            label="Also write to a file"
-            description="One file a day, up to 5 MB, kept for 14 days. It is never part of the support zip."
+            label={t('p2-fields-log-to-file')}
+            description={t('p2-fields-log-to-file-desc')}
             on={action.to_file}
             onChange={() => onChange({ ...action, to_file: !action.to_file })}
           />
@@ -449,6 +469,7 @@ export function P2ActionFields({
 
 /** Open folder on the desktop, Share on a phone. */
 function LogFolderButton() {
+  const t = useT();
   const [problem, setProblem] = useState<string | null>(null);
   const run = () => {
     const command = IS_MOBILE ? 'automations_share_log' : 'automations_open_log_folder';
@@ -457,7 +478,7 @@ function LogFolderButton() {
   return (
     <div className="space-y-1">
       <button type="button" onClick={run} className={QUIET_BUTTON}>
-        {IS_MOBILE ? 'Share log' : 'Open folder'}
+        {IS_MOBILE ? t('p2-fields-share-log') : t('p2-fields-open-folder')}
       </button>
       {problem && <p className="text-[12px] text-error">{problem}</p>}
     </div>

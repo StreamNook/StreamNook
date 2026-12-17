@@ -236,7 +236,7 @@ function LinkEditor({
       try {
         channel = await resolveYouTubeIdentifier(channel);
       } catch (err) {
-        setError(lookupError(err, 'YouTube'));
+        setError(lookupError(err, 'YouTube', t));
         return;
       } finally {
         setBusy(false);

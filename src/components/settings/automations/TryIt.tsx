@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import { Check, FlaskConical } from 'lucide-react';
 import type { AutomationEventKind, AutomationSenderRole } from '../../../types';
 import { SwitchList } from '../_primitives';
+import { useT } from '../../../i18n';
 import {
-  amountLabel,
   automationsApi,
   errorText,
   eventSample,
@@ -13,20 +13,29 @@ import {
   type AutomationStatus,
   type AutomationTestResult,
 } from '../../../utils/automations';
-import { ACTION_WORDS, ROLE_ITEMS } from './labels';
+import { ACTION_WORD_KEYS, ROLE_ITEMS } from './labels';
 import { ErrorLine, Field, HINT, INPUT, LIGHT_OK, Note, NumberField, PRIMARY_BUTTON, SELECT, SwitchLine } from './parts';
 
-const EVENT_CHOICES: { value: AutomationEventKind; label: string; amount: number }[] = [
-  { value: 'sub', label: 'A new sub', amount: 0 },
-  { value: 'resub', label: 'A resub', amount: 12 },
-  { value: 'gift', label: 'A gifted sub', amount: 1 },
-  { value: 'gift_bomb', label: 'A gift bomb', amount: 5 },
-  { value: 'raid', label: 'A raid', amount: 50 },
-  { value: 'cheer', label: 'A cheer', amount: 100 },
-  { value: 'announcement', label: 'An announcement', amount: 0 },
+const EVENT_CHOICES: { value: AutomationEventKind; labelKey: string; amount: number }[] = [
+  { value: 'sub', labelKey: 'try-it-event-sub', amount: 0 },
+  { value: 'resub', labelKey: 'try-it-event-resub', amount: 12 },
+  { value: 'gift', labelKey: 'try-it-event-gift', amount: 1 },
+  { value: 'gift_bomb', labelKey: 'try-it-event-gift-bomb', amount: 5 },
+  { value: 'raid', labelKey: 'try-it-event-raid', amount: 50 },
+  { value: 'cheer', labelKey: 'try-it-event-cheer', amount: 100 },
+  { value: 'announcement', labelKey: 'try-it-event-announcement', amount: 0 },
 ];
 
+const AMOUNT_KEYS: Partial<Record<AutomationEventKind, string>> = {
+  resub: 'try-it-amount-months',
+  gift: 'try-it-amount-gifts',
+  gift_bomb: 'try-it-amount-gifts',
+  raid: 'try-it-amount-viewers',
+  cheer: 'try-it-amount-bits',
+};
+
 export default function TryIt({ status }: { status: AutomationStatus | null }) {
+  const t = useT();
   const mainLogin = status?.accounts.find((a) => a.main)?.login ?? '';
   const [text, setText] = useState('');
   const [channel, setChannel] = useState('');
@@ -73,45 +82,46 @@ export default function TryIt({ status }: { status: AutomationStatus | null }) {
       .finally(() => setBusy(false));
   };
 
-  const label = eventKind ? amountLabel(eventKind) : null;
+  const amountKey = eventKind ? AMOUNT_KEYS[eventKind] : undefined;
+  const label = amountKey ? t(amountKey) : null;
 
   return (
     <div className="space-y-4 p-4">
-      <Field label="Message">
+      <Field label={t('try-it-message')}>
         <textarea
           value={text}
           rows={2}
-          aria-label="Message"
+          aria-label={t('try-it-message')}
           onChange={(e) => setText(e.target.value)}
-          placeholder={mainLogin ? `@${mainLogin} are you there?` : 'Hello there'}
+          placeholder={mainLogin ? t('try-it-message-placeholder-mention', { name: mainLogin }) : t('try-it-message-placeholder')}
           className={`${INPUT} resize-y`}
         />
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Chat">
+        <Field label={t('try-it-chat')}>
           <input
             value={channel}
-            aria-label="Chat"
+            aria-label={t('try-it-chat')}
             spellCheck={false}
             onChange={(e) => setChannel(e.target.value)}
-            placeholder={mainLogin || 'channel'}
+            placeholder={mainLogin || t('try-it-chat-placeholder')}
             className={INPUT}
           />
         </Field>
-        <Field label="Sent by">
+        <Field label={t('try-it-sent-by')}>
           <input
             value={sender}
-            aria-label="Sent by"
+            aria-label={t('try-it-sent-by')}
             spellCheck={false}
             onChange={(e) => setSender(e.target.value)}
-            placeholder="viewer"
+            placeholder={t('try-it-sender-placeholder')}
             className={INPUT}
           />
         </Field>
       </div>
-      <Field label="Their roles" hint="Leave them all off for an ordinary viewer.">
+      <Field label={t('try-it-roles')} hint={t('try-it-roles-hint')}>
         <SwitchList
-          items={ROLE_ITEMS}
+          items={ROLE_ITEMS.map((item) => ({ id: item.id, label: t(item.labelKey) }))}
           isOn={(id) => roles.some((r) => r === id)}
           onToggle={(id) => {
             const role = ROLE_ITEMS.find((item) => item.id === id)?.id;
@@ -120,12 +130,17 @@ export default function TryIt({ status }: { status: AutomationStatus | null }) {
           }}
         />
       </Field>
-      <SwitchLine label="First message here" description="As if they never chatted here before." on={first} onChange={() => setFirst((v) => !v)} />
+      <SwitchLine
+        label={t('try-it-first-message')}
+        description={t('try-it-first-message-desc')}
+        on={first}
+        onChange={() => setFirst((v) => !v)}
+      />
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Event">
+        <Field label={t('try-it-event')}>
           <select
             value={eventKind}
-            aria-label="Event"
+            aria-label={t('try-it-event')}
             onChange={(e) => {
               const choice = EVENT_CHOICES.find((c) => c.value === e.target.value);
               setEventKind(choice?.value ?? '');
@@ -133,10 +148,10 @@ export default function TryIt({ status }: { status: AutomationStatus | null }) {
             }}
             className={SELECT}
           >
-            <option value="">None</option>
+            <option value="">{t('common-none')}</option>
             {EVENT_CHOICES.map((c) => (
               <option key={c.value} value={c.value}>
-                {c.label}
+                {t(c.labelKey)}
               </option>
             ))}
           </select>
@@ -148,12 +163,12 @@ export default function TryIt({ status }: { status: AutomationStatus | null }) {
         )}
       </div>
       {samples.length > 0 && (
-        <Field label="Try with" hint="A recent badge drop, for badge rules.">
-          <select value={badgeId} aria-label="Try with" onChange={(e) => setBadgeId(e.target.value)} className={SELECT}>
-            <option value="">No badge</option>
+        <Field label={t('try-it-try-with')} hint={t('try-it-try-with-hint')}>
+          <select value={badgeId} aria-label={t('try-it-try-with')} onChange={(e) => setBadgeId(e.target.value)} className={SELECT}>
+            <option value="">{t('try-it-no-badge')}</option>
             {samples.map((s) => (
               <option key={`${s.feed_id}-${s.phase}`} value={s.feed_id}>
-                {s.name} ({s.phase === 'earnable' ? 'can be earned' : 'announced'})
+                {t(s.phase === 'earnable' ? 'try-it-badge-earnable' : 'try-it-badge-announced', { name: s.name })}
               </option>
             ))}
           </select>
@@ -162,14 +177,14 @@ export default function TryIt({ status }: { status: AutomationStatus | null }) {
       <div className="flex items-center gap-3">
         <button type="button" onClick={run} disabled={busy} className={PRIMARY_BUTTON}>
           <FlaskConical size={14} />
-          {busy ? 'Trying' : 'Try it'}
+          {busy ? t('try-it-running') : t('try-it-run')}
         </button>
-        <Note>Nothing is sent, counted or claimed.</Note>
+        <Note>{t('try-it-nothing-sent')}</Note>
       </div>
       {problem && <ErrorLine>{problem}</ErrorLine>}
       {result && (
         <div className="space-y-2 border-t border-borderSubtle/60 pt-3">
-          {result.rules.length === 0 && <p className={HINT}>You have no rules to try yet.</p>}
+          {result.rules.length === 0 && <p className={HINT}>{t('try-it-no-rules')}</p>}
           {result.rules.map((r) => (
             <div key={r.rule_id} className="rounded-lg bg-textPrimary/[0.045] px-3 py-2.5">
               <div className="flex items-center justify-between gap-3">
@@ -178,14 +193,14 @@ export default function TryIt({ status }: { status: AutomationStatus | null }) {
                   className={`inline-flex shrink-0 items-center gap-1 text-[12px] ${r.fired ? 'font-medium text-textPrimary' : 'text-textMuted'}`}
                 >
                   {r.fired && <Check size={13} className={`text-success ${LIGHT_OK}`} />}
-                  {r.fired ? 'Would act' : "Wouldn't act"}
+                  {r.fired ? t('try-it-would-act') : t('try-it-wouldnt-act')}
                 </span>
               </div>
               {r.fired &&
-                r.texts.map((t) => (
-                  <p key={t.action_id} className="mt-1 text-[12px] leading-relaxed text-textSecondary">
-                    <span className="mr-1.5 text-textMuted">{ACTION_WORDS[t.kind]}</span>
-                    {t.text}
+                r.texts.map((entry) => (
+                  <p key={entry.action_id} className="mt-1 text-[12px] leading-relaxed text-textSecondary">
+                    <span className="mr-1.5 text-textMuted">{t(ACTION_WORD_KEYS[entry.kind])}</span>
+                    {entry.text}
                   </p>
                 ))}
               {r.trace.length > 0 && (

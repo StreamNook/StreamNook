@@ -7,20 +7,19 @@ import { useAppStore } from '../../stores/AppStore';
 import { useInstalledPlugins } from '../../stores/installedPluginsStore';
 import { turnOnPlugin } from './turnOnPlugin';
 import { Logger } from '../../utils/logger';
+import { t as translate, useT, type TranslateFn } from '../../i18n';
 
 export type ConsentDecisionWire = 'deny' | 'allow' | 'always';
 
 /** The Twitch login prompt's buttons, in order: the harsher choice is never in the friendly middle slot. */
-export const LOGIN_PROMPT_BUTTONS: { label: string; decision: ConsentDecisionWire; accent: boolean }[] = [
-  { label: 'Deny', decision: 'deny', accent: false },
-  { label: 'Allow once', decision: 'allow', accent: true },
-  { label: 'Always allow', decision: 'always', accent: false },
+export const LOGIN_PROMPT_BUTTONS: { labelKey: string; decision: ConsentDecisionWire; accent: boolean }[] = [
+  { labelKey: 'plugin-login-prompt-deny', decision: 'deny', accent: false },
+  { labelKey: 'plugin-login-prompt-allow-once', decision: 'allow', accent: true },
+  { labelKey: 'plugin-login-prompt-always-allow', decision: 'always', accent: false },
 ];
 
-export const LOGIN_PROMPT_TAKE_BACK = 'You can take this back in Marketplace > Installed.';
-
-export function stoppedAfterCrashingMessage(name: string): string {
-  return `${name} stopped after crashing`;
+export function stoppedAfterCrashingMessage(name: string, t: TranslateFn = translate): string {
+  return t('plugin-stopped-after-crashing', { name });
 }
 
 interface ConsentRequest {
@@ -37,6 +36,7 @@ interface ConsentRequest {
  * pending.
  */
 const PluginRuntimeBridge = () => {
+  const t = useT();
   const addToast = useAppStore((s) => s.addToast);
   const [request, setRequest] = useState<ConsentRequest | null>(null);
 
@@ -64,7 +64,7 @@ const PluginRuntimeBridge = () => {
         (event) => {
           const { plugin_id, name } = event.payload;
           addToast(stoppedAfterCrashingMessage(name), 'error', {
-            label: 'Turn on',
+            label: translate('common-turn-on'),
             onClick: () => {
               void (async () => {
                 await useInstalledPlugins.getState().refresh();
@@ -74,7 +74,7 @@ const PluginRuntimeBridge = () => {
                   await turnOnPlugin(plugin);
                 } catch (err) {
                   Logger.error('[Plugins] turn on failed:', err);
-                  addToast(`Couldn't turn on ${name}.`, 'error');
+                  addToast(translate('plugin-turn-on-failed', { name }), 'error');
                 }
               })();
             },
@@ -139,13 +139,10 @@ const PluginRuntimeBridge = () => {
               </div>
               <div className="min-w-0 flex-1">
                 <h2 className="text-[15px] font-bold leading-snug text-textPrimary">
-                  {request.plugin_name} is asking to use your Twitch login.
+                  {t('plugin-login-prompt-title', { name: request.plugin_name })}
                 </h2>
                 <p className="mt-2 text-[13px] leading-relaxed text-textSecondary">
-                  If you allow this, the plugin receives a token that lets it act as
-                  your Twitch account: watching, claiming, and anything else that
-                  login can do. StreamNook records every time a credential is handed
-                  to a plugin. {LOGIN_PROMPT_TAKE_BACK}
+                  {t('plugin-login-prompt-body')}
                 </p>
               </div>
             </div>
@@ -161,7 +158,7 @@ const PluginRuntimeBridge = () => {
                       : 'glass-button-secondary px-4 py-2 text-[13px] text-textSecondary hover:text-textPrimary'
                   }
                 >
-                  {button.label}
+                  {t(button.labelKey)}
                 </button>
               ))}
             </div>

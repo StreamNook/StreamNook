@@ -2117,7 +2117,7 @@ export function directChannelUrlItem(rawQuery: string): PaletteItem | null {
           resolved = await resolveKickSlug(channel);
         }
       } catch (err) {
-        useAppStore.getState().addToast(lookupError(err, label), 'error');
+        useAppStore.getState().addToast(lookupError(err, label, t), 'error');
         return;
       }
       const minimalStream: TwitchStream = {

@@ -1210,7 +1210,7 @@ export default function MultiChatWindow() {
           try {
             slug = await resolveKickSlug(slug);
           } catch (err) {
-            setAddError(lookupError(err, 'Kick'));
+            setAddError(lookupError(err, 'Kick', t));
             return;
           } finally {
             setAddBusy(false);
@@ -1253,7 +1253,7 @@ export default function MultiChatWindow() {
           try {
             identifier = await resolveYouTubeIdentifier(ytParsed);
           } catch (err) {
-            setAddError(lookupError(err, 'YouTube'));
+            setAddError(lookupError(err, 'YouTube', t));
             return;
           } finally {
             setAddBusy(false);

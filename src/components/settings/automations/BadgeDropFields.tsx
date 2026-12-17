@@ -6,26 +6,21 @@ import { automationsApi, errorAt, errorText, LINK_NOT_READY, LINK_READY } from '
 import { IS_MOBILE } from '../../../utils/platform';
 import { SegmentedSelect } from '../_primitives';
 import { Field, HINT, INPUT, LIGHT_WARN, QUIET_BUTTON, SELECT } from './parts';
+import { useT } from '../../../i18n';
 
 type BadgeTrigger = Extract<AutomationTrigger, { kind: 'badge_drop' }>;
 
-const LEGS: { value: AutomationBadgeLeg; label: string }[] = [
-  { value: 'announced', label: 'Announced' },
-  { value: 'earnable', label: 'Earnable' },
-  { value: 'both', label: 'Both' },
-];
-
-const LEG_WORDS: Record<AutomationBadgeLeg, string> = {
-  announced: 'Posts when Twitch first shows a new badge.',
-  earnable: 'Posts when a badge can be earned.',
-  both: "Posts when it's announced, and again when it can be earned.",
+const LEG_WORD_KEYS: Record<AutomationBadgeLeg, string> = {
+  announced: 'badge-drop-fields-leg-announced',
+  earnable: 'badge-drop-fields-leg-earnable',
+  both: 'badge-drop-fields-leg-both',
 };
 
-const PRESETS: { value: AutomationBadgeLink['preset']; label: string }[] = [
-  { value: 'streamnook', label: 'StreamNook badge page' },
-  { value: 'streamdatabase', label: 'Stream Database' },
-  { value: 'custom', label: 'My own link' },
-  { value: 'none', label: 'No link' },
+const PRESETS: { value: AutomationBadgeLink['preset']; labelKey: string }[] = [
+  { value: 'streamnook', labelKey: 'badge-drop-fields-preset-streamnook' },
+  { value: 'streamdatabase', labelKey: 'badge-drop-fields-preset-streamdatabase' },
+  { value: 'custom', labelKey: 'badge-drop-fields-preset-custom' },
+  { value: 'none', labelKey: 'badge-drop-fields-preset-none' },
 ];
 
 export function BadgeDropFields({
@@ -39,6 +34,7 @@ export function BadgeDropFields({
   previewLink: string | null;
   onChange: (next: BadgeTrigger) => void;
 }) {
+  const t = useT();
   const [check, setCheck] = useState<{ link: string; ready: boolean; message: string } | null>(null);
   const [checking, setChecking] = useState(false);
   const setLink = (patch: Partial<AutomationBadgeLink>) => onChange({ ...trigger, link: { ...trigger.link, ...patch } });
@@ -58,24 +54,28 @@ export function BadgeDropFields({
 
   return (
     <div className="space-y-3">
-      <Field label="Posts when" hint={LEG_WORDS[trigger.on]}>
+      <Field label={t('badge-drop-fields-posts-when')} hint={t(LEG_WORD_KEYS[trigger.on])}>
         <SegmentedSelect
           value={trigger.on}
-          options={LEGS}
+          options={[
+            { value: 'announced', label: 'Announced' },
+            { value: 'earnable', label: 'Earnable' },
+            { value: 'both', label: 'Both' },
+          ]}
           onChange={(on) => onChange({ ...trigger, on })}
           fullWidth={IS_MOBILE}
         />
       </Field>
-      <Field label="Link" error={errorAt(errors, 'when.link.custom')}>
+      <Field label={t('badge-drop-fields-link')} error={errorAt(errors, 'when.link.custom')}>
         <select
           value={trigger.link.preset}
-          aria-label="Link"
+          aria-label={t('badge-drop-fields-link')}
           onChange={(e) => setLink({ preset: e.target.value as AutomationBadgeLink['preset'] })}
           className={SELECT}
         >
           {PRESETS.map((p) => (
             <option key={p.value} value={p.value}>
-              {p.label}
+              {t(p.labelKey)}
             </option>
           ))}
         </select>
@@ -83,23 +83,23 @@ export function BadgeDropFields({
           <div className="space-y-1 pt-1">
             <input
               value={trigger.link.custom}
-              aria-label="Your link"
+              aria-label={t('badge-drop-fields-your-link')}
               onChange={(e) => setLink({ custom: e.target.value })}
               placeholder="https://example.com/badges/{badge.id}"
               spellCheck={false}
               className={INPUT}
             />
-            <p className={HINT}>Fill in the badge with {'{badge.id}'} and {'{badge.version}'}.</p>
+            <p className={HINT}>{t('badge-drop-fields-custom-hint', { id: '{badge.id}', version: '{badge.version}' })}</p>
           </div>
         )}
       </Field>
       {trigger.link.preset !== 'none' && previewLink && (
         <div className="space-y-1.5 rounded-md bg-background/40 px-2.5 py-2">
-          <span className="block text-[11px] text-textMuted">For the newest badge</span>
+          <span className="block text-[11px] text-textMuted">{t('badge-drop-fields-newest-badge')}</span>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 break-all font-mono text-[11.5px] text-textSecondary">{previewLink}</span>
             <button type="button" onClick={runCheck} disabled={checking} className={QUIET_BUTTON}>
-              {checking ? 'Checking' : 'Check it'}
+              {checking ? t('badge-drop-fields-checking') : t('badge-drop-fields-check-it')}
             </button>
           </div>
           {answer && (
@@ -110,30 +110,30 @@ export function BadgeDropFields({
         </div>
       )}
       {trigger.link.preset !== 'none' && (
-        <Field label="If the link isn't ready after 10 minutes">
+        <Field label={t('badge-drop-fields-not-ready')}>
           <select
             value={trigger.link.if_not_ready}
-            aria-label="If the link isn't ready after 10 minutes"
+            aria-label={t('badge-drop-fields-not-ready')}
             onChange={(e) => setLink({ if_not_ready: e.target.value as AutomationBadgeLink['if_not_ready'] })}
             className={SELECT}
           >
-            <option value="streamnook">Post the StreamNook link</option>
-            <option value="no_link">Post without a link</option>
+            <option value="streamnook">{t('badge-drop-fields-not-ready-streamnook')}</option>
+            <option value="no_link">{t('badge-drop-fields-not-ready-no-link')}</option>
           </select>
         </Field>
       )}
       <Field
-        label="When several drop together"
-        hint="One message for the whole batch. When one drops alone, your Post a message lines are used."
+        label={t('badge-drop-fields-batch')}
+        hint={t('badge-drop-fields-batch-hint')}
         error={errorAt(errors, 'when.batch_text')}
       >
         <textarea
           value={trigger.batch_text}
           rows={2}
           maxLength={500}
-          aria-label="When several drop together"
+          aria-label={t('badge-drop-fields-batch')}
           onChange={(e) => onChange({ ...trigger, batch_text: e.target.value })}
-          placeholder="{badge.count} new Twitch badges just dropped: {badges}!"
+          placeholder={t('badge-drop-fields-batch-placeholder', { count: '{badge.count}', badges: '{badges}' })}
           className={`${INPUT} resize-y`}
         />
       </Field>

@@ -21,8 +21,10 @@ describe('android favorites wiring', () => {
 
   it('the chat menu offers Favorite before Add a chat and draws Subscribe from badge art only', () => {
     const menu = read('chat/ComposerMenuSheet.tsx');
-    const favoriteAt = menu.indexOf('{favoriteLabel(isFavorite)}');
-    const addChatAt = menu.indexOf('Add a chat\n');
+    const favoriteAt = menu.indexOf('{favoriteLabel(isFavorite, t)}');
+    const addChatAt = menu.indexOf("{t('m-composer-menu-sheet-add-chat')}");
+    const catalog = read('../../src-tauri/crates/sn-i18n/locales/en-US.ftl');
+    expect(catalog).toMatch(/^m-composer-menu-sheet-add-chat = Add a chat$/m);
     expect(favoriteAt).toBeGreaterThan(0);
     expect(addChatAt).toBeGreaterThan(favoriteAt);
     expect(menu).toContain('<SubscribeBadge');

@@ -20,9 +20,10 @@ import OfficialBadge from './OfficialBadge';
 import MarkdownLite from './MarkdownLite';
 import PluginChanges from './PluginChanges';
 import { Tooltip } from '../ui/Tooltip';
-import { formatWhen } from '../../utils/formatWhen';
 import { Logger } from '../../utils/logger';
 import PluginIcon from './PluginIcon';
+import { useT } from '../../i18n';
+import { useFormat, type AppFormatter } from '../../i18n/format';
 
 const openExternal = async (url: string) => {
   try {
@@ -34,11 +35,11 @@ const openExternal = async (url: string) => {
   }
 };
 
-const formatDate = (value: string | null | undefined) => {
+const formatDate = (value: string | null | undefined, fmt: AppFormatter) => {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return formatWhen(date, undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  return fmt.date(date, { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
 const Stat = ({
@@ -72,6 +73,8 @@ interface Props {
  * from the entry's readme_url and renders as plain markdown.
  */
 const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, onClose }: Props) => {
+  const t = useT();
+  const fmt = useFormat();
   // Keyed by entry id so a stale fetch never renders under another entry and
   // no synchronous state reset is needed when the entry changes.
   const [readmeResult, setReadmeResult] = useState<{ forId: string; text: string | null } | null>(
@@ -113,15 +116,15 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
   const progress = usePluginUpdates((s) => (entry ? s.progress[entry.id] : undefined));
   const needsApp = entry?.needs_app ?? null;
   const actionLabel = needsApp
-    ? `Needs StreamNook ${needsApp}`
+    ? t('plugin-needs-app', { version: needsApp })
     : installing
       ? `${installProgressLabel(progress)}${progress?.percent == null && progress?.phase === 'downloading' ? '...' : ''}`
       : hasUpdate
-        ? 'Update'
-        : 'Install';
+        ? t('plugin-detail-update')
+        : t('plugin-detail-install');
 
-  const created = formatDate(entry?.created_at ?? entry?.released_at);
-  const updated = formatDate(entry?.updated_at);
+  const created = formatDate(entry?.created_at ?? entry?.released_at, fmt);
+  const updated = formatDate(entry?.updated_at, fmt);
 
   return (
     <AnimatePresence>
@@ -143,7 +146,7 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
           >
             {/* Close */}
             <div className="flex flex-shrink-0 items-center justify-end px-3 pt-2.5">
-              <Tooltip content="Close" delay={200}>
+              <Tooltip content={t('common-close')} delay={200}>
                 <button
                   type="button"
                   onClick={onClose}
@@ -174,10 +177,10 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
                     sizeClass="h-5 w-5 rounded"
                     glyphSize={12}
                   />
-                  <span className="truncate">by {entry.author.name}</span>
+                  <span className="truncate">{t('plugin-by-author', { author: entry.author.name })}</span>
                   {isInstalled && installed && <PluginStatusLine plugin={installed} />}
                   {entry.author.verified && (
-                    <Tooltip content={`Identity verified by ${sourceName}`} delay={200}>
+                    <Tooltip content={t('plugin-detail-identity-verified', { source: sourceName })} delay={200}>
                       <ShieldCheck size={13} weight="fill" className="flex-shrink-0 text-accent" />
                     </Tooltip>
                   )}
@@ -185,7 +188,7 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
               </div>
               <div className="flex flex-shrink-0 items-center gap-1.5">
                 {entry.homepage && (
-                  <Tooltip content="Open homepage" delay={200}>
+                  <Tooltip content={t('plugin-detail-open-homepage')} delay={200}>
                     <button
                       type="button"
                       onClick={() => openExternal(entry.homepage!)}
@@ -215,20 +218,20 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
             </div>
 
             <div className="flex flex-shrink-0 items-center gap-1 px-5 pb-2" role="tablist">
-              {(['about', 'changes'] as const).map((t) => (
+              {(['about', 'changes'] as const).map((id) => (
                 <button
-                  key={t}
+                  key={id}
                   type="button"
                   role="tab"
-                  aria-selected={tab === t}
-                  onClick={() => setTab(t)}
+                  aria-selected={tab === id}
+                  onClick={() => setTab(id)}
                   className={`rounded-md px-3 py-1 text-[12px] font-medium transition-colors ${
-                    tab === t
+                    tab === id
                       ? 'bg-white/[0.08] text-textPrimary'
                       : 'text-textSecondary hover:text-textPrimary'
                   }`}
                 >
-                  {t === 'about' ? 'About' : 'Changes'}
+                  {id === 'about' ? t('plugin-detail-tab-about') : t('plugin-detail-tab-changes')}
                 </button>
               ))}
             </div>
@@ -245,7 +248,7 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
                 ) : readme ? (
                   <MarkdownLite content={readme} />
                 ) : readmeLoading ? (
-                  <p className="text-[12.5px] text-textMuted">Loading description...</p>
+                  <p className="text-[12.5px] text-textMuted">{t('plugin-detail-loading-description')}</p>
                 ) : (
                   <p className="text-[12.5px] leading-relaxed text-textSecondary">
                     {entry.description}
@@ -259,17 +262,17 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
               {typeof entry.downloads === 'number' && (
                 <Stat
                   icon={<DownloadSimple size={12} />}
-                  label="Downloads"
-                  value={entry.downloads.toLocaleString()}
+                  label={t('plugin-detail-stat-downloads')}
+                  value={fmt.number(entry.downloads)}
                 />
               )}
-              {created && <Stat icon={<CalendarBlank size={12} />} label="Created" value={created} />}
-              {updated && <Stat icon={<ClockClockwise size={12} />} label="Updated" value={updated} />}
-              <Stat icon={<Package size={12} />} label="Version" value={entry.version} />
+              {created && <Stat icon={<CalendarBlank size={12} />} label={t('plugin-detail-stat-created')} value={created} />}
+              {updated && <Stat icon={<ClockClockwise size={12} />} label={t('plugin-detail-stat-updated')} value={updated} />}
+              <Stat icon={<Package size={12} />} label={t('plugin-detail-stat-version')} value={entry.version} />
               {installed && (
                 <Stat
                   icon={<CheckCircle size={12} />}
-                  label="Installed"
+                  label={t('plugin-installed')}
                   value={installed.version}
                 />
               )}

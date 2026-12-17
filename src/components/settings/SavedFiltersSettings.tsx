@@ -10,6 +10,9 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
 import type { SavedChatFilter } from '../../types';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
+import { Rich } from '../../i18n/Rich';
 
 function newId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -17,15 +20,20 @@ function newId(): string {
     : Math.random().toString(36).slice(2);
 }
 
-const PRESETS: Array<{ name: string; expr: string }> = [
-  { name: 'Mods only', expr: 'author.badges contains "moderator" || author.badges contains "broadcaster"' },
-  { name: 'Subs only', expr: 'author.subbed' },
-  { name: 'VIPs and mods', expr: 'author.badges contains "vip" || author.badges contains "moderator"' },
-  { name: 'Mentions and highlights', expr: 'flags.mention || flags.highlight_rule' },
-  { name: 'Redemptions', expr: 'flags.points_redeemed || flags.highlighted' },
-  { name: 'Links', expr: 'message.content contains "http"' },
-  { name: 'Events only', expr: 'flags.sub_message || flags.cheer_message || flags.system_message' },
-  { name: 'No commands', expr: '!(message.content startswith "!")' },
+interface FilterPreset {
+  nameKey: string;
+  expr: string;
+}
+
+const PRESETS: FilterPreset[] = [
+  { nameKey: 'saved-filters-preset-mods-only', expr: 'author.badges contains "moderator" || author.badges contains "broadcaster"' },
+  { nameKey: 'saved-filters-preset-subs-only', expr: 'author.subbed' },
+  { nameKey: 'saved-filters-preset-vips-and-mods', expr: 'author.badges contains "vip" || author.badges contains "moderator"' },
+  { nameKey: 'saved-filters-preset-mentions-and-highlights', expr: 'flags.mention || flags.highlight_rule' },
+  { nameKey: 'saved-filters-preset-redemptions', expr: 'flags.points_redeemed || flags.highlighted' },
+  { nameKey: 'saved-filters-preset-links', expr: 'message.content contains "http"' },
+  { nameKey: 'saved-filters-preset-events-only', expr: 'flags.sub_message || flags.cheer_message || flags.system_message' },
+  { nameKey: 'saved-filters-preset-no-commands', expr: '!(message.content startswith "!")' },
 ];
 
 interface Validation {
@@ -35,6 +43,8 @@ interface Validation {
 }
 
 const SavedFiltersSettings = () => {
+  const t = useT();
+  const fmt = useFormat();
   const settings = useAppStore((s) => s.settings);
   const { updateSettings } = useAppStore.getState();
   const filters = settings.chat_query?.filters ?? [];
@@ -48,8 +58,8 @@ const SavedFiltersSettings = () => {
   const update = (id: string, patch: Partial<SavedChatFilter>) =>
     write(filters.map((f) => (f.id === id ? { ...f, ...patch } : f)));
   const remove = (id: string) => write(filters.filter((f) => f.id !== id));
-  const add = (preset?: { name: string; expr: string }) =>
-    write([...filters, { id: newId(), name: preset?.name ?? '', expr: preset?.expr ?? '', enabled: true }]);
+  const add = (preset?: FilterPreset) =>
+    write([...filters, { id: newId(), name: preset ? t(preset.nameKey) : '', expr: preset?.expr ?? '', enabled: true }]);
 
   const [checks, setChecks] = useState<Record<string, Validation>>({});
   useEffect(() => {
@@ -75,10 +85,15 @@ const SavedFiltersSettings = () => {
     <div className="flex w-full flex-col gap-3">
       {filters.length === 0 && (
         <p className="text-sm text-textSecondary">
-          No filters yet. Start from a preset, or write your own as a short expression, for
-          example <code className="text-xs">author.badges contains &quot;moderator&quot;</code>,{' '}
-          <code className="text-xs">message.length &gt; 200</code>,{' '}
-          <code className="text-xs">flags.reply &amp;&amp; !author.subbed</code>.
+          <Rich
+            id="saved-filters-empty"
+            args={{
+              example1: 'author.badges contains "moderator"',
+              example2: 'message.length > 200',
+              example3: 'flags.reply && !author.subbed',
+            }}
+            tags={{ code: (c) => <code className="text-xs">{c}</code> }}
+          />
         </p>
       )}
       {filters.map((f) => {
@@ -92,7 +107,7 @@ const SavedFiltersSettings = () => {
                 className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors ${
                   f.enabled ? 'bg-accent' : 'bg-gray-600'
                 }`}
-                aria-label={f.enabled ? 'Disable filter' : 'Enable filter'}
+                aria-label={f.enabled ? t('saved-filters-disable') : t('saved-filters-enable')}
               >
                 <span
                   className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
@@ -104,7 +119,7 @@ const SavedFiltersSettings = () => {
                 type="text"
                 value={f.name}
                 onChange={(e) => update(f.id, { name: e.target.value })}
-                placeholder="Filter name"
+                placeholder={t('saved-filters-name-placeholder')}
                 className="glass-input w-40 flex-shrink-0 px-2.5 py-1.5 text-sm text-textPrimary"
                 spellCheck={false}
               />
@@ -120,7 +135,7 @@ const SavedFiltersSettings = () => {
                 type="button"
                 onClick={() => remove(f.id)}
                 className="p-1 text-textSecondary transition-colors hover:text-error"
-                aria-label="Remove filter"
+                aria-label={t('saved-filters-remove')}
               >
                 <Trash2 size={14} />
               </button>
@@ -128,7 +143,7 @@ const SavedFiltersSettings = () => {
             {v && !v.ok && <p className="pl-11 text-xs text-error">{v.error}</p>}
             {v && v.ok && v.unsupported.length > 0 && (
               <p className="pl-11 text-xs text-textSecondary">
-                StreamNook has no data for {v.unsupported.join(', ')} yet; those read as empty.
+                {t('saved-filters-unsupported', { fields: fmt.list(v.unsupported) })}
               </p>
             )}
           </div>
@@ -141,17 +156,17 @@ const SavedFiltersSettings = () => {
           className="glass-button inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-textPrimary"
         >
           <Plus size={14} />
-          New filter
+          {t('saved-filters-new')}
         </button>
-        <span className="mx-1 text-xs text-textSecondary">Presets:</span>
+        <span className="mx-1 text-xs text-textSecondary">{t('saved-filters-presets')}</span>
         {PRESETS.map((p) => (
-          <Tooltip key={p.name} content={p.expr} describe>
+          <Tooltip key={p.nameKey} content={p.expr} describe>
             <button
               type="button"
               onClick={() => add(p)}
               className="rounded-full bg-surface px-2.5 py-1 text-xs text-textSecondary transition-colors hover:text-textPrimary"
             >
-              {p.name}
+              {t(p.nameKey)}
             </button>
           </Tooltip>
         ))}

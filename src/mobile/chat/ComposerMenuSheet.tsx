@@ -381,7 +381,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             aria-disabled={followingApplied ? undefined : true}
             icon={<GlassHeart on={isFavorite} size={ICON} />}
           >
-            {favoriteLabel(isFavorite)}
+            {favoriteLabel(isFavorite, t)}
           </GroupRow>
         )}
 
