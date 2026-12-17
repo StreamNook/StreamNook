@@ -1892,7 +1892,10 @@ async fn campaigns(h: &Handles, place: &Place, second: &[DropCampaign]) -> Vec<D
     let age = cached.as_ref().map(|(_, at)| (Utc::now() - *at).num_seconds());
     let covers = cached.as_ref().is_some_and(|(list, _)| gate_open(place, list, second));
     if !list_stale(age, covers) {
-        return cached.map(|(c, _)| c).unwrap_or_default();
+        return crate::services::drops_service::filter_still_active(
+            cached.map(|(c, _)| c).unwrap_or_default(),
+            Utc::now(),
+        );
     }
     match DropsService::fetch_active_campaigns(&h.client, &h.device_id, &h.session_id).await {
         Ok(list) => {
@@ -1901,7 +1904,10 @@ async fn campaigns(h: &Handles, place: &Place, second: &[DropCampaign]) -> Vec<D
         }
         Err(e) => {
             log::debug!("[WatchDrops] campaign list: {e}");
-            cached.map(|(c, _)| c).unwrap_or_default()
+            crate::services::drops_service::filter_still_active(
+                cached.map(|(c, _)| c).unwrap_or_default(),
+                Utc::now(),
+            )
         }
     }
 }

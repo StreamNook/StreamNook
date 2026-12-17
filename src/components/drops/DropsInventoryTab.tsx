@@ -140,15 +140,17 @@ export default function DropsInventoryTab({
                 if (drop.needs_link && !lockedDrops[drop.id] && isCompleteUnclaimed) {
                     group.linkToClaimDrops++;
                 }
-                if (dropProgress?.twitch_progress) {
-                    if (!dropProgress.is_claimed && !dropProgress.twitch_progress.ready_to_claim) {
-                        group.inProgressDrops++;
-                    }
-                } else if (dropProgress && isDropCollectible(drop)) {
-                    const requiredMins = dropProgress.required_minutes_watched || drop.required_minutes_watched;
-                    const isComplete = requiredMins > 0 && dropProgress.current_minutes_watched >= requiredMins;
-                    if (!isComplete && dropProgress.current_minutes_watched > 0) {
-                        group.inProgressDrops++;
+                if (item.status !== 'Expired') {
+                    if (dropProgress?.twitch_progress) {
+                        if (!dropProgress.is_claimed && !dropProgress.twitch_progress.ready_to_claim) {
+                            group.inProgressDrops++;
+                        }
+                    } else if (dropProgress && isDropCollectible(drop)) {
+                        const requiredMins = dropProgress.required_minutes_watched || drop.required_minutes_watched;
+                        const isComplete = requiredMins > 0 && dropProgress.current_minutes_watched >= requiredMins;
+                        if (!isComplete && dropProgress.current_minutes_watched > 0) {
+                            group.inProgressDrops++;
+                        }
                     }
                 }
             });

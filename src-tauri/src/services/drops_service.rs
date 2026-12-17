@@ -351,7 +351,7 @@ pub(crate) fn refresh_inventory_statuses(inv: &mut InventoryResponse, now: DateT
     inv.total_campaigns = inv.items.len() as i32;
 }
 
-fn filter_still_active(campaigns: Vec<DropCampaign>, now: DateTime<Utc>) -> Vec<DropCampaign> {
+pub(crate) fn filter_still_active(campaigns: Vec<DropCampaign>, now: DateTime<Utc>) -> Vec<DropCampaign> {
     campaigns.into_iter().filter(|c| c.end_at >= now).collect()
 }
 
@@ -1425,6 +1425,13 @@ impl DropsService {
     /// Uses cached campaigns if available and not stale (5 minute TTL)
     /// Only fetches from API if cache is empty or expired
     pub async fn get_all_active_campaigns_cached(&self) -> Result<Vec<DropCampaign>> {
+        self.get_all_active_campaigns_cached_with_ts().await.map(|(c, _)| c)
+    }
+
+    /// Same as `get_all_active_campaigns_cached`, also returning when the
+    /// returned campaign snapshot was fetched from Twitch so callers can avoid
+    /// demoting inventory campaigns that launched after that fetch (SN-725).
+    pub async fn get_all_active_campaigns_cached_with_ts(&self) -> Result<(Vec<DropCampaign>, DateTime<Utc>)> {
         const CACHE_TTL_SECONDS: i64 = 300; // 5 minutes
 
         // Check if we have valid cached data
@@ -1434,7 +1441,7 @@ impl DropsService {
                 let age = Utc::now().signed_duration_since(*cached_at);
                 if age.num_seconds() < CACHE_TTL_SECONDS {
                     debug!("Using cached campaigns ({} seconds old)", age.num_seconds());
-                    return Ok(filter_still_active(campaigns.clone(), Utc::now()));
+                    return Ok((filter_still_active(campaigns.clone(), Utc::now()), *cached_at));
                 } else {
                     debug!("Campaign cache expired ({} seconds old)", age.num_seconds());
                 }
@@ -1443,6 +1450,7 @@ impl DropsService {
 
         // Cache miss or expired - fetch from API
         debug!("Fetching fresh campaigns from API");
+        let fetched_at = Utc::now();
         let campaigns = self.fetch_all_active_campaigns_from_api().await?;
 
         // IMPORTANT:
@@ -1452,7 +1460,7 @@ impl DropsService {
         // watched for every campaign until a automation websocket event happens.
         self.update_campaigns_and_progress(&campaigns).await;
 
-        Ok(campaigns)
+        Ok((campaigns, fetched_at))
     }
 
     /// Internal method to fetch campaigns from API (no caching)

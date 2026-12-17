@@ -810,7 +810,7 @@ async fn post(client: &reqwest::Client, token: &str, device_id: &str, session_id
 pub async fn fetch(client: &reqwest::Client, token: &str, device_id: &str, session_id: &str) -> Result<Vec<DropCampaign>> {
     if let Some((at, campaigns)) = CACHE.lock().ok().and_then(|c| c.clone()) {
         if at.elapsed().as_secs() < CACHE_SECS {
-            return Ok(campaigns);
+            return Ok(crate::services::drops_service::filter_still_active(campaigns, Utc::now()));
         }
     }
     let list = post(client, token, device_id, session_id, json!({ "query": LIST_QUERY })).await?;
@@ -911,7 +911,7 @@ pub fn cached_within(secs: u64) -> Option<Vec<DropCampaign>> {
         .ok()
         .and_then(|c| c.clone())
         .filter(|(at, _)| at.elapsed().as_secs() < secs)
-        .map(|(_, v)| v)
+        .map(|(_, v)| crate::services::drops_service::filter_still_active(v, Utc::now()))
 }
 
 /// The last fetched campaigns, at any age; empty before the first fetch.
