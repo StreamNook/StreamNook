@@ -2350,3 +2350,61 @@ legendary-share-in-chat = Im Chat teilen
 legendary-share-error-gone = Diese Emotes können nicht mehr geteilt werden.
 legendary-share-error-retry = Teilen im Chat fehlgeschlagen. Versuch es noch einmal.
 legendary-share-error-signed-out = Melde dich erneut bei Twitch an, um im Chat zu teilen.
+
+## Emote catalog (Rust services/emote_standing.rs, services/emote_alerts.rs)
+
+emote-catalog-strip-title = Jetzt verdienen
+emote-catalog-earned-title = Kürzlich verdient
+emote-catalog-progress = { $done } von { $total } Min. geschaut
+emote-catalog-legendary-progress = { $owned } von { $total } gesammelt
+emote-catalog-open-campaign = Kampagne öffnen
+emote-catalog-open-legendary = Emote-Sammlung öffnen
+emote-catalog-group-drops = Drops
+emote-catalog-group-legendary = Legendäre Emotes
+emote-catalog-group-hype-train = Hype Train
+emote-catalog-group-events = Twitch-Events
+emote-catalog-group-two-factor = Zwei-Faktor
+emote-catalog-group-prime = Prime Gaming
+emote-catalog-group-turbo = Turbo
+emote-catalog-group-channel = Kanal-Emotes
+emote-catalog-how-drops = Schau die Kanäle einer Kampagne, bevor sie endet, um ihre Emotes zu verdienen.
+emote-catalog-how-legendary = Öffne Emote-Truhen, um sie zu sammeln.
+emote-catalog-how-hype-train = Mach bei einem Hype Train mit; jeder kann ein neues Emote freischalten.
+emote-catalog-how-events = Gibt es bei Twitch-Events und Feiern, solange sie laufen.
+emote-catalog-how-two-factor = Aktiviere die Zwei-Faktor-Authentifizierung für dein Twitch-Konto.
+emote-catalog-how-prime = Verknüpfe Prime mit deinem Twitch-Konto.
+emote-catalog-how-turbo = In Twitch Turbo enthalten.
+emote-catalog-how-channel = Abonniere einen Kanal, um seine Emotes in jedem Chat zu nutzen. Follower-Emotes gehen im Chat dieses Kanals.
+emote-catalog-owned-count =
+    { $count ->
+        [one] { $count } gehört dir
+       *[other] { $count } gehören dir
+    }
+emote-catalog-owned-total =
+    { $count ->
+        [one] { $count } Emote gehört dir
+       *[other] { $count } Emotes gehören dir
+    }
+emote-catalog-channel-unknown = Ein Kanal
+emote-catalog-catch-up = Verbleibende Schauzeit
+emote-catalog-catch-up-watching = zu schauen
+emote-catalog-catch-up-note = Zählt nur Drops, die du angefangen hast. Schauzeit zählt, solange ein Kanal live ist.
+emote-catalog-stale-note = Deine Emotes ließen sich nicht aktualisieren, hier steht der letzte Stand.
+emote-catalog-signed-out = Melde dich bei Twitch an, um die Emotes zu sehen, die du verdienen kannst.
+emote-catalog-connect-drops = Melde dich bei Drops an, um Emote-Drops und deinen Fortschritt zu sehen.
+emote-catalog-none = Gerade gibt es nichts zu verdienen. Neue Emotes erscheinen hier, sobald eine Kampagne startet.
+emote-catalog-alert-ends-today = endet um { $time }
+emote-catalog-alert-ends-days =
+    { $days ->
+        [one] endet in { $days } Tag
+       *[other] endet in { $days } Tagen
+    }
+emote-catalog-alert-new-title = Neues Emote zu verdienen
+emote-catalog-alert-new-body = { $emote } aus { $game }, { $ends }.
+emote-catalog-alert-closing-title = Emote-Drop endet bald
+emote-catalog-alert-closing-body = { $emote } aus { $game }: { $done } von { $total } Min., { $ends }.
+emote-catalog-alert-open = Emotes öffnen
+alert-type-emote_drops-title = Emote-Drops
+alert-type-emote_drops-detail = Wenn ein neues Emote zu verdienen ist und bevor ein angefangenes endet
+settings-row-emote-drops = Emote-Drops
+settings-desc-when-a-new-emote-you-b8fe = Wenn ein neues Emote zu verdienen ist und bevor ein angefangenes endet

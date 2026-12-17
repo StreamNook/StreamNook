@@ -3204,6 +3204,23 @@
   {
    "page": "notifications",
    "section": "Notify me about",
+   "title": "Emote drops",
+   "paths": [
+    "live_notifications.show_emote_drop_notifications"
+   ],
+   "nested": false,
+   "detail": "When a new emote you can earn appears, and before one you started closes",
+   "logo": null,
+   "aliases": [
+    "emote catalog",
+    "limited-time emotes",
+    "emote rewards"
+   ],
+   "needs": "alert:emote_drops"
+  },
+  {
+   "page": "notifications",
+   "section": "Notify me about",
    "title": "New badges",
    "paths": [
     "live_notifications.show_badge_notifications"

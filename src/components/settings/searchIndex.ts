@@ -3204,6 +3204,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Notifications',
     section: 'Notify me about',
+    title: 'Emote drops',
+    description: 'When a new emote you can earn appears, and before one you started closes. Clicking it opens the Emotes tab with what you can earn now.'
+  },
+  {
+    tab: 'Notifications',
+    section: 'Notify me about',
     title: 'New badges',
     description: 'When a new global badge becomes available to earn. Previously "When new badges appear".'
   },

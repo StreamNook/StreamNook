@@ -86,8 +86,11 @@ pub enum NoticeAction {
     Whisper { user_id: String, login: String, name: String, avatar: Option<String> },
     /// Open the drops page.
     Drops,
-    /// Open the badges page.
-    Badges,
+    /// Open the badges page, on `tab` when one is named (`twitch-emotes`).
+    Badges {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tab: Option<String>,
+    },
     /// Show what is new in this version.
     Changelog { version: Option<String> },
     /// Open this channel (a Twitch login) with its rewards showing.
@@ -301,7 +304,7 @@ fn route(main: Main, system_on: bool, mut candidates: Vec<Candidate>) -> Route {
         .map_or(Route::Nowhere, |c| Route::MultiChat(c.label))
 }
 
-fn on_screen(window: &crate::rt::WebviewWindow) -> bool {
+pub(crate) fn on_screen(window: &crate::rt::WebviewWindow) -> bool {
     window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true)
 }
 
@@ -824,7 +827,7 @@ mod tests {
         assert!(take_notice_action().is_none(), "the page takes it once");
 
         // A newer click replaces an older one and brings its own stamp.
-        stash_action(NoticeAction::Badges, 7);
+        stash_action(NoticeAction::Badges { tab: None }, 7);
         let whisper = NoticeAction::Whisper {
             user_id: "9".into(),
             login: "a".into(),
@@ -839,6 +842,15 @@ mod tests {
             r#"{"action":{"type":"whisper","userId":"9","login":"a","name":"A","avatar":null},"seq":8}"#
         );
         assert!(take_notice_action().is_none());
+    }
+
+    #[test]
+    fn a_badges_click_keeps_reading_without_a_tab_and_carries_one_when_named() {
+        let old: NoticeAction = serde_json::from_str(r#"{"type":"badges"}"#).unwrap();
+        assert_eq!(old, NoticeAction::Badges { tab: None });
+        assert_eq!(serde_json::to_string(&old).unwrap(), r#"{"type":"badges"}"#);
+        let emotes = NoticeAction::Badges { tab: Some("twitch-emotes".into()) };
+        assert_eq!(serde_json::to_string(&emotes).unwrap(), r#"{"type":"badges","tab":"twitch-emotes"}"#);
     }
 
     #[test]

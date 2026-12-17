@@ -537,6 +537,9 @@ fn spawn_poll() -> JoinHandle<()> {
                         if found.rewards.iter().any(|r| r.kind == RewardKind::Badge) {
                             crate::services::badge_standing::collection_may_have_changed(app);
                         }
+                        if !found.rewards.is_empty() {
+                            crate::services::emote_standing::rewards_may_have_changed();
+                        }
                         for item in found.rewards {
                             let _ = app.emit("twitch-reward-received", &item);
                         }

@@ -163,8 +163,11 @@ pub mod emote_prefetch_service;
 #[cfg(test)]
 mod emote_golden;
 pub mod emote_restamp;
+pub mod emote_alerts;
+pub mod emote_owned;
 pub mod emote_service;
 pub mod emote_set_cache;
+pub mod emote_standing;
 pub mod legendary_emotes;
 pub mod legendary_season;
 pub mod legendary_chests;

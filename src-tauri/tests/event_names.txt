@@ -56,11 +56,13 @@ drop-ready
 drops-login-complete
 drops-login-error
 drops-settings-updated
+emote-alerts-pending
 emote-moment
 emote-palette://insert
 emote-palette://target
 emote-prefetch-complete
 emote-prefetch-progress
+emote-standing-changed
 emote-usage-updated
 eventsub://automod-hold
 eventsub://automod-update

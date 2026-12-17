@@ -61,6 +61,7 @@ class NotifyWorker(
           body = o.optString("body"),
           avatar = o.optString("avatar").takeIf { it.isNotEmpty() },
           channel = o.optString("channel").takeIf { it.isNotEmpty() } ?: NotifyChannels.LIVE,
+          open = o.optString("open").takeIf { it.isNotEmpty() },
         )
       }
     } catch (e: Exception) {

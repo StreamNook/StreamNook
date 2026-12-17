@@ -535,6 +535,7 @@ pub async fn claim_drop(
     );
     // A claimed reward can be a badge; the missing-badges list should drop it now.
     crate::services::badge_standing::collection_may_have_changed(&app_handle);
+    crate::services::emote_standing::rewards_may_have_changed();
     // The claim went through, so the drops count the accolades read has moved.
     crate::services::own_accolades::poke(crate::services::own_accolades::Poke::DropClaim);
     Ok(match outcome {

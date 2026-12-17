@@ -469,6 +469,31 @@ fn seen_path(app: &crate::rt::AppHandle) -> Option<PathBuf> {
         .map(|d| d.join("favorite_drop_campaigns.json"))
 }
 
+/// The campaigns the Emote drops alert announces itself, by game, so the
+/// favorite-games alert never announces the same campaign twice.
+fn announced_as_emote_drops(app: &crate::rt::AppHandle, games: &[DropGame]) -> SeenCampaigns {
+    use tauri::Manager;
+    let mut out = SeenCampaigns::new();
+    let floor = app.try_state::<crate::models::settings::AppState>().and_then(|state| {
+        let s = state.settings.lock().unwrap_or_else(|e| e.into_inner());
+        s.emote_drops_on().then_some(s.emote_drops_enabled_at_ms).flatten()
+    });
+    let Some(floor) = floor else { return out };
+    let now = chrono::Utc::now().timestamp_millis();
+    for game in games {
+        let covered = crate::services::emote_standing::emote_campaigns(&game.active_campaigns, now);
+        let ids: Vec<String> = covered
+            .into_iter()
+            .filter(|c| crate::services::emote_alerts::announces_as_new(c.start_ms, floor, now))
+            .map(|c| c.id)
+            .collect();
+        if !ids.is_empty() {
+            out.insert(game.name.to_lowercase(), ids);
+        }
+    }
+    out
+}
+
 /// Announce new campaigns in favourite games (`new-favorite-drops`, one event
 /// per game), and remember what was seen.
 pub fn announce_new_favorite_campaigns(
@@ -482,6 +507,12 @@ pub fn announce_new_favorite_campaigns(
     let seen: Option<SeenCampaigns> = std::fs::read_to_string(&path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok());
+    let seen = seen.map(|mut s| {
+        for (game, ids) in announced_as_emote_drops(app, games) {
+            s.entry(game).or_default().extend(ids);
+        }
+        s
+    });
     let (found, next) = diff_favorite_campaigns(games, favorites, seen.as_ref());
     if enabled {
         for game in &found {

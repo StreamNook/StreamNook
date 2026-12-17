@@ -1070,6 +1070,10 @@ pub struct LiveNotificationSettings {
     pub show_update_notifications: bool,
     #[serde(default = "default_true")]
     pub show_drops_notifications: bool,
+    /// A notification when a new emote you can earn appears, and before one
+    /// you started closes (services/emote_alerts.rs). Desktop and Android.
+    #[serde(default = "default_true")]
+    pub show_emote_drop_notifications: bool,
     #[serde(default = "default_true")]
     pub show_favorite_drops_notifications: bool,
     #[serde(default = "default_true")]
@@ -1194,6 +1198,7 @@ impl Default for LiveNotificationSettings {
             show_whisper_notifications: true,
             show_update_notifications: true,
             show_drops_notifications: true,
+            show_emote_drop_notifications: true,
             show_favorite_drops_notifications: true,
             show_channel_points_notifications: true,
             show_badge_notifications: true,
@@ -1764,6 +1769,11 @@ pub struct Settings {
     /// turned on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin_mentions_enabled_at_ms: Option<i64>,
+    /// When Emote drops alerts were last turned on (together with
+    /// notifications as a whole): a campaign that started before it is never
+    /// announced as new. Rust-owned exactly like `pin_mentions_enabled_at_ms`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emote_drops_enabled_at_ms: Option<i64>,
     #[serde(default)]
     pub compact_view: Option<CompactViewSettings>,
     /// Whether diagnostic logging is enabled (defaults to true)
@@ -2768,6 +2778,7 @@ impl Default for Settings {
             install_marked: false,
             first_run_look_adopted: true, // already starts with that look
             pin_mentions_enabled_at_ms: None,
+            emote_drops_enabled_at_ms: None,
             compact_view: None,
             error_reporting_enabled: true, // Diagnostics enabled by default
             multi_nook_slots: Vec::new(),
@@ -3524,6 +3535,7 @@ impl Settings {
         // The Pin mentions stamp changes only in the settings writers
         // (`stamp_pin_mentions`): a window's copy is stale at best.
         self.pin_mentions_enabled_at_ms = authoritative.pin_mentions_enabled_at_ms;
+        self.emote_drops_enabled_at_ms = authoritative.emote_drops_enabled_at_ms;
         // The badge order and the badge services (SN-296) change only through
         // `commands::settings::commit_badge_lists`: a window's stale
         // `chat_design` copy never moves or turns them back.
@@ -3542,6 +3554,32 @@ impl Settings {
     pub fn stamp_pin_mentions(&mut self, prior_on: bool, now_ms: i64) -> bool {
         if self.chat_design.pin_mentions && !prior_on {
             self.pin_mentions_enabled_at_ms = Some(now_ms);
+            return true;
+        }
+        false
+    }
+
+    /// Emote drops alerts can go out: notifications on and their own switch on.
+    pub fn emote_drops_on(&self) -> bool {
+        self.live_notifications.enabled && self.live_notifications.show_emote_drop_notifications
+    }
+
+    /// The Emote drops stamp: `now_ms` when alerts go from off to on, against
+    /// the settings held before. The same writers and lock as
+    /// `stamp_pin_mentions`. Answers whether it stamped.
+    pub fn stamp_emote_drops(&mut self, prior_on: bool, now_ms: i64) -> bool {
+        if self.emote_drops_on() && !prior_on {
+            self.emote_drops_enabled_at_ms = Some(now_ms);
+            return true;
+        }
+        false
+    }
+
+    /// The load fill for the Emote drops stamp: alerts on with no stamp (a
+    /// first run, or a file from before the stamp) is stamped with now, once.
+    pub fn fill_emote_drops_stamp(&mut self, now_ms: i64) -> bool {
+        if self.emote_drops_on() && self.emote_drops_enabled_at_ms.is_none() {
+            self.emote_drops_enabled_at_ms = Some(now_ms);
             return true;
         }
         false

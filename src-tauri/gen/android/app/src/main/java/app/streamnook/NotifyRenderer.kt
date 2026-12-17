@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -46,6 +47,8 @@ object NotifyRenderer {
     val avatar: String?,
     /** OS category to post under. */
     val channel: String,
+    /** A streamnook:// link the tap opens instead of a channel (an Emote drops alert). */
+    val open: String? = null,
   )
 
   suspend fun postAll(context: Context, items: List<Item>) {
@@ -80,7 +83,9 @@ object NotifyRenderer {
     }
 
     for (item in items) {
-      val intent = Intent(context, MainActivity::class.java).apply {
+      val target = item.open?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it), context, MainActivity::class.java) }
+        ?: Intent(context, MainActivity::class.java)
+      val intent = target.apply {
         flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         // Only channels are openable. A badge has no login, so its tap just
         // brings the app up rather than trying to watch something.

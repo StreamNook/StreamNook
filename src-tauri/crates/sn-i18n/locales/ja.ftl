@@ -2378,3 +2378,58 @@ legendary-share-in-chat = チャットでシェア
 legendary-share-error-gone = これらのエモートはもうシェアできません。
 legendary-share-error-retry = チャットにシェアできませんでした。もう一度お試しください。
 legendary-share-error-signed-out = チャットにシェアするには、Twitchにもう一度サインインしてください。
+
+## Emote catalog (Rust services/emote_standing.rs, services/emote_alerts.rs)
+
+emote-catalog-strip-title = 今もらえるエモート
+emote-catalog-earned-title = 最近もらったエモート
+emote-catalog-progress = { $total }分中{ $done }分視聴
+emote-catalog-legendary-progress = { $total }個中{ $owned }個収集
+emote-catalog-open-campaign = キャンペーンを開く
+emote-catalog-open-legendary = エモートコレクションを開く
+emote-catalog-group-drops = Drops
+emote-catalog-group-legendary = レジェンダリーエモート
+emote-catalog-group-hype-train = ハイプトレイン
+emote-catalog-group-events = Twitchイベント
+emote-catalog-group-two-factor = 二段階認証
+emote-catalog-group-prime = Prime Gaming
+emote-catalog-group-turbo = Turbo
+emote-catalog-group-channel = チャンネルエモート
+emote-catalog-how-drops = 終了前にキャンペーンのチャンネルを視聴すると、そのエモートがもらえます。
+emote-catalog-how-legendary = エモートチェストを開けて集めましょう。
+emote-catalog-how-hype-train = ハイプトレインに参加すると、そのたびに新しいエモートが解放されることがあります。
+emote-catalog-how-events = Twitchのイベントやお祝いの期間中に配布されます。
+emote-catalog-how-two-factor = Twitchアカウントで二段階認証をオンにしてください。
+emote-catalog-how-prime = PrimeをTwitchアカウントにリンクしてください。
+emote-catalog-how-turbo = Twitch Turboに含まれます。
+emote-catalog-how-channel = チャンネルをサブスクすると、そのエモートをどのチャットでも使えます。フォロワーエモートはそのチャンネルのチャットで使えます。
+emote-catalog-owned-count =
+    { $count ->
+       *[other] { $count }個所持
+    }
+emote-catalog-owned-total =
+    { $count ->
+       *[other] エモート{ $count }個所持
+    }
+emote-catalog-channel-unknown = チャンネル
+emote-catalog-catch-up = 残りの視聴時間
+emote-catalog-catch-up-watching = 視聴
+emote-catalog-catch-up-note = 始めたDropsだけを数えます。視聴時間はチャンネルが配信中の間だけ進みます。
+emote-catalog-stale-note = エモートを更新できなかったため、前回の内容を表示しています。
+emote-catalog-signed-out = もらえるエモートを見るにはTwitchにサインインしてください。
+emote-catalog-connect-drops = エモートのDropsと進行状況を見るにはDropsにサインインしてください。
+emote-catalog-none = 今もらえるものはありません。キャンペーンが始まると新しいエモートがここに表示されます。
+emote-catalog-alert-ends-today = { $time }に終了
+emote-catalog-alert-ends-days =
+    { $days ->
+       *[other] 残り{ $days }日で終了
+    }
+emote-catalog-alert-new-title = 新しくもらえるエモート
+emote-catalog-alert-new-body = { $game }の{ $emote }、{ $ends }。
+emote-catalog-alert-closing-title = エモートのDropsがまもなく終了
+emote-catalog-alert-closing-body = { $game }の{ $emote }：{ $total }分中{ $done }分、{ $ends }。
+emote-catalog-alert-open = エモートを開く
+alert-type-emote_drops-title = エモートのDrops
+alert-type-emote_drops-detail = 新しくもらえるエモートが出たとき、始めたものが終わる前
+settings-row-emote-drops = エモートのDrops
+settings-desc-when-a-new-emote-you-b8fe = 新しくもらえるエモートが出たとき、始めたものが終わる前
