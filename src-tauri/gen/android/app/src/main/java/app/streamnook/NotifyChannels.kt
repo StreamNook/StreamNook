@@ -21,6 +21,7 @@ object NotifyChannels {
   const val LIVE = "live-channels"
   const val DROPS = "drops"
   const val BADGES = "badges"
+  const val BADGE_REMINDERS = "badge-reminders"
   const val POINTS = "channel-points"
   const val MENTIONS = "mentions"
   const val WHISPERS = "whispers"
@@ -48,6 +49,13 @@ object NotifyChannels {
       lctx.getString(R.string.sn_channel_badges_name),
       NotificationManager.IMPORTANCE_DEFAULT,
       lctx.getString(R.string.sn_channel_badges_desc),
+    )
+    create(
+      nm,
+      BADGE_REMINDERS,
+      lctx.getString(R.string.sn_channel_badge_reminders_name),
+      NotificationManager.IMPORTANCE_DEFAULT,
+      lctx.getString(R.string.sn_channel_badge_reminders_desc),
     )
     // Quiet on purpose: this can fire every quarter hour while watching, so it
     // belongs in the shade rather than on top of whatever you are doing.

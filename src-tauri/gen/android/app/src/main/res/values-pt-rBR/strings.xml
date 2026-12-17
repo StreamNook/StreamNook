@@ -7,6 +7,8 @@
     <string name="sn_channel_drops_desc">Recompensas prontas para resgatar e recompensas resgatadas para você</string>
     <string name="sn_channel_badges_name">Novos distintivos</string>
     <string name="sn_channel_badges_desc">Um novo distintivo global ficou disponível</string>
+    <string name="sn_channel_badge_reminders_name">Distintivos encerrando em breve</string>
+    <string name="sn_channel_badge_reminders_desc">Lembretes antes que um distintivo disponível expire</string>
     <string name="sn_channel_points_name">Pontos do canal</string>
     <string name="sn_channel_points_desc">Baús de bônus coletados em segundo plano</string>
     <string name="sn_channel_mentions_name">Menções e respostas</string>

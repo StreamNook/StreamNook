@@ -142,8 +142,10 @@ pub fn recover(settings_path: &Path, error: &str) -> Option<Settings> {
         crate::commands::account_automations::pause_restored(&mut settings.automations);
         // A rebuilt file with Pin mentions on is Pin mentions turned on now
         // (SN-284): it holds no stamp, and without one nothing would pin.
-        settings.stamp_pin_mentions(false, chrono::Utc::now().timestamp_millis());
-        settings.stamp_emote_drops(false, chrono::Utc::now().timestamp_millis());
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        settings.stamp_pin_mentions(false, now_ms);
+        settings.stamp_emote_drops(false, now_ms);
+        settings.stamp_badge_ending_soon((false, false), now_ms);
         let aside = settings_path.with_file_name(format!("settings.unreadable-{}.json", chrono::Local::now().format("%Y%m%d-%H%M%S")));
         let _ = std::fs::copy(settings_path, &aside);
         log::warn!("[Settings] settings.json did not load ({error}); restored from {name}, the unreadable file is kept as {}", aside.display());

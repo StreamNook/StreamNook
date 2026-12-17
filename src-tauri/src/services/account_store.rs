@@ -357,6 +357,8 @@ impl AccountStore {
         crate::services::account_automations::on_accounts_changed();
         crate::services::member_stats::accounts_saved();
         crate::services::emote_standing::account_changed();
+        crate::services::badge_standing::account_changed();
+        crate::services::badge_reminders::account_changed();
         // The Recap card on Following belongs to the main account: a switch,
         // sign-out, logout or fresh sign-in shows or hides it now. Last, after
         // the registry write let go of its lock, since this reads the registry.

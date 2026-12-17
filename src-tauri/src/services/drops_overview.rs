@@ -537,7 +537,7 @@ pub(crate) fn badge_key(name: &str) -> String {
 
 /// A badge reward's name without the "Chat Badge" / "Badge" Twitch appends
 /// ("WSCI Chat Badge" names the WSCI badge).
-fn badge_reward_key(name: &str) -> String {
+pub(crate) fn badge_reward_key(name: &str) -> String {
     let lower = name.trim().to_lowercase();
     let stem = lower
         .strip_suffix("chat badge")

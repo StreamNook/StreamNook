@@ -46,9 +46,21 @@ const LIST_QUERY: &str = "query { rewardCampaignsAvailableToUser { id name brand
 
 const SELF_FIELDS: &str = "self { status currentMinutesWatched currentSubs grantCount currentWindow { startedAt expiresAt } hasPreconditionsMet earnedReward { id name thumbnailURL } }";
 
-static CACHE: Lazy<Mutex<Option<(Instant, Vec<DropCampaign>)>>> = Lazy::new(|| Mutex::new(None));
+static CACHE: Lazy<Mutex<Option<(u64, Instant, Vec<DropCampaign>)>>> = Lazy::new(|| Mutex::new(None));
 static TRACKER: Lazy<Mutex<HashMap<String, Rise>>> = Lazy::new(|| Mutex::new(HashMap::new()));
-static TRACK_GROUPS: Lazy<Mutex<Vec<TrackGroup>>> = Lazy::new(|| Mutex::new(Vec::new()));
+static TRACK_GROUPS: Lazy<Mutex<(u64, Vec<TrackGroup>)>> = Lazy::new(|| Mutex::new((0, Vec::new())));
+
+pub fn clear_cache() {
+    if let Ok(mut c) = CACHE.lock() {
+        *c = None;
+    }
+    if let Ok(mut t) = TRACKER.lock() {
+        t.clear();
+    }
+    if let Ok(mut g) = TRACK_GROUPS.lock() {
+        *g = (0, Vec::new());
+    }
+}
 
 /// The last minutes seen for a reward tier and when they last went up.
 #[derive(Clone, Debug, Default)]
@@ -712,7 +724,13 @@ pub fn track_groups_from(list: &[Value], details: &Value, now: DateTime<Utc>) ->
 
 /// The track groups from the last fetch.
 pub fn track_groups() -> Vec<TrackGroup> {
-    TRACK_GROUPS.lock().map(|g| g.clone()).unwrap_or_default()
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
+    TRACK_GROUPS
+        .lock()
+        .ok()
+        .filter(|g| g.0 == epoch)
+        .map(|g| g.1.clone())
+        .unwrap_or_default()
 }
 
 /// "Great Ball", "Great Ball", "Great Ball" become "Great Ball 1", "2", "3".
@@ -808,8 +826,9 @@ async fn post(client: &reqwest::Client, token: &str, device_id: &str, session_id
 /// campaign's tiers and the viewer's progress, in as few details requests as
 /// the alias cap allows (asked at once).
 pub async fn fetch(client: &reqwest::Client, token: &str, device_id: &str, session_id: &str) -> Result<Vec<DropCampaign>> {
-    if let Some((at, campaigns)) = CACHE.lock().ok().and_then(|c| c.clone()) {
-        if at.elapsed().as_secs() < CACHE_SECS {
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
+    if let Some((cached_epoch, at, campaigns)) = CACHE.lock().ok().and_then(|c| c.clone()) {
+        if cached_epoch == epoch && at.elapsed().as_secs() < CACHE_SECS {
             return Ok(campaigns);
         }
     }
@@ -817,8 +836,8 @@ pub async fn fetch(client: &reqwest::Client, token: &str, device_id: &str, sessi
     let Some(items) = list["data"]["rewardCampaignsAvailableToUser"].as_array().cloned() else {
         return Err(anyhow!("no list in the answer: {}", list["errors"]));
     };
-    let campaigns = if items.is_empty() {
-        Vec::new()
+    let (campaigns, parsed_groups) = if items.is_empty() {
+        (Vec::new(), Vec::new())
     } else {
         let requests = detail_chunks(items.len()).into_iter().map(|range| {
             let mut variables = serde_json::Map::new();
@@ -837,15 +856,24 @@ pub async fn fetch(client: &reqwest::Client, token: &str, device_id: &str, sessi
         let chunks = futures::future::try_join_all(requests).await?;
         let details = merge_details(&chunks);
         let now = Utc::now();
-        if let Ok(mut groups) = TRACK_GROUPS.lock() {
-            *groups = track_groups_from(&items, &details, now);
+        let groups = track_groups_from(&items, &details, now);
+        if crate::services::drops_auth_service::DropsAuthService::token_epoch() != epoch {
+            let mut temp_tracker = HashMap::new();
+            let built = build(&items, &details, &mut temp_tracker, now);
+            return Ok(built);
         }
         let mut tracker = TRACKER.lock().map_err(|_| anyhow!("tracker poisoned"))?;
-        build(&items, &details, &mut tracker, now)
+        (build(&items, &details, &mut tracker, now), groups)
     };
+    if crate::services::drops_auth_service::DropsAuthService::token_epoch() != epoch {
+        return Ok(campaigns);
+    }
+    if let Ok(mut groups) = TRACK_GROUPS.lock() {
+        *groups = (epoch, parsed_groups);
+    }
     debug!("[RewardDrops] {} campaigns from Twitch's second list", campaigns.len());
     if let Ok(mut c) = CACHE.lock() {
-        *c = Some((Instant::now(), campaigns.clone()));
+        *c = Some((epoch, Instant::now(), campaigns.clone()));
     }
     Ok(campaigns)
 }
@@ -898,20 +926,22 @@ pub fn inventory_items(campaigns: &[DropCampaign]) -> Vec<crate::models::drops::
 
 /// The last fetched campaigns when fetched within `secs`.
 pub fn cached_within(secs: u64) -> Option<Vec<DropCampaign>> {
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
     CACHE
         .lock()
         .ok()
         .and_then(|c| c.clone())
-        .filter(|(at, _)| at.elapsed().as_secs() < secs)
-        .map(|(_, v)| v)
+        .filter(|(e, at, _)| *e == epoch && at.elapsed().as_secs() < secs)
+        .map(|(_, _, v)| v)
 }
 
 /// The last fetched campaigns, at any age; empty before the first fetch.
 pub fn cached() -> Vec<DropCampaign> {
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
     CACHE
         .lock()
         .ok()
-        .and_then(|c| c.as_ref().map(|(_, v)| v.clone()))
+        .and_then(|c| c.as_ref().filter(|(e, _, _)| *e == epoch).map(|(_, _, v)| v.clone()))
         .unwrap_or_default()
 }
 

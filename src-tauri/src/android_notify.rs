@@ -193,6 +193,7 @@ struct OutItem {
 /// wrong category (or a default one the user cannot configure).
 const NOTIFY_CHANNEL_LIVE: &str = "live-channels";
 const NOTIFY_CHANNEL_BADGES: &str = "badges";
+const NOTIFY_CHANNEL_BADGE_REMINDERS: &str = "badge-reminders";
 const NOTIFY_CHANNEL_DROPS: &str = "drops";
 const EMOTE_CATALOG_LINK: &str = "streamnook://rewards/emotes";
 const EMOTE_COPY_MAX_AGE_MS: i64 = 6 * 3_600_000;
@@ -306,6 +307,44 @@ pub extern "system" fn Java_app_streamnook_NotifyBridge_pollOnce<'local>(
     // and never learn its window: missing badges that never read Available.
     let _ = crate::services::universal_cache_service::flush_manifest_now();
     let json = serde_json::to_string(&items).unwrap_or_else(|_| "[]".to_string());
+    match env.new_string(json) {
+        Ok(s) => s.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_streamnook_NotifyBridge_widgetSnapshot<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    base_dir: JString<'local>,
+    include_emotes: jboolean,
+) -> jstring {
+    let empty = |env: &mut JNIEnv<'local>| -> jstring {
+        match env.new_string("") {
+            Ok(s) => s.into_raw(),
+            Err(_) => std::ptr::null_mut(),
+        }
+    };
+
+    let candidate: String = match env.get_string(&base_dir) {
+        Ok(s) => s.into(),
+        Err(_) => return empty(&mut env),
+    };
+    let Some(base) = resolve_base(&candidate) else {
+        return empty(&mut env);
+    };
+    app_paths::set_base(base);
+
+    let Some(runtime) = worker_runtime() else {
+        return empty(&mut env);
+    };
+    let snapshot = runtime.block_on(
+        crate::services::badge_widget_snapshot::build_widget_snapshot_headless(
+            include_emotes != 0,
+        ),
+    );
+    let json = serde_json::to_string(&snapshot).unwrap_or_default();
     match env.new_string(json) {
         Ok(s) => s.into_raw(),
         Err(_) => std::ptr::null_mut(),
@@ -458,16 +497,75 @@ async fn collect_all() -> Vec<OutItem> {
     }
 
     let mut out = Vec::new();
+    let badges_on = notif_flag(&settings, "show_badge_notifications");
     if notif_flag(&settings, "show_live_notifications") {
         out.extend(collect_live(&settings).await);
     }
-    if notif_flag(&settings, "show_badge_notifications") {
+    if badges_on {
         out.extend(collect_badges().await);
     }
     if notif_flag(&settings, "show_emote_drop_notifications") {
         out.extend(collect_emote_drops(&settings).await);
     }
+    out.extend(collect_badge_reminders(&settings, badges_on).await);
     out
+}
+
+async fn collect_badge_reminders(
+    settings: &serde_json::Value,
+    badges_synced: bool,
+) -> Vec<OutItem> {
+    let Some(account) = crate::services::account_store::AccountStore::primary()
+        .filter(|a| !a.user_id.is_empty())
+    else {
+        return Vec::new();
+    };
+    let live = settings.get("live_notifications");
+    let global_on = live
+        .and_then(|l| l.get("show_badge_ending_soon_notifications"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let has_tracked = crate::services::badge_reminders::has_tracked(&account.user_id);
+    if !global_on && !has_tracked {
+        return Vec::new();
+    }
+    if !badges_synced {
+        let _ = collect_badges().await;
+    }
+    let timing_str = live
+        .and_then(|l| l.get("badge_ending_soon_timing"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("24h_and_2h");
+    let timing = crate::services::badge_reminders::ReminderTiming::from_setting(timing_str);
+    let enabled_24h_ms = settings
+        .get("badge_ending_soon_24h_enabled_at_ms")
+        .and_then(|v| v.as_i64());
+    let enabled_2h_ms = settings
+        .get("badge_ending_soon_2h_enabled_at_ms")
+        .and_then(|v| v.as_i64());
+    let app_language = settings["app_language"].as_str().map(str::to_string);
+
+    crate::services::badge_reminders::flush_android(
+        &account.user_id,
+        &account.login,
+        global_on,
+        timing,
+        enabled_24h_ms,
+        enabled_2h_ms,
+        app_language,
+    )
+    .await
+    .into_iter()
+    .map(|view| OutItem {
+        channel_id: format!("badge-rem:{}", view.id),
+        login: String::new(),
+        title: view.title,
+        body: view.body,
+        avatar: Some(view.image_url).filter(|u| !u.is_empty()),
+        channel: NOTIFY_CHANNEL_BADGE_REMINDERS.to_string(),
+        open: Some(view.deep_link),
+    })
+    .collect()
 }
 
 /// Emote drops alerts: the campaign copy the app keeps (read here only when

@@ -7,6 +7,8 @@
     <string name="sn_channel_drops_desc">Récompenses à récupérer et récompenses récupérées pour vous</string>
     <string name="sn_channel_badges_name">Nouveaux badges</string>
     <string name="sn_channel_badges_desc">Un nouveau badge global est disponible</string>
+    <string name="sn_channel_badge_reminders_name">Badges bientôt terminés</string>
+    <string name="sn_channel_badge_reminders_desc">Rappels avant la fin de disponibilité d\'un badge</string>
     <string name="sn_channel_points_name">Points de chaîne</string>
     <string name="sn_channel_points_desc">Coffres bonus récupérés en arrière-plan</string>
     <string name="sn_channel_mentions_name">Mentions et réponses</string>

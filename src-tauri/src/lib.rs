@@ -515,9 +515,11 @@ fn load_settings_from_file() -> Result<Settings, Box<dyn std::error::Error>> {
     // SN-284: a file with Pin mentions on and no stamp (written before the
     // stamp existed) is stamped with now, once, and saved. A file that holds a
     // stamp is left alone, so a launch never changes which pins may show.
-    let pins_filled = settings.fill_pin_mentions_stamp(chrono::Utc::now().timestamp_millis());
-    let emote_drops_filled = settings.fill_emote_drops_stamp(chrono::Utc::now().timestamp_millis());
-    if pins_filled || emote_drops_filled {
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let pins_filled = settings.fill_pin_mentions_stamp(now_ms);
+    let emote_drops_filled = settings.fill_emote_drops_stamp(now_ms);
+    let badge_rem_filled = settings.fill_badge_ending_soon_stamps(now_ms);
+    if pins_filled || emote_drops_filled || badge_rem_filled {
         if let Err(e) = commands::settings::write_settings_to_disk_sync(&settings) {
             log::warn!("[Settings] could not save the alert stamps: {e}");
         }
@@ -1619,6 +1621,7 @@ pub fn run() {
             services::onsite_notifications::init(app_handle.clone());
             services::legendary_season::init();
             services::emote_standing::init(&app_handle);
+            services::badge_reminders::init(&app_handle);
             // StreamNook memberships somebody gave you, off streamnook.app.
             services::membership_gifts::init(app_handle.clone());
             // Paid or gifted, for the profile; fetched on demand.
@@ -1631,6 +1634,7 @@ pub fn run() {
             if let Ok(startup_settings) = load_settings_from_file() {
                 services::onsite_notifications::refresh(&startup_settings);
                 services::emote_alerts::settings_changed(&startup_settings);
+                services::badge_reminders::settings_changed(&startup_settings);
                 services::membership_gifts::refresh(&startup_settings);
                 // When reminders fire (timed triggers and chat keywords).
                 services::reminder_service::init(app_handle.clone(), &startup_settings);
@@ -2842,6 +2846,15 @@ pub fn run() {
             commands::emote_standing::get_emote_standing,
             commands::emote_standing::take_emote_alerts,
             commands::emote_standing::get_rewards_counts,
+            commands::badge_reminders::get_widget_snapshot,
+            commands::badge_reminders::take_badge_reminders,
+            commands::badge_reminders::get_scheduled_badge_reminders,
+            commands::badge_reminders::get_badge_reminder_status,
+            commands::badge_reminders::get_tracked_badge_reminders,
+            commands::badge_reminders::set_badge_reminder_tracked,
+            commands::badge_reminders::get_widget_favorite_badges,
+            commands::badge_reminders::set_widget_favorite_badge,
+            commands::badge_reminders::parse_inbound_link,
             get_badge_wall,
             get_badge_window,
             get_evolution_board,

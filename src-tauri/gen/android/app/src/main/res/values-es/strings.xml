@@ -7,6 +7,8 @@
     <string name="sn_channel_drops_desc">Recompensas listas para reclamar y recompensas reclamadas para ti</string>
     <string name="sn_channel_badges_name">Insignias nuevas</string>
     <string name="sn_channel_badges_desc">Hay una nueva insignia global disponible</string>
+    <string name="sn_channel_badge_reminders_name">Insignias por expirar</string>
+    <string name="sn_channel_badge_reminders_desc">Recordatorios antes de que cierre una insignia obtenible</string>
     <string name="sn_channel_points_name">Puntos de canal</string>
     <string name="sn_channel_points_desc">Cofres de bonificación recogidos en segundo plano</string>
     <string name="sn_channel_mentions_name">Menciones y respuestas</string>

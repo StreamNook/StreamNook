@@ -3251,6 +3251,32 @@
   },
   {
    "page": "notifications",
+   "section": "Notify me about",
+   "title": "Ending-soon badges",
+   "paths": [
+    "live_notifications.show_badge_ending_soon_notifications"
+   ],
+   "nested": false,
+   "detail": "Before an earnable badge you do not own closes",
+   "logo": null,
+   "aliases": [],
+   "needs": "alert:badge_ending_soon"
+  },
+  {
+   "page": "notifications",
+   "section": "Notify me about",
+   "title": "Reminder timing",
+   "paths": [
+    "live_notifications.badge_ending_soon_timing"
+   ],
+   "nested": true,
+   "detail": "When to warn before a badge closes",
+   "logo": null,
+   "aliases": [],
+   "needs": "alert:badge_ending_soon"
+  },
+  {
+   "page": "notifications",
    "section": "Small notices",
    "title": "Welcome back",
    "paths": [

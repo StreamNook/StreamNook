@@ -9,6 +9,8 @@
     <string name="sn_channel_drops_desc">Rewards ready to claim, and rewards claimed for you</string>
     <string name="sn_channel_badges_name">New badges</string>
     <string name="sn_channel_badges_desc">A new global badge became available</string>
+    <string name="sn_channel_badge_reminders_name">Ending-soon badges</string>
+    <string name="sn_channel_badge_reminders_desc">Reminders before an earnable badge closes</string>
     <string name="sn_channel_points_name">Channel points</string>
     <string name="sn_channel_points_desc">Bonus chests collected in the background</string>
     <string name="sn_channel_mentions_name">Mentions and replies</string>

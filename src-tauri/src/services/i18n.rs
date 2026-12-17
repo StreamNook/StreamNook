@@ -447,6 +447,7 @@ pub fn refresh(settings: &Settings) {
         let _ = app.emit(APP_LOCALE_CHANGED_EVENT, payload);
         crate::services::legendary_season::emit_status();
         crate::services::emote_standing::changed();
+        crate::services::badge_reminders::locale_changed();
         #[cfg(desktop)]
         if resolved_changed {
             crate::services::background_mode::refresh_tray(app);

@@ -88,10 +88,13 @@ pub enum NoticeAction {
     Whisper { user_id: String, login: String, name: String, avatar: Option<String> },
     /// Open the drops page.
     Drops,
-    /// Open the badges page, on `tab` when one is named (`twitch-emotes`).
+    /// Open the badges page, on `tab` when one is named (`twitch-emotes`),
+    /// optionally focusing a specific badge key (`set_id/version`).
     Badges {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tab: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        badge_key: Option<String>,
     },
     /// Show what is new in this version.
     Changelog { version: Option<String> },
@@ -833,7 +836,7 @@ mod tests {
         assert!(take_notice_action().is_none(), "the page takes it once");
 
         // A newer click replaces an older one and brings its own stamp.
-        stash_action(NoticeAction::Badges { tab: None }, 7);
+        stash_action(NoticeAction::Badges { tab: None, badge_key: None }, 7);
         let whisper = NoticeAction::Whisper {
             user_id: "9".into(),
             login: "a".into(),
@@ -853,10 +856,12 @@ mod tests {
     #[test]
     fn a_badges_click_keeps_reading_without_a_tab_and_carries_one_when_named() {
         let old: NoticeAction = serde_json::from_str(r#"{"type":"badges"}"#).unwrap();
-        assert_eq!(old, NoticeAction::Badges { tab: None });
+        assert_eq!(old, NoticeAction::Badges { tab: None, badge_key: None });
         assert_eq!(serde_json::to_string(&old).unwrap(), r#"{"type":"badges"}"#);
-        let emotes = NoticeAction::Badges { tab: Some("twitch-emotes".into()) };
+        let emotes = NoticeAction::Badges { tab: Some("twitch-emotes".into()), badge_key: None };
         assert_eq!(serde_json::to_string(&emotes).unwrap(), r#"{"type":"badges","tab":"twitch-emotes"}"#);
+        let keyed = NoticeAction::Badges { tab: Some("twitch-badges".into()), badge_key: Some("a/1".into()) };
+        assert_eq!(serde_json::to_string(&keyed).unwrap(), r#"{"type":"badges","tab":"twitch-badges","badgeKey":"a/1"}"#);
     }
 
     #[test]

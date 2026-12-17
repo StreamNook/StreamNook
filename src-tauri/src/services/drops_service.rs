@@ -136,6 +136,32 @@ fn note_drops_user(epoch: u64, user_id: &str) {
     *DROPS_USER.lock().unwrap_or_else(|e| e.into_inner()) = Some((epoch, user_id.to_string()));
 }
 
+static CAMPAIGNS_SNAPSHOT: std::sync::Mutex<Option<Vec<DropCampaign>>> =
+    std::sync::Mutex::new(None);
+
+pub fn cached_campaigns_snapshot() -> Vec<DropCampaign> {
+    CAMPAIGNS_SNAPSHOT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .unwrap_or_default()
+}
+
+pub fn cached_inventory_for_user(user_id: &str) -> Option<InventoryResponse> {
+    if drops_user_id().as_deref() != Some(user_id) {
+        return None;
+    }
+    let epoch = DropsAuthService::token_epoch();
+    let now_ms = Utc::now().timestamp_millis();
+    let guard = INVENTORY_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let ram = guard.as_ref()?;
+    if ram.epoch == epoch && now_ms.saturating_sub(ram.fetched_at_ms) <= INVENTORY_CACHE_MAX_AGE_MS {
+        Some(ram.inventory.clone())
+    } else {
+        None
+    }
+}
+
 /// The one place the campaign cache is written. Returns whether a campaign
 /// opened since the last list (the drops lip wakes for it).
 pub(crate) async fn store_campaigns(cache: &CampaignCache, campaigns: &[DropCampaign]) -> bool {
@@ -148,6 +174,28 @@ pub(crate) async fn store_campaigns(cache: &CampaignCache, campaigns: &[DropCamp
         opened
     };
     crate::services::emote_standing::campaigns_changed(campaigns, true);
+    {
+        let mut snap = CAMPAIGNS_SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner());
+        *snap = Some(campaigns.to_vec());
+    }
+    let badge_only: Vec<DropCampaign> = campaigns
+        .iter()
+        .filter(|c| {
+            c.time_based_drops.iter().any(|d| {
+                d.benefit_edges.iter().any(|b| {
+                    b.distribution_type.is_none()
+                        || b.distribution_type
+                            .as_deref()
+                            .is_some_and(|t| t.eq_ignore_ascii_case("BADGE"))
+                })
+            })
+        })
+        .cloned()
+        .collect();
+    let drops_uid = drops_user_id();
+    let _ = tokio::task::spawn_blocking(move || {
+        crate::services::badge_reminders::write_campaigns_copy(&badge_only, drops_uid);
+    });
     opened
 }
 
@@ -198,10 +246,16 @@ pub fn clear_inventory_cache() {
         let mut guard = INVENTORY_CACHE.lock().unwrap_or_else(|e| e.into_inner());
         *guard = None;
     }
+    {
+        let mut snap = CAMPAIGNS_SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner());
+        *snap = None;
+    }
     if let Some(path) = inventory_cache_path() {
         let _ = std::fs::remove_file(path);
     }
     crate::services::rewards_drops::clear_cache();
+    crate::services::reward_drops::clear_cache();
+    crate::services::evolution::clear_cache();
 }
 
 fn fallback_inventory_on_error(

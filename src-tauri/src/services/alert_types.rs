@@ -10,10 +10,14 @@
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct AlertType {
     /// `live`, `favorite_live`, `mentions`, `whispers`, `drops`, `emote_drops`, `badges`,
-    /// `gift_subs`, `twitch_rewards`, `channel_points`, `predictions`,
+    /// `badge_ending_soon`, `gift_subs`, `twitch_rewards`, `channel_points`, `predictions`,
     /// `legendary_chests`, `updates`.
     pub id: String,
     /// The row's name, the same on every platform that lists it.
@@ -26,6 +30,9 @@ pub struct AlertType {
     pub channel: String,
     /// Offered in the setup wizard's Notifications step.
     pub setup: bool,
+    /// Default value for the setting switch (matches `Settings::default()`).
+    #[serde(default = "default_true")]
+    pub default_on: bool,
     /// Where this type really notifies: `desktop`, `android`, `ios`.
     #[serde(skip_serializing)]
     pub platforms: Vec<String>,
@@ -104,14 +111,31 @@ mod tests {
     }
 
     #[test]
+    fn default_on_matches_settings_default() {
+        let fresh = serde_json::to_value(crate::models::settings::Settings::default()).unwrap();
+        for t in TYPES.iter() {
+            let (group, key) = t.setting.split_once('.').expect("a dotted path");
+            let value = fresh.get(group).and_then(|g| g.get(key)).and_then(|v| v.as_bool());
+            assert_eq!(
+                value,
+                Some(t.default_on),
+                "{} default_on ({}) must match Settings::default().{}",
+                t.id,
+                t.default_on,
+                t.setting
+            );
+        }
+    }
+
+    #[test]
     fn each_phone_lists_only_what_it_sends() {
         // Android polls for go-lives and posts drops, badges, mentions and
         // whispers (whispers from Rust, android_notify.rs, with a reply box).
-        assert_eq!(ids_on("android"), ["live", "mentions", "whispers", "drops", "emote_drops", "badges"]);
+        assert_eq!(ids_on("android"), ["live", "mentions", "whispers", "drops", "emote_drops", "badges", "badge_ending_soon"]);
         // The iPhone posts mentions and whispers while it runs; go-lives arrive by push
         // (services/push_alerts.rs).
-        assert_eq!(ids_on("ios"), ["live", "mentions", "whispers"]);
-        assert!(works_on("mentions", "ios") && works_on("live", "ios") && works_on("whispers", "ios"));
+        assert_eq!(ids_on("ios"), ["live", "mentions", "whispers", "badge_ending_soon"]);
+        assert!(works_on("mentions", "ios") && works_on("live", "ios") && works_on("whispers", "ios") && works_on("badge_ending_soon", "ios"));
         assert!(works_on("whispers", "android"));
         assert!(!works_on("drops", "ios") && !works_on("badges", "ios") && !works_on("emote_drops", "ios"));
         assert!(works_on("favorite_live", "desktop") && !works_on("favorite_live", "android"));
@@ -133,6 +157,7 @@ mod tests {
                 "drops",
                 "emote_drops",
                 "badges",
+                "badge_ending_soon",
                 "gift_subs",
                 "twitch_rewards",
                 "channel_points",

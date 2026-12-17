@@ -7,6 +7,8 @@
     <string name="sn_channel_drops_desc">受け取れる報酬と、自動で受け取った報酬</string>
     <string name="sn_channel_badges_name">新しいバッジ</string>
     <string name="sn_channel_badges_desc">新しいグローバルバッジが利用可能になりました</string>
+    <string name="sn_channel_badge_reminders_name">まもなく終了するバッジ</string>
+    <string name="sn_channel_badge_reminders_desc">獲得できるバッジの期限が近づいたときのリマインダー</string>
     <string name="sn_channel_points_name">チャンネルポイント</string>
     <string name="sn_channel_points_desc">バックグラウンドで回収したボーナスチェスト</string>
     <string name="sn_channel_mentions_name">メンションと返信</string>

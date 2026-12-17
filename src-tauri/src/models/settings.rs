@@ -1090,6 +1090,10 @@ pub struct LiveNotificationSettings {
     pub show_channel_points_notifications: bool,
     #[serde(default = "default_true")]
     pub show_badge_notifications: bool,
+    #[serde(default)]
+    pub show_badge_ending_soon_notifications: bool,
+    #[serde(default = "default_badge_ending_soon_timing")]
+    pub badge_ending_soon_timing: String,
     /// Gift subs you RECEIVE, polled off Twitch's own notification feed.
     /// Nothing else can see these: EventSub's gift subscription authorizes as
     /// the broadcaster, and Hermes' sub-gift topic is channel-scoped.
@@ -1181,6 +1185,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_badge_ending_soon_timing() -> String {
+    "24h_and_2h".to_string()
+}
+
 /// WorkManager's floor is 15 minutes and it will not schedule anything tighter.
 fn default_background_interval() -> u32 {
     15
@@ -1212,6 +1220,8 @@ impl Default for LiveNotificationSettings {
             show_favorite_drops_notifications: true,
             show_channel_points_notifications: true,
             show_badge_notifications: true,
+            show_badge_ending_soon_notifications: false,
+            badge_ending_soon_timing: default_badge_ending_soon_timing(),
             show_gift_sub_notifications: true,
             show_twitch_reward_notifications: true,
             show_mention_notifications: true,
@@ -1784,6 +1794,10 @@ pub struct Settings {
     /// announced as new. Rust-owned exactly like `pin_mentions_enabled_at_ms`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub emote_drops_enabled_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badge_ending_soon_24h_enabled_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badge_ending_soon_2h_enabled_at_ms: Option<i64>,
     #[serde(default)]
     pub compact_view: Option<CompactViewSettings>,
     /// Whether diagnostic logging is enabled (defaults to true)
@@ -2793,6 +2807,8 @@ impl Default for Settings {
             first_run_look_adopted: true, // already starts with that look
             pin_mentions_enabled_at_ms: None,
             emote_drops_enabled_at_ms: None,
+            badge_ending_soon_24h_enabled_at_ms: None,
+            badge_ending_soon_2h_enabled_at_ms: None,
             compact_view: None,
             error_reporting_enabled: true, // Diagnostics enabled by default
             multi_nook_slots: Vec::new(),
@@ -3551,6 +3567,8 @@ impl Settings {
         // (`stamp_pin_mentions`): a window's copy is stale at best.
         self.pin_mentions_enabled_at_ms = authoritative.pin_mentions_enabled_at_ms;
         self.emote_drops_enabled_at_ms = authoritative.emote_drops_enabled_at_ms;
+        self.badge_ending_soon_24h_enabled_at_ms = authoritative.badge_ending_soon_24h_enabled_at_ms;
+        self.badge_ending_soon_2h_enabled_at_ms = authoritative.badge_ending_soon_2h_enabled_at_ms;
         // The badge order and the badge services (SN-296) change only through
         // `commands::settings::commit_badge_lists`: a window's stale
         // `chat_design` copy never moves or turns them back.
@@ -3598,6 +3616,46 @@ impl Settings {
             return true;
         }
         false
+    }
+
+    pub fn badge_ending_soon_tiers(&self) -> (bool, bool) {
+        let on = self.live_notifications.enabled
+            && self.live_notifications.show_badge_ending_soon_notifications;
+        if !on {
+            return (false, false);
+        }
+        let timing = crate::services::badge_reminders::ReminderTiming::from_setting(
+            &self.live_notifications.badge_ending_soon_timing,
+        );
+        (timing.includes_24h(), timing.includes_2h())
+    }
+
+    pub fn stamp_badge_ending_soon(&mut self, prior: (bool, bool), now_ms: i64) -> bool {
+        let cur = self.badge_ending_soon_tiers();
+        let mut changed = false;
+        if cur.0 && (!prior.0 || self.badge_ending_soon_24h_enabled_at_ms.is_none()) {
+            self.badge_ending_soon_24h_enabled_at_ms = Some(now_ms);
+            changed = true;
+        }
+        if cur.1 && (!prior.1 || self.badge_ending_soon_2h_enabled_at_ms.is_none()) {
+            self.badge_ending_soon_2h_enabled_at_ms = Some(now_ms);
+            changed = true;
+        }
+        changed
+    }
+
+    pub fn fill_badge_ending_soon_stamps(&mut self, now_ms: i64) -> bool {
+        let cur = self.badge_ending_soon_tiers();
+        let mut changed = false;
+        if cur.0 && self.badge_ending_soon_24h_enabled_at_ms.is_none() {
+            self.badge_ending_soon_24h_enabled_at_ms = Some(now_ms);
+            changed = true;
+        }
+        if cur.1 && self.badge_ending_soon_2h_enabled_at_ms.is_none() {
+            self.badge_ending_soon_2h_enabled_at_ms = Some(now_ms);
+            changed = true;
+        }
+        changed
     }
 
     /// The load fill: a file with Pin mentions on and no stamp (written

@@ -7,6 +7,8 @@
     <string name="sn_channel_drops_desc">Belohnungen zum Abholen und Belohnungen, die für dich abgeholt wurden</string>
     <string name="sn_channel_badges_name">Neue Abzeichen</string>
     <string name="sn_channel_badges_desc">Ein neues globales Abzeichen ist verfügbar</string>
+    <string name="sn_channel_badge_reminders_name">Bald endende Abzeichen</string>
+    <string name="sn_channel_badge_reminders_desc">Erinnerungen, bevor ein verdienbares Abzeichen abläuft</string>
     <string name="sn_channel_points_name">Kanalpunkte</string>
     <string name="sn_channel_points_desc">Bonuskisten, die im Hintergrund eingesammelt wurden</string>
     <string name="sn_channel_mentions_name">Erwähnungen und Antworten</string>

@@ -363,7 +363,7 @@ async fn flush_desktop(store: &mut Store, now: i64) {
             image_url: Some(view.image_url).filter(|u| !u.is_empty()),
             round_image: false,
             action_label: Some(view.action_label),
-            action: Some(NoticeAction::Badges { tab: Some(CATALOG_TAB.to_string()) }),
+            action: Some(NoticeAction::Badges { tab: Some(CATALOG_TAB.to_string()), badge_key: None }),
             reply: None,
         };
         if notification_mirror::deliver_with(app.clone(), notice, None).await.is_some() {

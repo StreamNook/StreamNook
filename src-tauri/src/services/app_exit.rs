@@ -52,6 +52,7 @@ pub fn note_main_shown() {
     #[cfg(desktop)]
     crate::services::background_mode::note_shown();
     crate::services::emote_alerts::main_shown();
+    crate::services::badge_reminders::main_shown();
 }
 
 /// The user's close hid main to the tray.

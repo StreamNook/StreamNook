@@ -15,6 +15,8 @@ pub mod badge_service;
 pub mod browse_languages;
 pub mod i18n;
 pub mod badge_standing;
+pub mod badge_reminders;
+pub mod badge_widget_snapshot;
 pub mod badge_wall;
 pub mod badge_window;
 pub mod bttv_pro_service;

@@ -3820,24 +3820,7 @@ impl BadgeService {
         user_id: &str,
         login: &str,
     ) -> Result<Vec<String>, String> {
-        let found = self.lookup_badges(user_id, login, user_id, login).await?;
-        if let Some(earned) = found.earned {
-            return Ok(earned);
-        }
-        match renamed_login(found.current_login.as_deref(), login) {
-            Some(current) => {
-                log::info!(
-                    "[BadgeService] @{} is @{} on Twitch now; reading the collection under the new login",
-                    login,
-                    current
-                );
-                self.lookup_badges(user_id, current, user_id, current)
-                    .await?
-                    .earned
-                    .ok_or_else(|| "Twitch returned no earnedBadges for this user".to_string())
-            }
-            None => Err("Twitch returned no earnedBadges for this user".to_string()),
-        }
+        earned_badge_collection_with_client(&self.http_client, user_id, login).await
     }
 
     /// The global badge `user_id` selected on Twitch: the one chat shows for
@@ -3898,87 +3881,136 @@ impl BadgeService {
         channel_id: &str,
         channel_name: &str,
     ) -> Result<BadgeLookup, String> {
-        let request = BadgeLookupRequest {
-            query: BADGE_LOOKUP_QUERY,
-            variables: BadgeLookupVariables {
-                id: user_id.to_string(),
-                login: username.to_lowercase(),
-                channel_id: channel_id.to_string(),
-                channel_login: channel_name.to_lowercase(),
-            },
-        };
+        lookup_badges_with_client(
+            &self.http_client,
+            user_id,
+            username,
+            channel_id,
+            channel_name,
+        )
+        .await
+    }
+}
 
-        let response = self
-            .http_client
-            .post("https://gql.twitch.tv/gql")
-            .header("Accept-Language", "en-US")
-            .header("Client-ID", env!("TWITCH_WEB_CLIENT_ID"))
-            .json(&request)
-            .send()
-            .await
-            .map_err(|e| format!("Failed to send GQL request: {}", e))?;
+pub async fn fetch_earned_badge_collection_anon(
+    user_id: &str,
+    login: &str,
+) -> Result<Vec<String>, String> {
+    earned_badge_collection_with_client(crate::services::http::client(), user_id, login).await
+}
 
-        if !response.status().is_success() {
+async fn earned_badge_collection_with_client(
+    client: &reqwest::Client,
+    user_id: &str,
+    login: &str,
+) -> Result<Vec<String>, String> {
+    let found = lookup_badges_with_client(client, user_id, login, user_id, login).await?;
+    if let Some(earned) = found.earned {
+        return Ok(earned);
+    }
+    match renamed_login(found.current_login.as_deref(), login) {
+        Some(current) => {
+            log::info!(
+                "[BadgeService] @{} is @{} on Twitch now; reading the collection under the new login",
+                login,
+                current
+            );
+            lookup_badges_with_client(client, user_id, current, user_id, current)
+                .await?
+                .earned
+                .ok_or_else(|| "Twitch returned no earnedBadges for this user".to_string())
+        }
+        None => Err("Twitch returned no earnedBadges for this user".to_string()),
+    }
+}
+
+async fn lookup_badges_with_client(
+    client: &reqwest::Client,
+    user_id: &str,
+    username: &str,
+    channel_id: &str,
+    channel_name: &str,
+) -> Result<BadgeLookup, String> {
+    let request = BadgeLookupRequest {
+        query: BADGE_LOOKUP_QUERY,
+        variables: BadgeLookupVariables {
+            id: user_id.to_string(),
+            login: username.to_lowercase(),
+            channel_id: channel_id.to_string(),
+            channel_login: channel_name.to_lowercase(),
+        },
+    };
+
+    let response = client
+        .post("https://gql.twitch.tv/gql")
+        .header("Accept-Language", "en-US")
+        .header("Client-ID", env!("TWITCH_WEB_CLIENT_ID"))
+        .json(&request)
+        .send()
+        .await
+        .map_err(|e| format!("Failed to send GQL request: {}", e))?;
+
+    if !response.status().is_success() {
+        return Err(format!(
+            "GQL request failed with status: {}",
+            response.status()
+        ));
+    }
+
+    let response_text = response
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read GQL response: {}", e))?;
+
+    let gql_response: GQLResponse = serde_json::from_str(&response_text).map_err(|e| {
+        format!(
+            "Failed to parse GQL response: {} - Raw: {}",
+            e,
+            &response_text[..200.min(response_text.len())]
+        )
+    })?;
+
+    let gql_data = match gql_response.data {
+        Some(data) => data,
+        None => {
+            let messages: Vec<String> =
+                gql_response.errors.into_iter().map(|e| e.message).collect();
             return Err(format!(
-                "GQL request failed with status: {}",
-                response.status()
+                "No data in GQL response (errors: {})",
+                messages.join("; ")
             ));
         }
+    };
 
-        let response_text = response
-            .text()
-            .await
-            .map_err(|e| format!("Failed to read GQL response: {}", e))?;
-
-        let gql_response: GQLResponse = serde_json::from_str(&response_text).map_err(|e| {
-            format!(
-                "Failed to parse GQL response: {} - Raw: {}",
-                e,
-                &response_text[..200.min(response_text.len())]
-            )
-        })?;
-
-        let gql_data = match gql_response.data {
-            Some(data) => data,
-            None => {
-                let messages: Vec<String> =
-                    gql_response.errors.into_iter().map(|e| e.message).collect();
-                return Err(format!(
-                    "No data in GQL response (errors: {})",
-                    messages.join("; ")
-                ));
-            }
-        };
-
-        // A partial error (e.g. an unrelated field failing an integrity check)
-        // still ships the badge fields, so only surface it at debug.
-        if !gql_response.errors.is_empty() {
-            log::debug!(
-                "[BadgeService] Badge lookup returned partial errors: {:?}",
-                gql_response.errors.iter().map(|e| &e.message).collect::<Vec<_>>()
-            );
-        }
-
-        let to_ids = |badges: Option<Vec<GQLBadge>>| -> Option<Vec<String>> {
-            badges.map(|list| {
-                list.into_iter()
-                    .map(|b| format!("{}/{}", b.set_id, b.version))
-                    .collect()
-            })
-        };
-
-        let (current_login, display) = match gql_data.user {
-            Some(u) => (u.login, to_ids(u.display_badges)),
-            None => (None, None),
-        };
-        let earned = to_ids(gql_data.channel_viewer.and_then(|cv| cv.earned_badges));
-
-        Ok(BadgeLookup {
-            display,
-            earned,
-            current_login,
-        })
+    if !gql_response.errors.is_empty() {
+        log::debug!(
+            "[BadgeService] Badge lookup returned partial errors: {:?}",
+            gql_response.errors.iter().map(|e| &e.message).collect::<Vec<_>>()
+        );
     }
+
+    let to_ids = |badges: Option<Vec<GQLBadge>>| -> Option<Vec<String>> {
+        badges.map(|list| {
+            list.into_iter()
+                .map(|b| format!("{}/{}", b.set_id, b.version))
+                .collect()
+        })
+    };
+
+    let (current_login, display) = match gql_data.user {
+        Some(u) => (u.login, to_ids(u.display_badges)),
+        None => (None, None),
+    };
+    let earned = to_ids(gql_data.channel_viewer.and_then(|cv| cv.earned_badges));
+
+    Ok(BadgeLookup {
+        display,
+        earned,
+        current_login,
+    })
+}
+
+impl BadgeService {
 
     /// Resolve which Twitch user the current Drops token belongs to, cached per
     /// token so a re-login is picked up and a stable login costs one call.

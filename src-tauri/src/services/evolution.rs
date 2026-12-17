@@ -43,7 +43,63 @@ const SELECTIONS_SECS: u64 = 60;
 /// The second drops list is reused when this fresh.
 const CAMPAIGNS_SECS: u64 = 300;
 
-static SELECTIONS: Lazy<Mutex<Option<(Instant, HashMap<String, String>)>>> = Lazy::new(|| Mutex::new(None));
+static SELECTIONS: Lazy<Mutex<Option<(u64, Instant, HashMap<String, String>)>>> = Lazy::new(|| Mutex::new(None));
+
+pub fn clear_cache() {
+    if let Ok(mut c) = SELECTIONS.lock() {
+        *c = None;
+    }
+    if let Ok(mut c) = LOCKED_BADGES.lock() {
+        *c = None;
+    }
+    if let Ok(mut c) = BASE_LOOKUPS.lock() {
+        c.clear();
+    }
+}
+
+pub(crate) fn cached_board(
+    resolved: &crate::services::badge_standing::ResolvedCatalogue,
+    closed: &[String],
+    now_ms: i64,
+) -> EvolutionBoard {
+    let groups = crate::services::reward_drops::track_groups();
+    if !groups.iter().any(|g| g.lane.is_some()) {
+        return EvolutionBoard::default();
+    }
+    let campaigns = crate::services::reward_drops::cached();
+    if campaigns.is_empty() {
+        return EvolutionBoard::default();
+    }
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
+    let selected: HashMap<String, String> = SELECTIONS
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().filter(|(e, _, _)| *e == epoch).map(|(_, _, m)| m.clone()))
+        .unwrap_or_default();
+
+    let mut index = BadgeIndex::default();
+    for item in &resolved.badges {
+        let key = badge_key(&item.badge.title);
+        let entry = index
+            .by_title
+            .entry(key.clone())
+            .or_insert_with(|| (item.badge.title.clone(), item.badge.image_url.clone(), false));
+        entry.2 |= item.owned;
+        if let Some(base) = &item.evolves_from {
+            index.base_of.insert(key, base.clone());
+        }
+    }
+    for (title, base) in inferred_bases(&campaigns, &groups, |t| {
+        index.base_of.get(&badge_key(t)).cloned()
+    }) {
+        index.base_of.insert(badge_key(&title), base);
+    }
+
+    without_closed(
+        build_board(&campaigns, &groups, &selected, &index, now_ms),
+        closed,
+    )
+}
 
 #[derive(Serialize, Clone, Debug, PartialEq, Default)]
 pub struct EvolutionBoard {
@@ -894,9 +950,10 @@ pub(crate) async fn evolution_bases() -> HashMap<String, String> {
 }
 
 fn cached_selections(tracks: &[String]) -> Option<HashMap<String, String>> {
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
     let guard = SELECTIONS.lock().ok()?;
-    let (at, map) = guard.as_ref()?;
-    (at.elapsed().as_secs() < SELECTIONS_SECS).then(|| {
+    let (cached_epoch, at, map) = guard.as_ref()?;
+    (*cached_epoch == epoch && at.elapsed().as_secs() < SELECTIONS_SECS).then(|| {
         map.iter().filter(|(t, _)| tracks.contains(t)).map(|(t, l)| (t.clone(), l.clone())).collect()
     })
 }
@@ -907,6 +964,7 @@ async fn selections(
     tracks: &[String],
     force: bool,
 ) -> Result<HashMap<String, String>> {
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
     if !force {
         if let Some(map) = cached_selections(tracks) {
             return Ok(map);
@@ -923,8 +981,10 @@ async fn selections(
         .iter()
         .filter_map(|s| Some((s["track"].as_str()?.to_string(), s["lane"].as_str()?.to_string())))
         .collect();
-    if let Ok(mut c) = SELECTIONS.lock() {
-        *c = Some((Instant::now(), map.clone()));
+    if crate::services::drops_auth_service::DropsAuthService::token_epoch() == epoch {
+        if let Ok(mut c) = SELECTIONS.lock() {
+            *c = Some((epoch, Instant::now(), map.clone()));
+        }
     }
     Ok(map)
 }
@@ -1084,9 +1144,13 @@ pub async fn equip(app: &crate::rt::AppHandle, track: &str, lane: &str) -> Resul
         warn!("[Evolution] equip refused with {}", code);
         return Err(i18n::t("rs-evolution-twitch-refused-pokemon"));
     }
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
     if let Ok(mut c) = SELECTIONS.lock() {
-        let map = c.get_or_insert_with(|| (Instant::now(), HashMap::new()));
-        map.1.insert(track.to_string(), lane.to_string());
+        let slot = c.get_or_insert_with(|| (epoch, Instant::now(), HashMap::new()));
+        if slot.0 != epoch {
+            *slot = (epoch, Instant::now(), HashMap::new());
+        }
+        slot.2.insert(track.to_string(), lane.to_string());
     }
     let _ = app.emit("badge-standing-changed", ());
     Ok(())
