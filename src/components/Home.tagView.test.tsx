@@ -270,9 +270,9 @@ describe('the search pill row', () => {
     await setStore({ homeActiveTab: 'recommended' });
     await mount();
     await openSearch();
-    expect(pillLabels()).toEqual(['Channels', 'Categories', 'Tags']);
-    expect(pill('Channels')?.getAttribute('aria-pressed')).toBe('true');
-    for (const label of ['Categories', 'Tags', 'Channels']) {
+    expect(pillLabels()).toEqual(['All', 'Channels', 'Categories', 'Tags']);
+    expect(pill('All')?.getAttribute('aria-pressed')).toBe('true');
+    for (const label of ['Channels', 'Categories', 'Tags', 'All']) {
       const ev = await mouseDown(pill(label));
       expect(ev.defaultPrevented).toBe(true);
       expect(dropdown()).not.toBeNull();
