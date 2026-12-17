@@ -319,6 +319,7 @@ const ToastManager = () => {
       case 'warning': return <AlertCircle size={18} />;
       case 'live': return null;
       case 'channel_points': return null;
+      case 'badge_ending_soon': return null;
       default: return <Info size={18} />;
     }
   };

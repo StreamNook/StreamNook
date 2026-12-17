@@ -669,6 +669,14 @@ function App() {
   useEffect(() => {
     selectedBadgeRef.current = selectedBadge;
   }, [selectedBadge]);
+  const badgeLinkRequest = useAppStore((s) => s.badgeLinkRequest);
+  useEffect(() => {
+    if (!badgeLinkRequest) return;
+    const parsed = splitBadgeKey(badgeLinkRequest.key);
+    if (parsed.setId && parsed.version) {
+      void openBadgeLink(parsed, badgeLinkDeps);
+    }
+  }, [badgeLinkRequest, badgeLinkDeps]);
   const retryBadgeLink = useCallback(
     (key: string) => {
       const cur = selectedBadgeRef.current;

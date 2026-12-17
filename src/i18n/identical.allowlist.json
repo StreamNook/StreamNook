@@ -536,6 +536,8 @@
     "you-screen-songs": "Songs is the German word"
   },
   "es": {
+    "rs-widget-progress-watch": "SI abbreviation min is identical in Spanish",
+    "rs-widget-unit-min": "SI abbreviation min is identical in Spanish",
     "accolades-halloween-label": "Holiday name used unchanged in Spanish",
     "accolades-nice-label": "Internet meme accolade name",
     "accolades-number-1337": "Gaming slang used unchanged",
@@ -836,6 +838,8 @@
     "whispers-widget-emotes": "Emotes is the term Twitch uses in Spanish"
   },
   "fr": {
+    "rs-widget-progress-watch": "SI abbreviation min is identical in French",
+    "rs-widget-unit-min": "SI abbreviation min is identical in French",
     "about-widget-version": "Version is the French word and the platform name is a variable",
     "accolades-cs2-major-cologne-2026-label": "Event proper name; Cologne is standard French spelling",
     "accolades-halloween-label": "Holiday name used unchanged in French",
@@ -1390,6 +1394,8 @@
     "watch-section-hover-day": "only placeholders (a day name and a level), no words to translate"
   },
   "pt-BR": {
+    "rs-widget-progress-watch": "SI abbreviation min is identical in Brazilian Portuguese",
+    "rs-widget-unit-min": "SI abbreviation min is identical in Brazilian Portuguese",
     "accolades-halloween-label": "Holiday name used unchanged in Brazilian Portuguese",
     "accolades-nice-label": "Internet meme accolade name",
     "accolades-number-1337": "Gaming slang used unchanged",

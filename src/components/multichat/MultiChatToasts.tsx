@@ -57,6 +57,7 @@ const KIND_GLYPH: Record<MirroredNoticeKind, React.ReactNode> = {
   mention: <AtSign size={18} className="text-accent" />,
   legendary_chests: <EmoteChestGlyph size={18} className="text-purple-300" />,
   emote_drop: <Smiley size={18} className="text-emerald-400" weight="duotone" />,
+  badge_ending_soon: <Award size={18} className="text-amber-400" />,
 };
 
 function MirroredCard({ notice, onDone }: { notice: MirroredNotice; onDone: (id: string) => void }) {

@@ -363,7 +363,7 @@ const MobileNotificationsSettings: React.FC = () => {
                     title={type.title}
                     shownTitle={t.or(`alert-type-${type.id}-title`, type.title)}
                     description={t.or(`alert-type-${type.id}-detail`, type.detail)}
-                    onReset={resetWith([type.setting, true])}
+                    onReset={resetWith([type.setting, type.default_on !== false])}
                     control={
                       <Toggle
                         on={on && !osBlocked}
@@ -403,6 +403,35 @@ const MobileNotificationsSettings: React.FC = () => {
                     >
                       {t('m-mobile-notifications-settings-which-channels')}
                     </GroupRow>
+                  )}
+                  {type.id === 'badge_ending_soon' && (
+                    <SettingsRow
+                      title="Reminder timing"
+                      shownTitle={t('settings-row-reminder-timing')}
+                      description={t('settings-desc-when-to-warn-before-a-4e86')}
+                      onReset={resetWith(['live_notifications.badge_ending_soon_timing', '24h_and_2h'])}
+                    >
+                      <div className="flex gap-2">
+                        {([
+                          ['24h_and_2h', 'badge-reminder-timing-24h-and-2h'],
+                          ['24h', 'badge-reminder-timing-24h'],
+                          ['2h', 'badge-reminder-timing-2h'],
+                        ] as const).map(([val, labelKey]) => {
+                          const active = (prefs.badge_ending_soon_timing ?? '24h_and_2h') === val;
+                          return (
+                            <button
+                              key={val}
+                              onClick={() => void patch({ badge_ending_soon_timing: val })}
+                              className={`flex-1 sn-touch rounded-lg px-2 py-2 text-[12.5px] leading-tight transition-colors ${
+                                active ? 'bg-accent text-white font-semibold' : 'bg-surface text-textSecondary'
+                              }`}
+                            >
+                              {t(labelKey)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </SettingsRow>
                   )}
                 </React.Fragment>
               );

@@ -121,6 +121,7 @@ export const NOTIFY_CHANNEL = {
   live: 'live-channels',
   drops: 'drops',
   badges: 'badges',
+  badgeReminders: 'badge-reminders',
   points: 'channel-points',
   mentions: 'mentions',
   whispers: 'whispers',
@@ -146,6 +147,12 @@ const CHANNELS: { id: string; nameKey: string; descriptionKey: string; importanc
     id: NOTIFY_CHANNEL.badges,
     nameKey: 'm-notifications-badges-name',
     descriptionKey: 'm-notifications-badges-description',
+    importance: 3,
+  },
+  {
+    id: NOTIFY_CHANNEL.badgeReminders,
+    nameKey: 'm-notifications-badge-reminders-name',
+    descriptionKey: 'm-notifications-badge-reminders-description',
     importance: 3,
   },
   {

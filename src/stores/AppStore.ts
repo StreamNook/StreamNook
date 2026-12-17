@@ -159,7 +159,7 @@ export interface Toast {
   id: number;
   title?: string;
   message: string | React.ReactNode;
-  type: 'info' | 'success' | 'warning' | 'error' | 'live' | 'channel_points';
+  type: 'info' | 'success' | 'warning' | 'error' | 'live' | 'channel_points' | 'badge_ending_soon';
   action?: {
     label: string;
     onClick: () => void;
@@ -550,6 +550,7 @@ export interface AppState {
   // BetterTTV, Chat Clients): open the overlay on `tab` and filter to `query`
   // (a badge title) so the clicked badge surfaces. Set by openBadgesWithTarget.
   badgesOverlayInitialTarget: { tab: string; query?: string } | null;
+  badgeLinkRequest: { key: string; seq: number } | null;
   // 7TV "Emote Sets" editor dashboard. Optional initial channel (by Twitch id)
   // and tab so a contextual launch (e.g. from the moderator menu) can open it
   // pre-selected.
@@ -697,7 +698,7 @@ export interface AppState {
    *  id; pass `id` to be able to remove it. */
   /** `islandOnly` records it in the Dynamic Island's history without the
    *  toast, for an answer already shown elsewhere. */
-  addToast: (message: string | React.ReactNode, type: 'info' | 'success' | 'warning' | 'error' | 'live' | 'channel_points', action?: { label: string; onClick: () => void }, options?: { skipIsland?: boolean; islandOnly?: boolean; alwaysShow?: boolean; avatarUrl?: string; avatarSevenTvId?: string; source?: 'plugin'; sticky?: boolean; id?: number; title?: string; songKey?: string; notice?: NoticeId }) => void;
+  addToast: (message: string | React.ReactNode, type: 'info' | 'success' | 'warning' | 'error' | 'live' | 'channel_points' | 'badge_ending_soon', action?: { label: string; onClick: () => void }, options?: { skipIsland?: boolean; islandOnly?: boolean; alwaysShow?: boolean; avatarUrl?: string; avatarSevenTvId?: string; source?: 'plugin'; sticky?: boolean; id?: number; title?: string; songKey?: string; notice?: NoticeId }) => void;
   removeToast: (id: number) => void;
   loadSettings: () => Promise<void>;
   updateSettings: (newSettings: Settings) => Promise<void>;
@@ -796,6 +797,7 @@ export interface AppState {
   openBadgesWithBadge: (badgeId: string) => void;
   openBadgesOnStreamNook: (slug?: string) => void;
   openBadgesWithTarget: (target: { tab: string; query?: string }) => void;
+  requestBadgeLink: (key: string) => void;
   openTwitchBadge: (setId: string, version: string) => void;
   setShowEmoteSetsOverlay: (show: boolean) => void;
   openEmoteSets: (opts?: { twitchId?: string; tab?: 'emotes' | 'sets' | 'editors' }) => void;
@@ -2128,6 +2130,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   badgesOverlayInitialBadgeId: null,
   badgesOverlayInitialStreamNook: false,
   badgesOverlayInitialTarget: null,
+  badgeLinkRequest: null,
   showEmoteSetsOverlay: false,
   emoteSetsOverlayInitialTwitchId: null,
   emoteSetsOverlayInitialTab: null,
@@ -4040,6 +4043,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   openBadgesWithTarget: (target: { tab: string; query?: string }) => {
     trackActivity('Opened Badges with Target');
     set({ showBadgesOverlay: true, badgesOverlayInitialTarget: target, badgesOverlayInitialPaintId: null, badgesOverlayInitialBadgeId: null, badgesOverlayInitialStreamNook: false });
+  },
+  requestBadgeLink: (key: string) => {
+    set((s) => ({ badgeLinkRequest: { key, seq: (s.badgeLinkRequest?.seq ?? 0) + 1 } }));
   },
   openTwitchBadge: (setId: string, version: string) => {
     trackActivity(`Opened Badges with Twitch Badge: ${setId}/${version}`);

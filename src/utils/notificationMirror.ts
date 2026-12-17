@@ -21,7 +21,8 @@ export type MirroredNoticeKind =
   | 'membership_gift'
   | 'mention'
   | 'legendary_chests'
-  | 'emote_drop';
+  | 'emote_drop'
+  | 'badge_ending_soon';
 
 /** To the main window: a notification's action is waiting in `take_notice_action`. */
 export const NOTICE_ACTION_PENDING_EVENT = 'notice-action-pending';
@@ -34,7 +35,7 @@ export type NoticeAction =
   | { type: 'watch'; channel: string }
   | { type: 'whisper'; userId: string; login: string; name: string; avatar: string | null }
   | { type: 'drops' }
-  | { type: 'badges'; tab?: string | null }
+  | { type: 'badges'; tab?: string | null; badgeKey?: string | null }
   | { type: 'changelog'; version: string | null }
   /** Open this channel with its rewards showing. */
   | { type: 'rewards'; channel: string }

@@ -8,7 +8,7 @@
 // grant on the drops client.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowSquareOut, CalendarBlank, CaretRight, CheckCircle, Gift, Medal, Smiley, Warning } from 'phosphor-react';
+import { ArrowSquareOut, Bell, BellSlash, CalendarBlank, CaretRight, CheckCircle, Clock, Gift, Medal, Smiley, Warning } from 'phosphor-react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '../../stores/AppStore';
@@ -62,6 +62,22 @@ import { resolveWatchPlaces, type PlaceChannel, type WatchPlaces } from '../../s
 import { PlaceCategoryCard, PlaceChannelCard } from '../rewards/WatchPlaceCards';
 import { CampaignLinkMark, CampaignLinkToClaim } from '../rewards/CampaignLinkMarks';
 import { InventoryStalePill } from '../../components/drops/InventoryStalePill';
+import {
+  formatReminderTime,
+  formatRemainingShort,
+  getBadgeReminderStatus,
+  setBadgeReminderTracked,
+  type BadgeReminderStatus,
+} from '../../services/badgeReminders';
+import {
+  NOTIFY_CHANNEL,
+  applyDelivery,
+  ensureNotificationPermission,
+  getNotifyDelivery,
+  type NotifyDelivery,
+} from '../notifications';
+import { openChannelSettings, openNotificationSettings } from '../nativeBridge';
+import { setSettingsFields } from '../../utils/settingsFields';
 
 type RewardsTab = 'drops' | 'badges' | 'emotes';
 
@@ -618,6 +634,93 @@ export const RewardsScreen: React.FC = () => {
   // first run and StrictMode's second setup do nothing, and declared before the
   // link effect, so a link taken in the same commit as a bump keeps its sheet.
   const linkSheetSeq = useMobileNavStore((s) => s.linkSheetSeq);
+  const liveNotifications = useAppStore((s) => s.settings?.live_notifications);
+  const masterNotificationsOn = liveNotifications?.enabled !== false;
+  const [badgeReminderStatus, setBadgeReminderStatus] = useState<BadgeReminderStatus | null>(null);
+  const [badgeReminderBusy, setBadgeReminderBusy] = useState(false);
+  const [badgeReminderMasterPrompt, setBadgeReminderMasterPrompt] = useState(false);
+  const [notifyDelivery, setNotifyDelivery] = useState<NotifyDelivery | null>(null);
+
+  const badgeDetailKey = badgeDetail && !('kind' in badgeDetail)
+    ? (badgeDetail.keys?.[0] ?? badgeDetail.key)
+    : null;
+
+  useEffect(() => {
+    setBadgeReminderMasterPrompt(false);
+    if (!badgeDetailKey) {
+      setBadgeReminderStatus(null);
+      return;
+    }
+    let live = true;
+    void getBadgeReminderStatus(badgeDetailKey).then((st) => {
+      if (live) setBadgeReminderStatus(st);
+    });
+    void getNotifyDelivery().then((del) => {
+      if (live) setNotifyDelivery(del);
+    }).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [badgeDetailKey]);
+
+  const handleMobileToggleReminder = useCallback(async () => {
+    if (!badgeDetailKey || !badgeReminderStatus || badgeReminderBusy) return;
+    if (!badgeReminderStatus.tracked && !masterNotificationsOn) {
+      setBadgeReminderMasterPrompt(true);
+      return;
+    }
+    setBadgeReminderBusy(true);
+    try {
+      if (!badgeReminderStatus.tracked) {
+        const curDelivery = await getNotifyDelivery().catch(() => null);
+        if (curDelivery && (curDelivery.permission === 'default' || curDelivery.permission === 'denied')) {
+          await ensureNotificationPermission();
+        }
+        const refreshed = await getNotifyDelivery().catch(() => null);
+        if (refreshed) setNotifyDelivery(refreshed);
+      }
+      const next = await setBadgeReminderTracked(
+        badgeDetailKey,
+        !badgeReminderStatus.tracked,
+        !badgeReminderStatus.tracked && badgeReminderStatus.offer_2h_fallback ? 2 : undefined,
+      );
+      if (next) setBadgeReminderStatus(next);
+      setBadgeReminderMasterPrompt(false);
+    } finally {
+      setBadgeReminderBusy(false);
+    }
+  }, [badgeDetailKey, badgeReminderBusy, badgeReminderStatus, masterNotificationsOn]);
+
+  const handleMobileTurnOnAndRemind = useCallback(async () => {
+    if (!badgeDetailKey || !badgeReminderStatus || badgeReminderBusy) return;
+    setBadgeReminderBusy(true);
+    try {
+      await setSettingsFields({
+        'live_notifications.enabled': true,
+        'live_notifications.use_native_notifications': true,
+      });
+      applyDelivery({
+        ...(useAppStore.getState().settings?.live_notifications ?? {}),
+        enabled: true,
+        use_native_notifications: true,
+      });
+      const curDelivery = await getNotifyDelivery().catch(() => null);
+      if (curDelivery && (curDelivery.permission === 'default' || curDelivery.permission === 'denied')) {
+        await ensureNotificationPermission();
+      }
+      const refreshed = await getNotifyDelivery().catch(() => null);
+      if (refreshed) setNotifyDelivery(refreshed);
+      const next = await setBadgeReminderTracked(
+        badgeDetailKey,
+        true,
+        badgeReminderStatus.offer_2h_fallback ? 2 : undefined,
+      );
+      if (next) setBadgeReminderStatus(next);
+      setBadgeReminderMasterPrompt(false);
+    } finally {
+      setBadgeReminderBusy(false);
+    }
+  }, [badgeDetailKey, badgeReminderBusy, badgeReminderStatus]);
   const seenLinkSheetSeq = useRef(linkSheetSeq);
   useEffect(() => {
     if (linkSheetSeq === seenLinkSheetSeq.current) return;
@@ -1086,6 +1189,113 @@ export const RewardsScreen: React.FC = () => {
                         </div>
                         <div className="text-[12.5px] text-textPrimary leading-snug">{window}</div>
                       </div>
+                    </div>
+                  )}
+                  {(badgeDetail.status === 'available' || badgeDetail.status === 'coming-soon') && !badgeDetail.owned && (
+                    <div className="mt-3 w-full min-h-[44px] flex flex-col gap-2">
+                      {badgeReminderStatus && badgeReminderStatus.covered_by_global ? (
+                        <div className="w-full rounded-lg bg-accent/12 border border-accent/25 px-3 py-2.5 flex items-center justify-center gap-2 text-[13px] font-medium text-textPrimary">
+                          <Bell size={15} weight="fill" className="text-accent shrink-0" />
+                          <span className="truncate">
+                            {badgeReminderStatus.next_fire_ms
+                              ? t('badge-reminder-set-global', {
+                                  time: formatReminderTime(badgeReminderStatus.next_fire_ms, locale),
+                                })
+                              : t('badge-reminder-remove')}
+                          </span>
+                        </div>
+                      ) : badgeReminderStatus && badgeReminderStatus.tracked ? (
+                        <button
+                          type="button"
+                          disabled={badgeReminderBusy}
+                          onClick={() => void handleMobileToggleReminder()}
+                          className="sn-touch w-full rounded-lg bg-accent/15 border border-accent/35 px-3 py-2.5 flex items-center justify-center gap-2 text-[13px] font-semibold text-textPrimary"
+                        >
+                          <Bell size={15} weight="fill" className="text-accent shrink-0" />
+                          <span className="truncate">
+                            {badgeReminderStatus.next_fire_ms
+                              ? t('badge-reminder-set-time', {
+                                  time: formatReminderTime(badgeReminderStatus.next_fire_ms, locale),
+                                })
+                              : t('badge-reminder-remove')}
+                          </span>
+                        </button>
+                      ) : badgeReminderStatus && badgeReminderStatus.eligible ? (
+                        <button
+                          type="button"
+                          disabled={badgeReminderBusy}
+                          onClick={() => void handleMobileToggleReminder()}
+                          className="glass-button sn-touch w-full flex items-center justify-center gap-2 text-[13.5px] font-semibold text-textPrimary"
+                        >
+                          <Bell size={15} className="text-textSecondary shrink-0" />
+                          <span>
+                            {badgeReminderStatus.offer_2h_fallback
+                              ? t('badge-reminder-remind-2h')
+                              : t('badge-reminder-remind-me')}
+                          </span>
+                        </button>
+                      ) : badgeReminderStatus?.reason === 'too_late' ? (
+                        <div className="w-full rounded-lg bg-surface px-3 py-2.5 flex items-center justify-center gap-2 text-[12.5px] text-textSecondary">
+                          <Clock size={14} className="text-amber-400 shrink-0" />
+                          <span>
+                            {t('badge-reminder-ending-now', {
+                              remaining: formatRemainingShort(Date.now() + 60_000),
+                            })}
+                          </span>
+                        </div>
+                      ) : null}
+
+                      {badgeReminderMasterPrompt && (
+                        <div className="w-full rounded-lg bg-surface border border-borderSubtle p-3 flex flex-col gap-2">
+                          <div className="flex items-center gap-2 text-[12.5px] font-medium text-textPrimary">
+                            <BellSlash size={14} className="text-amber-400 shrink-0" />
+                            <span>{t('badge-reminder-notifications-off')}</span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={badgeReminderBusy}
+                            onClick={() => void handleMobileTurnOnAndRemind()}
+                            className="sn-touch w-full rounded-lg bg-accent py-2.5 text-[13px] font-semibold text-white"
+                          >
+                            {t('badge-reminder-turn-on')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBadgeReminderMasterPrompt(false);
+                              openNotificationSettings();
+                            }}
+                            className="glass-button sn-touch w-full text-[13px] font-medium text-textSecondary"
+                          >
+                            {t('badge-reminder-open-settings')}
+                          </button>
+                        </div>
+                      )}
+
+                      {(badgeReminderStatus?.tracked || badgeReminderStatus?.covered_by_global) &&
+                        notifyDelivery &&
+                        (notifyDelivery.permission === 'blocked' ||
+                          notifyDelivery.appEnabled === false ||
+                          notifyDelivery.blockedChannels.includes(NOTIFY_CHANNEL.badgeReminders)) && (
+                          <div className="w-full rounded-lg bg-amber-500/10 border border-amber-500/25 p-3 flex flex-col gap-2">
+                            <span className="text-[12.5px] text-amber-300 leading-snug text-left">
+                              {notifyDelivery.blockedChannels.includes(NOTIFY_CHANNEL.badgeReminders)
+                                ? t('badge-reminder-channel-muted')
+                                : t('badge-reminder-os-blocked')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                notifyDelivery.blockedChannels.includes(NOTIFY_CHANNEL.badgeReminders)
+                                  ? openChannelSettings(NOTIFY_CHANNEL.badgeReminders)
+                                  : openNotificationSettings()
+                              }
+                              className="glass-button sn-touch w-full text-[12.5px] font-medium text-textPrimary"
+                            >
+                              {t('badge-reminder-open-settings')}
+                            </button>
+                          </div>
+                        )}
                     </div>
                   )}
                 </>

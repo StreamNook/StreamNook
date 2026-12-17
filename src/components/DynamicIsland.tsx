@@ -97,6 +97,7 @@ import type {
     MembershipGiftNotificationData,
     LegendaryChestsNotificationData,
     EmoteDropNotificationData,
+    BadgeEndingSoonNotificationData,
     MentionEntry,
     MentionKind,
     WhisperRowMeta,
@@ -318,7 +319,11 @@ const NOTICE_DEPS: NoticeDeps = {
     startStream: (channel) => { void useAppStore.getState().startStream(channel); },
     openWhisper: (user) => useAppStore.getState().openWhisperWithUser(user),
     openDrops: () => useAppStore.getState().setShowDropsOverlay(true),
-    openBadges: (tab) => {
+    openBadges: (tab, badgeKey) => {
+        if (badgeKey) {
+            useAppStore.getState().requestBadgeLink(badgeKey);
+            return;
+        }
         if (tab) useAppStore.getState().openBadgesWithTarget({ tab });
         else useAppStore.getState().setShowBadgesOverlay(true);
     },
@@ -385,6 +390,8 @@ const getPreviewText = (n: IslandItem, t: TranslateFn, fmt: AppFormatter): strin
             return (n.data as LegendaryChestsNotificationData).line;
         case 'emote_drop':
             return (n.data as EmoteDropNotificationData).body || (n.data as EmoteDropNotificationData).title || translate('emote-catalog-island-pill');
+        case 'badge_ending_soon':
+            return (n.data as BadgeEndingSoonNotificationData).title;
         case 'system':
             return (n.data as SystemNotificationData).message;
         default:
@@ -478,6 +485,12 @@ const renderPreviewIcon = (n: IslandItem): React.ReactNode => {
             return d.image_url
                 ? <img src={d.image_url} alt="" className="w-4 h-4 rounded object-contain flex-shrink-0" />
                 : <Smiley size={11} className="text-emerald-400 flex-shrink-0" weight="duotone" />;
+        }
+        case 'badge_ending_soon': {
+            const d = n.data as BadgeEndingSoonNotificationData;
+            return d.imageUrl
+                ? <img src={d.imageUrl} alt="" className="w-[18px] h-[18px] object-contain flex-shrink-0" />
+                : <Award size={11} className="text-amber-400 flex-shrink-0" />;
         }
         case 'system': {
             const d = n.data as SystemNotificationData;
@@ -1550,6 +1563,87 @@ const DynamicIsland = () => {
         };
     }, []);
 
+    const handleBadgeReminders = useEffectEvent(async () => {
+        if (IS_MOBILE || !notificationsEnabled) return;
+        try {
+            const alerts = await invoke<Array<{
+                id: string;
+                badge_key: string;
+                title: string;
+                body: string;
+                image_url: string;
+                action_label: string;
+                lead_hours: number;
+                end_ms: number;
+                deep_link: string;
+            }>>('take_badge_reminders');
+            if (!Array.isArray(alerts)) return;
+            for (const alert of alerts) {
+                const openBadge = () => openNoticeAction(
+                    { type: 'badges', tab: 'twitch-badges', badgeKey: alert.badge_key },
+                    () => {},
+                    NOTICE_DEPS,
+                );
+                if (useDynamicIsland) {
+                    addNotification({
+                        id: `badge-rem-${alert.id}-${Date.now()}`,
+                        type: 'badge_ending_soon',
+                        timestamp: Date.now(),
+                        read: false,
+                        data: {
+                            badgeKey: alert.badge_key,
+                            title: alert.title,
+                            body: alert.body,
+                            imageUrl: alert.image_url || undefined,
+                            leadHours: alert.lead_hours,
+                            endMs: alert.end_ms,
+                        } as BadgeEndingSoonNotificationData,
+                    });
+                }
+                if (soundEnabled) playNotificationSound();
+                if (useToast) {
+                    addToast(
+                        <div className="flex items-center gap-2.5">
+                            {alert.image_url && (
+                                <img
+                                    src={alert.image_url}
+                                    alt=""
+                                    className="w-7 h-7 object-contain shrink-0"
+                                />
+                            )}
+                            <div className="min-w-0">
+                                <div className="font-semibold text-[13px] text-textPrimary truncate">{alert.title}</div>
+                                <div className="text-[12px] text-textSecondary line-clamp-2">{alert.body}</div>
+                            </div>
+                        </div>,
+                        'badge_ending_soon',
+                        { label: alert.action_label, onClick: openBadge },
+                        { skipIsland: true },
+                    );
+                }
+                mirrorNotification({
+                    kind: 'badge_ending_soon',
+                    title: alert.title,
+                    body: alert.body,
+                    imageUrl: alert.image_url || null,
+                    action: { label: alert.action_label, run: openBadge },
+                    target: { type: 'badges', tab: 'twitch-badges', badgeKey: alert.badge_key },
+                });
+            }
+        } catch (err) {
+            Logger.debug('[DynamicIsland] take_badge_reminders failed:', err);
+        }
+    });
+
+    useEffect(() => {
+        if (IS_MOBILE) return;
+        void handleBadgeReminders();
+        const unlisten = listen('badge-reminders-pending', () => void handleBadgeReminders());
+        return () => {
+            void unlisten.then((fn) => fn());
+        };
+    }, []);
+
     useEffect(() => {
         const unlisten = listen<DropClaimedEvent>('drop-claimed', (event) => {
             if (!notificationsEnabled || !showDropsNotifications) return;
@@ -2016,6 +2110,10 @@ const DynamicIsland = () => {
         } else if (notification.type === 'emote_drop') {
             const tab = (notification.data as EmoteDropNotificationData).tab || 'twitch-emotes';
             openNoticeAction({ type: 'badges', tab }, () => {}, NOTICE_DEPS);
+            setIsExpanded(false);
+        } else if (notification.type === 'badge_ending_soon') {
+            const badgeKey = (notification.data as BadgeEndingSoonNotificationData).badgeKey;
+            openNoticeAction({ type: 'badges', tab: 'twitch-badges', badgeKey }, () => {}, NOTICE_DEPS);
             setIsExpanded(false);
         } else if (notification.type === 'update') {
             // The changelog on the NEW version's notes, with Install beside
@@ -3045,6 +3143,32 @@ const DynamicIsland = () => {
                                                                 </div>
                                                                 <p className="text-white/50 text-sm line-clamp-2 mt-0.5">
                                                                     {(notification.data as EmoteDropNotificationData).body}
+                                                                </p>
+                                                            </div>
+                                                        </>
+                                                    ) : notification.type === 'badge_ending_soon' ? (
+                                                        <>
+                                                            <div className="relative flex-shrink-0">
+                                                                {(notification.data as BadgeEndingSoonNotificationData).imageUrl ? (
+                                                                    <img
+                                                                        src={(notification.data as BadgeEndingSoonNotificationData).imageUrl}
+                                                                        alt=""
+                                                                        className="h-9 w-9 object-contain"
+                                                                    />
+                                                                ) : (
+                                                                    <div className="sn-notif-glyph">
+                                                                        <Award size={21} className="text-amber-400" />
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                            <div className="flex-1 min-w-0">
+                                                                <div className="flex items-center gap-2">
+                                                                    <span className="text-white text-sm font-semibold truncate">
+                                                                        {(notification.data as BadgeEndingSoonNotificationData).title}
+                                                                    </span>
+                                                                </div>
+                                                                <p className="text-white/50 text-sm line-clamp-2 mt-0.5">
+                                                                    {(notification.data as BadgeEndingSoonNotificationData).body}
                                                                 </p>
                                                             </div>
                                                         </>

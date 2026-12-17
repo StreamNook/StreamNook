@@ -3236,6 +3236,19 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Notifications',
     section: 'Notify me about',
+    title: 'Ending-soon badges',
+    description: 'Before an earnable badge you do not own closes'
+  },
+  {
+    tab: 'Notifications',
+    section: 'Notify me about',
+    parent: 'Ending-soon badges',
+    title: 'Reminder timing',
+    description: 'When to warn before a badge closes'
+  },
+  {
+    tab: 'Notifications',
+    section: 'Notify me about',
     title: 'Gift subs',
     description: 'When someone gifts you a sub, even for a channel you were not watching.'
   },

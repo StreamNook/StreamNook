@@ -413,6 +413,8 @@ const BY_TITLE: Record<string, LucideIcon> = {
   Drops: Package,
   'Emote drops': Smile,
   'New badges': Medal,
+  'Ending-soon badges': AlarmClock,
+  'Reminder timing': AlarmClock,
   'Which channels': ListFilter,
   'Instant alerts': Zap,
   'How often to check': AlarmClock,

@@ -38,6 +38,14 @@ import { BADGE_LOAD_FAILED_KEY, BADGE_NOT_FOUND_KEY } from '../utils/badgeLinkOp
 import type { SelectedBadge } from './BadgeDetailSlot';
 import { formatWhen } from '../utils/formatWhen';
 import { useT } from '../i18n';
+import { Bell, BellSlash } from 'phosphor-react';
+import {
+  formatReminderTime,
+  formatRemainingShort,
+  getBadgeReminderStatus,
+  setBadgeReminderTracked,
+  type BadgeReminderStatus,
+} from '../services/badgeReminders';
 
 // The sibling-list heading, from our enrichment or from badgebase. Everything
 // after it (up to the next blank line) is the list of related event badges.
@@ -571,6 +579,14 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
   const [added, setAdded] = useState<AddedMap>(() => getLastStanding()?.added ?? null);
   // The sharp art map comes from the same standing, kept the same way.
   const [artMap, setArtMap] = useState<Record<string, BadgeArt> | null>(() => getLastStanding()?.art ?? null);
+  const badgeFullKey = `${setId}/${badge.id}`;
+  const [reminderStatus, setReminderStatus] = useState<BadgeReminderStatus | null>(null);
+  const [reminderBusy, setReminderBusy] = useState(false);
+  const [showMasterPrompt, setShowMasterPrompt] = useState(false);
+  const liveNotificationsEnabled = useAppStore((s) => s.settings?.live_notifications?.enabled !== false);
+  const updateSettings = useAppStore((s) => s.updateSettings);
+  const openSettings = useAppStore((s) => s.openSettings);
+
   useEffect(() => {
     let live = true;
     const apply = latestOnly<BadgeStanding>((standing) => {
@@ -580,6 +596,9 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
     });
     const read = () => {
       apply(getBadgeStanding(false)).catch(() => {});
+      void getBadgeReminderStatus(badgeFullKey).then((st) => {
+        if (live) setReminderStatus(st);
+      });
     };
     read();
     const unlisten = listen('badge-standing-changed', read);
@@ -587,7 +606,54 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
       live = false;
       unlisten.then((fn) => fn());
     };
-  }, []);
+  }, [badgeFullKey]);
+
+  const handleToggleReminder = useCallback(async () => {
+    if (!reminderStatus || reminderBusy) return;
+    if (!reminderStatus.tracked && !liveNotificationsEnabled) {
+      setShowMasterPrompt(true);
+      return;
+    }
+    setReminderBusy(true);
+    try {
+      const next = await setBadgeReminderTracked(
+        badgeFullKey,
+        !reminderStatus.tracked,
+        !reminderStatus.tracked && reminderStatus.offer_2h_fallback ? 2 : undefined,
+      );
+      if (next) setReminderStatus(next);
+      setShowMasterPrompt(false);
+    } finally {
+      setReminderBusy(false);
+    }
+  }, [badgeFullKey, liveNotificationsEnabled, reminderBusy, reminderStatus]);
+
+  const handleTurnOnAndRemind = useCallback(async () => {
+    if (!reminderStatus || reminderBusy) return;
+    setReminderBusy(true);
+    try {
+      const current = useAppStore.getState().settings;
+      if (current && updateSettings) {
+        await updateSettings({
+          ...current,
+          live_notifications: {
+            ...current.live_notifications,
+            enabled: true,
+            play_sound: current.live_notifications?.play_sound ?? true,
+          },
+        });
+      }
+      const next = await setBadgeReminderTracked(
+        badgeFullKey,
+        true,
+        reminderStatus.offer_2h_fallback ? 2 : undefined,
+      );
+      if (next) setReminderStatus(next);
+      setShowMasterPrompt(false);
+    } finally {
+      setReminderBusy(false);
+    }
+  }, [badgeFullKey, reminderBusy, reminderStatus, updateSettings]);
   const addedLabel = addedLabelFor(added, setId, badge.id);
 
   // Read against the clock from the window Rust resolved, rather than off the
@@ -1069,6 +1135,93 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
               <div className="flex items-center gap-1.5 text-[13px] text-textSecondary -mt-2">
                 <Calendar size={14} className="shrink-0 text-textMuted" />
                 {convertTimestampsToLocalJSX(parsedBadge.window)}
+              </div>
+            )}
+
+            {(isAvailable || isComingSoon) && (
+              <div className="min-h-[38px] flex flex-col gap-2">
+                {reminderStatus && reminderStatus.covered_by_global ? (
+                  <div className="inline-flex items-center gap-1.5 self-start rounded-lg bg-accent/12 border border-accent/25 px-3 py-1.5 text-[12.5px] font-medium text-textPrimary">
+                    <Bell size={14} weight="fill" className="text-accent shrink-0" />
+                    <span>
+                      {reminderStatus.next_fire_ms
+                        ? t('badge-reminder-set-global', {
+                            time: formatReminderTime(reminderStatus.next_fire_ms),
+                          })
+                        : t('badge-reminder-remove')}
+                    </span>
+                  </div>
+                ) : reminderStatus && reminderStatus.tracked ? (
+                  <button
+                    type="button"
+                    disabled={reminderBusy}
+                    onClick={() => void handleToggleReminder()}
+                    className="inline-flex items-center gap-1.5 self-start rounded-lg bg-accent/15 border border-accent/35 hover:bg-accent/20 px-3 py-1.5 text-[12.5px] font-semibold text-textPrimary transition-colors cursor-pointer"
+                  >
+                    <Bell size={14} weight="fill" className="text-accent shrink-0" />
+                    <span>
+                      {reminderStatus.next_fire_ms
+                        ? t('badge-reminder-set-time', {
+                            time: formatReminderTime(reminderStatus.next_fire_ms),
+                          })
+                        : t('badge-reminder-remove')}
+                    </span>
+                  </button>
+                ) : reminderStatus && reminderStatus.eligible ? (
+                  <button
+                    type="button"
+                    disabled={reminderBusy}
+                    onClick={() => void handleToggleReminder()}
+                    className="inline-flex items-center gap-1.5 self-start glass-button rounded-lg px-3 py-1.5 text-[12.5px] font-semibold text-textPrimary cursor-pointer"
+                  >
+                    <Bell size={14} className="text-textSecondary shrink-0" />
+                    <span>
+                      {reminderStatus.offer_2h_fallback
+                        ? t('badge-reminder-remind-2h')
+                        : t('badge-reminder-remind-me')}
+                    </span>
+                  </button>
+                ) : reminderStatus?.reason === 'too_late' ? (
+                  <div className="inline-flex items-center gap-1.5 self-start text-[12.5px] text-textSecondary">
+                    <Clock size={14} className="text-amber-400 shrink-0" />
+                    <span>
+                      {t('badge-reminder-ending-now', {
+                        remaining: formatRemainingShort(
+                          windowRuns?.[0]?.end_ms ?? Date.now() + 60_000,
+                        ),
+                      })}
+                    </span>
+                  </div>
+                ) : null}
+
+                {showMasterPrompt && (
+                  <div className="rounded-lg bg-glass border border-borderSubtle p-3 flex flex-col gap-2">
+                    <div className="flex items-center gap-2 text-[12.5px] font-medium text-textPrimary">
+                      <BellSlash size={14} className="text-amber-400 shrink-0" />
+                      <span>{t('badge-reminder-notifications-off')}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={reminderBusy}
+                        onClick={() => void handleTurnOnAndRemind()}
+                        className="rounded-lg bg-accent hover:bg-accent/90 px-3 py-1.5 text-[12px] font-semibold text-white cursor-pointer"
+                      >
+                        {t('badge-reminder-turn-on')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowMasterPrompt(false);
+                          openSettings?.('Notifications');
+                        }}
+                        className="glass-button rounded-lg px-3 py-1.5 text-[12px] font-medium text-textSecondary cursor-pointer"
+                      >
+                        {t('badge-reminder-open-settings')}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

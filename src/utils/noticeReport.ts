@@ -266,7 +266,7 @@ export interface NoticeDeps {
   startStream: (channel: string) => void;
   openWhisper: (user: { id: string; login: string; display_name: string; profile_image_url?: string }) => void;
   openDrops: () => void;
-  openBadges: (tab?: string) => void;
+  openBadges: (tab?: string, badgeKey?: string) => void;
   requestChangelog: (version?: string) => void;
   requestWallet: (channel: string) => void;
   /** The login of the Twitch chat on screen in the main window, if one is. */
@@ -313,7 +313,7 @@ export function openNoticeAction(
       opened();
       return;
     case 'badges':
-      deps.openBadges(action.tab ?? undefined);
+      deps.openBadges(action.tab ?? undefined, action.badgeKey ?? undefined);
       opened();
       return;
     case 'changelog':

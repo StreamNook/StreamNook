@@ -27,7 +27,7 @@ import { playTestNotificationSound } from '../../utils/notificationSound';
 import { RESTLESS_ACCOLADE_ID, bumpTestNotificationClicks } from '../../utils/notifAchievement';
 import { restlessReached } from '../../utils/clientAccolades';
 import { earnClientAccolade } from '../../utils/earnAccolade';
-import { alertKey, loadAlertTypes, useAlertTypes } from '../../mobile/alertTypes';
+import { alertKey, alertOn, loadAlertTypes, useAlertTypes } from '../../mobile/alertTypes';
 import { loadNoticeTypes, noticeHidden, noticeKey, useNoticeTypes } from '../../utils/notices';
 import { openSystemNotifySettings, useSystemNotifyPermission } from '../../utils/systemNotifyPermission';
 
@@ -62,6 +62,7 @@ const TYPE_HELP_KEYS: Record<string, string> = {
   whispers: 'notifications-settings-help-whispers',
   drops: 'notifications-settings-help-drops',
   emote_drops: 'notifications-settings-help-emote-drops',
+  badge_ending_soon: 'notifications-settings-help-badge-ending-soon',
   gift_subs: 'notifications-settings-help-gift-subs',
   twitch_rewards: 'notifications-settings-help-twitch-rewards',
   channel_points: IS_WINDOWS_DESKTOP
@@ -72,9 +73,7 @@ const TYPE_HELP_KEYS: Record<string, string> = {
   updates: 'notifications-settings-help-updates',
 };
 
-// Every type's switch starts on except predictions and favorite category
-// changes, as Rust's defaults have them; read only when a saved copy lacks the key.
-const OFF_BY_DEFAULT = new Set(['predictions', 'favorite_category']);
+// Every type's switch default comes from Rust's AlertType.default_on (alertOn).
 
 // The six supported toast anchors, placed on a 3x3 grid that stands in for the
 // screen. The middle row's sides are intentionally inert (vertically-centered
@@ -201,6 +200,8 @@ const NotificationsSettings = () => {
     show_favorite_drops_notifications: true,
     show_channel_points_notifications: true,
     show_badge_notifications: true,
+    show_badge_ending_soon_notifications: false,
+    badge_ending_soon_timing: '24h_and_2h',
     show_gift_sub_notifications: true,
     show_twitch_reward_notifications: true,
     show_mention_notifications: true,
@@ -476,8 +477,7 @@ const NotificationsSettings = () => {
             {(alertTypes ?? []).map((type) => {
               const key = alertKey(type);
               if (!key) return null;
-              const saved = liveNotifications[key];
-              const on = typeof saved === 'boolean' ? saved : !OFF_BY_DEFAULT.has(type.id);
+              const on = alertOn(type, liveNotifications);
               return (
                 <SettingsRow
                   key={type.id}
@@ -532,6 +532,30 @@ const NotificationsSettings = () => {
                                 streamer_go_live_text: !(liveNotifications.streamer_go_live_text ?? false),
                               })
                             }
+                          />
+                        }
+                      />
+                    </SubControls>
+                  ) : type.id === 'badge_ending_soon' ? (
+                    <SubControls>
+                      <SubControl
+                        title="Reminder timing"
+                        onReset={resetFor(['live_notifications.badge_ending_soon_timing', '24h_and_2h'])}
+                        control={
+                          <Dropdown
+                            value={liveNotifications.badge_ending_soon_timing || '24h_and_2h'}
+                            onChange={(v) =>
+                              updateLiveNotifications({
+                                badge_ending_soon_timing: v as '24h_and_2h' | '24h' | '2h',
+                              })
+                            }
+                            className="w-48"
+                            ariaLabel={t('settings-row-reminder-timing')}
+                            options={[
+                              { value: '24h_and_2h', label: t('badge-reminder-timing-24h-and-2h') },
+                              { value: '24h', label: t('badge-reminder-timing-24h') },
+                              { value: '2h', label: t('badge-reminder-timing-2h') },
+                            ]}
                           />
                         }
                       />

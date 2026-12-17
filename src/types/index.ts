@@ -1405,6 +1405,8 @@ export interface LiveNotificationSettings {
   show_favorite_drops_notifications?: boolean; // Notify on startup when favorited categories have new drops
   show_channel_points_notifications?: boolean;
   show_badge_notifications?: boolean;
+  show_badge_ending_soon_notifications?: boolean;
+  badge_ending_soon_timing?: '24h_and_2h' | '24h' | '2h';
   // Gift subs you RECEIVE. Polled from Twitch's own notification feed, which
   // is the only source for them: EventSub's gift subscription authorizes as
   // the broadcaster, and the push socket's sub-gift topic is channel-scoped.
@@ -3471,14 +3473,14 @@ export interface DropsStatistics {
   channel_points_history: ChannelPointsClaim[];
 }
 
-export type NotificationType = 'live' | 'whisper' | 'system' | 'update' | 'drops' | 'channel_points' | 'badge' | 'gift_sub' | 'twitch_reward' | 'membership_gift' | 'legendary' | 'emote_drop';
+export type NotificationType = 'live' | 'whisper' | 'system' | 'update' | 'drops' | 'channel_points' | 'badge' | 'badge_ending_soon' | 'gift_sub' | 'twitch_reward' | 'membership_gift' | 'legendary' | 'emote_drop';
 
 export interface DynamicIslandNotification {
   id: string;
   type: NotificationType;
   timestamp: number;
   read: boolean;
-  data: LiveNotificationData | WhisperNotificationData | SystemNotificationData | UpdateNotificationData | DropsNotificationData | ChannelPointsNotificationData | BadgeNotificationData | GiftSubNotificationData | TwitchRewardNotificationData | MembershipGiftNotificationData | LegendaryChestsNotificationData | EmoteDropNotificationData;
+  data: LiveNotificationData | WhisperNotificationData | SystemNotificationData | UpdateNotificationData | DropsNotificationData | ChannelPointsNotificationData | BadgeNotificationData | BadgeEndingSoonNotificationData | GiftSubNotificationData | TwitchRewardNotificationData | MembershipGiftNotificationData | LegendaryChestsNotificationData | EmoteDropNotificationData;
 }
 
 /** One run of a gift-sub sentence. Twitch sends the body as markdown with
@@ -3522,6 +3524,15 @@ export interface EmoteDropNotificationData {
   body: string;
   image_url: string;
   tab: string;
+}
+
+export interface BadgeEndingSoonNotificationData {
+  badgeKey: string;
+  title: string;
+  body: string;
+  imageUrl?: string;
+  leadHours: number;
+  endMs: number;
 }
 
 /** A reward Twitch named for your account (badge earned, drop reward), off
