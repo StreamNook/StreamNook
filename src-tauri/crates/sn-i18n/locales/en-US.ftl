@@ -2167,6 +2167,11 @@ emote-picker-section-wide = Wide
 emote-picker-section-ultra-wide = Ultra Wide
 emote-picker-section-most-used = Most used
 emote-picker-section-recent = Recently used
+emote-search-placeholder = Search emotes…
+emote-search-placeholder-gifs = Search GIFs…
+emote-list-hint-move = move
+emote-list-hint-insert = insert
+emote-list-hint-close = close
 # Emote hover and click cards: what kind of emote it is.
 emote-kind-sub = Sub emote
 emote-kind-follower = Follower emote

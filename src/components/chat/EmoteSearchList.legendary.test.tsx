@@ -43,8 +43,15 @@ describe('EmoteSearchList Legendary rows', () => {
   it("shows a Legendary emote's rarity in its tier color where other rows say where they come from", () => {
     const html = render([LEGENDARY, PLAIN]);
     expect(html).toContain('<span class="sn-legendary-ink shrink-0" data-tier="uncommon">Uncommon</span>');
-    expect(html).toContain('<span class="sn-legendary-ink" data-tier="uncommon">Uncommon</span>');
+    expect(html).toContain('<span class="sn-legendary-ink min-w-0 truncate" data-tier="uncommon">Uncommon</span>');
     expect(html.match(/>Global</g)).toHaveLength(1);
+  });
+
+  it('lets the source chip give way before the name people type', () => {
+    const html = render([LEGENDARY]);
+    expect(html).toContain('<span class="min-w-0 truncate text-[13px]');
+    expect(html).toMatch(/class="ml-auto min-w-\[24px\] shrink-\[100\] overflow-hidden /);
+    expect(html).not.toContain('flex-1 min-w-0 truncate text-[13px]');
   });
 
   it('cuts a long name inside the family part, never the rarity word', () => {

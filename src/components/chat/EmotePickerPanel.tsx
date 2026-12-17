@@ -859,7 +859,7 @@ function EmotePickerPanelView({
   const [favoritesVersion, setFavoritesVersion] = useState(0);
   const [usageVersion, setUsageVersion] = useState(0);
   const [legendaryVersion, setLegendaryVersion] = useState(0);
-  const localeRevision = useLocale().revision;
+  const { revision: localeRevision, t: translate } = useLocale();
   useEffect(() => {
     if (!open || !pickerProvider) return;
     let cancelled = false;
@@ -1378,7 +1378,7 @@ function EmotePickerPanelView({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
-                placeholder={selectedProvider === 'gifs' ? 'Search GIFs...' : 'Search emotes...'}
+                placeholder={translate(selectedProvider === 'gifs' ? 'emote-search-placeholder-gifs' : 'emote-search-placeholder')}
                 className={`w-full min-w-0 glass-input text-xs px-3 py-1.5 placeholder-textSecondary ${usingExternalQuery ? 'pr-28' : ''}`}
               />
               {usingExternalQuery && (

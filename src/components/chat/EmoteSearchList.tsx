@@ -9,6 +9,7 @@ import { GLAZE_PILL } from '../ui/glazeButtons';
 import { Tooltip } from '../ui/Tooltip';
 import { LegendaryTierWord } from './LegendaryName';
 import { splitLegendaryName } from '../../utils/legendaryName';
+import { useT } from '../../i18n';
 
 interface EmoteSearchListProps {
   /** Listbox id; the textarea points at it with aria-controls. */
@@ -93,6 +94,7 @@ const EmoteSearchList: React.FC<EmoteSearchListProps> = ({
   onSelectedIndexChange,
   onSwitchToCarousel,
 }) => {
+  const t = useT();
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   useEffect(() => {
@@ -183,12 +185,16 @@ const EmoteSearchList: React.FC<EmoteSearchListProps> = ({
                   <span className="w-8 h-8 shrink-0 rounded-md bg-white/[0.04] flex items-center justify-center">
                     <EmoteThumb emote={row} size={26} />
                   </span>
-                  <span className="flex-1 min-w-0 truncate text-[13px] text-textPrimary/80">
+                  <span className="min-w-0 truncate text-[13px] text-textPrimary/80">
                     <RowName row={row} />
                   </span>
-                  <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-textPrimary/[0.06] text-[10px] leading-none text-textMuted">
-                    <EmoteProviderLogo provider={row.provider} tinted className="w-3 h-3" />
-                    {row.legendary ? <LegendaryTierWord tier={row.legendary.tier} /> : row.sourceDetail}
+                  <span className="ml-auto min-w-[24px] shrink-[100] overflow-hidden inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-textPrimary/[0.06] text-[10px] leading-none text-textMuted">
+                    <EmoteProviderLogo provider={row.provider} tinted className="w-3 h-3 shrink-0" />
+                    {row.legendary ? (
+                      <LegendaryTierWord tier={row.legendary.tier} className="min-w-0 truncate" />
+                    ) : (
+                      <span className="min-w-0 truncate">{row.sourceDetail}</span>
+                    )}
                   </span>
                 </div>
               </React.Fragment>
@@ -203,11 +209,11 @@ const EmoteSearchList: React.FC<EmoteSearchListProps> = ({
       {rows.length > 0 && (
         <div className="flex items-center gap-1 px-3 py-1.5 border-t border-white/[0.06] whitespace-nowrap overflow-hidden text-[10px] text-white/40">
           <Kbd>↑↓</Kbd>
-          <span className="mr-1.5">move</span>
+          <span className="mr-1.5">{t('emote-list-hint-move')}</span>
           <Kbd>Enter</Kbd>
-          <span className="mr-1.5">insert</span>
+          <span className="mr-1.5">{t('emote-list-hint-insert')}</span>
           <Kbd>Esc</Kbd>
-          <span>close</span>
+          <span>{t('emote-list-hint-close')}</span>
         </div>
       )}
     </motion.div>
