@@ -61,6 +61,7 @@ import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { useLegendaryCollectionAsk } from '../../stores/legendaryStore';
 import { measureText, pickFittingText } from './placeholderFit';
 import { PhoneHintLayer, RoomDeckFace } from '../../components/chat/ComposerDeck';
+import { summarizeRoomModes } from '../../components/chat/roomModeSummary';
 import { phoneHints, useGifsOffered } from '../../components/chat/composerHints';
 import { useLowPower } from '../../utils/lowPower';
 
@@ -507,10 +508,13 @@ const MobileChatInputImpl: React.FC<Props> = ({
   const flash = points.gain;
   const clearFlash = points.clearGain;
 
+  const modeSummary = summarizeRoomModes(roomModes ?? gating.view ?? null);
+  const hardBarrierBlocked =
+    gating.blocked === 'subs_only' || gating.blocked === 'followers_only' || !!modeSummary.hardBlocked || !!gating.warning;
   const canSend = !!text.trim() || !!shareArmed;
 
   const send = async () => {
-    if (restriction || slowWait > 0) return;
+    if (restriction || hardBarrierBlocked || slowWait > 0) return;
     if (armedShare.current) {
       const key = roomKey;
       const shared = await armedShare.current(text.trim());
@@ -767,16 +771,21 @@ const MobileChatInputImpl: React.FC<Props> = ({
     : shareArmed
     ? [shareArmed === 'watch' ? t('chat-watch-streak') : t('chat-resub')]
     : gating.blocked
-    ? [gating.reason ?? t('m-mobile-chat-input-restricted')]
+    ? [
+        ...(modeSummary.binding.length >= 2 && modeSummary.prompt ? [modeSummary.prompt] : []),
+        gating.reason ?? t('m-mobile-chat-input-restricted'),
+      ]
     : slowWait > 0
       ? [t('m-mobile-chat-input-slow-long', { seconds: slowWait }), t('m-mobile-chat-input-slow-short', { seconds: slowWait })]
       : hidePlaceholder
         ? []
         : replyTo
           ? [t('chat-reply-to', { name: (replyRow?.display_name || replyTo.shownName || replyTo.username).replace(/^@+/, '') }), t('chat-send-placeholder')]
-          : roomModes?.prompt
-            ? [roomModes.prompt, roomModes.prompt_short ?? roomModes.prompt]
-            : [t('chat-send-placeholder')];
+          : modeSummary.prompt
+            ? [modeSummary.prompt, modeSummary.promptShort ?? modeSummary.prompt]
+            : roomModes?.prompt
+              ? [roomModes.prompt, roomModes.prompt_short ?? roomModes.prompt]
+              : [t('chat-send-placeholder')];
   const placeholder = pickFittingText(placeholderWordings, fieldBox.width - 2, (t) => measureText(t, fieldBox.font));
   // The teaching placeholder, desktop's (chat/ComposerDeck): while the plain
   // prompt shows and the box is empty, some chats say "Search a GIF" instead
@@ -1291,7 +1300,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
               openMenu();
             }
           }}
-          disabled={endMode === 'send' && (sending || slowWait > 0 || cheerBlocked)}
+          disabled={endMode === 'send' && (sending || slowWait > 0 || cheerBlocked || hardBarrierBlocked || !!restriction)}
           data-inbox-tray={rightEnd === 'tray' ? '' : undefined}
           style={{ order: 2 }}
           className={`chrome-glaze chrome-glaze--control relative shrink-0 flex items-center justify-center self-end w-10 h-10 transition-opacity duration-200 ${

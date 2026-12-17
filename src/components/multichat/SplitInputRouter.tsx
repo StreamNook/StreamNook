@@ -1291,7 +1291,7 @@ export function SplitInputRouter({
           aria-label={t('split-input-router-input-label')}
           aria-describedby={describedBy}
           placeholder={placeholder}
-          className="max-h-[120px] min-h-[36px] min-w-0 flex-1 resize-none rounded-md border border-borderSubtle bg-surface px-3 py-2 text-sm leading-5 text-textPrimary placeholder-textSecondary focus:border-accent focus:outline-none"
+          className="max-h-[120px] min-h-[36px] min-w-0 flex-1 resize-none rounded-md border border-borderSubtle bg-surface px-3 pb-[7px] pt-[9px] text-sm leading-5 text-textPrimary placeholder-textSecondary focus:border-accent focus:outline-none"
         />
 
         <Tooltip
@@ -1304,10 +1304,11 @@ export function SplitInputRouter({
             aria-describedby={describedBy}
             disabled={sendDisabled}
             onClick={() => void handleSubmit()}
-            style={ACCENT_FILL}
-            className={`${ACCENT_BUTTON} flex h-9 w-9 shrink-0 items-center justify-center disabled:cursor-not-allowed`}
+            style={sendDisabled ? undefined : ACCENT_FILL}
+            data-send-state={sendDisabled ? 'idle' : armedShare ? 'streak' : 'ready'}
+            className={`sn-send-btn ${sendDisabled ? 'glass-button' : ACCENT_BUTTON} flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] disabled:cursor-not-allowed`}
           >
-            <PaperPlaneTilt size={18} weight="bold" aria-hidden />
+            <PaperPlaneTilt size={18} weight={sendDisabled ? 'bold' : 'fill'} className="sn-send-plane" aria-hidden />
           </button>
         </Tooltip>
       </div>

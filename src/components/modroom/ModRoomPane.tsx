@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useCallback, useMemo, Fragment, useSyncExt
 import { flushSync } from 'react-dom';
 import type { ReactNode, MouseEvent, CSSProperties, ChangeEvent, ClipboardEvent, KeyboardEvent } from 'react';
 import { ShieldCheck, Paperclip, CornerUpLeft, Pencil } from 'lucide-react';
-import { PaperPlaneTilt, PencilSimple, X as PhX } from 'phosphor-react';
+import { PencilSimple, X as PhX } from 'phosphor-react';
+import { ComposerSendButton } from '../chat/ComposerSendButton';
 import { COMPOSER_STRIP, COMPOSER_STRIP_STYLE } from '../ui/glazeButtons';
 import { EmotePickerPanel, useSwappingSmiley } from '../chat/EmotePickerPanel';
 import { open as openExternal } from '@tauri-apps/plugin-shell';
@@ -1077,25 +1078,23 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
                   : t('mod-room-pane-placeholder-securing')
             }
             disabled={state !== 'connected' || !key}
-            className="glass-input max-h-28 min-h-[34px] w-full resize-none px-3 py-2 text-sm placeholder-textSecondary"
+            className="glass-input sn-composer-input max-h-28 min-h-[36px] w-full resize-none px-3 pb-[7px] pt-[9px] text-sm leading-[1.4]"
           />
           {spellRanges.length > 0 && (
             <SpellcheckUnderlay
               innerRef={spellUnderlayRef}
               text={draft}
               ranges={spellRanges}
-              className="px-3 py-2 text-sm"
+              className="px-3 pb-[7px] pt-[9px] text-sm leading-[1.4]"
             />
           )}
           </div>
-          <button
+          <ComposerSendButton
             onClick={() => void handleSend()}
             disabled={state !== 'connected' || !key || !draft.trim()}
+            ready={state === 'connected' && !!key && !!draft.trim()}
             aria-label={t('mod-room-pane-send')}
-            className="glass-button flex h-9 w-9 flex-shrink-0 items-center justify-center self-center rounded text-white transition-all duration-300 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <PaperPlaneTilt size={20} weight="bold" aria-hidden />
-          </button>
+          />
         </div>
       </div>
     </div>

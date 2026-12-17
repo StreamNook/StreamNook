@@ -87,6 +87,10 @@ const CSS_ROWS: Record<string, Row> = {
     d: 'instant-ok',
     why: 'a 180 ms press bump on the emote button that starts and ends at scale 1; Performance mode and Motion Off drop it',
   },
+  "styles/globals.css|.sn-send-btn[data-send-launch='true'] > .sn-send-plane": {
+    d: 'instant-ok',
+    why: 'a 260 ms send launch micro-impulse that starts and ends at rest; Performance mode, Reduced and Motion Off drop it',
+  },
   'styles/globals.css|.sn-aurora-1': { d: 'rest', cover: '.sn-aurora-1' },
   'styles/globals.css|.sn-aurora-2': { d: 'rest', cover: '.sn-aurora-2' },
   'styles/globals.css|.animate-heart-drop': { d: 'instant-ok' },

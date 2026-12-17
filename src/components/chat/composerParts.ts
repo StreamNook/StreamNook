@@ -7,6 +7,7 @@ import type { CSSProperties } from 'react';
 import type { ChatInputSettings } from '../../types';
 import type { RoomModeView } from '../../stores/chatConnectionStore';
 import { t as defaultT, type TranslateFn } from '../../i18n';
+import { summarizeRoomModes } from './roomModeSummary';
 
 /** What the composer's situation is, beyond your settings. */
 export interface ComposerSituation {
@@ -51,8 +52,9 @@ export function composerLook(
 ): ComposerLook {
   const roomModes = (prefs?.show_room_modes ?? true) && s.roomModes && s.roomModes.modes.length > 0 ? s.roomModes : null;
   const roomModesAsPrompt = prefs?.room_modes_style !== 'chip';
-  const roomModePrompt = roomModesAsPrompt ? (roomModes?.prompt ?? null) : null;
-  const roomModePromptShort = roomModesAsPrompt ? (roomModes?.prompt_short ?? null) : null;
+  const modeSummary = roomModes ? summarizeRoomModes(roomModes) : null;
+  const roomModePrompt = roomModesAsPrompt ? (modeSummary?.prompt ?? roomModes?.prompt ?? null) : null;
+  const roomModePromptShort = roomModesAsPrompt ? (modeSummary?.promptShort ?? roomModes?.prompt_short ?? null) : null;
   const full = !s.canSend
     ? s.provider === 'twitch'
       ? translate('chat-signin-banner')
@@ -112,6 +114,31 @@ export function composerLook(
 export const composerPaddingLeft = (sendAsPicker: boolean, emoteButton: boolean) =>
   `${sendAsPicker ? 74 : emoteButton ? 36 : 12}px`;
 
+export const COMPOSER_LINE_HEIGHT = 1.4;
+export const COMPOSER_MIN_HEIGHT_IN_SHELL = 34;
+export const COMPOSER_MIN_HEIGHT_STANDALONE = 36;
+
+/** Shared vertical padding for the composer textarea, hint layer, /remind
+ *  backdrop and spellcheck underlay so single-line text and caret sit
+ *  optically centered beside the inset deck icon at any chat font size. */
+export function composerVerticalPadding(
+  fontPx = 14,
+  inShell = true,
+  compactBottom = false,
+): { paddingTop: string; paddingBottom: string; minHeight: string } {
+  const minH = inShell ? COMPOSER_MIN_HEIGHT_IN_SHELL : COMPOSER_MIN_HEIGHT_STANDALONE;
+  const linePx = fontPx * COMPOSER_LINE_HEIGHT;
+  const halfSlack = Math.max(6, (minH - linePx) / 2);
+  // Latin cap-height sits ~0.8–1px above line-box geometric center due to descender room.
+  const top = Math.round((halfSlack + 1) * 2) / 2;
+  const bottom = compactBottom ? 4 : Math.max(4, Math.round((halfSlack - 1) * 2) / 2);
+  return {
+    paddingTop: `${top}px`,
+    paddingBottom: `${bottom}px`,
+    minHeight: `${minH}px`,
+  };
+}
+
 export function composerShellLook(o: {
   watchStreak: boolean;
   commandValid: boolean;
@@ -150,9 +177,12 @@ export function composerInputLook(o: {
   isCommand: boolean;
   paddingLeft: string;
   inShell?: boolean;
+  fontSizePx?: number;
+  compactBottom?: boolean;
 }): { className: string; style: CSSProperties } {
   const inShell = !!o.inShell;
-  const className = `sn-composer-input relative block w-full text-sm placeholder-textSecondary resize-none overflow-hidden scrollbar-thin leading-[1.4] self-center transition-all duration-300 ${
+  const vertical = composerVerticalPadding(o.fontSizePx, inShell, !!o.compactBottom);
+  const className = `sn-composer-input relative block w-full text-sm resize-none overflow-hidden scrollbar-thin leading-[1.4] self-center transition-all duration-300 ${
     inShell ? 'bg-transparent border-0 outline-none focus:outline-none' : o.remindOverlay ? '' : 'glass-input'
   } ${
     o.watchStreak
@@ -164,10 +194,10 @@ export function composerInputLook(o: {
       : ''
   }`;
   const style: CSSProperties = {
-    minHeight: inShell ? '34px' : '36px',
+    minHeight: vertical.minHeight,
     maxHeight: '120px',
-    paddingTop: '8px',
-    paddingBottom: '8px',
+    paddingTop: vertical.paddingTop,
+    paddingBottom: vertical.paddingBottom,
     paddingLeft: o.paddingLeft,
     paddingRight: 'var(--sn-room-pad, 12px)',
     ...(o.remindOverlay
@@ -204,9 +234,34 @@ export function composerInputLook(o: {
   return { className, style };
 }
 
+export type SendVisualState = 'idle' | 'locked' | 'ready' | 'reply' | 'command' | 'cheer' | 'streak' | 'slow';
+
+export function resolveSendVisualState(o: {
+  disabled: boolean;
+  ready: boolean;
+  locked?: boolean;
+  watchStreak?: boolean;
+  resub?: boolean;
+  commandValid?: boolean;
+  replyTint?: string;
+  cheerActive?: boolean;
+  slowRemaining?: number;
+  restricted?: boolean;
+}): SendVisualState {
+  if (o.restricted) return 'idle';
+  if (o.locked) return 'locked';
+  if (!o.watchStreak && (o.slowRemaining ?? 0) > 0) return 'slow';
+  if (o.disabled || !o.ready) return 'idle';
+  if (o.watchStreak || o.resub) return 'streak';
+  if (o.cheerActive) return 'cheer';
+  if (o.commandValid) return 'command';
+  if (o.replyTint) return 'reply';
+  return 'ready';
+}
+
 /** The Send button's look. */
 export const sendButtonClass = (watchStreak: boolean) =>
-  `sn-composer-tool flex-shrink-0 flex items-center justify-center self-center w-9 h-9 text-white rounded transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed ${
-    watchStreak ? 'bg-amber-500 hover:bg-amber-400 shadow-[0_0_12px_color-mix(in_srgb,var(--color-warning)_30%,transparent)]' : 'glass-button'
+  `sn-send-btn sn-composer-tool relative flex-shrink-0 flex items-center justify-center self-center w-9 h-9 rounded-[10px] disabled:cursor-not-allowed ${
+    watchStreak ? 'sn-send-btn--streak text-white' : 'glass-button text-white'
   }`;
 
