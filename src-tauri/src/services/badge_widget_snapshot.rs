@@ -963,7 +963,14 @@ pub async fn build_widget_snapshot(
 
 #[cfg(any(target_os = "android", test))]
 pub async fn build_widget_snapshot_headless(include_emotes: bool) -> WidgetSnapshot {
+    #[cfg(mobile)]
     let settings = crate::services::live_poll::poll::read_settings();
+    #[cfg(not(mobile))]
+    let settings = crate::services::twitch_service::get_app_data_dir()
+        .ok()
+        .and_then(|d| std::fs::read_to_string(d.join("settings.json")).ok())
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .unwrap_or(serde_json::Value::Null);
     let app_language = settings
         .get("app_language")
         .and_then(|v| v.as_str())

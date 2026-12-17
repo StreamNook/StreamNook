@@ -413,14 +413,19 @@ fn parse_date_range_meta(input: &str, current_year: i32) -> Option<(WindowRun, b
 
     // Same-month range: "Dec 1-12", "December 3-15", "April 1-4, 2025",
     // "June 28-29".
-    same_month_range(text, current_year)
+    same_month_range_meta(text, current_year)
+}
+
+#[cfg(test)]
+fn same_month_range(text: &str, current_year: i32) -> Option<WindowRun> {
+    same_month_range_meta(text, current_year).map(|(r, _)| r)
 }
 
 /// `MONTH DAY JOIN DAY` not followed by another `MONTH DAY`, with an optional
 /// trailing year. The follow-up check is what stops this eating the first half
 /// of a cross-month range the branch above declined. The second day is tried
 /// longest first and then shorter, the order a backtracking engine would try.
-fn same_month_range(text: &str, current_year: i32) -> Option<(WindowRun, bool)> {
+fn same_month_range_meta(text: &str, current_year: i32) -> Option<(WindowRun, bool)> {
     let mut from = 0;
     while from <= text.len() {
         let c = SAME_MONTH_HEAD.captures_at(text, from)?;
