@@ -128,7 +128,7 @@ export default function EmotePaletteWindow() {
   // Escape closes it, unless it is clearing the search box.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
       const el = e.target as HTMLInputElement | null;
       if (el?.tagName === 'INPUT' && el.value) return;
       void getCurrentWindow().close();

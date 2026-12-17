@@ -1417,6 +1417,8 @@ export interface LiveNotificationSettings {
   show_prediction_notifications?: boolean;
   // A notification when Emote Chests arrive (Rust services/legendary_season.rs). Desktop.
   show_legendary_chest_notifications?: boolean;
+  /** A new emote you can earn appeared, or one you started closes within a day (Rust services/emote_alerts.rs). On by default. */
+  show_emote_drop_notifications?: boolean;
   use_dynamic_island?: boolean;
   use_toast?: boolean;
   // System notifications: Windows / macOS / Linux desktop notifications while
@@ -3458,14 +3460,14 @@ export interface DropsStatistics {
   channel_points_history: ChannelPointsClaim[];
 }
 
-export type NotificationType = 'live' | 'whisper' | 'system' | 'update' | 'drops' | 'channel_points' | 'badge' | 'gift_sub' | 'twitch_reward' | 'membership_gift';
+export type NotificationType = 'live' | 'whisper' | 'system' | 'update' | 'drops' | 'channel_points' | 'badge' | 'gift_sub' | 'twitch_reward' | 'membership_gift' | 'legendary';
 
 export interface DynamicIslandNotification {
   id: string;
   type: NotificationType;
   timestamp: number;
   read: boolean;
-  data: LiveNotificationData | WhisperNotificationData | SystemNotificationData | UpdateNotificationData | DropsNotificationData | ChannelPointsNotificationData | BadgeNotificationData | GiftSubNotificationData | TwitchRewardNotificationData | MembershipGiftNotificationData;
+  data: LiveNotificationData | WhisperNotificationData | SystemNotificationData | UpdateNotificationData | DropsNotificationData | ChannelPointsNotificationData | BadgeNotificationData | GiftSubNotificationData | TwitchRewardNotificationData | MembershipGiftNotificationData | LegendaryChestsNotificationData;
 }
 
 /** One run of a gift-sub sentence. Twitch sends the body as markdown with
@@ -3493,6 +3495,13 @@ export interface MembershipGiftNotificationData {
   billingResumesAt?: string | null;
   /** The sentence Rust built for this gift. */
   bodyPlain?: string;
+}
+
+/** Emote Chests are waiting, or opened results are held (Rust words the line).
+ *  `channel` is the Twitch login a click opens when no Twitch chat is up. */
+export interface LegendaryChestsNotificationData {
+  line: string;
+  channel: string | null;
 }
 
 /** A reward Twitch named for your account (badge earned, drop reward), off

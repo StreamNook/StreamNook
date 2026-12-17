@@ -56,6 +56,9 @@ import {
   type PersonalOverride,
 } from '../../services/emoteMatch';
 import { EmoteCreditLine } from './EmoteCreditLine';
+import { LegendaryCollection } from './LegendaryCollection';
+import { LegendaryEntryButton } from './LegendaryEntry';
+import { useLegendaryStore } from '../../stores/legendaryStore';
 import { useLocale, useT, type TranslateFn } from '../../i18n';
 import {
   getGifPickerStatus,
@@ -621,6 +624,11 @@ export interface EmotePickerPanelProps {
   /** The Images section (upload a picture, its link goes in the box). Off
    *  where there is no message to put it in (the mod room). */
   images?: boolean;
+  /** Open and Share in the Emote Collection. Off where a pick never posts to
+   *  the channel's chat (the mod room). */
+  chestActions?: boolean;
+  /** Bumped to open the Emote Collection (a chest notice, the phone's strip). */
+  collectionRequest?: number;
 }
 
 /** The popover's height when the room above the message box allows it. */
@@ -659,6 +667,8 @@ function EmotePickerPanelView({
   commands,
   gifs: gifsSection = true,
   images = false,
+  chestActions = true,
+  collectionRequest = 0,
 }: EmotePickerPanelProps) {
   const { revision: localeRevision, t: translate } = useLocale();
   const pickerProvider = isWhisper ? 'whisper' : isTwitch ? 'twitch' : isKick ? 'kick' : isYouTube ? 'youtube' : null;
@@ -670,6 +680,9 @@ function EmotePickerPanelView({
     isYouTube,
     hasPickerProvider: !!pickerProvider,
   });
+  const legendaryStatus = useLegendaryStore((s) => s.status);
+  const legendaryEntry = isTwitch && !isWhisper && !!channelLogin && !!legendaryStatus?.can_show_entry;
+  const legendaryWaiting = legendaryEntry && !!legendaryStatus?.results_waiting;
 
   const [mounted, setMounted] = useState(open);
   const [fullyClosed, setFullyClosed] = useState(!open);
@@ -677,7 +690,7 @@ function EmotePickerPanelView({
   // (adjust-state-on-prop-change), so the first open frame already has it.
   const [seenOpen, setSeenOpen] = useState(open);
   // Commands and Images are detours: every open starts back on the emotes.
-  const [detour, setDetour] = useState<'commands' | 'images' | null>(null);
+  const [detour, setDetour] = useState<'commands' | 'images' | 'collection' | null>(null);
   const showImages = useAppStore((s) => s.settings.chat_input?.image_uploader?.show_in_menu) ?? true;
   const imagesOn = images && showImages;
   const coldOpening = open && !seenOpen && !mounted;
@@ -686,8 +699,13 @@ function EmotePickerPanelView({
     if (open) {
       setMounted(true);
       setFullyClosed(false);
-      setDetour(null);
+      setDetour(legendaryWaiting ? 'collection' : null);
     }
+  }
+  const [seenCollectionRequest, setSeenCollectionRequest] = useState(collectionRequest);
+  if (collectionRequest !== seenCollectionRequest) {
+    setSeenCollectionRequest(collectionRequest);
+    if (legendaryEntry) setDetour('collection');
   }
   const releasePicker = useCallback(() => setMounted(false), []);
   usePickerKeepWarm(mounted && !open && fullyClosed, releasePicker);
@@ -837,9 +855,11 @@ function EmotePickerPanelView({
   // (`emote_picker`), asked again whenever the tab, the search, the room's set
   // or your favorites change. YouTube emoji are not in Rust's set yet, so the
   // YouTube tab still groups its own below.
-  type Section = 'emotes' | 'gifs' | 'images' | 'commands';
+  type Section = 'emotes' | 'gifs' | 'images' | 'commands' | 'collection';
   const section: Section =
-    detour === 'commands' && commands
+    detour === 'collection' && legendaryEntry
+      ? 'collection'
+      : detour === 'commands' && commands
       ? 'commands'
       : detour === 'images' && imagesOn
         ? 'images'
@@ -1360,11 +1380,20 @@ function EmotePickerPanelView({
     >
       {section === 'commands' && commands && <CommandBrowser {...commands} onClose={onClose} />}
       {section === 'images' && <ImageUploadSection onInsert={(link) => onInsert(link)} />}
+      {section === 'collection' && (
+        <LegendaryCollection
+          open={open}
+          channelId={channelId ?? null}
+          chestActions={chestActions}
+          onBack={() => setDetour(null)}
+          onInsert={(text) => onInsert(text)}
+        />
+      )}
       {/* Kept mounted (only hidden) under Commands and Images, so the grid's
           scroll listener and lazy blocks survive a trip there and back. */}
       <div
         className="flex min-h-0 flex-1 flex-col"
-        style={section === 'commands' || section === 'images' ? { display: 'none' } : undefined}
+        style={section === 'commands' || section === 'images' || section === 'collection' ? { display: 'none' } : undefined}
       >
       <div className={IS_MOBILE ? 'px-2 pt-2 pb-1.5' : 'p-2 border-b border-white/[0.06]'}>
         <div className="flex items-center gap-1.5">
@@ -1405,6 +1434,9 @@ function EmotePickerPanelView({
                 </span>
               )}
             </div>
+          )}
+          {legendaryEntry && legendaryStatus && (
+            <LegendaryEntryButton status={legendaryStatus} onOpen={() => setDetour('collection')} />
           )}
           {onPopOut && (
             <Tooltip content={translate('emote-menu-pop-out')} side="top">
@@ -1860,7 +1892,9 @@ function EmotePickerPanelView({
         )}
       </div>
       </div>
-      {sections.length > 1 && <MenuSwitcher label={translate('emote-menu-switch-label')} tabs={sections} value={section} onChange={pickSection} />}
+      {sections.length > 1 && (
+        <MenuSwitcher label={translate('emote-menu-switch-label')} tabs={sections} value={section === 'collection' ? 'emotes' : section} onChange={pickSection} />
+      )}
     </motion.div>
   );
 }

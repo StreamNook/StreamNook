@@ -13,6 +13,11 @@ import { ISLAND_COLLAPSE_MS, islandCollapsesOn, islandOpenLayers, islandZIndex }
 import { useBadgeSpotlightStore } from '../stores/badgeSpotlightStore';
 import { requestChangelog } from '../utils/changelogEvents';
 import { requestWallet } from '../utils/walletRequest';
+import { openLegendaryCollection, watchedTwitchLogin } from '../stores/legendaryStore';
+import { useT } from '../i18n';
+import { EmoteChestGlyph } from './icons/EmoteChestGlyph';
+import { legendaryIslandEntry } from '../services/legendaryChests';
+import { useLegendaryChestsWaiting } from '../hooks/useLegendaryChestsWaiting';
 import { openMentionInMain } from '../stores/mentionJumpStore';
 import {
     openNoticeAction,
@@ -88,6 +93,7 @@ import type {
     GiftSubNotificationData,
     TwitchRewardNotificationData,
     MembershipGiftNotificationData,
+    LegendaryChestsNotificationData,
     MentionEntry,
     MentionKind,
     WhisperRowMeta,
@@ -308,6 +314,8 @@ const NOTICE_DEPS: NoticeDeps = {
     openBadges: () => useAppStore.getState().setShowBadgesOverlay(true),
     requestChangelog,
     requestWallet,
+    currentTwitchChatLogin: () => watchedTwitchLogin() ?? undefined,
+    requestLegendary: (channel) => openLegendaryCollection(channel ? { login: channel } : {}),
     settingsTabAllowed: (tab) => SETTINGS_TABS_FROM_NOTICES.includes(tab as SettingsTab),
     openSettings: (tab) => useAppStore.getState().openSettings(tab as SettingsTab),
     openMention: (id, channel, opened) => openMentionInMain(id, channel, opened),
@@ -361,6 +369,8 @@ const getPreviewText = (n: IslandItem): string => {
             return (n.data as TwitchRewardNotificationData).body_plain;
         case 'membership_gift':
             return 'You were given a StreamNook membership';
+        case 'legendary':
+            return (n.data as LegendaryChestsNotificationData).line;
         case 'system':
             return (n.data as SystemNotificationData).message;
         default:
@@ -447,6 +457,8 @@ const renderPreviewIcon = (n: IslandItem): React.ReactNode => {
         }
         case 'membership_gift':
             return <Sparkle size={11} className="text-amber-400 flex-shrink-0" weight="fill" />;
+        case 'legendary':
+            return <EmoteChestGlyph size={11} className="text-purple-300 flex-shrink-0" />;
         case 'system': {
             const d = n.data as SystemNotificationData;
             // Same order the row uses, for the same reason: a face beats a
@@ -514,6 +526,7 @@ const DynamicIsland = () => {
     // fields drive re-renders.
     const { startStream, openWhisperWithUser, openSettings, addToast, setShowDropsOverlay, setShowBadgesOverlay } = useAppStore.getState();
     const settings = useAppStore((s) => s.settings);
+    const say = useT();
     const isSettingsOpen = useAppStore((s) => s.isSettingsOpen);
     const isPlayerFullscreen = useAppStore((s) => s.isPlayerFullscreen);
     const spotlightOpen = useBadgeSpotlightStore((s) => s.badge !== null);
@@ -639,6 +652,7 @@ const DynamicIsland = () => {
     const showBadgeNotifications = settings.live_notifications?.show_badge_notifications ?? true;
     const showGiftSubNotifications = settings.live_notifications?.show_gift_sub_notifications ?? true;
     const showTwitchRewardNotifications = settings.live_notifications?.show_twitch_reward_notifications ?? true;
+    const showLegendaryChestNotifications = settings.live_notifications?.show_legendary_chest_notifications ?? true;
     const useDynamicIsland = settings.live_notifications?.use_dynamic_island ?? true;
     const useToast = settings.live_notifications?.use_toast ?? true;
 
@@ -1441,6 +1455,20 @@ const DynamicIsland = () => {
         };
     }, [addNotification, playNotificationSound, notificationsEnabled, soundEnabled, useDynamicIsland, useToast, addToast, openSettings, mirrorNotification]);
 
+    useLegendaryChestsWaiting(!IS_MOBILE, (notice) => {
+        if (!notificationsEnabled || !showLegendaryChestNotifications) return;
+        if (useDynamicIsland) addNotification(legendaryIslandEntry(notice, Date.now()));
+        if (soundEnabled) playNotificationSound();
+        if (useToast) {
+            addToast(
+                notice.line,
+                'info',
+                { label: say('legendary-open'), onClick: () => openNoticeAction(notice.action, () => {}, NOTICE_DEPS) },
+                { skipIsland: true },
+            );
+        }
+    });
+
     useEffect(() => {
         const unlisten = listen<DropClaimedEvent>('drop-claimed', (event) => {
             if (!notificationsEnabled || !showDropsNotifications) return;
@@ -1894,6 +1922,13 @@ const DynamicIsland = () => {
             setIsExpanded(false);
         } else if (notification.type === 'membership_gift') {
             openSettings('Profile');
+            setIsExpanded(false);
+        } else if (notification.type === 'legendary') {
+            openNoticeAction(
+                { type: 'legendary', channel: (notification.data as LegendaryChestsNotificationData).channel },
+                () => {},
+                NOTICE_DEPS,
+            );
             setIsExpanded(false);
         } else if (notification.type === 'update') {
             // The changelog on the NEW version's notes, with Install beside
@@ -2879,6 +2914,24 @@ const DynamicIsland = () => {
                                                                         ?? ((notification.data as MembershipGiftNotificationData).permanent
                                                                             ? 'Somebody gave you a membership. It does not expire.'
                                                                             : 'Somebody gave you a membership. Your perks are active now.')}
+                                                                </p>
+                                                            </div>
+                                                        </>
+                                                    ) : notification.type === 'legendary' ? (
+                                                        <>
+                                                            <div className="relative flex-shrink-0">
+                                                                <div className="sn-notif-glyph">
+                                                                    <EmoteChestGlyph size={21} className="text-purple-300" />
+                                                                </div>
+                                                            </div>
+                                                            <div className="flex-1 min-w-0">
+                                                                <div className="flex items-center gap-2">
+                                                                    <span className="text-white text-sm font-semibold truncate">
+                                                                        {say('legendary-notice-title')}
+                                                                    </span>
+                                                                </div>
+                                                                <p className="text-white/50 text-sm line-clamp-2 mt-0.5">
+                                                                    {(notification.data as LegendaryChestsNotificationData).line}
                                                                 </p>
                                                             </div>
                                                         </>

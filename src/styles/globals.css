@@ -5323,6 +5323,165 @@ html[data-theme-tone='light'] {
   background-size: 100% 100%;
 }
 
+:root {
+  --sn-legendary-band-tint: 6%;
+  --sn-legendary-band-edge: 22%;
+  --sn-legendary-band-glow: 10%;
+  --sn-legendary-divine-base: 14%;
+  --sn-legendary-locked-tint: 12%;
+  --sn-legendary-locked-ground: 7%;
+  --sn-legendary-locked-edge: 22%;
+  --sn-legendary-locked-shade: rgba(0, 0, 0, 0.25);
+  --sn-legendary-sheen-period: 6s;
+  --sn-legendary-fill-ms: 600ms;
+  --sn-legendary-meter-h: 6px;
+  --sn-legendary-foil-ms: 1100ms;
+}
+.sn-legendary-band[data-tier='uncommon'],
+.sn-legendary-locked[data-tier='uncommon'] {
+  --sn-legendary-ink: var(--legendary-uncommon);
+}
+.sn-legendary-band[data-tier='rare'],
+.sn-legendary-locked[data-tier='rare'] {
+  --sn-legendary-ink: var(--legendary-rare);
+}
+.sn-legendary-band[data-tier='epic'],
+.sn-legendary-locked[data-tier='epic'] {
+  --sn-legendary-ink: var(--legendary-epic);
+}
+.sn-legendary-band[data-tier='divine'],
+.sn-legendary-locked[data-tier='divine'] {
+  --sn-legendary-ink: var(--legendary-divine);
+}
+.sn-legendary-band[data-tier] {
+  background-color: color-mix(in srgb, var(--sn-legendary-ink) var(--sn-legendary-band-tint), transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--sn-legendary-ink) var(--sn-legendary-band-edge), transparent),
+    inset 0 0 14px color-mix(in srgb, var(--sn-legendary-ink) var(--sn-legendary-band-glow), transparent);
+}
+.sn-legendary-band[data-tier='divine'] {
+  background-image: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--sn-legendary-ink) var(--sn-legendary-divine-base), transparent),
+    transparent 70%
+  );
+}
+.sn-legendary-locked[data-tier] {
+  background-color: color-mix(
+    in srgb,
+    var(--sn-legendary-ink) var(--sn-legendary-locked-tint),
+    color-mix(in srgb, var(--color-text-primary) var(--sn-legendary-locked-ground), transparent)
+  );
+  box-shadow:
+    inset 0 1px 2px var(--sn-legendary-locked-shade),
+    inset 0 0 0 1px color-mix(in srgb, var(--sn-legendary-ink) var(--sn-legendary-locked-edge), transparent);
+}
+.sn-legendary-silhouette,
+.sn-legendary-fill {
+  filter: brightness(0) drop-shadow(0 0 0.5px var(--sn-legendary-ink))
+    drop-shadow(0 0 1px color-mix(in srgb, var(--sn-legendary-ink) 70%, transparent));
+}
+.sn-legendary-sheen {
+  filter: brightness(0) drop-shadow(0 0 1px var(--legendary-divine)) drop-shadow(0 0 1.5px var(--legendary-divine));
+  opacity: 0;
+  will-change: opacity;
+  animation: sn-legendary-sheen var(--sn-legendary-sheen-period) ease-in-out 1.2s infinite;
+}
+@keyframes sn-legendary-sheen {
+  0%,
+  68%,
+  100% {
+    opacity: 0;
+  }
+  82% {
+    opacity: 0.8;
+  }
+}
+.sn-legendary-fill {
+  opacity: 0;
+  animation: sn-legendary-fill var(--sn-legendary-fill-ms) cubic-bezier(0.2, 0.8, 0.2, 1) 180ms both;
+}
+.sn-legendary-meter {
+  position: relative;
+  height: var(--sn-legendary-meter-h);
+  padding: 1px;
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+}
+.sn-legendary-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--color-accent);
+  transform-origin: left center;
+  transition: transform 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-motion='off'] .sn-legendary-meter-fill,
+html[data-motion='reduced'] .sn-legendary-meter-fill,
+html[data-sn-perf] .sn-legendary-meter-fill {
+  transition: none;
+}
+@keyframes sn-legendary-fill {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.sn-legendary-foil {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.sn-legendary-foil::after {
+  content: '';
+  position: absolute;
+  inset: -20% -60%;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 38%,
+    color-mix(in srgb, var(--legendary-divine) 40%, transparent) 47%,
+    rgba(255, 255, 255, 0.5) 50%,
+    color-mix(in srgb, var(--legendary-divine) 40%, transparent) 53%,
+    transparent 62%
+  );
+  opacity: 0;
+  transform: translateX(-60%);
+  animation: sn-legendary-foil var(--sn-legendary-foil-ms) cubic-bezier(0.2, 0.8, 0.2, 1) 180ms 1 both;
+}
+@keyframes sn-legendary-foil {
+  0% {
+    opacity: 0;
+    transform: translateX(-60%);
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(60%);
+  }
+}
+html[data-motion='off'] .sn-legendary-sheen,
+html[data-motion='reduced'] .sn-legendary-sheen,
+html[data-sn-perf] .sn-legendary-sheen,
+html[data-motion='off'] .sn-legendary-foil::after,
+html[data-motion='reduced'] .sn-legendary-foil::after,
+html[data-sn-perf] .sn-legendary-foil::after {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sn-legendary-sheen,
+  .sn-legendary-foil::after {
+    animation: none;
+  }
+}
+
 /* Redemption style Solid and Edge (SN-281). Both paint with background-image
    (a flat one-stop gradient), as the banded style does, so the row's
    hover:bg-glass background-color never fights them. Edge draws its bar as an

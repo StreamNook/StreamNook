@@ -44,6 +44,7 @@ import { MobileSheet } from '../ui/MobileSheet';
 import { MobileCommandSheet } from './MobileCommandSheet';
 import { applySlashOutcome, handleSlashCommand, runSlashCommand, type SlashOutcome } from '../../utils/commandHandler';
 import { StreakBanners, type ArmedShare } from './StreakBanners';
+import { LegendaryStrip } from './LegendaryStrip';
 import type { ChatWarningView, RoomModeKind, RoomModeView, SendChannelOutcome } from '../../stores/chatConnectionStore';
 import { WarningBox } from './WarningBox';
 import type { ProviderId } from '../../types/providers';
@@ -57,6 +58,7 @@ import { accountChanged, useStreamManager, useTwitchAccount } from '../../servic
 import { acceptsComposerEvent, managesHere, type PaneEventDetail } from '../../components/chat/managerStore';
 import { useHiddenPinWaiting, usePinsOpen } from '../watch/pinsOpen';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useLegendaryCollectionAsk } from '../../stores/legendaryStore';
 import { measureText, pickFittingText } from './placeholderFit';
 import { PhoneHintLayer, RoomDeckFace } from '../../components/chat/ComposerDeck';
 import { phoneHints, useGifsOffered } from '../../components/chat/composerHints';
@@ -378,6 +380,18 @@ const MobileChatInputImpl: React.FC<Props> = ({
     const f = visibleComposer.current.fold;
     if (f && !f.open) flushSync(() => f.onOpen());
   }, []);
+  const [collectionAsk, setCollectionAsk] = useState(0);
+  const showCollectionHere = () => {
+    unfold();
+    setPointsOpen(false);
+    inputRef.current?.blur();
+    setEmotesOpen(true);
+    setCollectionAsk((n) => n + 1);
+  };
+  useLegendaryCollectionAsk(
+    isTwitch && channel && !restriction ? { channelId: channelId ?? null, login: channel } : null,
+    showCollectionHere,
+  );
   // The pane starts a reply from inside a touch handler and calls this there, so the keyboard
   // rises with it. In an emote-only room the emote panel is how one types, so it opens instead.
   const emoteOnly = gating.blocked === 'emote_only';
@@ -916,6 +930,9 @@ const MobileChatInputImpl: React.FC<Props> = ({
           focusComposer={() => inputRef.current?.focus()}
         />
       )}
+      {!folded && !restriction && !shareArmed && isTwitch && !!channel && (
+        <LegendaryStrip onOpen={showCollectionHere} />
+      )}
       {gating.warning && channelId && <WarningBox warning={gating.warning} roomId={channelId} />}
       {folded ? (
         <div className="flex justify-end px-2.5 pt-2">
@@ -1376,6 +1393,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
           isLoadingEmotes={!emotes}
           onInsert={insertEmote}
           images={provider !== 'tiktok'}
+          collectionRequest={collectionAsk}
           className={PANEL_CLASS}
         />
       </div>

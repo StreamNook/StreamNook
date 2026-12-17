@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { AtSign, Award, Download, MessageCircle, Radio, X } from 'lucide-react';
-import { Diamond, Gift, Package, Sparkle } from 'phosphor-react';
+import { Gift, Package, Sparkle } from 'phosphor-react';
+import { EmoteChestGlyph } from '../icons/EmoteChestGlyph';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
@@ -53,7 +54,7 @@ const KIND_GLYPH: Record<MirroredNoticeKind, React.ReactNode> = {
   twitch_reward: <Award size={18} className="text-cyan-400" />,
   membership_gift: <Sparkle size={18} className="text-amber-400" weight="fill" />,
   mention: <AtSign size={18} className="text-accent" />,
-  legendary_chests: <Diamond size={18} className="text-accent" weight="fill" />,
+  legendary_chests: <EmoteChestGlyph size={18} className="text-purple-300" />,
 };
 
 function MirroredCard({ notice, onDone }: { notice: MirroredNotice; onDone: (id: string) => void }) {
