@@ -853,6 +853,13 @@ pub async fn fetch(client: &reqwest::Client, token: &str, device_id: &str, sessi
 /// Inventory rows for the campaigns the viewer has started, the same shape the
 /// standard inventory builds, so the Inventory tab and the phone list them.
 pub fn inventory_items(campaigns: &[DropCampaign]) -> Vec<crate::models::drops::InventoryItem> {
+    inventory_items_at(campaigns, Utc::now())
+}
+
+pub fn inventory_items_at(
+    campaigns: &[DropCampaign],
+    now: DateTime<Utc>,
+) -> Vec<crate::models::drops::InventoryItem> {
     campaigns
         .iter()
         .filter(|c| c.time_based_drops.iter().any(|d| d.progress.is_some()))
@@ -884,9 +891,10 @@ pub fn inventory_items(campaigns: &[DropCampaign]) -> Vec<crate::models::drops::
                     _ => 0.0,
                 })
                 .sum();
+            let status = crate::services::drops_service::campaign_status(None, c.start_at, c.end_at, now);
             crate::models::drops::InventoryItem {
                 campaign: c.clone(),
-                status: crate::models::drops::CampaignStatus::Active,
+                status,
                 progress_percentage: if total > 0 { done / total as f32 * 100.0 } else { 0.0 },
                 total_drops: total,
                 claimed_drops: claimed,
