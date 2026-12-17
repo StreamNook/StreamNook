@@ -477,6 +477,8 @@ fn apply_loaded_settings(settings: &Settings) {
     services::mention_watch::client::seed(settings);
     services::whisper_inbox::refresh_settings(settings);
     services::hidden_channels::refresh(settings);
+    #[cfg(mobile)]
+    services::ad_bypass::seed_settings(&settings.video_player);
 }
 
 /// Load settings from the custom location in the same directory as cache

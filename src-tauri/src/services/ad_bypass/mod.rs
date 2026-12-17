@@ -192,6 +192,10 @@ pub async fn resolve_master(
     }
 
     ENABLED.store(settings.ad_bypass_enabled, Ordering::Relaxed);
+    {
+        let mut guard = LAST_MOBILE_SETTING.lock().unwrap_or_else(|e| e.into_inner());
+        guard.get_or_insert_with(|| (settings.ad_bypass_enabled, settings.ad_bypass_proxies.trim().to_string()));
+    }
     if !settings.ad_bypass_enabled {
         stand_down();
         return None;
@@ -371,34 +375,90 @@ pub(crate) fn stand_down() {
 
 static LAST_MOBILE_SETTING: Mutex<Option<(bool, String)>> = Mutex::new(None);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RefreshAction {
+    Noop,
+    StandDownOnly,
+    HotSwap,
+}
+
+fn record_mobile_setting(video: &VideoPlayerSettings, seed_only: bool) -> bool {
+    let next = (video.ad_bypass_enabled, video.ad_bypass_proxies.trim().to_string());
+    let mut guard = LAST_MOBILE_SETTING.lock().unwrap_or_else(|e| e.into_inner());
+    if seed_only {
+        *guard = Some(next);
+        return false;
+    }
+    let changed = guard.as_ref().is_some_and(|prev| *prev != next);
+    *guard = Some(next);
+    changed
+}
+
+/// Pure decision helper for `refresh_settings`: preserves SN-40 vertical
+/// stand-down even across unrelated settings saves, and skips swaps on
+/// non-Twitch, entitled, or vertical streams.
+fn decide_refresh(
+    video: &VideoPlayerSettings,
+    changed: bool,
+    solo_active: bool,
+    is_twitch: bool,
+    entitled: bool,
+    is_vertical: bool,
+) -> RefreshAction {
+    if !is_vertical {
+        ENABLED.store(video.ad_bypass_enabled, Ordering::Relaxed);
+    }
+    if !changed {
+        return RefreshAction::Noop;
+    }
+    if !video.ad_bypass_enabled {
+        stand_down();
+        if !solo_active || !is_twitch || entitled || is_vertical {
+            return RefreshAction::StandDownOnly;
+        }
+        return RefreshAction::HotSwap;
+    }
+    if !solo_active || !is_twitch || entitled || is_vertical {
+        return RefreshAction::Noop;
+    }
+    RefreshAction::HotSwap
+}
+
+/// Seed the last-known mobile Ad-Free setting at app startup without triggering
+/// a swap, so the very first toggle or custom-relay edit in a session fires.
+pub(crate) fn seed_settings(video: &VideoPlayerSettings) {
+    record_mobile_setting(video, true);
+    ENABLED.store(video.ad_bypass_enabled, Ordering::Relaxed);
+}
+
 /// Apply live mobile Ad-Free settings changes (`ad_bypass_enabled` or
 /// `ad_bypass_proxies`) to any active solo Twitch stream without waiting for
 /// the viewer to restart playback.
 #[cfg(mobile)]
 pub(crate) fn refresh_settings(video: &VideoPlayerSettings) {
-    let next = (video.ad_bypass_enabled, video.ad_bypass_proxies.trim().to_string());
-    let changed = {
-        let mut guard = LAST_MOBILE_SETTING.lock().unwrap_or_else(|e| e.into_inner());
-        let changed = guard.as_ref().is_some_and(|prev| *prev != next);
-        *guard = Some(next.clone());
-        changed
+    let changed = record_mobile_setting(video, false);
+    let solo_active = crate::services::stream_server::solo_session_active();
+    let is_twitch =
+        crate::services::stream_server::upstream_profile() == crate::services::stream_server::UpstreamProfile::Twitch;
+    let channel = if solo_active && is_twitch {
+        crate::services::stream_server::solo_channel()
+    } else {
+        None
     };
-    ENABLED.store(video.ad_bypass_enabled, Ordering::Relaxed);
-    if !changed {
+    let active_status = channel
+        .as_deref()
+        .and_then(crate::services::auth_proxy::get_status);
+    let entitled = active_status.as_ref().is_some_and(|s| s.entitled);
+    let is_vertical = active_status
+        .as_ref()
+        .and_then(|s| s.reason.as_deref())
+        == Some("vertical");
+    if decide_refresh(video, changed, solo_active, is_twitch, entitled, is_vertical)
+        != RefreshAction::HotSwap
+    {
         return;
     }
-    if !video.ad_bypass_enabled {
-        stand_down();
-    }
-    if !crate::services::stream_server::solo_session_active() {
-        return;
-    }
-    let Some(channel) = crate::services::stream_server::solo_channel() else {
-        return;
-    };
-    if crate::services::auth_proxy::get_status(&channel).is_some_and(|s| s.entitled) {
-        return;
-    }
+    let Some(channel) = channel else { return };
     let Some(app) = crate::services::stream_server::app_handle() else {
         return;
     };
@@ -547,8 +607,11 @@ mod tests {
         assert!(!coasting().served_real && coasting().behind_since.is_none());
     }
 
+    static TEST_STATE_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn a_vertical_start_stands_the_relay_session_down() {
+        let _guard = TEST_STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         // A landscape start was relayed: relay in use, pivot armed, stripping on.
         ENABLED.store(true, Ordering::Relaxed);
         ACTIVE.store(true, Ordering::Relaxed);
@@ -572,6 +635,91 @@ mod tests {
         let all_ads = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:10\n\
 #EXTINF:2.0,Amazon|1\nhttps://cdn/ad0.ts\n#EXTINF:2.0,Amazon|2\nhttps://cdn/ad1.ts\n";
         assert_eq!(filter_and_escalate(all_ads), all_ads);
+    }
+
+    #[test]
+    fn seed_settings_allows_first_toggle_and_skips_identical_saves() {
+        let _guard = TEST_STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut video = VideoPlayerSettings::default();
+        video.ad_bypass_enabled = true;
+        video.ad_bypass_proxies = String::new();
+        seed_settings(&video);
+        assert!(enabled());
+
+        // Identical save (e.g. an unrelated preference changed) must not trigger a swap.
+        assert!(!record_mobile_setting(&video, false));
+        assert_eq!(
+            decide_refresh(&video, false, true, true, false, false),
+            RefreshAction::Noop
+        );
+
+        // Very first toggle in the session must be detected and trigger a hot-swap.
+        video.ad_bypass_enabled = false;
+        assert!(record_mobile_setting(&video, false));
+        assert_eq!(
+            decide_refresh(&video, true, true, true, false, false),
+            RefreshAction::HotSwap
+        );
+        assert!(!enabled());
+
+        // Custom relay edit while enabled also triggers a hot-swap.
+        video.ad_bypass_enabled = true;
+        video.ad_bypass_proxies = "https://custom.relay.test".into();
+        assert!(record_mobile_setting(&video, false));
+        assert_eq!(
+            decide_refresh(&video, true, true, true, false, false),
+            RefreshAction::HotSwap
+        );
+        assert!(enabled());
+    }
+
+    #[test]
+    fn refresh_settings_preserves_vertical_stand_down_and_skips_non_twitch_or_entitled() {
+        let _guard = TEST_STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut video = VideoPlayerSettings::default();
+        video.ad_bypass_enabled = true;
+        seed_settings(&video);
+        decline_for_vertical();
+        assert!(!enabled());
+
+        // Unrelated settings save while vertical must NOT re-enable ad stripping.
+        let changed = record_mobile_setting(&video, false);
+        assert!(!changed);
+        assert_eq!(
+            decide_refresh(&video, changed, true, true, false, true),
+            RefreshAction::Noop
+        );
+        assert!(!enabled(), "vertical stand-down must survive unrelated settings saves");
+
+        // Editing Ad-Free relays while vertical must NOT re-enable stripping or swap to landscape.
+        video.ad_bypass_proxies = "https://custom.relay.test".into();
+        let changed = record_mobile_setting(&video, false);
+        assert!(changed);
+        assert_eq!(
+            decide_refresh(&video, changed, true, true, false, true),
+            RefreshAction::Noop
+        );
+        assert!(!enabled(), "vertical stand-down must survive Ad-Free edits while vertical");
+
+        // Turning Ad-Free OFF while vertical stands down without spawning a landscape swap.
+        video.ad_bypass_enabled = false;
+        let changed = record_mobile_setting(&video, false);
+        assert!(changed);
+        assert_eq!(
+            decide_refresh(&video, changed, true, true, false, true),
+            RefreshAction::StandDownOnly
+        );
+
+        // Non-Twitch (Kick/YouTube/VOD) or entitled streams never hot-swap.
+        video.ad_bypass_enabled = true;
+        assert_eq!(
+            decide_refresh(&video, true, true, false, false, false),
+            RefreshAction::Noop
+        );
+        assert_eq!(
+            decide_refresh(&video, true, true, true, true, false),
+            RefreshAction::Noop
+        );
     }
 }
 

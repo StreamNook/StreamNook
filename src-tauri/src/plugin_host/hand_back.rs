@@ -589,8 +589,12 @@ async fn live_core_adopt_candidates(host: &Arc<HostInner>) -> Vec<Session> {
                     .and_then(|s| s.reason.as_deref())
                     .is_some_and(|r| r == "vertical");
                 if !entitled && !vertical {
-                    let quality = link_adapt::current_quality(link_adapt::SOLO)
-                        .unwrap_or_else(|| default_quality.clone());
+                    let quality = if crate::commands::streaming::is_auto_quality(&default_quality) {
+                        default_quality.clone()
+                    } else {
+                        link_adapt::current_quality(link_adapt::SOLO)
+                            .unwrap_or_else(|| default_quality.clone())
+                    };
                     out.push(Session {
                         stream_id: SOLO_STREAM_ID.to_string(),
                         channel,

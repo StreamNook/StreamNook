@@ -39,6 +39,12 @@ describe('applyAdPivot', () => {
     expect(useAppStore.getState().adSource).toEqual({ mode: 'plugin', entitled: false, region: 'NA' });
   });
 
+  it('an unnamed swap without a region keeps the existing region instead of wiping it', () => {
+    playing({ mode: 'plugin', entitled: false, region: 'EU' });
+    useAppStore.getState().applyAdPivot('http://localhost:2/new.m3u8');
+    expect(useAppStore.getState().adSource).toEqual({ mode: 'plugin', entitled: false, region: 'EU' });
+  });
+
   it('a pivot for a closed stream does not revive it', () => {
     useAppStore.setState({ streamUrl: null, adSource: null });
     useAppStore.getState().applyAdPivot('http://localhost:2/new.m3u8', undefined, { mode: 'turbo', entitled: true });

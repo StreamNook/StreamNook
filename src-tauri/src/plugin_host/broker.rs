@@ -474,7 +474,8 @@ pub(crate) fn tile_upstream_codec_changed(prev: Option<&str>, next: Option<&str>
     match (prev, next) {
         (Some(p), Some(n)) => !crate::commands::multi_nook::same_codec_family(Some(p), Some(n)),
         (Some(p), None) => !crate::commands::multi_nook::same_codec_family(Some(p), Some("avc1.64002A")),
-        _ => false,
+        (None, Some(n)) => !crate::commands::multi_nook::same_codec_family(Some("avc1.64002A"), Some(n)),
+        (None, None) => false,
     }
 }
 
@@ -763,6 +764,8 @@ mod plugin_log_tests {
     fn tile_upstream_codec_changed_flags_hevc_or_av1_to_h264_pivots() {
         assert!(tile_upstream_codec_changed(Some("hvc1.1.6.L120.90,mp4a.40.2"), Some("avc1.64002A,mp4a.40.2")));
         assert!(tile_upstream_codec_changed(Some("av01.0.08M.08,mp4a.40.2"), None));
+        assert!(tile_upstream_codec_changed(None, Some("hvc1.1.6.L120.90,mp4a.40.2")));
+        assert!(!tile_upstream_codec_changed(None, Some("avc1.64002A,mp4a.40.2")));
         assert!(!tile_upstream_codec_changed(Some("avc1.64002A,mp4a.40.2"), Some("avc1.4D401F,mp4a.40.2")));
         assert!(!tile_upstream_codec_changed(Some("avc1.64002A,mp4a.40.2"), None));
     }
