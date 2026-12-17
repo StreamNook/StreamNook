@@ -411,6 +411,7 @@ pub fn serve_url_for(resolved_url: &str, rung: Option<String>, from_core: bool) 
 
 fn begin_adapting(
     stream_id: &str,
+    requested_quality: &str,
     resolved: &tr::ResolvedLive,
     route: Arc<dyn link_adapt::Route>,
 ) -> Option<String> {
@@ -418,7 +419,7 @@ fn begin_adapting(
         stream_id,
         &tr::playable_variants(&resolved.master, &resolved.status.channel),
         &resolved.url,
-        crate::commands::streaming::is_auto_quality(&resolved.quality),
+        crate::commands::streaming::is_auto_quality(requested_quality),
         route,
     )
     .map(|rung| rung.url)
@@ -428,7 +429,12 @@ async fn apply_solo(session: &Session, resolved: &tr::ResolvedLive, from_core: b
     if !still_wanted_now(session).await {
         return false;
     }
-    let rung = begin_adapting(link_adapt::SOLO, resolved, stream_server::solo_twitch_route());
+    let rung = begin_adapting(
+        link_adapt::SOLO,
+        &session.quality,
+        resolved,
+        stream_server::solo_twitch_route(),
+    );
     let Some(serve) = serve_url_for(&resolved.url, rung, from_core) else {
         link_adapt::end(link_adapt::SOLO);
         return false;
@@ -491,6 +497,7 @@ async fn apply_tile(host: &Arc<HostInner>, session: &Session, resolved: &tr::Res
     let was_ll = MultiNookServer::is_low_latency(&session.stream_id).await;
     let rung = begin_adapting(
         &session.stream_id,
+        &session.quality,
         resolved,
         crate::services::multi_nook_server::twitch_tile_route(&session.stream_id),
     );

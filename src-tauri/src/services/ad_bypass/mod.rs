@@ -49,7 +49,7 @@ pub mod pivot;
 pub mod proxies;
 
 use log::{debug, info};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -374,6 +374,22 @@ pub(crate) fn stand_down() {
 }
 
 static LAST_MOBILE_SETTING: Mutex<Option<(bool, String)>> = Mutex::new(None);
+static VERTICAL_DECLINED_TICKET: AtomicU64 = AtomicU64::new(0);
+#[cfg(mobile)]
+static REFRESH_GEN: AtomicU64 = AtomicU64::new(0);
+
+fn is_vertical_declined(
+    solo_active: bool,
+    is_twitch: bool,
+    ticket: u64,
+    status_reason: Option<&str>,
+) -> bool {
+    let declined_for_ticket = solo_active
+        && is_twitch
+        && ticket != 0
+        && VERTICAL_DECLINED_TICKET.load(Ordering::Relaxed) == ticket;
+    declined_for_ticket || status_reason == Some("vertical")
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RefreshAction {
@@ -436,6 +452,7 @@ pub(crate) fn seed_settings(video: &VideoPlayerSettings) {
 /// the viewer to restart playback.
 #[cfg(mobile)]
 pub(crate) fn refresh_settings(video: &VideoPlayerSettings) {
+    let gen = REFRESH_GEN.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
     let changed = record_mobile_setting(video, false);
     let solo_active = crate::services::stream_server::solo_session_active();
     let is_twitch =
@@ -449,10 +466,13 @@ pub(crate) fn refresh_settings(video: &VideoPlayerSettings) {
         .as_deref()
         .and_then(crate::services::auth_proxy::get_status);
     let entitled = active_status.as_ref().is_some_and(|s| s.entitled);
-    let is_vertical = active_status
-        .as_ref()
-        .and_then(|s| s.reason.as_deref())
-        == Some("vertical");
+    let ticket = crate::services::twitch_view::current_start_ticket();
+    let is_vertical = is_vertical_declined(
+        solo_active,
+        is_twitch,
+        ticket,
+        active_status.as_ref().and_then(|s| s.reason.as_deref()),
+    );
     if decide_refresh(video, changed, solo_active, is_twitch, entitled, is_vertical)
         != RefreshAction::HotSwap
     {
@@ -462,7 +482,6 @@ pub(crate) fn refresh_settings(video: &VideoPlayerSettings) {
     let Some(app) = crate::services::stream_server::app_handle() else {
         return;
     };
-    let ticket = crate::services::twitch_view::current_start_ticket();
     let video = video.clone();
     tauri::async_runtime::spawn(async move {
         use tauri::Manager;
@@ -476,7 +495,9 @@ pub(crate) fn refresh_settings(video: &VideoPlayerSettings) {
         let core = tr::resolve_live_resilient(&channel, oauth.as_deref(), &quality, 0, stream_timeout)
             .await
             .ok();
-        if !crate::services::twitch_view::start_ticket_is_current(ticket) {
+        if !crate::services::twitch_view::start_ticket_is_current(ticket)
+            || REFRESH_GEN.load(Ordering::Relaxed) != gen
+        {
             return;
         }
         let target = if video.ad_bypass_enabled {
@@ -487,14 +508,16 @@ pub(crate) fn refresh_settings(video: &VideoPlayerSettings) {
             core
         };
         let Some(resolved) = target else { return };
-        if !crate::services::twitch_view::start_ticket_is_current(ticket) {
+        if !crate::services::twitch_view::start_ticket_is_current(ticket)
+            || REFRESH_GEN.load(Ordering::Relaxed) != gen
+        {
             return;
         }
         let serve = crate::services::link_adapt::begin(
             crate::services::link_adapt::SOLO,
             &tr::playable_variants(&resolved.master, &resolved.status.channel),
             &resolved.url,
-            crate::commands::streaming::is_auto_quality(&resolved.quality),
+            crate::commands::streaming::is_auto_quality(&quality),
             crate::services::stream_server::solo_twitch_route(),
         )
         .map_or_else(|| resolved.url.clone(), |rung| rung.url);
@@ -519,6 +542,10 @@ pub(crate) fn refresh_settings(video: &VideoPlayerSettings) {
 /// stripped all-ad window freezing the picture. The next landscape start sets
 /// all three again from the settings.
 pub fn decline_for_vertical() {
+    VERTICAL_DECLINED_TICKET.store(
+        crate::services::twitch_view::current_start_ticket(),
+        Ordering::Relaxed,
+    );
     ENABLED.store(false, Ordering::Relaxed);
     stand_down();
     info!("[AdBypass] vertical view plays straight from Twitch; the relay and ad stripping stand down");
@@ -720,6 +747,54 @@ mod tests {
             decide_refresh(&video, true, true, true, true, false),
             RefreshAction::Noop
         );
+    }
+
+    #[test]
+    fn vertical_started_with_ad_free_off_stays_protected_when_toggled_on() {
+        let _guard = TEST_STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut video = VideoPlayerSettings::default();
+        video.ad_bypass_enabled = false;
+        seed_settings(&video);
+
+        // Start a vertical stream while Ad-Free is OFF: streaming.rs sets
+        // status.reason = None, and calls decline_for_vertical() under this ticket.
+        let ticket = crate::services::twitch_view::mint_start_ticket();
+        decline_for_vertical();
+        assert!(!enabled());
+
+        // Toggling Ad-Free ON mid-stream must still see is_vertical == true
+        // via VERTICAL_DECLINED_TICKET even when status.reason is None.
+        video.ad_bypass_enabled = true;
+        let changed = record_mobile_setting(&video, false);
+        assert!(changed);
+        let is_vertical = is_vertical_declined(true, true, ticket, None);
+        assert!(is_vertical);
+        assert_eq!(
+            decide_refresh(&video, changed, true, true, false, is_vertical),
+            RefreshAction::Noop
+        );
+        assert!(!enabled(), "toggling Ad-Free ON must not re-enable stripping on vertical");
+
+        // Toggling OFF then ON again on the same vertical ticket stays protected
+        // (stand_down must not clear VERTICAL_DECLINED_TICKET).
+        video.ad_bypass_enabled = false;
+        let changed = record_mobile_setting(&video, false);
+        assert_eq!(
+            decide_refresh(&video, changed, true, true, false, is_vertical_declined(true, true, ticket, None)),
+            RefreshAction::StandDownOnly
+        );
+        video.ad_bypass_enabled = true;
+        let changed = record_mobile_setting(&video, false);
+        assert!(is_vertical_declined(true, true, ticket, None));
+        assert_eq!(
+            decide_refresh(&video, changed, true, true, false, is_vertical_declined(true, true, ticket, None)),
+            RefreshAction::Noop
+        );
+        assert!(!enabled());
+
+        // A new landscape start mints a new ticket, so vertical guard no longer applies.
+        let next_ticket = crate::services::twitch_view::mint_start_ticket();
+        assert!(!is_vertical_declined(true, true, next_ticket, None));
     }
 }
 
