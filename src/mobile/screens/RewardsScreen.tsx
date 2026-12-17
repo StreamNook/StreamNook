@@ -8,7 +8,7 @@
 // grant on the drops client.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowSquareOut, Bell, BellSlash, CalendarBlank, CaretRight, CheckCircle, Clock, Gift, Medal, Smiley, Warning } from 'phosphor-react';
+import { ArrowSquareOut, Bell, BellSlash, CalendarBlank, CaretRight, CheckCircle, Clock, Gift, Medal, Smiley, Star, Warning } from 'phosphor-react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '../../stores/AppStore';
@@ -76,7 +76,7 @@ import {
   getNotifyDelivery,
   type NotifyDelivery,
 } from '../notifications';
-import { openChannelSettings, openNotificationSettings } from '../nativeBridge';
+import { openChannelSettings, openNotificationSettings, refreshAndroidWidgets } from '../nativeBridge';
 import { setSettingsFields } from '../../utils/settingsFields';
 
 type RewardsTab = 'drops' | 'badges' | 'emotes';
@@ -640,13 +640,65 @@ export const RewardsScreen: React.FC = () => {
   const [badgeReminderBusy, setBadgeReminderBusy] = useState(false);
   const [badgeReminderMasterPrompt, setBadgeReminderMasterPrompt] = useState(false);
   const [notifyDelivery, setNotifyDelivery] = useState<NotifyDelivery | null>(null);
+  const [pinnedKeys, setPinnedKeys] = useState<string[]>([]);
+  const [showPinnedOnly, setShowPinnedOnly] = useState(false);
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinLimitError, setPinLimitError] = useState(false);
+
+  const loadPinnedKeys = useCallback(async () => {
+    try {
+      const res = await invoke<string[]>('get_widget_favorite_badges');
+      const list = Array.isArray(res) ? res : [];
+      setPinnedKeys(list);
+      if (list.length === 0) setShowPinnedOnly(false);
+    } catch {
+      /* ignore when command unavailable */
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPinnedKeys();
+    const unlisten = listen('badge-standing-changed', () => void loadPinnedKeys());
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+  }, [loadPinnedKeys]);
 
   const badgeDetailKey = badgeDetail && !('kind' in badgeDetail)
     ? (badgeDetail.keys?.[0] ?? badgeDetail.key)
     : null;
+  const badgeDetailPinned = !!(
+    badgeDetail &&
+    !('kind' in badgeDetail) &&
+    (badgeDetail.keys?.some((k) => pinnedKeys.includes(k)) || pinnedKeys.includes(badgeDetail.key))
+  );
+
+  const handleTogglePinToWidget = useCallback(async () => {
+    if (!badgeDetailKey || pinBusy) return;
+    setPinBusy(true);
+    setPinLimitError(false);
+    try {
+      const res = await invoke<string[]>('set_widget_favorite_badge', {
+        key: badgeDetailKey,
+        pinned: !badgeDetailPinned,
+      });
+      const list = Array.isArray(res) ? res : [];
+      setPinnedKeys(list);
+      if (list.length === 0) setShowPinnedOnly(false);
+      refreshAndroidWidgets();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('pin_limit_reached')) {
+        setPinLimitError(true);
+      }
+    } finally {
+      setPinBusy(false);
+    }
+  }, [badgeDetailKey, badgeDetailPinned, pinBusy]);
 
   useEffect(() => {
     setBadgeReminderMasterPrompt(false);
+    setPinLimitError(false);
     if (!badgeDetailKey) {
       setBadgeReminderStatus(null);
       return;
@@ -868,10 +920,29 @@ export const RewardsScreen: React.FC = () => {
                     )}
                   </div>
                 </div>
+                {pinnedKeys.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPinnedOnly((v) => !v)}
+                    className={`sn-touch rounded-lg px-2.5 py-1.5 text-[12px] font-semibold flex items-center gap-1.5 transition-colors ${
+                      showPinnedOnly
+                        ? 'bg-accent text-white'
+                        : 'glass-button text-textSecondary'
+                    }`}
+                  >
+                    <Star size={13} weight={showPinnedOnly ? 'fill' : 'regular'} />
+                    <span>{t('widget-pinned-filter', { count: pinnedKeys.length })}</span>
+                  </button>
+                )}
                 <BadgeSortMenu sort={badgeSort} onChange={setBadgeSort} />
               </div>
               <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-7 gap-2">
-                {tiles.map((tile, bi) => {
+                {(showPinnedOnly
+                  ? tiles.filter((tile) =>
+                      tile.keys.some((k) => pinnedKeys.includes(k)) || pinnedKeys.includes(tile.key),
+                    )
+                  : tiles
+                ).map((tile, bi) => {
                   const lit = tile.owned || tile.status === 'available';
                   const ring = `${tile.status === 'available' && !tile.owned ? 'ring-1 ring-success/70' : ''} ${tile.owned ? 'ring-1 ring-accent/60' : ''}`.trim();
                   const tileButton = (
@@ -1301,6 +1372,34 @@ export const RewardsScreen: React.FC = () => {
                 </>
               );
             })()}
+            {badgeDetail.owned && (
+              <div className="mt-3 w-full flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  disabled={pinBusy}
+                  onClick={() => void handleTogglePinToWidget()}
+                  className={`sn-touch w-full rounded-lg px-3 py-2.5 flex items-center justify-center gap-2 text-[13px] font-semibold transition-colors ${
+                    badgeDetailPinned
+                      ? 'bg-accent/15 border border-accent/35 text-textPrimary'
+                      : 'glass-button text-textPrimary'
+                  }`}
+                >
+                  <Star
+                    size={15}
+                    weight={badgeDetailPinned ? 'fill' : 'regular'}
+                    className={badgeDetailPinned ? 'text-amber-400 shrink-0' : 'text-textSecondary shrink-0'}
+                  />
+                  <span>
+                    {badgeDetailPinned ? t('widget-pinned-to-widget') : t('widget-pin-to-widget')}
+                  </span>
+                </button>
+                {pinLimitError && (
+                  <p className="text-[12px] text-amber-300 text-center">
+                    {t('widget-pin-limit-reached')}
+                  </p>
+                )}
+              </div>
+            )}
             {badgeDetail.usage_label && (
               <p className="text-[12px] text-textMuted mt-3 self-center">{badgeDetail.usage_label}</p>
             )}

@@ -43,3 +43,6 @@
 # when the work was enqueued, so a rename fails only after an update, on jobs
 # that were already scheduled.
 -keep class app.streamnook.NotifyWorker { *; }
+-keep class app.streamnook.widgets.WidgetRefreshWorker { *; }
+-keep class * extends app.streamnook.widgets.BaseBadgeWidgetProvider { *; }
+-keep class app.streamnook.widgets.WidgetSystemReceiver { *; }

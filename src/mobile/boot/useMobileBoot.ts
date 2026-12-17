@@ -42,7 +42,7 @@ import {
   stableNotifyId,
   syncBackgroundChecks,
 } from '../notifications';
-import { bootNowMs, consumePendingTap } from '../nativeBridge';
+import { bootNowMs, consumePendingTap, refreshAndroidWidgets } from '../nativeBridge';
 import { openWhisperByKey } from '../whispers/whisperInbox';
 import { createPhoneLinkDoors, openInboundLink } from '../../utils/inboundLinkOpen';
 import { installHeldLinkRelease, installWarmTaps, makePhoneLinkDeps, phoneShouldHold } from './phoneLinkDeps';
@@ -487,6 +487,35 @@ export function useMobileBoot(): void {
             });
           },
         ),
+      ]);
+
+      // Keep placed Android Home Screen widgets fresh whenever badge, emote,
+      // drops, auth, or locale state changes (debounced 2 s; no-op at 0 widgets).
+      let widgetTimer: ReturnType<typeof setTimeout> | null = null;
+      const scheduleWidgetRefresh = () => {
+        if (widgetTimer !== null) clearTimeout(widgetTimer);
+        widgetTimer = setTimeout(() => {
+          widgetTimer = null;
+          refreshAndroidWidgets();
+        }, 2_000);
+      };
+      addCleanup(() => {
+        if (widgetTimer !== null) {
+          clearTimeout(widgetTimer);
+          widgetTimer = null;
+        }
+      });
+      scheduleWidgetRefresh();
+      await Promise.all([
+        addListener('badge-standing-changed', scheduleWidgetRefresh),
+        addListener('emote-standing-changed', scheduleWidgetRefresh),
+        addListener('watch-drops://changed', scheduleWidgetRefresh),
+        addListener('drop-ready', scheduleWidgetRefresh),
+        addListener('drop-claimed', scheduleWidgetRefresh),
+        addListener('twitch-login-complete', scheduleWidgetRefresh),
+        addListener('drops-login-complete', scheduleWidgetRefresh),
+        addListener('account-roster-changed', scheduleWidgetRefresh),
+        addListener('app-locale-changed', scheduleWidgetRefresh),
       ]);
 
       // Supabase presence + the server-driven registries (membership, cosmetics

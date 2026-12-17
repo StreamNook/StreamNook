@@ -838,6 +838,12 @@ class MainActivity : TauriActivity() {
       NotifyScheduler.runOnce(this@MainActivity)
     }
 
+    /** Triggers an asynchronous Home Screen widget snapshot & art refresh. */
+    @JavascriptInterface
+    fun refreshWidgets() {
+      app.streamnook.widgets.WidgetRefreshWorker.enqueueImmediate(this@MainActivity)
+    }
+
     /**
      * Channel login from a tapped notification, or "" if there is none.
      *

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/sn_w_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/sn_widget_bg"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:id="@+id/sn_w_header_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:textColor="@color/sn_widget_ink_primary" android:textSize="13.5sp" android:textStyle="bold" />
+        <TextView android:id="@+id/sn_w_header_meta" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/sn_widget_ink_secondary" android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/sn_w_empty" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:visibility="gone">
+        <TextView android:id="@+id/sn_w_empty_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:textColor="@color/sn_widget_ink_secondary" android:textSize="12.5sp" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/sn_w_grid" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="10dp" android:orientation="vertical">
+        <LinearLayout
+            android:id="@+id/sn_sc_spot"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/sn_widget_tile"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="10dp">
+            <ImageView android:id="@+id/sn_sc_spot_art" android:layout_width="40dp" android:layout_height="40dp" android:scaleType="fitCenter" android:contentDescription="@null" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:orientation="vertical">
+                <TextView android:id="@+id/sn_sc_spot_kicker" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textAllCaps="true" android:textColor="@color/sn_widget_ink_muted" android:textSize="10sp" android:textStyle="bold" />
+                <TextView android:id="@+id/sn_sc_spot_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:ellipsize="end" android:maxLines="1" android:textColor="@color/sn_widget_ink_primary" android:textSize="13.5sp" android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="8dp" android:gravity="center" android:orientation="horizontal">
+            <ImageView android:id="@+id/sn_sc_0" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+            <ImageView android:id="@+id/sn_sc_1" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+            <ImageView android:id="@+id/sn_sc_2" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+            <ImageView android:id="@+id/sn_sc_3" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+            <ImageView android:id="@+id/sn_sc_4" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:orientation="horizontal">
+            <ImageView android:id="@+id/sn_sc_5" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+            <ImageView android:id="@+id/sn_sc_6" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+            <ImageView android:id="@+id/sn_sc_7" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+            <ImageView android:id="@+id/sn_sc_8" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+            <ImageView android:id="@+id/sn_sc_9" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:orientation="horizontal">
+            <ImageView android:id="@+id/sn_sc_10" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+            <ImageView android:id="@+id/sn_sc_11" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+            <ImageView android:id="@+id/sn_sc_12" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+            <ImageView android:id="@+id/sn_sc_13" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+            <ImageView android:id="@+id/sn_sc_14" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:scaleType="fitCenter" android:padding="2dp" android:contentDescription="@null" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

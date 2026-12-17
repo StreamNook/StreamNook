@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import app.streamnook.widgets.WidgetRefreshWorker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 
 /**
@@ -39,6 +42,16 @@ class NotifyWorker(
     Log.i(TAG, "poll -> ${if (payload == null) "JNI FAILED" else "${items.size} to post"}")
     if (items.isNotEmpty()) {
       NotifyRenderer.postAll(context, items)
+    }
+
+    if (WidgetRefreshWorker.hasAnyWidgets(context)) {
+      try {
+        withContext(Dispatchers.IO) {
+          WidgetRefreshWorker.refreshNow(context)
+        }
+      } catch (e: Throwable) {
+        Log.w(TAG, "widget refresh failed", e)
+      }
     }
 
     // Always success. At a 15 minute period a retry buys nothing and spends

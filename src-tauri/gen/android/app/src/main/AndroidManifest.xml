@@ -126,6 +126,88 @@
           android:name=".WhisperReplyReceiver"
           android:exported="false" />
 
+        <!-- Home Screen widgets (pure AppWidgetProvider + RemoteViews). -->
+        <receiver
+          android:name=".widgets.EndingSoonestWidgetProvider"
+          android:label="@string/sn_widget_ending_soonest_name"
+          android:exported="true">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          </intent-filter>
+          <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/sn_widget_ending_soonest_info" />
+        </receiver>
+
+        <receiver
+          android:name=".widgets.BadgeScheduleWidgetProvider"
+          android:label="@string/sn_widget_schedule_name"
+          android:exported="true">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          </intent-filter>
+          <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/sn_widget_schedule_info" />
+        </receiver>
+
+        <receiver
+          android:name=".widgets.EndingSoonRadarWidgetProvider"
+          android:label="@string/sn_widget_radar_name"
+          android:exported="true">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          </intent-filter>
+          <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/sn_widget_radar_info" />
+        </receiver>
+
+        <receiver
+          android:name=".widgets.WatchProgressWidgetProvider"
+          android:label="@string/sn_widget_progress_name"
+          android:exported="true">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          </intent-filter>
+          <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/sn_widget_progress_info" />
+        </receiver>
+
+        <receiver
+          android:name=".widgets.BadgeShowcaseWidgetProvider"
+          android:label="@string/sn_widget_showcase_name"
+          android:exported="true">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          </intent-filter>
+          <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/sn_widget_showcase_info" />
+        </receiver>
+
+        <!-- Disabled by default; enabled dynamically only while >= 1 widget is placed. -->
+        <receiver
+          android:name=".widgets.WidgetSystemReceiver"
+          android:enabled="false"
+          android:exported="true">
+          <intent-filter>
+            <action android:name="android.intent.action.LOCALE_CHANGED" />
+            <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            <action android:name="android.intent.action.TIME_SET" />
+          </intent-filter>
+        </receiver>
+
+        <activity
+          android:name=".widgets.WidgetConfigActivity"
+          android:theme="@style/Theme.StreamNook.WidgetConfig"
+          android:exported="true">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+          </intent-filter>
+        </activity>
+
         <provider
           android:name="androidx.core.content.FileProvider"
           android:authorities="${applicationId}.fileprovider"

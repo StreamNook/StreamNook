@@ -59,6 +59,7 @@ class MobileAndroidOptTest {
             "app.streamnook.MintArgs",
             "app.streamnook.CastPlugin",
             "app.streamnook.MentionNotifyPlugin",
+            "app.streamnook.widgets.WidgetRefreshWorker",
         )) {
             assertTrue("Missing keep rule for $kept", proguard.contains(kept))
         }
