@@ -65,12 +65,12 @@ const RowName: React.FC<{ row: EmoteMatchRow }> = ({ row }) => {
   const split = legendary ? splitLegendaryName(name, legendary) : null;
   if (!legendary || !split) return <>{picked(name, 0, matchAt, matchLen)}</>;
   return (
-    <>
-      {picked(split.family, 0, matchAt, matchLen)}
-      <span className="sn-legendary-ink" data-tier={legendary.tier}>
+    <span className="inline-flex max-w-full min-w-0 align-bottom">
+      <span className="min-w-0 truncate">{picked(split.family, 0, matchAt, matchLen)}</span>
+      <span className="sn-legendary-ink shrink-0" data-tier={legendary.tier}>
         {picked(split.suffix, split.family.length, matchAt, matchLen)}
       </span>
-    </>
+    </span>
   );
 };
 
@@ -186,15 +186,9 @@ const EmoteSearchList: React.FC<EmoteSearchListProps> = ({
                   <span className="flex-1 min-w-0 truncate text-[13px] text-textPrimary/80">
                     <RowName row={row} />
                   </span>
-                  <span
-                    className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] leading-none text-textMuted${row.legendary ? '' : ' bg-textPrimary/[0.06]'}`}
-                  >
+                  <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-textPrimary/[0.06] text-[10px] leading-none text-textMuted">
                     <EmoteProviderLogo provider={row.provider} tinted className="w-3 h-3" />
-                    {row.legendary ? (
-                      <LegendaryTierWord tier={row.legendary.tier} className="font-semibold" />
-                    ) : (
-                      row.sourceDetail
-                    )}
+                    {row.legendary ? <LegendaryTierWord tier={row.legendary.tier} /> : row.sourceDetail}
                   </span>
                 </div>
               </React.Fragment>

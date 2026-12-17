@@ -5299,7 +5299,8 @@ html[data-theme-tone='light'] {
   color: var(--sn-legendary-ink);
 }
 .sn-legendary-ring[data-tier] {
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--sn-legendary-ink) 55%, transparent);
+  background-color: color-mix(in srgb, var(--sn-legendary-ink) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sn-legendary-ink) 70%, transparent);
 }
 .legendary-gradient {
   background-color: var(--color-background);

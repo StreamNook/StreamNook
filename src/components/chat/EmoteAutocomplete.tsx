@@ -108,12 +108,10 @@ const EmoteAutocomplete: React.FC<EmoteAutocompleteProps> = ({ current, backward
         <span className="text-[12px] font-semibold text-white/85 truncate pr-2">
           <LegendaryName name={current.name} legendary={current.emote?.legendary} />
           {current.emote && (
-            <span
-              className={`ml-2 inline-flex items-center gap-1 align-middle px-1.5 py-0.5 rounded text-[10px] font-normal leading-none text-white/55${current.emote.legendary ? '' : ' bg-white/[0.05]'}`}
-            >
+            <span className="ml-2 inline-flex items-center gap-1 align-middle px-1.5 py-0.5 rounded bg-white/[0.05] text-[10px] font-normal leading-none text-white/55">
               <EmoteProviderLogo provider={current.emote.provider} tinted className="w-3 h-3" />
               {current.emote.legendary ? (
-                <LegendaryTierWord tier={current.emote.legendary.tier} className="font-semibold" />
+                <LegendaryTierWord tier={current.emote.legendary.tier} />
               ) : (
                 (current.sourceDetail ?? current.emote.provider)
               )}
