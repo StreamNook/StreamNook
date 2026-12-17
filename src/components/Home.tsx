@@ -193,7 +193,10 @@ const QuickAddButton = ({ stream }: { stream: TwitchStream }) => {
 // streams load and each load-more is told apart from its first page.
 type CategoryLoadKind = 'streams' | 'details' | 'clips' | 'videos' | 'moreStreams' | 'moreClips' | 'moreVideos';
 
-const SEARCH_PILLS: ReadonlyArray<{ mode: SearchMode; labelKey: string }> = [
+type SearchPillMode = 'all' | SearchMode;
+
+const SEARCH_PILLS: ReadonlyArray<{ mode: SearchPillMode; labelKey: string }> = [
+    { mode: 'all', labelKey: 'common-all' },
     { mode: 'streamers', labelKey: 'home-tab-channels' },
     { mode: 'categories', labelKey: 'home-tab-categories' },
     { mode: 'tags', labelKey: 'home-tab-tags' },
@@ -528,19 +531,29 @@ const Home = () => {
     // What Enter searches, as picked in the dropdown's pill row (SN-298); null
     // follows the tab. Forgotten whenever the bar closes (adjusted during
     // render, React's on-change pattern, so the next open starts fresh).
-    const [searchPick, setSearchPick] = useState<SearchMode | null>(null);
+    const [searchPick, setSearchPick] = useState<SearchPillMode | null>(null);
     const [pickBarOpen, setPickBarOpen] = useState(isSearchExpanded);
     if (pickBarOpen !== isSearchExpanded) {
         setPickBarOpen(isSearchExpanded);
         if (!isSearchExpanded) setSearchPick(null);
     }
-    // The mode a plain Enter runs: what the tab implies (the derivation
-    // handleSearch always made) unless a pill was picked. Tags is not offered
-    // on another platform's filter, so a Tags pick falls back there.
-    const derivedSearchMode: SearchMode =
-        activeTab === 'browse' || (activeTab === 'search' && searchMode === 'categories') ? 'categories' : 'streamers';
-    const shownSearchMode: SearchMode =
-        searchPick === 'tags' && isProviderView ? derivedSearchMode : (searchPick ?? derivedSearchMode);
+    const canSearchAll =
+        !isProviderView &&
+        !(selectedCategory && (activeTab === 'category' || (activeTab === 'search' && searchMode === 'streamers')));
+    // The mode a plain Enter runs: what the tab implies unless a pill was
+    // picked. On Following/Discover (unscoped), "All" is the explicit combined
+    // default (Categories + Channels, SN-850), while "Channels" narrows to
+    // channels only.
+    const derivedSearchMode: SearchPillMode =
+        activeTab === 'browse' || (activeTab === 'search' && searchMode === 'categories')
+            ? 'categories'
+            : canSearchAll
+              ? 'all'
+              : 'streamers';
+    const shownSearchMode: SearchPillMode =
+        (searchPick === 'tags' && isProviderView) || (searchPick === 'all' && !canSearchAll)
+            ? derivedSearchMode
+            : (searchPick ?? derivedSearchMode);
     const tagSearchView = useStreamTagSearch({
         query: searchQuery,
         limit: 8,
@@ -680,15 +693,20 @@ const Home = () => {
     useEffect(() => {
         const container = scrollContainerRef.current;
         const sentinel = heroSentinelRef.current;
-        if (!container || !sentinel) return;
+        if (activeTab !== 'category' || !selectedCategory || !container || !sentinel) {
+            return;
+        }
 
         const observer = new IntersectionObserver(
             ([entry]) => setIsScrolledPastHero(!entry.isIntersecting),
-            { root: container, rootMargin: '0px', threshold: 0 }
+            { root: container, rootMargin: '-56px 0px 0px 0px', threshold: 0 }
         );
         observer.observe(sentinel);
-        return () => observer.disconnect();
-    }, []);
+        return () => {
+            observer.disconnect();
+            setIsScrolledPastHero(false);
+        };
+    }, [activeTab, selectedCategory]);
 
     const loadingRef = useRef(false);
 
@@ -1497,10 +1515,10 @@ const Home = () => {
         else showSearchHint(ENTER_HINT[pick.why]);
     });
 
-    const handleSearch = async (opts?: { query?: string; mode?: SearchMode }) => {
+    const handleSearch = async (opts?: { query?: string; mode?: SearchPillMode }) => {
         const q = (opts?.query ?? searchQuery).trim();
         if (!q) return;
-        const mode: SearchMode = opts?.mode ?? derivedSearchMode;
+        const mode: SearchPillMode = opts?.mode ?? derivedSearchMode;
         // Tags first, before any search state is written.
         if (mode === 'tags') {
             openTagFromSearch(q);
@@ -1571,11 +1589,12 @@ const Home = () => {
                     : ['twitch'];
                 const found = new Map<ProviderId, SearchBatch>();
                 setCategorySearchResults([]);
-                // Search matching Twitch categories alongside channels when the user
-                // didn't explicitly narrow to the Channels pill, so typing a game or
-                // category like "just chatting" from Following/Discover surfaces the
-                // category instead of only matching usernames (SN-850).
-                const includeCategories = platforms.includes('twitch') && searchPick !== 'streamers';
+                // Search matching Twitch categories alongside channels in the
+                // explicit "All" mode, so typing a game or category like
+                // "just chatting" from Following/Discover surfaces the category
+                // instead of only matching usernames (SN-850), while picking
+                // "Channels" narrows strictly to channels.
+                const includeCategories = mode === 'all' && platforms.includes('twitch');
                 const categoryPromise = includeCategories
                     ? (invoke('search_categories', { query: q, limit: 12 }) as Promise<TwitchCategory[]>)
                           .then((cats) => {
@@ -1602,6 +1621,10 @@ const Home = () => {
                         // non-empty batch lands (usually Twitch), while slower
                         // platforms continue merging in the background (SN-181).
                         if (merged.length > 0) setIsSearching(false);
+                    }).catch((channelErr) => {
+                        if (seq !== searchSeqRef.current) return;
+                        Logger.error('Channel search failed:', channelErr);
+                        setSearchResults([]);
                     }),
                     categoryPromise,
                 ]);
@@ -2695,31 +2718,58 @@ const Home = () => {
                     )}
                 </div>
                 <div className="p-2">
-                    <Tooltip content={game.name} side="bottom"><h3 className="text-textPrimary font-medium text-sm line-clamp-2 group-hover:text-accent transition-colors">
-                        {game.name}
-                    </h3></Tooltip>
-                    <div className="mt-0.5 flex items-center justify-between gap-1">
-                        <span className="text-textSecondary text-xs truncate">
-                            {game.viewer_count != null ? t('viewers-count', { count: game.viewer_count }) : ''}
-                        </span>
-                        <Tooltip content={isFavoriteCategory ? t('home-favorite-remove') : t('home-favorite-add')} side="top">
-                            <button
-                                type="button"
-                                onClick={(e) => toggleFavoriteCategory(e, game, !isFavoriteCategory)}
-                                aria-label={isFavoriteCategory ? t('home-favorite-remove-named', { name: game.name }) : t('home-favorite-add-named', { name: game.name })}
-                                aria-pressed={isFavoriteCategory}
-                                className="-m-1 flex flex-shrink-0 items-center justify-center bg-transparent p-1 transition-transform duration-300 hover:scale-110 active:scale-95"
-                            >
-                                <Heart
-                                    size={14}
-                                    fill={isFavoriteCategory ? 'url(#glass-heart-fill)' : 'none'}
-                                    stroke={isFavoriteCategory ? 'url(#glass-heart-stroke)' : 'currentColor'}
-                                    strokeWidth={isFavoriteCategory ? 1.5 : 2}
-                                    className={`transition-all duration-300 ${isFavoriteCategory ? 'drop-shadow-[0_4px_8px_color-mix(in_srgb,var(--color-highlight-pink)_50%,transparent)]' : 'text-textSecondary hover:text-textPrimary opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}
-                                />
-                            </button>
-                        </Tooltip>
-                    </div>
+                    {game.viewer_count != null ? (
+                        <>
+                            <Tooltip content={game.name} side="bottom"><h3 className="text-textPrimary font-medium text-sm line-clamp-2 group-hover:text-accent transition-colors">
+                                {game.name}
+                            </h3></Tooltip>
+                            <div className="mt-0.5 flex items-center justify-between gap-1">
+                                <span className="text-textSecondary text-xs truncate">
+                                    {t('viewers-count', { count: game.viewer_count })}
+                                </span>
+                                <Tooltip content={isFavoriteCategory ? t('home-favorite-remove') : t('home-favorite-add')} side="top">
+                                    <button
+                                        type="button"
+                                        onClick={(e) => toggleFavoriteCategory(e, game, !isFavoriteCategory)}
+                                        aria-label={isFavoriteCategory ? t('home-favorite-remove-named', { name: game.name }) : t('home-favorite-add-named', { name: game.name })}
+                                        aria-pressed={isFavoriteCategory}
+                                        className="-m-1 flex flex-shrink-0 items-center justify-center bg-transparent p-1 transition-transform duration-300 hover:scale-110 active:scale-95"
+                                    >
+                                        <Heart
+                                            size={14}
+                                            fill={isFavoriteCategory ? 'url(#glass-heart-fill)' : 'none'}
+                                            stroke={isFavoriteCategory ? 'url(#glass-heart-stroke)' : 'currentColor'}
+                                            strokeWidth={isFavoriteCategory ? 1.5 : 2}
+                                            className={`transition-all duration-300 ${isFavoriteCategory ? 'drop-shadow-[0_4px_8px_color-mix(in_srgb,var(--color-highlight-pink)_50%,transparent)]' : 'text-textSecondary hover:text-textPrimary opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}
+                                        />
+                                    </button>
+                                </Tooltip>
+                            </div>
+                        </>
+                    ) : (
+                        <div className="flex items-start justify-between gap-1.5 py-0.5">
+                            <Tooltip content={game.name} side="bottom"><h3 className="text-textPrimary font-medium text-sm line-clamp-2 group-hover:text-accent transition-colors">
+                                {game.name}
+                            </h3></Tooltip>
+                            <Tooltip content={isFavoriteCategory ? t('home-favorite-remove') : t('home-favorite-add')} side="top">
+                                <button
+                                    type="button"
+                                    onClick={(e) => toggleFavoriteCategory(e, game, !isFavoriteCategory)}
+                                    aria-label={isFavoriteCategory ? t('home-favorite-remove-named', { name: game.name }) : t('home-favorite-add-named', { name: game.name })}
+                                    aria-pressed={isFavoriteCategory}
+                                    className="-m-1 mt-0 flex flex-shrink-0 items-center justify-center bg-transparent p-1 transition-transform duration-300 hover:scale-110 active:scale-95"
+                                >
+                                    <Heart
+                                        size={14}
+                                        fill={isFavoriteCategory ? 'url(#glass-heart-fill)' : 'none'}
+                                        stroke={isFavoriteCategory ? 'url(#glass-heart-stroke)' : 'currentColor'}
+                                        strokeWidth={isFavoriteCategory ? 1.5 : 2}
+                                        className={`transition-all duration-300 ${isFavoriteCategory ? 'drop-shadow-[0_4px_8px_color-mix(in_srgb,var(--color-highlight-pink)_50%,transparent)]' : 'text-textSecondary hover:text-textPrimary opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}
+                                    />
+                                </button>
+                            </Tooltip>
+                        </div>
+                    )}
                 </div>
             </div>
         );
@@ -3121,6 +3171,7 @@ const Home = () => {
                                 onKeyDown={handleSearchKeyPress}
                                 placeholder={shownSearchMode === 'tags' ? TAG_COPY.searchTags : undefined}
                                 onFocus={() => setHistoryOpen(true)}
+                                onClick={() => setHistoryOpen(true)}
                                 onBlur={() => {
                                     // Item clicks use onMouseDown + preventDefault, so blur only
                                     // fires when focus really leaves the search — safe to close.
@@ -3188,7 +3239,7 @@ const Home = () => {
                                         closes the bar before the press lands. A pick writes only
                                         searchPick: the results tab changes when a search runs. */}
                                     <div data-search-pills className="flex items-center gap-1 px-2 pt-1 pb-1.5">
-                                        {SEARCH_PILLS.filter((p) => p.mode !== 'tags' || !isProviderView).map((p) => (
+                                        {SEARCH_PILLS.filter((p) => (p.mode !== 'tags' || !isProviderView) && (p.mode !== 'all' || canSearchAll)).map((p) => (
                                             <button
                                                 key={p.mode}
                                                 type="button"
@@ -3306,51 +3357,41 @@ const Home = () => {
                     : undefined}
             >
                 
-                {/* top-14, not top-4: sticky resolves against the scrollport, which
-                    starts at the window edge, so a 16px offset would park this row
-                    underneath the title bar's clusters. */}
+                {/* Unified sticky Back + scrolled category capsule inside the
+                    pt-14 scroller: sticks at y=56px (16px below the 40px title bar)
+                    with zero gap between the arrow and scrolled title. */}
                 {activeTab === 'category' && selectedCategory && (
                     <div
                         data-category-sticky-header=""
-                        className={`sticky ${IS_MOBILE ? 'top-2' : 'top-14'} mt-2 z-30 h-0 overflow-visible flex items-center justify-between w-full pointer-events-none`}
+                        className={`sticky ${IS_MOBILE ? 'top-2' : 'top-0'} z-30 h-0 overflow-visible flex items-start justify-between w-full pointer-events-none`}
                     >
-                        <div className="flex items-center gap-3 text-textPrimary">
+                        <div className="inline-flex items-center h-[40px] glass-panel rounded-xl shadow-lg bg-background/90 backdrop-blur-md border border-white/10 pointer-events-auto overflow-hidden text-textPrimary">
                             <Tooltip content={t('nav-flipper-back-browse')} side="bottom">
                                 <button
                                     type="button"
                                     data-category-sticky-back=""
                                     onClick={() => navigateBack()}
                                     aria-label={t('nav-flipper-back-browse')}
-                                    className="w-[44px] h-[44px] shrink-0 glass-panel rounded-xl flex items-center justify-center shadow-lg pointer-events-auto bg-background/80 backdrop-blur-md border border-white/10 text-textSecondary hover:text-textPrimary hover:bg-background/95 transition-colors cursor-pointer"
+                                    className="w-[40px] h-[40px] shrink-0 flex items-center justify-center text-textSecondary hover:text-textPrimary hover:bg-white/[0.06] transition-colors cursor-pointer"
                                 >
-                                    <ArrowLeft size={18} weight="bold" aria-hidden />
+                                    <ArrowLeft size={17} weight="bold" aria-hidden />
                                 </button>
                             </Tooltip>
-                            <div
-                                style={{
-                                    opacity: isScrolledPastHero && !categoryNameless ? 1 : 0,
-                                    transform: `translateY(${isScrolledPastHero && !categoryNameless ? 0 : 10}px)`,
-                                    transition: 'opacity 0.2s ease, transform 0.2s ease',
-                                }}
-                                aria-hidden={!(isScrolledPastHero && !categoryNameless)}
-                                className={`h-[44px] glass-panel rounded-xl px-4 flex items-center shadow-lg bg-background/80 backdrop-blur-md border border-white/5 ${
-                                    isScrolledPastHero && !categoryNameless ? 'pointer-events-auto' : 'pointer-events-none'
-                                }`}
-                            >
-                                <span className="font-bold text-sm truncate max-w-[200px] sm:max-w-[400px]">
-                                    {selectedCategory.name}
-                                </span>
-                            </div>
+                            {isScrolledPastHero && !categoryNameless && (
+                                <>
+                                    <span className="w-px h-4 bg-white/10 shrink-0" aria-hidden />
+                                    <span className="pl-3 pr-3.5 font-bold text-sm truncate max-w-[200px] sm:max-w-[400px]">
+                                        {selectedCategory.name}
+                                    </span>
+                                </>
+                            )}
                         </div>
-                        
                     </div>
                 )}
                 
                 {activeTab === 'category' && selectedCategory && (
                     <>
-                    <div ref={heroSentinelRef} className="h-px w-full -mt-px pointer-events-none" aria-hidden="true" />
                     <div 
-                        style={{ opacity: isScrolledPastHero ? 0 : 1, transition: 'opacity 0.15s ease' }}
                         className="flex gap-4 sm:gap-6 w-full max-w-[900px] items-start pb-6 mt-2 ml-[56px] relative z-10"
                     >
                         <div className="flex-shrink-0">
@@ -3540,6 +3581,7 @@ const Home = () => {
                             </div>
                         </div>
                     </div>
+                    <div ref={heroSentinelRef} className="h-px w-full -mt-px pointer-events-none" aria-hidden="true" />
                     </>
                 )}
 
@@ -3583,7 +3625,7 @@ const Home = () => {
                 {isProviderView && activeTab === 'browse' && providerCategory && (
                     <div
                         data-provider-category-sticky=""
-                        className={`sticky ${IS_MOBILE ? 'top-0' : 'top-14'} z-30 -mx-2 mb-3 flex items-center gap-2 rounded-xl bg-background/85 px-2 py-2 backdrop-blur-md border border-borderSubtle/40`}
+                        className="sticky top-0 z-30 -mx-2 mb-3 flex items-center gap-2 rounded-xl bg-background/90 px-2 py-2 shadow-lg backdrop-blur-md border border-white/10"
                     >
                         <button
                             type="button"
@@ -4338,7 +4380,7 @@ const Home = () => {
                                         data-search-categories-shelf=""
                                         className={displayStreams.length > 0 || offlineSearchResults.length > 0 ? 'mb-6' : ''}
                                     >
-                                        <div className="pb-3 px-2 flex items-center gap-2">
+                                        <div className="pb-3 flex items-center gap-2">
                                             <LayoutGrid size={14} className="text-textSecondary/70" />
                                             <h3 className="text-sm font-semibold text-textSecondary uppercase tracking-wide">
                                                 {t('home-tab-categories')}
@@ -4351,12 +4393,20 @@ const Home = () => {
                                             {categorySearchResults.map(game => renderCategoryCard(game))}
                                         </div>
                                         {(displayStreams.length > 0 || offlineSearchResults.length > 0) && (
-                                            <div className="mt-6 h-px bg-borderSubtle/40" />
+                                            <div
+                                                className="mt-6 h-px bg-borderSubtle/70"
+                                                style={{
+                                                    WebkitMaskImage:
+                                                        'linear-gradient(to right, transparent, black 26%, black 74%, transparent)',
+                                                    maskImage:
+                                                        'linear-gradient(to right, transparent, black 26%, black 74%, transparent)',
+                                                }}
+                                            />
                                         )}
                                     </div>
                                 )}
                                 {activeTab === 'search' && searchMode === 'streamers' && categorySearchResults.length > 0 && displayStreams.length > 0 && (
-                                    <div className="pb-3 px-2 flex items-center gap-2">
+                                    <div className="pb-3 flex items-center gap-2">
                                         <User size={14} className="text-textSecondary/70" />
                                         <h3 className="text-sm font-semibold text-textSecondary uppercase tracking-wide">
                                             {t('home-tab-channels')}
