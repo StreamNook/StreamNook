@@ -37,8 +37,19 @@ export function nextHeaderDensity(
   widths: Partial<Record<0 | 1, number>>,
 ): HeaderDensity {
   if (playerWidth <= 0 || rowWidth <= 0) return density;
-  widths[density === 0 ? 0 : 1] = rowWidth;
-  const room = headerTitleRoom(playerWidth, rowWidth);
+  if (density === 0) {
+    widths[0] = rowWidth;
+  } else if (density === 1) {
+    widths[1] = rowWidth;
+  } else {
+    // At density 2 the row may wrap onto two lines on ultra-narrow players,
+    // making its drawn box narrower than its single-line icon width; never let
+    // a wrapped measurement overwrite a wider remembered single-line width or
+    // we would oscillate between density 1 and 2.
+    widths[1] = Math.max(widths[1] ?? 0, rowWidth);
+  }
+  const effectiveRowWidth = density === 2 ? (widths[1] ?? rowWidth) : rowWidth;
+  const room = headerTitleRoom(playerWidth, effectiveRowWidth);
   if (density === 0) return room < HEADER_TITLE_MIN_PX ? 1 : 0;
   if (density === 1) {
     if (room < HEADER_TITLE_MIN_PX) return 2;

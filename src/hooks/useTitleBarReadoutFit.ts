@@ -49,7 +49,7 @@ export function useTitleBarReadoutFit(barRef: RefObject<HTMLElement | null>): Ti
       const barWidth = bar.clientWidth;
       const inner = barWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       const room = inner - left.offsetWidth - right.offsetWidth - 2 * gapOf(bar);
-      const shown = centreItems.map((c) => c.offsetWidth).filter((w) => w > 0);
+      const shown = centreItems.map((c) => Math.max(c.offsetWidth, c.scrollWidth)).filter((w) => w > 0);
       const contentNeed = shown.reduce((sum, w) => sum + w, 0) + Math.max(0, shown.length - 1) * (centre ? gapOf(centre) : 0);
       const need = contentNeed + MIN_DRAG_CLEARANCE_PX;
 

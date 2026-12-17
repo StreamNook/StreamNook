@@ -4671,7 +4671,9 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
             // Clear the 40px strip whenever the floating title bar tucks over
             // the player (Theater mode, auto-hide, or player fullscreen; GitHub #259).
             ref={setHeaderRowEl}
-            className={`subscribe-overlay absolute ${clearsFloatingBar ? 'top-10' : 'top-3'} right-3 z-50 flex items-center gap-2 whitespace-nowrap [&>*]:shrink-0`}
+            className={`subscribe-overlay absolute ${clearsFloatingBar ? 'top-10' : 'top-3'} right-3 z-50 flex items-center gap-2 [&>*]:shrink-0 ${
+              headerFit.density === 2 ? 'flex-wrap justify-end max-w-[calc(100%-24px)]' : 'whitespace-nowrap'
+            }`}
           >
           {/* Live alerts, left of Follow so its arrival never moves Follow.
               It rides the Follow overlay option. */}
