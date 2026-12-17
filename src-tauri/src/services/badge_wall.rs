@@ -17,6 +17,7 @@ use crate::services::universal_cache_service::{self, CacheType, UniversalCacheEn
 use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::Serialize;
+use sn_i18n::{FluentValue, Translator};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering};
 
@@ -213,11 +214,15 @@ pub struct EarnChip {
 
 // ---- Words ------------------------------------------------------------------
 
-fn minutes_text(minutes: u32) -> String {
+fn num(n: i64) -> FluentValue<'static> {
+    FluentValue::from(n)
+}
+
+fn minutes_text_with(minutes: u32, tr: &Translator) -> String {
     if minutes < 60 || minutes % 60 != 0 {
-        format!("{minutes} min")
+        tr.t_args("reward-earn-minutes", &[("count", num(i64::from(minutes)))])
     } else {
-        format!("{} hr", minutes / 60)
+        tr.t_args("reward-earn-hours", &[("count", num(i64::from(minutes / 60)))])
     }
 }
 
@@ -233,91 +238,139 @@ pub fn step_kind(step: &EarnStep) -> &'static str {
     }
 }
 
-/// "30 min", "20 min × 3d", "2 subs", "Ticket".
-pub fn chip_text(step: &EarnStep) -> String {
+/// "30 min", "20 min × 3d", "2 subs", "Ticket", in `tr`'s language.
+pub fn chip_text_with(step: &EarnStep, tr: &Translator) -> String {
     match step {
         EarnStep::Watch { minutes, days } => {
-            let base = minutes.map(minutes_text).unwrap_or_else(|| "Watch".into());
+            let base = minutes
+                .map(|m| minutes_text_with(m, tr))
+                .unwrap_or_else(|| tr.t("reward-earn-watch"));
             match days {
-                Some(d) => format!("{base} × {d}d"),
+                Some(d) => tr.t_args(
+                    "reward-earn-watch-days",
+                    &[("base", FluentValue::from(base.as_str())), ("days", num(i64::from(*d)))],
+                ),
                 None => base,
             }
         }
-        EarnStep::Subscribe { count: Some(n) } => format!("{n} subs"),
-        EarnStep::Subscribe { count: None } => "Sub".into(),
-        EarnStep::Purchase { ticket: true } => "Ticket".into(),
-        EarnStep::Purchase { ticket: false } => "Paid".into(),
+        EarnStep::Subscribe { count: Some(n) } => tr.t_args("reward-earn-subs", &[("count", num(i64::from(*n)))]),
+        EarnStep::Subscribe { count: None } => tr.t("reward-earn-sub"),
+        EarnStep::Purchase { ticket: true } => tr.t("reward-earn-ticket"),
+        EarnStep::Purchase { ticket: false } => tr.t("reward-earn-paid"),
         EarnStep::Cheer => "Bits".into(),
-        EarnStep::Create => "Creator".into(),
-        EarnStep::Attend => "In person".into(),
-        EarnStep::Other => "Special".into(),
+        EarnStep::Create => tr.t("reward-earn-creator"),
+        EarnStep::Attend => tr.t("reward-earn-in-person"),
+        EarnStep::Other => tr.t("reward-earn-special"),
+    }
+}
+
+/// "30 min", "20 min × 3d", "2 subs", "Ticket".
+pub fn chip_text(step: &EarnStep) -> String {
+    chip_text_with(step, &crate::services::i18n::translator())
+}
+
+/// The long form, for the chip's accessibility hint, in `tr`'s language.
+pub fn chip_hint_with(step: &EarnStep, tr: &Translator) -> String {
+    match step {
+        EarnStep::Watch { minutes: Some(m), days } => {
+            let time = minutes_text_with(*m, tr);
+            match days {
+                Some(d) => tr.t_args(
+                    "reward-earn-hint-watch-days",
+                    &[("time", FluentValue::from(time.as_str())), ("days", num(i64::from(*d)))],
+                ),
+                None => tr.t_args("reward-earn-hint-watch", &[("time", FluentValue::from(time.as_str()))]),
+            }
+        }
+        EarnStep::Watch { minutes: None, .. } => tr.t("reward-earn-hint-watch-campaign"),
+        EarnStep::Subscribe { count: Some(n) } => {
+            tr.t_args("reward-earn-hint-subscribe", &[("count", num(i64::from(*n)))])
+        }
+        EarnStep::Subscribe { count: None } => tr.t("reward-earn-hint-subscribe-one"),
+        EarnStep::Purchase { ticket: true } => tr.t("reward-earn-hint-ticket"),
+        EarnStep::Purchase { ticket: false } => tr.t("reward-earn-hint-purchase"),
+        EarnStep::Cheer => tr.t("reward-earn-hint-cheer"),
+        EarnStep::Create => tr.t("reward-earn-hint-create"),
+        EarnStep::Attend => tr.t("reward-earn-hint-attend"),
+        EarnStep::Other => tr.t("reward-earn-hint-other"),
     }
 }
 
 /// The long form, for the chip's accessibility hint.
 pub fn chip_hint(step: &EarnStep) -> String {
-    match step {
-        EarnStep::Watch { minutes: Some(m), days } => match days {
-            Some(d) => format!("Watch {} on {d} different days", minutes_text(*m)),
-            None => format!("Watch {}", minutes_text(*m)),
-        },
-        EarnStep::Watch { minutes: None, .. } => "Watch during the campaign".into(),
-        EarnStep::Subscribe { count: Some(n) } => format!("Subscribe or gift {n} subscriptions"),
-        EarnStep::Subscribe { count: None } => "Subscribe or gift a subscription".into(),
-        EarnStep::Purchase { ticket: true } => "Granted with a ticket purchase".into(),
-        EarnStep::Purchase { ticket: false } => "Granted with a purchase".into(),
-        EarnStep::Cheer => "Cheer with Bits".into(),
-        EarnStep::Create => "Something you do as a creator".into(),
-        EarnStep::Attend => "Be there in person".into(),
-        EarnStep::Other => "See the details".into(),
+    chip_hint_with(step, &crate::services::i18n::translator())
+}
+
+/// "3d left", "5h left", "ends soon", "ending"; empty with no end.
+pub fn time_left_with(ends_ms: Option<i64>, now: i64, tr: &Translator) -> String {
+    let Some(end) = ends_ms else { return String::new() };
+    let left = end - now;
+    if left <= 0 {
+        return tr.t("reward-strip-ending");
+    }
+    let hours = left / 3_600_000;
+    if hours >= 48 {
+        tr.t_args("reward-strip-days-left", &[("count", num(hours / 24))])
+    } else if hours >= 1 {
+        tr.t_args("reward-strip-hours-left", &[("count", num(hours))])
+    } else {
+        tr.t("reward-strip-ends-soon")
     }
 }
 
 /// "3d left", "5h left", "ends soon", "ending"; empty with no end.
 pub fn time_left(ends_ms: Option<i64>, now: i64) -> String {
+    time_left_with(ends_ms, now, &crate::services::i18n::translator())
+}
+
+/// "in 6d", "in 5h", "soon".
+pub fn closes_in_with(ends_ms: Option<i64>, now: i64, tr: &Translator) -> String {
     let Some(end) = ends_ms else { return String::new() };
-    let left = end - now;
-    if left <= 0 {
-        return "ending".into();
-    }
-    let hours = left / 3_600_000;
+    let hours = (end - now).div_euclid(3_600_000);
     if hours >= 48 {
-        format!("{}d left", hours / 24)
+        tr.t_args("reward-strip-closes-in-days", &[("count", num(hours / 24))])
     } else if hours >= 1 {
-        format!("{hours}h left")
+        tr.t_args("reward-strip-closes-in-hours", &[("count", num(hours))])
     } else {
-        "ends soon".into()
+        tr.t("reward-strip-closes-soon")
     }
 }
 
 /// "in 6d", "in 5h", "soon".
 pub fn closes_in(ends_ms: Option<i64>, now: i64) -> String {
-    let Some(end) = ends_ms else { return String::new() };
-    let hours = (end - now).div_euclid(3_600_000);
-    if hours >= 48 {
-        format!("in {}d", hours / 24)
-    } else if hours >= 1 {
-        format!("in {hours}h")
+    closes_in_with(ends_ms, now, &crate::services::i18n::translator())
+}
+
+/// "45m", "6h 20m", "2d 3h".
+pub fn watch_time_with(minutes: u32, tr: &Translator) -> String {
+    let m = minutes;
+    if m < 60 {
+        return tr.t_args("reward-strip-watch-minutes", &[("minutes", num(i64::from(m)))]);
+    }
+    let h = m / 60;
+    if h < 48 {
+        return if m % 60 > 0 {
+            tr.t_args(
+                "reward-strip-watch-hours-minutes",
+                &[("hours", num(i64::from(h))), ("minutes", num(i64::from(m % 60)))],
+            )
+        } else {
+            tr.t_args("reward-strip-watch-hours", &[("hours", num(i64::from(h)))])
+        };
+    }
+    if h % 24 > 0 {
+        tr.t_args(
+            "reward-strip-watch-days-hours",
+            &[("days", num(i64::from(h / 24))), ("hours", num(i64::from(h % 24)))],
+        )
     } else {
-        "soon".into()
+        tr.t_args("reward-strip-watch-days", &[("days", num(i64::from(h / 24)))])
     }
 }
 
 /// "45m", "6h 20m", "2d 3h".
 pub fn watch_time(minutes: u32) -> String {
-    let m = minutes;
-    if m < 60 {
-        return format!("{m}m");
-    }
-    let h = m / 60;
-    if h < 48 {
-        return if m % 60 > 0 { format!("{h}h {}m", m % 60) } else { format!("{h}h") };
-    }
-    if h % 24 > 0 {
-        format!("{}d {}h", h / 24, h % 24)
-    } else {
-        format!("{}d", h / 24)
-    }
+    watch_time_with(minutes, &crate::services::i18n::translator())
 }
 
 /// "$17.97".
@@ -338,57 +391,54 @@ pub fn grouped(n: u64) -> String {
     out
 }
 
-pub fn catch_up_view(totals: &CatchUp) -> Option<CatchUpView> {
+pub fn catch_up_view_with(totals: &CatchUp, tr: &Translator) -> Option<CatchUpView> {
     let mut stats = Vec::new();
     if totals.subs > 0 {
-        let label = if totals.subs == 1 { "in 1 sub".to_string() } else { format!("in {} subs", totals.subs) };
+        let label = tr.t_args("reward-catch-up-subs", &[("count", num(i64::from(totals.subs)))]);
         stats.push(Stat { value: usd(totals.sub_cost_cents), label });
     }
     if totals.watch_minutes > 0 {
-        stats.push(Stat { value: watch_time(totals.watch_minutes), label: "of watching".into() });
+        stats.push(Stat { value: watch_time_with(totals.watch_minutes, tr), label: tr.t("reward-catch-up-watching") });
     }
     if totals.tickets > 0 {
-        let label = if totals.tickets == 1 { "event pass" } else { "event passes" };
-        stats.push(Stat { value: totals.tickets.to_string(), label: label.into() });
+        let label = tr.t_args("reward-catch-up-passes", &[("count", num(i64::from(totals.tickets)))]);
+        stats.push(Stat { value: totals.tickets.to_string(), label });
     }
     if stats.is_empty() {
         return None;
     }
-    let mut notes = vec![
-        "Subs and watch time in the same category count toward every badge there, so they are counted once. Subs at the US price of $5.99.".to_string(),
-    ];
+    let mut notes = vec![tr.t("reward-catch-up-note-shared-badges")];
     if totals.random > 0 {
-        notes.push(if totals.random == 1 {
-            "One badge is drawn at random, so it may take more.".to_string()
-        } else {
-            format!("{} badges are drawn at random, so it may take more.", totals.random)
-        });
+        notes.push(tr.t_args("reward-catch-up-note-random-badges", &[("count", num(i64::from(totals.random)))]));
     }
     if totals.unpriced > 0 {
-        notes.push(if totals.unpriced == 1 {
-            "One badge has no cost to add up (Bits, creator tasks).".to_string()
-        } else {
-            format!("{} badges have no cost to add up (Bits, creator tasks).", totals.unpriced)
-        });
+        notes.push(tr.t_args("reward-catch-up-note-unpriced-badges", &[("count", num(i64::from(totals.unpriced)))]));
     }
     if totals.estimated {
-        notes.push("Some numbers come from badge descriptions rather than Twitch.".into());
+        notes.push(tr.t("reward-catch-up-note-estimated-badges"));
     }
     let floor = totals.random > 0 || totals.unpriced > 0;
     Some(CatchUpView {
-        label: if floor { "To catch up, at least" } else { "To catch up" }.into(),
+        label: tr.t(if floor { "reward-catch-up-label-at-least" } else { "reward-catch-up-label" }),
         stats,
         notes,
     })
 }
 
+pub fn catch_up_view(totals: &CatchUp) -> Option<CatchUpView> {
+    catch_up_view_with(totals, &crate::services::i18n::translator())
+}
+
 /// Where a campaign with an allow-list counts: up to three channels by name,
 /// else how many.
-fn channels_note(channels: &[String]) -> Option<String> {
+fn channels_note_with(channels: &[String], tr: &Translator) -> Option<String> {
     match channels.len() {
         0 => None,
-        1..=3 => Some(format!("Only on {}", channels.join(", "))),
-        n => Some(format!("Only on {n} channels")),
+        1..=3 => {
+            let joined = channels.join(", ");
+            Some(tr.t_args("reward-earn-only-on", &[("channels", FluentValue::from(joined.as_str()))]))
+        }
+        n => Some(tr.t_args("reward-earn-only-on-count", &[("count", num(n as i64))])),
     }
 }
 
@@ -403,8 +453,8 @@ pub struct RowSpec<'a> {
     pub ends_ms: Option<i64>,
 }
 
-/// A strip row with its time and notes worded, and every optional extra empty.
-pub fn missing_row_for(spec: RowSpec<'_>, now: i64) -> MissingRow {
+/// A strip row with its time and notes worded in `tr`'s language, and every optional extra empty.
+pub fn missing_row_for_with(spec: RowSpec<'_>, now: i64, tr: &Translator) -> MissingRow {
     let RowSpec { key, title, image, chips, random_of, channels, ends_ms } = spec;
     MissingRow {
         key: key.to_string(),
@@ -412,9 +462,11 @@ pub fn missing_row_for(spec: RowSpec<'_>, now: i64) -> MissingRow {
         image: image.to_string(),
         icons_only: chips.len() >= 3,
         chips,
-        random_note: random_of.filter(|n| *n > 1).map(|n| format!("1 of {n} at random")),
-        channels_note: channels.and_then(channels_note),
-        time_left: time_left(ends_ms, now),
+        random_note: random_of
+            .filter(|n| *n > 1)
+            .map(|n| tr.t_args("reward-earn-random", &[("count", num(i64::from(n)))])),
+        channels_note: channels.and_then(|c| channels_note_with(c, tr)),
+        time_left: time_left_with(ends_ms, now, tr),
         urgent: ends_ms.is_some_and(|end| end - now < 24 * 3_600_000),
         art: None,
         hint: None,
@@ -426,6 +478,11 @@ pub fn missing_row_for(spec: RowSpec<'_>, now: i64) -> MissingRow {
         progress: None,
         action: None,
     }
+}
+
+/// A strip row with its time and notes worded, and every optional extra empty.
+pub fn missing_row_for(spec: RowSpec<'_>, now: i64) -> MissingRow {
+    missing_row_for_with(spec, now, &crate::services::i18n::translator())
 }
 
 fn missing_row(badge: &MissingBadge, icons: &HashMap<String, String>, art: Option<&BadgeArt>, now: i64) -> MissingRow {
@@ -1231,6 +1288,20 @@ mod tests {
         assert_eq!(grouped(1_234_567), "1,234,567");
         assert_eq!(chip_text(&EarnStep::Watch { minutes: Some(20), days: Some(3) }), "20 min × 3d");
         assert_eq!(chip_hint(&EarnStep::Subscribe { count: Some(2) }), "Subscribe or gift 2 subscriptions");
+    }
+
+    #[test]
+    fn words_translate_to_other_locales() {
+        let de = Translator::new(sn_i18n::LocaleId::De);
+        assert_eq!(time_left_with(Some(13 * 86_400_000), 0, &de), "noch 13 T");
+        assert_eq!(closes_in_with(Some(13 * 86_400_000), 0, &de), "in 13 T");
+        assert_eq!(watch_time_with(63, &de), "1 Std. 3 Min.");
+        assert_eq!(chip_text_with(&EarnStep::Watch { minutes: Some(120), days: None }, &de), "2 Std.");
+        assert_eq!(chip_hint_with(&EarnStep::Watch { minutes: Some(120), days: None }, &de), "2 Std. schauen");
+        let ja = Translator::new(sn_i18n::LocaleId::Ja);
+        assert_ne!(time_left_with(Some(3 * 86_400_000), 0, &ja), "3d left");
+        assert_ne!(closes_in_with(Some(3 * 86_400_000), 0, &ja), "in 3d");
+        assert_ne!(chip_text_with(&EarnStep::Watch { minutes: Some(120), days: None }, &ja), "2 hr");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   CaretRight,
   Check,
@@ -53,14 +53,15 @@ export const MobileEmotes: React.FC<{
   const t = useT();
   const openDropCampaign = useMobileNavStore((s) => s.openDropCampaign);
   const [query, setQuery] = useState(initialQuery);
+  const [appliedInitialQuery, setAppliedInitialQuery] = useState(initialQuery);
+  if (initialQuery && initialQuery !== appliedInitialQuery) {
+    setAppliedInitialQuery(initialQuery);
+    setQuery(initialQuery);
+  }
   const [openKinds, setOpenKinds] = useState<Set<string>>(() => new Set());
   const [channelOpen, setChannelOpen] = useState(false);
   const [detail, setDetail] = useState<EmoteSheetTarget | null>(null);
   const legendaryRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (initialQuery) setQuery(initialQuery);
-  }, [initialQuery]);
 
   const toggleKind = (kind: string) =>
     setOpenKinds((prev) => {
@@ -392,13 +393,13 @@ export const MobileEmotes: React.FC<{
         </>
       )}
 
-      <MobileSheet open={Boolean(detail)} onClose={() => setDetail(null)} title={detail?.emote.name ?? ''}>
+      <MobileSheet open={Boolean(detail)} onClose={() => setDetail(null)} maxHeightFraction={0.8}>
         {detail && (
-          <div className="flex flex-col items-center px-4 pb-5 pt-2 text-center">
+          <div className="flex flex-col items-center pb-2 pt-1 text-center">
             <img
               src={emoteTileImage(detail.emote)}
               alt=""
-              className="mb-3 h-20 w-20 object-contain"
+              className="mb-2.5 h-20 w-20 object-contain"
               draggable={false}
             />
             <div className="text-[16px] font-semibold text-textPrimary">{detail.emote.name}</div>
@@ -413,7 +414,7 @@ export const MobileEmotes: React.FC<{
                   setDetail(null);
                   openChests();
                 }}
-                className="glass-button mt-4 rounded-lg px-4 py-2 text-[13px] font-semibold text-textPrimary"
+                className="glass-button sn-touch mt-4 w-full text-[13.5px] font-semibold text-textPrimary"
               >
                 {t('emote-catalog-open-chests')}
               </button>

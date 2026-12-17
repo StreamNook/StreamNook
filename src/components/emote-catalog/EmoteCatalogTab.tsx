@@ -141,6 +141,19 @@ export const EmoteCatalogTab = ({
   const [selected, setSelected] = useState<SelectedCatalogEmote | null>(null);
   const [refreshingManual, setRefreshingManual] = useState(false);
 
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setSelected(null);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [selected]);
+
   const load = useCallback(
     async (refresh: EmoteRefresh) => {
       if (refresh === 'now') setRefreshingManual(true);
@@ -574,6 +587,7 @@ export const EmoteCatalogTab = ({
           >
             <div
               role="dialog"
+              aria-modal="true"
               aria-label={selected.emote.name}
               className={`relative w-full max-w-sm p-6 text-center ${DETAIL_CARD_SKIN}`}
               onClick={(e) => e.stopPropagation()}

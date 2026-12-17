@@ -65,7 +65,6 @@
   "src-tauri/src/services/account_automations/mod.rs": 2,
   "src-tauri/src/services/account_automations/templates.rs": 1,
   "src-tauri/src/services/badge_progress.rs": 1,
-  "src-tauri/src/services/badge_wall.rs": 1,
   "src-tauri/src/services/chat_preview.rs": 4,
   "src-tauri/src/services/chat_rules.rs": 4,
   "src-tauri/src/services/chat_warning.rs": 2,

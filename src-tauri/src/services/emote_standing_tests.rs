@@ -299,3 +299,43 @@ fn every_catalog_word_is_in_all_six_languages() {
         }
     }
 }
+
+#[test]
+fn german_build_translates_strip_chips_time_and_catch_up() {
+    let de = Translator::new(LocaleId::De);
+    let c = campaign("sot", "Sea of Thieves", NOW - HOUR, NOW + 13 * 24 * HOUR, serde_json::json!([drop("d1", 120, "b1", "SoTSkull", "EMOTE")]));
+    let inv = inventory(&[("sot", "d1", 57, 120)], &[]);
+    let s = build(&inputs(vec![c], Some(inv), owned(&[])), &de);
+    assert_eq!(s.strip.closes, "in 13 T");
+    assert_eq!(s.strip.rows[0].time_left, "noch 13 T");
+    assert_eq!(s.strip.rows[0].chips[0].text, "2 Std.");
+    assert_eq!(s.strip.rows[0].chips[0].hint, "2 Std. schauen");
+    assert_eq!(s.strip.catch_up.as_ref().unwrap().stats[0].value, "1 Std. 3 Min.");
+}
+
+#[test]
+fn cold_unknown_answer_never_caches_zero_earnable_count() {
+    let mut input = inputs(Vec::new(), None, owned(&[]));
+    input.campaigns = None;
+    let cold = build(&input, &tr());
+    assert!(!cold.campaigns_ready);
+    assert_eq!(next_cached_earnable(None, &cold, Refresh::None, false), None);
+    assert_eq!(next_cached_earnable(Some(2), &cold, Refresh::None, false), Some(2));
+
+    let ready_empty = build(&inputs(Vec::new(), None, owned(&[])), &tr());
+    assert!(ready_empty.campaigns_ready);
+    assert_eq!(next_cached_earnable(None, &ready_empty, Refresh::None, false), None);
+    assert_eq!(next_cached_earnable(None, &ready_empty, Refresh::IfStale, false), Some(0));
+
+    let c = campaign("sot", "Sea of Thieves", NOW - HOUR, NOW + 300 * HOUR, serde_json::json!([drop("d1", 120, "b1", "SoTSkull", "EMOTE")]));
+    let ready_one = build(&inputs(vec![c], None, owned(&[])), &tr());
+    assert_eq!(next_cached_earnable(None, &ready_one, Refresh::None, false), Some(1));
+}
+
+#[test]
+fn failed_owned_state_surfaces_stale_note() {
+    let mut snap = owned(&[]);
+    snap.state = OwnedState::Failed;
+    let s = build(&inputs(Vec::new(), None, snap), &tr());
+    assert!(s.stale_note.is_some());
+}

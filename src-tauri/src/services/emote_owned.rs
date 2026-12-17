@@ -22,6 +22,7 @@ use std::sync::Mutex;
 const OWNED_FILE: &str = "emote_owned.json";
 const FOLLOWERS_FILE: &str = "emote_followers.json";
 pub const OWNED_TTL_MS: i64 = 10 * 60 * 1000;
+const FAILED_RETRY_MS: i64 = 60 * 1000;
 const FOLLOWER_CAP: usize = 200;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,7 +69,7 @@ pub struct OwnedSnapshot {
 
 static OWNED: Lazy<Mutex<Option<OwnedFile>>> = Lazy::new(|| Mutex::new(None));
 static FOLLOWERS: Lazy<Mutex<Option<FollowersFile>>> = Lazy::new(|| Mutex::new(None));
-static LAST_FAILED: Lazy<Mutex<Option<String>>> = Lazy::new(|| Mutex::new(None));
+static LAST_FAILED: Lazy<Mutex<Option<(String, i64)>>> = Lazy::new(|| Mutex::new(None));
 static IN_FLIGHT: Lazy<Mutex<Option<String>>> = Lazy::new(|| Mutex::new(None));
 static FORCE_STALE: AtomicBool = AtomicBool::new(false);
 
@@ -133,35 +134,60 @@ fn followers_for(user_id: &str) -> FollowersFile {
     slot.clone().unwrap_or_default()
 }
 
+fn save_owned(user_id: &str, rows: Vec<OwnedRow>) -> bool {
+    let file = OwnedFile {
+        user_id: user_id.to_string(),
+        fetched_ms: now_ms(),
+        rows,
+    };
+    let changed = {
+        let mut slot = OWNED.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = slot
+            .as_ref()
+            .map(|f| f.user_id != file.user_id || f.rows != file.rows)
+            .unwrap_or(true);
+        *slot = Some(file.clone());
+        changed
+    };
+    *LAST_FAILED.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    FORCE_STALE.store(false, Ordering::Release);
+    write_json(OWNED_FILE, &file);
+    log::info!("[EmoteOwned] saved {} owned emotes for {}", file.rows.len(), user_id);
+    changed
+}
+
+fn non_follower_rows(emotes: &[Emote]) -> Vec<OwnedRow> {
+    emotes
+        .iter()
+        .filter(|e| e.emote_type.as_deref() != Some("follower"))
+        .map(row_of)
+        .collect()
+}
+
 /// Every complete read of a user's Helix emote list lands here
 /// (`emote_service::fetch_user_twitch_emotes_inner`). An account-wide read
 /// replaces the owned rows; a per-broadcaster read files that broadcaster's
-/// follower emotes. Only for the main account, and only when every page answered.
+/// follower emotes and also refreshes the account-wide rows (Helix always
+/// returns the full account-wide list alongside the broadcaster's followers).
+/// Only for the main account, and only when every page answered.
 pub fn note_twitch_list(user_id: &str, broadcaster_id: Option<&str>, emotes: &[Emote], complete: bool) {
-    if !complete || primary_user_id().as_deref() != Some(user_id) {
+    if !complete {
+        log::debug!("[EmoteOwned] ignoring incomplete Helix list for {user_id}");
+        return;
+    }
+    let primary = primary_user_id();
+    if primary.as_deref() != Some(user_id) {
+        log::debug!("[EmoteOwned] ignoring Helix list for {user_id} (primary is {:?})", primary);
         return;
     }
     match broadcaster_id {
         None => {
-            let file = OwnedFile {
-                user_id: user_id.to_string(),
-                fetched_ms: now_ms(),
-                rows: emotes.iter().map(row_of).collect(),
-            };
-            let changed = {
-                let mut slot = OWNED.lock().unwrap_or_else(|e| e.into_inner());
-                let changed = slot.as_ref().map(|f| f.user_id != file.user_id || f.rows != file.rows).unwrap_or(true);
-                *slot = Some(file.clone());
-                changed
-            };
-            *LAST_FAILED.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            FORCE_STALE.store(false, Ordering::Release);
-            write_json(OWNED_FILE, &file);
-            if changed {
+            if save_owned(user_id, emotes.iter().map(row_of).collect()) {
                 crate::services::emote_standing::changed();
             }
         }
         Some(broadcaster) => {
+            let owned_changed = save_owned(user_id, non_follower_rows(emotes));
             let rows: Vec<OwnedRow> = emotes
                 .iter()
                 .filter(|e| e.emote_type.as_deref() == Some("follower") && e.owner_id.as_deref() == Some(broadcaster))
@@ -169,21 +195,23 @@ pub fn note_twitch_list(user_id: &str, broadcaster_id: Option<&str>, emotes: &[E
                 .collect();
             let mut file = followers_for(user_id);
             let before = file.by_broadcaster.get(broadcaster).cloned().unwrap_or_default();
-            if before == rows {
-                return;
+            let followers_changed = before != rows;
+            if followers_changed {
+                if rows.is_empty() {
+                    file.by_broadcaster.remove(broadcaster);
+                } else {
+                    file.by_broadcaster.insert(broadcaster.to_string(), rows);
+                }
+                while file.by_broadcaster.len() > FOLLOWER_CAP {
+                    let Some(key) = file.by_broadcaster.keys().next().cloned() else { break };
+                    file.by_broadcaster.remove(&key);
+                }
+                *FOLLOWERS.lock().unwrap_or_else(|e| e.into_inner()) = Some(file.clone());
+                write_json(FOLLOWERS_FILE, &file);
             }
-            if rows.is_empty() {
-                file.by_broadcaster.remove(broadcaster);
-            } else {
-                file.by_broadcaster.insert(broadcaster.to_string(), rows);
+            if owned_changed || followers_changed {
+                crate::services::emote_standing::changed();
             }
-            while file.by_broadcaster.len() > FOLLOWER_CAP {
-                let Some(key) = file.by_broadcaster.keys().next().cloned() else { break };
-                file.by_broadcaster.remove(&key);
-            }
-            *FOLLOWERS.lock().unwrap_or_else(|e| e.into_inner()) = Some(file.clone());
-            write_json(FOLLOWERS_FILE, &file);
-            crate::services::emote_standing::changed();
         }
     }
 }
@@ -193,11 +221,20 @@ pub fn mark_stale() {
     FORCE_STALE.store(true, Ordering::Release);
 }
 
+/// Whether an owned-emote Helix read is currently running for `user_id`.
+pub fn is_in_flight(user_id: &str) -> bool {
+    IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(user_id)
+}
+
 /// What the main account owns, as stored. Never waits on the network.
 pub fn snapshot(user_id: &str) -> OwnedSnapshot {
     let owned = owned_for(user_id);
     let followers: Vec<OwnedRow> = followers_for(user_id).by_broadcaster.into_values().flatten().collect();
-    let failed = LAST_FAILED.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(user_id);
+    let failed = LAST_FAILED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|(u, _)| u == user_id);
     let now = now_ms();
     match owned {
         Some(file) => {
@@ -218,9 +255,20 @@ pub fn snapshot(user_id: &str) -> OwnedSnapshot {
     }
 }
 
+fn is_due_at(user_id: &str, now: i64) -> bool {
+    if FORCE_STALE.load(Ordering::Acquire) {
+        return true;
+    }
+    if let Some((failed_user, failed_at)) = LAST_FAILED.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if failed_user == user_id && now - *failed_at < FAILED_RETRY_MS {
+            return false;
+        }
+    }
+    snapshot(user_id).state != OwnedState::Fresh
+}
+
 pub fn is_due(user_id: &str) -> bool {
-    let snap = snapshot(user_id);
-    snap.state != OwnedState::Fresh
+    is_due_at(user_id, now_ms())
 }
 
 struct FlightGuard;
@@ -228,6 +276,17 @@ impl Drop for FlightGuard {
     fn drop(&mut self) {
         *IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
+}
+
+fn record_failed(user_id: &str) {
+    *LAST_FAILED.lock().unwrap_or_else(|e| e.into_inner()) = Some((user_id.to_string(), now_ms()));
+    crate::services::emote_standing::changed();
+}
+
+/// Manual refresh: clears any recent failure cooldown and starts a read now.
+pub fn spawn_refresh_now() {
+    *LAST_FAILED.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    spawn_refresh();
 }
 
 /// One account-wide Helix read for the main account, unless one is already
@@ -248,29 +307,50 @@ pub fn spawn_refresh() {
         let _guard = FlightGuard;
         let token = match crate::services::twitch_service::TwitchService::get_token().await {
             Ok(t) if !t.is_empty() => t,
-            _ => {
-                *LAST_FAILED.lock().unwrap_or_else(|e| e.into_inner()) = Some(user_id);
-                crate::services::emote_standing::changed();
+            Ok(_) => {
+                log::warn!("[EmoteOwned] empty Twitch token for {user_id}");
+                record_failed(&user_id);
+                return;
+            }
+            Err(e) => {
+                log::warn!("[EmoteOwned] could not read Twitch token for {user_id}: {e}");
+                record_failed(&user_id);
                 return;
             }
         };
-        let Some(service) = app_emote_service().await else {
-            return;
-        };
-        let (outcome, _) = service.fetch_user_twitch_emotes_typed(Some(&token), None).await;
+        let service = app_emote_service().await;
+        let (mut outcome, mut res) = service.fetch_user_twitch_emotes_typed(Some(&token), None).await;
+        if outcome == HelixOutcome::Refused {
+            log::warn!("[EmoteOwned] Helix refused token for {user_id}, attempting token refresh");
+            if let Ok(fresh) = crate::services::twitch_service::TwitchService::get_token_after_reject(&token).await {
+                if !fresh.is_empty() {
+                    let retry = service.fetch_user_twitch_emotes_typed(Some(&fresh), None).await;
+                    outcome = retry.0;
+                    res = retry.1;
+                }
+            }
+        }
         if outcome != HelixOutcome::Answered {
-            *LAST_FAILED.lock().unwrap_or_else(|e| e.into_inner()) = Some(user_id);
+            log::warn!("[EmoteOwned] Helix emote read failed for {user_id}: outcome={outcome:?} err={:?}", res.err());
+            record_failed(&user_id);
+        } else {
+            // Ensure surfaces clear the in-flight refreshing state even when the
+            // owned list matched what was already stored.
             crate::services::emote_standing::changed();
         }
     });
 }
 
-async fn app_emote_service() -> Option<crate::services::emote_service::EmoteService> {
+async fn app_emote_service() -> crate::services::emote_service::EmoteService {
     use tauri::Manager;
-    let app = crate::services::providers::app_handle()?;
-    let state = app.try_state::<crate::commands::emotes::EmoteServiceState>()?;
-    let service = state.0.read().await.clone();
-    Some(service)
+    let app = crate::services::emote_standing::app_handle()
+        .or_else(crate::services::providers::app_handle);
+    if let Some(app) = app {
+        if let Some(state) = app.try_state::<crate::commands::emotes::EmoteServiceState>() {
+            return state.0.read().await.clone();
+        }
+    }
+    crate::services::emote_service::EmoteService::new()
 }
 
 /// The main account changed: forget the other account's rows in memory.
@@ -298,5 +378,31 @@ mod tests {
         e.animated = Some(true);
         let row = row_of(&e);
         assert_eq!((row.emote_type.as_str(), row.owner_id.as_str(), row.animated), ("follower", "42", true));
+    }
+
+    #[test]
+    fn broadcaster_list_keeps_account_wide_rows_without_followers() {
+        let list = vec![
+            emote("1", "follower", "42"),
+            emote("2", "rewards", ""),
+            emote("3", "subscriptions", "99"),
+            emote("4", "twofactor", ""),
+        ];
+        let rows = non_follower_rows(&list);
+        let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["2", "3", "4"]);
+    }
+
+    #[test]
+    fn failed_refresh_cools_down_until_retry_window_or_forced_stale() {
+        *OWNED.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        FORCE_STALE.store(false, Ordering::Release);
+        *LAST_FAILED.lock().unwrap_or_else(|e| e.into_inner()) = Some(("u-cooldown".into(), 10_000));
+        assert!(!is_due_at("u-cooldown", 10_000 + FAILED_RETRY_MS - 1));
+        assert!(is_due_at("u-cooldown", 10_000 + FAILED_RETRY_MS));
+        mark_stale();
+        assert!(is_due_at("u-cooldown", 10_000 + 1));
+        FORCE_STALE.store(false, Ordering::Release);
+        *LAST_FAILED.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }

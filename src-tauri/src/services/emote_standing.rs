@@ -37,6 +37,10 @@ pub fn init(app: &crate::rt::AppHandle) {
     let _ = APP.set(app.clone());
 }
 
+pub(crate) fn app_handle() -> Option<crate::rt::AppHandle> {
+    APP.get().cloned()
+}
+
 /// How much a request may read from Twitch.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -359,14 +363,14 @@ fn earn_path(drop: &EmoteDrop, campaign: &EmoteCampaign) -> EarnPath {
     }
 }
 
-fn chips_for(path: &EarnPath) -> Vec<EarnChip> {
+fn chips_for(path: &EarnPath, tr: &Translator) -> Vec<EarnChip> {
     path.steps
         .iter()
         .map(|s| EarnChip {
             kind: badge_wall::step_kind(s).into(),
             ticket: matches!(s, EarnStep::Purchase { ticket: true }),
-            text: badge_wall::chip_text(s),
-            hint: badge_wall::chip_hint(s),
+            text: badge_wall::chip_text_with(s, tr),
+            hint: badge_wall::chip_hint_with(s, tr),
             icon_url: None,
         })
         .collect()
@@ -417,18 +421,23 @@ fn drop_rows(input: &Inputs, tr: &Translator) -> (Vec<StripRow>, Vec<EarnedEmote
                 }
             });
             let key = format!("drop:{}:{}", c.id, d.benefit_id);
-            let mut row = badge_wall::missing_row_for(
+            let mut row = badge_wall::missing_row_for_with(
                 badge_wall::RowSpec {
                     key: &key,
                     title: &d.name,
                     image: &d.image_url,
-                    chips: chips_for(&path),
+                    chips: chips_for(&path, tr),
                     random_of: path.random_of,
                     channels: path.channels.as_deref(),
                     ends_ms: Some(c.end_ms),
                 },
                 input.now,
+                tr,
             );
+            row.random_hint = path
+                .random_of
+                .filter(|n| *n > 1)
+                .map(|n| tr.t_args("reward-earn-random-tip-emotes", &[("count", count(n))]));
             row.progress = shown_progress;
             row.needs_link = c.needs_link || d.needs_link;
             row.link_prompt = row.needs_link.then(|| c.link_prompt.clone()).flatten();
@@ -465,7 +474,7 @@ fn legendary_row(season: &SeasonView, now: i64, tr: &Translator) -> Option<Strip
     let locked = season.families.iter().flat_map(|f| f.emotes.iter()).find(|e| !e.owned);
     let image = locked.map(|e| image_for(&e.id)).unwrap_or_default();
     let title = if season.name.is_empty() { tr.t("emote-catalog-group-legendary") } else { season.name.clone() };
-    let mut row = badge_wall::missing_row_for(
+    let mut row = badge_wall::missing_row_for_with(
         badge_wall::RowSpec {
             key: "legendary",
             title: &title,
@@ -476,6 +485,7 @@ fn legendary_row(season: &SeasonView, now: i64, tr: &Translator) -> Option<Strip
             ends_ms: end_ms,
         },
         now,
+        tr,
     );
     row.progress = Some(badge_wall::RowProgress {
         done: season.owned,
@@ -622,7 +632,10 @@ fn catch_up(rows: &[StripRow], tr: &Translator) -> Option<badge_wall::CatchUpVie
     }
     (minutes > 0).then(|| badge_wall::CatchUpView {
         label: tr.t("emote-catalog-catch-up"),
-        stats: vec![badge_wall::Stat { value: badge_wall::watch_time(minutes), label: tr.t("emote-catalog-catch-up-watching") }],
+        stats: vec![badge_wall::Stat {
+            value: badge_wall::watch_time_with(minutes, tr),
+            label: tr.t("emote-catalog-catch-up-watching"),
+        }],
         notes: vec![tr.t("emote-catalog-catch-up-note")],
     })
 }
@@ -652,7 +665,11 @@ pub fn build(input: &Inputs, tr: &Translator) -> EmoteStanding {
     let strip_view = MissingNow {
         state: state.to_string(),
         refreshing: input.refreshing,
-        closes: if list { badge_wall::closes_in(Some(strip[0].end_ms).filter(|e| *e != i64::MAX), input.now) } else { String::new() },
+        closes: if list {
+            badge_wall::closes_in_with(Some(strip[0].end_ms).filter(|e| *e != i64::MAX), input.now, tr)
+        } else {
+            String::new()
+        },
         catch_up: if list { catch_up(&strip, tr) } else { None },
         rows: strip.iter().map(|r| r.row.clone()).collect(),
         stale_note: None,
@@ -675,7 +692,8 @@ pub fn build(input: &Inputs, tr: &Translator) -> EmoteStanding {
         owned_state: input.owned.state,
         campaigns_ready: input.campaigns.is_some() || !input.drops_signed_in,
         strip_title: tr.t("emote-catalog-strip-title"),
-        stale_note: (input.owned.state == OwnedState::Stale && !input.refreshing).then(|| tr.t("emote-catalog-stale-note")),
+        stale_note: (matches!(input.owned.state, OwnedState::Stale | OwnedState::Failed) && !input.refreshing)
+            .then(|| tr.t("emote-catalog-stale-note")),
         empty_line,
         earned_title: tr.t("emote-catalog-earned-title"),
         earnable_count: strip.len() as u32,
@@ -692,7 +710,20 @@ pub fn build(input: &Inputs, tr: &Translator) -> EmoteStanding {
 struct LastAnswer {
     user_id: String,
     season: Option<SeasonView>,
-    earnable: u32,
+    earnable: Option<u32>,
+}
+
+fn next_cached_earnable(
+    prev: Option<u32>,
+    standing: &EmoteStanding,
+    refresh: Refresh,
+    has_season: bool,
+) -> Option<u32> {
+    if standing.campaigns_ready && (refresh != Refresh::None || has_season || standing.earnable_count > 0) {
+        Some(standing.earnable_count)
+    } else {
+        prev
+    }
 }
 
 static LAST: Lazy<Mutex<Option<LastAnswer>>> = Lazy::new(|| Mutex::new(None));
@@ -860,7 +891,7 @@ pub async fn get(refresh: Refresh) -> EmoteStanding {
                 }
             }
             Refresh::Now => {
-                emote_owned::spawn_refresh();
+                emote_owned::spawn_refresh_now();
                 if drops_signed_in {
                     spawn_campaign_read(true);
                 }
@@ -891,14 +922,17 @@ pub async fn get(refresh: Refresh) -> EmoteStanding {
         owned,
         season: season.clone(),
         channel_names: names,
-        refreshing: CAMPAIGN_READ_IN_FLIGHT.load(Ordering::Acquire),
+        refreshing: CAMPAIGN_READ_IN_FLIGHT.load(Ordering::Acquire)
+            || user_id.as_deref().is_some_and(emote_owned::is_in_flight),
         now,
     };
     let standing = build(&input, &tr);
     schedule_wake(standing.next_change_ms, now);
     if let Some(uid) = user_id {
-        *LAST.lock().unwrap_or_else(|e| e.into_inner()) =
-            Some(LastAnswer { user_id: uid, season, earnable: standing.earnable_count });
+        let mut slot = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        let prev_earnable = slot.as_ref().filter(|l| l.user_id == uid).and_then(|l| l.earnable);
+        let earnable = next_cached_earnable(prev_earnable, &standing, refresh, season.is_some());
+        *slot = Some(LastAnswer { user_id: uid, season, earnable });
     }
     standing
 }
@@ -920,7 +954,7 @@ pub fn cached_earnable_count(user_id: &str) -> Option<u32> {
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
         .filter(|l| l.user_id == user_id)
-        .map(|l| l.earnable)
+        .and_then(|l| l.earnable)
 }
 
 /// A drop or reward was claimed: the owned list may have grown. Marks it
