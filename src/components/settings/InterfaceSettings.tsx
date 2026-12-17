@@ -513,6 +513,22 @@ const InterfaceSettings = () => {
                         })}
                     </div>
                 </SettingsRow>
+                <SettingsRow
+                    title="Leaderboard shimmer"
+                    onReset={resetFor(['animate_leaderboard', true])}
+                    description="Animates the gold, silver, and bronze shimmer on the top three channels in the Stats points leaderboard."
+                    control={
+                        <Toggle
+                            enabled={settings.animate_leaderboard !== false}
+                            onChange={() =>
+                                updateSettings({
+                                    ...settings,
+                                    animate_leaderboard: !(settings.animate_leaderboard !== false),
+                                })
+                            }
+                        />
+                    }
+                />
             </SettingsSection>
 
             <SettingsSection

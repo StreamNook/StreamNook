@@ -3016,6 +3016,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Interface',
+    section: 'Animations',
+    sectionId: 'settings-section-motion',
+    title: 'Leaderboard shimmer',
+    description: 'Animates the gold, silver, and bronze shimmer on the top three channels in the Stats points leaderboard.'
+  },
+  {
+    tab: 'Interface',
     section: 'Window',
     sectionId: 'settings-section-window',
     title: 'Close button',

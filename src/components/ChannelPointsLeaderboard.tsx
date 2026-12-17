@@ -2,10 +2,12 @@ import { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { helixGet } from '../services/helix';
 import { Trophy, TrendingUp, ExternalLink, RefreshCw } from 'lucide-react';
+import { Sparkle } from 'phosphor-react';
 import { ChannelPointsBalance } from '../types';
 import { useAppStore } from '../stores/AppStore';
 
 import { Logger } from '../utils/logger';
+import { useFlat } from '../utils/lowPower';
 import { Tooltip } from './ui/Tooltip';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { useT } from '../i18n';
@@ -26,6 +28,17 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
   // live status and click-through) drives re-renders.
   const { startStream } = useAppStore.getState();
   const followedStreams = useAppStore((s) => s.followedStreams);
+  const animateLeaderboard = useAppStore((s) => s.settings.animate_leaderboard !== false);
+  const motionMode = useAppStore((s) => s.settings.motion_mode ?? 'full');
+  const flat = useFlat();
+  const shimmerActive = animateLeaderboard && !flat && motionMode === 'full';
+  const toggleLeaderboardShimmer = () => {
+    const cur = useAppStore.getState().settings;
+    void useAppStore.getState().updateSettings({
+      ...cur,
+      animate_leaderboard: !(cur.animate_leaderboard !== false),
+    });
+  };
 
   useEffect(() => {
     // On open, pull every followed channel's balance (throttled backend-side);
@@ -168,15 +181,42 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
       <div className="flex items-center gap-2 mb-3">
         <Trophy className="w-4 h-4 text-accent" />
         <h3 className="text-textPrimary font-semibold text-sm">{t('channel-points-leaderboard-title')}</h3>
-        <Tooltip content={t('channel-points-leaderboard-refresh-all')} side="top">
-          <button
-            onClick={() => refreshAll(true)}
-            disabled={refreshing}
-            className="ml-auto p-1 text-textSecondary hover:text-accent transition-colors disabled:opacity-50"
+        <div className="ml-auto flex items-center gap-1">
+          <Tooltip
+            content={
+              animateLeaderboard
+                ? t('channel-points-leaderboard-shimmer-off')
+                : t('channel-points-leaderboard-shimmer-on')
+            }
+            side="top"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          </button>
-        </Tooltip>
+            <button
+              type="button"
+              aria-pressed={animateLeaderboard}
+              aria-label={
+                animateLeaderboard
+                  ? t('channel-points-leaderboard-shimmer-off')
+                  : t('channel-points-leaderboard-shimmer-on')
+              }
+              onClick={toggleLeaderboardShimmer}
+              className={`p-1 transition-colors ${
+                animateLeaderboard ? 'text-accent hover:text-accent/80' : 'text-textSecondary hover:text-accent'
+              }`}
+            >
+              <Sparkle size={14} weight={animateLeaderboard ? 'fill' : 'regular'} />
+            </button>
+          </Tooltip>
+          <Tooltip content={t('channel-points-leaderboard-refresh-all')} side="top">
+            <button
+              type="button"
+              onClick={() => refreshAll(true)}
+              disabled={refreshing}
+              className="p-1 text-textSecondary hover:text-accent transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
+          </Tooltip>
+        </div>
       </div>
 
       <div className="space-y-1.5 max-h-96 overflow-y-auto pr-1 custom-scrollbar">
@@ -206,8 +246,9 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
               key={balance.channel_id}
               className={`flex items-center gap-3 p-2.5 glass-panel rounded-lg hover:bg-glass transition-all group border ${getCardStyle()}`}
             >
-              {index < 3 && (
+              {index < 3 && shimmerActive && (
                 <div
+                  data-leaderboard-shimmer=""
                   className="absolute inset-0 opacity-30 pointer-events-none"
                   style={{
                     background: index === 0

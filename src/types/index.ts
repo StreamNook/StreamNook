@@ -2143,6 +2143,9 @@ export interface Settings {
   // Undefined means 'full'. Applied app-wide by MotionScope (data-motion +
   // framer MotionConfig).
   motion_mode?: MotionMode;
+  /** Animate the gold/silver/bronze shimmer on the top three rows of the Stats
+   *  channel points leaderboard (SN-619). Default true. Typed in Rust. */
+  animate_leaderboard?: boolean;
   // Read by the Rust window-event handler.
   close_to_tray?: CloseToTrayMode;
   // Performance mode (Interface > Performance mode): when every window draws
