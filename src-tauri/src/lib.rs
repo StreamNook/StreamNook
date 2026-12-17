@@ -3428,6 +3428,7 @@ pub fn run() {
             plugins_fetch_changelog,
             plugins_invoke_action,
             plugins_provides,
+            plugins_get_slot_value,
             plugins_report_stream_event,
             plugins_ui_bundle,
             plugins_catalog,

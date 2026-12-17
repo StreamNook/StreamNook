@@ -21,6 +21,8 @@ const CLIENT_ID: &str = env!("TWITCH_ANDROID_CLIENT_ID");
 const RESOLVE_EVERY: Duration = Duration::from_secs(10 * 60);
 /// Segment URIs remembered, so a segment is HEADed once.
 const SEEN_CAP: usize = 256;
+/// Abort and re-resolve if consecutive segment HEADs fail (e.g. expired CDN sig).
+const MAX_CONSECUTIVE_SEG_FAILURES: u32 = 5;
 
 const ACCESS_TOKEN_QUERY: &str = "query PlaybackAccessToken($login: String!) { streamPlaybackAccessToken(channelName: $login, params: { platform: \"web\", playerBackend: \"mediaplayer\", playerType: \"site\" }) { value signature } }";
 
@@ -116,13 +118,13 @@ pub async fn variant_url(client: &Client, token: &str, login: &str) -> Result<Ur
             ("token", value),
         ],
     )?;
-    let resp = client.get(master_url).timeout(Duration::from_secs(10)).send().await?;
+    let resp = client.get(master_url.clone()).timeout(Duration::from_secs(10)).send().await?;
     if !resp.status().is_success() {
         return Err(anyhow!("usher HTTP {}", resp.status()));
     }
     let master = resp.text().await?;
     let variant = lowest_video_variant(&master).ok_or_else(|| anyhow!("no video rendition"))?;
-    Ok(Url::parse(&variant)?)
+    Ok(master_url.join(&variant)?)
 }
 
 /// The lowest-bandwidth rendition that carries video (audio-only is skipped:
@@ -140,7 +142,15 @@ pub fn lowest_video_variant(master: &str) -> Option<String> {
             .find_map(|a| a.strip_prefix("BANDWIDTH="))
             .and_then(|v| v.parse().ok())
             .unwrap_or(u64::MAX);
-        let Some(url) = lines.get(i + 1).map(|l| l.trim()).filter(|l| !l.is_empty() && !l.starts_with('#')) else {
+        // Skip optional HLS tag/comment/blank lines between #EXT-X-STREAM-INF
+        // and its variant URI, stopping at the next stream entry.
+        let Some(url) = lines
+            .iter()
+            .skip(i + 1)
+            .take_while(|l| !l.trim().starts_with("#EXT-X-STREAM-INF:"))
+            .map(|l| l.trim())
+            .find(|l| !l.is_empty() && !l.starts_with('#'))
+        else {
             continue;
         };
         if best.as_ref().is_none_or(|(b, _)| bandwidth < *b) {
@@ -176,17 +186,29 @@ async fn pump<F: Follow>(client: &Client, url: &Url, follow: &F, login: &str) ->
     let mut seen: HashSet<String> = HashSet::new();
     let mut order: VecDeque<String> = VecDeque::new();
     let mut heads = 0;
+    let mut failing_in_a_row: u32 = 0;
     while started.elapsed() < RESOLVE_EVERY {
         if follow.following().await.as_deref() != Some(login) {
             break;
         }
-        let resp = client.get(url.clone()).timeout(Duration::from_secs(10)).send().await?;
+        let resp = tokio::select! {
+            _ = follow.changed() => {
+                if follow.following().await.as_deref() != Some(login) {
+                    break;
+                }
+                continue;
+            }
+            res = client.get(url.clone()).timeout(Duration::from_secs(10)).send() => res?,
+        };
         if !resp.status().is_success() {
             return Err(anyhow!("playlist HTTP {}", resp.status()));
         }
         let text = resp.text().await?;
         let (segments, target) = parse_media_playlist(url, &text);
         for seg in segments {
+            if follow.following().await.as_deref() != Some(login) {
+                return Ok(heads);
+            }
             let key = seg.to_string();
             if !seen.insert(key.clone()) {
                 continue;
@@ -197,11 +219,38 @@ async fn pump<F: Follow>(client: &Client, url: &Url, follow: &F, login: &str) ->
                     seen.remove(&old);
                 }
             }
-            if client.head(seg).timeout(Duration::from_secs(10)).send().await.is_ok() {
-                heads += 1;
+            let outcome = tokio::select! {
+                _ = follow.changed() => {
+                    if follow.following().await.as_deref() != Some(login) {
+                        return Ok(heads);
+                    }
+                    continue;
+                }
+                res = client.head(seg).timeout(Duration::from_secs(10)).send() => res,
+            };
+            match outcome {
+                Ok(r) if r.status().is_success() => {
+                    heads += 1;
+                    failing_in_a_row = 0;
+                }
+                _ => {
+                    failing_in_a_row += 1;
+                    if failing_in_a_row >= MAX_CONSECUTIVE_SEG_FAILURES {
+                        return Err(anyhow!(
+                            "segment requests failed {failing_in_a_row} times in a row"
+                        ));
+                    }
+                }
             }
         }
-        tokio::time::sleep(Duration::from_secs(target)).await;
+        tokio::select! {
+            _ = follow.changed() => {
+                if follow.following().await.as_deref() != Some(login) {
+                    break;
+                }
+            }
+            _ = tokio::time::sleep(Duration::from_secs(target)) => {}
+        }
     }
     Ok(heads)
 }
@@ -238,5 +287,91 @@ mod tests {
     fn missing_target_duration_polls_every_two_seconds() {
         let base = Url::parse("https://b.example/x.m3u8").unwrap();
         assert_eq!(parse_media_playlist(&base, "#EXTM3U\n").1, 2);
+    }
+
+    #[tokio::test]
+    async fn pump_exits_immediately_when_follow_yields_during_sleep() {
+        use std::sync::{Arc, Mutex};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        struct SwitchFollow {
+            target: Mutex<Option<String>>,
+            notify: tokio::sync::Notify,
+        }
+        impl Follow for SwitchFollow {
+            async fn following(&self) -> Option<String> {
+                self.target.lock().unwrap().clone()
+            }
+            async fn changed(&self) {
+                self.notify.notified().await;
+            }
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            for _ in 0..4 {
+                let Ok((mut sock, _)) = listener.accept().await else { break };
+                let mut buf = [0u8; 512];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                if req.starts_with("GET /live.m3u8") {
+                    let body = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10.0,live\nseg1.ts\n";
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                } else {
+                    let _ = sock
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                        .await;
+                }
+            }
+        });
+
+        let follow = Arc::new(SwitchFollow {
+            target: Mutex::new(Some("hutchmf".into())),
+            notify: tokio::sync::Notify::new(),
+        });
+        let yielder = follow.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(120)).await;
+            *yielder.target.lock().unwrap() = None;
+            yielder.notify.notify_waiters();
+        });
+
+        let url = Url::parse(&format!("http://{addr}/live.m3u8")).unwrap();
+        let started = Instant::now();
+        let heads = pump(&Client::new(), &url, &*follow, "hutchmf").await.unwrap();
+        server.abort();
+        assert_eq!(heads, 1);
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "yielded during 10s sleep in {:?}, not waiting out target duration",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn lowest_video_variant_skips_comments_and_resolves_relative_urls() {
+        let master = "\
+#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=800000,VIDEO=\"audio_only\"
+audio.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=1200000,VIDEO=\"720p\"
+#EXT-X-TWITCH-INFO:NODE=\"edge\"
+variant/720p.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=400000,VIDEO=\"160p\"
+#EXT-X-TWITCH-INFO:NODE=\"edge\"
+
+variant/160p.m3u8
+";
+        let picked = lowest_video_variant(master).expect("picks lowest video variant past comment/blank lines");
+        assert_eq!(picked, "variant/160p.m3u8");
+        let base = Url::parse("https://usher.ttvnw.net/api/channel/hls/test.m3u8").unwrap();
+        let joined = base.join(&picked).unwrap();
+        assert_eq!(joined.as_str(), "https://usher.ttvnw.net/api/channel/hls/variant/160p.m3u8");
     }
 }

@@ -275,13 +275,23 @@ pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String, guard: Supe
         };
 
         let outcome = run_once(&host, &record, generation).await;
-        remove_if_owned(&mut *host.running.write().await, &plugin_id, generation);
-        if let Ok(mut slots) = host.slot_values.lock() {
-            slots.remove(&plugin_id);
+        let removed = remove_if_owned(&mut *host.running.write().await, &plugin_id, generation);
+        if removed {
+            if let Ok(mut slots) = host.slot_values.lock() {
+                slots.remove(&plugin_id);
+            }
+            // Emit running: false AFTER removing the plugin from `host.running`
+            // and `slot_values`, and ONLY when this generation still owned the
+            // running entry, so a stale exiting generation can never wipe a
+            // newly started generation's live status or emit a false stop.
+            let _ = host.app.emit(
+                "plugin://state-changed",
+                json!({ "plugin_id": record.id, "running": false }),
+            );
+            // Whatever status this provider last sent no longer holds.
+            #[cfg(desktop)]
+            crate::services::background_mode::note_provider_stopped(&plugin_id);
         }
-        // Whatever status this provider last sent no longer holds.
-        #[cfg(desktop)]
-        crate::services::background_mode::note_provider_stopped(&plugin_id);
 
         match outcome {
             RunOutcome::CleanShutdown => continue,
@@ -334,9 +344,10 @@ pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String, guard: Supe
     if let Ok(mut retrying) = host.retrying.lock() {
         retrying.remove(&plugin_id);
     }
-    remove_if_owned(&mut *host.running.write().await, &plugin_id, generation);
-    #[cfg(desktop)]
-    crate::services::background_mode::note_provider_stopped(&plugin_id);
+    if remove_if_owned(&mut *host.running.write().await, &plugin_id, generation) {
+        #[cfg(desktop)]
+        crate::services::background_mode::note_provider_stopped(&plugin_id);
+    }
     debug!("[PluginHost] supervisor for {} ended", plugin_id);
 }
 
@@ -512,6 +523,12 @@ async fn run_once(host: &Arc<HostInner>, record: &InstalledPlugin, generation: u
         let host = host.clone();
         let plugin_id = record.id.clone();
         tokio::spawn(async move {
+            // Tell the newly booted plugin what the viewer is already watching
+            // BEFORE `push_drops_settings` (which may spend seconds freshening
+            // Twitch's second drops list), so it holds immediately on an earning
+            // stream instead of competing during startup.
+            #[cfg(desktop)]
+            super::events::push_viewer_watching(&host.app, false).await;
             host.push_drops_settings().await;
             #[cfg(desktop)]
             super::events::push_viewer_watching(&host.app, false).await;
@@ -594,10 +611,6 @@ async fn run_once(host: &Arc<HostInner>, record: &InstalledPlugin, generation: u
         }
     };
 
-    let _ = host.app.emit(
-        "plugin://state-changed",
-        json!({ "plugin_id": record.id, "running": false }),
-    );
     outcome
 }
 
@@ -864,5 +877,17 @@ mod supervision_tests {
         let src = include_str!("process.rs").replace("\r\n", "\n");
         let body = &src[src.find("host.push_drops_settings().await;").unwrap()..src.find("// Serve until shutdown").unwrap()];
         assert!(body.contains("push_viewer_watching(&host.app, false).await"));
+    }
+
+    #[test]
+    fn stale_generation_exit_guards_slot_cleanup_and_running_false_on_removed() {
+        let src = include_str!("process.rs").replace("\r\n", "\n");
+        let after = &src[src.find("let removed = remove_if_owned").unwrap()..src.find("match outcome {").unwrap()];
+        assert!(after.contains("if removed {"));
+        assert!(after.contains("slots.remove(&plugin_id)"));
+        assert!(after.contains("\"running\": false"));
+        assert!(after.contains("note_provider_stopped(&plugin_id)"));
+        let post_loop = &src[src.find("if remove_if_owned(&mut *host.running.write().await, &plugin_id, generation)").unwrap()..src.find("/// One full process lifetime").unwrap()];
+        assert!(post_loop.contains("note_provider_stopped(&plugin_id)"));
     }
 }

@@ -444,6 +444,18 @@ fn drop_earned(p: &DropProgress) -> bool {
     }
 }
 
+/// Whether the cached campaign list marks `drop_id` as waiting on a game
+/// account link (`needs_link`), so auto-claim skips it cleanly.
+fn is_drop_blocked_by_link(
+    campaigns: &Option<(Vec<DropCampaign>, DateTime<Utc>)>,
+    drop_id: &str,
+) -> bool {
+    campaigns.as_ref().is_some_and(|(list, _)| {
+        list.iter()
+            .any(|c| c.time_based_drops.iter().any(|d| d.id == drop_id && d.needs_link))
+    })
+}
+
 /// Whether Twitch really granted a drop it answered `ELIGIBLE_FOR_ALL` for,
 /// judged from progress refreshed after the claim.
 ///
@@ -2815,16 +2827,19 @@ impl DropsService {
                         let progress_map = drop_progress.read().await;
                         let attempted = attempted_claims.read().await;
                         let notices = drop_notices.read().await;
+                        let campaigns = cached_campaigns.read().await;
                         let now = Utc::now();
                         progress_map
                             .values()
                             .filter(|p| {
                                 let resting = unconfirmed.contains_key(&p.drop_id)
                                     || notices.resting(&p.drop_id, now, UNGRANTED_RETRY_SECS);
+                                let blocked_by_link = is_drop_blocked_by_link(&campaigns, &p.drop_id);
                                 !p.is_claimed
                                     && drop_earned(p)
                                     && !attempted.contains_key(&p.drop_id) // Skip already-settled
                                     && !resting
+                                    && !blocked_by_link
                             })
                             .cloned()
                             .collect()
@@ -2895,7 +2910,7 @@ impl DropsService {
                                             &progress.drop_id,
                                         );
                                         if described.is_none() {
-                                            info!(
+                                            debug!(
                                                 "[Auto] Claimed {} but no cached campaign names it",
                                                 progress.drop_id
                                             );
@@ -3820,5 +3835,61 @@ mod shared_inventory_tests {
             fallback_inventory_on_error(Err(anyhow::anyhow!("service error")), epoch, &key_a)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn needs_link_drop_is_blocked_from_auto_claim() {
+        let mut linked = sample_campaign_with_drop("d-linked", false);
+        let mut unlinked = sample_campaign_with_drop("d-unlinked", true);
+        let cached = Some((vec![linked.clone(), unlinked.clone()], Utc::now()));
+        assert!(!is_drop_blocked_by_link(&cached, "d-linked"));
+        assert!(is_drop_blocked_by_link(&cached, "d-unlinked"));
+        assert!(!is_drop_blocked_by_link(&None, "d-unlinked"));
+        linked.time_based_drops[0].needs_link = true;
+        unlinked.time_based_drops[0].needs_link = false;
+        let flipped = Some((vec![linked, unlinked], Utc::now()));
+        assert!(is_drop_blocked_by_link(&flipped, "d-linked"));
+        assert!(!is_drop_blocked_by_link(&flipped, "d-unlinked"));
+    }
+
+    fn sample_campaign_with_drop(drop_id: &str, needs_link: bool) -> DropCampaign {
+        DropCampaign {
+            id: format!("c-{drop_id}"),
+            name: "Sample".into(),
+            game_id: "g1".into(),
+            game_name: "Game".into(),
+            description: String::new(),
+            image_url: String::new(),
+            start_at: Utc::now(),
+            end_at: Utc::now(),
+            time_based_drops: vec![TimeBasedDrop {
+                id: drop_id.into(),
+                name: "Reward".into(),
+                required_minutes_watched: 30,
+                benefit_edges: Vec::new(),
+                progress: None,
+                is_collectible: true,
+                required_subs: 0,
+                required_days: 0,
+                random_of: None,
+                next_reward: None,
+                needs_earlier: false,
+                pool_rewards: Vec::new(),
+                obtains_container: false,
+                precondition_drops: Vec::new(),
+                holds_container: false,
+                needs_link,
+            }],
+            is_account_connected: !needs_link,
+            allowed_channels: Vec::new(),
+            is_acl_based: false,
+            details_url: None,
+            account_link: None,
+            separate_progress: false,
+            has_category: true,
+            category_ids: Vec::new(),
+            needs_link,
+            link_prompt: None,
+        }
     }
 }

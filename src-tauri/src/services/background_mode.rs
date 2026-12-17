@@ -93,6 +93,10 @@ pub struct MinerNote {
     pub active: bool,
     pub channel_login: Option<String>,
     pub game_name: Option<String>,
+    /// True while Autopilot actively holds the drops slot: either watching a
+    /// channel (`is_active`) or immediately switching/acquiring a channel for
+    /// an active target (`active && looking_for && !held_by_viewer`).
+    pub holding_slot: bool,
 }
 
 /// Pure: the miner's note from its `drops.status` value.
@@ -104,17 +108,31 @@ pub fn miner_note(status: &Value) -> MinerNote {
             .filter(|s| !s.is_empty())
             .map(str::to_string)
     };
+    let is_active = status.get("is_active").and_then(Value::as_bool).unwrap_or(false);
+    let active = status_is_active(status);
+    let held_by_viewer = status
+        .get("held_by_viewer")
+        .and_then(|v| v.get("login"))
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.is_empty());
+    let looking_for = text("looking_for").is_some();
+    let channel_login = text("channel_login");
+    let holding_slot = !held_by_viewer && ((is_active && channel_login.is_some()) || (active && looking_for));
     MinerNote {
-        active: status_is_active(status),
-        channel_login: text("channel_login"),
-        game_name: text("game_name"),
+        active,
+        channel_login,
+        game_name: text("game_name").or_else(|| text("queued_game_name")),
+        holding_slot,
     }
 }
 
 /// Pure: Autopilot started, stopped or moved to another channel, which is when
 /// the on-screen stream's drop report is judged again.
 pub fn miner_slot_changed(prev: Option<&MinerNote>, next: Option<&MinerNote>) -> bool {
-    let held = |n: Option<&MinerNote>| n.filter(|n| n.active).and_then(|n| n.channel_login.clone());
+    let held = |n: Option<&MinerNote>| {
+        n.filter(|n| n.holding_slot)
+            .map(|n| n.channel_login.clone())
+    };
     held(prev) != held(next)
 }
 
@@ -256,7 +274,7 @@ pub async fn autopilot_using_background_slot(app: &AppHandle) -> bool {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .get(&plugin_id)
-        .is_some_and(|note| note.active);
+        .is_some_and(|note| note.holding_slot);
     autopilot_uses_slot(true, points_enabled, mining_active)
 }
 
@@ -1794,9 +1812,18 @@ mod tests {
             MinerNote {
                 active: true,
                 channel_login: Some("evilgood_ttv".into()),
-                game_name: Some("Fallout 76".into())
+                game_name: Some("Fallout 76".into()),
+                holding_slot: true,
             }
         );
+        let switching = miner_note(&json!({
+            "active": true, "is_active": false, "looking_for": "c1", "queued_game_name": "Pokemon"
+        }));
+        assert!(switching.holding_slot, "switching channels keeps the drops slot held");
+        let paused_for_viewer = miner_note(&json!({
+            "active": true, "is_active": false, "looking_for": "c1", "held_by_viewer": { "login": "kathi" }
+        }));
+        assert!(!paused_for_viewer.holding_slot, "viewer hold releases the slot for the watched stream");
         let moved = miner_note(&json!({ "is_active": true, "channel_login": "kaicenat" }));
         let idle = miner_note(&json!({ "is_active": false }));
         let same_channel_new_minutes = miner_note(&json!({
@@ -2460,5 +2487,29 @@ mod pins {
             &fn_text(THIS_RS, "pub fn emit_state_changed("),
             "(STATE_EVENT, ())"
         ));
+    }
+
+    #[test]
+    fn autopilot_slot_check_uses_holding_slot_so_held_miner_frees_multinook_slot() {
+        let fn_body = fn_text(THIS_RS, "pub async fn autopilot_using_background_slot(");
+        assert!(
+            fn_body.contains("note.holding_slot"),
+            "autopilot_using_background_slot must check holding_slot, not active"
+        );
+        let held = super::miner_note(&serde_json::json!({
+            "active": true,
+            "is_active": false,
+            "looking_for": "camp-1",
+            "held_by_viewer": { "login": "kathi", "earning": true }
+        }));
+        assert!(held.active);
+        assert!(!held.holding_slot, "held miner does not hold a background slot");
+
+        let mid_switch = super::miner_note(&serde_json::json!({
+            "active": true,
+            "is_active": false,
+            "looking_for": "camp-1"
+        }));
+        assert!(mid_switch.holding_slot, "mid-switch miner still holds its slot");
     }
 }

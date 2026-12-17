@@ -262,6 +262,17 @@ pub async fn plugins_provides(
     Ok(state.plugin_host.provides(&feature).await)
 }
 
+/// Returns the last published value for a plugin's status slot (e.g.
+/// `drops.status`), or null if none has been pushed yet.
+#[tauri::command]
+pub async fn plugins_get_slot_value(
+    plugin_id: String,
+    slot: String,
+    state: State<'_, AppState>,
+) -> Result<Option<Value>, String> {
+    Ok(state.plugin_host.slot_value(&plugin_id, &slot))
+}
+
 /// The bundled module source of an enabled ui plugin, read for the frontend
 /// loader (see docs/plugins/UI_PLUGINS.md).
 #[tauri::command]

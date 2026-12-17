@@ -36,7 +36,12 @@ pub fn reports_drops(i: &SlotInputs) -> bool {
         return true;
     }
     if !i.view_answered || i.view_channel_id != i.on_screen_channel_id {
-        return true;
+        // Hold briefly while watch_drops evaluates the newly opened stream
+        // (~200-500ms) instead of leaking a burst of drop_playback HEADs and
+        // minute-watched reports on every non-earning stream switch. Once
+        // watch_drops answers Some(true), model_rebuilt() immediately wakes
+        // drop_playback and pauses Autopilot.
+        return false;
     }
     i.earning_here
 }
@@ -50,7 +55,7 @@ pub async fn reports_drops_now(app: &AppHandle, channel_id: &str, login: &str) -
     let slot = background_mode::autopilot_slot(app).await;
     let answer = watch_drops::answered_for(channel_id);
     let inputs = SlotInputs {
-        autopilot_collecting: slot.active && slot.channel_login.is_some(),
+        autopilot_collecting: slot.holding_slot,
         autopilot_login: slot.channel_login,
         on_screen_channel_id: channel_id.to_string(),
         on_screen_login: login.to_string(),
@@ -196,10 +201,10 @@ mod tests {
     }
 
     #[test]
-    fn until_the_model_has_answered_the_stream_reports() {
+    fn until_the_model_has_answered_the_stream_holds_for_autopilot() {
         let mut i = base();
         i.view_answered = false;
-        assert!(reports_drops(&i));
+        assert!(!reports_drops(&i));
     }
 
     #[test]
@@ -208,10 +213,17 @@ mod tests {
     }
 
     #[test]
-    fn a_view_for_another_channel_never_holds_the_report() {
+    fn a_view_for_another_channel_holds_until_current_channel_answers() {
         let mut i = base();
         i.view_channel_id = "7".into();
-        assert!(reports_drops(&i));
+        assert!(!reports_drops(&i));
+    }
+
+    #[test]
+    fn switching_autopilot_channels_keeps_holding_the_slot() {
+        let mut i = base();
+        i.autopilot_login = None; // mid-switch: holding_slot is still true
+        assert!(!reports_drops(&i));
     }
 
     #[test]

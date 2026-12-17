@@ -1573,6 +1573,19 @@ impl PluginHost {
             .map(|(id, _)| id.clone())
     }
 
+    /// Reads the last value a plugin published to one of its status slots
+    /// (e.g. `drops.status`) so frontend controllers mounting after startup
+    /// hydrate immediately without waiting for the next plugin push.
+    pub fn slot_value(&self, plugin_id: &str, slot: &str) -> Option<Value> {
+        self.inner
+            .slot_values
+            .lock()
+            .ok()?
+            .get(plugin_id)?
+            .get(slot)
+            .cloned()
+    }
+
     async fn find_info(&self, plugin_id: &str) -> Option<PluginInfo> {
         self.list_installed(None)
             .await

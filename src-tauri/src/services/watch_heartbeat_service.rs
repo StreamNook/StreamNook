@@ -715,7 +715,7 @@ impl WatchHeartbeatService {
                 },
             );
         if is_drops_token {
-            req = req.header("Authorization", format!("Bearer {token}"));
+            req = req.header("Authorization", format!("OAuth {token}"));
         }
         let response = req
             .json(&json!({ "query": query, "variables": { "channelID": channel_id } }))
