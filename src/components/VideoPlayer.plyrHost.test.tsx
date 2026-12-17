@@ -221,7 +221,13 @@ describe('VideoPlayer Plyr host isolation (Ticket #0009)', () => {
       'html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fallback) .stream-title-overlay',
     );
     expect(css).toContain(
-      '.video-player-container:has(.plyr--fullscreen-fallback.plyr--hide-controls) .stream-title-overlay',
+      '.video-player-container:not([data-always-show-overlay="true"]):has(.plyr--fullscreen-fallback.plyr--hide-controls) .stream-title-overlay',
+    );
+    expect(css).toContain(
+      '.video-player-container[data-always-show-overlay="true"] .plyr--hide-controls .plyr__controls',
+    );
+    expect(css).toContain(
+      '.video-player-container[data-always-show-overlay="true"] .plyr--hide-controls .plyr__controls:not(:empty) ~ .plyr__captions',
     );
     expect(css).toContain('.video-player-container[data-immersive="true"] .plyr--fullscreen-fallback');
   });

@@ -1021,7 +1021,7 @@ const ProfileSettings = () => {
     named_colors:
       picksExt?.named_colors && picksExt.named_colors.length > 0
         ? picksExt.named_colors
-        : [...NAMED_TWITCH_CHAT_COLORS],
+        : NAMED_TWITCH_CHAT_COLORS.map((c) => ({ label: t(c.labelKey), value: c.value, hex: c.hex })),
   };
 
   const closetSnView: StreamNookPickerView | null = picksSn
@@ -2092,7 +2092,7 @@ const ProfileSettings = () => {
           <div className="flex flex-wrap items-center gap-2">
             {(picksExt?.named_colors && picksExt.named_colors.length > 0
               ? picksExt.named_colors
-              : NAMED_TWITCH_CHAT_COLORS
+              : NAMED_TWITCH_CHAT_COLORS.map((c) => ({ label: t(c.labelKey), value: c.value, hex: c.hex }))
             ).map((named) => {
               const selected = twitchChatColor?.toLowerCase() === named.hex.toLowerCase();
               return (

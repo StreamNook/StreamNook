@@ -75,6 +75,14 @@ export interface VideoPlayerSettings {
    *  top and bottom (never its sides, at most 1.5x). Set by a pinch on the
    *  video or the Player switch. Default false. Typed in Rust. */
   zoom_to_fill?: boolean;
+  /** Mirror the video picture left-to-right (`scaleX(-1)` on `<video>` only,
+   *  leaving player controls, overlays, and captions unflipped). Default false.
+   *  Typed in Rust. */
+  flip_video_horizontal?: boolean;
+  /** Desktop only (SN-901): keep stream title, tags, action buttons, and the
+   *  bottom player control bar visible without hovering the video. Default false.
+   *  Typed in Rust. */
+  always_show_stream_info?: boolean;
   /** Phones only (SN-269): on its side, a vertical swipe on the video sets
    *  brightness (left half) or volume (right half). Default true. Typed in Rust. */
   swipe_dials?: boolean;
@@ -2135,6 +2143,9 @@ export interface Settings {
   // Undefined means 'full'. Applied app-wide by MotionScope (data-motion +
   // framer MotionConfig).
   motion_mode?: MotionMode;
+  /** Animate the gold/silver/bronze shimmer on the top three rows of the Stats
+   *  channel points leaderboard (SN-619). Default true. Typed in Rust. */
+  animate_leaderboard?: boolean;
   // Read by the Rust window-event handler.
   close_to_tray?: CloseToTrayMode;
   // Performance mode (Interface > Performance mode): when every window draws

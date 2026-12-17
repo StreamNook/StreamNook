@@ -209,7 +209,7 @@ fn only_the_door_names_the_reward_helper_and_no_engine_module_reads_a_token() {
         if name == "testkit.rs" {
             continue;
         }
-        let text = fs::read_to_string(&path).unwrap();
+        let text = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
         let production = text.split("#[cfg(test)]\nmod tests").next().unwrap_or("");
         if name != "outward.rs" {
             assert!(

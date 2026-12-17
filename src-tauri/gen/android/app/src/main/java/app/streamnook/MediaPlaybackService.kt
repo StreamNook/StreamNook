@@ -201,6 +201,7 @@ class MediaPlaybackService : Service() {
         return START_NOT_STICKY
       }
       ACTION_START, ACTION_UPDATE -> {
+        if (intent.action == ACTION_START) createChannel()
         title = intent.getStringExtra(EXTRA_TITLE) ?: title
         artist = intent.getStringExtra(EXTRA_ARTIST) ?: artist
         playing = intent.getBooleanExtra(EXTRA_PLAYING, playing)
@@ -363,7 +364,11 @@ class MediaPlaybackService : Service() {
         // a custom action takes the first free slot. That is the only way to
         // put a Stop on the card for an app targeting 33+.
         .addCustomAction(
-          PlaybackState.CustomAction.Builder(CUSTOM_STOP, "Stop", R.drawable.ic_media_stop).build(),
+          PlaybackState.CustomAction.Builder(
+            CUSTOM_STOP,
+            AppLocale.getString(this, R.string.sn_media_stop),
+            R.drawable.ic_media_stop,
+          ).build(),
         )
         .setState(
           if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
@@ -439,13 +444,14 @@ class MediaPlaybackService : Service() {
     // The action list is honoured on API 26..32 only; from 33 the system builds
     // the buttons from the PlaybackState pushed in pushSession(). Both
     // generations get play/pause and a Stop.
+    val lctx = AppLocale.context(this)
     val toggle = if (playing) {
-      action(android.R.drawable.ic_media_pause, "Pause", "pause")
+      action(android.R.drawable.ic_media_pause, lctx.getString(R.string.sn_media_pause), "pause")
     } else {
-      action(android.R.drawable.ic_media_play, "Play", "play")
+      action(android.R.drawable.ic_media_play, lctx.getString(R.string.sn_media_play), "play")
     }
     b.addAction(toggle)
-    b.addAction(action(R.drawable.ic_media_stop, "Stop", "stop"))
+    b.addAction(action(R.drawable.ic_media_stop, lctx.getString(R.string.sn_media_stop), "stop"))
 
     session?.sessionToken?.let { token ->
       b.style = Notification.MediaStyle()
@@ -527,11 +533,15 @@ class MediaPlaybackService : Service() {
 
   private fun createChannel() {
     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-    if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+    val lctx = AppLocale.context(this)
+    val name = lctx.getString(R.string.sn_channel_playback_name)
+    val desc = lctx.getString(R.string.sn_channel_playback_desc)
+    val existing = nm.getNotificationChannel(CHANNEL_ID)
+    if (existing != null && existing.name?.toString() == name && existing.description == desc) return
     // IMPORTANCE_LOW: a media transport notification must never make a sound or
     // vibrate. It is a control surface, not an alert.
-    val ch = NotificationChannel(CHANNEL_ID, "Playback", NotificationManager.IMPORTANCE_LOW).apply {
-      description = "Media controls for the stream you are listening to"
+    val ch = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_LOW).apply {
+      description = desc
       setShowBadge(false)
       enableVibration(false)
       setSound(null, null)

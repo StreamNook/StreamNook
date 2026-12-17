@@ -29,6 +29,8 @@ use std::io::Cursor;
 use std::time::Duration;
 use tauri::ipc::Response;
 use crate::rt::AppHandle;
+use crate::services::i18n::{t, t_args};
+use sn_i18n::FluentValue;
 use tauri::Emitter;
 use webp_animation::{Encoder, EncoderOptions, EncodingConfig, EncodingType};
 // Windows-only: see the xcap note in Cargo.toml.
@@ -94,16 +96,24 @@ pub async fn save_stream_screenshot(
     channel: Option<String>,
 ) -> Result<String, String> {
     if width == 0 || height == 0 {
-        return Err("The player is not on screen".into());
+        return Err(t("rs-screen-capture-player-offscreen"));
     }
     let bytes = tokio::task::spawn_blocking(move || capture_png_blocking(x, y, width, height))
         .await
         .map_err(|e| format!("capture task panicked: {e}"))??;
     let dir = dirs::picture_dir()
         .or_else(dirs::home_dir)
-        .ok_or("Could not find your Pictures folder")?
+        .ok_or_else(|| t("rs-screen-capture-no-pictures-folder"))?
         .join("StreamNook");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
+    std::fs::create_dir_all(&dir).map_err(|e| {
+        t_args(
+            "rs-screen-capture-create-dir-failed",
+            &[
+                ("dir", FluentValue::from(dir.display().to_string())),
+                ("error", FluentValue::from(e.to_string())),
+            ],
+        )
+    })?;
     let who: String = channel
         .unwrap_or_default()
         .chars()
@@ -113,7 +123,12 @@ pub async fn save_stream_screenshot(
     let stamp = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S");
     let name = if who.is_empty() { format!("stream_{stamp}.png") } else { format!("{who}_{stamp}.png") };
     let path = dir.join(name);
-    std::fs::write(&path, bytes).map_err(|e| format!("Could not save the screenshot: {e}"))?;
+    std::fs::write(&path, bytes).map_err(|e| {
+        t_args(
+            "rs-screen-capture-save-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     Ok(path.display().to_string())
 }
 

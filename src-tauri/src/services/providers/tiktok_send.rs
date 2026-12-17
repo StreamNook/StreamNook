@@ -18,7 +18,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
+use crate::services::i18n::{t, t_args};
 use crate::services::providers::SendOutcome;
+use sn_i18n::FluentValue;
 
 const SEND_GAP: Duration = Duration::from_millis(900);
 /// Includes loading the page for a first message.
@@ -81,10 +83,10 @@ pub async fn send(room_id: &str, text: &str) -> Result<SendOutcome> {
         }
     }
     if !answer.ok {
-        return Ok(not_sent(format!(
-            "TikTok chat could not be reached: {}",
-            answer.error.unwrap_or_else(|| "no reason given".into())
-        )));
+        return Ok(not_sent(match answer.error.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(reason) => t_args("rs-tiktok-send-unreachable", &[("reason", FluentValue::from(reason))]),
+            None => t("rs-tiktok-send-unreachable-unknown"),
+        }));
     }
     Ok(read_chat_answer(&answer.body))
 }
@@ -107,7 +109,7 @@ async fn ask(room_id: &str, text: &str) -> Result<ChatAnswer> {
 // The page is a hidden webview, which is a desktop technique.
 #[cfg(not(desktop))]
 async fn ask(_room_id: &str, _text: &str) -> Result<ChatAnswer> {
-    Err(anyhow::anyhow!("Sending to TikTok isn't available on this device yet"))
+    Err(anyhow::anyhow!(t("rs-tiktok-send-mobile-unavailable")))
 }
 
 fn not_sent(reason: String) -> SendOutcome {
@@ -123,7 +125,7 @@ fn not_sent(reason: String) -> SendOutcome {
 /// as it is.
 fn read_chat_answer(body: &str) -> SendOutcome {
     let Ok(json) = serde_json::from_str::<Value>(body) else {
-        return not_sent("TikTok gave an answer that could not be read".into());
+        return not_sent(t("rs-tiktok-send-unreadable"));
     };
     let code = json.get("status_code").and_then(Value::as_i64).unwrap_or(-1);
     let data = json.get("data");
@@ -144,8 +146,8 @@ fn read_chat_answer(body: &str) -> SendOutcome {
         .filter(|s| !s.is_empty())
         .map(str::to_string);
     not_sent(said.unwrap_or_else(|| match code {
-        20003 => "Sign in to TikTok again to chat".into(),
-        _ => format!("TikTok did not send it (code {code})"),
+        20003 => t("rs-tiktok-send-sign-in-again"),
+        _ => t_args("rs-tiktok-send-refused-code", &[("code", FluentValue::from(code))]),
     }))
 }
 

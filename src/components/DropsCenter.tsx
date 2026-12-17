@@ -32,7 +32,7 @@ import {
 import { campaignHasMineableDrop, deriveSelectedGame } from './drops/dropsSelection';
 
 import { Logger } from '../utils/logger';
-import { DROPS_PAGE_STOP_TOAST, stopArgs, stopToast } from '../utils/dropsStop';
+import { DROPS_PAGE_STOP_TOAST_KEY, stopArgs, stopToast } from '../utils/dropsStop';
 import { getWatchDrops, overlayWatchTiers } from '../stores/watchDropsStore';
 // Twitch SVG Icon Component
 const TwitchIcon = ({ size = 20 }: { size?: number }) => (
@@ -418,7 +418,7 @@ export default function DropsCenter() {
 
             // Then call the backend to actually stop
             await stopAutomation(stoppedCampaignId);
-            addToast(stopToast(dropsSettings ?? useAppStore.getState().settings?.drops, DROPS_PAGE_STOP_TOAST), 'info');
+            addToast(stopToast(dropsSettings ?? useAppStore.getState().settings?.drops, t(DROPS_PAGE_STOP_TOAST_KEY), t), 'info');
         } catch (err) {
             Logger.error('Failed to stop automation:', err);
         }

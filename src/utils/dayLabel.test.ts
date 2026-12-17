@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { t } from '../i18n';
+import { formatNow } from '../i18n/format';
 import { dayLabeler } from './dayLabel';
 import { formatWhen } from './formatWhen';
 
@@ -7,7 +9,7 @@ const day = (date: number, hour = 12) => new Date(2026, 11, date, hour).getTime(
 
 describe('dayLabeler', () => {
   it('names calendar days, not rolling windows', () => {
-    const label = dayLabeler(at);
+    const label = dayLabeler(t, formatNow(), at);
     expect(label(day(13, 0))).toBe('Today');
     expect(label(day(12, 23))).toBe('Yesterday');
     expect(label(day(11))).toBe('Friday');

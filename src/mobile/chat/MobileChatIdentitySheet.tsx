@@ -69,8 +69,11 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
   const activeColorHex = useMemo(() => twitchChatColorHex(ext?.chat_color) ?? '#9146ff', [ext]);
 
   const namedColors = useMemo<readonly NamedChatColor[]>(
-    () => (ext?.named_colors && ext.named_colors.length > 0 ? ext.named_colors : NAMED_TWITCH_CHAT_COLORS),
-    [ext],
+    () =>
+      ext?.named_colors && ext.named_colors.length > 0
+        ? ext.named_colors
+        : NAMED_TWITCH_CHAT_COLORS.map((c) => ({ label: t(c.labelKey), value: c.value, hex: c.hex })),
+    [ext, t],
   );
   const activeIsCustomHex = useMemo(() => {
     const raw = ext?.chat_color?.toLowerCase();

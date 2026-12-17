@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::services::cache_service;
+use crate::services::i18n::t_args;
+use sn_i18n::FluentValue;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Registry {
@@ -230,7 +232,15 @@ pub struct SourceEntry {
 
 pub fn plugins_dir() -> Result<PathBuf> {
     let dir = cache_service::get_app_data_dir()
-        .map_err(|e| anyhow!("app data dir unavailable: {e}"))?
+        .map_err(|e| {
+            anyhow!(
+                "{}",
+                t_args(
+                    "rs-plugin-registry-app-data-unavailable",
+                    &[("error", FluentValue::from(e.to_string()))],
+                )
+            )
+        })?
         .join("plugins");
     std::fs::create_dir_all(&dir)?;
     Ok(dir)

@@ -6,6 +6,7 @@
 import type { BackendChatMessage, MessageSegment } from '../../services/twitchChat';
 import type { ProviderId } from '../../types/providers';
 import type { SeventvEmoteChange } from './overlayConfig';
+import type { PrimitiveTranslateFn } from '../settings/_primitives';
 
 // Structural subset of the 7TV PaintV4 shape (that type is module-private in
 // seventvService). Assignable to computePaintStyle's parameter, so the preview
@@ -157,7 +158,9 @@ const VIP = badge('vip', '1', 'b817aba4-fad8-49e2-b88a-7cc744dfa6ec', 'VIP');
 const PRIME = badge('premium', '1', 'bbbe0db0-a598-423e-86d0-f9fb98ca1933', 'Prime Gaming');
 const TURBO = badge('turbo', '1', 'bd444ec6-8f34-4bf9-91f4-af1e3428d80f', 'Turbo');
 const PARTNER = badge('partner', '1', 'd12a2e27-16f6-41d0-ab77-b780518f00a3', 'Verified');
-const NO_AUDIO = badge('no_audio', '1', 'aef2cd08-f29b-45a1-8c12-d44d7fd5e6f0', 'Watching without audio');
+const NO_AUDIO_UUID = 'aef2cd08-f29b-45a1-8c12-d44d7fd5e6f0';
+const noAudioBadge = (pt: PrimitiveTranslateFn): Badge =>
+  badge('no_audio', '1', NO_AUDIO_UUID, pt('sample-messages-badge-no-audio', 'Watching without audio'));
 const FOUNDER = badge('founder', '0', '511b78a9-ab37-472f-9569-457753bbe7d3', 'Founder');
 const SUB_NEW = badge('subscriber', '0', '5d9f2208-5dd8-11e7-8513-2ff4adfae661', 'Subscriber');
 const SUB_2 = badge('subscriber', '2', '25a03e36-2bb2-4625-bd37-d6d9d406238d', '2-Month Subscriber');
@@ -175,24 +178,35 @@ const BLOOM = badge('bloom-badge', '1', '6c119c4d-adb3-4199-a0cb-3e09d7bc14c3', 
 
 // Third-party badges as the resolver tags them (`source` drives the per-service
 // hide list). FFZ's /rounded art is the finished, coloured badge.
-const FFZ_SUPPORTER: ExtraBadge = { url: 'https://cdn.frankerfacez.com/badge/3/4/rounded', title: 'FFZ Supporter', source: 'ffz' };
-const CHATTERINO_SUPPORTER: ExtraBadge = { url: 'https://fourtf.com/chatterino/badges/supporter3x.png', title: 'Chatterino Supporter', source: 'chatterino' };
+const ffzSupporterBadge = (pt: PrimitiveTranslateFn): ExtraBadge => ({
+  url: 'https://cdn.frankerfacez.com/badge/3/4/rounded',
+  title: pt('sample-messages-badge-ffz-supporter', 'FFZ Supporter'),
+  source: 'ffz',
+});
+const chatterinoSupporterBadge = (pt: PrimitiveTranslateFn): ExtraBadge => ({
+  url: 'https://fourtf.com/chatterino/badges/supporter3x.png',
+  title: pt('sample-messages-badge-chatterino-supporter', 'Chatterino Supporter'),
+  source: 'chatterino',
+});
 
 // Real 7TV badges (verified ids on the 7TV badge CDN), rendered as the message's
 // 7TV badge — the cosmetic that sits by the name for 7TV users. Titles are the
 // tooltips 7TV gives these badges (what the live feed shows), so none of them
 // reads like a platform subscriber badge that failed to hide.
 const sevenTvBadge = (bid: string) => `https://cdn.7tv.app/badge/${bid}/3x.webp`;
-const SEVENTV_BADGES: Array<{ url: string; title: string }> = [
-  { url: sevenTvBadge('01FNXQY7D00005RKDHEQMRMQN1'), title: '7TV Subscriber (1 Month)' },
-  { url: sevenTvBadge('01FNXRJNPG0005RKDHEQMRMQN3'), title: '7TV Subscriber (6 Months)' },
-  { url: sevenTvBadge('01FNXRZDX00005RKDHEQMRMQN5'), title: '7TV Subscriber (1 Year)' },
-  { url: sevenTvBadge('01F915ZNMR000B1B24Q19K3ZHB'), title: '7TV Contributor' },
+const sevenTvBadges = (pt: PrimitiveTranslateFn): Array<{ url: string; title: string }> => [
+  { url: sevenTvBadge('01FNXQY7D00005RKDHEQMRMQN1'), title: pt('sample-messages-badge-7tv-1m', '7TV Subscriber (1 Month)') },
+  { url: sevenTvBadge('01FNXRJNPG0005RKDHEQMRMQN3'), title: pt('sample-messages-badge-7tv-6m', '7TV Subscriber (6 Months)') },
+  { url: sevenTvBadge('01FNXRZDX00005RKDHEQMRMQN5'), title: pt('sample-messages-badge-7tv-1y', '7TV Subscriber (1 Year)') },
+  { url: sevenTvBadge('01F915ZNMR000B1B24Q19K3ZHB'), title: pt('sample-messages-badge-7tv-contributor', '7TV Contributor') },
 ];
-const seventv = (i: number): Partial<OverlayMessage> => ({
-  seventvBadgeUrl: SEVENTV_BADGES[i].url,
-  seventvBadgeTitle: SEVENTV_BADGES[i].title,
-});
+const seventv = (i: number, pt: PrimitiveTranslateFn): Partial<OverlayMessage> => {
+  const b = sevenTvBadges(pt)[i];
+  return {
+    seventvBadgeUrl: b.url,
+    seventvBadgeTitle: b.title,
+  };
+};
 
 const SN_BADGE_GOLD = 'https://streamnook.app/cosmetics/streamnook-badge-gold.png';
 const AVATAR = 'https://static-cdn.jtvnw.net/jtv_user_pictures/xarth/404_user_70x70.png';
@@ -376,194 +390,205 @@ const withClock = (list: OverlayMessage[]): OverlayMessage[] =>
 // giant emote, YouTube avatars, Kick and YouTube events) sit higher up, where a
 // taller canvas reaches them, and the builder brings one into view while its
 // setting is edited (see SAMPLE_FOCUS).
-export const SAMPLE_MESSAGES: OverlayMessage[] = withClock([
-  // YouTube names arrive as @handles, so this previews the "@ before usernames"
-  // toggle, and the avatar previews "Profile pictures".
-  base('s-yt-hello', 'youtube', '@lofilena', '@LofiLena', '#ff8a8a',
-    say('hi from the youtube side 👋'),
-    { tags: { avatar: AVATAR } },
-  ),
-  base('s-kick-follow', 'kick', 'bagel_baron', 'bagel_baron', '#7bff3c', [],
-    event('kick_follow', 'bagel_baron followed!'),
-  ),
-  base('s-pebble', 'twitch', 'pebble_pusher', 'pebble_pusher', '#2e8b57',
-    say('chat is this the final boss', HUH),
-    { paint: PAINT_TOXIC, badges: [SUB_2], ...seventv(0) },
-  ),
-  base('s-streamer-try', 'twitch', 'harborlight', 'Harborlight', '#e0457b',
-    say('ok this is the one, i can feel it', PRAYGE),
-    { paint: PAINT_NEBULA, badges: [BROADCASTER, PARTNER] },
-  ),
-  base('s-yt-member', 'youtube', '@cafecosmo', '@CafeCosmo', '#ff9e5c', [],
-    event('membership', '@CafeCosmo became a member!'),
-  ),
-  base('s-dan', 'twitch', 'driftwood_dan', 'driftwood_dan', '#5f9ea0',
-    say('he is so locked in'),
-    { badges: [SUB_6, PRIME] },
-  ),
-  base('s-pepe', 'twitch', 'pepe_patrol', 'pepe_patrol', '#9acd32',
-    say(MONKA_S, 'my heart cant take this'),
-    { badges: [TURBO], ...seventv(3) },
-  ),
-  base('s-kick-gift', 'kick', 'grillmaster_kev', 'grillmaster_kev', '#53fc18', [],
-    event('kick_gift', 'grillmaster_kev gifted 5 subs!', { 'msg-param-mass-gift-count': '5' }),
-  ),
-  base('s-tt-hello', 'tiktok', 'sunnysideup', 'sunny side up', '#25f4ee',
-    say('hiii tiktok is here 💗'),
-  ),
-  // A gigantified emote (bits power-up): the last emote renders at 4x below the
-  // line, so the Giant emotes toggle and its Placement preview.
-  base('s-giant', 'twitch', 'loud_lettuce', 'loud_lettuce', '#ff7f50',
-    say('HE DID IT', GLITCH_CAT),
-    { badges: [SUB_6, BITS_100], tags: { 'msg-id': 'gigantified-emote-message' } },
-  ),
-  base('s-letsgo', 'twitch', 'tea_time_tom', 'tea_time_tom', '#2e8b57',
-    say(LETSGO, LETSGO),
-    { badges: [SUB_2] },
-  ),
-  // A watch streak is a MILESTONE, not a subscription: distinct icon + wording.
-  // The tags mirror the real USERNOTICE so the fire glyph, the app's phrasing,
-  // and the +points chip all preview; the viewer's share message is the body.
-  base('s-streak', 'twitch', 'quietcomet', 'quietcomet', '#8a2be2',
-    say('here every night lol'),
-    {
-      badges: [SUB_3],
-      ...event('viewermilestone', 'quietcomet watched 12 consecutive streams this month and sparked a watch streak!', {
-        'msg-id': 'viewermilestone', 'msg-param-category': 'watch-streak', 'msg-param-value': '12', 'msg-param-copoReward': '450',
+const IDENTITY_PT: PrimitiveTranslateFn = (_id, fallback) => fallback;
+
+export function buildSampleMessages(pt: PrimitiveTranslateFn): OverlayMessage[] {
+  const noAudio = noAudioBadge(pt);
+  const ffzSupporter = ffzSupporterBadge(pt);
+  const chatterinoSupporter = chatterinoSupporterBadge(pt);
+  const replyParentText = pt('sample-messages-static-what-did-i-miss', 'wait what did i miss');
+  const roseName = pt('sample-messages-gift-rose', 'Rose');
+  return withClock([
+    // YouTube names arrive as @handles, so this previews the "@ before usernames"
+    // toggle, and the avatar previews "Profile pictures".
+    base('s-yt-hello', 'youtube', '@lofilena', '@LofiLena', '#ff8a8a',
+      say(pt('sample-messages-static-yt-hello', 'hi from the youtube side 👋')),
+      { tags: { avatar: AVATAR } },
+    ),
+    base('s-kick-follow', 'kick', 'bagel_baron', 'bagel_baron', '#7bff3c', [],
+      event('kick_follow', pt('sample-messages-event-followed', 'bagel_baron followed!', { name: 'bagel_baron' })),
+    ),
+    base('s-pebble', 'twitch', 'pebble_pusher', 'pebble_pusher', '#2e8b57',
+      say(pt('sample-messages-static-final-boss', 'chat is this the final boss'), HUH),
+      { paint: PAINT_TOXIC, badges: [SUB_2], ...seventv(0, pt) },
+    ),
+    base('s-streamer-try', 'twitch', 'harborlight', 'Harborlight', '#e0457b',
+      say(pt('sample-messages-static-this-is-the-one', 'ok this is the one, i can feel it'), PRAYGE),
+      { paint: PAINT_NEBULA, badges: [BROADCASTER, PARTNER] },
+    ),
+    base('s-yt-member', 'youtube', '@cafecosmo', '@CafeCosmo', '#ff9e5c', [],
+      event('membership', pt('sample-messages-event-became-member', '@CafeCosmo became a member!', { name: '@CafeCosmo' })),
+    ),
+    base('s-dan', 'twitch', 'driftwood_dan', 'driftwood_dan', '#5f9ea0',
+      say(pt('sample-messages-static-locked-in', 'he is so locked in')),
+      { badges: [SUB_6, PRIME] },
+    ),
+    base('s-pepe', 'twitch', 'pepe_patrol', 'pepe_patrol', '#9acd32',
+      say(MONKA_S, pt('sample-messages-static-heart-cant-take', 'my heart cant take this')),
+      { badges: [TURBO], ...seventv(3, pt) },
+    ),
+    base('s-kick-gift', 'kick', 'grillmaster_kev', 'grillmaster_kev', '#53fc18', [],
+      event('kick_gift', pt('sample-messages-event-gifted-subs', 'grillmaster_kev gifted 5 subs!', { name: 'grillmaster_kev', count: 5 }), { 'msg-param-mass-gift-count': '5' }),
+    ),
+    base('s-tt-hello', 'tiktok', 'sunnysideup', 'sunny side up', '#25f4ee',
+      say(pt('sample-messages-static-tt-hello', 'hiii tiktok is here 💗')),
+    ),
+    // A gigantified emote (bits power-up): the last emote renders at 4x below the
+    // line, so the Giant emotes toggle and its Placement preview.
+    base('s-giant', 'twitch', 'loud_lettuce', 'loud_lettuce', '#ff7f50',
+      say(pt('sample-messages-giant-he-did-it', 'HE DID IT'), GLITCH_CAT),
+      { badges: [SUB_6, BITS_100], tags: { 'msg-id': 'gigantified-emote-message' } },
+    ),
+    base('s-letsgo', 'twitch', 'tea_time_tom', 'tea_time_tom', '#2e8b57',
+      say(LETSGO, LETSGO),
+      { badges: [SUB_2] },
+    ),
+    // A watch streak is a MILESTONE, not a subscription: distinct icon + wording.
+    // The tags mirror the real USERNOTICE so the fire glyph, the app's phrasing,
+    // and the +points chip all preview; the viewer's share message is the body.
+    base('s-streak', 'twitch', 'quietcomet', 'quietcomet', '#8a2be2',
+      say(pt('sample-messages-static-here-every-night', 'here every night lol')),
+      {
+        badges: [SUB_3],
+        ...event('viewermilestone', 'quietcomet watched 12 consecutive streams this month and sparked a watch streak!', {
+          'msg-id': 'viewermilestone', 'msg-param-category': 'watch-streak', 'msg-param-value': '12', 'msg-param-copoReward': '450',
+        }),
+      },
+    ),
+    // A zero-width 7TV emote (PETPET) sits on the emote before it, and the navy
+    // name shows Readable name colors at work.
+    base('s-petpet', 'twitch', 'rainy_ren', 'rainy_ren', '#1a237e',
+      say(pt('sample-messages-static-earned-this', 'he earned this'), LILZ, PETPET),
+      { badges: [PRIME] },
+    ),
+    base('s-kick-sub', 'kick', 'bagel_baron', 'bagel_baron', '#7bff3c', [],
+      event('sub', pt('sample-messages-event-sub-months', 'bagel_baron subscribed for 3 months!', { name: 'bagel_baron', months: 3 })),
+    ),
+    base('s-yt-sticker', 'youtube', '@lofilena', '@LofiLena', '#ff8a8a', [],
+      event('supersticker', pt('sample-messages-event-super-sticker', '@LofiLena sent a $2.00 Super Sticker!', { name: '@LofiLena', amount: '$2.00' })),
+    ),
+    base('s-yt-clean', 'youtube', '@membersince2019', '@membersince2019', '#ff7a7a',
+      say(pt('sample-messages-static-so-clean', 'that was so clean')),
+      { tags: { avatar: AVATAR } },
+    ),
+    base('s-yt-gift', 'youtube', '@cafecosmo', '@CafeCosmo', '#ff9e5c', [],
+      event('membergift', pt('sample-messages-event-gifted-memberships', '@CafeCosmo gifted 5 memberships!', { name: '@CafeCosmo', count: 5 }), { 'msg-param-mass-gift-count': '5' }),
+    ),
+    base('s-raid', 'twitch', 'cozykettle', 'CozyKettle', '#ff69b4', [],
+      {
+        badges: [PARTNER],
+        ...event('raid', pt('sample-messages-event-raiders-joined', '38 raiders from CozyKettle have joined!', { name: 'CozyKettle', count: 38 }), {
+          'msg-id': 'raid', 'msg-param-viewerCount': '38', 'msg-param-displayName': 'CozyKettle', 'msg-param-login': 'cozykettle',
+        }),
+      },
+    ),
+    base('s-raider', 'twitch', 'kettle_crew_kai', 'kettle_crew_kai', '#00c8a0',
+      say(pt('sample-messages-static-kettle-crew', 'kettle crew says hi'), PEEPO_CLAP),
+      { badges: [FOUNDER], extraBadges: [chatterinoSupporter] },
+    ),
+    base('s-lol', 'twitch', 'popcorn_pete', 'popcorn_pete', '#d2691e',
+      say(LUL, LUL),
+      { badges: [noAudio] },
+    ),
+    base('s-nia', 'twitch', 'night_owl_nia', 'night_owl_nia', '#c792ea',
+      say(replyParentText),
+    ),
+    base('s-superchat', 'youtube', '@miramoon', '@MiraMoon', '#ff5c5c', [],
+      event('superchat', pt('sample-messages-event-super-chat', '@MiraMoon sent a $5.00 Super Chat: gg!!', { name: '@MiraMoon', amount: '$5.00', message: 'gg!!' })),
+    ),
+    // A Twitch reply: 'full' draws the parent above the message, 'mention'
+    // prefixes the body with the parent's @name.
+    base('s-reply', 'twitch', 'mossy_bricks', 'mossy_bricks', '#1e90ff',
+      say(pt('sample-messages-static-first-try', 'he beat it first try'), KEKW),
+      {
+        badges: [SUB_6],
+        extraBadges: [ffzSupporter],
+        metadata: meta({
+          reply_info: {
+            parent_msg_id: 's-nia', parent_display_name: 'night_owl_nia', parent_user_id: 'uid-night_owl_nia',
+            parent_user_login: 'night_owl_nia', parent_msg_body: replyParentText,
+          },
+        }),
+      },
+    ),
+    base('s-first', 'twitch', 'saltwater_sam', 'saltwater_sam', '#daa520',
+      say(pt('sample-messages-static-first-stream', 'hi! first stream i caught live')),
+      { tags: { 'first-msg': '1' }, metadata: meta({ is_first_message: true }) },
+    ),
+    base('s-resub', 'twitch', 'bram_jam', 'bram_jam', '#ff4500',
+      say(pt('sample-messages-static-skips-chest', 'still skips every chest'), NOT_LIKE_THIS),
+      {
+        badges: [SUB_9],
+        ...event('resub', "bram_jam subscribed at Tier 1. They've subscribed for 14 months!", {
+          'msg-id': 'resub', 'msg-param-sub-plan': '1000', 'msg-param-cumulative-months': '14',
+        }),
+      },
+    ),
+    base('s-gif', 'twitch', 'confetti_cat', 'confetti_cat', '#ff69b4',
+      say(pt('sample-messages-static-finally', 'FINALLY'), SAMPLE_GIF),
+      { badges: [SUB_3], ...seventv(1, pt) },
+    ),
+    base('s-predict', 'twitch', 'ratio_rhea', 'ratio_rhea', '#b22222',
+      say(pt('sample-messages-static-pink-believers', 'pink believers eating'), EZ),
+      { paint: PAINT_EMBER, badges: [VIP, PRED_PINK_2] },
+    ),
+    base('s-kick', 'kick', 'grillmaster_kev', 'grillmaster_kev', '#53fc18',
+      say('W'),
+    ),
+    // A bits cheer. It is an ordinary chat message carrying a bit count, NOT a
+    // USERNOTICE, which is why the Bits messages control exists: 'message' renders
+    // this row inline, 'event' promotes it to the cheer card.
+    base('s-cheer', 'twitch', 'bits_and_bobs', 'bits_and_bobs', '#f6c445',
+      say(cm('Cheer100', 'cheer', 100, '100', '#9c3ee8'), pt('sample-messages-cheer-clutch-tax', 'clutch tax'), CAT_JAM),
+      { badges: [SUB_2, BITS_1000, BLOOM], metadata: meta({ bits_amount: 100 }) },
+    ),
+    base('s-mod', 'twitch', 'marlowe', 'Marlowe', '#00b7ff',
+      say(link('clips.twitch.tv/BraveOtterJump')),
+      { paint: PAINT_ICE, badges: [MOD, SUB_9] },
+    ),
+    // A community gift bomb: the "gifting N subs" announcement plus one individual
+    // gift that shares its origin id. The overlay collapses these to just the
+    // announcement (the single gift is dropped), so a 5-sub bomb is one row.
+    base('s-giftbomb', 'twitch', 'tiny_tornado', 'tiny_tornado', '#ff7f50', [],
+      {
+        badges: [SUB_6, GIFTER_50],
+        ...event('submysterygift', pt('sample-messages-event-gifting-community', 'tiny_tornado is gifting 5 Tier 1 Subs to the community!', { name: 'tiny_tornado', count: 5, tier: 'Tier 1' }), {
+          'msg-id': 'submysterygift', 'msg-param-origin-id': 'bomb-tiny-tornado', 'msg-param-mass-gift-count': '5',
+          'msg-param-sender-count': '52', 'msg-param-sub-plan': '1000',
+        }),
+      },
+    ),
+    base('s-giftbomb-1', 'twitch', 'tiny_tornado', 'tiny_tornado', '#ff7f50', [],
+      event('subgift', 'tiny_tornado gifted a Tier 1 sub to quiet_quill!', {
+        'msg-id': 'subgift', 'msg-param-origin-id': 'bomb-tiny-tornado', 'msg-param-recipient-display-name': 'quiet_quill',
       }),
-    },
-  ),
-  // A zero-width 7TV emote (PETPET) sits on the emote before it, and the navy
-  // name shows Readable name colors at work.
-  base('s-petpet', 'twitch', 'rainy_ren', 'rainy_ren', '#1a237e',
-    say('he earned this', LILZ, PETPET),
-    { badges: [PRIME] },
-  ),
-  base('s-kick-sub', 'kick', 'bagel_baron', 'bagel_baron', '#7bff3c', [],
-    event('sub', 'bagel_baron subscribed for 3 months!'),
-  ),
-  base('s-yt-sticker', 'youtube', '@lofilena', '@LofiLena', '#ff8a8a', [],
-    event('supersticker', '@LofiLena sent a $2.00 Super Sticker!'),
-  ),
-  base('s-yt-clean', 'youtube', '@membersince2019', '@membersince2019', '#ff7a7a',
-    say('that was so clean'),
-    { tags: { avatar: AVATAR } },
-  ),
-  base('s-yt-gift', 'youtube', '@cafecosmo', '@CafeCosmo', '#ff9e5c', [],
-    event('membergift', '@CafeCosmo gifted 5 memberships!', { 'msg-param-mass-gift-count': '5' }),
-  ),
-  base('s-raid', 'twitch', 'cozykettle', 'CozyKettle', '#ff69b4', [],
-    {
-      badges: [PARTNER],
-      ...event('raid', '38 raiders from CozyKettle have joined!', {
-        'msg-id': 'raid', 'msg-param-viewerCount': '38', 'msg-param-displayName': 'CozyKettle', 'msg-param-login': 'cozykettle',
-      }),
-    },
-  ),
-  base('s-raider', 'twitch', 'kettle_crew_kai', 'kettle_crew_kai', '#00c8a0',
-    say('kettle crew says hi', PEEPO_CLAP),
-    { badges: [FOUNDER], extraBadges: [CHATTERINO_SUPPORTER] },
-  ),
-  base('s-lol', 'twitch', 'popcorn_pete', 'popcorn_pete', '#d2691e',
-    say(LUL, LUL),
-    { badges: [NO_AUDIO] },
-  ),
-  base('s-nia', 'twitch', 'night_owl_nia', 'night_owl_nia', '#c792ea',
-    say('wait what did i miss'),
-  ),
-  base('s-superchat', 'youtube', '@miramoon', '@MiraMoon', '#ff5c5c', [],
-    event('superchat', '@MiraMoon sent a $5.00 Super Chat: gg!!'),
-  ),
-  // A Twitch reply: 'full' draws the parent above the message, 'mention'
-  // prefixes the body with the parent's @name.
-  base('s-reply', 'twitch', 'mossy_bricks', 'mossy_bricks', '#1e90ff',
-    say('he beat it first try', KEKW),
-    {
-      badges: [SUB_6],
-      extraBadges: [FFZ_SUPPORTER],
-      metadata: meta({
-        reply_info: {
-          parent_msg_id: 's-nia', parent_display_name: 'night_owl_nia', parent_user_id: 'uid-night_owl_nia',
-          parent_user_login: 'night_owl_nia', parent_msg_body: 'wait what did i miss',
-        },
-      }),
-    },
-  ),
-  base('s-first', 'twitch', 'saltwater_sam', 'saltwater_sam', '#daa520',
-    say('hi! first stream i caught live'),
-    { tags: { 'first-msg': '1' }, metadata: meta({ is_first_message: true }) },
-  ),
-  base('s-resub', 'twitch', 'bram_jam', 'bram_jam', '#ff4500',
-    say('still skips every chest', NOT_LIKE_THIS),
-    {
-      badges: [SUB_9],
-      ...event('resub', "bram_jam subscribed at Tier 1. They've subscribed for 14 months!", {
-        'msg-id': 'resub', 'msg-param-sub-plan': '1000', 'msg-param-cumulative-months': '14',
-      }),
-    },
-  ),
-  base('s-gif', 'twitch', 'confetti_cat', 'confetti_cat', '#ff69b4',
-    say('FINALLY', SAMPLE_GIF),
-    { badges: [SUB_3], ...seventv(1) },
-  ),
-  base('s-predict', 'twitch', 'ratio_rhea', 'ratio_rhea', '#b22222',
-    say('pink believers eating', EZ),
-    { paint: PAINT_EMBER, badges: [VIP, PRED_PINK_2] },
-  ),
-  base('s-kick', 'kick', 'grillmaster_kev', 'grillmaster_kev', '#53fc18',
-    say('W'),
-  ),
-  // A bits cheer. It is an ordinary chat message carrying a bit count, NOT a
-  // USERNOTICE, which is why the Bits messages control exists: 'message' renders
-  // this row inline, 'event' promotes it to the cheer card.
-  base('s-cheer', 'twitch', 'bits_and_bobs', 'bits_and_bobs', '#f6c445',
-    say(cm('Cheer100', 'cheer', 100, '100', '#9c3ee8'), 'clutch tax', CAT_JAM),
-    { badges: [SUB_2, BITS_1000, BLOOM], metadata: meta({ bits_amount: 100 }) },
-  ),
-  base('s-mod', 'twitch', 'marlowe', 'Marlowe', '#00b7ff',
-    say(link('clips.twitch.tv/BraveOtterJump')),
-    { paint: PAINT_ICE, badges: [MOD, SUB_9] },
-  ),
-  // A community gift bomb: the "gifting N subs" announcement plus one individual
-  // gift that shares its origin id. The overlay collapses these to just the
-  // announcement (the single gift is dropped), so a 5-sub bomb is one row.
-  base('s-giftbomb', 'twitch', 'tiny_tornado', 'tiny_tornado', '#ff7f50', [],
-    {
-      badges: [SUB_6, GIFTER_50],
-      ...event('submysterygift', 'tiny_tornado is gifting 5 Tier 1 Subs to the community!', {
-        'msg-id': 'submysterygift', 'msg-param-origin-id': 'bomb-tiny-tornado', 'msg-param-mass-gift-count': '5',
-        'msg-param-sender-count': '52', 'msg-param-sub-plan': '1000',
-      }),
-    },
-  ),
-  base('s-giftbomb-1', 'twitch', 'tiny_tornado', 'tiny_tornado', '#ff7f50', [],
-    event('subgift', 'tiny_tornado gifted a Tier 1 sub to quiet_quill!', {
-      'msg-id': 'subgift', 'msg-param-origin-id': 'bomb-tiny-tornado', 'msg-param-recipient-display-name': 'quiet_quill',
-    }),
-  ),
-  // Cross-platform events speak the same vocabulary, so a TikTok gift renders
-  // through the same event row, with the gift's art inline.
-  base('s-tt-gift', 'tiktok', 'sunnysideup', 'sunny side up', '#25f4ee', [twemoji('Rose', '1f339')],
-    event('tiktok_gift', 'sunny side up sent Rose x5'),
-  ),
-  // A StreamNook member: the member badge, the Winters Glass paint and the
-  // Aurora atmosphere behind the row. The @mention is plain text in chat.
-  base('s-member', 'twitch', 'nightglass', 'nightglass', '#a98bff',
-    say('@Harborlight hydrate', PEEPO_HAPPY, RAIN_TIME),
-    {
-      paint: PAINT_SN,
-      streamNookUserNumber: 42,
-      streamNookBadgeUrl: SN_BADGE_GOLD,
-      atmosphere: SAMPLE_ATMOSPHERE,
-      badges: [SUB_3, BLOSSOM],
-    },
-  ),
-  // A channel-point redemption with no text. The feed names the reward in tags,
-  // so the card, the points glyph and the cost all preview.
-  base('s-reward', 'twitch', 'fernlight', 'Fernlight', '#4fc3f7', [],
-    { tags: { 'sn-reward-title': 'Hydrate', 'sn-reward-cost': '5000' } },
-  ),
-]);
+    ),
+    // Cross-platform events speak the same vocabulary, so a TikTok gift renders
+    // through the same event row, with the gift's art inline.
+    base('s-tt-gift', 'tiktok', 'sunnysideup', 'sunny side up', '#25f4ee', [twemoji(roseName, '1f339')],
+      event('tiktok_gift', pt('sample-messages-event-tiktok-gift-combo', `sunny side up sent ${roseName} x5`, { name: 'sunny side up', gift: roseName, count: 5 })),
+    ),
+    // A StreamNook member: the member badge, the Winters Glass paint and the
+    // Aurora atmosphere behind the row. The @mention is plain text in chat.
+    base('s-member', 'twitch', 'nightglass', 'nightglass', '#a98bff',
+      say(`@Harborlight ${pt('sample-messages-line-hydrate', 'hydrate')}`, PEEPO_HAPPY, RAIN_TIME),
+      {
+        paint: PAINT_SN,
+        streamNookUserNumber: 42,
+        streamNookBadgeUrl: SN_BADGE_GOLD,
+        atmosphere: SAMPLE_ATMOSPHERE,
+        badges: [SUB_3, BLOSSOM],
+      },
+    ),
+    // A channel-point redemption with no text. The feed names the reward in tags,
+    // so the card, the points glyph and the cost all preview.
+    base('s-reward', 'twitch', 'fernlight', 'Fernlight', '#4fc3f7', [],
+      { tags: { 'sn-reward-title': pt('sample-messages-reward-hydrate', 'Hydrate'), 'sn-reward-cost': '5000' } },
+    ),
+  ]);
+}
+
+export const SAMPLE_MESSAGES: OverlayMessage[] = buildSampleMessages(IDENTITY_PT);
 
 /** Sample ids a setting needs on screen to preview, for settings whose example
  *  sits above the default canvas's visible tail. */
@@ -575,13 +600,13 @@ const SAMPLE_FOCUS: Partial<Record<string, string>> = {
 };
 
 /** SAMPLE_MESSAGES with the example for `settingKey` moved to the newest slot,
- *  so editing that setting shows its effect on any canvas. The same array when
- *  the setting's example is already in view. */
-export function samplesFocusing(settingKey: string | null): OverlayMessage[] {
+ *  so editing that setting shows its effect on any canvas. */
+export function samplesFocusing(settingKey: string | null, pt: PrimitiveTranslateFn): OverlayMessage[] {
+  const list = buildSampleMessages(pt);
   const id = settingKey ? SAMPLE_FOCUS[settingKey] : undefined;
-  const focus = id ? SAMPLE_MESSAGES.find((m) => m.id === id) : undefined;
-  if (!focus) return SAMPLE_MESSAGES;
-  return [...SAMPLE_MESSAGES.filter((m) => m !== focus), focus];
+  const focus = id ? list.find((m) => m.id === id) : undefined;
+  if (!focus) return list;
+  return [...list.filter((m) => m !== focus), focus];
 }
 
 export const hasSampleFocus = (settingKey: string): boolean => settingKey in SAMPLE_FOCUS;
@@ -605,47 +630,98 @@ interface FlowChatter {
   avatar?: string;
 }
 
-const FLOW_CHATTERS: FlowChatter[] = [
-  { provider: 'twitch', username: 'pixel_gremlin', display: 'pixel_gremlin', color: '#ff4f8b', paint: PAINT_MIAMI, badges: [SUB_6] },
-  { provider: 'twitch', username: 'coffee_overflow', display: 'coffee_overflow', color: '#1e90ff', badges: [SUB_3, PRIME] },
-  { provider: 'twitch', username: 'certified_lurker', display: 'certified_lurker', color: '#8a2be2', badges: [NO_AUDIO] },
-  { provider: 'twitch', username: 'midlaner_diff', display: 'midlaner_diff', color: '#00c8a0', paint: PAINT_TOXIC, badges: [SUB_9, PRED_BLUE_1] },
-  { provider: 'twitch', username: 'buffering99', display: 'buffering99', color: '#daa520' },
-  { provider: 'twitch', username: 'notabot_promise', display: 'notabot_promise', color: '#57c2a3', badges: [SUB_NEW] },
-  { provider: 'twitch', username: 'clipit_mods', display: 'ClipItMods', color: '#00b7ff', badges: [MOD, SUB_9], paint: PAINT_ICE },
-  { provider: 'twitch', username: 'backseat_gamer', display: 'backseat_gamer', color: '#ff6347', paint: PAINT_SUNSET, badges: [PRED_PINK_2] },
-  { provider: 'twitch', username: 'loud_lettuce', display: 'loud_lettuce', color: '#ff7f50', badges: [SUB_6, BITS_100] },
-  { provider: 'twitch', username: 'sleepy_panda', display: 'sleepy_panda', color: '#7fb2ff', badges: [FOUNDER], extraBadges: [FFZ_SUPPORTER] },
-  { provider: 'twitch', username: 'glassenjoyer', display: 'glassenjoyer', color: '#a98bff', badges: [SUB_3],
-    paint: PAINT_SN, streamNookUserNumber: 128, streamNookBadgeUrl: SN_BADGE_GOLD },
-  { provider: 'twitch', username: 'firstchair', display: 'firstchair', color: '#ffd166', paint: PAINT_EMBER, badges: [SUB_2, GIFTER_10] },
-  { provider: 'twitch', username: 'void_walker', display: 'void_walker', color: '#c792ea', paint: PAINT_GALAXY, badges: [BITS_1000] },
-  { provider: 'twitch', username: 'gold_standard', display: 'gold_standard', color: '#b22222', badges: [VIP, SUB_6], paint: PAINT_GOLD },
-  { provider: 'twitch', username: 'nebula_ndy', display: 'nebula_ndy', color: '#8a5cff', paint: PAINT_NEBULA, badges: [TURBO], extraBadges: [CHATTERINO_SUPPORTER] },
-  { provider: 'twitch', username: 'tea_time_tom', display: 'tea_time_tom', color: '#2e8b57', badges: [SUB_2, BLOSSOM] },
-  { provider: 'twitch', username: 'quietcomet', display: 'quietcomet', color: '#9acd32', badges: [BLOOM] },
-  { provider: 'youtube', username: '@notifgang', display: '@notifgang', color: '#ff5c5c', avatar: AVATAR },
-  { provider: 'youtube', username: '@superchatstan', display: '@SuperchatStan', color: '#ff7a7a' },
-  { provider: 'youtube', username: '@membersince2019', display: '@membersince2019', color: '#ff8a8a', avatar: AVATAR },
-  { provider: 'kick', username: 'green_screen', display: 'green_screen', color: '#53fc18' },
-  { provider: 'kick', username: 'degen_dave', display: 'degen_dave', color: '#7bff3c' },
-  { provider: 'tiktok', username: 'fyp_wanderer', display: 'fyp wanderer', color: '#00f2ea' },
-  { provider: 'tiktok', username: 'heart_spammer', display: 'heart spammer', color: '#25f4ee' },
-];
+const flowChatters = (pt: PrimitiveTranslateFn): FlowChatter[] => {
+  const noAudio = noAudioBadge(pt);
+  const ffzSupporter = ffzSupporterBadge(pt);
+  const chatterinoSupporter = chatterinoSupporterBadge(pt);
+  return [
+    { provider: 'twitch', username: 'pixel_gremlin', display: 'pixel_gremlin', color: '#ff4f8b', paint: PAINT_MIAMI, badges: [SUB_6] },
+    { provider: 'twitch', username: 'coffee_overflow', display: 'coffee_overflow', color: '#1e90ff', badges: [SUB_3, PRIME] },
+    { provider: 'twitch', username: 'certified_lurker', display: 'certified_lurker', color: '#8a2be2', badges: [noAudio] },
+    { provider: 'twitch', username: 'midlaner_diff', display: 'midlaner_diff', color: '#00c8a0', paint: PAINT_TOXIC, badges: [SUB_9, PRED_BLUE_1] },
+    { provider: 'twitch', username: 'buffering99', display: 'buffering99', color: '#daa520' },
+    { provider: 'twitch', username: 'notabot_promise', display: 'notabot_promise', color: '#57c2a3', badges: [SUB_NEW] },
+    { provider: 'twitch', username: 'clipit_mods', display: 'ClipItMods', color: '#00b7ff', badges: [MOD, SUB_9], paint: PAINT_ICE },
+    { provider: 'twitch', username: 'backseat_gamer', display: 'backseat_gamer', color: '#ff6347', paint: PAINT_SUNSET, badges: [PRED_PINK_2] },
+    { provider: 'twitch', username: 'loud_lettuce', display: 'loud_lettuce', color: '#ff7f50', badges: [SUB_6, BITS_100] },
+    { provider: 'twitch', username: 'sleepy_panda', display: 'sleepy_panda', color: '#7fb2ff', badges: [FOUNDER], extraBadges: [ffzSupporter] },
+    { provider: 'twitch', username: 'glassenjoyer', display: 'glassenjoyer', color: '#a98bff', badges: [SUB_3],
+      paint: PAINT_SN, streamNookUserNumber: 128, streamNookBadgeUrl: SN_BADGE_GOLD },
+    { provider: 'twitch', username: 'firstchair', display: 'firstchair', color: '#ffd166', paint: PAINT_EMBER, badges: [SUB_2, GIFTER_10] },
+    { provider: 'twitch', username: 'void_walker', display: 'void_walker', color: '#c792ea', paint: PAINT_GALAXY, badges: [BITS_1000] },
+    { provider: 'twitch', username: 'gold_standard', display: 'gold_standard', color: '#b22222', badges: [VIP, SUB_6], paint: PAINT_GOLD },
+    { provider: 'twitch', username: 'nebula_ndy', display: 'nebula_ndy', color: '#8a5cff', paint: PAINT_NEBULA, badges: [TURBO], extraBadges: [chatterinoSupporter] },
+    { provider: 'twitch', username: 'tea_time_tom', display: 'tea_time_tom', color: '#2e8b57', badges: [SUB_2, BLOSSOM] },
+    { provider: 'twitch', username: 'quietcomet', display: 'quietcomet', color: '#9acd32', badges: [BLOOM] },
+    { provider: 'youtube', username: '@notifgang', display: '@notifgang', color: '#ff5c5c', avatar: AVATAR },
+    { provider: 'youtube', username: '@superchatstan', display: '@SuperchatStan', color: '#ff7a7a' },
+    { provider: 'youtube', username: '@membersince2019', display: '@membersince2019', color: '#ff8a8a', avatar: AVATAR },
+    { provider: 'kick', username: 'green_screen', display: 'green_screen', color: '#53fc18' },
+    { provider: 'kick', username: 'degen_dave', display: 'degen_dave', color: '#7bff3c' },
+    { provider: 'tiktok', username: 'fyp_wanderer', display: 'fyp wanderer', color: '#00f2ea' },
+    { provider: 'tiktok', username: 'heart_spammer', display: 'heart spammer', color: '#25f4ee' },
+  ];
+};
 
-const FLOW_LINES = [
-  'W', 'GG', 'LMAO', 'true', 'clean', 'no shot', 'real', 'lol', 'NO WAY', 'wait what',
-  "who's winning", 'chat is this real', 'actually insane', "he's so locked in", 'mods where',
-  'clip it', 'unlucky', 'we are so back', "it's so over", 'run it back', 'one more',
-  'the music slaps what is this', 'hi from work', 'hi from class', 'how is he this good',
-  'that timing though', 'he cooked', 'let him cook', 'sheesh', 'did bro really', 'this the one',
-  'background noise while i work', 'chat be nice', 'context?', 'brb feeding my cat', 'i was here',
-  'how long has he been live', 'song name?', 'that was so close', 'gn chat', 'hydrate',
+const flowLines = (pt: PrimitiveTranslateFn): string[] => [
+  'W', 'GG', 'LMAO',
+  pt('sample-messages-line-true', 'true'),
+  pt('sample-messages-line-clean', 'clean'),
+  pt('sample-messages-line-no-shot', 'no shot'),
+  pt('sample-messages-line-real', 'real'),
+  'lol',
+  pt('sample-messages-line-no-way-caps', 'NO WAY'),
+  pt('sample-messages-line-wait-what', 'wait what'),
+  pt('sample-messages-line-whos-winning', "who's winning"),
+  pt('sample-messages-line-chat-is-this-real', 'chat is this real'),
+  pt('sample-messages-line-actually-insane', 'actually insane'),
+  pt('sample-messages-line-so-locked-in', "he's so locked in"),
+  pt('sample-messages-line-mods-where', 'mods where'),
+  pt('sample-messages-line-clip-it', 'clip it'),
+  pt('sample-messages-line-unlucky', 'unlucky'),
+  pt('sample-messages-line-so-back', 'we are so back'),
+  pt('sample-messages-line-so-over', "it's so over"),
+  pt('sample-messages-line-run-it-back', 'run it back'),
+  pt('sample-messages-line-one-more', 'one more'),
+  pt('sample-messages-line-music-slaps', 'the music slaps what is this'),
+  pt('sample-messages-line-hi-work', 'hi from work'),
+  pt('sample-messages-line-hi-class', 'hi from class'),
+  pt('sample-messages-line-how-so-good', 'how is he this good'),
+  pt('sample-messages-line-that-timing', 'that timing though'),
+  pt('sample-messages-line-he-cooked', 'he cooked'),
+  pt('sample-messages-line-let-him-cook', 'let him cook'),
+  'sheesh',
+  pt('sample-messages-line-did-bro-really', 'did bro really'),
+  pt('sample-messages-line-this-the-one', 'this the one'),
+  pt('sample-messages-line-bg-noise', 'background noise while i work'),
+  pt('sample-messages-line-chat-be-nice', 'chat be nice'),
+  pt('sample-messages-line-context', 'context?'),
+  pt('sample-messages-line-brb-cat', 'brb feeding my cat'),
+  pt('sample-messages-line-i-was-here', 'i was here'),
+  pt('sample-messages-line-how-long-live', 'how long has he been live'),
+  pt('sample-messages-line-song-name', 'song name?'),
+  pt('sample-messages-line-so-close', 'that was so close'),
+  pt('sample-messages-line-gn-chat', 'gn chat'),
+  pt('sample-messages-line-hydrate', 'hydrate'),
 ];
 
 // Replies and @mentions answer someone else, so they read short.
-const ANSWERS = ['true', 'you called it', 'no shot', 'lol same', 'fr', 'hi!', 'it was the first try', 'its in the panels'];
-const FIRST_LINES = ['hi! first time here', 'just found this stream', 'hello from the front page', 'first stream i caught live'];
+const answers = (pt: PrimitiveTranslateFn): string[] => [
+  pt('sample-messages-line-true', 'true'),
+  pt('sample-messages-answer-called-it', 'you called it'),
+  pt('sample-messages-line-no-shot', 'no shot'),
+  pt('sample-messages-answer-lol-same', 'lol same'),
+  'fr',
+  pt('sample-messages-answer-hi', 'hi!'),
+  pt('sample-messages-answer-first-try', 'it was the first try'),
+  pt('sample-messages-answer-in-panels', 'its in the panels'),
+];
+const firstLines = (pt: PrimitiveTranslateFn): string[] => [
+  pt('sample-messages-first-time-here', 'hi! first time here'),
+  pt('sample-messages-first-just-found', 'just found this stream'),
+  pt('sample-messages-first-front-page', 'hello from the front page'),
+  pt('sample-messages-first-caught-live', 'first stream i caught live'),
+];
 const LINKS = ['clips.twitch.tv/BravePlumpWombat', 'clips.twitch.tv/TinySleepyFox', 'clips.twitch.tv/LoudCrispyOtter'];
 const EMOJI = ['😭', '💀', '🔥', '😂', '👀', '❤️', '🙏'];
 
@@ -675,7 +751,7 @@ const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
 // Cosmetics the chatter carries on a normal message (paint, badges, membership,
 // avatar, plus a stable 7TV badge for about a third of Twitch chatters). Only
 // sets `tags` when there's an avatar so `base`'s empty tags stand.
-const chatterExtra = (c: FlowChatter): Partial<OverlayMessage> => {
+const chatterExtra = (c: FlowChatter, pt: PrimitiveTranslateFn): Partial<OverlayMessage> => {
   const extra: Partial<OverlayMessage> = {};
   if (c.paint) extra.paint = c.paint;
   if (c.badges?.length) extra.badges = c.badges;
@@ -686,7 +762,8 @@ const chatterExtra = (c: FlowChatter): Partial<OverlayMessage> => {
   if (c.avatar) extra.tags = { avatar: c.avatar };
   const h = hashStr(c.username);
   if (c.provider === 'twitch' && h % 3 === 0) {
-    const b = SEVENTV_BADGES[(h >>> 3) % SEVENTV_BADGES.length];
+    const badges = sevenTvBadges(pt);
+    const b = badges[(h >>> 3) % badges.length];
     extra.seventvBadgeUrl = b.url;
     extra.seventvBadgeTitle = b.title;
   }
@@ -696,13 +773,13 @@ const chatterExtra = (c: FlowChatter): Partial<OverlayMessage> => {
 // Real TikTok gifts with their real coin values and iconic look (Twemoji stand-in
 // for the gift art). Cheap gifts get spammed in big combos; the expensive ones
 // land solo, exactly how a TikTok stream reads.
-const TIKTOK_GIFTS: Array<{ name: string; coins: number; cp: string; combos: number[] }> = [
-  { name: 'Rose', coins: 1, cp: '1f339', combos: [1, 5, 10, 25, 99] },
-  { name: 'Finger Heart', coins: 5, cp: '1f496', combos: [1, 3, 5, 10] },
-  { name: 'Galaxy', coins: 1000, cp: '1f30c', combos: [1] },
-  { name: 'Unicorn Fantasy', coins: 5000, cp: '1f984', combos: [1] },
-  { name: 'Rocket', coins: 20000, cp: '1f680', combos: [1] },
-  { name: 'Lion', coins: 29999, cp: '1f981', combos: [1] },
+const tiktokGifts = (pt: PrimitiveTranslateFn): Array<{ name: string; coins: number; cp: string; combos: number[] }> => [
+  { name: pt('sample-messages-gift-rose', 'Rose'), coins: 1, cp: '1f339', combos: [1, 5, 10, 25, 99] },
+  { name: pt('sample-messages-gift-finger-heart', 'Finger Heart'), coins: 5, cp: '1f496', combos: [1, 3, 5, 10] },
+  { name: pt('sample-messages-gift-galaxy', 'Galaxy'), coins: 1000, cp: '1f30c', combos: [1] },
+  { name: pt('sample-messages-gift-unicorn-fantasy', 'Unicorn Fantasy'), coins: 5000, cp: '1f984', combos: [1] },
+  { name: pt('sample-messages-gift-rocket', 'Rocket'), coins: 20000, cp: '1f680', combos: [1] },
+  { name: pt('sample-messages-gift-lion', 'Lion'), coins: 29999, cp: '1f981', combos: [1] },
 ];
 
 // Twitch's cheer tiers: the gem and the colour of the count both follow the amount.
@@ -719,7 +796,7 @@ const money = (n: number) => `$${n.toFixed(2)}`;
 // A provider-appropriate event with realistic values, or null to just send a chat
 // line. Optional `segments` carry a gift's inline art (TikTok gifts).
 interface FlowEvent { msg_type: string; system_message: string; tags?: Record<string, string>; segments?: MessageSegment[]; }
-const eventFor = (c: FlowChatter): FlowEvent | null => {
+const eventFor = (c: FlowChatter, pt: PrimitiveTranslateFn, lines: string[]): FlowEvent | null => {
   const months = pick([2, 3, 6, 9, 12, 24, 36]);
   if (c.provider === 'twitch') {
     const tier = pick(['1000', '1000', '1000', '2000', '3000']); // T1 most common
@@ -729,56 +806,63 @@ const eventFor = (c: FlowChatter): FlowEvent | null => {
     return pick<FlowEvent>([
       { msg_type: 'resub', system_message: `${c.display} subscribed at ${tierName}. They've subscribed for ${months} months!`,
         tags: { 'msg-param-sub-plan': tier, 'msg-param-cumulative-months': String(months) } },
-      { msg_type: 'raid', system_message: `${raiders} raiders from ${c.display} have joined!`,
+      { msg_type: 'raid', system_message: pt('sample-messages-event-raiders-joined', `${raiders} raiders from ${c.display} have joined!`, { name: c.display, count: raiders }),
         tags: { 'msg-param-viewerCount': String(raiders), 'msg-param-displayName': c.display } },
-      { msg_type: 'submysterygift', system_message: `${c.display} is gifting ${bomb} ${tierName} Subs to the community!`,
+      { msg_type: 'submysterygift', system_message: pt('sample-messages-event-gifting-community', `${c.display} is gifting ${bomb} ${tierName} Subs to the community!`, { name: c.display, count: bomb, tier: tierName }),
         tags: { 'msg-id': 'submysterygift', 'msg-param-mass-gift-count': String(bomb), 'msg-param-sub-plan': tier } },
       // A redemption carries no msg-id or system message; the reward tags make it one.
       { msg_type: '', system_message: '',
         tags: pick([
-          { 'sn-reward-title': 'Hydrate', 'sn-reward-cost': '5000' },
-          { 'sn-reward-title': 'Pick the next map', 'sn-reward-cost': '25000' },
-          { 'sn-reward-title': 'Posture check', 'sn-reward-cost': '1000' },
+          { 'sn-reward-title': pt('sample-messages-reward-hydrate', 'Hydrate'), 'sn-reward-cost': '5000' },
+          { 'sn-reward-title': pt('sample-messages-reward-next-map', 'Pick the next map'), 'sn-reward-cost': '25000' },
+          { 'sn-reward-title': pt('sample-messages-reward-posture', 'Posture check'), 'sn-reward-cost': '1000' },
         ]) },
     ]);
   }
   if (c.provider === 'youtube') {
-    const sc = pick([2, 5, 10, 20, 50, 100]);
+    const sc = money(pick([2, 5, 10, 20, 50, 100]));
+    const stickerAmt = money(pick([2, 5, 10, 20]));
     const gifts = pick([5, 10, 20]);
+    const line = pick(lines);
     return pick<FlowEvent>([
-      { msg_type: 'superchat', system_message: `${c.display} sent a ${money(sc)} Super Chat: ${pick(FLOW_LINES)}` },
-      { msg_type: 'membership', system_message: months > 1 ? `${c.display} is a member for ${months} months!` : `${c.display} became a member!` },
-      { msg_type: 'membergift', system_message: `${c.display} gifted ${gifts} memberships!`, tags: { 'msg-param-mass-gift-count': String(gifts) } },
-      { msg_type: 'supersticker', system_message: `${c.display} sent a ${money(pick([2, 5, 10, 20]))} Super Sticker!` },
+      { msg_type: 'superchat', system_message: pt('sample-messages-event-super-chat', `${c.display} sent a ${sc} Super Chat: ${line}`, { name: c.display, amount: sc, message: line }) },
+      { msg_type: 'membership', system_message: months > 1
+        ? pt('sample-messages-event-member-months', `${c.display} is a member for ${months} months!`, { name: c.display, months })
+        : pt('sample-messages-event-became-member', `${c.display} became a member!`, { name: c.display }) },
+      { msg_type: 'membergift', system_message: pt('sample-messages-event-gifted-memberships', `${c.display} gifted ${gifts} memberships!`, { name: c.display, count: gifts }), tags: { 'msg-param-mass-gift-count': String(gifts) } },
+      { msg_type: 'supersticker', system_message: pt('sample-messages-event-super-sticker', `${c.display} sent a ${stickerAmt} Super Sticker!`, { name: c.display, amount: stickerAmt }) },
     ]);
   }
   if (c.provider === 'kick') {
+    const kickGifts = pick([5, 10, 20, 50]);
     return pick<FlowEvent>([
-      { msg_type: 'sub', system_message: `${c.display} subscribed for ${months} months!` },
-      { msg_type: 'kick_gift', system_message: `${c.display} gifted ${pick([5, 10, 20, 50])} subs!` },
-      { msg_type: 'kick_follow', system_message: `${c.display} followed!` },
+      { msg_type: 'sub', system_message: pt('sample-messages-event-sub-months', `${c.display} subscribed for ${months} months!`, { name: c.display, months }) },
+      { msg_type: 'kick_gift', system_message: pt('sample-messages-event-gifted-subs', `${c.display} gifted ${kickGifts} subs!`, { name: c.display, count: kickGifts }) },
+      { msg_type: 'kick_follow', system_message: pt('sample-messages-event-followed', `${c.display} followed!`, { name: c.display }) },
     ]);
   }
-  const g = pick(TIKTOK_GIFTS);
+  const g = pick(tiktokGifts(pt));
   const combo = pick(g.combos);
   return {
     msg_type: 'tiktok_gift',
-    system_message: combo > 1 ? `${c.display} sent ${g.name} x${combo}` : `${c.display} sent ${g.name}`,
+    system_message: combo > 1
+      ? pt('sample-messages-event-tiktok-gift-combo', `${c.display} sent ${g.name} x${combo}`, { name: c.display, gift: g.name, count: combo })
+      : pt('sample-messages-event-tiktok-gift', `${c.display} sent ${g.name}`, { name: c.display, gift: g.name }),
     segments: [twemoji(g.name, g.cp)],
   };
 };
 
 // A chat line: mostly words, sometimes with a trailing emote (or emoji off
 // Twitch), now and then emote-only spam or an emote wearing a zero-width overlay.
-const flowLine = (c: FlowChatter): MessageSegment[] => {
+const flowLine = (c: FlowChatter, lines: string[]): MessageSegment[] => {
   const emotes = c.provider === 'twitch' ? [...TWITCH_EMOTES, ...SEVENTV_EMOTES] : c.provider === 'tiktok' ? [] : SEVENTV_EMOTES;
   const roll = Math.random();
   if (emotes.length && roll < 0.08) {
     const em = pick(emotes);
     return say(...Array.from({ length: 1 + Math.floor(Math.random() * 3) }, () => em));
   }
-  if (c.provider !== 'tiktok' && roll < 0.13) return say(pick(FLOW_LINES), pick(ZW_BASES), pick(ZERO_WIDTH));
-  const line = pick(FLOW_LINES);
+  if (c.provider !== 'tiktok' && roll < 0.13) return say(pick(lines), pick(ZW_BASES), pick(ZERO_WIDTH));
+  const line = pick(lines);
   if (emotes.length && roll < 0.45) return say(line, pick(emotes));
   if (roll < 0.55) return say(`${line} ${pick(EMOJI)}`);
   return say(line);
@@ -801,11 +885,14 @@ const TWITCH_ONLY = new Set(['reply', 'first', 'cheer', 'gif', 'giant']);
  *  one in eight an event, with the rarer looks (replies, mentions, first-time
  *  chatters, cheers, links, a GIF, a giant emote) sprinkled at about the rate a
  *  live chat shows them. Drives the builder's "Flow" demo. */
-export function randomSampleMessage(): OverlayMessage {
+export function randomSampleMessage(pt: PrimitiveTranslateFn): OverlayMessage {
   flowSeq += 1;
   const id = `flow-${flowSeq}-${Math.floor(Math.random() * 1e6)}`;
-  const c = pick(FLOW_CHATTERS);
-  const extra = chatterExtra(c);
+  const chatters = flowChatters(pt);
+  const lines = flowLines(pt);
+  const replyAnswers = answers(pt);
+  const c = pick(chatters);
+  const extra = chatterExtra(c, pt);
   const stamp = { formatted_timestamp: '', is_action: false, is_mentioned: false, is_first_message: false, is_from_shared_chat: false };
   const msg = (segs: MessageSegment[], over: Partial<OverlayMessage> = {}) =>
     base(id, c.provider, c.username, c.display, c.color, segs, { ...extra, metadata: stamp, ...over });
@@ -814,12 +901,12 @@ export function randomSampleMessage(): OverlayMessage {
   let kind = FLOW_ODDS.find(([bound]) => roll < bound)?.[1] ?? 'line';
   if (c.provider !== 'twitch' && TWITCH_ONLY.has(kind)) kind = kind === 'reply' ? 'mention' : 'line';
   if (c.provider === 'tiktok' && kind === 'link') kind = 'line';
-  const others = FLOW_CHATTERS.filter((o) => o.provider === c.provider && o !== c);
-  const other = pick(others.length ? others : FLOW_CHATTERS);
+  const others = chatters.filter((o) => o.provider === c.provider && o !== c);
+  const other = pick(others.length ? others : chatters);
 
   switch (kind) {
     case 'event': {
-      const ev = eventFor(c);
+      const ev = eventFor(c, pt, lines);
       if (!ev) break;
       return msg(ev.segments ?? [], {
         ...(ev.tags ? { tags: ev.tags } : {}),
@@ -827,21 +914,21 @@ export function randomSampleMessage(): OverlayMessage {
       });
     }
     case 'reply':
-      return msg(say(pick(ANSWERS)), {
+      return msg(say(pick(replyAnswers)), {
         metadata: {
           ...stamp,
           reply_info: {
             parent_msg_id: `flow-parent-${flowSeq}`, parent_display_name: other.display, parent_user_id: `uid-${other.username}`,
-            parent_user_login: other.username, parent_msg_body: pick(FLOW_LINES),
+            parent_user_login: other.username, parent_msg_body: pick(lines),
           },
         },
       });
     case 'mention':
-      return msg(say(`@${other.display.replace(/^@/, '')} ${pick(ANSWERS)}`));
+      return msg(say(`@${other.display.replace(/^@/, '')} ${pick(replyAnswers)}`));
     case 'first': {
       // A first-time chatter is someone new, so no badges or cosmetics.
       const name = pick(['hello_harper', 'tumbleweed_tia', 'just_browsing_joe', 'newbie_nova']);
-      return base(id, 'twitch', name, name, '#5cc8ff', say(pick(FIRST_LINES)), {
+      return base(id, 'twitch', name, name, '#5cc8ff', say(pick(firstLines(pt))), {
         tags: { 'first-msg': '1' },
         metadata: { ...stamp, is_first_message: true },
       });
@@ -849,22 +936,46 @@ export function randomSampleMessage(): OverlayMessage {
     case 'cheer': {
       const bits = pick([100, 100, 250, 500, 1000, 5000]);
       const tier = CHEER_TIERS.find((x) => bits >= x.min)!;
-      return msg(say(cm(`Cheer${bits}`, 'cheer', bits, tier.tier, tier.color), pick(['clutch tax', 'for the play', 'gg', 'hydrate'])), {
+      const cheerText = pick([
+        pt('sample-messages-cheer-clutch-tax', 'clutch tax'),
+        pt('sample-messages-cheer-for-the-play', 'for the play'),
+        'gg',
+        pt('sample-messages-line-hydrate', 'hydrate'),
+      ]);
+      return msg(say(cm(`Cheer${bits}`, 'cheer', bits, tier.tier, tier.color), cheerText), {
         metadata: { ...stamp, bits_amount: bits },
       });
     }
-    case 'link':
-      return msg(say(pick(['clip', 'vod', 'this one']), link(pick(LINKS))));
-    case 'gif':
-      return msg(say(pick(['this stream is', 'chat rn', 'me watching that']), SAMPLE_GIF));
-    case 'giant':
-      return msg(say(pick(['HE DID IT', 'LETS GO', 'no way']), pick([GLITCH_CAT, COOL_CAT])), {
+    case 'link': {
+      const linkLead = pick([
+        pt('sample-messages-link-clip', 'clip'),
+        'vod',
+        pt('sample-messages-link-this-one', 'this one'),
+      ]);
+      return msg(say(linkLead, link(pick(LINKS))));
+    }
+    case 'gif': {
+      const gifLead = pick([
+        pt('sample-messages-gif-this-stream', 'this stream is'),
+        pt('sample-messages-gif-chat-rn', 'chat rn'),
+        pt('sample-messages-gif-me-watching', 'me watching that'),
+      ]);
+      return msg(say(gifLead, SAMPLE_GIF));
+    }
+    case 'giant': {
+      const giantLead = pick([
+        pt('sample-messages-giant-he-did-it', 'HE DID IT'),
+        pt('sample-messages-giant-lets-go', 'LETS GO'),
+        pt('sample-messages-giant-no-way', 'no way'),
+      ]);
+      return msg(say(giantLead, pick([GLITCH_CAT, COOL_CAT])), {
         tags: { ...extra.tags, 'msg-id': 'gigantified-emote-message' },
       });
+    }
   }
-  return msg(flowLine(c));
+  return msg(flowLine(c, lines));
 }
 
-export function seedFlowMessages(n = 8): OverlayMessage[] {
-  return Array.from({ length: n }, () => randomSampleMessage());
+export function seedFlowMessages(n: number, pt: PrimitiveTranslateFn): OverlayMessage[] {
+  return Array.from({ length: n }, () => randomSampleMessage(pt));
 }

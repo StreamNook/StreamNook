@@ -209,6 +209,7 @@ export const MobilePlayer: React.FC<{
   const vod = vodPlayback && currentMediaType !== 'live' && !offline ? vodPlayback : null;
   const roomVod = !!vod && currentMediaType === 'offline_chat';
   const leaveRoomVod = useAppStore((s) => s.leaveOfflineRoomVod);
+  const flipVideoHorizontal = useAppStore((s) => s.settings.video_player?.flip_video_horizontal === true);
   const vodClock = useVodClock(videoRef, vod);
   // The VOD's speed, back to 1x for the next one. Set on the element and as its
   // default, so a reload of the same VOD keeps it.
@@ -265,7 +266,7 @@ export const MobilePlayer: React.FC<{
     userName: currentStream?.user_name ?? null,
     enabled: canSubscribe,
   });
-  const subTerms = platformTerms(streamProv);
+  const subTerms = platformTerms(streamProv, t);
 
   // Live viewer count from the Rust channel_state service (one Helix batch
   // for every watched channel, emitted only on change), the same source the
@@ -930,7 +931,7 @@ export const MobilePlayer: React.FC<{
           // which the zoom surface owns). Width and height swap against the player
           // when turned, so the rotated box is the contain fit.
           className="sn-turn-video absolute left-1/2 top-1/2 object-contain"
-          style={turnBox(turn)}
+          style={turnBox(turn, flipVideoHorizontal)}
           playsInline
           autoPlay
           // A <video> with no poster gets Android WebView's own grey play-triangle

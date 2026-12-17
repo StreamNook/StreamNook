@@ -19,7 +19,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('./audioBoost', () => ({
   AUDIO_GRAPH_SUPPORTED: true,
-  AUDIO_GRAPH_REFUSAL: '',
+  AUDIO_GRAPH_REFUSAL_KEY: 'audio-boost-macos-refusal',
   // Settles when the test says, or with nothing once aborted (as the real one does).
   captureStreamSamples: (_v: unknown, _s: number, opts: Omit<Capture, 'settle'> = {}) =>
     new Promise<Int16Array | null>((resolve) => {

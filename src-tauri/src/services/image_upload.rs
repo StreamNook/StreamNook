@@ -15,6 +15,8 @@ use imagesize::{Compression, ImageType};
 use serde::Serialize;
 
 use crate::models::settings::ImageUploaderSettings;
+use crate::services::i18n::{t, t_args};
+use sn_i18n::FluentValue;
 
 /// Nothing larger is read, from any app.
 pub const MAX_INPUT_BYTES: usize = 25 * 1024 * 1024;
@@ -27,10 +29,9 @@ const MAX_PIXELS: u64 = 50_000_000;
 #[derive(Clone, Copy, Debug)]
 pub struct Preset {
     pub id: &'static str,
-    pub label: &'static str,
+    pub domain_label: &'static str,
     /// The name on the Images tab's host tabs.
     pub short: &'static str,
-    pub note: &'static str,
     pub url: &'static str,
     pub form_field: &'static str,
     pub extra_fields: &'static [(&'static str, &'static str)],
@@ -46,14 +47,35 @@ pub struct Preset {
     pub lifetime_hours: Option<u32>,
 }
 
+impl Preset {
+    fn label_text(&self) -> String {
+        match self.id {
+            "litterbox" => t("rs-image-upload-preset-litterbox-label"),
+            "uguu" => t("rs-image-upload-preset-uguu-label"),
+            _ => self.domain_label.to_string(),
+        }
+    }
+
+    fn note_text(&self) -> String {
+        t(match self.id {
+            "nuuls" => "rs-image-upload-preset-nuuls-note",
+            "kappa" => "rs-image-upload-preset-kappa-note",
+            "imgdrip" => "rs-image-upload-preset-imgdrip-note",
+            "catbox" => "rs-image-upload-preset-catbox-note",
+            "litterbox" => "rs-image-upload-preset-litterbox-note",
+            "uguu" => "rs-image-upload-preset-uguu-note",
+            _ => "rs-image-upload-your-own-host",
+        })
+    }
+}
+
 /// The request each host documents. kappa.lol and imgdrip.com answer with
 /// JSON: the link is `{link}{ext}` and `{url}` of it.
 pub const PRESETS: &[Preset] = &[
     Preset {
         id: "nuuls",
-        label: "i.nuuls.com",
+        domain_label: "i.nuuls.com",
         short: "nuuls",
-        note: "A long-running community image host. Public links, kept indefinitely.",
         url: "https://i.nuuls.com/upload",
         form_field: "attachment",
         extra_fields: &[],
@@ -64,9 +86,8 @@ pub const PRESETS: &[Preset] = &[
     },
     Preset {
         id: "kappa",
-        label: "kappa.lol",
+        domain_label: "kappa.lol",
         short: "kappa.lol",
-        note: "Free, no account, no ads. Public links, kept, files up to 100 MB.",
         url: "https://kappa.lol/api/upload",
         form_field: "file",
         extra_fields: &[],
@@ -77,9 +98,8 @@ pub const PRESETS: &[Preset] = &[
     },
     Preset {
         id: "imgdrip",
-        label: "imgdrip.com",
+        domain_label: "imgdrip.com",
         short: "imgdrip",
-        note: "Anonymous, no account. Links expire after a while; files up to 20 MB.",
         url: "https://imgdrip.com/api/upload",
         form_field: "file",
         extra_fields: &[],
@@ -90,9 +110,8 @@ pub const PRESETS: &[Preset] = &[
     },
     Preset {
         id: "catbox",
-        label: "catbox.moe",
+        domain_label: "catbox.moe",
         short: "catbox",
-        note: "Popular, permanent, no account. Public links.",
         url: "https://catbox.moe/user/api.php",
         form_field: "fileToUpload",
         extra_fields: &[("reqtype", "fileupload")],
@@ -103,9 +122,8 @@ pub const PRESETS: &[Preset] = &[
     },
     Preset {
         id: "litterbox",
-        label: "Litterbox (72 h)",
+        domain_label: "litterbox",
         short: "Litterbox",
-        note: "catbox's temporary sibling: the link dies after 72 hours.",
         url: "https://litterbox.catbox.moe/resources/internals/api.php",
         form_field: "fileToUpload",
         extra_fields: &[("reqtype", "fileupload"), ("time", "72h")],
@@ -116,9 +134,8 @@ pub const PRESETS: &[Preset] = &[
     },
     Preset {
         id: "uguu",
-        label: "uguu.se (3 h)",
+        domain_label: "uguu.se",
         short: "uguu",
-        note: "Throwaway host: files vanish after about three hours.",
         url: "https://uguu.se/upload?output=text",
         form_field: "files[]",
         extra_fields: &[],
@@ -179,9 +196,8 @@ impl Target {
             note: PRESETS
                 .iter()
                 .find(|p| p.id == self.key)
-                .map(|p| p.note)
-                .unwrap_or("Your own host.")
-                .to_string(),
+                .map(Preset::note_text)
+                .unwrap_or_else(|| t("rs-image-upload-your-own-host")),
             max_mb: (self.max_bytes / (1024 * 1024)) as u32,
             deletes_from_host: !self.delete_template.is_empty(),
             expires: self.expires(),
@@ -197,9 +213,9 @@ impl Target {
 fn preset_host(p: &Preset) -> UploadHost {
     UploadHost {
         id: p.id.into(),
-        label: p.label.into(),
+        label: p.label_text(),
         short: p.short.into(),
-        note: p.note.into(),
+        note: p.note_text(),
         max_mb: p.max_mb,
         deletes_from_host: !p.delete.is_empty(),
         expires: p.lifetime_hours.is_some() || EXPIRING.contains(&p.id),
@@ -217,12 +233,16 @@ pub fn host_for_key(key: &str) -> UploadHost {
     if let Some(p) = PRESETS.iter().find(|p| p.id == key) {
         return preset_host(p);
     }
-    let name = key.strip_prefix("custom:").filter(|h| !h.is_empty()).unwrap_or("your host").to_string();
+    let name = key
+        .strip_prefix("custom:")
+        .filter(|h| !h.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| t("rs-image-upload-your-host"));
     UploadHost {
         id: key.into(),
         label: name.clone(),
         short: name,
-        note: "Your own host.".into(),
+        note: t("rs-image-upload-your-own-host"),
         max_mb: (MAX_INPUT_BYTES / (1024 * 1024)) as u32,
         deletes_from_host: false,
         expires: false,
@@ -252,7 +272,7 @@ pub fn target(up: &ImageUploaderSettings) -> Target {
     if let Some(p) = PRESETS.iter().find(|p| p.id == id) {
         return Target {
             key: p.id.into(),
-            label: p.label.into(),
+            label: p.label_text(),
             short: p.short.into(),
             url: p.url.into(),
             form_field: p.form_field.into(),
@@ -265,7 +285,7 @@ pub fn target(up: &ImageUploaderSettings) -> Target {
     }
     let url = up.url.clone().unwrap_or_default();
     let host = url::Url::parse(&url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
-    let label = if host.is_empty() { "your host".to_string() } else { host.clone() };
+    let label = if host.is_empty() { t("rs-image-upload-your-host") } else { host.clone() };
     Target {
         key: format!("custom:{host}"),
         short: label.clone(),
@@ -320,11 +340,11 @@ pub struct Prepared {
 }
 
 fn unreadable() -> String {
-    "That picture could not be read.".into()
+    t("rs-image-upload-unreadable")
 }
 
 fn not_prepared() -> String {
-    "That picture could not be prepared.".into()
+    t("rs-image-upload-not-prepared")
 }
 
 fn decode_limits() -> Limits {
@@ -343,8 +363,8 @@ fn kind(bytes: &[u8]) -> Result<(&'static str, &'static str), String> {
         Ok(ImageType::Webp) => Ok(("webp", "image/webp")),
         Ok(ImageType::Bmp) => Ok(("bmp", "image/bmp")),
         Ok(ImageType::Heif(Compression::Av1)) => Ok(("avif", "image/avif")),
-        Ok(ImageType::Heif(Compression::Hevc)) => Err("HEIC photos can't show in chat. Save it as a JPG first.".into()),
-        _ => Err("That file isn't a picture StreamNook can send.".into()),
+        Ok(ImageType::Heif(Compression::Hevc)) => Err(t("rs-image-upload-heic-unsupported")),
+        _ => Err(t("rs-image-upload-not-picture")),
     }
 }
 
@@ -356,24 +376,29 @@ fn mb(bytes: usize) -> String {
 /// `spawn_blocking`.
 pub fn prepare(bytes: Vec<u8>, target: &Target) -> Result<Prepared, String> {
     if bytes.is_empty() {
-        return Err("That file is empty.".into());
+        return Err(t("rs-image-upload-empty"));
     }
     if bytes.len() > MAX_INPUT_BYTES {
-        return Err("That image is larger than 25 MB.".into());
+        return Err(t("rs-image-upload-too-large-25mb"));
     }
     let (ext, mime) = kind(&bytes)?;
     let size = imagesize::blob_size(&bytes).map_err(|_| unreadable())?;
     let (w, h) = (size.width as u32, size.height as u32);
     let pixels = w as u64 * h as u64;
     if matches!(ext, "jpg" | "png") && pixels > MAX_PIXELS {
-        return Err(format!("That photo is too large to send ({} MP). Share a smaller copy.", pixels / 1_000_000));
+        return Err(t_args(
+            "rs-image-upload-too-large-mp",
+            &[("mp", FluentValue::from((pixels / 1_000_000) as i64))],
+        ));
     }
     let over_limit = |len: usize| -> Result<Prepared, String> {
-        Err(format!(
-            "That image is {}, and {} takes up to {}. Pick another host in Settings.",
-            mb(len),
-            target.label,
-            mb(target.max_bytes)
+        Err(t_args(
+            "rs-image-upload-over-host-limit",
+            &[
+                ("size", FluentValue::from(mb(len))),
+                ("host", FluentValue::from(target.label.as_str())),
+                ("limit", FluentValue::from(mb(target.max_bytes))),
+            ],
         ))
     };
     match ext {
@@ -486,7 +511,7 @@ fn reencode_jpeg(bytes: &[u8], max_bytes: usize) -> Result<Prepared, String> {
         out = jpeg(&img, 85, icc.as_deref())?;
     }
     if out.len() > max_bytes {
-        return Err("That image is too large for this host. Pick another host in Settings.".into());
+        return Err(t("rs-image-upload-too-large-for-host"));
     }
     Ok(Prepared { width: img.width(), height: img.height(), bytes: out, ext: "jpg", mime: "image/jpeg" })
 }
@@ -613,7 +638,7 @@ pub struct Posted {
 /// Posts `prepared` to `target`: the link, how to delete it, when it expires.
 pub async fn post(prepared: Prepared, target: &Target) -> Result<Posted, String> {
     if !target.url.starts_with("https://") {
-        return Err("The upload address in Settings must start with https://.".into());
+        return Err(t("rs-image-upload-https-required"));
     }
     let name = format!("streamnook-{:08x}.{}", rand::random::<u32>(), prepared.ext);
     let part = reqwest::multipart::Part::bytes(prepared.bytes)
@@ -631,18 +656,29 @@ pub async fn post(prepared: Prepared, target: &Target) -> Result<Posted, String>
         .timeout(std::time::Duration::from_secs(120))
         .send()
         .await
-        .map_err(|_| format!("Couldn't reach {}. Try again, or pick another host in Settings.", target.label))?;
+        .map_err(|_| {
+            t_args(
+                "rs-image-upload-unreachable",
+                &[("host", FluentValue::from(target.label.as_str()))],
+            )
+        })?;
     let status = resp.status();
     let text = resp.text().await.map_err(|e| e.to_string())?;
     if !status.is_success() {
-        return Err(format!(
-            "{} answered {}. Try again, or pick another host in Settings.",
-            target.label,
-            status.as_u16()
+        return Err(t_args(
+            "rs-image-upload-host-error",
+            &[
+                ("host", FluentValue::from(target.label.as_str())),
+                ("status", FluentValue::from(i64::from(status.as_u16()))),
+            ],
         ));
     }
-    let link =
-        link_from_reply(&text, &target.response_path).ok_or_else(|| format!("{} did not send back a link.", target.label))?;
+    let link = link_from_reply(&text, &target.response_path).ok_or_else(|| {
+        t_args(
+            "rs-image-upload-no-link",
+            &[("host", FluentValue::from(target.label.as_str()))],
+        )
+    })?;
     let json = serde_json::from_str::<serde_json::Value>(&text).ok();
     let delete_url = json
         .as_ref()
@@ -662,12 +698,23 @@ pub async fn delete_on_host(delete_url: &str, label: &str) -> Result<(), String>
         .timeout(std::time::Duration::from_secs(20))
         .send()
         .await
-        .map_err(|_| format!("Couldn't reach {label}. Try again."))?;
+        .map_err(|_| {
+            t_args(
+                "rs-image-upload-delete-unreachable",
+                &[("host", FluentValue::from(label))],
+            )
+        })?;
     let status = resp.status();
     if status.is_success() || status.as_u16() == 404 || status.as_u16() == 410 {
         Ok(())
     } else {
-        Err(format!("{label} did not delete it ({}). Try again.", status.as_u16()))
+        Err(t_args(
+            "rs-image-upload-delete-failed",
+            &[
+                ("host", FluentValue::from(label)),
+                ("status", FluentValue::from(i64::from(status.as_u16()))),
+            ],
+        ))
     }
 }
 
@@ -739,16 +786,15 @@ fn expiry_from_reply(json: &serde_json::Value) -> Option<i64> {
 /// "3 days ago".
 pub fn ago_label(at_ms: i64, now_ms: i64) -> String {
     let minutes = (now_ms - at_ms).max(0) / 60_000;
-    let (n, unit) = if minutes < 1 {
-        return "just now".into();
+    if minutes < 1 {
+        t("rs-image-upload-just-now")
     } else if minutes < 60 {
-        (minutes, "minute")
+        t_args("rs-image-upload-ago-minutes", &[("count", FluentValue::from(minutes))])
     } else if minutes < 48 * 60 {
-        (minutes / 60, "hour")
+        t_args("rs-image-upload-ago-hours", &[("count", FluentValue::from(minutes / 60))])
     } else {
-        (minutes / (24 * 60), "day")
-    };
-    format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
+        t_args("rs-image-upload-ago-days", &[("count", FluentValue::from(minutes / (24 * 60)))])
+    }
 }
 
 /// A moment on this device's clock: "Oct 21, 3:40 PM".
@@ -792,9 +838,22 @@ pub fn size_label(bytes: u64) -> String {
 /// The full expiry line for an upload's details.
 pub fn expiry_label(expires_ms: Option<i64>, host_expires: bool, host_label: &str, now_ms: i64) -> String {
     match expires_ms {
-        Some(e) if e <= now_ms => format!("Expired {}", clock_label(e)),
-        Some(e) => format!("Expires {} ({})", clock_label(e), time_left_label(e, now_ms)),
-        None if host_expires => format!("Expires after a while; {host_label} doesn't say when"),
+        Some(e) if e <= now_ms => t_args(
+            "rs-image-upload-expired-at",
+            &[("when", FluentValue::from(clock_label(e)))],
+        ),
+        Some(e) => t_args(
+            "rs-image-upload-expires-at",
+            &[
+                ("when", FluentValue::from(clock_label(e))),
+                ("left", FluentValue::from(time_left_label(e, now_ms))),
+            ],
+        ),
+        None if host_expires => t_args(
+            "rs-image-upload-expires-unknown",
+            &[("host", FluentValue::from(host_label))],
+        ),
+        // ImageUploadSection.tsx compares `item.expiry === 'Kept indefinitely'` for chip tone; keep until UI switches to a structured flag.
         None => "Kept indefinitely".into(),
     }
 }
@@ -804,17 +863,16 @@ pub fn expiry_label(expires_ms: Option<i64>, host_expires: bool, host_label: &st
 pub fn time_left_label(expires_ms: i64, now_ms: i64) -> String {
     let left = expires_ms - now_ms;
     if left <= 0 {
-        return "Expired".into();
+        return t("rs-image-upload-expired");
     }
     let minutes = left / 60_000;
-    let (n, unit) = if minutes >= 48 * 60 {
-        (minutes / (24 * 60), "day")
+    if minutes >= 48 * 60 {
+        t_args("rs-image-upload-left-days", &[("count", FluentValue::from(minutes / (24 * 60)))])
     } else if minutes >= 120 {
-        (minutes / 60, "hour")
+        t_args("rs-image-upload-left-hours", &[("count", FluentValue::from(minutes / 60))])
     } else {
-        (minutes.max(1), "minute")
-    };
-    format!("{n} {unit}{} left", if n == 1 { "" } else { "s" })
+        t_args("rs-image-upload-left-minutes", &[("count", FluentValue::from(minutes.max(1)))])
+    }
 }
 
 /// A 1x1 transparent PNG, enough to prove a host's round trip.

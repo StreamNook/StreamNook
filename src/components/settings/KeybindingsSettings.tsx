@@ -22,6 +22,7 @@ import {
   isCompleteChord,
 } from '../../keybindings';
 import type { BindableCommand, KeybindCategory, BindingConflict } from '../../keybindings';
+import { commandDescription, commandLabel } from '../../keybindings/commands';
 import { SettingsSection } from './_primitives';
 import { useT } from '../../i18n';
 import { useFormat } from '../../i18n/format';
@@ -57,14 +58,14 @@ export default function KeybindingsSettings() {
     return commands.filter((cmd) => {
       const binds = getEffectiveBindings(cmd, overrides).map(canonicalToDisplay).join(' ').toLowerCase();
       return (
-        cmd.label.toLowerCase().includes(q) ||
+        commandLabel(cmd, t).toLowerCase().includes(q) ||
         cmd.category.toLowerCase().includes(q) ||
-        (cmd.description ?? '').toLowerCase().includes(q) ||
+        (commandDescription(cmd, t) ?? '').toLowerCase().includes(q) ||
         (cmd.keywords ?? '').toLowerCase().includes(q) ||
         binds.includes(q)
       );
     });
-  }, [commands, query, overrides]);
+  }, [commands, query, overrides, t]);
 
   const byCategory = useMemo(() => {
     const map = new Map<KeybindCategory, BindableCommand[]>();
@@ -193,19 +194,20 @@ function CommandRow({
   onStopRecord,
 }: CommandRowProps) {
   const t = useT();
+  const description = commandDescription(cmd, t);
   return (
     <div className="flex items-start justify-between gap-4 px-4 py-3">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="text-[13px] font-medium text-textPrimary">{cmd.label}</span>
+          <span className="text-[13px] font-medium text-textPrimary">{commandLabel(cmd, t)}</span>
           {cmd.reserved && (
             <span className="inline-flex items-center gap-1 rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-textMuted">
               <Lock size={9} /> {t('keybindings-settings-reserved')}
             </span>
           )}
         </div>
-        {cmd.description && (
-          <div className="mt-0.5 text-[12px] leading-relaxed text-textMuted">{cmd.description}</div>
+        {description && (
+          <div className="mt-0.5 text-[12px] leading-relaxed text-textMuted">{description}</div>
         )}
       </div>
 
@@ -336,7 +338,7 @@ function Recorder({ cmd, onDone }: { cmd: BindableCommand; onDone: () => void })
       </div>
       {pending && conflicts.length > 0 && (
         <div className="max-w-[260px] text-right text-[11px] leading-snug text-amber-300/90">
-          {t('keybindings-settings-conflict', { names: fmt.list(conflicts.map((c) => c.label)) })}
+          {t('keybindings-settings-conflict', { names: fmt.list(conflicts.map((c) => t.or(c.label, c.label))) })}
         </div>
       )}
       {pending && DISCOURAGED_BINDINGS.has(pending) && (

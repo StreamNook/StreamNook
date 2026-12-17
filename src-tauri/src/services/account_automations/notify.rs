@@ -14,9 +14,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use sn_i18n::FluentValue;
 
 use super::activity::{EntryKind, NewEntry};
 use super::{lock, Engine};
+use crate::services::i18n::{t, t_args};
 
 const MULTICHAT_PREFIX: &str = "multichat-";
 const OVERLAY_PREFIX: &str = "overlay-";
@@ -146,13 +148,16 @@ pub(crate) async fn deliver(engine: &Arc<Engine>, request: NotifyRequest) {
     match decided {
         Route::Nothing => {
             if streamer {
-                engine.log(log(EntryKind::Skipped, "Skipped: streamer mode".into()));
+                engine.log(log(EntryKind::Skipped, t("rs-notify-skipped-streamer-mode")));
             }
         }
         Route::System => {
             let id = engine.notifier.next.fetch_add(1, Ordering::Relaxed);
             engine.local.system_notice(&request, id);
-            engine.log(log(EntryKind::Acted, format!("Notified you: {}", request.title)));
+            engine.log(log(
+                EntryKind::Acted,
+                t_args("rs-notify-notified", &[("title", FluentValue::from(request.title.as_str()))]),
+            ));
         }
         Route::Players { system_now } => {
             let window = engine.timings.notify_confirm;
@@ -170,7 +175,10 @@ pub(crate) async fn deliver(engine: &Arc<Engine>, request: NotifyRequest) {
             if system_now {
                 engine.local.system_notice(&request, id);
             }
-            engine.log(log(EntryKind::Acted, format!("Notified you: {}", request.title)));
+            engine.log(log(
+                EntryKind::Acted,
+                t_args("rs-notify-notified", &[("title", FluentValue::from(request.title.as_str()))]),
+            ));
             if cfg!(desktop) && !system_now {
                 let task = engine.clone();
                 engine.spawn(async move {

@@ -574,8 +574,8 @@ impl ProfileCacheService {
                         .get("title")
                         .or_else(|| badge_info.get("name"))
                         .and_then(|t| t.as_str())
-                        .unwrap_or("FFZ Badge")
-                        .to_string();
+                        .map(str::to_string)
+                        .unwrap_or_else(|| crate::services::i18n::t("rs-profile-cache-service-ffz-badge"));
 
                     // Get highest resolution image
                     let image_url = badge_info
@@ -672,8 +672,8 @@ impl ProfileCacheService {
                     let title = badge
                         .get("tooltip")
                         .and_then(|t| t.as_str())
-                        .unwrap_or("Chatterino Badge")
-                        .to_string();
+                        .map(str::to_string)
+                        .unwrap_or_else(|| crate::services::i18n::t("rs-profile-cache-service-chatterino-badge"));
 
                     let image_url = badge
                         .get("image3")
@@ -800,8 +800,8 @@ impl ProfileCacheService {
                     let title = badge
                         .get("tooltip")
                         .and_then(|t| t.as_str())
-                        .unwrap_or("Homies Badge")
-                        .to_string();
+                        .map(str::to_string)
+                        .unwrap_or_else(|| crate::services::i18n::t("rs-profile-cache-service-homies-badge"));
 
                     let image_url = badge
                         .get("image3")

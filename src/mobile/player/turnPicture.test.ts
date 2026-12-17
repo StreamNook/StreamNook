@@ -58,4 +58,15 @@ describe('turn picture', () => {
     expect(turnBox('cw').height).toBe('100cqw');
     expect(turnBox('ccw').transform).toBe('translate(-50%, -50%) rotate(-90deg)');
   });
+
+  it('composes horizontal flip before rotation so mirrored video stays screen-horizontal when turned (SN-941)', () => {
+    expect(turnBox('none', false).transform).toBe('translate(-50%, -50%) rotate(0deg)');
+    expect(turnBox('none', true).transform).toBe('translate(-50%, -50%) scaleX(-1) rotate(0deg)');
+    expect(turnBox('cw', true)).toEqual({
+      width: '100cqh',
+      height: '100cqw',
+      transform: 'translate(-50%, -50%) scaleX(-1) rotate(90deg)',
+    });
+    expect(turnBox('ccw', true).transform).toBe('translate(-50%, -50%) scaleX(-1) rotate(-90deg)');
+  });
 });

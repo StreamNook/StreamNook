@@ -32,8 +32,8 @@ interface Props {
  */
 const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
   const t = useT();
-  const lines = subject ? capabilityLines(subject.caps, subject.home) : [];
-  const newTexts = new Set(subject?.newCaps ? capabilityLines(subject.newCaps).map((l) => l.text) : []);
+  const lines = subject ? capabilityLines(subject.caps, t, subject.home) : [];
+  const newTexts = new Set(subject?.newCaps ? capabilityLines(subject.newCaps, t).map((l) => l.text) : []);
   const fromCommunity = subject?.community ?? false;
 
   return (

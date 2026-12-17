@@ -30,7 +30,7 @@ static BADGE_TITLES: Mutex<Option<(Instant, BadgeTitles)>> = Mutex::new(None);
 /// instead of a spinner for the whole read. A new or removed Drops token (a
 /// sign-out, another account) changes the epoch, so another account's drops
 /// are never shown.
-static LAST: Mutex<Option<(u64, u64, DropsOverview)>> = Mutex::new(None);
+static LAST: Mutex<Option<(u64, u64, sn_i18n::LocaleId, DropsOverview)>> = Mutex::new(None);
 
 /// Numbers each build as it starts, so a slow build can't replace the model a
 /// later one (a claim's rebuild) already kept.
@@ -46,11 +46,12 @@ pub fn next_build() -> u64 {
 /// filed under the old token and never shown for the new one. A build that
 /// started before the kept one (same token) is older news and is dropped.
 pub fn remember(epoch: u64, build: u64, overview: &DropsOverview) {
+    let locale = crate::services::i18n::locale();
     if let Ok(mut slot) = LAST.lock() {
-        if slot.as_ref().is_some_and(|(e, b, _)| *e == epoch && *b > build) {
+        if slot.as_ref().is_some_and(|(e, b, l, _)| *e == epoch && *l == locale && *b > build) {
             return;
         }
-        *slot = Some((epoch, build, overview.clone()));
+        *slot = Some((epoch, build, locale, overview.clone()));
     }
 }
 
@@ -59,11 +60,12 @@ pub fn remember(epoch: u64, build: u64, overview: &DropsOverview) {
 /// end time passed while cached is pruned before returning (SN-725).
 pub fn last() -> Option<DropsOverview> {
     let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
+    let locale = crate::services::i18n::locale();
     LAST.lock()
         .ok()?
         .as_ref()
-        .filter(|(at, _, _)| *at == epoch)
-        .map(|(_, _, overview)| {
+        .filter(|(at, _, loc, _)| *at == epoch && *loc == locale)
+        .map(|(_, _, _, overview)| {
             let mut snapshot = overview.clone();
             prune_expired_overview(&mut snapshot, chrono::Utc::now());
             snapshot
@@ -366,17 +368,17 @@ fn build_with_locked(
     }
     if let Some(inv) = inventory {
         for item in &inv.items {
-            let name = if item.campaign.game_name.is_empty() {
-                "Unknown Game"
+            let (id_source, display_name) = if item.campaign.game_name.is_empty() {
+                ("Unknown Game", crate::services::i18n::t("rs-drops-overview-unknown-game"))
             } else {
-                item.campaign.game_name.as_str()
+                (item.campaign.game_name.as_str(), item.campaign.game_name.clone())
             };
             let id = if item.campaign.game_id.is_empty() {
-                format!("generated-{}", name.to_lowercase().split_whitespace().collect::<Vec<_>>().join("-"))
+                format!("generated-{}", id_source.to_lowercase().split_whitespace().collect::<Vec<_>>().join("-"))
             } else {
                 item.campaign.game_id.clone()
             };
-            let key = game_for(&id, name, &item.campaign.image_url);
+            let key = game_for(&id, &display_name, &item.campaign.image_url);
             inventory_rows.push((key, item.clone()));
         }
     }

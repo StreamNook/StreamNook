@@ -3,6 +3,8 @@ use crate::services::cache_service::{
     load_emote_from_cache, load_favorite_emotes, remove_favorite_emote, save_badge_cache,
     save_emote_cache, save_emote_to_cache, save_favorite_emotes, CacheStats,
 };
+use crate::services::i18n::t_args;
+use sn_i18n::FluentValue;
 use tauri::command;
 
 #[command]
@@ -56,7 +58,7 @@ pub async fn load_badges_from_cache(
 pub async fn clear_cache() -> Result<(), String> {
     tokio::task::spawn_blocking(clear_all_cache)
         .await
-        .map_err(|e| format!("cache task failed: {e}"))?
+        .map_err(|e| t_args("rs-cache-task-failed", &[("error", FluentValue::from(e.to_string()))]))?
         .map_err(|e| e.to_string())
 }
 

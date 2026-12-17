@@ -161,9 +161,9 @@ describe('the rest of the category page', () => {
   });
 
   it('words every empty note through categoryNote, with no raw name in a sentence', () => {
-    expect(home).toContain("categoryNote('live', selectedCategory?.name ?? '')");
-    expect(home).toContain("categoryNote('clips', selectedCategory?.name ?? '')");
-    expect(home).toContain("categoryNote('videos', selectedCategory?.name ?? '')");
+    expect(home).toContain("categoryNote('live', selectedCategory?.name ?? '', t)");
+    expect(home).toContain("categoryNote('clips', selectedCategory?.name ?? '', t)");
+    expect(home).toContain("categoryNote('videos', selectedCategory?.name ?? '', t)");
     expect(home).not.toMatch(/No one is streaming \$\{/);
     expect(home).not.toMatch(/No clips have been generated for \{/);
     expect(home).not.toMatch(/No videos exist for \{/);

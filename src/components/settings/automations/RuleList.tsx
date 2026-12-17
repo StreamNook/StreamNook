@@ -113,7 +113,7 @@ function RuleRow({
         <span className={`mt-1 flex flex-wrap gap-x-3 gap-y-0.5 ${META}`}>
           {!r.enabled && <span>{t.or('automations-run-opt-off', 'Off')}</span>}
           {!rule && <span>{t.or('automations-rule-newer-version', 'Made by a newer StreamNook. Update to edit it.')}</span>}
-          <span>{actedText(r.count, r.last_fire_ms, now)}</span>
+          <span>{actedText(r.count, r.last_fire_ms, now, t)}</span>
           {r.last_outcome && <span>{r.last_outcome}</span>}
         </span>
         {r.held && <WarnLine className="mt-1.5">{r.held}</WarnLine>}

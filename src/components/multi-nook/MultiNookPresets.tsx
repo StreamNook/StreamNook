@@ -33,11 +33,13 @@ import { makeKey } from '../../utils/providerKey';
 import { GRID_PICKER_PROVIDERS, gridRefusal, type ProviderId } from '../../types/providers';
 import { SevenTvAvatar } from '../SevenTvAvatar';
 import { slotSevenTvId } from './slotSevenTvId';
+import { useT, type TranslateFn } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 
 const MAX_NAME_LEN = 40;
 
 /** Derive a sensible default preset name from the grid's majority game category. */
-function suggestNameFromSlots(): string {
+function suggestNameFromSlots(t: TranslateFn): string {
   const slots = usemultiNookStore.getState().slots;
   const counts: Record<string, number> = {};
   let best = '';
@@ -51,7 +53,7 @@ function suggestNameFromSlots(): string {
       best = g;
     }
   }
-  return best || 'New preset';
+  return best || t('multi-nook-presets-new-preset');
 }
 
 /** The thumbnail to show for a preset: its custom icon, else its first channel's
@@ -76,6 +78,7 @@ type View =
     };
 
 const MultiNookPresets: React.FC = () => {
+  const t = useT();
   const { presets, hydrate, hydrated, applyPreset, stopActivePreset } = useMultiNookPresetsStore();
   const slots = usemultiNookStore((s) => s.slots);
   const activePresetId = usemultiNookStore((s) => s.activePresetId);
@@ -134,8 +137,8 @@ const MultiNookPresets: React.FC = () => {
     // slotToPresetChannel and silently drop a field (it just did, with provider).
     const seed = usemultiNookStore.getState().slots.map(slotToPresetChannel);
     // The grid as it looks now, layout included.
-    setView({ mode: 'editor', editingId: null, seed, seedName: suggestNameFromSlots(), seedLayout: currentNookLayout() });
-  }, []);
+    setView({ mode: 'editor', editingId: null, seed, seedName: suggestNameFromSlots(t), seedLayout: currentNookLayout() });
+  }, [t]);
 
   const openEdit = useCallback((preset: MultiNookPreset) => {
     setView({
@@ -163,12 +166,17 @@ const MultiNookPresets: React.FC = () => {
   return (
     <div ref={containerRef} className="relative">
       {/* Off while the menu is open: the tip would sit on the menu's header. */}
-      <Tooltip content={activePreset ? `Preset: ${activePreset.name}` : 'Presets'} delay={200} side="bottom" disabled={isOpen}>
+      <Tooltip
+        content={activePreset ? t('multi-nook-presets-active-tip', { name: activePreset.name }) : t('multi-nook-presets-title')}
+        delay={200}
+        side="bottom"
+        disabled={isOpen}
+      >
         <button
           onClick={() => (isOpen ? close() : setIsOpen(true))}
           aria-pressed={isOpen}
           // Its own name: the tooltip that would give it one is off while open.
-          aria-label={activePreset ? `Preset: ${activePreset.name}` : 'Presets'}
+          aria-label={activePreset ? t('multi-nook-presets-active-tip', { name: activePreset.name }) : t('multi-nook-presets-title')}
           // Wears the cluster's own button treatment rather than a glass
           // button of its own: this sits INSIDE the toolbar's glaze cluster,
           // and a glass button nested in a glass cluster is two materials
@@ -249,6 +257,7 @@ const PresetListView: React.FC<{
   onLoad: (id: string, mode: 'replace' | 'append') => void;
   onStop: () => void;
 }> = ({ presets, hasGrid, activePreset, onNew, onSaveCurrent, onEdit, onLoad, onStop }) => {
+  const t = useT();
   const activeThumb = activePreset ? presetThumb(activePreset) : null;
   return (
     <div className="flex flex-col">
@@ -257,10 +266,12 @@ const PresetListView: React.FC<{
         <div className="flex items-center gap-1.5">
           <Bookmark size={12} className="text-accent" />
           <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
-            Presets{presets.length > 0 ? ` · ${presets.length}` : ''}
+            {presets.length > 0
+              ? t('multi-nook-presets-header-count', { count: presets.length })
+              : t('multi-nook-presets-title')}
           </span>
         </div>
-        <Tooltip content="New preset" delay={200} side="bottom">
+        <Tooltip content={t('multi-nook-presets-new-preset')} delay={200} side="bottom">
           <button
             onClick={onNew}
             className={`${GLAZE_PILL} w-6 h-6 flex items-center justify-center hover:text-accent`}
@@ -286,17 +297,19 @@ const PresetListView: React.FC<{
               )}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-accent leading-none">Now playing</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-accent leading-none">
+                {t('multi-nook-presets-now-playing')}
+              </p>
               <p className="text-[13px] font-semibold text-textPrimary truncate mt-1 leading-none">
                 {activePreset.name}
               </p>
             </div>
-            <Tooltip content="Stop preset (close all its streams, keep it saved)" delay={250} side="bottom">
+            <Tooltip content={t('multi-nook-presets-stop-tip')} delay={250} side="bottom">
               <button
                 onClick={onStop}
                 className={`${GLAZE_PILL} flex items-center gap-1.5 px-2.5 py-1.5 hover:text-red-400 text-xs shrink-0`}
               >
-                <Square size={11} className="fill-current" /> Stop
+                <Square size={11} className="fill-current" /> {t('common-stop')}
               </button>
             </Tooltip>
           </div>
@@ -307,9 +320,9 @@ const PresetListView: React.FC<{
       <div className="max-h-72 overflow-y-auto custom-scrollbar px-1.5">
         {presets.length === 0 ? (
           <div className="px-3 py-6 text-center">
-            <p className="text-[13px] text-textSecondary font-medium">No presets yet</p>
+            <p className="text-[13px] text-textSecondary font-medium">{t('multi-nook-presets-empty-title')}</p>
             <p className="text-[12px] text-textMuted mt-1.5 leading-snug text-balance">
-              Save a set of streamers and open them all with one click.
+              {t('multi-nook-presets-empty-desc')}
             </p>
           </div>
         ) : (
@@ -330,7 +343,7 @@ const PresetListView: React.FC<{
       {/* Footer action: capture the current grid */}
       <div className="px-2 pt-1.5 pb-2 border-t border-white/[0.06]">
         <Tooltip
-          content={hasGrid ? 'Save the current grid as a preset' : 'Add streams first'}
+          content={hasGrid ? t('multi-nook-presets-save-current-tip') : t('multi-nook-presets-add-streams-first')}
           delay={300}
           side="bottom"
         >
@@ -340,7 +353,7 @@ const PresetListView: React.FC<{
             className={`${GLAZE_PILL} w-full flex items-center justify-center gap-2 px-3 py-2 hover:text-accent disabled:cursor-not-allowed text-[13px]`}
           >
             <BookmarkPlus size={14} />
-            Save current grid
+            {t('multi-nook-presets-save-current')}
           </button>
         </Tooltip>
       </div>
@@ -355,6 +368,7 @@ const PresetRow: React.FC<{
   onEdit: (preset: MultiNookPreset) => void;
   onLoad: (id: string, mode: 'replace' | 'append') => void;
 }> = ({ preset, isActive, onEdit, onLoad }) => {
+  const t = useT();
   const { deletePreset, duplicatePreset } = useMultiNookPresetsStore();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -434,8 +448,8 @@ const PresetRow: React.FC<{
             }`}
           >
             {isActive
-              ? 'Playing now'
-              : `${preset.channels.length} ${preset.channels.length === 1 ? 'stream' : 'streams'}`}
+              ? t('multi-nook-presets-playing-now')
+              : t('multi-nook-presets-stream-count', { count: preset.channels.length })}
           </span>
         </div>
       </button>
@@ -443,8 +457,8 @@ const PresetRow: React.FC<{
       {/* Trailing actions */}
       {confirmingDelete ? (
         <div className="flex items-center gap-1 shrink-0 pr-0.5">
-          <span className="text-[11px] text-textMuted mr-0.5">Delete?</span>
-          <Tooltip content="Confirm delete" delay={150} side="bottom">
+          <span className="text-[11px] text-textMuted mr-0.5">{t('multi-nook-presets-delete-confirm-prompt')}</span>
+          <Tooltip content={t('multi-nook-presets-confirm-delete')} delay={150} side="bottom">
             <button
               onClick={() => deletePreset(preset.id)}
               className={`${ACCENT_BUTTON} w-6 h-6 flex items-center justify-center`}
@@ -453,7 +467,7 @@ const PresetRow: React.FC<{
               <Check size={13} />
             </button>
           </Tooltip>
-          <Tooltip content="Cancel" delay={150} side="bottom">
+          <Tooltip content={t('common-cancel')} delay={150} side="bottom">
             <button
               onClick={() => setConfirmingDelete(false)}
               className={`${GLAZE_PILL} w-6 h-6 flex items-center justify-center`}
@@ -464,7 +478,7 @@ const PresetRow: React.FC<{
         </div>
       ) : (
         <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-          <Tooltip content="Load (replace grid)" delay={200} side="bottom">
+          <Tooltip content={t('multi-nook-presets-load-replace')} delay={200} side="bottom">
             <button
               onClick={() => onLoad(preset.id, 'replace')}
               className={`${GLAZE_PILL} w-6 h-6 flex items-center justify-center hover:text-accent`}
@@ -472,7 +486,7 @@ const PresetRow: React.FC<{
               <Play size={12} />
             </button>
           </Tooltip>
-          <Tooltip content="Add to current grid" delay={200} side="bottom">
+          <Tooltip content={t('multi-nook-presets-load-append')} delay={200} side="bottom">
             <button
               onClick={() => onLoad(preset.id, 'append')}
               className={`${GLAZE_PILL} w-6 h-6 flex items-center justify-center hover:text-accent`}
@@ -480,7 +494,7 @@ const PresetRow: React.FC<{
               <ListPlus size={13} />
             </button>
           </Tooltip>
-          <Tooltip content="Edit" delay={200} side="bottom">
+          <Tooltip content={t('common-edit')} delay={200} side="bottom">
             <button
               onClick={() => onEdit(preset)}
               className={`${GLAZE_PILL} w-6 h-6 flex items-center justify-center hover:text-accent`}
@@ -488,7 +502,7 @@ const PresetRow: React.FC<{
               <Pencil size={12} />
             </button>
           </Tooltip>
-          <Tooltip content="Duplicate" delay={200} side="bottom">
+          <Tooltip content={t('multi-nook-presets-duplicate')} delay={200} side="bottom">
             <button
               onClick={() => duplicatePreset(preset.id)}
               className={`${GLAZE_PILL} w-6 h-6 flex items-center justify-center hover:text-accent`}
@@ -496,7 +510,7 @@ const PresetRow: React.FC<{
               <Copy size={12} />
             </button>
           </Tooltip>
-          <Tooltip content="Delete" delay={200} side="bottom">
+          <Tooltip content={t('common-delete')} delay={200} side="bottom">
             <button
               onClick={() => setConfirmingDelete(true)}
               className={`${GLAZE_PILL} w-6 h-6 flex items-center justify-center hover:text-red-400`}
@@ -524,6 +538,7 @@ const PresetEditorView: React.FC<{
   seedLayout?: MultiNookLayout;
   onDone: () => void;
 }> = ({ editingId, seed, seedName, seedIcon, seedLayout, onDone }) => {
+  const t = useT();
   const { createPreset, updatePreset } = useMultiNookPresetsStore();
 
   const [name, setName] = useState(seedName);
@@ -563,8 +578,8 @@ const PresetEditorView: React.FC<{
   } = useChannelSearch({ excludeKeys: exclude, providers: GRID_PICKER_PROVIDERS });
 
   useEffect(() => {
-    const t = setTimeout(() => nameRef.current?.focus({ preventScroll: true }), 60);
-    return () => clearTimeout(t);
+    const focusTimer = setTimeout(() => nameRef.current?.focus({ preventScroll: true }), 60);
+    return () => clearTimeout(focusTimer);
   }, []);
 
   // Identity is provider-composite here for the same reason it is in the store:
@@ -607,14 +622,14 @@ const PresetEditorView: React.FC<{
     typedKey &&
     !exclude.has(typedKey) &&
     (!isSearching || pastedUrl) &&
-    !gridRefusal(parsedTyped.provider) &&
+    !gridRefusal(parsedTyped.provider, t) &&
     !visibleItems.some((it) => itemKey(it) === typedKey)
       ? parsedTyped
       : null;
   const totalNavigable = visibleItems.length + (directTyped ? 1 : 0);
 
   const handleAddDirectTyped = (typed: { provider: ProviderId; channel: string }) => {
-    if (gridRefusal(typed.provider)) return;
+    if (gridRefusal(typed.provider, t)) return;
     addChannel({
       provider: typed.provider === 'twitch' ? undefined : typed.provider,
       channelLogin: typed.channel,
@@ -696,19 +711,19 @@ const PresetEditorView: React.FC<{
           onClick={onDone}
           className="chrome-glaze nav-flipper-btn shrink-0"
           style={{ '--nav-btn-size': '24px' } as React.CSSProperties}
-          aria-label="Back"
+          aria-label={t('common-back')}
         >
           <ChevronLeft size={15} />
         </button>
         <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
-          {editingId ? 'Edit preset' : 'New preset'}
+          {editingId ? t('multi-nook-presets-edit-preset') : t('multi-nook-presets-new-preset')}
         </span>
       </div>
 
       {/* Fixed inputs: icon + name, then the channel finder */}
       <div className="px-2.5 pb-2 space-y-2 shrink-0">
         <div className="flex items-center gap-2">
-          <Tooltip content="Set preset icon" delay={300} side="bottom">
+          <Tooltip content={t('multi-nook-presets-set-icon')} delay={300} side="bottom">
             <button
               onClick={() => setSubView('icon')}
               className={`${GLAZE_PILL} w-9 h-9 shrink-0 flex items-center justify-center overflow-hidden hover:text-accent`}
@@ -733,7 +748,7 @@ const PresetEditorView: React.FC<{
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleSave();
             }}
-            placeholder="Preset name (e.g. FNCS, ALGS)"
+            placeholder={t('multi-nook-presets-name-placeholder')}
             className="glass-input flex-1 text-sm text-textPrimary placeholder:text-textMuted px-3 py-2 outline-none"
           />
         </div>
@@ -754,7 +769,7 @@ const PresetEditorView: React.FC<{
             onBlur={() => {
               blurTimer.current = setTimeout(() => setSearchFocused(false), 150);
             }}
-            placeholder="Add streamers..."
+            placeholder={t('multi-nook-presets-add-streamers-placeholder')}
             className="bg-transparent border-none text-sm text-textPrimary placeholder:text-textMuted flex-1 px-2 outline-none h-full"
           />
           {isSearching ? (
@@ -783,7 +798,7 @@ const PresetEditorView: React.FC<{
                 <div className="px-1 pt-1 pb-1 flex items-center gap-1.5">
                   <Radio size={11} className="text-red-500" />
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
-                    {query ? 'Following · live' : 'Live now'}
+                    {query ? t('multi-nook-presets-following-live') : t('multi-nook-presets-live-now')}
                   </span>
                 </div>
                 <div className="space-y-0.5">
@@ -793,7 +808,7 @@ const PresetEditorView: React.FC<{
                       item={item}
                       index={i}
                       highlighted={highlightIndex === i}
-                      reason={gridRefusal(item.provider ?? 'twitch')}
+                      reason={gridRefusal(item.provider ?? 'twitch', t)}
                       onSelect={handleSelectChannel}
                       onHover={setHighlightIndex}
                     />
@@ -806,7 +821,9 @@ const PresetEditorView: React.FC<{
               <>
                 <div className="px-1 pt-2 pb-1 flex items-center gap-1.5">
                   <Search size={11} className="text-textMuted" />
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">All channels</span>
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+                    {t('multi-nook-presets-all-channels')}
+                  </span>
                   {isSearching && <Loader2 size={11} className="text-accent animate-spin ml-auto" />}
                 </div>
                 <div className="space-y-0.5">
@@ -818,7 +835,7 @@ const PresetEditorView: React.FC<{
                         item={item}
                         index={idx}
                         highlighted={highlightIndex === idx}
-                        reason={gridRefusal(item.provider ?? 'twitch')}
+                        reason={gridRefusal(item.provider ?? 'twitch', t)}
                         onSelect={handleSelectChannel}
                         onHover={setHighlightIndex}
                       />
@@ -842,8 +859,19 @@ const PresetEditorView: React.FC<{
                 >
                   <Plus size={13} className="text-accent shrink-0" />
                   <span className="truncate font-medium">
-                    Add <span className="text-textPrimary font-semibold">{directTyped.channel}</span>
-                    {directTyped.provider !== 'twitch' ? ` (${directTyped.provider})` : ''}
+                    {directTyped.provider !== 'twitch' ? (
+                      <Rich
+                        id="multi-nook-presets-direct-add-provider"
+                        args={{ channel: directTyped.channel, provider: directTyped.provider }}
+                        tags={{ name: (c) => <span className="text-textPrimary font-semibold">{c}</span> }}
+                      />
+                    ) : (
+                      <Rich
+                        id="multi-nook-presets-direct-add"
+                        args={{ channel: directTyped.channel }}
+                        tags={{ name: (c) => <span className="text-textPrimary font-semibold">{c}</span> }}
+                      />
+                    )}
                   </span>
                 </button>
               </div>
@@ -854,11 +882,11 @@ const PresetEditorView: React.FC<{
                 <span className="text-[12px] text-textMuted">
                   {query
                     ? isSearching
-                      ? 'Searching Twitch...'
-                      : `No channels found for "${searchInput}"`
+                      ? t('multi-nook-presets-searching-twitch')
+                      : t('multi-nook-presets-no-channels-found', { query: searchInput })
                     : followedCount === 0
-                      ? 'No followed channels are live. Type to search.'
-                      : 'Start typing to search any channel'}
+                      ? t('multi-nook-presets-no-followed-live')
+                      : t('multi-nook-presets-type-to-search')}
                 </span>
               </div>
             )}
@@ -866,10 +894,14 @@ const PresetEditorView: React.FC<{
         )}
 
         <div className="text-[11px] font-semibold uppercase tracking-wider text-white/50 px-1 pt-0.5 pb-1">
-          In this preset{channels.length > 0 ? ` · ${channels.length}` : ''}
+          {channels.length > 0
+            ? t('multi-nook-presets-in-preset-count', { count: channels.length })
+            : t('multi-nook-presets-in-preset')}
         </div>
         {channels.length === 0 ? (
-          <div className="px-2 py-4 text-center text-[12px] text-textMuted">Search above to add streamers.</div>
+          <div className="px-2 py-4 text-center text-[12px] text-textMuted">
+            {t('multi-nook-presets-search-above-hint')}
+          </div>
         ) : (
           <div className="space-y-0.5 pb-1">
             {channels.map((ch) => (
@@ -892,7 +924,7 @@ const PresetEditorView: React.FC<{
                 <span className="flex-1 min-w-0 text-[13px] font-medium text-textPrimary truncate">
                   {ch.channelName || ch.channelLogin}
                 </span>
-                <Tooltip content="Remove" delay={200} side="bottom">
+                <Tooltip content={t('common-remove')} delay={200} side="bottom">
                   <button
                     onClick={() => removeChannel(ch)}
                     className={`${GLAZE_PILL} w-6 h-6 flex items-center justify-center hover:text-red-400 shrink-0`}
@@ -912,7 +944,7 @@ const PresetEditorView: React.FC<{
           onClick={onDone}
           className={`${GLAZE_PILL} flex-1 px-3 py-2 text-[13px]`}
         >
-          Cancel
+          {t('common-cancel')}
         </button>
         <button
           onClick={handleSave}
@@ -921,7 +953,7 @@ const PresetEditorView: React.FC<{
           style={ACCENT_FILL}
         >
           {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-          {editingId ? 'Save' : 'Create'}
+          {editingId ? t('common-save') : t('multi-nook-presets-create')}
         </button>
       </div>
     </div>
@@ -957,6 +989,7 @@ const PresetIconPicker: React.FC<{
   onPick: (icon: MultiNookPresetIcon | null) => void;
   onBack: () => void;
 }> = ({ channels, current, onPick, onBack }) => {
+  const t = useT();
   const [tab, setTab] = useState<'game' | 'channel'>(current?.type === 'channel' ? 'channel' : 'game');
   const [gameQuery, setGameQuery] = useState('');
   const [gameResults, setGameResults] = useState<CategoryResult[]>([]);
@@ -966,8 +999,8 @@ const PresetIconPicker: React.FC<{
 
   useEffect(() => {
     if (tab !== 'game') return;
-    const t = setTimeout(() => gameInputRef.current?.focus({ preventScroll: true }), 60);
-    return () => clearTimeout(t);
+    const focusTimer = setTimeout(() => gameInputRef.current?.focus({ preventScroll: true }), 60);
+    return () => clearTimeout(focusTimer);
   }, [tab]);
 
   // Debounced category search via the existing Helix-backed command.
@@ -1012,17 +1045,19 @@ const PresetIconPicker: React.FC<{
           onClick={onBack}
           className="chrome-glaze nav-flipper-btn shrink-0"
           style={{ '--nav-btn-size': '24px' } as React.CSSProperties}
-          aria-label="Back"
+          aria-label={t('common-back')}
         >
           <ChevronLeft size={15} />
         </button>
-        <span className="flex-1 text-[11px] font-semibold uppercase tracking-wider text-white/50">Choose icon</span>
+        <span className="flex-1 text-[11px] font-semibold uppercase tracking-wider text-white/50">
+          {t('multi-nook-presets-choose-icon')}
+        </span>
         {current && (
           <button
             onClick={() => onPick(null)}
             className={`${GLAZE_PILL} h-6 px-2.5 text-[11px] hover:text-red-400`}
           >
-            Use default
+            {t('multi-nook-presets-use-default')}
           </button>
         )}
       </div>
@@ -1031,10 +1066,10 @@ const PresetIconPicker: React.FC<{
       <div className="px-2.5 pb-2 shrink-0">
         <div className="flex items-center gap-1">
           <button onClick={() => setTab('game')} className={tabClass(tab === 'game')} style={tab === 'game' ? ACCENT_FILL : undefined}>
-            <Gamepad2 size={13} /> Game
+            <Gamepad2 size={13} /> {t('multi-nook-presets-tab-game')}
           </button>
           <button onClick={() => setTab('channel')} className={tabClass(tab === 'channel')} style={tab === 'channel' ? ACCENT_FILL : undefined}>
-            <Users size={13} /> Channel
+            <Users size={13} /> {t('multi-nook-presets-tab-channel')}
           </button>
         </div>
       </div>
@@ -1049,7 +1084,7 @@ const PresetIconPicker: React.FC<{
                 type="text"
                 value={gameQuery}
                 onChange={(e) => setGameQuery(e.target.value)}
-                placeholder="Search game categories..."
+                placeholder={t('multi-nook-presets-search-categories-placeholder')}
                 className="bg-transparent border-none text-sm text-textPrimary placeholder:text-textMuted flex-1 px-2 outline-none h-full"
               />
               {gameLoading && <Loader2 size={13} className="text-accent animate-spin shrink-0" />}
@@ -1093,9 +1128,9 @@ const PresetIconPicker: React.FC<{
               <div className="px-4 py-6 text-center text-[12px] text-textMuted">
                 {gameQuery.trim()
                   ? gameLoading
-                    ? 'Searching...'
-                    : `No categories for "${gameQuery}"`
-                  : 'Search for a game to use its cover art.'}
+                    ? t('multi-nook-presets-searching')
+                    : t('multi-nook-presets-no-categories', { query: gameQuery })
+                  : t('multi-nook-presets-search-game-hint')}
               </div>
             )}
           </div>
@@ -1139,7 +1174,7 @@ const PresetIconPicker: React.FC<{
             </div>
           ) : (
             <div className="px-4 py-6 text-center text-[12px] text-textMuted">
-              Add channels to the preset first, then pick one as the icon.
+              {t('multi-nook-presets-add-channels-first')}
             </div>
           )}
         </div>

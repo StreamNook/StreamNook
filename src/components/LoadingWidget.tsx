@@ -215,7 +215,7 @@ const LoadingWidget = ({ message, useFunnyMessages = false, fullScreen = true, s
   };
 
   return (
-    <div className={`flex items-center justify-center ${fullScreen ? 'absolute inset-0 bg-black/70 backdrop-blur-sm' : 'h-full w-full'}`}>
+    <div className={`flex items-center justify-center ${fullScreen ? 'absolute inset-0 bg-black/70' : 'h-full w-full'}`}>
       <div className="flex flex-col items-center gap-6">
         <PenroseMarch size={size} />
 

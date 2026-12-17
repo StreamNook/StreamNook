@@ -3,6 +3,7 @@ use crate::models::{
     stream::TwitchStream,
     user::{ChannelInfo, UserInfo},
 };
+use crate::services::i18n::{t, t_args};
 use crate::services::token_vault;
 use crate::services::twitch_auth_service::TwitchAuthService;
 use anyhow::Result;
@@ -11,6 +12,7 @@ use log::{debug, error, warn};
 use reqwest::header::{ACCEPT, AUTHORIZATION};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -111,10 +113,6 @@ pub(crate) fn helix_client_id() -> &'static str {
 pub(crate) fn lacks_scope(granted: &[String], scope: &str) -> bool {
     !granted.iter().any(|g| g == scope)
 }
-
-/// What /warn says to a sign-in from before warnings were asked for.
-const WARN_SCOPE_MISSING: &str =
-    "Warnings need one more Twitch permission. Sign in to Twitch again from your accounts to grant it; nothing else changes.";
 
 const TOKEN_FILE_NAME: &str = ".twitch_token";
 
@@ -1056,7 +1054,7 @@ impl HelixStatus {
     /// stream manager does.
     pub(crate) fn channel(status: u16, body: String) -> HelixStatus {
         let words = if status == 401 || status == 403 {
-            "Only the broadcaster can change the title or category".to_string()
+            t("rs-twitch-service-broadcaster-only-channel")
         } else {
             helix_refusal_text(status, &body)
         };
@@ -1141,19 +1139,22 @@ pub fn helix_refusal_text(status: u16, body: &str) -> String {
         .unwrap_or_default();
     let lower = message.to_ascii_lowercase();
     if lower.contains("may not be banned") {
-        "that user can't be banned or timed out here".into()
+        t("rs-twitch-service-refusal-cannot-ban")
     } else if lower.contains("already banned") {
-        "they are already banned".into()
+        t("rs-twitch-service-refusal-already-banned")
     } else if lower.contains("is not banned") {
-        "they are not banned or timed out".into()
+        t("rs-twitch-service-refusal-not-banned")
     } else if lower.contains("not one of the broadcaster's moderators") {
-        "you are not a moderator in this channel".into()
+        t("rs-twitch-service-refusal-not-moderator")
     } else if lower.contains("missing scope") {
-        "StreamNook needs moderation access again: sign out and back in to Twitch".into()
+        t("rs-twitch-service-refusal-missing-mod-scope")
     } else if !message.is_empty() {
         message
     } else {
-        format!("Twitch answered HTTP {status}")
+        t_args(
+            "rs-twitch-service-refusal-http",
+            &[("status", FluentValue::from(status as i64))],
+        )
     }
 }
 
@@ -1454,7 +1455,10 @@ impl TwitchService {
                 error!("[LOGIN] Failed to store token: {:?}", e);
                 let _ = app_handle.emit(
                     "twitch-login-error",
-                    format!("Failed to store token: {}", e),
+                    t_args(
+                        "rs-twitch-service-store-token-failed",
+                        &[("error", FluentValue::from(e.to_string()))],
+                    ),
                 );
             }
         }
@@ -1513,21 +1517,25 @@ impl TwitchService {
             .unwrap_or_else(|p| p.into_inner())
             .take();
         if let Some(error) = error {
-            return Err(anyhow::anyhow!("Sign-in was cancelled or failed: {}", error));
-        }
-        let Some((expected, started)) = pending else {
-            return Err(anyhow::anyhow!("No sign-in is waiting. Please try again."));
-        };
-        if started.elapsed() > WEB_LOGIN_TIMEOUT {
-            return Err(anyhow::anyhow!("The sign-in took too long. Please try again."));
-        }
-        if state.as_deref() != Some(expected.as_str()) {
             return Err(anyhow::anyhow!(
-                "Sign-in could not be verified (state mismatch). Please try again."
+                "{}",
+                t_args(
+                    "rs-twitch-service-signin-cancelled-or-failed",
+                    &[("error", FluentValue::from(error))],
+                )
             ));
         }
+        let Some((expected, started)) = pending else {
+            return Err(anyhow::anyhow!("{}", t("rs-twitch-service-no-signin-waiting")));
+        };
+        if started.elapsed() > WEB_LOGIN_TIMEOUT {
+            return Err(anyhow::anyhow!("{}", t("rs-twitch-service-signin-timeout")));
+        }
+        if state.as_deref() != Some(expected.as_str()) {
+            return Err(anyhow::anyhow!("{}", t("rs-twitch-service-signin-state-mismatch")));
+        }
         let code = code.filter(|c| !c.is_empty()).ok_or_else(|| {
-            anyhow::anyhow!("Twitch did not return an authorization code.")
+            anyhow::anyhow!("{}", t("rs-twitch-service-no-auth-code"))
         })?;
         Self::exchange_code_for_token(&code).await
     }
@@ -1573,7 +1581,7 @@ impl TwitchService {
         #[cfg(mobile)]
         crate::services::push_alerts::server::schedule();
 
-        Ok("Login successful".to_string())
+        Ok(t("rs-twitch-service-login-successful"))
     }
 
     /// Build the Twitch OAuth authorize URL for linking a NEW account in the
@@ -1624,7 +1632,13 @@ impl TwitchService {
 
         if !response.status().is_success() {
             let error_text = response.text().await?;
-            return Err(anyhow::anyhow!("Token exchange failed: {}", error_text));
+            return Err(anyhow::anyhow!(
+                "{}",
+                t_args(
+                    "rs-twitch-service-token-exchange-failed",
+                    &[("error", FluentValue::from(error_text))],
+                )
+            ));
         }
 
         let token_response: TokenResponse = response.json().await?;
@@ -1651,8 +1665,11 @@ impl TwitchService {
         if !response.status().is_success() {
             let error_text = response.text().await?;
             return Err(anyhow::anyhow!(
-                "Failed to start device flow: {}",
-                error_text
+                "{}",
+                t_args(
+                    "rs-twitch-service-device-flow-failed",
+                    &[("error", FluentValue::from(error_text))],
+                )
             ));
         }
 
@@ -1673,9 +1690,7 @@ impl TwitchService {
         loop {
             let current_time = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
             if current_time >= expiry_time {
-                return Err(anyhow::anyhow!(
-                    "Device code expired. Please try logging in again."
-                ));
+                return Err(anyhow::anyhow!("{}", t("rs-twitch-service-device-code-expired")));
             }
 
             tokio::time::sleep(Duration::from_secs(poll_interval)).await;
@@ -1709,11 +1724,15 @@ impl TwitchService {
                 poll_interval += 2;
                 continue;
             } else if error_text.contains("expired_token") {
-                return Err(anyhow::anyhow!(
-                    "Device code expired. Please try logging in again."
-                ));
+                return Err(anyhow::anyhow!("{}", t("rs-twitch-service-device-code-expired")));
             } else {
-                return Err(anyhow::anyhow!("Token polling failed: {}", error_text));
+                return Err(anyhow::anyhow!(
+                    "{}",
+                    t_args(
+                        "rs-twitch-service-token-polling-failed",
+                        &[("error", FluentValue::from(error_text))],
+                    )
+                ));
             }
         }
     }
@@ -5865,9 +5884,14 @@ impl TwitchService {
             // restricted delete (broadcaster/other-mod message, >6h old) from a
             // scope/auth failure instead of an opaque "Failed to delete message".
             return Err(anyhow::anyhow!(
-                "Twitch rejected delete (HTTP {}): {}",
-                status,
-                error_text
+                "{}",
+                t_args(
+                    "rs-twitch-service-rejected-delete",
+                    &[
+                        ("status", FluentValue::from(status.to_string())),
+                        ("error", FluentValue::from(error_text)),
+                    ],
+                )
             ));
         }
 
@@ -5917,9 +5941,14 @@ impl TwitchService {
                 status, error_text
             );
             return Err(anyhow::anyhow!(
-                "Twitch rejected pin (HTTP {}): {}",
-                status,
-                error_text
+                "{}",
+                t_args(
+                    "rs-twitch-service-rejected-pin",
+                    &[
+                        ("status", FluentValue::from(status.to_string())),
+                        ("error", FluentValue::from(error_text)),
+                    ],
+                )
             ));
         }
 
@@ -5939,7 +5968,7 @@ impl TwitchService {
             Some(id) => id.to_string(),
             None => Self::current_pinned_message_id(broadcaster_id)
                 .await?
-                .ok_or_else(|| anyhow::anyhow!("Nothing is pinned right now"))?,
+                .ok_or_else(|| anyhow::anyhow!("{}", t("rs-twitch-service-nothing-pinned")))?,
         };
         let token = Self::get_token().await?;
         let client = crate::services::http::client().clone();
@@ -5966,9 +5995,14 @@ impl TwitchService {
                 status, error_text
             );
             return Err(anyhow::anyhow!(
-                "Twitch rejected unpin (HTTP {}): {}",
-                status,
-                error_text
+                "{}",
+                t_args(
+                    "rs-twitch-service-rejected-unpin",
+                    &[
+                        ("status", FluentValue::from(status.to_string())),
+                        ("error", FluentValue::from(error_text)),
+                    ],
+                )
             ));
         }
 
@@ -5997,12 +6031,25 @@ impl TwitchService {
         let client = crate::services::http::client().clone();
         let user_info = Self::get_user_info().await?;
         let moderator_id = &user_info.id;
-        let action = if duration.is_some() { "time out" } else { "ban" };
         if target_user_id == broadcaster_id {
-            return Err(anyhow::anyhow!("You can't {} the broadcaster", action));
+            return Err(anyhow::anyhow!(
+                "{}",
+                if duration.is_some() {
+                    t("rs-twitch-service-cannot-timeout-broadcaster")
+                } else {
+                    t("rs-twitch-service-cannot-ban-broadcaster")
+                }
+            ));
         }
         if target_user_id == moderator_id {
-            return Err(anyhow::anyhow!("You can't {} yourself", action));
+            return Err(anyhow::anyhow!(
+                "{}",
+                if duration.is_some() {
+                    t("rs-twitch-service-cannot-timeout-self")
+                } else {
+                    t("rs-twitch-service-cannot-ban-self")
+                }
+            ));
         }
 
         let url = format!(
@@ -6039,10 +6086,14 @@ impl TwitchService {
             let status = response.status().as_u16();
             let error_text = response.text().await.unwrap_or_default();
             error!("[TwitchService] Failed to ban/timeout user: {}", error_text);
+            let reason = helix_refusal_text(status, &error_text);
             return Err(anyhow::anyhow!(
-                "Twitch refused the {}: {}",
-                if duration.is_some() { "timeout" } else { "ban" },
-                helix_refusal_text(status, &error_text)
+                "{}",
+                if duration.is_some() {
+                    t_args("rs-twitch-service-refused-timeout", &[("reason", FluentValue::from(reason))])
+                } else {
+                    t_args("rs-twitch-service-refused-ban", &[("reason", FluentValue::from(reason))])
+                }
             ));
         }
 
@@ -6073,8 +6124,11 @@ impl TwitchService {
             let error_text = response.text().await.unwrap_or_default();
             error!("[TwitchService] Failed to unban user: {}", error_text);
             return Err(anyhow::anyhow!(
-                "Twitch refused the unban: {}",
-                helix_refusal_text(status, &error_text)
+                "{}",
+                t_args(
+                    "rs-twitch-service-refused-unban",
+                    &[("reason", FluentValue::from(helix_refusal_text(status, &error_text)))],
+                )
             ));
         }
 
@@ -6217,7 +6271,12 @@ impl TwitchService {
                 .pointer("/data/0/id")
                 .and_then(|v| v.as_str())
                 .map(String::from)
-                .ok_or_else(|| anyhow::anyhow!("No Twitch category named \"{}\"", name))?;
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "{}",
+                        t_args("rs-twitch-service-no-category-named", &[("name", FluentValue::from(name))])
+                    )
+                })?;
             payload.insert("game_id".into(), serde_json::json!(id));
         }
         if payload.is_empty() {
@@ -6239,8 +6298,11 @@ impl TwitchService {
             let text = response.text().await.unwrap_or_default();
             error!("[TwitchService] update_channel_info failed ({}): {}", status, text);
             return Err(anyhow::anyhow!(match status {
-                401 | 403 => "Only the broadcaster can change the title or category".to_string(),
-                _ => format!("Channel update failed ({})", status),
+                401 | 403 => t("rs-twitch-service-broadcaster-only-channel"),
+                _ => t_args(
+                    "rs-twitch-service-channel-update-failed",
+                    &[("status", FluentValue::from(status as i64))],
+                ),
             }));
         }
         Ok(())
@@ -6269,9 +6331,12 @@ impl TwitchService {
             let error_text = response.text().await.unwrap_or_default();
             error!("[TwitchService] AutoMod resolve failed ({}): {}", status, error_text);
             return Err(anyhow::anyhow!(match status {
-                400 => "That message is no longer held".to_string(),
-                403 => "Not allowed to review AutoMod for this channel".to_string(),
-                _ => format!("AutoMod request failed ({})", status),
+                400 => t("rs-twitch-service-automod-no-longer-held"),
+                403 => t("rs-twitch-service-automod-not-allowed"),
+                _ => t_args(
+                    "rs-twitch-service-automod-failed",
+                    &[("status", FluentValue::from(status as i64))],
+                ),
             }));
         }
         Ok(())
@@ -6806,8 +6871,8 @@ impl TwitchService {
             Self::channel_role_members(channel_login, ChannelRole::Moderators, &callers),
             Self::channel_role_members(channel_login, ChannelRole::Vips, &callers),
         );
-        let moderators = role_members_or_error(moderators, "moderators", "moderator list", signed_in);
-        let vips = role_members_or_error(vips, "VIPs", "VIP list", signed_in);
+        let moderators = role_members_or_error(moderators, ChannelRole::Moderators, signed_in);
+        let vips = role_members_or_error(vips, ChannelRole::Vips, signed_in);
         Ok(serde_json::json!({
             "moderators_listed": moderators.is_ok(),
             "vips_listed": vips.is_ok(),
@@ -7400,8 +7465,15 @@ impl TwitchService {
     /// they were added in.
     pub async fn remove_blocked_term(broadcaster_id: &str, text: &str) -> Result<()> {
         let terms = Self::fetch_blocked_terms(broadcaster_id).await?;
-        let id = blocked_term_id_for(&terms, text)
-            .ok_or_else(|| anyhow::anyhow!("\"{}\" is not in the blocked terms list", text.trim()))?;
+        let id = blocked_term_id_for(&terms, text).ok_or_else(|| {
+            anyhow::anyhow!(
+                "{}",
+                t_args(
+                    "rs-twitch-service-blocked-term-not-found",
+                    &[("text", FluentValue::from(text.trim()))],
+                )
+            )
+        })?;
         Self::remove_blocked_term_by_id(broadcaster_id, &id).await
     }
 
@@ -7660,18 +7732,17 @@ impl TwitchService {
         let open = Self::get_open_prediction(broadcaster_id)
             .await
             .map_err(|e| e.to_string())?
-            .ok_or_else(|| "No prediction is running right now".to_string())?;
+            .ok_or_else(|| t("rs-twitch-service-no-open-prediction"))?;
         let (status, winner) = prediction_end_plan(&open, action, outcome)?;
         let id = open["id"].as_str().unwrap_or_default();
         Self::end_prediction(broadcaster_id, id, status, winner.as_deref())
             .await
             .map_err(|e| e.to_string())?;
         Ok(match action {
-            PredictionEnd::Lock => "Prediction locked",
-            PredictionEnd::Cancel => "Prediction cancelled, points refunded",
-            PredictionEnd::Complete => "Prediction paid out",
-        }
-        .to_string())
+            PredictionEnd::Lock => t("rs-twitch-service-prediction-locked"),
+            PredictionEnd::Cancel => t("rs-twitch-service-prediction-cancelled"),
+            PredictionEnd::Complete => t("rs-twitch-service-prediction-paid-out"),
+        })
     }
 
     /// POST a JSON body to Helix and return the parsed response. Surfaces
@@ -7840,7 +7911,13 @@ impl TwitchService {
             .send()
             .await?;
         if !response.status().is_success() {
-            return Err(anyhow::anyhow!("Twitch did not accept the sign-in (HTTP {})", response.status().as_u16()));
+            return Err(anyhow::anyhow!(
+                "{}",
+                t_args(
+                    "rs-twitch-service-signin-not-accepted",
+                    &[("status", FluentValue::from(response.status().as_u16() as i64))],
+                )
+            ));
         }
         let data: serde_json::Value = response.json().await?;
         Ok(data["scopes"]
@@ -7861,7 +7938,7 @@ impl TwitchService {
         // lacks it, and is asked to sign in again rather than refused blind.
         let granted = Self::token_scopes(&token).await?;
         if lacks_scope(&granted, "moderator:manage:warnings") {
-            return Err(anyhow::anyhow!(WARN_SCOPE_MISSING));
+            return Err(anyhow::anyhow!("{}", t("rs-twitch-service-warn-scope-missing")));
         }
         let user_info = Self::get_user_info().await?;
         let moderator_id = &user_info.id;
@@ -8067,41 +8144,55 @@ fn parse_custom_rewards(body: &str) -> Option<Vec<OwnReward>> {
 /// A reward-list failure in the words the picker shows.
 pub fn rewards_error_words(e: &RewardsError) -> String {
     match e {
-        RewardsError::Status(401, _) => "Sign in to Twitch again to see your rewards".into(),
+        RewardsError::Status(401, _) => t("rs-twitch-service-rewards-reauth"),
         RewardsError::Status(403 | 404, body) => {
             let lower = body.to_ascii_lowercase();
             if lower.contains("partner") || lower.contains("affiliate") {
-                "Channel point rewards need a Twitch affiliate or partner channel".into()
+                t("rs-twitch-service-rewards-needs-affiliate")
             } else {
-                "StreamNook needs permission to read your rewards: sign out and back in to Twitch".into()
+                t("rs-twitch-service-rewards-needs-permission")
             }
         }
-        _ => "Twitch could not list your rewards right now".into(),
+        _ => t("rs-twitch-service-rewards-list-failed"),
     }
 }
 
 /// What a viewer reads when a role list could not be loaded.
-fn role_error_text(what: &str, error: &str, signed_in: bool) -> String {
+fn role_error_text(role: ChannelRole, error: &str, signed_in: bool) -> String {
     if !signed_in && error.eq_ignore_ascii_case("unauthenticated") {
-        format!("Sign in to Twitch to see this channel's {what}.")
+        match role {
+            ChannelRole::Moderators => t("rs-twitch-service-role-signin-moderators"),
+            ChannelRole::Vips => t("rs-twitch-service-role-signin-vips"),
+        }
     } else {
-        format!("Couldn't load this channel's {what} (Twitch: {error}).")
+        match role {
+            ChannelRole::Moderators => t_args(
+                "rs-twitch-service-role-load-failed-moderators",
+                &[("error", FluentValue::from(error))],
+            ),
+            ChannelRole::Vips => t_args(
+                "rs-twitch-service-role-load-failed-vips",
+                &[("error", FluentValue::from(error))],
+            ),
+        }
     }
 }
 
 /// One `channel_role_members` answer as the members, or what the viewer reads
-/// when Twitch would not list the group (`what` names it, `list` its list).
+/// when Twitch would not list the group.
 fn role_members_or_error(
     read: Result<Option<Vec<serde_json::Value>>>,
-    what: &str,
-    list: &str,
+    role: ChannelRole,
     signed_in: bool,
 ) -> std::result::Result<Vec<serde_json::Value>, String> {
     match read {
         Ok(Some(members)) => Ok(members),
-        Ok(None) if signed_in => Err(format!("Twitch would not share this channel's {list}.")),
-        Ok(None) => Err(role_error_text(what, "unauthenticated", false)),
-        Err(e) => Err(role_error_text(what, &e.to_string(), signed_in)),
+        Ok(None) if signed_in => Err(match role {
+            ChannelRole::Moderators => t("rs-twitch-service-role-unshared-moderators"),
+            ChannelRole::Vips => t("rs-twitch-service-role-unshared-vips"),
+        }),
+        Ok(None) => Err(role_error_text(role, "unauthenticated", false)),
+        Err(e) => Err(role_error_text(role, &e.to_string(), signed_in)),
     }
 }
 
@@ -8123,7 +8214,7 @@ fn prediction_end_plan(
 ) -> std::result::Result<(&'static str, Option<String>), String> {
     match action {
         PredictionEnd::Lock if open["status"].as_str() == Some("LOCKED") => {
-            Err("The prediction is already locked".into())
+            Err(t("rs-twitch-service-prediction-already-locked"))
         }
         PredictionEnd::Lock => Ok(("LOCKED", None)),
         PredictionEnd::Cancel => Ok(("CANCELED", None)),
@@ -8131,7 +8222,7 @@ fn prediction_end_plan(
             let wanted = outcome
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .ok_or("Say which outcome won, by number or title")?;
+                .ok_or_else(|| t("rs-twitch-service-prediction-pick-outcome"))?;
             let outcomes = open["outcomes"].as_array().map(Vec::as_slice).unwrap_or_default();
             let picked = wanted
                 .parse::<usize>()
@@ -8143,9 +8234,12 @@ fn prediction_end_plan(
                         .iter()
                         .find(|o| o["title"].as_str().is_some_and(|t| t.eq_ignore_ascii_case(wanted)))
                 });
-            let id = picked
-                .and_then(|o| o["id"].as_str())
-                .ok_or_else(|| format!("No outcome matches \"{wanted}\""))?;
+            let id = picked.and_then(|o| o["id"].as_str()).ok_or_else(|| {
+                t_args(
+                    "rs-twitch-service-prediction-no-outcome-match",
+                    &[("wanted", FluentValue::from(wanted))],
+                )
+            })?;
             Ok(("RESOLVED", Some(id.to_string())))
         }
     }
@@ -8278,7 +8372,7 @@ fn blocked_term_added_words(created_at_ms: i64, now_ms: i64) -> String {
     if ago.is_empty() {
         ago
     } else {
-        format!("Added {ago}")
+        t_args("rs-twitch-service-blocked-term-added", &[("ago", FluentValue::from(ago))])
     }
 }
 
@@ -8288,13 +8382,25 @@ fn blocked_term_added_words(created_at_ms: i64, now_ms: i64) -> String {
 fn blocked_term_expiry_words(expires_at_ms: i64, now_ms: i64) -> String {
     let secs = (expires_at_ms - now_ms) / 1000;
     match secs {
-        s if s <= 0 => "Expiring now".to_string(),
+        s if s <= 0 => t("rs-twitch-service-blocked-term-expiring-now"),
         s if s < 3_600 => match (s + 59) / 60 {
-            60 => "Expires in 1h".to_string(),
-            m => format!("Expires in {m}m"),
+            60 => t_args(
+                "rs-twitch-service-blocked-term-expires-hours",
+                &[("count", FluentValue::from(1_i64))],
+            ),
+            m => t_args(
+                "rs-twitch-service-blocked-term-expires-minutes",
+                &[("count", FluentValue::from(m))],
+            ),
         },
-        s if s < 86_400 => format!("Expires in {}h", s / 3_600),
-        s => format!("Expires in {}d", s / 86_400),
+        s if s < 86_400 => t_args(
+            "rs-twitch-service-blocked-term-expires-hours",
+            &[("count", FluentValue::from(s / 3_600))],
+        ),
+        s => t_args(
+            "rs-twitch-service-blocked-term-expires-days",
+            &[("count", FluentValue::from(s / 86_400))],
+        ),
     }
 }
 
@@ -8371,9 +8477,9 @@ const PIN_DURATION_RANGE: std::ops::RangeInclusive<u32> = 30..=1800;
 
 fn check_pin_duration(duration_seconds: Option<u32>) -> Result<()> {
     match duration_seconds {
-        Some(d) if !PIN_DURATION_RANGE.contains(&d) => Err(anyhow::anyhow!(
-            "A pin can last 30 seconds to 30 minutes; leave the length off to keep it until the stream ends"
-        )),
+        Some(d) if !PIN_DURATION_RANGE.contains(&d) => {
+            Err(anyhow::anyhow!("{}", t("rs-twitch-service-pin-duration-range")))
+        }
         _ => Ok(()),
     }
 }
@@ -9025,16 +9131,19 @@ mod chat_color_tests {
 
 #[cfg(test)]
 mod role_list_answer_tests {
-    use super::role_error_text;
+    use super::{role_error_text, ChannelRole};
 
     #[test]
     fn the_viewer_reads_why_the_list_is_missing() {
-        assert_eq!(role_error_text("moderators", "unauthenticated", false), "Sign in to Twitch to see this channel's moderators.");
         assert_eq!(
-            role_error_text("moderators", "unauthenticated", true),
+            role_error_text(ChannelRole::Moderators, "unauthenticated", false),
+            "Sign in to Twitch to see this channel's moderators."
+        );
+        assert_eq!(
+            role_error_text(ChannelRole::Moderators, "unauthenticated", true),
             "Couldn't load this channel's moderators (Twitch: unauthenticated)."
         );
-        assert!(!role_error_text("VIPs", "service error", true).contains("no VIPs"));
+        assert!(!role_error_text(ChannelRole::Vips, "service error", true).contains("no VIPs"));
     }
 }
 

@@ -1284,7 +1284,7 @@ async fn nuke_sweeps_the_window_and_undo_lifts_the_bans() {
     ];
     let o = run_in(&fake, "nukeroom", "/nuke buy followers ban 1m").await;
     assert_eq!(toast(&o, ToastKind::Success), vec!["/nuke: 2 message(s), 1 user(s)"]);
-    assert_eq!(o.notices, vec!["/nuke pattern \"buy followers\" → ban on 2 message(s) from 1 user(s)."]);
+    assert_eq!(o.notices, vec!["/nuke pattern \"buy followers\" → ban on 2 messages from 1 user."]);
     assert_eq!(fake.calls("ban_user"), vec![json!({ "broadcasterId": "42", "targetUserId": "a", "duration": null, "reason": "/nuke" })]);
     let o = run_in(&fake, "nukeroom", "/undo").await;
     assert_eq!(fake.calls("unban_user"), vec![json!({ "broadcasterId": "42", "targetUserId": "a" })]);

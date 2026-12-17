@@ -2,6 +2,7 @@
 // "audio_only", "best", "worst". Used to decide when a closest-match fallback
 // is meaningfully different from what the user asked for.
 
+import type { TranslateFn } from '../i18n';
 import { IS_MOBILE } from './platform';
 
 const SYMBOLIC_QUALITIES = new Set(['auto', 'best', 'worst', 'audio_only']);
@@ -55,19 +56,22 @@ export function qualitiesEquivalent(a: string, b: string): boolean {
  */
 export function qualityLabel(
   quality: string,
+  t: TranslateFn,
   autoPlaying?: string | null,
   mobile: boolean = IS_MOBILE,
   sourceQuality?: string | null,
 ): string {
   const q = quality.trim().toLowerCase();
-  if (q === 'auto' || (q === 'best' && mobile)) return autoPlaying ? `Auto (${autoPlaying})` : 'Auto';
+  if (q === 'auto' || (q === 'best' && mobile)) {
+    return autoPlaying ? t('quality-auto-playing', { quality: autoPlaying }) : t('quality-auto');
+  }
   if (q === 'best' || q === 'source') {
     const src = sourceQuality?.trim();
     if (src && !/^(best|source)$/i.test(src)) {
-      return /\(source\)$/i.test(src) ? src : `${src} (Source)`;
+      return /\(source\)$/i.test(src) ? src : t('quality-resolution-source', { quality: src });
     }
-    return 'Source';
+    return t('quality-source');
   }
-  if (q === 'audio_only' || q === 'audio-only' || q === 'audio') return 'Audio only';
+  if (q === 'audio_only' || q === 'audio-only' || q === 'audio') return t('quality-audio-only');
   return quality.charAt(0).toUpperCase() + quality.slice(1);
 }

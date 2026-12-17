@@ -48,7 +48,11 @@ class SNMessagingService : FirebaseMessagingService() {
           NotifyRenderer.Item(
             channelId = channelId,
             login = login,
-            title = data["title"] ?: "$login is live",
+            title = data["title"] ?: AppLocale.getString(
+              this@SNMessagingService,
+              R.string.sn_notify_live_fallback_title,
+              login,
+            ),
             body = data["body"] ?: "",
             avatar = data["avatar"]?.takeIf { it.isNotEmpty() },
             channel = NotifyChannels.LIVE,

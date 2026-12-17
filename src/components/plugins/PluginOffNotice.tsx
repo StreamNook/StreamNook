@@ -11,7 +11,7 @@ import { ArrowCircleUp, LockKey, Power, WarningCircle } from 'phosphor-react';
 import PluginMark from './PluginMark';
 import { Logger } from '../../utils/logger';
 import { ACCENT_BUTTON, ACCENT_FILL } from '../ui/glazeButtons';
-import { t as translate, useT, type TranslateFn } from '../../i18n';
+import { useT, type TranslateFn } from '../../i18n';
 import { formatNow, useFormat, type AppFormatter } from '../../i18n/format';
 import {
   permissionWhat,
@@ -33,9 +33,9 @@ export interface OffNoticeCopy {
 /** The words of the off notice for one plugin (plan section 3 table). Pure. A header that already names the plugin passes `named: false`. */
 export function offNoticeCopy(
   plugin: PluginInfo,
-  now: number = Date.now(),
-  named = true,
-  t: TranslateFn = translate,
+  now: number,
+  named: boolean,
+  t: TranslateFn,
   fmt: AppFormatter = formatNow(),
 ): OffNoticeCopy {
   const title = named ? t('plugin-off-title', { name: plugin.name }) : t('plugin-off-title-unnamed');

@@ -20,6 +20,7 @@ import {
   settingsSearchGroup,
 } from './settingsTree';
 import { sectionIdFromLabel } from './sectionId';
+import { t } from '../../i18n';
 
 describe('settingsTree structure and routing', () => {
   it('maps every indexed Chat section and explicit sectionId to a known Chat sub-page', () => {
@@ -134,9 +135,9 @@ describe('settingsTree structure and routing', () => {
       'Storage & Backup',
       'Backup & Restore',
     ]);
-    expect(settingsPaletteSubtitle('Chat', 'Chatter Highlights')).toBe('Settings · Chat › Highlights & Filters');
-    expect(settingsPaletteSubtitle('Keybindings', 'Player')).toBe('Settings · Shortcuts');
-    expect(settingsPaletteSubtitle('Backup', 'Backup & Restore')).toBe('Settings · Storage & Backup');
+    expect(settingsPaletteSubtitle(t, 'Chat', 'Chatter Highlights')).toBe('Settings · Chat › Highlights & Filters');
+    expect(settingsPaletteSubtitle(t, 'Keybindings', 'Player')).toBe('Settings · Shortcuts');
+    expect(settingsPaletteSubtitle(t, 'Backup', 'Backup & Restore')).toBe('Settings · Storage & Backup');
   });
 
   it('keeps every CHAT_SECTION_PAGE label grounded in SETTINGS_INDEX', () => {

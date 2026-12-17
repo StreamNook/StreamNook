@@ -784,7 +784,7 @@ fn homies_custom_index(feed: HomiesCustomBadgesResponse) -> HashMap<String, Arc<
             continue;
         }
         let title = match entry.tooltip.trim() {
-            "" => "Homies Badge".to_string(),
+            "" => crate::services::i18n::t("rs-badge-service-homies-badge"),
             t => t.to_string(),
         };
         let badge = UserBadge {
@@ -826,7 +826,7 @@ fn homies_custom_gallery_tile(
     Some(ThirdPartyGalleryBadge {
         id: HOMIES_CUSTOM_BADGE_ID.to_string(),
         provider: BadgeProvider::Homies,
-        title: HOMIES_CUSTOM_TILE_TITLE.to_string(),
+        title: crate::services::i18n::t("rs-badge-service-homies-custom-badge"),
         image_1x: info.image_1x.clone(),
         image_2x: info.image_2x.clone(),
         image_4x: info.image_4x.clone(),
@@ -1646,7 +1646,10 @@ fn badgehq_catalog(feed: &BadgeHQResponse) -> Vec<BadgeHQEntry<'_>> {
             let lower = base.to_ascii_lowercase();
             let colliding = tooltip_counts.get(&lower).copied().unwrap_or(0) > 1;
             let title = if (raw_id.ends_with("_animated") || (item.animated && colliding)) && !lower.contains("animated") {
-                format!("{base} (Animated)")
+                crate::services::i18n::t_args(
+                    "rs-badge-service-animated-title",
+                    &[("title", sn_i18n::FluentValue::from(base.as_str()))],
+                )
             } else {
                 base
             };
@@ -2230,7 +2233,13 @@ impl ThirdPartyCache {
                             .title
                             .clone()
                             .or_else(|| badge.name.clone())
-                            .unwrap_or_else(|| format!("FFZ Badge {}", badge.id)),
+                            .unwrap_or_else(|| {
+                                let id = badge.id.to_string();
+                                crate::services::i18n::t_args(
+                                    "rs-badge-service-ffz-badge-id",
+                                    &[("id", sn_i18n::FluentValue::from(id.as_str()))],
+                                )
+                            }),
                         description: String::new(),
                         image_1x,
                         image_2x,
@@ -2599,7 +2608,13 @@ fn third_party_gallery_tiles(tp: &ThirdPartyCache, viewer_user_id: Option<&str>)
                     .title
                     .clone()
                     .or_else(|| badge.name.clone())
-                    .unwrap_or_else(|| format!("FFZ Badge {}", badge.id)),
+                    .unwrap_or_else(|| {
+                        let id = badge.id.to_string();
+                        crate::services::i18n::t_args(
+                            "rs-badge-service-ffz-badge-id",
+                            &[("id", sn_i18n::FluentValue::from(id.as_str()))],
+                        )
+                    }),
                 image_1x: img_1x,
                 image_2x: img_2x,
                 image_4x: img_4x,
@@ -2985,7 +3000,10 @@ fn badge_detail_from_cache(
         // The gallery tile itself (no title of its own badge) stands for "a
         // Homies custom badge": its count and the viewer's having one are true
         // of it. A chat badge is one person's own, told apart by its title.
-        let whole_tile = title.is_none_or(|t| t.eq_ignore_ascii_case(HOMIES_CUSTOM_TILE_TITLE));
+        let custom_title = crate::services::i18n::t("rs-badge-service-homies-custom-badge");
+        let whole_tile = title.is_none_or(|t| {
+            t.eq_ignore_ascii_case(&custom_title) || t.eq_ignore_ascii_case(HOMIES_CUSTOM_TILE_TITLE)
+        });
         if let Some(custom) = tp.homies_custom.as_ref() {
             if whole_tile {
                 detail.holder_count = u32::try_from(custom.len()).ok().filter(|n| *n > 0);

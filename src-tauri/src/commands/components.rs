@@ -1,16 +1,18 @@
 use crate::models::components::{
     BundleUpdateStatus, ComponentChanges, ComponentManifest, VersionChange,
 };
+use crate::services::i18n::{t, t_args};
 use sevenz_rust::decompress_file;
+use sn_i18n::FluentValue;
 use std::path::{Path, PathBuf};
 
 /// Get the directory where the executable is located (portable mode)
 fn get_exe_directory() -> Result<PathBuf, String> {
     std::env::current_exe()
-        .map_err(|e| format!("Failed to get current exe path: {}", e))?
+        .map_err(|e| t_args("rs-components-exe-path-failed", &[("error", FluentValue::from(e.to_string()))]))?
         .parent()
         .map(|p| p.to_path_buf())
-        .ok_or_else(|| "Failed to get exe directory".to_string())
+        .ok_or_else(|| t("rs-components-exe-dir-failed"))
 }
 
 /// Get the path to the local components.json (next to exe in portable mode)
@@ -412,14 +414,17 @@ fn verify_update_bundle(
                 .map(|b| format!("{:02x}", b))
                 .collect();
             if !got.eq_ignore_ascii_case(expected.trim()) {
-                return Err(format!(
-                    "Update integrity check failed (expected {}, got {}). Aborting.",
-                    expected, got
+                return Err(t_args(
+                    "rs-components-integrity-failed",
+                    &[
+                        ("expected", FluentValue::from(expected)),
+                        ("got", FluentValue::from(got)),
+                    ],
                 ));
             }
         }
         None if ENFORCE_UPDATE_SIGNATURE => {
-            return Err("Update has no published hash. Aborting.".to_string());
+            return Err(t("rs-components-no-hash"));
         }
         None => log::warn!("Update has no published SHA-256; integrity not verified"),
     }
@@ -428,12 +433,16 @@ fn verify_update_bundle(
     // cannot satisfy.
     match (UPDATE_PUBKEY, signature) {
         (Some(pubkey), Some(sig)) => {
-            crate::plugin_host::signing::verify_minisign(bytes, sig, pubkey)
-                .map_err(|e| format!("Update signature verification failed: {e}. Aborting."))?;
+            crate::plugin_host::signing::verify_minisign(bytes, sig, pubkey).map_err(|e| {
+                t_args(
+                    "rs-components-signature-failed",
+                    &[("error", FluentValue::from(e.to_string()))],
+                )
+            })?;
             log::info!("Update signature verified");
         }
         (Some(_), None) if ENFORCE_UPDATE_SIGNATURE => {
-            return Err("Update is unsigned. Aborting.".to_string());
+            return Err(t("rs-components-unsigned"));
         }
         (Some(_), None) => {
             log::warn!("Update is unsigned; accepting it because enforcement is off")
@@ -442,7 +451,7 @@ fn verify_update_bundle(
             // Refuse rather than silently accept anything: enforcement on with no
             // pinned key is a build mistake, and treating it as "allow" would be
             // the exact opt-in-verification bug this replaces.
-            return Err("Update signing key is not configured in this build. Aborting.".to_string());
+            return Err(t("rs-components-no-signing-key"));
         }
         (None, _) => log::warn!("No pinned update key in this build; signature not checked"),
     }
@@ -1032,7 +1041,7 @@ pub async fn extract_bundled_components() -> Result<(), String> {
 pub async fn download_and_install_bundle(app_handle: crate::rt::AppHandle) -> Result<(), String> {
     let status = check_for_bundle_update(app_handle.clone()).await?;
     if !status.update_available {
-        return Err("No update available".to_string());
+        return Err(t("rs-components-no-update"));
     }
     // The check above was answered by the installer updater: download its
     // signed installer instead of a 7z.
@@ -1054,8 +1063,12 @@ async fn install_bundle_from_status(
 ) -> Result<(), String> {
     use tauri::Emitter;
 
-    let download_url = status.download_url.ok_or("No download URL available")?;
-    let bundle_name = status.bundle_name.ok_or("No bundle name available")?;
+    let download_url = status
+        .download_url
+        .ok_or_else(|| t("rs-components-no-download-url"))?;
+    let bundle_name = status
+        .bundle_name
+        .ok_or_else(|| t("rs-components-no-bundle-name"))?;
 
     // Refuse before downloading a bundle the swap could never put in place.
     if cfg!(target_os = "macos") && !cfg!(debug_assertions) {
@@ -1067,8 +1080,12 @@ async fn install_bundle_from_status(
 
     // Create temp directory
     let temp_dir = std::env::temp_dir().join("StreamNook-update");
-    std::fs::create_dir_all(&temp_dir)
-        .map_err(|e| format!("Failed to create temp directory: {}", e))?;
+    std::fs::create_dir_all(&temp_dir).map_err(|e| {
+        t_args(
+            "rs-components-temp-dir-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     let bundle_path = temp_dir.join(&bundle_name);
 
@@ -1080,7 +1097,12 @@ async fn install_bundle_from_status(
         .header(reqwest::header::USER_AGENT, "StreamNook")
         .send()
         .await
-        .map_err(|e| format!("Failed to download bundle: {}", e))?;
+        .map_err(|e| {
+            t_args(
+                "rs-components-download-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
 
     // Stream the body in chunks so the UI can show real byte progress instead of
     // a single jump. Download maps to 0–90% of the bar; extract/install/complete
@@ -1092,11 +1114,12 @@ async fn install_bundle_from_status(
     let mut downloaded: u64 = 0;
     let mut last_pct: u8 = u8::MAX;
     let _ = app_handle.emit("bundle-update-progress", "Downloading 0%");
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| format!("Failed to read bundle: {}", e))?
-    {
+    while let Some(chunk) = response.chunk().await.map_err(|e| {
+        t_args(
+            "rs-components-read-bundle-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })? {
         bytes.extend_from_slice(&chunk);
         downloaded += chunk.len() as u64;
         if let Some(total) = total.filter(|t| *t > 0) {
@@ -1110,7 +1133,12 @@ async fn install_bundle_from_status(
 
     verify_update_bundle(&bytes, status.sha256.as_deref(), status.signature.as_deref())?;
 
-    std::fs::write(&bundle_path, &bytes).map_err(|e| format!("Failed to save bundle: {}", e))?;
+    std::fs::write(&bundle_path, &bytes).map_err(|e| {
+        t_args(
+            "rs-components-save-bundle-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     // macOS ships the update as a .app tarball, not a 7z, and installs it by
     // swapping the whole bundle. Until 8.6.3 this fell through to the 7z
@@ -1139,11 +1167,19 @@ async fn install_bundle_from_status(
 
     // Extract using native sevenz-rust library (no external 7z dependency)
     let extract_dir = temp_dir.join("extracted");
-    std::fs::create_dir_all(&extract_dir)
-        .map_err(|e| format!("Failed to create extract directory: {}", e))?;
+    std::fs::create_dir_all(&extract_dir).map_err(|e| {
+        t_args(
+            "rs-components-extract-dir-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
-    decompress_file(&bundle_path, &extract_dir)
-        .map_err(|e| format!("Failed to extract 7z bundle: {}", e))?;
+    decompress_file(&bundle_path, &extract_dir).map_err(|e| {
+        t_args(
+            "rs-components-extract-7z-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     let _ = app_handle.emit("bundle-update-progress", "Installing components...");
 
@@ -1159,8 +1195,12 @@ async fn install_bundle_from_status(
     let source_exe = extract_dir.join("StreamNook.exe");
 
     if !source_exe.exists() && source_components.exists() {
-        std::fs::copy(&source_components, &dest_components)
-            .map_err(|e| format!("Failed to copy components.json: {}", e))?;
+        std::fs::copy(&source_components, &dest_components).map_err(|e| {
+            t_args(
+                "rs-components-copy-manifest-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
     }
 
     // Handle exe update - create batch script to replace and restart.
@@ -1176,8 +1216,12 @@ async fn install_bundle_from_status(
     //   - on terminal failure, opens the extracted dir in Explorer and pops
     //     the log in Notepad so the user has a recovery path
     if source_exe.exists() {
-        let current_exe = std::env::current_exe()
-            .map_err(|e| format!("Failed to get current exe path: {}", e))?;
+        let current_exe = std::env::current_exe().map_err(|e| {
+            t_args(
+                "rs-components-exe-path-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
 
         let batch_script = format!(
             r#"@echo off
@@ -1277,8 +1321,12 @@ exit /b 1
         );
 
         let batch_path = temp_dir.join("update.bat");
-        std::fs::write(&batch_path, batch_script)
-            .map_err(|e| format!("Failed to write update script: {}", e))?;
+        std::fs::write(&batch_path, batch_script).map_err(|e| {
+            t_args(
+                "rs-components-write-script-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
 
         // Write the VBS launcher that restart_to_apply_update will run. It wraps
         // the batch and is launched via wscript with window style 0 (hidden).
@@ -1301,8 +1349,12 @@ WshShell.Run """{batch}""", 0, False
         );
 
         let vbs_path = temp_dir.join("update_launcher.vbs");
-        std::fs::write(&vbs_path, vbs_script)
-            .map_err(|e| format!("Failed to write VBS launcher: {}", e))?;
+        std::fs::write(&vbs_path, vbs_script).map_err(|e| {
+            t_args(
+                "rs-components-write-launcher-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
 
         // Leave the extracted exe + batch + vbs in temp for restart_to_apply_update
         // to consume; the batch cleans temp up itself once the swap succeeds.
@@ -1336,8 +1388,12 @@ async fn stage_macos_bundle(
     let _ = app_handle.emit("bundle-update-progress", "Extracting bundle...");
     let extract_dir = temp_dir.join("extracted");
     let _ = std::fs::remove_dir_all(&extract_dir);
-    std::fs::create_dir_all(&extract_dir)
-        .map_err(|e| format!("Failed to create extract directory: {}", e))?;
+    std::fs::create_dir_all(&extract_dir).map_err(|e| {
+        t_args(
+            "rs-components-extract-dir-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
     let output = tokio::process::Command::new("/usr/bin/tar")
         .arg("-xzf")
@@ -1346,18 +1402,26 @@ async fn stage_macos_bundle(
         .arg(&extract_dir)
         .output()
         .await
-        .map_err(|e| format!("Failed to run tar: {}", e))?;
+        .map_err(|e| {
+            t_args(
+                "rs-components-run-tar-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        })?;
     if !output.status.success() {
-        return Err(format!(
-            "Failed to extract the app bundle: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
+        return Err(t_args(
+            "rs-components-extract-app-failed",
+            &[(
+                "error",
+                FluentValue::from(String::from_utf8_lossy(&output.stderr).trim().to_string()),
+            )],
         ));
     }
 
     let staged = extract_dir.join("StreamNook.app");
     let binary = staged.join("Contents").join("MacOS").join("StreamNook");
     if !binary.is_file() {
-        return Err("The downloaded bundle does not contain StreamNook.app".to_string());
+        return Err(t("rs-components-missing-macos-app"));
     }
     // tar restores the mode bits, and a bundle the app unpacked itself carries
     // no quarantine flag, so the relaunch does not hit Gatekeeper. Belt and
@@ -1387,22 +1451,30 @@ async fn stage_linux_bundle(
 
     let extract_dir = temp_dir.join("extracted");
     let _ = std::fs::remove_dir_all(&extract_dir);
-    std::fs::create_dir_all(&extract_dir)
-        .map_err(|e| format!("Failed to create staging directory: {}", e))?;
+    std::fs::create_dir_all(&extract_dir).map_err(|e| {
+        t_args(
+            "rs-components-staging-dir-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
 
-    let bytes = std::fs::read(bundle_path)
-        .map_err(|e| format!("Failed to read the downloaded bundle: {}", e))?;
+    let bytes = std::fs::read(bundle_path).map_err(|e| {
+        t_args(
+            "rs-components-read-downloaded-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     if !looks_like_an_appimage(&bytes) {
-        return Err(
-            "The downloaded file is not an AppImage; refusing to install it over the \
-             running application"
-                .to_string(),
-        );
+        return Err(t("rs-components-not-appimage"));
     }
 
     let staged = extract_dir.join(LINUX_BUNDLE_NAME);
-    std::fs::copy(bundle_path, &staged)
-        .map_err(|e| format!("Failed to stage the AppImage: {}", e))?;
+    std::fs::copy(bundle_path, &staged).map_err(|e| {
+        t_args(
+            "rs-components-stage-appimage-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
     crate::platform::fs::make_executable(&staged).map_err(|e| e.to_string())?;
 
     let _ = app_handle.emit("bundle-update-progress", "Update installed");
@@ -1443,15 +1515,13 @@ fn looks_like_an_appimage(bytes: &[u8]) -> bool {
 /// package manager, and swapping "the file this process came from" for a dev
 /// build would overwrite the developer's own binary.
 fn running_appimage() -> Result<PathBuf, String> {
-    let raw = std::env::var_os("APPIMAGE").ok_or(
-        "This build is not running as an AppImage ($APPIMAGE is unset), so there is \
-         nothing to swap. Update through your package manager instead.",
-    )?;
+    let raw = std::env::var_os("APPIMAGE")
+        .ok_or_else(|| t("rs-components-not-running-appimage"))?;
     let path = PathBuf::from(raw);
     if !path.is_file() {
-        return Err(format!(
-            "$APPIMAGE points at {}, which is not a file; refusing to swap",
-            path.display()
+        return Err(t_args(
+            "rs-components-appimage-not-file",
+            &[("path", FluentValue::from(path.display().to_string()))],
         ));
     }
     Ok(path)
@@ -1474,12 +1544,23 @@ fn bundle_of(exe: &Path) -> Option<PathBuf> {
 /// under target/, a copied-out executable): swapping "the folder three levels
 /// up" of an arbitrary path would delete an arbitrary folder.
 fn running_app_bundle() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe()
-        .map_err(|e| format!("Failed to get current exe path: {}", e))?;
-    let bundle = bundle_of(&exe)
-        .ok_or_else(|| format!("{} is not inside an .app bundle; refusing to swap", exe.display()))?;
+    let exe = std::env::current_exe().map_err(|e| {
+        t_args(
+            "rs-components-exe-path-failed",
+            &[("error", FluentValue::from(e.to_string()))],
+        )
+    })?;
+    let bundle = bundle_of(&exe).ok_or_else(|| {
+        t_args(
+            "rs-components-not-in-app-bundle",
+            &[("path", FluentValue::from(exe.display().to_string()))],
+        )
+    })?;
     if !bundle.join("Contents").join("MacOS").is_dir() {
-        return Err(format!("{} is not an .app bundle; refusing to swap", bundle.display()));
+        return Err(t_args(
+            "rs-components-not-app-bundle",
+            &[("path", FluentValue::from(bundle.display().to_string()))],
+        ));
     }
     Ok(bundle)
 }
@@ -1492,14 +1573,14 @@ fn running_app_bundle() -> Result<PathBuf, String> {
 fn replaceable_app_bundle() -> Result<PathBuf, String> {
     let bundle = running_app_bundle()?;
     if crate::platform::app_update::is_translocated(&bundle) {
-        return Err("macOS is running StreamNook from a temporary read-only copy because it \
-             was opened from the folder it was downloaded to. Quit StreamNook, move it \
-             into your Applications folder, open it from there, then update."
-            .to_string());
+        return Err(t("rs-components-macos-translocated"));
     }
-    let parent = bundle
-        .parent()
-        .ok_or_else(|| format!("{} has no parent folder", bundle.display()))?;
+    let parent = bundle.parent().ok_or_else(|| {
+        t_args(
+            "rs-components-no-parent-folder",
+            &[("path", FluentValue::from(bundle.display().to_string()))],
+        )
+    })?;
     // The swap renames the bundle inside this folder, so it must be writable.
     let probe = parent.join(format!(".streamnook-update-probe-{}", std::process::id()));
     match std::fs::File::create(&probe) {
@@ -1507,10 +1588,12 @@ fn replaceable_app_bundle() -> Result<PathBuf, String> {
             let _ = std::fs::remove_file(&probe);
             Ok(bundle)
         }
-        Err(e) => Err(format!(
-            "StreamNook can't replace itself in {} ({e}). Move StreamNook into your \
-             Applications folder, or download the new version from streamnook.app.",
-            parent.display()
+        Err(e) => Err(t_args(
+            "rs-components-macos-replace-failed",
+            &[
+                ("path", FluentValue::from(parent.display().to_string())),
+                ("error", FluentValue::from(e.to_string())),
+            ],
         )),
     }
 }
@@ -1683,8 +1766,12 @@ pub async fn restart_to_apply_update(app_handle: crate::rt::AppHandle) -> Result
                 relaunch: current,
                 log: update_swap_log_path(),
             };
-            crate::platform::app_update::swap_and_relaunch(&request)
-                .map_err(|e| format!("Failed to start the bundle swap: {}", e))?;
+            crate::platform::app_update::swap_and_relaunch(&request).map_err(|e| {
+                t_args(
+                    "rs-components-bundle-swap-failed",
+                    &[("error", FluentValue::from(e.to_string()))],
+                )
+            })?;
             crate::services::app_exit::process_exit(0, "update: bundle swap helper started");
         }
     }
@@ -1707,8 +1794,12 @@ pub async fn restart_to_apply_update(app_handle: crate::rt::AppHandle) -> Result
                 relaunch: current,
                 log: update_swap_log_path(),
             };
-            crate::platform::app_update::swap_and_relaunch(&request)
-                .map_err(|e| format!("Failed to start the AppImage swap: {}", e))?;
+            crate::platform::app_update::swap_and_relaunch(&request).map_err(|e| {
+                t_args(
+                    "rs-components-appimage-swap-failed",
+                    &[("error", FluentValue::from(e.to_string()))],
+                )
+            })?;
             crate::services::app_exit::process_exit(0, "update: AppImage swap helper started");
         }
     }
@@ -1730,7 +1821,12 @@ pub async fn restart_to_apply_update(app_handle: crate::rt::AppHandle) -> Result
         std::process::Command::new("wscript")
             .arg(&vbs_path)
             .spawn()
-            .map_err(|e| format!("Failed to run update script: {}", e))?;
+            .map_err(|e| {
+                t_args(
+                    "rs-components-run-script-failed",
+                    &[("error", FluentValue::from(e.to_string()))],
+                )
+            })?;
         crate::services::app_exit::record(
             "update: update_launcher.vbs started, exiting so it can swap the exe",
         );

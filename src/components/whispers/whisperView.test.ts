@@ -22,6 +22,7 @@ import {
   threadLayout,
 } from './whisperView';
 import type { StoredWhisperMessage, WhisperDelivery, WhisperListPayload, WhisperRowMeta, WhisperUpdatePayload } from '../../types';
+import { t } from '../../i18n';
 
 const msg = (over: Partial<StoredWhisperMessage> = {}): StoredWhisperMessage => ({
   id: 'm1',
@@ -75,20 +76,20 @@ const list = (conversations: WhisperRowMeta[]): WhisperListPayload => ({
 
 describe('where a send stands', () => {
   it('words every state Rust sets', () => {
-    expect(deliveryLabel(mine('sending'))).toBe('Sending...');
-    expect(deliveryLabel(mine('sent'))).toBe('Sent');
-    expect(deliveryLabel(mine('unknown'))).toBe('Checking...');
-    expect(deliveryLabel(mine('delivered'))).toBe('Delivered');
-    expect(deliveryLabel(mine('not_delivered'))).toBe('Not delivered');
+    expect(deliveryLabel(mine('sending'), t)).toBe('Sending...');
+    expect(deliveryLabel(mine('sent'), t)).toBe('Sent');
+    expect(deliveryLabel(mine('unknown'), t)).toBe('Checking...');
+    expect(deliveryLabel(mine('delivered'), t)).toBe('Delivered');
+    expect(deliveryLabel(mine('not_delivered'), t)).toBe('Not delivered');
   });
 
   it('says nothing for their messages or a send from before tracking', () => {
-    expect(deliveryLabel(msg())).toBe('');
-    expect(deliveryLabel(mine(null))).toBe('');
+    expect(deliveryLabel(msg(), t)).toBe('');
+    expect(deliveryLabel(mine(null), t)).toBe('');
   });
 
   it('reads a state it does not know as Sent', () => {
-    expect(deliveryLabel(mine('queued' as unknown as WhisperDelivery))).toBe('Sent');
+    expect(deliveryLabel(mine('queued' as unknown as WhisperDelivery), t)).toBe('Sent');
   });
 
   it('offers Retry only under a send that did not arrive', () => {
@@ -99,8 +100,8 @@ describe('where a send stands', () => {
   });
 
   it('says when Twitch cut a whisper', () => {
-    expect(cutWords(mine('delivered', { cut_to: 500 }))).toBe('Twitch cut this whisper to 500 characters.');
-    expect(cutWords(mine('delivered'))).toBeNull();
+    expect(cutWords(mine('delivered', { cut_to: 500 }), t)).toBe('Twitch cut this whisper to 500 characters.');
+    expect(cutWords(mine('delivered'), t)).toBeNull();
   });
 });
 
@@ -194,12 +195,12 @@ describe('what the archive event and the refresh answer say', () => {
   });
 
   it('words each refresh outcome', () => {
-    expect(syncStatusWords({ outcome: 'done', added: 0 })).toBe('Up to date');
-    expect(syncStatusWords({ outcome: 'done', added: 1 })).toBe('Added 1 new message');
-    expect(syncStatusWords({ outcome: 'done', added: 3 })).toBe('Added 3 new messages');
-    expect(syncStatusWords({ outcome: 'wrong_session' })).toBe('Sign in to twitch.tv again to load your whispers');
-    expect(syncStatusWords({ outcome: 'failed', reason: 'Twitch did not answer.' })).toBe('Could not refresh: Twitch did not answer.');
-    expect(syncStatusWords({ outcome: 'superseded' })).toBeNull();
+    expect(syncStatusWords({ outcome: 'done', added: 0 }, t)).toBe('Up to date');
+    expect(syncStatusWords({ outcome: 'done', added: 1 }, t)).toBe('Added 1 new message');
+    expect(syncStatusWords({ outcome: 'done', added: 3 }, t)).toBe('Added 3 new messages');
+    expect(syncStatusWords({ outcome: 'wrong_session' }, t)).toBe('Sign in to twitch.tv again to load your whispers');
+    expect(syncStatusWords({ outcome: 'failed', reason: 'Twitch did not answer.' }, t)).toBe('Could not refresh: Twitch did not answer.');
+    expect(syncStatusWords({ outcome: 'superseded' }, t)).toBeNull();
   });
 });
 
@@ -210,13 +211,13 @@ describe('the thread as drawn', () => {
     msg({ id, timestamp: NOW - minutesAgo * MIN, ...over });
 
   it('words the day lines', () => {
-    expect(dayLabel(NOW - 5 * MIN, NOW)).toMatch(/^Today · /);
-    expect(dayLabel(NOW - 24 * 60 * MIN, NOW)).toBe('Yesterday');
-    expect(dayLabel(new Date(2025, 0, 3).getTime(), NOW)).toContain('2025');
+    expect(dayLabel(NOW - 5 * MIN, NOW, t)).toMatch(/^Today · /);
+    expect(dayLabel(NOW - 24 * 60 * MIN, NOW, t)).toBe('Yesterday');
+    expect(dayLabel(new Date(2025, 0, 3).getTime(), NOW, t)).toContain('2025');
   });
 
   it('runs one side together and starts a new run after five minutes', () => {
-    const items = threadLayout([at('a', 30), at('b', 29), at('c', 20), at('d', 19, { is_sent: true })], NOW);
+    const items = threadLayout([at('a', 30), at('b', 29), at('c', 20), at('d', 19, { is_sent: true })], NOW, t);
     const msgs = items.filter((i) => i.kind === 'message');
     expect(msgs.map((i) => (i.kind === 'message' ? [i.id, i.first, i.last] : null))).toEqual([
       ['a', true, false],
@@ -228,7 +229,7 @@ describe('the thread as drawn', () => {
   });
 
   it('adds a time line after an hour of quiet', () => {
-    const items = threadLayout([at('a', 200), at('b', 100)], NOW);
+    const items = threadLayout([at('a', 200), at('b', 100)], NOW, t);
     expect(items.filter((i) => i.kind === 'day')).toHaveLength(2);
   });
 
@@ -241,27 +242,28 @@ describe('the thread as drawn', () => {
         at('t', 7),
       ],
       NOW,
+      t,
     );
     const status = items.flatMap((i) => (i.kind === 'message' && i.showStatus ? [i.id] : []));
     expect(status).toEqual(['s1', 's3']);
   });
 
   it('shows no status for a send from before tracking', () => {
-    const items = threadLayout([at('old', 5, { is_sent: true, delivery: null })], NOW);
+    const items = threadLayout([at('old', 5, { is_sent: true, delivery: null })], NOW, t);
     expect(items.some((i) => i.kind === 'message' && i.showStatus)).toBe(false);
   });
 
   it('words the live line and leaves it out while offline', () => {
-    expect(liveLine({ title: 't', category: 'Just Chatting', viewers: 1234 })).toBe('Live · Just Chatting · 1.2K watching');
-    expect(liveLine({ title: 't', category: '', viewers: 12 })).toBe('Live · 12 watching');
-    expect(liveLine(null)).toBeNull();
+    expect(liveLine({ title: 't', category: 'Just Chatting', viewers: 1234 }, t)).toBe('Live · Just Chatting · 1.2K watching');
+    expect(liveLine({ title: 't', category: '', viewers: 12 }, t)).toBe('Live · 12 watching');
+    expect(liveLine(null, t)).toBeNull();
   });
 
   it('words the sync line', () => {
-    expect(syncLine(true, null, NOW)).toBe('Syncing with Twitch...');
-    expect(syncLine(false, NOW - 10_000, NOW)).toBe('Synced with Twitch just now');
-    expect(syncLine(false, NOW - 5 * MIN, NOW)).toBe('Synced with Twitch 5 min ago');
-    expect(syncLine(false, null, NOW)).toBe('Synced with Twitch');
+    expect(syncLine(true, null, NOW, t)).toBe('Syncing with Twitch...');
+    expect(syncLine(false, NOW - 10_000, NOW, t)).toBe('Synced with Twitch just now');
+    expect(syncLine(false, NOW - 5 * MIN, NOW, t)).toBe('Synced with Twitch 5 min ago');
+    expect(syncLine(false, null, NOW, t)).toBe('Synced with Twitch');
   });
 
   it('filters the list by name or login', () => {

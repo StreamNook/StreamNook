@@ -133,7 +133,7 @@ describe('consent dialog', () => {
     await render(<PluginConsentModal subject={subject('Update')} onConfirm={() => {}} onCancel={() => {}} />);
     expect(buttonTexts()).toContain('Update');
     expect(buttonTexts()).not.toContain('Install and turn on');
-    expect(consentButtonLabel('Enable')).toBe('Enable');
+    expect(consentButtonLabel('Enable', t)).toBe('Enable');
   });
 
   it('never says the plugin runs as its own program, and names where its UI goes', async () => {
@@ -147,18 +147,18 @@ describe('consent dialog', () => {
 
   it('the home decides the UI line; no home keeps the old line', () => {
     const withPanel = { ...noCaps, ui: ['panel'] };
-    expect(homeLine({ slot: 'integrations.settings', place: 'Integrations' })).toBe('Adds a card to Settings > Integrations');
-    expect(capabilityLines(withPanel, dropsHome).map((l) => l.text)).toContain('Adds a Settings tab to Drops');
-    expect(capabilityLines(withPanel, null).map((l) => l.text)).toContain('Adds a settings panel inside StreamNook');
+    expect(homeLine({ slot: 'integrations.settings', place: 'Integrations' }, t)).toBe('Adds a card to Settings > Integrations');
+    expect(capabilityLines(withPanel, t, dropsHome).map((l) => l.text)).toContain('Adds a Settings tab to Drops');
+    expect(capabilityLines(withPanel, t, null).map((l) => l.text)).toContain('Adds a settings panel inside StreamNook');
   });
 });
 
 describe('install progress', () => {
   it('reads Downloading 42%, Checking, Installing from Rust progress', () => {
-    expect(installProgressLabel({ plugin_id: 'a', phase: 'downloading', percent: 42 })).toBe('Downloading 42%');
-    expect(installProgressLabel({ plugin_id: 'a', phase: 'checking', percent: null })).toBe('Checking');
-    expect(installProgressLabel({ plugin_id: 'a', phase: 'installing', percent: null })).toBe('Installing');
-    expect(installProgressLabel({ plugin_id: 'a', phase: 'downloading', percent: null })).toBe('Downloading');
+    expect(installProgressLabel({ plugin_id: 'a', phase: 'downloading', percent: 42 }, t)).toBe('Downloading 42%');
+    expect(installProgressLabel({ plugin_id: 'a', phase: 'checking', percent: null }, t)).toBe('Checking');
+    expect(installProgressLabel({ plugin_id: 'a', phase: 'installing', percent: null }, t)).toBe('Installing');
+    expect(installProgressLabel({ plugin_id: 'a', phase: 'downloading', percent: null }, t)).toBe('Downloading');
   });
 
   it('a fake install-progress event reaches the store for a plugin that is installing, and only then', async () => {
@@ -169,7 +169,7 @@ describe('install progress', () => {
     expect(usePluginUpdates.getState().progress['drops-farmer']).toBeUndefined();
     usePluginUpdates.setState({ updating: ['drops-farmer'] });
     act(() => emit?.({ payload: { plugin_id: 'drops-farmer', phase: 'downloading', percent: 42 } }));
-    expect(installProgressLabel(usePluginUpdates.getState().progress['drops-farmer'])).toBe('Downloading 42%');
+    expect(installProgressLabel(usePluginUpdates.getState().progress['drops-farmer'], t)).toBe('Downloading 42%');
   });
 
   it('the detail page stays open while installing, shows the progress and cannot be pressed twice', async () => {
@@ -236,14 +236,14 @@ describe('install on', () => {
   });
 
   it('toasts: no home with a panel offers Open settings; an update over a crash says it turned back on', () => {
-    const panelOnly = installToast(plugin({ has_panel: true }), undefined);
+    const panelOnly = installToast(plugin({ has_panel: true }), undefined, t);
     expect(panelOnly).toEqual({ message: 'Autopilot is on', action: { label: 'Open settings', target: 'installed' } });
-    expect(installToast(plugin(), undefined)).toEqual({ message: 'Autopilot is on' });
+    expect(installToast(plugin(), undefined, t)).toEqual({ message: 'Autopilot is on' });
     const crashed = plugin({
       status: { state: 'off', reason: { kind: 'crashed', at: 1, crashes: 4, detail: '' } } as PluginInfo['status'],
     });
-    expect(installToast(plugin(), crashed).message).toBe('Autopilot updated to 0.5.10 and turned back on.');
-    expect(installToast(plugin(), plugin()).message).toBe('Autopilot updated to 0.5.10');
+    expect(installToast(plugin(), crashed, t).message).toBe('Autopilot updated to 0.5.10 and turned back on.');
+    expect(installToast(plugin(), plugin(), t).message).toBe('Autopilot updated to 0.5.10');
   });
 });
 
@@ -309,15 +309,15 @@ describe('Twitch login prompt', () => {
 describe('copy', () => {
   it('the new strings avoid add-on, store, overlay, center, process and em dashes', () => {
     const strings = [
-      consentButtonLabel('Install'),
-      installProgressLabel({ plugin_id: 'a', phase: 'downloading', percent: 42 }),
-      installProgressLabel(undefined),
+      consentButtonLabel('Install', t),
+      installProgressLabel({ plugin_id: 'a', phase: 'downloading', percent: 42 }, t),
+      installProgressLabel(undefined, t),
       LOGIN_PROMPT_TAKE_BACK,
-      stoppedAfterCrashingMessage('Autopilot'),
-      homeLine(dropsHome) ?? '',
-      homeLine({ slot: 'integrations.settings', place: 'Integrations' }) ?? '',
-      installToast(plugin({ home: dropsHome }), undefined).message,
-      installToast(plugin({ home: dropsHome }), undefined).action?.label ?? '',
+      stoppedAfterCrashingMessage('Autopilot', t),
+      homeLine(dropsHome, t) ?? '',
+      homeLine({ slot: 'integrations.settings', place: 'Integrations' }, t) ?? '',
+      installToast(plugin({ home: dropsHome }), undefined, t).message,
+      installToast(plugin({ home: dropsHome }), undefined, t).action?.label ?? '',
       'Plugins add features to StreamNook. Each one can only do what its card lists.',
       'Nothing installed yet. Find plugins in Discover.',
       ...LOGIN_PROMPT_BUTTONS.map((b) => t(b.labelKey)),

@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { resumeCountText, resumeLabel } from './resumeLabel';
+import { t } from '../../i18n';
 
 describe('the paused chat resume button', () => {
   it('says where it goes before anything new arrives', () => {
-    expect(resumeLabel(0)).toBe('Scroll to the latest messages');
+    expect(resumeLabel(0, t)).toBe('Scroll to the latest messages');
   });
 
   it('reads the full count, one message or many', () => {
-    expect(resumeLabel(1)).toBe('1 new message, scrolls to the latest messages');
-    expect(resumeLabel(43)).toBe('43 new messages, scrolls to the latest messages');
+    expect(resumeLabel(1, t)).toBe('1 new message, scrolls to the latest messages');
+    expect(resumeLabel(43, t)).toBe('43 new messages, scrolls to the latest messages');
     // The circle shows at most "99+"; the label keeps the real number.
-    expect(resumeLabel(1200)).toBe('1,200 new messages, scrolls to the latest messages');
+    expect(resumeLabel(1200, t)).toBe('1,200 new messages, scrolls to the latest messages');
   });
 
   it('counts as +N, never more than three characters in the circle', () => {

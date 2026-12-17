@@ -147,9 +147,9 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
       updatedAt: Date.now(),
       palette,
     };
-    applyTheme(customThemeToTheme(previewTheme));
+    applyTheme(customThemeToTheme(previewTheme, t, fmt));
     queueMicrotask(() => setHasChanges(true));
-  }, [palette]);
+  }, [palette, t, fmt]);
 
   const restoreOriginalTheme = () => {
     const originalId = settings.theme || 'winters-glass';
@@ -157,7 +157,7 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
     const customTheme = customThemes.find((custom) => custom.id === originalId);
     
     if (customTheme) {
-      applyTheme(customThemeToTheme(customTheme));
+      applyTheme(customThemeToTheme(customTheme, t, fmt));
     } else if (originalId === OLED_THEME_ID) {
       // OLED's accent is user-chosen; restore it with the saved accent, not the
       // static default, so canceling the creator doesn't drop the chosen color.

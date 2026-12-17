@@ -52,7 +52,7 @@ impl OAuthListener {
     pub async fn wait(self, timeout: Duration) -> Result<OAuthCallbackData> {
         match tokio::time::timeout(timeout, self.accept_loop()).await {
             Ok(result) => result,
-            Err(_) => Err(anyhow::anyhow!("Timed out waiting for Twitch sign-in")),
+            Err(_) => Err(anyhow::anyhow!("{}", crate::services::i18n::t("rs-oauth-server-timeout"))),
         }
     }
 
@@ -96,7 +96,8 @@ async fn handle_connection(mut stream: TcpStream) -> Option<OAuthCallbackData> {
     let params = parse_query(query);
 
     if let Some(code) = params.get("code") {
-        write_response(&mut stream, "200 OK", SUCCESS_HTML).await;
+        let html = render_success_html();
+        write_response(&mut stream, "200 OK", &html).await;
         Some(OAuthCallbackData {
             code: code.clone(),
             state: params.get("state").cloned(),
@@ -106,7 +107,7 @@ async fn handle_connection(mut stream: TcpStream) -> Option<OAuthCallbackData> {
         let desc = params
             .get("error_description")
             .cloned()
-            .unwrap_or_else(|| "Unknown error".to_string());
+            .unwrap_or_else(|| crate::services::i18n::t("rs-oauth-server-unknown-error"));
         let html = render_error_html(error, &desc);
         write_response(&mut stream, "200 OK", &html).await;
         Some(OAuthCallbackData {
@@ -174,13 +175,16 @@ fn percent_decode(input: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-const SUCCESS_HTML: &str = r#"
+fn render_success_html() -> String {
+    use crate::services::i18n::{locale, t};
+    format!(
+        r#"
 <!DOCTYPE html>
-<html>
+<html lang="{}">
 <head>
-    <title>StreamNook - Account Linked</title>
+    <title>{}</title>
     <style>
-        body {
+        body {{
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
             display: flex;
             justify-content: center;
@@ -188,38 +192,46 @@ const SUCCESS_HTML: &str = r#"
             height: 100vh;
             margin: 0;
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        }
-        .container {
+        }}
+        .container {{
             background: white;
             padding: 3rem;
             border-radius: 1rem;
             box-shadow: 0 20px 60px rgba(0,0,0,0.3);
             text-align: center;
             max-width: 400px;
-        }
-        h1 { color: #667eea; margin-bottom: 1rem; }
-        p { color: #666; line-height: 1.6; }
-        .checkmark { font-size: 4rem; color: #4CAF50; margin-bottom: 1rem; }
+        }}
+        h1 {{ color: #667eea; margin-bottom: 1rem; }}
+        p {{ color: #666; line-height: 1.6; }}
+        .checkmark {{ font-size: 4rem; color: #4CAF50; margin-bottom: 1rem; }}
     </style>
 </head>
 <body>
     <div class="container">
         <div class="checkmark">✓</div>
-        <h1>Account Linked!</h1>
-        <p>This account is now connected to StreamNook.</p>
-        <p>You can close this tab and return to the app.</p>
+        <h1>{}</h1>
+        <p>{}</p>
+        <p>{}</p>
     </div>
 </body>
 </html>
-"#;
+"#,
+        locale().code(),
+        t("rs-oauth-server-success-title"),
+        t("rs-oauth-server-success-heading"),
+        t("rs-oauth-server-success-connected"),
+        t("rs-oauth-server-success-close"),
+    )
+}
 
 fn render_error_html(error: &str, error_description: &str) -> String {
+    use crate::services::i18n::{locale, t};
     format!(
         r#"
 <!DOCTYPE html>
-<html>
+<html lang="{}">
 <head>
-    <title>StreamNook - Sign-in Failed</title>
+    <title>{}</title>
     <style>
         body {{
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
@@ -246,14 +258,20 @@ fn render_error_html(error: &str, error_description: &str) -> String {
 <body>
     <div class="container">
         <div class="error-icon">✗</div>
-        <h1>Sign-in Failed</h1>
-        <p><strong>Error:</strong> {}</p>
+        <h1>{}</h1>
+        <p><strong>{}</strong> {}</p>
         <p>{}</p>
-        <p>Please close this tab and try again.</p>
+        <p>{}</p>
     </div>
 </body>
 </html>
 "#,
-        error, error_description
+        locale().code(),
+        t("rs-oauth-server-error-title"),
+        t("rs-oauth-server-error-heading"),
+        t("rs-oauth-server-error-label"),
+        error,
+        error_description,
+        t("rs-oauth-server-error-close"),
     )
 }

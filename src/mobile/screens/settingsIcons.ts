@@ -53,6 +53,7 @@ import {
   Film,
   Flame,
   Flashlight,
+  FlipHorizontal2,
   FolderOpen,
   Funnel,
   Gauge,
@@ -415,6 +416,10 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'Which channels': ListFilter,
   'Instant alerts': Zap,
   'How often to check': AlarmClock,
+
+  'Action notices': Megaphone,
+  'Hide strikethrough': EyeOff,
+  'Flip video horizontally': FlipHorizontal2,
 };
 
 /** Short names that mean different things in different sections ("Style",

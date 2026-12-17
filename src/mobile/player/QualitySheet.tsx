@@ -2,7 +2,7 @@
 // AppStore.availableQualities -> changeStreamQuality (the backend restarts the
 // loopback stream at the chosen quality).
 import React, { useRef, useState } from 'react';
-import { Check, Queue } from 'phosphor-react';
+import { ArrowsHorizontal, Check, Queue } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import { useStreamQueueStore } from '../../stores/streamQueueStore';
 import { MobileSheet } from '../ui/MobileSheet';
@@ -17,7 +17,7 @@ import { useT, type TranslateFn } from '../../i18n';
 const qualityLabel = (q: string, autoPlaying: string | null, t: TranslateFn): string => {
   switch (q) {
     case 'best':
-      return menuLabel(q, autoPlaying);
+      return menuLabel(q, t, autoPlaying);
     case 'audio_only':
       return t('m-quality-sheet-audio-only');
     case 'worst':
@@ -41,6 +41,8 @@ export const QualitySheet: React.FC<{ open: boolean; onClose: () => void }> = ({
   const changeStreamQuality = useAppStore((s) => s.changeStreamQuality);
   const savedQuality = useAppStore((s) => s.settings.quality);
   const autoQuality = useAppStore((s) => s.autoQuality);
+  const flipVideoHorizontal = useAppStore((s) => s.settings.video_player?.flip_video_horizontal === true);
+  const updateSettings = useAppStore((s) => s.updateSettings);
   const queueCount = useStreamQueueStore((s) => s.items.length);
   const openQueueOnExitRef = useRef(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -56,6 +58,17 @@ export const QualitySheet: React.FC<{ open: boolean; onClose: () => void }> = ({
   const openStreamQueue = () => {
     openQueueOnExitRef.current = true;
     onClose();
+  };
+
+  const toggleFlipHorizontal = () => {
+    const cur = useAppStore.getState().settings;
+    void updateSettings({
+      ...cur,
+      video_player: {
+        ...cur.video_player,
+        flip_video_horizontal: !cur.video_player?.flip_video_horizontal,
+      },
+    });
   };
 
   return (
@@ -109,7 +122,25 @@ export const QualitySheet: React.FC<{ open: boolean; onClose: () => void }> = ({
         </div>
       )}
       <SleepTimerSection />
-      <div className="mt-2 border-t border-borderSubtle pt-2">
+      <div className="mt-2 border-t border-borderSubtle pt-2 flex flex-col">
+        <button
+          type="button"
+          aria-pressed={flipVideoHorizontal}
+          onClick={toggleFlipHorizontal}
+          className="sn-touch flex w-full items-center justify-between px-2 text-[15px] text-textPrimary active:opacity-70"
+        >
+          <span className="flex items-center gap-2.5">
+            <ArrowsHorizontal size={18} className={flipVideoHorizontal ? 'text-accent' : 'text-textSecondary'} />
+            <span>{t('player-menu-flip-horizontal')}</span>
+          </span>
+          <span
+            className={`text-[13px] font-semibold ${
+              flipVideoHorizontal ? 'text-accent' : 'text-textMuted'
+            }`}
+          >
+            {flipVideoHorizontal ? t('common-on') : t('common-off')}
+          </span>
+        </button>
         <button
           type="button"
           onClick={openStreamQueue}

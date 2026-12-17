@@ -384,10 +384,10 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
               />
             )}
           </span>
-          {meta && liveLine(meta.live) ? (
+          {meta && liveLine(meta.live, t) ? (
             <span className="flex items-center gap-1.5 min-w-0 text-[12.5px] leading-4 text-textSecondary">
               <span className="w-1.5 h-1.5 shrink-0 rounded-full bg-live" aria-hidden />
-              <span className="truncate">{liveLine(meta.live)}</span>
+              <span className="truncate">{liveLine(meta.live, t)}</span>
             </span>
           ) : (
             meta && <span className="truncate text-[12.5px] leading-4 text-textMuted">@{meta.user_login}</span>

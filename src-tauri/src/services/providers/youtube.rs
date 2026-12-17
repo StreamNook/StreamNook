@@ -27,12 +27,14 @@ use crate::models::chat_layout::{
     Badge, ChatMessage, LayoutResult, MessageMetadata, MessageSegment,
 };
 use crate::models::settings::YouTubeChatView;
+use crate::services::i18n::{t, t_args};
 use crate::services::seventv_eventapi;
 use crate::services::youtube_auth_service;
 use crate::utils::capped::{capped, put_keeping, Capped};
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use base64::Engine;
+use sn_i18n::FluentValue;
 use futures::FutureExt;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -302,23 +304,23 @@ impl ChatProvider for YouTubeProvider {
     }
 
     async fn send(&self, channel: &str, text: &str, _reply_to: Option<&str>) -> Result<SendOutcome> {
-        let drop = |reason: &str| SendOutcome {
+        let drop = |reason: String| SendOutcome {
             message_id: None,
             is_sent: false,
-            drop_reason: Some(reason.to_string()),
+            drop_reason: Some(reason),
         };
         if !youtube_auth_service::is_connected() {
-            return Ok(drop("Connect your YouTube account to send"));
+            return Ok(drop(t("rs-youtube-connect-to-send")));
         }
         let Some(meta) = channel_meta(channel) else {
-            return Ok(drop("YouTube chat is still connecting. Try again in a moment"));
+            return Ok(drop(t("rs-youtube-still-connecting")));
         };
         let (Some(channel_id), Some(video_id), Some(_)) = (
             meta.user_id.as_deref(),
             meta.video_id.as_deref(),
             meta.api_key.as_deref(),
         ) else {
-            return Ok(drop("YouTube channel isn't fully resolved yet"));
+            return Ok(drop(t("rs-youtube-channel-not-resolved")));
         };
         match super::youtube_send::send_text(&meta, channel_id, video_id, text).await {
             Ok(v) => {
@@ -340,7 +342,7 @@ impl ChatProvider for YouTubeProvider {
                         }
                         super::youtube_send::SendResponse::Refused(reason) => {
                             log::warn!("[YouTube] send answered 200 without posting: {}", reason);
-                            return Ok(drop(&reason));
+                            return Ok(drop(reason));
                         }
                     };
                 // The response carries the FULL rendered message (author, id, runs).
@@ -376,7 +378,7 @@ impl ChatProvider for YouTubeProvider {
             }
             // `send_text` has already logged YouTube's full answer; the viewer gets
             // the short reason only.
-            Err(reason) => Ok(drop(&reason)),
+            Err(reason) => Ok(drop(reason)),
         }
     }
 
@@ -433,7 +435,7 @@ async fn post_innertube_authed_once(
     extra: &Value,
 ) -> std::result::Result<Value, (bool, anyhow::Error)> {
     let headers = youtube_auth_service::auth_headers()
-        .ok_or_else(|| (false, anyhow!("Sign into YouTube to do that")))?;
+        .ok_or_else(|| (false, anyhow!(t("rs-youtube-sign-in-required"))))?;
     let client_version = meta.client_version.as_deref().unwrap_or("2.20240101.00.00");
     let mut client = json!({
         "clientName": "WEB",
@@ -509,13 +511,13 @@ fn mod_ctx(meta: &YouTubeChannelMeta) -> Result<(String, String, String)> {
         meta.api_key.clone(),
     ) {
         (Some(c), Some(v), Some(k)) => Ok((c, v, k)),
-        _ => Err(anyhow!("YouTube channel isn't fully resolved yet")),
+        _ => Err(anyhow!(t("rs-youtube-channel-not-resolved"))),
     }
 }
 
 /// Delete a single chat message (the `message_id` is the live-chat item id).
 pub async fn delete_message(channel: &str, message_id: &str) -> Result<()> {
-    let meta = channel_meta(channel).ok_or_else(|| anyhow!("YouTube channel not resolved"))?;
+    let meta = channel_meta(channel).ok_or_else(|| anyhow!(t("rs-youtube-channel-not-resolved")))?;
     let (channel_id, video_id, api_key) = mod_ctx(&meta)?;
     let params = remove_message_params(message_id, &channel_id, &video_id);
     post_innertube_authed("moderate", &api_key, &meta, json!({ "params": params })).await?;
@@ -529,7 +531,7 @@ pub async fn ban_user(
     target_channel_id: &str,
     duration_seconds: Option<u32>,
 ) -> Result<()> {
-    let meta = channel_meta(channel).ok_or_else(|| anyhow!("YouTube channel not resolved"))?;
+    let meta = channel_meta(channel).ok_or_else(|| anyhow!(t("rs-youtube-channel-not-resolved")))?;
     let (channel_id, video_id, api_key) = mod_ctx(&meta)?;
     let params = if duration_seconds.is_some() {
         timeout_params(target_channel_id, &channel_id, &video_id)
@@ -542,7 +544,7 @@ pub async fn ban_user(
 
 /// Lift a hide/ban on a user (unhide), addressed by their channel id.
 pub async fn unban_user(channel: &str, target_channel_id: &str) -> Result<()> {
-    let meta = channel_meta(channel).ok_or_else(|| anyhow!("YouTube channel not resolved"))?;
+    let meta = channel_meta(channel).ok_or_else(|| anyhow!(t("rs-youtube-channel-not-resolved")))?;
     let (channel_id, video_id, api_key) = mod_ctx(&meta)?;
     let params = hide_params(target_channel_id, &channel_id, &video_id, true);
     post_innertube_authed("moderate", &api_key, &meta, json!({ "params": params })).await?;
@@ -1109,10 +1111,10 @@ async fn parse_watch_page(
         .and_then(|d| d.pointer("/contents/twoColumnWatchNextResults"))
         .is_some();
     if is_watch && !is_currently_live(html) {
-        return Err(anyhow!(
-            "'{}' isn't live right now (or its chat is unavailable)",
-            identifier
-        ));
+        return Err(anyhow!(t_args(
+            "rs-youtube-not-live",
+            &[("channel", FluentValue::from(identifier))]
+        )));
     }
 
     let live_chat_renderer = initial.as_ref().and_then(|d| {
@@ -1136,10 +1138,10 @@ async fn parse_watch_page(
             if let Some(reason) = conversation_bar_message(initial.as_ref()) {
                 return Err(anyhow!("YouTube: {}", reason));
             }
-            return Err(anyhow!(
-                "'{}' isn't live right now (or its chat is unavailable)",
-                identifier
-            ));
+            return Err(anyhow!(t_args(
+                "rs-youtube-not-live",
+                &[("channel", FluentValue::from(identifier))]
+            )));
         }
         return Ok(WatchOutcome::BrowseShell);
     };
@@ -1300,10 +1302,10 @@ async fn resolve_live_video(http: &reqwest::Client, identifier: &str) -> Result<
     // /live handed us a browse shell or a non-live upcoming waiting room. Probe
     // distinct candidate video ids from /live first, then /streams if none is live.
     let not_live = || {
-        anyhow!(
-            "'{}' isn't live right now (or its chat is unavailable)",
-            identifier
-        )
+        anyhow!(t_args(
+            "rs-youtube-not-live",
+            &[("channel", FluentValue::from(identifier))]
+        ))
     };
     let mut candidates = candidate_video_ids(&html, 5);
     let probe = |vids: Vec<String>| async move {
@@ -2378,7 +2380,10 @@ fn parse_gift_redemption(r: &Value, channel_key: &str) -> ChatMessage {
     // The runs read "was gifted a membership by <gifter>", so the recipient's
     // name has to be prepended for the line to make sense on its own.
     let system = if plain.is_empty() {
-        format!("{} was gifted a membership", display)
+        t_args(
+            "rs-youtube-gifted-membership",
+            &[("name", FluentValue::from(display))],
+        )
     } else {
         format!("{} {}", display, plain)
     };
@@ -2448,9 +2453,15 @@ fn parse_paid(r: &Value, channel_key: &str, kind: &str) -> ChatMessage {
         .unwrap_or("");
     let (currency, amount_num) = parse_money(amount_str);
     let label = if kind == "supersticker" {
-        format!("Super Sticker · {}", amount_str)
+        t_args(
+            "rs-youtube-super-sticker",
+            &[("amount", FluentValue::from(amount_str))],
+        )
     } else {
-        format!("Super Chat · {}", amount_str)
+        t_args(
+            "rs-youtube-super-chat",
+            &[("amount", FluentValue::from(amount_str))],
+        )
     };
     // The user's comment (empty for many super chats / all stickers).
     let (segments, comment) = parse_runs(r.get("message"));
@@ -2466,7 +2477,23 @@ fn parse_paid(r: &Value, channel_key: &str, kind: &str) -> ChatMessage {
         .pointer("/authorName/simpleText")
         .and_then(|x| x.as_str())
         .unwrap_or("");
-    let system = format!("{} from {}", label, display);
+    let system = if kind == "supersticker" {
+        t_args(
+            "rs-youtube-super-sticker-from",
+            &[
+                ("amount", FluentValue::from(amount_str)),
+                ("name", FluentValue::from(display)),
+            ],
+        )
+    } else {
+        t_args(
+            "rs-youtube-super-chat-from",
+            &[
+                ("amount", FluentValue::from(amount_str)),
+                ("name", FluentValue::from(display)),
+            ],
+        )
+    };
     let mut msg = base_message(r, channel_key, segments, plain, color, Some((kind, system)));
     // Activity-feed fields: the amount (currency + number) + the raw comment, so the
     // feed shows the value pill + the message (the producer reads these `sc-*` tags).
@@ -2520,7 +2547,7 @@ fn parse_membership(r: &Value, channel_key: &str) -> ChatMessage {
     let milestone = runs_text(r.get("headerPrimaryText"));
     let header = runs_text(r.get("headerSubtext"))
         .or_else(|| milestone.clone())
-        .unwrap_or_else(|| "New member".to_string());
+        .unwrap_or_else(|| t("rs-youtube-new-member"));
     let (segments, plain) = parse_runs(r.get("message"));
     // A milestone's own comment is a chat line like any other: the channel's
     // 7TV emotes apply to it too.
@@ -2547,20 +2574,34 @@ fn parse_membership(r: &Value, channel_key: &str) -> ChatMessage {
 fn parse_gift_membership(r: &Value, channel_key: &str) -> ChatMessage {
     // The announcement header lives under a nested membership renderer.
     let inner = r.pointer("/header/liveChatSponsorshipsHeaderRenderer");
-    let primary = runs_text(inner.and_then(|h| h.get("primaryText")))
-        .unwrap_or_else(|| "gifted memberships".to_string());
+    let raw_primary = runs_text(inner.and_then(|h| h.get("primaryText")));
     // YouTube embeds the count in the header text ("Gifted 5 memberships" /
     // "Sent 1 <channel> gift memberships"); the count is the first integer (it
     // precedes the channel name), so pull that out for the activity row.
-    let count = primary
-        .split(|c: char| !c.is_ascii_digit())
-        .find_map(|w| w.parse::<u64>().ok())
+    let count = raw_primary
+        .as_deref()
+        .and_then(|p| {
+            p.split(|c: char| !c.is_ascii_digit())
+                .find_map(|w| w.parse::<u64>().ok())
+        })
         .unwrap_or(1);
     let display = inner
         .and_then(|h| h.pointer("/authorName/simpleText"))
         .and_then(|x| x.as_str())
         .unwrap_or("");
-    let system = format!("{} {}", display, primary);
+    let (primary, system) = match raw_primary {
+        Some(p) => {
+            let sys = format!("{} {}", display, p);
+            (p, sys)
+        }
+        None => (
+            t("rs-youtube-gifted-memberships"),
+            t_args(
+                "rs-youtube-gifted-memberships-by",
+                &[("name", FluentValue::from(display))],
+            ),
+        ),
+    };
     let segs = vec![MessageSegment::Text { content: primary.clone() }];
     // Build off the inner header (it carries the gifter's name/badges/id).
     let mut msg = base_message(
@@ -2912,7 +2953,7 @@ fn parse_badges(author_badges: Option<&Value>) -> Vec<Badge> {
                 image_url_2x: None,
                 image_url_4x: None,
                 title: Some(if tooltip.is_empty() {
-                    "Member".to_string()
+                    t("rs-youtube-badge-member")
                 } else {
                     tooltip.to_string()
                 }),
@@ -2935,7 +2976,11 @@ fn parse_badges(author_badges: Option<&Value>) -> Vec<Badge> {
                 image_url_2x: None,
                 image_url_4x: None,
                 title: Some(if tooltip.is_empty() {
-                    name.to_string()
+                    match icon {
+                        "MODERATOR" => t("rs-youtube-badge-moderator"),
+                        "VERIFIED" => t("rs-youtube-badge-verified"),
+                        _ => t("rs-youtube-badge-owner"),
+                    }
                 } else {
                     tooltip.to_string()
                 }),

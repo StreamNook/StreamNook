@@ -1,4 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { TranslateFn } from '../i18n';
+import type { AppFormatter } from '../i18n/format';
 
 function canDecode(codec: string): boolean {
   try {
@@ -32,9 +34,9 @@ export function missingTwitchCodecs(
 }
 
 /// The words the player shows once when `missingTwitchCodecs` is not empty.
-export function missingCodecsWords(missing: string[]): string {
-  const names = missing.join(' and ');
-  return `This build's video engine can't decode ${names}, which Twitch video uses, so streams stay black. A build made from source needs a CEF built with proprietary codecs (see the README).`;
+export function missingCodecsWords(missing: string[], t: TranslateFn, fmt: AppFormatter): string {
+  const names = fmt.list(missing);
+  return t('codec-preference-missing-codecs', { codecs: names });
 }
 
 /// Probe what this machine can actually decode and tell the Rust resolver which

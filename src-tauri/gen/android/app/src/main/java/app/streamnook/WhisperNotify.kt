@@ -67,7 +67,8 @@ object WhisperNotifier {
 
   private fun notifId(key: String) = "whisper:$key".hashCode()
 
-  private fun me() = Person.Builder().setName("You").build()
+  private fun me(context: Context) =
+    Person.Builder().setName(AppLocale.getString(context, R.string.sn_notify_you)).build()
 
   /** Best effort: a missing picture costs the face, never the notification.
    *  The URL comes from the core's own whisper inbox, never a push. */
@@ -86,11 +87,11 @@ object WhisperNotifier {
     if (item.key.isEmpty() || !claim(item.id)) return
     try {
       val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      NotifyChannels.ensure(nm)
+      NotifyChannels.ensure(context, nm)
       // Earlier lines stay only while they are still unread in the app: the
       // core counts this one too, so 1 means everything before it was read.
       val style = (if (item.unread > 1) existingStyle(nm, item.key) else null)
-        ?: NotificationCompat.MessagingStyle(me())
+        ?: NotificationCompat.MessagingStyle(me(context))
       style.setConversationTitle(null)
       style.setGroupConversation(false)
       style.addMessage(NotificationCompat.MessagingStyle.Message(item.text, item.atMs, sender(item)))
@@ -120,7 +121,7 @@ object WhisperNotifier {
       val who = item.name.ifEmpty { item.login }
       val failed = NotificationCompat.Builder(context, NotifyChannels.WHISPERS)
         .setSmallIcon(R.drawable.ic_stat_notify)
-        .setContentTitle("Your reply to $who was not sent")
+        .setContentTitle(AppLocale.getString(context, R.string.sn_whisper_reply_failed_title, who))
         .setContentText(reason)
         .setStyle(NotificationCompat.BigTextStyle().bigText(reason))
         .setAutoCancel(true)
@@ -135,7 +136,7 @@ object WhisperNotifier {
   private fun update(context: Context, item: Item, change: (NotificationCompat.MessagingStyle) -> Unit) {
     try {
       val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      val style = existingStyle(nm, item.key) ?: NotificationCompat.MessagingStyle(me())
+      val style = existingStyle(nm, item.key) ?: NotificationCompat.MessagingStyle(me(context))
       change(style)
       trim(style)
       nm.notify(notifId(item.key), build(context, item, style, alert = false))
@@ -216,8 +217,9 @@ object WhisperNotifier {
       reply,
       PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
-    val input = RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build()
-    val action = NotificationCompat.Action.Builder(R.drawable.ic_stat_notify, "Reply", replyPending)
+    val replyLabel = AppLocale.getString(context, R.string.sn_whisper_reply_action)
+    val input = RemoteInput.Builder(KEY_REPLY).setLabel(replyLabel).build()
+    val action = NotificationCompat.Action.Builder(R.drawable.ic_stat_notify, replyLabel, replyPending)
       .addRemoteInput(input)
       .setAllowGeneratedReplies(false)
       .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
@@ -271,7 +273,7 @@ class WhisperReplyReceiver : BroadcastReceiver() {
       atMs = System.currentTimeMillis(),
     )
     if (text.isEmpty() || item.userId.isEmpty()) {
-      WhisperNotifier.replyFailed(context, item, "Type a message to send.")
+      WhisperNotifier.replyFailed(context, item, AppLocale.getString(context, R.string.sn_whisper_reply_empty))
       return
     }
     val app = context.applicationContext
@@ -291,7 +293,7 @@ class WhisperReplyReceiver : BroadcastReceiver() {
           )
         } catch (e: Throwable) {
           Log.e(NotifyRenderer.TAG, "whisper reply JNI failed", e)
-          "Failed to send message. Please try again."
+          AppLocale.getString(app, R.string.sn_whisper_reply_send_failed)
         }
         Log.i(NotifyRenderer.TAG, "whisper reply -> ${if (reason.isEmpty()) "sent" else "not sent"}")
         if (reason.isEmpty()) {

@@ -1,3 +1,4 @@
+import type { TranslateFn } from '../i18n';
 import type { AdSource } from '../stores/AppStore';
 import type { PlaybackStreamStatus } from '../stores/playbackStatus';
 import { qualitiesEquivalent } from './quality';
@@ -11,47 +12,51 @@ export interface AdNote {
   extra: string | null;
 }
 
-const NO_SOURCE_BODY = "Ad-Free couldn't reach a clean source for this stream.";
-
-function qualityLine(activeQuality: string | null | undefined, preferred: string | null | undefined): string | null {
+function qualityLine(
+  activeQuality: string | null | undefined,
+  preferred: string | null | undefined,
+  t: TranslateFn,
+): string | null {
   if (!activeQuality || !preferred || qualitiesEquivalent(preferred, activeQuality)) return null;
-  return `Playing ${activeQuality}. ${preferred} isn't offered on this stream.`;
+  return t('ad-note-quality-fallback', { active: activeQuality, preferred });
 }
 
-function core(adSource: AdSource, live: PlaybackStreamStatus | null): Omit<AdNote, 'extra'> {
+function core(adSource: AdSource, live: PlaybackStreamStatus | null, t: TranslateFn): Omit<AdNote, 'extra'> {
   if (adSource.entitled || live?.state === 'not-needed') {
     const turbo = adSource.entitled ? adSource.mode === 'turbo' : live?.reason === 'turbo';
     return {
       tone: 'good',
-      title: turbo ? 'Ad-free via Twitch Turbo' : 'Ad-free via your subscription',
-      body: 'Playing straight from Twitch.',
+      title: turbo ? t('ad-note-turbo-title') : t('ad-note-sub-title'),
+      body: t('ad-note-direct-twitch-body'),
     };
   }
   if (live?.state === 'off' || live?.state === 'paused') {
-    return { tone: 'neutral', title: 'Direct stream', body: 'Ad-Free is off, so ads may appear.' };
+    return { tone: 'neutral', title: t('ad-note-direct-title'), body: t('ad-note-direct-off-body') };
   }
   if (adSource.mode !== 'plugin') {
-    return { tone: 'neutral', title: 'Direct stream', body: 'Ads may appear on this stream.' };
+    return { tone: 'neutral', title: t('ad-note-direct-title'), body: t('ad-note-direct-ads-body') };
   }
   if (live?.state === 'exposed') {
     return {
       tone: 'warn',
-      title: 'Ads may show',
-      body: live.reason === 'showing-ad' ? 'An ad got through on this break.' : NO_SOURCE_BODY,
+      title: t('ad-note-ads-may-show'),
+      body: live.reason === 'showing-ad' ? t('ad-note-ad-got-through') : t('ad-note-no-source'),
     };
   }
   if (live?.state === 'protected') {
-    if (live.via === 'backup') return { tone: 'good', title: 'Ad-free', body: 'Ad break skipped.' };
+    if (live.via === 'backup') {
+      return { tone: 'good', title: t('ad-note-ad-free'), body: t('ad-note-break-skipped') };
+    }
     return {
       tone: 'good',
-      title: 'Ad-free',
-      body: live.via === 'own' ? 'Ads are blocked through your own proxy.' : 'Ads are blocked on this stream.',
+      title: t('ad-note-ad-free'),
+      body: live.via === 'own' ? t('ad-note-own-proxy-body') : t('ad-note-blocked-body'),
     };
   }
   if (!live && adSource.reason === 'no-source') {
-    return { tone: 'warn', title: 'Ads may show', body: NO_SOURCE_BODY };
+    return { tone: 'warn', title: t('ad-note-ads-may-show'), body: t('ad-note-no-source') };
   }
-  return { tone: 'good', title: 'Ad-free', body: 'Ads are blocked on this stream.' };
+  return { tone: 'good', title: t('ad-note-ad-free'), body: t('ad-note-blocked-body') };
 }
 
 export function adNote(
@@ -59,19 +64,28 @@ export function adNote(
   live: PlaybackStreamStatus | null,
   activeQuality: string | null | undefined,
   preferred: string | null | undefined,
+  t: TranslateFn,
 ): AdNote {
-  return { ...core(adSource, live), extra: qualityLine(activeQuality, preferred) };
+  return { ...core(adSource, live, t), extra: qualityLine(activeQuality, preferred, t) };
 }
 
-export function statsSourceLabel(adSource: AdSource, live: PlaybackStreamStatus | null): string {
+export function statsSourceLabel(
+  adSource: AdSource,
+  live: PlaybackStreamStatus | null,
+  t: TranslateFn,
+): string {
   if (adSource.entitled || live?.state === 'not-needed') {
     const turbo = adSource.entitled ? adSource.mode === 'turbo' : live?.reason === 'turbo';
-    return turbo ? 'Turbo (direct)' : 'Sub (direct)';
+    return turbo ? t('ad-note-stats-turbo') : t('ad-note-stats-sub');
   }
-  if (live?.state === 'off' || live?.state === 'paused' || adSource.mode !== 'plugin') return 'Direct (ads)';
-  const note = core(adSource, live);
-  if (note.tone === 'warn') return 'Ads may show';
-  return live?.state === 'protected' && live.via === 'backup' ? 'Ad-free (backup)' : 'Ad-free';
+  if (live?.state === 'off' || live?.state === 'paused' || adSource.mode !== 'plugin') {
+    return t('ad-note-stats-direct-ads');
+  }
+  const note = core(adSource, live, t);
+  if (note.tone === 'warn') return t('ad-note-ads-may-show');
+  return live?.state === 'protected' && live.via === 'backup'
+    ? t('ad-note-stats-ad-free-backup')
+    : t('ad-note-ad-free');
 }
 
 export const NOTE_RESHOW_MIN_GAP_MS = 60_000;

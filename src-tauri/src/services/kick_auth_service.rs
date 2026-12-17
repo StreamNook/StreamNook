@@ -17,10 +17,12 @@
 //! The token is cached in memory and sealed to `.kick_token` (see `token_vault`),
 //! so a login survives restarts.
 
+use crate::services::i18n;
 use crate::services::token_vault::CachedCredential;
 use anyhow::{anyhow, Result};
 use base64::Engine;
 use sha2::{Digest, Sha256};
+use sn_i18n::FluentValue;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -435,8 +437,8 @@ pub async fn begin_auth() -> Result<(String, PendingAuth)> {
 /// Wait for the redirect on whichever route delivers it, exchange the code, and
 /// store the token.
 pub async fn finish_auth(pending: PendingAuth) -> Result<()> {
-    let cid = client_id().ok_or_else(|| anyhow!("Kick app not configured"))?;
-    let secret = client_secret().ok_or_else(|| anyhow!("Kick app not configured"))?;
+    let cid = client_id().ok_or_else(|| anyhow!("{}", i18n::t("rs-kick-auth-not-configured")))?;
+    let secret = client_secret().ok_or_else(|| anyhow!("{}", i18n::t("rs-kick-auth-not-configured")))?;
 
     let PendingAuth {
         listener,
@@ -444,7 +446,7 @@ pub async fn finish_auth(pending: PendingAuth) -> Result<()> {
         verifier,
         state,
     } = pending;
-    let closed = || anyhow!("The Kick sign-in window closed before it finished.");
+    let closed = || anyhow!("{}", i18n::t("rs-kick-auth-window-closed"));
     let wait = async move {
         match listener {
             Some(listener) => tokio::select! {
@@ -457,9 +459,9 @@ pub async fn finish_auth(pending: PendingAuth) -> Result<()> {
 
     let (code, got_state) = timeout(Duration::from_secs(180), wait)
         .await
-        .map_err(|_| anyhow!("Kick login timed out (no redirect received)"))??;
+        .map_err(|_| anyhow!("{}", i18n::t("rs-kick-auth-timed-out")))??;
     if got_state != state {
-        return Err(anyhow!("Kick login state mismatch, aborting"));
+        return Err(anyhow!("{}", i18n::t("rs-kick-auth-state-mismatch")));
     }
     exchange_code(cid, secret, &verifier, &code).await
 }
@@ -470,9 +472,7 @@ pub async fn connect() -> Result<()> {
     // is the only route and its absence is fatal. Say which, and say where the
     // flow that does not need it lives.
     if pending.listener.is_none() {
-        return Err(anyhow!(
-            "Kick sign-in in your browser needs port 3000, which something else on this computer is using. Connect Kick from Settings instead, which does not need it."
-        ));
+        return Err(anyhow!("{}", i18n::t("rs-kick-auth-port-busy")));
     }
     open_in_browser(&auth_url)?;
     finish_auth(pending).await
@@ -497,7 +497,16 @@ async fn exchange_code(cid: &str, secret: &str, verifier: &str, code: &str) -> R
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
-        return Err(anyhow!("Kick token exchange failed (HTTP {}): {}", status, body));
+        return Err(anyhow!(
+            "{}",
+            i18n::t_args(
+                "rs-kick-auth-token-exchange-failed",
+                &[
+                    ("status", FluentValue::from(status.to_string())),
+                    ("body", FluentValue::from(body)),
+                ],
+            )
+        ));
     }
     let tr: TokenResponse = resp.json().await?;
     let identity = fetch_identity(&tr.access_token).await;
@@ -547,7 +556,11 @@ async fn accept_redirect(listener: TcpListener) -> Result<(String, String)> {
             .and_then(|rest| rest.split_whitespace().next())
             .unwrap_or("");
         let (code, state) = code_and_state(query);
-        let html ="<!doctype html><html><body style=\"font-family:system-ui,sans-serif;background:#0e0e10;color:#efeff1;text-align:center;padding-top:80px\"><h2>Kick connected to StreamNook ✓</h2><p>You can close this tab and return to the app.</p></body></html>";
+        let html = format!(
+            "<!doctype html><html><body style=\"font-family:system-ui,sans-serif;background:#0e0e10;color:#efeff1;text-align:center;padding-top:80px\"><h2>{}</h2><p>{}</p></body></html>",
+            i18n::t("rs-kick-auth-callback-title"),
+            i18n::t("rs-kick-auth-callback-body"),
+        );
         let resp = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
             html.len(),
@@ -556,7 +569,7 @@ async fn accept_redirect(listener: TcpListener) -> Result<(String, String)> {
         let _ = stream.write_all(resp.as_bytes()).await;
         let _ = stream.flush().await;
         if code.is_empty() {
-            return Err(anyhow!("Kick redirect carried no authorization code"));
+            return Err(anyhow!("{}", i18n::t("rs-kick-auth-no-code")));
         }
         return Ok((code, state));
     }
@@ -568,8 +581,15 @@ fn open_in_browser(url: &str) -> Result<()> {
     // consent leg could never even START off Windows. The quoting hazard that
     // forced rundll32 (and the reason `cmd /C start` is wrong) is documented on
     // `platform::browser::open_in_browser`.
-    crate::platform::browser::open_in_browser(url)
-        .map_err(|e| anyhow!("couldn't open the browser for Kick login: {}", e))
+    crate::platform::browser::open_in_browser(url).map_err(|e| {
+        anyhow!(
+            "{}",
+            i18n::t_args(
+                "rs-kick-auth-open-browser-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        )
+    })
 }
 
 // --- App access token (client credentials) ---------------------------------

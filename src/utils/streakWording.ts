@@ -1,1 +1,4 @@
-export const streakWording = (count: number): string => `${count}-stream watch streak`;
+import type { TranslateFn } from '../i18n';
+
+export const streakWording = (count: number, t: TranslateFn): string =>
+  t('streak-wording-watch-streak', { count });

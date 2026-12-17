@@ -3228,13 +3228,19 @@ pub async fn fetch_live_archive(login: &str) -> Result<Option<LiveArchive>> {
 /// subscriber-only recording, say), which the raw "VOD usher returned 403
 /// Forbidden" never said. Any other failure keeps its own words.
 pub fn rewind_refusal(channel: &str, archive: &LiveArchive, err: &str) -> String {
+    use crate::services::i18n::t_args;
+    use sn_i18n::FluentValue;
     if err.contains("usher returned 403") {
         if archive.restriction.is_some() {
-            return format!(
-                "{channel} limits who can watch its recordings, and Twitch won't play this one for your account, so it can't be rewound here."
+            return t_args(
+                "rs-twitch-resolver-rewind-restricted",
+                &[("channel", FluentValue::from(channel))],
             );
         }
-        return format!("Twitch refused {channel}'s recording for your account, so it can't be rewound here.");
+        return t_args(
+            "rs-twitch-resolver-rewind-refused",
+            &[("channel", FluentValue::from(channel))],
+        );
     }
     err.to_string()
 }

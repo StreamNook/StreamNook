@@ -18,6 +18,7 @@ use std::sync::OnceLock;
 
 use regex::{Regex, RegexBuilder};
 use serde_json::Value;
+use sn_i18n::FluentValue;
 
 use super::facts::{fold, nfc, Facts, RowKind};
 use super::provider_facts::{is_twitch_account, PlatformId};
@@ -26,6 +27,7 @@ use crate::models::automations::{
     Platform, Rule, RunState, TextMatch, Trigger, MAX_ENGINE_CHATS, REGEX_SIZE_LIMIT,
 };
 use crate::services::chat_rules::channel_filter_key;
+use crate::services::i18n::{t, t_args};
 
 /// Trigger families with a running rule: chat rows (messages, mentions,
 /// first messages, channel events). Later phases add whispers, timers and
@@ -46,6 +48,11 @@ pub const TWITCH: &str = "twitch";
 
 /// The row of a rule a newer StreamNook wrote.
 pub const NEWER_BUILD: &str = "Made in a newer StreamNook";
+
+/// Localized words for a rule a newer StreamNook wrote.
+pub fn newer_build_words() -> String {
+    t("rs-compile-newer-build")
+}
 
 /// How a running rule acts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,7 +90,7 @@ pub enum TextTest {
 }
 
 impl TextTest {
-    pub fn build(text: &TextMatch) -> Result<TextTest, &'static str> {
+    pub fn build(text: &TextMatch) -> Result<TextTest, String> {
         let cs = text.case_sensitive;
         if text.pattern.trim().is_empty() {
             return Ok(TextTest::Never);
@@ -97,8 +104,8 @@ impl TextTest {
                     .size_limit(REGEX_SIZE_LIMIT)
                     .build()
                     .map_err(|e| match e {
-                        regex::Error::CompiledTooBig(_) => "This pattern is too large to run",
-                        _ => "This isn't a valid regular expression",
+                        regex::Error::CompiledTooBig(_) => t("rs-compile-regex-too-large"),
+                        _ => t("rs-compile-regex-invalid"),
                     })?,
             ),
             MatchMode::AnyWord => TextTest::AnyWord { words: words(), cs },
@@ -382,7 +389,7 @@ pub fn compile_with(input: &CompileInput, platforms: &[PlatformId]) -> Compiled 
                     position,
                     id: text_field(raw, "id"),
                     name: text_field(raw, "name"),
-                    reason: NEWER_BUILD.to_string(),
+                    reason: t("rs-compile-newer-build"),
                 });
                 continue;
             }
@@ -463,7 +470,7 @@ pub fn compile_with(input: &CompileInput, platforms: &[PlatformId]) -> Compiled 
                 Ok(test) => test,
                 Err(why) => {
                     if held.is_none() {
-                        held = Some(why.to_string());
+                        held = Some(why);
                     }
                     TextTest::Never
                 }
@@ -472,7 +479,7 @@ pub fn compile_with(input: &CompileInput, platforms: &[PlatformId]) -> Compiled 
                 Ok(test) => test,
                 Err(why) => {
                     if held.is_none() {
-                        held = Some(why.to_string());
+                        held = Some(why);
                     }
                     TextTest::Never
                 }
@@ -480,7 +487,7 @@ pub fn compile_with(input: &CompileInput, platforms: &[PlatformId]) -> Compiled 
             _ => TextTest::Never,
         };
         if held.is_none() && rule.is_live_rule() && these_keys.is_empty() {
-            held = Some("Pick a channel to watch".to_string());
+            held = Some(t("rs-compile-pick-channel"));
         }
         let mode = if rule.enabled && held.is_none() { mode_for(out.run, rule.live) } else { None };
         let outward = rule.actions.iter().any(Action::is_outward);
@@ -615,8 +622,6 @@ pub fn compile_with(input: &CompileInput, platforms: &[PlatformId]) -> Compiled 
     out
 }
 
-const NOT_MAIN: &str = "Waiting for @{login} to be your main account";
-
 /// "Waiting for @x to be your main account" for a Whisper trigger or a
 /// Command, Whisper or moderation action whose acting account is not the
 /// registry's primary (D268). `None` when no such feature is used.
@@ -641,7 +646,10 @@ fn main_account_hold(rule: &Rule, primary: Option<&str>, out: &Compiled) -> Opti
     }
     match primary {
         Some(p) if p == actor.id => None,
-        _ => Some(NOT_MAIN.replace("{login}", &known_login(out, &actor.id, &actor.login))),
+        _ => {
+            let login = known_login(out, &actor.id, &actor.login);
+            Some(t_args("rs-compile-waiting-main", &[("login", FluentValue::from(login.as_str()))]))
+        }
     }
 }
 
@@ -698,14 +706,11 @@ fn known_login(compiled: &Compiled, id: &str, stored: &str) -> String {
 
 fn sign_in(login: &str) -> String {
     if login.is_empty() {
-        "Sign in with this rule's account to run it".to_string()
+        t("rs-compile-sign-in-generic")
     } else {
-        format!("Sign in as @{login} to run this rule")
+        t_args("rs-compile-sign-in-as", &[("login", FluentValue::from(login))])
     }
 }
-
-/// Words when Only while live is on for a rule that names another platform.
-const NO_LIVE_ELSEWHERE: &str = "Only Twitch tells StreamNook when a stream is live; turn Only while live off";
 
 fn platform_id<'a>(platforms: &'a [PlatformId], provider: &str) -> Option<&'a PlatformId> {
     platforms.iter().find(|p| p.provider == provider)
@@ -715,11 +720,17 @@ fn platform_id<'a>(platforms: &'a [PlatformId], provider: &str) -> Option<&'a Pl
 /// is connected, or another one is (D277: the id must be the rule's).
 fn sender_held(platforms: &[PlatformId], rule: &Rule) -> Option<String> {
     let provider = rule.send_as.provider.trim().to_ascii_lowercase();
-    let label = Platform::parse(&provider).map_or("that platform", |p| p.label());
+    let known = Platform::parse(&provider).map(|p| p.label());
     match platform_id(platforms, &provider) {
-        None => Some(format!("Connect {label} to run this rule")),
+        None => Some(match known {
+            Some(label) => t_args("rs-compile-connect-platform", &[("platform", FluentValue::from(label))]),
+            None => t("rs-compile-connect-unknown-platform"),
+        }),
         Some(me) if me.id == rule.send_as.id => None,
-        Some(_) => Some(format!("{label} is signed in as another account")),
+        Some(_) => Some(match known {
+            Some(label) => t_args("rs-compile-platform-other-account", &[("platform", FluentValue::from(label))]),
+            None => t("rs-compile-unknown-platform-other-account"),
+        }),
     }
 }
 
@@ -728,11 +739,14 @@ fn sender_held(platforms: &[PlatformId], rule: &Rule) -> Option<String> {
 fn platforms_held(rule: &Rule, platforms: &[PlatformId]) -> Option<String> {
     for platform in &rule.only_if.platforms {
         if *platform != Platform::Twitch && platform_id(platforms, platform.as_str()).is_none() {
-            return Some(format!("Waiting for your {} account", platform.label()));
+            return Some(t_args(
+                "rs-compile-waiting-platform-account",
+                &[("platform", FluentValue::from(platform.label()))],
+            ));
         }
     }
     if rule.only_if.only_live && rule.only_if.platforms.iter().any(|p| *p != Platform::Twitch) {
-        return Some(NO_LIVE_ELSEWHERE.to_string());
+        return Some(t("rs-compile-only-twitch-live"));
     }
     None
 }
@@ -766,93 +780,119 @@ fn push_unique(list: &mut Vec<String>, value: &str) {
 
 /// The one line a rule's row shows: when, where, while, then what it does.
 pub fn summarize(rule: &Rule) -> String {
-    let mut out = when_words(&rule.when);
-    if rule.is_badge_rule() {
-        out.push_str(" in your channel");
-    } else if rule.is_own_event_rule() {
-        // The words already say whose channel.
-    } else if let Trigger::LiveChange { online } = &rule.when {
-        out = live_words(*online, &rule.only_if.channels);
+    let mut condition = if let Trigger::LiveChange { online } = &rule.when {
+        live_words(*online, &rule.only_if.channels)
     } else {
-        out.push_str(&where_words(&rule.only_if.channels));
-    }
+        let when = when_words(&rule.when);
+        if rule.is_badge_rule() {
+            t_args("rs-compile-scope-own", &[("when", FluentValue::from(when.as_str()))])
+        } else if rule.is_own_event_rule() {
+            // The words already say whose channel.
+            when
+        } else {
+            with_scope(&when, &rule.only_if.channels)
+        }
+    };
     if rule.only_if.only_live {
-        out.push_str(" while you're live");
+        condition = t_args("rs-compile-while-live", &[("when", FluentValue::from(condition.as_str()))]);
     }
     if rule.only_if.only_away {
-        out.push_str(" while you're away");
+        condition = t_args("rs-compile-while-away", &[("when", FluentValue::from(condition.as_str()))]);
     }
-    out.push_str(": ");
-    out.push_str(&action_words(&rule.actions));
-    out
+    let actions = action_words(&rule.actions);
+    t_args(
+        "rs-compile-summary",
+        &[
+            ("when", FluentValue::from(condition.as_str())),
+            ("actions", FluentValue::from(actions.as_str())),
+        ],
+    )
 }
 
-fn mode_words(mode: MatchMode) -> &'static str {
-    match mode {
-        MatchMode::AnyWord => "has any of the words",
-        MatchMode::AllWords => "has all of the words",
-        MatchMode::Phrase => "has the phrase",
-        MatchMode::Contains => "contains",
-        MatchMode::StartsWith => "starts with",
-        MatchMode::Exact => "is exactly",
-        MatchMode::Regex => "matches",
+fn duration_words(seconds: u32) -> String {
+    if seconds % 3600 == 0 && seconds >= 3600 {
+        t_args("rs-compile-duration-hours", &[("count", FluentValue::from(i64::from(seconds / 3600)))])
+    } else if seconds % 60 == 0 && seconds >= 60 {
+        t_args("rs-compile-duration-minutes", &[("count", FluentValue::from(i64::from(seconds / 60)))])
+    } else {
+        t_args("rs-compile-duration-seconds", &[("count", FluentValue::from(i64::from(seconds)))])
     }
 }
 
-fn event_name(kind: EventKind) -> &'static str {
-    match kind {
-        EventKind::Sub => "a new sub",
-        EventKind::Resub => "a resub",
-        EventKind::Gift => "a gifted sub",
-        EventKind::GiftBomb => "a batch of gifted subs",
-        EventKind::Raid => "a raid",
-        EventKind::Cheer => "a cheer",
-        EventKind::Announcement => "an announcement",
-        EventKind::SuperChat => "a Super Chat",
-        EventKind::SuperSticker => "a Super Sticker",
-        EventKind::Membership => "a new member",
-        EventKind::MemberGift => "gifted memberships",
-        EventKind::TikTokGift => "a TikTok gift",
-        EventKind::TikTokFollow => "a TikTok follow",
-        EventKind::TikTokShare => "a TikTok share",
-    }
+fn event_name(kind: EventKind) -> String {
+    t(match kind {
+        EventKind::Sub => "rs-compile-event-sub",
+        EventKind::Resub => "rs-compile-event-resub",
+        EventKind::Gift => "rs-compile-event-gift",
+        EventKind::GiftBomb => "rs-compile-event-gift-bomb",
+        EventKind::Raid => "rs-compile-event-raid",
+        EventKind::Cheer => "rs-compile-event-cheer",
+        EventKind::Announcement => "rs-compile-event-announcement",
+        EventKind::SuperChat => "rs-compile-event-super-chat",
+        EventKind::SuperSticker => "rs-compile-event-super-sticker",
+        EventKind::Membership => "rs-compile-event-membership",
+        EventKind::MemberGift => "rs-compile-event-member-gift",
+        EventKind::TikTokGift => "rs-compile-event-tiktok-gift",
+        EventKind::TikTokFollow => "rs-compile-event-tiktok-follow",
+        EventKind::TikTokShare => "rs-compile-event-tiktok-share",
+    })
 }
 
 fn when_words(when: &Trigger) -> String {
     match when {
         Trigger::Message { text } => {
             let pattern: String = text.pattern.trim().chars().take(40).collect();
-            format!("When a message {} \"{pattern}\"", mode_words(text.mode))
+            t_args(
+                match text.mode {
+                    MatchMode::AnyWord => "rs-compile-when-msg-any-word",
+                    MatchMode::AllWords => "rs-compile-when-msg-all-words",
+                    MatchMode::Phrase => "rs-compile-when-msg-phrase",
+                    MatchMode::Contains => "rs-compile-when-msg-contains",
+                    MatchMode::StartsWith => "rs-compile-when-msg-starts-with",
+                    MatchMode::Exact => "rs-compile-when-msg-exact",
+                    MatchMode::Regex => "rs-compile-when-msg-regex",
+                },
+                &[("pattern", FluentValue::from(pattern.as_str()))],
+            )
         }
-        Trigger::Mention { replies_too: true } => "When someone mentions you or replies to you".to_string(),
-        Trigger::Mention { replies_too: false } => "When someone mentions you".to_string(),
-        Trigger::FirstMessage {} => "When someone chats for the first time".to_string(),
+        Trigger::Mention { replies_too: true } => t("rs-compile-when-mention-or-reply"),
+        Trigger::Mention { replies_too: false } => t("rs-compile-when-mention"),
+        Trigger::FirstMessage {} => t("rs-compile-when-first-message"),
         Trigger::ChannelEvent { events, .. } => {
-            let names: Vec<String> = events.iter().map(|e| event_name(*e).to_string()).collect();
+            let names: Vec<String> = events.iter().map(|e| event_name(*e)).collect();
             if names.is_empty() {
-                "On a channel event".to_string()
+                t("rs-compile-when-channel-event-any")
             } else {
-                format!("On {}", list_words(&names, "or"))
+                let joined = list_words(&names, true);
+                t_args("rs-compile-when-channel-event", &[("events", FluentValue::from(joined.as_str()))])
             }
         }
-        Trigger::Whisper { .. } => "When someone you've whispered with whispers you".to_string(),
-        Trigger::Timer { every_seconds, .. } => format!("Every {}", crate::services::account_automations::timers::every_words(*every_seconds)),
-        Trigger::Clock { at, .. } => format!("At {}", at.trim()),
-        Trigger::Uptime { seconds, .. } => format!("When the stream reaches {}", crate::services::account_automations::timers::every_words(*seconds)),
-        Trigger::Delay { seconds } => format!("{} after the chat opens", crate::services::account_automations::timers::every_words(*seconds)),
-        Trigger::Follow {} => "When someone follows you".to_string(),
-        Trigger::RewardRedeemed { reward_id: Some(_) } => "When someone redeems one of your rewards".to_string(),
-        Trigger::RewardRedeemed { reward_id: None } => "When someone redeems any of your rewards".to_string(),
-        Trigger::PollStarted {} => "When you start a poll".to_string(),
-        Trigger::PredictionStarted {} => "When you start a prediction".to_string(),
-        Trigger::LiveChange { online: true } => "When a channel goes live".to_string(),
-        Trigger::LiveChange { online: false } => "When a channel goes offline".to_string(),
-        Trigger::BadgeDrop { on, .. } => match on {
-            BadgeLeg::Announced => "When a new Twitch badge is announced",
-            BadgeLeg::Earnable => "When a new Twitch badge can be earned",
-            BadgeLeg::Both => "When a new Twitch badge is announced or can be earned",
+        Trigger::Whisper { .. } => t("rs-compile-when-whisper"),
+        Trigger::Timer { every_seconds, .. } => {
+            let duration = duration_words(*every_seconds);
+            t_args("rs-compile-when-timer", &[("duration", FluentValue::from(duration.as_str()))])
         }
-        .to_string(),
+        Trigger::Clock { at, .. } => t_args("rs-compile-when-clock", &[("time", FluentValue::from(at.trim()))]),
+        Trigger::Uptime { seconds, .. } => {
+            let duration = duration_words(*seconds);
+            t_args("rs-compile-when-uptime", &[("duration", FluentValue::from(duration.as_str()))])
+        }
+        Trigger::Delay { seconds } => {
+            let duration = duration_words(*seconds);
+            t_args("rs-compile-when-delay", &[("duration", FluentValue::from(duration.as_str()))])
+        }
+        Trigger::Follow {} => t("rs-compile-when-follow"),
+        Trigger::RewardRedeemed { reward_id: Some(_) } => t("rs-compile-when-reward-one"),
+        Trigger::RewardRedeemed { reward_id: None } => t("rs-compile-when-reward-any"),
+        Trigger::PollStarted {} => t("rs-compile-when-poll"),
+        Trigger::PredictionStarted {} => t("rs-compile-when-prediction"),
+        Trigger::LiveChange { online: true } => t("rs-compile-when-live-pick"),
+        Trigger::LiveChange { online: false } => t("rs-compile-when-offline-pick"),
+        Trigger::BadgeDrop { on, .. } => t(match on {
+            BadgeLeg::Announced => "rs-compile-when-badge-announced",
+            BadgeLeg::Earnable => "rs-compile-when-badge-earnable",
+            BadgeLeg::Both => "rs-compile-when-badge-both",
+        }),
     }
 }
 
@@ -865,22 +905,37 @@ fn chat_name(chat: &ChannelRef) -> String {
     }
 }
 
-fn where_words(scope: &ChannelScope) -> String {
+fn with_scope(when: &str, scope: &ChannelScope) -> String {
     match scope {
-        ChannelScope::Own {} => " in your channel".to_string(),
+        ChannelScope::Own {} => t_args("rs-compile-scope-own", &[("when", FluentValue::from(when))]),
         ChannelScope::These { list } => {
             let names: Vec<String> = list.iter().take(3).map(|c| format!("#{}", chat_name(c))).collect();
             let more = list.len().saturating_sub(3);
             if names.is_empty() {
-                " in the channels you pick".to_string()
+                t_args("rs-compile-scope-pick", &[("when", FluentValue::from(when))])
             } else if more > 0 {
-                format!(" in {} and {more} more", names.join(", "))
+                let channels = list_items(&names);
+                t_args(
+                    "rs-compile-scope-channels-more",
+                    &[
+                        ("when", FluentValue::from(when)),
+                        ("channels", FluentValue::from(channels.as_str())),
+                        ("more", FluentValue::from(more as i64)),
+                    ],
+                )
             } else {
-                format!(" in {}", list_words(&names, "and"))
+                let channels = list_words(&names, false);
+                t_args(
+                    "rs-compile-scope-channels",
+                    &[
+                        ("when", FluentValue::from(when)),
+                        ("channels", FluentValue::from(channels.as_str())),
+                    ],
+                )
             }
         }
-        ChannelScope::AnyOpen {} => " in any chat you have open".to_string(),
-        ChannelScope::Watching {} => " in the chat of the stream you're watching".to_string(),
+        ChannelScope::AnyOpen {} => t_args("rs-compile-scope-any-open", &[("when", FluentValue::from(when))]),
+        ChannelScope::Watching {} => t_args("rs-compile-scope-watching", &[("when", FluentValue::from(when))]),
     }
 }
 
@@ -890,11 +945,19 @@ fn live_words(online: bool, scope: &ChannelScope) -> String {
         ChannelScope::These { list } => list.iter().take(3).map(|c| format!("#{}", chat_name(c))).collect(),
         _ => Vec::new(),
     };
-    let what = if online { "live" } else { "offline" };
-    match names.len() {
-        0 => format!("When a channel you pick goes {what}"),
-        1 => format!("When {} goes {what}", names[0]),
-        _ => format!("When {} go {what}", list_words(&names, "or")),
+    match (online, names.len()) {
+        (true, 0) => t("rs-compile-when-live-pick"),
+        (false, 0) => t("rs-compile-when-offline-pick"),
+        (true, 1) => t_args("rs-compile-when-live-one", &[("channel", FluentValue::from(names[0].as_str()))]),
+        (false, 1) => t_args("rs-compile-when-offline-one", &[("channel", FluentValue::from(names[0].as_str()))]),
+        (true, _) => {
+            let channels = list_words(&names, true);
+            t_args("rs-compile-when-live-many", &[("channels", FluentValue::from(channels.as_str()))])
+        }
+        (false, _) => {
+            let channels = list_words(&names, true);
+            t_args("rs-compile-when-offline-many", &[("channels", FluentValue::from(channels.as_str()))])
+        }
     }
 }
 
@@ -902,38 +965,76 @@ fn action_words(actions: &[Action]) -> String {
     let words: Vec<String> = actions
         .iter()
         .map(|a| match a {
-            Action::Reply { .. } => "reply".to_string(),
-            Action::Send { to: None, .. } => "send a message".to_string(),
-            Action::Send { to: Some(chat), .. } => format!("send a message in #{}", chat_name(chat)),
-            Action::Notify { .. } => "notify you".to_string(),
-            Action::Speak { .. } => "say it out loud".to_string(),
-            Action::Highlight { .. } => "highlight the message".to_string(),
-            Action::Command { line, .. } => format!("run {}", line.trim()),
-            Action::Whisper { .. } => "whisper".to_string(),
-            Action::Timeout { seconds, .. } => format!("time them out for {}", crate::services::account_automations::timers::every_words(*seconds)),
-            Action::Delete { .. } => "delete the message".to_string(),
-            Action::Pin { .. } => "pin the message".to_string(),
-            Action::Announce { .. } => "announce".to_string(),
-            Action::Shoutout { .. } => "shout them out".to_string(),
-            Action::JoinChat { .. } => "keep a chat joined".to_string(),
-            Action::LeaveChat { .. } => "stop keeping a chat joined".to_string(),
-            Action::Wait { seconds, .. } => format!("wait {seconds} seconds"),
-            Action::Log { .. } => "log it".to_string(),
+            Action::Reply { .. } => t("rs-compile-action-reply"),
+            Action::Send { to: None, .. } => t("rs-compile-action-send"),
+            Action::Send { to: Some(chat), .. } => {
+                let channel = chat_name(chat);
+                t_args("rs-compile-action-send-in", &[("channel", FluentValue::from(channel.as_str()))])
+            }
+            Action::Notify { .. } => t("rs-compile-action-notify"),
+            Action::Speak { .. } => t("rs-compile-action-speak"),
+            Action::Highlight { .. } => t("rs-compile-action-highlight"),
+            Action::Command { line, .. } => {
+                t_args("rs-compile-action-command", &[("command", FluentValue::from(line.trim()))])
+            }
+            Action::Whisper { .. } => t("rs-compile-action-whisper"),
+            Action::Timeout { seconds, .. } => {
+                let duration = duration_words(*seconds);
+                t_args("rs-compile-action-timeout", &[("duration", FluentValue::from(duration.as_str()))])
+            }
+            Action::Delete { .. } => t("rs-compile-action-delete"),
+            Action::Pin { .. } => t("rs-compile-action-pin"),
+            Action::Announce { .. } => t("rs-compile-action-announce"),
+            Action::Shoutout { .. } => t("rs-compile-action-shoutout"),
+            Action::JoinChat { .. } => t("rs-compile-action-join-chat"),
+            Action::LeaveChat { .. } => t("rs-compile-action-leave-chat"),
+            Action::Wait { seconds, .. } => {
+                t_args("rs-compile-action-wait", &[("seconds", FluentValue::from(i64::from(*seconds)))])
+            }
+            Action::Log { .. } => t("rs-compile-action-log"),
         })
         .collect();
     if words.is_empty() {
-        "nothing yet".to_string()
+        t("rs-compile-action-none")
     } else {
-        list_words(&words, "and")
+        list_words(&words, false)
     }
 }
 
-/// "a", "a and b", "a, b and c".
-fn list_words(items: &[String], last: &str) -> String {
+/// "a, b, c" with the active locale's item separator.
+fn list_items(items: &[String]) -> String {
+    let mut iter = items.iter();
+    let Some(first) = iter.next() else {
+        return String::new();
+    };
+    let mut acc = first.clone();
+    for next in iter {
+        acc = t_args(
+            "rs-compile-list-item",
+            &[
+                ("head", FluentValue::from(acc.as_str())),
+                ("next", FluentValue::from(next.as_str())),
+            ],
+        );
+    }
+    acc
+}
+
+/// "a", "a and b", "a, b and c" (or with "or").
+fn list_words(items: &[String], or: bool) -> String {
     match items {
         [] => String::new(),
         [one] => one.clone(),
-        [rest @ .., tail] => format!("{} {last} {tail}", rest.join(", ")),
+        [rest @ .., tail] => {
+            let head = list_items(rest);
+            t_args(
+                if or { "rs-compile-list-or" } else { "rs-compile-list-and" },
+                &[
+                    ("head", FluentValue::from(head.as_str())),
+                    ("tail", FluentValue::from(tail.as_str())),
+                ],
+            )
+        }
     }
 }
 

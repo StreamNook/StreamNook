@@ -409,7 +409,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
         if (isRefreshing) return;
         setIsRefreshing(true);
         try {
-            showStatus(syncStatusWords(await invoke<WhisperSyncOutcome>('whisper_sync_now')));
+            showStatus(syncStatusWords(await invoke<WhisperSyncOutcome>('whisper_sync_now'), translate));
         } catch (e) {
             showStatus(typeof e === 'string' && e.trim() ? translate('whispers-widget-refresh-failed-reason', { error: e }) : translate('whispers-widget-refresh-failed'));
         } finally {
@@ -593,7 +593,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
     const over = isOverLimit(message);
     const syncing = isRefreshing || (list?.syncing ?? false);
     const signedOut = list !== null && !list.signed_in;
-    const live = liveLine(activeRow?.live);
+    const live = liveLine(activeRow?.live, t);
     const ease = instant ? { duration: 0 } : { duration: 0.16, ease: 'easeOut' as const };
 
     return (
@@ -627,7 +627,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                     {totalUnread > 0 && <UnreadCapsule count={totalUnread} />}
                     {!signedOut && (
                         <span className="truncate text-[12.5px] leading-none text-textMuted" aria-live="polite">
-                            {status ?? syncLine(syncing, syncedAt, now)}
+                            {status ?? syncLine(syncing, syncedAt, now, t)}
                         </span>
                     )}
                     <span className="flex-1" />

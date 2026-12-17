@@ -7,10 +7,12 @@
 
 use async_trait::async_trait;
 use serde::Serialize;
+use sn_i18n::FluentValue;
 
 use crate::models::automations::{AutomationPrefs, Automations};
 use crate::rt::AppHandle;
 use crate::services::channel_state::ChannelState;
+use crate::services::i18n::t_args;
 
 use super::activity::Entry;
 use super::badges::Probe;
@@ -223,7 +225,9 @@ impl Local for RealLocal {
 
     async fn provider_join(&self, provider: &str, channel: &str) -> Result<(), String> {
         let registry = crate::services::providers::registry().await;
-        let Some(adapter) = registry.get(provider) else { return Err(format!("No {provider} chat on this device")) };
+        let Some(adapter) = registry.get(provider) else {
+            return Err(t_args("rs-local-no-provider-chat", &[("provider", FluentValue::from(provider))]));
+        };
         adapter.connect(channel, LABEL).await.map_err(|e| e.to_string())
     }
 
@@ -322,12 +326,13 @@ impl Local for RealLocal {
         #[cfg(desktop)]
         {
             use crate::commands::notification_mirror::{MirroredNotice, NoticeAction};
+            use crate::services::i18n::t;
             let (action_label, action) = if request.settings_link {
-                (Some("Open".to_string()), Some(NoticeAction::Settings { tab: "Automations".into() }))
+                (Some(t("common-open")), Some(NoticeAction::Settings { tab: "Automations".into() }))
             } else if request.channel.is_empty() {
                 (None, None)
             } else {
-                (Some("Watch".to_string()), Some(NoticeAction::Watch { channel: request.channel.clone() }))
+                (Some(t("common-watch")), Some(NoticeAction::Watch { channel: request.channel.clone() }))
             };
             let notice = MirroredNotice {
                 id: format!("automation-{id}"),

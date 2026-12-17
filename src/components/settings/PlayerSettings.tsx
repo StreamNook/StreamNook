@@ -25,8 +25,8 @@ import { AUTO_GAP } from '../../utils/latency';
 import { TitleBarTuckPreview } from './TitleBarTuckPreview';
 import { GlassMultiSelect } from '../ui/GlassMultiSelect';
 import {
-  DEVICE_LANGUAGE_LABEL,
-  DISCOVERY_LANGUAGE_OPTIONS,
+  DEVICE_LANGUAGE_LABEL_KEY,
+  discoveryLanguageOptions,
   nextDiscoveryLanguages,
 } from '../../utils/discoveryLanguages';
 
@@ -180,7 +180,7 @@ const PlayerSettings = () => {
       video_player: { ...videoPlayer, audio_boost: { ...audioBoost, ...patch } },
     });
   };
-  const boostFaders = audioBoostFaderDefs(audioBoost);
+  const boostFaders = audioBoostFaderDefs(audioBoost, t);
 
   // Written back whole, like audio boost.
   const songId = { ...DEFAULT_SONG_ID, ...(videoPlayer?.song_id ?? {}) };
@@ -841,6 +841,20 @@ const PlayerSettings = () => {
         )}
 
         <SettingsRow
+          title="Flip video horizontally"
+          onReset={resetFor(['video_player.flip_video_horizontal', false])}
+          description="Mirrors the stream picture left to right without flipping controls or overlays."
+          control={
+            <Toggle
+              enabled={videoPlayer?.flip_video_horizontal ?? false}
+              onChange={() =>
+                setVideoPlayer({ flip_video_horizontal: !(videoPlayer?.flip_video_horizontal ?? false) })
+              }
+            />
+          }
+        />
+
+        <SettingsRow
           title="Start quality"
           onReset={resetFor('quality')}
           description="Every stream opens at this quality, and you can change it anytime from the player controls. Auto steps down when your connection struggles, so the stream keeps playing, and back up when it recovers."
@@ -1158,6 +1172,25 @@ const PlayerSettings = () => {
           </SettingsRow>
         )}
 
+        {/* Desktop only (SN-901): keep stream info and bottom player bar visible without hovering. */}
+        {!IS_MOBILE && (
+          <SettingsRow
+            title="Always show stream info"
+            onReset={resetFor(['video_player.always_show_stream_info', false])}
+            description="Keeps the stream title, tags, action buttons, and bottom player bar visible without hovering the video."
+            control={
+              <Toggle
+                enabled={videoPlayer?.always_show_stream_info ?? false}
+                onChange={() =>
+                  setVideoPlayer({
+                    always_show_stream_info: !(videoPlayer?.always_show_stream_info ?? false),
+                  })
+                }
+              />
+            }
+          />
+        )}
+
         {/* The phone's player does not sample the picture (per-frame readback
             is the one cost a compositing-bound phone cannot afford), so the
             switch would change nothing there. */}
@@ -1322,8 +1355,8 @@ const PlayerSettings = () => {
                     useAppStore.getState().loadRecommendedStreams(),
                   );
                 }}
-                options={DISCOVERY_LANGUAGE_OPTIONS}
-                emptyLabel={DEVICE_LANGUAGE_LABEL}
+                options={discoveryLanguageOptions(t)}
+                emptyLabel={t(DEVICE_LANGUAGE_LABEL_KEY)}
               />
             }
           />

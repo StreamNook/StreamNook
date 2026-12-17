@@ -17,6 +17,7 @@ import { IS_MAC } from '../utils/platform';
 import { exitPlayerFullscreen } from '../utils/windowFullscreen';
 import { escapeHasOwner } from './escapeOwner';
 import type { BindableCommand } from './types';
+import { t as translate, type TranslateFn } from '../i18n';
 
 const app = () => useAppStore.getState();
 
@@ -37,7 +38,7 @@ const startRelativeFollow = (dir: 1 | -1): void => {
   const s = app();
   const list = s.followedStreams;
   if (!list || list.length === 0) {
-    s.addToast('No live followed channels right now', 'warning');
+    s.addToast(translate('commands-no-live-followed'), 'warning');
     return;
   }
   const cur = s.currentStream;
@@ -108,12 +109,20 @@ export function getBindableCommand(id: string): BindableCommand | undefined {
   return getBindableCommands().find((c) => c.id === id);
 }
 
+export function commandLabel(cmd: BindableCommand, t: TranslateFn): string {
+  return t.or(cmd.label, cmd.label);
+}
+
+export function commandDescription(cmd: BindableCommand, t: TranslateFn): string | undefined {
+  return cmd.description ? t.or(cmd.description, cmd.description) : undefined;
+}
+
 function build(): BindableCommand[] {
   return [
     {
       id: 'app.commandPalette',
-      label: 'Open command palette',
-      description: 'Search streamers, settings, snippets, and actions.',
+      label: 'commands-open-command-palette',
+      description: 'commands-open-command-palette-desc',
       category: 'Application',
       context: 'global',
       defaultBindings: ['Ctrl+K'],
@@ -122,7 +131,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'qa.openSettings',
-      label: 'Open settings',
+      label: 'commands-open-settings',
       category: 'Application',
       context: 'global',
       defaultBindings: ['Ctrl+,'],
@@ -131,8 +140,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'app.keybindings',
-      label: 'Show keyboard shortcuts',
-      description: 'Open this Keybindings settings page.',
+      label: 'commands-show-shortcuts',
+      description: 'commands-show-shortcuts-desc',
       category: 'Application',
       context: 'global',
       defaultBindings: ['Shift+/'],
@@ -141,10 +150,10 @@ function build(): BindableCommand[] {
     },
     {
       id: 'window.toggleFullscreen',
-      label: 'Theater mode',
+      label: 'commands-theater-mode',
       description: IS_MAC
-        ? 'Fill the whole screen with the app. While you watch, only the stream and its docked chat show.'
-        : 'Fill the whole screen (over the taskbar) with the app. While you watch, only the stream and its docked chat show.',
+        ? 'commands-theater-mode-desc-mac'
+        : 'commands-theater-mode-desc',
       category: 'Application',
       context: 'global',
       // F11 is taken on macOS: the system binds it to Show Desktop / Mission
@@ -159,8 +168,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'window.toggleKeepOnTop',
-      label: 'Keep compact player on top',
-      description: 'While in Compact View, float the small player above other apps so clicking your browser does not bury it.',
+      label: 'commands-keep-compact-on-top',
+      description: 'commands-keep-compact-on-top-desc',
       category: 'Application',
       context: 'global',
       defaultBindings: ['Ctrl+Shift+A'],
@@ -171,7 +180,7 @@ function build(): BindableCommand[] {
 
     {
       id: 'qa.goHome',
-      label: 'Go to Home',
+      label: 'commands-go-home',
       category: 'Navigation',
       context: 'global',
       defaultBindings: ['Alt+Home'],
@@ -183,7 +192,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'qa.openDrops',
-      label: 'Open Drops center',
+      label: 'commands-open-drops',
       category: 'Navigation',
       context: 'global',
       defaultBindings: ['Ctrl+Shift+D'],
@@ -192,7 +201,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'qa.openBadges',
-      label: 'Open Badges & Paints',
+      label: 'commands-open-badges',
       category: 'Navigation',
       context: 'global',
       defaultBindings: ['Ctrl+Shift+B'],
@@ -201,7 +210,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'qa.openWhispers',
-      label: 'Open Whispers',
+      label: 'commands-open-whispers',
       category: 'Navigation',
       context: 'global',
       defaultBindings: ['Ctrl+Shift+W'],
@@ -210,7 +219,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'qa.openStreamQueue',
-      label: 'Open Stream Queue',
+      label: 'commands-open-stream-queue',
       category: 'Navigation',
       context: 'global',
       defaultBindings: [],
@@ -219,7 +228,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'qa.playNextInQueue',
-      label: 'Play next stream in queue',
+      label: 'commands-play-next-in-queue',
       category: 'Navigation',
       context: 'global',
       defaultBindings: [],
@@ -227,7 +236,7 @@ function build(): BindableCommand[] {
       run: () => {
         const q = useStreamQueueStore.getState();
         if (q.items.length === 0) {
-          app().addToast('Your Stream Queue is empty', 'info');
+          app().addToast(translate('commands-stream-queue-empty'), 'info');
           return;
         }
         void q.playNext();
@@ -235,7 +244,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'qa.clearStreamQueue',
-      label: 'Clear Stream Queue',
+      label: 'commands-clear-stream-queue',
       category: 'Navigation',
       context: 'global',
       defaultBindings: [],
@@ -243,16 +252,16 @@ function build(): BindableCommand[] {
       run: () => {
         const q = useStreamQueueStore.getState();
         if (q.items.length === 0) {
-          app().addToast('Your Stream Queue is already empty', 'info');
+          app().addToast(translate('commands-stream-queue-already-empty'), 'info');
           return;
         }
         void q.clear();
-        app().addToast('Stream Queue cleared', 'info');
+        app().addToast(translate('commands-stream-queue-cleared'), 'info');
       },
     },
     {
       id: 'qa.refreshFollows',
-      label: 'Refresh followed streams',
+      label: 'commands-refresh-followed',
       category: 'Navigation',
       context: 'global',
       defaultBindings: ['Ctrl+Alt+R'],
@@ -261,8 +270,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'nav.nextStream',
-      label: 'Next followed stream',
-      description: 'Switch to the next live channel you follow.',
+      label: 'commands-next-followed-stream',
+      description: 'commands-next-followed-stream-desc',
       category: 'Navigation',
       context: 'global',
       defaultBindings: ['Alt+N'],
@@ -272,8 +281,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'nav.prevStream',
-      label: 'Previous followed stream',
-      description: 'Switch to the previous live channel you follow.',
+      label: 'commands-prev-followed-stream',
+      description: 'commands-prev-followed-stream-desc',
       category: 'Navigation',
       context: 'global',
       defaultBindings: ['Alt+P'],
@@ -283,8 +292,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'nav.cyclePlatform',
-      label: 'Next platform',
-      description: 'Cycle the app between all platforms and each one on its own.',
+      label: 'commands-next-platform',
+      description: 'commands-next-platform-desc',
       category: 'Navigation',
       context: 'global',
       defaultBindings: ['Alt+S'],
@@ -296,7 +305,7 @@ function build(): BindableCommand[] {
 
     {
       id: 'player.playPause',
-      label: 'Play / pause',
+      label: 'commands-play-pause',
       category: 'Player',
       context: 'player',
       defaultBindings: ['Space', 'K'],
@@ -306,7 +315,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'player.mute',
-      label: 'Mute / unmute',
+      label: 'commands-mute-unmute',
       category: 'Player',
       context: 'player',
       defaultBindings: ['M'],
@@ -316,8 +325,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'player.fullscreen',
-      label: 'Full screen',
-      description: 'The video fills the screen. Bring chat up over it with the chat button or C.',
+      label: 'commands-full-screen',
+      description: 'commands-full-screen-desc',
       category: 'Player',
       context: 'player',
       defaultBindings: ['F'],
@@ -327,8 +336,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'player.fullscreenChat',
-      label: 'Full screen chat',
-      description: "Bring chat up over the player's full screen, or put it away, without leaving full screen.",
+      label: 'commands-full-screen-chat',
+      description: 'commands-full-screen-chat-desc',
       category: 'Player',
       // Global rather than player, like Esc below: a MultiNook tile's full
       // screen has no single player behind the player context.
@@ -342,8 +351,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'player.exitFullscreen',
-      label: 'Exit full screen',
-      description: "Leave the player's full screen. An open menu, dialog or text field keeps Esc for itself.",
+      label: 'commands-exit-full-screen',
+      description: 'commands-exit-full-screen-desc',
       category: 'Player',
       // Global rather than player: a MultiNook tile's full screen has no
       // single player behind the player context, and Esc has to leave it too.
@@ -359,8 +368,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'cs.toggleTheatre',
-      label: 'Compact View',
-      description: 'Shrink the window to the small player at your Compact View size, without chat.',
+      label: 'commands-compact-view',
+      description: 'commands-compact-view-desc',
       category: 'Player',
       context: 'player',
       defaultBindings: ['T'],
@@ -370,8 +379,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'cs.createClip',
-      label: 'Create clip',
-      description: 'Clip ~30 seconds of what you are watching (live, or a VOD at the current spot).',
+      label: 'commands-create-clip',
+      description: 'commands-create-clip-desc',
       category: 'Player',
       context: 'player',
       defaultBindings: ['Alt+X'],
@@ -386,7 +395,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'player.volumeUp',
-      label: 'Volume up',
+      label: 'commands-volume-up',
       category: 'Player',
       context: 'player',
       defaultBindings: ['↑'],
@@ -397,7 +406,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'player.volumeDown',
-      label: 'Volume down',
+      label: 'commands-volume-down',
       category: 'Player',
       context: 'player',
       defaultBindings: ['↓'],
@@ -408,7 +417,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'player.seekForward',
-      label: 'Seek forward 10s',
+      label: 'commands-seek-forward',
       category: 'Player',
       context: 'player',
       defaultBindings: ['→'],
@@ -419,7 +428,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'player.seekBackward',
-      label: 'Seek backward 10s',
+      label: 'commands-seek-backward',
       category: 'Player',
       context: 'player',
       defaultBindings: ['←'],
@@ -430,7 +439,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'player.pip',
-      label: 'Picture-in-picture',
+      label: 'commands-pip',
       category: 'Player',
       context: 'player',
       defaultBindings: ['P'],
@@ -440,7 +449,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'player.speedUp',
-      label: 'Increase playback speed',
+      label: 'commands-speed-up',
       category: 'Player',
       context: 'player',
       defaultBindings: ['Shift+.'],
@@ -450,7 +459,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'player.speedDown',
-      label: 'Decrease playback speed',
+      label: 'commands-speed-down',
       category: 'Player',
       context: 'player',
       defaultBindings: ['Shift+,'],
@@ -460,7 +469,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'cs.restartStream',
-      label: 'Restart current stream',
+      label: 'commands-restart-stream',
       category: 'Player',
       context: 'player',
       defaultBindings: ['R'],
@@ -470,7 +479,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'player.goLive',
-      label: 'Jump to live',
+      label: 'commands-jump-to-live',
       category: 'Player',
       context: 'player',
       defaultBindings: ['L'],
@@ -480,7 +489,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'cs.stopStream',
-      label: 'Stop / close current stream',
+      label: 'commands-stop-stream',
       category: 'Player',
       context: 'player',
       defaultBindings: ['Shift+Q'],
@@ -493,8 +502,8 @@ function build(): BindableCommand[] {
     // message with J/K, then act on it. Action keys require a focused message.
     {
       id: 'mod.focusNewer',
-      label: 'Focus newer message',
-      description: 'Start moderating (focuses the newest) or step toward newer messages.',
+      label: 'commands-mod-focus-newer',
+      description: 'commands-mod-focus-newer-desc',
       category: 'Moderation',
       context: 'chatPane',
       defaultBindings: ['J'],
@@ -504,8 +513,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'mod.focusOlder',
-      label: 'Focus older message',
-      description: 'Step the moderation focus toward older messages.',
+      label: 'commands-mod-focus-older',
+      description: 'commands-mod-focus-older-desc',
       category: 'Moderation',
       context: 'chatPane',
       defaultBindings: ['K'],
@@ -515,7 +524,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'mod.clearFocus',
-      label: 'Clear message focus',
+      label: 'commands-mod-clear-focus',
       category: 'Moderation',
       context: 'chatPane',
       defaultBindings: ['Esc'],
@@ -525,7 +534,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'mod.userCard',
-      label: 'Open focused user card',
+      label: 'commands-mod-user-card',
       category: 'Moderation',
       context: 'chatPane',
       defaultBindings: ['U'],
@@ -535,7 +544,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'mod.delete',
-      label: 'Delete focused message',
+      label: 'commands-mod-delete',
       category: 'Moderation',
       context: 'chatPane',
       defaultBindings: ['Delete'],
@@ -545,7 +554,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'mod.timeout1s',
-      label: 'Timeout focused user (1s purge)',
+      label: 'commands-mod-timeout-1s',
       category: 'Moderation',
       context: 'chatPane',
       defaultBindings: ['1'],
@@ -555,7 +564,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'mod.timeout10m',
-      label: 'Timeout focused user (10m)',
+      label: 'commands-mod-timeout-10m',
       category: 'Moderation',
       context: 'chatPane',
       defaultBindings: ['2'],
@@ -565,7 +574,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'mod.timeout1h',
-      label: 'Timeout focused user (1h)',
+      label: 'commands-mod-timeout-1h',
       category: 'Moderation',
       context: 'chatPane',
       defaultBindings: ['3'],
@@ -575,7 +584,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'mod.ban',
-      label: 'Ban focused user',
+      label: 'commands-mod-ban',
       category: 'Moderation',
       context: 'chatPane',
       defaultBindings: ['B'],
@@ -585,7 +594,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'mod.unban',
-      label: 'Unban focused user',
+      label: 'commands-mod-unban',
       category: 'Moderation',
       context: 'chatPane',
       defaultBindings: ['A'],
@@ -598,8 +607,8 @@ function build(): BindableCommand[] {
     // Targets the hovered pane, else the main-window chat.
     {
       id: 'chat.search',
-      label: 'Search chat',
-      description: 'Find messages in this chat. Supports from:, is:, badge:, has:link, regex: and ! to negate.',
+      label: 'commands-chat-search',
+      description: 'commands-chat-search-desc',
       category: 'Chat',
       context: 'global',
       defaultBindings: ['Ctrl+F'],
@@ -609,8 +618,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'chat.searchAll',
-      label: 'Search all open chats',
-      description: 'Search messages across every currently open chat in this window.',
+      label: 'commands-chat-search-all',
+      description: 'commands-chat-search-all-desc',
       category: 'Chat',
       context: 'global',
       defaultBindings: ['Ctrl+Shift+F'],
@@ -623,8 +632,8 @@ function build(): BindableCommand[] {
     // panes. Ctrl+Alt chords, never Alt+Arrow (WebView2 back/forward).
     {
       id: 'multiView.focusNextPane',
-      label: 'Focus next pane',
-      description: 'Move keyboard focus to the next split pane in a MultiChat window.',
+      label: 'commands-focus-next-pane',
+      description: 'commands-focus-next-pane-desc',
       category: 'Multi-view',
       context: 'global',
       defaultBindings: ['Ctrl+Alt+ArrowRight'],
@@ -634,8 +643,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'multiView.focusPrevPane',
-      label: 'Focus previous pane',
-      description: 'Move keyboard focus to the previous split pane in a MultiChat window.',
+      label: 'commands-focus-prev-pane',
+      description: 'commands-focus-prev-pane-desc',
       category: 'Multi-view',
       context: 'global',
       defaultBindings: ['Ctrl+Alt+ArrowLeft'],
@@ -648,8 +657,8 @@ function build(): BindableCommand[] {
     // back. Sent to every overlay window; each toggles its own state.
     {
       id: 'overlay.toggleClickThrough',
-      label: 'Chat overlay: toggle click-through',
-      description: 'Send or stop sending clicks through the floating chat overlay to the app behind it.',
+      label: 'commands-overlay-click-through',
+      description: 'commands-overlay-click-through-desc',
       category: 'Chat',
       context: 'global',
       defaultBindings: ['Ctrl+Alt+N'],
@@ -663,8 +672,8 @@ function build(): BindableCommand[] {
     // watched stream's chat and every docked chat in the list's order.
     {
       id: 'chat.toggleDockList',
-      label: 'Open the chat list',
-      description: 'Show or hide the list of the chats docked beside the stream you are watching.',
+      label: 'commands-chat-toggle-dock-list',
+      description: 'commands-chat-toggle-dock-list-desc',
       category: 'Chat',
       context: 'global',
       defaultBindings: ['Ctrl+Alt+P'],
@@ -674,8 +683,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'chat.nextDockedChat',
-      label: 'Next docked chat',
-      description: 'Show the next chat in the chat list.',
+      label: 'commands-chat-next-docked',
+      description: 'commands-chat-next-docked-desc',
       category: 'Chat',
       context: 'global',
       defaultBindings: ['Ctrl+Alt+ArrowDown'],
@@ -688,8 +697,8 @@ function build(): BindableCommand[] {
     },
     {
       id: 'chat.prevDockedChat',
-      label: 'Previous docked chat',
-      description: 'Show the previous chat in the chat list.',
+      label: 'commands-chat-prev-docked',
+      description: 'commands-chat-prev-docked-desc',
       category: 'Chat',
       context: 'global',
       defaultBindings: ['Ctrl+Alt+ArrowUp'],
@@ -705,7 +714,7 @@ function build(): BindableCommand[] {
     // the engine never dispatches it and it cannot be rebound here (yet).
     {
       id: 'chat.send',
-      label: 'Send message',
+      label: 'commands-chat-send',
       category: 'Chat',
       context: 'chatInput',
       defaultBindings: ['Enter'],
@@ -714,7 +723,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'chat.sendKeep',
-      label: 'Send and keep text (quick send)',
+      label: 'commands-chat-send-keep',
       category: 'Chat',
       context: 'chatInput',
       defaultBindings: ['Ctrl+Enter'],
@@ -723,7 +732,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'chat.newline',
-      label: 'Insert newline',
+      label: 'commands-chat-newline',
       category: 'Chat',
       context: 'chatInput',
       defaultBindings: ['Shift+Enter'],
@@ -732,7 +741,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'chat.autocomplete',
-      label: 'Emote / name autocomplete',
+      label: 'commands-chat-autocomplete',
       category: 'Chat',
       context: 'chatInput',
       defaultBindings: ['Tab'],
@@ -741,7 +750,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'mc.newTab',
-      label: 'New chat tab',
+      label: 'commands-mc-new-tab',
       category: 'Multi-view',
       context: 'multiView',
       defaultBindings: ['Ctrl+T'],
@@ -750,7 +759,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'mc.closeTab',
-      label: 'Close chat tab',
+      label: 'commands-mc-close-tab',
       category: 'Multi-view',
       context: 'multiView',
       defaultBindings: ['Ctrl+W'],
@@ -759,7 +768,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'mc.nextTab',
-      label: 'Next chat tab',
+      label: 'commands-mc-next-tab',
       category: 'Multi-view',
       context: 'multiView',
       defaultBindings: ['Ctrl+Tab'],
@@ -768,7 +777,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'mc.prevTab',
-      label: 'Previous chat tab',
+      label: 'commands-mc-prev-tab',
       category: 'Multi-view',
       context: 'multiView',
       defaultBindings: ['Ctrl+Shift+Tab'],
@@ -777,7 +786,7 @@ function build(): BindableCommand[] {
     },
     {
       id: 'mc.jumpTab',
-      label: 'Jump to chat tab 1-9',
+      label: 'commands-mc-jump-tab',
       category: 'Multi-view',
       context: 'multiView',
       defaultBindings: ['Ctrl+1'],

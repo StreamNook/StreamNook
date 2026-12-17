@@ -32,17 +32,14 @@ use std::sync::{OnceLock, RwLock};
 
 use crate::models::settings::Settings;
 use crate::services::emote_service::{Emote, EmoteProvider, EmoteSet};
+use crate::services::i18n::{t, t_args};
+use sn_i18n::FluentValue;
 
 /// Marks a BTTV or FFZ row that came from the provider's global set.
 pub const GLOBAL_EMOTE_TYPE: &str = "global";
 
 /// Marks a 7TV row from the viewer's own personal set, usable in every channel.
 pub const PERSONAL_EMOTE_TYPE: &str = "personal";
-
-/// A personal row whose name the channel also uses: the channel's emote is
-/// hidden behind it in the viewer's own messages.
-const PERSONAL_REPLACES_LABEL: &str = "7TV Personal, replaces channel's";
-const PERSONAL_REPLACES_DETAIL: &str = "Personal, replaces channel's";
 
 /// The most rows one call returns.
 pub const MAX_LIMIT: usize = 200;
@@ -353,8 +350,8 @@ pub fn chatter_rows(
             url: String::new(),
             local_path: None,
             provider: "user",
-            source_label: "Chatter",
-            source_detail: "Chatter",
+            source_label: t("rs-emote-match-chatter"),
+            source_detail: t("rs-emote-match-chatter"),
             match_at: None,
             match_len: None,
             group: None,
@@ -573,10 +570,10 @@ pub struct Row {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub local_path: Option<String>,
     pub provider: &'static str,
-    pub source_label: &'static str,
+    pub source_label: String,
     /// The label without the provider ("Global", "Channel Sub", "Personal"),
     /// for surfaces that show the provider as a logo.
-    pub source_detail: &'static str,
+    pub source_detail: String,
     /// Where the typed text sits in `name` (byte offset and length), for
     /// highlighting. Absent while browsing and for names it cannot place.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -585,7 +582,7 @@ pub struct Row {
     pub match_len: Option<usize>,
     /// Section heading, only when browsing with nothing typed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub group: Option<&'static str>,
+    pub group: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_zero_width: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1013,14 +1010,22 @@ impl<'a> Collector<'a> {
             .map(|r| {
                 let h = r.hit;
                 let replaces = h.is_personal() && replaced.contains(&h.name);
-                let label = if replaces { PERSONAL_REPLACES_LABEL } else { source_label(h.slot, &h.seed) };
-                let detail = if replaces { PERSONAL_REPLACES_DETAIL } else { source_detail(h.slot, &h.seed) };
+                let label = if replaces {
+                    t("rs-emote-match-7tv-personal-replaces")
+                } else {
+                    source_label(h.slot, &h.seed)
+                };
+                let detail = if replaces {
+                    t("rs-emote-match-personal-replaces")
+                } else {
+                    source_detail(h.slot, &h.seed)
+                };
                 let legendary = (h.slot == Slot::Twitch)
                     .then(|| crate::services::legendary_emotes::lookup(&h.seed.id))
                     .flatten();
                 Row {
                     slot: h.slot,
-                    group: browse.then(|| GROUPS[group_rank(&h) as usize]),
+                    group: browse.then(|| group_label(group_rank(&h))),
                     id: h.seed.id,
                     name: h.name,
                     insert_text: h.seed.insert_text,
@@ -1103,64 +1108,90 @@ pub fn kick_set_is_global(set: &str) -> bool {
     set == "Global" || set == "Emojis"
 }
 
-fn source_label(slot: Slot, seed: &Seed) -> &'static str {
+fn source_label(slot: Slot, seed: &Seed) -> String {
     match slot {
         Slot::Twitch => match seed.emote_type.as_deref() {
-            Some("subscriptions") if seed.own => "Channel Sub",
-            Some("subscriptions") => "Sub",
-            Some("follower") => "Follower",
-            Some("bitstier") => "Bits",
-            Some("channelpoints") => "Channel Points",
-            Some("hypetrain") => "Hype Train",
-            Some("prime") => "Prime",
-            Some("turbo") => "Turbo",
-            Some("rewards" | "limitedtime") => "Reward",
-            Some("none" | "") if !seed.global && seed.own => "Channel",
-            Some("none" | "") if !seed.global => "Twitch",
-            _ => "Twitch Global",
+            Some("subscriptions") if seed.own => t("rs-emote-match-channel-sub"),
+            Some("subscriptions") => t("rs-emote-match-sub"),
+            Some("follower") => t("rs-emote-match-follower"),
+            Some("bitstier") => t("rs-emote-match-bits"),
+            Some("channelpoints") => t("rs-emote-match-channel-points"),
+            Some("hypetrain") => t("rs-emote-match-hype-train"),
+            Some("prime") => t("rs-emote-match-prime"),
+            Some("turbo") => t("rs-emote-match-turbo"),
+            Some("rewards" | "limitedtime") => t("rs-emote-match-reward"),
+            Some("none" | "") if !seed.global && seed.own => t("rs-emote-match-channel"),
+            Some("none" | "") if !seed.global => "Twitch".to_string(),
+            _ => t_args("rs-emote-match-provider-global", &[("provider", FluentValue::from("Twitch"))]),
         },
-        Slot::SevenTv if seed.emote_type.as_deref() == Some(PERSONAL_EMOTE_TYPE) => "7TV Personal",
-        Slot::SevenTv if seed.global => "7TV Global",
-        Slot::SevenTv => "7TV",
-        Slot::Bttv if seed.global => "BTTV Global",
-        Slot::Bttv => "BTTV",
-        Slot::Ffz if seed.global => "FFZ Global",
-        Slot::Ffz => "FFZ",
+        Slot::SevenTv if seed.emote_type.as_deref() == Some(PERSONAL_EMOTE_TYPE) => t("rs-emote-match-7tv-personal"),
+        Slot::SevenTv if seed.global => t_args("rs-emote-match-provider-global", &[("provider", FluentValue::from("7TV"))]),
+        Slot::SevenTv => "7TV".to_string(),
+        Slot::Bttv if seed.global => t_args("rs-emote-match-provider-global", &[("provider", FluentValue::from("BTTV"))]),
+        Slot::Bttv => "BTTV".to_string(),
+        Slot::Ffz if seed.global => t_args("rs-emote-match-provider-global", &[("provider", FluentValue::from("FFZ"))]),
+        Slot::Ffz => "FFZ".to_string(),
         Slot::Kick => match seed.emote_type.as_deref() {
-            Some("Global") => "Kick Global",
-            Some("Emojis") => "Kick Emoji",
-            _ => "Kick",
+            Some("Global") => t_args("rs-emote-match-provider-global", &[("provider", FluentValue::from("Kick"))]),
+            Some("Emojis") => t("rs-emote-match-kick-emoji"),
+            _ => "Kick".to_string(),
         },
-        Slot::YouTube if seed.global => "Emoji",
-        Slot::YouTube => "YouTube",
-        Slot::Emoji => "Emoji",
+        Slot::YouTube if seed.global => t("rs-emote-match-emoji"),
+        Slot::YouTube => "YouTube".to_string(),
+        Slot::Emoji => t("rs-emote-match-emoji"),
     }
 }
 
 /// The source label with the provider left off, for a surface that shows the
 /// provider as its logo.
-fn source_detail(slot: Slot, seed: &Seed) -> &'static str {
-    if slot == Slot::Emoji {
-        return "Emoji";
-    }
-    let label = source_label(slot, seed);
-    let provider = match slot {
-        Slot::Twitch => "Twitch",
-        Slot::SevenTv => "7TV",
-        Slot::Bttv => "BTTV",
-        Slot::Ffz => "FFZ",
-        Slot::Kick => "Kick",
-        Slot::YouTube => "YouTube",
-        Slot::Emoji => "Emoji",
-    };
-    match label.strip_prefix(provider).map(str::trim_start) {
-        Some("") => "Channel",
-        Some(rest) => rest,
-        None => label,
+fn source_detail(slot: Slot, seed: &Seed) -> String {
+    match slot {
+        Slot::Emoji => t("rs-emote-match-emoji"),
+        Slot::Twitch => match seed.emote_type.as_deref() {
+            Some("subscriptions") if seed.own => t("rs-emote-match-channel-sub"),
+            Some("subscriptions") => t("rs-emote-match-sub"),
+            Some("follower") => t("rs-emote-match-follower"),
+            Some("bitstier") => t("rs-emote-match-bits"),
+            Some("channelpoints") => t("rs-emote-match-channel-points"),
+            Some("hypetrain") => t("rs-emote-match-hype-train"),
+            Some("prime") => t("rs-emote-match-prime"),
+            Some("turbo") => t("rs-emote-match-turbo"),
+            Some("rewards" | "limitedtime") => t("rs-emote-match-reward"),
+            Some("none" | "") if !seed.global => t("rs-emote-match-channel"),
+            _ => t("rs-emote-match-global"),
+        },
+        Slot::SevenTv if seed.emote_type.as_deref() == Some(PERSONAL_EMOTE_TYPE) => t("rs-emote-match-personal"),
+        Slot::SevenTv if seed.global => t("rs-emote-match-global"),
+        Slot::SevenTv => t("rs-emote-match-channel"),
+        Slot::Bttv if seed.global => t("rs-emote-match-global"),
+        Slot::Bttv => t("rs-emote-match-channel"),
+        Slot::Ffz if seed.global => t("rs-emote-match-global"),
+        Slot::Ffz => t("rs-emote-match-channel"),
+        Slot::Kick => match seed.emote_type.as_deref() {
+            Some("Global") => t("rs-emote-match-global"),
+            Some("Emojis") => t("rs-emote-match-emoji"),
+            _ => t("rs-emote-match-channel"),
+        },
+        Slot::YouTube if seed.global => t("rs-emote-match-emoji"),
+        Slot::YouTube => t("rs-emote-match-channel"),
     }
 }
 
-const GROUPS: [&str; 9] = ["Favorites", "This channel", "Twitch", "7TV", "BTTV", "FFZ", "Kick", "YouTube", "Emoji"];
+const GROUP_COUNT: usize = 9;
+
+fn group_label(rank: u8) -> String {
+    match rank {
+        0 => t("rs-emote-match-group-favorites"),
+        1 => t("rs-emote-match-group-this-channel"),
+        2 => "Twitch".to_string(),
+        3 => "7TV".to_string(),
+        4 => "BTTV".to_string(),
+        5 => "FFZ".to_string(),
+        6 => "Kick".to_string(),
+        7 => "YouTube".to_string(),
+        _ => t("rs-emote-match-emoji"),
+    }
+}
 
 fn group_rank(h: &Hit) -> u8 {
     if h.favorite {
@@ -1186,14 +1217,14 @@ fn group_rank(h: &Hit) -> u8 {
 /// Rows are shared evenly, and whatever a small group does not need passes to
 /// the others.
 fn share_between_groups(sorted: Vec<Ranked>, limit: usize) -> Vec<Ranked> {
-    let mut counts = [0usize; GROUPS.len()];
+    let mut counts = [0usize; GROUP_COUNT];
     for r in &sorted {
         counts[group_rank(&r.hit) as usize] += 1;
     }
-    let mut quota = [0usize; GROUPS.len()];
+    let mut quota = [0usize; GROUP_COUNT];
     let mut left = limit;
     loop {
-        let open: Vec<usize> = (0..GROUPS.len()).filter(|&g| quota[g] < counts[g]).collect();
+        let open: Vec<usize> = (0..GROUP_COUNT).filter(|&g| quota[g] < counts[g]).collect();
         if open.is_empty() || left == 0 {
             break;
         }
@@ -1207,7 +1238,7 @@ fn share_between_groups(sorted: Vec<Ranked>, limit: usize) -> Vec<Ranked> {
             }
         }
     }
-    let mut taken = [0usize; GROUPS.len()];
+    let mut taken = [0usize; GROUP_COUNT];
     sorted
         .into_iter()
         .filter(|r| {
@@ -1611,7 +1642,7 @@ mod tests {
         let f = Fixture::new();
         // Twitch first, so the shared name "Kappa" is Twitch's row.
         let (rows, _) = f.run("", Profile::Search, Order::TwitchFirst, false);
-        let label = |n: &str| rows.iter().find(|r| r.name == n).unwrap().source_label;
+        let label = |n: &str| rows.iter().find(|r| r.name == n).unwrap().source_label.as_str();
         assert_eq!(label("Kappa"), "Twitch Global");
         assert_eq!(label("vulpLove"), "Channel Sub");
         assert_eq!(label("tlouLol"), "Sub");
@@ -1627,8 +1658,8 @@ mod tests {
         f.favorites.insert("t4".to_string());
         let (rows, _) = f.run("", Profile::Search, Order::Default, false);
         assert_eq!(rows[0].name, "LUL");
-        assert_eq!(rows[0].group, Some("Favorites"));
-        let groups: Vec<&str> = rows.iter().filter_map(|r| r.group).collect();
+        assert_eq!(rows[0].group.as_deref(), Some("Favorites"));
+        let groups: Vec<&str> = rows.iter().filter_map(|r| r.group.as_deref()).collect();
         let first = |g: &str| groups.iter().position(|x| *x == g).unwrap();
         assert!(first("This channel") < first("Twitch"));
         assert!(first("Twitch") < first("7TV"));
@@ -1652,7 +1683,7 @@ mod tests {
         let (rows, total) = c.finish();
         assert_eq!(total, 406);
         assert_eq!(rows.len(), 100);
-        let count = |g: &str| rows.iter().filter(|r| r.group == Some(g)).count();
+        let count = |g: &str| rows.iter().filter(|r| r.group.as_deref() == Some(g)).count();
         assert_eq!(count("7TV"), 5);
         assert_eq!(count("BTTV"), 1);
         assert_eq!(count("Twitch"), 94);
@@ -2013,8 +2044,8 @@ mod tests {
             url: String::new(),
             local_path: None,
             provider: "bttv",
-            source_label: "",
-            source_detail: "",
+            source_label: String::new(),
+            source_detail: String::new(),
             match_at: None,
             match_len: None,
             group: None,

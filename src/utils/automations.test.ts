@@ -1,5 +1,6 @@
 // The automations page's and the chat dot's pure helpers.
 import { describe, expect, it } from 'vitest';
+import { t } from '../i18n';
 import type { AutomationAccountRef } from '../types';
 import {
   actedText,
@@ -162,21 +163,24 @@ describe('rule drafts', () => {
 
 describe('previewSample', () => {
   it('makes each trigger act', () => {
-    const mention = previewSample(blankRule(me));
+    const mention = previewSample(blankRule(me), t);
     expect(mention.text).toContain('@me');
     expect(mention.channel).toBe('me');
     expect(mention.draft?.when.kind).toBe('mention');
 
-    const raid = previewSample({
-      ...blankRule(me),
-      when: { kind: 'channel_event', events: ['raid'], min_months: 0, min_gifts: 0, min_viewers: 500, min_bits: 0 },
-    });
+    const raid = previewSample(
+      {
+        ...blankRule(me),
+        when: { kind: 'channel_event', events: ['raid'], min_months: 0, min_gifts: 0, min_viewers: 500, min_bits: 0 },
+      },
+      t,
+    );
     expect(raid.event).toMatchObject({ kind: 'raid', viewers: 500 });
 
-    expect(previewSample(withTrigger(blankRule(me), 'first_message')).first_message).toBe(true);
+    expect(previewSample(withTrigger(blankRule(me), 'first_message'), t).first_message).toBe(true);
 
     const base = blankRule(me);
-    const mods = previewSample({ ...base, only_if: { ...base.only_if, roles: ['moderator', 'vip'] } });
+    const mods = previewSample({ ...base, only_if: { ...base.only_if, roles: ['moderator', 'vip'] } }, t);
     expect(mods.roles).toEqual(['moderator']);
   });
 
@@ -189,19 +193,19 @@ describe('previewSample', () => {
 describe('time words', () => {
   const now = new Date(2026, 10, 12, 15, 0).getTime();
   it('says how long ago', () => {
-    expect(agoText(now - 30_000, now)).toBe('just now');
-    expect(agoText(now - 3 * 60_000, now)).toBe('3 min ago');
-    expect(agoText(now - 2 * 3_600_000, now)).toBe('2 h ago');
-    expect(agoText(now - 26 * 3_600_000, now)).toBe('yesterday');
+    expect(agoText(now - 30_000, now, t)).toBe('just now');
+    expect(agoText(now - 3 * 60_000, now, t)).toBe('3 min ago');
+    expect(agoText(now - 2 * 3_600_000, now, t)).toBe('2 h ago');
+    expect(agoText(now - 26 * 3_600_000, now, t)).toBe('yesterday');
   });
   it('says how long, a gap and a record', () => {
-    expect(spanText(now - 20_000, now)).toBe('less than a minute');
-    expect(spanText(now - 12 * 60_000, now)).toBe('12 minutes');
-    expect(secondsText(30)).toBe('30 s');
-    expect(secondsText(90)).toBe('1.5 min');
-    expect(secondsText(600)).toBe('10 min');
-    expect(actedText(0, null, now)).toBe("Hasn't acted yet");
-    expect(actedText(1, now - 120_000, now)).toBe('Acted once, last 2 min ago');
-    expect(actedText(12, now - 120_000, now)).toBe('Acted 12 times, last 2 min ago');
+    expect(spanText(now - 20_000, now, t)).toBe('less than a minute');
+    expect(spanText(now - 12 * 60_000, now, t)).toBe('12 minutes');
+    expect(secondsText(30, t)).toBe('30 s');
+    expect(secondsText(90, t)).toBe('1.5 min');
+    expect(secondsText(600, t)).toBe('10 min');
+    expect(actedText(0, null, now, t)).toBe("Hasn't acted yet");
+    expect(actedText(1, now - 120_000, now, t)).toBe('Acted once, last 2 min ago');
+    expect(actedText(12, now - 120_000, now, t)).toBe('Acted 12 times, last 2 min ago');
   });
 });

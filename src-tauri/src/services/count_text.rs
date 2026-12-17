@@ -4,6 +4,9 @@
 //! number its own way: Android's tile said "324.6K" where the iPhone's said
 //! "320K" for the same count.
 
+use crate::services::i18n::{t, t_args};
+use sn_i18n::FluentValue;
+
 /// A count in the compact form. Below 1,000 it is the number itself. From
 /// there it takes a unit (K, M, B) with one decimal while the value is under
 /// 100 of that unit and a whole number from 100 up, and never shows a trailing
@@ -42,9 +45,14 @@ fn trim(value: f64) -> String {
 /// nothing rather than a wrong zero.
 pub fn viewers_line(viewers: Option<u64>) -> Option<String> {
     viewers.map(|n| match n {
-        0 => "No live streams".to_string(),
-        1 => "1 viewer".to_string(),
-        n => format!("{} viewers", compact(n)),
+        0 => t("rs-count-text-no-live-streams"),
+        n => t_args(
+            "rs-count-text-viewers",
+            &[
+                ("count", FluentValue::from(i64::try_from(n).unwrap_or(i64::MAX))),
+                ("shown", FluentValue::from(compact(n))),
+            ],
+        ),
     })
 }
 

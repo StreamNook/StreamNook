@@ -14,6 +14,7 @@ import { isApprovalClosed } from '../utils/twitchApproval';
 import { subscribeBadgePending } from '../utils/subscribeBadge';
 import { onOwnSubSettled, stopOwnSubWatch, watchSubscribePage } from '../utils/ownSubWatch';
 import { useConfirmPress } from './useConfirmPress';
+import { t as translate } from '../i18n';
 
 /** The USERNOTICE msg-ids that mean your own sub (or gift) went through. */
 const OWN_SUB_NOTICE_IDS = new Set([
@@ -328,7 +329,13 @@ export function useChannelSocial({ provider: providerProp, userId, userLogin, us
     } catch (err) {
       if (isApprovalClosed(err)) return;
       Logger.error(`[useChannelSocial] ${action} error:`, err);
-      useAppStore.getState().addToast(`Couldn't ${action} ${userName || userLogin}. Try again.`, 'error');
+      useAppStore.getState().addToast(
+        translate(
+          following ? 'use-channel-social-unfollow-error' : 'use-channel-social-follow-error',
+          { name: userName || userLogin || '' },
+        ),
+        'error',
+      );
     } finally {
       setFollowLoading(false);
     }
@@ -351,7 +358,11 @@ export function useChannelSocial({ provider: providerProp, userId, userLogin, us
       ) {
         if (userLogin) stopOwnSubWatch(userLogin);
         useAppStore.getState().addToast(
-          `Subscription successful! ${msgId === 'subgift' ? 'Gift sent!' : 'Thank you for subscribing!'}`,
+          translate(
+            msgId === 'subgift'
+              ? 'use-channel-social-sub-gift-success'
+              : 'use-channel-social-sub-success',
+          ),
           'success'
         );
 
@@ -402,7 +413,7 @@ export function useChannelSocial({ provider: providerProp, userId, userLogin, us
     try {
       const label = await invoke<string>('open_subscribe_window', {
         channelLogin: userLogin,
-        title: `Subscribe to ${userName || userLogin}`,
+        title: translate('use-channel-social-subscribe-window-title', { name: userName || userLogin }),
         provider,
       });
       subscribeWindowLabelRef.current = label;
@@ -449,7 +460,7 @@ export function useChannelSocial({ provider: providerProp, userId, userLogin, us
       await invoke<string>('open_charity_window', { channelLogin: userLogin });
     } catch (e) {
       Logger.error('[useChannelSocial] Error opening the donate page:', e);
-      useAppStore.getState().addToast("Couldn't open Twitch's donate page. Try again.", 'error');
+      useAppStore.getState().addToast(translate('use-channel-social-donate-error'), 'error');
     }
   }, [userLogin, isTwitch]);
 

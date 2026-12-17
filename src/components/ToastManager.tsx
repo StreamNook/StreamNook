@@ -215,6 +215,7 @@ const ToastManager = () => {
       const nowLiveText = translate('toast-manager-now-live', { name: notification.streamer_name });
       const gameAlt = notification.game_name || translate('toast-manager-game');
       const clickToWatchText = translate('toast-manager-click-to-watch');
+      const activityText = liveActivityText(notification.game_name, translate);
 
       const toastContent = (
         <div className="flex flex-col gap-2 w-full max-w-full">
@@ -243,8 +244,8 @@ const ToastManager = () => {
               ) : (
                 <div className="text-base font-semibold truncate max-w-full text-textPrimary">{nowLiveText}</div>
               )}
-              {!notification.previous_game_name && liveActivityText(notification.game_name) && (
-                <div className="text-xs font-normal text-textSecondary truncate max-w-full">{liveActivityText(notification.game_name)}</div>
+              {!notification.previous_game_name && activityText && (
+                <div className="text-xs font-normal text-textSecondary truncate max-w-full">{activityText}</div>
               )}
               {notification.stream_title && (
                 <div className="text-[11px] text-textSecondary/60 truncate max-w-full">

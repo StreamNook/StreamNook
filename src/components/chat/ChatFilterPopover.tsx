@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Funnel, X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import {
-  LOCAL_VIEW_LABEL,
+  LOCAL_VIEW_LABEL_KEY,
   useActiveLocalViews,
   useLocalChatViewStore,
   type RustLocalView,
@@ -90,7 +90,7 @@ export default function ChatFilterPopover({
     if (activeSavedFilter) return activeSavedFilter.name || activeSavedFilter.expr;
     const only = activePresets[0];
     const preset = PRIMARY_PRESETS.find((p) => p.view === only);
-    return preset ? t(preset.shortLabelKey) : LOCAL_VIEW_LABEL[only];
+    return preset ? t(preset.shortLabelKey) : t(LOCAL_VIEW_LABEL_KEY[only]);
   }, [activeCount, activeSavedFilter, activePresets, t]);
 
   const close = useCallback(() => setOpen(false), []);

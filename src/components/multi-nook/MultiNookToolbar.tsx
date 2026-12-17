@@ -16,6 +16,8 @@ import MultiNookLayoutPicker from './MultiNookLayoutPicker';
 import { alignTiles } from './tileSync';
 import { NookStreamTabs } from './NookStreamTabs';
 import { tuckSlideStyle, useTuckHold } from './tuckReveal';
+import { useT } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 
 /** The toolbar tucked away ("Make room for chat"): it slides over the top of the stage instead of taking a row. */
 export interface ToolbarTuck {
@@ -48,6 +50,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
   tuck,
   tuckSlideRef,
 }) => {
+  const t = useT();
   const {
     slots,
     addSlot,
@@ -139,8 +142,8 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
     if (isSearchOpen) {
       refreshFollowing();
       // Small delay for the expand animation to start
-      const t = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 80);
-      return () => clearTimeout(t);
+      const focusTimer = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 80);
+      return () => clearTimeout(focusTimer);
     }
   }, [isSearchOpen, refreshFollowing]);
 
@@ -184,15 +187,10 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
     typedKey &&
     !typedAlreadyInGrid &&
     (!isSearching || pastedUrl) &&
-    !gridRefusal(parsedTyped.provider) &&
+    !gridRefusal(parsedTyped.provider, t) &&
     !visibleItems.some((it) => itemKey(it) === typedKey)
       ? parsedTyped
       : null;
-  const directTypedVerb = typedExistingSlot?.isMinimized
-    ? 'Restore'
-    : typedExistingSlot?.poppedOut
-      ? 'Focus popout'
-      : 'Add';
   const totalNavigable = visibleItems.length + (directTyped ? 1 : 0);
 
   const handleAddDirectTyped = async (typed: { provider: ProviderId; channel: string }) => {
@@ -242,7 +240,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
         // of a Twitch channel literally named "kick:xqc".
         const typed = parseTypedChannel(searchInput);
         if (!typed) {
-          useAppStore.getState().addToast(`"${searchInput.trim()}" is not a channel name`, 'info');
+          useAppStore.getState().addToast(t('multi-nook-toolbar-not-a-channel', { input: searchInput.trim() }), 'info');
           return;
         }
         e.preventDefault();
@@ -291,17 +289,17 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
           >
             {slots.length > 0 ? (
               <>
-                <Tooltip content="Browse without stopping the streams" delay={200} side="bottom">
+                <Tooltip content={t('multi-nook-toolbar-browse-tip')} delay={200} side="bottom">
                   <button
                     onClick={() => useAppStore.getState().toggleHome()}
                     className="titlebar-icon-btn gap-1.5 !px-2.5"
                   >
                     <ArrowLeft size={16} />
-                    <span className="text-[12.5px] font-semibold">Browse</span>
+                    <span className="text-[12.5px] font-semibold">{t('multi-nook-toolbar-browse')}</span>
                   </button>
                 </Tooltip>
                 <span className="mx-0.5 h-4 w-px bg-borderSubtle" aria-hidden />
-                <Tooltip content="Leave MultiNook and stop every stream" delay={200} side="bottom">
+                <Tooltip content={t('multi-nook-toolbar-exit-stop-tip')} delay={200} side="bottom">
                   <button
                     onClick={toggleMultiNook}
                     className="titlebar-icon-btn hover:!text-error hover:!bg-error/10"
@@ -311,13 +309,13 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                 </Tooltip>
               </>
             ) : (
-              <Tooltip content="Leave MultiNook" delay={200} side="bottom">
+              <Tooltip content={t('multi-nook-toolbar-leave-tip')} delay={200} side="bottom">
                 <button
                   onClick={toggleMultiNook}
                   className="titlebar-icon-btn gap-1.5 !px-2.5 group hover:!text-error hover:!bg-error/10"
                 >
                   <ArrowLeft size={16} className="transition-transform group-hover:-translate-x-0.5" />
-                  <span className="text-[12.5px] font-semibold">Exit</span>
+                  <span className="text-[12.5px] font-semibold">{t('multi-nook-toolbar-exit')}</span>
                 </button>
               </Tooltip>
             )}
@@ -370,7 +368,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    placeholder="Search or pick a live channel..."
+                    placeholder={t('multi-nook-toolbar-search-placeholder')}
                     className="bg-transparent border-none text-sm text-textPrimary placeholder:text-textMuted flex-1 px-3 py-1.5 outline-none h-8"
                     disabled={isAdding || slots.length >= 25}
                   />
@@ -389,7 +387,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                 </>
               ) : (
                 <Tooltip
-                  content={slots.length >= 25 ? 'The grid is full (25 streams)' : 'Add a stream'}
+                  content={slots.length >= 25 ? t('multi-nook-toolbar-grid-full') : t('multi-nook-toolbar-add-stream')}
                   delay={200}
                   side="bottom"
                 >
@@ -420,7 +418,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                         <div className="px-2.5 pt-1.5 pb-1 flex items-center gap-1.5">
                           <Radio size={11} className="text-red-500" />
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
-                            {query ? 'Following · live' : 'Live now'}
+                            {query ? t('multi-nook-toolbar-following-live') : t('multi-nook-toolbar-live-now')}
                           </span>
                         </div>
                         <div className="space-y-0.5">
@@ -431,7 +429,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                               index={i}
                               highlighted={highlightIndex === i}
                               disabled={isAdding}
-                              reason={gridRefusal(item.provider ?? 'twitch')}
+                              reason={gridRefusal(item.provider ?? 'twitch', t)}
                               onSelect={handleSelectItem}
                               onHover={setHighlightIndex}
                             />
@@ -445,7 +443,9 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                       <>
                         <div className="px-2.5 pt-2 pb-1 flex items-center gap-1.5">
                           <span aria-hidden className="h-[7px] w-[7px] rounded-full border-[1.5px] border-textMuted" />
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">Offline</span>
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+                            {t('multi-nook-toolbar-offline')}
+                          </span>
                         </div>
                         <div className="space-y-0.5">
                           {offlineItems.map((item, i) => {
@@ -457,7 +457,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                                 index={idx}
                                 highlighted={highlightIndex === idx}
                                 disabled={isAdding}
-                                reason={gridRefusal(item.provider ?? 'twitch')}
+                                reason={gridRefusal(item.provider ?? 'twitch', t)}
                                 onSelect={handleSelectItem}
                                 onHover={setHighlightIndex}
                               />
@@ -473,7 +473,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                         <div className="px-2.5 pt-2 pb-1 flex items-center gap-1.5">
                           <Search size={11} className="text-textMuted" />
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
-                            All channels
+                            {t('multi-nook-toolbar-all-channels')}
                           </span>
                           {isSearching && <Loader2 size={11} className="text-accent animate-spin ml-auto" />}
                         </div>
@@ -487,7 +487,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                                 index={idx}
                                 highlighted={highlightIndex === idx}
                                 disabled={isAdding}
-                                reason={gridRefusal(item.provider ?? 'twitch')}
+                                reason={gridRefusal(item.provider ?? 'twitch', t)}
                                 onSelect={handleSelectItem}
                                 onHover={setHighlightIndex}
                               />
@@ -513,8 +513,45 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                         >
                           <Plus size={13} className="text-accent shrink-0" />
                           <span className="truncate font-medium">
-                            {directTypedVerb} <span className="text-textPrimary font-semibold">{directTyped.channel}</span>
-                            {directTyped.provider !== 'twitch' ? ` (${directTyped.provider})` : ''}
+                            {directTyped.provider !== 'twitch' ? (
+                              typedExistingSlot?.isMinimized ? (
+                                <Rich
+                                  id="multi-nook-toolbar-direct-restore-provider"
+                                  args={{ channel: directTyped.channel, provider: directTyped.provider }}
+                                  tags={{ name: (c) => <span className="text-textPrimary font-semibold">{c}</span> }}
+                                />
+                              ) : typedExistingSlot?.poppedOut ? (
+                                <Rich
+                                  id="multi-nook-toolbar-direct-focus-popout-provider"
+                                  args={{ channel: directTyped.channel, provider: directTyped.provider }}
+                                  tags={{ name: (c) => <span className="text-textPrimary font-semibold">{c}</span> }}
+                                />
+                              ) : (
+                                <Rich
+                                  id="multi-nook-toolbar-direct-add-provider"
+                                  args={{ channel: directTyped.channel, provider: directTyped.provider }}
+                                  tags={{ name: (c) => <span className="text-textPrimary font-semibold">{c}</span> }}
+                                />
+                              )
+                            ) : typedExistingSlot?.isMinimized ? (
+                              <Rich
+                                id="multi-nook-toolbar-direct-restore"
+                                args={{ channel: directTyped.channel }}
+                                tags={{ name: (c) => <span className="text-textPrimary font-semibold">{c}</span> }}
+                              />
+                            ) : typedExistingSlot?.poppedOut ? (
+                              <Rich
+                                id="multi-nook-toolbar-direct-focus-popout"
+                                args={{ channel: directTyped.channel }}
+                                tags={{ name: (c) => <span className="text-textPrimary font-semibold">{c}</span> }}
+                              />
+                            ) : (
+                              <Rich
+                                id="multi-nook-toolbar-direct-add"
+                                args={{ channel: directTyped.channel }}
+                                tags={{ name: (c) => <span className="text-textPrimary font-semibold">{c}</span> }}
+                              />
+                            )}
                           </span>
                         </button>
                       </div>
@@ -526,14 +563,14 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                         isSearching && !directTyped ? (
                           <div className="px-4 py-5 flex items-center justify-center gap-2.5">
                             <Loader2 size={14} className="text-accent animate-spin" />
-                            <span className="text-xs text-textSecondary font-medium">Searching...</span>
+                            <span className="text-xs text-textSecondary font-medium">{t('multi-nook-toolbar-searching')}</span>
                           </div>
                         ) : !directTyped ? (
                           <div className="px-4 py-5 text-center">
                             <span className="text-xs text-textMuted">
                               {typedAlreadyInGrid && parsedTyped
-                                ? `${parsedTyped.channel} is already in the grid`
-                                : `No channels found for "${searchInput}"`}
+                                ? t('multi-nook-toolbar-already-in-grid', { channel: parsedTyped.channel })
+                                : t('multi-nook-toolbar-no-channels-found', { query: searchInput })}
                             </span>
                           </div>
                         ) : null
@@ -541,8 +578,8 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                         <div className="px-4 py-5 text-center">
                           <span className="text-xs text-textMuted">
                             {followedCount === 0
-                              ? 'No followed channels are live. Type to search.'
-                              : 'Start typing to search any channel'}
+                              ? t('multi-nook-toolbar-no-followed-live')
+                              : t('multi-nook-toolbar-type-to-search')}
                           </span>
                         </div>
                       )
@@ -561,14 +598,14 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
 
           {layoutMode === 'pip' && visibleCount > 1 && !isMaximizing && (
             <Tooltip
-              content={pipOverlaysHidden ? 'Show floating streams' : 'Hide floating streams'}
+              content={pipOverlaysHidden ? t('multi-nook-toolbar-show-floating') : t('multi-nook-toolbar-hide-floating')}
               delay={200}
               side="bottom"
             >
               <button
                 onClick={togglePipOverlaysHidden}
                 aria-pressed={pipOverlaysHidden}
-                aria-label={pipOverlaysHidden ? 'Show floating streams' : 'Hide floating streams'}
+                aria-label={pipOverlaysHidden ? t('multi-nook-toolbar-show-floating') : t('multi-nook-toolbar-hide-floating')}
                 className={`titlebar-icon-btn ${pipOverlaysHidden ? 'is-active !text-accent' : 'hover:!text-accent'}`}
               >
                 {pipOverlaysHidden ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -580,7 +617,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
 
           {/* Resync: line every playing tile up at one delay behind live, in
               place, and retry any tile that failed to load. */}
-          <Tooltip content="Line up every stream" delay={200} side="bottom">
+          <Tooltip content={t('multi-nook-toolbar-resync-tip')} delay={200} side="bottom">
             <button
               onClick={() => {
                 resyncAllSlots();
@@ -595,7 +632,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
 
           {/* Mute All Toggle — cuts audio on every tile at once. Per-tile mute
               state is untouched, so unmuting restores the previous audio focus. */}
-          <Tooltip content={isAllMuted ? 'Unmute every stream' : 'Mute every stream'} delay={200} side="bottom">
+          <Tooltip content={isAllMuted ? t('multi-nook-toolbar-unmute-all') : t('multi-nook-toolbar-mute-all')} delay={200} side="bottom">
             <button
               onClick={toggleAllMuted}
               disabled={slots.length === 0}
@@ -611,7 +648,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
           <span className="mx-0.5 h-4 w-px bg-borderSubtle" aria-hidden />
 
           {/* Mod View Toggle — shows/hides the Moderator Logs pane (persisted) */}
-          <Tooltip content={showModLogs ? 'Hide mod logs' : 'Show mod logs'} delay={200} side="bottom">
+          <Tooltip content={showModLogs ? t('multi-nook-toolbar-hide-mod-logs') : t('multi-nook-toolbar-show-mod-logs')} delay={200} side="bottom">
             <button
               onClick={toggleModLogs}
               aria-pressed={showModLogs}
@@ -624,7 +661,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
           {/* Chat Toggle */}
           {/* Sliced has a chat under every stream and no shared panel to hide. */}
           <Tooltip
-            content={sliced ? 'Each stream has its own chat in Sliced' : isChatHidden ? 'Show chat' : 'Hide chat'}
+            content={sliced ? t('multi-nook-toolbar-chat-sliced-tip') : isChatHidden ? t('multi-nook-toolbar-show-chat') : t('multi-nook-toolbar-hide-chat')}
             delay={200}
             side="bottom"
           >
@@ -700,35 +737,39 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
  * reading through a row of channel names is worse than no caption: the
  * outline alone already says "target".
  */
-const DockDropOutline: React.FC<{ isOver: boolean; labelled: boolean }> = ({ isOver, labelled }) => (
-  <div
-    aria-hidden
-    className={`
-      pointer-events-none absolute inset-x-2 inset-y-1 rounded-full
-      flex items-center justify-center
-      transition-[background-color,border-color,box-shadow] duration-200
-      ${isOver
-        ? 'border border-accent/60 bg-accent/10 shadow-[0_0_20px_rgba(var(--color-accent-rgb),0.12)_inset]'
-        : 'border border-dashed border-white/15'
-      }
-    `}
-  >
-    {labelled && (
-      <span
-        className={`text-[11.5px] font-semibold transition-colors duration-200 ${
-          isOver ? 'text-accent' : 'text-textMuted'
-        }`}
-      >
-        {isOver ? 'Release to dock' : 'Drop here to dock as a tab'}
-      </span>
-    )}
-  </div>
-);
+const DockDropOutline: React.FC<{ isOver: boolean; labelled: boolean }> = ({ isOver, labelled }) => {
+  const t = useT();
+  return (
+    <div
+      aria-hidden
+      className={`
+        pointer-events-none absolute inset-x-2 inset-y-1 rounded-full
+        flex items-center justify-center
+        transition-[background-color,border-color,box-shadow] duration-200
+        ${isOver
+          ? 'border border-accent/60 bg-accent/10 shadow-[0_0_20px_rgba(var(--color-accent-rgb),0.12)_inset]'
+          : 'border border-dashed border-white/15'
+        }
+      `}
+    >
+      {labelled && (
+        <span
+          className={`text-[11.5px] font-semibold transition-colors duration-200 ${
+            isOver ? 'text-accent' : 'text-textMuted'
+          }`}
+        >
+          {isOver ? t('multi-nook-toolbar-release-to-dock') : t('multi-nook-toolbar-drop-to-dock')}
+        </span>
+      )}
+    </div>
+  );
+};
 
 /** Draggable fake pill for the tutorial */
 const TutorialDockPill: React.FC<{
   onUndock: () => void;
 }> = ({ onUndock }) => {
+  const t = useT();
   const {
     attributes,
     listeners,
@@ -747,7 +788,7 @@ const TutorialDockPill: React.FC<{
     : undefined;
 
   return (
-    <Tooltip content="Drag to grid to restore" delay={500} side="bottom">
+    <Tooltip content={t('multi-nook-toolbar-tutorial-drag-restore')} delay={500} side="bottom">
       <div
         ref={setNodeRef}
         style={style}
@@ -770,10 +811,10 @@ const TutorialDockPill: React.FC<{
             <Minimize2 size={12} className="text-emerald-400" />
         </div>
         <span className="text-xs font-semibold text-emerald-400 truncate max-w-[130px] select-none pr-1">
-          Docking Tutorial
+          {t('multi-nook-toolbar-tutorial-pill-label')}
         </span>
       </div>
-      <Tooltip content="Restore to grid" delay={200} side="bottom">
+      <Tooltip content={t('multi-nook-toolbar-tutorial-restore')} delay={200} side="bottom">
         <button
           onClick={(e) => {
             e.stopPropagation();

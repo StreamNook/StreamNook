@@ -43,7 +43,7 @@ function PreviewWell({ preview, status = false }: { preview: Preview; status?: b
   const t = useT();
   const fmt = useFormat();
   const live = !!preview.thumbnail_url;
-  const uptime = live && !status ? formatStreamUptime(preview.started_at ?? null) : '';
+  const uptime = live && !status ? formatStreamUptime(preview.started_at ?? null, t) : '';
   return (
     <div className="relative w-full aspect-video overflow-hidden rounded bg-black/40">
       {live ? (

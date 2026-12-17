@@ -378,11 +378,12 @@ const NookPopoutWindow: React.FC = () => {
         container,
         availableQualities,
         currentQuality: seed?.quality,
+        t,
         onSelectQuality: (quality) => sendAction({ kind: 'change_quality', quality }),
       });
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [availableQualities, seed?.quality, seed?.streamUrl, isPlaying, showControls, playerRef, sendAction]);
+  }, [availableQualities, seed?.quality, seed?.streamUrl, isPlaying, showControls, playerRef, sendAction, t]);
 
   useEffect(() => {
     const container = (
@@ -403,8 +404,8 @@ const NookPopoutWindow: React.FC = () => {
     const container = (
       playerRef.current as unknown as { elements?: { container?: HTMLElement } } | null
     )?.elements?.container;
-    updatePlyrQualityLabel(container, seed?.quality);
-  }, [seed?.quality, playerRef]);
+    updatePlyrQualityLabel(container, t, seed?.quality);
+  }, [seed?.quality, playerRef, t]);
 
   useEffect(() => {
     const el = rootRef.current;
@@ -623,7 +624,9 @@ const NookPopoutWindow: React.FC = () => {
   }, []);
 
   const isLoading = !seedLoaded || (!!seed && !seed.streamUrl && !seed.loadError);
+  const alwaysShowStreamInfo = settings.video_player?.always_show_stream_info === true;
   const titlebarVisible =
+    alwaysShowStreamInfo ||
     showControls ||
     barHovered ||
     isBuffering ||
@@ -647,6 +650,7 @@ const NookPopoutWindow: React.FC = () => {
           '--color-text-muted': '#71717a',
         } as React.CSSProperties
       }
+      data-always-show-overlay={alwaysShowStreamInfo ? 'true' : undefined}
       className="video-player-container relative w-screen h-screen overflow-hidden bg-black flex items-center justify-center select-none [&_.plyr]:w-full [&_.plyr]:h-full [&_.plyr]:absolute [&_.plyr]:inset-0"
     >
       {/* Static, unkeyed, stacking-context-free host isolating Plyr's
@@ -658,13 +662,14 @@ const NookPopoutWindow: React.FC = () => {
           style={{
             backgroundColor: '#000',
             objectFit: 'contain',
+            transform: settings.video_player?.flip_video_horizontal ? 'scaleX(-1)' : undefined,
           }}
           playsInline
         />
       </div>
 
       {(isLoading || isBuffering) && !error && !seed?.loadError && !seed?.raid && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/50 backdrop-blur-sm z-10 pointer-events-none">
+        <div className="absolute inset-0 flex items-center justify-center bg-black/50 z-10 pointer-events-none">
           <Loader2 className="h-8 w-8 animate-spin text-white/80" strokeWidth={2.25} />
         </div>
       )}
@@ -800,9 +805,15 @@ const NookPopoutWindow: React.FC = () => {
                   <ProviderLogo provider={provider} size={13} className="shrink-0" />
                 )}
               </div>
-              {seed?.title?.trim() && (
+              {(seed?.title?.trim() || seed?.gameName?.trim()) && (
                 <p className="text-[11px] text-white/70 truncate leading-tight drop-shadow">
-                  <StreamTitleWithEmojis title={seed.title} />
+                  {seed?.gameName?.trim() && (
+                    <span className="text-white/85 font-medium">
+                      {seed.gameName.trim()}
+                      {seed?.title?.trim() ? ' · ' : ''}
+                    </span>
+                  )}
+                  {seed?.title?.trim() && <StreamTitleWithEmojis title={seed.title} />}
                 </p>
               )}
             </div>

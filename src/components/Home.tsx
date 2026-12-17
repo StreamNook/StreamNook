@@ -54,7 +54,7 @@ import { CategorySearchBox } from './ui/CategorySearchBox';
 import { TagSuggestionList } from './ui/TagSuggestionList';
 import { TagPage, type CardTagRow } from './home/TagPage';
 import { useStreamTagSearch } from '../hooks/useStreamTagSearch';
-import { ENTER_HINT, enterPick, stripTagSpace, TAG_COPY, TAG_HINT_MS, tagsOnScreen } from '../utils/streamTags';
+import { ENTER_HINT_KEYS, enterPick, stripTagSpace, TAG_COPY_KEYS, TAG_HINT_MS, tagsOnScreen } from '../utils/streamTags';
 import { applyPage, beginMore, categoryKey, categoryTagsFor, failPage, newTagList, toggleTag, type TagList } from '../utils/tagFilter';
 import {
     loadRecentSearches,
@@ -997,7 +997,7 @@ const Home = () => {
                 Logger.debug(`[Home] Stopped automation drops for ${campaign.name}`);
                 setActiveAutomationIds(new Set());
                 useAppStore.getState().addToast(
-                    stopToast(useAppStore.getState().settings?.drops, stoppedCollectingToast(campaign.game_name)),
+                    stopToast(useAppStore.getState().settings?.drops, stoppedCollectingToast(campaign.game_name, t), t),
                     'info',
                 );
             } catch (error) {
@@ -1494,7 +1494,7 @@ const Home = () => {
     const tagEnter = () => {
         const pick = enterPick(tagSearchView, searchQuery);
         if (pick.kind === 'pick') openTagFromSearch(pick.tag);
-        else if (pick.kind === 'none') showSearchHint(ENTER_HINT[pick.why]);
+        else if (pick.kind === 'none') showSearchHint(t(ENTER_HINT_KEYS[pick.why]));
         else pendingTagEnterRef.current = searchQuery;
     };
 
@@ -1512,7 +1512,7 @@ const Home = () => {
         if (pick.kind === 'wait') return;
         pendingTagEnterRef.current = null;
         if (pick.kind === 'pick') openTagFromSearch(pick.tag);
-        else showSearchHint(ENTER_HINT[pick.why]);
+        else showSearchHint(t(ENTER_HINT_KEYS[pick.why]));
     });
 
     const handleSearch = async (opts?: { query?: string; mode?: SearchPillMode }) => {
@@ -2220,7 +2220,7 @@ const Home = () => {
                                                                 </div>
                                                                 <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1">
                                                                     {watchStreakFor(watchStreaks, stream) > 0 && (
-                                                                        <Tooltip content={streakWording(watchStreakFor(watchStreaks, stream))} side="top">
+                                                                        <Tooltip content={streakWording(watchStreakFor(watchStreaks, stream), t)} side="top">
                                                                         <CardChip kind="streak">
                                                                             <StreakMark count={watchStreakFor(watchStreaks, stream)} ground="dark" />
                                                                         </CardChip>
@@ -2488,7 +2488,7 @@ const Home = () => {
                                                                         {user.user_name}
                                                                     </h4>
                                                                     {offlineStreak > 0 && (
-                                                                        <Tooltip content={streakWording(offlineStreak)} side="top">
+                                                                        <Tooltip content={streakWording(offlineStreak, t)} side="top">
                                                                             <StreakMark count={offlineStreak} />
                                                                         </Tooltip>
                                                                     )}
@@ -2497,7 +2497,7 @@ const Home = () => {
                                                                     the end of the line, only while the list mixes platforms. */}
                                                                 <div className="flex items-center justify-between gap-1">
                                                                     <p className="text-[10px] text-textSecondary truncate">
-                                                                        {lastLiveLabel(lastOnline)}
+                                                                        {lastLiveLabel(lastOnline, t)}
                                                                     </p>
                                                                     {isUnifiedView && (
                                                                         <Tooltip content={providerLabel(streamProvider(user))} side="top">
@@ -2877,7 +2877,7 @@ const Home = () => {
                     ? () => openCardChannel(clip.broadcaster_id, clip.broadcaster_login ?? clip.broadcaster_name.toLowerCase(), clip.broadcaster_name, clip.game_name || selectedCategory?.name)
                     : undefined
             }
-            trailing={formatCardDate(clip.created_at)}
+            trailing={formatCardDate(clip.created_at, fmt)}
             category={clip.game_name || selectedCategory?.name}
             note={t('home-clipped-by', { name: clip.creator_name })}
             className={isOverlayMode ? '!bg-black/40 !border-white/5' : ''}
@@ -2905,7 +2905,7 @@ const Home = () => {
                     ? () => openCardChannel(video.user_id, video.user_login, video.user_name, video.game_name || selectedCategory?.name)
                     : undefined
             }
-            trailing={formatCardDate(video.created_at)}
+            trailing={formatCardDate(video.created_at, fmt)}
             category={video.game_name || selectedCategory?.name}
             className={isOverlayMode ? '!bg-black/40 !border-white/5' : ''}
             onClick={() => {
@@ -3169,7 +3169,7 @@ const Home = () => {
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 onKeyDown={handleSearchKeyPress}
-                                placeholder={shownSearchMode === 'tags' ? TAG_COPY.searchTags : undefined}
+                                placeholder={shownSearchMode === 'tags' ? t(TAG_COPY_KEYS.searchTags) : undefined}
                                 onFocus={() => setHistoryOpen(true)}
                                 onClick={() => setHistoryOpen(true)}
                                 onBlur={() => {
@@ -3317,7 +3317,7 @@ const Home = () => {
                                     )}
                                     {tagsMode && !typingTags && (
                                         <TagSuggestionList
-                                            heading={TAG_COPY.onScreen}
+                                            heading={t(TAG_COPY_KEYS.onScreen)}
                                             labels={searchTagsOnScreen}
                                             typed={null}
                                             failed={false}
@@ -3870,8 +3870,8 @@ const Home = () => {
                                             <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-no-live-streams')}</h3>
                                             <p className="text-textSecondary text-sm">
                                                 {tagMode
-                                                    ? categoryNote('tags', selectedCategory?.name ?? '', selectedCategoryTags.length)
-                                                    : categoryNote('live', selectedCategory?.name ?? '')}
+                                                    ? categoryNote('tags', selectedCategory?.name ?? '', t, selectedCategoryTags.length)
+                                                    : categoryNote('live', selectedCategory?.name ?? '', t)}
                                             </p>
                                         </div>
                                     </div>
@@ -3980,7 +3980,7 @@ const Home = () => {
                                                                     })()}
                                                                     {watchStreakFor(watchStreaks, stream) > 0 && (
                                                                         <div className="absolute bottom-1.5 right-1.5">
-                                                                            <Tooltip content={streakWording(watchStreakFor(watchStreaks, stream))} side="top">
+                                                                            <Tooltip content={streakWording(watchStreakFor(watchStreaks, stream), t)} side="top">
                                                                             <CardChip kind="streak">
                                                                                 <StreakMark count={watchStreakFor(watchStreaks, stream)} ground="dark" />
                                                                             </CardChip>
@@ -4097,7 +4097,7 @@ const Home = () => {
                                         <div className="text-center glass-panel p-6 max-w-sm">
                                             <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-clips-empty-title')}</h3>
                                             <p className="text-textSecondary text-sm">
-                                                {categoryNote('clips', selectedCategory?.name ?? '')}
+                                                {categoryNote('clips', selectedCategory?.name ?? '', t)}
                                             </p>
                                         </div>
                                     </div>
@@ -4154,7 +4154,7 @@ const Home = () => {
                                         <div className="text-center glass-panel p-6 max-w-sm">
                                             <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-videos-empty-title')}</h3>
                                             <p className="text-textSecondary text-sm">
-                                                {categoryNote('videos', selectedCategory?.name ?? '')}
+                                                {categoryNote('videos', selectedCategory?.name ?? '', t)}
                                             </p>
                                         </div>
                                     </div>
@@ -4229,7 +4229,7 @@ const Home = () => {
                                     </h3>
                                     <p className="text-textSecondary text-sm mb-4">
                                         {twitchSignInReason
-                                            ? signInReasonText(twitchSignInReason)
+                                            ? signInReasonText(twitchSignInReason, t)
                                             : t('home-login-to-see-follows')}
                                     </p>
                                     <div className="flex justify-center">

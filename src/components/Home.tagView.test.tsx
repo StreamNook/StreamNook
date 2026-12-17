@@ -82,7 +82,8 @@ vi.mock('../utils/platform', async (importOriginal) => ({
 import Home from './Home';
 import { useAppStore } from '../stores/AppStore';
 import { loadRecentSearches } from '../utils/searchHistory';
-import { ENTER_HINT } from '../utils/streamTags';
+import { ENTER_HINT_KEYS } from '../utils/streamTags';
+import { t } from '../i18n';
 
 const initialState = useAppStore.getState();
 const ALPHA: TwitchCategory = { id: '1', name: 'Alpha', box_art_url: '' };
@@ -377,7 +378,7 @@ describe('the search Tags mode', () => {
     await sleep(300);
     await enter();
     expect(openTag).not.toHaveBeenCalled();
-    expect(document.body.querySelector('[data-search-pills]')?.textContent).toContain(ENTER_HINT.invalid);
+    expect(document.body.querySelector('[data-search-pills]')?.textContent).toContain(t(ENTER_HINT_KEYS.invalid));
   });
 
   it("a suggestion row's mouse down opens the Tag page", async () => {

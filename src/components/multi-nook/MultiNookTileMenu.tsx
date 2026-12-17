@@ -23,6 +23,7 @@ import { useAppStore } from '../../stores/AppStore';
 import { shareLinkFor } from '../../utils/shareLink';
 import { Logger } from '../../utils/logger';
 import { LiveAlertMenuRow } from '../LiveAlertMenuRow';
+import { useT } from '../../i18n';
 
 const ROW =
   'flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-white';
@@ -60,6 +61,7 @@ export const MultiNookTileMenu: React.FC = () => {
 };
 
 const MultiNookTileMenuOpen: React.FC = () => {
+  const t = useT();
   const { closeMenu, toggleFollow } = useContextMenuStore.getState();
   const {
     isOpen,
@@ -203,7 +205,7 @@ const MultiNookTileMenuOpen: React.FC = () => {
       }
     } catch (err) {
       Logger.warn('[MultiNookTileMenu] Picture in Picture failed:', err);
-      useAppStore.getState().addToast("Couldn't change Picture in Picture for this stream", 'error');
+      useAppStore.getState().addToast(t('multi-nook-tile-menu-pip-failed'), 'error');
     }
   };
 
@@ -269,7 +271,7 @@ const MultiNookTileMenuOpen: React.FC = () => {
               {label}
             </span>
             <span className="mt-0.5 block text-[10px] uppercase tracking-wider text-textMuted transition-colors group-hover:text-accent/70">
-              View profile
+              {t('multi-nook-tile-menu-view-profile')}
             </span>
           </div>
           <User size={14} className="shrink-0 text-textMuted transition-colors group-hover:text-accent" />
@@ -284,9 +286,9 @@ const MultiNookTileMenuOpen: React.FC = () => {
         >
           <Minimize2 size={16} />
           <span className="min-w-0 flex-1 text-left leading-tight">
-            {hasOthers ? 'Watch only this one' : 'Leave the grid, keep watching'}
+            {hasOthers ? t('multi-nook-tile-menu-watch-only-this') : t('multi-nook-tile-menu-leave-grid-keep-watching')}
             <span className="mt-0.5 block text-[10px] font-normal normal-case text-textMuted">
-              {hasOthers ? 'Closes the others, keeps playing' : 'Keeps playing, no reload'}
+              {hasOthers ? t('multi-nook-tile-menu-closes-others') : t('multi-nook-tile-menu-keeps-playing')}
             </span>
           </span>
         </button>
@@ -301,32 +303,32 @@ const MultiNookTileMenuOpen: React.FC = () => {
             {canMakeMain && (
               <button onClick={run(() => makeMainSlot(slotId))} className={ROW}>
                 <ArrowLeftRight size={16} />
-                <span>Make main</span>
+                <span>{t('multi-nook-tile-menu-make-main')}</span>
               </button>
             )}
 
             <button onClick={run(() => toggleMaximizeSlot(slotId))} className={ROW}>
               {isMaximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-              <span>{isMaximized ? 'Back to grid' : 'Spotlight'}</span>
+              <span>{isMaximized ? t('multi-nook-tile-menu-back-to-grid') : t('multi-nook-tile-menu-spotlight')}</span>
             </button>
 
             {canNativePip && (
               <button onClick={(e) => void handleNativePip(e)} className={ROW}>
                 <PictureInPicture2 size={16} />
-                <span>{isThisTileInNativePip ? 'Exit Picture in Picture' : 'Picture in Picture'}</span>
+                <span>{isThisTileInNativePip ? t('multi-nook-tile-menu-exit-pip') : t('multi-nook-tile-menu-pip')}</span>
               </button>
             )}
 
             {!slot.isFocused && (
               <button onClick={run(() => toggleFocusSlot(slotId))} className={ROW}>
                 <Radio size={16} />
-                <span>Focus audio and chat</span>
+                <span>{t('multi-nook-tile-menu-focus-audio-chat')}</span>
               </button>
             )}
 
             <button onClick={run(() => dockSlot(slotId))} className={ROW}>
               <Tabs size={16} />
-              <span>Dock as a tab</span>
+              <span>{t('multi-nook-tile-menu-dock-as-tab')}</span>
             </button>
           </>
         )}
@@ -334,7 +336,7 @@ const MultiNookTileMenuOpen: React.FC = () => {
         {isDocked && (
           <button onClick={run(() => undockSlot(slotId))} className={ROW}>
             <Maximize2 size={16} />
-            <span>Put back on the grid</span>
+            <span>{t('multi-nook-tile-menu-put-back')}</span>
           </button>
         )}
 
@@ -346,13 +348,13 @@ const MultiNookTileMenuOpen: React.FC = () => {
             className={`${ROW} hover:!text-accent`}
           >
             <ExternalLink size={16} />
-            <span>Pop out stream</span>
+            <span>{t('multi-nook-tile-menu-pop-out-stream')}</span>
           </button>
         )}
 
         <button onClick={handlePopOutChat} className={`${ROW} hover:!text-accent`}>
           <MessageSquarePlus size={16} />
-          <span>Pop out chat</span>
+          <span>{t('multi-nook-tile-menu-pop-out-chat')}</span>
         </button>
 
         <button
@@ -362,7 +364,7 @@ const MultiNookTileMenuOpen: React.FC = () => {
           <span key={copied ? 'copied' : 'share'} className="inline-flex animate-in zoom-in-50 duration-200">
             {copied ? <Check size={16} /> : <Share2 size={16} />}
           </span>
-          <span>{copied ? 'Link copied' : 'Share'}</span>
+          <span>{copied ? t('multi-nook-tile-menu-link-copied') : t('common-share')}</span>
         </button>
 
         <button
@@ -377,17 +379,17 @@ const MultiNookTileMenuOpen: React.FC = () => {
           {isCheckingFollow ? (
             <>
               <Loader2 size={16} className="animate-spin text-textMuted" />
-              <span className="text-textMuted">Checking...</span>
+              <span className="text-textMuted">{t('multi-nook-tile-menu-checking')}</span>
             </>
           ) : isFollowing ? (
             <>
               <UserMinus size={16} className="text-red-400" />
-              <span className="text-red-400">Unfollow</span>
+              <span className="text-red-400">{t('multi-nook-tile-menu-unfollow')}</span>
             </>
           ) : (
             <>
               <UserPlus size={16} className="text-green-400" />
-              <span className="text-green-400">Follow</span>
+              <span className="text-green-400">{t('multi-nook-tile-menu-follow')}</span>
             </>
           )}
         </button>
@@ -403,7 +405,7 @@ const MultiNookTileMenuOpen: React.FC = () => {
           className={`${ROW} hover:!bg-error/10 hover:!text-error`}
         >
           <XIcon size={16} />
-          <span>Close stream</span>
+          <span>{t('multi-nook-tile-menu-close-stream')}</span>
         </button>
       </div>
     </div>

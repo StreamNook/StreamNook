@@ -40,12 +40,12 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import type { CommandDefinition } from '../../utils/chatCommands';
+import { commandDescription, commandDetails, type CommandDefinition } from '../../utils/chatCommands';
 import { renderCommandUsage } from './CommandAutocomplete';
 import { Tooltip } from '../ui/Tooltip';
 import { isImeComposing } from '../../utils/imeComposing';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
-import { useT } from '../../i18n';
+import { useT, type TranslateFn } from '../../i18n';
 
 type Category = CommandDefinition['category'];
 type RailKey = 'all' | Category;
@@ -114,9 +114,17 @@ export function lockFor(cmd: CommandDefinition, isModerator: boolean, isBroadcas
   return null;
 }
 
-export function matches(cmd: CommandDefinition, q: string): boolean {
+export function matches(cmd: CommandDefinition, q: string, t: TranslateFn): boolean {
   if (!q) return true;
-  const hay = [cmd.name, cmd.usage, cmd.description, cmd.details ?? '', ...(cmd.examples ?? [])]
+  const hay = [
+    cmd.name,
+    cmd.usage,
+    cmd.description,
+    commandDescription(cmd, t),
+    cmd.details ?? '',
+    commandDetails(cmd, t) ?? '',
+    ...(cmd.examples ?? []),
+  ]
     .join(' ')
     .toLowerCase();
   return q.split(/\s+/).every((tok) => hay.includes(tok));
@@ -170,8 +178,8 @@ export const CommandBrowser = ({
   // A search looks across every category; the rail only narrows a browse.
   const visible = useMemo(() => {
     const pool = q || rail === 'all' ? commands : commands.filter((c) => c.category === rail);
-    return CATEGORY_ORDER.flatMap((cat) => pool.filter((c) => c.category === cat && matches(c, q)));
-  }, [commands, rail, q]);
+    return CATEGORY_ORDER.flatMap((cat) => pool.filter((c) => c.category === cat && matches(c, q, t)));
+  }, [commands, rail, q, t]);
   // Runs of one category, each row keeping its index in `visible` (selection
   // and the row refs are by that index).
   const sections = useMemo(() => {
@@ -377,6 +385,7 @@ export const CommandBrowser = ({
           {section.rows.map(({ cmd, index }) => {
             const isSel = index === selected;
             const lock = lockFor(cmd, isModerator, isBroadcaster);
+            const details = commandDetails(cmd, t);
             return (
               <div
                 key={`${cmd.category}:${cmd.name}`}
@@ -417,7 +426,7 @@ export const CommandBrowser = ({
                 <div
                   className={`mt-0.5 text-[11.5px] leading-snug text-textSecondary ${expanded ? 'line-clamp-2' : ''}`}
                 >
-                  {cmd.description}
+                  {commandDescription(cmd, t)}
                 </div>
                 {!expanded && (
                   <AnimatePresence initial={false}>
@@ -431,7 +440,7 @@ export const CommandBrowser = ({
                         className="overflow-hidden"
                       >
                         <div className="mt-2 flex flex-col gap-2 border-t border-borderSubtle pt-2">
-                          {cmd.details && <div className="text-[11.5px] leading-snug text-textSecondary">{cmd.details}</div>}
+                          {details && <div className="text-[11.5px] leading-snug text-textSecondary">{details}</div>}
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-textSecondary">
                             <span>{t(WHO[cmd.category])}</span>
                             <span>{cmd.local ? t('command-menu-runs-local-short') : t('command-menu-sent-to-twitch-short')}</span>
@@ -481,6 +490,7 @@ export const CommandBrowser = ({
   );
 
   const currentLock = current ? lockFor(current, isModerator, isBroadcaster) : null;
+  const currentDetails = current ? commandDetails(current, t) : undefined;
   const detail = current ? (
     <div className="custom-scrollbar flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
       <div className="flex items-start justify-between gap-3">
@@ -509,8 +519,8 @@ export const CommandBrowser = ({
           </button>
         )}
       </div>
-      <p className="text-[13px] leading-relaxed text-textPrimary">{current.description}</p>
-      {current.details && <p className="text-[12.5px] leading-relaxed text-textSecondary">{current.details}</p>}
+      <p className="text-[13px] leading-relaxed text-textPrimary">{commandDescription(current, t)}</p>
+      {currentDetails && <p className="text-[12.5px] leading-relaxed text-textSecondary">{currentDetails}</p>}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12px]">
         <dt className="text-textMuted">{t('command-menu-who-label')}</dt>
         <dd className="text-textSecondary">{t(WHO[current.category])}</dd>

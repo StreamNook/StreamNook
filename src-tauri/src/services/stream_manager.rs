@@ -20,7 +20,9 @@ use std::sync::{Arc, Mutex};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 
+use crate::services::i18n::{t, t_args};
 use crate::services::twitch_auth_service::TwitchAuthService;
 use crate::services::twitch_service::{helix_client_id, helix_refusal_text, lacks_scope, TwitchService};
 use crate::services::twitch_web_gql;
@@ -54,51 +56,53 @@ const RAID_COUNTDOWN_MS: i64 = 90_000;
 /// The lengths Twitch accepts for an ad break, in seconds.
 const AD_LENGTHS: [u32; 6] = [30, 60, 90, 120, 150, 180];
 
-/// The languages Twitch offers a broadcaster, in the order its dashboard lists
-/// them, as (Helix code, name).
-pub const LANGUAGES: &[(&str, &str)] = &[
-    ("en", "English"),
-    ("ar", "Arabic"),
-    ("bg", "Bulgarian"),
-    ("ca", "Catalan"),
-    ("zh", "Chinese"),
-    ("zh-hk", "Cantonese"),
-    ("cs", "Czech"),
-    ("da", "Danish"),
-    ("nl", "Dutch"),
-    ("fi", "Finnish"),
-    ("fr", "French"),
-    ("de", "German"),
-    ("el", "Greek"),
-    ("hi", "Hindi"),
-    ("hu", "Hungarian"),
-    ("id", "Indonesian"),
-    ("it", "Italian"),
-    ("ja", "Japanese"),
-    ("ko", "Korean"),
-    ("ms", "Malay"),
-    ("no", "Norwegian"),
-    ("pl", "Polish"),
-    ("pt", "Portuguese"),
-    ("ro", "Romanian"),
-    ("ru", "Russian"),
-    ("sk", "Slovak"),
-    ("es", "Spanish"),
-    ("sv", "Swedish"),
-    ("tl", "Tagalog"),
-    ("th", "Thai"),
-    ("tr", "Turkish"),
-    ("uk", "Ukrainian"),
-    ("vi", "Vietnamese"),
-    ("asl", "American Sign Language"),
-    ("other", "Other"),
+/// The language codes Twitch offers a broadcaster, in the order its dashboard
+/// lists them.
+pub const LANGUAGE_CODES: &[&str] = &[
+    "en", "ar", "bg", "ca", "zh", "zh-hk", "cs", "da", "nl", "fi", "fr", "de",
+    "el", "hi", "hu", "id", "it", "ja", "ko", "ms", "no", "pl", "pt", "ro",
+    "ru", "sk", "es", "sv", "tl", "th", "tr", "uk", "vi", "asl", "other",
 ];
 
-pub fn language_name(code: &str) -> Option<&'static str> {
-    LANGUAGES
-        .iter()
-        .find(|(c, _)| c.eq_ignore_ascii_case(code))
-        .map(|(_, n)| *n)
+pub fn language_name(code: &str) -> Option<String> {
+    Some(match code.to_ascii_lowercase().as_str() {
+        "en" => t("rs-stream-manager-lang-en"),
+        "ar" => t("rs-stream-manager-lang-ar"),
+        "bg" => t("rs-stream-manager-lang-bg"),
+        "ca" => t("rs-stream-manager-lang-ca"),
+        "zh" => t("rs-stream-manager-lang-zh"),
+        "zh-hk" => t("rs-stream-manager-lang-zh-hk"),
+        "cs" => t("rs-stream-manager-lang-cs"),
+        "da" => t("rs-stream-manager-lang-da"),
+        "nl" => t("rs-stream-manager-lang-nl"),
+        "fi" => t("rs-stream-manager-lang-fi"),
+        "fr" => t("rs-stream-manager-lang-fr"),
+        "de" => t("rs-stream-manager-lang-de"),
+        "el" => t("rs-stream-manager-lang-el"),
+        "hi" => t("rs-stream-manager-lang-hi"),
+        "hu" => t("rs-stream-manager-lang-hu"),
+        "id" => t("rs-stream-manager-lang-id"),
+        "it" => t("rs-stream-manager-lang-it"),
+        "ja" => t("rs-stream-manager-lang-ja"),
+        "ko" => t("rs-stream-manager-lang-ko"),
+        "ms" => t("rs-stream-manager-lang-ms"),
+        "no" => t("rs-stream-manager-lang-no"),
+        "pl" => t("rs-stream-manager-lang-pl"),
+        "pt" => t("rs-stream-manager-lang-pt"),
+        "ro" => t("rs-stream-manager-lang-ro"),
+        "ru" => t("rs-stream-manager-lang-ru"),
+        "sk" => t("rs-stream-manager-lang-sk"),
+        "es" => t("rs-stream-manager-lang-es"),
+        "sv" => t("rs-stream-manager-lang-sv"),
+        "tl" => t("rs-stream-manager-lang-tl"),
+        "th" => t("rs-stream-manager-lang-th"),
+        "tr" => t("rs-stream-manager-lang-tr"),
+        "uk" => t("rs-stream-manager-lang-uk"),
+        "vi" => t("rs-stream-manager-lang-vi"),
+        "asl" => t("rs-stream-manager-lang-asl"),
+        "other" => t("rs-stream-manager-lang-other"),
+        _ => return None,
+    })
 }
 
 // ─────────────────────────────── roles ───────────────────────────────────────
@@ -155,7 +159,7 @@ pub enum Section {
 }
 
 /// Whether `role` may use `section`, or the one line that says why not.
-pub fn can_use(role: Role, section: Section) -> Result<(), &'static str> {
+pub fn can_use(role: Role, section: Section) -> Result<(), String> {
     let ok = match section {
         Section::Info => role.editor(),
         Section::Poll | Section::Prediction | Section::Rewards => role.editor() || role.moderator(),
@@ -166,11 +170,11 @@ pub fn can_use(role: Role, section: Section) -> Result<(), &'static str> {
         return Ok(());
     }
     Err(match section {
-        Section::Info => "Only the broadcaster and editors can change stream info",
-        Section::Raid => "Only the broadcaster can raid from this channel",
-        Section::Ads => "Only the broadcaster can run ads",
-        Section::Chat | Section::Announce => "This needs a moderator",
-        _ => "This needs a moderator or editor",
+        Section::Info => t("rs-stream-manager-only-broadcaster-editor-info"),
+        Section::Raid => t("rs-stream-manager-only-broadcaster-raid"),
+        Section::Ads => t("rs-stream-manager-only-broadcaster-ads"),
+        Section::Chat | Section::Announce => t("rs-stream-manager-needs-moderator"),
+        _ => t("rs-stream-manager-needs-mod-or-editor"),
     })
 }
 
@@ -255,8 +259,8 @@ pub struct Choice {
     pub value: u32,
 }
 
-fn choice(label: &str, value: u32) -> Choice {
-    Choice { label: label.to_string(), value }
+fn choice(label: impl Into<String>, value: u32) -> Choice {
+    Choice { label: label.into(), value }
 }
 
 pub fn form_limits() -> FormLimits {
@@ -277,23 +281,23 @@ pub fn form_limits() -> FormLimits {
         prediction_seconds_min: 30,
         prediction_seconds_max: 1800,
         durations: vec![
-            choice("30s", 30),
-            choice("1m", 60),
-            choice("2m", 120),
-            choice("5m", 300),
-            choice("10m", 600),
-            choice("30m", 1800),
+            choice(t_args("rs-stream-manager-dur-sec", &[("count", FluentValue::from(30i64))]), 30),
+            choice(t_args("rs-stream-manager-dur-min", &[("count", FluentValue::from(1i64))]), 60),
+            choice(t_args("rs-stream-manager-dur-min", &[("count", FluentValue::from(2i64))]), 120),
+            choice(t_args("rs-stream-manager-dur-min", &[("count", FluentValue::from(5i64))]), 300),
+            choice(t_args("rs-stream-manager-dur-min", &[("count", FluentValue::from(10i64))]), 600),
+            choice(t_args("rs-stream-manager-dur-min", &[("count", FluentValue::from(30i64))]), 1800),
         ],
     }
 }
 
 fn role_line(role: Role) -> String {
     match role {
-        Role::Broadcaster => "Your channel".into(),
-        Role::Editor => "You are an editor here".into(),
-        Role::Moderator => "You are a moderator here".into(),
-        Role::ModeratorEditor => "You are a moderator and editor here".into(),
-        Role::Viewer => "You do not manage this channel".into(),
+        Role::Broadcaster => t("rs-stream-manager-role-broadcaster"),
+        Role::Editor => t("rs-stream-manager-role-editor"),
+        Role::Moderator => t("rs-stream-manager-role-moderator"),
+        Role::ModeratorEditor => t("rs-stream-manager-role-mod-editor"),
+        Role::Viewer => t("rs-stream-manager-role-viewer"),
     }
 }
 
@@ -310,38 +314,38 @@ pub fn section_rows(
     now_ms: i64,
 ) -> Vec<SectionRow> {
     let mut rows = Vec::new();
-    let mut push = |id: Section, label: &str, detail: Option<String>, badge: Option<String>| {
+    let mut push = |id: Section, label: String, detail: Option<String>, badge: Option<String>| {
         if can_use(role, id).is_ok() {
-            rows.push(SectionRow { id, label: label.to_string(), detail, badge });
+            rows.push(SectionRow { id, label, detail, badge });
         }
     };
-    push(Section::Info, "Stream info", info.map(|i| i.summary.clone()).filter(|s| !s.is_empty()), None);
+    push(Section::Info, t("rs-stream-manager-section-info"), info.map(|i| i.summary.clone()).filter(|s| !s.is_empty()), None);
     push(
         Section::Poll,
-        if poll.is_some() { "Poll running" } else { "Start a poll" },
+        if poll.is_some() { t("rs-stream-manager-section-poll-running") } else { t("rs-stream-manager-section-poll-start") },
         poll.map(|p| p.title.clone()),
         None,
     );
     push(
         Section::Prediction,
-        if prediction.is_some() { "Prediction running" } else { "Start a prediction" },
+        if prediction.is_some() { t("rs-stream-manager-section-prediction-running") } else { t("rs-stream-manager-section-prediction-start") },
         prediction.map(|p| p.title.clone()),
         None,
     );
     push(
         Section::Raid,
-        if raid.is_some() { "Raid counting down" } else { "Raid a channel" },
+        if raid.is_some() { t("rs-stream-manager-section-raid-counting") } else { t("rs-stream-manager-section-raid-start") },
         raid.map(|r| r.target_name.clone()),
         None,
     );
-    push(Section::Ads, "Run an ad break", ads.and_then(|a| ads_detail(a, now_ms)), None);
+    push(Section::Ads, t("rs-stream-manager-section-ads"), ads.and_then(|a| ads_detail(a, now_ms)), None);
     push(
         Section::Rewards,
-        "Rewards queue",
+        t("rs-stream-manager-section-rewards"),
         None,
-        queue_count.filter(|n| *n > 0).map(|n| format!("{n} waiting")),
+        queue_count.filter(|n| *n > 0).map(|n| t_args("rs-stream-manager-queue-waiting", &[("count", FluentValue::from(n as i64))])),
     );
-    push(Section::Announce, "Announce", None, None);
+    push(Section::Announce, t("rs-stream-manager-section-announce"), None, None);
     rows
 }
 
@@ -352,10 +356,10 @@ pub struct PageRow {
     /// "chat_modes", "moderation".
     pub id: &'static str,
     /// The heading it sits under: "Your channel", "Channel" or "Chat".
-    pub group: &'static str,
-    pub label: &'static str,
+    pub group: String,
+    pub label: String,
     /// A live mark in words: "running", "locked", "counting down".
-    pub live: Option<&'static str>,
+    pub live: Option<String>,
     /// A short count ("3").
     pub badge: Option<String>,
 }
@@ -369,29 +373,30 @@ pub fn page_rows(
     raid: Option<&RaidView>,
     queue_count: Option<usize>,
 ) -> Vec<PageRow> {
-    let channel = if role.broadcaster() { "Your channel" } else { "Channel" };
+    let channel = if role.broadcaster() { t("rs-stream-manager-role-broadcaster") } else { t("rs-stream-manager-group-channel") };
+    let chat = t("rs-stream-manager-group-chat");
     let mut rows = Vec::new();
-    let mut push = |section: Section, id: &'static str, group: &'static str, label: &'static str, live: Option<&'static str>, badge: Option<String>| {
+    let mut push = |section: Section, id: &'static str, group: &str, label: String, live: Option<String>, badge: Option<String>| {
         if can_use(role, section).is_ok() {
-            rows.push(PageRow { id, group, label, live, badge });
+            rows.push(PageRow { id, group: group.to_string(), label, live, badge });
         }
     };
-    push(Section::Info, "info", channel, "Stream info", None, None);
-    push(Section::Poll, "poll", channel, "Poll", poll.map(|_| "running"), None);
+    push(Section::Info, "info", &channel, t("rs-stream-manager-section-info"), None, None);
+    push(Section::Poll, "poll", &channel, t("rs-stream-manager-page-poll"), poll.map(|_| t("rs-stream-manager-live-running")), None);
     push(
         Section::Prediction,
         "prediction",
-        channel,
-        "Prediction",
-        prediction.map(|p| if p.status == "locked" { "locked" } else { "running" }),
+        &channel,
+        t("rs-stream-manager-page-prediction"),
+        prediction.map(|p| if p.status == "locked" { t("rs-stream-manager-live-locked") } else { t("rs-stream-manager-live-running") }),
         None,
     );
-    push(Section::Raid, "raid", channel, "Raid", raid.map(|_| "counting down"), None);
-    push(Section::Ads, "ads", channel, "Ad break", None, None);
-    push(Section::Rewards, "rewards", channel, "Rewards queue", None, queue_count.filter(|n| *n > 0).map(|n| n.to_string()));
-    push(Section::Announce, "announce", "Chat", "Announce", None, None);
-    push(Section::Chat, "chat_modes", "Chat", "Chat modes", None, None);
-    push(Section::Chat, "moderation", "Chat", "Moderation", None, None);
+    push(Section::Raid, "raid", &channel, t("rs-stream-manager-page-raid"), raid.map(|_| t("rs-stream-manager-live-counting-down")), None);
+    push(Section::Ads, "ads", &channel, t("rs-stream-manager-page-ads"), None, None);
+    push(Section::Rewards, "rewards", &channel, t("rs-stream-manager-section-rewards"), None, queue_count.filter(|n| *n > 0).map(|n| n.to_string()));
+    push(Section::Announce, "announce", &chat, t("rs-stream-manager-section-announce"), None, None);
+    push(Section::Chat, "chat_modes", &chat, t("rs-stream-manager-page-chat-modes"), None, None);
+    push(Section::Chat, "moderation", &chat, t("rs-stream-manager-page-moderation"), None, None);
     rows
 }
 
@@ -434,9 +439,9 @@ pub struct LanguageRow {
 }
 
 fn language_rows() -> Vec<LanguageRow> {
-    LANGUAGES
+    LANGUAGE_CODES
         .iter()
-        .map(|(c, n)| LanguageRow { code: c.to_string(), name: n.to_string() })
+        .filter_map(|c| language_name(c).map(|name| LanguageRow { code: (*c).to_string(), name }))
         .collect()
 }
 
@@ -495,15 +500,15 @@ pub struct PreviewTile {
 }
 
 /// A tag is letters and digits only (any script), at most 25 of them.
-fn tag_problem(tag: &str) -> Option<&'static str> {
+fn tag_problem(tag: &str) -> Option<String> {
     if tag.is_empty() {
-        return Some("A tag can't be empty");
+        return Some(t("rs-stream-manager-tag-empty"));
     }
     if tag.chars().count() > TAG_MAX {
-        return Some("A tag can be at most 25 characters");
+        return Some(t_args("rs-stream-manager-tag-too-long", &[("max", FluentValue::from(TAG_MAX as i64))]));
     }
     if !tag.chars().all(char::is_alphanumeric) {
-        return Some("Tags use letters and numbers only, no spaces or symbols");
+        return Some(t("rs-stream-manager-tag-invalid-chars"));
     }
     None
 }
@@ -518,7 +523,17 @@ pub fn clean_tag(raw: &str) -> String {
 /// as we know: 🔴 is one, a family emoji joined from five is five.
 fn title_count(len: usize) -> (String, &'static str) {
     if len > TITLE_MAX {
-        (format!("{len} / {TITLE_MAX} · {} over", len - TITLE_MAX), "over")
+        (
+            t_args(
+                "rs-stream-manager-title-over",
+                &[
+                    ("len", FluentValue::from(len as i64)),
+                    ("max", FluentValue::from(TITLE_MAX as i64)),
+                    ("over", FluentValue::from((len - TITLE_MAX) as i64)),
+                ],
+            ),
+            "over",
+        )
     } else if len + TITLE_NEAR > TITLE_MAX {
         (format!("{len} / {TITLE_MAX}"), "near")
     } else {
@@ -540,31 +555,34 @@ pub fn check_stream_info(
     let title = draft.title.trim();
     let title_len = title.chars().count();
     if title.is_empty() {
-        problems.push(FieldProblem { field: "title".into(), line: "Add a title".into() });
+        problems.push(FieldProblem { field: "title".into(), line: t("rs-stream-manager-title-empty") });
     } else if title_len > TITLE_MAX {
         problems.push(FieldProblem {
             field: "title".into(),
-            line: format!("Titles can be at most {TITLE_MAX} characters"),
+            line: t_args("rs-stream-manager-title-too-long", &[("max", FluentValue::from(TITLE_MAX as i64))]),
         });
     }
     let tags: Vec<String> = draft.tags.iter().map(|t| clean_tag(t)).collect();
     if tags.len() > TAGS_MAX {
-        problems.push(FieldProblem { field: "tags".into(), line: format!("At most {TAGS_MAX} tags") });
+        problems.push(FieldProblem {
+            field: "tags".into(),
+            line: t_args("rs-stream-manager-tags-too-many", &[("max", FluentValue::from(TAGS_MAX as i64))]),
+        });
     }
     let mut seen: Vec<String> = Vec::new();
     for (i, tag) in tags.iter().enumerate() {
         if let Some(line) = tag_problem(tag) {
-            problems.push(FieldProblem { field: format!("tag:{i}"), line: line.into() });
+            problems.push(FieldProblem { field: format!("tag:{i}"), line });
             continue;
         }
         let folded = tag.to_lowercase();
         if seen.contains(&folded) {
-            problems.push(FieldProblem { field: format!("tag:{i}"), line: "That tag is already on".into() });
+            problems.push(FieldProblem { field: format!("tag:{i}"), line: t("rs-stream-manager-tag-duplicate") });
         }
         seen.push(folded);
     }
     if !draft.language.is_empty() && language_name(&draft.language).is_none() {
-        problems.push(FieldProblem { field: "language".into(), line: "Pick a language from the list".into() });
+        problems.push(FieldProblem { field: "language".into(), line: t("rs-stream-manager-language-invalid") });
     }
     let changed = match current {
         None => true,
@@ -633,7 +651,7 @@ pub fn info_from_helix(row: &Value, box_art_url: Option<String>) -> StreamInfoVi
     let language = row["broadcaster_language"].as_str().unwrap_or_default().to_string();
     StreamInfoView {
         summary: summary(&title, category.as_ref()),
-        language_name: language_name(&language).unwrap_or_default().to_string(),
+        language_name: language_name(&language).unwrap_or_default(),
         title,
         category,
         tags,
@@ -709,9 +727,9 @@ pub fn with_recents(info: &mut StreamInfoView, recents: Option<&InfoRecents>) {
     info.title_emoji = merged(&in_title, &recents.emoji, RECENT_EMOJI_MAX, |a, b| a == b);
     if info.title_emoji.is_empty() {
         info.title_emoji = STARTER_EMOJI.iter().map(|e| e.to_string()).collect();
-        info.title_emoji_heading = "Popular in titles".into();
+        info.title_emoji_heading = t("rs-stream-manager-emoji-popular");
     } else {
-        info.title_emoji_heading = "Your title emoji".into();
+        info.title_emoji_heading = t("rs-stream-manager-emoji-yours");
     }
 }
 
@@ -1073,8 +1091,9 @@ pub fn part_known(errors: &Value, part: &[&str]) -> bool {
 /// the answer came, `offset` Twitch's against it.
 pub fn running_from_gql(body: &Value, now: i64, offset: i64) -> RunningRead {
     let errors = &body["errors"];
-    let why = || {
-        gql_error_words(errors[0]["message"].as_str().unwrap_or("Twitch did not answer"))
+    let why = || match errors[0]["message"].as_str() {
+        Some(msg) => gql_error_words(msg),
+        None => t("rs-stream-manager-twitch-no-answer"),
     };
     let poll = if part_known(errors, &["user", "latestPoll"]) {
         Ok(body["data"]["user"]["latestPoll"].as_object().and_then(|p| {
@@ -1155,7 +1174,7 @@ fn settle_and_keep(user_id: &str, channel_id: &str, read: &RunningRead) -> Runni
 pub fn pick_outcome(outcomes: &[Outcome], wanted: &str) -> Result<String, String> {
     let wanted = wanted.trim();
     if wanted.is_empty() {
-        return Err("Say which outcome won, by number or title".into());
+        return Err(t("rs-stream-manager-pick-outcome-empty"));
     }
     wanted
         .parse::<usize>()
@@ -1164,7 +1183,7 @@ pub fn pick_outcome(outcomes: &[Outcome], wanted: &str) -> Result<String, String
         .and_then(|i| outcomes.get(i))
         .or_else(|| outcomes.iter().find(|o| o.title.trim().eq_ignore_ascii_case(wanted)))
         .map(|o| o.id.clone())
-        .ok_or_else(|| format!("No outcome matches \"{wanted}\""))
+        .ok_or_else(|| t_args("rs-stream-manager-pick-outcome-none", &[("wanted", FluentValue::from(wanted))]))
 }
 
 /// Why a poll can't be created as filled in, or the cleaned choices.
@@ -1172,20 +1191,26 @@ pub fn check_poll(title: &str, choices: &[String], seconds: u32) -> Result<Vec<S
     let l = form_limits();
     let title = title.trim();
     if title.is_empty() {
-        return Err("Add a question".into());
+        return Err(t("rs-stream-manager-question-empty"));
     }
     if title.chars().count() > l.poll_title {
-        return Err(format!("The question can be at most {} characters", l.poll_title));
+        return Err(t_args("rs-stream-manager-question-too-long", &[("max", FluentValue::from(l.poll_title as i64))]));
     }
     let choices: Vec<String> = choices.iter().map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect();
     if choices.len() < l.poll_choices_min || choices.len() > l.poll_choices_max {
-        return Err(format!("A poll has {} to {} choices", l.poll_choices_min, l.poll_choices_max));
+        return Err(t_args(
+            "rs-stream-manager-poll-choices-range",
+            &[
+                ("min", FluentValue::from(l.poll_choices_min as i64)),
+                ("max", FluentValue::from(l.poll_choices_max as i64)),
+            ],
+        ));
     }
     if choices.iter().any(|c| c.chars().count() > l.poll_choice) {
-        return Err(format!("Each choice can be at most {} characters", l.poll_choice));
+        return Err(t_args("rs-stream-manager-poll-choice-too-long", &[("max", FluentValue::from(l.poll_choice as i64))]));
     }
     if !(l.poll_seconds_min..=l.poll_seconds_max).contains(&seconds) {
-        return Err("A poll runs from 15 seconds to 30 minutes".into());
+        return Err(t("rs-stream-manager-poll-duration-range"));
     }
     Ok(choices)
 }
@@ -1194,23 +1219,26 @@ pub fn check_prediction(title: &str, outcomes: &[String], seconds: u32) -> Resul
     let l = form_limits();
     let title = title.trim();
     if title.is_empty() {
-        return Err("Add a question".into());
+        return Err(t("rs-stream-manager-question-empty"));
     }
     if title.chars().count() > l.prediction_title {
-        return Err(format!("The question can be at most {} characters", l.prediction_title));
+        return Err(t_args("rs-stream-manager-question-too-long", &[("max", FluentValue::from(l.prediction_title as i64))]));
     }
     let outcomes: Vec<String> = outcomes.iter().map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect();
     if outcomes.len() < l.prediction_outcomes_min || outcomes.len() > l.prediction_outcomes_max {
-        return Err(format!(
-            "A prediction has {} to {} outcomes",
-            l.prediction_outcomes_min, l.prediction_outcomes_max
+        return Err(t_args(
+            "rs-stream-manager-prediction-outcomes-range",
+            &[
+                ("min", FluentValue::from(l.prediction_outcomes_min as i64)),
+                ("max", FluentValue::from(l.prediction_outcomes_max as i64)),
+            ],
         ));
     }
     if outcomes.iter().any(|c| c.chars().count() > l.prediction_outcome) {
-        return Err(format!("Each outcome can be at most {} characters", l.prediction_outcome));
+        return Err(t_args("rs-stream-manager-prediction-outcome-too-long", &[("max", FluentValue::from(l.prediction_outcome as i64))]));
     }
     if !(l.prediction_seconds_min..=l.prediction_seconds_max).contains(&seconds) {
-        return Err("Predictions stay open from 30 seconds to 30 minutes".into());
+        return Err(t("rs-stream-manager-prediction-duration-range"));
     }
     Ok(outcomes)
 }
@@ -1289,9 +1317,9 @@ pub fn raid_targets(streams: &[crate::models::stream::TwitchStream], own_id: &st
                 game_name: s.game_name.clone(),
                 live,
                 line: if !live {
-                    "Offline".into()
+                    t("rs-stream-manager-offline")
                 } else if s.game_name.is_empty() {
-                    "Live".into()
+                    t("rs-stream-manager-live")
                 } else {
                     s.game_name.clone()
                 },
@@ -1331,12 +1359,23 @@ pub struct AdSchedule {
     pub preroll_line: Option<String>,
 }
 
-const ADS_SCOPE_HINT: &str = "Sign in to Twitch again from your accounts to see your ad schedule here.";
+fn ads_scope_hint() -> String {
+    t("rs-stream-manager-ads-scope-hint")
+}
 
 fn ad_lengths() -> Vec<Choice> {
     AD_LENGTHS
         .iter()
-        .map(|s| Choice { label: if *s < 60 { format!("{s}s") } else if s % 60 == 0 { format!("{} min", s / 60) } else { format!("{}:{:02}", s / 60, s % 60) }, value: *s })
+        .map(|s| Choice {
+            label: if *s < 60 {
+                t_args("rs-stream-manager-dur-sec", &[("count", FluentValue::from(*s as i64))])
+            } else if s % 60 == 0 {
+                t_args("rs-stream-manager-dur-minutes-short", &[("count", FluentValue::from((*s / 60) as i64))])
+            } else {
+                format!("{}:{:02}", s / 60, s % 60)
+            },
+            value: *s,
+        })
         .collect()
 }
 
@@ -1346,12 +1385,15 @@ fn minutes_words(ms: i64) -> String {
         let h = mins / 60;
         let m = mins % 60;
         if m == 0 {
-            format!("{h} h")
+            t_args("rs-stream-manager-hours-short", &[("hours", FluentValue::from(h))])
         } else {
-            format!("{h} h {m} min")
+            t_args(
+                "rs-stream-manager-hours-minutes-short",
+                &[("hours", FluentValue::from(h)), ("minutes", FluentValue::from(m))],
+            )
         }
     } else {
-        format!("{mins} min")
+        t_args("rs-stream-manager-dur-minutes-short", &[("count", FluentValue::from(mins))])
     }
 }
 
@@ -1368,10 +1410,9 @@ pub fn ad_schedule(row: &Value, now_ms: i64, offset: i64) -> AdSchedule {
     let snoozes_left = secs("snooze_count").max(0) as u32;
     let snooze_refresh_ms = at("snooze_refresh_at");
     let snooze_line = match (snoozes_left, snooze_refresh_ms) {
-        (0, Some(t)) if t > now_ms => format!("No snoozes left, one comes back in {}", minutes_words(t - now_ms)),
-        (0, _) => "No snoozes left".into(),
-        (1, _) => "1 snooze left".into(),
-        (n, _) => format!("{n} snoozes left"),
+        (0, Some(t)) if t > now_ms => t_args("rs-stream-manager-snooze-refresh", &[("time", FluentValue::from(minutes_words(t - now_ms)))]),
+        (0, _) => t("rs-stream-manager-snooze-none"),
+        (n, _) => t_args("rs-stream-manager-snooze-left", &[("count", FluentValue::from(n as i64))]),
     };
     let preroll = secs("preroll_free_time").max(0) as u32;
     AdSchedule {
@@ -1381,7 +1422,7 @@ pub fn ad_schedule(row: &Value, now_ms: i64, offset: i64) -> AdSchedule {
         snoozes_left,
         snooze_refresh_ms,
         snooze_line,
-        preroll_line: (preroll > 0).then(|| format!("Pre-rolls are off for {}", minutes_words(preroll as i64 * 1000))),
+        preroll_line: (preroll > 0).then(|| t_args("rs-stream-manager-prerolls-off", &[("time", FluentValue::from(minutes_words(preroll as i64 * 1000)))])),
     }
 }
 
@@ -1391,7 +1432,7 @@ pub fn ads_detail(ads: &AdsView, now_ms: i64) -> Option<String> {
     let next = s
         .next_ad_ms
         .filter(|t| *t > now_ms)
-        .map(|t| format!("Next ad in {}", minutes_words(t - now_ms)));
+        .map(|t| t_args("rs-stream-manager-next-ad-in", &[("time", FluentValue::from(minutes_words(t - now_ms)))]));
     match next {
         Some(n) => Some(format!("{n} · {}", s.snooze_line)),
         None => Some(s.snooze_line.clone()),
@@ -1431,26 +1472,26 @@ pub struct AnnounceColor {
 
 fn followers_options() -> Vec<Choice> {
     vec![
-        choice("Any follower", 0),
-        choice("10 min", 10),
-        choice("30 min", 30),
-        choice("1 hour", 60),
-        choice("1 day", 1440),
-        choice("1 week", 10080),
-        choice("1 month", 43200),
-        choice("3 months", 129600),
+        choice(t("rs-stream-manager-followers-any"), 0),
+        choice(t_args("rs-stream-manager-dur-minutes-short", &[("count", FluentValue::from(10i64))]), 10),
+        choice(t_args("rs-stream-manager-dur-minutes-short", &[("count", FluentValue::from(30i64))]), 30),
+        choice(t_args("rs-stream-manager-dur-hours", &[("count", FluentValue::from(1i64))]), 60),
+        choice(t_args("rs-stream-manager-dur-days", &[("count", FluentValue::from(1i64))]), 1440),
+        choice(t_args("rs-stream-manager-dur-weeks", &[("count", FluentValue::from(1i64))]), 10080),
+        choice(t_args("rs-stream-manager-dur-months", &[("count", FluentValue::from(1i64))]), 43200),
+        choice(t_args("rs-stream-manager-dur-months", &[("count", FluentValue::from(3i64))]), 129600),
     ]
 }
 
 fn slow_options() -> Vec<Choice> {
     vec![
-        choice("3s", 3),
-        choice("5s", 5),
-        choice("10s", 10),
-        choice("20s", 20),
-        choice("30s", 30),
-        choice("60s", 60),
-        choice("120s", 120),
+        choice(t_args("rs-stream-manager-dur-sec", &[("count", FluentValue::from(3i64))]), 3),
+        choice(t_args("rs-stream-manager-dur-sec", &[("count", FluentValue::from(5i64))]), 5),
+        choice(t_args("rs-stream-manager-dur-sec", &[("count", FluentValue::from(10i64))]), 10),
+        choice(t_args("rs-stream-manager-dur-sec", &[("count", FluentValue::from(20i64))]), 20),
+        choice(t_args("rs-stream-manager-dur-sec", &[("count", FluentValue::from(30i64))]), 30),
+        choice(t_args("rs-stream-manager-dur-sec", &[("count", FluentValue::from(60i64))]), 60),
+        choice(t_args("rs-stream-manager-dur-sec", &[("count", FluentValue::from(120i64))]), 120),
     ]
 }
 
@@ -1475,44 +1516,36 @@ pub fn chat_view(settings: &Value, shield: Option<bool>) -> ChatView {
     let modes = vec![
         ChatModeRow {
             kind: "followers".into(),
-            label: "Followers-only".into(),
-            short: "Followers".into(),
+            label: t("rs-stream-manager-mode-followers"),
+            short: t("rs-stream-manager-mode-followers-short"),
             on: fo,
             value: fv,
-            value_label: fv.map(|v| label_for(&followers, v, |v| format!("{v} min"))),
+            value_label: fv.map(|v| label_for(&followers, v, |v| t_args("rs-stream-manager-dur-minutes-short", &[("count", FluentValue::from(v as i64))]))),
             options: followers,
         },
         ChatModeRow {
             kind: "slow".into(),
-            label: "Slow mode".into(),
-            short: "Slow".into(),
+            label: t("rs-stream-manager-mode-slow"),
+            short: t("rs-stream-manager-mode-slow-short"),
             on: so,
             value: sv,
-            value_label: sv.map(|v| label_for(&slow, v, |v| format!("{v}s"))),
+            value_label: sv.map(|v| label_for(&slow, v, |v| t_args("rs-stream-manager-dur-sec", &[("count", FluentValue::from(v as i64))]))),
             options: slow,
         },
-        ChatModeRow { kind: "subs".into(), label: "Subscriber-only".into(), short: "Subs".into(), on: flag("subscriber_mode"), value: None, value_label: None, options: vec![] },
-        ChatModeRow { kind: "emotes".into(), label: "Emote-only".into(), short: "Emotes".into(), on: flag("emote_mode"), value: None, value_label: None, options: vec![] },
-        ChatModeRow { kind: "unique".into(), label: "Unique chat".into(), short: "Unique".into(), on: flag("unique_chat_mode"), value: None, value_label: None, options: vec![] },
+        ChatModeRow { kind: "subs".into(), label: t("rs-stream-manager-mode-subs"), short: t("rs-stream-manager-mode-subs-short"), on: flag("subscriber_mode"), value: None, value_label: None, options: vec![] },
+        ChatModeRow { kind: "emotes".into(), label: t("rs-stream-manager-mode-emotes"), short: t("rs-stream-manager-mode-emotes-short"), on: flag("emote_mode"), value: None, value_label: None, options: vec![] },
+        ChatModeRow { kind: "unique".into(), label: t("rs-stream-manager-mode-unique"), short: t("rs-stream-manager-mode-unique-short"), on: flag("unique_chat_mode"), value: None, value_label: None, options: vec![] },
     ];
     ChatView {
         modes,
         shield,
-        announce_colors: ["primary", "blue", "green", "orange", "purple"]
-            .iter()
-            .map(|c| AnnounceColor {
-                id: c.to_string(),
-                label: if *c == "primary" { "Channel color".into() } else { capitalize(c) },
-            })
-            .collect(),
-    }
-}
-
-fn capitalize(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
+        announce_colors: vec![
+            AnnounceColor { id: "primary".into(), label: t("rs-stream-manager-color-primary") },
+            AnnounceColor { id: "blue".into(), label: t("rs-stream-manager-color-blue") },
+            AnnounceColor { id: "green".into(), label: t("rs-stream-manager-color-green") },
+            AnnounceColor { id: "orange".into(), label: t("rs-stream-manager-color-orange") },
+            AnnounceColor { id: "purple".into(), label: t("rs-stream-manager-color-purple") },
+        ],
     }
 }
 
@@ -1536,7 +1569,7 @@ pub fn chat_mode_body(mode: &str, on: bool, value: Option<u32>) -> Result<Value,
         "subs" => json!({ "subscriber_mode": on }),
         "emotes" => json!({ "emote_mode": on }),
         "unique" => json!({ "unique_chat_mode": on }),
-        other => return Err(format!("Unknown chat mode {other}")),
+        other => return Err(t_args("rs-stream-manager-unknown-chat-mode", &[("mode", FluentValue::from(other))])),
     })
 }
 
@@ -1586,13 +1619,13 @@ pub struct QueueRow {
 pub fn ago_words(at_ms: i64, now_ms: i64) -> String {
     let s = ((now_ms - at_ms).max(0)) / 1000;
     if s < 45 {
-        "just now".into()
+        t("rs-stream-manager-ago-just-now")
     } else if s < 3600 {
-        format!("{} min ago", ((s + 30) / 60).max(1))
+        t_args("rs-stream-manager-ago-min", &[("count", FluentValue::from(((s + 30) / 60).max(1)))])
     } else if s < 86_400 {
-        format!("{} h ago", s / 3600)
+        t_args("rs-stream-manager-ago-hours", &[("count", FluentValue::from(s / 3600))])
     } else {
-        format!("{} d ago", s / 86_400)
+        t_args("rs-stream-manager-ago-days", &[("count", FluentValue::from(s / 86_400))])
     }
 }
 
@@ -1614,7 +1647,11 @@ pub fn parse_queue(body: &Value, now_ms: i64) -> QueueView {
             .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
             .map(|t| t.timestamp_millis())
             .unwrap_or(now_ms);
-        let name = n["user"]["displayName"].as_str().or(n["user"]["login"].as_str()).unwrap_or("Someone").to_string();
+        let name = n["user"]["displayName"]
+            .as_str()
+            .or(n["user"]["login"].as_str())
+            .map(str::to_string)
+            .unwrap_or_else(|| t("rs-stream-manager-someone"));
         let row = QueueRow {
             id: n["id"].as_str().unwrap_or_default().to_string(),
             user_login: n["user"]["login"].as_str().unwrap_or_default().to_string(),
@@ -1628,7 +1665,11 @@ pub fn parse_queue(body: &Value, now_ms: i64) -> QueueView {
         match groups.iter_mut().find(|g| g.reward_id == reward_id) {
             Some(g) => g.rows.push(row),
             None => groups.push(QueueGroup {
-                title: r["title"].as_str().or(n["rewardTitle"].as_str()).unwrap_or("Reward").to_string(),
+                title: r["title"]
+                    .as_str()
+                    .or(n["rewardTitle"].as_str())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| t("rs-stream-manager-reward-fallback")),
                 cost: r["cost"].as_i64().unwrap_or(0),
                 paused: r["isPaused"].as_bool().unwrap_or(false),
                 enabled: r["isEnabled"].as_bool().unwrap_or(true),
@@ -1652,7 +1693,7 @@ pub fn parse_queue(body: &Value, now_ms: i64) -> QueueView {
     QueueView {
         rev: 0,
         user_id: String::new(),
-        empty_line: (count == 0).then(|| "Nothing waiting".to_string()),
+        empty_line: (count == 0).then(|| t("rs-stream-manager-nothing-waiting")),
         more: conn["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false),
         groups,
         count,
@@ -1774,32 +1815,50 @@ pub fn create_prediction_request(channel_id: &str, title: &str, outcomes: &[Stri
 pub fn gql_outcome(body: &Value, field: &str, failed: &str) -> Result<(), String> {
     if let Some(errors) = body["errors"].as_array().filter(|e| !e.is_empty()) {
         let msg = errors[0]["message"].as_str().unwrap_or("error");
-        return Err(format!("{failed}: {}", gql_error_words(msg)));
+        return Err(t_args(
+            "rs-stream-manager-action-failed",
+            &[
+                ("action", FluentValue::from(failed)),
+                ("reason", FluentValue::from(gql_error_words(msg))),
+            ],
+        ));
     }
     let err = &body["data"][field]["error"];
     if err.is_null() {
         if body["data"][field].is_null() {
-            return Err(format!("{failed}: Twitch did not answer"));
+            return Err(t_args(
+                "rs-stream-manager-action-failed",
+                &[
+                    ("action", FluentValue::from(failed)),
+                    ("reason", FluentValue::from(t("rs-stream-manager-twitch-no-answer"))),
+                ],
+            ));
         }
         return Ok(());
     }
     let code = err["code"].as_str().or_else(|| err.as_str()).unwrap_or("UNKNOWN");
-    Err(format!("{failed}: {}", gql_error_words(code)))
+    Err(t_args(
+        "rs-stream-manager-action-failed",
+        &[
+            ("action", FluentValue::from(failed)),
+            ("reason", FluentValue::from(gql_error_words(code))),
+        ],
+    ))
 }
 
 fn gql_error_words(code: &str) -> String {
     let upper = code.to_ascii_uppercase();
     if upper.contains("FORBIDDEN") || upper.contains("UNAUTHORIZED") || upper.contains("PERMISSION") {
-        return "Twitch says you can't do that in this channel".into();
+        return t("rs-stream-manager-gql-forbidden");
     }
     if upper.contains("INTEGRITY") {
-        return "Twitch's security check stopped it. Try it in the desktop app".into();
+        return t("rs-stream-manager-gql-integrity");
     }
     if upper.contains("NOT_FOUND") {
-        return "it is no longer there".into();
+        return t("rs-stream-manager-gql-not-found");
     }
     if upper.contains("ALREADY") || upper.contains("ACTIVE") {
-        return "one is already running".into();
+        return t("rs-stream-manager-gql-already-running");
     }
     code.to_ascii_lowercase().replace('_', " ")
 }
@@ -1900,7 +1959,7 @@ impl InfoField {
 /// The form's rules for the named fields only; the cleaned tags.
 pub fn check_info_fields(draft: &StreamInfoDraft, fields: &[InfoField]) -> Result<Vec<String>, String> {
     if fields.is_empty() {
-        return Err("Nothing changed".into());
+        return Err(t("rs-stream-manager-nothing-changed"));
     }
     let check = check_stream_info(draft, None, "", None, None);
     if let Some(p) = check.problems.iter().find(|p| fields.iter().any(|f| f.owns(&p.field))) {
@@ -1934,7 +1993,7 @@ pub fn info_patch(draft: &StreamInfoDraft, fields: &[InfoField], tags: &[String]
         }
     }
     if body.is_empty() {
-        return Err("Nothing changed".into());
+        return Err(t("rs-stream-manager-nothing-changed"));
     }
     Ok(Value::Object(body))
 }
@@ -2026,16 +2085,20 @@ fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
-const SWITCHED: &str = "You switched Twitch accounts. Open it again to use this one.";
-const WEB_OTHER_ACCOUNT: &str =
-    "StreamNook's twitch.tv sign-in is another account. Sign in to Twitch again from your accounts to manage this channel.";
+fn switched_account_msg() -> String {
+    t("rs-stream-manager-switched-account")
+}
+
+fn web_other_account_msg() -> String {
+    t("rs-stream-manager-web-other-account")
+}
 
 /// Whether the twitch.tv session belongs to the account the run is for.
 pub fn web_binding(owner: Option<&str>, user_id: &str) -> Result<(), String> {
     match owner {
         Some(o) if o == user_id => Ok(()),
-        Some(_) => Err(WEB_OTHER_ACCOUNT.into()),
-        None => Err("Could not tell whose twitch.tv sign-in this is".into()),
+        Some(_) => Err(web_other_account_msg()),
+        None => Err(t("rs-stream-manager-web-unknown-owner")),
     }
 }
 
@@ -2069,7 +2132,7 @@ impl Session {
     pub async fn open(fresh: bool) -> Result<Session, String> {
         let (token, generation) = TwitchService::get_token_with_generation()
             .await
-            .map_err(|_| "Sign in to Twitch first".to_string())?;
+            .map_err(|_| t("rs-stream-manager-sign-in-first"))?;
         let cached = (!fresh)
             .then(|| locked(&IDENTITY).clone())
             .flatten()
@@ -2079,7 +2142,7 @@ impl Session {
             None => {
                 let me = TwitchService::get_user_info_with_token(&token)
                     .await
-                    .map_err(|_| "Sign in to Twitch first".to_string())?;
+                    .map_err(|_| t("rs-stream-manager-sign-in-first"))?;
                 *locked(&IDENTITY) = Some((generation, token.clone(), me.id.clone(), me.login.clone()));
                 (me.id, me.login)
             }
@@ -2094,11 +2157,11 @@ impl Session {
             // A stored sign-in whose refresh failed (offline on resume) is a failed read, not a
             // viewer: answering viewer would drop the role cards for the whole visit.
             if TwitchService::has_stored_credentials().await {
-                return Err("Could not read your Twitch account".to_string());
+                return Err(t("rs-stream-manager-account-read-failed"));
             }
             return Ok(None);
         }
-        Session::open(false).await.map(Some).map_err(|_| "Could not read your Twitch account".to_string())
+        Session::open(false).await.map(Some).map_err(|_| t("rs-stream-manager-account-read-failed"))
     }
 
     /// Still the account selected when this run began.
@@ -2106,7 +2169,7 @@ impl Session {
         if TwitchService::account_generation() == self.generation {
             Ok(())
         } else {
-            Err(SWITCHED.into())
+            Err(switched_account_msg())
         }
     }
 
@@ -2151,7 +2214,9 @@ impl Session {
         if let Some(b) = body {
             req = req.json(&b);
         }
-        let resp = req.send().await.map_err(|e| format!("Could not reach Twitch: {e}"))?;
+        let resp = req.send().await.map_err(|e| {
+            t_args("rs-stream-manager-reach-twitch-failed", &[("error", FluentValue::from(e.to_string()))])
+        })?;
         let local = now_ms();
         let date = resp
             .headers()
@@ -2167,7 +2232,7 @@ impl Session {
         if !(200..300).contains(&status) {
             return Err(helix_refusal_text(status, &text));
         }
-        let v = serde_json::from_str(&text).map_err(|_| "Twitch sent an unreadable answer".to_string())?;
+        let v = serde_json::from_str(&text).map_err(|_| t("rs-stream-manager-unreadable-answer"))?;
         Ok((v, offset))
     }
 
@@ -2274,7 +2339,7 @@ pub fn role_from(
         return Ok(Role::Broadcaster);
     }
     if read_now.is_none() && known.is_none() && cached.is_none() {
-        return Err("Could not read your role in this channel".into());
+        return Err(t("rs-stream-manager-role-read-failed"));
     }
     let moderator = match (read_now, known, cached) {
         (Some(f), _, _) => f.moderator,
@@ -2341,7 +2406,7 @@ async fn read_info(session: &Session, channel_id: &str) -> Result<StreamInfoView
     let (v, _) = session.helix_get(&format!("https://api.twitch.tv/helix/channels?broadcaster_id={channel_id}")).await?;
     let row = v["data"][0].clone();
     if row.is_null() {
-        return Err("Twitch has no channel with that id".into());
+        return Err(t("rs-stream-manager-channel-not-found"));
     }
     let box_art = match row["game_id"].as_str().filter(|g| !g.is_empty()) {
         Some(g) => TwitchService::get_games_by_ids(&[g.to_string()])
@@ -2376,7 +2441,7 @@ async fn read_running(session: &Session, auth: &TwitchAuthService, channel_id: &
 async fn read_ads(session: &Session, channel_id: &str) -> AdsView {
     let granted = TwitchService::token_scopes(&session.helix_token).await.unwrap_or_default();
     if lacks_scope(&granted, "channel:read:ads") {
-        return ads_view(None, Some(ADS_SCOPE_HINT.into()));
+        return ads_view(None, Some(ads_scope_hint()));
     }
     let schedule = session
         .helix_get(&format!("https://api.twitch.tv/helix/channels/ads?broadcaster_id={channel_id}"))
@@ -2416,9 +2481,9 @@ async fn read_chat(session: &Session, channel_id: &str) -> Result<ChatView, Stri
 async fn read_queue_as(session: &Session, auth: &TwitchAuthService, rev: u64, channel_id: &str) -> Result<QueueView, String> {
     let body = session.gql_body(auth, op("StreamManagerQueue", QUEUE_QUERY, json!({ "channelID": channel_id }))).await?;
     if let Some(e) = body["errors"].as_array().filter(|e| !e.is_empty()) {
-        return Err(format!(
-            "Could not read the rewards queue: {}",
-            gql_error_words(e[0]["message"].as_str().unwrap_or("error"))
+        return Err(t_args(
+            "rs-stream-manager-queue-read-failed",
+            &[("error", FluentValue::from(gql_error_words(e[0]["message"].as_str().unwrap_or("error"))))],
         ));
     }
     let mut q = parse_queue(&body, now_ms());
@@ -2545,7 +2610,10 @@ async fn view_as(
     let running = match running {
         Some(read) => {
             for why in [read.poll.as_ref().err(), read.prediction.as_ref().err()].into_iter().flatten().take(1) {
-                problems.push(format!("Polls and predictions: {why}"));
+                problems.push(t_args(
+                    "rs-stream-manager-problem-polls-predictions",
+                    &[("error", FluentValue::from(why.as_str()))],
+                ));
             }
             settle_and_keep(&session.user_id, channel_id, &read)
         }
@@ -2611,7 +2679,7 @@ pub fn live_facts(preview: &mut PreviewTile, stream: &Value, user: &Value) {
 pub async fn can_open(auth: &TwitchAuthService, channel_id: &str, channel_login: &str, section: Section) -> Result<(), String> {
     let session = Session::open(false).await?;
     let role = role_in(&session, auth, channel_id, channel_login, false).await?;
-    can_use(role, section).map_err(str::to_string)
+    can_use(role, section)
 }
 
 pub async fn search_raid_targets(state: &crate::models::settings::AppState, query: &str, channel_id: &str) -> Result<Vec<RaidTarget>, String> {
@@ -2632,7 +2700,7 @@ pub async fn act(auth: &TwitchAuthService, channel_id: &str, channel_login: &str
     };
     let me = Some(session.user_id.clone());
     if expected_user_id.is_some_and(|want| want != session.user_id) {
-        return ActOutcome::refused(SWITCHED, me);
+        return ActOutcome::refused(switched_account_msg(), me);
     }
     let role = match role_in(&session, auth, channel_id, channel_login, true).await {
         Ok(r) => r,
@@ -2677,8 +2745,8 @@ pub async fn act(auth: &TwitchAuthService, channel_id: &str, channel_login: &str
 async fn open_poll(session: &Session, auth: &TwitchAuthService, channel_id: &str, role: Role) -> Result<RunningPoll, String> {
     match read_running(session, auth, channel_id, role).await.poll {
         Ok(Some(p)) => Ok(p),
-        Ok(None) => Err("No poll is running right now".into()),
-        Err(why) => Err(format!("Could not read the running poll: {why}")),
+        Ok(None) => Err(t("rs-stream-manager-no-poll-running")),
+        Err(why) => Err(t_args("rs-stream-manager-poll-read-failed", &[("error", FluentValue::from(why.as_str()))])),
     }
 }
 
@@ -2686,8 +2754,8 @@ async fn open_poll(session: &Session, auth: &TwitchAuthService, channel_id: &str
 async fn open_prediction(session: &Session, auth: &TwitchAuthService, channel_id: &str, role: Role) -> Result<RunningPrediction, String> {
     match read_running(session, auth, channel_id, role).await.prediction {
         Ok(Some(p)) => Ok(p),
-        Ok(None) => Err("No prediction is running right now".into()),
-        Err(why) => Err(format!("Could not read the running prediction: {why}")),
+        Ok(None) => Err(t("rs-stream-manager-no-prediction-running")),
+        Err(why) => Err(t_args("rs-stream-manager-prediction-read-failed", &[("error", FluentValue::from(why.as_str()))])),
     }
 }
 
@@ -2713,7 +2781,7 @@ async fn save_info(
         if !(200..300).contains(&status) {
             return Err(helix_refusal_text(status, &text));
         }
-        return Ok("Stream info saved".into());
+        return Ok(t("rs-stream-manager-info-saved"));
     }
     // GQL writes the broadcast settings whole: read what is there now and
     // change only the named fields, one save at a time per channel.
@@ -2721,7 +2789,7 @@ async fn save_info(
     let _held = lock.lock().await;
     let live = read_info(session, channel_id)
         .await
-        .map_err(|e| format!("Could not read the stream info to save it: {e}"))?;
+        .map_err(|e| t_args("rs-stream-manager-info-read-before-save-failed", &[("error", FluentValue::from(e.as_str()))]))?;
     let live = draft_from_info(&live);
     let now = now_ms();
     let kept = {
@@ -2747,15 +2815,15 @@ async fn save_info(
         gql_outcome(
             &session.gql_body(auth, broadcast_request(channel_id, &send)).await?,
             "updateBroadcastSettings",
-            "Could not save the stream info",
+            &t("rs-stream-manager-info-save-failed"),
         )?;
         keep(&broadcast_fields);
     }
-    let tags_failed = if broadcast { "Saved, but the tags did not go through" } else { "Could not save the tags" };
+    let tags_failed = if broadcast { t("rs-stream-manager-info-saved-tags-failed") } else { t("rs-stream-manager-tags-save-failed") };
     if with_tags {
         let tags_result = async {
             session.still_current()?;
-            gql_outcome(&session.gql_body(auth, tags_request(channel_id, &tags)).await?, "setFreeformTags", tags_failed)
+            gql_outcome(&session.gql_body(auth, tags_request(channel_id, &tags)).await?, "setFreeformTags", &tags_failed)
         }
         .await;
         if let Err(e) = tags_result {
@@ -2769,7 +2837,7 @@ async fn save_info(
         }
         keep(&[InfoField::Tags]);
     }
-    Ok("Stream info saved".into())
+    Ok(t("rs-stream-manager-info-saved"))
 }
 
 async fn run(session: &Session, auth: &TwitchAuthService, channel_id: &str, role: Role, action: Action) -> Result<String, String> {
@@ -2784,9 +2852,9 @@ async fn run(session: &Session, auth: &TwitchAuthService, channel_id: &str, role
             if helix_ok {
                 TwitchService::create_poll_as(token, channel_id, title.trim(), &choices, seconds, points_per_vote).await.map_err(words)?;
             } else {
-                gql_outcome(&session.gql_body(auth, create_poll_request(channel_id, &title, &choices, seconds, points_per_vote)).await?, "createPoll", "Could not start the poll")?;
+                gql_outcome(&session.gql_body(auth, create_poll_request(channel_id, &title, &choices, seconds, points_per_vote)).await?, "createPoll", &t("rs-stream-manager-poll-start-failed"))?;
             }
-            Ok("Poll started".into())
+            Ok(t("rs-stream-manager-poll-started"))
         }
         Action::EndPoll { show_results } => {
             let poll = open_poll(session, auth, channel_id, role).await?;
@@ -2800,9 +2868,9 @@ async fn run(session: &Session, auth: &TwitchAuthService, channel_id: &str, role
                 } else {
                     ("StreamManagerArchivePoll", ARCHIVE_POLL_MUTATION, "archivePoll")
                 };
-                gql_outcome(&session.gql_body(auth, op(name, query, json!({ "input": { "pollID": poll.id } }))).await?, field, "Could not end the poll")?;
+                gql_outcome(&session.gql_body(auth, op(name, query, json!({ "input": { "pollID": poll.id } }))).await?, field, &t("rs-stream-manager-poll-end-failed"))?;
             }
-            Ok(if show_results { "Poll ended" } else { "Poll removed" }.into())
+            Ok(if show_results { t("rs-stream-manager-poll-ended") } else { t("rs-stream-manager-poll-removed") })
         }
         Action::CreatePrediction { title, outcomes, seconds } => {
             let outcomes = check_prediction(&title, &outcomes, seconds)?;
@@ -2810,9 +2878,9 @@ async fn run(session: &Session, auth: &TwitchAuthService, channel_id: &str, role
             if helix_ok {
                 TwitchService::create_prediction_as(token, channel_id, title.trim(), &outcomes, seconds).await.map_err(words)?;
             } else {
-                gql_outcome(&session.gql_body(auth, create_prediction_request(channel_id, &title, &outcomes, seconds)).await?, "createPredictionEvent", "Could not start the prediction")?;
+                gql_outcome(&session.gql_body(auth, create_prediction_request(channel_id, &title, &outcomes, seconds)).await?, "createPredictionEvent", &t("rs-stream-manager-prediction-start-failed"))?;
             }
-            Ok("Prediction started".into())
+            Ok(t("rs-stream-manager-prediction-started"))
         }
         Action::LockPrediction | Action::CancelPrediction | Action::ResolvePrediction { .. } | Action::ResolvePredictionPick { .. } => {
             let open = open_prediction(session, auth, channel_id, role).await?;
@@ -2822,25 +2890,25 @@ async fn run(session: &Session, auth: &TwitchAuthService, channel_id: &str, role
                 _ => None,
             };
             if matches!(action, Action::LockPrediction) && open.status == "locked" {
-                return Err("The prediction is already locked".into());
+                return Err(t("rs-stream-manager-prediction-already-locked"));
             }
             session.still_current()?;
             let (status, done) = match &action {
-                Action::LockPrediction => ("LOCKED", "Prediction locked"),
-                Action::CancelPrediction => ("CANCELED", "Prediction canceled, points refunded"),
-                _ => ("RESOLVED", "Prediction paid out"),
+                Action::LockPrediction => ("LOCKED", t("rs-stream-manager-prediction-locked")),
+                Action::CancelPrediction => ("CANCELED", t("rs-stream-manager-prediction-canceled")),
+                _ => ("RESOLVED", t("rs-stream-manager-prediction-paid-out")),
             };
             if helix_ok {
                 TwitchService::end_prediction_as(token, channel_id, &open.id, status, winner.as_deref()).await.map_err(words)?;
-                return Ok(done.into());
+                return Ok(done);
             }
             let (name, query, field, input) = match status {
                 "LOCKED" => ("StreamManagerLockPrediction", LOCK_PREDICTION_MUTATION, "lockPredictionEvent", json!({ "id": open.id })),
                 "CANCELED" => ("StreamManagerCancelPrediction", CANCEL_PREDICTION_MUTATION, "cancelPredictionEvent", json!({ "id": open.id })),
                 _ => ("StreamManagerResolvePrediction", RESOLVE_PREDICTION_MUTATION, "resolvePredictionEvent", json!({ "eventID": open.id, "outcomeID": winner })),
             };
-            gql_outcome(&session.gql_body(auth, op(name, query, json!({ "input": input }))).await?, field, "That did not go through")?;
-            Ok(done.into())
+            gql_outcome(&session.gql_body(auth, op(name, query, json!({ "input": input }))).await?, field, &t("rs-stream-manager-action-did-not-go-through"))?;
+            Ok(done)
         }
         Action::Raid { target_id, target_login, target_name } => {
             session.still_current()?;
@@ -2855,33 +2923,34 @@ async fn run(session: &Session, auth: &TwitchAuthService, channel_id: &str, role
                     total_ms: RAID_COUNTDOWN_MS,
                 }),
             );
-            Ok(format!("Raiding {target_name}"))
+            Ok(t_args("rs-stream-manager-raiding", &[("target", FluentValue::from(target_name.as_str()))]))
         }
         Action::CancelRaid => {
             session.still_current()?;
             TwitchService::cancel_raid_as(token, channel_id).await.map_err(words)?;
             set_raid(channel_id, None);
-            Ok("Raid canceled".into())
+            Ok(t("rs-stream-manager-raid-canceled"))
         }
         Action::RaidNow => {
             session.still_current()?;
             let body = session.gql_body(auth, crate::services::slash_commands::go_raid_request(channel_id)).await?;
             crate::services::slash_commands::go_raid_outcome(&body)?;
             set_raid(channel_id, None);
-            Ok("Raid sent".into())
+            Ok(t("rs-stream-manager-raid-sent"))
         }
         Action::RunAd { seconds } => {
             if !AD_LENGTHS.contains(&seconds) {
-                return Err("Pick a length from the list".into());
+                return Err(t("rs-stream-manager-ad-length-invalid"));
             }
             session.still_current()?;
             TwitchService::start_commercial_as(token, channel_id, seconds).await.map_err(words)?;
-            Ok(format!("Ad break started ({})", ad_lengths().into_iter().find(|c| c.value == seconds).map(|c| c.label).unwrap_or_default()))
+            let length = ad_lengths().into_iter().find(|c| c.value == seconds).map(|c| c.label).unwrap_or_default();
+            Ok(t_args("rs-stream-manager-ad-started", &[("length", FluentValue::from(length.as_str()))]))
         }
         Action::SnoozeAd => {
             let granted = TwitchService::token_scopes(token).await.map_err(words)?;
             if lacks_scope(&granted, "channel:manage:ads") {
-                return Err(ADS_SCOPE_HINT.into());
+                return Err(ads_scope_hint());
             }
             session.still_current()?;
             let (status, text, _) = session
@@ -2894,23 +2963,24 @@ async fn run(session: &Session, auth: &TwitchAuthService, channel_id: &str, role
             if !(200..300).contains(&status) {
                 return Err(helix_refusal_text(status, &text));
             }
-            Ok("Next ad snoozed".into())
+            Ok(t("rs-stream-manager-ad-snoozed"))
         }
         Action::Redemptions { ids, fulfill } => {
             if ids.is_empty() {
-                return Err("Nothing picked".into());
+                return Err(t("rs-stream-manager-nothing-picked"));
             }
             session.still_current()?;
+            let fail_msg = if fulfill { t("rs-stream-manager-complete-failed") } else { t("rs-stream-manager-reject-failed") };
             gql_outcome(
                 &session.gql_body(auth, redemptions_request(channel_id, &ids, fulfill)).await?,
                 "updateCommunityPointsCustomRewardRedemptionStatusesByRedemptions",
-                if fulfill { "Could not complete it" } else { "Could not reject it" },
+                &fail_msg,
             )?;
             Ok(match (fulfill, ids.len()) {
-                (true, 1) => "Completed".into(),
-                (true, n) => format!("Completed {n}"),
-                (false, 1) => "Rejected, points refunded".into(),
-                (false, n) => format!("Rejected {n}, points refunded"),
+                (true, 1) => t("rs-stream-manager-completed-one"),
+                (true, n) => t_args("rs-stream-manager-completed-count", &[("count", FluentValue::from(n as i64))]),
+                (false, 1) => t("rs-stream-manager-rejected-one"),
+                (false, n) => t_args("rs-stream-manager-rejected-count", &[("count", FluentValue::from(n as i64))]),
             })
         }
         Action::RewardQueue { reward_id, fulfill } => {
@@ -2918,50 +2988,49 @@ async fn run(session: &Session, auth: &TwitchAuthService, channel_id: &str, role
             gql_outcome(
                 &session.gql_body(auth, reward_queue_request(channel_id, &reward_id, fulfill)).await?,
                 "updateCommunityPointsCustomRewardRedemptionStatusesByReward",
-                "That did not go through",
+                &t("rs-stream-manager-action-did-not-go-through"),
             )?;
-            Ok(if fulfill { "Completed all" } else { "Rejected all, points refunded" }.into())
+            Ok(if fulfill { t("rs-stream-manager-completed-all") } else { t("rs-stream-manager-rejected-all") })
         }
         Action::Reward { reward_id, paused, enabled } => {
             if paused.is_none() && enabled.is_none() {
-                return Err("Nothing to change".into());
+                return Err(t("rs-stream-manager-nothing-to-change"));
             }
             session.still_current()?;
             gql_outcome(
                 &session.gql_body(auth, reward_request(channel_id, &reward_id, paused, enabled)).await?,
                 "updateCommunityPointsCustomReward",
-                "Could not change the reward",
+                &t("rs-stream-manager-reward-change-failed"),
             )?;
             Ok(match (paused, enabled) {
-                (Some(true), _) => "Reward paused",
-                (Some(false), _) => "Reward resumed",
-                (_, Some(true)) => "Reward turned on",
-                _ => "Reward turned off",
-            }
-            .into())
+                (Some(true), _) => t("rs-stream-manager-reward-paused"),
+                (Some(false), _) => t("rs-stream-manager-reward-resumed"),
+                (_, Some(true)) => t("rs-stream-manager-reward-enabled"),
+                _ => t("rs-stream-manager-reward-disabled"),
+            })
         }
         Action::ChatMode { mode, on, value } => {
             let body = chat_mode_body(&mode, on, value)?;
             session.still_current()?;
             TwitchService::update_chat_settings_as(token, &session.user_id, channel_id, body).await.map_err(words)?;
-            Ok("Chat updated".into())
+            Ok(t("rs-stream-manager-chat-updated"))
         }
         Action::Shield { on } => {
             session.still_current()?;
             TwitchService::update_shield_mode_as(token, &session.user_id, channel_id, on).await.map_err(words)?;
-            Ok(if on { "Shield Mode on" } else { "Shield Mode off" }.into())
+            Ok(if on { t("rs-stream-manager-shield-on") } else { t("rs-stream-manager-shield-off") })
         }
         Action::Announce { text, color } => {
             let text = text.trim();
             if text.is_empty() {
-                return Err("Write the announcement first".into());
+                return Err(t("rs-stream-manager-announce-empty"));
             }
             if text.chars().count() > 500 {
-                return Err("Announcements can be at most 500 characters".into());
+                return Err(t("rs-stream-manager-announce-too-long"));
             }
             session.still_current()?;
             TwitchService::send_chat_announcement_as(token, &session.user_id, channel_id, text, color.as_deref()).await.map_err(words)?;
-            Ok("Announced".into())
+            Ok(t("rs-stream-manager-announced"))
         }
     }
 }
@@ -3289,7 +3358,7 @@ mod tests {
         assert!(can_use(m, Section::Poll).is_ok());
         assert!(can_use(m, Section::Rewards).is_ok());
         assert!(can_use(m, Section::Chat).is_ok());
-        assert_eq!(can_use(m, Section::Raid), Err("Only the broadcaster can raid from this channel"));
+        assert_eq!(can_use(m, Section::Raid), Err("Only the broadcaster can raid from this channel".to_string()));
         assert!(can_use(m, Section::Info).is_err());
         assert!(can_use(e, Section::Info).is_ok());
         assert!(can_use(e, Section::Chat).is_err());
@@ -3345,9 +3414,9 @@ mod tests {
         let raid = RaidView { target_id: "t".into(), target_login: "t".into(), target_name: "T".into(), deadline_ms: 1, total_ms: 1 };
         let rows = page_rows(Role::Broadcaster, Some(&poll), Some(&prediction), Some(&raid), Some(3));
         let get = |id: &str| rows.iter().find(|p| p.id == id).unwrap().clone();
-        assert_eq!(get("poll").live, Some("running"));
-        assert_eq!(get("prediction").live, Some("locked"));
-        assert_eq!(get("raid").live, Some("counting down"));
+        assert_eq!(get("poll").live.as_deref(), Some("running"));
+        assert_eq!(get("prediction").live.as_deref(), Some("locked"));
+        assert_eq!(get("raid").live.as_deref(), Some("counting down"));
         assert_eq!(get("rewards").badge.as_deref(), Some("3"));
         let quiet = page_rows(Role::Broadcaster, None, None, None, Some(0));
         assert!(quiet.iter().find(|p| p.id == "rewards").unwrap().badge.is_none());
@@ -3821,7 +3890,7 @@ mod tests {
     #[test]
     fn the_web_session_must_be_the_same_account() {
         assert!(web_binding(Some("1"), "1").is_ok());
-        assert_eq!(web_binding(Some("2"), "1"), Err(WEB_OTHER_ACCOUNT.to_string()));
+        assert_eq!(web_binding(Some("2"), "1"), Err(web_other_account_msg()));
         assert!(web_binding(None, "1").is_err());
     }
 
@@ -4118,9 +4187,12 @@ mod tests {
 
     #[test]
     fn languages_have_names() {
-        assert_eq!(language_name("EN"), Some("English"));
-        assert_eq!(language_name("zh-hk"), Some("Cantonese"));
+        assert_eq!(language_name("EN").as_deref(), Some("English"));
+        assert_eq!(language_name("zh-hk").as_deref(), Some("Cantonese"));
         assert_eq!(language_name("xx"), None);
+        for code in LANGUAGE_CODES {
+            assert!(language_name(code).is_some(), "missing language name for {code}");
+        }
         assert_eq!(ago_words(0, 3_600_000 * 3), "3 h ago");
     }
 }

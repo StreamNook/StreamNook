@@ -5,8 +5,10 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::models::settings::AppState;
+use crate::services::i18n;
 use crate::services::image_upload::{self as upload, UploadHost};
 use crate::services::image_upload_store::{self as store, RecentUpload};
+use sn_i18n::FluentValue;
 
 /// One upload, as the Images section draws it.
 #[derive(Debug, Serialize)]
@@ -93,7 +95,7 @@ fn now_ms() -> i64 {
 }
 
 fn no_image() -> String {
-    "No image was sent.".into()
+    i18n::t("rs-image-upload-no-image")
 }
 
 fn item(r: &RecentUpload, now: i64) -> UploadedImage {
@@ -162,7 +164,10 @@ pub async fn image_upload_panel(state: State<'_, AppState>) -> Result<ImageUploa
         host: t.host(),
         hosts,
         groups: groups(&recents, now),
-        storage: format!("{} on this device", upload::size_label(disk)),
+        storage: i18n::t_args(
+            "rs-image-upload-storage-on-device",
+            &[("size", FluentValue::from(upload::size_label(disk)))],
+        ),
         can_open_folder: cfg!(desktop),
     })
 }
@@ -226,7 +231,7 @@ async fn fetch_capped(url: &str) -> Option<Vec<u8>> {
 /// Shows the folder the uploads are kept in, in the file manager (desktop).
 #[tauri::command]
 pub async fn open_image_uploads_folder() -> Result<(), String> {
-    let dir = store::folder().ok_or_else(|| "The uploads folder could not be found.".to_string())?;
+    let dir = store::folder().ok_or_else(|| i18n::t("rs-image-upload-folder-not-found"))?;
     let program = if cfg!(target_os = "windows") {
         "explorer"
     } else if cfg!(target_os = "macos") {
@@ -235,7 +240,7 @@ pub async fn open_image_uploads_folder() -> Result<(), String> {
         "xdg-open"
     };
     if cfg!(mobile) {
-        return Err("The uploads folder lives inside the app on phones.".into());
+        return Err(i18n::t("rs-image-upload-folder-on-phones"));
     }
     std::process::Command::new(program).arg(dir.as_os_str()).spawn().map_err(|e| e.to_string())?;
     Ok(())
@@ -352,16 +357,16 @@ pub async fn upload_chat_image(
 /// takes the old one's place in the list.
 #[tauri::command]
 pub async fn reupload_image(url: String, state: State<'_, AppState>) -> Result<UploadedImage, String> {
-    let old = store::find(&url).ok_or_else(|| "That upload is no longer in the list.".to_string())?;
+    let old = store::find(&url).ok_or_else(|| i18n::t("rs-image-upload-not-in-list"))?;
     let path = old
         .copy
         .as_deref()
         .and_then(store::copy_path)
         .filter(|p| p.is_file())
-        .ok_or_else(|| "There is no copy of that picture left to send again.".to_string())?;
+        .ok_or_else(|| i18n::t("rs-image-upload-no-copy-left"))?;
     let t = upload::target_for_key(&old.host, &settings_uploader(&state)?)
-        .ok_or_else(|| "That picture's host is no longer in Settings.".to_string())?;
-    let bytes = std::fs::read(&path).map_err(|_| "The kept copy could not be read.".to_string())?;
+        .ok_or_else(|| i18n::t("rs-image-upload-host-removed"))?;
+    let bytes = std::fs::read(&path).map_err(|_| i18n::t("rs-image-upload-copy-unreadable"))?;
     let prepared = upload::prepared_copy(bytes)?;
     send(prepared, &t, Some(&old)).await
 }
@@ -370,7 +375,7 @@ pub async fn reupload_image(url: String, state: State<'_, AppState>) -> Result<U
 /// allows that. If the host refuses, the entry stays.
 #[tauri::command]
 pub async fn delete_image_upload(url: String) -> Result<DeletedUpload, String> {
-    let entry = store::find(&url).ok_or_else(|| "That upload is no longer in the list.".to_string())?;
+    let entry = store::find(&url).ok_or_else(|| i18n::t("rs-image-upload-not-in-list"))?;
     let deleted_on_host = match entry.delete_url.as_deref() {
         Some(delete_url) => {
             let label = upload::host_for_key(&entry.host).label;
@@ -388,15 +393,15 @@ fn read_picked(path: &str) -> Result<Vec<u8>, String> {
     let p = std::path::Path::new(path);
     let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     if !["jpg", "jpeg", "png", "gif", "webp", "avif", "bmp", "heic", "heif"].contains(&ext.as_str()) {
-        return Err("That file isn't a picture StreamNook can send.".into());
+        return Err(i18n::t("rs-image-upload-unsupported-file"));
     }
-    let opened = || "That file could not be opened.".to_string();
+    let opened = || i18n::t("rs-image-upload-open-failed");
     let meta = std::fs::metadata(p).map_err(|_| opened())?;
     if !meta.is_file() {
         return Err(opened());
     }
     if meta.len() > upload::MAX_INPUT_BYTES as u64 {
-        return Err("That image is larger than 25 MB.".into());
+        return Err(i18n::t("rs-image-upload-too-large"));
     }
     std::fs::read(p).map_err(|_| opened())
 }

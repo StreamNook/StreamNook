@@ -273,7 +273,7 @@ const StreamItem = memo(({
                             Who they are is on the hover card this row opens. */}
                         {collab && <TogetherTag collab={collab} compact />}
                         {watchStreak > 0 && (
-                            <Tooltip content={streakWording(watchStreak)} delay={200} side="top">
+                            <Tooltip content={streakWording(watchStreak, t)} delay={200} side="top">
                                 <StreakMark count={watchStreak} className="ml-0.5 cursor-default" />
                             </Tooltip>
                         )}

@@ -11,6 +11,7 @@ import {
   jumpMobileStreamnookAlert,
 } from './streamnookUserAlertDispatch';
 import { StreamnookAlertToast } from './StreamnookAlertToast';
+import { t } from '../../i18n';
 
 function makeAlert(patch: Partial<StreamnookUserAlert> = {}): StreamnookUserAlert {
   return {
@@ -35,11 +36,11 @@ function makeAlert(patch: Partial<StreamnookUserAlert> = {}): StreamnookUserAler
 describe('streamnookUserAlertDispatch', () => {
   it('formats headline and truncates long alert bodies past 80 characters', () => {
     const alert = makeAlert();
-    expect(formatStreamnookPreviewHeadline(alert)).toBe('BobTheBuilder in #symfuhny');
-    expect(formatStreamnookAlertText(alert)).toBe('BobTheBuilder in #symfuhny: yo check this out');
+    expect(formatStreamnookPreviewHeadline(alert, t)).toBe('BobTheBuilder in #symfuhny');
+    expect(formatStreamnookAlertText(alert, t)).toBe('BobTheBuilder in #symfuhny: yo check this out');
 
     const longBody = 'a'.repeat(100);
-    const truncated = formatStreamnookAlertText(makeAlert({ body: longBody }));
+    const truncated = formatStreamnookAlertText(makeAlert({ body: longBody }), t);
     expect(truncated).toBe(`BobTheBuilder in #symfuhny: ${'a'.repeat(80)}...`);
   });
 

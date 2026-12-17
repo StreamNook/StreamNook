@@ -6,6 +6,7 @@
 // only: anything a provider feed knows beyond what the row already holds
 // (descriptions, holder counts, ownership) comes from Rust `get_badge_detail`.
 
+import type { TranslateFn } from '../i18n';
 import { getBadgeImageUrls, getBadgeFallbackUrls } from '../services/seventvService';
 
 /** Third-party chat clients whose badges Rust's feeds know (`get_badge_detail`). */
@@ -195,12 +196,12 @@ export function twitchRowBadgeRef(key: string, info: TwitchRowBadgeInfo, rowUrl?
 type SevenTvBadge = Parameters<typeof getBadgeImageUrls>[0];
 
 /** A 7TV badge (the selected one chatUserStore holds). */
-export function sevenTvBadgeRef(badge: SevenTvBadge): BadgeRef {
+export function sevenTvBadgeRef(badge: SevenTvBadge, t: TranslateFn): BadgeRef {
   const urls = getBadgeImageUrls(badge);
   return {
     provider: '7tv',
     id: badge.id,
-    title: badge.description || badge.name || '7TV badge',
+    title: badge.description || badge.name || t('badge-spotlight-seventv-badge'),
     art: artList([
       { url: urls.url1x, px: 18 },
       { url: urls.url2x, px: 36 },

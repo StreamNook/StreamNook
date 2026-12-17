@@ -22,10 +22,12 @@ use crate::services::offline_room::OfflineRoom;
 use crate::services::providers::key::{make_key, normalize_channel};
 use crate::services::providers::watch_urls::watch_url;
 use crate::rt::AppHandle;
+use crate::services::i18n::{t, t_args};
 use crate::services::twitch_service::TwitchService;
 use crate::services::unified_discover::DiscoverRow;
 use crate::services::watch_session::{self, WatchTarget};
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri::{Manager, State};
 
@@ -168,7 +170,11 @@ pub fn merge_row(login: &str, seed: &WatchSeed, resolved: Option<&TwitchStream>)
             if name.is_empty() { login.to_string() } else { name }
         },
         user_login: login.to_lowercase(),
-        title: if title.is_empty() { format!("Watching {login}") } else { title },
+        title: if title.is_empty() {
+            t_args("rs-watch-start-watching", &[("login", FluentValue::from(login))])
+        } else {
+            title
+        },
         viewer_count: r.map(|r| r.viewer_count).or(seed.viewer_count).unwrap_or(0),
         game_id: pick(&seed.game_id, r.map(|r| r.game_id.as_str())),
         game_name: pick(&seed.game_name, r.map(|r| r.game_name.as_str())),
@@ -230,7 +236,7 @@ pub async fn start(
     }
     let login = login.trim().trim_start_matches('#').to_lowercase();
     if login.is_empty() {
-        return Err(StartError::Message("No channel to watch".to_string()));
+        return Err(StartError::Message(t("rs-watch-start-no-channel")));
     }
     let ticket = take_ticket();
     let pending = PendingStart(ticket);
@@ -340,7 +346,7 @@ async fn start_provider(
     };
     let channel = normalize_channel(&provider, cleaned);
     if channel.is_empty() {
-        return Err(StartError::Message("No channel to watch".to_string()));
+        return Err(StartError::Message(t("rs-watch-start-no-channel")));
     }
     let ticket = take_ticket();
     let pending = PendingStart(ticket);

@@ -6,7 +6,7 @@
 // where a send stands); this only shapes it. The iPhone draws from the same
 // rules (SNKit WhisperModels) in the same words.
 import type { StoredWhisperMessage, WhisperDelivery, WhisperPagePayload, WhisperRowMeta, WhisperUpdatePayload } from '../../types';
-import { DELIVERY_LABEL, cutLine, deliveryOf } from '../../utils/whisperDelivery';
+import { DELIVERY_LABEL_KEYS, cutLine, deliveryOf } from '../../utils/whisperDelivery';
 import { t as translate, type TranslateFn } from '../../i18n';
 import type { AppFormatter } from '../../i18n/format';
 
@@ -225,7 +225,7 @@ function statusOf(m: StoredWhisperMessage, newestOwnId: string | null, t: Transl
   if (settled && m.id !== newestOwnId) return null;
   return {
     delivery: d,
-    label: DELIVERY_LABEL[d],
+    label: t(DELIVERY_LABEL_KEYS[d]),
     failure: d === 'not_delivered' ? m.failure || t(WHISPER_WORDS.fallbackReason) : null,
     actions: d === 'not_delivered',
   };
@@ -265,7 +265,7 @@ export function threadItems(messages: StoredWhisperMessage[], nowMs: number, t: 
       last,
       time: last ? clockTime(m.timestamp, fmt) : null,
       status,
-      cut: m.cut_to != null ? cutLine(m.cut_to) : null,
+      cut: m.cut_to != null ? cutLine(m.cut_to, t) : null,
     });
   });
   return out;

@@ -594,7 +594,7 @@ pub async fn fetch_native_via_http(slug: &str) -> Option<Vec<KickNativeEmoteEntr
             .get("name")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string())
-            .unwrap_or_else(|| "Emotes".to_string());
+            .unwrap_or_else(|| crate::services::i18n::t("settings-section-emotes"));
         if let Some(emotes) = set.get("emotes").and_then(|v| v.as_array()) {
             for e in emotes {
                 let (Some(id), Some(name)) = (e.get("id"), e.get("name").and_then(|v| v.as_str()))

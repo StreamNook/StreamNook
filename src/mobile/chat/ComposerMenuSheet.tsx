@@ -40,6 +40,7 @@ import { CharityMark } from '../../components/charity/DonateButton';
 import { useUnbanRequests } from '../../components/chat/unbanRequests';
 import { useChatProfileControl } from '../../components/chat/chatProfileContextStore';
 import { ChatProfileIconGlyph } from '../../components/chat/ChatProfileIconGlyph';
+import { chatProfileDisplayName } from '../../utils/chatProfiles';
 import { useT } from '../../i18n';
 
 // The same glyph per mode as the composer's room-mode icon, so the icon you
@@ -177,7 +178,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
     userName: activeLabel,
     enabled: open && !!activeChannel,
   });
-  const terms = platformTerms(provider);
+  const terms = platformTerms(provider, t);
   // The Moderation row counts who is asking to be unbanned; the sheet it
   // opens lists them. Read only while this menu is open.
   const { rows: unbanRows } = useUnbanRequests(
@@ -512,7 +513,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
                 <SlidersHorizontal size={ICON} className="text-textSecondary" />
               )
             }
-            value={activeProfile ? activeProfile.name : t('common-default')}
+            value={activeProfile ? chatProfileDisplayName(activeProfile, t) : t('common-default')}
             trailing={<CaretRight size={16} className="text-textMuted" />}
           >
             {t('m-composer-menu-sheet-profile')}

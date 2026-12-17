@@ -365,10 +365,11 @@ async fn add_pictures(channels: &mut [PlaceChannel]) {
 }
 
 pub fn status_line(stream: Option<&TwitchStream>) -> String {
+    use crate::services::i18n::t;
     let Some(s) = stream else {
-        return "Offline".to_string();
+        return t("rs-watch-places-offline");
     };
-    let mut parts = vec!["Live".to_string()];
+    let mut parts = vec![t("rs-watch-places-live")];
     if !s.game_name.trim().is_empty() {
         parts.push(s.game_name.trim().to_string());
     }

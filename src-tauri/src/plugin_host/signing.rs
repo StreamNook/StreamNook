@@ -4,6 +4,9 @@
 use anyhow::{anyhow, bail, Result};
 use minisign_verify::{PublicKey, Signature};
 use sha2::{Digest, Sha256};
+use sn_i18n::FluentValue;
+
+use crate::services::i18n::t_args;
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
@@ -18,12 +21,24 @@ fn hex_encode(bytes: &[u8]) -> String {
 /// Verifies a minisign detached signature (the text content of a `.minisig`
 /// file) over `data` against a base64 minisign public key.
 pub fn verify_minisign(data: &[u8], signature_text: &str, public_key_b64: &str) -> Result<()> {
-    let pk = PublicKey::from_base64(public_key_b64.trim())
-        .map_err(|e| anyhow!("invalid minisign public key: {e}"))?;
-    let sig = Signature::decode(signature_text)
-        .map_err(|e| anyhow!("invalid minisign signature: {e}"))?;
-    pk.verify(data, &sig, false)
-        .map_err(|e| anyhow!("signature verification failed: {e}"))?;
+    let pk = PublicKey::from_base64(public_key_b64.trim()).map_err(|e| {
+        anyhow!(
+            "{}",
+            t_args("rs-plugin-signing-invalid-pubkey", &[("error", FluentValue::from(e.to_string()))])
+        )
+    })?;
+    let sig = Signature::decode(signature_text).map_err(|e| {
+        anyhow!(
+            "{}",
+            t_args("rs-plugin-signing-invalid-signature", &[("error", FluentValue::from(e.to_string()))])
+        )
+    })?;
+    pk.verify(data, &sig, false).map_err(|e| {
+        anyhow!(
+            "{}",
+            t_args("rs-plugin-signing-verify-failed", &[("error", FluentValue::from(e.to_string()))])
+        )
+    })?;
     Ok(())
 }
 
@@ -44,7 +59,16 @@ pub fn key_fingerprint(public_key_b64: &str) -> String {
 pub fn check_sha256(data: &[u8], expected_hex: &str) -> Result<()> {
     let actual = sha256_hex(data);
     if !actual.eq_ignore_ascii_case(expected_hex.trim()) {
-        bail!("artifact hash mismatch (expected {expected_hex}, got {actual})");
+        bail!(
+            "{}",
+            t_args(
+                "rs-plugin-signing-hash-mismatch",
+                &[
+                    ("expected", FluentValue::from(expected_hex)),
+                    ("actual", FluentValue::from(actual.as_str())),
+                ],
+            )
+        );
     }
     Ok(())
 }

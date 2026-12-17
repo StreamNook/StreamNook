@@ -321,11 +321,52 @@ const lengthClass = IS_MOBILE
   ? 'h-9 min-w-0 flex-1 appearance-none rounded-[10px] bg-surface text-center text-[14px] font-semibold text-textPrimary outline-none'
   : 'glass-input h-8 min-w-0 flex-1 appearance-none text-center text-xs font-semibold text-textPrimary';
 
-/** Settings > Moderation on the phone: the swipe, then the user card's
- *  buttons. Desktop mounts only the card section (`UserCardSettings`). */
+export function RemovedMessagesSettings({
+  onPatch,
+}: {
+  onPatch?: (patch: { show_mod_messages?: boolean; ignore_clear_chat?: boolean }) => void;
+} = {}) {
+  const moderation = useAppStore((s) => s.settings.moderation);
+  const resetFor = useSettingReset();
+  const showNotices = moderation?.show_mod_messages ?? false;
+  const hideStrike = moderation?.ignore_clear_chat ?? false;
+  const toggleNotices = () => {
+    const next = !showNotices;
+    if (onPatch) onPatch({ show_mod_messages: next });
+    else void setFields({ 'moderation.show_mod_messages': next });
+  };
+  const toggleStrike = () => {
+    const next = !hideStrike;
+    if (onPatch) onPatch({ ignore_clear_chat: next });
+    else void setFields({ 'moderation.ignore_clear_chat': next });
+  };
+  return (
+    <SettingsSection
+      label="Removed Messages"
+      description="How timeouts, bans, and deletions show up inside the chat itself. By default a removed message stays in place with a strikethrough."
+    >
+      <SettingsRow
+        title="Action notices"
+        description="Announces mod actions inline: an extra row in chat when a mod times someone out, bans, or deletes a message. Stacks on top of the strikethrough you already see."
+        control={<Toggle enabled={showNotices} onChange={toggleNotices} />}
+        onReset={resetFor(['moderation.show_mod_messages', false])}
+      />
+      <SettingsRow
+        title="Hide strikethrough"
+        description="Banned, timed-out, and deleted messages stay exactly as they were, with no line through them."
+        control={<Toggle enabled={hideStrike} onChange={toggleStrike} />}
+        onReset={resetFor(['moderation.ignore_clear_chat', false])}
+      />
+    </SettingsSection>
+  );
+}
+
+/** Settings > Moderation on the phone: the swipe, removed-message notices,
+ *  then the user card's buttons. Desktop mounts only the card section (`UserCardSettings`). */
 const ModerationCardSettings = () => (
   <div className="space-y-6">
     <SwipeModerateSettings />
+    <RemovedMessagesSettings />
     <UserCardSettings />
   </div>
 );

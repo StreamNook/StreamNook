@@ -358,7 +358,7 @@ const getPreviewText = (n: IslandItem, t: TranslateFn, fmt: AppFormatter): strin
         case 'whisper_row':
             return t('dynamic-island-whisper-from', { name: n.data.user_name });
         case 'streamnook_user':
-            return formatStreamnookPreviewHeadline(n.data);
+            return formatStreamnookPreviewHeadline(n.data, t);
         case 'whisper':
             return t('dynamic-island-whisper-from', { name: (n.data as WhisperNotificationData).from_user_name });
         case 'update':
@@ -1162,7 +1162,7 @@ const DynamicIsland = () => {
                     kind: 'live',
                     title: translate('dynamic-island-is-live', { streamer: data.streamer_name }),
                     // The streamer's title first, as the phones' pushes word it.
-                    body: data.stream_title || liveActivityText(data.game_name) || '',
+                    body: data.stream_title || liveActivityText(data.game_name, translate) || '',
                     imageUrl: data.streamer_avatar,
                     roundImage: true,
                     action: { label: translate('common-watch'), run: () => { void startStream(data.streamer_login); } },
@@ -1806,7 +1806,7 @@ const DynamicIsland = () => {
                     : derived === 'coming-soon' ? 'coming_soon'
                     : badge.status;
                 // The relay sends UTC, so never surface the raw string.
-                const when = formatBadgeDateInfo(badge.date_info);
+                const when = formatBadgeDateInfo(badge.date_info, formatNow());
 
                 // Show toast if enabled
                 if (useToast) {
@@ -2264,7 +2264,7 @@ const DynamicIsland = () => {
     });
 
     const shown = items.slice(0, 3);
-    const groupLabel = dayLabeler();
+    const groupLabel = dayLabeler(t, fmt);
     const dayCount = new Set(visibleItems.map((n) => groupLabel(n.timestamp))).size;
     const hasSeveralDays = dayCount > 1;
     // Each day header's height, so a short list with headers fits without a
@@ -2776,7 +2776,7 @@ const DynamicIsland = () => {
                                                     : <Bell size={20} className="text-textSecondary" />}
                                             </span>
                                             <span className="text-[13px] font-medium text-textSecondary">
-                                                {onAllTab ? t('dynamic-island-nothing-new') : emptyWords(inboxFilter).text.replace(/\.$/, '')}
+                                                {onAllTab ? t('dynamic-island-nothing-new') : emptyWords(inboxFilter, false, t).text.replace(/\.$/, '')}
                                             </span>
                                         </div>
                                     ) : (
@@ -3188,7 +3188,7 @@ const DynamicIsland = () => {
                                                                         const statusText = derived === 'expired' ? t('dynamic-island-badge-ended') :
                                                                             effective === 'new' ? t('dynamic-island-badge-new') :
                                                                             effective === 'available' ? t('dynamic-island-badge-now-available') : t('dynamic-island-badge-coming-soon');
-                                                                        const when = formatBadgeDateInfo(data.date_info);
+                                                                        const when = formatBadgeDateInfo(data.date_info, fmt);
                                                                         return when ? `${statusText} • ${when}` : statusText;
                                                                     })()}
                                                                 </p>

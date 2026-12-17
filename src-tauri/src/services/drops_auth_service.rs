@@ -374,7 +374,7 @@ impl DropsAuthService {
             Err(e) => {
                 debug!("[DROPS_AUTH] No usable stored token: {:#}", e);
                 Err(anyhow::anyhow!(
-                    "Not authenticated for drops. Please log in to Twitch for drops functionality."
+                    crate::services::i18n::t("rs-drops-auth-service-not-authenticated")
                 ))
             }
         }

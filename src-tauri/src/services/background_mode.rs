@@ -1223,7 +1223,7 @@ fn current_line_in(tr: &sn_i18n::Translator) -> String {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone()
-        .unwrap_or_else(|| "Autopilot".to_string());
+        .unwrap_or_else(|| tr.t("rs-background-mode-autopilot"));
     let automation = APP
         .get()
         .and_then(|app| app.try_state::<AppState>())

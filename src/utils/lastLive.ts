@@ -5,8 +5,8 @@
  * this only words them.
  */
 
-import { tOr } from '../i18n';
-import { formatWhen } from './formatWhen';
+import type { TranslateFn } from '../i18n';
+import type { AppFormatter } from '../i18n/format';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -14,71 +14,73 @@ const DAY = 24 * HOUR;
 
 function parse(iso: string | null | undefined): number | null {
   if (!iso) return null;
-  const t = Date.parse(iso);
-  return Number.isNaN(t) ? null : t;
+  const ts = Date.parse(iso);
+  return Number.isNaN(ts) ? null : ts;
 }
 
 /** "just now", "12m ago", "3h ago", "yesterday", "4d ago", "2mo ago", "1y ago". */
-export function agoLabel(iso: string | null | undefined, now: number = Date.now()): string | null {
-  const t = parse(iso);
-  if (t === null) return null;
-  const diff = Math.max(0, now - t);
-  if (diff < MINUTE) return tOr('time-just-now', 'just now');
+export function agoLabel(iso: string | null | undefined, t: TranslateFn, now: number = Date.now()): string | null {
+  const ts = parse(iso);
+  if (ts === null) return null;
+  const diff = Math.max(0, now - ts);
+  if (diff < MINUTE) return t('time-just-now');
   if (diff < HOUR) {
     const n = Math.floor(diff / MINUTE);
-    return tOr('time-minutes-ago', `${n}m ago`, { count: n });
+    return t('time-minutes-ago', { count: n });
   }
   if (diff < DAY) {
     const n = Math.floor(diff / HOUR);
-    return tOr('time-hours-ago', `${n}h ago`, { count: n });
+    return t('time-hours-ago', { count: n });
   }
-  if (diff < 2 * DAY) return tOr('time-yesterday', 'yesterday');
+  if (diff < 2 * DAY) return t('time-yesterday');
   if (diff < 30 * DAY) {
     const n = Math.floor(diff / DAY);
-    return tOr('time-days-ago', `${n}d ago`, { count: n });
+    return t('time-days-ago', { count: n });
   }
   if (diff < 365 * DAY) {
     const n = Math.floor(diff / (30 * DAY));
-    return tOr('time-months-ago', `${n}mo ago`, { count: n });
+    return t('time-months-ago', { count: n });
   }
   const n = Math.floor(diff / (365 * DAY));
-  return tOr('time-years-ago', `${n}y ago`, { count: n });
+  return t('time-years-ago', { count: n });
 }
 
 /** "Last live 3h ago", or "Offline" when the time is unknown. */
-export function lastLiveLabel(iso: string | null | undefined, now: number = Date.now()): string {
-  const ago = agoLabel(iso, now);
-  return ago ? tOr('home-last-live', `Last live ${ago}`, { ago }) : tOr('home-offline', 'Offline');
+export function lastLiveLabel(iso: string | null | undefined, t: TranslateFn, now: number = Date.now()): string {
+  const ago = agoLabel(iso, t, now);
+  return ago ? t('home-last-live', { ago }) : t('home-offline');
 }
 
-function clock(t: number): string {
-  return formatWhen(new Date(t), undefined, { hour: 'numeric', minute: '2-digit' });
-}
-
-function dayStart(t: number): number {
-  const d = new Date(t);
+function dayStart(ts: number): number {
+  const d = new Date(ts);
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 }
 
 /** A scheduled start: "Now", "Today at 8:00 PM", "Tomorrow at 8:00 PM", "Fri at 8:00 PM". */
-export function nextStreamLabel(iso: string | null | undefined, now: number = Date.now()): string | null {
-  const t = parse(iso);
-  if (t === null) return null;
-  if (t <= now) return 'Now';
-  const days = Math.round((dayStart(t) - dayStart(now)) / DAY);
-  if (days === 0) return `Today at ${clock(t)}`;
-  if (days === 1) return `Tomorrow at ${clock(t)}`;
-  const weekday = formatWhen(new Date(t), undefined, { weekday: 'short' });
-  return `${weekday} at ${clock(t)}`;
+export function nextStreamLabel(
+  iso: string | null | undefined,
+  t: TranslateFn,
+  fmt: Pick<AppFormatter, 'date' | 'time'>,
+  now: number = Date.now(),
+): string | null {
+  const ts = parse(iso);
+  if (ts === null) return null;
+  if (ts <= now) return t('last-live-now');
+  const time = fmt.time(ts, { hour: 'numeric', minute: '2-digit' });
+  const days = Math.round((dayStart(ts) - dayStart(now)) / DAY);
+  if (days === 0) return t('last-live-today-at', { time });
+  if (days === 1) return t('last-live-tomorrow-at', { time });
+  const weekday = fmt.date(ts, { weekday: 'short' });
+  return t('last-live-weekday-at', { weekday, time });
 }
 
 /** A broadcast's length: "12h 36m", "45m", "under a minute". */
-export function durationLabel(seconds: number): string {
+export function durationLabel(seconds: number, t: TranslateFn): string {
   const s = Math.max(0, Math.floor(seconds));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
-  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
-  if (m > 0) return `${m}m`;
-  return 'under a minute';
+  if (h > 0) return m > 0 ? t('last-live-duration-hm', { hours: h, minutes: m }) : t('last-live-duration-h', { hours: h });
+  if (m > 0) return t('last-live-duration-m', { minutes: m });
+  return t('last-live-under-minute');
 }

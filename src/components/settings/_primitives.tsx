@@ -15,12 +15,18 @@ import {
 import { useGroupRowFrame } from '../../mobile/ui/groupSurface';
 import { phoneSettingGlyph } from './phoneGlyphs';
 
-type PrimitiveTranslateFn = (id: string, fallback: string) => string;
+export type PrimitiveTranslateFn = (
+  id: string,
+  fallback: string,
+  args?: Record<string, string | number>,
+) => string;
 type PrimitiveTranslatorBridge = {
   subscribe: (listener: () => void) => () => void;
   getTranslate: () => PrimitiveTranslateFn;
+  getLocale?: () => string;
 };
 const DEFAULT_TRANSLATE: PrimitiveTranslateFn = (_id, fallback) => fallback;
+const DEFAULT_LOCALE = () => 'en-US';
 const NOOP_SUBSCRIBE = () => () => {};
 // Persist the registered bridge across Vite HMR reloads of `_primitives.tsx`
 // without importing app-only modules (kept verbatim for `streamnook.app` sync).
@@ -32,6 +38,7 @@ function getPrimitiveBridge(): PrimitiveTranslatorBridge {
     bridge = {
       subscribe: NOOP_SUBSCRIBE,
       getTranslate: () => DEFAULT_TRANSLATE,
+      getLocale: DEFAULT_LOCALE,
     };
     globalBridgeHost[PRIMITIVE_I18N_BRIDGE_KEY] = bridge;
   }
@@ -43,10 +50,12 @@ function getPrimitiveBridge(): PrimitiveTranslatorBridge {
 export function setPrimitiveTranslator(
   subscribe: (listener: () => void) => () => void,
   getTranslate: () => PrimitiveTranslateFn,
+  getLocale?: () => string,
 ): void {
   const bridge = getPrimitiveBridge();
   bridge.subscribe = subscribe;
   bridge.getTranslate = getTranslate;
+  bridge.getLocale = getLocale ?? DEFAULT_LOCALE;
 }
 
 export function usePrimitiveT(): PrimitiveTranslateFn {
@@ -55,6 +64,18 @@ export function usePrimitiveT(): PrimitiveTranslateFn {
     () => getPrimitiveBridge().getTranslate(),
     () => getPrimitiveBridge().getTranslate(),
   );
+}
+
+export function usePrimitiveLocale(): string {
+  return useSyncExternalStore(
+    (listener) => getPrimitiveBridge().subscribe(listener),
+    () => (getPrimitiveBridge().getLocale ?? DEFAULT_LOCALE)(),
+    () => (getPrimitiveBridge().getLocale ?? DEFAULT_LOCALE)(),
+  );
+}
+
+export function getPrimitiveTranslate(): PrimitiveTranslateFn {
+  return getPrimitiveBridge().getTranslate();
 }
 
 export function slugifyKey(raw: string): string {

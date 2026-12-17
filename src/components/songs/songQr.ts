@@ -3,7 +3,7 @@
 // M; too long for M gets no code). This turns the modules into one SVG path of
 // rounded squares and clears a center square for the logo at H and Q.
 import { encode, QrCodeDataType } from 'uqr';
-import { t as translate, type TranslateFn } from '../../i18n';
+import type { TranslateFn } from '../../i18n';
 
 /** A module's corner radius, as a share of the module. */
 const MODULE_RADIUS = 0.35;
@@ -177,7 +177,7 @@ export interface SongQrRequest {
 }
 
 /** The dialog's heading for a link. */
-export const qrHeading = (r: Pick<SongQrRequest, 'service' | 'search'>, t: TranslateFn = translate) =>
+export const qrHeading = (r: Pick<SongQrRequest, 'service' | 'search'>, t: TranslateFn) =>
   t(r.search ? 'songs-qr-heading-search' : 'songs-qr-heading-open', { service: r.service });
 
 /** A link as the dialog shows it: its host (without `www.`) and path, no

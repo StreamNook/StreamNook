@@ -1,5 +1,6 @@
 use crate::models::settings::AppState;
 use crate::services::auth_proxy;
+use crate::services::i18n;
 use crate::services::providers::hls_master;
 use crate::services::providers::source::PlaybackKind;
 use crate::services::providers::watch_urls::{self, WatchTarget};
@@ -9,6 +10,7 @@ use crate::services::twitch_view::{self, View};
 use log::debug;
 use serde::Serialize;
 use serde_json::json;
+use sn_i18n::FluentValue;
 use tauri::State;
 
 /// The hook a resolution-owning plugin fills (see docs/plugins/HOOKS.md): the
@@ -565,7 +567,12 @@ async fn start_provider_stream(
     let source = crate::services::providers::registry()
         .await
         .get_source(provider)
-        .ok_or_else(|| format!("{} streams aren't supported in this build yet", provider))?;
+        .ok_or_else(|| {
+            i18n::t_args(
+                "rs-streaming-provider-unsupported",
+                &[("provider", FluentValue::from(provider))],
+            )
+        })?;
 
     let resolved = source
         .resolve_playback(crate::services::stream_server::SOLO_STREAM_ID, channel, quality)
@@ -771,7 +778,9 @@ async fn serve_provider_playback(
                                 Ok(url) => Some(url),
                                 Err(e) => {
                                     let msg = e.to_string();
-                                    if msg.contains("not live") {
+                                    if crate::services::providers::kick_media::is_not_live_err(&e)
+                                        || msg.contains("not live")
+                                    {
                                         // "not live" here is a CLAIM, not a fact.
                                         // `resign` forces a fresh resolve, which is
                                         // the request most likely to be refused by
@@ -1056,8 +1065,12 @@ async fn start_stream_inner(
     }
 
     // Live channel.
-    let channel =
-        channel_from_url(&url).ok_or_else(|| format!("Unrecognized Twitch URL: {}", url))?;
+    let channel = channel_from_url(&url).ok_or_else(|| {
+        i18n::t_args(
+            "rs-streaming-unrecognized-twitch-url",
+            &[("url", FluentValue::from(url.as_str()))],
+        )
+    })?;
     // A restart or quality change of the same channel keeps the live
     // bookmark's session; any other channel ends it.
     crate::services::live_bookmark::starting(Some(&channel));
@@ -1424,7 +1437,10 @@ pub async fn get_live_rewind_info(channel: String) -> Result<LiveRewindInfo, Str
             .map(|r| r.subscribed);
         if rewind_locked(true, subscribed) {
             info.available = false;
-            info.reason = Some(format!("{channel} limits who can watch its recordings, so the broadcast can't be rewound"));
+            info.reason = Some(i18n::t_args(
+                "rs-streaming-rewind-restricted",
+                &[("channel", FluentValue::from(channel.as_str()))],
+            ));
             return Ok(info);
         }
     }
@@ -1519,15 +1535,15 @@ pub async fn rewind_live_stream(
 ) -> Result<StreamStartResult, String> {
     let channel = channel.trim().trim_start_matches('#').to_lowercase();
     if channel.is_empty() {
-        return Err("No channel to rewind".to_string());
+        return Err(i18n::t("rs-streaming-no-channel-to-rewind"));
     }
     let archive = tr::fetch_live_archive(&channel)
         .await
         .map_err(|e| e.to_string())?
         .ok_or_else(|| {
-            format!(
-                "{} has no recording of this broadcast to rewind into (VODs may be disabled)",
-                channel
+            i18n::t_args(
+                "rs-streaming-no-recording-to-rewind",
+                &[("channel", FluentValue::from(channel.as_str()))],
             )
         })?;
     let position = match position_secs {
@@ -1870,7 +1886,12 @@ pub async fn get_stream_qualities(
         let source = crate::services::providers::registry()
             .await
             .get_source(provider)
-            .ok_or_else(|| format!("{} streams aren't supported in this build yet", provider))?;
+            .ok_or_else(|| {
+                i18n::t_args(
+                    "rs-streaming-provider-unsupported",
+                    &[("provider", FluentValue::from(provider))],
+                )
+            })?;
         return source
             .qualities(&channel)
             .await
@@ -1899,8 +1920,12 @@ pub async fn get_stream_qualities(
             })
             .map_err(|e| e.to_string())
     } else {
-        let channel =
-            channel_from_url(&url).ok_or_else(|| format!("Unrecognized Twitch URL: {}", url))?;
+        let channel = channel_from_url(&url).ok_or_else(|| {
+            i18n::t_args(
+                "rs-streaming-unrecognized-twitch-url",
+                &[("url", FluentValue::from(url.as_str()))],
+            )
+        })?;
         let ask = menu_ask(view.as_deref(), &state);
         tr::resolve_live_with(&channel, oauth.as_deref(), "best", ask)
             .await

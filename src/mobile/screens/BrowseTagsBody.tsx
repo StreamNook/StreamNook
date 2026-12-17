@@ -9,7 +9,7 @@ import type { TwitchStream } from '../../types';
 import { useMobileNavStore } from '../navStore';
 import { EmptyNote } from '../ui/EmptyNote';
 import { useStreamTagSearch } from '../../hooks/useStreamTagSearch';
-import { ENTER_HINT, TAG_COPY, TAG_HINT_MS, tagsOnScreen, typedRowLabel } from '../../utils/streamTags';
+import { ENTER_HINT_KEYS, TAG_COPY_KEYS, TAG_HINT_MS, tagsOnScreen, typedRowLabel } from '../../utils/streamTags';
 import { usePendingTagPick } from './usePendingTagPick';
 
 const ROW =
@@ -34,9 +34,9 @@ export const BrowseTagsBody: React.FC<{
   const open = useCallback((tag: string) => openTagScreen([tag]), [openTagScreen]);
   const sayWhy = useCallback((why: 'invalid' | 'failed') => {
     clearTimeout(hintTimer.current);
-    setHint(ENTER_HINT[why]);
+    setHint(t(ENTER_HINT_KEYS[why]));
     hintTimer.current = setTimeout(() => setHint(null), TAG_HINT_MS);
-  }, []);
+  }, [t]);
   const { enter, tapTyped } = usePendingTagPick(view, query, open, sayWhy);
 
   useLayoutEffect(() => {
@@ -56,7 +56,7 @@ export const BrowseTagsBody: React.FC<{
     <div className="sn-tabbar-clearance">
       {/* One reserved line: the heading, or for 2 s why an Enter found nothing. */}
       <div aria-live="polite" className="flex h-7 items-center px-4 text-[12px] font-semibold text-textMuted">
-        {hint ?? (blank && onScreen.length > 0 ? TAG_COPY.onScreen : '')}
+        {hint ?? (blank && onScreen.length > 0 ? t(TAG_COPY_KEYS.onScreen) : '')}
       </div>
       {nothing ? (
         blank ? (
@@ -75,10 +75,10 @@ export const BrowseTagsBody: React.FC<{
           {typed && (
             <button type="button" data-taps-through-keyboard="" onClick={tapTyped} className={ROW}>
               <Tag size={18} className="shrink-0 text-textSecondary" />
-              <span className="min-w-0 truncate">{typedRowLabel(typed)}</span>
+              <span className="min-w-0 truncate">{typedRowLabel(typed, t)}</span>
             </button>
           )}
-          {!blank && view?.failed && <p className="px-4 py-3 text-[13px] text-textMuted">{TAG_COPY.suggestFailed}</p>}
+          {!blank && view?.failed && <p className="px-4 py-3 text-[13px] text-textMuted">{t(TAG_COPY_KEYS.suggestFailed)}</p>}
         </div>
       )}
     </div>

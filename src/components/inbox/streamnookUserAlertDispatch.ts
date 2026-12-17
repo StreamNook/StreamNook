@@ -21,14 +21,14 @@ export function listenWindowStreamnookUserAlert(
   );
 }
 
-export function formatStreamnookPreviewHeadline(alert: StreamnookUserAlert, t: TranslateFn = translate): string {
+export function formatStreamnookPreviewHeadline(alert: StreamnookUserAlert, t: TranslateFn): string {
   const sender = alert.display_name || alert.user_id;
   const channel = alert.channel || alert.room;
   return t('streamnook-user-alert-dispatch-headline', { name: sender, channel });
 }
 
-export function formatStreamnookAlertText(alert: StreamnookUserAlert): string {
-  const headline = formatStreamnookPreviewHeadline(alert);
+export function formatStreamnookAlertText(alert: StreamnookUserAlert, t: TranslateFn): string {
+  const headline = formatStreamnookPreviewHeadline(alert, t);
   const snippet = streamnookAlertSnippet(alert);
   return snippet ? `${headline}: ${snippet}` : headline;
 }
@@ -114,7 +114,7 @@ export function dispatchMobileStreamnookUserAlert(params: {
   if (alert.mode !== 'island' && alert.mode !== 'toast' && alert.mode !== 'sound') return;
 
   addToast(
-    formatStreamnookAlertText(alert),
+    formatStreamnookAlertText(alert, translate),
     'info',
     { label: translate('streamnook-user-alert-dispatch-view'), onClick: () => jumpMobileChannel(alert) },
     { skipIsland: true, alwaysShow: true },

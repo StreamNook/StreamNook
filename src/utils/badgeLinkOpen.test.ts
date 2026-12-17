@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { t } from '../i18n';
 
 const core = vi.hoisted(() => ({ invoke: vi.fn() }));
 const auth = vi.hoisted(() => ({ signedIn: true }));
@@ -12,8 +13,8 @@ vi.mock('./logger', () => ({ Logger: { debug: vi.fn(), info: vi.fn(), warn: vi.f
 
 import {
   BADGE_LINK_LIMIT_MS,
-  BADGE_LOAD_FAILED_TEXT,
-  BADGE_NOT_FOUND_TEXT,
+  BADGE_LOAD_FAILED_KEY,
+  BADGE_NOT_FOUND_KEY,
   applyBadgeAnswer,
   findTwitchBadge,
   openBadgeLink,
@@ -294,8 +295,8 @@ describe('findTwitchBadge', () => {
 
 describe('the sheet words', () => {
   it('stay neutral about who is at fault', () => {
-    expect(BADGE_NOT_FOUND_TEXT).toBe("Couldn't find this badge yet");
-    expect(BADGE_LOAD_FAILED_TEXT).toBe("Couldn't load this badge");
+    expect(t(BADGE_NOT_FOUND_KEY)).toBe("Couldn't find this badge yet");
+    expect(t(BADGE_LOAD_FAILED_KEY)).toBe("Couldn't load this badge");
   });
 });
 

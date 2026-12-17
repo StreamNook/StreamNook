@@ -4,6 +4,7 @@
 // `moderate_chatter` takes, the chat command it prefills, and its Undo.
 
 import { invoke } from '@tauri-apps/api/core';
+import type { TranslateFn } from '../i18n';
 import type { ModAction, ModRequest } from '../services/moderation';
 
 export interface CardButton {
@@ -113,16 +114,17 @@ export function requestFor(
 }
 
 /** The button that reverses a ban or timeout the card just ran. */
-export function undoFor(button: CardButton): CardButton {
+export function undoFor(button: CardButton, t: TranslateFn): CardButton {
+  const undo = t('common-undo');
   return {
     id: 'undo',
-    label: 'Undo',
+    label: undo,
     kind: 'unban',
     action: { kind: 'unban', timeout: button.kind === 'timeout' },
     reason: null,
     asks_reason: false,
     danger: false,
-    spoken: 'Undo',
+    spoken: undo,
   };
 }
 

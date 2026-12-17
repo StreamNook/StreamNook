@@ -66,7 +66,7 @@ const Row: React.FC<{
           .filter(Boolean)
           .join(' · ') || t('m-chat-picker-live')
       : row.last_live !== undefined
-        ? lastLiveLabel(row.last_live)
+        ? lastLiveLabel(row.last_live, t)
         : t('m-chat-picker-offline');
   return (
     <button

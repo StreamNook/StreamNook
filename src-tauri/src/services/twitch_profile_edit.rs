@@ -10,7 +10,9 @@
 
 use base64::Engine;
 use serde::Serialize;
+use sn_i18n::FluentValue;
 
+use crate::services::i18n::{t, t_args};
 use crate::services::twitch_auth_service::TwitchAuthService;
 use crate::services::twitch_web_gql;
 
@@ -56,7 +58,10 @@ pub struct ProfileEditResult {
 pub fn checked_bio(text: &str) -> Result<String, String> {
     let bio = text.trim();
     if bio.chars().count() > BIO_MAX_CHARS {
-        return Err(format!("A bio can be at most {BIO_MAX_CHARS} characters."));
+        return Err(t_args(
+            "rs-twitch-profile-edit-bio-too-long",
+            &[("max", FluentValue::from(BIO_MAX_CHARS as i64))],
+        ));
     }
     Ok(bio.to_string())
 }
@@ -65,7 +70,7 @@ pub fn checked_bio(text: &str) -> Result<String, String> {
 pub fn checked_display_name(login: &str, name: &str) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() || name.to_lowercase() != login.to_lowercase() {
-        return Err("Only the capitalization of your name can change.".to_string());
+        return Err(t("rs-twitch-profile-edit-name-only-cap"));
     }
     Ok(name.to_string())
 }
@@ -85,19 +90,20 @@ pub fn image_format(bytes: &[u8]) -> Option<&'static str> {
 
 /// The sentence a viewer reads for one of Twitch's `updateUser` / upload error codes.
 pub fn refusal_text(code: &str) -> String {
-    match code {
-        "DISPLAY_NAME_ONLY_CAP" => "Only the capitalization of your name can change.",
-        "DISPLAY_NAME_CHANGE_AGAIN" => "Twitch lets you change your name again later.",
-        "DISPLAY_NAME_TOO_LONG" | "DISPLAY_NAME_TOO_SHORT" => "That name is not the right length.",
-        "DISPLAY_NAME_NOT_AVAILABLE" => "That name is not available.",
-        "INVALID_CHARS_IN_DISPLAY_NAME" => "That name has characters Twitch does not allow.",
-        "DESCRIPTION_TOO_LONG" => "That bio is too long for Twitch.",
-        "DESCRIPTION_FAILED_MODERATION" | "DESCRIPTION_AUTOMOD_FAILED" => "Twitch did not accept that bio.",
-        "REAUTH_NEEDED" => "Twitch wants you to confirm your password on twitch.tv before this change.",
-        "TOO_MANY_REQUESTS" | "REQUESTS_THROTTLED" => "Too many changes at once. Try again in a moment.",
-        _ => "Twitch did not save that change. Try again in a moment.",
-    }
-    .to_string()
+    t(match code {
+        "DISPLAY_NAME_ONLY_CAP" => "rs-twitch-profile-edit-name-only-cap",
+        "DISPLAY_NAME_CHANGE_AGAIN" => "rs-twitch-profile-edit-name-cooldown",
+        "DISPLAY_NAME_TOO_LONG" | "DISPLAY_NAME_TOO_SHORT" => "rs-twitch-profile-edit-name-length",
+        "DISPLAY_NAME_NOT_AVAILABLE" => "rs-twitch-profile-edit-name-unavailable",
+        "INVALID_CHARS_IN_DISPLAY_NAME" => "rs-twitch-profile-edit-name-invalid-chars",
+        "DESCRIPTION_TOO_LONG" => "rs-twitch-profile-edit-bio-too-long-twitch",
+        "DESCRIPTION_FAILED_MODERATION" | "DESCRIPTION_AUTOMOD_FAILED" => {
+            "rs-twitch-profile-edit-bio-rejected"
+        }
+        "REAUTH_NEEDED" => "rs-twitch-profile-edit-reauth-needed",
+        "TOO_MANY_REQUESTS" | "REQUESTS_THROTTLED" => "rs-twitch-profile-edit-too-many-changes",
+        _ => "rs-twitch-profile-edit-save-failed",
+    })
 }
 
 /// The `updateUser` variables, with only the fields being changed.
@@ -171,11 +177,12 @@ pub async fn upload_image(
 ) -> Result<(), String> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data_base64.trim())
-        .map_err(|_| "That image could not be read.".to_string())?;
+        .map_err(|_| t("rs-twitch-profile-edit-image-unreadable"))?;
     if bytes.len() > IMAGE_MAX_BYTES {
-        return Err("That image is larger than 10 MB.".to_string());
+        return Err(t("rs-twitch-profile-edit-image-too-large"));
     }
-    let format = image_format(&bytes).ok_or_else(|| "Use a PNG, JPG or GIF image.".to_string())?;
+    let format =
+        image_format(&bytes).ok_or_else(|| t("rs-twitch-profile-edit-image-format"))?;
     let (query, field) = kind.document();
     let token = twitch_web_gql::web_session_token(auth).await?;
     let body = serde_json::json!({
@@ -200,11 +207,11 @@ pub async fn upload_image(
         .await
         .map_err(|e| {
             log::warn!("[{LOG_TAG}] image upload failed: {e}");
-            "The image did not upload. Try again in a moment.".to_string()
+            t("rs-twitch-profile-edit-image-upload-failed")
         })?;
     if !resp.status().is_success() {
         log::warn!("[{LOG_TAG}] image upload answered {}", resp.status());
-        return Err("The image did not upload. Try again in a moment.".to_string());
+        return Err(t("rs-twitch-profile-edit-image-upload-failed"));
     }
     Ok(())
 }

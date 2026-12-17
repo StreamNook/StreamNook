@@ -92,10 +92,12 @@ export function canGridProvider(p: ProviderId): boolean {
   return PROVIDER_WATCH[p].playback && !GRID_BLOCKED[p];
 }
 
+type ProviderTranslateFn = (key: string, args?: Record<string, string | number>) => string;
+
 /** null when the provider can be a tile, otherwise the reason to show the user. */
-export function gridRefusal(p: ProviderId): string | null {
+export function gridRefusal(p: ProviderId, t: ProviderTranslateFn): string | null {
   if (canGridProvider(p)) return null;
-  return GRID_BLOCKED[p] ?? `${providerLabel(p)} streams can't be added to the grid yet.`;
+  return GRID_BLOCKED[p] ?? t('providers-grid-refusal', { provider: providerLabel(p) });
 }
 
 

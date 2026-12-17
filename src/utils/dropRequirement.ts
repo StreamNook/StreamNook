@@ -2,6 +2,7 @@
 // subscription. Rust (services/reward_drops.rs) reads Twitch's numbers into
 // the drop model; this only turns them into short phrases for every drops
 // surface (Drops center, phone, title bar) to share.
+import type { TranslateFn } from '../i18n';
 import type { DropProgress, TimeBasedDrop } from '../types';
 
 type RequirementFields = Pick<TimeBasedDrop, 'required_minutes_watched' | 'required_subs' | 'required_days' | 'random_of' | 'obtains_container'>;
@@ -22,36 +23,43 @@ export function obtainsContainer(drop: RequirementFields): boolean {
     return drop.obtains_container === true;
 }
 
-export function claimLabel(drop: RequirementFields, progress?: DropProgress | null): string {
-    return isDraw(drop, progress) ? 'Open' : 'Claim';
-}
-
-function minutesLabel(minutes: number): string {
-    if (minutes >= 60 && minutes % 60 === 0) return `${minutes / 60} hr`;
-    return `${Math.round(minutes)} min`;
+export function claimLabel(drop: RequirementFields, t: TranslateFn, progress?: DropProgress | null): string {
+    return isDraw(drop, progress) ? t('common-open') : t('drop-requirement-claim');
 }
 
 /**
  * "Subscribe or gift a sub", "2 subs or gift subs", "20 min a day · 3 days".
  * Null for a plain watch-time drop, which the minutes already describe.
  */
-export function dropRequirementText(drop: RequirementFields): string | null {
+export function dropRequirementText(drop: RequirementFields, t: TranslateFn): string | null {
     const subs = drop.required_subs ?? 0;
-    if (subs > 0) return subs === 1 ? 'Subscribe or gift a sub' : `${subs} subs or gift subs`;
+    if (subs > 0) return t('drop-requirement-subs', { count: subs });
     const days = drop.required_days ?? 0;
     if (days > 1 && drop.required_minutes_watched > 0) {
-        return `${minutesLabel(drop.required_minutes_watched / days)} a day · ${days} days`;
+        const perDay = drop.required_minutes_watched / days;
+        if (perDay >= 60 && perDay % 60 === 0) {
+            return t('drop-requirement-hours-per-day', { hours: perDay / 60, days });
+        }
+        return t('drop-requirement-minutes-per-day', { minutes: Math.round(perDay), days });
     }
     return null;
 }
 
-export function resetsInLabel(iso: string | null | undefined, now: number = Date.now()): string {
-    if (!iso) return '';
+function windowLeft(iso: string | null | undefined, now: number): { kind: 'none' } | { kind: 'soon' } | { kind: 'hours'; count: number } | { kind: 'minutes'; count: number } {
+    if (!iso) return { kind: 'none' };
     const left = new Date(iso).getTime() - now;
-    if (!Number.isFinite(left) || left <= 60_000) return 'soon';
+    if (!Number.isFinite(left) || left <= 60_000) return { kind: 'soon' };
     const hours = Math.floor(left / 3_600_000);
-    if (hours >= 1) return `in ${hours}h`;
-    return `in ${Math.ceil(left / 60_000)}m`;
+    if (hours >= 1) return { kind: 'hours', count: hours };
+    return { kind: 'minutes', count: Math.ceil(left / 60_000) };
+}
+
+export function resetsInLabel(iso: string | null | undefined, t: TranslateFn, now: number = Date.now()): string {
+    const w = windowLeft(iso, now);
+    if (w.kind === 'none') return '';
+    if (w.kind === 'soon') return t('drop-requirement-soon');
+    if (w.kind === 'hours') return t('drop-requirement-in-hours', { count: w.count });
+    return t('drop-requirement-in-minutes', { count: w.count });
 }
 
 /**
@@ -63,33 +71,54 @@ export function resetsInLabel(iso: string | null | undefined, now: number = Date
 export function twitchProgressLine(
     progress: DropProgress | null | undefined,
     drop: RequirementFields,
+    t: TranslateFn,
     now: number = Date.now(),
 ): string | null {
-    const t = progress?.twitch_progress;
-    if (!progress || !t) return null;
-    if (progress.is_claimed) return t.earned ? `You got ${t.earned.name}` : 'Claimed';
-    if (t.ready_to_claim) {
-        if (isDraw(drop, progress)) return 'Ready to open';
-        return t.earned ? `${t.earned.name} ready to claim` : 'Ready to claim';
+    const tp = progress?.twitch_progress;
+    if (!progress || !tp) return null;
+    if (progress.is_claimed) {
+        return tp.earned ? t('drop-requirement-you-got', { name: tp.earned.name }) : t('drop-requirement-claimed');
+    }
+    if (tp.ready_to_claim) {
+        if (isDraw(drop, progress)) return t('drop-requirement-ready-open');
+        return tp.earned
+            ? t('drop-requirement-named-ready-claim', { name: tp.earned.name })
+            : t('drop-requirement-ready-claim');
     }
     const subs = drop.required_subs ?? 0;
-    if (subs > 0) return `${Math.min(t.subs_done, subs)} of ${subs} ${subs === 1 ? 'sub' : 'subs'}`;
+    if (subs > 0) return t('drop-requirement-subs-progress', { done: Math.min(tp.subs_done, subs), count: subs });
     const days = drop.required_days ?? 0;
     if (days > 1 && drop.required_minutes_watched > 0) {
         const perDay = Math.round(drop.required_minutes_watched / days);
         // Twitch counts today in days_done as soon as today's minutes are in
         // ("20/20m (Day 2)" at days_done 2), and the next day opens when this
         // window closes.
-        const todayDone = t.minutes_today >= perDay;
-        const day = Math.min(Math.max(todayDone ? t.days_done : t.days_done + 1, 1), days);
-        const parts = [`Day ${day} of ${days}`];
-        const opens = resetsInLabel(t.window_expires_at, now);
+        const todayDone = tp.minutes_today >= perDay;
+        const day = Math.min(Math.max(todayDone ? tp.days_done : tp.days_done + 1, 1), days);
+        const parts = [t('drop-requirement-day-of', { day, total: days })];
+        const w = windowLeft(tp.window_expires_at, now);
         if (todayDone) {
-            parts.push('done for today');
-            if (t.window_expires_at && opens && day < days) parts.push(`next day ${opens}`);
+            parts.push(t('drop-requirement-done-today'));
+            if (w.kind !== 'none' && day < days) {
+                parts.push(
+                    w.kind === 'soon'
+                        ? t('drop-requirement-next-day-soon')
+                        : w.kind === 'hours'
+                            ? t('drop-requirement-next-day-hours', { count: w.count })
+                            : t('drop-requirement-next-day-minutes', { count: w.count }),
+                );
+            }
         } else {
-            parts.push(`${t.minutes_today}/${perDay} min today`);
-            if (t.window_expires_at && opens) parts.push(`resets ${opens}`);
+            parts.push(t('drop-requirement-min-today', { done: tp.minutes_today, total: perDay }));
+            if (w.kind !== 'none') {
+                parts.push(
+                    w.kind === 'soon'
+                        ? t('drop-requirement-resets-soon')
+                        : w.kind === 'hours'
+                            ? t('drop-requirement-resets-hours', { count: w.count })
+                            : t('drop-requirement-resets-minutes', { count: w.count }),
+                );
+            }
         }
         return parts.join(' · ');
     }

@@ -7,7 +7,7 @@ import { Dropdown } from '../ui/Dropdown';
 import { OverlayControls, OverlaySearch } from '../ui/OverlayPage';
 import { Toggle } from '../ui/Toggle';
 import { claimLabel, dropRequirementText, twitchProgressLine } from '../../utils/dropRequirement';
-import { WATCHED_LINK_TO_CLAIM } from '../../stores/watchDropsStore';
+import { WATCHED_LINK_TO_CLAIM_KEY } from '../../stores/watchDropsStore';
 import { collectClaimableDrops, isDropCollectible } from './inventoryClaimable';
 import { useT } from '../../i18n';
 import { useFormat } from '../../i18n/format';
@@ -642,8 +642,8 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
 
                     // Twitch's own detail for multi-day and subscription drops.
                     const twitch = dropProgress?.twitch_progress;
-                    const twitchLine = twitchProgressLine(dropProgress, drop);
-                    const requirement = dropRequirementText(drop);
+                    const twitchLine = twitchProgressLine(dropProgress, drop, t);
+                    const requirement = dropRequirementText(drop, t);
 
                     // Only claimable if: collectible, complete, and not already claimed
                     // (or, for drops Twitch reports in detail, when it says so).
@@ -718,7 +718,7 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
                                                     style={{ width: `${Math.min(progressPercent, 100)}%` }}
                                                 />
                                             </div>
-                                            <span className="text-[10px] text-textSecondary font-medium">{WATCHED_LINK_TO_CLAIM}</span>
+                                            <span className="text-[10px] text-textSecondary font-medium">{t(WATCHED_LINK_TO_CLAIM_KEY)}</span>
                                         </>
                                     ) : twitchLine ? (
                                         <span className={`text-[10px] truncate ${isClaimed ? 'text-success font-medium' : readyLook ? 'text-warning font-semibold' : 'text-textMuted'}`}>
@@ -757,7 +757,7 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
                                     }}
                                     className="px-3 py-1.5 bg-success hover:bg-success/80 text-white text-xs font-bold rounded-lg transition-all shadow-lg animate-pulse sn-decor shrink-0"
                                 >
-                                    {claimLabel(drop, dropProgress)}
+                                    {claimLabel(drop, t, dropProgress)}
                                 </button>
                             ) : null}
 

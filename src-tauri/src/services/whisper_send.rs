@@ -13,7 +13,9 @@ use std::time::Duration;
 
 use once_cell::sync::Lazy;
 use serde::Deserialize;
+use sn_i18n::FluentValue;
 
+use crate::services::i18n::{t, t_args};
 use crate::services::twitch_service::TwitchService;
 use crate::services::whisper_inbox::{self, send_failure_reason, WhisperUpdate};
 use crate::services::whisper_store::{self, Closing, Delivery, Origin, Scope, StoredWhisper};
@@ -39,11 +41,21 @@ const TWITCH_CUT: usize = 500;
 /// How long a teardown waits for a send already on the wire.
 const TEARDOWN_WAIT: Duration = Duration::from_secs(35);
 
-const NOT_DELIVERED_TWITCH: &str = "Twitch did not deliver this whisper.";
-const SWITCHED: &str = "You switched accounts before this was sent.";
-const SIGNED_OUT_BEFORE: &str = "You signed out before this was sent.";
-const NOT_SIGNED_IN: &str = "You are not signed in to Twitch.";
-const ONLY_NOT_DELIVERED: &str = "Only a whisper that was not delivered can be sent again.";
+fn not_delivered_twitch() -> String {
+    t("rs-whisper-send-not-delivered")
+}
+fn switched() -> String {
+    t("rs-whisper-send-switched")
+}
+fn signed_out_before() -> String {
+    t("rs-whisper-send-signed-out-before")
+}
+fn not_signed_in() -> String {
+    t("rs-whisper-send-not-signed-in")
+}
+fn only_not_delivered() -> String {
+    t("rs-whisper-send-only-not-delivered")
+}
 
 #[derive(Deserialize, Clone, Debug)]
 pub struct SendTarget {
@@ -119,12 +131,20 @@ pub fn text_len(text: &str) -> usize {
 }
 
 fn too_long(len: usize) -> String {
-    format!("Whispers can be at most {MAX_LEN} characters ({len} now).")
+    t_args(
+        "rs-whisper-send-too-long",
+        &[
+            ("max", FluentValue::from(MAX_LEN as i64)),
+            ("len", FluentValue::from(len as i64)),
+        ],
+    )
 }
 
 fn other_account(name: Option<&str>) -> String {
-    let name = name.filter(|n| !n.is_empty()).unwrap_or("another account");
-    format!("This whisper came to {name}. Switch to that account to reply.")
+    match name.filter(|n| !n.is_empty()) {
+        Some(name) => t_args("rs-whisper-send-other-account-named", &[("name", FluentValue::from(name))]),
+        None => t("rs-whisper-send-other-account"),
+    }
 }
 
 /// A notification reply belongs to the account the whisper came to.
@@ -156,7 +176,7 @@ pub(crate) fn classify(r: &Result<(), SendFail>) -> Outcome {
         // 3xx (D291 reads any status that is not an answered 4xx or 429 as Unknown).
         Err(SendFail::Status(300..=399 | 500..=599, _)) => Outcome::Unknown,
         Err(SendFail::Status(code, body)) => Outcome::Refused(send_failure_reason(Some(*code), body)),
-        Err(SendFail::SignedOut) => Outcome::Refused(NOT_SIGNED_IN.into()),
+        Err(SendFail::SignedOut) => Outcome::Refused(not_signed_in()),
     }
 }
 
@@ -184,13 +204,13 @@ fn apply_outcome(m: &mut StoredWhisper, outcome: &Outcome) {
 
 /// The token for the owner, bound to the account it really belongs to.
 pub(crate) async fn bound_identity(helix: &dyn Helix, owner: &str) -> Result<(String, String), String> {
-    let token = helix.token().await.map_err(|_| NOT_SIGNED_IN.to_string())?;
+    let token = helix.token().await.map_err(|_| not_signed_in())?;
     let id = helix.identity(&token).await.map_err(|e| match e {
         SendFail::BeforeConnect(_) | SendFail::NoAnswer(_) => send_failure_reason(None, ""),
-        _ => NOT_SIGNED_IN.to_string(),
+        _ => not_signed_in(),
     })?;
     if id != owner {
-        return Err(SWITCHED.into());
+        return Err(switched());
     }
     Ok((token, id))
 }
@@ -295,7 +315,7 @@ pub(crate) fn apply_check(messages: &mut [StoredWhisper], started_local: i64) ->
         m.checks = m.checks.saturating_add(1);
         if m.checks >= 2 {
             m.delivery = Some(Delivery::NotDelivered);
-            m.failure = Some(NOT_DELIVERED_TWITCH.into());
+            m.failure = Some(not_delivered_twitch());
         }
         changed.push(m.id.clone());
     }
@@ -499,12 +519,14 @@ async fn run_queued_classified(
     let _turn = SEND_LOCK.lock().await;
     if !current(scope) {
         // Teardown files the words for it.
-        return (Err(SIGNED_OUT_BEFORE.into()), Outcome::Refused(SIGNED_OUT_BEFORE.into()));
+        let msg = signed_out_before();
+        return (Err(msg.clone()), Outcome::Refused(msg));
     }
     let Some(message) = find_message(scope, key, id) else {
         clear_stage(id);
         unpin_if_idle(scope, key);
-        return (Err("This whisper was discarded.".into()), Outcome::Refused("This whisper was discarded.".into()));
+        let msg = t("rs-whisper-send-discarded");
+        return (Err(msg.clone()), Outcome::Refused(msg));
     };
     set_stage(id, &scope.owner, key, Stage::InFlight);
 
@@ -548,7 +570,7 @@ async fn run_queued_classified(
                         token = fresh;
                         continue;
                     }
-                    _ => break Outcome::Refused(SWITCHED.into()),
+                    _ => break Outcome::Refused(switched()),
                 },
                 Err(_) => break classify(&r),
             }
@@ -570,7 +592,7 @@ async fn run_queued_classified(
             if schedule {
                 schedule_checks(scope.clone(), key.to_string());
             }
-            update.ok_or_else(|| SIGNED_OUT_BEFORE.to_string())
+            update.ok_or_else(signed_out_before)
         }
         Outcome::RateLimited => Err(send_failure_reason(Some(429), "")),
         Outcome::Refused(reason) => Err(reason.clone()),
@@ -612,7 +634,7 @@ pub(crate) async fn send_in_classified(
     let before = |reason: String| (Err(reason.clone()), Outcome::Refused(reason));
     let text = text.trim().to_string();
     if text.is_empty() {
-        return before("Type a message to send.".into());
+        return before(t("rs-whisper-send-empty"));
     }
     let len = text_len(&text);
     if len > MAX_LEN {
@@ -626,7 +648,7 @@ pub(crate) async fn send_in_classified(
     if !is_numeric_id(&target.user_id) {
         let user = match TwitchService::get_user_by_login(&target.user_login).await {
             Ok(user) => user,
-            Err(_) => return before("Cannot send: User not found on Twitch.".to_string()),
+            Err(_) => return before(t("rs-whisper-send-user-not-found")),
         };
         target.user_id = user.id;
         if target.profile_image_url.is_none() {
@@ -693,7 +715,7 @@ pub async fn send(
     expect_owner: Option<String>,
     expect_owner_name: Option<String>,
 ) -> Result<WhisperUpdate, String> {
-    let scope = whisper_sync::current_scope().ok_or_else(|| NOT_SIGNED_IN.to_string())?;
+    let scope = whisper_sync::current_scope().ok_or_else(not_signed_in)?;
     send_in(&scope, &HelixWhispers, &SystemClock, &TokioSleeper, target, text, expect_owner, expect_owner_name, true).await
 }
 
@@ -750,17 +772,17 @@ pub fn recheck_pending() {
 /// Send a Not delivered whisper again. Twitch's thread is read first: when it
 /// already has the whisper, that copy is adopted and nothing is sent twice.
 pub async fn retry(key: String, message_id: String) -> Result<WhisperUpdate, String> {
-    let scope = whisper_sync::current_scope().ok_or_else(|| NOT_SIGNED_IN.to_string())?;
+    let scope = whisper_sync::current_scope().ok_or_else(not_signed_in)?;
     match find_message(&scope, &key, &message_id) {
         Some(m) if m.delivery == Some(Delivery::NotDelivered) => {}
-        _ => return Err(ONLY_NOT_DELIVERED.into()),
+        _ => return Err(only_not_delivered()),
     }
     let _ = whisper_sync::refresh_thread(key.clone()).await;
     match find_message(&scope, &key, &message_id) {
         // Adopted under Twitch's id: it was delivered after all.
-        None => return whisper_inbox::emit_update(&scope, &key, None, None).ok_or_else(|| ONLY_NOT_DELIVERED.into()),
+        None => return whisper_inbox::emit_update(&scope, &key, None, None).ok_or_else(only_not_delivered),
         Some(m) if m.delivery != Some(Delivery::NotDelivered) => {
-            return whisper_inbox::emit_update(&scope, &key, Some(m), None).ok_or_else(|| ONLY_NOT_DELIVERED.into());
+            return whisper_inbox::emit_update(&scope, &key, Some(m), None).ok_or_else(only_not_delivered);
         }
         Some(_) => {}
     }
@@ -773,7 +795,7 @@ pub async fn retry(key: String, message_id: String) -> Result<WhisperUpdate, Str
         whisper_inbox::insert_sorted(&mut c.messages, m.clone());
         (Some(m), true)
     })?;
-    let Some(Some(m)) = reset else { return Err(ONLY_NOT_DELIVERED.into()) };
+    let Some(Some(m)) = reset else { return Err(only_not_delivered()) };
     let _ = whisper_store::pin(&scope, &key, true);
     whisper_store::write_now(&scope, &key)?;
     whisper_inbox::emit_update(&scope, &key, Some(m), None);
@@ -785,7 +807,7 @@ pub fn discard(key: &str, message_id: &str) -> Result<(), String> {
     let Some(scope) = whisper_sync::current_scope() else { return Ok(()) };
     match find_message(&scope, key, message_id) {
         Some(m) if m.delivery == Some(Delivery::NotDelivered) => {}
-        _ => return Err("Only a whisper that was not delivered can be discarded.".into()),
+        _ => return Err(t("rs-whisper-send-only-discard-not-delivered")),
     }
     if whisper_store::remove_message(&scope, key, message_id)? {
         clear_stage(message_id);
@@ -814,7 +836,7 @@ pub async fn reply_from_notification(
         tokio::time::sleep(Duration::from_secs(1)).await;
         scope = whisper_sync::current_scope();
     }
-    let scope = scope.ok_or_else(|| NOT_SIGNED_IN.to_string())?;
+    let scope = scope.ok_or_else(not_signed_in)?;
     if let Some(expected) = owner_id.as_deref() {
         reply_owner_check(expected, owner_name.as_deref(), &scope.owner)?;
     }
@@ -851,7 +873,7 @@ pub async fn cold_reply(
         return Err(too_long(len));
     }
     let helix = HelixWhispers;
-    let token = helix.token().await.map_err(|_| NOT_SIGNED_IN.to_string())?;
+    let token = helix.token().await.map_err(|_| not_signed_in())?;
     let me = helix.identity(&token).await.map_err(|_| send_failure_reason(None, ""))?;
     if let Some(expected) = owner_id.as_deref() {
         reply_owner_check(expected, owner_name.as_deref(), &me)?;
@@ -927,7 +949,7 @@ pub async fn teardown(closing: &Closing) {
     };
     for (id, p) in mine {
         let (outcome, got_204) = match p.stage {
-            Stage::Queued => (Outcome::Refused(SIGNED_OUT_BEFORE.into()), false),
+            Stage::Queued => (Outcome::Refused(signed_out_before()), false),
             Stage::InFlight => (Outcome::Unknown, false),
             Stage::Answered(Outcome::Sent) => (Outcome::Unknown, true),
             Stage::Answered(o) => (o, false),
@@ -1058,7 +1080,7 @@ mod tests {
     #[tokio::test]
     async fn send_refuses_other_accounts_token() {
         let helix = FakeHelix { id: "1234567".into(), sends: AtomicU32::new(0) };
-        assert_eq!(bound_identity(&helix, ME).await.unwrap_err(), SWITCHED);
+        assert_eq!(bound_identity(&helix, ME).await.unwrap_err(), switched());
         let same = FakeHelix { id: ME.into(), sends: AtomicU32::new(0) };
         assert_eq!(bound_identity(&same, ME).await.unwrap(), ("token-a".to_string(), ME.to_string()));
     }
@@ -1228,7 +1250,7 @@ mod tests {
         })
         .unwrap()
         .unwrap();
-        assert_eq!(states.0, Some((Some(Delivery::NotDelivered), Some(SIGNED_OUT_BEFORE.to_string()))));
+        assert_eq!(states.0, Some((Some(Delivery::NotDelivered), Some(signed_out_before()))));
         assert_eq!(states.1.map(|s| s.0), Some(Some(Delivery::Unknown)));
         let left = PENDING.lock().unwrap_or_else(|e| e.into_inner()).values().filter(|p| p.owner == owner).count();
         assert_eq!(left, 0, "nothing of the signed-out account stays queued");
@@ -1243,7 +1265,7 @@ mod tests {
         assert_eq!(messages[0].delivery, Some(Delivery::Sent));
         apply_check(&mut messages, 10_000);
         assert_eq!(messages[0].delivery, Some(Delivery::NotDelivered));
-        assert_eq!(messages[0].failure.as_deref(), Some(NOT_DELIVERED_TWITCH));
+        assert_eq!(messages[0].failure, Some(not_delivered_twitch()));
         // Still adoptable if Twitch's copy turns up after all.
         assert!(adoptable(&messages[0]));
     }
@@ -1386,9 +1408,9 @@ mod tests {
         let mut other = ScriptHelix::new("99999953", vec![Err(SendFail::Status(401, String::new()))]);
         other.renewed_id = "1234567".into();
         let err = run_queued(&scope, &other, &FixedClock(QUEUE_NOW), &NoSleep, &always, THEM, "t2", None, None, false).await.unwrap_err();
-        assert_eq!(err, SWITCHED);
+        assert_eq!(err, switched());
         assert_eq!(other.sends.load(Ordering::SeqCst), 1);
-        assert_eq!(stored(&scope, THEM, "t2").unwrap().failure.as_deref(), Some(SWITCHED));
+        assert_eq!(stored(&scope, THEM, "t2").unwrap().failure, Some(switched()));
     }
 
     #[tokio::test]
@@ -1402,7 +1424,7 @@ mod tests {
             *keep.lock().unwrap() = Some(whisper_store::close(&sc));
         }));
         let err = run_queued(&scope, &helix, &FixedClock(QUEUE_NOW), &NoSleep, &always, THEM, "c1", None, None, false).await.unwrap_err();
-        assert_eq!(err, SIGNED_OUT_BEFORE);
+        assert_eq!(err, signed_out_before());
         let stage = PENDING.lock().unwrap().get("c1").map(|p| p.stage.clone());
         assert_eq!(stage, Some(Stage::Answered(Outcome::Sent)), "nothing is written under the closed account");
         let closing = closed.lock().unwrap().take().unwrap();

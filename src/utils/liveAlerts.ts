@@ -6,6 +6,8 @@
 // only orders the calls and words the Copy from Twitch answers.
 
 import { invoke } from '@tauri-apps/api/core';
+import type { TranslateFn } from '../i18n';
+import type { AppFormatter } from '../i18n/format';
 
 export interface AlertChannelRef {
   provider: string;
@@ -41,59 +43,78 @@ export interface CopyAnswer {
 // The words below are the phones' (src/mobile/liveAlertsText.ts, the iPhone's
 // LiveAlertText), so every app says the same thing.
 
-const count = (n: number) => n.toLocaleString('en-US');
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
-const INTRO_ALL = 'Alerting for every channel you follow. Turn off any you would rather not hear about.';
-
 /** The Which channels line. `mutedCount` is Rust's count of muted channels
  *  you follow: undefined while it loads (or the list is not read), null when
  *  the follow list cannot be read; `rawLength` is the stored list's length. */
-export function whichChannelsDetail(mutedCount: number | null | undefined, rawLength: number): string {
+export function whichChannelsDetail(
+  mutedCount: number | null | undefined,
+  rawLength: number,
+  t: TranslateFn,
+  fmt: Pick<AppFormatter, 'number'>,
+): string {
   if (mutedCount === undefined) {
-    return rawLength > 0 ? `Everything you follow except ${count(rawLength)}` : 'Everything you follow';
+    return rawLength > 0
+      ? t('live-alerts-everything-except', { count: fmt.number(rawLength) })
+      : t('live-alerts-everything');
   }
   if (mutedCount === null) {
-    return rawLength > 0 ? `${count(rawLength)} ${plural(rawLength, 'channel', 'channels')} muted` : 'Everything you follow';
+    return rawLength > 0
+      ? t('live-alerts-channels-muted', { count: rawLength, shown: fmt.number(rawLength) })
+      : t('live-alerts-everything');
   }
-  return mutedCount > 0 ? `Everything you follow except ${count(mutedCount)}` : 'Everything you follow';
+  return mutedCount > 0
+    ? t('live-alerts-everything-except', { count: fmt.number(mutedCount) })
+    : t('live-alerts-everything');
 }
 
-export function sheetIntro(mutedCount: number | null | undefined, rawLength: number): string {
+export function sheetIntro(
+  mutedCount: number | null | undefined,
+  rawLength: number,
+  t: TranslateFn,
+  fmt: Pick<AppFormatter, 'number'>,
+): string {
   if (mutedCount === undefined || mutedCount === null) {
-    if (rawLength === 0) return INTRO_ALL;
+    if (rawLength === 0) return t('live-alerts-intro-all');
     return mutedCount === undefined
-      ? `Alerting for every channel you follow except ${count(rawLength)}.`
-      : `${count(rawLength)} ${plural(rawLength, 'channel is', 'channels are')} muted.`;
+      ? t('live-alerts-intro-except', { count: fmt.number(rawLength) })
+      : t('live-alerts-intro-muted', { count: rawLength, shown: fmt.number(rawLength) });
   }
-  return mutedCount > 0 ? `Alerting for every channel you follow except ${count(mutedCount)}.` : INTRO_ALL;
+  return mutedCount > 0
+    ? t('live-alerts-intro-except', { count: fmt.number(mutedCount) })
+    : t('live-alerts-intro-all');
 }
 
-export function copyResultText(answer: Partial<CopyAnswer> & Pick<CopyAnswer, 'added' | 'truncated'>): string {
+export function copyResultText(
+  answer: Partial<CopyAnswer> & Pick<CopyAnswer, 'added' | 'truncated'>,
+  t: TranslateFn,
+  fmt: Pick<AppFormatter, 'number'>,
+): string {
   const n = answer.added.length;
-  const head =
-    n > 0
-      ? `Muted ${count(n)} ${plural(n, 'channel', 'channels')} whose Twitch bell is off.`
-      : 'Nothing new to copy. Every channel whose Twitch bell is off is already muted.';
-  return answer.truncated ? `${head} Only your first 2,000 follows were checked.` : head;
+  if (n > 0) {
+    return answer.truncated
+      ? t('live-alerts-copy-muted-truncated', { count: n, shown: fmt.number(n) })
+      : t('live-alerts-copy-muted', { count: n, shown: fmt.number(n) });
+  }
+  return answer.truncated ? t('live-alerts-copy-nothing-truncated') : t('live-alerts-copy-nothing');
 }
 
-const ERROR_TEXT: Record<string, string> = {
-  'signed-out': 'Sign in to Twitch to copy your bells.',
-  'wrong-account': 'Twitch is signed in as another account here. Switch back to copy your bells.',
-  'twitch-error': "Twitch didn't answer. Try again in a moment.",
-  busy: 'Already copying your bells.',
-  stale: "That copy can't be undone anymore.",
-  'save-failed': "Couldn't save that. Try again.",
+const ERROR_KEYS: Record<string, string> = {
+  'signed-out': 'live-alerts-error-signed-out',
+  'wrong-account': 'live-alerts-error-wrong-account',
+  'twitch-error': 'live-alerts-error-twitch',
+  busy: 'live-alerts-error-busy',
+  stale: 'live-alerts-error-stale',
+  'save-failed': 'live-alerts-error-save-failed',
 };
 
 /** The result line for a refused copy or undo. Unknown errors read as Twitch not answering. */
-export function copyErrorText(err: unknown): string {
+export function copyErrorText(err: unknown, t: TranslateFn): string {
   const code = typeof err === 'string' ? err : '';
-  return ERROR_TEXT[code] ?? ERROR_TEXT['twitch-error'];
+  return t(ERROR_KEYS[code] ?? ERROR_KEYS['twitch-error']);
 }
 
-export function undoResultText(removed: number): string {
+export function undoResultText(removed: number, t: TranslateFn, fmt: Pick<AppFormatter, 'number'>): string {
   return removed > 0
-    ? `Alerts are back on for ${count(removed)} ${plural(removed, 'channel', 'channels')}.`
-    : 'Nothing left to undo.';
+    ? t('live-alerts-undo-back-on', { count: removed, shown: fmt.number(removed) })
+    : t('live-alerts-undo-nothing');
 }

@@ -169,8 +169,8 @@ function SnippetManager() {
   const [showAddForm, setShowAddForm] = useState(false);
 
   const allSnippets = useMemo<Snippet[]>(
-    () => [...getBuiltInSnippets(), ...customSnippets],
-    [customSnippets],
+    () => [...getBuiltInSnippets(t), ...customSnippets],
+    [customSnippets, t],
   );
 
   const filtered = useMemo(() => {

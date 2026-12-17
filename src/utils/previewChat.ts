@@ -1,16 +1,18 @@
+import type { TranslateFn } from '../i18n';
+
 // Sample chat lines and live 7TV global emotes for the cosmetics preview's mock message.
 // Kept light and impersonal; lines run long on purpose so the preview wraps to about two lines.
-export const PREVIEW_MESSAGES: string[] = [
-  'oh wow, groundbreaking gameplay, truly never seen anything like it before honestly',
-  'sure buddy, whatever you say, that was definitely the play of the entire year',
-  'incredible stuff, someone write a book about that one because i am speechless',
-  'absolute dogwater out there, hardstuck for a reason and still typing the most in chat',
-  'that was a diff so hard it should honestly be studied, throw of the century right there',
-  'you got carried that whole game and somehow you are the one talking the loudest, wild',
-  '7TV genuinely carries this entire chat, the emotes are elite and i could never go back',
-  'chatting without my 7TV emotes could never be me, this is peak internet culture honestly',
-  'best stream on twitch no cap, the chat never misses and this is exactly why i love it here',
-  'twitch chat being unhinged as always and somehow it is still the best part of the stream',
+export const PREVIEW_MESSAGE_KEYS: readonly string[] = [
+  'preview-chat-msg-0',
+  'preview-chat-msg-1',
+  'preview-chat-msg-2',
+  'preview-chat-msg-3',
+  'preview-chat-msg-4',
+  'preview-chat-msg-5',
+  'preview-chat-msg-6',
+  'preview-chat-msg-7',
+  'preview-chat-msg-8',
+  'preview-chat-msg-9',
 ];
 
 export interface PreviewEmote {
@@ -82,8 +84,10 @@ export const tokenizePreviewText = (
 
 export const rollPreviewChat = (
   emotes: PreviewEmote[],
+  t: TranslateFn,
 ): { text: string; emotes: PreviewEmote[] } => {
-  const text = PREVIEW_MESSAGES[Math.floor(Math.random() * PREVIEW_MESSAGES.length)];
+  const key = PREVIEW_MESSAGE_KEYS[Math.floor(Math.random() * PREVIEW_MESSAGE_KEYS.length)];
+  const text = t(key);
   const picked: PreviewEmote[] = [];
   if (emotes.length) {
     const count = Math.floor(Math.random() * 3);

@@ -23,6 +23,7 @@
 //! a conversation being opened, a whisper received or sent, and the refresh
 //! button.
 
+use crate::services::i18n::t;
 use crate::services::twitch_integrity::Integrity;
 use crate::services::whisper_gql::{self, GqlError, GqlMessage, GqlParticipant, GqlThread, Gql, ThreadsPage};
 use crate::services::whisper_store::{
@@ -52,8 +53,6 @@ const TRAFFIC_DEBOUNCE_MS: u64 = 1_500;
 const MINT_BACKOFF_MS: [i64; 3] = [2 * 60_000, 10 * 60_000, 60 * 60_000];
 const SYNC_NOW_WAIT: Duration = Duration::from_secs(60);
 const LOAD_OLDER_WAIT: Duration = Duration::from_secs(45);
-/// What the inbox shows when the twitch.tv session belongs to someone else.
-pub const SESSION_PROBLEM: &str = "Sign in to twitch.tv again to load your whispers";
 
 pub type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 pub type Spawn = Arc<dyn Fn(BoxFut<()>) + Send + Sync>;
@@ -294,7 +293,7 @@ pub struct Engine {
     debounced: Mutex<HashSet<String>>,
     owed: Mutex<HashMap<String, bool>>,
     restarted: Mutex<HashSet<String>>,
-    problem: Mutex<Option<String>>,
+    problem: Mutex<bool>,
     offset_ms: AtomicI64,
     /// Accounts whose sends left Sending by an earlier run were settled.
     settled: Mutex<HashSet<String>>,
@@ -527,7 +526,7 @@ impl Engine {
             debounced: Mutex::new(HashSet::new()),
             owed: Mutex::new(HashMap::new()),
             restarted: Mutex::new(HashSet::new()),
-            problem: Mutex::new(None),
+            problem: Mutex::new(false),
             offset_ms: AtomicI64::new(0),
             settled: Mutex::new(HashSet::new()),
         }
@@ -577,7 +576,7 @@ impl Engine {
         lock(&self.gate).succeeded();
         lock(&self.restarted).clear();
         lock(&self.debounced).clear();
-        *lock(&self.problem) = None;
+        *lock(&self.problem) = false;
         // Claims made under any earlier generation stop counting, on a switch
         // and on sign-out alike; a window shows its conversation again by
         // claiming it under the new one.
@@ -836,7 +835,7 @@ impl Engine {
             let gql = self.env.session.gql(&token);
             match self.viewer(&token, &*gql).await {
                 Ok(id) if id == scope.owner => {
-                    *lock(&self.problem) = None;
+                    *lock(&self.problem) = false;
                     return Ok(gql);
                 }
                 Ok(_) | Err(GqlError::Unauthorized) if attempt == 0 => {
@@ -844,7 +843,7 @@ impl Engine {
                 }
                 Ok(_) => {
                     log::warn!("[WhisperSync] the twitch.tv session belongs to another account; whispers not synced");
-                    *lock(&self.problem) = Some(SESSION_PROBLEM.to_string());
+                    *lock(&self.problem) = true;
                     return Err(SyncOutcome::WrongSession);
                 }
                 Err(GqlError::Unauthorized) => return Err(SyncOutcome::NoSession),
@@ -1236,7 +1235,7 @@ impl Engine {
         let page_seq = whisper_store::next_seq();
         let page1 = self.paced(|| whisper_gql::threads(gql, PAGE, nested, None, None)).await.map_err(Self::gql_fail)?;
         if page1.viewer_id != scope.owner {
-            *lock(&self.problem) = Some(SESSION_PROBLEM.to_string());
+            *lock(&self.problem) = true;
             return Err(SyncOutcome::WrongSession);
         }
         let changed = self.merge_list_page(scope, &page1, first_import, page_seq, run, &mut owe)?;
@@ -1597,7 +1596,7 @@ impl Engine {
     /// Load older: one page past what is held, minting even inside the
     /// back-off (one attempt per tap). Skipped by the sync while it runs.
     async fn load_older(self: &Arc<Self>, key: String) -> Result<u32, String> {
-        let Some(scope) = self.scope() else { return Err("You are not signed in to Twitch.".into()) };
+        let Some(scope) = self.scope() else { return Err(t("rs-whisper-sync-not-signed-in")) };
         if !lock(&self.loading).insert(key.clone()) {
             return Ok(0);
         }
@@ -1605,7 +1604,7 @@ impl Engine {
         lock(&self.loading).remove(&key);
         match result {
             Ok(r) => r,
-            Err(_) => Err("Twitch took too long to answer. Try again in a moment.".into()),
+            Err(_) => Err(t("rs-whisper-sync-timed-out")),
         }
     }
 
@@ -1626,7 +1625,7 @@ impl Engine {
         let gql = self.session(scope).await.map_err(|o| format!("{o:?}"))?;
         let mut run = Run::new(true);
         let Some(integ) = self.integrity(&mut run).await else {
-            return Err("Twitch's security check did not answer. Try again in a moment.".into());
+            return Err(t("rs-whisper-sync-security-check-failed"));
         };
         // One page when the stored cursor is usable; a restart from the newest
         // page reads until something new is added.
@@ -1881,7 +1880,11 @@ pub fn syncing() -> bool {
 }
 
 pub fn session_problem() -> Option<String> {
-    lock(&engine().problem).clone()
+    if *lock(&engine().problem) {
+        Some(t("rs-whisper-sync-session-problem"))
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -2339,7 +2342,7 @@ mod tests {
         assert_eq!(r.twitch.count("SnWhisperThreads"), 0);
         assert_eq!(r.twitch.count("SnWhisperMarkRead"), 0);
         assert_eq!(whisper_store::read_index(&scope, |idx| idx.conversations.len()).unwrap(), 0);
-        assert_eq!(lock(&r.engine.problem).as_deref(), Some(SESSION_PROBLEM));
+        assert!(*lock(&r.engine.problem));
     }
 
     // ---- Import and incremental -------------------------------------------------------

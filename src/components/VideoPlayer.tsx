@@ -27,7 +27,7 @@ import { liveStillUrl, useMediaGlow } from '../utils/mediaGlow';
 import { useContentZoom } from '../utils/contentZoom';
 import { canGridProvider, gridRefusal } from '../types/providers';
 import { t as translate, useT } from '../i18n';
-import { useFormat } from '../i18n/format';
+import { formatNow, useFormat } from '../i18n/format';
 import { useContextMenuStore } from '../stores/contextMenuStore';
 import { shareLinkFor } from '../utils/shareLink';
 import { playerOverlayButtonOn } from '../utils/playerOverlayButtons';
@@ -77,7 +77,7 @@ import { createStallReporter, reportSegment } from '../utils/linkAdapt';
 import { SEAM_MAX_SECS, learnedLLCushion, rememberLLCushion } from '../utils/llCushion';
 
 import { Logger } from '../utils/logger';
-import { claimPlayerFullscreen, handOffPlayerFullscreen, PLYR_FULLSCREEN_I18N, syncTauriWindowFullscreen } from '../utils/windowFullscreen';
+import { claimPlayerFullscreen, handOffPlayerFullscreen, plyrFullscreenI18n, syncTauriWindowFullscreen } from '../utils/windowFullscreen';
 import { mountFullscreenChatButton } from '../utils/fullscreenChatButton';
 import { startLatencyGovernor, DEFAULT_LATENCY_BAND } from '../utils/liveLatencyGovernor';
 import { behindLiveFromEdge, edgeTargetForGap, resolveLiveEdgeGap, type LivePath } from '../utils/latency';
@@ -87,9 +87,9 @@ import {
   releaseAudioGraphOnceGone,
   resolveAudioBoost,
   paintAudioBoostButton,
-  AUDIO_BOOST_BUTTON_HTML,
+  audioBoostButtonHtml,
   AUDIO_GRAPH_SUPPORTED,
-  AUDIO_GRAPH_REFUSAL,
+  AUDIO_GRAPH_REFUSAL_KEY,
 } from '../utils/audioBoost';
 import type { AudioBoostSettings, MutedRange, VodChapter } from '../types';
 import { AudioBoostControls } from './AudioBoostFaders';
@@ -387,6 +387,10 @@ const VideoPlayer = () => {
   const showStatsRef = useRef(showStats);
   showStatsRef.current = showStats;
   const showStreamBarLatency = useAppStore((s) => s.settings.video_player?.show_stream_bar_latency ?? true);
+  const alwaysShowStreamInfo = useAppStore((s) => s.settings.video_player?.always_show_stream_info === true);
+  const alwaysShowStreamInfoRef = useRef(alwaysShowStreamInfo);
+  alwaysShowStreamInfoRef.current = alwaysShowStreamInfo;
+  const overlayVisible = alwaysShowStreamInfo || showOverlay;
   const latencyPillNodeRef = useRef<HTMLButtonElement | null>(null);
   const latencyComputedAtRef = useRef(0);
   const lastLatencyBufferingRef = useRef(false);
@@ -508,7 +512,7 @@ const VideoPlayer = () => {
       btn.className = 'plyr__controls__item plyr__control';
       btn.type = 'button';
       btn.setAttribute('data-streamnook-audioboost', '');
-      btn.innerHTML = AUDIO_BOOST_BUTTON_HTML;
+      btn.innerHTML = audioBoostButtonHtml(t);
       btn.addEventListener('click', () => setAudioPanelOpen((o) => !o));
 
       const volume = controls.querySelector('.plyr__volume');
@@ -519,13 +523,13 @@ const VideoPlayer = () => {
         if (menu) controls.insertBefore(btn, menu);
         else controls.appendChild(btn);
       }
-      paintAudioBoostButton(btn, audioBoostEnabledRef.current);
+      paintAudioBoostButton(btn, audioBoostEnabledRef.current, t);
     };
     inject();
     return () => {
       cancelled = true;
     };
-  }, [playerReady]);
+  }, [playerReady, t]);
 
   // The chat button, just before the full screen button. Shown only in the
   // player's full screen (globals.css); brings chat up over the video.
@@ -538,8 +542,8 @@ const VideoPlayer = () => {
 
   useEffect(() => {
     const btn = containerRef.current?.querySelector('[data-streamnook-audioboost]');
-    paintAudioBoostButton(btn ?? null, audioBoostEnabled);
-  }, [audioBoostEnabled, playerReady]);
+    paintAudioBoostButton(btn ?? null, audioBoostEnabled, t);
+  }, [audioBoostEnabled, playerReady, t]);
 
   // The LIVE button's state is painted by the 4 Hz half of updateLiveTimeDisplay.
   const isLiveStream = currentMediaType === 'live';
@@ -569,10 +573,10 @@ const VideoPlayer = () => {
           last: liveStateRef.current,
         });
         liveStateRef.current = initial;
-        paintLiveButton(btn, initial);
+        paintLiveButton(btn, initial, t);
       },
     });
-  }, [playerReady, isLiveStream]);
+  }, [playerReady, isLiveStream, t]);
 
   const liveUptimeNodeRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -605,8 +609,8 @@ const VideoPlayer = () => {
     if (!liveRewind) return;
     const btn = containerRef.current?.querySelector<HTMLButtonElement>('[data-streamnook-live]');
     liveStateRef.current = 'behind';
-    if (btn) paintLiveButton(btn, 'behind');
-  }, [liveRewind, playerReady]);
+    if (btn) paintLiveButton(btn, 'behind', t);
+  }, [liveRewind, playerReady, t]);
 
   const statsAvailable =
     currentMediaType === 'live' && !liveRewind && !!streamUrl && streamUrl !== 'offline';
@@ -684,6 +688,7 @@ const VideoPlayer = () => {
           buffering: bufferingRef.current,
           paused: videoRef.current?.paused ?? false,
           statsOpen: showStatsRef.current,
+          t,
         });
         paintLatencyPill(btn, snap);
       },
@@ -702,7 +707,7 @@ const VideoPlayer = () => {
         latencyPillNodeRef.current = null;
       }
     };
-  }, [playerReady, statsAvailable, showStreamBarLatency]);
+  }, [playerReady, statsAvailable, showStreamBarLatency, t]);
 
   useEffect(() => {
     const pill = latencyPillNodeRef.current;
@@ -713,9 +718,10 @@ const VideoPlayer = () => {
       buffering: bufferingRef.current,
       paused: videoRef.current?.paused ?? false,
       statsOpen: showStats,
+      t,
     });
     paintLatencyPill(pill, snap);
-  }, [showStats]);
+  }, [showStats, t]);
 
   // Capture phase so it runs before the player's own pointer handlers; the
   // toggle itself is excluded so it can open and close the panel cleanly.
@@ -751,8 +757,8 @@ const VideoPlayer = () => {
   const [showStreamNote, setShowStreamNote] = useState(false);
   const liveAdStatus = usePlaybackStatus((s) => liveStatusFor(s.byStream, SOLO_STREAM_ID, currentStream?.user_login));
   const streamNote = useMemo(
-    () => (adSource ? adNote(adSource, liveAdStatus, activeQuality, settings.quality) : null),
-    [adSource, liveAdStatus, activeQuality, settings.quality],
+    () => (adSource ? adNote(adSource, liveAdStatus, activeQuality, settings.quality, t) : null),
+    [adSource, liveAdStatus, activeQuality, settings.quality, t],
   );
   const noteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noteToneRef = useRef<AdNoteTone | null>(null);
@@ -877,7 +883,7 @@ const VideoPlayer = () => {
     const islandOnly = announceSong(result, room);
     if (result.status === 'match') {
       const s = result.song;
-      const link = toastLink(s);
+      const link = toastLink(s, translate);
       addToast(
         s.album
           ? translate('video-player-song-toast-album', { title: s.title, artist: s.artist, album: s.album })
@@ -992,7 +998,7 @@ const VideoPlayer = () => {
         existingQualityButton.remove();
       }
 
-      const currentQualityDisplay = qualityLabel(displayedQuality, autoNow, undefined, sourceQuality);
+      const currentQualityDisplay = qualityLabel(displayedQuality, t, autoNow, undefined, sourceQuality);
 
       const settingsHome = settingsMenu.querySelector('[role="menu"]');
       if (settingsHome) {
@@ -1037,7 +1043,7 @@ const VideoPlayer = () => {
               role="menuitemradio"
               aria-checked="${quality.toLowerCase() === displayedQuality.toLowerCase() ? 'true' : 'false'}"
             >
-              <span>${qualityLabel(quality, undefined, undefined, sourceQuality)}</span>
+              <span>${qualityLabel(quality, t, undefined, undefined, sourceQuality)}</span>
             </button>
           `).join('')}
         `;
@@ -1070,7 +1076,7 @@ const VideoPlayer = () => {
 
             const qualityValueSpan = settingsHome.querySelector('[data-plyr="quality"] .plyr__menu__value');
             if (qualityValueSpan) {
-              qualityValueSpan.textContent = qualityLabel(selectedQuality, undefined, undefined, sourceQuality);
+              qualityValueSpan.textContent = qualityLabel(selectedQuality, t, undefined, undefined, sourceQuality);
             }
 
             qualitySubmenu.setAttribute('hidden', '');
@@ -1082,7 +1088,7 @@ const VideoPlayer = () => {
       }
     };
     buildMenu();
-  }, [availableQualities, settings.quality, activeQuality, sourceQuality, changeStreamQuality]);
+  }, [availableQualities, settings.quality, activeQuality, sourceQuality, changeStreamQuality, t]);
 
   const liveTimeNodeRef = useRef<HTMLElement | null>(null);
   const liveStartedAtRef = useRef<{ raw: string; ms: number } | null>(null);
@@ -1139,7 +1145,7 @@ const VideoPlayer = () => {
       if (currentTimeDisplay) currentTimeDisplay.hidden = liveAtLiveRef.current;
       const btn = container.querySelector<HTMLButtonElement>('[data-streamnook-live]');
       liveBtnNodeRef.current = btn;
-      if (btn) paintLiveButton(btn, liveStateRef.current);
+      if (btn) paintLiveButton(btn, liveStateRef.current, t);
     }
     if (currentTimeDisplay) {
       // The VALUE only changes about once a second. Recomputing it faster than
@@ -1208,7 +1214,7 @@ const VideoPlayer = () => {
           }
         }
         const btn = liveBtnNodeRef.current;
-        if (btn && btn.isConnected) paintLiveButton(btn, nextState);
+        if (btn && btn.isConnected) paintLiveButton(btn, nextState, t);
 
         let latencyPill = latencyPillNodeRef.current;
         if (!latencyPill || !latencyPill.isConnected) {
@@ -1226,6 +1232,7 @@ const VideoPlayer = () => {
               buffering: bufferingRef.current,
               paused: video.paused,
               statsOpen: showStatsRef.current,
+              t,
             });
             paintLatencyPill(latencyPill, snap);
           }
@@ -1243,7 +1250,7 @@ const VideoPlayer = () => {
         currentTimeDisplay.textContent = nextText;
       }
     }
-  }, [stopLiveTick]);
+  }, [stopLiveTick, t]);
 
   const createPlayer = useCallback(async () => {
     if (!videoRef.current || !streamUrl) return;
@@ -1479,7 +1486,7 @@ const VideoPlayer = () => {
         const missing = missingTwitchCodecs();
         if (missing.length) {
           Logger.error(`[Player] video engine lacks ${missing.join(', ')}`);
-          useAppStore.getState().addToast(missingCodecsWords(missing), 'error', undefined, { sticky: true });
+          useAppStore.getState().addToast(missingCodecsWords(missing, translate, formatNow()), 'error', undefined, { sticky: true });
         }
       }
       // Provider cushions are learned per channel exactly like Twitch's. Tracked
@@ -1693,7 +1700,7 @@ const VideoPlayer = () => {
         invoke('report_player_state', { state: 'paused' }).catch(() => {});
         park?.paused(held.at);
         liveStateRef.current = 'behind';
-        if (liveBtnNodeRef.current?.isConnected) paintLiveButton(liveBtnNodeRef.current, 'behind');
+        if (liveBtnNodeRef.current?.isConnected) paintLiveButton(liveBtnNodeRef.current, 'behind', translate);
         Logger.warn('[Player] stays paused: paused before this player was built');
         return true;
       };
@@ -2102,7 +2109,7 @@ const VideoPlayer = () => {
             // to the window viewport instead of the screen. We bridge Plyr's
             // enter/exit events to the Tauri window's true OS fullscreen below.
             fullscreen: { enabled: true, fallback: 'force', iosNative: false },
-            i18n: PLYR_FULLSCREEN_I18N,
+            i18n: plyrFullscreenI18n(translate),
             storage: { enabled: false },
             // Plyr's typings only know the VTT-url form; a function source is
             // supported (previews.js getThumbnails) and hands the sets over.
@@ -3002,7 +3009,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
         // See note in the HLS.js path above: CSS-only fullscreen, promoted to
         // a real OS window fullscreen via Tauri.
         fullscreen: { enabled: true, fallback: 'force', iosNative: false },
-        i18n: PLYR_FULLSCREEN_I18N,
+        i18n: plyrFullscreenI18n(translate),
         storage: { enabled: false },
         ...(previewSets.length > 0
           ? {
@@ -3818,8 +3825,8 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
   useEffect(() => {
     const value = containerRef.current?.querySelector('[data-plyr="quality"] .plyr__menu__value');
     if (!value) return;
-    value.textContent = qualityLabel(autoQuality ? 'auto' : (activeQuality ?? settings.quality), autoQuality, undefined, sourceQuality);
-  }, [autoQuality, activeQuality, settings.quality, sourceQuality]);
+    value.textContent = qualityLabel(autoQuality ? 'auto' : (activeQuality ?? settings.quality), t, autoQuality, undefined, sourceQuality);
+  }, [autoQuality, activeQuality, settings.quality, sourceQuality, t]);
 
   // The menu DOM can appear after this fires, so retry until it exists.
   useEffect(() => {
@@ -3855,6 +3862,68 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
     };
   }, [playerReady, statsAvailable, toggleStats]);
 
+  const flipVideoHorizontal = settings.video_player?.flip_video_horizontal === true;
+  const flipVideoHorizontalRef = useRef(flipVideoHorizontal);
+  flipVideoHorizontalRef.current = flipVideoHorizontal;
+  const toggleFlipVideoHorizontal = useCallback(() => {
+    const cur = useAppStore.getState().settings;
+    void useAppStore.getState().updateSettings({
+      ...cur,
+      video_player: {
+        ...cur.video_player,
+        flip_video_horizontal: !cur.video_player?.flip_video_horizontal,
+      },
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!playerReady) return;
+    const container = containerRef.current;
+    if (!container) return;
+    let attempts = 0;
+    let cancelled = false;
+    const inject = () => {
+      if (cancelled) return;
+      const settingsHome = container.querySelector('.plyr__menu [role="menu"]');
+      if (!settingsHome) {
+        if (attempts++ < 25) setTimeout(inject, 200);
+        return;
+      }
+      if (settingsHome.querySelector('[data-streamnook-flip]')) return;
+      const item = document.createElement('button');
+      item.className = 'plyr__control';
+      item.setAttribute('data-streamnook-flip', '');
+      item.setAttribute('type', 'button');
+      item.setAttribute('role', 'menuitem');
+      const label = document.createElement('span');
+      const labelText = document.createElement('span');
+      labelText.setAttribute('data-flip-label', '');
+      labelText.textContent = t('player-menu-flip-horizontal');
+      const value = document.createElement('span');
+      value.className = 'plyr__menu__value';
+      value.setAttribute('data-flip-value', '');
+      value.textContent = flipVideoHorizontalRef.current ? t('common-on') : t('common-off');
+      label.appendChild(labelText);
+      label.appendChild(value);
+      item.appendChild(label);
+      item.addEventListener('click', toggleFlipVideoHorizontal);
+      settingsHome.appendChild(item);
+    };
+    inject();
+    return () => {
+      cancelled = true;
+    };
+  }, [playerReady, t, toggleFlipVideoHorizontal]);
+
+  useEffect(() => {
+    const item = containerRef.current?.querySelector('[data-streamnook-flip]');
+    if (!item) return;
+    const label = item.querySelector('[data-flip-label]');
+    if (label) label.textContent = t('player-menu-flip-horizontal');
+    const value = item.querySelector('[data-flip-value]');
+    if (value) value.textContent = flipVideoHorizontal ? t('common-on') : t('common-off');
+  }, [flipVideoHorizontal, t]);
+
   useEffect(() => {
     const span = containerRef.current?.querySelector('[data-streamnook-stats] [data-stats-value]');
     if (span) span.textContent = showStats ? 'On' : 'Off';
@@ -3883,12 +3952,14 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
   const startOverlayHideTimer = useCallback(() => {
     if (overlayTimerRef.current) {
       clearTimeout(overlayTimerRef.current);
+      overlayTimerRef.current = null;
     }
+    if (alwaysShowStreamInfoRef.current) return;
     overlayTimerRef.current = setTimeout(() => {
       // Never time the overlay out from under an open menu or a held seek
       // bar: both live inside the overlay, so hiding it mid-interaction
       // cancels whatever the user was in the middle of choosing.
-      if (isPlayerMenuOpen() || isSeekHeld()) {
+      if (alwaysShowStreamInfoRef.current || isPlayerMenuOpen() || isSeekHeld()) {
         startOverlayHideTimer();
         return;
       }
@@ -4060,19 +4131,25 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
       catchingUpUntilRef.current = performance.now() + 6000;
       liveStateRef.current = 'catching-up';
       const btn = liveBtnNodeRef.current;
-      if (btn && btn.isConnected) paintLiveButton(btn, 'catching-up');
+      if (btn && btn.isConnected) paintLiveButton(btn, 'catching-up', t);
       if (rewound) void returnToLive();
       else goLive();
     };
-  }, [returnToLive, goLive]);
+  }, [returnToLive, goLive, t]);
 
   // Mirror the overlay state to the store only while fullscreen, so the
   // fullscreen chat column can fade with the controls. Windowed hover never
   // writes the store.
   useEffect(() => {
     if (!useAppStore.getState().isPlayerFullscreen) return;
-    useAppStore.setState({ playerOverlayVisible: showOverlay });
-  }, [showOverlay]);
+    useAppStore.setState({ playerOverlayVisible: overlayVisible });
+  }, [overlayVisible]);
+
+  useEffect(() => {
+    if (!alwaysShowStreamInfo) {
+      startOverlayHideTimer();
+    }
+  }, [alwaysShowStreamInfo, startOverlayHideTimer]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -4229,6 +4306,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
       ref={containerRef}
       className="w-full h-full flex items-center justify-center video-player-container group"
       data-immersive={immersive ? 'true' : undefined}
+      data-always-show-overlay={alwaysShowStreamInfo ? 'true' : undefined}
       style={{
         minHeight: 0,
         position: 'relative',
@@ -4267,6 +4345,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
             width: '100%',
             height: '100%',
             objectFit: 'contain',
+            transform: flipVideoHorizontal ? 'scaleX(-1)' : undefined,
             // Deliberately NOT letterboxStyle. `object-fit: contain` only leaves
             // the bars transparent if the element itself paints nothing there,
             // and the container already paints the identical background - so
@@ -4327,7 +4406,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
       />
 
       <AnimatePresence>
-        {showStreamNote && !showOverlay && streamNote && currentMediaType === 'live' && (
+        {showStreamNote && !overlayVisible && streamNote && currentMediaType === 'live' && (
           <motion.div
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
@@ -4357,7 +4436,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
 
       {/* Not over the offline room's card, which already says who this is. */}
       <AnimatePresence>
-        {currentStream && showOverlay && !(currentMediaType === 'offline_chat' && streamUrl === 'offline') && (
+        {currentStream && overlayVisible && !(currentMediaType === 'offline_chat' && streamUrl === 'offline') && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -4636,7 +4715,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
           anchorIso={timelineAnchor}
           rewound={!!liveRewind}
           liveSeekWindowSecs={LIVE_DVR_MAX_BEHIND_SECS}
-          visible={showOverlay}
+          visible={overlayVisible}
           leftOffSecs={liveLeftOffSecs}
           onSeekLive={(t) => {
             const v = videoRef.current;
@@ -4660,7 +4739,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
       )}
 
       <AnimatePresence>
-        {currentStream && showOverlay && (currentMediaType === 'live' || currentMediaType === 'offline_chat' || currentMediaType === 'video') && (
+        {currentStream && overlayVisible && (currentMediaType === 'live' || currentMediaType === 'offline_chat' || currentMediaType === 'video') && (
           <motion.div
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -4803,7 +4882,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
             <SongsSplitButton
               onIdentify={() => void handleIdentifySong()}
               supported={AUDIO_GRAPH_SUPPORTED}
-              refusal={AUDIO_GRAPH_REFUSAL}
+              refusal={t(AUDIO_GRAPH_REFUSAL_KEY)}
             />
           )}
 
@@ -4854,7 +4933,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
               grid cannot run would tear down what you were watching. */}
           {overlayButtonOn('multinook') && currentMediaType === 'live' && (
             <Tooltip
-              content={gridRefusal(streamProvider(currentStream)) ?? t('video-player-add-multinook')}
+              content={gridRefusal(streamProvider(currentStream), t) ?? t('video-player-add-multinook')}
               side="bottom"
             >
             <button

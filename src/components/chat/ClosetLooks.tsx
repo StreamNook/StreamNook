@@ -69,7 +69,7 @@ function LookRow({ look, wearing, fallbackColor, size }: { look: CosmeticLook; w
   const sn = usePicksStore((s) => s.sn);
   const adjustNameColor = useNameColorAdjust();
   const s = SIZES[size];
-  const warnings = [...new Set(diagnoseLookIssues(look, ext, sn).map((issue) => issue.label))];
+  const warnings = [...new Set(diagnoseLookIssues(look, ext, sn, t).map((issue) => issue.label))];
 
   const paintId = look.seventvPaint.mode === 'set' ? look.seventvPaint.value.id : null;
   const paint = paintId ? ext?.paints.find((p) => p.id === paintId) : undefined;
@@ -172,7 +172,7 @@ export function ClosetLooks({
       }
       const now = usePicksStore.getState();
       if (!now.ext && !now.sn) throw new Error(translate('closet-looks-read-failed'));
-      const look = buildLookFromPickerState(name.trim() || suggestLookName(looks, now.ext), now.ext, now.sn);
+      const look = buildLookFromPickerState(name.trim() || suggestLookName(looks, now.ext, translate), now.ext, now.sn);
       await useCosmeticsClosetStore.getState().saveLook(look);
       setName('');
       useAppStore.getState().addToast(translate('closet-looks-saved', { name: look.name }), 'success');
@@ -208,7 +208,7 @@ export function ClosetLooks({
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={40}
-          placeholder={full ? t('closet-looks-full', { max: MAX_CLOSET_LOOKS }) : suggestLookName(looks, ext)}
+          placeholder={full ? t('closet-looks-full', { max: MAX_CLOSET_LOOKS }) : suggestLookName(looks, ext, t)}
           aria-label={t('closet-looks-name-label')}
           disabled={full}
           className={`min-w-0 flex-1 border border-borderSubtle bg-textPrimary/[0.04] text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none ${s.input}`}

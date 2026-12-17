@@ -54,6 +54,7 @@ import { withClearedEntry } from './clearedContexts';
 import { countNew, countsAsNew } from '../utils/countableRow';
 import { setSettingNeed } from '../utils/settingNeeds';
 import type { OwnSmilies, SmileyStyle, SmileySwap } from '../components/settings/smileyStyle';
+import { t as translate } from '../i18n';
 
 // Per-channel limits: a 5-channel MultiChat caps memory at 5x the single-channel ceiling.
 const CHAT_HISTORY_MAX = 100;
@@ -219,6 +220,8 @@ interface ChannelSlice {
   /** Connected at least once since it was acquired: a later drop is a reconnect, not a first connect. */
   everConnected: boolean;
   error: string | null;
+  /** True while `error` is the watchdog's stale-connection warning. */
+  isStale: boolean;
   roomState: RoomState;
   userBadges: string | null;
   deletedMessageIds: Set<string>;
@@ -1285,6 +1288,7 @@ function emptySlice(
     isConnected: false,
     everConnected: false,
     error: null,
+    isStale: false,
     roomState: { ...EMPTY_ROOM_STATE },
     userBadges: null,
     deletedMessageIds: new Set(),
@@ -1734,10 +1738,11 @@ function setAllChannelsConnected(connected: boolean) {
   bumpAllChannels();
 }
 
-function setAllChannelsError(error: string | null) {
+function setAllChannelsError(error: string | null, stale = false) {
   for (const slice of useChatConnectionStore.getState().channels.values()) {
     if (slice.provider === 'twitch') {
       slice.error = error;
+      slice.isStale = stale;
     }
   }
   bumpAllChannels();
@@ -1823,7 +1828,7 @@ function startHealthCheck() {
     if (staleWarningDue(now, lastMessageTime, lastHeartbeatTime)) {
       const silent = Math.floor(connectionSilentMs(now, lastMessageTime, lastHeartbeatTime) / 1000);
       Logger.warn(`[ChatStore] No frames or heartbeats for ${silent}s, connection may be stale`);
-      setAllChannelsError(`Connection may be stale, no data for ${silent}s`);
+      setAllChannelsError(translate('chat-connection-store-stale-warning', { seconds: silent }), true);
     }
     // The re-JOIN probe below reads frames alone: a socket the heartbeat still
     // reaches can be deaf to its channels, and only a channel frame proves a JOIN.
@@ -2039,7 +2044,7 @@ async function reconnectAllInner() {
     ]);
   } catch (err) {
     Logger.error('[ChatStore] Reconnect failed:', err);
-    setAllChannelsError('Reconnection failed');
+    setAllChannelsError(translate('chat-connection-store-reconnect-failed'));
     // Never strand ws === null: the health check and visibility handlers both
     // skip that state, so without a retry here a single failed reconnect froze
     // chat until a manual refresh. Backoff caps at 30s; any successful
@@ -2111,12 +2116,13 @@ async function cycleTwitchChat(reason: string, force: boolean): Promise<boolean>
     Logger.warn('[ChatStore] rebuild_chat failed:', err);
     const raw = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err ?? '');
     const friendly = /not authenticated|log in|sign[- ]in|expired|token|unauthorized/i.test(raw)
-      ? 'Your Twitch session expired. Sign in again to reconnect chat.'
-      : 'Could not reconnect to Twitch chat. Tap Reload to try again.';
+      ? translate('chat-connection-store-session-expired')
+      : translate('chat-connection-store-reconnect-reload');
     for (const slice of useChatConnectionStore.getState().channels.values()) {
       if (slice.provider === 'twitch') {
         slice.isConnected = false;
         slice.error = friendly;
+        slice.isStale = false;
       }
     }
     bumpAllChannels();
@@ -2321,7 +2327,7 @@ async function connectBridgeInner(
     sendRouteSnapshot();
     socket.onerror = (err) => {
       Logger.error('[ChatStore] WS error:', err);
-      setAllChannelsError('Connection error');
+      setAllChannelsError(translate('chat-connection-store-connection-error'));
       setAllChannelsConnected(false);
     };
     socket.onclose = (event) => {
@@ -2339,8 +2345,8 @@ async function connectBridgeInner(
       );
       setAllChannelsError(
         reconnectAttempts <= RECONNECT_QUIET_ATTEMPTS
-          ? `Connection lost — reconnecting in ${Math.round(delay / 1000)}s`
-          : `Reconnecting to chat… (attempt ${reconnectAttempts})`,
+          ? translate('chat-connection-store-reconnecting-in', { seconds: Math.round(delay / 1000) })
+          : translate('chat-connection-store-reconnecting-attempt', { attempt: reconnectAttempts }),
       );
       scheduleReconnect(delay);
     };
@@ -2385,6 +2391,7 @@ function channelConnectFailed(key: string, provider: ProviderId, bareChannel: st
   withSlice(key, (s) => {
     s.isConnected = false;
     s.error = String(err);
+    s.isStale = false;
   });
   const existing = channelRetryTimers.get(key);
   if (existing) clearTimeout(existing);
@@ -2443,6 +2450,7 @@ async function connectChannel(
     s.isConnected = true;
     s.everConnected = true;
     s.error = null;
+    s.isStale = false;
   });
   return true;
 }
@@ -2708,10 +2716,10 @@ function handleWsMessage(raw: string) {
         const { channels } = useChatConnectionStore.getState();
         for (const [key, slice] of channels) {
           if (slice.provider === 'twitch') {
-            injectSystemMessage(key, 'Chat connection lost, reconnecting...');
+            injectSystemMessage(key, translate('chat-connection-store-lost-reconnecting'));
           }
         }
-        setAllChannelsError('Reconnecting to chat...');
+        setAllChannelsError(translate('chat-connection-store-reconnecting'));
       }, LOST_ROW_GRACE_MS);
     }
     return;
@@ -2791,15 +2799,15 @@ function handleWsMessage(raw: string) {
   if (raw === 'RECONNECT_STOPPED' || raw === 'RECONNECT_EXHAUSTED') {
     setAllChannelsError(
       raw === 'RECONNECT_EXHAUSTED'
-        ? 'Unable to reconnect to chat. Please refresh.'
-        : 'Connection stopped',
+        ? translate('chat-connection-store-unable-reconnect')
+        : translate('chat-connection-store-connection-stopped'),
     );
     setAllChannelsConnected(false);
     return;
   }
   if (raw.startsWith('CONNECTION_WARNING:')) {
     const warn = raw.slice('CONNECTION_WARNING:'.length);
-    setAllChannelsError(`Warning: ${warn}`);
+    setAllChannelsError(translate('chat-connection-store-warning', { warning: warn }));
     return;
   }
 
@@ -2918,15 +2926,15 @@ function handleWsMessage(raw: string) {
         if (ch) {
           const joinKey = modJoinKey(ch, 'msg', String(parsed.target_msg_id));
           const named = takePendingModEntry(joinKey);
-          const who = delLogin ?? 'a user';
+          const who = delLogin ?? translate('chat-mod-notice-unnamed-user');
           const why = (parsed.reason as string) || '';
           const rowId = injectSystemMessage(
             ch,
             named
               ? namedModLine(named)
               : why
-                ? `${who}'s message was deleted (${why}).`
-                : `${who}'s message was deleted by a moderator.`,
+                ? translate('chat-mod-notice-deleted-reason', { user: who, reason: why })
+                : translate('chat-mod-notice-deleted', { user: who }),
             undefined,
             systemSourceFor(ch),
             undefined,
@@ -2958,26 +2966,59 @@ function handleWsMessage(raw: string) {
         // anything that arrived in the current (not-yet-flushed) frame.
         flushPendingNow();
         const ch = (parsed.channel as string | undefined)?.toLowerCase();
+        const targetUserId =
+          parsed.target_user_id !== undefined &&
+          parsed.target_user_id !== null &&
+          String(parsed.target_user_id).length > 0
+            ? String(parsed.target_user_id)
+            : undefined;
+        const isTimeout = parsed.ban_duration !== undefined && parsed.ban_duration !== null;
         const modSettings = useAppStore.getState().settings.moderation;
         const ignoreClear = modSettings?.ignore_clear_chat ?? false;
+        let lastMessage: string | undefined;
+        let recoveredName: string | undefined;
+        let removedCount = 0;
+        if (targetUserId && ch) {
+          const targetSlice = useChatConnectionStore.getState().channels.get(ch);
+          if (targetSlice) {
+            for (const msg of targetSlice.messages) {
+              const msgUserId =
+                typeof msg !== 'string'
+                  ? msg.user_id
+                  : msg.match?.(/(?:^@|;)user-id=([^;]+)/)?.[1];
+              if (msgUserId !== targetUserId) continue;
+              removedCount += 1;
+              if (typeof msg !== 'string') {
+                recoveredName = msg.display_name || msg.username || recoveredName;
+              } else {
+                const rawName =
+                  msg.match(/(?:^@|;)display-name=([^;\s]+)/)?.[1] ||
+                  msg.match(/:([^!\s]+)![^@\s]+@/)?.[1];
+                if (rawName) recoveredName = rawName;
+              }
+              const text =
+                typeof msg !== 'string'
+                  ? (msg.content as string | undefined)
+                  : msg.match?.(/PRIVMSG #\w+ :(.+)$/)?.[1];
+              if (typeof text === 'string' && text.trim()) lastMessage = text.trim();
+            }
+          }
+        }
+        const targetName =
+          (typeof parsed.target_user === 'string' && parsed.target_user.trim()
+            ? parsed.target_user.trim()
+            : undefined) || recoveredName;
         // A moderator's EventSub entry for this same action may have landed
         // first; it names who acted and why.
         const joinKey = ch
-          ? parsed.target_user_id
-            ? modJoinKey(
-                ch,
-                parsed.ban_duration !== undefined && parsed.ban_duration !== null ? 'timeout' : 'ban',
-                String(parsed.target_user_id),
-              )
+          ? targetUserId
+            ? modJoinKey(ch, isTimeout ? 'timeout' : 'ban', targetUserId)
             : modJoinKey(ch, 'clear')
           : null;
         const named = joinKey ? takePendingModEntry(joinKey) : null;
         const apply = (slice: ChannelSlice) => {
-          if (!parsed.target_user_id) return; // full chat clear — UI doesn't track this today
-          const modType: 'timeout' | 'ban' =
-            parsed.ban_duration !== undefined && parsed.ban_duration !== null
-              ? 'timeout'
-              : 'ban';
+          if (!targetUserId) return;
+          const modType: 'timeout' | 'ban' = isTimeout ? 'timeout' : 'ban';
           const affected = new Set<string>();
           const present = new Set<string>();
           for (const msg of slice.messages) {
@@ -2988,7 +3029,7 @@ function handleWsMessage(raw: string) {
             const msgId =
               typeof msg !== 'string' ? msg.id : msg.match?.(/(?:^|;)id=([^;]+)/)?.[1];
             if (msgId) present.add(msgId);
-            if (msgUserId === parsed.target_user_id && msgId) affected.add(msgId);
+            if (msgUserId === targetUserId && msgId) affected.add(msgId);
           }
           if (ignoreClear) {
             rememberOverlayRemoval(slice, affected);
@@ -2996,11 +3037,11 @@ function handleWsMessage(raw: string) {
           }
           const rawTs = parsed.timestamp !== undefined ? Number(parsed.timestamp) : NaN;
           const clearedAtMs = Number.isFinite(rawTs) && rawTs > 0 ? rawTs : Date.now();
-          slice.clearedUserContexts = withClearedEntry(slice.clearedUserContexts, present, parsed.target_user_id, {
+          slice.clearedUserContexts = withClearedEntry(slice.clearedUserContexts, present, targetUserId, {
             context: {
               type: modType,
               duration: parsed.ban_duration,
-              username: parsed.target_user,
+              username: targetName,
               ...namedContext(named),
             },
             affectedMessageIds: affected,
@@ -3010,33 +3051,38 @@ function handleWsMessage(raw: string) {
         if (ch) withSlice(ch, apply);
         else for (const s of useChatConnectionStore.getState().channels.values()) apply(s);
         let modRowId: string | null = null;
+        const source = ch ? systemSourceFor(ch) : undefined;
         if (ch && named) {
-          modRowId = injectSystemMessage(ch, namedModLine(named), undefined, undefined, undefined, {
+          modRowId = injectSystemMessage(ch, namedModLine(named), undefined, source, undefined, {
             'sn-mod-action': '1',
           });
-        } else if (ch && parsed.target_user_id) {
-          const who = parsed.target_user ?? 'A user';
+        } else if (ch && targetUserId) {
+          const who = targetName ?? translate('chat-connection-store-a-user');
           let line: string;
-          if (parsed.ban_duration !== undefined && parsed.ban_duration !== null) {
+          if (isTimeout) {
             const secs = parsed.ban_duration as number;
-            const human =
-              secs >= 86400 ? `${Math.round(secs / 86400)}d` :
-              secs >= 3600  ? `${Math.round(secs / 3600)}h` :
-              secs >= 60    ? `${Math.round(secs / 60)}m` :
-              `${secs}s`;
-            line = `${who} was timed out for ${human}.`;
+            line =
+              secs >= 86400
+                ? translate('chat-connection-store-timed-out-days', { user: who, count: Math.round(secs / 86400) })
+                : secs >= 3600
+                  ? translate('chat-connection-store-timed-out-hours', { user: who, count: Math.round(secs / 3600) })
+                  : secs >= 60
+                    ? translate('chat-connection-store-timed-out-minutes', { user: who, count: Math.round(secs / 60) })
+                    : translate('chat-connection-store-timed-out-seconds', { user: who, count: secs });
+          } else if (parsed.provider === 'youtube') {
+            line = translate('chat-mod-notice-removed', { user: who });
           } else {
-            line = `${who} was banned.`;
+            line = translate('chat-connection-store-banned', { user: who });
           }
-          modRowId = injectSystemMessage(ch, line, undefined, undefined, undefined, {
+          modRowId = injectSystemMessage(ch, line, undefined, source, undefined, {
             'sn-mod-action': '1',
           });
-        } else if (ch && !parsed.target_user_id) {
+        } else if (ch && !targetUserId) {
           modRowId = injectSystemMessage(
             ch,
-            'Chat was cleared by a moderator.',
+            translate('chat-connection-store-cleared'),
             undefined,
-            undefined,
+            source,
             undefined,
             { 'sn-mod-action': '1' },
           );
@@ -3050,36 +3096,7 @@ function handleWsMessage(raw: string) {
         // moderate the channel.
         {
           const appState = useAppStore.getState();
-          if (parsed.target_user_id) {
-            const isTimeout = parsed.ban_duration !== undefined && parsed.ban_duration !== null;
-            // Surface the target's most recent message as the likely reason,
-            // mirroring how deletions show the removed text. CLEARCHAT carries no
-            // message, so read it back from history: CLEARCHAT only marks messages
-            // cleared, it does not drop them. Chronological order means the last
-            // match wins. Also recovers what the frame omits: display name
-            // (YouTube/Kick give only an id) and cleared count.
-            let lastMessage: string | undefined;
-            let recoveredName: string | undefined;
-            let removedCount = 0;
-            const targetSlice = ch ? useChatConnectionStore.getState().channels.get(ch) : undefined;
-            if (targetSlice) {
-              for (const msg of targetSlice.messages) {
-                const msgUserId =
-                  typeof msg !== 'string'
-                    ? msg.user_id
-                    : msg.match?.(/(?:^@|;)user-id=([^;]+)/)?.[1];
-                if (msgUserId !== parsed.target_user_id) continue;
-                removedCount += 1;
-                if (typeof msg !== 'string') {
-                  recoveredName = msg.display_name || msg.username || recoveredName;
-                }
-                const text =
-                  typeof msg !== 'string'
-                    ? (msg.content as string | undefined)
-                    : msg.match?.(/PRIVMSG #\w+ :(.+)$/)?.[1];
-                if (typeof text === 'string' && text.trim()) lastMessage = text.trim();
-              }
-            }
+          if (targetUserId) {
             appState.addModLog({
               id: `irc-${Date.now()}-${Math.random()}`,
               // YouTube's anonymous feed can't distinguish a timeout from a permanent
@@ -3088,8 +3105,8 @@ function handleWsMessage(raw: string) {
               action: isTimeout ? 'timeout' : parsed.provider === 'youtube' ? 'removed' : 'ban',
               timestamp: new Date().toISOString(),
               moderator_name: (parsed.moderator as string) || 'A moderator',
-              target_user_name: (parsed.target_user as string) || recoveredName || undefined,
-              target_user_id: (parsed.target_user_id as string) || undefined,
+              target_user_name: targetName || undefined,
+              target_user_id: targetUserId,
               target_user_login: (parsed.target_user as string) || undefined,
               duration: isTimeout ? (parsed.ban_duration as number) : undefined,
               removed_count: removedCount || undefined,
@@ -3322,9 +3339,9 @@ export function typedTextOf(wire: string): string {
 
 /** Why a send that threw did not go out, in words the user can read. */
 function unsentReason(slice: ChannelSlice, err: unknown): string {
-  if (!slice.isConnected) return 'chat is not connected';
+  if (!slice.isConnected) return translate('chat-connection-store-not-connected');
   const words = typeof err === 'string' ? err : err instanceof Error ? err.message : '';
-  return words.trim() || 'it could not be sent';
+  return words.trim() || translate('chat-connection-store-could-not-send');
 }
 
 /** Give a refused line back: into the empty chat box showing its room, else
@@ -3358,7 +3375,7 @@ function handOwnLineBack(
   if (outcome === 'restored' || outcome === 'parked') dropOwnRow(slice, line.tempId);
   else if (!hasRow) {
     // No row to leave in place and no box took it: the words stay in chat.
-    injectSystemMessage(line.key, `Your message was not sent: ${line.reason}. It said: ${line.text}`);
+    injectSystemMessage(line.key, translate('chat-connection-store-not-sent-with-text', { reason: line.reason, text: line.text }));
   }
   bumpRevisionFor([slice.channel]);
   return outcome;
@@ -3532,10 +3549,14 @@ function handleNotice(parsed: any) {
       });
       slice.seenMessageIds.add(sysMsgId);
       slice.error = parsed.message;
+      slice.isStale = false;
       bumpRevisionFor([slice.channel]);
       setTimeout(() => {
         withSlice(slice.channel, (s) => {
-          if (s.error === parsed.message) s.error = null;
+          if (s.error === parsed.message) {
+            s.error = null;
+            s.isStale = false;
+          }
         });
       }, 3_000);
     }
@@ -3582,7 +3603,7 @@ function handleOwnLineFrame(parsed: Record<string, unknown>): void {
   }
 
   slice.pendingUpgradeIds.delete(rowId);
-  const reason = typeof parsed.reason === 'string' && parsed.reason ? parsed.reason : 'Twitch did not post it';
+  const reason = typeof parsed.reason === 'string' && parsed.reason ? parsed.reason : translate('chat-connection-store-twitch-did-not-post');
   const line = ownLineOf(slice.channel, row, reason);
   rearmSlowMode(slice, row.user_id, parsed.slow_mode_wait_ms);
   Logger.info(`[Chat] send ${parsed.kind === 'held' ? 'held' : 'refused'}: channel=${slice.channel} path=irc code=${parsed.code}`);
@@ -4442,7 +4463,7 @@ async function holdUnsentLine(
   }
   handOwnLineBack(
     slice,
-    { key, tempId, text, replyTo: replyParentMsgId || null, reason: 'chat is not connected' },
+    { key, tempId, text, replyTo: replyParentMsgId || null, reason: translate('chat-connection-store-not-connected') },
     restoreToComposer,
   );
 }
@@ -4490,7 +4511,7 @@ export async function sendChannelMessage(
   const roomAtSend = slice.roomState;
   const waitMs = slowModeDeadline(useChatSlowModeStore.getState().deadlines, key, senderUserId) - Date.now();
   if (waitMs > 0 && isPacedChatLine(text)) {
-    return { message_id: null, is_sent: false, slow_mode_wait_ms: waitMs, drop_reason: 'Slow mode is active.' };
+    return { message_id: null, is_sent: false, slow_mode_wait_ms: waitMs, drop_reason: translate('chat-connection-store-slow-mode-active') };
   }
   const senderUsername = sendingAsSecondary ? senderAccount!.login : userInfo.username;
   const senderDisplayName = sendingAsSecondary ? senderAccount!.displayName : userInfo.displayName;
@@ -4624,7 +4645,7 @@ export async function sendChannelMessage(
     }
 
     if (result && result.is_sent === false && !result.cheer && result.slow_mode_wait_ms == null) {
-      const reason = result.drop_reason || 'Twitch did not post it';
+      const reason = result.drop_reason || translate('chat-connection-store-twitch-did-not-post');
       Logger.info(`[Chat] send refused: channel=${key} path=helix code=dropped`);
       const outcome = handOwnLineBack(
         slice,
@@ -4634,7 +4655,7 @@ export async function sendChannelMessage(
       // Parked in a room no box shows: the room says why. The phone's
       // composer says it beside the kept draft.
       if (outcome === 'parked' && !IS_MOBILE) {
-        injectSystemMessage(key, `Your message was not sent: ${reason}. It is waiting in the chat box.`);
+        injectSystemMessage(key, translate('chat-connection-store-not-sent-waiting', { reason }));
       }
       return result;
     }
@@ -4645,7 +4666,7 @@ export async function sendChannelMessage(
       dropOwnRow(slice, tempId);
       bumpRevisionFor([key]);
       if (result.drop_reason && !IS_MOBILE) {
-        injectSystemMessage(key, `Your message was not sent: ${result.drop_reason}`);
+        injectSystemMessage(key, translate('chat-connection-store-not-sent', { reason: result.drop_reason }));
       }
       // Held, not dropped: the chat box showing this channel asks before any
       // bits are spent.
@@ -4676,7 +4697,7 @@ export async function sendChannelMessage(
       restoreToComposer,
     );
     if (outcome === 'parked' && !IS_MOBILE) {
-      injectSystemMessage(key, `Your message was not sent: ${reason}. It is waiting in the chat box.`);
+      injectSystemMessage(key, translate('chat-connection-store-not-sent-waiting', { reason }));
     }
     throw new OwnLineRefusedError(reason);
   }
@@ -4956,6 +4977,8 @@ export interface ChannelChatSnapshot {
   messages: any[];
   isConnected: boolean;
   error: string | null;
+  /** True while `error` is the watchdog's stale-connection warning. */
+  isStale: boolean;
   roomState: RoomState;
   userBadges: string | null;
   deletedMessageIds: Set<string>;
@@ -4977,6 +5000,7 @@ const EMPTY_SNAPSHOT: ChannelChatSnapshot = {
   messages: [],
   isConnected: false,
   error: null,
+  isStale: false,
   roomState: { ...EMPTY_ROOM_STATE },
   userBadges: null,
   deletedMessageIds: new Set(),
@@ -5154,6 +5178,7 @@ export function useChannelChat(channel: string | null | undefined): ChannelChatS
     messages: slice.messages,
     isConnected: slice.isConnected,
     error: slice.error,
+    isStale: slice.isStale,
     roomState: slice.roomState,
     userBadges: slice.userBadges,
     deletedMessageIds: slice.deletedMessageIds,

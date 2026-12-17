@@ -2,6 +2,7 @@
 // or leaving thaws it after the delay, holds keep it frozen, and nothing here
 // reaches the owner's pause. A fake clock and timer drive every case.
 import { describe, expect, it, vi } from 'vitest';
+import { t } from '../i18n';
 import {
   COUNTDOWN_SHOW_AFTER_MS,
   createHoverPause,
@@ -568,8 +569,8 @@ describe('the settings it reads', () => {
     expect(drainMode(undefined)).toBe('drain');
     expect(drainMode('reduced')).toBe('fade');
     expect(drainMode('off')).toBe('none');
-    expect(hoverPauseText('hover')).toBe('Paused on hover');
-    expect(hoverPauseText('action')).toBe('Taking action');
+    expect(hoverPauseText('hover', t)).toBe('Paused on hover');
+    expect(hoverPauseText('action', t)).toBe('Taking action');
   });
 });
 

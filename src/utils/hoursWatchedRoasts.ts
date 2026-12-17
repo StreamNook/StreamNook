@@ -2,6 +2,8 @@
 // phones' Rust code) that turn a member's watch hours into something absurd.
 // The picker is pure. Comparisons are brand-free and timeless on purpose (no
 // show or movie names).
+import type { TranslateFn } from '../i18n';
+import type { AppFormatter } from '../i18n/format';
 import data from './hoursRoasts.json';
 
 export type RoastTone = 'roast' | 'neutral' | 'cute';
@@ -26,14 +28,12 @@ export interface PickedRoast {
 //   seasons = a ~9-hour season of television (~22 episodes)
 //   flights = a ~5-hour cross-country flight
 const DIVISORS = data.divisors as Record<Unit, number>;
-const POOL = data.pool as RoastLine[];
-const LOW_HOURS: string[] = data.low_hours;
+const POOL = (data.pool as RoastLine[]).map((line, index) => ({ ...line, index }));
+const LOW_HOURS: { text: string; index: number }[] = (data.low_hours as string[]).map((text, index) => ({ text, index }));
 const LOW_HOURS_MAX: number = data.low_hours_max;
 
 // A templated line needs at least this many of its unit, so a plural never reads "1 full days".
 const MIN_UNIT = 2;
-
-const grouped = new Intl.NumberFormat('en-US');
 
 const computeUnits = (hours: number): Record<Unit, number> => ({
   days: Math.round(hours / DIVISORS.days),
@@ -43,9 +43,16 @@ const computeUnits = (hours: number): Record<Unit, number> => ({
   flights: Math.round(hours / DIVISORS.flights),
 });
 
-const interpolate = (line: RoastLine, units: Record<Unit, number>): string => {
-  if (!line.requires) return line.text;
-  return line.text.replace(`{${line.requires}}`, grouped.format(units[line.requires] ?? 0));
+const renderPoolLine = (
+  line: RoastLine & { index: number },
+  units: Record<Unit, number>,
+  t: TranslateFn,
+  fmt: Pick<AppFormatter, 'number'>,
+): string => {
+  const key = `hours-watched-roasts-pool-${line.index}`;
+  if (!line.requires) return t.or(key, line.text);
+  const count = fmt.number(units[line.requires] ?? 0);
+  return t.or(key, line.text.replace(`{${line.requires}}`, count), { count });
 };
 
 const at = <T,>(list: T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))];
@@ -55,10 +62,17 @@ const at = <T,>(list: T[], r: number): T => list[Math.min(list.length - 1, Math.
  * 60/30/10 (roast/neutral/cute), only offers templated lines whose unit
  * rounds to 2 or more, and avoids repeating `last`, the line returned before.
  */
-export const pickHoursRoast = (hours: number, rand: () => number = Math.random, last: string | null = null): PickedRoast => {
+export const pickHoursRoast = (
+  hours: number,
+  t: TranslateFn,
+  fmt: Pick<AppFormatter, 'number'>,
+  rand: () => number = Math.random,
+  last: string | null = null,
+): PickedRoast => {
   if (!hours || hours < LOW_HOURS_MAX) {
-    const fresh = LOW_HOURS.filter((t) => t !== last);
-    return { text: at(fresh.length ? fresh : LOW_HOURS, rand()), tone: 'roast' };
+    const rendered = LOW_HOURS.map((l) => t.or(`hours-watched-roasts-low-${l.index}`, l.text));
+    const fresh = rendered.filter((text) => text !== last);
+    return { text: at(fresh.length ? fresh : rendered, rand()), tone: 'roast' };
   }
 
   const units = computeUnits(hours);
@@ -69,10 +83,10 @@ export const pickHoursRoast = (hours: number, rand: () => number = Math.random, 
 
   // Prefer the weighted tone, but never get stuck: fall back to any eligible
   // line, then ignore the no-repeat guard only as a last resort.
-  let candidates = eligible.filter((l) => l.tone === tone && interpolate(l, units) !== last);
-  if (!candidates.length) candidates = eligible.filter((l) => interpolate(l, units) !== last);
+  let candidates = eligible.filter((l) => l.tone === tone && renderPoolLine(l, units, t, fmt) !== last);
+  if (!candidates.length) candidates = eligible.filter((l) => renderPoolLine(l, units, t, fmt) !== last);
   if (!candidates.length) candidates = eligible;
 
   const line = at(candidates, rand());
-  return { text: interpolate(line, units), tone: line.tone };
+  return { text: renderPoolLine(line, units, t, fmt), tone: line.tone };
 };

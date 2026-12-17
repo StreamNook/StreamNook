@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useStreamTagSearch } from '../../hooks/useStreamTagSearch';
-import { ENTER_HINT, enterPick, TAG_COPY } from '../../utils/streamTags';
+import { ENTER_HINT_KEYS, enterPick, TAG_COPY_KEYS } from '../../utils/streamTags';
 import { TagSuggestionList } from './TagSuggestionList';
 import { useT } from '../../i18n';
 
@@ -35,8 +35,8 @@ export function StreamTagSearchBox({ onPick, onClose, onHint }: StreamTagSearchB
         if (pick.kind === 'wait') return;
         pendingEnter.current = null;
         if (pick.kind === 'pick') onPick(pick.tag);
-        else onHint(ENTER_HINT[pick.why]);
-    }, [view, query, onPick, onHint]);
+        else onHint(t(ENTER_HINT_KEYS[pick.why]));
+    }, [view, query, onPick, onHint, t]);
 
     const shown = view !== null && (view.labels.length > 0 || view.typed !== null || view.failed === true);
 
@@ -48,8 +48,8 @@ export function StreamTagSearchBox({ onPick, onClose, onHint }: StreamTagSearchB
                     autoFocus
                     type="text"
                     value={query}
-                    aria-label={TAG_COPY.addTag}
-                    placeholder={TAG_COPY.searchTags}
+                    aria-label={t(TAG_COPY_KEYS.addTag)}
+                    placeholder={t(TAG_COPY_KEYS.searchTags)}
                     onChange={(e) => {
                         pendingEnter.current = null;
                         setQuery(e.target.value);
@@ -59,7 +59,7 @@ export function StreamTagSearchBox({ onPick, onClose, onHint }: StreamTagSearchB
                             e.preventDefault();
                             const pick = enterPick(view, query);
                             if (pick.kind === 'pick') onPick(pick.tag);
-                            else if (pick.kind === 'none') onHint(ENTER_HINT[pick.why]);
+                            else if (pick.kind === 'none') onHint(t(ENTER_HINT_KEYS[pick.why]));
                             else pendingEnter.current = query;
                         } else if (e.key === 'Escape') {
                             e.preventDefault();

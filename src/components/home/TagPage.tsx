@@ -12,7 +12,7 @@ import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { useTagStreams } from '../../hooks/useTagStreams';
 import { favoriteIdOf } from '../../utils/favorites';
 import { hasTag } from '../../utils/tagFilter';
-import { MAX_PAGE_TAGS, normalizePageTags, TAG_COPY, TAG_HINT_MS, tagLineKey, togglePageTag } from '../../utils/streamTags';
+import { MAX_PAGE_TAGS, normalizePageTags, TAG_COPY_KEYS, TAG_HINT_MS, tagLineKey, togglePageTag } from '../../utils/streamTags';
 import { StreamTagSearchBox } from '../ui/StreamTagSearchBox';
 import { useT } from '../../i18n';
 
@@ -40,6 +40,7 @@ function Spinner({ big }: { big: boolean }) {
 /** One set of tags' list. Mounted under `key={tagLineKey(tags)}`, so a new set
  *  is a new list with its own retry, and no answer for the old set lands here. */
 function TagStreamGrid({ tags, renderCard, tagRow }: { tags: readonly string[]; renderCard: TagPageProps['renderCard']; tagRow: CardTagRow }) {
+    const t = useT();
     const { list, moreFailed, loadMore, retry } = useTagStreams(tags);
     const sentinelRef = useRef<HTMLDivElement>(null);
     // A channel hidden from a card's menu leaves this grid at once, as it
@@ -72,10 +73,10 @@ function TagStreamGrid({ tags, renderCard, tagRow }: { tags: readonly string[]; 
     if (list.failed) {
         return (
             <div role="alert" className="flex flex-col items-center text-center py-16 gap-2">
-                <p className="text-sm font-semibold text-textPrimary">{TAG_COPY.failTitle}</p>
-                <p className="text-xs text-textSecondary">{TAG_COPY.failBody}</p>
+                <p className="text-sm font-semibold text-textPrimary">{t(TAG_COPY_KEYS.failTitle)}</p>
+                <p className="text-xs text-textSecondary">{t(TAG_COPY_KEYS.failBody)}</p>
                 <button type="button" onClick={retry} className="glass-button mt-2 px-4 py-1.5 text-xs font-medium rounded-lg">
-                    {TAG_COPY.tryAgain}
+                    {t(TAG_COPY_KEYS.tryAgain)}
                 </button>
             </div>
         );
@@ -87,7 +88,7 @@ function TagStreamGrid({ tags, renderCard, tagRow }: { tags: readonly string[]; 
     if (streams.length === 0 && !list.hasMore) {
         return (
             <div className="flex justify-center py-16 text-center">
-                <p className="text-sm text-textSecondary">{tags.length > 1 ? TAG_COPY.emptyMany : TAG_COPY.emptyOne}</p>
+                <p className="text-sm text-textSecondary">{tags.length > 1 ? t(TAG_COPY_KEYS.emptyMany) : t(TAG_COPY_KEYS.emptyOne)}</p>
             </div>
         );
     }
@@ -101,15 +102,15 @@ function TagStreamGrid({ tags, renderCard, tagRow }: { tags: readonly string[]; 
             {list.loadingMore && <Spinner big={false} />}
             {moreFailed && (
                 <div className="flex items-center justify-center gap-3 py-6">
-                    <p className="text-xs text-textSecondary">{TAG_COPY.failMore}</p>
+                    <p className="text-xs text-textSecondary">{t(TAG_COPY_KEYS.failMore)}</p>
                     <button type="button" onClick={retry} className="glass-button px-3 py-1 text-xs font-medium rounded-lg">
-                        {TAG_COPY.tryAgain}
+                        {t(TAG_COPY_KEYS.tryAgain)}
                     </button>
                 </div>
             )}
             {!list.hasMore && !moreFailed && streams.length > 0 && (
                 <div className="text-center py-6 w-full">
-                    <p className="text-textSecondary text-xs">{TAG_COPY.end}</p>
+                    <p className="text-textSecondary text-xs">{t(TAG_COPY_KEYS.end)}</p>
                 </div>
             )}
             <div ref={sentinelRef} className="h-px w-full" aria-hidden="true" />
@@ -146,8 +147,8 @@ export function TagPage({ tags, renderCard }: TagPageProps) {
     // A sixth tag: the chip line shakes once and says why.
     const refuse = useCallback(() => {
         setShaking(true);
-        showHint(TAG_COPY.tooMany);
-    }, [showHint]);
+        showHint(t(TAG_COPY_KEYS.tooMany));
+    }, [showHint, t]);
 
     const closeBox = useCallback((refocus: boolean) => {
         refocusAdd.current = refocus;
@@ -221,7 +222,7 @@ export function TagPage({ tags, renderCard }: TagPageProps) {
             <div data-tag-header className="relative z-30 h-[84px] flex flex-col justify-center gap-2 mb-2">
                 <div className="h-7 flex items-center gap-2 min-w-0">
                     <TagIcon size={16} className="shrink-0 text-accent" />
-                    <h2 className="text-base font-semibold text-textPrimary truncate">{TAG_COPY.pageTitle}</h2>
+                    <h2 className="text-base font-semibold text-textPrimary truncate">{t(TAG_COPY_KEYS.pageTitle)}</h2>
                     <span
                         data-tag-hint
                         aria-live="polite"
@@ -266,7 +267,7 @@ export function TagPage({ tags, renderCard }: TagPageProps) {
                                 className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full glass-button text-xs font-medium text-textSecondary hover:text-textPrimary transition-colors"
                             >
                                 <Plus size={13} />
-                                {TAG_COPY.addTag}
+                                {t(TAG_COPY_KEYS.addTag)}
                             </button>
                         )}
                     </div>

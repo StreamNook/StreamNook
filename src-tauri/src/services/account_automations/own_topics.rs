@@ -12,27 +12,18 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 
 use super::compile::Compiled;
 use crate::models::automations::Trigger;
-
-/// The rule's held text while its socket is not up or its topic is not yet held.
-pub const WAITING_CONNECTION: &str = "Waiting for a Twitch connection";
-/// More than three subscriptions of one type and condition (other devices hold them).
-pub const OTHER_DEVICES: &str = "Listening on 3 other devices";
-/// Twitch's total cost, session limit or subscription limit.
-pub const LIMIT_FULL: &str = "Twitch's subscription limit is full";
-pub const NEEDS_AFFILIATE: &str = "Needs affiliate";
-pub const SIGN_IN_AGAIN: &str = "Sign in again";
-pub const ENDED: &str = "Twitch ended this subscription";
-pub const REFUSED: &str = "Twitch refused this subscription";
+use crate::services::i18n::{t, t_args};
 
 /// "Waiting for @me to be your main account".
 pub fn waiting_main(login: &str) -> String {
     if login.is_empty() {
-        "Waiting for this account to be your main account".to_string()
+        t("rs-own-topics-waiting-main-generic")
     } else {
-        format!("Waiting for @{login} to be your main account")
+        t_args("rs-own-topics-waiting-main-login", &[("login", FluentValue::from(login))])
     }
 }
 
@@ -119,16 +110,30 @@ pub enum TopicRefusal {
 }
 
 impl TopicRefusal {
-    pub fn text(self) -> &'static str {
+    pub const ALL: &'static [TopicRefusal] = &[
+        TopicRefusal::DevicesFull,
+        TopicRefusal::ConnectionLimit,
+        TopicRefusal::LimitFull,
+        TopicRefusal::NeedsAffiliate,
+        TopicRefusal::SignInAgain,
+        TopicRefusal::Refused,
+        TopicRefusal::Ended,
+    ];
+
+    pub fn label_key(self) -> &'static str {
         match self {
-            TopicRefusal::DevicesFull => OTHER_DEVICES,
-            TopicRefusal::ConnectionLimit => WAITING_CONNECTION,
-            TopicRefusal::LimitFull => LIMIT_FULL,
-            TopicRefusal::NeedsAffiliate => NEEDS_AFFILIATE,
-            TopicRefusal::SignInAgain => SIGN_IN_AGAIN,
-            TopicRefusal::Refused => REFUSED,
-            TopicRefusal::Ended => ENDED,
+            TopicRefusal::DevicesFull => "rs-own-topics-other-devices",
+            TopicRefusal::ConnectionLimit => "rs-own-topics-waiting-connection",
+            TopicRefusal::LimitFull => "rs-own-topics-limit-full",
+            TopicRefusal::NeedsAffiliate => "rs-own-topics-needs-affiliate",
+            TopicRefusal::SignInAgain => "rs-own-topics-sign-in-again",
+            TopicRefusal::Refused => "rs-own-topics-refused",
+            TopicRefusal::Ended => "rs-own-topics-ended",
         }
+    }
+
+    pub fn text(self) -> String {
+        t(self.label_key())
     }
 }
 
@@ -269,11 +274,11 @@ pub fn rule_holds(
         let text = if main_id != Some(cr.rule.owner.id.as_str()) {
             waiting_main(&cr.owner_login)
         } else if !state.session_up {
-            WAITING_CONNECTION.to_string()
+            t("rs-own-topics-waiting-connection")
         } else if let Some(why) = state.refused.get(&kind) {
-            why.text().to_string()
+            why.text()
         } else if !state.held.contains(&kind) {
-            WAITING_CONNECTION.to_string()
+            t("rs-own-topics-waiting-connection")
         } else {
             continue;
         };
@@ -643,5 +648,15 @@ mod tests {
         }
         assert!(seen.first_time("reward:1"), "an old key ages out");
         assert!(!seen.first_time("k299"));
+    }
+
+    #[test]
+    fn topic_refusal_label_keys_resolve_in_all_locales() {
+        for &locale in sn_i18n::LocaleId::ALL {
+            let tr = sn_i18n::Translator::new(locale);
+            for &variant in TopicRefusal::ALL {
+                assert!(tr.try_t(variant.label_key()).is_some(), "{locale:?} missing {}", variant.label_key());
+            }
+        }
     }
 }

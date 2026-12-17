@@ -272,6 +272,14 @@ pub struct VideoPlayerSettings {
     /// or right-click to toggle stats). On by default.
     #[serde(default = "default_true")]
     pub show_stream_bar_latency: bool,
+    /// Mirror the video picture left-to-right (`scaleX(-1)` on `<video>` only,
+    /// leaving controls, overlays, and captions unflipped). Off by default.
+    #[serde(default)]
+    pub flip_video_horizontal: bool,
+    /// Desktop only (SN-901): keep stream title, tags, action buttons, and the
+    /// bottom player control bar visible without hovering the video. Off by default.
+    #[serde(default)]
+    pub always_show_stream_info: bool,
 }
 
 fn default_background_mode() -> String {
@@ -327,6 +335,8 @@ impl Default for VideoPlayerSettings {
             swipe_dials: true,
             vertical_view: false,
             show_stream_bar_latency: true,
+            flip_video_horizontal: false,
+            always_show_stream_info: false,
         }
     }
 }
@@ -1879,6 +1889,10 @@ pub struct Settings {
     /// on their first frame. Typed beside `performance_mode` for the same reason.
     #[serde(default)]
     pub performance_still_chat: bool,
+    /// Animate the gold/silver/bronze shimmer on the top three rows of the Stats
+    /// channel points leaderboard (SN-619). On by default.
+    #[serde(default = "default_true")]
+    pub animate_leaderboard: bool,
     /// Account automations: run state, this device's away and the rules (raw
     /// JSON values). Backend-owned: only the automations commands write it,
     /// and a window's save never carries it back (`adopt_backend_owned`).
@@ -2793,6 +2807,7 @@ impl Default for Settings {
             close_to_tray: CloseToTrayMode::default(),
             performance_mode: PerformanceMode::default(),
             performance_still_chat: false,
+            animate_leaderboard: true,
             automations: Automations::default(),
             automation_prefs: AutomationPrefs::default(),
             chat_profiles: ChatProfilesSettings::default(),
@@ -4333,6 +4348,39 @@ mod backup_persistence_tests {
         assert!(parsed.video_player.zoom_to_fill);
         let saved = serde_json::to_value(&parsed).expect("serialize");
         assert_eq!(saved["video_player"]["zoom_to_fill"], serde_json::Value::Bool(true));
+    }
+
+    #[test]
+    fn flip_video_horizontal_defaults_off_and_round_trips() {
+        assert!(!Settings::default().video_player.flip_video_horizontal);
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize");
+        value["video_player"]["flip_video_horizontal"] = serde_json::Value::Bool(true);
+        let parsed: Settings = serde_json::from_value(value).expect("parse");
+        assert!(parsed.video_player.flip_video_horizontal);
+        let saved = serde_json::to_value(&parsed).expect("serialize");
+        assert_eq!(saved["video_player"]["flip_video_horizontal"], serde_json::Value::Bool(true));
+    }
+
+    #[test]
+    fn always_show_stream_info_defaults_off_and_round_trips() {
+        assert!(!Settings::default().video_player.always_show_stream_info);
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize");
+        value["video_player"]["always_show_stream_info"] = serde_json::Value::Bool(true);
+        let parsed: Settings = serde_json::from_value(value).expect("parse");
+        assert!(parsed.video_player.always_show_stream_info);
+        let saved = serde_json::to_value(&parsed).expect("serialize");
+        assert_eq!(saved["video_player"]["always_show_stream_info"], serde_json::Value::Bool(true));
+    }
+
+    #[test]
+    fn animate_leaderboard_defaults_on_and_round_trips() {
+        assert!(Settings::default().animate_leaderboard);
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize");
+        value["animate_leaderboard"] = serde_json::Value::Bool(false);
+        let parsed: Settings = serde_json::from_value(value).expect("parse");
+        assert!(!parsed.animate_leaderboard);
+        let saved = serde_json::to_value(&parsed).expect("serialize");
+        assert_eq!(saved["animate_leaderboard"], serde_json::Value::Bool(false));
     }
 
     #[test]

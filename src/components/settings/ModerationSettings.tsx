@@ -5,7 +5,7 @@ import { useT } from '../../i18n';
 import { Logger } from '../../utils/logger';
 import { SettingsSection, SettingsRow, SegmentedSelect, slugifyKey, usePrimitiveT } from './_primitives';
 import { Dropdown } from '../ui/Dropdown';
-import { getProfilesList } from '../../utils/chatProfiles';
+import { chatProfileDisplayName, getProfilesList } from '../../utils/chatProfiles';
 import { SubControl, SubControls } from '../plugins/settingsPageKit';
 import { MOD_LOG_CATEGORIES, MOD_LOG_STYLES, highlightContainerStyle } from '../../utils/modLogCategories';
 import { Tooltip } from '../ui/Tooltip';
@@ -13,7 +13,7 @@ import { connectModRoomConsent, clearModeratedCache, loadModeratedChannelIds } f
 import { useSettingDefault, useSettingReset } from './settingReset';
 import { ModHoverPreview, ModLinePreview, ModSliderPreview } from './ChatPreview';
 import { HoverTimeoutsEditor, ModSliderStepsEditor } from './ModSliderSteps';
-import { UserCardSettings } from './ModerationCardSettings';
+import { RemovedMessagesSettings, UserCardSettings } from './ModerationCardSettings';
 import { LiveChatPreview } from './LiveChatPreview';
 import { useRequestSettingsWide } from './settingsWide';
 import { IS_MOBILE } from '../../utils/platform';
@@ -170,7 +170,7 @@ const ModerationSettings = () => {
                 { value: '', label: t('common-off') },
                 ...getProfilesList(settings.chat_profiles).map((p) => ({
                   value: p.id,
-                  label: p.name,
+                  label: chatProfileDisplayName(p, t),
                 })),
               ]}
               className="w-full"
@@ -417,33 +417,7 @@ const ModerationSettings = () => {
         />
       </SettingsSection>
 
-      <SettingsSection
-        label="Removed Messages"
-        description="How timeouts, bans, and deletions show up inside the chat itself. By default a removed message stays in place with a strikethrough."
-      >
-        <SettingsRow
-          title="Action notices"
-          onReset={resetFor(['moderation.show_mod_messages', false])}
-          description="Announces mod actions inline: an extra row in chat when a mod times someone out, bans, or deletes a message. Stacks on top of the strikethrough you already see."
-          control={
-            <Toggle
-              enabled={mod.show_mod_messages ?? false}
-              onChange={() => setMod({ show_mod_messages: !(mod.show_mod_messages ?? false) })}
-            />
-          }
-        />
-        <SettingsRow
-          title="Hide strikethrough"
-          onReset={resetFor(['moderation.ignore_clear_chat', false])}
-          description="Banned, timed-out, and deleted messages stay exactly as they were, with no line through them."
-          control={
-            <Toggle
-              enabled={mod.ignore_clear_chat ?? false}
-              onChange={() => setMod({ ignore_clear_chat: !(mod.ignore_clear_chat ?? false) })}
-            />
-          }
-        />
-      </SettingsSection>
+      <RemovedMessagesSettings onPatch={setMod} />
 
       <SettingsSection
         label="Log Highlights"
@@ -455,7 +429,7 @@ const ModerationSettings = () => {
           description="How each entry is emphasized by severity. The previews use a sample event."
         >
           <div className="grid grid-cols-3 gap-2">
-            {MOD_LOG_STYLES.map(({ key, label }) => {
+            {MOD_LOG_STYLES.map(({ key, labelKey }) => {
               const active = (mod.mod_log_highlight_style ?? 'box') === key;
               const sample = '#e5484d'; // representative (ban) color
               return (
@@ -486,7 +460,7 @@ const ModerationSettings = () => {
                   <span
                     className={`text-[11px] ${active ? 'text-text font-medium' : 'text-textSecondary'}`}
                   >
-                    {label}
+                    {t(labelKey)}
                   </span>
                 </button>
               );

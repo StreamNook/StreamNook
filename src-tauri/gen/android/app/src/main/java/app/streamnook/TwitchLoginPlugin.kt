@@ -287,7 +287,7 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
                 // watch is restarted rather than left alone, since reusing the
                 // overlay for a different sign-in means a different key.
                 stopStorageWatch()
-                titleView?.text = args.title ?: "Sign in to Twitch"
+                titleView?.text = args.title ?: AppLocale.getString(activity, R.string.sn_login_default_title)
                 webView?.loadUrl(args.url)
                 args.watchStorageKey?.let { startStorageWatch(it) }
                 invoke.resolve()
@@ -431,8 +431,9 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(BAR_DP)
                 )
             }
+            val lctx = AppLocale.context(activity)
             val title = TextView(activity).apply {
-                text = args.title ?: "Sign in to Twitch"
+                text = args.title ?: lctx.getString(R.string.sn_login_default_title)
                 setTextColor(Color.parseColor("#EFEFF1"))
                 textSize = 15f
                 layoutParams = FrameLayout.LayoutParams(
@@ -442,6 +443,7 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
             }
             val close = TextView(activity).apply {
                 text = "✕"
+                contentDescription = lctx.getString(R.string.sn_login_close)
                 setTextColor(Color.parseColor("#EFEFF1"))
                 textSize = 18f
                 gravity = Gravity.CENTER
@@ -704,7 +706,7 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
                 layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(10) }
             }
             val label = TextView(activity).apply {
-                text = "Checking with Twitch…"
+                text = AppLocale.getString(activity, R.string.sn_login_checking_twitch)
                 setTextColor(Color.parseColor("#EFEFF1"))
                 textSize = 14f
             }

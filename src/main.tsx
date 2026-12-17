@@ -9,6 +9,7 @@ import { TooltipManager } from './components/ui/TooltipManager';
 // imports below, so it overlaps chunk loading.
 import './bootPreload';
 import { installI18n } from './i18n/tauriBridge';
+import { useT } from './i18n';
 import { awaitCacheFileServer, waitsForCacheFileServer } from './utils/cacheFileUrl';
 
 const App = lazy(() => import('./App.tsx'));
@@ -210,6 +211,55 @@ function isChunkLoadError(err: unknown): boolean {
   );
 }
 
+function RootChunkErrorFallback({ isChunk }: { isChunk: boolean }) {
+  const t = useT();
+  return (
+    <div
+      style={{
+        background: 'var(--color-background, #0c0c0d)',
+        color: 'var(--color-text-primary, #f2f2f5)',
+        minHeight: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: '12px',
+        fontFamily: 'system-ui, -apple-system, sans-serif',
+        padding: '24px',
+        textAlign: 'center',
+      }}
+    >
+      <div style={{ fontSize: '15px', fontWeight: 600 }}>{t('main-load-failed-title')}</div>
+      <div style={{ fontSize: '13px', color: '#a1a1aa' }}>
+        {isChunk ? t('main-load-failed-chunk') : t('main-load-failed-generic')}
+      </div>
+      <button
+        type="button"
+        onClick={() => {
+          try {
+            sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+          } catch {
+            // ignore
+          }
+          window.location.reload();
+        }}
+        style={{
+          marginTop: '4px',
+          padding: '8px 16px',
+          borderRadius: '8px',
+          border: '1px solid rgba(255,255,255,0.14)',
+          background: '#1c1c1f',
+          color: '#f2f2f5',
+          fontSize: '13px',
+          cursor: 'pointer',
+        }}
+      >
+        {t('main-reload')}
+      </button>
+    </div>
+  );
+}
+
 class RootChunkErrorBoundary extends React.Component<
   { children: React.ReactNode },
   { failed: boolean; isChunk: boolean }
@@ -236,53 +286,7 @@ class RootChunkErrorBoundary extends React.Component<
 
   render() {
     if (!this.state.failed) return this.props.children;
-    return (
-      <div
-        style={{
-          background: 'var(--color-background, #0c0c0d)',
-          color: 'var(--color-text-primary, #f2f2f5)',
-          minHeight: '100vh',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '12px',
-          fontFamily: 'system-ui, -apple-system, sans-serif',
-          padding: '24px',
-          textAlign: 'center',
-        }}
-      >
-        <div style={{ fontSize: '15px', fontWeight: 600 }}>StreamNook could not finish loading</div>
-        <div style={{ fontSize: '13px', color: '#a1a1aa' }}>
-          {this.state.isChunk
-            ? 'Reload to pick up the updated files.'
-            : 'Something went wrong while loading. Reload to try again.'}
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            try {
-              sessionStorage.removeItem(CHUNK_RELOAD_KEY);
-            } catch {
-              // ignore
-            }
-            window.location.reload();
-          }}
-          style={{
-            marginTop: '4px',
-            padding: '8px 16px',
-            borderRadius: '8px',
-            border: '1px solid rgba(255,255,255,0.14)',
-            background: '#1c1c1f',
-            color: '#f2f2f5',
-            fontSize: '13px',
-            cursor: 'pointer',
-          }}
-        >
-          Reload
-        </button>
-      </div>
-    );
+    return <RootChunkErrorFallback isChunk={this.state.isChunk} />;
   }
 }
 

@@ -385,6 +385,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Player',
     section: 'Playback',
     sectionId: 'settings-section-video-player',
+    title: 'Flip video horizontally',
+    description: 'Mirrors the stream picture left to right without flipping controls or overlays.'
+  },
+  {
+    tab: 'Player',
+    section: 'Playback',
+    sectionId: 'settings-section-video-player',
     title: 'Start quality',
     description: 'Every stream opens at this quality, and you can change it anytime from the player controls. Auto steps down when your connection struggles, so the stream keeps playing, and back up when it recovers. Adaptive, bitrate, buffering, slow connection. Previously "Quality to start streams at", "Auto (Source)".'
   },
@@ -405,6 +412,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Picture',
     title: 'Title bar auto-hide',
     description: 'The title bar slides away while a stream plays, so the picture fills the window; move the mouse to the top edge to bring it back. Hide title bar while watching, auto-hide top bar, hover toolbar, borderless, distraction-free, edge to edge, without full screen.'
+  },
+  {
+    tab: 'Player',
+    section: 'Picture',
+    title: 'Always show stream info',
+    description: 'Keeps the stream title, tags, action buttons, and bottom player bar visible without hovering the video.'
   },
   {
     tab: 'Player',
@@ -2267,7 +2280,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Moderation',
     section: 'Removed Messages',
     title: 'Action notices',
-    description: 'Add an extra system row to chat when a mod times someone out, bans, or deletes a message (on top of the strikethrough you already see). Previously "Announce mod actions inline".'
+    description: 'Show ban, timeout, and deletion notices inline in chat as an extra system row when a mod times someone out, bans, or deletes a message (on top of the strikethrough you already see). Previously "Announce mod actions inline".'
   },
   {
     tab: 'Moderation',
@@ -3000,6 +3013,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     sectionId: 'settings-section-motion',
     title: 'Animation level',
     description: 'Full plays every animation, Reduced keeps quick fades only, Off makes everything instant. Reduce motion. Previously "Motion", "Amount", and "How much the interface animates".'
+  },
+  {
+    tab: 'Interface',
+    section: 'Animations',
+    sectionId: 'settings-section-motion',
+    title: 'Leaderboard shimmer',
+    description: 'Animates the gold, silver, and bronze shimmer on the top three channels in the Stats points leaderboard.'
   },
   {
     tab: 'Interface',

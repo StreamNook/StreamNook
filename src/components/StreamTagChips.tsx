@@ -88,7 +88,7 @@ export default function StreamTagChips({ tags, look, onOpen, maxWidthClass = 'ma
           key={`${i}-${tag}`}
           type="button"
           data-tag-chip={i}
-          aria-label={tagChipLabel(tag)}
+          aria-label={tagChipLabel(tag, t)}
           onClick={(e) => {
             e.stopPropagation();
             // Focus left here would let Space reopen it after coming back.

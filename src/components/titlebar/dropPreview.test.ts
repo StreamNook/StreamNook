@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CurrentDropInfo, DropCampaign, DropsOverview } from '../../types';
 import { currentTierIndex, endsIn, enrichDropPreview, minutesToGo, overviewHas, rewardKind } from './dropPreview';
+import { t } from '../../i18n';
 
 const campaign: DropCampaign = {
   id: 'c1', name: 'Fast53 Badge', game_id: 'g1', game_name: 'Fast53', description: '', image_url: 'camp.png',
@@ -79,15 +80,15 @@ describe('the card wording', () => {
   });
 
   it('words the time to go and the end like Rust', () => {
-    expect(minutesToGo(311, 600)).toBe('4h 49m to go');
-    expect(minutesToGo(540, 600)).toBe('1h to go');
-    expect(minutesToGo(590, 600)).toBe('10m to go');
-    expect(minutesToGo(600, 600)).toBeUndefined();
+    expect(minutesToGo(311, 600, t)).toBe('4h 49m to go');
+    expect(minutesToGo(540, 600, t)).toBe('1h to go');
+    expect(minutesToGo(590, 600, t)).toBe('10m to go');
+    expect(minutesToGo(600, 600, t)).toBeUndefined();
     const now = Date.parse('2026-12-04T12:00:00Z');
-    expect(endsIn('2026-12-07T12:00:00Z', now)).toBe('3d left');
-    expect(endsIn('2026-12-05T10:00:00Z', now)).toBe('22h left');
-    expect(endsIn('2026-12-04T12:20:00Z', now)).toBe('20m left');
-    expect(endsIn('2026-12-04T11:00:00Z', now)).toBeUndefined();
-    expect(endsIn('bad', now)).toBeUndefined();
+    expect(endsIn('2026-12-07T12:00:00Z', now, t)).toBe('3d left');
+    expect(endsIn('2026-12-05T10:00:00Z', now, t)).toBe('22h left');
+    expect(endsIn('2026-12-04T12:20:00Z', now, t)).toBe('20m left');
+    expect(endsIn('2026-12-04T11:00:00Z', now, t)).toBeUndefined();
+    expect(endsIn('bad', now, t)).toBeUndefined();
   });
 });

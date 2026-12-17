@@ -21,6 +21,9 @@
 
 use serde::Serialize;
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
+
+use crate::services::i18n::{t, t_args};
 
 const QUERY: &str = r#"query ChatterModHistory($channelID: ID!, $targetID: ID!) {
   logs: viewerCardModLogs(channelID: $channelID, targetID: $targetID) {
@@ -117,9 +120,9 @@ impl ModHistory {
     fn empty(status: HistoryStatus) -> Self {
         let note = match status {
             HistoryStatus::Available | HistoryStatus::NotLoaded => None,
-            HistoryStatus::NoAccess => Some("Only moderators of this channel can see its history.".to_string()),
-            HistoryStatus::SignedOut => Some("Sign in to Twitch to see moderation history.".to_string()),
-            HistoryStatus::Failed => Some("Twitch did not answer. Try again in a moment.".to_string()),
+            HistoryStatus::NoAccess => Some(t("rs-mod-history-no-access")),
+            HistoryStatus::SignedOut => Some(t("rs-mod-history-signed-out")),
+            HistoryStatus::Failed => Some(t("rs-mod-history-failed")),
         };
         ModHistory { status, entries: Vec::new(), current: None, note }
     }
@@ -150,28 +153,33 @@ pub fn ago(at_ms: i64, now_ms: i64) -> String {
         return String::new();
     }
     let secs = ((now_ms - at_ms) / 1000).max(0);
-    let plural = |n: i64, one: &str| if n == 1 { format!("1 {one} ago") } else { format!("{n} {one}s ago") };
     match secs {
-        s if s < 60 => "just now".to_string(),
-        s if s < 3_600 => plural(s / 60, "minute"),
-        s if s < 86_400 => plural(s / 3_600, "hour"),
-        s if s < 7 * 86_400 => plural(s / 86_400, "day"),
-        s if s < 30 * 86_400 => plural(s / (7 * 86_400), "week"),
-        s if s < 60 * 86_400 => "last month".to_string(),
-        s if s < 365 * 86_400 => plural(s / (30 * 86_400), "month"),
-        s => plural(s / (365 * 86_400), "year"),
+        s if s < 60 => t("rs-mod-history-just-now"),
+        s if s < 3_600 => t_args("rs-mod-history-minutes-ago", &[("count", FluentValue::from(s / 60))]),
+        s if s < 86_400 => t_args("rs-mod-history-hours-ago", &[("count", FluentValue::from(s / 3_600))]),
+        s if s < 7 * 86_400 => t_args("rs-mod-history-days-ago", &[("count", FluentValue::from(s / 86_400))]),
+        s if s < 30 * 86_400 => t_args("rs-mod-history-weeks-ago", &[("count", FluentValue::from(s / (7 * 86_400)))]),
+        s if s < 60 * 86_400 => t("rs-mod-history-last-month"),
+        s if s < 365 * 86_400 => t_args("rs-mod-history-months-ago", &[("count", FluentValue::from(s / (30 * 86_400)))]),
+        s => t_args("rs-mod-history-years-ago", &[("count", FluentValue::from(s / (365 * 86_400)))]),
     }
 }
 
 /// A length in words: 600 -> "10 minutes", 86400 -> "1 day", 1 -> "1 second".
 pub fn length_words(seconds: u64) -> String {
-    let plural = |n: u64, one: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") };
-    for (size, one) in [(604_800, "week"), (86_400, "day"), (3_600, "hour"), (60, "minute")] {
-        if seconds >= size && seconds % size == 0 {
-            return plural(seconds / size, one);
-        }
+    if seconds >= 604_800 && seconds % 604_800 == 0 {
+        return t_args("rs-mod-history-length-weeks", &[("count", FluentValue::from((seconds / 604_800) as i64))]);
     }
-    plural(seconds, "second")
+    if seconds >= 86_400 && seconds % 86_400 == 0 {
+        return t_args("rs-mod-history-length-days", &[("count", FluentValue::from((seconds / 86_400) as i64))]);
+    }
+    if seconds >= 3_600 && seconds % 3_600 == 0 {
+        return t_args("rs-mod-history-length-hours", &[("count", FluentValue::from((seconds / 3_600) as i64))]);
+    }
+    if seconds >= 60 && seconds % 60 == 0 {
+        return t_args("rs-mod-history-length-minutes", &[("count", FluentValue::from((seconds / 60) as i64))]);
+    }
+    t_args("rs-mod-history-length-seconds", &[("count", FluentValue::from(seconds as i64))])
 }
 
 /// The first length named in a line of text: "10m", "10 minutes", "600s",
@@ -275,14 +283,16 @@ fn action_entry(node: &Value, target_id: &str, now: i64) -> Option<HistoryEntry>
         None
     };
     let title = match (kind, seconds) {
-        (EntryKind::Timeout, Some(1)) => "Purged".to_string(),
-        (EntryKind::Timeout, Some(s)) => format!("Timed out {}", length_words(s)),
-        (EntryKind::Timeout, None) => "Timed out".to_string(),
-        (EntryKind::Ban, _) => "Banned".to_string(),
-        (EntryKind::Unban, _) => "Unbanned".to_string(),
-        (EntryKind::Untimeout, _) => "Timeout lifted".to_string(),
-        (EntryKind::Warn, _) => "Warned".to_string(),
-        (EntryKind::Acknowledged, _) => "Acknowledged a warning".to_string(),
+        (EntryKind::Timeout, Some(1)) => t("rs-mod-history-purged"),
+        (EntryKind::Timeout, Some(s)) => {
+            t_args("rs-mod-history-timed-out-duration", &[("duration", FluentValue::from(length_words(s)))])
+        }
+        (EntryKind::Timeout, None) => t("rs-mod-history-timed-out"),
+        (EntryKind::Ban, _) => t("rs-mod-history-banned"),
+        (EntryKind::Unban, _) => t("rs-mod-history-unbanned"),
+        (EntryKind::Untimeout, _) => t("rs-mod-history-timeout-lifted"),
+        (EntryKind::Warn, _) => t("rs-mod-history-warned"),
+        (EntryKind::Acknowledged, _) => t("rs-mod-history-acknowledged-warning"),
         _ => return None,
     };
     let at_ms = parse_ms(node.get("timestamp").unwrap_or(&Value::Null));
@@ -315,9 +325,9 @@ fn current_ban(v: Option<&Value>, now: i64) -> Option<CurrentBan> {
                 s if s < 86_400 => s.div_ceil(3_600) * 3_600,
                 s => s.div_ceil(86_400) * 86_400,
             };
-            format!("Timed out, {} left", length_words(rounded))
+            t_args("rs-mod-history-timed-out-left", &[("duration", FluentValue::from(length_words(rounded)))])
         }
-        _ => "Banned".to_string(),
+        _ => t("rs-mod-history-banned"),
     };
     Some(CurrentBan {
         permanent,
@@ -365,10 +375,14 @@ pub fn from_response(json: &Value, target_id: &str, now: i64) -> ModHistory {
         entries.push(HistoryEntry {
             id: node.get("id").and_then(Value::as_str).unwrap_or_default().to_string(),
             kind: EntryKind::Deleted,
-            title: "Deleted message".to_string(),
+            title: t("rs-mod-history-deleted-message"),
             by: None,
             at_ms,
-            when: if when.is_empty() { when } else { format!("sent {when}") },
+            when: if when.is_empty() {
+                when
+            } else {
+                t_args("rs-mod-history-sent-when", &[("when", FluentValue::from(when))])
+            },
             quote: node.pointer("/content/text").and_then(Value::as_str).map(str::to_string),
             seconds: None,
         });
@@ -378,7 +392,7 @@ pub fn from_response(json: &Value, target_id: &str, now: i64) -> ModHistory {
         entries.push(HistoryEntry {
             id: node.get("id").and_then(Value::as_str).unwrap_or_default().to_string(),
             kind: EntryKind::Comment,
-            title: "Mod comment".to_string(),
+            title: t("rs-mod-history-mod-comment"),
             by: node.get("author").and_then(user_name),
             at_ms,
             when: ago(at_ms, now),

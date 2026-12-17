@@ -23,12 +23,14 @@
 
 use crate::platform::writing_tools::{build_on_main, without_writing_tools};
 use crate::rt::{AppHandle, WebviewWindow, WebviewWindowBuilder, Window};
+use crate::services::i18n::{t, t_args};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, Once};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WindowEvent};
 
@@ -603,6 +605,34 @@ pub fn close_all_nook_popouts(app: &AppHandle) {
     }
 }
 
+static CHAT_OVERLAY_NAMES: Lazy<Mutex<HashMap<String, String>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+static POPOUT_LOCALE_HOOK: Once = Once::new();
+
+fn ensure_popout_locale_hook() {
+    POPOUT_LOCALE_HOOK.call_once(|| {
+        crate::services::i18n::on_locale_changed(|app| {
+            if let Ok(mut names) = CHAT_OVERLAY_NAMES.lock() {
+                names.retain(|label, name| {
+                    if let Some(win) = app.get_webview_window(label) {
+                        let title = t_args(
+                            "rs-popout-window-chat-overlay-title",
+                            &[("name", FluentValue::from(name.as_str()))],
+                        );
+                        let _ = win.set_title(&title);
+                        true
+                    } else {
+                        false
+                    }
+                });
+            }
+            if let Some(win) = app.get_webview_window(EMOTE_PALETTE_LABEL) {
+                let _ = win.set_title(&t("rs-popout-window-emotes-title"));
+            }
+        });
+    });
+}
+
 /// Float one channel's chat over other apps. The overlay's label is the
 /// channel, so a second request for it brings the open one forward.
 #[tauri::command]
@@ -653,9 +683,17 @@ pub async fn open_chat_overlay(
     );
     let url = app_route(&app, &format!("/chat-overlay?{query}"));
     let (w, h) = placement.initial;
+    let overlay_title = t_args(
+        "rs-popout-window-chat-overlay-title",
+        &[("name", FluentValue::from(name.as_str()))],
+    );
+    ensure_popout_locale_hook();
+    if let Ok(mut names) = CHAT_OVERLAY_NAMES.lock() {
+        names.insert(label.clone(), name);
+    }
     let win = build_on_main(&app, move |app| {
         let builder = without_writing_tools(WebviewWindowBuilder::new(app, &label, url))
-            .title(format!("StreamNook chat overlay: {name}"))
+            .title(overlay_title)
             .decorations(false)
             .resizable(true)
             .always_on_top(true)
@@ -830,9 +868,11 @@ pub(crate) async fn build_emote_palette(app: &AppHandle, caller: &Window) -> Res
     let placement = placement(app, caller, EMOTE_PALETTE_LABEL, kind, 0, kind.default_size());
     let (w, h) = placement.initial;
     let url = app_route(app, "/emote-palette");
+    let palette_title = t("rs-popout-window-emotes-title");
+    ensure_popout_locale_hook();
     let win = build_on_main(app, move |app| {
         without_writing_tools(WebviewWindowBuilder::new(app, EMOTE_PALETTE_LABEL, url))
-            .title("StreamNook emotes")
+            .title(palette_title)
             .decorations(false)
             .resizable(true)
             .skip_taskbar(true)

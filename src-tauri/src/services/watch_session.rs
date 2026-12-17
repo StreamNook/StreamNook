@@ -36,10 +36,12 @@ use crate::models::settings::{AppState, AutoSwitchMode};
 use crate::models::stream::TwitchStream;
 use crate::services::eventsub_service::{ChannelUpdateEvent, RaidEvent, StreamOnlineEvent};
 use crate::services::hype_train_watch;
+use crate::services::i18n::t_args;
 use crate::services::twitch_service::TwitchService;
 use crate::services::unified_discover::DiscoverRow;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sn_i18n::FluentValue;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -1355,11 +1357,24 @@ fn maybe_schedule_category_advance(
                     .unwrap_or(fallback_new_game);
                 let target_name = stream.user_name().to_string();
                 let message = if skipped_offline > 0 {
-                    format!(
-                        "{from_display} switched to {new_game}. Advancing queue to {target_name} (skipped {skipped_offline} offline)..."
+                    t_args(
+                        "rs-watch-session-category-advance-skipped",
+                        &[
+                            ("from", FluentValue::from(from_display.as_str())),
+                            ("game", FluentValue::from(new_game.as_str())),
+                            ("target", FluentValue::from(target_name.as_str())),
+                            ("count", FluentValue::from(skipped_offline as i64)),
+                        ],
                     )
                 } else {
-                    format!("{from_display} switched to {new_game}. Advancing queue to {target_name}...")
+                    t_args(
+                        "rs-watch-session-category-advance",
+                        &[
+                            ("from", FluentValue::from(from_display.as_str())),
+                            ("game", FluentValue::from(new_game.as_str())),
+                            ("target", FluentValue::from(target_name.as_str())),
+                        ],
+                    )
                 };
                 let _ = app_clone.emit(
                     QUEUE_ADVANCE_EVENT,
@@ -1683,14 +1698,21 @@ async fn decide_offline(
             } => {
                 let target_name = stream.user_name().to_string();
                 let message = if skipped_offline > 0 {
-                    format!(
-                        "{} went offline. Advancing queue to {target_name} (skipped {skipped_offline} offline)...",
-                        display_name(target)
+                    t_args(
+                        "rs-watch-session-offline-advance-skipped",
+                        &[
+                            ("channel", FluentValue::from(display_name(target))),
+                            ("target", FluentValue::from(target_name.as_str())),
+                            ("count", FluentValue::from(skipped_offline as i64)),
+                        ],
                     )
                 } else {
-                    format!(
-                        "{} went offline. Advancing queue to {target_name}...",
-                        display_name(target)
+                    t_args(
+                        "rs-watch-session-offline-advance",
+                        &[
+                            ("channel", FluentValue::from(display_name(target))),
+                            ("target", FluentValue::from(target_name.as_str())),
+                        ],
                     )
                 };
                 return OfflineDecision::SwitchTo {
@@ -1708,9 +1730,9 @@ async fn decide_offline(
                 if !auto.enabled {
                     return OfflineDecision::Notify {
                         notice: Notice {
-                            message: format!(
-                                "{} went offline. Queued streams are offline.",
-                                display_name(target)
+                            message: t_args(
+                                "rs-watch-session-offline-queue-offline",
+                                &[("channel", FluentValue::from(display_name(target)))],
                             ),
                             error: false,
                         },
@@ -1741,7 +1763,10 @@ async fn decide_offline(
             let game_id = game_id.filter(|id| !id.is_empty());
             if game_id.is_none() && game_name.is_empty() {
                 // Nothing is stopped on this path, exactly as before.
-                let message = format!("{login} went offline. Unable to find similar streams.");
+                let message = t_args(
+                    "rs-watch-session-offline-no-similar",
+                    &[("channel", FluentValue::from(login))],
+                );
                 return match notice(show, message, false) {
                     Some(notice) => OfflineDecision::Notify { notice },
                     None => OfflineDecision::Nothing { why: format!("{login} has no category"), ended: true },
@@ -1762,7 +1787,13 @@ async fn decide_offline(
                     return OfflineDecision::Stop {
                         notice: notice(
                             show,
-                            format!("{login} went offline. No other {game_name} streams available."),
+                            t_args(
+                                "rs-watch-session-offline-no-category",
+                                &[
+                                    ("channel", FluentValue::from(login)),
+                                    ("game", FluentValue::from(game_name.as_str())),
+                                ],
+                            ),
                             false,
                         ),
                     }
@@ -1774,19 +1805,39 @@ async fn decide_offline(
                 Some(stream) => stream,
                 None => {
                     return OfflineDecision::Stop {
-                        notice: notice(show, format!("{login} went offline. No other followed streams are live."), false),
+                        notice: notice(
+                            show,
+                            t_args(
+                                "rs-watch-session-offline-no-followed",
+                                &[("channel", FluentValue::from(login))],
+                            ),
+                            false,
+                        ),
                     }
                 }
             },
             Err(e) => {
                 log::error!("[AutoSwitch] Error fetching followed streams: {e}");
                 return OfflineDecision::Stop {
-                    notice: notice(show, format!("{login} went offline. Unable to load followed streams."), true),
+                    notice: notice(
+                        show,
+                        t_args(
+                            "rs-watch-session-offline-followed-error",
+                            &[("channel", FluentValue::from(login))],
+                        ),
+                        true,
+                    ),
                 };
             }
         },
     };
-    let message = format!("{login} went offline. Switching to {}...", candidates.user_name);
+    let message = t_args(
+        "rs-watch-session-offline-switching",
+        &[
+            ("channel", FluentValue::from(login)),
+            ("target", FluentValue::from(candidates.user_name.as_str())),
+        ],
+    );
     OfflineDecision::SwitchTo { notice: notice(show, message, false), stream: DiscoverRow::Twitch(candidates) }
 }
 
@@ -1846,14 +1897,21 @@ async fn finish_provider_offline(
             } => {
                 let target_name = stream.user_name().to_string();
                 let message = if skipped_offline > 0 {
-                    format!(
-                        "{} went offline. Advancing queue to {target_name} (skipped {skipped_offline} offline)...",
-                        display_name(target)
+                    t_args(
+                        "rs-watch-session-offline-advance-skipped",
+                        &[
+                            ("channel", FluentValue::from(display_name(target))),
+                            ("target", FluentValue::from(target_name.as_str())),
+                            ("count", FluentValue::from(skipped_offline as i64)),
+                        ],
                     )
                 } else {
-                    format!(
-                        "{} went offline. Advancing queue to {target_name}...",
-                        display_name(target)
+                    t_args(
+                        "rs-watch-session-offline-advance",
+                        &[
+                            ("channel", FluentValue::from(display_name(target))),
+                            ("target", FluentValue::from(target_name.as_str())),
+                        ],
                     )
                 };
                 return OfflineDecision::SwitchTo {
@@ -1870,9 +1928,9 @@ async fn finish_provider_offline(
             crate::services::stream_queue::PopQueueOutcome::AllOffline { .. } => {
                 return provider_ended(
                     target,
-                    format!(
-                        "{} went offline. Queued streams are offline.",
-                        display_name(target)
+                    t_args(
+                        "rs-watch-session-offline-queue-offline",
+                        &[("channel", FluentValue::from(display_name(target)))],
                     ),
                 );
             }
@@ -1893,9 +1951,12 @@ async fn decide_provider_offline(
             let decision = wait_out_youtube(app, target, &video_id, seq).await;
             return match decision {
                 OfflineDecision::Stop { notice } => {
-                    let msg = notice
-                        .map(|n| n.message)
-                        .unwrap_or_else(|| format!("{} went offline", display_name(target)));
+                    let msg = notice.map(|n| n.message).unwrap_or_else(|| {
+                        t_args(
+                            "rs-watch-session-went-offline",
+                            &[("channel", FluentValue::from(display_name(target)))],
+                        )
+                    });
                     finish_provider_offline(app, state, target, seq, msg).await
                 }
                 other => other,
@@ -1925,7 +1986,10 @@ async fn decide_provider_offline(
                         state,
                         target,
                         seq,
-                        format!("{} went offline", display_name(target)),
+                        t_args(
+                            "rs-watch-session-went-offline",
+                            &[("channel", FluentValue::from(display_name(target)))],
+                        ),
                     )
                     .await;
                 }
@@ -1950,7 +2014,13 @@ async fn wait_out_youtube(app: &AppHandle, target: &WatchTarget, video_id: &str,
         }
         match youtube_media::broadcast_state(video_id).await {
             Some(Broadcast::Ended) => {
-                break provider_ended(target, format!("{} went offline", display_name(target)));
+                break provider_ended(
+                    target,
+                    t_args(
+                        "rs-watch-session-went-offline",
+                        &[("channel", FluentValue::from(display_name(target)))],
+                    ),
+                );
             }
             Some(Broadcast::Live { manifest, .. }) if youtube_media::manifest_growing(&manifest).await => {
                 youtube_media::forget_master(video_id);
@@ -1961,7 +2031,13 @@ async fn wait_out_youtube(app: &AppHandle, target: &WatchTarget, video_id: &str,
             _ => {}
         }
         if std::time::Instant::now() >= deadline {
-            break provider_ended(target, format!("{}'s stream did not come back", display_name(target)));
+            break provider_ended(
+                target,
+                t_args(
+                    "rs-watch-session-did-not-return",
+                    &[("channel", FluentValue::from(display_name(target)))],
+                ),
+            );
         }
         if !waiting {
             waiting = true;

@@ -14,6 +14,7 @@ import {
   shortLink,
   type QrModel,
 } from './songQr';
+import { t } from '../../i18n';
 
 const LONG_APPLE =
   'https://music.apple.com/us/album/debi-tirar-mas-fotos-collectors-edition/1787022393?i=1787022572&l=en-US';
@@ -119,8 +120,8 @@ describe('the song link’s QR code', () => {
 
 describe('the dialog’s words', () => {
   it('names the service, and a search as one', () => {
-    expect(qrHeading({ service: 'Spotify', search: false })).toBe('Open in Spotify on your phone');
-    expect(qrHeading({ service: 'Spotify', search: true })).toBe('Search Spotify on your phone');
+    expect(qrHeading({ service: 'Spotify', search: false }, t)).toBe('Open in Spotify on your phone');
+    expect(qrHeading({ service: 'Spotify', search: true }, t)).toBe('Search Spotify on your phone');
   });
 
   it('shortens a link to its host and path', () => {

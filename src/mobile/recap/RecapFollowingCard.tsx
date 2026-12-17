@@ -68,7 +68,7 @@ const AccountRecapCard: React.FC<{ shown: boolean }> = ({ shown }) => {
     setHidden({ year, undo: false });
     invoke('set_recap_home_card_dismissed', { year, dismissed: true }).catch((e: unknown) => {
       setHidden((h) => (h && h.year === year && !h.undo ? null : h));
-      setError(sentenceFrom(e));
+      setError(sentenceFrom(e, t));
     });
   };
 
@@ -79,7 +79,7 @@ const AccountRecapCard: React.FC<{ shown: boolean }> = ({ shown }) => {
     setHidden({ year, undo: true });
     invoke('set_recap_home_card_dismissed', { year, dismissed: false }).catch((e: unknown) => {
       setHidden((h) => (h && h.year === year ? { year, undo: false } : h));
-      setError(sentenceFrom(e));
+      setError(sentenceFrom(e, t));
     });
   };
 

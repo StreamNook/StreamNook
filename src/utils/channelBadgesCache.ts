@@ -1,3 +1,4 @@
+import type { TranslateFn } from '../i18n';
 import type { ChatIdentityBadge } from '../types/profileView';
 
 export interface ChannelBadgesResult {
@@ -61,12 +62,12 @@ export function isApprovalClosedError(err: unknown): boolean {
   return String(err).includes('APPROVAL_CLOSED');
 }
 
-export function formatChannelBadgeError(err: unknown, fallbackPrefix: string): string {
+export function formatChannelBadgeError(err: unknown, fallbackPrefix: string, t: TranslateFn): string {
   const text = String(err ?? '').trim();
   if (text.includes('NEEDS_DROPS_AUTH')) {
-    return 'Connect Twitch Drops to change channel badges.';
+    return t('channel-badges-cache-connect-drops');
   }
-  return text ? `${fallbackPrefix}: ${text}` : fallbackPrefix;
+  return text ? t('channel-badges-cache-error-detail', { prefix: fallbackPrefix, error: text }) : fallbackPrefix;
 }
 
 export function isChannelBadgesResult(value: unknown): value is ChannelBadgesResult {

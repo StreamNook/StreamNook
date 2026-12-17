@@ -164,7 +164,7 @@ pub(crate) fn apply(app: &AppHandle) {
         };
         if let Err(e) = result {
             log::warn!("[TvScreen] {e}");
-            with_inner(|i| i.state.error = Some("Couldn't show the stream on the TV.".into()));
+            with_inner(|i| i.state.error = Some(crate::services::i18n::t("rs-tv-screen-show-failed")));
             emit(&app);
         }
     });

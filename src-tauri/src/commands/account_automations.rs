@@ -10,6 +10,7 @@
 //! settings file.
 
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 
 use crate::models::automations::{
     self, listened_chats, merge_raw, validate, AccountRef, Action, Automations, Away, ChannelScope, EventKind, FieldError,
@@ -18,10 +19,13 @@ use crate::models::automations::{
 use crate::rt::{AppHandle, Window};
 use crate::services::account_automations::compile::{compile, CompileInput, Compiled};
 use crate::services::account_automations::{self as engine, activity, badges, facts, matcher, now_ms, template, templates};
+use crate::services::i18n::{t, t_args};
 use crate::services::twitch_service::{rewards_error_words, OwnReward, RewardsError};
 
 /// While the engine has not started yet (the first moments after launch).
-const STARTING: &str = "Automations are still starting";
+fn starting_err() -> String {
+    t("rs-account-automations-starting")
+}
 
 /// Change `Settings.automations` under the settings lock. `change` answers
 /// whether it changed anything; nothing is written when it did not.
@@ -130,9 +134,9 @@ pub fn save_rule_in(a: &mut Automations, mut rule: Rule, expected_updated_ms: Op
             Ok(SaveAnswer { rule, errors, saved: true })
         }
         Some(i) => {
-            let stored = Rule::from_value(&a.rules[i]).map_err(|_| "Made in a newer StreamNook; it can't be changed here".to_string())?;
+            let stored = Rule::from_value(&a.rules[i]).map_err(|_| t("rs-account-automations-newer-version"))?;
             if expected_updated_ms != Some(stored.updated_ms) {
-                return Err("Changed in another window".into());
+                return Err(t("rs-account-automations-changed-elsewhere"));
             }
             rule.enabled = stored.enabled;
             rule.live = stored.live;
@@ -178,15 +182,15 @@ pub fn set_flags_in(a: &mut Automations, id: &str, enabled: Option<bool>, live: 
         let stored = a.rules.iter().find(|r| id_of(r) == id).and_then(|r| Rule::from_value(r).ok());
         if let Some(mut typed) = stored {
             if !validate(&mut typed, &context(a, id)).is_empty() {
-                return Err("Fix the marked fields before turning this rule on".into());
+                return Err(t("rs-account-automations-fix-marked-fields"));
             }
         }
     }
-    let raw = a.rules.iter_mut().find(|r| id_of(r) == id).ok_or("That rule is gone")?;
+    let raw = a.rules.iter_mut().find(|r| id_of(r) == id).ok_or_else(|| t("rs-account-automations-rule-gone"))?;
     if Rule::from_value(raw).is_err() {
-        return Err("Made in a newer StreamNook; it can't be changed here".into());
+        return Err(t("rs-account-automations-newer-version"));
     }
-    let object = raw.as_object_mut().ok_or("That rule is damaged")?;
+    let object = raw.as_object_mut().ok_or_else(|| t("rs-account-automations-rule-damaged"))?;
     let mut changed = false;
     for (key, value) in [("enabled", enabled), ("live", live)] {
         if let Some(value) = value {
@@ -291,7 +295,7 @@ pub async fn automations_convert_reminder(
     use crate::services::reminder_service::convert as reminder_convert;
     use tauri::Manager;
     let Some((login, owner_id)) = crate::services::chat_rules::ChatRules::own_identity() else {
-        return Err("Sign in to Twitch first".to_string());
+        return Err(t("rs-account-automations-sign-in-first"));
     };
     let owner = AccountRef { provider: "twitch".into(), id: owner_id, login: login.clone(), name: login };
     let state = app.state::<crate::models::settings::AppState>();
@@ -315,7 +319,7 @@ pub async fn automations_convert_reminder(
         answer = Some(reminder_convert::convert_in(settings, &id, &env, &context)?);
         Ok(true)
     })?;
-    answer.ok_or_else(|| "Nothing was converted".to_string())
+    answer.ok_or_else(|| t("rs-account-automations-nothing-converted"))
 }
 
 /// "Turn back on": the only way a reminder leaves `converted_reminders`. In one settings write:
@@ -335,11 +339,11 @@ pub async fn automations_status() -> Result<engine::StatusSnapshot, String> {
     // Run off the main thread: `status()` queries `platform_accounts()`, which may
     // wait on OS keychain hydration (e.g. macOS Keychain permission prompt at launch).
     let Some(engine) = engine::engine() else {
-        return Err(STARTING.to_string());
+        return Err(starting_err());
     };
     tauri::async_runtime::spawn_blocking(move || engine.status())
         .await
-        .map_err(|e| format!("Automations status task failed: {e}"))
+        .map_err(|e| t_args("rs-account-automations-status-failed", &[("error", FluentValue::from(e.to_string()))]))
 }
 
 #[tauri::command]
@@ -353,7 +357,7 @@ pub async fn automations_save_rule(app: AppHandle, rule: Rule, expected_updated_
         answer = Some(saved);
         Ok(changed)
     })?;
-    answer.ok_or_else(|| "Nothing was saved".to_string())
+    answer.ok_or_else(|| t("rs-account-automations-nothing-saved"))
 }
 
 #[tauri::command]
@@ -576,7 +580,7 @@ pub fn try_rows(
 /// as Test, switched on) and its field errors come back with it.
 #[tauri::command]
 pub fn automations_test(sample: TryRequest) -> Result<TryAnswer, String> {
-    let engine = engine::engine().ok_or(STARTING)?;
+    let engine = engine::engine().ok_or_else(starting_err)?;
     let away = engine.away();
     let drops = engine.badge_samples();
     let seen = match sample.badge_feed_id.as_deref() {
@@ -636,17 +640,17 @@ pub fn automations_templates() -> Vec<templates::TemplateView> {
 /// Add a starter in Test, owned by and sending as the main account.
 #[tauri::command]
 pub async fn automations_add_template(app: AppHandle, id: String) -> Result<SaveAnswer, String> {
-    let engine = engine::engine().ok_or(STARTING)?;
-    let main = engine.main_id().ok_or("Sign in to add a rule")?;
+    let engine = engine::engine().ok_or_else(starting_err)?;
+    let main = engine.main_id().ok_or_else(|| t("rs-account-automations-sign-in-to-add"))?;
     let login = engine
         .outward
         .own_accounts()
         .into_iter()
         .find(|(id, _)| *id == main)
         .map(|(_, login)| login)
-        .ok_or("Sign in to add a rule")?;
+        .ok_or_else(|| t("rs-account-automations-sign-in-to-add"))?;
     let owner = AccountRef { provider: "twitch".into(), id: main, login: login.clone(), name: login };
-    let mut rule = templates::template_rule(&id, &owner, now_ms()).ok_or("There is no such template")?;
+    let mut rule = templates::template_rule(&id, &owner, now_ms()).ok_or_else(|| t("rs-account-automations-no-such-template"))?;
     complete(&mut rule).await;
     let mut answer = None;
     edit(&app, |a| {
@@ -655,7 +659,7 @@ pub async fn automations_add_template(app: AppHandle, id: String) -> Result<Save
         answer = Some(saved);
         Ok(changed)
     })?;
-    answer.ok_or_else(|| "Nothing was saved".to_string())
+    answer.ok_or_else(|| t("rs-account-automations-nothing-saved"))
 }
 
 #[tauri::command]
@@ -670,10 +674,10 @@ pub fn automations_variables() -> Vec<template::VariableRow> {
 /// the private watchdog manifest. A failure is a plain sentence for the picker.
 #[tauri::command]
 pub async fn automations_own_rewards(owner_id: Option<String>) -> Result<Vec<OwnReward>, String> {
-    let engine = engine::engine().ok_or(STARTING)?;
+    let engine = engine::engine().ok_or_else(starting_err)?;
     let owner = match owner_id.map(|o| o.trim().to_string()).filter(|o| !o.is_empty()) {
         Some(owner) => owner,
-        None => engine.main_id().ok_or("Sign in to Twitch to see your rewards")?,
+        None => engine.main_id().ok_or_else(|| t("rs-account-automations-sign-in-for-rewards"))?,
     };
     let login = engine.compiled().login(&owner).map(str::to_string).unwrap_or_default();
     let token = engine
@@ -714,7 +718,7 @@ pub fn automations_watch_activity(window: Window, watch: bool) {
 
 #[tauri::command]
 pub fn automations_set_device_name(name: String) -> Result<String, String> {
-    engine::engine().ok_or(STARTING)?.set_device_name(&name)
+    engine::engine().ok_or_else(starting_err)?.set_device_name(&name)
 }
 
 /// The editor's "Check it": the same rules as a badge post's link check.

@@ -163,7 +163,7 @@ mod sheet {
     use crate::rt::AppHandle;
 
     pub fn open(app: &AppHandle, url: &str) -> Result<(), String> {
-        overlay::open_overlay(app, url, "Approve on Twitch")
+        overlay::open_overlay(app, url, &crate::services::i18n::t("rs-twitch-approval-title"))
     }
 
     pub fn is_open(app: &AppHandle) -> bool {

@@ -7,6 +7,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type * as React from 'react';
 import { Logger } from '../utils/logger';
+import { t as translate } from '../i18n';
 import { buildPluginApi } from './api';
 import { installHostLibs } from './hostLibs';
 import type { PluginApi, PluginUiModule } from './types';
@@ -130,7 +131,11 @@ export async function syncUiPlugins(onError?: (message: string) => void): Promis
         Logger.error(`[PluginUi] failed to load ${id}:`, err);
         failedLoads.set(id, version);
         reportUiLoad(id, false, String(err));
-        onError?.(`Plugin "${all.find((p) => p.id === id)?.name ?? id}" failed to load`);
+        onError?.(
+          translate('loader-plugin-load-failed', {
+            name: all.find((p) => p.id === id)?.name ?? id,
+          }),
+        );
       }
     }
   } catch (err) {

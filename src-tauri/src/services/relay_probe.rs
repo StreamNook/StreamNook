@@ -220,12 +220,18 @@ fn behind_label(ms: i64) -> String {
 fn behind_spoken(ms: i64) -> String {
     let ms = ms.max(100);
     if ms >= LABEL_CAP_MS {
-        "over a minute behind live".to_string()
+        crate::services::i18n::t("rs-relay-probe-over-minute")
     } else {
         let label = behind_label(ms);
         let number = label.trim_end_matches('s');
-        let unit = if number == "1" || number == "1.0" { "second" } else { "seconds" };
-        format!("{number} {unit} behind live")
+        let count: i64 = if number == "1" || number == "1.0" { 1 } else { 2 };
+        crate::services::i18n::t_args(
+            "rs-relay-probe-seconds-behind",
+            &[
+                ("shown", sn_i18n::FluentValue::from(number)),
+                ("count", sn_i18n::FluentValue::from(count)),
+            ],
+        )
     }
 }
 

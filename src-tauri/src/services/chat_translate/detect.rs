@@ -19,13 +19,18 @@ const BUCKETS: usize = 16_384;
 const LETTER_WORTH_OUTSIDE_LATIN: usize = 3;
 
 /// Languages told apart by their script that no model covers yet, with their names.
-const UNSUPPORTED: &[(&str, &str)] = &[
-    ("ka", "Georgian"), ("hy", "Armenian"), ("am", "Amharic"), ("km", "Khmer"), ("lo", "Lao"), ("my", "Burmese"),
-    ("si", "Sinhala"), ("pa", "Punjabi"),
-];
-
-pub fn unsupported_name(code: &str) -> Option<&'static str> {
-    UNSUPPORTED.iter().find(|(c, _)| *c == code).map(|(_, name)| *name)
+pub fn unsupported_name(code: &str) -> Option<String> {
+    Some(crate::services::i18n::t(match code {
+        "ka" => "rs-chat-translate-lang-ka",
+        "hy" => "rs-chat-translate-lang-hy",
+        "am" => "rs-chat-translate-lang-am",
+        "km" => "rs-chat-translate-lang-km",
+        "lo" => "rs-chat-translate-lang-lo",
+        "my" => "rs-chat-translate-lang-my",
+        "si" => "rs-chat-translate-lang-si",
+        "pa" => "rs-chat-translate-lang-pa",
+        _ => return None,
+    }))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -311,7 +316,7 @@ mod tests {
             assert_eq!(guess.language(), language, "{line}");
             assert!(guess.by_script, "{line}");
         }
-        assert_eq!(unsupported_name("ka"), Some("Georgian"));
+        assert_eq!(unsupported_name("ka").as_deref(), Some("Georgian"));
     }
 
     #[test]

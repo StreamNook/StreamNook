@@ -77,7 +77,7 @@ export const NotifiedChannelsSheet: React.FC<{ open: boolean; onClose: () => voi
             setLine(
               (prev) =>
                 prev ?? {
-                  text: copyResultText(last),
+                  text: copyResultText(last, t),
                   copyId: last.added.length > 0 ? last.copy_id : null,
                 },
             );
@@ -91,7 +91,7 @@ export const NotifiedChannelsSheet: React.FC<{ open: boolean; onClose: () => voi
     };
 
     void load();
-  }, [open, muted]);
+  }, [open, muted, t]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -115,25 +115,25 @@ export const NotifiedChannelsSheet: React.FC<{ open: boolean; onClose: () => voi
     setCopying(false);
     if (result.ok) {
       setLine({
-        text: copyResultText(result.answer),
+        text: copyResultText(result.answer, t),
         copyId: result.answer.added.length > 0 ? result.answer.copy_id : null,
       });
     } else {
-      setLine({ text: copyErrorText(result.code), copyId: null });
+      setLine({ text: copyErrorText(result.code, t), copyId: null });
     }
-  }, []);
+  }, [t]);
 
   const onUndo = useCallback(async (copyId: number) => {
     setUndoing(true);
     const result = await undoTwitchBells(copyId);
     setUndoing(false);
-    setLine({ text: result.ok ? undoResultText(result.removed) : copyErrorText(result.code), copyId: null });
-  }, []);
+    setLine({ text: result.ok ? undoResultText(result.removed, t) : copyErrorText(result.code, t), copyId: null });
+  }, [t]);
 
   return (
     <MobileSheet open={open} onClose={onClose} title={t('m-notified-channels-sheet-title')}>
       <div className="flex flex-col gap-3 px-3.5 pb-3.5">
-        <p className="text-[12.5px] text-textSecondary leading-relaxed">{sheetIntro(mutedCount, rawLength)}</p>
+        <p className="text-[12.5px] text-textSecondary leading-relaxed">{sheetIntro(mutedCount, rawLength, t)}</p>
 
         <div className="flex flex-col gap-1.5">
           <button

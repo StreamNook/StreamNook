@@ -26,6 +26,7 @@ use crate::models::automations::{
     placeholders, provider_of_key, AccountRef, Action, AutomationPrefs, EventKind, Line, MatchMode, Rule, TextMatch,
     Trigger,
 };
+use crate::services::i18n::t;
 
 /// Every plain key and family: a kind of 1 to 16 lowercase letters or `_`, a
 /// colon, then 1 to 600 characters with no control characters. The same text
@@ -52,6 +53,16 @@ pub const MAX_SENDS: u32 = 20;
 pub const BUILD_FAILED: &str = "Couldn't build this rule's check with your other devices";
 /// Activity words for a Send whose chat has no room id yet.
 pub const NO_ROOM: &str = "Pick the channel again so StreamNook can find it";
+
+/// Localized activity words when a class's claim could not be built.
+pub fn build_failed_words() -> String {
+    t("rs-claims-build-failed")
+}
+
+/// Localized activity words for a Send whose chat has no room id yet.
+pub fn no_room_words() -> String {
+    t("rs-claims-no-room")
+}
 
 fn shape() -> &'static Regex {
     static SHAPE: OnceLock<Regex> = OnceLock::new();

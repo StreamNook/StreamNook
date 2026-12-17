@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notification channels -->
+    <string name="sn_channel_live_name">Kanäle gehen live</string>
+    <string name="sn_channel_live_desc">Ein Kanal, dem du folgst, hat einen Stream gestartet</string>
+    <string name="sn_channel_drops_name">Drops</string>
+    <string name="sn_channel_drops_desc">Belohnungen zum Abholen und Belohnungen, die für dich abgeholt wurden</string>
+    <string name="sn_channel_badges_name">Neue Abzeichen</string>
+    <string name="sn_channel_badges_desc">Ein neues globales Abzeichen ist verfügbar</string>
+    <string name="sn_channel_points_name">Kanalpunkte</string>
+    <string name="sn_channel_points_desc">Bonuskisten, die im Hintergrund eingesammelt wurden</string>
+    <string name="sn_channel_mentions_name">Erwähnungen und Antworten</string>
+    <string name="sn_channel_mentions_desc">Jemand hat dich in einem Chat erwähnt oder dir geantwortet</string>
+    <string name="sn_channel_whispers_name">Flüsternachrichten</string>
+    <string name="sn_channel_whispers_desc">Jemand hat dir auf Twitch geflüstert</string>
+    <string name="sn_channel_playback_name">Wiedergabe</string>
+    <string name="sn_channel_playback_desc">Mediensteuerung für den Stream, den du gerade hörst</string>
+
+    <!-- Picture-in-picture & media playback controls -->
+    <string name="sn_pip_mute">Stummschalten</string>
+    <string name="sn_pip_unmute">Ton einschalten</string>
+    <string name="sn_media_play">Abspielen</string>
+    <string name="sn_media_pause">Pause</string>
+    <string name="sn_media_stop">Stoppen</string>
+
+    <!-- Mentions, whispers & live notifications -->
+    <string name="sn_notify_you">Du</string>
+    <string name="sn_whisper_reply_action">Antworten</string>
+    <string name="sn_whisper_reply_failed_title">Deine Antwort an %1$s wurde nicht gesendet</string>
+    <string name="sn_whisper_reply_empty">Schreib eine Nachricht zum Senden.</string>
+    <string name="sn_whisper_reply_send_failed">Nachricht konnte nicht gesendet werden. Bitte versuch es erneut.</string>
+    <string name="sn_mention_subtext">Erwähnungen</string>
+    <string name="sn_mention_summary_chats">Aus %1$d Chats</string>
+    <string name="sn_streamnook_alert_title">%1$s (StreamNook) in #%2$s</string>
+    <string name="sn_notify_live_fallback_title">%1$s ist live</string>
+
+    <!-- Cast & TV screen mode -->
+    <string name="sn_cast_card_title_tv">Übertragung auf den Fernseher</string>
+    <string name="sn_cast_card_title_device">Übertragung auf %1$s</string>
+    <string name="sn_cast_card_subtitle_tv">%1$s, auf dem Fernseher</string>
+    <string name="sn_cast_card_subtitle_device">%1$s, auf %2$s</string>
+    <string name="sn_tv_fallback_name">TV</string>
+    <string name="sn_tv_error_refused">Der Fernseher nimmt das Bild nicht mehr an.</string>
+    <string name="sn_tv_error_playback">Der Fernseher konnte diesen Stream nicht abspielen.</string>
+
+    <!-- In-app sign-in & security check -->
+    <string name="sn_login_default_title">Bei Twitch anmelden</string>
+    <string name="sn_login_close">Schließen</string>
+    <string name="sn_login_checking_twitch">Wird bei Twitch geprüft…</string>
+</resources>

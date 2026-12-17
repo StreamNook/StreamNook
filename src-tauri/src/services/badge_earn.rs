@@ -8,9 +8,11 @@
 //! the badges no campaign describes: TwitchCon passes, clip and co-streamer
 //! badges, cheering, attending in person.
 
+use crate::services::i18n::t_args;
 use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::Serialize;
+use sn_i18n::FluentValue;
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -321,9 +323,9 @@ pub fn earn_guide(
 fn duration_phrase(minutes: u32) -> String {
     if minutes >= 60 && minutes % 60 == 0 {
         let h = minutes / 60;
-        format!("{h} {}", if h == 1 { "hour" } else { "hours" })
+        t_args("rs-badge-earn-hours", &[("count", FluentValue::from(i64::from(h)))])
     } else {
-        format!("{minutes} {}", if minutes == 1 { "minute" } else { "minutes" })
+        t_args("rs-badge-earn-minutes", &[("count", FluentValue::from(i64::from(minutes)))])
     }
 }
 
@@ -332,7 +334,13 @@ fn channel_list(channels: &[String]) -> String {
     match channels {
         [] => String::new(),
         [one] => one.clone(),
-        [rest @ .., last] => format!("{} or {last}", rest.join(", ")),
+        [rest @ .., last] => t_args(
+            "rs-badge-earn-or-list",
+            &[
+                ("rest", FluentValue::from(rest.join(", "))),
+                ("last", FluentValue::from(last.as_str())),
+            ],
+        ),
     }
 }
 
@@ -347,58 +355,246 @@ fn summary_sentence(earn: &EarnPath, category: Option<&str>) -> Option<String> {
         EarnStep::Watch { minutes: Some(m), days } => Some((*m, *days)),
         _ => None,
     });
-    if sub.is_none() && watch.is_none() {
-        return None;
-    }
     let channels = earn.channels.as_deref().unwrap_or(&[]);
 
-    // Where, with the preposition each verb takes: you watch OF a stream but ON
-    // a channel, and subscribe TO a streamer but ON a channel.
-    let (watch_where, sub_where) = match channels.len() {
-        0 => match category {
-            Some(cat) => (
-                format!("of any {cat} stream with Drops enabled"),
-                format!("to a streamer live in {cat}"),
-            ),
-            None => (
-                "of a participating stream".to_string(),
-                "to a participating streamer".to_string(),
-            ),
-        },
-        n => {
-            let on = match n {
-                1 => format!("on {}'s channel", channels[0]),
-                2 | 3 => format!("on {}", channel_list(channels)),
-                n => format!("on one of the {n} participating channels"),
+    match (sub, watch) {
+        (None, None) => None,
+        (None, Some((minutes, days))) => {
+            let duration = duration_phrase(minutes);
+            let days = i64::from(days.unwrap_or(0));
+            let sentence = match (channels.len(), category) {
+                (0, Some(cat)) => t_args(
+                    "rs-badge-earn-watch-cat",
+                    &[
+                        ("duration", FluentValue::from(duration.as_str())),
+                        ("category", FluentValue::from(cat)),
+                        ("days", FluentValue::from(days)),
+                    ],
+                ),
+                (0, None) => t_args(
+                    "rs-badge-earn-watch-participating",
+                    &[
+                        ("duration", FluentValue::from(duration.as_str())),
+                        ("days", FluentValue::from(days)),
+                    ],
+                ),
+                (1, None) => t_args(
+                    "rs-badge-earn-watch-one-channel",
+                    &[
+                        ("duration", FluentValue::from(duration.as_str())),
+                        ("channel", FluentValue::from(channels[0].as_str())),
+                        ("days", FluentValue::from(days)),
+                    ],
+                ),
+                (1, Some(cat)) => t_args(
+                    "rs-badge-earn-watch-one-channel-cat",
+                    &[
+                        ("duration", FluentValue::from(duration.as_str())),
+                        ("channel", FluentValue::from(channels[0].as_str())),
+                        ("category", FluentValue::from(cat)),
+                        ("days", FluentValue::from(days)),
+                    ],
+                ),
+                (2 | 3, None) => {
+                    let list = channel_list(channels);
+                    t_args(
+                        "rs-badge-earn-watch-channels",
+                        &[
+                            ("duration", FluentValue::from(duration.as_str())),
+                            ("channels", FluentValue::from(list.as_str())),
+                            ("days", FluentValue::from(days)),
+                        ],
+                    )
+                }
+                (2 | 3, Some(cat)) => {
+                    let list = channel_list(channels);
+                    t_args(
+                        "rs-badge-earn-watch-channels-cat",
+                        &[
+                            ("duration", FluentValue::from(duration.as_str())),
+                            ("channels", FluentValue::from(list.as_str())),
+                            ("category", FluentValue::from(cat)),
+                            ("days", FluentValue::from(days)),
+                        ],
+                    )
+                }
+                (n, None) => t_args(
+                    "rs-badge-earn-watch-many-channels",
+                    &[
+                        ("duration", FluentValue::from(duration.as_str())),
+                        ("channelCount", FluentValue::from(n as i64)),
+                        ("days", FluentValue::from(days)),
+                    ],
+                ),
+                (n, Some(cat)) => t_args(
+                    "rs-badge-earn-watch-many-channels-cat",
+                    &[
+                        ("duration", FluentValue::from(duration.as_str())),
+                        ("channelCount", FluentValue::from(n as i64)),
+                        ("category", FluentValue::from(cat)),
+                        ("days", FluentValue::from(days)),
+                    ],
+                ),
             };
-            let live = match (n, category) {
-                (_, None) => String::new(),
-                (1, Some(cat)) => format!(" while it streams {cat}"),
-                (_, Some(cat)) => format!(" while they stream {cat}"),
+            Some(sentence)
+        }
+        (Some(subs), None) => {
+            let subs = i64::from(subs);
+            let sentence = match (channels.len(), category) {
+                (0, Some(cat)) => t_args(
+                    "rs-badge-earn-sub-cat",
+                    &[
+                        ("subs", FluentValue::from(subs)),
+                        ("category", FluentValue::from(cat)),
+                    ],
+                ),
+                (0, None) => t_args(
+                    "rs-badge-earn-sub-participating",
+                    &[("subs", FluentValue::from(subs))],
+                ),
+                (1, None) => t_args(
+                    "rs-badge-earn-sub-one-channel",
+                    &[
+                        ("subs", FluentValue::from(subs)),
+                        ("channel", FluentValue::from(channels[0].as_str())),
+                    ],
+                ),
+                (1, Some(cat)) => t_args(
+                    "rs-badge-earn-sub-one-channel-cat",
+                    &[
+                        ("subs", FluentValue::from(subs)),
+                        ("channel", FluentValue::from(channels[0].as_str())),
+                        ("category", FluentValue::from(cat)),
+                    ],
+                ),
+                (2 | 3, None) => {
+                    let list = channel_list(channels);
+                    t_args(
+                        "rs-badge-earn-sub-channels",
+                        &[
+                            ("subs", FluentValue::from(subs)),
+                            ("channels", FluentValue::from(list.as_str())),
+                        ],
+                    )
+                }
+                (2 | 3, Some(cat)) => {
+                    let list = channel_list(channels);
+                    t_args(
+                        "rs-badge-earn-sub-channels-cat",
+                        &[
+                            ("subs", FluentValue::from(subs)),
+                            ("channels", FluentValue::from(list.as_str())),
+                            ("category", FluentValue::from(cat)),
+                        ],
+                    )
+                }
+                (n, None) => t_args(
+                    "rs-badge-earn-sub-many-channels",
+                    &[
+                        ("subs", FluentValue::from(subs)),
+                        ("channelCount", FluentValue::from(n as i64)),
+                    ],
+                ),
+                (n, Some(cat)) => t_args(
+                    "rs-badge-earn-sub-many-channels-cat",
+                    &[
+                        ("subs", FluentValue::from(subs)),
+                        ("channelCount", FluentValue::from(n as i64)),
+                        ("category", FluentValue::from(cat)),
+                    ],
+                ),
             };
-            (format!("{on}{live}"), format!("{on}{live}"))
+            Some(sentence)
         }
-    };
-
-    let mut sentence = String::new();
-    if let Some(n) = sub {
-        let what = if n > 1 { format!("{n} subs") } else { "a sub".to_string() };
-        sentence.push_str(&format!("Subscribe or gift {what} {sub_where}"));
-    }
-    if let Some((minutes, days)) = watch {
-        let how_long = duration_phrase(minutes);
-        let repeat = days.map(|d| format!(", on {d} different days")).unwrap_or_default();
-        if sentence.is_empty() {
-            sentence.push_str(&format!("Watch {how_long} {watch_where}{repeat}"));
-        } else {
-            sentence.push_str(&format!(", then watch {how_long}{repeat}"));
+        (Some(subs), Some((minutes, days))) => {
+            let subs = i64::from(subs);
+            let duration = duration_phrase(minutes);
+            let days = i64::from(days.unwrap_or(0));
+            let sentence = match (channels.len(), category) {
+                (0, Some(cat)) => t_args(
+                    "rs-badge-earn-sub-watch-cat",
+                    &[
+                        ("subs", FluentValue::from(subs)),
+                        ("category", FluentValue::from(cat)),
+                        ("duration", FluentValue::from(duration.as_str())),
+                        ("days", FluentValue::from(days)),
+                    ],
+                ),
+                (0, None) => t_args(
+                    "rs-badge-earn-sub-watch-participating",
+                    &[
+                        ("subs", FluentValue::from(subs)),
+                        ("duration", FluentValue::from(duration.as_str())),
+                        ("days", FluentValue::from(days)),
+                    ],
+                ),
+                (1, None) => t_args(
+                    "rs-badge-earn-sub-watch-one-channel",
+                    &[
+                        ("subs", FluentValue::from(subs)),
+                        ("channel", FluentValue::from(channels[0].as_str())),
+                        ("duration", FluentValue::from(duration.as_str())),
+                        ("days", FluentValue::from(days)),
+                    ],
+                ),
+                (1, Some(cat)) => t_args(
+                    "rs-badge-earn-sub-watch-one-channel-cat",
+                    &[
+                        ("subs", FluentValue::from(subs)),
+                        ("channel", FluentValue::from(channels[0].as_str())),
+                        ("category", FluentValue::from(cat)),
+                        ("duration", FluentValue::from(duration.as_str())),
+                        ("days", FluentValue::from(days)),
+                    ],
+                ),
+                (2 | 3, None) => {
+                    let list = channel_list(channels);
+                    t_args(
+                        "rs-badge-earn-sub-watch-channels",
+                        &[
+                            ("subs", FluentValue::from(subs)),
+                            ("channels", FluentValue::from(list.as_str())),
+                            ("duration", FluentValue::from(duration.as_str())),
+                            ("days", FluentValue::from(days)),
+                        ],
+                    )
+                }
+                (2 | 3, Some(cat)) => {
+                    let list = channel_list(channels);
+                    t_args(
+                        "rs-badge-earn-sub-watch-channels-cat",
+                        &[
+                            ("subs", FluentValue::from(subs)),
+                            ("channels", FluentValue::from(list.as_str())),
+                            ("category", FluentValue::from(cat)),
+                            ("duration", FluentValue::from(duration.as_str())),
+                            ("days", FluentValue::from(days)),
+                        ],
+                    )
+                }
+                (n, None) => t_args(
+                    "rs-badge-earn-sub-watch-many-channels",
+                    &[
+                        ("subs", FluentValue::from(subs)),
+                        ("channelCount", FluentValue::from(n as i64)),
+                        ("duration", FluentValue::from(duration.as_str())),
+                        ("days", FluentValue::from(days)),
+                    ],
+                ),
+                (n, Some(cat)) => t_args(
+                    "rs-badge-earn-sub-watch-many-channels-cat",
+                    &[
+                        ("subs", FluentValue::from(subs)),
+                        ("channelCount", FluentValue::from(n as i64)),
+                        ("category", FluentValue::from(cat)),
+                        ("duration", FluentValue::from(duration.as_str())),
+                        ("days", FluentValue::from(days)),
+                    ],
+                ),
+            };
+            Some(sentence)
         }
     }
-    sentence.push('.');
-    if sub.is_some() {
-        sentence.push_str(" Prime subs do not count.");
-    }
-    Some(sentence)
 }
 
 #[cfg(test)]

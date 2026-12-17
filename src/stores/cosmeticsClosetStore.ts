@@ -13,8 +13,9 @@ import type {
   ClosetTwitchBadge,
   CosmeticLook,
 } from '../types/cosmeticCloset';
-import type { ExternalPickerView, NamedChatColor, StreamNookPickerView } from '../types/profileView';
+import type { ExternalPickerView, StreamNookPickerView } from '../types/profileView';
 import { usePicksStore } from '../mobile/profile/picksStore';
+import type { TranslateFn } from '../i18n';
 
 export type {
   ClosetAppliedSlot,
@@ -28,22 +29,28 @@ export type {
 
 export const MAX_CLOSET_LOOKS = 25;
 
-export const NAMED_TWITCH_CHAT_COLORS: readonly NamedChatColor[] = [
-  { label: 'Blue', value: 'blue', hex: '#0000ff' },
-  { label: 'Blue Violet', value: 'blue_violet', hex: '#8a2be2' },
-  { label: 'Cadet Blue', value: 'cadet_blue', hex: '#5f9ea0' },
-  { label: 'Chocolate', value: 'chocolate', hex: '#d2691e' },
-  { label: 'Coral', value: 'coral', hex: '#ff7f50' },
-  { label: 'Dodger Blue', value: 'dodger_blue', hex: '#1e90ff' },
-  { label: 'Firebrick', value: 'firebrick', hex: '#b22222' },
-  { label: 'Golden Rod', value: 'golden_rod', hex: '#daa520' },
-  { label: 'Green', value: 'green', hex: '#008000' },
-  { label: 'Hot Pink', value: 'hot_pink', hex: '#ff69b4' },
-  { label: 'Orange Red', value: 'orange_red', hex: '#ff4500' },
-  { label: 'Red', value: 'red', hex: '#ff0000' },
-  { label: 'Sea Green', value: 'sea_green', hex: '#2e8b57' },
-  { label: 'Spring Green', value: 'spring_green', hex: '#00ff7f' },
-  { label: 'Yellow Green', value: 'yellow_green', hex: '#9acd32' },
+export interface NamedChatColorEntry {
+  labelKey: string;
+  value: string;
+  hex: string;
+}
+
+export const NAMED_TWITCH_CHAT_COLORS: readonly NamedChatColorEntry[] = [
+  { labelKey: 'cosmetics-closet-store-color-blue', value: 'blue', hex: '#0000ff' },
+  { labelKey: 'cosmetics-closet-store-color-blue-violet', value: 'blue_violet', hex: '#8a2be2' },
+  { labelKey: 'cosmetics-closet-store-color-cadet-blue', value: 'cadet_blue', hex: '#5f9ea0' },
+  { labelKey: 'cosmetics-closet-store-color-chocolate', value: 'chocolate', hex: '#d2691e' },
+  { labelKey: 'cosmetics-closet-store-color-coral', value: 'coral', hex: '#ff7f50' },
+  { labelKey: 'cosmetics-closet-store-color-dodger-blue', value: 'dodger_blue', hex: '#1e90ff' },
+  { labelKey: 'cosmetics-closet-store-color-firebrick', value: 'firebrick', hex: '#b22222' },
+  { labelKey: 'cosmetics-closet-store-color-golden-rod', value: 'golden_rod', hex: '#daa520' },
+  { labelKey: 'cosmetics-closet-store-color-green', value: 'green', hex: '#008000' },
+  { labelKey: 'cosmetics-closet-store-color-hot-pink', value: 'hot_pink', hex: '#ff69b4' },
+  { labelKey: 'cosmetics-closet-store-color-orange-red', value: 'orange_red', hex: '#ff4500' },
+  { labelKey: 'cosmetics-closet-store-color-red', value: 'red', hex: '#ff0000' },
+  { labelKey: 'cosmetics-closet-store-color-sea-green', value: 'sea_green', hex: '#2e8b57' },
+  { labelKey: 'cosmetics-closet-store-color-spring-green', value: 'spring_green', hex: '#00ff7f' },
+  { labelKey: 'cosmetics-closet-store-color-yellow-green', value: 'yellow_green', hex: '#9acd32' },
 ];
 
 export function normalizeTwitchChatColor(raw: string): string {
@@ -51,7 +58,7 @@ export function normalizeTwitchChatColor(raw: string): string {
   if (!trimmed) return '';
   const lower = trimmed.toLowerCase();
   for (const named of NAMED_TWITCH_CHAT_COLORS) {
-    if (lower === named.hex || lower === named.value || lower === named.label.toLowerCase()) {
+    if (lower === named.hex || lower === named.value || lower === named.value.replace(/_/g, ' ')) {
       return named.value;
     }
   }
@@ -64,7 +71,7 @@ export function twitchChatColorHex(raw: string | null | undefined): string | nul
   if (!trimmed) return null;
   const lower = trimmed.toLowerCase();
   for (const named of NAMED_TWITCH_CHAT_COLORS) {
-    if (lower === named.value || lower === named.hex || lower === named.label.toLowerCase()) {
+    if (lower === named.value || lower === named.hex || lower === named.value.replace(/_/g, ' ')) {
       return named.hex;
     }
   }
@@ -72,14 +79,14 @@ export function twitchChatColorHex(raw: string | null | undefined): string | nul
   return null;
 }
 
-export function twitchChatColorLabel(raw: string | null | undefined): string | null {
+export function twitchChatColorLabel(raw: string | null | undefined, t: TranslateFn): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
   const lower = trimmed.toLowerCase();
   for (const named of NAMED_TWITCH_CHAT_COLORS) {
-    if (lower === named.value || lower === named.hex || lower === named.label.toLowerCase()) {
-      return named.label;
+    if (lower === named.value || lower === named.hex || lower === named.value.replace(/_/g, ' ')) {
+      return t(named.labelKey);
     }
   }
   return trimmed;
@@ -177,46 +184,47 @@ export function diagnoseLookIssues(
   look: CosmeticLook,
   ext: ExternalPickerView | null,
   sn: StreamNookPickerView | null,
+  t: TranslateFn,
   opts?: { isMember?: boolean },
 ): ClosetLookIssue[] {
   const issues: ClosetLookIssue[] = [];
 
   if (look.seventvPaint.mode !== 'keep' && ext) {
     if (!ext.seventv_signed_in) {
-      issues.push({ slot: 'seventv_paint', label: 'Connect 7TV' });
+      issues.push({ slot: 'seventv_paint', label: t('cosmetics-closet-store-issue-connect-seventv') });
     } else if (look.seventvPaint.mode === 'set') {
       const targetId = look.seventvPaint.value.id;
       const found = ext.paints.find((p) => p.id === targetId);
       if (!found) {
-        issues.push({ slot: 'seventv_paint', label: 'No longer owned' });
+        issues.push({ slot: 'seventv_paint', label: t('cosmetics-closet-store-issue-no-longer-owned') });
       } else if (found.cannot_wear) {
-        issues.push({ slot: 'seventv_paint', label: '7TV sub required' });
+        issues.push({ slot: 'seventv_paint', label: t('cosmetics-closet-store-issue-seventv-sub-required') });
       }
     }
   }
 
   if (look.seventvBadge.mode !== 'keep' && ext) {
     if (!ext.seventv_signed_in) {
-      issues.push({ slot: 'seventv_badge', label: 'Connect 7TV' });
+      issues.push({ slot: 'seventv_badge', label: t('cosmetics-closet-store-issue-connect-seventv') });
     } else if (look.seventvBadge.mode === 'set') {
       const targetId = look.seventvBadge.value.id;
       const found = ext.seventv_badges.find((b) => b.badge.id === targetId);
       if (!found) {
-        issues.push({ slot: 'seventv_badge', label: 'No longer owned' });
+        issues.push({ slot: 'seventv_badge', label: t('cosmetics-closet-store-issue-no-longer-owned') });
       } else if (found.cannot_wear) {
-        issues.push({ slot: 'seventv_badge', label: '7TV sub required' });
+        issues.push({ slot: 'seventv_badge', label: t('cosmetics-closet-store-issue-seventv-sub-required') });
       }
     }
   }
 
   if (look.twitchBadge.mode === 'set' && ext) {
     if (!ext.drops_signed_in) {
-      issues.push({ slot: 'twitch_badge', label: 'Drops sign-in needed' });
+      issues.push({ slot: 'twitch_badge', label: t('cosmetics-closet-store-issue-drops-sign-in') });
     } else if (ext.twitch_selectable.length > 0) {
       const { setId, version } = look.twitchBadge.value;
       const owned = ext.twitch_selectable.some((b) => b.id === setId && b.version === version);
       if (!owned) {
-        issues.push({ slot: 'twitch_badge', label: 'No longer owned' });
+        issues.push({ slot: 'twitch_badge', label: t('cosmetics-closet-store-issue-no-longer-owned') });
       }
     }
   }
@@ -224,11 +232,11 @@ export function diagnoseLookIssues(
   if (look.streamnookBadge.mode === 'set') {
     const isMember = opts?.isMember ?? (sn ? sn.badges.length > 0 : true);
     if (!isMember) {
-      issues.push({ slot: 'streamnook_badge', label: 'Membership required' });
+      issues.push({ slot: 'streamnook_badge', label: t('cosmetics-closet-store-issue-membership-required') });
     } else if (sn && sn.badges.length > 0) {
       const slug = look.streamnookBadge.value;
       if (!sn.badges.some((b) => b.slug === slug)) {
-        issues.push({ slot: 'streamnook_badge', label: 'No longer owned' });
+        issues.push({ slot: 'streamnook_badge', label: t('cosmetics-closet-store-issue-no-longer-owned') });
       }
     }
   }
@@ -290,12 +298,12 @@ export function wornLookId(
 }
 
 /** A name for the look worn now, for anyone who saves it without typing one. */
-export function suggestLookName(looks: readonly CosmeticLook[], ext: ExternalPickerView | null): string {
+export function suggestLookName(looks: readonly CosmeticLook[], ext: ExternalPickerView | null, t: TranslateFn): string {
   const base = (
     ext?.paints.find((p) => p.worn)?.name ||
     ext?.seventv_badges.find((b) => b.worn)?.badge.title ||
     ext?.twitch_selectable.find((b) => b.is_selected)?.title ||
-    'My look'
+    t('cosmetics-closet-store-default-look-name')
   ).slice(0, 36);
   const taken = new Set(looks.map((look) => look.name));
   let name = base;
@@ -413,26 +421,26 @@ export function applyClosetResultToLocalCaches(result: ClosetApplyResult): void 
   }
 }
 
-export function formatClosetApplySummary(result: ClosetApplyResult): {
+export function formatClosetApplySummary(result: ClosetApplyResult, t: TranslateFn): {
   kind: 'success' | 'warning' | 'error';
   message: string;
 } {
   if (result.failed.length === 0) {
     if (result.applied.length === 0) {
-      return { kind: 'success', message: `${result.lookName} had nothing to change.` };
+      return { kind: 'success', message: t('cosmetics-closet-store-apply-nothing', { name: result.lookName }) };
     }
-    return { kind: 'success', message: `Applied "${result.lookName}".` };
+    return { kind: 'success', message: t('cosmetics-closet-store-apply-success', { name: result.lookName }) };
   }
   const reasons = result.failed.map((f) => f.message).join(' ');
   if (result.applied.length > 0) {
     return {
       kind: 'warning',
-      message: `Applied part of "${result.lookName}". ${reasons}`,
+      message: t('cosmetics-closet-store-apply-partial', { name: result.lookName, reasons }),
     };
   }
   return {
     kind: 'error',
-    message: `Could not apply "${result.lookName}". ${reasons}`,
+    message: t('cosmetics-closet-store-apply-failed', { name: result.lookName, reasons }),
   };
 }
 

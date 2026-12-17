@@ -3,6 +3,7 @@
 //! and saved like any other.
 
 use serde::Serialize;
+use sn_i18n::FluentValue;
 use sn_mention_rule::judge::KNOWN_BOTS;
 
 use super::compile::summarize;
@@ -10,37 +11,88 @@ use crate::models::automations::{
     AccountRef, Action, BadgeLeg, BadgeLink, ChannelScope, Conditions, EventKind, Limits, Line, LinkFallback, LinkPreset,
     Pick, Rule, Trigger,
 };
+use crate::services::i18n::{t, t_args};
 
-/// (id, name, description), in the order the page lists them.
-const TEMPLATES: &[(&str, &str, &str)] = &[
-    ("away-reply", "Away reply", "Answers people who mention you while you're away on this device"),
-    ("welcome", "Welcome first-timers", "Says hello to someone's first message in your chat while you're live"),
-    ("raid-thanks", "Raid thanks", "Thanks a raider and welcomes their viewers"),
-    ("sub-thanks", "Sub and gift thanks", "Thanks new subs, resubs and gifted subs"),
-    ("badge-news", "Badge news", "Posts each new Twitch badge in your chat while you're live"),
-    (
-        "friend-live",
-        "Friend goes live",
-        "Shows you a card when a channel you pick goes live. Your go-live alerts still show as before",
-    ),
-];
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Starter {
+    AwayReply,
+    Welcome,
+    RaidThanks,
+    SubThanks,
+    BadgeNews,
+    FriendLive,
+}
+
+impl Starter {
+    const ALL: &'static [Starter] = &[
+        Starter::AwayReply,
+        Starter::Welcome,
+        Starter::RaidThanks,
+        Starter::SubThanks,
+        Starter::BadgeNews,
+        Starter::FriendLive,
+    ];
+
+    fn id(self) -> &'static str {
+        match self {
+            Starter::AwayReply => "away-reply",
+            Starter::Welcome => "welcome",
+            Starter::RaidThanks => "raid-thanks",
+            Starter::SubThanks => "sub-thanks",
+            Starter::BadgeNews => "badge-news",
+            Starter::FriendLive => "friend-live",
+        }
+    }
+
+    fn from_id(id: &str) -> Option<Starter> {
+        Self::ALL.iter().copied().find(|s| s.id() == id)
+    }
+
+    fn name_key(self) -> &'static str {
+        match self {
+            Starter::AwayReply => "settings-desc-away-reply-974b",
+            Starter::Welcome => "settings-desc-welcome-first-timers-9e36",
+            Starter::RaidThanks => "settings-desc-raid-thanks-969a",
+            Starter::SubThanks => "settings-desc-sub-and-gift-thanks-4c97",
+            Starter::BadgeNews => "settings-desc-badge-news-174f",
+            Starter::FriendLive => "settings-desc-friend-goes-live-77a1",
+        }
+    }
+
+    fn desc_key(self) -> &'static str {
+        match self {
+            Starter::AwayReply => "settings-desc-answers-people-who-mention-you-e72d",
+            Starter::Welcome => "settings-desc-says-hello-to-someones-first-f397",
+            Starter::RaidThanks => "settings-desc-thanks-a-raider-and-welcomes-0de3",
+            Starter::SubThanks => "settings-desc-thanks-new-subs-resubs-and-98a0",
+            Starter::BadgeNews => "settings-desc-posts-each-new-twitch-badge-700f",
+            Starter::FriendLive => "settings-desc-shows-you-a-card-when-676e",
+        }
+    }
+}
 
 /// One template as the page lists it.
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct TemplateView {
     pub id: &'static str,
-    pub name: &'static str,
-    pub description: &'static str,
+    pub name: String,
+    pub description: String,
     /// The rule's summary line.
     pub summary: String,
 }
 
 pub fn templates() -> Vec<TemplateView> {
-    TEMPLATES
+    Starter::ALL
         .iter()
-        .filter_map(|&(id, name, description)| {
+        .filter_map(|&starter| {
+            let id = starter.id();
             let rule = template_rule(id, &AccountRef::default(), 0)?;
-            Some(TemplateView { id, name, description, summary: summarize(&rule) })
+            Some(TemplateView {
+                id,
+                name: t(starter.name_key()),
+                description: t(starter.desc_key()),
+                summary: summarize(&rule),
+            })
         })
         .collect()
 }
@@ -49,13 +101,13 @@ pub fn templates() -> Vec<TemplateView> {
 /// `primary`, with `origin` naming the template. None for an unknown id. The
 /// caller gives it its ids and checks it with `validate`.
 pub fn template_rule(id: &str, primary: &AccountRef, now_ms: i64) -> Option<Rule> {
-    let &(_, name, _) = TEMPLATES.iter().find(|(t, _, _)| *t == id)?;
+    let starter = Starter::from_id(id)?;
     let bots = || KNOWN_BOTS.iter().map(|b| b.to_string()).collect::<Vec<_>>();
     let line = |text: &str| Line { id: String::new(), text: text.to_string() };
     let reply = |text: &str| Action::Reply { id: String::new(), texts: vec![line(text)], pick: Pick::Random, thread: false };
     let send = |text: &str| Action::Send { id: String::new(), to: None, texts: vec![line(text)], pick: Pick::Random };
     let mut rule = Rule {
-        name: name.to_string(),
+        name: t(starter.name_key()),
         enabled: true,
         live: false,
         owner: primary.clone(),
@@ -121,7 +173,7 @@ pub fn template_rule(id: &str, primary: &AccountRef, now_ms: i64) -> Option<Rule
             rule.limits = Limits { rule_cooldown_seconds: 0, user_cooldown_seconds: 0, ..Limits::default() };
             rule.actions = vec![Action::Notify {
                 id: String::new(),
-                title: "{channel} is live".to_string(),
+                title: t_args("rs-templates-friend-live-title", &[("channel", FluentValue::from("{channel}"))]),
                 body: "{title}".to_string(),
                 toast: true,
                 system: false,
@@ -196,5 +248,16 @@ mod tests {
         let view = templates().into_iter().find(|t| t.id == "friend-live").unwrap();
         assert!(view.description.contains("go-live alerts still show as before"));
         assert!(view.summary.starts_with("When a channel you pick goes live"));
+    }
+
+    #[test]
+    fn starter_keys_resolve_in_all_locales() {
+        for &locale in sn_i18n::LocaleId::ALL {
+            let tr = sn_i18n::Translator::new(locale);
+            for &starter in Starter::ALL {
+                assert!(tr.try_t(starter.name_key()).is_some(), "{locale:?} missing {}", starter.name_key());
+                assert!(tr.try_t(starter.desc_key()).is_some(), "{locale:?} missing {}", starter.desc_key());
+            }
+        }
     }
 }

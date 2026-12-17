@@ -134,7 +134,7 @@ function StreamerPop({
     const about = known ?? late;
     const picture = about?.profile_image_url || avatar;
     const bio = about?.description?.trim();
-    const uptime = formatStreamUptime(stream.started_at);
+    const uptime = formatStreamUptime(stream.started_at, t);
     const facts = [
         about?.follower_count != null
             ? t('card-hovers-followers', { count: about.follower_count, shown: formatViewerCount(about.follower_count) })

@@ -219,7 +219,7 @@ function CommandPaletteDialog() {
     const seq = ++searchSeqRef.current;
     if (!isOpen || queryKey.length < 2) return;
     const timer = window.setTimeout(() => {
-      void searchAllChannels(queryKey, (partial) => {
+      void searchAllChannels(queryKey, t, (partial) => {
         if (!mountedRef.current || searchSeqRef.current !== seq) return;
         setChannelResultsRaw({ forQuery: queryKey, items: partial });
       }).then((finalItems) => {
@@ -232,7 +232,7 @@ function CommandPaletteDialog() {
       window.clearTimeout(timer);
       searchSeqRef.current += 1;
     };
-  }, [queryKey, isOpen]);
+  }, [queryKey, isOpen, t]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -240,7 +240,7 @@ function CommandPaletteDialog() {
     if (query.trim().length < 2) return;
     categoryDebounceRef.current = setTimeout(() => {
       const issued = query.trim();
-      void searchTwitchCategories(issued).then((items) => {
+      void searchTwitchCategories(issued, t).then((items) => {
         if (!mountedRef.current) return;
         if (queryRef.current.trim() === issued) setCategoryResults({ forQuery: issued, items });
       });
@@ -248,7 +248,7 @@ function CommandPaletteDialog() {
     return () => {
       if (categoryDebounceRef.current) clearTimeout(categoryDebounceRef.current);
     };
-  }, [query, isOpen]);
+  }, [query, isOpen, t]);
 
   // Debounced Twitch tag search
   useEffect(() => {
@@ -257,7 +257,7 @@ function CommandPaletteDialog() {
     if (query.trim().length < 2) return;
     tagDebounceRef.current = setTimeout(() => {
       const issued = query.trim();
-      void searchStreamTags(issued).then((items) => {
+      void searchStreamTags(issued, t).then((items) => {
         if (!mountedRef.current) return;
         if (queryRef.current.trim() === issued) setTagResults({ forQuery: issued, items });
       });
@@ -265,16 +265,17 @@ function CommandPaletteDialog() {
     return () => {
       if (tagDebounceRef.current) clearTimeout(tagDebounceRef.current);
     };
-  }, [query, isOpen]);
+  }, [query, isOpen, t]);
 
   const sections = useMemo<RenderSection[]>(() => {
     if (!isOpen) return [];
     void installedPluginsVersion;
     void pluginCatalogVersion;
-    const followed = getFollowedItems(followedStreams, liveByKey);
-    const chatters = getRecentChatterItems(chatUsersVersion);
+    void localeRevision;
+    const followed = getFollowedItems(t, followedStreams, liveByKey);
+    const chatters = getRecentChatterItems(t, chatUsersVersion);
     const staticItems = getStaticItems(
-      localeRevision,
+      t,
       {
         favoriteIds: snippetFavoritesVersion,
         aliases: snippetAliasesVersion,
@@ -301,7 +302,7 @@ function CommandPaletteDialog() {
         } else {
           const snap = recentChannelsById.get(id);
           if (snap) {
-            const hydrated = recentChannelToItem(snap);
+            const hydrated = recentChannelToItem(snap, t);
             resolved = followedByDedupeKey.get(channelDedupeKey(hydrated)) ?? hydrated;
           }
         }
@@ -379,7 +380,7 @@ function CommandPaletteDialog() {
       return grouped;
     }
 
-    const directUrlItem = directChannelUrlItem(query);
+    const directUrlItem = directChannelUrlItem(query, t);
     const pool: PaletteItem[] = [
       ...staticItems,
       ...followed,

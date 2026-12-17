@@ -20,7 +20,9 @@
 use crate::models::drops::{DropCampaign, TimeBasedDrop};
 use crate::services::badge_standing::CatalogueBadge;
 use crate::services::drops_overview::badge_key;
+use crate::services::i18n;
 use crate::services::reward_drops::TrackGroup;
+use sn_i18n::FluentValue;
 use anyhow::{anyhow, Result};
 use log::{debug, info, warn};
 use once_cell::sync::Lazy;
@@ -218,7 +220,7 @@ pub(crate) fn build_board(
                     let blocked_by = match (current, &base, open) {
                         (_, _, Some(true)) => None,
                         (Some(0), Some(b), _) if !b.owned => Some(b.title.clone()),
-                        (Some(0), None, Some(false)) => Some(UNCONFIRMED_WORDS.to_string()),
+                        (Some(0), None, Some(false)) => Some(i18n::t("rs-evolution-first-form")),
                         _ => None,
                     };
                     let minutes_today = current.map_or(0, |i| open_day_minutes(stage_drops[i], now_ms));
@@ -476,9 +478,16 @@ fn closed_in(c: &DropCampaign, badges: &BadgeIndex, now_ms: i64) -> HashMap<Stri
 
 /// What a tier closed to new starts shows: "Could only be started until Oct 24".
 pub fn closed_words(start_by_ms: i64) -> String {
+    use chrono::Datelike;
     match chrono::DateTime::<chrono::Utc>::from_timestamp_millis(start_by_ms) {
-        Some(at) => format!("Could only be started until {}", at.format("%b %-d")),
-        None => "Can't be started anymore".to_string(),
+        Some(at) => i18n::t_args(
+            "rs-evolution-closed-until",
+            &[
+                ("month", FluentValue::from(at.month())),
+                ("day", FluentValue::from(at.day())),
+            ],
+        ),
+        None => i18n::t("rs-evolution-closed-anymore"),
     }
 }
 
@@ -562,7 +571,7 @@ pub(crate) fn stage_words(stages: HashMap<String, String>) -> HashMap<String, St
 /// evolution stage keeps its own words. Pure.
 pub(crate) fn with_held_back(mut locked: HashMap<String, String>, campaigns: &[DropCampaign]) -> HashMap<String, String> {
     for id in crate::services::reward_drops::held_back(campaigns) {
-        locked.entry(id).or_insert_with(|| OTHER_REWARDS_WORDS.to_string());
+        locked.entry(id).or_insert_with(|| i18n::t("rs-evolution-needs-other-rewards"));
     }
     locked
 }
@@ -571,8 +580,8 @@ pub(crate) fn with_held_back(mut locked: HashMap<String, String>, campaigns: &[D
 /// the earlier rewards when more than one is unclaimed.
 pub fn needs_first_words(unclaimed: &[String]) -> String {
     match unclaimed {
-        [one] => format!("Needs {one} first"),
-        _ => "Needs the earlier rewards first".to_string(),
+        [one] => i18n::t_args("rs-evolution-needs-one-first", &[("name", FluentValue::from(one.as_str()))]),
+        _ => i18n::t("rs-evolution-needs-earlier-rewards"),
     }
 }
 
@@ -629,10 +638,10 @@ pub async fn locked_rewards(app: &crate::rt::AppHandle) -> HashMap<String, Strin
 
 /// The words a locked evolution stage shows: "Needs the Gastly badge first".
 pub fn locked_words(needs: &str) -> String {
-    if needs == UNCONFIRMED_WORDS {
-        return format!("Needs {needs}");
+    if needs == UNCONFIRMED_WORDS || needs == i18n::t("rs-evolution-first-form") {
+        return i18n::t("rs-evolution-needs-first-form");
     }
-    format!("Needs the {needs} badge first")
+    i18n::t_args("rs-evolution-needs-badge-first", &[("name", FluentValue::from(needs))])
 }
 
 /// A line's stages in evolution order, as indices into `titles` (Twitch's
@@ -1052,7 +1061,7 @@ pub async fn equip(app: &crate::rt::AppHandle, track: &str, lane: &str) -> Resul
     use tauri::{Emitter, Manager};
     let state = app
         .try_state::<crate::models::settings::AppState>()
-        .ok_or_else(|| "Drops are still starting. Try again in a moment.".to_string())?;
+        .ok_or_else(|| i18n::t("rs-evolution-drops-starting"))?;
     let answer = {
         let service = state.drops_service.lock().await;
         service
@@ -1063,17 +1072,17 @@ pub async fn equip(app: &crate::rt::AppHandle, track: &str, lane: &str) -> Resul
             .await
             .map_err(|e| {
                 warn!("[Evolution] equip failed: {}", e);
-                "Couldn't reach Twitch. Try again in a moment.".to_string()
+                i18n::t("rs-evolution-could-not-reach-twitch")
             })?
     };
     if answer["errors"].as_array().is_some_and(|e| !e.is_empty()) || answer["data"]["setTrackSelection"].is_null() {
         warn!("[Evolution] equip refused: {}", answer["errors"]);
-        return Err("Twitch didn't accept that. Try again in a moment.".to_string());
+        return Err(i18n::t("rs-evolution-twitch-refused"));
     }
     let code = &answer["data"]["setTrackSelection"]["error"];
     if !code.is_null() {
         warn!("[Evolution] equip refused with {}", code);
-        return Err("Twitch didn't accept that Pokémon right now.".to_string());
+        return Err(i18n::t("rs-evolution-twitch-refused-pokemon"));
     }
     if let Ok(mut c) = SELECTIONS.lock() {
         let map = c.get_or_insert_with(|| (Instant::now(), HashMap::new()));

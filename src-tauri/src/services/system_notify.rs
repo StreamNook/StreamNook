@@ -38,6 +38,7 @@ use sha2::{Digest, Sha256};
 
 use crate::commands::notification_mirror::{MirroredNotice, NoticeAction};
 use crate::rt::AppHandle;
+use crate::services::i18n::t;
 
 const IMAGE_DIR: &str = "notification-images";
 const IMAGE_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
@@ -466,7 +467,8 @@ pub(crate) fn toast_xml(
             xml_escape(&reply.placeholder())
         ));
         actions.push_str(&format!(
-            "<action content=\"Send\" arguments=\"{}\" activationType=\"foreground\" hint-inputId=\"{REPLY_INPUT}\"/>",
+            "<action content=\"{}\" arguments=\"{}\" activationType=\"foreground\" hint-inputId=\"{REPLY_INPUT}\"/>",
+            xml_escape(&t("rs-system-notify-send")),
             xml_escape(&send)
         ));
         count += 1;

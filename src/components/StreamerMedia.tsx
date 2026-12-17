@@ -245,7 +245,7 @@ export default function StreamerMedia({
           )
         }
         channel={{ name: clip.broadcaster_name, avatarUrl: channelAvatarUrl, sevenTvId: sevenTvIdForStream({ user_id: broadcasterId }), partner: channelPartner }}
-        trailing={formatCardDate(clip.created_at)}
+        trailing={formatCardDate(clip.created_at, fmt)}
         category={category}
         note={t('streamer-media-clipped-by', { name: clip.creator_name })}
         onClick={() => openClipModal(clip.url, { ...clip, clip_source: clipSourceOf(clip) })}
@@ -265,7 +265,7 @@ export default function StreamerMedia({
       lengthSeconds={video.length_seconds}
       status={video.status}
       channel={{ name: video.user_name, avatarUrl: channelAvatarUrl, sevenTvId: sevenTvIdForStream({ user_id: broadcasterId }), partner: channelPartner }}
-      trailing={formatCardDate(video.created_at)}
+      trailing={formatCardDate(video.created_at, fmt)}
       category={video.game_name}
       onClick={() => {
         setProfileModalUser(null);

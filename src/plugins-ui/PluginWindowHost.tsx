@@ -31,12 +31,13 @@ import {
   OLED_THEME_ID,
 } from '../themes';
 import streamNookLogoUrl from '../assets/streamnook-logo-128.webp';
+import { useT } from '../i18n';
 import { loadWindowSurface } from './loader';
 
 interface WindowRoute {
   pluginId: string;
   surface: string;
-  title: string;
+  title: string | null;
 }
 
 /** Parses `#/plugin/<pluginId>/<surface>?title=...`. */
@@ -47,16 +48,17 @@ function parseRoute(hash: string): WindowRoute | null {
   return {
     pluginId: decodeURIComponent(match[1]),
     surface: decodeURIComponent(match[2]),
-    title: params.get('title') ?? 'Plugin',
+    title: params.get('title'),
   };
 }
 
 export const PluginWindowHost = () => {
+  const t = useT();
   const route = useMemo(() => parseRoute(window.location.hash), []);
   const settings = useAppStore((s) => s.settings);
   const [pinned, setPinned] = useState(false);
   const [Surface, setSurface] = useState<React.ComponentType | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadErrorKey, setLoadErrorKey] = useState<'plugin-window-host-no-surface' | 'plugin-window-host-load-failed' | null>(null);
 
   // Hydrate settings (this window's store boots empty) and keep them fresh
   // when any other window saves.
@@ -119,12 +121,12 @@ export const PluginWindowHost = () => {
         if (result.Component) {
           setSurface(() => result.Component);
         } else {
-          setLoadError('This plugin does not provide a window surface.');
+          setLoadErrorKey('plugin-window-host-no-surface');
         }
       })
       .catch((err) => {
         Logger.error('[PluginWindow] surface load failed:', err);
-        if (!cancelled) setLoadError('The plugin failed to load.');
+        if (!cancelled) setLoadErrorKey('plugin-window-host-load-failed');
       });
     return () => {
       cancelled = true;
@@ -159,11 +161,11 @@ export const PluginWindowHost = () => {
             draggable={false}
           />
           <span className="text-xs font-semibold tracking-wide text-textSecondary">
-            {route?.title ?? 'Plugin'}
+            {route?.title ?? t('plugin-window-host-default-title')}
           </span>
         </div>
         <div className="flex space-x-1" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-          <Tooltip content={pinned ? 'Unpin from top' : 'Keep on top'} delay={200}>
+          <Tooltip content={pinned ? t('plugin-window-host-unpin') : t('plugin-window-host-keep-on-top')} delay={200}>
             <button
               type="button"
               onClick={() => void togglePin()}
@@ -176,7 +178,7 @@ export const PluginWindowHost = () => {
               {pinned ? <PinOff size={14} /> : <Pin size={14} />}
             </button>
           </Tooltip>
-          <Tooltip content="Minimize" delay={200}>
+          <Tooltip content={t('plugin-window-host-minimize')} delay={200}>
             <button
               type="button"
               onClick={minimize}
@@ -186,7 +188,7 @@ export const PluginWindowHost = () => {
               <Minus size={14} />
             </button>
           </Tooltip>
-          <Tooltip content="Close" delay={200}>
+          <Tooltip content={t('common-close')} delay={200}>
             <button
               type="button"
               onClick={close}
@@ -205,7 +207,7 @@ export const PluginWindowHost = () => {
           <Surface />
         ) : (
           <div className="flex h-full items-center justify-center px-6 text-center">
-            <p className="text-xs text-textMuted">{loadError ?? 'Loading...'}</p>
+            <p className="text-xs text-textMuted">{loadErrorKey ? t(loadErrorKey) : t('common-loading')}</p>
           </div>
         )}
       </div>

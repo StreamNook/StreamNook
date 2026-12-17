@@ -15,6 +15,7 @@ use super::badges::{self, badge_value, BadgeInfo, BadgeSeen};
 use super::facts::{EventFacts, Facts, MESSAGE_VAR_CHARS};
 use crate::models::automations::{is_chatter_text, placeholders, Away, ChannelScope, EventKind, Rule, SenderRole};
 use crate::services::chat_burst::VARY_SUFFIX;
+use crate::services::i18n::t;
 use crate::services::slash_dispatch::expand_with;
 
 /// Characters in one chat message.
@@ -22,8 +23,9 @@ pub const MAX_TEXT_CHARS: usize = 500;
 /// Characters in a message that may get the variation appended.
 pub const MAX_VARIED_CHARS: usize = 498;
 /// Activity words when a text with the chatter's words cannot go out here.
-pub const CHATTER_TEXT_SKIP: &str =
-    "Skipped: the chatter's words go out only in your own channel, from a rule that answers only you and your moderators";
+pub fn chatter_text_skip() -> String {
+    t("rs-template-chatter-text-skip")
+}
 
 /// Every value a rule's text can name.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -203,11 +205,17 @@ pub enum CleanError {
 }
 
 impl CleanError {
-    pub fn words(self) -> &'static str {
+    pub const ALL: &'static [CleanError] = &[CleanError::Empty, CleanError::Command];
+
+    pub fn label_key(self) -> &'static str {
         match self {
-            CleanError::Empty => "Skipped: nothing to send once the variables were filled in",
-            CleanError::Command => "Skipped: the message would start with / or ., which runs a chat command",
+            CleanError::Empty => "rs-template-clean-empty",
+            CleanError::Command => "rs-template-clean-command",
         }
+    }
+
+    pub fn words(self) -> String {
+        t(self.label_key())
     }
 }
 
@@ -255,9 +263,9 @@ pub fn chatter_text_allowed(rule: &Rule, facts: &Facts) -> bool {
 
 /// Whether an outward template may go out for this row. Notify texts are
 /// local and always may.
-pub fn outward_text_ok(rule: &Rule, facts: &Facts, template: &str) -> Result<(), &'static str> {
+pub fn outward_text_ok(rule: &Rule, facts: &Facts, template: &str) -> Result<(), String> {
     if uses_chatter_text(template) && !chatter_text_allowed(rule, facts) {
-        Err(CHATTER_TEXT_SKIP)
+        Err(chatter_text_skip())
     } else {
         Ok(())
     }
@@ -352,60 +360,63 @@ pub enum VariableScope {
     Badge,
 }
 
+impl VariableScope {
+    pub const ALL: &'static [VariableScope] = &[
+        VariableScope::Any,
+        VariableScope::OwnChannel,
+        VariableScope::Chatter,
+        VariableScope::Badge,
+    ];
+
+    pub fn allowed_key(self) -> &'static str {
+        match self {
+            VariableScope::Any => "rs-template-scope-any",
+            VariableScope::OwnChannel => "rs-template-scope-own-channel",
+            VariableScope::Chatter => "rs-template-scope-chatter",
+            VariableScope::Badge => "rs-template-scope-badge",
+        }
+    }
+
+    pub fn allowed_text(self) -> String {
+        t(self.allowed_key())
+    }
+}
+
 /// One row of the variables the editors show (served by `automations_variables`).
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct VariableRow {
     pub names: &'static [&'static str],
-    pub value: &'static str,
+    pub value: String,
     pub scope: VariableScope,
-    pub allowed: &'static str,
+    pub allowed: String,
 }
-
-const ANYWHERE: &str = "Any rule";
-const OWN_ONLY: &str = "Notifications; messages only from rules in your own channel";
-const CHATTER_ONLY: &str = "Notifications; messages only from rules in your own channel that answer only you and your moderators, never from a Shared Chat partner";
-const BADGE_ONLY: &str = "Badge rules";
 
 /// The variables, the same on desktop, Android and iPhone.
 pub fn variable_table() -> Vec<VariableRow> {
     use VariableScope::*;
+    let row = |names: &'static [&'static str], value: String, scope: VariableScope| VariableRow {
+        names,
+        value,
+        scope,
+        allowed: scope.allowed_text(),
+    };
     vec![
-        VariableRow { names: &["user", "user.login", "user.id"], value: "The person who made it fire", scope: Any, allowed: ANYWHERE },
-        VariableRow { names: &["me"], value: "The name of the account the rule sends as", scope: Any, allowed: ANYWHERE },
-        VariableRow { names: &["channel", "channel.login", "channel.id"], value: "The chat", scope: Any, allowed: ANYWHERE },
-        VariableRow { names: &["count"], value: "How many times this rule has acted", scope: Any, allowed: ANYWHERE },
-        VariableRow {
-            names: &["event"],
-            value: "What they did: \"subscribed for 12 months\", \"gifted 5 subs\", \"raided with 120 viewers\", \"cheered 500 bits\"",
-            scope: Any,
-            allowed: ANYWHERE,
-        },
-        VariableRow { names: &["months", "gifts", "viewers", "bits", "tier"], value: "The event's numbers", scope: Any, allowed: ANYWHERE },
-        VariableRow { names: &["title", "game"], value: "The stream's title and game", scope: OwnChannel, allowed: OWN_ONLY },
-        VariableRow { names: &["uptime"], value: "How long the stream has been live", scope: Any, allowed: ANYWHERE },
-        VariableRow {
-            names: &["away", "away.since"],
-            value: "Your away message on this device, and how long ago you set it (\"12 minutes\")",
-            scope: Any,
-            allowed: ANYWHERE,
-        },
-        VariableRow { names: &["time", "date"], value: "The time and date on this device", scope: Any, allowed: ANYWHERE },
-        VariableRow { names: &["reward"], value: "The reward that was redeemed", scope: Any, allowed: ANYWHERE },
-        VariableRow { names: &["poll", "prediction"], value: "The title of the poll or prediction you started", scope: Any, allowed: ANYWHERE },
-        VariableRow {
-            names: &["input"],
-            value: "What the viewer typed when they redeemed a reward (up to 200 characters)",
-            scope: Chatter,
-            allowed: CHATTER_ONLY,
-        },
-        VariableRow {
-            names: &["message", "1", "2", "2+", "*"],
-            value: "What the chatter wrote (up to 200 characters), one word of it, the words from one on, or all of it",
-            scope: Chatter,
-            allowed: CHATTER_ONLY,
-        },
-        VariableRow {
-            names: &[
+        row(&["user", "user.login", "user.id"], t("rs-template-var-user"), Any),
+        row(&["me"], t("rs-template-var-me"), Any),
+        row(&["channel", "channel.login", "channel.id"], t("rs-template-var-channel"), Any),
+        row(&["count"], t("rs-template-var-count"), Any),
+        row(&["event"], t("rs-template-var-event"), Any),
+        row(&["months", "gifts", "viewers", "bits", "tier"], t("rs-template-var-numbers"), Any),
+        row(&["title", "game"], t("rs-template-var-stream"), OwnChannel),
+        row(&["uptime"], t("rs-template-var-uptime"), Any),
+        row(&["away", "away.since"], t("rs-template-var-away"), Any),
+        row(&["time", "date"], t("rs-template-var-time"), Any),
+        row(&["reward"], t("rs-template-var-reward"), Any),
+        row(&["poll", "prediction"], t("rs-template-var-poll-prediction"), Any),
+        row(&["input"], t("rs-template-var-input"), Chatter),
+        row(&["message", "1", "2", "2+", "*"], t("rs-template-var-message"), Chatter),
+        row(
+            &[
                 "badge",
                 "badge.id",
                 "badge.version",
@@ -417,16 +428,10 @@ pub fn variable_table() -> Vec<VariableRow> {
                 "badge.event",
                 "badge.link",
             ],
-            value: "The new badge: its name, id, version, description (up to 120 characters), picture, dates, how to earn it, game, event and link",
-            scope: Badge,
-            allowed: BADGE_ONLY,
-        },
-        VariableRow {
-            names: &["badge.count", "badges"],
-            value: "For several badges in one message: how many, and their names",
-            scope: Badge,
-            allowed: BADGE_ONLY,
-        },
+            t("rs-template-var-badge"),
+            Badge,
+        ),
+        row(&["badge.count", "badges"], t("rs-template-var-badges"), Badge),
     ]
 }
 
@@ -537,16 +542,16 @@ mod tests {
         // A Shared Chat partner's row never posts their words.
         let mut partner = facts.clone();
         partner.shared_partner = true;
-        assert_eq!(outward_text_ok(&mods, &partner, "said: {*}"), Err(CHATTER_TEXT_SKIP));
+        assert_eq!(outward_text_ok(&mods, &partner, "said: {*}"), Err(chatter_text_skip()));
         // From anyone, or in another channel: never.
         let anyone = rule("r", Trigger::Mention { replies_too: false }, vec![reply("{message}")]);
-        assert_eq!(outward_text_ok(&anyone, &facts, "{message}"), Err(CHATTER_TEXT_SKIP));
+        assert_eq!(outward_text_ok(&anyone, &facts, "{message}"), Err(chatter_text_skip()));
         let mut elsewhere = mods.clone();
         elsewhere.only_if.channels = ChannelScope::AnyOpen {};
-        assert_eq!(outward_text_ok(&elsewhere, &facts, "{2+}"), Err(CHATTER_TEXT_SKIP));
+        assert_eq!(outward_text_ok(&elsewhere, &facts, "{2+}"), Err(chatter_text_skip()));
         let mut with_vips = mods.clone();
         with_vips.only_if.roles.push(SenderRole::Vip);
-        assert_eq!(outward_text_ok(&with_vips, &facts, "{message}"), Err(CHATTER_TEXT_SKIP));
+        assert_eq!(outward_text_ok(&with_vips, &facts, "{message}"), Err(chatter_text_skip()));
         // A text without the chatter's words always goes.
         assert_eq!(outward_text_ok(&anyone, &partner, "Hi {user}"), Ok(()));
         assert!(uses_chatter_text("{3+}") && !uses_chatter_text("{user} {{message}}"));
@@ -654,5 +659,18 @@ mod tests {
         assert_eq!(clean_speech("/me waves"), "/me waves", "nothing is posted, so a slash is fine");
         assert_eq!(clean_speech(&"a".repeat(400)).chars().count(), 300);
         assert_eq!(clean_speech("  \n "), "");
+    }
+
+    #[test]
+    fn enum_keys_resolve_in_all_locales() {
+        for &locale in sn_i18n::LocaleId::ALL {
+            let tr = sn_i18n::Translator::new(locale);
+            for &variant in CleanError::ALL {
+                assert!(tr.try_t(variant.label_key()).is_some(), "{locale:?} missing {}", variant.label_key());
+            }
+            for &variant in VariableScope::ALL {
+                assert!(tr.try_t(variant.allowed_key()).is_some(), "{locale:?} missing {}", variant.allowed_key());
+            }
+        }
     }
 }

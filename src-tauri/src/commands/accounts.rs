@@ -78,6 +78,8 @@ pub async fn get_credential_storage() -> Result<CredentialStorage, String> {
 #[cfg(not(target_os = "ios"))]
 #[tauri::command]
 pub async fn add_twitch_account(app: AppHandle) -> Result<StoredAccount, String> {
+    use crate::services::i18n::{t, t_args};
+    use sn_i18n::FluentValue;
     use tauri_plugin_opener::OpenerExt;
 
     // Opaque CSRF token, verified against the redirect's `state`.
@@ -92,7 +94,7 @@ pub async fn add_twitch_account(app: AppHandle) -> Result<StoredAccount, String>
     let url = TwitchService::build_authorize_url(&state).map_err(|e| e.to_string())?;
     app.opener()
         .open_url(url, None::<String>)
-        .map_err(|e| format!("Failed to open browser: {}", e))?;
+        .map_err(|e| t_args("rs-accounts-open-browser-failed", &[("error", FluentValue::from(e.to_string()))]))?;
 
     // Wait up to five minutes for the user to finish signing in.
     let callback = listener
@@ -101,15 +103,13 @@ pub async fn add_twitch_account(app: AppHandle) -> Result<StoredAccount, String>
         .map_err(|e| e.to_string())?;
 
     if let Some(err) = callback.error {
-        return Err(format!("Sign-in was cancelled or failed: {}", err));
+        return Err(t_args("rs-accounts-signin-failed", &[("error", FluentValue::from(err))]));
     }
     if callback.state.as_deref() != Some(state.as_str()) {
-        return Err(
-            "Sign-in could not be verified (state mismatch). Please try again.".to_string(),
-        );
+        return Err(t("rs-accounts-state-mismatch"));
     }
     if callback.code.is_empty() {
-        return Err("Twitch did not return an authorization code.".to_string());
+        return Err(t("rs-accounts-no-auth-code"));
     }
 
     let token = TwitchService::exchange_code_for_token(&callback.code)

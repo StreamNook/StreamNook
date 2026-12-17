@@ -6,6 +6,7 @@ import { Logger } from '../utils/logger';
 import { isApprovalClosed } from '../utils/twitchApproval';
 import { getSpellcheckTarget, type SpellToken } from '../utils/chatInputWord';
 import { isKnownChatToken, suggestWord } from '../utils/spellcheck';
+import { t as translate } from '../i18n';
 
 export interface SpellSelection extends SpellToken {
     suggestions: string[];
@@ -341,7 +342,9 @@ export const useContextMenuStore = create<ContextMenuState>((set, get) => ({
             if (!isApprovalClosed(error)) {
                 Logger.error('[ContextMenu] Failed to toggle follow:', error);
                 useAppStore.getState().addToast(
-                    `Couldn't ${newFollowingState ? 'follow' : 'unfollow'} ${stream.user_name}. Try again.`,
+                    newFollowingState
+                        ? translate('context-menu-store-follow-failed', { name: stream.user_name })
+                        : translate('context-menu-store-unfollow-failed', { name: stream.user_name }),
                     'error',
                 );
             }

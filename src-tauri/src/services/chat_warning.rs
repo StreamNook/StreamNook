@@ -20,8 +20,10 @@
 //!
 //! Keyed by the channel's user id (the room id).
 
+use crate::services::i18n::{t, t_args};
 use serde::Serialize;
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
@@ -80,20 +82,28 @@ pub fn view(room_id: &str) -> Option<WarningView> {
 }
 
 pub fn view_of(w: &Warning) -> WarningView {
-    let mut detail = String::new();
-    if let Some(reason) = w.reason.as_deref() {
-        detail.push_str(&format!("\u{201C}{reason}\u{201D} "));
-    }
-    if !w.rules.is_empty() {
-        detail.push_str(&format!("Rules: {}. ", w.rules.join(", ")));
-    }
-    detail.push_str("You can chat again after you acknowledge it.");
+    let rules = w.rules.join(", ");
+    let detail = match (w.reason.as_deref(), w.rules.is_empty()) {
+        (Some(reason), false) => t_args(
+            "rs-chat-warning-detail-reason-rules",
+            &[("reason", FluentValue::from(reason)), ("rules", FluentValue::from(rules.as_str()))],
+        ),
+        (Some(reason), true) => t_args(
+            "rs-chat-warning-detail-reason",
+            &[("reason", FluentValue::from(reason))],
+        ),
+        (None, false) => t_args(
+            "rs-chat-warning-detail-rules",
+            &[("rules", FluentValue::from(rules.as_str()))],
+        ),
+        (None, true) => t("rs-chat-warning-detail-plain"),
+    };
     WarningView {
-        title: "A moderator warned you".into(),
+        title: t("rs-chat-warning-title"),
         detail,
-        action: "Acknowledge".into(),
-        prompt: "Acknowledge the warning to chat".into(),
-        short: "Warned".into(),
+        action: t("rs-chat-warning-action"),
+        prompt: t("rs-chat-warning-prompt"),
+        short: t("rs-chat-warning-short"),
     }
 }
 
@@ -242,7 +252,7 @@ pub async fn refresh(room_id: &str) {
 pub async fn acknowledge(room_id: &str) -> Result<(), String> {
     let token = crate::services::twitch_web_gql::app_web_session()
         .await
-        .ok_or_else(|| "Sign in to Twitch to acknowledge the warning".to_string())?;
+        .ok_or_else(|| t("rs-chat-warning-sign-in"))?;
     let body = json!({
         "operationName": "AcknowledgeChatWarning",
         "variables": { "input": { "channelID": room_id } },
@@ -262,17 +272,22 @@ pub async fn acknowledge(room_id: &str) -> Result<(), String> {
 /// through. Pure, for tests.
 pub fn ack_error(json: &Value) -> Option<String> {
     if let Some(errors) = json.get("errors").and_then(Value::as_array).filter(|e| !e.is_empty()) {
-        let first = errors[0].get("message").and_then(Value::as_str).unwrap_or("unknown error");
-        return Some(if first.contains("PersistedQueryNotFound") {
-            "Twitch changed how warnings are acknowledged. Acknowledge it on twitch.tv for now".to_string()
+        let raw = errors[0].get("message").and_then(Value::as_str);
+        return Some(if raw.is_some_and(|m| m.contains("PersistedQueryNotFound")) {
+            t("rs-chat-warning-ack-changed")
         } else {
-            format!("Twitch did not take the acknowledgement: {first}")
+            let fallback = t("common-unknown-error");
+            let first = raw.unwrap_or(fallback.as_str());
+            t_args("rs-chat-warning-ack-rejected-msg", &[("message", FluentValue::from(first))])
         });
     }
     let payload = json.pointer("/data/acknowledgeChatWarning");
     if let Some(code) = payload.and_then(|p| p.get("error")).filter(|e| !e.is_null()) {
         let code = code.get("code").and_then(Value::as_str).unwrap_or("error");
-        return Some(format!("Twitch did not take the acknowledgement ({code})"));
+        return Some(t_args(
+            "rs-chat-warning-ack-rejected-code",
+            &[("code", FluentValue::from(code))],
+        ));
     }
     None
 }

@@ -31,6 +31,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use crate::services::i18n;
 use futures::channel::oneshot;
 use futures::future::{FutureExt, Shared};
 
@@ -268,7 +269,7 @@ impl TokenVerifier {
     /// so the next fires make no validate and no send.
     pub fn record_send_401(&self, account_id: &str) {
         let stamp = self.stamp();
-        self.record(account_id, TokenRefusal::Refused(REJECTED.to_string()), stamp);
+        self.record(account_id, TokenRefusal::Refused(i18n::t("rs-verify-rejected")), stamp);
     }
 
     /// The token to act as `account_id`, once Twitch confirmed it is that
@@ -277,7 +278,7 @@ impl TokenVerifier {
     pub async fn verify(&self, account_id: &str, budget: Duration) -> Result<VerifiedToken, TokenRefusal> {
         match tokio::time::timeout(budget, self.verify_now(account_id)).await {
             Ok(result) => result,
-            Err(_) => Err(TokenRefusal::Unreachable(DEADLINE.to_string())),
+            Err(_) => Err(TokenRefusal::Unreachable(i18n::t("rs-verify-deadline"))),
         }
     }
 
@@ -304,7 +305,7 @@ impl TokenVerifier {
             }
             Validation::NoUser => Err(TokenRefusal::WrongAccount { expected: account_id.to_string(), actual: String::new() }),
             Validation::Rejected => {
-                let refusal = TokenRefusal::Refused(REJECTED.to_string());
+                let refusal = TokenRefusal::Refused(i18n::t("rs-verify-rejected"));
                 self.record(account_id, refusal.clone(), stamp);
                 Err(refusal)
             }
@@ -336,7 +337,7 @@ impl TokenVerifier {
                 // at once, or drops it, never waits on this lock.
                 let (send, answer) = oneshot::channel::<Validation>();
                 let shared: BoxFuture<Validation> =
-                    Box::pin(async move { answer.await.unwrap_or_else(|_| Validation::Unreachable(STOPPED.to_string())) });
+                    Box::pin(async move { answer.await.unwrap_or_else(|_| Validation::Unreachable(i18n::t("rs-verify-stopped"))) });
                 let shared = shared.shared();
                 state.seq += 1;
                 let seq = state.seq;

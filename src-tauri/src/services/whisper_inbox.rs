@@ -18,9 +18,11 @@ use std::time::{Duration, Instant};
 
 use chrono::TimeZone;
 use serde::Serialize;
+use sn_i18n::FluentValue;
 use tauri::{Emitter, Manager};
 
 use crate::rt::AppHandle;
+use crate::services::i18n::{t, t_args};
 use crate::services::inbox_counts::Surface;
 use crate::services::mention_inbox::MentionPart;
 use crate::services::twitch_service::TwitchService;
@@ -514,8 +516,10 @@ pub fn row_meta(meta: &ConversationMeta) -> RowMeta {
         color: meta.color.clone(),
         badges: meta.badges.clone(),
         last_message_timestamp: meta.last_message_timestamp,
-        last_text: meta.last_text.clone(),
-        last_parts: {
+        last_text: if meta.last_deleted { whisper_store::deleted_text() } else { meta.last_text.clone() },
+        last_parts: if meta.last_deleted {
+            Vec::new()
+        } else {
             let sender = if meta.last_is_sent { current().map(|s| s.owner).unwrap_or_default() } else { meta.user_id.clone() };
             with_globals(&meta.last_parts, &meta.last_text, &sender)
         },
@@ -706,19 +710,22 @@ pub fn send_failure_reason(status: Option<u16>, body: &str) -> String {
     };
     let lower = message.as_deref().unwrap_or(body).to_ascii_lowercase();
     if lower.contains("settings prevent") {
-        return "Cannot send: This user's privacy settings prevent them from receiving whispers from you.".into();
+        return t("rs-whisper-inbox-privacy-prevent");
     }
     if lower.contains("verified phone") {
-        return "Cannot send: Twitch needs a verified phone number on your account to send whispers.".into();
+        return t("rs-whisper-inbox-verified-phone");
     }
     match status {
-        None => "Could not reach Twitch. Check your connection and try again.".into(),
-        Some(401) => "Cannot send: Your session has expired. Please sign in again.".into(),
-        Some(429) => "Sending too fast. Please wait a moment before trying again.".into(),
-        Some(404) => "Cannot send: User not found.".into(),
+        None => t("rs-whisper-inbox-could-not-reach"),
+        Some(401) => t("rs-whisper-inbox-session-expired"),
+        Some(429) => t("rs-whisper-inbox-sending-too-fast"),
+        Some(404) => t("rs-whisper-inbox-user-not-found"),
         Some(_) => match message {
-            Some(m) => format!("Cannot send: {}", sentence(&m)),
-            None => "Failed to send message. Please try again.".into(),
+            Some(m) => {
+                let msg = sentence(&m);
+                t_args("rs-whisper-inbox-cannot-send-reason", &[("reason", FluentValue::from(msg.as_str()))])
+            }
+            None => t("rs-whisper-inbox-send-failed"),
         },
     }
 }

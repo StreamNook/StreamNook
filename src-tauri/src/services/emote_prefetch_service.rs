@@ -29,6 +29,7 @@ use crate::services::emote_service::{
     seventv_circuit_open, Emote, EmoteProvider, EmoteService, EmoteSet,
 };
 use crate::services::asset_cache_queue::{announce_entries, AssetKind};
+use crate::services::i18n::t;
 use crate::services::twitch_service::TwitchService;
 use crate::services::universal_cache_service::{
     cached_file_paths, download_file_to_disk, flush_manifest_now, save_cached_items_batch,
@@ -321,9 +322,7 @@ async fn run_plan(
         {
             let mut p = progress.write().await;
             p.seventv_unavailable = true;
-            p.warning = Some(
-                "7TV's API is unavailable right now, so 7TV emotes can't be scanned. This count will be incomplete — re-scan when 7TV recovers.".to_string(),
-            );
+            p.warning = Some(t("rs-emote-prefetch-7tv-unavailable"));
         }
         emit_progress(&progress, &app_handle).await;
     }
@@ -483,9 +482,7 @@ async fn run_plan(
         p.estimated_bytes = download_bytes;
         p.seventv_unavailable = seventv_failed;
         if seventv_failed && p.warning.is_none() {
-            p.warning = Some(
-                "7TV's API errored during the scan, so some 7TV emotes may be missing. Re-scan when 7TV is stable.".to_string(),
-            );
+            p.warning = Some(t("rs-emote-prefetch-7tv-errored"));
         }
     }
     debug!(
@@ -564,7 +561,7 @@ async fn download_with_retry(item: PrefetchItem) -> anyhow::Result<UniversalCach
     }
 }
 
-fn user_friendly_download_warning(err: &anyhow::Error) -> &'static str {
+fn user_friendly_download_warning(err: &anyhow::Error) -> String {
     let msg = format!("{err:#}").to_ascii_lowercase();
     if msg.contains("permission")
         || msg.contains("read-only")
@@ -575,9 +572,9 @@ fn user_friendly_download_warning(err: &anyhow::Error) -> &'static str {
         || msg.contains("write")
         || msg.contains("rename")
     {
-        "Could not save emotes to device storage. Check free space and storage permissions."
+        t("rs-emote-prefetch-storage-error")
     } else {
-        "Could not reach the emote servers. Check your connection and try again."
+        t("rs-emote-prefetch-network-error")
     }
 }
 
@@ -625,7 +622,7 @@ async fn run_downloads(
                 let mut p = progress.write().await;
                 p.failed += 1;
                 if consecutive_failed >= 5 {
-                    let next_warning = user_friendly_download_warning(&err).to_string();
+                    let next_warning = user_friendly_download_warning(&err);
                     if p.warning.as_deref() != Some(next_warning.as_str()) {
                         p.warning = Some(next_warning);
                         warning_changed = true;

@@ -37,12 +37,14 @@ const LEGACY_ENTRIES: &[(&str, &str)] = &[
 
 /// What this platform's credential store is called, for the notice shown when
 /// it does not answer.
-#[cfg(windows)]
-pub(super) const STORE_NAME: &str = "Windows Credential Manager";
-#[cfg(target_os = "macos")]
-pub(super) const STORE_NAME: &str = "the macOS Keychain";
-#[cfg(not(any(windows, target_os = "macos")))]
-pub(super) const STORE_NAME: &str = "a system keyring (GNOME Keyring, KWallet or KeePassXC)";
+pub(super) fn store_name() -> String {
+    #[cfg(windows)]
+    return crate::services::i18n::t("rs-token-vault-store-windows");
+    #[cfg(target_os = "macos")]
+    return crate::services::i18n::t("rs-token-vault-store-macos");
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return crate::services::i18n::t("rs-token-vault-store-linux");
+}
 
 type Open = fn() -> keyring_core::Result<Arc<CredentialStore>>;
 

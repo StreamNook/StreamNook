@@ -22,6 +22,7 @@ import {
   CHAT_PROFILE_ICONS,
   CHAT_PROFILE_SPACING_MAX,
   CHAT_PROFILE_SPACING_MIN,
+  chatProfileDisplayName,
   getProfilesList,
   summarizeChatProfile,
 } from '../../utils/chatProfiles';
@@ -146,8 +147,9 @@ export default function ChatProfilesSettings() {
   const commitName = (profile: ChatProfile) => {
     if (!nameDraft || nameDraft.id !== profile.id || nameDraft.base !== profile.name) return;
     const trimmed = nameDraft.value.trim();
+    const displayName = chatProfileDisplayName(profile, t);
     setNameDraft(null);
-    if (trimmed.length === 0 || trimmed === profile.name) return;
+    if (trimmed.length === 0 || trimmed === profile.name || trimmed === displayName) return;
     updateProfile(profile.id, (p) => ({ ...p, name: trimmed }));
   };
 
@@ -215,7 +217,7 @@ export default function ChatProfilesSettings() {
     const copy: ChatProfile = {
       ...source,
       id,
-      name: translate('chat-profiles-settings-copy-name', { name: source.name }),
+      name: translate('chat-profiles-settings-copy-name', { name: chatProfileDisplayName(source, t) }),
       builtin: false,
       overrides: {
         ...source.overrides,
@@ -267,7 +269,7 @@ export default function ChatProfilesSettings() {
   const autoProfileOptions = useMemo(
     () => [
       { value: '', label: t('settings-opt-off') },
-      ...profiles.map((p) => ({ value: p.id, label: p.name })),
+      ...profiles.map((p) => ({ value: p.id, label: chatProfileDisplayName(p, t) })),
     ],
     [profiles, t],
   );
@@ -318,10 +320,11 @@ export default function ChatProfilesSettings() {
               const ov = profile.overrides ?? {};
               const botsConflict = globalHideBots && ov.hide_bots === false;
               const cmdsConflict = globalHideCommands && ov.hide_commands === false;
+              const profileLabel = chatProfileDisplayName(profile, t);
               const displayedName =
                 nameDraft && nameDraft.id === profile.id && nameDraft.base === profile.name
                   ? nameDraft.value
-                  : profile.name;
+                  : profileLabel;
               const displayedFontSize =
                 fontSizeDraft &&
                 fontSizeDraft.id === profile.id &&
@@ -365,7 +368,7 @@ export default function ChatProfilesSettings() {
                       <span className="min-w-0">
                         <span className="flex items-center gap-1.5">
                           <span className="truncate text-xs font-semibold text-textPrimary">
-                            {profile.name}
+                            {profileLabel}
                           </span>
                           {profile.builtin && (
                             <span className="rounded bg-textPrimary/[0.07] px-1.5 py-0.5 text-[10px] font-medium text-textMuted">
@@ -379,7 +382,7 @@ export default function ChatProfilesSettings() {
                           )}
                         </span>
                         <span className="block truncate text-[11px] text-textMuted">
-                          {summarizeChatProfile(profile, { hideDesktopOnly: IS_MOBILE })}
+                          {summarizeChatProfile(profile, t, { hideDesktopOnly: IS_MOBILE })}
                         </span>
                       </span>
                     </button>
@@ -389,7 +392,7 @@ export default function ChatProfilesSettings() {
                         <button
                           type="button"
                           onClick={() => openEditor(isEditing ? null : profile.id)}
-                          aria-label={t('chat-profiles-settings-edit-named', { name: profile.name })}
+                          aria-label={t('chat-profiles-settings-edit-named', { name: profileLabel })}
                           aria-expanded={isEditing}
                           className={`grid h-7 w-7 place-items-center rounded-lg border text-xs transition-colors ${
                             isEditing
@@ -404,7 +407,7 @@ export default function ChatProfilesSettings() {
                         <button
                           type="button"
                           onClick={() => handleDuplicate(profile)}
-                          aria-label={t('chat-profiles-settings-duplicate-named', { name: profile.name })}
+                          aria-label={t('chat-profiles-settings-duplicate-named', { name: profileLabel })}
                           className="grid h-7 w-7 place-items-center rounded-lg border border-borderSubtle bg-surface/60 text-textSecondary transition-colors hover:text-textPrimary"
                         >
                           <Copy size={13} weight="bold" aria-hidden />
@@ -415,7 +418,7 @@ export default function ChatProfilesSettings() {
                           <button
                             type="button"
                             onClick={() => void handleResetBuiltin(profile.id)}
-                            aria-label={t('chat-profiles-settings-reset-named', { name: profile.name })}
+                            aria-label={t('chat-profiles-settings-reset-named', { name: profileLabel })}
                             className="grid h-7 w-7 place-items-center rounded-lg border border-borderSubtle bg-surface/60 text-textSecondary transition-colors hover:text-textPrimary"
                           >
                             <ArrowCounterClockwise size={13} weight="bold" aria-hidden />
@@ -426,7 +429,7 @@ export default function ChatProfilesSettings() {
                           <button
                             type="button"
                             onClick={() => handleDelete(profile.id)}
-                            aria-label={t('chat-profiles-settings-delete-named', { name: profile.name })}
+                            aria-label={t('chat-profiles-settings-delete-named', { name: profileLabel })}
                             className="grid h-7 w-7 place-items-center rounded-lg border border-borderSubtle bg-surface/60 text-textSecondary transition-colors hover:border-red-400/40 hover:text-red-400"
                           >
                             <Trash size={13} weight="bold" aria-hidden />

@@ -38,7 +38,7 @@ export function TranslationMark({
   const coming = useChatTranslationStore((s) =>
     entry.status === 'loading' ? s.languages.find((l) => l.state === 'downloading' && l.waiting_ids.includes(id)) ?? null : null,
   );
-  const problem = entry.status === 'error' ? translationProblem(entry) : null;
+  const problem = entry.status === 'error' ? translationProblem(entry, t) : null;
   const leaves = (entry.status === 'same_language' && entry.manual) || problem?.retry === false;
   useEffect(() => {
     if (!leaves) return;
@@ -48,7 +48,7 @@ export function TranslationMark({
 
   if (entry.status === 'translated') {
     if (unmarked && !entry.showOriginal) return null;
-    const label = translate(entry.showOriginal ? 'chat-dock-show-translation' : 'chat-dock-show-original');
+    const label = t(entry.showOriginal ? 'chat-dock-show-translation' : 'chat-dock-show-original');
     return (
       <Tooltip 
         side="top"
@@ -57,7 +57,7 @@ export function TranslationMark({
             label
           ) : (
             <span className="block whitespace-nowrap text-center">
-              {t('translation-status-translated-from', { language: languageName(entry.detectedLang) })}
+              {t('translation-status-translated-from', { language: languageName(entry.detectedLang, t) })}
               <span className="mt-0.5 block font-normal text-textSecondary">{label}</span>
             </span>
           )
@@ -121,7 +121,7 @@ export function TranslationMark({
   }
   return entry.manual ? (
     <span data-translation-same-language="" role="status" className={QUIET}>
-      {t('translation-status-already-in', { language: languageName(entry.targetLang) })}
+      {t('translation-status-already-in', { language: languageName(entry.targetLang, t) })}
     </span>
   ) : null;
 }
@@ -145,7 +145,7 @@ export function TranslationLanguagePill({ rooms }: { rooms: readonly string[] })
   }
 
   const removed = language.state === 'removed';
-  const why = removed ? t('translation-status-removed', { name: language.name }) : languageProblem(language);
+  const why = removed ? t('translation-status-removed', { name: language.name }) : languageProblem(language, t);
   const fetchAgain = () => {
     void invoke('get_translation_language', { code: language.code }).catch(() => {
       useAppStore.getState().addToast(translate('translation-status-couldnt-get', { name: language.name }), 'error');

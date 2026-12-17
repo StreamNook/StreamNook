@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../stores/AppStore';
+import { t as translate, type TranslateFn } from '../i18n';
 import { Logger } from './logger';
 import { openExternal } from './openExternal';
 import { IS_MOBILE } from './platform';
@@ -38,7 +39,7 @@ export async function openSongLink(url: string, { app = null, browser = false }:
       Logger.warn('[Songs] open_song_link failed, opening in the browser:', e);
     }
   }
-  if (!(await openExternal(url))) useAppStore.getState().addToast("Couldn't open that link", 'error');
+  if (!(await openExternal(url))) useAppStore.getState().addToast(translate('song-links-open-failed'), 'error');
 }
 
 const NONE: readonly SongApp[] = [];
@@ -87,8 +88,8 @@ export function songAppsFor(list: readonly SongApp[], service: string): SongApp[
 
 /** What a link's button says it does: the app it opens in ("Opens in
  *  Cider"), or the link itself when it opens in the browser. */
-export function songLinkTip(url: string, apps: readonly SongApp[]): string {
-  return apps[0] ? `Opens in ${apps[0].app}` : url;
+export function songLinkTip(url: string, apps: readonly SongApp[], t: TranslateFn): string {
+  return apps[0] ? t('song-links-opens-in', { app: apps[0].app }) : url;
 }
 
 /** A song link's own layer over Your songs (the QR dialog, the app menu)

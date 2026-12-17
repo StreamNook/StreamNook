@@ -62,7 +62,8 @@ vi.mock('./BadgesOverlay', () => ({
 import { invoke } from '@tauri-apps/api/core';
 import BadgeDetailSlot, { makeCloseLinkSheet, type SelectedBadge } from './BadgeDetailSlot';
 import { openBadgeSpotlight, useBadgeSpotlightStore } from '../stores/badgeSpotlightStore';
-import { BADGE_LOAD_FAILED_TEXT, BADGE_NOT_FOUND_TEXT, openBadgeLink, applyBadgeAnswer, type BadgeLinkAnswer, type BadgeLinkDeps } from '../utils/badgeLinkOpen';
+import { BADGE_LOAD_FAILED_KEY, BADGE_NOT_FOUND_KEY, openBadgeLink, applyBadgeAnswer, type BadgeLinkAnswer, type BadgeLinkDeps } from '../utils/badgeLinkOpen';
+import { t } from '../i18n';
 
 function badge(id: string) {
   return {
@@ -229,7 +230,7 @@ describe('BadgeDetailSlot, a badge link on its placeholder', () => {
     await act0(() => A().openLink('clover', '2'));
     await until(() => !!q('.liquid-glass-panel'));
     await act0(() => A().answer('clover/2', 1, missing));
-    expect(text()).toContain(BADGE_NOT_FOUND_TEXT);
+    expect(text()).toContain(t(BADGE_NOT_FOUND_KEY));
     expect(text()).not.toContain('Try again');
   });
 
@@ -238,8 +239,8 @@ describe('BadgeDetailSlot, a badge link on its placeholder', () => {
     await act0(() => A().openLink('clover', '2'));
     await until(() => !!q('.liquid-glass-panel'));
     await act0(() => A().answer('clover/2', 1, failed));
-    expect(text()).toContain(BADGE_LOAD_FAILED_TEXT);
-    expect(text()).not.toContain(BADGE_NOT_FOUND_TEXT);
+    expect(text()).toContain(t(BADGE_LOAD_FAILED_KEY));
+    expect(text()).not.toContain(t(BADGE_NOT_FOUND_KEY));
     const button = host.querySelector('button[type="button"]') as HTMLButtonElement;
     expect(button.textContent).toBe('Try again');
     await act0(() => button.click());
@@ -263,7 +264,7 @@ describe('BadgeDetailSlot, a badge link on its placeholder', () => {
     expect(same).toBe(button);
     expect(button.getAttribute('aria-disabled')).toBe('true');
     expect(document.activeElement).toBe(button);
-    expect(text()).toContain(BADGE_LOAD_FAILED_TEXT);
+    expect(text()).toContain(t(BADGE_LOAD_FAILED_KEY));
     expect(text()).not.toContain('Loading badge');
     await act0(() => button.click());
     expect(A().retried).toHaveLength(1);

@@ -30,7 +30,9 @@
 //! further left", so nothing can land past the edge of the screen.
 
 use serde::Serialize;
+use sn_i18n::FluentValue;
 
+use crate::services::i18n::{t, t_args};
 use crate::services::moderation::{slider_steps_for, ModStep, StepAction};
 
 /// Pull this far before the first step; less is the cancel zone, as wide as
@@ -210,17 +212,32 @@ fn touch_steps(steps: &[ModStep], name: &str) -> Vec<TouchStep> {
         .iter()
         .map(|s| {
             let (chip, tone) = match s.action {
-                StepAction::Delete if name.is_empty() => ("Delete message".to_string(), None),
-                StepAction::Delete => (format!("Delete {name}\u{2019}s message"), None),
-                StepAction::Ban if name.is_empty() => ("Ban".to_string(), Some(1.0)),
-                StepAction::Ban => (format!("Ban {name}"), Some(1.0)),
+                StepAction::Delete if name.is_empty() => (t("rs-touch-mod-slider-delete"), None),
+                StepAction::Delete => (
+                    t_args("rs-touch-mod-slider-delete-user", &[("name", FluentValue::from(name))]),
+                    None,
+                ),
+                StepAction::Ban if name.is_empty() => (t("rs-touch-mod-slider-ban"), Some(1.0)),
+                StepAction::Ban => (
+                    t_args("rs-touch-mod-slider-ban-user", &[("name", FluentValue::from(name))]),
+                    Some(1.0),
+                ),
                 StepAction::Timeout => {
                     let tone = if timeouts > 1 { nth as f32 / (timeouts - 1) as f32 * 0.65 } else { 0.0 };
                     nth += 1;
                     let chip = if name.is_empty() {
-                        format!("Time out {}", s.label)
+                        t_args(
+                            "rs-touch-mod-slider-timeout",
+                            &[("duration", FluentValue::from(s.label.as_str()))],
+                        )
                     } else {
-                        format!("Time out {name} {}", s.label)
+                        t_args(
+                            "rs-touch-mod-slider-timeout-user",
+                            &[
+                                ("name", FluentValue::from(name)),
+                                ("duration", FluentValue::from(s.label.as_str())),
+                            ],
+                        )
                     };
                     (chip, Some(tone))
                 }
@@ -256,18 +273,18 @@ pub fn build(
     // Too near the right edge for any step: the pull runs with no steps and
     // says where to start instead, so a release there does nothing.
     let (kept, dead, spacing, cancel_words) = match fit(steps, room, length) {
-        Some((kept, dead, spacing)) => (kept, dead, spacing, "Let go to cancel"),
+        Some((kept, dead, spacing)) => (kept, dead, spacing, t("rs-touch-mod-slider-cancel")),
         None if flipped => (
             Vec::new(),
             DEAD_FLOOR_PT,
             STEP_FLOOR_PT,
-            "Start further right to moderate",
+            t("rs-touch-mod-slider-start-further-right"),
         ),
         None => (
             Vec::new(),
             DEAD_FLOOR_PT,
             STEP_FLOOR_PT,
-            "Start further left to moderate",
+            t("rs-touch-mod-slider-start-further-left"),
         ),
     };
     let (starts, end) = if kept.is_empty() {
@@ -291,14 +308,13 @@ pub fn build(
         hysteresis: HYSTERESIS_PT,
         leash: LEASH_PT,
         engage: ENGAGE_PT,
-        cancel_words: cancel_words.into(),
-        hold_ban_words: "Hold for Ban, let go to cancel".into(),
-        nudge_words: if flipped {
-            "Swipe left on a message to moderate it"
+        cancel_words,
+        hold_ban_words: t("rs-touch-mod-slider-hold-ban"),
+        nudge_words: t(if flipped {
+            "rs-touch-mod-slider-nudge-left"
         } else {
-            "Swipe right on a message to moderate it"
-        }
-        .into(),
+            "rs-touch-mod-slider-nudge-right"
+        }),
         start,
         flipped,
         quick_seconds,
@@ -394,10 +410,10 @@ pub async fn edit_mod_slider_timeouts(
     let mut stored = Vec::new();
     crate::commands::settings::commit_settings_patch(&app, &state, None, |current| {
         let Some(list) = edited_timeouts(&current.chat_design.mod_slider_timeouts, &op, seconds) else {
-            return Err(match op.as_str() {
-                "remove" => "Keep at least one timeout length.".to_string(),
-                _ => "Up to eight lengths, each 1 second to 14 days.".to_string(),
-            });
+            return Err(t(match op.as_str() {
+                "remove" => "rs-touch-mod-slider-keep-one-timeout",
+                _ => "rs-touch-mod-slider-timeout-limits",
+            }));
         };
         stored = list.clone();
         let mut changes = serde_json::Map::new();

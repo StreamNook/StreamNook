@@ -26,6 +26,7 @@ import {
 import TryIt from './TryIt';
 import { CARD, DANGER_BUTTON, ErrorLine, GHOST_BUTTON, LIGHT_OK, LIGHT_WARN, META, QUIET_BUTTON } from './parts';
 import { useT } from '../../../i18n';
+import { useFormat } from '../../../i18n/format';
 
 const FILTERS: { value: AutomationActivityFilter; labelKey: string }[] = [
   { value: 'all', labelKey: 'automations-activity-filter-all' },
@@ -59,6 +60,7 @@ const MORE_LINK =
 
 function EntryRow({ entry, earlier }: { entry: AutomationActivityEntry; earlier: boolean }) {
   const t = useT();
+  const fmt = useFormat();
   const tag = entry.rule_id.startsWith('reminder:') ? t('automations-activity-reminder-tag') : null;
   const where = [tag, entry.rule_name, entry.channel ? chatLabel(entry.channel) : null].filter(Boolean).join(' · ');
   const mark = KIND_MARK[entry.kind];
@@ -76,7 +78,7 @@ function EntryRow({ entry, earlier }: { entry: AutomationActivityEntry; earlier:
         {where && <p className={`truncate ${META}`}>{where}</p>}
       </div>
       <time className="shrink-0 pt-0.5 text-[11.5px] tabular-nums text-textMuted">
-        {earlier ? `${dayText(entry.at_ms)}, ${clockText(entry.at_ms)}` : clockText(entry.at_ms)}
+        {earlier ? `${dayText(entry.at_ms, fmt)}, ${clockText(entry.at_ms, fmt)}` : clockText(entry.at_ms, fmt)}
       </time>
     </div>
   );

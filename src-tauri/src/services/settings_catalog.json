@@ -277,6 +277,24 @@
   {
    "page": "player",
    "section": "Playback",
+   "title": "Flip video horizontally",
+   "paths": [
+    "video_player.flip_video_horizontal"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Mirrors the stream picture left to right without flipping controls or overlays.",
+   "aliases": [
+    "flip",
+    "mirror",
+    "horizontal",
+    "invert",
+    "reverse"
+   ]
+  },
+  {
+   "page": "player",
+   "section": "Playback",
    "title": "Start quality",
    "paths": [
     "quality"
@@ -3878,6 +3896,45 @@
     "long press",
     "mod tiles",
     "fan"
+   ]
+  },
+  {
+   "page": "moderation",
+   "section": "Removed Messages",
+   "title": "Action notices",
+   "paths": [
+    "moderation.show_mod_messages"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Announces mod actions inline: an extra row in chat when a mod times someone out, bans, or deletes a message.",
+   "aliases": [
+    "ban",
+    "banned",
+    "timeout",
+    "timed out",
+    "ban notice",
+    "timeout notice",
+    "mod notices",
+    "chatterino",
+    "deleted"
+   ]
+  },
+  {
+   "page": "moderation",
+   "section": "Removed Messages",
+   "title": "Hide strikethrough",
+   "paths": [
+    "moderation.ignore_clear_chat"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Banned, timed-out, and deleted messages stay exactly as they were, with no line through them.",
+   "aliases": [
+    "strikethrough",
+    "deleted",
+    "cleared",
+    "removed"
    ]
   },
   {

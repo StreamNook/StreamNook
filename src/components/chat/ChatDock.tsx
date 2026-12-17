@@ -252,7 +252,7 @@ function DockRow({ chat, active, focused, showPlatform, draggable, onShow, onDra
   const sub = live
     ? line?.category || line?.title || t('chat-dock-live')
     : offline
-      ? lastLiveLabel(lastLiveAt)
+      ? lastLiveLabel(lastLiveAt, t)
       : showPlatform
         ? NBSP
         : PROVIDERS[chat.provider]?.label ?? '';
@@ -419,7 +419,7 @@ function ResultRow({
 }) {
   const t = useT();
   const provider = item.provider ?? 'twitch';
-  const sub = item.isLive ? item.gameName || t('chat-dock-live') : lastLiveLabel(item.lastLiveAt);
+  const sub = item.isLive ? item.gameName || t('chat-dock-live') : lastLiveLabel(item.lastLiveAt, t);
   return (
     <div
       role="option"
