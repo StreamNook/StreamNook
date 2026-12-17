@@ -272,6 +272,10 @@ pub struct VideoPlayerSettings {
     /// or right-click to toggle stats). On by default.
     #[serde(default = "default_true")]
     pub show_stream_bar_latency: bool,
+    /// Mirror the video picture left-to-right (`scaleX(-1)` on `<video>` only,
+    /// leaving controls, overlays, and captions unflipped). Off by default.
+    #[serde(default)]
+    pub flip_video_horizontal: bool,
 }
 
 fn default_background_mode() -> String {
@@ -327,6 +331,7 @@ impl Default for VideoPlayerSettings {
             swipe_dials: true,
             vertical_view: false,
             show_stream_bar_latency: true,
+            flip_video_horizontal: false,
         }
     }
 }
@@ -4333,6 +4338,17 @@ mod backup_persistence_tests {
         assert!(parsed.video_player.zoom_to_fill);
         let saved = serde_json::to_value(&parsed).expect("serialize");
         assert_eq!(saved["video_player"]["zoom_to_fill"], serde_json::Value::Bool(true));
+    }
+
+    #[test]
+    fn flip_video_horizontal_defaults_off_and_round_trips() {
+        assert!(!Settings::default().video_player.flip_video_horizontal);
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize");
+        value["video_player"]["flip_video_horizontal"] = serde_json::Value::Bool(true);
+        let parsed: Settings = serde_json::from_value(value).expect("parse");
+        assert!(parsed.video_player.flip_video_horizontal);
+        let saved = serde_json::to_value(&parsed).expect("serialize");
+        assert_eq!(saved["video_player"]["flip_video_horizontal"], serde_json::Value::Bool(true));
     }
 
     #[test]

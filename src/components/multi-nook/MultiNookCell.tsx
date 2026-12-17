@@ -305,6 +305,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
   const flat = useFlat();
   const mediaGlowEnabled = useAppStore((s) => s.settings.media_glow !== false) && !flat;
   const clickToPause = useAppStore((s) => s.settings.video_player?.click_to_pause === true);
+  const flipVideoHorizontal = useAppStore((s) => s.settings.video_player?.flip_video_horizontal === true);
   const {
     isFollowing,
     followLoading,
@@ -678,6 +679,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
           style={{
             backgroundColor: '#000',
             objectFit: isMaximized || isPortrait ? 'contain' : 'cover',
+            transform: flipVideoHorizontal ? 'scaleX(-1)' : undefined,
           }}
           playsInline
         />

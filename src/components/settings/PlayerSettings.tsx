@@ -841,6 +841,20 @@ const PlayerSettings = () => {
         )}
 
         <SettingsRow
+          title="Flip video horizontally"
+          onReset={resetFor(['video_player.flip_video_horizontal', false])}
+          description="Mirrors the stream picture left to right without flipping controls or overlays."
+          control={
+            <Toggle
+              enabled={videoPlayer?.flip_video_horizontal ?? false}
+              onChange={() =>
+                setVideoPlayer({ flip_video_horizontal: !(videoPlayer?.flip_video_horizontal ?? false) })
+              }
+            />
+          }
+        />
+
+        <SettingsRow
           title="Start quality"
           onReset={resetFor('quality')}
           description="Every stream opens at this quality, and you can change it anytime from the player controls. Auto steps down when your connection struggles, so the stream keeps playing, and back up when it recovers."

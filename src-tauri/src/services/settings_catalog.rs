@@ -544,6 +544,22 @@ mod tests {
     }
 
     #[test]
+    fn flip_video_horizontal_row_is_searchable_and_tracks_changes() {
+        for ios in [false, true] {
+            let hit = search_on("flip video", 3, ios, &nothing);
+            assert_eq!(hit.first().map(|r| r.title.as_str()), Some("Flip video horizontally"), "ios {ios}");
+            assert_eq!(hit[0].paths, vec!["video_player.flip_video_horizontal".to_string()]);
+            let changed = changed_rows_on(&["video_player.flip_video_horizontal".to_string()], ios, &nothing);
+            assert!(titles(&changed).contains(&"Flip video horizontally"), "ios {ios}");
+        }
+        let fresh = serde_json::to_value(crate::models::settings::Settings::default()).unwrap();
+        assert_eq!(
+            crate::commands::settings_fields::get_path(&fresh, "video_player.flip_video_horizontal"),
+            Some(&serde_json::Value::Bool(false))
+        );
+    }
+
+    #[test]
     fn brightness_and_volume_swipes_row_on_both_phones_and_on_by_default() {
         for ios in [false, true] {
             let hit = search_on("brightness", 3, ios, &nothing);

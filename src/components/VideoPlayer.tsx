@@ -3855,6 +3855,68 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
     };
   }, [playerReady, statsAvailable, toggleStats]);
 
+  const flipVideoHorizontal = settings.video_player?.flip_video_horizontal === true;
+  const flipVideoHorizontalRef = useRef(flipVideoHorizontal);
+  flipVideoHorizontalRef.current = flipVideoHorizontal;
+  const toggleFlipVideoHorizontal = useCallback(() => {
+    const cur = useAppStore.getState().settings;
+    void useAppStore.getState().updateSettings({
+      ...cur,
+      video_player: {
+        ...cur.video_player,
+        flip_video_horizontal: !cur.video_player?.flip_video_horizontal,
+      },
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!playerReady) return;
+    const container = containerRef.current;
+    if (!container) return;
+    let attempts = 0;
+    let cancelled = false;
+    const inject = () => {
+      if (cancelled) return;
+      const settingsHome = container.querySelector('.plyr__menu [role="menu"]');
+      if (!settingsHome) {
+        if (attempts++ < 25) setTimeout(inject, 200);
+        return;
+      }
+      if (settingsHome.querySelector('[data-streamnook-flip]')) return;
+      const item = document.createElement('button');
+      item.className = 'plyr__control';
+      item.setAttribute('data-streamnook-flip', '');
+      item.setAttribute('type', 'button');
+      item.setAttribute('role', 'menuitem');
+      const label = document.createElement('span');
+      const labelText = document.createElement('span');
+      labelText.setAttribute('data-flip-label', '');
+      labelText.textContent = t('player-menu-flip-horizontal');
+      const value = document.createElement('span');
+      value.className = 'plyr__menu__value';
+      value.setAttribute('data-flip-value', '');
+      value.textContent = flipVideoHorizontalRef.current ? t('common-on') : t('common-off');
+      label.appendChild(labelText);
+      label.appendChild(value);
+      item.appendChild(label);
+      item.addEventListener('click', toggleFlipVideoHorizontal);
+      settingsHome.appendChild(item);
+    };
+    inject();
+    return () => {
+      cancelled = true;
+    };
+  }, [playerReady, t, toggleFlipVideoHorizontal]);
+
+  useEffect(() => {
+    const item = containerRef.current?.querySelector('[data-streamnook-flip]');
+    if (!item) return;
+    const label = item.querySelector('[data-flip-label]');
+    if (label) label.textContent = t('player-menu-flip-horizontal');
+    const value = item.querySelector('[data-flip-value]');
+    if (value) value.textContent = flipVideoHorizontal ? t('common-on') : t('common-off');
+  }, [flipVideoHorizontal, t]);
+
   useEffect(() => {
     const span = containerRef.current?.querySelector('[data-streamnook-stats] [data-stats-value]');
     if (span) span.textContent = showStats ? 'On' : 'Off';
@@ -4267,6 +4329,7 @@ Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live windo
             width: '100%',
             height: '100%',
             objectFit: 'contain',
+            transform: flipVideoHorizontal ? 'scaleX(-1)' : undefined,
             // Deliberately NOT letterboxStyle. `object-fit: contain` only leaves
             // the bars transparent if the element itself paints nothing there,
             // and the container already paints the identical background - so

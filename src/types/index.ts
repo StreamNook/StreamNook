@@ -75,6 +75,10 @@ export interface VideoPlayerSettings {
    *  top and bottom (never its sides, at most 1.5x). Set by a pinch on the
    *  video or the Player switch. Default false. Typed in Rust. */
   zoom_to_fill?: boolean;
+  /** Mirror the video picture left-to-right (`scaleX(-1)` on `<video>` only,
+   *  leaving player controls, overlays, and captions unflipped). Default false.
+   *  Typed in Rust. */
+  flip_video_horizontal?: boolean;
   /** Phones only (SN-269): on its side, a vertical swipe on the video sets
    *  brightness (left half) or volume (right half). Default true. Typed in Rust. */
   swipe_dials?: boolean;

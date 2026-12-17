@@ -658,6 +658,7 @@ const NookPopoutWindow: React.FC = () => {
           style={{
             backgroundColor: '#000',
             objectFit: 'contain',
+            transform: settings.video_player?.flip_video_horizontal ? 'scaleX(-1)' : undefined,
           }}
           playsInline
         />

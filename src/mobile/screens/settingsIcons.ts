@@ -53,6 +53,7 @@ import {
   Film,
   Flame,
   Flashlight,
+  FlipHorizontal2,
   FolderOpen,
   Funnel,
   Gauge,
@@ -418,6 +419,7 @@ const BY_TITLE: Record<string, LucideIcon> = {
 
   'Action notices': Megaphone,
   'Hide strikethrough': EyeOff,
+  'Flip video horizontally': FlipHorizontal2,
 };
 
 /** Short names that mean different things in different sections ("Style",
