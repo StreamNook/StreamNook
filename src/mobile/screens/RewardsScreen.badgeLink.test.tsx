@@ -88,7 +88,11 @@ vi.mock('../rewards/MobileEvolution', () => ({ MobileEvolution: () => null }));
 vi.mock('../rewards/BadgeSortMenu', () => ({ BadgeSortMenu: () => null }));
 vi.mock('../rewards/WatchPlaceCards', () => ({ PlaceCategoryCard: () => null, PlaceChannelCard: () => null }));
 vi.mock('../ui/ScreenHeader', () => ({ ScreenHeader: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
-vi.mock('../ui/TitleControls', () => ({ TitleSegments: () => null }));
+vi.mock('../ui/TitleControls', () => ({
+  TitleSegments: () => null,
+  TitleCapsule: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock('../ui/PlatformMenu', () => ({ TitleMenu: () => null }));
 vi.mock('../ui/PullToRefresh', () => ({ PullToRefresh: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('../ui/SearchField', () => ({ SearchField: () => null }));
 vi.mock('../ui/SettleIn', () => ({

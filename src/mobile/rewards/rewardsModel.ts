@@ -132,6 +132,17 @@ export interface EarnChip {
   icon_url: string | null;
 }
 
+export interface RowProgress {
+  done: number;
+  total: number;
+  line: string;
+}
+
+export interface MissingRowAction {
+  label: string;
+  target: string;
+}
+
 export interface MissingRow {
   key: string;
   title: string;
@@ -146,6 +157,21 @@ export interface MissingRow {
   urgent: boolean;
   /** The sharp art for this row's `image` (Rust `BadgeArt`); absent when there is none. */
   art?: BadgeArt;
+  /** The card's tooltip: how it is earned, in a sentence. */
+  hint?: string | null;
+  /** The random-draw note's tooltip. */
+  random_hint?: string | null;
+  /** Every channel it counts on, when the note names only how many. */
+  channels_hint?: string | null;
+  /** The campaign's category, as a link. */
+  category?: MissingRowAction | null;
+  /** The reward needs a linked game account first. */
+  needs_link?: boolean;
+  link_prompt?: string | null;
+  /** How far along the row is ("57 of 120 min watched", "9 of 20 collected"). */
+  progress?: RowProgress | null;
+  /** What tapping the card opens (`campaign:<id>`, `legendary`, `connect_drops`, `category:<name>`). */
+  action?: MissingRowAction | null;
 }
 
 export interface CatchUp {
@@ -156,12 +182,16 @@ export interface CatchUp {
   notes: string[];
 }
 
+export type CatchUpView = CatchUp;
+
 export interface MissingNow {
   state: 'hidden' | 'loading' | 'failed' | 'none' | 'list';
   refreshing: boolean;
   closes: string;
   catch_up: CatchUp | null;
   rows: MissingRow[];
+  /** "Last checked earlier": the list is from an older read. */
+  stale_note?: string | null;
 }
 
 export interface BadgeWall {

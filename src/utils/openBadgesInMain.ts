@@ -5,10 +5,17 @@
 import { useAppStore } from '../stores/AppStore';
 import { Logger } from './logger';
 
-function isPopoutWindow(): boolean {
-  if (typeof window === 'undefined') return false;
-  const hash = window.location.hash;
-  return hash.startsWith('#/multichat') || hash.startsWith('#/profile');
+export const POPOUT_HASH_PREFIXES = [
+  '#/multichat',
+  '#/profile',
+  '#/emote-palette',
+  '#/chat-overlay',
+  '#/nook-popout',
+] as const;
+
+export function isPopoutWindow(hash?: string): boolean {
+  const current = hash ?? (typeof window !== 'undefined' ? window.location.hash : '');
+  return POPOUT_HASH_PREFIXES.some((prefix) => current.startsWith(prefix));
 }
 
 async function emitToMain(eventName: string, payload?: unknown): Promise<void> {
@@ -36,7 +43,7 @@ export interface TwitchProfileTarget {
  *  chat overlay window has no profile view of its own either, so it routes
  *  to main like the popouts do. */
 export function openTwitchProfileInMain(target: TwitchProfileTarget): void {
-  const elsewhere = isPopoutWindow() || window.location.hash.startsWith('#/chat-overlay');
+  const elsewhere = isPopoutWindow();
   Logger.debug(`[openBadgesInMain] openTwitchProfile popout=${elsewhere} login=${target.login}`);
   if (elsewhere) {
     void emitToMain('open-twitch-profile', target);

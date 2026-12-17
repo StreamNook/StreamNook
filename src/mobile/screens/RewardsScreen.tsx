@@ -8,7 +8,7 @@
 // grant on the drops client.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowSquareOut, CalendarBlank, CaretRight, CheckCircle, Gift, Warning } from 'phosphor-react';
+import { ArrowSquareOut, CalendarBlank, CaretRight, CheckCircle, Gift, Medal, Smiley, Warning } from 'phosphor-react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '../../stores/AppStore';
@@ -20,9 +20,23 @@ import { SettleIn, useSettleIn } from '../ui/SettleIn';
 import { badgeGalleryIsWarm, followBadgeSync, loadBadgeGallery, useBadgeGallery } from '../rewards/badgeGalleryStore';
 import { MobileMissingNow } from '../rewards/MobileMissingNow';
 import { MobileEvolution } from '../rewards/MobileEvolution';
+import { MobileEmotes } from '../rewards/MobileEmotes';
+import { MobileCollectionTile } from '../rewards/MobileCollectionTile';
 import { BadgeSortMenu } from '../rewards/BadgeSortMenu';
 import { ScreenHeader } from '../ui/ScreenHeader';
-import { TitleSegments } from '../ui/TitleControls';
+import { TitleCapsule } from '../ui/TitleControls';
+import { TitleMenu, type TitleMenuOption } from '../ui/PlatformMenu';
+import {
+  EMOTE_STANDING_CHANGED_EVENT,
+  getEmoteStanding,
+  getLastEmoteStanding,
+  getRewardsCounts,
+  type EmoteRefresh,
+  type EmoteStanding,
+  type RewardsCounts,
+} from '../../services/emoteStanding';
+import { LEGENDARY_UPDATED_EVENT } from '../../services/legendaryChests';
+import { useLocale } from '../../i18n';
 import { ProviderMark } from '../../components/ProviderLogo';
 import { SharpBadgeImg } from '../../components/badge/SharpBadgeImg';
 import { badgeLinkOutcome } from '../rewards/badgeLinkTile';
@@ -49,7 +63,7 @@ import { PlaceCategoryCard, PlaceChannelCard } from '../rewards/WatchPlaceCards'
 import { CampaignLinkMark, CampaignLinkToClaim } from '../rewards/CampaignLinkMarks';
 import { InventoryStalePill } from '../../components/drops/InventoryStalePill';
 
-type RewardsTab = 'drops' | 'badges';
+type RewardsTab = 'drops' | 'badges' | 'emotes';
 
 /**
  * One game, collapsed to a single row until you open it.
@@ -234,19 +248,27 @@ const wordColor = (tile: BadgeTile) =>
 
 export const RewardsScreen: React.FC = () => {
   const t = useT();
-  const rewardsTabs: { value: RewardsTab; label: string }[] = [
-    { value: 'drops', label: t('rewards-screen-tab-drops') },
-    { value: 'badges', label: t('rewards-screen-tab-badges') },
-  ];
+  const { locale } = useLocale();
   const addToast = useAppStore((s) => s.addToast);
   const currentUser = useAppStore((s) => s.currentUser);
   const [tab, setTab] = useState<RewardsTab>('drops');
+  const [counts, setCounts] = useState<RewardsCounts>({ drops: null, badges: null, emotes: null });
+  const [emoteStanding, setEmoteStanding] = useState<EmoteStanding | null>(() => getLastEmoteStanding(locale));
+  const [emotesInitialQuery, setEmotesInitialQuery] = useState('');
+
+  const rewardsOptions: TitleMenuOption<RewardsTab>[] = [
+    { value: 'drops', label: t('rewards-screen-tab-drops'), icon: <Gift size={18} />, count: counts.drops },
+    { value: 'badges', label: t('rewards-screen-tab-badges'), icon: <Medal size={18} />, count: counts.badges },
+    { value: 'emotes', label: t('emote-menu-emotes'), icon: <Smiley size={18} />, count: counts.emotes },
+  ];
 
   // Arriving from a tap on the live drop progress: land on Drops, scroll that
   // campaign into view and flash it, so the jump obviously ends somewhere rather
   // than dumping you at the top of a list to hunt.
   const focusDropCampaignId = useMobileNavStore((s) => s.focusDropCampaignId);
   const clearDropFocus = useMobileNavStore((s) => s.clearDropFocus);
+  const rewardsSegmentAsk = useMobileNavStore((s) => s.rewardsSegmentAsk);
+  const clearRewardsSegmentAsk = useMobileNavStore((s) => s.clearRewardsSegmentAsk);
   const openBrowseCategory = useMobileNavStore((s) => s.openBrowseCategory);
   // Named apart from this screen's own `setTab`, which switches drops/badges.
   const setNavTab = useMobileNavStore((s) => s.setTab);
@@ -423,24 +445,71 @@ export const RewardsScreen: React.FC = () => {
     }
   }, []);
 
+  const refreshCounts = useCallback(() => {
+    void getRewardsCounts()
+      .then((next) => setCounts(next))
+      .catch(() => {});
+  }, []);
+
+  const loadEmotes = useCallback(
+    async (refresh: EmoteRefresh) => {
+      try {
+        const next = await getEmoteStanding(refresh, locale);
+        if (next) setEmoteStanding(next);
+        refreshCounts();
+      } catch (err) {
+        Logger.warn('[Rewards] emotes load failed:', err);
+      }
+    },
+    [locale, refreshCounts],
+  );
+
   useEffect(() => {
     void load('', true);
-  }, [load]);
+    void loadEmotes('none');
+    refreshCounts();
+  }, [load, loadEmotes, refreshCounts]);
+
+  useEffect(() => {
+    if (!rewardsSegmentAsk) return;
+    setTab(rewardsSegmentAsk.segment);
+    if (rewardsSegmentAsk.segment === 'emotes' && rewardsSegmentAsk.query !== undefined) {
+      setEmotesInitialQuery(rewardsSegmentAsk.query);
+    }
+    clearRewardsSegmentAsk(rewardsSegmentAsk.seq);
+  }, [rewardsSegmentAsk, clearRewardsSegmentAsk]);
 
   // Drops can be connected from elsewhere (a Follow tap, sign-in), and watch
   // progress advances every minute while streaming: re-read the cached Rust
   // view (which overlays live watch_drops minutes at zero network cost) on
   // watch-drops://changed and do a fresh read when a drop is claimed (SN-597).
   useEffect(() => {
-    const unlistenLogin = listen('drops-login-complete', () => void load(latestQuery.current, true));
-    const unlistenProgress = listen('watch-drops://changed', () => void load(latestQuery.current, false));
-    const unlistenClaimed = listen('drop-claimed', () => void load(latestQuery.current, true));
+    const unlistenLogin = listen('drops-login-complete', () => {
+      void load(latestQuery.current, true);
+      void loadEmotes('if_stale');
+    });
+    const unlistenProgress = listen('watch-drops://changed', () => {
+      void load(latestQuery.current, false);
+      refreshCounts();
+    });
+    const unlistenClaimed = listen('drop-claimed', () => {
+      void load(latestQuery.current, true);
+      void loadEmotes('if_stale');
+    });
+    const unlistenEmotes = listen(EMOTE_STANDING_CHANGED_EVENT, () => {
+      void loadEmotes('if_stale');
+    });
+    const unlistenLegendary = listen(LEGENDARY_UPDATED_EVENT, () => {
+      void loadEmotes('if_stale');
+    });
     return () => {
       void unlistenLogin.then((fn) => fn());
       void unlistenProgress.then((fn) => fn());
       void unlistenClaimed.then((fn) => fn());
+      void unlistenEmotes.then((fn) => fn());
+      void unlistenLegendary.then((fn) => fn());
     };
-  }, [load]);
+  }, [load, loadEmotes, refreshCounts]);
 
   useEffect(() => {
     if (!drops?.connected) return;
@@ -461,6 +530,7 @@ export const RewardsScreen: React.FC = () => {
   useEffect(() => {
     if (!focusDropCampaignId) return;
     if (tab !== 'drops') setTab('drops');
+    if (dropsQuery) setDropsQuery('');
     const el = campaignRefs.current[focusDropCampaignId];
     if (!el) return;
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -470,7 +540,7 @@ export const RewardsScreen: React.FC = () => {
     clearDropFocus();
     const t = setTimeout(() => setFlashedCampaign(null), 1800);
     return () => clearTimeout(t);
-  }, [focusDropCampaignId, focusGroup, drops, tab, clearDropFocus]);
+  }, [focusDropCampaignId, focusGroup, drops, tab, dropsQuery, clearDropFocus]);
 
   // The account is the signed-in main one, which Rust resolves itself; the id
   // only re-runs the load when the account changes.
@@ -494,6 +564,11 @@ export const RewardsScreen: React.FC = () => {
     void loadBadgeGallery(badgeSort, fresh);
   }, [tab, uid, badgeSort]);
 
+  useEffect(() => {
+    if (tab !== 'emotes') return;
+    void loadEmotes('if_stale');
+  }, [tab, uid, loadEmotes]);
+
   // A relay push, a claim, a finished collection read, the metadata backfill
   // or an earn window opening or closing: Rust says so, and the wall is read
   // again, but only once it has been read at all; the segment's own first
@@ -501,11 +576,12 @@ export const RewardsScreen: React.FC = () => {
   useEffect(() => {
     const unlisten = listen('badge-standing-changed', () => {
       if (useBadgeGallery.getState().wall) void loadBadgeGallery(badgeSort, false);
+      refreshCounts();
     });
     return () => {
       void unlisten.then((fn) => fn());
     };
-  }, [badgeSort]);
+  }, [badgeSort, refreshCounts]);
 
   // A streamnook:///badge/... link (navStore.openBadgeLink) sets `badgeLinkKey`.
   // The sheet opens at once on a placeholder for the key, and the read only
@@ -631,10 +707,35 @@ export const RewardsScreen: React.FC = () => {
           baseline on every tab. Drops and Badges sit beside it in the
           title row, so the row under it goes and the content moves up. */}
       <ScreenHeader title={t('rewards-screen-title')}>
-        <TitleSegments<RewardsTab> label={t('rewards-screen-title')} segments={rewardsTabs} value={tab} onChange={setTab} />
+        <TitleCapsule>
+          <TitleMenu<RewardsTab>
+            showLabel
+            label={t('rewards-screen-title')}
+            options={rewardsOptions}
+            value={tab}
+            onChange={setTab}
+          />
+        </TitleCapsule>
       </ScreenHeader>
-      <PullToRefresh onRefresh={tab === 'drops' ? () => load(dropsQuery, true) : () => loadBadgeGallery(badgeSort, true)}>
-        {tab === 'badges' ? (
+      <PullToRefresh
+        onRefresh={
+          tab === 'drops'
+            ? () => load(dropsQuery, true)
+            : tab === 'badges'
+              ? () => loadBadgeGallery(badgeSort, true)
+              : () => loadEmotes('now')
+        }
+      >
+        {tab === 'emotes' ? (
+          <MobileEmotes
+            standing={emoteStanding}
+            initialQuery={emotesInitialQuery}
+            onConnectDrops={() => {
+              setTab('drops');
+              void connect();
+            }}
+          />
+        ) : tab === 'badges' ? (
         <div className="px-4 sn-tabbar-clearance">
           {tiles.length === 0 ? (
             <div className="py-10 text-center text-sm text-textMuted">
@@ -669,14 +770,16 @@ export const RewardsScreen: React.FC = () => {
               <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-7 gap-2">
                 {tiles.map((tile, bi) => {
                   const lit = tile.owned || tile.status === 'available';
+                  const ring = `${tile.status === 'available' && !tile.owned ? 'ring-1 ring-success/70' : ''} ${tile.owned ? 'ring-1 ring-accent/60' : ''}`.trim();
                   const tileButton = (
-                      <button
-                        type="button"
-                        onClick={() => setBadgeDetail(tile)}
-                        className={`glass-panel p-2 flex flex-col items-center gap-1.5 relative active:opacity-80 w-full h-full ${
-                          tile.status === 'available' && !tile.owned ? 'ring-1 ring-success/70' : ''
-                        } ${tile.owned ? 'ring-1 ring-accent/60' : ''}`}
-                      >
+                    <MobileCollectionTile
+                      title={tile.title}
+                      word={tile.word}
+                      wordClassName={wordColor(tile)}
+                      ringClassName={ring}
+                      lit={lit}
+                      onClick={() => setBadgeDetail(tile)}
+                      image={
                         <SharpBadgeImg
                           src={tile.image}
                           art={tile.art}
@@ -687,17 +790,8 @@ export const RewardsScreen: React.FC = () => {
                           className={`w-11 h-11 object-contain ${lit ? '' : 'opacity-45 grayscale'}`}
                           draggable={false}
                         />
-                        {/* Two lines reserved whether the name needs them or
-                            not, so the status word lines up across a row. */}
-                        <span
-                          className={`w-full min-h-[28px] text-[11px] text-center line-clamp-2 leading-[14px] [overflow-wrap:anywhere] ${
-                            lit ? 'text-textPrimary' : 'text-textMuted'
-                          }`}
-                        >
-                          {tile.title}
-                        </span>
-                        <span className={`text-[11px] font-semibold leading-none ${wordColor(tile)}`}>{tile.word}</span>
-                      </button>
+                      }
+                    />
                   );
                   // Only animate the first screenful of tiles so mounting 400+
                   // motion.div nodes never stalls Android WebView taps (SN-596/598).

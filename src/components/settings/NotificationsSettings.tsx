@@ -60,6 +60,7 @@ const TYPE_HELP_KEYS: Record<string, string> = {
   mentions: 'notifications-settings-help-mentions',
   whispers: 'notifications-settings-help-whispers',
   drops: 'notifications-settings-help-drops',
+  emote_drops: 'notifications-settings-help-emote-drops',
   gift_subs: 'notifications-settings-help-gift-subs',
   twitch_rewards: 'notifications-settings-help-twitch-rewards',
   channel_points: IS_WINDOWS_DESKTOP

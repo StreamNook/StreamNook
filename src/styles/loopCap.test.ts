@@ -277,18 +277,20 @@ const OFF_EXEMPT = ['.animate-spin', '.animate-penrose-rotate', '.sn-loader', '.
 // Files whose unmarked `animate-pulse` is a loading skeleton or a busy state.
 // A decorative pulse anywhere carries `sn-decor` beside it.
 const PULSE_LOADER_FILES = new Set([
+  'components/badge/EarnableStrip.tsx',
   'components/badge/EvolutionPicker.tsx',
-  'components/badge/MissingNowStrip.tsx',
   'components/BadgeDetailOverlay.tsx',
   'components/ChannelPointsMenu.tsx',
   'components/chat/ChatTranslateButton.tsx',
   'components/chat/ChestReveal.tsx',
+  'components/emote-catalog/EmoteCatalogTab.tsx',
   'components/Home.tsx',
   'components/modroom/ModRoomPane.tsx',
   'components/SocialLinks.tsx',
   'components/StreamerAboutPanel.tsx',
   'components/UserProfileCard.tsx',
   'mobile/rewards/MobileEvolution.tsx',
+  'mobile/rewards/MobileEmotes.tsx',
   'mobile/rewards/MobileMissingNow.tsx',
   'mobile/screens/CategoryStreamsScreen.tsx',
   'mobile/screens/MobileWhatsNew.tsx',

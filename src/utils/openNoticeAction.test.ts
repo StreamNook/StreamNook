@@ -24,7 +24,7 @@ function harness(over: Partial<NoticeDeps> = {}) {
     startStream: (channel) => void calls.push(`start:${channel}`),
     openWhisper: (user) => void calls.push(`whisper:${user.id}`),
     openDrops: () => void calls.push('drops'),
-    openBadges: () => void calls.push('badges'),
+    openBadges: (tab) => void calls.push(tab ? `badges:${tab}` : 'badges'),
     requestChangelog: (version) => void calls.push(`changelog:${version ?? ''}`),
     requestWallet: (channel) => void calls.push(`wallet:${channel}`),
     currentTwitchChatLogin: () => undefined,
@@ -77,6 +77,9 @@ describe('openNoticeAction calls opened once, where it opens', () => {
     const b = harness();
     openNoticeAction({ type: 'badges' }, b.opened, b.deps);
     expect(b.calls).toEqual(['badges', 'opened']);
+    const bt = harness();
+    openNoticeAction({ type: 'badges', tab: 'twitch-emotes' }, bt.opened, bt.deps);
+    expect(bt.calls).toEqual(['badges:twitch-emotes', 'opened']);
     const c = harness();
     openNoticeAction({ type: 'changelog', version: '9.1.0' }, c.opened, c.deps);
     expect(c.calls).toEqual(['changelog:9.1.0', 'opened']);

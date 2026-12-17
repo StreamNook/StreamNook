@@ -3460,14 +3460,14 @@ export interface DropsStatistics {
   channel_points_history: ChannelPointsClaim[];
 }
 
-export type NotificationType = 'live' | 'whisper' | 'system' | 'update' | 'drops' | 'channel_points' | 'badge' | 'gift_sub' | 'twitch_reward' | 'membership_gift' | 'legendary';
+export type NotificationType = 'live' | 'whisper' | 'system' | 'update' | 'drops' | 'channel_points' | 'badge' | 'gift_sub' | 'twitch_reward' | 'membership_gift' | 'legendary' | 'emote_drop';
 
 export interface DynamicIslandNotification {
   id: string;
   type: NotificationType;
   timestamp: number;
   read: boolean;
-  data: LiveNotificationData | WhisperNotificationData | SystemNotificationData | UpdateNotificationData | DropsNotificationData | ChannelPointsNotificationData | BadgeNotificationData | GiftSubNotificationData | TwitchRewardNotificationData | MembershipGiftNotificationData | LegendaryChestsNotificationData;
+  data: LiveNotificationData | WhisperNotificationData | SystemNotificationData | UpdateNotificationData | DropsNotificationData | ChannelPointsNotificationData | BadgeNotificationData | GiftSubNotificationData | TwitchRewardNotificationData | MembershipGiftNotificationData | LegendaryChestsNotificationData | EmoteDropNotificationData;
 }
 
 /** One run of a gift-sub sentence. Twitch sends the body as markdown with
@@ -3502,6 +3502,15 @@ export interface MembershipGiftNotificationData {
 export interface LegendaryChestsNotificationData {
   line: string;
   channel: string | null;
+}
+
+/** A new limited-time emote drop appeared, or a started one closes within a day. */
+export interface EmoteDropNotificationData {
+  kind: 'new' | 'closing';
+  title: string;
+  body: string;
+  image_url: string;
+  tab: string;
 }
 
 /** A reward Twitch named for your account (badge earned, drop reward), off

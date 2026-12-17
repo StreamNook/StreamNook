@@ -2,7 +2,7 @@ import { Fragment, useState, useEffect, useEffectEvent, useLayoutEffect, useRef,
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Archive, Bell, BellOff, Radio, MessageCircle, User, Download, Award, Check, CheckCheck, Info, CheckCircle2, AlertTriangle, XCircle, AtSign, Reply, Highlighter, RefreshCw } from 'lucide-react';
-import { X, SpeakerSlash, Trash, PuzzlePiece, Package, Gift, Sparkle, ChatsCircle, GearSix } from 'phosphor-react';
+import { X, SpeakerSlash, Trash, PuzzlePiece, Package, Gift, Smiley, Sparkle, ChatsCircle, GearSix } from 'phosphor-react';
 import { listen, emit } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { t as translate, useT, type TranslateFn } from '../i18n';
@@ -19,6 +19,7 @@ import { openLegendaryCollection, watchedTwitchLogin } from '../stores/legendary
 import { EmoteChestGlyph } from './icons/EmoteChestGlyph';
 import { legendaryIslandEntry } from '../services/legendaryChests';
 import { useLegendaryChestsWaiting } from '../hooks/useLegendaryChestsWaiting';
+import { EMOTE_ALERTS_PENDING_EVENT, takeEmoteAlerts } from '../services/emoteStanding';
 import { openMentionInMain } from '../stores/mentionJumpStore';
 import {
     openNoticeAction,
@@ -95,6 +96,7 @@ import type {
     TwitchRewardNotificationData,
     MembershipGiftNotificationData,
     LegendaryChestsNotificationData,
+    EmoteDropNotificationData,
     MentionEntry,
     MentionKind,
     WhisperRowMeta,
@@ -316,7 +318,10 @@ const NOTICE_DEPS: NoticeDeps = {
     startStream: (channel) => { void useAppStore.getState().startStream(channel); },
     openWhisper: (user) => useAppStore.getState().openWhisperWithUser(user),
     openDrops: () => useAppStore.getState().setShowDropsOverlay(true),
-    openBadges: () => useAppStore.getState().setShowBadgesOverlay(true),
+    openBadges: (tab) => {
+        if (tab) useAppStore.getState().openBadgesWithTarget({ tab });
+        else useAppStore.getState().setShowBadgesOverlay(true);
+    },
     requestChangelog,
     requestWallet,
     currentTwitchChatLogin: () => watchedTwitchLogin() ?? undefined,
@@ -378,6 +383,8 @@ const getPreviewText = (n: IslandItem, t: TranslateFn, fmt: AppFormatter): strin
             return t('dynamic-island-membership-given');
         case 'legendary':
             return (n.data as LegendaryChestsNotificationData).line;
+        case 'emote_drop':
+            return (n.data as EmoteDropNotificationData).body || (n.data as EmoteDropNotificationData).title || translate('emote-catalog-island-pill');
         case 'system':
             return (n.data as SystemNotificationData).message;
         default:
@@ -466,6 +473,12 @@ const renderPreviewIcon = (n: IslandItem): React.ReactNode => {
             return <Sparkle size={11} className="text-amber-400 flex-shrink-0" weight="fill" />;
         case 'legendary':
             return <EmoteChestGlyph size={11} className="text-purple-300 flex-shrink-0" />;
+        case 'emote_drop': {
+            const d = n.data as EmoteDropNotificationData;
+            return d.image_url
+                ? <img src={d.image_url} alt="" className="w-4 h-4 rounded object-contain flex-shrink-0" />
+                : <Smiley size={11} className="text-emerald-400 flex-shrink-0" weight="duotone" />;
+        }
         case 'system': {
             const d = n.data as SystemNotificationData;
             // Same order the row uses, for the same reason: a face beats a
@@ -662,6 +675,7 @@ const DynamicIsland = () => {
     const showGiftSubNotifications = settings.live_notifications?.show_gift_sub_notifications ?? true;
     const showTwitchRewardNotifications = settings.live_notifications?.show_twitch_reward_notifications ?? true;
     const showLegendaryChestNotifications = settings.live_notifications?.show_legendary_chest_notifications ?? true;
+    const showEmoteDropNotifications = settings.live_notifications?.show_emote_drop_notifications ?? true;
     const useDynamicIsland = settings.live_notifications?.use_dynamic_island ?? true;
     const useToast = settings.live_notifications?.use_toast ?? true;
 
@@ -1481,6 +1495,60 @@ const DynamicIsland = () => {
         }
     });
 
+    const handleEmoteAlerts = useEffectEvent(async () => {
+        if (IS_MOBILE || !notificationsEnabled || !showEmoteDropNotifications) return;
+        try {
+            const alerts = await takeEmoteAlerts();
+            for (const alert of alerts) {
+                const tab = alert.tab || 'twitch-emotes';
+                const openTab = () => openNoticeAction({ type: 'badges', tab }, () => {}, NOTICE_DEPS);
+                if (useDynamicIsland) {
+                    addNotification({
+                        id: `emote-drop-${alert.id}-${Date.now()}`,
+                        type: 'emote_drop',
+                        timestamp: Date.now(),
+                        read: false,
+                        data: {
+                            kind: alert.kind,
+                            title: alert.title,
+                            body: alert.body,
+                            image_url: alert.image_url,
+                            tab,
+                        } as EmoteDropNotificationData,
+                    });
+                }
+                if (soundEnabled) playNotificationSound();
+                if (useToast) {
+                    addToast(
+                        `${alert.title}: ${alert.body}`,
+                        'info',
+                        { label: alert.action_label, onClick: openTab },
+                        { skipIsland: true },
+                    );
+                }
+                mirrorNotification({
+                    kind: 'emote_drop',
+                    title: alert.title,
+                    body: alert.body,
+                    imageUrl: alert.image_url || null,
+                    action: { label: alert.action_label, run: openTab },
+                    target: { type: 'badges', tab },
+                });
+            }
+        } catch (err) {
+            Logger.debug('[DynamicIsland] take_emote_alerts failed:', err);
+        }
+    });
+
+    useEffect(() => {
+        if (IS_MOBILE) return;
+        void handleEmoteAlerts();
+        const unlisten = listen(EMOTE_ALERTS_PENDING_EVENT, () => void handleEmoteAlerts());
+        return () => {
+            void unlisten.then((fn) => fn());
+        };
+    }, []);
+
     useEffect(() => {
         const unlisten = listen<DropClaimedEvent>('drop-claimed', (event) => {
             if (!notificationsEnabled || !showDropsNotifications) return;
@@ -1943,6 +2011,10 @@ const DynamicIsland = () => {
                 () => {},
                 NOTICE_DEPS,
             );
+            setIsExpanded(false);
+        } else if (notification.type === 'emote_drop') {
+            const tab = (notification.data as EmoteDropNotificationData).tab || 'twitch-emotes';
+            openNoticeAction({ type: 'badges', tab }, () => {}, NOTICE_DEPS);
             setIsExpanded(false);
         } else if (notification.type === 'update') {
             // The changelog on the NEW version's notes, with Install beside
@@ -2946,6 +3018,32 @@ const DynamicIsland = () => {
                                                                 </div>
                                                                 <p className="text-white/50 text-sm line-clamp-2 mt-0.5">
                                                                     {(notification.data as LegendaryChestsNotificationData).line}
+                                                                </p>
+                                                            </div>
+                                                        </>
+                                                    ) : notification.type === 'emote_drop' ? (
+                                                        <>
+                                                            <div className="relative flex-shrink-0">
+                                                                {(notification.data as EmoteDropNotificationData).image_url ? (
+                                                                    <img
+                                                                        src={(notification.data as EmoteDropNotificationData).image_url}
+                                                                        alt=""
+                                                                        className="h-9 w-9 rounded-lg object-contain bg-white/[0.05] p-1"
+                                                                    />
+                                                                ) : (
+                                                                    <div className="sn-notif-glyph">
+                                                                        <Smiley size={21} className="text-emerald-400" weight="duotone" />
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                            <div className="flex-1 min-w-0">
+                                                                <div className="flex items-center gap-2">
+                                                                    <span className="text-white text-sm font-semibold truncate">
+                                                                        {(notification.data as EmoteDropNotificationData).title}
+                                                                    </span>
+                                                                </div>
+                                                                <p className="text-white/50 text-sm line-clamp-2 mt-0.5">
+                                                                    {(notification.data as EmoteDropNotificationData).body}
                                                                 </p>
                                                             </div>
                                                         </>

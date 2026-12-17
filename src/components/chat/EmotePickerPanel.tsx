@@ -18,7 +18,7 @@ import type { ReactNode, RefObject } from 'react';
 import { motion } from 'framer-motion';
 import { usePickerKeepWarm } from './pickerKeepWarm';
 import { Clock, ExternalLink, Flame, Image as ImageIcon, Lock, Settings, Smile, SquareSlash, Star } from 'lucide-react';
-import { ChatCircle, X } from 'phosphor-react';
+import { ChatCircle, Sparkle, X } from 'phosphor-react';
 import { Tooltip } from '../ui/Tooltip';
 import EmoteProviderLogo from './EmoteProviderLogo';
 import { invoke } from '@tauri-apps/api/core';
@@ -69,6 +69,8 @@ import {
   type GifPickerStatus,
 } from '../../services/gifService';
 import { useAppStore } from '../../stores/AppStore';
+import { openBadgesWithTargetInMain } from '../../utils/openBadgesInMain';
+import { useMobileNavStore } from '../../mobile/navStore';
 import { Logger } from '../../utils/logger';
 import { MOD_PREFIX, staticModifierStyle } from '../../utils/emoteModifiers';
 import { PROVIDERS } from '../../types/providers';
@@ -1250,6 +1252,16 @@ function EmotePickerPanelView({
     </Tooltip>
   );
 
+  const openEmoteCatalog = (query?: string) => {
+    const trimmed = query?.trim() || undefined;
+    onClose?.();
+    if (IS_MOBILE) {
+      useMobileNavStore.getState().openRewardsSegment('emotes', trimmed);
+    } else {
+      openBadgesWithTargetInMain(trimmed ? { tab: 'twitch-emotes', query: trimmed } : { tab: 'twitch-emotes' });
+    }
+  };
+
   /** One ranked grid across every source, best match first. Wide emotes take
    *  two or three cells and the grid packs around them, so the order holds
    *  without the ragged rows a flat 7-across grid would leave. */
@@ -1266,6 +1278,8 @@ function EmotePickerPanelView({
     if (!searchResult && showEmotes) {
       return <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">{translate('emote-menu-searching')}</p></div>;
     }
+    const showTwitchCatalogHint =
+      isTwitch && (searchScope === 'all' || searchScope === 'twitch') && tabCount('twitch') === 0;
     if ((!showEmotes || searchEmotes.length === 0) && emoji.length === 0) {
       return (
         <div className="flex flex-col items-center justify-center gap-2 h-32 px-6">
@@ -1279,6 +1293,16 @@ function EmotePickerPanelView({
               className="rounded-full px-3 py-1 text-xs font-medium text-textPrimary bg-white/[0.06] hover:bg-white/[0.1] transition-colors"
             >
               {translate('emote-menu-show-from-every-tab', { count: fitAmount(tabCount('all')) })}
+            </button>
+          )}
+          {showTwitchCatalogHint && (
+            <button
+              type="button"
+              onClick={() => openEmoteCatalog(effectiveQuery)}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-accent bg-white/[0.05] hover:bg-white/[0.1] transition-colors"
+            >
+              <Sparkle size={12} weight="duotone" aria-hidden />
+              <span>{translate('emote-catalog-picker-search-more', { query: effectiveQuery })}</span>
             </button>
           )}
         </div>
@@ -1355,6 +1379,16 @@ function EmotePickerPanelView({
               </button>
             )}
           </div>
+        )}
+        {showTwitchCatalogHint && (
+          <button
+            type="button"
+            onClick={() => openEmoteCatalog(effectiveQuery)}
+            className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2 text-[11.5px] font-medium text-textSecondary hover:bg-white/[0.07] hover:text-textPrimary transition-colors"
+          >
+            <Sparkle size={13} weight="duotone" className="text-accent shrink-0" aria-hidden />
+            <span className="truncate">{translate('emote-catalog-picker-search-more', { query: effectiveQuery })}</span>
+          </button>
         )}
       </div>
     );
@@ -1840,6 +1874,16 @@ function EmotePickerPanelView({
                 })}
               </div>
             ))}
+            {selectedProvider === 'twitch' && (
+              <button
+                type="button"
+                onClick={() => openEmoteCatalog()}
+                className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2 text-[11.5px] font-medium text-textSecondary hover:bg-white/[0.07] hover:text-textPrimary transition-colors"
+              >
+                <Sparkle size={13} weight="duotone" className="text-accent shrink-0" aria-hidden />
+                <span>{translate('emote-catalog-picker-more')}</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className={listClass}>

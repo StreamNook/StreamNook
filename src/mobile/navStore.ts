@@ -88,6 +88,10 @@ interface MobileNavState {
    *  the drop you are earning) keeps running, then land on that campaign. */
   openDropCampaign: (campaignId: string) => void;
   clearDropFocus: () => void;
+  /** Pending Rewards segment jump (emote picker link, notification tap, inbound link). */
+  rewardsSegmentAsk: { segment: 'drops' | 'badges' | 'emotes'; query?: string; seq: number } | null;
+  openRewardsSegment: (segment: 'drops' | 'badges' | 'emotes', query?: string) => void;
+  clearRewardsSegmentAsk: (seq: number) => void;
   /** A streamnook:///badge/... link (`<set>/<version>`): shrink the player,
    *  close every layer and sheet, and land on Rewards with the key set for
    *  RewardsScreen to open. */
@@ -217,6 +221,7 @@ export const useMobileNavStore = create<MobileNavState>((set, get) => ({
         : { watchChatVisible, inPip },
     ),
   focusDropCampaignId: null,
+  rewardsSegmentAsk: null,
   badgeLinkKey: null,
   linkSheetSeq: 0,
   chatsReturnTab: startTab() === 'chats' ? 'following' : startTab(),
@@ -243,6 +248,23 @@ export const useMobileNavStore = create<MobileNavState>((set, get) => ({
       browseTags: null,
     }),
   clearDropFocus: () => set({ focusDropCampaignId: null }),
+
+  openRewardsSegment: (segment, query) => {
+    dismissEverySheet(get().sheetStack);
+    set((s) => ({
+      playerMode: 'mini',
+      ...LAYERS_CLOSED,
+      browseCategory: null,
+      activeTab: 'rewards',
+      rewardsSegmentAsk: {
+        segment,
+        query,
+        seq: (s.rewardsSegmentAsk?.seq ?? 0) + 1,
+      },
+    }));
+  },
+  clearRewardsSegmentAsk: (seq) =>
+    set((s) => (s.rewardsSegmentAsk?.seq === seq ? { rewardsSegmentAsk: null } : s)),
 
   openBadgeLink: (key) => {
     dismissEverySheet(get().sheetStack);

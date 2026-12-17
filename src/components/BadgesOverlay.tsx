@@ -7,6 +7,9 @@ import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '../stores/AppStore';
 import { getBadgeStanding, getLastStanding, refetchDelay, windowStatusAt, type BadgeStanding } from '../services/badgeStanding';
 import { MissingNowStrip } from './badge/MissingNowStrip';
+import { CollectionTile } from './badge/CollectionTile';
+import { EmoteCatalogTab } from './emote-catalog/EmoteCatalogTab';
+import { EMOTE_STANDING_CHANGED_EVENT, getEmoteStanding } from '../services/emoteStanding';
 import { EvolutionPicker } from './badge/EvolutionPicker';
 import { getProfileFromMemoryCache, getFullProfileWithFallback } from '../services/cosmeticsCache';
 import { getUlidTimestamp, getFormattedCreationDate } from '../utils/ulid';
@@ -56,7 +59,7 @@ import { Logger } from '../utils/logger';
 // hover cards paint it (a custom theme may give that surface some alpha).
 const DETAIL_CARD_SKIN =
   'bg-glass-ink [background-image:linear-gradient(var(--color-background-tertiary),var(--color-background-tertiary))] border border-white/10 rounded-xl shadow-2xl';
-type AttainableTab = 'twitch-badges' | '7tv-badges' | '7tv-paints' | 'streamnook' | 'bttv' | 'chat-clients';
+type AttainableTab = 'twitch-badges' | 'twitch-emotes' | '7tv-badges' | '7tv-paints' | 'streamnook' | 'bttv' | 'chat-clients';
 type StreamNookTab = 'badges' | 'atmospheres';
 
 interface BadgeVersion {
@@ -239,6 +242,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortOption>('date-newest');
+  const [emoteCount, setEmoteCount] = useState<number | '…' | undefined>(undefined);
   const [cacheAge, setCacheAge] = useState<number | null>(() => badgesOverlayCache.cacheAge);
   const [newBadgesCount, setNewBadgesCount] = useState(0);
   
@@ -360,8 +364,16 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
       loadBadges();
       loadStanding();
     });
+    const readEmoteCount = () => {
+      void getEmoteStanding('none')
+        .then((res) => setEmoteCount(res.signed_in ? res.owned_total : undefined))
+        .catch(() => {});
+    };
+    readEmoteCount();
+    const unlistenEmotes = listen(EMOTE_STANDING_CHANGED_EVENT, readEmoteCount);
     return () => {
       unlisten.then((fn) => fn());
+      unlistenEmotes.then((fn) => fn());
     };
   }, []);
 
@@ -1339,6 +1351,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         <OverlayTabs
           tabs={[
             { id: 'twitch-badges', label: t('badges-overlay-tab-badges'), icon: <TwitchMark />, count: badgesWithMetadata.length },
+            { id: 'twitch-emotes', label: t('emote-menu-emotes'), icon: <TwitchMark />, count: isAuthenticated ? (emoteCount ?? '…') : undefined },
             { id: '7tv-badges', label: t('badges-overlay-tab-badges'), icon: <SeventvMark />, count: loadingSeventvBadges ? '…' : seventvBadges.length },
             { id: '7tv-paints', label: t('badges-overlay-tab-paints'), icon: <SeventvMark />, count: loadingSeventvPaints ? '…' : seventvPaints.length },
             { id: 'streamnook', label: 'StreamNook', icon: <LogoMark src={streamNookLogo} /> },
@@ -1360,6 +1373,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
           value={activeTab}
           onChange={setActiveTab}
         />
+        {activeTab !== 'twitch-emotes' && (
         <OverlayControls>
           {owned && (
             <span className="whitespace-nowrap px-1 text-[13px] tabular-nums text-textSecondary">
@@ -1414,8 +1428,16 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
             />
           )}
         </OverlayControls>
+        )}
 
         <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
+          {activeTab === 'twitch-emotes' && (
+            <EmoteCatalogTab
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onStandingCount={(n) => setEmoteCount(n ?? undefined)}
+            />
+          )}
           {activeTab === 'twitch-badges' && (
             <>
               {(loading || waitingForDates) && !error && (
@@ -1476,22 +1498,21 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                   const isAvailable = isBadgeAvailable(badge);
                   const isComingSoon = isBadgeComingSoon(badge);
                   const hasCollected = isAuthenticated && isCollected(badge);
+                  const state = hasCollected
+                    ? 'owned'
+                    : isAvailable
+                      ? 'available'
+                      : isComingSoon
+                        ? 'coming-soon'
+                        : 'default';
                   return (
-                    <Tooltip key={`${badge.set_id}-${badge.id}-${index}`} content={hasCollected ? t('badges-overlay-collected-tip', { title: badge.title }) : badge.title} side="bottom">
-                      <button
-                        // glass-exempt: a badge tile in the overlay's solid grid; its gradient is the fill.
-                        onClick={() => onBadgeClick(badge, badge.set_id)}
-                        className={`flex flex-col items-center gap-2 p-3 transition-all duration-300 group relative ${
-                          hasCollected ? 'rounded-xl bg-gradient-to-br from-[#d4a84b]/15 to-[#b8860b]/5 border border-[#d4a84b]/30 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1),0_4px_20px_rgba(212,168,75,0.15)] backdrop-blur-md hover:bg-[#d4a84b]/20 hover:border-[#d4a84b]/50' :
-                          isAvailable ? 'rounded-lg hover:bg-white/5 ring-2 ring-green-500/50' : 
-                          isComingSoon ? 'rounded-lg hover:bg-white/5 ring-2 ring-blue-500/50' : 'rounded-lg hover:bg-white/5'
-                        }`}
-                      >
-                      <div className={`w-18 h-18 flex items-center justify-center bg-transparent group-hover:scale-110 transition-transform duration-300 relative ${
-                        hasCollected ? 'drop-shadow-[0_0_15px_rgba(212,168,75,0.4)]' :
-                        isAvailable ? 'drop-shadow-[0_0_15px_rgba(34,197,94,0.4)]' :
-                        isComingSoon ? 'drop-shadow-[0_0_15px_rgba(59,130,246,0.4)]' : ''
-                      }`}>
+                    <CollectionTile
+                      key={`${badge.set_id}-${badge.id}-${index}`}
+                      tooltip={hasCollected ? t('badges-overlay-collected-tip', { title: badge.title }) : badge.title}
+                      title={badge.title}
+                      state={state}
+                      onClick={() => onBadgeClick(badge, badge.set_id)}
+                      image={
                         <SharpBadgeImg
                           src={badge.image_url_4x}
                           art={standing?.art?.[`${badge.set_id}/${badge.id}`]}
@@ -1500,26 +1521,8 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                           className="w-16 h-16 object-contain"
                           loading="lazy"
                         />
-                      </div>
-                      {hasCollected && (
-                        <div className="absolute -top-1 -right-1 w-6 h-6 rounded-full flex items-center justify-center bg-glass-ink/40 backdrop-blur-md border border-[#d4a84b]/60 shadow-[0_0_15px_rgba(212,168,75,0.4)] overflow-hidden">
-                          <div className="absolute inset-0 bg-gradient-to-br from-[#d4a84b]/30 to-transparent pointer-events-none" />
-                          <Check size={13} className="text-[#f0d78c] drop-shadow-[0_0_3px_rgba(212,168,75,0.8)] z-10" strokeWidth={2.5} />
-                        </div>
-                      )}
-                      {!hasCollected && isAvailable && (
-                        <span className="absolute top-1 right-1 w-2 h-2 bg-green-500 rounded-full animate-pulse sn-decor"></span>
-                      )}
-                      {!hasCollected && isComingSoon && (
-                        <span className="absolute top-1 right-1 w-2 h-2 bg-blue-500 rounded-full animate-pulse sn-decor"></span>
-                      )}
-                      <span className={`w-full text-xs text-center line-clamp-2 [overflow-wrap:anywhere] transition-all duration-300 font-medium ${
-                        hasCollected ? 'text-[#f0d78c] drop-shadow-[0_0_8px_rgba(212,168,75,0.3)]' : 'text-textSecondary group-hover:text-textPrimary'
-                      }`}>
-                        <BreakableName name={badge.title} />
-                      </span>
-                    </button>
-                    </Tooltip>
+                      }
+                    />
                   );
                 })}
               </div>

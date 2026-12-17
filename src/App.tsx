@@ -1014,6 +1014,12 @@ function App() {
       // setters; this effect runs once, so no memo is needed.
       closeAppLayers: makeCloseAppLayers({ changelogRecordsSeenRef, setShowChangelog, setSelectedBadge }),
       openCategory: (id) => useAppStore.getState().openCategoryFromLink(id),
+      openRewards: (segment) => {
+        const store = useAppStore.getState();
+        if (segment === 'emotes') store.openBadgesWithTarget({ tab: 'twitch-emotes' });
+        else if (segment === 'badges') store.setShowBadgesOverlay(true);
+        else store.setShowDropsOverlay(true);
+      },
     };
     drainRef.current = startLinkDrain({
       // Tauri hands a listener an event object; the drain wants the bare payload (the stamp).
