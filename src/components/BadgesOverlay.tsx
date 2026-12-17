@@ -44,6 +44,9 @@ import { useBadgeProgress } from '../services/badgeProgress';
 import { useFirstScreen } from '../hooks/useFirstScreen';
 import { compareNewest, latestOnly, seedStanding } from './badge/badgeAddedOrder';
 import type { ChatClientBadge } from './ChatClientsGallery';
+import { useT, t as translate } from '../i18n';
+import { Rich } from '../i18n/Rich';
+import { useFormat } from '../i18n/format';
 
 import { Logger } from '../utils/logger';
 
@@ -91,12 +94,12 @@ const askedForDetails = new Set<string>();
 const FIRST_PAINTS = 24;
 
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
-  { value: 'date-newest', label: 'Newest' },
-  { value: 'date-oldest', label: 'Oldest' },
-  { value: 'usage-high', label: 'Most used' },
-  { value: 'usage-low', label: 'Least used' },
-  { value: 'available', label: 'Available now' },
-  { value: 'coming-soon', label: 'Coming soon' },
+  { value: 'date-newest', get label() { return translate('badges-overlay-sort-newest'); } },
+  { value: 'date-oldest', get label() { return translate('badges-overlay-sort-oldest'); } },
+  { value: 'usage-high', get label() { return translate('badges-overlay-sort-most-used'); } },
+  { value: 'usage-low', get label() { return translate('badges-overlay-sort-least-used'); } },
+  { value: 'available', get label() { return translate('badges-overlay-sort-available'); } },
+  { value: 'coming-soon', get label() { return translate('badges-overlay-sort-coming-soon'); } },
 ];
 
 const TwitchMark = () => (
@@ -211,6 +214,8 @@ const badgesOverlayCache: {
 };
 
 const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, initialStreamNook, initialTarget }: BadgesOverlayProps) => {
+  const t = useT();
+  const fmt = useFormat();
   // Shallow-compared selector so unrelated store writes (toasts, viewer
   // counts) stop re-rendering the overlay.
   const { isAuthenticated, currentUser, currentStream } = useAppStore(
@@ -542,7 +547,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     } catch (err) {
       Logger.error('[Attainables] Failed to load 7TV badges:', err);
       if (badgesOverlayCache.seventvBadges.length === 0) {
-        setSeventvBadgesError('Failed to load 7TV badges');
+        setSeventvBadgesError(t('badges-overlay-7tv-badges-failed'));
       }
     } finally {
       setLoadingSeventvBadges(false);
@@ -567,7 +572,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     } catch (err) {
       Logger.error('[Attainables] Failed to load 7TV paints:', err);
       if (badgesOverlayCache.seventvPaints.length === 0) {
-        setSeventvPaintsError('Failed to load 7TV paints');
+        setSeventvPaintsError(t('badges-overlay-7tv-paints-failed'));
       }
     } finally {
       setLoadingSeventvPaints(false);
@@ -626,7 +631,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
       if (reqId !== chatClientReqIdRef.current) return;
       Logger.error('[Attainables] Failed to load chat-client badges:', err);
       if (badgesOverlayCache.chatClientBadges.length === 0) {
-        setChatClientBadgesError('Failed to load chat-client badges');
+        setChatClientBadgesError(t('badges-overlay-chat-clients-failed'));
       }
     } finally {
       if (reqId === chatClientReqIdRef.current) {
@@ -1002,7 +1007,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     } catch (err) {
       Logger.error('Failed to load badges:', err);
       // A failed background reload keeps the badges already on screen.
-      if (!badgesShownRef.current) setError('Failed to load badges. Please try again.');
+      if (!badgesShownRef.current) setError(t('badges-overlay-load-failed'));
     } finally {
       setLoading(false);
     }
@@ -1087,7 +1092,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
 
     } catch (err) {
       Logger.error('Failed to refresh badges:', err);
-      setError('Failed to refresh badges. Please try again.');
+      setError(t('badges-overlay-refresh-failed'));
     } finally {
       setRefreshing(false);
     }
@@ -1290,22 +1295,22 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   const owned = !isAuthenticated
     ? null
     : activeTab === 'twitch-badges' && totalGlobalBadges > 0
-      ? { have: collectedCount, total: totalGlobalBadges, word: 'collected', loading: loadingUserBadges }
+      ? { have: collectedCount, total: totalGlobalBadges, collected: true, loading: loadingUserBadges }
       : activeTab === '7tv-badges' && seventvBadges.length > 0
-        ? { have: userOwned7TVBadgeIds.size, total: seventvBadges.length, word: 'owned', loading: loadingUser7TVCosmetics }
+        ? { have: userOwned7TVBadgeIds.size, total: seventvBadges.length, collected: false, loading: loadingUser7TVCosmetics }
         : activeTab === '7tv-paints' && seventvPaints.length > 0
-          ? { have: userOwned7TVPaintIds.size, total: seventvPaints.length, word: 'owned', loading: loadingUser7TVCosmetics }
+          ? { have: userOwned7TVPaintIds.size, total: seventvPaints.length, collected: false, loading: loadingUser7TVCosmetics }
           : activeTab === 'chat-clients' && otherClientBadges.length > 0
-            ? { have: otherClientBadges.filter((b) => b.owned).length, total: otherClientBadges.length, word: 'owned', loading: false }
+            ? { have: otherClientBadges.filter((b) => b.owned).length, total: otherClientBadges.length, collected: false, loading: false }
             : null;
 
   // Message for the Twitch tab when the active view has no badges. The
   // status filters can legitimately match nothing (e.g. no badge is currently
   // mid-event), so explain that rather than implying the catalog is empty.
   const twitchEmptyMessage =
-    sortBy === 'available' ? 'No badges are available to collect right now.' :
-    sortBy === 'coming-soon' ? 'No upcoming badges have been announced yet.' :
-    'No badges found';
+    sortBy === 'available' ? t('badges-overlay-none-available') :
+    sortBy === 'coming-soon' ? t('badges-overlay-none-upcoming') :
+    t('badges-overlay-none-found');
 
   return (
     <motion.div 
@@ -1333,9 +1338,9 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         <OverlayPage onClose={onClose}>
         <OverlayTabs
           tabs={[
-            { id: 'twitch-badges', label: 'Badges', icon: <TwitchMark />, count: badgesWithMetadata.length },
-            { id: '7tv-badges', label: 'Badges', icon: <SeventvMark />, count: loadingSeventvBadges ? '…' : seventvBadges.length },
-            { id: '7tv-paints', label: 'Paints', icon: <SeventvMark />, count: loadingSeventvPaints ? '…' : seventvPaints.length },
+            { id: 'twitch-badges', label: t('badges-overlay-tab-badges'), icon: <TwitchMark />, count: badgesWithMetadata.length },
+            { id: '7tv-badges', label: t('badges-overlay-tab-badges'), icon: <SeventvMark />, count: loadingSeventvBadges ? '…' : seventvBadges.length },
+            { id: '7tv-paints', label: t('badges-overlay-tab-paints'), icon: <SeventvMark />, count: loadingSeventvPaints ? '…' : seventvPaints.length },
             { id: 'streamnook', label: 'StreamNook', icon: <LogoMark src={streamNookLogo} /> },
             {
               id: 'bttv',
@@ -1347,7 +1352,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
             },
             {
               id: 'chat-clients',
-              label: 'Chat Clients',
+              label: t('badges-overlay-tab-chat-clients'),
               icon: <LogoMark src={chatterinoLogo} />,
               count: loadingChatClientBadges ? '…' : otherClientBadges.length,
             },
@@ -1358,8 +1363,14 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         <OverlayControls>
           {owned && (
             <span className="whitespace-nowrap px-1 text-[13px] tabular-nums text-textSecondary">
-              <span className="font-semibold text-textPrimary">{owned.loading ? '…' : owned.have.toLocaleString()}</span>
-              {` of ${owned.total.toLocaleString()} ${owned.word}`}
+              <Rich
+                id={owned.collected ? 'badges-overlay-have-of-collected' : 'badges-overlay-have-of-owned'}
+                args={{
+                  have: owned.loading ? '…' : fmt.number(owned.have),
+                  total: fmt.number(owned.total),
+                }}
+                tags={{ num: (n) => <span className="font-semibold text-textPrimary">{n}</span> }}
+              />
             </span>
           )}
           {activeTab === 'twitch-badges' && (
@@ -1367,19 +1378,19 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
               <Dropdown
                 value={sortBy}
                 onChange={setSortBy}
-                triggerPrefix="Sort"
+                triggerPrefix={t('badges-overlay-sort')}
                 align="right"
-                ariaLabel="Sort badges"
+                ariaLabel={t('badges-overlay-sort-badges')}
                 className="h-8 text-[13px]"
                 options={SORT_OPTIONS}
               />
               <Tooltip
                 content={
                   refreshing
-                    ? 'Checking Twitch for new badges'
+                    ? t('badges-overlay-checking')
                     : cacheAge
-                      ? `Checked ${cacheAge} day${cacheAge === 1 ? '' : 's'} ago. Check Twitch again`
-                      : 'Check Twitch for new badges'
+                      ? t('badges-overlay-checked-ago', { count: cacheAge })
+                      : t('badges-overlay-check')
                 }
                 side="bottom"
               >
@@ -1387,7 +1398,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                   type="button"
                   onClick={forceRefreshBadges}
                   disabled={refreshing || loadingMetadata}
-                  aria-label="Check Twitch for new badges"
+                  aria-label={t('badges-overlay-check')}
                   className="grid h-8 w-8 place-items-center rounded-lg text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary disabled:opacity-50"
                 >
                   <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
@@ -1399,7 +1410,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
             <OverlaySearch
               value={searchQuery}
               onChange={setSearchQuery}
-              placeholder={activeTab === '7tv-paints' ? 'Search paints' : 'Search badges'}
+              placeholder={activeTab === '7tv-paints' ? t('badges-overlay-search-paints') : t('badges-overlay-search-badges')}
             />
           )}
         </OverlayControls>
@@ -1411,7 +1422,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 <div className="flex items-center justify-center h-full">
                   <div className="text-center">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-accent mx-auto mb-4"></div>
-                    <p className="text-textSecondary">Loading badges...</p>
+                    <p className="text-textSecondary">{t('badges-overlay-loading')}</p>
                   </div>
                 </div>
               )}
@@ -1424,7 +1435,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                       onClick={loadBadges}
                       className="px-4 py-2 glass-button text-white"
                     >
-                      Retry
+                      {t('common-retry')}
                     </button>
                   </div>
                 </div>
@@ -1448,8 +1459,8 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                   <div className="h-4 w-4 animate-spin rounded-full border-b-2 border-accent" />
                   <span>
                     {loadingMetadata
-                      ? 'Loading badge data'
-                      : `Getting ${newBadgesCount} new badge${newBadgesCount === 1 ? '' : 's'}`}
+                      ? t('badges-overlay-loading-data')
+                      : t('badges-overlay-getting-new', { count: newBadgesCount })}
                   </span>
                 </div>
               )}
@@ -1466,7 +1477,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                   const isComingSoon = isBadgeComingSoon(badge);
                   const hasCollected = isAuthenticated && isCollected(badge);
                   return (
-                    <Tooltip key={`${badge.set_id}-${badge.id}-${index}`} content={hasCollected ? `${badge.title} (Collected!)` : badge.title} side="bottom">
+                    <Tooltip key={`${badge.set_id}-${badge.id}-${index}`} content={hasCollected ? t('badges-overlay-collected-tip', { title: badge.title }) : badge.title} side="bottom">
                       <button
                         // glass-exempt: a badge tile in the overlay's solid grid; its gradient is the fill.
                         onClick={() => onBadgeClick(badge, badge.set_id)}
@@ -1523,7 +1534,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 <div className="flex items-center justify-center h-full">
                   <div className="text-center">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#29b6f6] mx-auto mb-4"></div>
-                    <p className="text-textSecondary">Loading 7TV badges...</p>
+                    <p className="text-textSecondary">{t('badges-overlay-loading-7tv-badges')}</p>
                   </div>
                 </div>
               )}
@@ -1536,7 +1547,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                       onClick={() => { setSeventvBadges([]); loadSeventvBadges(); }}
                       className="px-4 py-2 glass-button text-[#29b6f6]"
                     >
-                      Retry
+                      {t('common-retry')}
                     </button>
                   </div>
                 </div>
@@ -1544,7 +1555,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
 
               {!loadingSeventvBadges && !seventvBadgesError && seventvBadges.length === 0 && (
                 <div className="flex items-center justify-center h-full">
-                  <p className="text-textSecondary">No 7TV badges found</p>
+                  <p className="text-textSecondary">{t('badges-overlay-no-7tv-badges')}</p>
                 </div>
               )}
 
@@ -1552,7 +1563,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 <>
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-textSecondary">Sort:</span>
+                      <span className="text-xs text-textSecondary">{t('badges-overlay-sort-label')}</span>
                       <button
                         onClick={() => setSeventvBadgeSortBy('newest')}
                         className={`px-3 py-1.5 text-xs rounded-lg transition-colors ${
@@ -1561,7 +1572,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                             : 'hover:bg-white/5 text-textSecondary hover:text-white'
                         }`}
                       >
-                        Newest First
+                        {t('badges-overlay-newest-first')}
                       </button>
                       <button
                         onClick={() => setSeventvBadgeSortBy('oldest')}
@@ -1571,7 +1582,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                             : 'hover:bg-white/5 text-textSecondary hover:text-white'
                         }`}
                       >
-                        Oldest First
+                        {t('badges-overlay-oldest-first')}
                       </button>
                       <button
                         onClick={() => setSeventvBadgeSortBy('name')}
@@ -1581,11 +1592,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                             : 'hover:bg-white/5 text-textSecondary hover:text-white'
                         }`}
                       >
-                        A-Z
+                        {t('badges-overlay-a-z')}
                       </button>
                     </div>
                     <span className="text-xs text-textSecondary">
-                      {sortedSeventvBadges.length} badge{sortedSeventvBadges.length !== 1 ? 's' : ''}
+                      {t('badges-overlay-badge-count', { count: sortedSeventvBadges.length })}
                     </span>
                   </div>
 
@@ -1635,7 +1646,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 <div className="flex items-center justify-center h-full">
                   <div className="text-center">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#29b6f6] mx-auto mb-4"></div>
-                    <p className="text-textSecondary">Loading 7TV paints...</p>
+                    <p className="text-textSecondary">{t('badges-overlay-loading-7tv-paints')}</p>
                   </div>
                 </div>
               )}
@@ -1648,7 +1659,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                       onClick={() => { setSeventvPaints([]); loadSeventvPaints(); }}
                       className="px-4 py-2 glass-button text-[#29b6f6]"
                     >
-                      Retry
+                      {t('common-retry')}
                     </button>
                   </div>
                 </div>
@@ -1656,7 +1667,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
 
               {!loadingSeventvPaints && !seventvPaintsError && seventvPaints.length === 0 && (
                 <div className="flex items-center justify-center h-full">
-                  <p className="text-textSecondary">No 7TV paints found</p>
+                  <p className="text-textSecondary">{t('badges-overlay-no-7tv-paints')}</p>
                 </div>
               )}
 
@@ -1664,7 +1675,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 <>
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-textSecondary">Sort:</span>
+                      <span className="text-xs text-textSecondary">{t('badges-overlay-sort-label')}</span>
                       <button
                         onClick={() => setSeventvPaintSortBy('newest')}
                         className={`px-3 py-1.5 text-xs rounded-lg transition-colors ${
@@ -1673,7 +1684,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                             : 'hover:bg-white/5 text-textSecondary hover:text-white'
                         }`}
                       >
-                        Newest First
+                        {t('badges-overlay-newest-first')}
                       </button>
                       <button
                         onClick={() => setSeventvPaintSortBy('oldest')}
@@ -1683,7 +1694,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                             : 'hover:bg-white/5 text-textSecondary hover:text-white'
                         }`}
                       >
-                        Oldest First
+                        {t('badges-overlay-oldest-first')}
                       </button>
                       <button
                         onClick={() => setSeventvPaintSortBy('name')}
@@ -1693,7 +1704,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                             : 'hover:bg-white/5 text-textSecondary hover:text-white'
                         }`}
                       >
-                        A-Z
+                        {t('badges-overlay-a-z')}
                       </button>
                       <button
                         onClick={() => setSeventvPaintSortBy('most-used')}
@@ -1703,7 +1714,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                             : 'hover:bg-white/5 text-textSecondary hover:text-white'
                         }`}
                       >
-                        Most Used
+                        {t('badges-overlay-most-used')}
                       </button>
                       <button
                         onClick={() => setSeventvPaintSortBy('least-used')}
@@ -1713,12 +1724,12 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                             : 'hover:bg-white/5 text-textSecondary hover:text-white'
                         }`}
                       >
-                        Least Used
+                        {t('badges-overlay-least-used')}
                       </button>
 
                       <div className="w-px h-4 bg-borderSubtle mx-1" />
                       
-                      <span className="text-xs text-textSecondary">Filter:</span>
+                      <span className="text-xs text-textSecondary">{t('badges-overlay-filter-label')}</span>
                       <button
                         onClick={() => setSeventvPaintFilter('all')}
                         className={`px-3 py-1.5 text-xs rounded-lg transition-colors ${
@@ -1727,7 +1738,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                             : 'hover:bg-white/5 text-textSecondary hover:text-white'
                         }`}
                       >
-                        All
+                        {t('common-all')}
                       </button>
                       <button
                         onClick={() => setSeventvPaintFilter('animated')}
@@ -1737,7 +1748,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                             : 'hover:bg-white/5 text-textSecondary hover:text-white'
                         }`}
                       >
-                        Animated
+                        {t('badges-overlay-animated')}
                       </button>
                       <button
                         onClick={() => setSeventvPaintFilter('static')}
@@ -1747,11 +1758,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                             : 'hover:bg-white/5 text-textSecondary hover:text-white'
                         }`}
                       >
-                        Static
+                        {t('badges-overlay-static')}
                       </button>
                     </div>
                     <span className="text-xs text-textSecondary">
-                      {sortedSeventvPaints.length} paint{sortedSeventvPaints.length !== 1 ? 's' : ''}
+                      {t('badges-overlay-paint-count', { count: sortedSeventvPaints.length })}
                     </span>
                   </div>
 
@@ -1816,14 +1827,13 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 />
                 <h2 className="text-3xl font-bold text-textPrimary mb-2">StreamNook</h2>
                 <p className="text-sm text-textSecondary uppercase tracking-[0.28em] font-medium mb-5">
-                  Community Identity Badge
+                  {t('badges-overlay-community-identity')}
                 </p>
                 {currentUserStreamNookNumber !== null && (
                   <StreamNookTierCard userNumber={currentUserStreamNookNumber} skipCypher />
                 )}
                 <p className="mt-5 max-w-md text-[12px] leading-relaxed text-textSecondary/70">
-                  A permanent rank by join order, with a tier label tied to it. Hover any badge in chat
-                  to reveal the rank. Visible only to other members.
+                  {t('badges-overlay-community-identity-desc')}
                 </p>
               </div>
 
@@ -1832,20 +1842,20 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                   onClick={() => setSnTab('badges')}
                   className={`px-4 py-1.5 rounded-lg text-sm transition-all ${snTab === 'badges' ? 'glass-button text-violet-200' : 'text-textSecondary hover:text-textPrimary'}`}
                 >
-                  Badges
+                  {t('badges-overlay-tab-badges')}
                 </button>
                 <button
                   onClick={() => setSnTab('atmospheres')}
                   className={`px-4 py-1.5 rounded-lg text-sm transition-all ${snTab === 'atmospheres' ? 'glass-button text-cyan-200' : 'text-textSecondary hover:text-textPrimary'}`}
                 >
-                  Atmospheres
+                  {t('badges-overlay-atmospheres')}
                 </button>
               </div>
 
               {snTab === 'badges' && cosmeticsCatalog.length > 0 && (
                 <div>
                   <p className="text-[11px] text-textSecondary uppercase tracking-[0.28em] font-semibold mb-3 text-center">
-                    Badges
+                    {t('badges-overlay-tab-badges')}
                   </p>
                   <div className="grid grid-cols-3 gap-6 max-w-md mx-auto">
                     {cosmeticsCatalog.map((cosmetic) => {
@@ -1862,7 +1872,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                           key={cosmetic.slug}
                           content={
                             <div className="text-center">
-                              <div className="font-semibold">{cosmetic.name}{owned ? ' · Collected' : ''}</div>
+                              <div className="font-semibold">{cosmetic.name}{owned ? ` · ${t('badges-overlay-collected')}` : ''}</div>
                               {cosmetic.description && (
                                 <div className="text-[11px] text-textSecondary mt-0.5">{cosmetic.description}</div>
                               )}
@@ -1916,7 +1926,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
 
               {snTab === 'atmospheres' && (
                 atmosphereLibrary.length === 0 ? (
-                  <p className="py-10 text-center text-sm text-textMuted">Loading atmospheres...</p>
+                  <p className="py-10 text-center text-sm text-textMuted">{t('badges-overlay-loading-atmospheres')}</p>
                 ) : (
                   <div className="grid grid-cols-2 gap-4">
                     {atmosphereLibrary.map((a) => {
@@ -1929,21 +1939,21 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                           <div className="flex items-center justify-between gap-2 p-3">
                             <span className="truncate text-sm font-medium text-textPrimary">{a.name}</span>
                             {unlock.hidden ? (
-                              <Tooltip content="A secret. Keep using StreamNook to discover how to unlock it." side="top">
+                              <Tooltip content={t('badges-overlay-secret-tip')} side="top">
                                 <span className="flex flex-shrink-0 items-center gap-1 rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] font-medium text-textMuted ring-1 ring-inset ring-white/10">
-                                  <Lock size={10} /> Hidden challenge
+                                  <Lock size={10} /> {t('badges-overlay-hidden-challenge')}
                                 </span>
                               </Tooltip>
                             ) : unlock.kind === 'subscriber' ? (
-                              <Tooltip content="Included with a StreamNook subscription." side="top">
+                              <Tooltip content={t('badges-overlay-included-tip')} side="top">
                                 <span className="flex-shrink-0 rounded-full bg-violet-400/10 px-2 py-0.5 text-[10px] font-medium text-violet-200 ring-1 ring-inset ring-violet-400/20">
-                                  Subscriber
+                                  {t('badges-overlay-subscriber')}
                                 </span>
                               </Tooltip>
                             ) : (
                               <Tooltip content={unlock.label} side="top">
                                 <span className="flex-shrink-0 rounded-full bg-cyan-400/10 px-2 py-0.5 text-[10px] font-medium text-cyan-200 ring-1 ring-inset ring-cyan-400/20">
-                                  {unlock.accoladeName} accolade
+                                  {t('badges-overlay-accolade', { name: unlock.accoladeName ?? '' })}
                                 </span>
                               </Tooltip>
                             )}
@@ -1971,7 +1981,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                   }}
                   className="px-5 py-2.5 glass-button text-sm text-textPrimary flex items-center gap-2 hover:bg-white/5 transition-colors"
                 >
-                  Subscribe
+                  {t('badges-overlay-subscribe')}
                   <ExternalLink size={14} className="opacity-60" />
                 </button>
               </div>
@@ -1986,7 +1996,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 <div className="flex items-center justify-center h-full">
                   <div className="text-center">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#e84b4b] mx-auto mb-4"></div>
-                    <p className="text-textSecondary">Loading BetterTTV badges...</p>
+                    <p className="text-textSecondary">{t('badges-overlay-loading-bttv')}</p>
                   </div>
                 </div>
               )}
@@ -2013,7 +2023,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 if (badges.length === 0) {
                   return (
                     <div className="flex items-center justify-center h-full">
-                      <p className="text-textSecondary">No BetterTTV badges found</p>
+                      <p className="text-textSecondary">{t('badges-overlay-no-bttv')}</p>
                     </div>
                   );
                 }
@@ -2021,7 +2031,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                   <div>
                     <div className="grid grid-cols-8 gap-2">
                       {badges.map((badge) => (
-                        <Tooltip key={badge.id} content={badge.user_count > 0 ? `${badge.title} · ${badge.user_count} user${badge.user_count !== 1 ? 's' : ''}` : badge.title}>
+                        <Tooltip key={badge.id} content={badge.user_count > 0 ? t('badges-overlay-title-users', { title: badge.title, count: badge.user_count }) : badge.title}>
                         <button
                           onClick={async () => {
                             if (!badge.click_url) return;
@@ -2110,20 +2120,20 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
             <div className="space-y-3">
               {selectedSeventvBadge.description && (
                 <div>
-                  <span className="text-xs text-textSecondary uppercase tracking-wider">Description</span>
+                  <span className="text-xs text-textSecondary uppercase tracking-wider">{t('badges-overlay-description')}</span>
                   <p className="text-textPrimary mt-1">{selectedSeventvBadge.description}</p>
                 </div>
               )}
               
               <div>
-                <span className="text-xs text-textSecondary uppercase tracking-wider">Added</span>
+                <span className="text-xs text-textSecondary uppercase tracking-wider">{t('badges-overlay-added')}</span>
                 <p className="text-textPrimary mt-1">{getFormattedCreationDate(selectedSeventvBadge.id)}</p>
               </div>
               
               {isAnimatedBadge(selectedSeventvBadge) && (
                 <div className="flex items-center gap-2 text-[#29b6f6]">
                   <span className="w-2 h-2 bg-[#29b6f6] rounded-full animate-pulse sn-decor"></span>
-                  <span className="text-sm">Animated Badge</span>
+                  <span className="text-sm">{t('badges-overlay-animated-badge')}</span>
                 </div>
               )}
             </div>
@@ -2164,7 +2174,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                     filter: generatePaintShadow(selectedSeventvPaint)
                   }}
                 >
-                  {currentUser?.display_name || currentUser?.login || 'YourName'}
+                  {currentUser?.display_name || currentUser?.login || t('badges-overlay-your-name')}
                 </span>
               </div>
             </div>
@@ -2177,28 +2187,28 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
             <div className="space-y-3">
               {selectedSeventvPaint.description && (
                 <div>
-                  <span className="text-xs text-textSecondary uppercase tracking-wider">Description</span>
+                  <span className="text-xs text-textSecondary uppercase tracking-wider">{t('badges-overlay-description')}</span>
                   <p className="text-textPrimary mt-1">{selectedSeventvPaint.description}</p>
                 </div>
               )}
               
               <div>
-                <span className="text-xs text-textSecondary uppercase tracking-wider">Added</span>
+                <span className="text-xs text-textSecondary uppercase tracking-wider">{t('badges-overlay-added')}</span>
                 <p className="text-textPrimary mt-1">{getFormattedCreationDate(selectedSeventvPaint.id)}</p>
               </div>
 
               {paintUsage.has(selectedSeventvPaint.id) && (
                 <div>
-                  <span className="text-xs text-textSecondary uppercase tracking-wider">Usage</span>
+                  <span className="text-xs text-textSecondary uppercase tracking-wider">{t('badges-overlay-usage')}</span>
                   <p className="text-textPrimary mt-1">
-                    Worn by {paintUsage.get(selectedSeventvPaint.id)!.toLocaleString()} users
+                    {t('badges-overlay-worn-by', { count: paintUsage.get(selectedSeventvPaint.id)! })}
                   </p>
                 </div>
               )}
 
               {selectedSeventvPaint.tags.length > 0 && (
                 <div>
-                  <span className="text-xs text-textSecondary uppercase tracking-wider">Tags</span>
+                  <span className="text-xs text-textSecondary uppercase tracking-wider">{t('badges-overlay-tags')}</span>
                   <div className="flex flex-wrap gap-2 mt-1">
                     {selectedSeventvPaint.tags.map((tag, i) => (
                       <span key={i} className="px-2 py-1 bg-[#29b6f6]/10 text-[#29b6f6] text-xs rounded-lg">
@@ -2246,13 +2256,13 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
           // Contributor tiers are earned in the Discord, so there is nothing to buy.
           const contributionPoints = cosmetic.contribution_min_points ?? null;
           const acquireLabel = cosmetic.is_default
-            ? 'Free for every StreamNook member'
+            ? t('badges-overlay-acquire-free')
             : contributionPoints != null
-              ? `Earned with ${contributionPoints} points from bug reports and feature requests in the StreamNook Discord that shipped`
+              ? t('badges-overlay-acquire-contribution', { count: contributionPoints })
               : cosmetic.payment_type === 'Subscription'
-              ? 'Awarded for an active monthly subscription'
+              ? t('badges-overlay-acquire-subscription')
               : cosmetic.payment_type === 'Donation'
-                ? 'Awarded for a one-time donation'
+                ? t('badges-overlay-acquire-donation')
                 : null;
           return (
             <div
@@ -2287,21 +2297,21 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 <div className="space-y-3">
                   {cosmetic.description && (
                     <div>
-                      <span className="text-xs text-textSecondary uppercase tracking-wider">Description</span>
+                      <span className="text-xs text-textSecondary uppercase tracking-wider">{t('badges-overlay-description')}</span>
                       <p className="text-textPrimary mt-1">{cosmetic.description}</p>
                     </div>
                   )}
 
                   {acquireLabel && (
                     <div>
-                      <span className="text-xs text-textSecondary uppercase tracking-wider">How to acquire</span>
+                      <span className="text-xs text-textSecondary uppercase tracking-wider">{t('badges-overlay-how-to-acquire')}</span>
                       <p className="text-textPrimary mt-1">{acquireLabel}</p>
                     </div>
                   )}
 
                   {!owned && progress && (
                     <div>
-                      <span className="text-xs text-textSecondary uppercase tracking-wider">Your progress</span>
+                      <span className="text-xs text-textSecondary uppercase tracking-wider">{t('badges-overlay-your-progress')}</span>
                       <BadgeProgressBar progress={progress} className="mt-2" />
                       <p className="mt-1.5 flex items-baseline justify-between gap-3 text-sm tabular-nums">
                         {progress.reachable && <span className="text-textPrimary">{progress.label}</span>}
@@ -2313,7 +2323,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                   {cosmetic.animated && (
                     <div className="flex items-center gap-2 text-accent">
                       <span className="w-2 h-2 bg-accent rounded-full animate-pulse sn-decor"></span>
-                      <span className="text-sm">Animated Badge</span>
+                      <span className="text-sm">{t('badges-overlay-animated-badge')}</span>
                     </div>
                   )}
 
@@ -2328,14 +2338,14 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                             : 'glass-button text-textPrimary hover:bg-white/5'
                         }`}
                       >
-                        {isActive ? 'Unequip' : 'Equip'}
+                        {isActive ? t('badges-overlay-unequip') : t('badges-overlay-equip')}
                       </button>
                     ) : supportUrl && contributionPoints == null ? (
                       <button
                         onClick={handleGet}
                         className="flex-1 px-4 py-2 text-sm font-medium glass-button text-textPrimary hover:bg-white/5 transition-all flex items-center justify-center gap-2"
                       >
-                        Support StreamNook
+                        {t('badges-overlay-support')}
                         <ExternalLink size={14} className="opacity-60" />
                       </button>
                     ) : null}

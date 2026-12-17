@@ -37,6 +37,7 @@ import { resolveWatchPlaces, type PlaceCategory, type PlaceChannel } from '../se
 import { BADGE_LOAD_FAILED_TEXT, BADGE_NOT_FOUND_TEXT } from '../utils/badgeLinkOpen';
 import type { SelectedBadge } from './BadgeDetailSlot';
 import { formatWhen } from '../utils/formatWhen';
+import { useT } from '../i18n';
 
 // The sibling-list heading, from our enrichment or from badgebase. Everything
 // after it (up to the next blank line) is the list of related event badges.
@@ -181,6 +182,7 @@ function BadgeLinkBody({
   retry: boolean;
   onRetry: (key: string) => void;
 }) {
+  const t = useT();
   // A read the person started with Try again keeps the failed line and its button mounted (the
   // button is only aria-disabled) until it answers, so keyboard focus is not lost. The mark comes
   // from the slot, so a new link's placeholder shows its own loading body.
@@ -195,12 +197,12 @@ function BadgeLinkBody({
           {showLoading ? (
             <>
               <div aria-hidden="true" className="h-7 w-48 animate-pulse rounded-md bg-white/10" />
-              <span className="sr-only">Loading badge</span>
+              <span className="sr-only">{t('badge-detail-overlay-loading')}</span>
             </>
           ) : (
-            <h2 className="text-xl font-bold text-textPrimary">Badge link</h2>
+            <h2 className="text-xl font-bold text-textPrimary">{t('badge-detail-overlay-badge-link')}</h2>
           )}
-          <p className="text-sm text-accent">Twitch Chat Badge</p>
+          <p className="text-sm text-accent">{t('badge-detail-overlay-kind')}</p>
         </div>
       </Heading>
       <div className="max-w-3xl mx-auto space-y-8">
@@ -224,7 +226,7 @@ function BadgeLinkBody({
               }}
               className="rounded-lg bg-glass px-3 py-1.5 text-sm font-medium text-textPrimary transition-colors hover:bg-glass/80 aria-disabled:opacity-60"
             >
-              Try again
+              {t('common-try-again')}
             </button>
           </div>
         )}
@@ -235,6 +237,7 @@ function BadgeLinkBody({
 
 /** The frame every state of the badge detail shares. It stays mounted when a link placeholder fills with its badge, so the card does not move. */
 const BadgeDetailOverlay = ({ selected, onClose, onBack, onRetry }: BadgeDetailOverlayProps) => {
+  const t = useT();
   const [heading, setHeading] = useState<HTMLElement | null>(null);
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const slots = useMemo(() => ({ heading, root }), [heading, root]);
@@ -262,22 +265,22 @@ const BadgeDetailOverlay = ({ selected, onClose, onBack, onRetry }: BadgeDetailO
       >
         <div className="flex items-center justify-between p-4 border-b border-borderSubtle">
           <div className="flex items-center gap-3">
-            <Tooltip content="Back to badges" side="bottom">
+            <Tooltip content={t('badge-detail-overlay-back')} side="bottom">
               <button
                 onClick={onBack}
                 className="chrome-glaze nav-flipper-btn"
-                aria-label="Back to badges"
+                aria-label={t('badge-detail-overlay-back')}
               >
                 <ChevronLeft size={20} />
               </button>
             </Tooltip>
             <div ref={setHeading} />
           </div>
-          <Tooltip content="Close" side="bottom">
+          <Tooltip content={t('common-close')} side="bottom">
             <button
               onClick={onClose}
               className="p-2 hover:bg-glass rounded-lg transition-colors"
-              aria-label="Close"
+              aria-label={t('common-close')}
             >
               <X size={20} className="text-textSecondary" />
             </button>
@@ -306,6 +309,7 @@ interface BadgeDetailBodyProps {
 
 // Everything that reads the badge. It mounts only with a badge, so none of it needs a placeholder branch.
 const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
+  const t = useT();
   const { root } = useContext(FrameSlotsContext);
   const [badgeBaseInfo, setBadgeBaseInfo] = useState<BadgeMetadata | null>(null);
   const [windowRuns, setWindowRuns] = useState<WindowRun[] | null>(null);
@@ -1006,22 +1010,22 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
             {isAvailable && (
               <div className="flex items-center gap-1.5 px-2 py-1 bg-success/20 border border-success/50 rounded-full">
                 <span className="w-2 h-2 bg-success rounded-full animate-pulse sn-decor"></span>
-                <span className="text-xs font-medium text-success">Available Now</span>
+                <span className="text-xs font-medium text-success">{t('badge-detail-overlay-available-now')}</span>
               </div>
             )}
             {isComingSoon && (
               <div className="flex items-center gap-1.5 px-2 py-1 bg-info/20 border border-info/50 rounded-full">
                 <span className="w-2 h-2 bg-info rounded-full animate-pulse sn-decor"></span>
-                <span className="text-xs font-medium text-info">Coming Soon</span>
+                <span className="text-xs font-medium text-info">{t('badge-detail-overlay-coming-soon')}</span>
               </div>
             )}
           </div>
-          <p className="text-sm text-accent">Twitch Chat Badge</p>
+          <p className="text-sm text-accent">{t('badge-detail-overlay-kind')}</p>
         </div>
       </Heading>
           <div className="max-w-3xl mx-auto space-y-8">
             <div className="flex items-end gap-4">
-              <Tooltip content="View 72px image" side="top">
+              <Tooltip content={t('badge-detail-overlay-view-image', { size: 72 })} side="top">
                 <ExternalAnchor
                   href={badge.image_url_4x}
                   className="flex items-center justify-center bg-glass rounded-lg p-4 hover:bg-glass/80 transition-colors cursor-pointer"
@@ -1035,7 +1039,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                   />
                 </ExternalAnchor>
               </Tooltip>
-              <Tooltip content="View 36px image" side="top">
+              <Tooltip content={t('badge-detail-overlay-view-image', { size: 36 })} side="top">
                 <ExternalAnchor
                   href={badge.image_url_2x}
                   className="flex items-center justify-center bg-glass rounded-lg p-3 hover:bg-glass/80 transition-colors cursor-pointer"
@@ -1047,7 +1051,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                   />
                 </ExternalAnchor>
               </Tooltip>
-              <Tooltip content="View 18px image" side="top">
+              <Tooltip content={t('badge-detail-overlay-view-image', { size: 18 })} side="top">
                 <ExternalAnchor
                   href={badge.image_url_1x}
                   className="flex items-center justify-center bg-glass rounded-lg p-2 hover:bg-glass/80 transition-colors cursor-pointer"
@@ -1074,7 +1078,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
               {(earnSummary || aboutText) && (
                 <div>
                   <h4 className="text-[12px] font-semibold text-textSecondary uppercase tracking-wide mb-2">
-                    How to earn
+                    {t('badge-detail-overlay-how-to-earn')}
                   </h4>
                   {earnSummary && (
                     <p className="text-textPrimary text-[15px] font-medium leading-relaxed">
@@ -1114,15 +1118,15 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                       </span>
                       <div className="flex-1 min-w-0">
                         <div className="text-[11px] text-textMuted uppercase tracking-wide">
-                          Participating channels
+                          {t('badge-detail-overlay-participating')}
                         </div>
                         <div className="text-[15px] font-medium text-textPrimary truncate group-hover:text-accent transition-colors">
-                          {aclCampaign.allowed_channels.length} channels
+                          {t('badge-detail-overlay-channel-count', { count: aclCampaign.allowed_channels.length })}
                         </div>
                         <div className="text-[12px] text-textSecondary">
                           {aclNeedsSub
-                            ? 'See which are live, then subscribe on one'
-                            : 'See which are live to watch'}
+                            ? t('badge-detail-overlay-see-live-subscribe')
+                            : t('badge-detail-overlay-see-live-watch')}
                         </div>
                       </div>
                       <ChevronRight
@@ -1151,12 +1155,12 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                         </span>
                         <div className="flex-1 min-w-0">
                           <div className="text-[11px] text-textMuted uppercase tracking-wide">
-                            Drops event
+                            {t('badge-detail-overlay-drops-event')}
                           </div>
                           <div className="text-[15px] font-medium text-textPrimary truncate group-hover:text-accent transition-colors">
                             {link.name}
                           </div>
-                          <div className="text-[12px] text-textSecondary">View the drops campaign</div>
+                          <div className="text-[12px] text-textSecondary">{t('badge-detail-overlay-view-campaign')}</div>
                         </div>
                         <ArrowUpRight
                           size={18}
@@ -1172,7 +1176,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                     ) : null;
                   })}
                   {loadingCategories && (
-                    <div className="text-xs text-textMuted px-1">Finding category…</div>
+                    <div className="text-xs text-textMuted px-1">{t('badge-detail-overlay-finding-category')}</div>
                   )}
                 </div>
               )}
@@ -1185,7 +1189,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
               {parsedBadge?.siblingText && (
                 <div>
                   <h4 className="text-[12px] font-semibold text-textSecondary uppercase tracking-wide mb-2">
-                    All tiers
+                    {t('badge-detail-overlay-all-tiers')}
                   </h4>
                   <BadgeSiblingChips related={parsedBadge.siblingText} currentTitle={badge.title} />
                 </div>
@@ -1206,13 +1210,13 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                   {addedLabel && (
                     <span className="inline-flex items-center gap-1.5">
                       <Clock size={13} className="shrink-0" />
-                      Added {addedLabel}
+                      {t('badge-detail-overlay-added', { when: addedLabel })}
                     </span>
                   )}
                   {isDrops && (
                     <span className="inline-flex items-center gap-1.5">
                       <Gift size={13} className="shrink-0" />
-                      Twitch Drops
+                      {t('badge-detail-overlay-twitch-drops')}
                     </span>
                   )}
                 </div>
@@ -1227,7 +1231,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                     size={13}
                     className={`transition-transform duration-200 ${techOpen ? 'rotate-90' : ''}`}
                   />
-                  Technical details
+                  {t('badge-detail-overlay-technical')}
                 </button>
                 <AnimatePresence initial={false}>
                   {techOpen && (
@@ -1241,26 +1245,26 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                     >
                       <div className="mt-2 flex flex-col gap-1.5 text-[13px]">
                   <div className="flex gap-3">
-                    <span className="text-textSecondary w-24 shrink-0">ID</span>
+                    <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-id')}</span>
                     <span className="text-textPrimary break-all">{setId}</span>
                   </div>
                   <div className="flex gap-3">
-                    <span className="text-textSecondary w-24 shrink-0">Version</span>
+                    <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-version')}</span>
                     <span className="text-textPrimary">{badge.id}</span>
                   </div>
                   <div className="flex gap-3">
-                    <span className="text-textSecondary w-24 shrink-0">Title</span>
+                    <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-title')}</span>
                     <span className="text-textPrimary">{badge.title}</span>
                   </div>
                   {badge.click_action && (
                     <div className="flex gap-3">
-                      <span className="text-textSecondary w-24 shrink-0">Click action</span>
+                      <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-click-action')}</span>
                       <span className="text-textPrimary">{badge.click_action}</span>
                     </div>
                   )}
                   {badge.click_url && (
                     <div className="flex gap-3">
-                      <span className="text-textSecondary w-24 shrink-0">Click URL</span>
+                      <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-click-url')}</span>
                       <ExternalAnchor
                         href={badge.click_url}
                         className="text-accent hover:underline break-all"
@@ -1279,7 +1283,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
             {loadingBadgeBase && (
               <div className="flex items-center justify-center py-4">
                 <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-accent"></div>
-                <span className="ml-3 text-textSecondary text-sm">Loading additional badge info...</span>
+                <span className="ml-3 text-textSecondary text-sm">{t('badge-detail-overlay-loading-more')}</span>
               </div>
             )}
 
@@ -1300,7 +1304,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
           }
           allowedChannels={aclCampaign.allowed_channels}
           isAclBased
-          actionLabel="Watch"
+          actionLabel={t('common-watch')}
           onPick={(c) => {
             setShowChannelPicker(false);
             handleWatchChannel(c.login, c.stream);

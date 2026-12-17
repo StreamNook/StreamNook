@@ -22,6 +22,9 @@ const PROSE_VARIABLE = /(label|title|text|message|hint|caption|tooltip|heading|d
 const PROSE_PROPERTIES = new Set([
   'label', 'title', 'description', 'hint', 'placeholder', 'tooltip', 'subtitle', 'heading', 'body',
   'message', 'emptyText', 'caption', 'detail', 'blurb', 'summary', 'shortLabel', 'cta', 'ariaLabel',
+  'text', 'desc', 'note', 'emptyNote', 'notice', 'sub', 'error', 'warning', 'info', 'tip', 'reason', 'status', 'prompt',
+  'question', 'words', 'short', 'long', 'spoken', 'headline', 'lead', 'confirm', 'confirmLabel', 'cancelLabel', 'actionLabel',
+  'buttonLabel', 'emptyLabel', 'name', 'displayName', 'helper', 'help', 'unit', 'suffix', 'prefix',
 ]);
 const MESSAGE_SINKS = new Set(['addToast', 'showToast', 'setError', 'setStatus', 'setNotice', 'setHint', 'confirm', 'alert']);
 const SKIPPED_DIRECTORY_PATHS = new Set(['i18n', 'test']);
@@ -29,7 +32,6 @@ const SKIPPED_DIRECTORY_NAMES = new Set(['__fixtures__', 'node_modules']);
 const DEV_ONLY_FILES = new Set(['devReactInstrumentation.ts', 'devCosmetics.ts', 'devAtmospheres.ts']);
 const TEST_OR_DECLARATION_FILE = /\.(test|spec|cases)\.tsx?$|\.d\.ts$/;
 const SETTINGS_INDEX_FILES = new Set(['src/components/settings/searchIndex.ts', 'src/components/settings/settingsTree.ts']);
-const SETTINGS_OPTION_DIRECTORIES = ['src/components/settings/', 'src/mobile/screens/', 'src/components/plugins/'];
 
 export const UNTRANSLATED_WORDS = [
   { words: ['StreamNook', 'Twitch', 'Kick', 'YouTube', 'TikTok', 'Discord', 'GIPHY', 'Giphy', '7TV', 'BTTV', 'FFZ', 'BetterTTV', 'FrankerFaceZ', 'Streamlink', 'MultiChat', 'MultiNook', 'Spotify', 'GitHub', 'Patreon', 'Ko-fi', 'PayPal', 'OBS', 'Windows', 'macOS', 'Android', 'iPhone', 'iOS', 'Linux', 'WebView2', 'Chromium', 'Firefox', 'Google', 'Apple', 'Supabase', 'Hermes', 'IRC', 'HLS', 'LL-HLS', 'EventSub', 'PubSub', 'API', 'URL', 'JSON', 'CSS', 'HTML', 'GIF', 'GIFs', 'AVIF', 'WebP', 'PNG', 'MP4', 'HEVC', 'AV1', 'H.264', 'VOD', 'VODs', 'HDR', 'RTMP', 'Prime', 'Turbo', 'Bits', 'X'], reason: 'brand, product or format name' },
@@ -67,7 +69,7 @@ export function needsTranslation(text) {
   const leftover = trimmed
     .split(/[\s+·•/|,:()\-–—]+/u)
     .filter((word) => word && !untranslatedWordSet.has(word) && !/^[\d.%×x]+$/u.test(word));
-  return leftover.some((word) => /\p{L}/u.test(word));
+  return leftover.some((word) => /\p{L}/u.test(word) && [...word].length > 1);
 }
 
 export function catalogKeys(locale = 'en-US') {
@@ -156,6 +158,69 @@ function looksLikeProse(text) {
   return /^[A-Z][a-z]/.test(trimmed) || /[a-z]+ [a-z]+/i.test(trimmed);
 }
 
+const NON_TEXT_ATTRIBUTE = /^(\w*ClassName|componentName|preserveAspectRatio|className|class|style|id|key|ref|href|src|srcSet|type|value|defaultValue|role|name|rel|target|method|action|htmlFor|tabIndex|autoComplete|autoCapitalize|inputMode|enterKeyHint|pattern|accept|form|d|viewBox|fill|stroke|xmlns|xmlnsXlink|transform|points|offset|stopColor|gradientUnits|clipPath|mask|filter|lang|dir|dangerouslySetInnerHTML|loading|decoding|referrerPolicy|sandbox|allow|crossOrigin|draggable|spellCheck|layoutId|layout|initial|animate|exit|variants|transition|whileHover|whileTap|mode|side|align|sideOffset|size|variant|tone|icon|kind|as|to|path|route|testId|data-[\w-]+|aria-(controls|describedby|labelledby|owns|haspopup|current|live|hidden|expanded|selected|checked|pressed|disabled|modal|orientation|sort|autocomplete|activedescendant))$/;
+const NON_TEXT_PROPERTY = new Set([
+  'id', 'key', 'value', 'type', 'kind', 'className', 'class', 'icon', 'href', 'url', 'src', 'path', 'route', 'event', 'command',
+  'action', 'mode', 'variant', 'tone', 'color', 'style', 'testId', 'slug', 'code', 'locale', 'lang', 'format', 'pattern', 'regex',
+  'selector', 'channel', 'login', 'username', 'emote', 'emoteName', 'shortcut', 'keys', 'combo', 'accelerator', 'mime', 'ext',
+]);
+const MESSAGE_SETTER = /^set\w*(Error|Notice|Status|Message|Hint|Text|Label|Title|Note|Warning|Caption|Prompt)$/;
+const EXCLUDED_CALLEES = new Set([
+  't', 'tOr', 'or', 'translate', 'pt', 'invoke', 'emit', 'emitTo', 'listen', 'once', 'require', 'querySelector', 'querySelectorAll',
+  'getElementById', 'closest', 'matches', 'setAttribute', 'getAttribute', 'removeAttribute', 'hasAttribute', 'addEventListener',
+  'removeEventListener', 'dispatchEvent', 'matchMedia', 'fetch', 'includes', 'startsWith', 'endsWith', 'indexOf', 'lastIndexOf',
+  'replace', 'replaceAll', 'split', 'match', 'matchAll', 'test', 'exec', 'has', 'get', 'delete', 'getItem', 'setItem', 'removeItem',
+  'postMessage', 'mark', 'measure', 'describe', 'it', 'expect', 'assert', 'RegExp', 'Symbol', 'localeCompare', 'padStart', 'padEnd',
+  'warnOnce', 'createElement', 'getPropertyValue', 'setProperty', 'trackEvent', 'track', 'Error', 'TypeError', 'RangeError',
+  'log', 'warn', 'error', 'info', 'debug', 'trace', 'group', 'groupCollapsed', 'time', 'timeEnd', 'count', 'table',
+]);
+
+function isLogCall(call) {
+  const callee = call.expression;
+  if (!ts.isPropertyAccessExpression(callee)) return false;
+  const owner = callee.expression.getText();
+  return /^(console|Logger|logger|log|sentry|Sentry|perf|metrics)$/.test(owner);
+}
+
+function isLocaleArgument(literal) {
+  const call = literal.parent;
+  if (!call || !(ts.isCallExpression(call) || ts.isNewExpression(call))) return false;
+  const text = call.expression.getText();
+  return /toLocale(Date|Time)?String$|Intl\.\w+|formatWhen$|NumberFormat$|DateTimeFormat$|RelativeTimeFormat$|PluralRules$|ListFormat$/.test(text);
+}
+
+function isTransparent(parent, child) {
+  if (
+    ts.isParenthesizedExpression(parent) ||
+    ts.isAsExpression(parent) ||
+    ts.isNonNullExpression(parent) ||
+    ts.isSatisfiesExpression(parent) ||
+    ts.isTypeAssertionExpression(parent)
+  ) {
+    return true;
+  }
+  if (ts.isConditionalExpression(parent)) return parent.condition !== child;
+  if (ts.isBinaryExpression(parent)) {
+    const operator = parent.operatorToken.kind;
+    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return parent.right === child;
+    return operator === ts.SyntaxKind.BarBarToken || operator === ts.SyntaxKind.QuestionQuestionToken || operator === ts.SyntaxKind.PlusToken;
+  }
+  return false;
+}
+
+const OPTION_TRANSLATING_TAGS = new Set(['SegmentedSelect', 'SwitchList']);
+
+function inTranslatingOptionList(property) {
+  const array = property.parent?.parent;
+  const expression = array?.parent;
+  const attribute = expression?.parent;
+  if (!array || !ts.isArrayLiteralExpression(array) || !expression || !ts.isJsxExpression(expression)) return false;
+  if (!attribute || !ts.isJsxAttribute(attribute) || !ts.isIdentifier(attribute.name)) return false;
+  if (attribute.name.text !== 'options' && attribute.name.text !== 'items') return false;
+  const tag = attribute.parent.parent.tagName.getText();
+  return OPTION_TRANSLATING_TAGS.has(tag.replace(/<.*$/, ''));
+}
+
 function looksLikeSentence(text) {
   const trimmed = text.trim();
   return /^[A-Z][a-z']*(\s+\S+)+/.test(trimmed) && /\s[a-z]{2,}/.test(trimmed);
@@ -183,7 +248,6 @@ function settingsResolver(keys) {
       return [`settings-sub-${slug}`, `settings-row-${slug}`, `settings-sub-${row}-${slug}`, `settings-sub-${sec}-${row}-${slug}`].some(has);
     },
     subCopy: (title, raw) => copy(raw, [`settings-sub-${slugifyKey(title)}`, `settings-row-${slugifyKey(title)}`], 'desc'),
-    option: (label) => has(`settings-opt-${slugifyKey(label)}`),
     indexed: (raw) => {
       const slug = slugifyKey(raw);
       return (
@@ -202,7 +266,6 @@ export function scanSource(path, text, keys) {
   const isTsx = path.endsWith('.tsx');
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, isTsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const resolver = settingsResolver(keys);
-  const inSettingsOptions = SETTINGS_OPTION_DIRECTORIES.some((prefix) => path.startsWith(prefix));
   const isSettingsIndex = SETTINGS_INDEX_FILES.has(path);
   const findings = [];
   const record = (node, raw, kind) => {
@@ -223,6 +286,79 @@ export function scanSource(path, text, keys) {
     return false;
   };
 
+  const classifyLiteral = (literal, context) => {
+    const raw = staticText(literal);
+    if (!needsTranslation(raw)) return;
+    const isTemplate = ts.isTemplateExpression(literal);
+    let child = literal;
+    let parent = literal.parent;
+    while (parent && isTransparent(parent, child)) {
+      child = parent;
+      parent = parent.parent;
+    }
+    if (!parent || parent.name === child || ts.isComputedPropertyName(parent)) return;
+    if (ts.isJsxExpression(parent) && parent.parent && !ts.isJsxAttribute(parent.parent)) {
+      record(literal, raw, 'jsx-expression');
+      return;
+    }
+    const attribute = ts.isJsxAttribute(parent) ? parent : ts.isJsxExpression(parent) && ts.isJsxAttribute(parent.parent) ? parent.parent : null;
+    if (attribute) {
+      const name = attribute.name.getText(source);
+      if (NON_TEXT_ATTRIBUTE.test(name)) return;
+      const tag = attribute.parent.parent.tagName.getText(source);
+      if (!JSX_ATTRIBUTES.has(name) && !looksLikeProse(raw)) return;
+      if (!isTemplate && settingsAttributeResolved(tag, name, raw, context)) return;
+      record(literal, raw, `${name}:${tag}`);
+      return;
+    }
+    if (ts.isPropertyAssignment(parent) && parent.initializer === child) {
+      const name = ts.isIdentifier(parent.name) || ts.isStringLiteral(parent.name) ? parent.name.text : '';
+      if (!isTemplate && isSettingsIndex && resolver.indexed(raw)) return;
+      if (!isTemplate && name === 'label' && inTranslatingOptionList(parent) && keys.has(`settings-opt-${slugifyKey(raw)}`)) return;
+      if (NON_TEXT_PROPERTY.has(name)) return;
+      if (PROSE_PROPERTIES.has(name) ? looksLikeProse(raw) : looksLikeSentence(raw)) record(literal, raw, `prop:${name}`);
+      return;
+    }
+    if (ts.isVariableDeclaration(parent) || (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken)) {
+      const target = ts.isVariableDeclaration(parent) ? parent.name : parent.left;
+      const name = ts.isIdentifier(target) ? target.text : ts.isPropertyAccessExpression(target) ? target.name.text : '';
+      if (PROSE_VARIABLE.test(name) ? looksLikeProse(raw) : looksLikeSentence(raw)) record(literal, raw, 'variable');
+      return;
+    }
+    if (ts.isBinaryExpression(parent) || ts.isCaseClause(parent) || ts.isElementAccessExpression(parent)) return;
+    if (ts.isReturnStatement(parent) || (ts.isArrowFunction(parent) && parent.body === child)) {
+      if (looksLikeProse(raw)) record(literal, raw, 'return');
+      return;
+    }
+    if (ts.isNewExpression(parent) || ts.isThrowStatement(parent) || ts.isTaggedTemplateExpression(parent)) return;
+    if (ts.isCallExpression(parent)) {
+      const callee = calleeName(parent);
+      if (EXCLUDED_CALLEES.has(callee) || isLogCall(parent)) return;
+      const position = parent.arguments.indexOf(child);
+      if (MESSAGE_SINKS.has(callee) || MESSAGE_SETTER.test(callee)) {
+        if (position === 0) record(literal, raw, `call:${callee}`);
+      }
+      else if (looksLikeSentence(raw)) record(literal, raw, `call:${callee}`);
+      return;
+    }
+    if (ts.isArrayLiteralExpression(parent)) {
+      if (looksLikeProse(raw)) record(literal, raw, 'array');
+      return;
+    }
+    if (
+      ts.isImportDeclaration(parent) ||
+      ts.isExportDeclaration(parent) ||
+      ts.isLiteralTypeNode(parent) ||
+      ts.isExternalModuleReference(parent) ||
+      ts.isEnumMember(parent) ||
+      ts.isPropertySignature(parent) ||
+      ts.isTypeReferenceNode(parent)
+    ) {
+      return;
+    }
+    if (looksLikeSentence(raw)) record(literal, raw, 'other');
+  };
+
   const visit = (node, context) => {
     let next = context;
     const opening = ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null;
@@ -237,43 +373,16 @@ export function scanSource(path, text, keys) {
       } else if (tag === 'SubControl') {
         next = { ...context, subTitle: literalAttribute(opening.attributes, 'title') ?? undefined };
       }
-      for (const attribute of opening.attributes.properties) {
-        if (!ts.isJsxAttribute(attribute) || !ts.isIdentifier(attribute.name) || !JSX_ATTRIBUTES.has(attribute.name.text)) continue;
-        for (const literal of attributeLiterals(attribute)) {
-          const raw = staticText(literal);
-          if (!ts.isTemplateExpression(literal) && settingsAttributeResolved(tag, attribute.name.text, raw, next)) continue;
-          record(literal, raw, `${attribute.name.text}:${tag}`);
-        }
-      }
     } else if (ts.isJsxText(node)) {
       record(node, node.text, 'text');
-    } else if (ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) && PROSE_PROPERTIES.has(node.name.text)) {
-      for (const literal of valueLiterals(node.initializer)) {
-        const raw = staticText(literal);
-        if (!looksLikeProse(raw)) continue;
-        if (!ts.isTemplateExpression(literal)) {
-          if (isSettingsIndex && resolver.indexed(raw)) continue;
-          if (inSettingsOptions && node.name.text === 'label' && resolver.option(raw)) continue;
-        }
-        record(literal, raw, `prop:${node.name.text}`);
-      }
-    } else if (
-      (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && PROSE_VARIABLE.test(node.name.text)) ||
-      (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left) && PROSE_VARIABLE.test(node.left.text))
-    ) {
-      const assigned = ts.isVariableDeclaration(node) ? node.initializer : node.right;
-      for (const literal of valueLiterals(assigned)) {
-        const raw = staticText(literal);
-        if (looksLikeProse(raw)) record(literal, raw, 'variable');
-      }
-    } else if ((ts.isReturnStatement(node) && node.expression) || (ts.isArrowFunction(node) && !ts.isBlock(node.body))) {
-      const returned = ts.isReturnStatement(node) ? node.expression : node.body;
-      for (const literal of valueLiterals(returned)) {
-        const raw = staticText(literal);
-        if (looksLikeSentence(raw)) record(literal, raw, 'return');
-      }
-    } else if (ts.isCallExpression(node) && MESSAGE_SINKS.has(calleeName(node)) && node.arguments.length > 0) {
-      for (const literal of valueLiterals(node.arguments[0])) record(literal, staticText(literal), `call:${calleeName(node)}`);
+    } else if (ts.isCallExpression(node) && /^toLocale(Date|Time)?String$/.test(calleeName(node)) && node.arguments.length === 0) {
+      const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+      findings.push({ file: path, line, kind: 'locale', text: `${calleeName(node)}() follows the OS language; use useFormat()/formatNow()` });
+    } else if (ts.isStringLiteral(node) && /^en(-US)?$/.test(node.text) && isLocaleArgument(node)) {
+      const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+      findings.push({ file: path, line, kind: 'locale', text: `'${node.text}' fixes the format to English; use useFormat()/formatNow()` });
+    } else if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
+      classifyLiteral(node, context);
     }
     ts.forEachChild(node, (child) => visit(child, next));
   };
@@ -283,7 +392,9 @@ export function scanSource(path, text, keys) {
 
 export function scanFiles(files, { keys = catalogKeys(), allowlist = readAllowlist() } = {}) {
   const allowed = new Map();
+  const wholeKinds = new Set(allowlist.filter((entry) => entry.kind && entry.text === undefined).map((entry) => `${entry.file}\u0000${entry.kind}`));
   for (const entry of allowlist) {
+    if (entry.text === undefined) continue;
     const id = `${entry.file}\u0000${entry.text}`;
     allowed.set(id, (allowed.get(id) ?? 0) + (entry.count ?? 1));
   }
@@ -291,6 +402,7 @@ export function scanFiles(files, { keys = catalogKeys(), allowlist = readAllowli
   for (const file of files) {
     const path = repoPath(file);
     const findings = scanSource(path, readFileSync(file, 'utf8'), keys).filter((finding) => {
+      if (wholeKinds.has(`${finding.file}\u0000${finding.kind}`)) return false;
       const id = `${finding.file}\u0000${finding.text}`;
       const left = allowed.get(id) ?? 0;
       if (left <= 0) return true;

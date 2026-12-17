@@ -409,7 +409,7 @@ const AutomationsSettings = () => {
                 value={spm}
                 min={1}
                 max={20}
-                label="Messages a minute"
+                label={t('settings-row-messages-a-minute')}
                 format={(v) => `${v}/min`}
                 onChange={(v) => write('sends_per_minute', v)}
               />
@@ -424,7 +424,7 @@ const AutomationsSettings = () => {
                 value={whisperDay}
                 min={1}
                 max={30}
-                label="People a day"
+                label={t('automations-settings-people-a-day')}
                 format={(v) => `${v}/day`}
                 onChange={(v) => write('whisper_people_per_day', v)}
               />
@@ -447,7 +447,7 @@ const AutomationsSettings = () => {
                       min={10}
                       max={600}
                       step={10}
-                      label="Gap"
+                      label={t('settings-sub-gap')}
                       format={secondsText}
                       onChange={(v) => write('other_channel_gap_seconds', v)}
                     />
@@ -471,7 +471,7 @@ const AutomationsSettings = () => {
                 value={status?.device_name ?? ''}
                 save={saveDeviceName}
                 maxLength={40}
-                aria-label="This device's name"
+                aria-label={t('settings-row-this-devices-name')}
                 spellCheck={false}
                 className={`${FIELD} ${IS_MOBILE ? 'w-40' : 'w-48'}`}
               />

@@ -49,11 +49,24 @@ function describeFindings(findings: Finding[]): string {
 }
 
 function catalogValues(locale: string): Map<string, string> {
-  const text = readFileSync(resolve(LOCALES_DIR, `${locale}.ftl`), 'utf8').replace(/\r\n/g, '\n');
+  const lines = readFileSync(resolve(LOCALES_DIR, `${locale}.ftl`), 'utf8').replace(/\r\n/g, '\n').split('\n');
   const values = new Map<string, string>();
-  for (const match of text.matchAll(/^([a-z][a-z0-9_-]*)[ \t]*=[ \t]*(.*)$/gm)) values.set(match[1], match[2].trim());
+  let current: string | null = null;
+  for (const line of lines) {
+    const head = /^([a-z][a-z0-9_-]*)[ \t]*=[ \t]*(.*)$/.exec(line);
+    if (head) {
+      current = head[1];
+      values.set(current, head[2].trim());
+    } else if (current && /^[ \t]+\S/.test(line)) {
+      values.set(current, `${values.get(current)}\n${line.trim()}`.trim());
+    } else {
+      current = null;
+    }
+  }
   return values;
 }
+
+const USED_KEY = /\b(?:t|tOr|pt|translate)(?:\.or)?\(\s*['"`]([a-z][a-z0-9_-]*)['"`]|<Rich\s[^>]*\bid="([a-z][a-z0-9_-]*)"/g;
 
 function parse(file: string): ts.SourceFile {
   const kind = file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
@@ -168,16 +181,34 @@ describe('hardcoded English ratchet (desktop and Android React)', () => {
   it('gives every allowlisted string a reason, and allowlists only strings that are still in their file', () => {
     const problems: string[] = [];
     for (const entry of readAllowlist()) {
-      if (!entry.reason || entry.reason.trim().length < 8) problems.push(`${entry.file}: "${entry.text}" needs a real reason`);
+      if (!entry.reason || entry.reason.trim().length < 8) problems.push(`${entry.file}: "${entry.text ?? entry.kind}" needs a real reason`);
       const path = resolve(ROOT, entry.file);
       if (!existsSync(path)) {
         problems.push(`${entry.file} no longer exists`);
         continue;
       }
+      if (entry.text === undefined) continue;
       const source = readFileSync(path, 'utf8').replace(/\s+/g, ' ');
       if (!source.includes(entry.text)) problems.push(`${entry.file}: "${entry.text}" is no longer in the file; drop it from coverage.allowlist.json`);
     }
     expect(problems, problems.join('\n')).toEqual([]);
+  });
+});
+
+describe('every key the code asks for exists', () => {
+  it('each literal key passed to t, t.or, tOr, pt, translate or <Rich id> is in en-US.ftl (a missing key shows its id on screen)', () => {
+    const keys = catalogKeys();
+    const missing: string[] = [];
+    for (const file of sourceFiles()) {
+      const text = readFileSync(file, 'utf8');
+      for (const match of text.matchAll(USED_KEY)) {
+        const key = match[1] ?? match[2];
+        if (keys.has(key)) continue;
+        const line = text.slice(0, match.index).split('\n').length;
+        missing.push(`${file.slice(ROOT.length + 1).replace(/\\/g, '/')}:${line} ${key}`);
+      }
+    }
+    expect(missing, missing.slice(0, 40).join('\n')).toEqual([]);
   });
 });
 

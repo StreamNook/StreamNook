@@ -2279,3 +2279,399 @@ common-archive = Archiver
 common-refresh = Actualiser
 common-watch = Regarder
 common-more-options = Plus d’options
+
+# Root components: About, badges, changelog, channel points, chat clients
+about-widget-title = À propos de { $name }
+about-widget-tagline = Un compagnon de streaming moderne pour Twitch, Kick et YouTube.
+about-widget-made-by = Créé par <author>Winters</author> avec <heart>♥</heart>
+about-widget-thanks = Un grand merci et beaucoup d'amour à
+about-widget-streamdatabase-tip = StreamDatabase : badges, emotes et plus pour les spectateurs
+about-widget-built-with = Construit avec
+about-widget-other-devices = Aussi sur vos autres appareils
+about-widget-version = { $platform } · Version { $version }
+about-widget-github-tip = Voir sur GitHub
+audio-boost-faders-title = Boost audio
+audio-boost-faders-reset = Rétablir les valeurs par défaut
+badge-detail-overlay-loading = Chargement du badge
+badge-detail-overlay-badge-link = Lien de badge
+badge-detail-overlay-kind = Badge de chat Twitch
+badge-detail-overlay-back = Retour aux badges
+badge-detail-overlay-available-now = Disponible maintenant
+badge-detail-overlay-coming-soon = Bientôt disponible
+badge-detail-overlay-view-image = Voir l'image de { $size } px
+badge-detail-overlay-how-to-earn = Comment l'obtenir
+badge-detail-overlay-participating = Chaînes participantes
+badge-detail-overlay-channel-count =
+    { $count ->
+        [one] { $count } chaîne
+       *[other] { $count } chaînes
+    }
+badge-detail-overlay-see-live-subscribe = Voyez lesquelles sont en direct, puis abonnez-vous à l'une
+badge-detail-overlay-see-live-watch = Voyez lesquelles sont en direct pour regarder
+badge-detail-overlay-drops-event = Événement Drops
+badge-detail-overlay-view-campaign = Voir la campagne Drops
+badge-detail-overlay-finding-category = Recherche de la catégorie…
+badge-detail-overlay-all-tiers = Tous les paliers
+# { $when } is a date or a short time ago, for example "Oct 5, 2025"
+badge-detail-overlay-added = Ajouté { $when }
+badge-detail-overlay-twitch-drops = Twitch Drops
+badge-detail-overlay-technical = Détails techniques
+badge-detail-overlay-id = ID
+badge-detail-overlay-version = Version
+badge-detail-overlay-title = Titre
+badge-detail-overlay-click-action = Action au clic
+badge-detail-overlay-click-url = URL du clic
+badge-detail-overlay-loading-more = Chargement d'informations supplémentaires sur le badge...
+badge-spotlight-owned = Vous l'avez
+badge-spotlight-holders =
+    { $count ->
+        [one] { $count } détenteur
+       *[other] { $count } détenteurs
+    }
+badge-spotlight-open-badges = Ouvrir dans Badges
+badge-spotlight-open-website = Ouvrir le site
+badges-overlay-sort-newest = Plus récents
+badges-overlay-sort-oldest = Plus anciens
+badges-overlay-sort-most-used = Plus utilisés
+badges-overlay-sort-least-used = Moins utilisés
+badges-overlay-sort-available = Disponibles maintenant
+badges-overlay-sort-coming-soon = Bientôt disponibles
+badges-overlay-7tv-badges-failed = Impossible de charger les badges 7TV
+badges-overlay-7tv-paints-failed = Impossible de charger les paints 7TV
+badges-overlay-chat-clients-failed = Impossible de charger les badges des clients de chat
+badges-overlay-load-failed = Impossible de charger les badges. Veuillez réessayer.
+badges-overlay-refresh-failed = Impossible d'actualiser les badges. Veuillez réessayer.
+badges-overlay-none-available = Aucun badge à collecter pour le moment.
+badges-overlay-none-upcoming = Aucun badge à venir n'a encore été annoncé.
+badges-overlay-none-found = Aucun badge trouvé
+badges-overlay-tab-badges = Badges
+badges-overlay-tab-paints = Paints
+badges-overlay-tab-chat-clients = Clients de chat
+badges-overlay-sort = Trier
+badges-overlay-sort-badges = Trier les badges
+badges-overlay-checking = Recherche de nouveaux badges sur Twitch
+badges-overlay-checked-ago =
+    { $count ->
+        [one] Vérifié il y a { $count } jour. Revérifier Twitch
+       *[other] Vérifié il y a { $count } jours. Revérifier Twitch
+    }
+badges-overlay-check = Rechercher de nouveaux badges sur Twitch
+badges-overlay-search-paints = Rechercher des paints
+badges-overlay-search-badges = Rechercher des badges
+badges-overlay-loading = Chargement des badges...
+badges-overlay-loading-data = Chargement des données des badges
+badges-overlay-getting-new =
+    { $count ->
+        [one] Récupération de { $count } nouveau badge
+       *[other] Récupération de { $count } nouveaux badges
+    }
+badges-overlay-collected-tip = { $title } (Obtenu !)
+badges-overlay-loading-7tv-badges = Chargement des badges 7TV...
+badges-overlay-no-7tv-badges = Aucun badge 7TV trouvé
+badges-overlay-sort-label = Trier :
+badges-overlay-newest-first = Plus récents d'abord
+badges-overlay-oldest-first = Plus anciens d'abord
+badges-overlay-a-z = A-Z
+badges-overlay-badge-count =
+    { $count ->
+        [one] { $count } badge
+       *[other] { $count } badges
+    }
+badges-overlay-loading-7tv-paints = Chargement des paints 7TV...
+badges-overlay-no-7tv-paints = Aucun paint 7TV trouvé
+badges-overlay-most-used = Plus utilisés
+badges-overlay-least-used = Moins utilisés
+badges-overlay-filter-label = Filtre :
+badges-overlay-animated = Animés
+badges-overlay-static = Statiques
+badges-overlay-paint-count =
+    { $count ->
+        [one] { $count } paint
+       *[other] { $count } paints
+    }
+badges-overlay-community-identity = Badge d'identité de la communauté
+badges-overlay-community-identity-desc = Un rang permanent selon l'ordre d'inscription, associé à une étiquette de palier. Survolez un badge dans le chat pour afficher le rang. Visible uniquement par les autres membres.
+badges-overlay-atmospheres = Atmosphères
+badges-overlay-collected = Obtenu
+badges-overlay-loading-atmospheres = Chargement des atmosphères...
+badges-overlay-secret-tip = Un secret. Continuez à utiliser StreamNook pour découvrir comment le débloquer.
+badges-overlay-hidden-challenge = Défi caché
+badges-overlay-included-tip = Inclus avec un abonnement StreamNook.
+badges-overlay-subscriber = Abonné
+# { $name } is the accolade's name, for example "Founder"
+badges-overlay-accolade = Distinction { $name }
+badges-overlay-subscribe = S'abonner
+badges-overlay-loading-bttv = Chargement des badges BetterTTV...
+badges-overlay-no-bttv = Aucun badge BetterTTV trouvé
+badges-overlay-title-users =
+    { $count ->
+        [one] { $title } · { $count } utilisateur
+       *[other] { $title } · { $count } utilisateurs
+    }
+badges-overlay-description = Description
+badges-overlay-added = Ajouté
+badges-overlay-animated-badge = Badge animé
+badges-overlay-your-name = VotreNom
+badges-overlay-usage = Utilisation
+badges-overlay-worn-by =
+    { $count ->
+        [one] Porté par { $count } utilisateur
+       *[other] Porté par { $count } utilisateurs
+    }
+badges-overlay-tags = Tags
+badges-overlay-acquire-free = Gratuit pour tous les membres de StreamNook
+badges-overlay-acquire-contribution =
+    { $count ->
+        [one] Obtenu avec { $count } point grâce aux rapports de bugs et demandes de fonctionnalités du Discord StreamNook qui ont été livrés
+       *[other] Obtenu avec { $count } points grâce aux rapports de bugs et demandes de fonctionnalités du Discord StreamNook qui ont été livrés
+    }
+badges-overlay-acquire-subscription = Attribué pour un abonnement mensuel actif
+badges-overlay-acquire-donation = Attribué pour un don unique
+badges-overlay-how-to-acquire = Comment l'obtenir
+badges-overlay-your-progress = Votre progression
+badges-overlay-unequip = Retirer
+badges-overlay-equip = Équiper
+badges-overlay-support = Soutenir StreamNook
+badges-overlay-have-of-collected = <num>{ $have }</num> sur { $total } obtenus
+badges-overlay-have-of-owned = <num>{ $have }</num> sur { $total } possédés
+broadcast-timeline-label = Chronologie de la diffusion
+broadcast-timeline-live = EN DIRECT
+broadcast-timeline-left-here = Vous vous êtes arrêté ici · { $time }
+changelog-overlay-load-failed = Impossible de charger les notes de version
+changelog-overlay-stat-new = <num>{ $count }</num> nouveautés
+changelog-overlay-stat-fixed =
+    { $count ->
+        [one] <num>{ $count }</num> correctif
+       *[other] <num>{ $count }</num> correctifs
+    }
+changelog-overlay-stat-people = façonné par <num>{ $count }</num> d'entre vous
+changelog-overlay-update-ready = StreamNook { $version } est prêt
+changelog-overlay-current-version = Vous utilisez la version { $version }
+changelog-overlay-behind =
+    { $count ->
+        [one] au moins { $count } version de retard
+       *[other] au moins { $count } versions de retard
+    }
+changelog-overlay-see-whats-in-it = Voir les nouveautés
+changelog-overlay-starting = Démarrage…
+changelog-overlay-install = Installer
+changelog-overlay-checking = Vérification…
+changelog-overlay-no-notes = Aucune note de version disponible
+changelog-overlay-full = Toutes les nouveautés
+changelog-overlay-up-to-date = À jour
+changelog-overlay-check = Rechercher des mises à jour
+channel-about-reveal-back = Retour au stream
+channel-about-reveal-clips-vods = Clips et VOD
+channel-about-reveal-about = À propos
+channel-points-leaderboard-empty = Aucune donnée de points de chaîne pour l'instant
+channel-points-leaderboard-empty-hint = Regardez des streams pour commencer à gagner des points
+channel-points-leaderboard-title = Classement des points de chaîne
+channel-points-leaderboard-refresh-all = Actualiser toutes les chaînes suivies
+channel-points-leaderboard-watch = Regarder { $name }
+# Short for "points" under a balance number
+channel-points-leaderboard-pts = pts
+channel-points-leaderboard-total-streamers = Total de streamers
+channel-points-leaderboard-total-points = Total de points
+channel-points-menu-mod-bw = Noir et blanc
+channel-points-menu-mod-bw-desc = Version en niveaux de gris
+channel-points-menu-mod-hf = Retourné
+channel-points-menu-mod-hf-desc = Miroir horizontal
+channel-points-menu-mod-sg = Lunettes de soleil
+channel-points-menu-mod-sg-desc = Avec des lunettes stylées
+channel-points-menu-mod-sq = Écrasé
+channel-points-menu-mod-sq-desc = Écrasé verticalement
+channel-points-menu-mod-tk = Pensif
+channel-points-menu-mod-tk-desc = Avec la main qui réfléchit
+channel-points-menu-mod-cv = Maudit
+channel-points-menu-mod-cv-desc = Distorsion effrayante
+channel-points-menu-load-failed = Impossible de charger les récompenses
+# Label on a reward that disappeared from the channel's list
+channel-points-menu-gone = Retirée
+channel-points-menu-gone-detail = Cette récompense n'est plus proposée
+channel-points-menu-emotes-failed = Impossible de charger les emotes
+channel-points-menu-redeem-failed = Échec de l'échange
+channel-points-menu-pick-emote-modifier = Veuillez sélectionner un emote et un modificateur
+channel-points-menu-modify-failed = Impossible de modifier l'emote
+channel-points-menu-pick-emote = Veuillez sélectionner un emote
+channel-points-menu-unlock-failed = Impossible de débloquer l'emote
+channel-points-menu-default-name = Points de chaîne
+channel-points-menu-empty = Aucune récompense disponible
+channel-points-menu-empty-hint = Cette chaîne n'a pas encore configuré de récompenses
+# { $name } is the channel's points name, for example "Channel Points"
+channel-points-menu-refresh-balance = Actualiser le solde : { $name }
+channel-points-menu-click-refresh = Cliquez pour actualiser
+# Screen reader label: the points name, the balance, then the refresh action
+channel-points-menu-balance-refresh = { $name } : { $balance }. Actualiser
+channel-points-menu-balance-unknown = inconnu
+channel-points-menu-find = Rechercher une récompense
+channel-points-menu-loading = Chargement des récompenses
+channel-points-menu-no-match = Aucune récompense ne correspond à « { $query } »
+channel-points-menu-asks-message = Demande un message
+channel-points-menu-back = Retour aux récompenses
+channel-points-menu-rewards = Récompenses
+channel-points-menu-answer-placeholder = Saisissez votre réponse...
+channel-points-menu-message-placeholder = Saisissez votre message...
+channel-points-menu-irreversible = Action irréversible
+channel-points-menu-unlocked = 🎉 Vous avez débloqué un emote ! 🎉
+channel-points-menu-tap-dismiss = Touchez pour fermer
+channel-points-menu-select-emote = Sélectionnez un emote
+channel-points-menu-choose-modification = Choisissez une modification
+channel-points-menu-loading-emotes = Chargement des emotes...
+channel-points-menu-no-emotes-modify = Aucun emote à modifier
+channel-points-menu-mod-default-desc = Emote modifié
+channel-points-menu-selected = Sélectionné : { $name }
+channel-points-menu-unknown = Inconnu
+channel-points-menu-click-emote = Cliquez sur un emote pour le sélectionner
+channel-points-menu-effect = Effet : { $name }
+channel-points-menu-choose-effect = Choisissez un effet de modification
+channel-points-menu-unlocking = Déblocage...
+channel-points-menu-choose-emote = Choisissez un emote
+channel-points-menu-no-emotes-unlock = Aucun emote à débloquer
+channel-points-menu-unlock = Débloquer
+chat-clients-gallery-blurb-chatterino = Développeurs, contributeurs et soutiens du client de bureau Chatterino.
+chat-clients-gallery-blurb-homies = Le fork Chatterino Homies : ses développeurs, fondateurs et soutiens.
+chat-clients-gallery-blurb-moltorino = Paliers de soutien du fork Moltorino de Chatterino.
+chat-clients-gallery-blurb-limerino = Une application de chat Twitch native pour iPhone.
+chat-clients-gallery-blurb-jilchat = Une application de chat Twitch pour iPhone, et un fork de Chatterino.
+chat-clients-gallery-blurb-bchat = Admins et soutiens de l'overlay de chat bChat.
+chat-clients-gallery-blurb-ffz = Badges de développeur, de soutien et de bot de FrankerFaceZ.
+chat-clients-gallery-blurb-dankchat = Badges du client Android DankChat.
+chat-clients-gallery-blurb-chatsen = Paliers Patreon du client mobile Chatsen.
+chat-clients-gallery-blurb-chatty = Couleurs de soutien de Chatty, ainsi que les badges FrankerFaceZ qu'il héberge à nouveau.
+chat-clients-gallery-blurb-badgehq = Badges de soutien, saisonniers et communautaires de BadgeHQ. Leur flux public liste les badges que vous avez actuellement équipés.
+chat-clients-gallery-blurb-chatlee = Badges de soutien et d'événement du client Chatlee. Leur flux public liste le badge que vous avez actuellement équipé.
+chat-clients-gallery-yours = À vous
+chat-clients-gallery-badge-count =
+    { $count ->
+        [one] { $count } badge
+       *[other] { $count } badges
+    }
+# How many of this client's badges the signed-in person owns
+chat-clients-gallery-owned-count = { $count } à vous
+chat-clients-gallery-open = Ouvrir { $name }
+chat-clients-gallery-loading = Chargement des badges des clients de chat...
+chat-clients-gallery-no-match = Aucun badge de client de chat ne correspond à « { $query } »
+chat-clients-gallery-none = Aucun badge de client de chat trouvé
+chat-clients-gallery-intro = Badges que d'autres clients de chat attribuent à leurs développeurs et à leurs soutiens. Quand un détenteur écrit dans le chat, le badge s'affiche à côté de son nom dans StreamNook.
+
+# Settings: account identity, backup, cache, highlights, chat profiles
+account-identity-editor-connected = 7TV connecté pour ce compte
+account-identity-editor-login-failed = Impossible d'ouvrir la connexion à 7TV
+account-identity-editor-disconnected = 7TV déconnecté
+account-identity-editor-disconnect-failed = Impossible de déconnecter 7TV
+account-identity-editor-paint-failed = Impossible de changer le paint
+account-identity-editor-badge-failed = Impossible de changer le badge
+account-identity-editor-badges-save-failed = Impossible d'enregistrer les badges
+account-identity-editor-editing = Modification de l'identité · @{ $login }
+account-identity-editor-connect-intro = Connectez le 7TV de ce compte pour gérer son paint et son badge. Une fenêtre de connexion distincte s'ouvre. Connectez-vous-y à Twitch en tant que <name>@{ $login }</name> ; votre compte principal n'est pas affecté.
+account-identity-editor-waiting = En attente de la connexion…
+account-identity-editor-connect = Connecter 7TV
+# A 7TV name paint (the colored or animated fill on a username)
+account-identity-editor-paint = Paint
+account-identity-editor-no-paints = Ce compte ne possède aucun paint.
+account-identity-editor-badge = Badge
+account-identity-editor-no-badges = Ce compte ne possède aucun badge.
+account-identity-editor-other-badges = Autres badges
+account-identity-editor-other-badges-hint = Choisissez ceux qui s'affichent à côté du nom de ce compte dans le chat pour les autres utilisateurs de StreamNook.
+automations-settings-people-a-day = Personnes par jour
+backup-settings-open-failed = Impossible d'ouvrir le dossier des paramètres.
+backup-settings-export-title = Exporter les paramètres de StreamNook
+backup-settings-file-filter = Paramètres StreamNook
+backup-settings-exported = Paramètres exportés.
+backup-settings-export-failed = Échec de l'export : { $error }
+backup-settings-import-title = Importer les paramètres de StreamNook
+backup-settings-imported = Paramètres importés. Rechargement…
+backup-settings-import-failed = Échec de l'import : { $error }
+backup-settings-open-folder = Ouvrir le dossier
+backup-settings-export = Exporter
+backup-settings-import = Importer
+backup-settings-resolving = Recherche de l'emplacement…
+badge-highlights-settings-broadcaster = Diffuseur
+badge-highlights-settings-moderator = Modérateur
+badge-highlights-settings-any-subscriber = Tout abonné
+badge-highlights-settings-twitch-staff = Équipe Twitch
+badge-highlights-settings-twitch-admin = Administrateur Twitch
+badge-highlights-settings-partner = Partenaire
+badge-highlights-settings-empty = Aucun surlignage de badge pour l'instant.
+badge-highlights-settings-add-custom-first = Ajouter un badge personnalisé
+badge-highlights-settings-disable = Désactiver le surlignage du badge
+badge-highlights-settings-enable = Activer le surlignage du badge
+badge-highlights-settings-key-placeholder = moderator/1 ou subscriber/*
+badge-highlights-settings-color = Couleur du surlignage
+badge-highlights-settings-delete = Supprimer le surlignage du badge
+badge-highlights-settings-keep-tinted = Garder la teinte
+badge-highlights-settings-add-custom = Ajouter un badge personnalisé
+built-in-highlights-settings-color = Couleur du surlignage
+settings-opt-full-fill = Remplissage complet
+cache-settings-refresh-after =
+    Actualiser après : { $count ->
+        [one] { $count } jour
+       *[other] { $count } jours
+    }
+cache-settings-empty = vide
+cache-settings-stats-failed = Impossible d'obtenir les statistiques du cache : { $error }
+cache-settings-view-info = Afficher les infos du cache
+cache-settings-open-failed = Impossible d'ouvrir le dossier du cache : { $error }
+cache-settings-open-folder = Ouvrir le dossier
+cache-settings-cleared = Cache vidé avec succès !
+cache-settings-clear-failed = Impossible de vider le cache : { $error }
+cache-settings-clear = Vider le cache
+cache-settings-currently-cached = Actuellement en cache : <info>{ $info }</info>
+channel-picker-choose = Choisir une chaîne
+channel-picker-search = Rechercher des chaînes
+chat-burst-settings-speed-desc = Une ligne toutes les { $delay }. Ajoutez --delay <ms> à une commande pour le modifier le temps d'une exécution.
+chat-burst-settings-ms-between = Millisecondes entre les lignes
+settings-section-chat-profiles = Profils de chat
+settings-section-chat-profiles-desc = Des façons enregistrées d'afficher et de filtrer le chat, entre lesquelles vous pouvez basculer. Vos paramètres de chat habituels restent inchangés.
+settings-row-chat-profiles = Profils de chat
+settings-row-chat-profiles-desc = Choisissez-en un à utiliser, ou modifiez-en un. Tout ce que vous laissez non défini suit vos paramètres de chat habituels.
+settings-row-auto-switch-when-broadcasting = Basculer automatiquement pendant le stream
+settings-row-auto-switch-when-broadcasting-desc = Bascule automatiquement vers un profil de chat pendant que OBS, Streamlabs ou Prism Live Studio est en cours d'exécution, même si le mode streamer est désactivé.
+chat-profiles-settings-same-as-normal = Comme d'habitude
+chat-profiles-settings-mods-only = Modérateurs uniquement
+chat-profiles-settings-subs-only = Abonnés uniquement
+chat-profiles-settings-ascii-only = ASCII uniquement
+chat-profiles-settings-saved-filter = Enregistré : { $name }
+chat-profiles-settings-default-hint = Vos paramètres de chat habituels, inchangés
+chat-profiles-settings-new = Nouveau profil
+chat-profiles-settings-builtin = Intégré
+chat-profiles-settings-active-auto = Actif (auto)
+chat-profiles-settings-active = Actif
+chat-profiles-settings-done-editing = Terminer la modification
+chat-profiles-settings-edit-profile = Modifier le profil
+chat-profiles-settings-edit-named = Modifier { $name }
+chat-profiles-settings-duplicate-profile = Dupliquer le profil
+chat-profiles-settings-duplicate-named = Dupliquer { $name }
+chat-profiles-settings-reset-to-defaults = Rétablir les valeurs par défaut
+chat-profiles-settings-reset-named = Rétablir { $name } aux valeurs par défaut
+chat-profiles-settings-delete-profile = Supprimer le profil
+chat-profiles-settings-delete-named = Supprimer { $name }
+chat-profiles-settings-name = Nom
+chat-profiles-settings-icon-accent = Icône et accent
+chat-profiles-settings-icon-named = Icône { $icon }
+chat-profiles-settings-default-accent = Couleur d'accent par défaut
+chat-profiles-settings-accent-named = Accent { $color }
+chat-profiles-settings-text-size-aria = Taille du texte du profil
+chat-profiles-settings-spacing-aria = Espacement des messages du profil
+# Follow the normal chat setting instead of this profile's own value
+chat-profiles-settings-inherit = Hériter
+chat-profiles-settings-inherit-px = Hériter ({ $px } px)
+chat-profiles-settings-field-hype-train-bar = Barre du Train de la Hype
+chat-profiles-settings-field-mod-notices = Avis d'actions de modération
+chat-profiles-settings-field-mod-line-buttons = Boutons de modération par ligne
+chat-profiles-settings-field-mute-highlight-sounds = Couper les sons de surlignage
+chat-profiles-settings-conflict-both = Masquer les bots et Masquer les commandes sont activés pour tous les chats dans Messages masqués ; ces messages restent donc aussi masqués ici.
+chat-profiles-settings-conflict-bots = Masquer les bots est activé pour tous les chats dans Messages masqués ; ces messages restent donc aussi masqués ici.
+chat-profiles-settings-conflict-commands = Masquer les commandes est activé pour tous les chats dans Messages masqués ; ces messages restent donc aussi masqués ici.
+chat-profiles-settings-repeated-messages = Messages répétés
+chat-profiles-settings-repeated-messages-aria = Messages répétés du profil
+# Group repeated messages into one line
+chat-profiles-settings-collapse = Regrouper
+chat-profiles-settings-deleted-messages-aria = Messages supprimés du profil
+chat-profiles-settings-animated-emotes = Emotes animées
+chat-profiles-settings-animated-emotes-aria = Emotes animées du profil
+chat-profiles-settings-highlight-display = Affichage du surlignage
+chat-profiles-settings-highlight-display-aria = Affichage du surlignage du profil
+chat-profiles-settings-emote-words-aria = Mots d'emote du profil
+chat-profiles-settings-filter-preset = Préréglage de filtre
+chat-profiles-settings-filter-preset-aria = Préréglage de filtre du profil

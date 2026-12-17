@@ -1,1 +1,172 @@
-[]
+[
+  {
+    "file": "src/components/AboutWidget.tsx",
+    "text": "React",
+    "reason": "Technology brand name in the Built With chips"
+  },
+  {
+    "file": "src/components/AboutWidget.tsx",
+    "text": "Rust",
+    "reason": "Technology brand name in the Built With chips"
+  },
+  {
+    "file": "src/components/AboutWidget.tsx",
+    "text": "StreamDatabase",
+    "reason": "Product name of the third-party site, shown as a link label"
+  },
+  {
+    "file": "src/components/AboutWidget.tsx",
+    "text": "Tailwind",
+    "reason": "Technology brand name in the Built With chips"
+  },
+  {
+    "file": "src/components/AboutWidget.tsx",
+    "text": "Tauri",
+    "reason": "Technology brand name in the Built With chips"
+  },
+  {
+    "file": "src/components/AboutWidget.tsx",
+    "text": "TypeScript",
+    "reason": "Technology brand name in the Built With chips"
+  },
+  {
+    "file": "src/components/BadgesOverlay.tsx",
+    "text": "BTTV Pro",
+    "reason": "BetterTTV's own name for its Pro badge tier, a product name"
+  },
+  {
+    "file": "src/components/ChannelPointsLeaderboard.tsx",
+    "text": "bg-glass text-textSecondary border-borderLight",
+    "reason": "CSS class names returned for styling, never shown as text"
+  },
+  {
+    "file": "src/components/ChannelPointsMenu.tsx",
+    "text": "error",
+    "reason": "Toast kind identifier passed to addToast, not shown to people"
+  },
+  {
+    "file": "src/components/ChannelPointsMenu.tsx",
+    "text": "error",
+    "reason": "Toast kind identifier passed to addToast, not shown to people"
+  },
+  {
+    "file": "src/components/ChannelPointsMenu.tsx",
+    "text": "error",
+    "reason": "Toast kind identifier passed to addToast, not shown to people"
+  },
+  {
+    "file": "src/components/ChannelPointsMenu.tsx",
+    "text": "error",
+    "reason": "Toast kind identifier passed to addToast, not shown to people"
+  },
+  {
+    "file": "src/components/ChannelPointsMenu.tsx",
+    "text": "error",
+    "reason": "Toast kind identifier passed to addToast, not shown to people"
+  },
+  {
+    "file": "src/components/ChannelPointsMenu.tsx",
+    "text": "error",
+    "reason": "Toast kind identifier passed to addToast, not shown to people"
+  },
+  {
+    "file": "src/components/ChannelPointsMenu.tsx",
+    "text": "error",
+    "reason": "Toast kind identifier passed to addToast, not shown to people"
+  },
+  {
+    "file": "src/components/ChannelPointsMenu.tsx",
+    "text": "error",
+    "reason": "Toast kind identifier passed to addToast, not shown to people"
+  },
+  {
+    "file": "src/components/ChannelPointsMenu.tsx",
+    "text": "error",
+    "reason": "Toast kind identifier passed to addToast, not shown to people"
+  },
+  {
+    "file": "src/components/ChannelPointsMenu.tsx",
+    "text": "error",
+    "reason": "Toast kind identifier passed to addToast, not shown to people"
+  },
+  {
+    "file": "src/components/ChannelPointsMenu.tsx",
+    "text": "success",
+    "reason": "Toast kind identifier passed to addToast, not shown to people"
+  },
+  {
+    "file": "src/components/ChannelPointsMenu.tsx",
+    "text": "success",
+    "reason": "Toast kind identifier passed to addToast, not shown to people"
+  },
+  {
+    "file": "src/components/ChatClientsGallery.tsx",
+    "text": "BadgeHQ",
+    "reason": "Third-party badge service product name"
+  },
+  {
+    "file": "src/components/ChatClientsGallery.tsx",
+    "text": "Chatlee",
+    "reason": "Third-party chat client product name"
+  },
+  {
+    "file": "src/components/ChatClientsGallery.tsx",
+    "text": "Chatsen",
+    "reason": "Third-party chat client product name"
+  },
+  {
+    "file": "src/components/ChatClientsGallery.tsx",
+    "text": "Chatterino",
+    "reason": "Third-party chat client product name"
+  },
+  {
+    "file": "src/components/ChatClientsGallery.tsx",
+    "text": "Chatty",
+    "reason": "Third-party chat client product name"
+  },
+  {
+    "file": "src/components/ChatClientsGallery.tsx",
+    "text": "DankChat",
+    "reason": "Third-party chat client product name"
+  },
+  {
+    "file": "src/components/ChatClientsGallery.tsx",
+    "text": "Homies",
+    "reason": "Third-party chat client product name"
+  },
+  {
+    "file": "src/components/ChatClientsGallery.tsx",
+    "text": "JilChat",
+    "reason": "Third-party chat client product name"
+  },
+  {
+    "file": "src/components/ChatClientsGallery.tsx",
+    "text": "Limerino",
+    "reason": "Third-party chat client product name"
+  },
+  {
+    "file": "src/components/ChatClientsGallery.tsx",
+    "text": "Moltorino",
+    "reason": "Third-party chat client product name"
+  },
+  {
+    "file": "src/components/settings/AutomationsSettings.tsx",
+    "text": "Off",
+    "reason": "fallback only: the run switch shows t.or('automations-run-opt-off')"
+  },
+  {
+    "file": "src/components/settings/AutomationsSettings.tsx",
+    "text": "On",
+    "reason": "fallback only: the run switch shows t.or('automations-run-opt-on')"
+  },
+  {
+    "file": "src/components/settings/AutomationsSettings.tsx",
+    "text": "Test",
+    "reason": "fallback only: the run switch shows t.or('automations-run-opt-test')"
+  },
+  {
+    "file": "src/services/emojiCategories.ts",
+    "kind": "array",
+    "reason": "emoji search keywords, matched against what people type; searching emoji in the app language is its own item (CLDR annotations), not display text"
+  }
+]

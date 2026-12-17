@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { AlertTriangle, AlertOctagon, X, ExternalLink } from 'lucide-react';
 import { Logger } from '../utils/logger';
 import { afterBoot } from '../utils/startupScheduler';
+import { useT } from '../i18n';
 
 interface AnnouncementAction {
   label: string;
@@ -91,6 +92,7 @@ const severityTone = (severity: string) => {
 };
 
 const AnnouncementsBanner = () => {
+  const t = useT();
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [binaryVersion, setBinaryVersion] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<Set<string>>(() => loadDismissed());
@@ -195,7 +197,7 @@ const AnnouncementsBanner = () => {
                       <button
                         onClick={() => dismiss(a.id)}
                         className="text-textSecondary hover:text-textPrimary"
-                        aria-label="Dismiss"
+                        aria-label={t('common-dismiss')}
                       >
                         <X size={14} />
                       </button>

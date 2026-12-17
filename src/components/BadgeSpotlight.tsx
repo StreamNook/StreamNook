@@ -10,6 +10,7 @@ import { useBadgeSpotlightStore } from '../stores/badgeSpotlightStore';
 import { badgeCardFacts, useBadgeDetail } from '../hooks/useBadgeCard';
 import { badgeDetailsRoute, openBadgeDetailsRoute, type BadgeRef } from '../utils/badgeSpotlight';
 import { openExternal } from '../utils/openExternal';
+import { useT } from '../i18n';
 
 const SPOTLIGHT_ART_PX = 112;
 
@@ -22,6 +23,7 @@ export default function BadgeSpotlight() {
 }
 
 function SpotlightCard({ badge, fromBadges, onClose }: { badge: BadgeRef; fromBadges: boolean; onClose: () => void }) {
+  const t = useT();
   const { detail, settled } = useBadgeDetail(badge);
 
   useEffect(() => {
@@ -55,7 +57,7 @@ function SpotlightCard({ badge, fromBadges, onClose }: { badge: BadgeRef; fromBa
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close"
+          aria-label={t('common-close')}
           autoFocus
           className="absolute right-3 top-3 rounded p-1.5 text-textSecondary hover:bg-glass hover:text-textPrimary focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/70"
         >
@@ -78,12 +80,12 @@ function SpotlightCard({ badge, fromBadges, onClose }: { badge: BadgeRef; fromBa
             {owned && (
               <span className="flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 font-medium text-accent">
                 <Check size={11} strokeWidth={3} />
-                You have this
+                {t('badge-spotlight-owned')}
               </span>
             )}
             {holders !== null && (
               <span className="tabular-nums text-textMuted">
-                {holders.toLocaleString()} holder{holders === 1 ? '' : 's'}
+                {t('badge-spotlight-holders', { count: holders })}
               </span>
             )}
           </div>
@@ -101,7 +103,7 @@ function SpotlightCard({ badge, fromBadges, onClose }: { badge: BadgeRef; fromBa
                 className="glass-button flex w-full items-center justify-center gap-1.5 rounded px-3 py-2 text-sm text-textPrimary"
               >
                 <LayoutGrid size={14} />
-                Open in Badges
+                {t('badge-spotlight-open-badges')}
               </button>
             )}
             {website && (
@@ -111,7 +113,7 @@ function SpotlightCard({ badge, fromBadges, onClose }: { badge: BadgeRef; fromBa
                 className="flex items-center justify-center gap-1.5 py-1 text-xs text-textSecondary hover:text-textPrimary"
               >
                 <ExternalLink size={13} />
-                Open website
+                {t('badge-spotlight-open-website')}
               </button>
             )}
           </div>

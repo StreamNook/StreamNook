@@ -2245,3 +2245,386 @@ common-archive = アーカイブ
 common-refresh = 更新
 common-watch = 視聴
 common-more-options = その他のオプション
+
+# Root components: About, badges, changelog, channel points, chat clients
+about-widget-title = { $name }について
+about-widget-tagline = Twitch、Kick、YouTubeに対応した、モダンな配信コンパニオン。
+about-widget-made-by = 制作: <author>Winters</author> <heart>♥</heart>
+about-widget-thanks = 感謝と愛を込めて
+about-widget-streamdatabase-tip = StreamDatabase: 視聴者向けのバッジ、エモートなど
+about-widget-built-with = 使用技術
+about-widget-other-devices = ほかのデバイスでも使えます
+about-widget-version = { $platform } · バージョン { $version }
+about-widget-github-tip = GitHubで見る
+audio-boost-faders-title = 音量ブースト
+audio-boost-faders-reset = 初期設定に戻す
+badge-detail-overlay-loading = バッジを読み込み中
+badge-detail-overlay-badge-link = バッジのリンク
+badge-detail-overlay-kind = Twitchチャットバッジ
+badge-detail-overlay-back = バッジに戻る
+badge-detail-overlay-available-now = 入手可能
+badge-detail-overlay-coming-soon = まもなく登場
+badge-detail-overlay-view-image = { $size }pxの画像を表示
+badge-detail-overlay-how-to-earn = 入手方法
+badge-detail-overlay-participating = 参加チャンネル
+badge-detail-overlay-channel-count =
+    { $count ->
+       *[other] { $count }チャンネル
+    }
+badge-detail-overlay-see-live-subscribe = ライブ中のチャンネルを確認して、どれかをサブスクしましょう
+badge-detail-overlay-see-live-watch = ライブ中のチャンネルを確認して視聴できます
+badge-detail-overlay-drops-event = Dropsイベント
+badge-detail-overlay-view-campaign = Dropsキャンペーンを見る
+badge-detail-overlay-finding-category = カテゴリーを検索中…
+badge-detail-overlay-all-tiers = すべてのティア
+# { $when } is a date or a short time ago, for example "Oct 5, 2025"
+badge-detail-overlay-added = 追加: { $when }
+badge-detail-overlay-twitch-drops = Twitch Drops
+badge-detail-overlay-technical = 技術情報
+badge-detail-overlay-id = ID
+badge-detail-overlay-version = バージョン
+badge-detail-overlay-title = タイトル
+badge-detail-overlay-click-action = クリック時の動作
+badge-detail-overlay-click-url = クリック先URL
+badge-detail-overlay-loading-more = バッジの追加情報を読み込み中...
+badge-spotlight-owned = 所持済み
+badge-spotlight-holders =
+    { $count ->
+       *[other] { $count }人が所持
+    }
+badge-spotlight-open-badges = バッジで開く
+badge-spotlight-open-website = ウェブサイトを開く
+badges-overlay-sort-newest = 新しい順
+badges-overlay-sort-oldest = 古い順
+badges-overlay-sort-most-used = 使用数が多い順
+badges-overlay-sort-least-used = 使用数が少ない順
+badges-overlay-sort-available = 入手可能
+badges-overlay-sort-coming-soon = まもなく登場
+badges-overlay-7tv-badges-failed = 7TVバッジを読み込めませんでした
+badges-overlay-7tv-paints-failed = 7TVペイントを読み込めませんでした
+badges-overlay-chat-clients-failed = チャットクライアントのバッジを読み込めませんでした
+badges-overlay-load-failed = バッジを読み込めませんでした。もう一度お試しください。
+badges-overlay-refresh-failed = バッジを更新できませんでした。もう一度お試しください。
+badges-overlay-none-available = 現在入手できるバッジはありません。
+badges-overlay-none-upcoming = 今後登場するバッジはまだ発表されていません。
+badges-overlay-none-found = バッジが見つかりません
+badges-overlay-tab-badges = バッジ
+badges-overlay-tab-paints = ペイント
+badges-overlay-tab-chat-clients = チャットクライアント
+badges-overlay-sort = 並べ替え
+badges-overlay-sort-badges = バッジを並べ替え
+badges-overlay-checking = Twitchの新しいバッジを確認中
+badges-overlay-checked-ago =
+    { $count ->
+       *[other] { $count }日前に確認済み。Twitchを再確認
+    }
+badges-overlay-check = Twitchで新しいバッジを確認
+badges-overlay-search-paints = ペイントを検索
+badges-overlay-search-badges = バッジを検索
+badges-overlay-loading = バッジを読み込み中...
+badges-overlay-loading-data = バッジのデータを読み込み中
+badges-overlay-getting-new =
+    { $count ->
+       *[other] 新しいバッジを{ $count }個取得中
+    }
+badges-overlay-collected-tip = { $title }(収集済み!)
+badges-overlay-loading-7tv-badges = 7TVバッジを読み込み中...
+badges-overlay-no-7tv-badges = 7TVバッジが見つかりません
+badges-overlay-sort-label = 並べ替え:
+badges-overlay-newest-first = 新しい順
+badges-overlay-oldest-first = 古い順
+badges-overlay-a-z = 名前順
+badges-overlay-badge-count =
+    { $count ->
+       *[other] { $count }個のバッジ
+    }
+badges-overlay-loading-7tv-paints = 7TVペイントを読み込み中...
+badges-overlay-no-7tv-paints = 7TVペイントが見つかりません
+badges-overlay-most-used = 使用数が多い順
+badges-overlay-least-used = 使用数が少ない順
+badges-overlay-filter-label = フィルター:
+badges-overlay-animated = アニメーション
+badges-overlay-static = 静止画
+badges-overlay-paint-count =
+    { $count ->
+       *[other] { $count }個のペイント
+    }
+badges-overlay-community-identity = コミュニティIDバッジ
+badges-overlay-community-identity-desc = 参加順で決まる永続的なランクで、ティアのラベルが付きます。チャットでバッジにカーソルを合わせるとランクが表示されます。他のメンバーにのみ表示されます。
+badges-overlay-atmospheres = アトモスフィア
+badges-overlay-collected = 収集済み
+badges-overlay-loading-atmospheres = アトモスフィアを読み込み中...
+badges-overlay-secret-tip = ひみつです。StreamNookを使い続けると、解放方法が見つかります。
+badges-overlay-hidden-challenge = 隠しチャレンジ
+badges-overlay-included-tip = StreamNookのサブスクリプションに含まれています。
+badges-overlay-subscriber = サブスク
+# { $name } is the accolade's name, for example "Founder"
+badges-overlay-accolade = { $name }の称号
+badges-overlay-subscribe = サブスク
+badges-overlay-loading-bttv = BetterTTVバッジを読み込み中...
+badges-overlay-no-bttv = BetterTTVバッジが見つかりません
+badges-overlay-title-users =
+    { $count ->
+       *[other] { $title } · { $count }人
+    }
+badges-overlay-description = 説明
+badges-overlay-added = 追加日
+badges-overlay-animated-badge = アニメーションバッジ
+badges-overlay-your-name = あなたの名前
+badges-overlay-usage = 使用状況
+badges-overlay-worn-by =
+    { $count ->
+       *[other] { $count }人が使用中
+    }
+badges-overlay-tags = タグ
+badges-overlay-acquire-free = StreamNookのすべてのメンバーに無料
+badges-overlay-acquire-contribution =
+    { $count ->
+       *[other] StreamNookのDiscordで報告したバグや要望のうち、実装されたものから{ $count }ポイントを獲得
+    }
+badges-overlay-acquire-subscription = 有効な月額サブスクリプションで付与されます
+badges-overlay-acquire-donation = 1回限りの寄付で付与されます
+badges-overlay-how-to-acquire = 入手方法
+badges-overlay-your-progress = 進捗
+badges-overlay-unequip = 外す
+badges-overlay-equip = 装備する
+badges-overlay-support = StreamNookを応援する
+badges-overlay-have-of-collected = { $total }個中<num>{ $have }</num>個を収集済み
+badges-overlay-have-of-owned = { $total }個中<num>{ $have }</num>個を所持
+broadcast-timeline-label = 配信タイムライン
+broadcast-timeline-live = ライブ
+broadcast-timeline-left-here = ここまで視聴 · { $time }
+changelog-overlay-load-failed = リリースノートを読み込めませんでした
+changelog-overlay-stat-new = 新機能 <num>{ $count }</num>件
+changelog-overlay-stat-fixed =
+    { $count ->
+       *[other] 修正 <num>{ $count }</num>件
+    }
+changelog-overlay-stat-people = <num>{ $count }</num>人のみなさんが形にしました
+changelog-overlay-update-ready = StreamNook { $version } の準備ができました
+changelog-overlay-current-version = 現在のバージョン: { $version }
+changelog-overlay-behind =
+    { $count ->
+       *[other] 少なくとも{ $count }バージョン遅れ
+    }
+changelog-overlay-see-whats-in-it = 新機能を見る
+changelog-overlay-starting = 開始中…
+changelog-overlay-install = インストール
+changelog-overlay-checking = 確認中…
+changelog-overlay-no-notes = 利用できるリリースノートはありません
+changelog-overlay-full = 更新履歴をすべて見る
+changelog-overlay-up-to-date = 最新です
+changelog-overlay-check = アップデートを確認
+channel-about-reveal-back = 配信に戻る
+channel-about-reveal-clips-vods = クリップと VOD
+channel-about-reveal-about = 概要
+channel-points-leaderboard-empty = チャンネルポイントのデータはまだありません
+channel-points-leaderboard-empty-hint = 配信を見てポイントを貯めましょう
+channel-points-leaderboard-title = チャンネルポイントランキング
+channel-points-leaderboard-refresh-all = フォロー中のチャンネルをすべて更新
+channel-points-leaderboard-watch = { $name }を視聴
+# Short for "points" under a balance number
+channel-points-leaderboard-pts = pt
+channel-points-leaderboard-total-streamers = 配信者の合計
+channel-points-leaderboard-total-points = ポイント合計
+channel-points-menu-mod-bw = モノクロ
+channel-points-menu-mod-bw-desc = グレースケール版
+channel-points-menu-mod-hf = 反転
+channel-points-menu-mod-hf-desc = 左右反転
+channel-points-menu-mod-sg = サングラス
+channel-points-menu-mod-sg-desc = かっこいいサングラス付き
+channel-points-menu-mod-sq = つぶれた
+channel-points-menu-mod-sq-desc = 縦につぶれた
+channel-points-menu-mod-tk = 考え中
+channel-points-menu-mod-tk-desc = 考える手つき
+channel-points-menu-mod-cv = 呪われた
+channel-points-menu-mod-cv-desc = 不気味な歪み
+channel-points-menu-load-failed = 報酬を読み込めませんでした
+# Label on a reward that disappeared from the channel's list
+channel-points-menu-gone = 終了
+channel-points-menu-gone-detail = この報酬は提供されなくなりました
+channel-points-menu-emotes-failed = エモートを読み込めませんでした
+channel-points-menu-redeem-failed = 引き換えに失敗しました
+channel-points-menu-pick-emote-modifier = エモートと効果を選択してください
+channel-points-menu-modify-failed = エモートを変更できませんでした
+channel-points-menu-pick-emote = エモートを選択してください
+channel-points-menu-unlock-failed = エモートを解放できませんでした
+channel-points-menu-default-name = チャンネルポイント
+channel-points-menu-empty = 利用できる報酬はありません
+channel-points-menu-empty-hint = このチャンネルにはまだ報酬が設定されていません
+# { $name } is the channel's points name, for example "Channel Points"
+channel-points-menu-refresh-balance = 残高を更新: { $name }
+channel-points-menu-click-refresh = クリックして更新
+# Screen reader label: the points name, the balance, then the refresh action
+channel-points-menu-balance-refresh = { $name }: { $balance }。更新
+channel-points-menu-balance-unknown = 不明
+channel-points-menu-find = 報酬を探す
+channel-points-menu-loading = 報酬を読み込み中
+channel-points-menu-no-match = 「{ $query }」に一致する報酬はありません
+channel-points-menu-asks-message = メッセージの入力が必要
+channel-points-menu-back = 報酬に戻る
+channel-points-menu-rewards = 報酬
+channel-points-menu-answer-placeholder = 回答を入力...
+channel-points-menu-message-placeholder = メッセージを入力...
+channel-points-menu-irreversible = 取り消せません
+channel-points-menu-unlocked = 🎉 エモートを解放しました! 🎉
+channel-points-menu-tap-dismiss = タップして閉じる
+channel-points-menu-select-emote = エモートを選択
+channel-points-menu-choose-modification = 効果を選択
+channel-points-menu-loading-emotes = エモートを読み込み中...
+channel-points-menu-no-emotes-modify = 変更できるエモートはありません
+channel-points-menu-mod-default-desc = 変更されたエモート
+channel-points-menu-selected = 選択中: { $name }
+channel-points-menu-unknown = 不明
+channel-points-menu-click-emote = エモートをクリックして選択
+channel-points-menu-effect = 効果: { $name }
+channel-points-menu-choose-effect = 変更する効果を選択
+channel-points-menu-unlocking = 解放中...
+channel-points-menu-choose-emote = エモートを選択
+channel-points-menu-no-emotes-unlock = 解放できるエモートはありません
+channel-points-menu-unlock = 解放
+chat-clients-gallery-blurb-chatterino = Chatterinoデスクトップクライアントの開発者、貢献者、サポーター。
+chat-clients-gallery-blurb-homies = Chatterino Homiesフォーク: 開発者、創設者、サポーター。
+chat-clients-gallery-blurb-moltorino = ChatterinoのフォークMoltorinoのサポーターティア。
+chat-clients-gallery-blurb-limerino = iPhone向けのネイティブTwitchチャットアプリ。
+chat-clients-gallery-blurb-jilchat = iPhone向けのTwitchチャットアプリで、Chatterinoのフォークでもあります。
+chat-clients-gallery-blurb-bchat = bChat配信チャットオーバーレイの管理者とサポーター。
+chat-clients-gallery-blurb-ffz = FrankerFaceZの開発者、サポーター、ボットのバッジ。
+chat-clients-gallery-blurb-dankchat = DankChat Androidクライアントのバッジ。
+chat-clients-gallery-blurb-chatsen = ChatsenモバイルクライアントのPatreonティア。
+chat-clients-gallery-blurb-chatty = Chattyのサポーターカラーと、再配信しているFrankerFaceZのバッジ。
+chat-clients-gallery-blurb-badgehq = BadgeHQのサポーター、シーズン、コミュニティのバッジ。公開フィードには、現在装備しているバッジが一覧表示されます。
+chat-clients-gallery-blurb-chatlee = Chatleeクライアントのサポーターとイベントのバッジ。公開フィードには、現在装備しているバッジが表示されます。
+chat-clients-gallery-yours = 所持中
+chat-clients-gallery-badge-count =
+    { $count ->
+       *[other] { $count }個のバッジ
+    }
+# How many of this client's badges the signed-in person owns
+chat-clients-gallery-owned-count = { $count }個所持
+chat-clients-gallery-open = { $name }を開く
+chat-clients-gallery-loading = チャットクライアントのバッジを読み込み中...
+chat-clients-gallery-no-match = 「{ $query }」に一致するチャットクライアントのバッジはありません
+chat-clients-gallery-none = チャットクライアントのバッジが見つかりません
+chat-clients-gallery-intro = 他のチャットクライアントが開発者やサポーターに贈るバッジです。所持者がチャットすると、StreamNookでも名前の横にバッジが表示されます。
+
+# Settings: account identity, backup, cache, highlights, chat profiles
+account-identity-editor-connected = このアカウントの 7TV を連携しました
+account-identity-editor-login-failed = 7TV のログインを開けませんでした
+account-identity-editor-disconnected = 7TV の連携を解除しました
+account-identity-editor-disconnect-failed = 7TV の連携を解除できませんでした
+account-identity-editor-paint-failed = ペイントを変更できませんでした
+account-identity-editor-badge-failed = バッジを変更できませんでした
+account-identity-editor-badges-save-failed = バッジを保存できませんでした
+account-identity-editor-editing = アイデンティティを編集中 · @{ $login }
+account-identity-editor-connect-intro = このアカウントの 7TV を連携すると、ペイントとバッジを管理できます。別のサインインウィンドウが開くので、そこで Twitch に <name>@{ $login }</name> としてサインインしてください。メインアカウントには影響しません。
+account-identity-editor-waiting = サインインを待っています…
+account-identity-editor-connect = 7TV を連携
+# A 7TV name paint (the colored or animated fill on a username)
+account-identity-editor-paint = ペイント
+account-identity-editor-no-paints = このアカウントにはペイントがありません。
+account-identity-editor-badge = バッジ
+account-identity-editor-no-badges = このアカウントにはバッジがありません。
+account-identity-editor-other-badges = その他のバッジ
+account-identity-editor-other-badges-hint = 他の StreamNook ユーザーのチャットで、このアカウントの名前の横に表示するバッジを選びます。
+automations-settings-people-a-day = 1日あたりの人数
+backup-settings-open-failed = 設定フォルダを開けませんでした。
+backup-settings-export-title = StreamNook の設定をエクスポート
+backup-settings-file-filter = StreamNook の設定
+backup-settings-exported = 設定をエクスポートしました。
+backup-settings-export-failed = エクスポートに失敗しました: { $error }
+backup-settings-import-title = StreamNook の設定をインポート
+backup-settings-imported = 設定をインポートしました。再読み込みしています…
+backup-settings-import-failed = インポートに失敗しました: { $error }
+backup-settings-open-folder = フォルダを開く
+backup-settings-export = エクスポート
+backup-settings-import = インポート
+backup-settings-resolving = 場所を確認しています…
+badge-highlights-settings-broadcaster = 配信者
+badge-highlights-settings-moderator = モデレーター
+badge-highlights-settings-any-subscriber = サブスクライバー全員
+badge-highlights-settings-twitch-staff = Twitch スタッフ
+badge-highlights-settings-twitch-admin = Twitch 管理者
+badge-highlights-settings-partner = パートナー
+badge-highlights-settings-empty = バッジのハイライトはまだありません。
+badge-highlights-settings-add-custom-first = カスタムバッジを追加
+badge-highlights-settings-disable = バッジのハイライトを無効にする
+badge-highlights-settings-enable = バッジのハイライトを有効にする
+badge-highlights-settings-key-placeholder = moderator/1 または subscriber/*
+badge-highlights-settings-color = ハイライトの色
+badge-highlights-settings-delete = バッジのハイライトを削除
+badge-highlights-settings-keep-tinted = 色付きのままにする
+badge-highlights-settings-add-custom = カスタムバッジを追加
+built-in-highlights-settings-color = ハイライトの色
+settings-opt-full-fill = 全面塗りつぶし
+cache-settings-refresh-after =
+    更新間隔: { $count ->
+       *[other] { $count }日
+    }
+cache-settings-empty = 空
+cache-settings-stats-failed = キャッシュの統計を取得できませんでした: { $error }
+cache-settings-view-info = キャッシュ情報を表示
+cache-settings-open-failed = キャッシュフォルダを開けませんでした: { $error }
+cache-settings-open-folder = フォルダを開く
+cache-settings-cleared = キャッシュをクリアしました！
+cache-settings-clear-failed = キャッシュをクリアできませんでした: { $error }
+cache-settings-clear = キャッシュをクリア
+cache-settings-currently-cached = 現在のキャッシュ: <info>{ $info }</info>
+channel-picker-choose = チャンネルを選択
+channel-picker-search = チャンネルを検索
+chat-burst-settings-speed-desc = { $delay }ごとに 1 行送ります。コマンドに --delay <ms> を付けると、その 1 回だけ変更できます。
+chat-burst-settings-ms-between = 行の間隔（ミリ秒）
+settings-section-chat-profiles = チャットプロファイル
+settings-section-chat-profiles-desc = チャットの見た目とフィルターを保存して切り替えられます。通常のチャット設定はそのまま残ります。
+settings-row-chat-profiles = チャットプロファイル
+settings-row-chat-profiles-desc = 使うプロファイルを選ぶか、編集します。未設定の項目は通常のチャット設定に従います。
+settings-row-auto-switch-when-broadcasting = 配信中に自動で切り替え
+settings-row-auto-switch-when-broadcasting-desc = OBS、Streamlabs、Prism Live Studio の実行中は、配信者モードがオフでも自動でチャットプロファイルに切り替わります。
+chat-profiles-settings-same-as-normal = 通常と同じ
+chat-profiles-settings-mods-only = モデレーターのみ
+chat-profiles-settings-subs-only = サブスクライバーのみ
+chat-profiles-settings-ascii-only = ASCII のみ
+chat-profiles-settings-saved-filter = 保存済み: { $name }
+chat-profiles-settings-default-hint = 通常のチャット設定のまま
+chat-profiles-settings-new = 新しいプロファイル
+chat-profiles-settings-builtin = 内蔵
+chat-profiles-settings-active-auto = 使用中（自動）
+chat-profiles-settings-active = 使用中
+chat-profiles-settings-done-editing = 編集を終了
+chat-profiles-settings-edit-profile = プロファイルを編集
+chat-profiles-settings-edit-named = { $name } を編集
+chat-profiles-settings-duplicate-profile = プロファイルを複製
+chat-profiles-settings-duplicate-named = { $name } を複製
+chat-profiles-settings-reset-to-defaults = 初期設定に戻す
+chat-profiles-settings-reset-named = { $name } を初期設定に戻す
+chat-profiles-settings-delete-profile = プロファイルを削除
+chat-profiles-settings-delete-named = { $name } を削除
+chat-profiles-settings-name = 名前
+chat-profiles-settings-icon-accent = アイコンとアクセント
+chat-profiles-settings-icon-named = アイコン { $icon }
+chat-profiles-settings-default-accent = 標準のアクセントカラー
+chat-profiles-settings-accent-named = アクセント { $color }
+chat-profiles-settings-text-size-aria = プロファイルの文字サイズ
+chat-profiles-settings-spacing-aria = プロファイルのメッセージ間隔
+# Follow the normal chat setting instead of this profile's own value
+chat-profiles-settings-inherit = 継承
+chat-profiles-settings-inherit-px = 継承（{ $px }px）
+chat-profiles-settings-field-hype-train-bar = ハイプトレインのバー
+chat-profiles-settings-field-mod-notices = モデレーション操作の通知
+chat-profiles-settings-field-mod-line-buttons = 行のモデレーションボタン
+chat-profiles-settings-field-mute-highlight-sounds = ハイライト音をミュート
+chat-profiles-settings-conflict-both = 「ボットを非表示」と「コマンドを非表示」は「非表示メッセージ」ですべてのチャットに対してオンになっているため、ここでもそれらのメッセージは非表示のままです。
+chat-profiles-settings-conflict-bots = 「ボットを非表示」は「非表示メッセージ」ですべてのチャットに対してオンになっているため、ここでもそれらのメッセージは非表示のままです。
+chat-profiles-settings-conflict-commands = 「コマンドを非表示」は「非表示メッセージ」ですべてのチャットに対してオンになっているため、ここでもそれらのメッセージは非表示のままです。
+chat-profiles-settings-repeated-messages = 繰り返しメッセージ
+chat-profiles-settings-repeated-messages-aria = プロファイルの繰り返しメッセージ
+# Group repeated messages into one line
+chat-profiles-settings-collapse = まとめる
+chat-profiles-settings-deleted-messages-aria = プロファイルの削除されたメッセージ
+chat-profiles-settings-animated-emotes = アニメーションエモート
+chat-profiles-settings-animated-emotes-aria = プロファイルのアニメーションエモート
+chat-profiles-settings-highlight-display = ハイライト表示
+chat-profiles-settings-highlight-display-aria = プロファイルのハイライト表示
+chat-profiles-settings-emote-words-aria = プロファイルのエモート名表示
+chat-profiles-settings-filter-preset = フィルタープリセット
+chat-profiles-settings-filter-preset-aria = プロファイルのフィルタープリセット

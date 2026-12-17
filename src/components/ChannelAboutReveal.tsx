@@ -12,6 +12,7 @@ import { ARMED_DANGER_CLASS } from '../hooks/useConfirmPress';
 import { LiveAlertBell } from './LiveAlertBell';
 import { DonateButton } from './charity/DonateButton';
 import StreamerAboutPanel from './StreamerAboutPanel';
+import { useT } from '../i18n';
 
 interface ChannelAboutRevealProps {
   /** Reveal is available (a real stream is playing, not MultiNook). */
@@ -33,6 +34,7 @@ const WHEEL_THRESHOLD = 24;
  * only translated by a CSS transform, never unmounted.
  */
 export default function ChannelAboutReveal({ enabled, channelLogin, children }: ChannelAboutRevealProps) {
+  const t = useT();
   const [showAbout, setShowAbout] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const aboutScrollRef = useRef<HTMLDivElement>(null);
@@ -184,7 +186,7 @@ export default function ChannelAboutReveal({ enabled, channelLogin, children }: 
                 className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-textSecondary transition-colors hover:bg-glass-hover hover:text-textPrimary"
               >
                 <ChevronUp className="h-3.5 w-3.5" />
-                Back to stream
+                {t('channel-about-reveal-back')}
               </button>
               <div className="ml-auto flex items-center gap-2">
                 {/* Live alerts, left of Follow so its arrival never moves Follow.
@@ -256,7 +258,7 @@ export default function ChannelAboutReveal({ enabled, channelLogin, children }: 
                     onClick={() => currentStream && openStreamerMedia(currentStream)}
                     className="flex items-center px-3 py-1.5 glass-button rounded-lg text-xs font-semibold text-textPrimary"
                   >
-                    Clips &amp; VODs
+                    {t('channel-about-reveal-clips-vods')}
                   </button>
                 )}
               </div>
@@ -289,7 +291,7 @@ export default function ChannelAboutReveal({ enabled, channelLogin, children }: 
                   : `bottom-16 pointer-events-none opacity-0 ${open ? '' : 'group-hover/reveal:pointer-events-auto group-hover/reveal:opacity-80'}`
               }`}
             >
-              About
+              {t('channel-about-reveal-about')}
               <ChevronDown className="h-3 w-3" />
             </button>
           )}

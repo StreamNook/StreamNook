@@ -7,7 +7,8 @@ export interface Finding {
 
 export interface AllowlistEntry {
   file: string;
-  text: string;
+  text?: string;
+  kind?: string;
   reason: string;
   count?: number;
 }

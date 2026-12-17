@@ -5,7 +5,7 @@
 //   node scripts/i18n/lane.mjs merge <lane...>
 //   node scripts/i18n/lane.mjs key "<English text>"
 //   node scripts/i18n/lane.mjs find "<English words>"
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { ALLOWLIST_PATH, LOCALES, LOCALES_DIR, ROOT, catalogKeys, readAllowlist, descKey, needsTranslation, repoPath, scanFiles, slugifyKey } from './scan.mjs';
@@ -16,7 +16,7 @@ const { FluentResource } = require('@fluent/bundle');
 const LANES_DIR = join(ROOT, '.i18n-lanes');
 const IDENTICAL_PATH = join(ROOT, 'src/i18n/identical.allowlist.json');
 const KEY_LINE = /^([a-z][a-z0-9_-]*)[ \t]*=/gm;
-const USED_KEY = /\b(?:t|tOr|pt|translate)(?:\.or)?\(\s*['"`]([a-z][a-z0-9_-]*)['"`]/g;
+const USED_KEY = /\b(?:t|tOr|pt|translate)(?:\.or)?\(\s*['"`]([a-z][a-z0-9_-]*)['"`]|<Rich\s[^>]*\bid="([a-z][a-z0-9_-]*)"/g;
 
 function messages(text) {
   const out = new Map();
@@ -83,9 +83,11 @@ function laneAllowlist(lane) {
 }
 
 function cmdScan(files, lane) {
+  const keys = catalogKeys();
+  if (lane) for (const key of messages(readFragments(lane)['en-US']).keys()) keys.add(key);
   const byFile = scanFiles(
     files.map((f) => resolve(ROOT, f)),
-    { allowlist: [...readAllowlist(), ...laneAllowlist(lane)] },
+    { keys, allowlist: [...readAllowlist(), ...laneAllowlist(lane)] },
   );
   let total = 0;
   for (const [file, findings] of byFile) {
@@ -135,7 +137,18 @@ function cmdCheck(lane, files) {
   for (const file of files) {
     const text = readFileSync(resolve(ROOT, file), 'utf8');
     for (const match of text.matchAll(USED_KEY)) {
-      if (!known.has(match[1])) problems.push(`${repoPath(resolve(ROOT, file))} uses t('${match[1]}'), which no catalog or fragment defines`);
+      const key = match[1] ?? match[2];
+      if (!known.has(key)) problems.push(`${repoPath(resolve(ROOT, file))} uses '${key}', which no catalog or fragment defines`);
+    }
+  }
+
+  for (const other of readdirSync(LANES_DIR, { withFileTypes: true })) {
+    if (!other.isDirectory() || other.name === lane) continue;
+    const theirs = messages(readFragments(other.name)['en-US']);
+    for (const key of enKeys) {
+      if (!theirs.has(key)) continue;
+      if (key.startsWith('settings-') && theirs.get(key) === parsed['en-US'].get(key)) continue;
+      problems.push(`${key} is also defined by lane ${other.name}; rename yours (add a word from your file's name)`);
     }
   }
 

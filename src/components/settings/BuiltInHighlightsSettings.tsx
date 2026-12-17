@@ -6,6 +6,7 @@ import { Dropdown } from '../ui/Dropdown';
 import { useSettingReset } from './settingReset';
 import type { BuiltInHighlightSettings, BuiltInHighlightRule } from '../../types';
 import { IS_MOBILE } from '../../utils/platform';
+import { t as translate, useT } from '../../i18n';
 
 const Toggle = ({ enabled, onChange }: { enabled: boolean; onChange: () => void }) => (
   <button
@@ -26,6 +27,8 @@ type RuleKey = keyof BuiltInHighlightSettings;
 
 const ROWS: Array<{
   key: RuleKey;
+  /** The canonical English title settings search and anchors read. */
+  anchor: string;
   label: string;
   hint: string;
   /** The phone's words, where they differ (the iPhone page's). */
@@ -35,44 +38,50 @@ const ROWS: Array<{
 }> = [
   {
     key: 'first_time_chatter',
-    label: 'First-time chatters',
-    hint: "Highlight someone's first message ever in this channel, in purple. Turn it off or change the color here.",
-    phoneHint: "Highlight a user's first ever message in this channel.",
+    anchor: 'First-time chatters',
+    get label() { return translate('settings-row-first-time-chatters'); },
+    get hint() { return translate('settings-desc-highlight-someones-first-message-ever-13e7'); },
+    get phoneHint() { return translate('settings-desc-highlight-a-users-first-ever-207e'); },
     defaultColor: '#a855f7',
     defaultEnabled: true,
   },
   {
     key: 'returning_chatter',
-    label: 'Returning chatters',
-    hint: 'Highlight users coming back after a long absence (Twitch returning-chatter tag).',
-    phoneHint: 'Highlight users coming back after a long absence.',
+    anchor: 'Returning chatters',
+    get label() { return translate('settings-row-returning-chatters'); },
+    get hint() { return translate('settings-desc-highlight-users-coming-back-after-0efb'); },
+    get phoneHint() { return translate('settings-desc-highlight-users-coming-back-after-a1d9'); },
     defaultColor: '#22d3ee',
     defaultEnabled: false,
   },
   {
     key: 'self_message',
-    label: 'Your own messages',
-    hint: "Tint your own outgoing messages so they're easy to spot in fast chats.",
+    anchor: 'Your own messages',
+    get label() { return translate('settings-row-your-own-messages'); },
+    get hint() { return translate('settings-desc-tint-your-own-outgoing-messages-8512'); },
     defaultColor: '#facc15',
     defaultEnabled: false,
   },
   {
     key: 'raider',
-    label: 'Raid announcements',
-    hint: 'Highlight the "X is raiding with Y viewers" notice row when a raid lands.',
+    anchor: 'Raid announcements',
+    get label() { return translate('settings-row-raid-announcements'); },
+    get hint() { return translate('settings-desc-highlight-the-x-is-raiding-a57f'); },
     defaultColor: '#ef4444',
     defaultEnabled: false,
   },
   {
     key: 'followed_users',
-    label: 'Followed users',
-    hint: 'Highlight messages from streamers and channels you follow when they chat.',
+    anchor: 'Followed users',
+    get label() { return translate('settings-row-followed-users'); },
+    get hint() { return translate('settings-desc-highlight-messages-from-streamers-and-3f40'); },
     defaultColor: '#34d399',
     defaultEnabled: false,
   },
 ];
 
 const BuiltInHighlightsSettings = () => {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const { updateSettings } = useAppStore.getState();
   const builtIn = settings.chat_highlights?.built_in ?? {};
@@ -112,7 +121,8 @@ const BuiltInHighlightsSettings = () => {
         return (
           <React.Fragment key={row.key}>
             <SettingsRow
-              title={row.label}
+              title={row.anchor}
+              shownTitle={row.label}
               onReset={resetFor([`${path}.color`, row.defaultColor], [`${path}.enabled`, row.defaultEnabled])}
               description={IS_MOBILE ? (row.phoneHint ?? row.hint) : row.hint}
               help={
@@ -127,7 +137,7 @@ const BuiltInHighlightsSettings = () => {
                     value={rule.color}
                     onChange={(e) => patchRule(row.key, { color: e.target.value })}
                     className="w-8 h-8 rounded cursor-pointer bg-transparent border border-borderSubtle"
-                    aria-label="Highlight color"
+                    aria-label={t('built-in-highlights-settings-color')}
                   />
                   <Toggle enabled={rule.enabled} onChange={() => patchRule(row.key, { enabled: !rule.enabled })} />
                 </div>
@@ -167,10 +177,10 @@ const BuiltInHighlightsSettings = () => {
                         className="w-36"
                         ariaLabel="First-time glint"
                         options={[
-                          { value: 'none', label: 'None' },
-                          { value: 'sheen', label: 'Sheen' },
-                          { value: 'pulse', label: 'Pulse' },
-                          { value: 'chase', label: 'Chase' },
+                          { value: 'none', label: t('settings-opt-none') },
+                          { value: 'sheen', label: t('settings-opt-sheen') },
+                          { value: 'pulse', label: t('settings-opt-pulse') },
+                          { value: 'chase', label: t('settings-opt-chase') },
                         ]}
                       />
                     }

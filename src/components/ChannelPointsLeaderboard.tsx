@@ -8,12 +8,14 @@ import { useAppStore } from '../stores/AppStore';
 import { Logger } from '../utils/logger';
 import { Tooltip } from './ui/Tooltip';
 import { SevenTvAvatar } from './SevenTvAvatar';
+import { useT } from '../i18n';
 interface ChannelPointsLeaderboardProps {
   onStreamClick?: (channelName: string) => void;
   onTotalsChange?: (totalPoints: number, channelCount: number) => void;
 }
 
 const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPointsLeaderboardProps) => {
+  const t = useT();
   const [balances, setBalances] = useState<ChannelPointsBalance[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -151,9 +153,9 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
     return (
       <div className="text-center py-8">
         <TrendingUp className="w-12 h-12 text-textSecondary mx-auto mb-3 opacity-50" />
-        <p className="text-textSecondary text-sm">No channel points data yet</p>
+        <p className="text-textSecondary text-sm">{t('channel-points-leaderboard-empty')}</p>
         <p className="text-textTertiary text-xs mt-1">
-          Watch streams to start earning points
+          {t('channel-points-leaderboard-empty-hint')}
         </p>
       </div>
     );
@@ -163,8 +165,8 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
     <div className="space-y-2">
       <div className="flex items-center gap-2 mb-3">
         <Trophy className="w-4 h-4 text-accent" />
-        <h3 className="text-textPrimary font-semibold text-sm">Channel Points Leaderboard</h3>
-        <Tooltip content="Refresh every followed channel" side="top">
+        <h3 className="text-textPrimary font-semibold text-sm">{t('channel-points-leaderboard-title')}</h3>
+        <Tooltip content={t('channel-points-leaderboard-refresh-all')} side="top">
           <button
             onClick={() => refreshAll(true)}
             disabled={refreshing}
@@ -247,7 +249,7 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
               </div>
 
               <div className="flex-1 min-w-0">
-                <Tooltip content={`Watch ${balance.channel_name}`} side="top">
+                <Tooltip content={t('channel-points-leaderboard-watch', { name: balance.channel_name })} side="top">
                   <button
                     onClick={() => handleStreamClick(balance.channel_name)}
                     className="text-textPrimary text-sm font-medium hover:text-accent transition-colors truncate block w-full text-left group-hover:underline"
@@ -257,7 +259,7 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
                   </button>
                 </Tooltip>
                 {streamerInfo.isLive && (
-                  <span className="text-xs text-green-400">Live</span>
+                  <span className="text-xs text-green-400">{t('settings-opt-live')}</span>
                 )}
               </div>
 
@@ -266,7 +268,7 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
                   {balance.balance.toLocaleString()}
                 </div>
                 <div className="text-textTertiary text-xs">
-                  pts
+                  {t('channel-points-leaderboard-pts')}
                 </div>
               </div>
             </div>
@@ -276,11 +278,11 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
 
       <div className="mt-3 pt-3 border-t border-borderSubtle">
         <div className="flex items-center justify-between text-xs">
-          <span className="text-textSecondary">Total Streamers</span>
+          <span className="text-textSecondary">{t('channel-points-leaderboard-total-streamers')}</span>
           <span className="text-textPrimary font-medium">{balances.length}</span>
         </div>
         <div className="flex items-center justify-between text-xs mt-1">
-          <span className="text-textSecondary">Total Points</span>
+          <span className="text-textSecondary">{t('channel-points-leaderboard-total-points')}</span>
           <span className="text-accent font-bold">
             {balances.reduce((sum, b) => sum + b.balance, 0).toLocaleString()}
           </span>
