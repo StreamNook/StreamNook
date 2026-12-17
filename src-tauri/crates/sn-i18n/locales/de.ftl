@@ -2251,3 +2251,64 @@ chat-event-category-legendary = Emote-Truhen
 chat-event-category-twitch-cheer = Bits
 chat-event-category-youtube-cheer = Super Chats
 chat-event-category-tiktok-cheer = Münzen
+
+# Legendary Emotes: the Emote Collection, Emote Chests and their notices.
+legendary-collection-title = Emote-Sammlung
+legendary-earlier-title = Aus früheren Sammlungen
+legendary-how-to-earn-title = So bekommst du Emote-Truhen
+legendary-open = Öffnen
+legendary-done = Fertig
+legendary-back = Zurück
+legendary-new = Neu
+legendary-duplicate = Duplikat
+legendary-not-collected = Noch nicht gesammelt
+legendary-share = Teilen
+legendary-strip-dismiss = Schließen
+legendary-intro-chest = Einstiegs-Emote-Truhe
+legendary-entry-owned = Emote-Sammlung, { $owned } von { $total }
+legendary-entry-chests =
+    { $count ->
+        [one] { $count } Emote-Truhe
+       *[other] { $count } Emote-Truhen
+    }
+legendary-entry-results = Deine geöffneten Emote-Truhen warten
+legendary-chests-line =
+    { $count ->
+        [one] { $count } Emote-Truhe bereit
+       *[other] { $count } Emote-Truhen bereit
+    }
+legendary-bonus-line = { $count } von { $goal } Duplikaten für eine Bonus-Emote-Truhe
+legendary-ends-days =
+    { $count ->
+        [one] Endet in { $count } Tag
+       *[other] Endet in { $count } Tagen
+    }
+legendary-ends-hours =
+    { $count ->
+        [one] Endet in { $count } Stunde
+       *[other] Endet in { $count } Stunden
+    }
+legendary-earn-subs = Abonniere einen Kanal: 1 Emote-Truhe für Stufe 1 oder Prime, 2 für Stufe 2, 5 für Stufe 3.
+legendary-earn-gifts = Verschenkte Abos: 1 Emote-Truhe für jedes Abo, das du verschenkst.
+legendary-earn-streak = Halte eine Zuschauer-Serie von 5 Tagen für eine kostenlose Emote-Truhe, einmal alle 30 Tage.
+legendary-earn-open = Öffne deine Emote-Truhen in einem Kanal mit Legendären Emotes.
+legendary-empty-signed-out = Melde dich bei Twitch an, um deine Emote-Sammlung zu sehen.
+legendary-empty-loading = Deine Emote-Sammlung wird zusammengesucht
+legendary-empty-none = Du hast noch keine Legendären Emotes.
+legendary-wrong-account = Deine Twitch-Webanmeldung gehört zu einem anderen Konto. Melde dich erneut an, um Emote-Truhen zu öffnen.
+legendary-notice-title = Emote-Truhen
+legendary-notice-chests =
+    { $count ->
+        [one] Du hast eine Emote-Truhe bekommen
+       *[other] Du hast { $count } Emote-Truhen bekommen
+    }
+legendary-notice-premium =
+    { $count ->
+        [one] Du hast eine Premium-Emote-Truhe bekommen
+       *[other] Du hast { $count } Premium-Emote-Truhen bekommen
+    }
+alert-type-legendary_chests-title = Emote-Truhen
+alert-type-legendary_chests-detail = Wenn du eine Emote-Truhe zum Öffnen bekommst
+settings-row-emote-chests = Emote-Truhen
+settings-desc-the-strip-above-the-chat-7350 = Der Streifen über dem Chatfeld, wenn eine Emote-Truhe wartet
+settings-desc-within-a-few-minutes-of-0949 = Wenige Minuten, nachdem du eine bekommst, auf jedem Gerät. Ein Klick öffnet deine Emote-Sammlung.

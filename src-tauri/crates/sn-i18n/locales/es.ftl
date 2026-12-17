@@ -2263,3 +2263,64 @@ chat-event-category-legendary = Cofres de emotes
 chat-event-category-twitch-cheer = Bits
 chat-event-category-youtube-cheer = Super Chats
 chat-event-category-tiktok-cheer = Monedas
+
+# Legendary Emotes: the Emote Collection, Emote Chests and their notices.
+legendary-collection-title = Colección de emotes
+legendary-earlier-title = De colecciones anteriores
+legendary-how-to-earn-title = Cómo conseguir cofres de emotes
+legendary-open = Abrir
+legendary-done = Listo
+legendary-back = Atrás
+legendary-new = Nuevo
+legendary-duplicate = Duplicado
+legendary-not-collected = Aún no la tienes
+legendary-share = Compartir
+legendary-strip-dismiss = Descartar
+legendary-intro-chest = Cofre de emotes de bienvenida
+legendary-entry-owned = Colección de emotes, { $owned } de { $total }
+legendary-entry-chests =
+    { $count ->
+        [one] { $count } cofre de emotes
+       *[other] { $count } cofres de emotes
+    }
+legendary-entry-results = Tus cofres de emotes abiertos te esperan
+legendary-chests-line =
+    { $count ->
+        [one] { $count } cofre de emotes listo
+       *[other] { $count } cofres de emotes listos
+    }
+legendary-bonus-line = { $count } de { $goal } duplicados para un cofre de emotes de bonificación
+legendary-ends-days =
+    { $count ->
+        [one] Termina en { $count } día
+       *[other] Termina en { $count } días
+    }
+legendary-ends-hours =
+    { $count ->
+        [one] Termina en { $count } hora
+       *[other] Termina en { $count } horas
+    }
+legendary-earn-subs = Suscríbete a un canal: 1 cofre de emotes por Nivel 1 o Prime, 2 por Nivel 2, 5 por Nivel 3.
+legendary-earn-gifts = Suscripciones de regalo: 1 cofre de emotes por cada suscripción que regales.
+legendary-earn-streak = Mantén una racha de 5 días viendo para un cofre de emotes gratis, una vez cada 30 días.
+legendary-earn-open = Abre tus cofres de emotes en un canal que tenga emotes legendarios.
+legendary-empty-signed-out = Inicia sesión en Twitch para ver tu colección de emotes.
+legendary-empty-loading = Reuniendo tu colección de emotes
+legendary-empty-none = Todavía no tienes emotes legendarios.
+legendary-wrong-account = Tu sesión web de Twitch es de otra cuenta. Vuelve a iniciar sesión para abrir cofres de emotes.
+legendary-notice-title = Cofres de emotes
+legendary-notice-chests =
+    { $count ->
+        [one] Recibiste un cofre de emotes
+       *[other] Recibiste { $count } cofres de emotes
+    }
+legendary-notice-premium =
+    { $count ->
+        [one] Recibiste un cofre de emotes prémium
+       *[other] Recibiste { $count } cofres de emotes prémium
+    }
+alert-type-legendary_chests-title = Cofres de emotes
+alert-type-legendary_chests-detail = Cuando recibes un cofre de emotes para abrir
+settings-row-emote-chests = Cofres de emotes
+settings-desc-the-strip-above-the-chat-7350 = La franja sobre el cuadro de chat cuando hay un cofre de emotes esperando
+settings-desc-within-a-few-minutes-of-0949 = Unos minutos después de recibir uno, en cualquier dispositivo. Al hacer clic se abre tu colección de emotes.

@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct AlertType {
     /// `live`, `favorite_live`, `mentions`, `whispers`, `drops`, `badges`,
-    /// `gift_subs`, `twitch_rewards`, `channel_points`, `predictions`, `updates`.
+    /// `gift_subs`, `twitch_rewards`, `channel_points`, `predictions`,
+    /// `legendary_chests`, `updates`.
     pub id: String,
     /// The row's name, the same on every platform that lists it.
     pub title: String,
@@ -135,11 +136,20 @@ mod tests {
                 "twitch_rewards",
                 "channel_points",
                 "predictions",
+                "legendary_chests",
                 "updates",
             ]
         );
         // Desktop-only types stay off both phones.
-        for id in ["favorite_category", "gift_subs", "twitch_rewards", "channel_points", "predictions", "updates"] {
+        for id in [
+            "favorite_category",
+            "gift_subs",
+            "twitch_rewards",
+            "channel_points",
+            "predictions",
+            "legendary_chests",
+            "updates",
+        ] {
             assert!(works_on(id, "desktop") && !works_on(id, "android") && !works_on(id, "ios"), "{id}");
         }
     }

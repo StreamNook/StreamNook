@@ -266,6 +266,12 @@ pub fn reward_kind(node: &serde_json::Value) -> Option<RewardKind> {
     None
 }
 
+/// A bell row saying an Emote Chest was granted (`quests_emote_leveling_chest_earned`).
+/// It is never shown here: it makes `legendary_season` read the chests now.
+pub fn is_emote_chest_row(node: &serde_json::Value) -> bool {
+    node.get("type").and_then(|v| v.as_str()).is_some_and(|t| t.starts_with("quests_emote_leveling_chest"))
+}
+
 fn node_to_reward(node: &serde_json::Value, kind: RewardKind) -> Option<TwitchRewardNotification> {
     let id = node.get("id").and_then(|v| v.as_str())?;
     let created_at = node.get("createdAt").and_then(|v| v.as_str())?;
@@ -366,6 +372,7 @@ pub async fn collect_new(gifts: bool, rewards: bool) -> Result<Collected> {
     let mut fresh = Vec::new();
     let mut fresh_rewards = Vec::new();
     let mut newest = watermark.clone();
+    let mut chest_granted = false;
 
     for edge in edges {
         let node = match edge.get("node") {
@@ -385,6 +392,17 @@ pub async fn collect_new(gifts: bool, rewards: bool) -> Result<Collected> {
         // chronological and needs no date parse.
         if newest.as_deref().is_none_or(|n| created_at > n) {
             newest = Some(created_at.to_string());
+        }
+
+        if is_emote_chest_row(node) {
+            if !state.seen_ids.iter().any(|s| s == id) {
+                state.seen_ids.push_back(id.to_string());
+                while state.seen_ids.len() > SEEN_CAP {
+                    state.seen_ids.pop_front();
+                }
+                chest_granted = true;
+            }
+            continue;
         }
 
         let is_gift = node.get("category").and_then(|v| v.as_str()) == Some("gift_subscriptions");
@@ -432,6 +450,9 @@ pub async fn collect_new(gifts: bool, rewards: bool) -> Result<Collected> {
         info!("[OnsiteNotif] reward rows seeded silently");
     }
     write_state(&state);
+    if chest_granted {
+        crate::services::legendary_season::note_grant();
+    }
 
     if seeding {
         info!("[OnsiteNotif] first run, seeded {} ids silently", state.seen_ids.len());
@@ -635,6 +656,18 @@ mod tests {
         // Streaks and gift subs are not rewards.
         assert_eq!(reward_kind(&row("watch_streaks", "recovering_watch_streaks_recovered_streak")), None);
         assert_eq!(reward_kind(&row("gift_subscriptions", "sub_gift_received")), None);
+    }
+
+    #[test]
+    fn an_emote_chest_row_is_a_grant_and_never_a_reward() {
+        use serde_json::json;
+        let row = |category: &str, kind: &str| json!({ "category": category, "type": kind });
+        let earned = row("transactional", "quests_emote_leveling_chest_earned");
+        assert!(is_emote_chest_row(&earned));
+        assert_eq!(reward_kind(&earned), None);
+        assert!(is_emote_chest_row(&row("transactional", "quests_emote_leveling_chest_earned_v2")));
+        assert!(!is_emote_chest_row(&row("transactional", "quests_viewer_reward_campaign_earned_badge")));
+        assert!(!is_emote_chest_row(&json!({ "category": "transactional" })));
     }
 
     #[test]

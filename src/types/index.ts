@@ -1415,6 +1415,8 @@ export interface LiveNotificationSettings {
   // A notification when a prediction opens on a watched channel while
   // StreamNook is not the window in use. Off by default.
   show_prediction_notifications?: boolean;
+  // A notification when Emote Chests arrive (Rust services/legendary_season.rs). Desktop.
+  show_legendary_chest_notifications?: boolean;
   use_dynamic_island?: boolean;
   use_toast?: boolean;
   // System notifications: Windows / macOS / Linux desktop notifications while
@@ -1444,6 +1446,7 @@ export interface LiveNotificationSettings {
   notice_quality_changed?: boolean;
   notice_stream_restarted?: boolean;
   notice_vod_resumed?: boolean;
+  notice_legendary_chests?: boolean;
 }
 
 export type AutoSwitchMode = 'same_category' | 'followed_streams';

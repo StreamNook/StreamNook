@@ -1880,6 +1880,7 @@ impl EmoteService {
         // began is not undone by its older answer.
         crate::services::twitch_smilies::wear_own(&mut all_emotes);
         crate::services::legendary_emotes::confirm_after_fetch(&all_emotes);
+        crate::services::legendary_season::note_twitch_list(&user_id, &all_emotes, complete);
         Ok(all_emotes)
     }
 

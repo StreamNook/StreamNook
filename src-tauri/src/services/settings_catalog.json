@@ -3315,6 +3315,23 @@
   },
   {
    "page": "notifications",
+   "section": "Small notices",
+   "title": "Emote Chests",
+   "paths": [
+    "live_notifications.notice_legendary_chests"
+   ],
+   "nested": false,
+   "detail": "The strip above the chat box when an Emote Chest is waiting",
+   "logo": null,
+   "aliases": [
+    "legendary emotes",
+    "emote chest strip",
+    "small notices"
+   ],
+   "needs": "notice:legendary_chests"
+  },
+  {
+   "page": "notifications",
    "section": "Mentions",
    "title": "Counts as a mention",
    "paths": [],

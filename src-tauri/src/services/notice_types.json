@@ -41,6 +41,13 @@
    "detail": "When a video picks up where you left off",
    "setting": "live_notifications.notice_vod_resumed",
    "platforms": ["desktop"]
+  },
+  {
+   "id": "legendary_chests",
+   "title": "Emote Chests",
+   "detail": "The strip above the chat box when an Emote Chest is waiting",
+   "setting": "live_notifications.notice_legendary_chests",
+   "platforms": ["android", "ios"]
   }
  ]
 }

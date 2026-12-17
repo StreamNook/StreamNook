@@ -2380,3 +2380,69 @@ chat-event-category-legendary = Emote Chests
 chat-event-category-twitch-cheer = Bits
 chat-event-category-youtube-cheer = Super Chats
 chat-event-category-tiktok-cheer = Coins
+
+# Legendary Emotes: the Emote Collection, Emote Chests and their notices.
+# Always "Emote Chest(s)" and "bonus Emote Chest", never "chest" alone.
+legendary-collection-title = Emote Collection
+legendary-earlier-title = From earlier collections
+legendary-how-to-earn-title = How to Earn Emote Chests
+legendary-open = Open
+legendary-done = Done
+legendary-back = Back
+legendary-new = New
+legendary-duplicate = Duplicate
+legendary-not-collected = Not collected yet
+legendary-share = Share
+legendary-strip-dismiss = Dismiss
+legendary-intro-chest = Intro Emote Chest
+# The emote menu's collection button, its tooltip and screen-reader name.
+# $owned and $total count the current collection's emotes.
+legendary-entry-owned = Emote Collection, { $owned } of { $total }
+legendary-entry-chests =
+    { $count ->
+        [one] { $count } Emote Chest
+       *[other] { $count } Emote Chests
+    }
+legendary-entry-results = Your opened Emote Chests are waiting
+legendary-chests-line =
+    { $count ->
+        [one] { $count } Emote Chest ready
+       *[other] { $count } Emote Chests ready
+    }
+# $count duplicates so far, $goal duplicates per bonus Emote Chest.
+legendary-bonus-line = { $count } of { $goal } duplicates toward a bonus Emote Chest
+legendary-ends-days =
+    { $count ->
+        [one] Ends in { $count } day
+       *[other] Ends in { $count } days
+    }
+legendary-ends-hours =
+    { $count ->
+        [one] Ends in { $count } hour
+       *[other] Ends in { $count } hours
+    }
+legendary-earn-subs = Subscribe to a channel: 1 Emote Chest for Tier 1 or Prime, 2 for Tier 2, 5 for Tier 3.
+legendary-earn-gifts = Gift subs: 1 Emote Chest for each sub you gift.
+legendary-earn-streak = Keep a 5-day watch streak for a free Emote Chest, once every 30 days.
+legendary-earn-open = Open your Emote Chests in a channel that has Legendary Emotes.
+legendary-empty-signed-out = Sign in to Twitch to see your Emote Collection.
+legendary-empty-loading = Gathering your Emote Collection
+legendary-empty-none = You don't have any Legendary Emotes yet.
+legendary-wrong-account = Your Twitch web sign-in is for a different account. Sign in again to open Emote Chests.
+# The notification when Emote Chests arrive.
+legendary-notice-title = Emote Chests
+legendary-notice-chests =
+    { $count ->
+        [one] You got an Emote Chest
+       *[other] You got { $count } Emote Chests
+    }
+legendary-notice-premium =
+    { $count ->
+        [one] You got a Premium Emote Chest
+       *[other] You got { $count } Premium Emote Chests
+    }
+alert-type-legendary_chests-title = Emote Chests
+alert-type-legendary_chests-detail = When you get an Emote Chest to open
+settings-row-emote-chests = Emote Chests
+settings-desc-the-strip-above-the-chat-7350 = The strip above the chat box when an Emote Chest is waiting
+settings-desc-within-a-few-minutes-of-0949 = Within a few minutes of getting one, on any device. Clicking it opens your Emote Collection.

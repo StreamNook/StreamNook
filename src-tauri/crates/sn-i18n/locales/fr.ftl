@@ -2323,3 +2323,64 @@ chat-event-category-legendary = Coffres d'emotes
 chat-event-category-twitch-cheer = Bits
 chat-event-category-youtube-cheer = Super Chats
 chat-event-category-tiktok-cheer = Pièces
+
+# Legendary Emotes: the Emote Collection, Emote Chests and their notices.
+legendary-collection-title = Collection d'emotes
+legendary-earlier-title = Des collections précédentes
+legendary-how-to-earn-title = Comment obtenir des coffres d'emotes
+legendary-open = Ouvrir
+legendary-done = Terminé
+legendary-back = Retour
+legendary-new = Nouvelle
+legendary-duplicate = Doublon
+legendary-not-collected = Pas encore obtenu
+legendary-share = Partager
+legendary-strip-dismiss = Fermer
+legendary-intro-chest = Coffre d'emotes de bienvenue
+legendary-entry-owned = Collection d'emotes, { $owned } sur { $total }
+legendary-entry-chests =
+    { $count ->
+        [one] { $count } coffre d'emotes
+       *[other] { $count } coffres d'emotes
+    }
+legendary-entry-results = Vos coffres d'emotes ouverts vous attendent
+legendary-chests-line =
+    { $count ->
+        [one] { $count } coffre d'emotes prêt
+       *[other] { $count } coffres d'emotes prêts
+    }
+legendary-bonus-line = { $count } doublons sur { $goal } pour un coffre d'emotes bonus
+legendary-ends-days =
+    { $count ->
+        [one] Se termine dans { $count } jour
+       *[other] Se termine dans { $count } jours
+    }
+legendary-ends-hours =
+    { $count ->
+        [one] Se termine dans { $count } heure
+       *[other] Se termine dans { $count } heures
+    }
+legendary-earn-subs = Abonnez-vous à une chaîne : 1 coffre d'emotes pour le niveau 1 ou Prime, 2 pour le niveau 2, 5 pour le niveau 3.
+legendary-earn-gifts = Abonnements offerts : 1 coffre d'emotes pour chaque abonnement que vous offrez.
+legendary-earn-streak = Gardez une série de visionnage de 5 jours pour un coffre d'emotes gratuit, une fois tous les 30 jours.
+legendary-earn-open = Ouvrez vos coffres d'emotes sur une chaîne qui propose des emotes légendaires.
+legendary-empty-signed-out = Connectez-vous à Twitch pour voir votre collection d'emotes.
+legendary-empty-loading = Rassemblement de votre collection d'emotes
+legendary-empty-none = Vous n'avez encore aucune emote légendaire.
+legendary-wrong-account = Votre connexion web Twitch correspond à un autre compte. Reconnectez-vous pour ouvrir des coffres d'emotes.
+legendary-notice-title = Coffres d'emotes
+legendary-notice-chests =
+    { $count ->
+        [one] Vous avez reçu un coffre d'emotes
+       *[other] Vous avez reçu { $count } coffres d'emotes
+    }
+legendary-notice-premium =
+    { $count ->
+        [one] Vous avez reçu un coffre d'emotes premium
+       *[other] Vous avez reçu { $count } coffres d'emotes premium
+    }
+alert-type-legendary_chests-title = Coffres d'emotes
+alert-type-legendary_chests-detail = Quand vous recevez un coffre d'emotes à ouvrir
+settings-row-emote-chests = Coffres d'emotes
+settings-desc-the-strip-above-the-chat-7350 = La bande au-dessus de la zone de chat quand un coffre d'emotes vous attend
+settings-desc-within-a-few-minutes-of-0949 = Quelques minutes après en avoir reçu un, sur n'importe quel appareil. Un clic ouvre votre collection d'emotes.

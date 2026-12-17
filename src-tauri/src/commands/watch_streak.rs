@@ -268,6 +268,7 @@ pub async fn get_watch_streak(channel_id: String) -> Result<Option<WatchStreakMi
 
             // Only return if the user can actually share
             if m.inner_milestone.share_status == "CAN_SHARE" {
+                crate::services::legendary_season::note_offer_answered(&channel_id, &m.inner_milestone.id);
                 if !m.extra.is_empty() || !m.inner_milestone.extra.is_empty() {
                     info!(
                         "[WatchStreak] extra fields: channel={} outer={:?} inner={:?}",

@@ -166,6 +166,7 @@ pub mod emote_restamp;
 pub mod emote_service;
 pub mod emote_set_cache;
 pub mod legendary_emotes;
+pub mod legendary_season;
 pub mod twitch_smilies;
 pub mod twitch_smiley_style;
 pub mod eventsub_budget;

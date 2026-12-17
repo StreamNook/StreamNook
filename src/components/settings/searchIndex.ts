@@ -3262,6 +3262,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Notifications',
     section: 'Notify me about',
+    title: 'Emote Chests',
+    description: 'When you get an Emote Chest to open, within a few minutes and on any device. Clicking it opens your Emote Collection. Legendary Emotes.'
+  },
+  {
+    tab: 'Notifications',
+    section: 'Notify me about',
     title: 'App updates',
     description: 'When a new StreamNook version is out, and clicking it opens the changelog to what is new. Previously "When an app update is ready".'
   },

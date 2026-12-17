@@ -2323,3 +2323,64 @@ chat-event-category-legendary = Baús de emotes
 chat-event-category-twitch-cheer = Bits
 chat-event-category-youtube-cheer = Super Chats
 chat-event-category-tiktok-cheer = Moedas
+
+# Legendary Emotes: the Emote Collection, Emote Chests and their notices.
+legendary-collection-title = Coleção de emotes
+legendary-earlier-title = De coleções anteriores
+legendary-how-to-earn-title = Como ganhar baús de emotes
+legendary-open = Abrir
+legendary-done = Concluído
+legendary-back = Voltar
+legendary-new = Novo
+legendary-duplicate = Duplicata
+legendary-not-collected = Ainda não coletado
+legendary-share = Compartilhar
+legendary-strip-dismiss = Dispensar
+legendary-intro-chest = Baú de emotes de boas-vindas
+legendary-entry-owned = Coleção de emotes, { $owned } de { $total }
+legendary-entry-chests =
+    { $count ->
+        [one] { $count } baú de emotes
+       *[other] { $count } baús de emotes
+    }
+legendary-entry-results = Seus baús de emotes abertos estão esperando
+legendary-chests-line =
+    { $count ->
+        [one] { $count } baú de emotes pronto
+       *[other] { $count } baús de emotes prontos
+    }
+legendary-bonus-line = { $count } de { $goal } duplicatas para um baú de emotes bônus
+legendary-ends-days =
+    { $count ->
+        [one] Termina em { $count } dia
+       *[other] Termina em { $count } dias
+    }
+legendary-ends-hours =
+    { $count ->
+        [one] Termina em { $count } hora
+       *[other] Termina em { $count } horas
+    }
+legendary-earn-subs = Inscreva-se em um canal: 1 baú de emotes no Nível 1 ou Prime, 2 no Nível 2, 5 no Nível 3.
+legendary-earn-gifts = Inscrições de presente: 1 baú de emotes para cada inscrição que você presentear.
+legendary-earn-streak = Mantenha uma sequência de 5 dias assistindo para ganhar um baú de emotes grátis, uma vez a cada 30 dias.
+legendary-earn-open = Abra seus baús de emotes em um canal que tenha emotes lendários.
+legendary-empty-signed-out = Entre na Twitch para ver sua coleção de emotes.
+legendary-empty-loading = Reunindo sua coleção de emotes
+legendary-empty-none = Você ainda não tem emotes lendários.
+legendary-wrong-account = Seu login web da Twitch é de outra conta. Entre de novo para abrir baús de emotes.
+legendary-notice-title = Baús de emotes
+legendary-notice-chests =
+    { $count ->
+        [one] Você ganhou um baú de emotes
+       *[other] Você ganhou { $count } baús de emotes
+    }
+legendary-notice-premium =
+    { $count ->
+        [one] Você ganhou um baú de emotes premium
+       *[other] Você ganhou { $count } baús de emotes premium
+    }
+alert-type-legendary_chests-title = Baús de emotes
+alert-type-legendary_chests-detail = Quando você ganha um baú de emotes para abrir
+settings-row-emote-chests = Baús de emotes
+settings-desc-the-strip-above-the-chat-7350 = A faixa acima da caixa de chat quando um baú de emotes está esperando
+settings-desc-within-a-few-minutes-of-0949 = Poucos minutos depois de ganhar um, em qualquer dispositivo. Clicar abre sua coleção de emotes.

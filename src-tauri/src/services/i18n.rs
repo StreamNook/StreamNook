@@ -189,6 +189,7 @@ pub fn set_device_locales(locales: Vec<String>) {
     if let Some((payload, _)) = changed {
         if let Some(app) = APP.get() {
             let _ = app.emit(APP_LOCALE_CHANGED_EVENT, payload);
+            crate::services::legendary_season::emit_status();
         }
     }
 }
@@ -225,6 +226,7 @@ pub fn refresh(settings: &Settings) {
     };
     if let Some(app) = APP.get() {
         let _ = app.emit(APP_LOCALE_CHANGED_EVENT, payload);
+        crate::services::legendary_season::emit_status();
         #[cfg(desktop)]
         if resolved_changed {
             crate::services::background_mode::refresh_tray(app);

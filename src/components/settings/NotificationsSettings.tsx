@@ -66,6 +66,7 @@ const TYPE_HELP: Record<string, string> = {
     ? 'With the channel\'s face and its own name for its points. While StreamNook is in the background, points for watching do not pop up. Each channel keeps one entry in Action Center with what it gave you this session, and a newer notification for a channel replaces its older one. Rewards button adds a button that opens the channel\'s rewards, and Next reward adds a bar toward the cheapest reward you cannot afford yet. Both need System notifications.'
     : 'With the channel\'s face and its own name for its points. While StreamNook is in the background, points for watching do not pop up.',
   predictions: 'While StreamNook is in the background, with its choices and how long betting stays open. Clicking it opens the stream.',
+  legendary_chests: 'Within a few minutes of getting one, on any device. Clicking it opens your Emote Collection.',
   updates: 'It opens the changelog to what is new. Turning this off leaves the update button in the title bar and Check for updates in the changelog.',
 };
 

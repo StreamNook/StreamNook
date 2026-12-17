@@ -100,6 +100,15 @@
    "platforms": ["desktop"]
   },
   {
+   "id": "legendary_chests",
+   "title": "Emote Chests",
+   "detail": "When you get an Emote Chest to open",
+   "setting": "live_notifications.show_legendary_chest_notifications",
+   "channel": "legendary-chests",
+   "setup": false,
+   "platforms": ["desktop"]
+  },
+  {
    "id": "updates",
    "title": "App updates",
    "detail": "When a new StreamNook version is out",

@@ -449,6 +449,7 @@ const BY_SECTION: Record<string, Record<string, LucideIcon>> = {
     'Quality changes': Gauge,
     'Stream restarted': RefreshCw,
     'Resumed video': History,
+    'Emote Chests': PackageOpen,
   },
   Mentions: {
     'Counts as a mention': ListChecks,

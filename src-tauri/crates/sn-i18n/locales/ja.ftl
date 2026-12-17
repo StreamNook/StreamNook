@@ -2289,3 +2289,58 @@ chat-event-category-legendary = エモートチェスト
 chat-event-category-twitch-cheer = ビッツ
 chat-event-category-youtube-cheer = Super Chat
 chat-event-category-tiktok-cheer = コイン
+
+# Legendary Emotes: the Emote Collection, Emote Chests and their notices.
+legendary-collection-title = エモートコレクション
+legendary-earlier-title = 以前のコレクションから
+legendary-how-to-earn-title = エモートチェストの入手方法
+legendary-open = 開ける
+legendary-done = 完了
+legendary-back = 戻る
+legendary-new = 新規
+legendary-duplicate = 重複
+legendary-not-collected = 未獲得
+legendary-share = シェア
+legendary-strip-dismiss = 閉じる
+legendary-intro-chest = ウェルカムエモートチェスト
+legendary-entry-owned = エモートコレクション、{ $total }個中{ $owned }個
+legendary-entry-chests =
+    { $count ->
+       *[other] エモートチェスト{ $count }個
+    }
+legendary-entry-results = 開けたエモートチェストが待っています
+legendary-chests-line =
+    { $count ->
+       *[other] エモートチェスト{ $count }個を開けられます
+    }
+legendary-bonus-line = ボーナスエモートチェストまで重複 { $count }/{ $goal }
+legendary-ends-days =
+    { $count ->
+       *[other] 残り{ $count }日で終了
+    }
+legendary-ends-hours =
+    { $count ->
+       *[other] 残り{ $count }時間で終了
+    }
+legendary-earn-subs = チャンネルをサブスクライブ: Tier 1 または Prime で1個、Tier 2 で2個、Tier 3 で5個のエモートチェスト。
+legendary-earn-gifts = ギフトサブ: ギフトしたサブ1件ごとにエモートチェスト1個。
+legendary-earn-streak = 5日間の視聴ストリークで無料のエモートチェスト1個、30日に1回。
+legendary-earn-open = レジェンダリーエモートがあるチャンネルでエモートチェストを開けましょう。
+legendary-empty-signed-out = エモートコレクションを見るには Twitch にサインインしてください。
+legendary-empty-loading = エモートコレクションを集めています
+legendary-empty-none = まだレジェンダリーエモートを持っていません。
+legendary-wrong-account = Twitch のウェブサインインが別のアカウントのものです。エモートチェストを開けるには、もう一度サインインしてください。
+legendary-notice-title = エモートチェスト
+legendary-notice-chests =
+    { $count ->
+       *[other] エモートチェストを{ $count }個獲得しました
+    }
+legendary-notice-premium =
+    { $count ->
+       *[other] プレミアムエモートチェストを{ $count }個獲得しました
+    }
+alert-type-legendary_chests-title = エモートチェスト
+alert-type-legendary_chests-detail = 開けられるエモートチェストを獲得したとき
+settings-row-emote-chests = エモートチェスト
+settings-desc-the-strip-above-the-chat-7350 = エモートチェストが待っているときにチャット欄の上に出る帯
+settings-desc-within-a-few-minutes-of-0949 = 獲得から数分以内に、どの端末でも。クリックするとエモートコレクションが開きます。

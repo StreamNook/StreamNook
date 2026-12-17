@@ -3393,6 +3393,13 @@ impl IrcService {
             }
         } else if command == "USERNOTICE" {
             // Subscription, resub, gift sub, etc.
+            if let Some((room_id, sender)) = crate::services::legendary_season::sub_sender(trimmed) {
+                let mine = crate::services::account_store::AccountStore::primary()
+                    .is_some_and(|me| me.login.eq_ignore_ascii_case(&sender));
+                if mine {
+                    crate::services::legendary_season::note_own_sub_sent(&room_id);
+                }
+            }
             // The viewer's own sub, or a gift to them, shows in every chat menu at once.
             if let Some((room, subscriber)) = crate::services::channel_relationship::sub_notice(trimmed) {
                 let mine = crate::services::account_store::AccountStore::primary()
@@ -3513,6 +3520,10 @@ impl IrcService {
             // round-trip (it warms the partner rooms' names) and ROOMSTATE
             // fires on every setting change, so it must never sit on the read loop.
             if let Some(room_id) = Self::extract_tag_value(trimmed, "room-id") {
+                if let Some(login) = channel_name.as_deref() {
+                    crate::services::legendary_season::note_channel_login(&room_id, login);
+                }
+                crate::services::legendary_season::note_room_joined(&room_id);
                 // IRC names the room's id: the source a failed or slow Helix
                 // lookup waits for, and the check on an id saved for the login.
                 if let Some(login) = channel_name.clone() {

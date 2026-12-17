@@ -932,4 +932,9 @@ allow = [
   "watch_stats_own",
   "watch_stats_public",
   "get_locale_bundle",
+  "legendary_status",
+  "legendary_collection",
+  "open_legendary_chests",
+  "share_legendary_pulls",
+  "legendary_ack",
 ]
