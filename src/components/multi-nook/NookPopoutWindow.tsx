@@ -800,9 +800,15 @@ const NookPopoutWindow: React.FC = () => {
                   <ProviderLogo provider={provider} size={13} className="shrink-0" />
                 )}
               </div>
-              {seed?.title?.trim() && (
+              {(seed?.title?.trim() || seed?.gameName?.trim()) && (
                 <p className="text-[11px] text-white/70 truncate leading-tight drop-shadow">
-                  <StreamTitleWithEmojis title={seed.title} />
+                  {seed?.gameName?.trim() && (
+                    <span className="text-white/85 font-medium">
+                      {seed.gameName.trim()}
+                      {seed?.title?.trim() ? ' · ' : ''}
+                    </span>
+                  )}
+                  {seed?.title?.trim() && <StreamTitleWithEmojis title={seed.title} />}
                 </p>
               )}
             </div>

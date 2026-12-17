@@ -67,6 +67,7 @@ interface MultiNookCellProps {
   customStyle?: React.CSSProperties;
   isMaximized?: boolean;
   sizeTier?: SizeTier;
+  showCategory?: boolean;
   hideUptime?: boolean;
   canMakeMain?: boolean;
   tuckOverlap?: number;
@@ -108,6 +109,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
   customStyle = {},
   isMaximized = false,
   sizeTier = 'full',
+  showCategory = false,
   hideUptime,
   canMakeMain = false,
   tuckOverlap,
@@ -913,6 +915,23 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
                   <StreamTitleWithEmojis title={title} />
                 </p>
               </Tooltip>
+            )}
+            {showCategory && gameName?.trim() && (
+              full ? (
+                <div className="mt-1 flex min-w-0 items-center">
+                  <Tooltip content={gameName} delay={200} side="top">
+                    <span className="inline-flex max-w-full items-center rounded-full border border-white/15 bg-black/30 px-2 py-0.5 text-[11.5px] leading-tight text-white/85 drop-shadow-md select-none">
+                      <span className="truncate max-w-[220px]">{gameName}</span>
+                    </span>
+                  </Tooltip>
+                </div>
+              ) : (
+                <Tooltip content={gameName} delay={200} side="top">
+                  <p className="text-white/70 text-[11px] mt-0.5 truncate drop-shadow-md select-none">
+                    {gameName}
+                  </p>
+                </Tooltip>
+              )
             )}
             {/* The live stream's tags (SN-298), under the title like the solo
                 player's, on full Twitch tiles that are live. Each chip is a

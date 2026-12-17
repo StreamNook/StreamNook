@@ -26,6 +26,7 @@ import { ArrowDownLeft, ArrowUpFromLine, ExternalLink } from 'lucide-react';
 import { Tabs } from 'phosphor-react';
 import { AnimatePresence } from 'framer-motion';
 import { MultiNookCell } from './MultiNookCell';
+import { showMultiNookCategory } from './multiNookCategory';
 import MultiNookToolbar from './MultiNookToolbar';
 import { MultiNookTutorial } from './MultiNookTutorial';
 import { MultiNookTileMenu } from './MultiNookTileMenu';
@@ -1053,6 +1054,14 @@ export const MultiNookView: React.FC = () => {
                         customStyle={cellStyle}
                         isMaximized={isThisMaximized}
                         sizeTier={isThisMaximized ? 'full' : (place?.tier ?? 'full')}
+                        showCategory={showMultiNookCategory({
+                          layoutMode: layout.mode,
+                          visibleCount: visibleSlots.length,
+                          isMain: Boolean(place?.main),
+                          isMaximized: isThisMaximized,
+                          isPipOverlay,
+                          gameName: slot.gameName,
+                        })}
                         hideUptime={!isThisMaximized && (place ? place.w < 395 : false)}
                         canMakeMain={(mainLayout || layout.mode === 'pip') && !isMaximizing && !!place && !place.main}
                         tuckOverlap={overlapActive ? (tileOverlaps[slot.id] ?? 0) : undefined}
