@@ -92,6 +92,7 @@ export default function BadgeDetailSlot({
               }}
               onBack={() => setSelectedBadge(null)}
               onRetry={onRetryBadgeLink}
+              onSelectBadge={(badge, setId) => setSelectedBadge({ kind: 'badge', badge, setId })}
             />
           </Suspense>
         )}

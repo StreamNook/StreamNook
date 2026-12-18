@@ -1,4 +1,4 @@
-import { X, Gift, ChevronLeft, AlertTriangle, Calendar, ChevronRight, Users, Clock, ArrowUpRight, Radio } from 'lucide-react';
+import { X, Gift, ChevronLeft, ChevronRight, Users, Clock, ArrowUpRight, Radio } from 'lucide-react';
 import { ExternalAnchor } from './ui/ExternalAnchor';
 import { createContext, useContext, useEffect, useState, useMemo, useCallback, type JSX, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -17,6 +17,11 @@ import { BadgeSiblingChips } from './badge/BadgeSiblingChips';
 import { BadgeEligibleCategories } from './badge/BadgeEligibleCategories';
 import { addedLabelFor, latestOnly, type AddedMap } from './badge/badgeAddedOrder';
 import { SharpBadgeImg } from './badge/SharpBadgeImg';
+import {
+  parseBadgeGuideLayout,
+  type GuideProseBlock,
+  type GuideSectionIcon,
+} from './badge/badgeProseLayout';
 
 import { Logger } from '../utils/logger';
 import { decodeHtmlEntities, proseRangeYear, yearlessFullMonthRange } from '../utils/badgeWindow';
@@ -38,7 +43,19 @@ import { BADGE_LOAD_FAILED_KEY, BADGE_NOT_FOUND_KEY } from '../utils/badgeLinkOp
 import type { SelectedBadge } from './BadgeDetailSlot';
 import { formatWhen } from '../utils/formatWhen';
 import { useT } from '../i18n';
-import { Bell, BellSlash } from 'phosphor-react';
+import {
+  ArrowRight,
+  Bell,
+  BellSlash,
+  Broadcast,
+  CalendarBlank,
+  Gift as PhosphorGift,
+  Info,
+  Sparkle,
+  TrendUp,
+  Trophy,
+  WarningCircle,
+} from 'phosphor-react';
 import {
   formatReminderTime,
   formatRemainingShort,
@@ -84,17 +101,20 @@ function parseBadgeMore(
   return { earnProse, window: winMatch ? winMatch[1].trim() : null, siblingText };
 }
 
-const LEAD_LABEL_RE = /^(Important|Note|Tip|Warning):\s+([\s\S]+)$/i;
-const BULLET_LINE_RE = /^(?:[•\-*])\s+(.+)$/;
-
-function isSectionHeading(block: string, hasNextBlock: boolean): boolean {
-  if (!hasNextBlock) return false;
-  if (block.includes('\n')) return false;
-  if (block.length > 64 || block.length < 3) return false;
-  if (/[.!?:]$/.test(block)) return false;
-  if (/https?:\/\/|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(block)) return false;
-  if (BULLET_LINE_RE.test(block)) return false;
-  return true;
+function SectionIcon({ kind }: { kind: GuideSectionIcon }) {
+  const cls = 'text-accent shrink-0';
+  switch (kind) {
+    case 'channels':
+      return <Broadcast size={15} weight="duotone" className={cls} aria-hidden />;
+    case 'counter':
+      return <TrendUp size={15} weight="duotone" className={cls} aria-hidden />;
+    case 'earn':
+      return <PhosphorGift size={15} weight="duotone" className={cls} aria-hidden />;
+    case 'schedule':
+      return <CalendarBlank size={15} weight="duotone" className={cls} aria-hidden />;
+    default:
+      return <Info size={15} weight="duotone" className={cls} aria-hidden />;
+  }
 }
 
 const MONTHS_LC = [
@@ -191,6 +211,8 @@ interface BadgeDetailOverlayProps {
   onBack: () => void;
   /** Try again on a failed link placeholder; the owner reads the list again. */
   onRetry: (key: string) => void;
+  /** Optional sibling-tier navigation when clicking a related event badge. */
+  onSelectBadge?: (badge: BadgeVersion, setId: string) => void;
 }
 
 // Two places in the frame belong to whatever fills it: the title row in the header (between Back and
@@ -273,7 +295,7 @@ function BadgeLinkBody({
 }
 
 /** The frame every state of the badge detail shares. It stays mounted when a link placeholder fills with its badge, so the card does not move. */
-const BadgeDetailOverlay = ({ selected, onClose, onBack, onRetry }: BadgeDetailOverlayProps) => {
+const BadgeDetailOverlay = ({ selected, onClose, onBack, onRetry, onSelectBadge }: BadgeDetailOverlayProps) => {
   const t = useT();
   const [heading, setHeading] = useState<HTMLElement | null>(null);
   const [root, setRoot] = useState<HTMLElement | null>(null);
@@ -327,7 +349,12 @@ const BadgeDetailOverlay = ({ selected, onClose, onBack, onRetry }: BadgeDetailO
         <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
           <FrameSlotsContext.Provider value={slots}>
             {selected.kind === 'badge' ? (
-              <BadgeDetailBody badge={selected.badge} setId={selected.setId} onClose={onClose} />
+              <BadgeDetailBody
+                badge={selected.badge}
+                setId={selected.setId}
+                onClose={onClose}
+                onSelectBadge={onSelectBadge}
+              />
             ) : (
               <BadgeLinkBody linkKey={selected.key} state={selected.state} retry={selected.retry === true} onRetry={onRetry} />
             )}
@@ -342,10 +369,11 @@ interface BadgeDetailBodyProps {
   badge: BadgeVersion;
   setId: string;
   onClose: () => void;
+  onSelectBadge?: (badge: BadgeVersion, setId: string) => void;
 }
 
 // Everything that reads the badge. It mounts only with a badge, so none of it needs a placeholder branch.
-const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
+const BadgeDetailBody = ({ badge, setId, onClose, onSelectBadge }: BadgeDetailBodyProps) => {
   const t = useT();
   const { root } = useContext(FrameSlotsContext);
   const [badgeBaseInfo, setBadgeBaseInfo] = useState<BadgeMetadata | null>(null);
@@ -761,83 +789,49 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
     );
   };
 
-  const renderStructuredMoreInfo = (text: string) => {
-    const blocks = text
-      .split(/\n{2,}/)
-      .map((b) => b.trim())
-      .filter(Boolean);
-    if (blocks.length <= 1 && !blocks.some((b) => b.split('\n').some((l) => BULLET_LINE_RE.test(l.trim())))) {
-      const single = blocks[0] ?? text;
-      const lead = LEAD_LABEL_RE.exec(single);
-      if (lead) {
-        return (
-          <p className="leading-relaxed">
-            <strong className="font-semibold text-textPrimary">{lead[1]}:</strong>{' '}
-            {renderMoreInfo(lead[2])}
+  const guideLayout = aboutText ? parseBadgeGuideLayout(aboutText) : null;
+
+  const heroSummary = earnSummary
+    ? { kind: 'summary' as const, text: earnSummary }
+    : guideLayout?.lead
+      ? { kind: 'lead' as const, text: guideLayout.lead }
+      : null;
+
+  const bodyOverviewBlocks: GuideProseBlock[] = guideLayout
+    ? [
+        ...(earnSummary && guideLayout.lead ? [{ kind: 'paragraph' as const, text: guideLayout.lead }] : []),
+        ...guideLayout.overviewBlocks,
+      ]
+    : [];
+
+  const renderProseBlocks = (blocks: GuideProseBlock[], textClass = 'text-[13px] leading-[1.6] text-textSecondary') => (
+    <div className={`space-y-2 ${textClass}`}>
+      {blocks.map((block, idx) =>
+        block.kind === 'bullets' ? (
+          <ul key={idx} className="space-y-1.5 pl-0.5">
+            {block.items.map((item, li) => (
+              <li key={li} className="flex items-start gap-2.5 leading-[1.6]">
+                <span className="mt-[0.55em] h-1.5 w-1.5 rounded-full bg-accent/75 shrink-0" aria-hidden />
+                <span className="flex-1 min-w-0">{renderMoreInfo(item)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p key={idx} className="whitespace-pre-line">
+            {renderMoreInfo(block.text)}
           </p>
-        );
-      }
-      return <p className="leading-relaxed whitespace-pre-line">{renderMoreInfo(single)}</p>;
-    }
-    return (
-      <div className="space-y-2.5">
-        {blocks.map((block, idx) => {
-          const lines = block
-            .split('\n')
-            .map((l) => l.trim())
-            .filter(Boolean);
-          const allBullets = lines.length > 0 && lines.every((l) => BULLET_LINE_RE.test(l));
-          if (allBullets) {
-            return (
-              <ul key={idx} className="space-y-1.5 pl-0.5">
-                {lines.map((line, li) => {
-                  const content = line.replace(BULLET_LINE_RE, '$1');
-                  return (
-                    <li key={li} className="flex items-start gap-2 leading-relaxed">
-                      <span className="mt-[0.55em] h-1.5 w-1.5 rounded-full bg-textMuted/70 shrink-0" aria-hidden />
-                      <span className="flex-1 min-w-0">{renderMoreInfo(content)}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            );
-          }
-          if (isSectionHeading(block, idx < blocks.length - 1)) {
-            return (
-              <h5
-                key={idx}
-                className={
-                  idx === 0
-                    ? 'text-[13px] font-semibold text-textPrimary tracking-tight -mb-1'
-                    : 'text-[13px] font-semibold text-textPrimary tracking-tight pt-2 -mb-1'
-                }
-              >
-                {decodeHtmlEntities(block)}
-              </h5>
-            );
-          }
-          const lead = LEAD_LABEL_RE.exec(block);
-          if (lead) {
-            return (
-              <p key={idx} className="leading-relaxed">
-                <strong className="font-semibold text-textPrimary">{lead[1]}:</strong>{' '}
-                {renderMoreInfo(lead[2])}
-              </p>
-            );
-          }
-          return (
-            <p key={idx} className="leading-relaxed whitespace-pre-line">
-              {renderMoreInfo(block)}
-            </p>
-          );
-        })}
-      </div>
-    );
-  };
+        ),
+      )}
+    </div>
+  );
 
-
-  const convertTimestampsToLocalJSX = (inputText: string): JSX.Element => {
+  const convertTimestampsToLocalJSX = (inputText: string, compactWindow = false): JSX.Element => {
     const text = decodeHtmlEntities(inputText);
+    const rangeSep = compactWindow ? (
+      <ArrowRight size={12} weight="bold" className="text-textMuted shrink-0" aria-hidden />
+    ) : (
+      ' – '
+    );
     const months: Record<string, number> = {
       'Jan': 0, 'Feb': 1, 'Mar': 2, 'Apr': 3,
       'May': 4, 'Jun': 5, 'Jul': 6, 'Aug': 7,
@@ -856,9 +850,19 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
     const dayFormat: Intl.DateTimeFormatOptions =
       rangeYear == null ? { month: 'long', day: 'numeric' } : { year: 'numeric', month: 'long', day: 'numeric' };
     const proseYear = rangeYear ?? 2000;
+    const chipBase = compactWindow
+      ? 'font-semibold text-textPrimary tabular-nums'
+      : 'px-2 py-0.5 rounded font-medium inline-block tabular-nums ';
+    const chipTone = compactWindow
+      ? ''
+      : isAvailable
+        ? CHIP_ACTIVE
+        : isComingSoon
+          ? CHIP_UPCOMING
+          : 'bg-accent/15 text-accent-on-surface';
 
     // Check for "Month D, YYYY – Month D, YYYY" format (e.g., "December 6, 2025 – December 7, 2025")
-    const fullDateRangeMatch = text.match(/(\w+)\s+(\d{1,2}),?\s+(\d{4})\s*[–-]\s*(\w+)\s+(\d{1,2}),?\s+(\d{4})/);
+    const fullDateRangeMatch = text.match(/(\w+)\s+(\d{1,2}),?\s+(\d{4})\s*[—–-]\s*(\w+)\s+(\d{1,2}),?\s+(\d{4})/);
     if (fullDateRangeMatch) {
       const startMonthName = fullDateRangeMatch[1];
       const startDay = parseInt(fullDateRangeMatch[2], 10);
@@ -882,29 +886,16 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
           day: 'numeric'
         });
 
-        let startClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
-        let endClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
-
-        if (isAvailable) {
-          startClassName += CHIP_ACTIVE;
-          endClassName += CHIP_ACTIVE;
-        } else if (isComingSoon) {
-          startClassName += CHIP_UPCOMING;
-          endClassName += CHIP_UPCOMING;
-        } else {
-          startClassName += 'bg-accent/20 text-accent';
-          endClassName += 'bg-accent/20 text-accent';
-        }
-
+        const chip = chipBase + chipTone;
         const beforeMatch = text.substring(0, fullDateRangeMatch.index);
         const afterMatch = text.substring(fullDateRangeMatch.index! + fullDateRangeMatch[0].length);
 
         return (
           <>
             {beforeMatch}
-            <span className={startClassName}>{formattedStartDate}</span>
-            {' – '}
-            <span className={endClassName}>{formattedEndDate}</span>
+            <span className={chip}>{formattedStartDate}</span>
+            {rangeSep}
+            <span className={chip}>{formattedEndDate}</span>
             {afterMatch}
           </>
         );
@@ -918,14 +909,12 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
       const endYear = endMonth < startMonth ? proseYear + 1 : proseYear;
       const startDate = new Date(proseYear, startMonth, startDay, 0, 0, 0);
       const endDate = new Date(endYear, endMonth, endDay, 23, 59, 59);
-      const chip =
-        'px-2 py-0.5 rounded font-medium inline-block ' +
-        (isAvailable ? CHIP_ACTIVE : isComingSoon ? CHIP_UPCOMING : 'bg-accent/20 text-accent');
+      const chip = chipBase + chipTone;
       return (
         <>
           {text.substring(0, fullNameRange.index)}
           <span className={chip}>{formatWhen(startDate, undefined, dayFormat)}</span>
-          {' – '}
+          {rangeSep}
           <span className={chip}>{formatWhen(endDate, undefined, dayFormat)}</span>
           {text.substring(fullNameRange.index + fullNameRange.length)}
         </>
@@ -933,7 +922,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
     }
 
     // Check for "Mon DD – Mon DD" format (e.g., "Dec 06 – Dec 07")
-    const fullRangeMatch = text.match(/(\w{3})\s+(\d{1,2})\s*[–-]\s*(\w{3})\s+(\d{1,2})/);
+    const fullRangeMatch = text.match(/(\w{3})\s+(\d{1,2})\s*[—–-]\s*(\w{3})\s+(\d{1,2})/);
     if (fullRangeMatch) {
       const startMonthAbbrev = fullRangeMatch[1];
       const startDay = parseInt(fullRangeMatch[2], 10);
@@ -950,20 +939,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
 
         const formattedStartDate = formatWhen(startDate, undefined, dayFormat);
         const formattedEndDate = formatWhen(endDate, undefined, dayFormat);
-
-        let startClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
-        let endClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
-
-        if (isAvailable) {
-          startClassName += CHIP_ACTIVE;
-          endClassName += CHIP_ACTIVE;
-        } else if (isComingSoon) {
-          startClassName += CHIP_UPCOMING;
-          endClassName += CHIP_UPCOMING;
-        } else {
-          startClassName += 'bg-accent/20 text-accent';
-          endClassName += 'bg-accent/20 text-accent';
-        }
+        const chip = chipBase + chipTone;
 
         const beforeMatch = text.substring(0, fullRangeMatch.index);
         const afterMatch = text.substring(fullRangeMatch.index! + fullRangeMatch[0].length);
@@ -971,9 +947,9 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
         return (
           <>
             {beforeMatch}
-            <span className={startClassName}>{formattedStartDate}</span>
-            {' – '}
-            <span className={endClassName}>{formattedEndDate}</span>
+            <span className={chip}>{formattedStartDate}</span>
+            {rangeSep}
+            <span className={chip}>{formattedEndDate}</span>
             {afterMatch}
           </>
         );
@@ -981,7 +957,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
     }
 
     // Check for "Mon D-D" format (e.g., "Dec 1-12")
-    const shortRangeMatch = text.match(/(\w{3})\s+(\d{1,2})\s*[–-]\s*(\d{1,2})(?!\s*\w)/);
+    const shortRangeMatch = text.match(/(\w{3})\s+(\d{1,2})\s*[—–-]\s*(\d{1,2})(?!\s*\w)/);
     if (shortRangeMatch) {
       const monthAbbrev = shortRangeMatch[1];
       const startDay = parseInt(shortRangeMatch[2], 10);
@@ -994,20 +970,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
 
         const formattedStartDate = formatWhen(startDate, undefined, dayFormat);
         const formattedEndDate = formatWhen(endDate, undefined, dayFormat);
-
-        let startClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
-        let endClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
-
-        if (isAvailable) {
-          startClassName += CHIP_ACTIVE;
-          endClassName += CHIP_ACTIVE;
-        } else if (isComingSoon) {
-          startClassName += CHIP_UPCOMING;
-          endClassName += CHIP_UPCOMING;
-        } else {
-          startClassName += 'bg-accent/20 text-accent';
-          endClassName += 'bg-accent/20 text-accent';
-        }
+        const chip = chipBase + chipTone;
 
         const beforeMatch = text.substring(0, shortRangeMatch.index);
         const afterMatch = text.substring(shortRangeMatch.index! + shortRangeMatch[0].length);
@@ -1015,9 +978,9 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
         return (
           <>
             {beforeMatch}
-            <span className={startClassName}>{formattedStartDate}</span>
-            {' – '}
-            <span className={endClassName}>{formattedEndDate}</span>
+            <span className={chip}>{formattedStartDate}</span>
+            {rangeSep}
+            <span className={chip}>{formattedEndDate}</span>
             {afterMatch}
           </>
         );
@@ -1028,7 +991,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
     const isoRegex = /(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z)?)/g;
 
     const timestamps = text.match(isoRegex);
-
 
     if (timestamps && timestamps.length === 1) {
       const match = isoRegex.exec(text);
@@ -1070,29 +1032,16 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
             hour12: true
           });
 
-          let startClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
-          let endClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
-
-          if (isAvailable) {
-            startClassName += CHIP_ACTIVE;
-            endClassName += CHIP_ACTIVE;
-          } else if (isComingSoon) {
-            startClassName += CHIP_UPCOMING;
-            endClassName += CHIP_UPCOMING;
-          } else {
-            startClassName += 'bg-accent/20 text-accent';
-            endClassName += 'bg-accent/20 text-accent';
-          }
-
+          const chip = chipBase + chipTone;
           const beforeMatch = text.substring(0, match.index);
           const afterMatch = text.substring(match.index + match[0].length);
 
           return (
             <>
               {beforeMatch}
-              <span className={startClassName}>{formattedStartDate}</span>
-              {' – '}
-              <span className={endClassName}>{formattedEndDate}</span>
+              <span className={chip}>{formattedStartDate}</span>
+              {rangeSep}
+              <span className={chip}>{formattedEndDate}</span>
               {afterMatch}
             </>
           );
@@ -1111,7 +1060,18 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
 
     while ((match = isoRegex.exec(text)) !== null) {
       if (match.index > lastIndex) {
-        parts.push(text.substring(lastIndex, match.index));
+        const between = text.substring(lastIndex, match.index);
+        if (matchIndex > 0 && /^\s*(?:[—–-]|to)\s*$/i.test(between)) {
+          parts.push(
+            compactWindow ? (
+              <ArrowRight key={`sep-${match.index}`} size={12} weight="bold" className="text-textMuted shrink-0" aria-hidden />
+            ) : (
+              ' – '
+            ),
+          );
+        } else {
+          parts.push(between.replace(/—/g, '–'));
+        }
       }
 
       try {
@@ -1127,28 +1087,10 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
 
         const isStartDate = timestamps && matchIndex === 0;
         const isEndDate = timestamps && matchIndex === timestamps.length - 1;
-
-        let className = 'px-2 py-0.5 rounded font-medium inline-block ';
-
-        if (isAvailable) {
-          if (isStartDate && timestamps.length > 1) {
-            className += CHIP_ACTIVE;
-          } else if (isEndDate && timestamps.length > 1) {
-            className += CHIP_ACTIVE;
-          } else {
-            className += 'bg-accent/20 text-accent';
-          }
-        } else if (isComingSoon) {
-          if (isStartDate && timestamps.length > 1) {
-            className += CHIP_UPCOMING;
-          } else if (isEndDate && timestamps.length > 1) {
-            className += CHIP_UPCOMING;
-          } else {
-            className += 'bg-accent/20 text-accent';
-          }
-        } else {
-          className += 'bg-accent/20 text-accent';
-        }
+        const hasRange = Boolean(timestamps && timestamps.length > 1 && (isStartDate || isEndDate));
+        const className = compactWindow
+          ? chipBase
+          : chipBase + (hasRange ? chipTone : 'bg-accent/15 text-accent-on-surface');
 
         parts.push(
           <span key={match.index} className={className}>
@@ -1164,7 +1106,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
     }
 
     if (lastIndex < text.length) {
-      parts.push(text.substring(lastIndex));
+      parts.push(text.substring(lastIndex).replace(/—/g, '–'));
     }
 
     return <>{parts}</>;
@@ -1192,191 +1134,290 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
           <p className="text-sm text-accent">{t('badge-detail-overlay-kind')}</p>
         </div>
       </Heading>
-          <div className="max-w-3xl mx-auto space-y-8">
-            <div className="flex items-end gap-4">
-              <Tooltip content={t('badge-detail-overlay-view-image', { size: 72 })} side="top">
-                <ExternalAnchor
-                  href={badge.image_url_4x}
-                  className="flex items-center justify-center bg-glass rounded-lg p-4 hover:bg-glass/80 transition-colors cursor-pointer"
-                >
-                  <SharpBadgeImg
-                    src={badge.image_url_4x}
-                    art={artMap?.[`${setId}/${badge.id}`]}
-                    cssPx={72}
-                    alt={badge.title}
-                    className="w-18 h-18 object-contain"
-                  />
-                </ExternalAnchor>
-              </Tooltip>
-              <Tooltip content={t('badge-detail-overlay-view-image', { size: 36 })} side="top">
-                <ExternalAnchor
-                  href={badge.image_url_2x}
-                  className="flex items-center justify-center bg-glass rounded-lg p-3 hover:bg-glass/80 transition-colors cursor-pointer"
-                >
-                  <img
-                    src={badge.image_url_2x}
-                    alt={badge.title}
-                    className="w-9 h-9 object-contain"
-                  />
-                </ExternalAnchor>
-              </Tooltip>
-              <Tooltip content={t('badge-detail-overlay-view-image', { size: 18 })} side="top">
-                <ExternalAnchor
-                  href={badge.image_url_1x}
-                  className="flex items-center justify-center bg-glass rounded-lg p-2 hover:bg-glass/80 transition-colors cursor-pointer"
-                >
-                  <img
-                    src={badge.image_url_1x}
-                    alt={badge.title}
-                    className="w-[18px] h-[18px] object-contain"
-                  />
-                </ExternalAnchor>
-              </Tooltip>
-            </div>
-
-            {parsedBadge?.window && (
-              <div className="flex items-center gap-1.5 text-[13px] text-textSecondary -mt-2">
-                <Calendar size={14} className="shrink-0 text-textMuted" />
-                {convertTimestampsToLocalJSX(parsedBadge.window)}
-              </div>
-            )}
-
-            {(isAvailable || isComingSoon) && (
-              <div className="min-h-[38px] flex flex-col gap-2">
-                {reminderStatus && reminderStatus.covered_by_global ? (
-                  <div className="inline-flex items-center gap-1.5 self-start rounded-lg bg-accent/12 border border-accent/25 px-3 py-1.5 text-[12.5px] font-medium text-textPrimary">
-                    <Bell size={14} weight="fill" className="text-accent shrink-0" />
-                    <span>
-                      {reminderStatus.next_fire_ms
-                        ? t('badge-reminder-set-global', {
-                            time: formatReminderTime(reminderStatus.next_fire_ms),
-                          })
-                        : t('badge-reminder-remove')}
-                    </span>
-                  </div>
-                ) : reminderStatus && reminderStatus.tracked ? (
-                  <button
-                    type="button"
-                    disabled={reminderBusy}
-                    onClick={() => void handleToggleReminder()}
-                    className="inline-flex items-center gap-1.5 self-start rounded-lg bg-accent/15 border border-accent/35 hover:bg-accent/20 px-3 py-1.5 text-[12.5px] font-semibold text-textPrimary transition-colors cursor-pointer"
-                  >
-                    <Bell size={14} weight="fill" className="text-accent shrink-0" />
-                    <span>
-                      {reminderStatus.next_fire_ms
-                        ? t('badge-reminder-set-time', {
-                            time: formatReminderTime(reminderStatus.next_fire_ms),
-                          })
-                        : t('badge-reminder-remove')}
-                    </span>
-                  </button>
-                ) : reminderStatus && reminderStatus.eligible ? (
-                  <button
-                    type="button"
-                    disabled={reminderBusy}
-                    onClick={() => void handleToggleReminder()}
-                    className="inline-flex items-center gap-1.5 self-start glass-button rounded-lg px-3 py-1.5 text-[12.5px] font-semibold text-textPrimary cursor-pointer"
-                  >
-                    <Bell size={14} className="text-textSecondary shrink-0" />
-                    <span>
-                      {reminderStatus.offer_2h_fallback
-                        ? t('badge-reminder-remind-2h')
-                        : t('badge-reminder-remind-me')}
-                    </span>
-                  </button>
-                ) : reminderStatus?.reason === 'too_late' ? (
-                  <div className="inline-flex items-center gap-1.5 self-start text-[12.5px] text-textSecondary">
-                    <Clock size={14} className="text-amber-400 shrink-0" />
-                    <span>
-                      {t('badge-reminder-ending-now', {
-                        remaining: formatRemainingShort(
-                          windowRuns?.[0]?.end_ms ?? Date.now() + 60_000,
-                        ),
-                      })}
-                    </span>
-                  </div>
-                ) : null}
-
-                {showMasterPrompt && (
-                  <div className="rounded-lg bg-glass border border-borderSubtle p-3 flex flex-col gap-2">
-                    <div className="flex items-center gap-2 text-[12.5px] font-medium text-textPrimary">
-                      <BellSlash size={14} className="text-amber-400 shrink-0" />
-                      <span>{t('badge-reminder-notifications-off')}</span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={reminderBusy}
-                        onClick={() => void handleTurnOnAndRemind()}
-                        className="rounded-lg bg-accent hover:bg-accent/90 px-3 py-1.5 text-[12px] font-semibold text-white cursor-pointer"
+          <div className="max-w-4xl mx-auto space-y-5">
+            {/* Elevated Hero Showcase Card */}
+            <div className="relative overflow-hidden rounded-2xl border border-borderSubtle bg-surface/40 p-5 sm:p-6">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-12 -left-10 h-52 w-52 rounded-full"
+                style={{
+                  background: 'radial-gradient(circle, color-mix(in srgb, var(--color-accent) 16%, transparent), transparent 68%)',
+                }}
+              />
+              <div className="relative flex flex-col sm:flex-row items-center sm:items-start gap-5 sm:gap-6">
+                {/* Primary 4x display pedestal + tucked 2x/1x chat-scale strip */}
+                <div className="flex flex-col items-center shrink-0">
+                  <Tooltip content={t('badge-detail-overlay-view-image', { size: 72 })} side="top">
+                    <ExternalAnchor
+                      href={badge.image_url_4x}
+                      className="flex h-24 w-24 items-center justify-center rounded-2xl border border-borderSubtle bg-tertiary/65 hover:bg-tertiary/90 hover:border-borderLight shadow-sm transition-colors cursor-pointer"
+                    >
+                      <SharpBadgeImg
+                        src={badge.image_url_4x}
+                        art={artMap?.[`${setId}/${badge.id}`]}
+                        cssPx={72}
+                        alt={badge.title}
+                        className="w-18 h-18 object-contain"
+                      />
+                    </ExternalAnchor>
+                  </Tooltip>
+                  <div className="mt-2.5 flex items-center justify-center gap-2">
+                    <Tooltip content={t('badge-detail-overlay-view-image', { size: 36 })} side="bottom">
+                      <ExternalAnchor
+                        href={badge.image_url_2x}
+                        className="flex h-10 w-10 items-center justify-center rounded-xl border border-borderSubtle bg-tertiary/50 hover:bg-tertiary/80 hover:border-borderLight transition-colors cursor-pointer"
                       >
-                        {t('badge-reminder-turn-on')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowMasterPrompt(false);
-                          openSettings?.('Notifications');
-                        }}
-                        className="glass-button rounded-lg px-3 py-1.5 text-[12px] font-medium text-textSecondary cursor-pointer"
+                        <img
+                          src={badge.image_url_2x}
+                          alt={badge.title}
+                          className="w-7 h-7 object-contain"
+                        />
+                      </ExternalAnchor>
+                    </Tooltip>
+                    <Tooltip content={t('badge-detail-overlay-view-image', { size: 18 })} side="bottom">
+                      <ExternalAnchor
+                        href={badge.image_url_1x}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-borderSubtle bg-tertiary/50 hover:bg-tertiary/80 hover:border-borderLight transition-colors cursor-pointer"
                       >
-                        {t('badge-reminder-open-settings')}
-                      </button>
-                    </div>
+                        <img
+                          src={badge.image_url_1x}
+                          alt={badge.title}
+                          className="w-[18px] h-[18px] object-contain"
+                        />
+                      </ExternalAnchor>
+                    </Tooltip>
                   </div>
-                )}
-              </div>
-            )}
+                </div>
 
-            {/* The richer of enrichment prose / description, never both: they say
-                the same thing at two lengths. */}
-            <div className="space-y-5">
-              {(earnSummary || aboutText) && (
-                <div>
-                  <h4 className="text-[12px] font-semibold text-textSecondary uppercase tracking-wide mb-2">
-                    {t('badge-detail-overlay-how-to-earn')}
-                  </h4>
-                  {earnSummary && (
-                    <p className="text-textPrimary text-[15px] font-medium leading-relaxed">
-                      {earnSummary}
+                {/* Right column: lead summary, event window pill, and primary action(s) */}
+                <div className="flex-1 min-w-0 flex flex-col justify-center gap-3.5 text-center sm:text-left">
+                  {heroSummary && (
+                    <p className="text-[14.5px] sm:text-[15px] font-medium leading-[1.6] text-textPrimary">
+                      {heroSummary.kind === 'summary'
+                        ? heroSummary.text
+                        : renderMoreInfo(heroSummary.text)}
                     </p>
                   )}
-                  {aboutText && (
+
+                  {parsedBadge?.window && (
+                    <div
+                      className={`inline-flex flex-wrap items-center justify-center sm:justify-start gap-2 self-center sm:self-start rounded-xl border px-3 py-1.5 text-[12.5px] ${
+                        isAvailable
+                          ? 'border-success/30 bg-success/[0.09] text-textPrimary'
+                          : isComingSoon
+                            ? 'border-info/30 bg-info/[0.09] text-textPrimary'
+                            : 'border-borderSubtle bg-tertiary/55 text-textSecondary'
+                      }`}
+                    >
+                      <CalendarBlank
+                        size={15}
+                        weight="duotone"
+                        className={`shrink-0 ${
+                          isAvailable ? 'text-success' : isComingSoon ? 'text-info' : 'text-accent'
+                        }`}
+                        aria-hidden
+                      />
+                      {convertTimestampsToLocalJSX(parsedBadge.window, true)}
+                    </div>
+                  )}
+
+                  {(isAvailable || isComingSoon) && (
+                    <div className="flex flex-col items-center sm:items-start gap-2">
+                      {reminderStatus && reminderStatus.covered_by_global ? (
+                        <div className="inline-flex items-center gap-1.5 rounded-xl bg-accent/12 border border-accent/25 px-3.5 py-1.5 text-[12.5px] font-medium text-textPrimary">
+                          <Bell size={14} weight="fill" className="text-accent shrink-0" />
+                          <span>
+                            {reminderStatus.next_fire_ms
+                              ? t('badge-reminder-set-global', {
+                                  time: formatReminderTime(reminderStatus.next_fire_ms),
+                                })
+                              : t('badge-reminder-remove')}
+                          </span>
+                        </div>
+                      ) : reminderStatus && reminderStatus.tracked ? (
+                        <button
+                          type="button"
+                          disabled={reminderBusy}
+                          onClick={() => void handleToggleReminder()}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-accent/15 border border-accent/35 hover:bg-accent/22 px-3.5 py-1.5 text-[12.5px] font-semibold text-textPrimary transition-colors cursor-pointer"
+                        >
+                          <Bell size={14} weight="fill" className="text-accent shrink-0" />
+                          <span>
+                            {reminderStatus.next_fire_ms
+                              ? t('badge-reminder-set-time', {
+                                  time: formatReminderTime(reminderStatus.next_fire_ms),
+                                })
+                              : t('badge-reminder-remove')}
+                          </span>
+                        </button>
+                      ) : reminderStatus && reminderStatus.eligible ? (
+                        <button
+                          type="button"
+                          disabled={reminderBusy}
+                          onClick={() => void handleToggleReminder()}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-borderLight bg-tertiary/75 hover:bg-surface/80 px-3.5 py-1.5 text-[12.5px] font-semibold text-textPrimary shadow-sm transition-colors cursor-pointer"
+                        >
+                          <Bell size={14} weight="duotone" className="text-accent shrink-0" />
+                          <span>
+                            {reminderStatus.offer_2h_fallback
+                              ? t('badge-reminder-remind-2h')
+                              : t('badge-reminder-remind-me')}
+                          </span>
+                        </button>
+                      ) : reminderStatus?.reason === 'too_late' ? (
+                        <div className="inline-flex items-center gap-1.5 text-[12.5px] text-textSecondary">
+                          <Clock size={14} className="text-warning shrink-0" />
+                          <span>
+                            {t('badge-reminder-ending-now', {
+                              remaining: formatRemainingShort(
+                                windowRuns?.[0]?.end_ms ?? Date.now() + 60_000,
+                              ),
+                            })}
+                          </span>
+                        </div>
+                      ) : null}
+
+                      {showMasterPrompt && (
+                        <div className="w-full rounded-xl bg-tertiary/65 border border-borderSubtle p-3 flex flex-col gap-2 text-left">
+                          <div className="flex items-center gap-2 text-[12.5px] font-medium text-textPrimary">
+                            <BellSlash size={14} className="text-warning shrink-0" />
+                            <span>{t('badge-reminder-notifications-off')}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={reminderBusy}
+                              onClick={() => void handleTurnOnAndRemind()}
+                              className="rounded-lg bg-accent hover:bg-accent/90 px-3 py-1.5 text-[12px] font-semibold text-white cursor-pointer"
+                            >
+                              {t('badge-reminder-turn-on')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowMasterPrompt(false);
+                                openSettings?.('Notifications');
+                              }}
+                              className="glass-button rounded-lg px-3 py-1.5 text-[12px] font-medium text-textSecondary cursor-pointer"
+                            >
+                              {t('badge-reminder-open-settings')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Structured Guide: Overview, Bento Section Cards, and Callout Banners */}
+            <div className="space-y-4">
+              {(bodyOverviewBlocks.length > 0 || (guideLayout && guideLayout.sections.length > 0)) && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 px-0.5">
+                    <Sparkle size={13} weight="duotone" className="text-accent shrink-0" aria-hidden />
+                    <h4 className="text-[11px] font-semibold text-textSecondary uppercase tracking-[0.08em]">
+                      {t('badge-detail-overlay-how-to-earn')}
+                    </h4>
+                  </div>
+
+                  {bodyOverviewBlocks.length > 0 &&
+                    (guideLayout && guideLayout.sections.length > 0 ? (
+                      <div className="px-0.5">
+                        {renderProseBlocks(bodyOverviewBlocks, 'text-[13.5px] leading-[1.6] text-textSecondary')}
+                      </div>
+                    ) : (
+                      <div className="rounded-2xl border border-borderSubtle bg-surface/30 px-4 py-3.5">
+                        {renderProseBlocks(bodyOverviewBlocks, 'text-[13.5px] leading-[1.6] text-textSecondary')}
+                      </div>
+                    ))}
+
+                  {guideLayout && guideLayout.sections.length > 0 && (
                     <div
                       className={
-                        earnSummary
-                          ? 'mt-2 text-textSecondary text-[14px]'
-                          : 'text-textPrimary text-[14.5px]'
+                        guideLayout.sections.length >= 2
+                          ? 'grid grid-cols-1 md:grid-cols-2 gap-3'
+                          : 'grid grid-cols-1 gap-3'
                       }
                     >
-                      {renderStructuredMoreInfo(aboutText)}
+                      {guideLayout.sections.map((section, idx) => {
+                        const spanFull =
+                          guideLayout.sections.length >= 3 &&
+                          guideLayout.sections.length % 2 === 1 &&
+                          idx === guideLayout.sections.length - 1;
+                        return (
+                          <section
+                            key={`${section.title}-${idx}`}
+                            className={`rounded-2xl border border-borderSubtle bg-surface/35 p-4 flex flex-col gap-2 ${
+                              spanFull ? 'md:col-span-2' : ''
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <SectionIcon kind={section.icon} />
+                              <h5 className="text-[13.5px] font-semibold text-textPrimary tracking-tight">
+                                {decodeHtmlEntities(section.title)}
+                              </h5>
+                            </div>
+                            {renderProseBlocks(section.blocks)}
+                          </section>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
               )}
 
+              {guideLayout && guideLayout.callouts.length > 0 && (
+                <div className="space-y-2.5">
+                  {guideLayout.callouts.map((callout, idx) => {
+                    const isWarn = callout.tone === 'warning';
+                    return (
+                      <div
+                        key={`${callout.label}-${idx}`}
+                        className={`flex items-start gap-3 rounded-2xl border px-4 py-3.5 ${
+                          isWarn
+                            ? 'border-warning/30 bg-warning/[0.08]'
+                            : 'border-accent/25 bg-accent/[0.07]'
+                        }`}
+                      >
+                        {isWarn ? (
+                          <WarningCircle size={17} weight="fill" className="text-warning mt-0.5 shrink-0" aria-hidden />
+                        ) : (
+                          <Info size={17} weight="fill" className="text-accent mt-0.5 shrink-0" aria-hidden />
+                        )}
+                        <p className="min-w-0 flex-1 text-[13px] leading-[1.6] text-textPrimary/90">
+                          <strong className="font-semibold text-textPrimary">{callout.label}:</strong>{' '}
+                          {renderMoreInfo(callout.text)}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               {badgeCaveats && (
-                <div className="flex gap-2.5 items-start bg-warning/10 rounded-lg px-3 py-2.5 text-[14px] text-warning/90">
-                  <AlertTriangle size={15} className="text-warning mt-0.5 shrink-0" />
+                <div className="flex items-start gap-3 rounded-2xl border border-warning/30 bg-warning/[0.08] px-4 py-3.5 text-[13px] leading-[1.6] text-textPrimary/90">
+                  <WarningCircle size={17} weight="fill" className="text-warning mt-0.5 shrink-0" aria-hidden />
                   <span>{badgeCaveats}</span>
                 </div>
               )}
 
               {(displayLinks.length > 0 || channelLogins.length > 0 || aclCampaign) && (
-                <div className="flex flex-col gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {aclCampaign && (
                     <button
                       onClick={() => setShowChannelPicker(true)}
-                      className="group flex items-center gap-3 w-full text-left p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.06] transition-colors"
+                      className="group flex items-center gap-3 w-full text-left p-3 rounded-xl bg-surface/40 hover:bg-surface/65 border border-borderSubtle hover:border-borderLight transition-colors sm:col-span-2"
                     >
-                      <span className="w-[46px] h-[46px] rounded-lg bg-white/[0.06] flex items-center justify-center shrink-0">
+                      <span className="w-[46px] h-[46px] rounded-xl bg-tertiary/60 border border-borderSubtle flex items-center justify-center shrink-0">
                         <Radio size={20} className="text-accent" />
                       </span>
                       <div className="flex-1 min-w-0">
                         <div className="text-[11px] text-textMuted uppercase tracking-wide">
                           {t('badge-detail-overlay-participating')}
                         </div>
-                        <div className="text-[15px] font-medium text-textPrimary truncate group-hover:text-accent transition-colors">
+                        <div className="text-[14.5px] font-semibold text-textPrimary truncate group-hover:text-accent transition-colors">
                           {t('badge-detail-overlay-channel-count', { count: aclCampaign.allowed_channels.length })}
                         </div>
                         <div className="text-[12px] text-textSecondary">
@@ -1404,16 +1445,16 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                       <button
                         key={`link-${index}`}
                         onClick={() => handleLinkClick(link)}
-                        className="group flex items-center gap-3 w-full text-left p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.06] transition-colors"
+                        className="group flex items-center gap-3 w-full text-left p-3 rounded-xl bg-surface/40 hover:bg-surface/65 border border-borderSubtle hover:border-borderLight transition-colors"
                       >
-                        <span className="w-[46px] h-[46px] rounded-lg bg-white/[0.06] flex items-center justify-center shrink-0">
+                        <span className="w-[46px] h-[46px] rounded-xl bg-tertiary/60 border border-borderSubtle flex items-center justify-center shrink-0">
                           <Gift size={20} className="text-accent" />
                         </span>
                         <div className="flex-1 min-w-0">
                           <div className="text-[11px] text-textMuted uppercase tracking-wide">
                             {t('badge-detail-overlay-drops-event')}
                           </div>
-                          <div className="text-[15px] font-medium text-textPrimary truncate group-hover:text-accent transition-colors">
+                          <div className="text-[14.5px] font-semibold text-textPrimary truncate group-hover:text-accent transition-colors">
                             {link.name}
                           </div>
                           <div className="text-[12px] text-textSecondary">{t('badge-detail-overlay-view-campaign')}</div>
@@ -1432,7 +1473,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                     ) : null;
                   })}
                   {loadingCategories && (
-                    <div className="text-xs text-textMuted px-1">{t('badge-detail-overlay-finding-category')}</div>
+                    <div className="text-xs text-textMuted px-1 sm:col-span-2">{t('badge-detail-overlay-finding-category')}</div>
                   )}
                 </div>
               )}
@@ -1443,16 +1484,23 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
               />
 
               {parsedBadge?.siblingText && (
-                <div>
-                  <h4 className="text-[12px] font-semibold text-textSecondary uppercase tracking-wide mb-2">
-                    {t('badge-detail-overlay-all-tiers')}
-                  </h4>
-                  <BadgeSiblingChips related={parsedBadge.siblingText} currentTitle={badge.title} />
+                <div className="rounded-2xl border border-borderSubtle bg-surface/35 p-4">
+                  <div className="flex items-center gap-2 mb-3">
+                    <Trophy size={14} weight="duotone" className="text-accent shrink-0" aria-hidden />
+                    <h4 className="text-[11px] font-semibold text-textSecondary uppercase tracking-[0.08em]">
+                      {t('badge-detail-overlay-all-tiers')}
+                    </h4>
+                  </div>
+                  <BadgeSiblingChips
+                    related={parsedBadge.siblingText}
+                    currentTitle={badge.title}
+                    onSelect={onSelectBadge}
+                  />
                 </div>
               )}
             </div>
 
-            <div className="space-y-3 pt-4 border-t border-white/[0.06]">
+            <div className="space-y-3 pt-4 border-t border-borderSubtle/70">
               {/* While the date map is still loading the row keeps its height, so a
                   label that lands late never pushes the details below it down. */}
               {(badgeBaseInfo?.usage_stats || addedLabel || isDrops || added === null) && (
@@ -1481,7 +1529,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                 <button
                   type="button"
                   onClick={() => setTechOpen((o) => !o)}
-                  className="inline-flex items-center gap-1 text-[12px] text-textMuted hover:text-textSecondary select-none"
+                  className="inline-flex items-center gap-1 text-[12px] text-textMuted hover:text-textSecondary select-none cursor-pointer"
                 >
                   <ChevronRight
                     size={13}
@@ -1499,36 +1547,36 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                       transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
                       className="overflow-hidden"
                     >
-                      <div className="mt-2 flex flex-col gap-1.5 text-[13px]">
-                  <div className="flex gap-3">
-                    <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-id')}</span>
-                    <span className="text-textPrimary break-all">{setId}</span>
-                  </div>
-                  <div className="flex gap-3">
-                    <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-version')}</span>
-                    <span className="text-textPrimary">{badge.id}</span>
-                  </div>
-                  <div className="flex gap-3">
-                    <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-title')}</span>
-                    <span className="text-textPrimary">{badge.title}</span>
-                  </div>
-                  {badge.click_action && (
-                    <div className="flex gap-3">
-                      <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-click-action')}</span>
-                      <span className="text-textPrimary">{badge.click_action}</span>
-                    </div>
-                  )}
-                  {badge.click_url && (
-                    <div className="flex gap-3">
-                      <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-click-url')}</span>
-                      <ExternalAnchor
-                        href={badge.click_url}
-                        className="text-accent hover:underline break-all"
-                      >
-                        {badge.click_url}
-                      </ExternalAnchor>
-                    </div>
-                  )}
+                      <div className="mt-2 rounded-xl border border-borderSubtle bg-tertiary/45 p-3 flex flex-col gap-1.5 text-[12.5px]">
+                        <div className="flex gap-3">
+                          <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-id')}</span>
+                          <span className="text-textPrimary break-all font-mono text-[12px]">{setId}</span>
+                        </div>
+                        <div className="flex gap-3">
+                          <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-version')}</span>
+                          <span className="text-textPrimary font-mono text-[12px]">{badge.id}</span>
+                        </div>
+                        <div className="flex gap-3">
+                          <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-title')}</span>
+                          <span className="text-textPrimary">{badge.title}</span>
+                        </div>
+                        {badge.click_action && (
+                          <div className="flex gap-3">
+                            <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-click-action')}</span>
+                            <span className="text-textPrimary">{badge.click_action}</span>
+                          </div>
+                        )}
+                        {badge.click_url && (
+                          <div className="flex gap-3">
+                            <span className="text-textSecondary w-24 shrink-0">{t('badge-detail-overlay-click-url')}</span>
+                            <ExternalAnchor
+                              href={badge.click_url}
+                              className="text-accent hover:underline break-all"
+                            >
+                              {badge.click_url}
+                            </ExternalAnchor>
+                          </div>
+                        )}
                       </div>
                     </motion.div>
                   )}

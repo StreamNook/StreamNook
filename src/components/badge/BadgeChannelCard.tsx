@@ -17,7 +17,7 @@ export const BadgeChannelCard = ({
   return (
     <button
       onClick={() => onWatch(place.login, place.live ?? undefined)}
-      className="group flex items-center gap-3 w-full text-left p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.06] transition-colors"
+      className="group flex items-center gap-3 w-full text-left p-3 rounded-xl bg-surface/40 hover:bg-surface/65 border border-borderSubtle hover:border-borderLight transition-colors"
     >
       <div className="relative shrink-0">
         <SevenTvAvatar
@@ -41,7 +41,7 @@ export const BadgeChannelCard = ({
         <div className="text-[15px] font-medium text-textPrimary truncate group-hover:text-accent transition-colors">
           {place.display_name}
         </div>
-        <div className={`text-[12px] truncate ${isLive ? 'text-red-400' : 'text-textSecondary'}`}>
+        <div className={`text-[12px] truncate ${isLive ? 'text-error font-medium' : 'text-textSecondary'}`}>
           {place.status_line}
         </div>
       </div>
